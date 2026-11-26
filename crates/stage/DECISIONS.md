@@ -4151,6 +4151,69 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: lavapipe with GPU-assisted validation, then the GPU (the host-visible image heaps only
     exist on an integrated GPU, so lavapipe does not exercise them).
 
+- **DR-77 — The null backend's simulated frames complete on the Stage thread's clock** (main's
+  round 11, item 1; shell's DS-79 left it to render: a simulated frame completed after a
+  real-time delay, `compose::simulated_fence`).
+  - **Now.** A simulated frame (`Stage::simulate_gpu_ns`) records when it completes on the thread's
+    clock (`NullGpu::done_at`, by slot: `now_ns()` at its submission plus its GPU time) and its
+    timer is armed for that time through `time::timer_ns` (absolute; under a virtual clock as far
+    ahead of the real one). Step 0 of every turn (`Stage::virtual_due`, then `simulated_fences`)
+    completes the frames whose time the clock has reached, whether or not their timer fired, and
+    arms again a timer that fired before the clock got there. With the real clock nothing changes:
+    a timer fires at its frame's time.
+  - Tests: `virtual_gpu_null` (below, with DR-78): a frame in flight while the clock stands still
+    and real time passes (40 ms, the GPU time 7.5 ms) stays in flight, and completes in the turn
+    that first sees the test's jump past its time; every other frame completes exactly its GPU
+    time after its submission.
+
+- **DR-78 — The Stage moves a test's virtual clock itself, between its turns, from each thing due
+  to the next** (`StageCtl::StepClock`, `StageHandle::step_clock`; DS-79's next step, so a timing
+  test steps one frame period at a time).
+  - **What was wrong.** A test that advanced the clock and then probed the Stage got the probe's
+    answer from the middle of a turn: the rest of that turn, and every further probe the Stage's
+    control loop found while the test kept stepping, ran on a clock that moved under it. One
+    control loop answered hundreds of probes while the clock advanced hundreds of steps with no
+    compose, no flip and no fence in between (seen: a frame composed 29 ms after its latch, a fence
+    seen 342 ms late). That, not the fence, is why DS-79's virtual `focus_with_follow` passed 5 of
+    20 runs beside burners.
+  - **Now.** `StageCtl::StepClock { ns, reply }` asks the Stage to move the thread's virtual clock
+    `ns` on. At the end of each turn (`Stage::step_clock`, after `ThreadStats::worked`) the clock
+    goes to the next thing due — the frame clocks' latches and wakes, the outputs' next vblanks,
+    the simulated frames' completions, the input deadline (`next_due`) — or to the step's end, and
+    the next turn runs without blocking. Every latch, flip and completion is handled in a turn at
+    its own time, and the time never moves inside a turn. A turn at the step's end answers.
+    Something already due that a turn did not handle (a test that also moved the clock itself)
+    gets up to four more turns at the same time first (`due_now`). Under a virtual clock, step 0
+    also marks an output's timer due when its latch or wake is (`virtual_due`), since its kernel
+    timer counts real time. The turns' heartbeat units end before the clock moves, so the watchdog
+    never sees one span a step. Without a virtual clock (the product, where `test_clock::current`
+    is always `None`), a step is only answered, and the per-turn cost is a match and a call.
+  - **Exact.** Stepped one period at a time, a 60 Hz output with a 7.5 ms simulated GPU composes
+    each frame at its latch, completes it exactly 7.5 ms after its submission and flips it at its
+    target vblank, every frame after the second (`virtual_gpu_null`). `focus_with_follow` stepped
+    one period at a time at 240 Hz sees a frame about every period of the slide (at least 60
+    between the start and the item, never back, none past it).
+  - **Measured** (26 November 20:12–20:13, not under the lock; load 10–13 from other workstreams'
+    builds, plus ten CPU burners at idle priority in the same build slice, visible at 26–79 % of a
+    core each; debug builds): the virtual `focus_with_follow` 20 of 20 (225 ms a run), the
+    real-clock form of DS-64 20 of 20 (610 ms a run: it waits for real time), `virtual_gpu_null`'s
+    two tests 20 of 20 each. Twice, the same.
+  - Tests: `virtual_gpu_null` (stepped a period at a time, every frame exact; a frame held while
+    the clock stands still and completed at the jump); the converted `focus_with_follow` (shell's
+    `input_null`, under main's one-off); every null suite and the lib's tests.
+
+- **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
+  `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`
+  has (mapped, so pre-faulted there, DR-76); `FramePool::pin_staging_with(buffer, bindings)` swaps
+  it in and pins the ring (DR-70), or drops it when the ring is already pinned or as large.
+  `WORLD_STAGING_BYTES` is `pub(crate)`. The 3D workstream's memory worker makes the 16 MiB ring
+  before a World's sets name it; compose's pin stays as the fallback. A World's sets that followed
+  the ring (rewritten at its generation, as the scene set) would need no pin, and a 3D session
+  would keep a 2 MiB ring: the 3D workstream's next step for resources, once a world frame's
+  staging reservation follows what is pending instead of 4 MiB a view. Test: the ignored
+  `gpu::staging::tests::a_ring_made_on_a_worker_is_pinned_in_its_place` on lavapipe with
+  validation and GPU-assisted validation, then the GPU under the hang watcher.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

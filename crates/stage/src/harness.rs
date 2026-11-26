@@ -97,6 +97,15 @@ impl StageHandle {
         rx.recv_timeout(Duration::from_secs(30)).ok()
     }
 
+    /// Moves a test's virtual clock on by `ns` through the Stage (`StageCtl::StepClock`, render's
+    /// DR-78), which handles everything due on the way at its own time; returns once it has, or
+    /// `false` if the Stage did not answer within 30 s.
+    pub fn step_clock(&mut self, ns: u64) -> bool {
+        let (tx, rx) = mpsc::channel();
+        self.ctl.send(StageCtl::StepClock { ns, reply: tx });
+        rx.recv_timeout(Duration::from_secs(30)).is_ok()
+    }
+
     /// Waits until every output is idle and stays idle for `quiet`.
     pub fn settle(&self, quiet: Duration, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;

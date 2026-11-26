@@ -166,5 +166,10 @@ pub enum StageCtl {
     Snapshot { output: u8 },
     /// Answer with what a view draws.
     Probe { view: u32, reply: std::sync::mpsc::Sender<ViewProbe> },
+    /// A test's virtual clock (shell's DS-79) moves on by `ns`, on the Stage thread and between
+    /// its turns: to each thing due before then in order (a latch, a wake, a vblank, a simulated
+    /// frame's completion, an input deadline) with a turn at each, then a turn at the end; then
+    /// `reply` answers (render's DR-78). Without a virtual clock it only answers.
+    StepClock { ns: Ns, reply: mpsc::Sender<()> },
     Stop,
 }

@@ -41,7 +41,7 @@ use crate::shell::{DynState, Shell, Stream};
 use crate::stage::proto::UiEvent;
 use crate::stage::{GlidePolicy, set_timer};
 use crate::text::exact::{TextTables, UPLOAD_BUDGET_BYTES};
-use crate::time::{Ns, now_ns, thread_cpu_ns};
+use crate::time::{NS_PER_SEC, Ns, now_ns, thread_cpu_ns};
 use bytemuck::Pod;
 use std::sync::atomic::Ordering;
 
@@ -120,13 +120,36 @@ pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: R
     }
 }
 
-/// A timer that becomes readable `ns` from now: a simulated frame's stand-in for its sync file.
-fn simulated_fence(ns: u64) -> Option<std::os::fd::OwnedFd> {
-    use rustix::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create, timerfd_settime};
+/// A test's step of its virtual clock under way (`StageCtl::StepClock`, render's DR-78).
+#[derive(Debug)]
+pub(crate) struct ClockStep {
+    /// Where the step ends.
+    until: Ns,
+    /// Answered once a turn at `until` is over.
+    reply: std::sync::mpsc::Sender<()>,
+    /// Turns run at the same time for what was already due.
+    again: u8,
+}
+
+/// Most turns a clock step runs at one time for what was already due, before it moves on anyway.
+const CLOCK_STEP_AGAIN: u8 = 4;
+
+/// A timer that becomes readable when the thread's clock reaches `at`: a simulated frame's
+/// stand-in for its sync file.
+fn simulated_fence(at: Ns) -> Option<std::os::fd::OwnedFd> {
+    use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
     let fd = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC).ok()?;
-    let value = Timespec { tv_sec: (ns / 1_000_000_000) as i64, tv_nsec: (ns % 1_000_000_000) as i64 };
-    timerfd_settime(&fd, TimerfdTimerFlags::empty(), &Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: value }).ok()?;
-    Some(fd)
+    arm_simulated_fence(&fd, at).then_some(fd)
+}
+
+/// Arms a simulated fence's timer for `at` on the thread's clock: at `at` itself, or under a
+/// test's virtual clock as far ahead of the real one (shell's DS-79). Whether it took.
+fn arm_simulated_fence(fd: &std::os::fd::OwnedFd, at: Ns) -> bool {
+    use rustix::time::{Itimerspec, TimerfdTimerFlags, Timespec, timerfd_settime};
+    // An absolute time of zero disarms a timerfd.
+    let at = crate::time::timer_ns(at).max(1);
+    let value = Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC) as i64 };
+    timerfd_settime(fd, TimerfdTimerFlags::ABSTIME, &Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: value }).is_ok()
 }
 
 /// Whether one-surface frames go through recorded command buffers (render's DR-58).
@@ -1687,14 +1710,22 @@ impl<H: Host> Stage<H> {
         }
         null.last_submitted = serial;
         let staging_bytes = null.sink.0.len() as u64;
-        // A simulated GPU time (tests): the frame completes when a timer fires, as a sync file would
-        // become readable, in a slot of its own while others are in flight.
+        // A simulated GPU time (tests): the frame completes when the thread's clock reaches its
+        // time (`simulated_fences`), in a slot of its own while others are in flight; a timer then
+        // makes it readable, as a sync file would become (render's DR-77).
         let (slot, fence) = match null.gpu.next() {
             0 => (0, FrameFence::Done),
-            ns => match simulated_fence(ns) {
-                Some(fd) => ((serial % crate::gpu::frame::FRAME_SLOTS as u64) as usize, FrameFence::SyncFile(fd)),
-                None => (0, FrameFence::Done),
-            },
+            ns => {
+                let slot = (serial % crate::gpu::frame::FRAME_SLOTS as u64) as usize;
+                let at = now_ns().saturating_add(ns);
+                match simulated_fence(at) {
+                    Some(fd) => {
+                        null.gpu.done_at[slot] = at;
+                        (slot, FrameFence::SyncFile(fd))
+                    }
+                    None => (0, FrameFence::Done),
+                }
+            }
         };
         Ok(Recorded { submitted: Submitted { serial, slot, fence, present_wait: None, staging_bytes }, region, commands: total_cmds, prims: total_prims, t_recorded: now_ns() })
     }
@@ -1704,8 +1735,147 @@ impl<H: Host> Stage<H> {
     /// a slow or late GPU; ignored with a device.
     pub fn simulate_gpu_ns(&mut self, script: &[u64], steady: u64) {
         if let Gfx::Null(null) = &mut self.gfx {
-            null.gpu = super::gfx::NullGpu { script: script.iter().copied().collect(), steady };
+            null.gpu = super::gfx::NullGpu { script: script.iter().copied().collect(), steady, done_at: null.gpu.done_at };
         }
+    }
+
+    /// Step 0 of a turn (render's DR-77, DR-78): `timers` and `fences` as their descriptors said,
+    /// with what the thread's clock has reached added. With no GPU, simulated frames complete by
+    /// it (`simulated_fences`). Under a test's virtual clock, whose time moves only when the test
+    /// moves it, an output's timer is due when its latch or wake is (its kernel timer counts real
+    /// time, as far ahead as it was armed: shell's DS-79). With a device and the real clock: as
+    /// they came.
+    pub(crate) fn virtual_due(&mut self, mut timers: u32, fences: u32) -> (u32, u32) {
+        let fences = self.simulated_fences(fences);
+        if lince_wire::time::test_clock::current().is_none() {
+            return (timers, fences);
+        }
+        let now = now_ns();
+        for (o, out) in self.outputs.iter().enumerate() {
+            let latch_due = matches!(out.clock.state, ClockState::Armed { latch, .. } if latch <= now);
+            if latch_due || out.clock.wake_at.is_some_and(|w| w <= now) {
+                timers |= 1 << o;
+            }
+        }
+        (timers, fences)
+    }
+
+    /// `StageCtl::StepClock`: a test's virtual clock is to go `ns` on from now, between turns
+    /// (render's DR-78). A step still under way is answered at once.
+    pub(crate) fn start_clock_step(&mut self, ns: Ns, reply: std::sync::mpsc::Sender<()>) {
+        if let Some(old) = self.clock_step.take() {
+            let _ = old.reply.send(());
+        }
+        self.clock_step = Some(ClockStep { until: now_ns().saturating_add(ns), reply, again: 0 });
+    }
+
+    /// The end of a turn with a clock step under way (render's DR-78): the test's virtual clock
+    /// moves to the next thing due — the frame clocks' latches and wakes, the outputs' next
+    /// vblanks, the simulated frames' completions, the input deadline — or to the step's end, so
+    /// each is handled in a turn at its own time and time never moves inside a turn; a turn at the
+    /// step's end answers it. Something already due that the turn did not handle (the test moved
+    /// the clock itself during it) gets a turn at the same time first, up to `CLOCK_STEP_AGAIN`.
+    /// Without a virtual clock the step is answered at once.
+    pub(crate) fn step_clock(&mut self) {
+        let Some(until) = self.clock_step.as_ref().map(|s| s.until) else {
+            return;
+        };
+        let now = now_ns();
+        let again = self.clock_step.as_ref().is_some_and(|s| s.again < CLOCK_STEP_AGAIN) && self.due_now(now);
+        match lince_wire::time::test_clock::current() {
+            Some(_) if again => {
+                if let Some(s) = self.clock_step.as_mut() {
+                    s.again += 1;
+                }
+            }
+            Some(clock) if now < until => {
+                // The turn's units have ended: the watchdog never sees one span a step.
+                self.heartbeat.end();
+                clock.set(self.next_due(now).min(until));
+                if let Some(s) = self.clock_step.as_mut() {
+                    s.again = 0;
+                }
+            }
+            _ => {
+                if let Some(s) = self.clock_step.take() {
+                    let _ = s.reply.send(());
+                }
+            }
+        }
+    }
+
+    /// Whether something is due by `now` that no turn has handled: a simulated frame's
+    /// completion, a vblank the host flips at, a frame clock's latch or wake.
+    fn due_now(&self, now: Ns) -> bool {
+        let fence = match &self.gfx {
+            Gfx::Null(null) => null.gpu.done_at.iter().any(|&at| at != 0 && at <= now),
+            Gfx::Vulkan(_) => false,
+        };
+        fence || self.host.wants_poll() || self.outputs.iter().any(|o| matches!(o.clock.state, ClockState::Armed { latch, .. } if latch <= now) || o.clock.wake_at.is_some_and(|w| w <= now))
+    }
+
+    /// The first time after `now` at which something of the Stage's is due: a frame clock's latch
+    /// or wake, an output's vblank, a simulated frame's completion, the input deadline.
+    fn next_due(&self, now: Ns) -> Ns {
+        let mut next = Ns::MAX;
+        let mut take = |t: Ns| {
+            if t > now {
+                next = next.min(t);
+            }
+        };
+        for out in &self.outputs {
+            let c = &out.clock;
+            if let ClockState::Armed { latch, .. } = c.state {
+                take(latch);
+            }
+            if let Some(w) = c.wake_at {
+                take(w);
+            }
+            if c.phase_known {
+                take(c.next_vblank_after(now));
+            }
+        }
+        if let Gfx::Null(null) = &self.gfx {
+            null.gpu.done_at.iter().copied().filter(|&at| at != 0).for_each(&mut take);
+        }
+        if let Some(d) = self.input_deadline() {
+            take(d);
+        }
+        next
+    }
+
+    /// Step 0 of a turn with no GPU (render's DR-77): `fences` (a bit per readable sync file) with
+    /// the simulated frames the thread's clock has reached added, and without those whose timer
+    /// fired before it did — under a test's virtual clock (shell's DS-79), whose time moves only
+    /// when the test moves it, a simulated frame completes in the turn the clock reaches its time,
+    /// never earlier for real time passing, never later for the clock jumping. Such a timer is armed
+    /// again, as far ahead. With the real clock a timer fires at its frame's time: nothing changes.
+    fn simulated_fences(&mut self, mut fences: u32) -> u32 {
+        let Gfx::Null(null) = &mut self.gfx else {
+            return fences;
+        };
+        let now = now_ns();
+        for (slot, at) in null.gpu.done_at.iter_mut().enumerate() {
+            if *at == 0 {
+                continue;
+            }
+            let fd = self.in_flight[slot].as_ref().and_then(|f| f.fd.as_ref());
+            if *at <= now || fd.is_none() {
+                // Done; or its frame is no longer watched (completed another way).
+                if fd.is_some() {
+                    fences |= 1 << slot;
+                }
+                *at = 0;
+            } else if fences & (1 << slot) != 0 {
+                fences &= !(1 << slot);
+                if let Some(fd) = fd {
+                    let mut buf = [0u8; 8];
+                    let _ = rustix::io::read(fd, &mut buf);
+                    arm_simulated_fence(fd, *at);
+                }
+            }
+        }
+        fences
     }
 
     /// Keeps a quarter of the Stage's own arena free (render's DR-71): its first block is small,

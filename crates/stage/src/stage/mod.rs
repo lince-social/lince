@@ -417,6 +417,8 @@ pub struct Stage<H: Host> {
     epoll: OwnedFd,
     in_flight: [Option<InFlight>; FRAME_SLOTS],
     host_source_count: usize,
+    /// A test's step of its virtual clock under way (render's DR-78).
+    clock_step: Option<compose::ClockStep>,
 
     // Dynamics sampling: the two newest snapshots, oldest first.
     pub(crate) snaps: [Option<Box<PoseSnapshot>>; 2],
@@ -674,6 +676,7 @@ impl<H: Host> Stage<H> {
             epoll,
             in_flight: std::array::from_fn(|_| None),
             host_source_count,
+            clock_step: None,
             snaps: [None, None],
             snap_fresh: [false; MAX_OUTPUTS],
             gliding: Vec::new(),
@@ -1038,7 +1041,8 @@ impl<H: Host> Stage<H> {
         while !self.stop {
             // Arm the wake, then re-check: a producer that pushed in between is not missed.
             self.links.wake.arm();
-            let mut block = !self.has_mail();
+            // A test's clock step under way runs its turns without blocking (render's DR-78).
+            let mut block = !self.has_mail() && self.clock_step.is_none();
             // A host with events another thread read has them handled now; else it may hold its
             // parent connection's read guard for the wait alone (render's DR-59, main's one-off).
             let host_queued = block && self.host.before_block();
@@ -1114,7 +1118,10 @@ impl<H: Host> Stage<H> {
                 c.woken_by_programs += u64::from(ext_ready);
                 c.woken_by_rings += u64::from(rings);
             }
-            // 0. Completed frames: frees what they held and corrects the GPU queue model.
+            // 0. Completed frames: frees what they held and corrects the GPU queue model. With no
+            // GPU, simulated frames complete by the thread's clock; under a test's virtual clock,
+            // the frame clocks' timers are due by it too (render's DR-77, DR-78).
+            let (timers, fences) = self.virtual_due(timers, fences);
             if fences != 0 {
                 self.heartbeat.begin(self.hb.fences, now_ns());
                 self.on_fences(fences);
@@ -1176,6 +1183,8 @@ impl<H: Host> Stage<H> {
             // Saved-scene batches that waited for room in the journal's queue (J-21).
             self.pump_batches();
             self.stats.worked();
+            // A test's virtual clock moves here, between turns (render's DR-78).
+            self.step_clock();
         }
         self.heartbeat.end();
         self.counters.watchdog_wakes = watchdog.as_ref().map_or(0, |w| w.wakes());
@@ -1627,6 +1636,7 @@ impl<H: Host> Stage<H> {
                 }
                 StageCtl::Move { item, x, y } => self.move_item(item, x, y),
                 StageCtl::Snapshot { output } => self.snapshot(output as usize),
+                StageCtl::StepClock { ns, reply } => self.start_clock_step(ns, reply),
                 StageCtl::Probe { view, reply } => {
                     let _ = reply.send(self.probe(view));
                 }

@@ -24,12 +24,15 @@ pub(crate) struct VulkanGfx {
 
 /// Simulated GPU times of the null backend's frames (tests of the clock against a slow or late
 /// GPU): the script's times in order, then `steady` for every later frame; 0 completes a frame at
-/// once, as before. A frame with a time completes when a timer fires, which stands in for its
-/// sync file (render's DR-62's test).
+/// once, as before. A frame with a time completes when the Stage thread's clock reaches it — a
+/// test's virtual clock when one is installed (shell's DS-79, render's DR-77) — and a timer that
+/// fires then stands in for its sync file (render's DR-62's test).
 #[derive(Debug, Default)]
 pub(crate) struct NullGpu {
     pub script: std::collections::VecDeque<u64>,
     pub steady: u64,
+    /// When the simulated frame in each slot completes, on the Stage thread's clock; 0: none.
+    pub done_at: [u64; crate::gpu::frame::FRAME_SLOTS],
 }
 
 impl NullGpu {

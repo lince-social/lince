@@ -545,7 +545,7 @@ fn shell_events_modifier_keys_and_the_tracked_focus() {
     // The Stage's shell events reach the listeners in content's words.
     d.send(UiEvent::Mode { edit: true });
     d.send(UiEvent::PopupDismissed { popup: 9 });
-    d.send(UiEvent::DeleteRequest { items: vec![4, 5] });
+    d.send(UiEvent::DeleteRequest { items: vec![4, 5], windows: vec![] });
     d.pump();
     {
         let seen = seen.borrow();
@@ -897,8 +897,8 @@ fn the_selection_reaches_tools_and_a_stage_command_goes_out() {
             h.borrow_mut().push(items.clone());
         }
     }));
-    d.send(UiEvent::Selection { items: vec![7, 3] });
-    d.send(UiEvent::Selection { items: vec![] });
+    d.send(UiEvent::Selection { items: vec![7, 3], windows: vec![] });
+    d.send(UiEvent::Selection { items: vec![], windows: vec![] });
     d.pump();
     assert_eq!(*heard.borrow(), vec![vec![7, 3], vec![]]);
     d.w().stage_command(lince_wire::screen::command::DELETE_SELECTION);

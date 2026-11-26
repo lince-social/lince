@@ -339,6 +339,10 @@ pub enum ShellRequest {
     /// doing; the press then ends for Content as a `Cancel`, and the pointer drives the drag as it
     /// drives a program's (stage DS-14, DS-43). Content hears `UiEvent::DragOutEnded` at its end.
     DragOut { item: ItemId, node: crate::hit::NodeRef, offer: Vec<crate::drag::DragData>, actions: crate::drag::DragActions },
+    /// The user confirmed closing these program windows (the delete dialog's Delete for the
+    /// windows of `UiEvent::DeleteRequest`): each program is asked to close; it may ask to save
+    /// first, and its window goes when it unmaps. An unmapped window is ignored (stage DS-48).
+    CloseWindows { windows: Vec<WindowId> },
 }
 
 /// A font instance the Stage must learn about.

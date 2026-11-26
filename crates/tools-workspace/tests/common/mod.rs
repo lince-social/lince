@@ -154,7 +154,7 @@ impl Rig {
                 self.commands.push(command);
                 // DELETE_SELECTION gathers the selection and asks Content (stage DS-35).
                 if command == lince_content::vocab::command::DELETE_SELECTION && !self.selection.is_empty() {
-                    self.d.send(lince_wire::UiEvent::DeleteRequest { items: self.selection.clone() });
+                    self.d.send(lince_wire::UiEvent::DeleteRequest { items: self.selection.clone(), windows: vec![] });
                 }
             }
             ShellRequest::Visible { item, visible } => {
@@ -507,7 +507,7 @@ impl Rig {
     /// The Stage's selection becomes `items` (`UiEvent::Selection`, stage DS-35).
     pub fn select(&mut self, items: &[ItemId]) {
         self.selection = items.to_vec();
-        self.d.send(lince_wire::UiEvent::Selection { items: items.to_vec() });
+        self.d.send(lince_wire::UiEvent::Selection { items: items.to_vec(), windows: vec![] });
         self.pump();
     }
 

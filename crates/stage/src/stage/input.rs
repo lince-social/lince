@@ -203,6 +203,11 @@ pub enum ProgramEv {
     /// calls `set_program_drag(false)`.
     #[non_exhaustive]
     CanvasDrag { offer: Arc<[lince_wire::DragData]>, actions: lince_wire::DragActions },
+    /// The user asked to close the window (the delete dialog's Delete for a selected window;
+    /// `ShellRequest::CloseWindows`, DS-48): ask its program to close (`close_toplevel`). It may ask
+    /// to save first; the window goes when it unmaps.
+    #[non_exhaustive]
+    Close {},
 }
 
 /// One event for a program window, in the order the Stage decided.
@@ -1306,6 +1311,10 @@ impl<H: Host> Stage<H> {
     /// implicit grab, a constraint or a cursor, and the host's parent pointer is let go if it held
     /// it (DS-40). The glue clears the constraint before; this is the Stage's own guarantee.
     pub(crate) fn input_window_unmapped(&mut self, window: WindowId) {
+        // It leaves the selection (DS-48).
+        if let Some(row) = self.window_row(window) {
+            self.unselect_row(row);
+        }
         self.seat.constraints.remove(&window);
         self.seat.program_cursors.remove(&window);
         if matches!(self.seat.grab, Grab::Program { window: w, .. } if w == window) {
@@ -1318,6 +1327,19 @@ impl<H: Host> Stage<H> {
         }
         self.sync_host_constraint();
         self.sync_host_cursor();
+    }
+
+    /// `ShellRequest::CloseWindows`: the user confirmed closing these program windows (the delete
+    /// dialog's Delete, DS-48). Each mapped one's program is asked to close (`ProgramEv::Close`);
+    /// it may ask to save first, and its window goes when it unmaps.
+    pub fn close_windows(&mut self, windows: &[WindowId]) {
+        for &window in windows {
+            if self.surfaces.windows.get(window as usize).is_some_and(|w| w.mapped) {
+                self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Close {}, time: now_ns() });
+            } else {
+                self.counters.requests_ignored += 1;
+            }
+        }
     }
 
     /// A program's drag started (`true`) or ended. While it lasts every pointer motion and the

@@ -154,7 +154,7 @@ fn wait_for<T>(content: &mut ContentEnds, what: &str, mut pick: impl FnMut(&UiEv
 }
 
 fn selection(content: &mut ContentEnds) -> Vec<ItemId> {
-    wait_for(content, "a selection", |e| if let UiEvent::Selection { items } = e { Some(items.clone()) } else { None })
+    wait_for(content, "a selection", |e| if let UiEvent::Selection { items, .. } = e { Some(items.clone()) } else { None })
 }
 
 fn click(stage: &mut StageHandle, btn: u32, pos: [f64; 2]) {
@@ -187,7 +187,7 @@ fn in_edit_mode_a_press_selects_an_element_and_delete_asks_to_remove_it() {
     assert_eq!(selection(&mut content), vec![a]);
     // `Delete`: the selection goes to the delete dialog.
     key(&mut stage, KEY_DELETE);
-    assert_eq!(wait_for(&mut content, "the delete request", |e| if let UiEvent::DeleteRequest { items } = e { Some(items.clone()) } else { None }), vec![a]);
+    assert_eq!(wait_for(&mut content, "the delete request", |e| if let UiEvent::DeleteRequest { items, .. } = e { Some(items.clone()) } else { None }), vec![a]);
     // B's button is a control: it takes its press and the selection stays.
     click(&mut stage, button::LEFT, [470.0, 240.0]);
     let mut heard = until(&mut content, "B's press", |e| matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if *item == b));
@@ -209,7 +209,7 @@ fn in_edit_mode_a_press_selects_an_element_and_delete_asks_to_remove_it() {
     click(&mut stage, button::LEFT, [250.0, 240.0]);
     assert_eq!(selection(&mut content), vec![a]);
     send(&mut content, 2, |t| t.shell.push(ShellRequest::Command { command: command::DELETE_SELECTION }));
-    assert_eq!(wait_for(&mut content, "the command's request", |e| if let UiEvent::DeleteRequest { items } = e { Some(items.clone()) } else { None }), vec![a]);
+    assert_eq!(wait_for(&mut content, "the command's request", |e| if let UiEvent::DeleteRequest { items, .. } = e { Some(items.clone()) } else { None }), vec![a]);
     stage.stop().expect("clean stop");
 }
 
@@ -470,5 +470,43 @@ fn a_live_rectangle_selects_what_lies_wholly_inside_and_the_selection_moves_toge
     assert!(batch.group != 0 && !batch.ops.is_empty(), "one undoable batch: {batch:?}");
     barrier(&mut stage, &mut content);
     assert!(batches.try_recv().is_err(), "one batch for the whole move");
+    stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_selected_program_window_is_listed_closed_on_request_and_forgotten_when_it_unmaps() {
+    use lince_stage::stage::ProgramEv;
+    use lince_stage::stage::proto::SurfaceCtl;
+    use lince_stage::surfaces::TreeSurface;
+    let (mut stage, mut content, _items, _rx) = start();
+    // A window below the cards: world (0, 150), 200 × 100, device 300–500 × 340–440.
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(0.0, 150.0), size: [200.0, 100.0], tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [200.0, 100.0] }], reply: tx }));
+    let window = rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
+    assert!(stage.settle(Duration::from_millis(20), PATIENCE));
+    let heard = |content: &mut ContentEnds, what: &str| wait_for(content, what, |e| if let UiEvent::Selection { items, windows } = e { Some((items.clone(), windows.clone())) } else { None });
+    // `Ctrl` + right click on the window selects it.
+    stage.send(StageCtl::Modifiers { mods: Mods(Mods::CTRL) });
+    click(&mut stage, button::RIGHT, [400.0, 390.0]);
+    assert_eq!(heard(&mut content, "the window selected"), (vec![], vec![window]));
+    stage.send(StageCtl::Modifiers { mods: Mods(0) });
+    // `Delete`: the dialog hears the window.
+    key(&mut stage, KEY_DELETE);
+    assert_eq!(wait_for(&mut content, "the delete request", |e| if let UiEvent::DeleteRequest { items, windows } = e { Some((items.clone(), windows.clone())) } else { None }), (vec![], vec![window]));
+    // The dialog's Delete: the program is asked to close.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::CloseWindows { windows: vec![window] }));
+    let deadline = Instant::now() + PATIENCE;
+    while !stage.status.program_input.lock().expect("input").iter().any(|i| i.window == window && matches!(i.ev, ProgramEv::Close { .. })) {
+        assert!(Instant::now() < deadline, "the program is asked to close");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    // It closes: the window leaves the selection.
+    stage.send(StageCtl::Surface(SurfaceCtl::UnmapWindow { window }));
+    assert_eq!(heard(&mut content, "the window forgotten"), (vec![], vec![]));
+    // A window that is gone is not asked again.
+    stage.status.program_input.lock().expect("input").clear();
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::CloseWindows { windows: vec![window] }));
+    let _ = applied(&mut stage, &mut content, 2);
+    assert!(!stage.status.program_input.lock().expect("input").iter().any(|i| matches!(i.ev, ProgramEv::Close { .. })));
     stage.stop().expect("clean stop");
 }

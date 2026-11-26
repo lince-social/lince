@@ -185,10 +185,14 @@ pub enum UiEvent {
     /// Delete these items: the selection the Stage gathered when the user pressed `Delete` (the
     /// binding of `screen::command::DELETE_SELECTION`) or the command ran. The delete dialog asks;
     /// what the user confirms comes back as `ShellRequest::Remove` (stage DS-35, DS-36).
-    DeleteRequest { items: Vec<ItemId> },
+    /// `windows`: the program windows selected, in the order selected; the dialog's Delete closes
+    /// them (`ShellRequest::CloseWindows`).
+    DeleteRequest { items: Vec<ItemId>, windows: Vec<WindowId> },
     /// The selection changed (`05al` §2): its items in the order they were selected, empty when it
     /// was cleared. For the edit panel: no element needs to know it is selected (stage DS-35).
-    Selection { items: Vec<ItemId> },
+    /// `windows`: the program windows selected, in the order selected (a window is selected by
+    /// `Ctrl` + right click or by moving it in edit mode).
+    Selection { items: Vec<ItemId>, windows: Vec<WindowId> },
     /// A value control's fraction while the pointer drags it (`hit_flags::VALUE`): `Begin` at
     /// the press (the value jumps to the pointer), `Move` at most once per Stage turn with the
     /// newest fraction, `End` at the release with the final one. Each axis 0–1 along the track's

@@ -1480,6 +1480,21 @@ differently from what it says; **interim** something that stands in until a late
   element and on a picker that closed let nothing through; one on the Open control lets the
   choice of its transaction through, once).
 
+- **DS-48 — Program windows in the selection, and closing them** (`05al` §1: a window is selected
+  like any element; the shell's proposal, approved by the coordinator 26 November). `UiEvent::
+  Selection` and `UiEvent::DeleteRequest` carry `windows: Vec<WindowId>` beside `items`, each in the
+  order selected (mapped windows only). The delete dialog's Delete sends `ShellRequest::
+  CloseWindows { windows }` for the windows it confirmed (beside `Remove { items }`); the Stage asks
+  each mapped one's program to close with `ProgramEv::Close {}` (the glue's `close_toplevel`). The
+  program may ask to save first; the window goes when it unmaps, and an unmapped window leaves the
+  selection (Content hears it). **Deviation from a direct removal:** a window is a program's, so
+  the Stage asks rather than removes, and nothing is saved here (the Program forgets a closed
+  window's placement as it does for any window). The two new fields broke the literals that build
+  these events in Content's and Elements' tests; they were given `windows: vec![]` in the same
+  commit (the coordinator's one-off). Test: `select_null` (a window selected by `Ctrl` + right
+  click is in `Selection` and `DeleteRequest`, `CloseWindows` asks its program, its unmap clears
+  it from the selection, a window that is gone is not asked again).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

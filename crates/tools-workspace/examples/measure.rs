@@ -96,7 +96,7 @@ fn main() {
     rig.pump();
     measure("the selection changes (panel open, 1 or 2 items)", &mut rig, |rig, i| {
         let items: Vec<u32> = if i % 2 == 0 { vec![900, 901] } else { vec![902] };
-        rig.d.send(lince_wire::UiEvent::Selection { items });
+        rig.d.send(lince_wire::UiEvent::Selection { items, windows: vec![] });
     });
     let table: Vec<CommandDef> = (0..100).map(|i| CommandDef { id: format!("cmd.{i}").into(), name: format!("Command {i}").into(), scope: Scope::Desktop, default: keys::parse("Unbound").unwrap(), mouse: false }).collect();
     let m = ws.model();

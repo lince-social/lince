@@ -47,7 +47,7 @@ fn the_library_lists_adds_deletes_and_saves_the_selection() {
     // Saving: nothing selected yet, then a selection and a name.
     d.click(Role::Button, "Save the selection").expect("the save button");
     assert!(tools.castles.take_ops().is_empty(), "no name, no selection: nothing asked");
-    d.send(UiEvent::Selection { items: vec![5, 6, 7] });
+    d.send(UiEvent::Selection { items: vec![5, 6, 7], windows: vec![] });
     d.pump();
     d.click(Role::TextInput, "Castle name").expect("the name field");
     d.text("Study");

@@ -27,7 +27,7 @@ use crate::input::route::Target;
 use crate::shell::placements::{ContentRef, Row};
 use crate::stage::Stage;
 use lince_wire::screen::command;
-use lince_wire::{ItemId, Keysym, Mods, UiEvent, button};
+use lince_wire::{ItemId, Keysym, Mods, UiEvent, WindowId, button};
 
 /// Device px a press may travel and still be a click (`02e` §10.2).
 pub const CLICK_PX: f64 = 4.0;
@@ -100,8 +100,8 @@ impl Selection {
 }
 
 impl<H: Host> Stage<H> {
-    /// The selected items, in the order selected: native items not hidden (a selected program
-    /// window is not listed: the wire names no windows here yet).
+    /// The selected items, in the order selected: native items not hidden (the selected program
+    /// windows are [`Stage::selected_windows`]).
     pub fn selection(&self) -> Vec<ItemId> {
         let pl = &self.shell.placements;
         self.seat
@@ -111,6 +111,22 @@ impl<H: Host> Stage<H> {
             .filter(|&&r| (r as usize) < pl.flags.len() && !pl.hidden(r))
             .filter_map(|&r| match pl.content[r as usize] {
                 ContentRef::Native(item) => Some(item),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The selected program windows, in the order selected: mapped ones (an unmapped window
+    /// leaves the selection).
+    pub fn selected_windows(&self) -> Vec<WindowId> {
+        let pl = &self.shell.placements;
+        self.seat
+            .selection
+            .rows()
+            .iter()
+            .filter(|&&r| (r as usize) < pl.flags.len() && !pl.hidden(r))
+            .filter_map(|&r| match pl.content[r as usize] {
+                ContentRef::Window(w) => Some(w),
                 _ => None,
             })
             .collect()
@@ -142,16 +158,16 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn selection_changed(&mut self) {
-        let items = self.selection();
-        self.send_ui(UiEvent::Selection { items });
+        let (items, windows) = (self.selection(), self.selected_windows());
+        self.send_ui(UiEvent::Selection { items, windows });
     }
 
-    /// `DELETE_SELECTION`: the selected items go to the delete dialog (`UiEvent::DeleteRequest`);
-    /// nothing when none is selected.
+    /// `DELETE_SELECTION`: the selected items and program windows go to the delete dialog
+    /// (`UiEvent::DeleteRequest`); nothing when none is selected.
     pub(crate) fn delete_selection(&mut self) {
-        let items = self.selection();
-        if !items.is_empty() {
-            self.send_ui(UiEvent::DeleteRequest { items });
+        let (items, windows) = (self.selection(), self.selected_windows());
+        if !items.is_empty() || !windows.is_empty() {
+            self.send_ui(UiEvent::DeleteRequest { items, windows });
         }
     }
 

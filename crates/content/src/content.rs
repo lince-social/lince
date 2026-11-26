@@ -329,8 +329,8 @@ impl Content {
                     h(&mut self.w, n, fraction, phase);
                 }
             }
-            UiEvent::DeleteRequest { items } => self.w.shell_event(&crate::world::ShellEvent::DeleteRequest { items }),
-            UiEvent::Selection { items } => self.w.shell_event(&crate::world::ShellEvent::Selection { items }),
+            UiEvent::DeleteRequest { items, .. } => self.w.shell_event(&crate::world::ShellEvent::DeleteRequest { items }),
+            UiEvent::Selection { items, .. } => self.w.shell_event(&crate::world::ShellEvent::Selection { items }),
             UiEvent::ItemBlock { first, count } => self.w.grant_items(first, count),
             // The zoom of the canvas a workspace shows.
             UiEvent::CanvasZoom { workspace, zoom, .. } => self.w.shell_event(&crate::world::ShellEvent::CanvasZoom { workspace, zoom }),

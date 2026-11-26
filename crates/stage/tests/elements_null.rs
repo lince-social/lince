@@ -578,3 +578,72 @@ fn a_pinned_box_stays_inside_the_usable_rectangle_and_content_hears_the_size_it_
     configured(&mut content, &mut evs, [300.0, 40.0]);
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_drag_ends_at_once() {
+    use lince_stage::stage::ProgramEv;
+    use lince_stage::stage::proto::SurfaceCtl;
+    use lince_stage::surfaces::TreeSurface;
+    use lince_wire::{DragActions, DragBytes, DragData};
+    let (mut stage, mut content, [card, ..]) = start();
+    // A program window at device 550–750 × 40–140 (world (250, −150), 200 × 100).
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(250.0, -150.0), size: [200.0, 100.0], tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [200.0, 100.0] }], reply: tx }));
+    let window = rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
+    assert!(stage.settle(Duration::from_millis(30), PATIENCE), "at rest");
+    let offer = vec![DragData { mime: "text/plain;charset=utf-8".into(), data: DragBytes::Bytes(Arc::from(&b"Buy milk"[..])) }];
+    let actions = DragActions { copy: true, move_: false };
+    let mut turn = 1;
+    let mut drag_out = |stage: &mut StageHandle, content: &mut ContentEnds| {
+        stage.send(StageCtl::Pointer { output: 0, pos: [320.0, 200.0], kind: PointerCtl::Press { button: button::LEFT } });
+        wait("the press reached Content", || {
+            let mut got = false;
+            while let Some(e) = content.ui_rx.recv() {
+                got |= matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if item == card);
+            }
+            got
+        });
+        turn += 1;
+        send(content, turn, |t| t.shell.push(ShellRequest::DragOut { item: card, node: NodeRef(1), offer: offer.clone(), actions }));
+        wait("applied", || stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= turn);
+    };
+    let ended = |content: &mut ContentEnds| {
+        let mut end = None;
+        wait("the drag's end", || {
+            while let Some(e) = content.ui_rx.recv() {
+                if let UiEvent::DragOutEnded { item, dropped } = e {
+                    end = Some((item, dropped));
+                }
+            }
+            end.is_some()
+        });
+        end.expect("ended")
+    };
+    // Dragged onto the window and released there: the program's drop, at its own point; Content
+    // hears that it ended off the canvas.
+    drag_out(&mut stage, &mut content);
+    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 80.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [650.0, 90.0], kind: PointerCtl::Release { button: button::LEFT } });
+    let mut got = Vec::new();
+    wait("the release over the window", || {
+        let p = stage.status.program_input.lock().expect("input");
+        got = p.iter().filter_map(|i| match i.ev {
+            ProgramEv::DragMotion { over, local, .. } => Some(("motion", i.window, over, local)),
+            ProgramEv::DragRelease { over, local, .. } => Some(("release", i.window, over, local)),
+            _ => None,
+        }).collect();
+        got.iter().any(|g| g.0 == "release")
+    });
+    assert_eq!(got, [("motion", window, Some(window), [50.0, 40.0]), ("release", window, Some(window), [100.0, 50.0])]);
+    assert_eq!(ended(&mut content), (card, None), "a drop on a program is the program's");
+    // The glue cannot start the drag (another drag runs, the pointer is locked): it turns the
+    // mode off, Content hears the end at once, and the pointer is the interface's again.
+    stage.status.program_input.lock().expect("input").clear();
+    drag_out(&mut stage, &mut content);
+    stage.send(StageCtl::ProgramDrag { on: false });
+    assert_eq!(ended(&mut content), (card, None));
+    stage.send(StageCtl::Pointer { output: 0, pos: [610.0, 90.0], kind: PointerCtl::Motion });
+    wait("the window has the pointer again", || stage.status.program_input.lock().expect("input").iter().any(|i| i.window == window && matches!(i.ev, ProgramEv::Motion { .. })));
+    assert!(!stage.status.program_input.lock().expect("input").iter().any(|i| matches!(i.ev, ProgramEv::DragMotion { .. })), "no drag after the refusal");
+    stage.stop().expect("clean stop");
+}

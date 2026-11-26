@@ -3049,6 +3049,14 @@ differently from what it says; **interim** something that stands in until a late
     every 10 ms while a unit is over its limit. A turn that ends in time costs the watchdog
     nothing; the Stage pays two `timerfd_settime` calls per blocking turn.
   - **Kept:** the frame fence's wake (DR-51's lead needs the submit-to-fence time).
+  - **The deadline's cost, measured** (26 November, after DR-61; the coordinator's question): about
+    11 `timerfd_settime` a program frame on the Stage thread, two per blocking turn at about 5.7
+    turns a frame. A pair costs 0.85 µs on this machine (a C loop at nice 19, load 15), so about
+    4.9 µs a frame, about 2 % of the Stage's 0.248 ms per program frame. Not disarming before
+    blocking (arming only when no deadline is pending) would cut them to one to three a frame. But
+    a deadline that fires while the Stage is blocked still wakes the watchdog: a cross-core wakeup,
+    about 4–7 µs and a C-state exit each, one to three a frame with the Stage's clusters of turns.
+    That is the worse trade, so the deadline stays as it is (agreed with the coordinator).
   - **Proof of no stall** (main's condition; `measure.sh programs-wakes`, 26 November 10:34–10:42,
     **quiet**; nested, a window in Niri; 30 s of continuous frames — the canvas panned — beside a
     program at its own pace, with 500 parent events a second on the tap's queue (`--parent-noise`,

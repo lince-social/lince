@@ -2999,6 +2999,19 @@ differently from what it says; **interim** something that stands in until a late
     replayed after; with the switch off, never taken), on lavapipe with GPU-assisted validation
     (only naga's 10684) and on the GPU with the hang watcher; every GPU suite and the lavapipe
     `program` scenarios (idle and still windows: 275 and 272 frames replayed, 3 recorded).
+  - **Measured** (`measure.sh programs-fast`, 26 November 09:52–09:57, **not quiet**: an `engine`
+    compile in the capped build slice; headless 1920 × 1080 at 60 Hz, one 480 × 270 program at
+    its own pace, the canvas idle; `bins/stage-proof-dr57` against `-dr58`, clean snapshots of
+    6f0033b8 and 8b58a030; three runs each, interleaved, median [range]; `measure/fast58-1126/`):
+    Stage CPU per program frame 0.322 ms [0.305–0.370] → 0.262 [0.254–0.321] (−19 %); the same
+    binary with the fast path off 0.319 [0.307–0.363]; as lince-next runs it (`--lean`: no
+    statistics, no GPU clock) 0.243 [0.242–0.285] (−25 %). Compose CPU p50 0.182 → 0.125 ms: its
+    stage-and-record part 0.077 → 0.017 ms (−78 %), the submission unchanged (0.095 ms, the
+    kernel's). GPU p50 unchanged (0.106 ms). Nested (a window in Niri, a callback-only commit after
+    each buffer): Stage CPU 0.426 [0.425–0.445] → 0.371 [0.368–0.396] (−13 %), stage-and-record
+    0.071 → 0.016 ms; the Stage, present, tap and seat threads together 0.695 → 0.639 ms per
+    frame. After the first frames every frame took the fast path (710–715 replays a 10 s run;
+    recorded 3 times headless, 9 nested: 3 swapchain images × 3 buffers).
 
 ## Design issues found
 
@@ -3197,3 +3210,33 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     lead is at least that time while it is among the class's last 60 frames, at most half the
     period like the tail. Spatial frames keep DR-23's rule. The first late frame of a pair stays
     (the GPU's minimum clock, owner decision `05u` #41). `LINCE_STAGE_LATE_HOLD=off` leaves it out.
+
+- **DW-9 — A spatial workspace's World from its saved records, kept in step on the Stage thread**
+  (the coordinator's item 3; the split agreed with the Program and approved; the World's W-67).
+  - **Calls.** `world_install(workspace, records) -> world` (the Program then shows it with
+    `set_spatial` and the saved camera, `lince_world::records::camera`), `world_change(workspace,
+    change)` for each applied J-24 operation (and a card's `3d.material` setting), `world_remove`
+    (an empty World at the same index, so no view's index moves), `spatial_camera(view)` to save
+    the camera; `StageCtl::World(WorldCtl)` for tests (`Probe` answers what a World holds). A second
+    install replaces the World in place: the old one's GPU objects retire past their frames, the
+    views showing it draw again, and Dynamics keeps its statics until the new World's replace them
+    (the same `StaticSet`, diffed).
+  - **Rows.** Records name placements by pid; their rows are found through the Program's
+    `set_item_pid` (looked up again when the placement table grows or a row is given to another
+    placement) and followed each spatial frame: a light, a model or a cloud moves with its row.
+    Each card's slab comes from its row — half extents (`half_ext[2]` the half depth the Program
+    sets from `Placement.depth`) times its scale, resolved pose, summary colour as tint — through a
+    dense per-row record of what it was made from: an unchanged row costs a compare (one pass over
+    the workspace's rows a spatial frame), a moved, resized, recoloured, hidden or departed row
+    changes its slab alone.
+  - **Imports** run on an `imports` worker, never on the Stage thread: once per asset id whatever
+    the worlds that want it, kept by id for every later World (models and clouds, `Arc`), landed
+    through the Stage's mail. A cloud whose record goes stops drawing and sorting at once, even
+    when its object's slot is reused.
+  - **Terrain** tiles are built on the splat worker (`WorkerJob::Tile`, at most 8 started a frame,
+    nearest first) for the tiles the view's camera wants, and released 2 s after nobody asked; a
+    changed field re-tiles (every tile, for now: W-67 reports the change, not its reach).
+  - **Colliders** are rebuilt at most once a frame after static geometry changed (slabs, models,
+    tiles, the field) and sent to Dynamics as their difference (DR-43).
+  - Interim: the ground-hole window (binding 6) is still not written, so terrain below the canvas
+    plane stays under the ground; a removed cloud's GPU memory goes only with its World.

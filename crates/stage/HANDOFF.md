@@ -221,6 +221,8 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **The marks stream (DR-56):** selection outlines through their rows' roots and the live rectangle through a Stage root, in a ring form that shades only a 1-device-px border | `scene/streams.rs` (`encode_marks`, `mark_root`, `OUTLINE_STYLE`), `scene/{types,drawlist}.rs` (`DrawCmd::rings`, `CmdClass::Rings`, the cull), `shaders/prim.wgsl`, `stage/compose.rs`; one line in shared `stage/mod.rs` | New; `marks_null`, `marks_gpu` (lavapipe and GPU) |
 | **Table changes written straight into mapped tables while no frame is in flight (DR-57):** no BLORP copy or barriers for a light frame | `gpu/{memory,bindings,frame}.rs`, `scene/table.rs` (`flush_into`), `stage/compose.rs` (`flush_table`) | New; GPU suites on lavapipe and the GPU; measured (below) |
 | **Measurement aids:** the proof's `--program-callback-commit` (a buffer commit and a callback-only commit a frame, Firefox's pattern); the Stage loop's wake-ups by cause (`StageCounters.turns_woken`, `woken_by_*`); `measure.sh` batches `programs-fast` (`FAST_OLD_BIN`) and `programs-prof` (`PERF=`, perf with `--user-callchains`); `keep-bin.sh` `SNAPSHOT=<rev>` | `proof/scenarios.rs`, `bin/stage-proof.rs`, shared `stage/mod.rs`, `scripts/` | New |
+| **A program window's frames through recorded command buffers (DR-58):** a frame that changed one window and draws it alone replays a command buffer recorded for an equal frame (16 entries keyed by target, buffers, scissor, set generation, destroyed targets, pipelines), rewriting only its view block and commands in the entry's fixed staging region; command buffers begun by their first command; pipeline statistics only when measuring; a whole frame covered by one opaque window draws from the window up; `LINCE_STAGE_FAST_PATH=off` | `gpu/frame.rs` (`fast`, `FastKey`, `ensure_begun`), `gpu/staging.rs` (`fixed`), `gpu/bindings.rs` (`generation`), `gpu/device.rs` (`targets_gone`), `stage/compose.rs` (`covered_from`, the offer), `stage/capture.rs` (`idle_for`) | New; `fast_gpu` (lavapipe with GPU-assisted validation, then the GPU with the hang watcher), every GPU suite; measured (below) |
+| **Measurement aids for the wake work:** the present thread's acquisition times (`AcquireStats`, in the nested host's stats), parent events on purpose (`--parent-noise HZ`, `WaylandTap::noise`), `--lean` (no clock, no statistics: as lince-next), the watchdog among the program scenario's other threads, `scripts/wakes.py`, `measure.sh programs-wakes` (`WAKE_OLD_BIN`), `StageCounters.fast_replays`/`fast_records` | `gpu/swapchain.rs`, `gpu/wsi.rs`, shell's `host/nested.rs` (one-off), `bin/stage-proof.rs`, `proof/scenarios.rs`, `scripts/` | New |
 
 ### Building, testing, measuring
 
@@ -265,6 +267,25 @@ program that draws MS after its callback), `--static-windows N`, `--program-size
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**The fast path (DR-58)** (`measure.sh programs-fast`, 26 November 09:52–09:57, **not quiet**: an
+`engine` compile in the capped build slice; one 480 × 270 program at its own pace, the canvas idle,
+60 Hz; `bins/stage-proof-dr57` against `-dr58`; three runs each, interleaved, median [range];
+`measure/fast58-1126/`, `python3 crates/stage/scripts/wakes.py` for the wake-ups):
+
+| Program-only frame | Stage CPU ms per program frame | compose CPU p50 | stage and record | submit | GPU p50 ms |
+| --- | --- | --- | --- | --- | --- |
+| DR-57, headless | 0.322 [0.305–0.370] | 0.182 | 0.077 | 0.095 | 0.106 |
+| DR-58, headless | **0.262** [0.254–0.321] | 0.125 | **0.017** | 0.095 | 0.106 |
+| DR-58, fast path off | 0.319 [0.307–0.363] | 0.180 | 0.076 | 0.097 | 0.105 |
+| DR-58, `--lean` (as lince-next) | **0.243** [0.242–0.285] | 0.114 | 0.016 | 0.087 | 0.102 |
+| DR-57, nested, callback-only commit after each buffer | 0.426 [0.425–0.445] | 0.184 | 0.071 | 0.099 | 0.112 |
+| DR-58, the same | **0.371** [0.368–0.396] | 0.129 | 0.016 | 0.097 | 0.112 |
+
+Nested, per program frame: the Stage woken 8.8 times (the host 4.5), the present thread 1.0, the
+tap 2.0, the seat 2.0, the watchdog 2.1 (126 a second); the Stage, present, tap and seat threads
+0.695 → 0.639 ms of CPU. What remains of a program frame's compose is the submission (0.095 ms:
+`vkQueueSubmit2` and the fence's sync file, the kernel's). Next: the wake coalescing (DR-59).
 
 **A program-only frame after DR-57, and what wakes the Stage** (`measure.sh programs-fast`, 26
 November 08:31–08:34, **quiet**, the guarded builds capped to one core, package 49–91 °C, CPU at
@@ -455,7 +476,11 @@ ShapedTitle}`, `RasterRequest::titles` and `RasterDone::titles` (next steps, ite
 
 1. **The program frame's fast path** (the coordinator's order of 26 November; the owner's park-mode
    concern; target: lince-next's 1.11 ms per vkcube frame against Niri's 0.81). Done: DR-57 (table
-   changes written straight into the mapped tables; no BLORP copy). Next:
+   changes written straight into the mapped tables; no BLORP copy) and DR-58 (recorded command
+   buffers, statistics only when measuring; figures above). The submission (0.095 ms) is next in
+   size: one timeline semaphore exported once and `DRM_IOCTL_SYNCOBJ_EVENTFD` per frame would
+   replace the sync file, its two `epoll_ctl` and its `close` (the open list). The text below is
+   the design DR-58 built, kept for reference:
    - **Command buffers reused on the one-surface fast path** with fixed staging slots. A
      program-only frame (DR-40/DR-44: only one opaque window changed, the filter starting at it)
      records: query reset and timestamps, the acquire barrier of the window's dmabuf, `begin_pass`

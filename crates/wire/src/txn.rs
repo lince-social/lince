@@ -40,6 +40,12 @@ pub struct Txn {
     /// activates or updates the input method, `Some(None)` deactivates it (no native field has
     /// focus).
     pub ime: Option<Option<ImeState>>,
+    /// Clicks of assistive technology Content's core ran this turn, as it resolved them from the
+    /// accessibility bridge (the AccessKit adapter's actions): the item and the node, in order.
+    /// Filled only by Content's core, never through `World`, so no component can write it: the
+    /// Stage takes a click on an open file picker's `hit_flags::PICK` control as a confirm gesture,
+    /// as a click released on it (stage DS-47). Applied before the transaction's shell requests.
+    pub access: Vec<(ItemId, crate::hit::NodeRef)>,
 }
 
 /// What the input method needs to know about the focused native field (02e §10.2, R10).
@@ -71,11 +77,12 @@ impl Txn {
         self.focused = None;
         self.focus_change = None;
         self.ime = None;
+        self.access.clear();
     }
 
     /// Whether the transaction changes nothing (it may still acknowledge input).
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.shell.is_empty() && self.font_defs.is_empty() && self.glyph_defs.is_empty() && self.focused.is_none() && self.focus_change.is_none() && self.ime.is_none()
+        self.items.is_empty() && self.shell.is_empty() && self.font_defs.is_empty() && self.glyph_defs.is_empty() && self.focused.is_none() && self.focus_change.is_none() && self.ime.is_none() && self.access.is_empty()
     }
 }
 

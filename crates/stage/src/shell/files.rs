@@ -172,6 +172,29 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Clicks of assistive technology Content's core ran (`Txn::access`, DS-47): one on a
+    /// `hit_flags::PICK` control of an open picker is a confirm gesture, as a click released on it
+    /// is. Applied before the transaction's shell requests, so the picker's choice in the same
+    /// transaction is honoured; the 1 s window and once per gesture hold as for the pointer.
+    pub(crate) fn access_clicks(&mut self, clicks: &[(ItemId, NodeRef)]) {
+        for &(item, node) in clicks {
+            if self.is_picker(item) && self.is_pick_control(item, node) {
+                self.confirm_pick(item);
+            }
+        }
+    }
+
+    /// Whether `node` of `item` is a `PICK` control in its newest hit map or in the one its output
+    /// shows (the assistive tree follows Content's newest state; the screen may lag a frame).
+    fn is_pick_control(&self, item: ItemId, node: NodeRef) -> bool {
+        let Some(it) = self.items.get(item as usize) else {
+            return false;
+        };
+        let picks = |m: &lince_wire::HitMap| m.regions().iter().any(|r| r.target == node && r.flags & hit_flags::PICK != 0);
+        let shown = self.item_row(item).and_then(|r| self.output_of_workspace(self.shell.placements.workspace[r as usize])).and_then(|o| self.outputs.get(o)).and_then(|out| it.hits.for_flipped(out.flipped_turn));
+        it.hits.newest().is_some_and(|m| picks(m)) || shown.is_some_and(|m| picks(m))
+    }
+
     fn confirm_pick(&mut self, picker: ItemId) {
         let now = now_ns();
         if let Some(s) = self.screen.files.sessions.iter_mut().find(|s| s.picker == picker) {

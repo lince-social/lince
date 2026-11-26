@@ -1707,6 +1707,11 @@ impl<H: Host> Stage<H> {
             let slots: Vec<u32> = txn.glyph_defs.iter().map(|d| d.slot).collect();
             self.text.ensure_curves(&slots, &mut self.raster_scratch);
         }
+        // Clicks of assistive technology first: a confirm gesture on an open file picker lets
+        // its choice in this transaction through (DS-47).
+        if !txn.access.is_empty() {
+            self.access_clicks(&txn.access);
+        }
         for req in txn.shell.drain(..) {
             match req {
                 ShellRequest::SetEdges { owner, edges } => self.set_edges_of(owner, &edges),

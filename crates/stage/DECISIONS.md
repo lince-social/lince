@@ -1463,6 +1463,23 @@ differently from what it says; **interim** something that stands in until a late
   toolbar 300 wide in a usable rectangle 200 wide gets 200, Content hears it, and gets 300 back),
   the unit test `a_pinned_box_stays_inside_the_usable_rectangle`.
 
+- **DS-47 — An assistive-technology click on an open picker's confirm control is a confirm
+  gesture** (`05u` #40; the shell's proposal, approved by the coordinator 26 November). AccessKit's
+  actions reach Content's core straight from the adapter thread, and only Content resolves their
+  hashed node ids. Content's core reports each click it ran in the turn's `Txn::access` (item,
+  node): a field it fills itself, never through `World`, so no component can write it. A
+  `ShellRequest` would not do: `World::shell` is public, so a component could push a forged
+  activation and then `FilePicked`. The Stage applies those clicks before the transaction's shell
+  requests: a click on a node named by a `hit_flags::PICK` region of an open picker's newest map,
+  or of the map its output shows, opens the same 1 s window as a click released on it, once per
+  gesture, so the picker's `FilePicked` in the same transaction is honoured. Anything else changes
+  nothing. **Accepted:** any client of the session's accessibility bus can ask for an action
+  (AT-SPI's `DoAction`); the gate treats that bus as the user's, as Linux desktops do. Content's
+  part (filling the field in `access_request`; taking `FilePicked` only from the picker's own code)
+  was routed by the coordinator. Test: `files_null` (clicks on the picker's entry, on another
+  element and on a picker that closed let nothing through; one on the Open control lets the
+  choice of its transaction through, once).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

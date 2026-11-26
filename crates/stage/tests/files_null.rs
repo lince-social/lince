@@ -225,3 +225,39 @@ fn the_programs_answer_reaches_the_requester() {
     assert_eq!(got, vec![format!("granted {card} notes.txt"), format!("refused {card} This is not a file")]);
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn an_assistive_click_on_the_pickers_open_control_is_a_confirm_gesture() {
+    let (mut stage, mut content, [card, picker, other]) = start();
+    open(&mut content, 2, card, picker);
+    // Clicks Content's core ran from the accessibility bridge, with the picker's choice in the
+    // same transaction (its handler ran in that turn): on the entry (no PICK), on another element,
+    // on the Open control of an element that is not a picker — none is a gesture.
+    send(&mut content, 3, |t| {
+        t.access.push((picker, NodeRef(5)));
+        t.access.push((other, NodeRef(2)));
+        t.shell.push(ShellRequest::FilePicked { picker, paths: vec![PathBuf::from("/home/someone/notes.txt")] });
+    });
+    applied(&stage, 3);
+    assert_eq!(gestures(&mut stage), vec![], "no click on a PICK control of the picker");
+    // On the Open control: the choice in the same transaction goes through, once.
+    send(&mut content, 4, |t| {
+        t.access.push((picker, NodeRef(7)));
+        t.shell.push(ShellRequest::FilePicked { picker, paths: vec![PathBuf::from("/home/someone/notes.txt")] });
+        t.shell.push(ShellRequest::FilePicked { picker, paths: vec![PathBuf::from("/home/someone/other.txt")] });
+    });
+    applied(&stage, 4);
+    let got = gestures(&mut stage);
+    assert_eq!(got.len(), 1, "one choice per gesture: {got:?}");
+    assert_eq!(got[0].paths, vec![PathBuf::from("/home/someone/notes.txt")]);
+    assert_eq!((got[0].requester, got[0].origin), (card, FileOrigin::Picked));
+    // The picker closed: an assistive click on its old control lets nothing through.
+    send(&mut content, 5, |t| {
+        t.shell.push(ShellRequest::FilePickerClosed { picker });
+        t.access.push((picker, NodeRef(7)));
+        t.shell.push(ShellRequest::FilePicked { picker, paths: vec![PathBuf::from("/home/someone/notes.txt")] });
+    });
+    applied(&stage, 5);
+    assert_eq!(gestures(&mut stage), vec![], "no session, no choice");
+    stage.stop().expect("clean stop");
+}

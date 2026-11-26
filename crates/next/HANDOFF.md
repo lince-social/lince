@@ -10,12 +10,14 @@ program); this file does not repeat them.
 Owned paths: `crates/next` (except `src/adapter/**`, the Backend workstream's since 24
 November; its section is below), `crates/journal`, `crates/scene`.
 
-> **Warning — never the owner's data.** `lince-practice` (the lesson engine's lessons) loads the
-> handbook through `lince-resources`, and without `LINCE_CONTENT` it falls back to a path under
-> `~/.config` — the owner's. Before anything calls `lince_practice::practice::lessons()` (or any
-> `lince_practice` function that loads content), lince-next must point `LINCE_CONTENT` at the
-> repository's handbook (or refuse to load lessons): no fallback to `~/.config`, ever. The same
-> holds for any crate that resolves Lince's default directories (P-01: the data directory).
+> **Never the owner's data.** `lince-practice` loads the handbook through `lince-resources`, which
+> kept its library under `~/.config/lince` whatever `LINCE_CONTENT` said (it wrote the handbook's
+> text into its catalogue there). Since round 8 lince-next sets `LINCE_CONTENT` in its start-up
+> re-exec (the repository's `institute/trails` unless a usable local path outside the owner's
+> directory is named) and the library's root to `<data>/content-library`
+> (`lesson::set_up_source`, P-51), and `lesson::Handbook::load` refuses to run before that. Tests
+> never load the handbook: they give the engine a handbook of their own. The same holds for any
+> crate that resolves Lince's default directories (P-01: the data directory).
 
 ## State (26 November)
 
@@ -40,7 +42,8 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Workspace switching (`src/spaces.rs`, P-44) | yes (round 6): every saved workspace a Stage workspace from the start (elements, additions, groups, camera), Content declaring its items at its first showing; `SwitchWorkspace`, `OpenWorkspace`, create (saved with its defaults, shown), trash of the shown one (its neighbour shown first), restore of one trashed before the run; the workspace commands bound (`workspace.next`, `.previous`, `.select-1`–`9`); the feed follows `WorkspaceShown`; cameras saved when the canvas leaves a workspace and at the end of an unrecorded run | unit tests (the feed follows the canvas; trash rules); the null Stage with Content: switch away and back with the camera kept, a bound command, create, trash of the shown one | — |
 | Desktop basics for park mode (P-45, round 7) | yes: a new window at the shown view's centre (cascaded while the view stays) or at the shown workspace's saved Program placement of its app id (each workspace's own, also after a restore from the trash), configured to its size; each output's record (`Scene::outputs`, by the host's output name) kept and saved when its canvas shows another workspace, and its saved workspace shown at start (else the latest of its history the Stage holds) outside runs of the workloads, the start workspace's items then waiting for its first showing like the others' (the relation Area too); the trash purged at start after the retention (`trash.rs`), the journal's first batch | `Places`; a real Wayland program on the null Stage at the view's centre, then at another workspace's saved placement and size; the output's record; an output starting on its saved workspace with Content (record saved at start and after a switch); the purge (what goes and lets go, the ops replayed, the retention, a ring of reveals); a purged workspace placed nowhere and gone after a restart (journal + null Stage) | — |
 | Overview's items (P-46, round 7) | yes: when Overview opens, the Stage lists each saved workspace's saved placements with their boxes; Content names them, marks the focused one and fits each workspace into its preview (`overview.rs`) | the preview fit (unit) | — |
-| The World of a spatial workspace (P-47, round 7) | yes: a spatial workspace placed at load with its items' slabs and 3D poses, its record carriers as rows, `Stage::world_install` from the J-24 records; saved J-24 operations as `world_change`; the setting `3d.material` (scene: `MATERIAL_KEY`, only a `Value::Pid`); the Program's switch leaves 3D (`set_flat`) and enters it for a spatial workspace, the 3D camera kept and saved; the room fixture (`fixtures::room`, its model written to `<data>/assets`) and `window --room` | records and changes (unit); the room on the null Stage: installed, its model landed, shown in 3D, two saved operations changing it, flat again on Graph; the scene's `3d.material` rule | — |
+| The World of a spatial workspace (P-47, round 7; P-52, P-55 round 8) | yes (round 8: the Stage leaves and enters 3D itself on every switch, DS-63; the user's View control turns a workspace to 3D and back, `Cameras::dim` saved): a spatial workspace placed at load with its items' slabs and 3D poses, its record carriers as rows, `Stage::world_install` from the J-24 records; saved J-24 operations as `world_change`; the setting `3d.material` (scene: `MATERIAL_KEY`, only a `Value::Pid`); the Program's switch leaves 3D (`set_flat`) and enters it for a spatial workspace, the 3D camera kept and saved; the room fixture (`fixtures::room`, its model written to `<data>/assets`) and `window --room` | records and changes (unit); the room on the null Stage: installed, its model landed, shown in 3D, two saved operations changing it, flat again on Graph; the scene's `3d.material` rule | — |
+| Lesson engine (`src/lesson.rs`, P-50, P-51, round 8) | yes, first slice: lessons from the handbook on the reviewed runner, on the Content thread; started by Elements' `TutorialOp::Start` from `lesson_pages`; the practice workspace created, shown, kept or discarded for good; the progress read and written on a `lessons` worker; the handbook's source and library root set before anything loads | unit tests (pages, TU35, the card, the progress file, the source rules); the null-Stage test (start from the palette's path, Next, Perform, Retry, Skip, the progress saved, Close then Discard, a start while one runs, Close then Keep, the purge's view) | the start's cost on the Content thread (below) |
 | Licences (P-49, round 7) | yes: the fonts and the core's main libraries with authors and licence texts (`licences.rs`, `licenses/`), set at install | every entry carries its licence (unit) | — |
 | Park-mode timeline (`programs.rs` `GlueEvents`, `window.rs` `timeline`) | yes (round 6): the run record's per-second timeline — frames, late ones by cause, Stage CPU, overruns, and the glue's commits, buffers, releases, dones, buffers held, longest hold, commit → present | — | first on fast-r7 |
 | Cursor arrow (`src/cursor.rs`, P-42) | yes: the theme's Default arrow loaded at start for hosts with a cursor plane | a unit test (sizes, pixels, hotspot) | — |
@@ -309,16 +312,34 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   buffers 60 a second, 0.9–1.9 vblanks a second without a Stage frame. lince-next 65.8 ms/s and
   656 wakeups/s (stage 50–53 ms/s at ~405/s); Niri + lince-next 154.9 ms/s and 929/s.
 
+### Round 8 (26 November, afternoon)
+
+- **The kiosk rerun on DR-62** was done by the seventh agent (above, fast-r9).
+- **The handbook's source is never the owner's configuration** (P-51; the practice crate's
+  one-off, 7f7b4ba7, with a child-process test against a poisoned configuration directory).
+- **The lesson engine's first slice** (P-50; 3430e993 and the round's next commit): lessons from the
+  handbook on the reviewed runner, the practice workspace created and shown, kept or discarded for
+  good, the progress on a worker, Elements' `TutorialOp::Start` and `lesson_pages`. **Its start on
+  the Content thread** (the null-Stage test, `--nocapture`; the debug test build, the frame path's
+  crates at opt-level 3, the workspace tools and `lince-practice` unoptimised; load 6.5–7.7, 3
+  runs): the start itself 155 µs (98–160: the page resolved, the runner, the practice workspace
+  asked for, the card set), then the turn that builds the card 14 µs (13–121). Not measured on a
+  fast build yet.
+- **Spatial workspaces through the Stage's own 3D switch** (P-52, shell's DS-63), the **3D camera's
+  keys** bound (P-53, shell's DS-68), the **palette's edit toggle** reaching the Stage (P-54), and
+  **programs not responding** fed to the model (the Compositor's ab24c6cf, Elements' d512235a).
+
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).
 
 ## Uncommitted or half-done
 
+- Round 8: everything is committed with its tests (7f7b4ba7 in `crates/practice`, 3430e993,
+  236f1055 and the hand-off): lince-next 129 pass (4 ignored). The `--switch` measurement's
+  figures are under "Round 8" when measured; not reached this round: see the next steps 1–3.
 - Round 7: the desktop basics (P-45), Overview's items (P-46), the World of a spatial workspace
-  (P-47), the panel's `placed` (P-48) and the licences (P-49) are committed with their tests:
-  lince-next 120 pass (4 ignored), scene 19, journal 33 (+1 ignored); the scripts arm the GPU
-  hang watcher. Not started: the lesson engine's first slice (next step 2, approved).
+  (P-47), the panel's `placed` (P-48) and the licences (P-49) are committed with their tests.
 - Round 6: workspace switching (P-44), the park-mode timeline and trace (9c5f308e) and the 3D
   records (J-24) are committed with their tests (see the state table).
 - Measured: the park-mode table on fast-r6 (round 6). Not yet: the debug-backend workload runs
@@ -416,6 +437,9 @@ owner's desktop runs at 0.
 - **Store and declarations** (`store.rs`): `catalogue()` for `Model::store`, `add_item(w, kind)`,
   `add(w, items)`, `declare(w, item, &NewItem)` with the World extension `Placing`,
   `restorable(scene, ws, skip)`, `organ_drain` (the Organ's `Add`).
+- **Lesson engine** (P-50, `lesson.rs`): `install(w, tools, adder, Source, data, lower)` (the
+  `lessons` worker), `tutorial(w, TutorialOp)` (Start and the card's commands), `trashed(w, pid)`,
+  `set_up_source(root, owner)` (start-up, before any handbook load), `Handbook::load`.
 - **Custom Castles** (P-37, `castles.rs`): `drain` (Content's outbox at turn end), `Worker`
   (`Job::Save`, `Add`, `Delete`, `Refresh`), `capture`, `encode`/`decode`, `instantiate`, `Library`
   (the directory and its limits), `journal_reader` (the journal's `Sender::read_scene`).
@@ -444,60 +468,39 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. (Done in round 7, fast-r8: see "Round 7".) The park-mode table again when `main` asks, the
-   same way: `nix develop .#interface -c crates/next/scripts/programs.sh` with every variant, 3
-   runs, native and inside interleaved per hold, under the fixed cap.
-2. **The lesson engine, first slice** (approved by `main`, 26 November; not started). The engine
-   is the reviewed, engine-free `lince-practice` crate (`practice::Runner`: lessons from the
-   handbook's practice declaration, steps with slug, subject and operation, Free/Assisted,
-   `next`/`skip`/`select`/`close`, `LearningProgress`), driven on the Content thread. The start path
-   is an **interim** palette command `help.practice` with the page as its argument (`/help/practice
-   <page>`, marked interim in `commands.rs` and DECISIONS; it goes when Elements adds
-   `TutorialOp::Start { page, mode }`, queued). A page names a lesson's step (start there) or a
-   lesson's subject (its first step). A lesson running is discarded first (TU2). Starting
-   remembers the workspace left and the edit mode, creates the workspace "Instinct practice"
-   through `Adder::create` and shows it (TU3). It sets `lesson`: title the subject's handbook
-   title, instructions the step's text or TU9's "This instruction is unavailable…", the status
-   line by phase, `can_perform` for a step with an operation, `practice` while the canvas shows
-   the practice workspace, `samples` empty in this slice, `target` while a step waits (none in
-   this slice). Ops: Next (a reading step advances; an operation step is Unavailable in this
-   slice, "not on the new core yet", and Skip records it so), Skip, Mode, Retry (`select` again),
-   Close (the summary with Keep and Discard), Keep (back to the workspace left with its edit mode,
-   the practice workspace kept), Discard (back the same way; the practice workspace trashed with
-   `workspace.trashed = 0`, so it is purged at the next start, and left out of the panel's lists
-   at once), Continue (the next lesson). **Content stays free of I/O** (`main`'s note): the handbook
-   is loaded off the Content thread at start (`practice::lessons()` forces it; set the content
-   source with `LINCE_CONTENT` pointing at the repository's handbook, because without it
-   `lince-practice` falls back to a path under `~/.config`, the owner's), and
-   `<data>/instinct-progress.json` is read once off the thread and saved atomically on a worker
-   after every card command, as `interface.lingua` is. **Assisted's gating** is shell's
-   `ShellRequest::Gate` (DS-52, Tab honours it, DS-58), Content's `Handlers::navigates` is missing:
-   include it only if it is a small step, else next. **Tests on the null Stage** (`main`): start a
-   lesson, Next and Skip, Close then Discard (the practice workspace trashed, purged at the next
-   start, the workspace left shown with its edit mode), and Close then Keep. **Measure** what
-   starting a lesson costs the Content thread. Not in the slice: the sample Cell (TU4, the
-   Backend's), the 97 operations' Perform through their features (TU18–TU19).
-3. **The rest of the workspace model** (Elements' spec, `crates/tools-workspace/HANDOFF.md` "For
-   the Program: integration"): `placed` (done, P-48), `licences` (done, P-49), the
-   lesson engine beyond its first slice (`lesson` with `practice` and `samples`: TU1–TU40 in Elements' PARITY.md — a
-   practice workspace created and shown, steps from the handbook's practice declaration, sample
-   data in a separate Cell; a round of its own), and the Stage commands for zoom and the edit toggle
-   (shell adds them to `lince_wire::screen::command` first; the palette runs them through Content
-   until then).
-4. (Done in round 7: see "Round 7".) The debug half again on a later build, the same way: two
-   holds per binary (`cards h1`, then `terminal editor images`), inside the dev shell.
-5. The World's rest (P-47's "not yet"): the Stage's own workspace commands and the swipe on a canvas
-   in 3D (shell: `set_view_workspace` refuses a spatial view; it could take it flat, as the
-   Program's switch does), saving `dim` when the user turns a workspace to 3D and back, custom
-   Castles carrying their items' 3D records. The 3D workstream measures the room's first frames
-   with `window --room` (step 1 of its own list).
-6. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a
-   Todo or Kanban (their queries), a code editor on a file picked through the interface's picker
-   (`editor.source` holds a grant's handle then, `05u` #40); the store's Castles group listing the
-   saved custom Castles (EM69). File grants: a drop on the bare canvas makes an item through
-   Content's placeholder (P-23).
-7. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the
-   daily workspaces' native items through the tools; the DRM host entry point; purging a workspace
+1. **The hidden workspace's memory** (`main`'s ask after shell's DS-66): `window --switch` is built
+   (P-56) — from the 1,000 cards to an empty workspace for 3.5 s and back, with the process's RSS,
+   the GPU's memory (i915 fdinfo) and Content's items, built items and row nodes before, after the
+   switch's first frame and 3 s later, and the switch's first frame. Run it on a clean fast
+   snapshot under the lock, 3 runs (`window.sh <bin> out.json -- --switch`), and report whether
+   Content keeps a hidden workspace's chunks, text and pictures (then it is Content's item).
+2. **The lesson engine, next slice** (P-50's "not in this slice"): the operation-to-control table
+   (each operation's target, role and accessible name, TU13–TU15; Elements' gate then engages),
+   the sample objects on the practice workspace (`samples`, TU5), Perform through the features and
+   their confirmation (TU17–TU19, Content's `Operations`: `report_operation` observed, `forbidden`
+   set for TU27), the sample Cell (TU4, the Backend's), recalling foundations (TU8); the start's
+   cost on a fast build.
+3. **The rest of the workspace model:** the picker's last folders (Elements' 3750f846:
+   `Model::last_folders` set at start from `<data>/picker-folders.json`, at most 32 requesters,
+   most recent first; `Op::FolderChosen` persisted atomically on a worker, as agreed); the tools'
+   settings saved with their placements (`Tools::settings`: a Todo's, a Kanban's query, an
+   editor's picked file through its grant, Content's C-108); custom Castles carrying their items'
+   3D records (`Scene::spatial` entries and the materials they name, remapped like the pids);
+   `view.spatial` / `view.flat` commands once agreed, and `Model::spatial` for a workspace restored
+   from the trash spatial (P-55); **a scene operation moving a placement to another workspace**
+   (`PlacementValue::Workspace` or an equivalent, undoable, its inverse restoring the old stacking
+   place; shell's "move item to workspace N" command waits on it).
+4. The park-mode table again when `main` asks (`programs.sh`, every variant, 3 runs, native and
+   inside interleaved per hold); the debug half again on a later build (two holds per binary).
+5. The World's rest (P-47's "not yet"): formula effects and asset textures are the 3D
+   workstream's; a flat workspace turned spatial gets its records' changes only after a reload
+   (P-55).
+6. Store kinds that need more than a kind: a terminal (its own session and command, P-33), a Todo
+   or Kanban (their queries), a code editor on a picked file (`05u` #40); the store's Castles group
+   listing the saved custom Castles (EM69). File grants: a drop on the bare canvas makes an item
+   through Content's placeholder (P-23).
+7. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); restoring the daily
+   workspaces' native items through the tools; the DRM host entry point; purging a workspace
    whose retention ends while the program runs (P-45) and refreshing the trash's days once a day.
 
 ## The backend adapter (`src/adapter/**`)

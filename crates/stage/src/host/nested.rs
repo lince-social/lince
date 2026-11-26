@@ -93,6 +93,26 @@ fn cursor_icon(shape: lince_wire::CursorShape) -> winit::window::CursorIcon {
     }
 }
 
+/// A program's cursor image (premultiplied ARGB8888) as straight RGBA bytes, which the toolkit's
+/// custom cursor takes (it premultiplies them again for its `wl_shm` buffer, DR-47).
+fn straight_rgba(argb: &[u32]) -> Vec<u8> {
+    let mut rgba = Vec::with_capacity(argb.len() * 4);
+    for &p in argb {
+        let a = p >> 24;
+        let c = |shift: u32| (((p >> shift) & 0xFF) * 255 + a / 2).checked_div(a).map_or(0, |v| v.min(255) as u8);
+        rgba.extend_from_slice(&[c(16), c(8), c(0), a as u8]);
+    }
+    rgba
+}
+
+/// The toolkit's custom cursor for a program's cursor image, its hotspot kept inside the image;
+/// `None` when the toolkit refuses it (larger than it takes).
+fn custom_cursor(image: &super::CursorImage) -> Option<winit::window::CustomCursorSource> {
+    let (w, h) = (u16::try_from(image.width).ok()?, u16::try_from(image.height).ok()?);
+    let hotspot = |v: i32, side: u16| u16::try_from(v.clamp(0, i32::from(side.max(1)) - 1)).unwrap_or(0);
+    winit::window::CustomCursor::from_rgba(straight_rgba(&image.argb), w, h, hotspot(image.hotspot[0], w), hotspot(image.hotspot[1], h)).ok()
+}
+
 /// Options of the nested host.
 #[derive(Clone, Debug)]
 pub struct NestedOptions {
@@ -226,6 +246,8 @@ pub struct NestedHost {
     seat: Option<SeatReader>,
     /// Each window's surface on the toolkit's connection, for the parent's pointer lock.
     surface_taps: Vec<crate::gpu::wsi::SurfaceTap>,
+    /// Per window, whether a program's own cursor image is its cursor now (DR-47).
+    custom_cursor: Vec<bool>,
     seat_rx: Receiver<SeatEvent>,
     /// The newest keymap from the seat, until the Stage takes it.
     keymap: Option<String>,
@@ -360,7 +382,8 @@ impl NestedHost {
         let stopper = tap_stop.clone();
         let tap_join = std::thread::Builder::new().name("wl-tap".into()).spawn(move || tap.run(stopper, tap_tx, tap_stats)).map_err(platform)?;
 
-        Ok(NestedHost { outs, seat, surface_taps, seat_rx, keymap: None, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop })
+        let custom_cursor = vec![false; surface_taps.len()];
+        Ok(NestedHost { outs, seat, surface_taps, custom_cursor, seat_rx, keymap: None, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop })
     }
 
     fn arm_timeout(&self) {
@@ -400,12 +423,46 @@ impl Host for NestedHost {
         let Some(window) = self.app.windows.get(o) else {
             return;
         };
+        // A shape (or none) replaces a program's own image (DR-47).
+        if let Some(c) = self.custom_cursor.get_mut(o) {
+            *c = false;
+        }
         match shape {
             None => window.set_cursor_visible(false),
             Some(s) => {
                 window.set_cursor(cursor_icon(s));
                 window.set_cursor_visible(true);
             }
+        }
+    }
+
+    /// A program's own cursor image (DR-47) becomes the window's cursor through the toolkit's
+    /// custom cursor: a `wl_shm` buffer on the toolkit's cursor surface, set with
+    /// `wl_pointer.set_cursor`, the hotspot divided by the parent's scale (a viewport for a
+    /// fractional one). The toolkit stays the only party that sets this window's cursor, and
+    /// applies it again at each enter. `None`: nothing; the shape that follows replaces it.
+    fn set_cursor_image(&mut self, o: OutputId, image: Option<&super::CursorImage>) {
+        let (Some(window), Some(shown)) = (self.app.windows.get(o), self.custom_cursor.get_mut(o)) else {
+            return;
+        };
+        let Some(image) = image else {
+            *shown = false;
+            return;
+        };
+        match custom_cursor(image) {
+            Some(source) => window.set_cursor(self.event_loop.create_custom_cursor(source)),
+            None => window.set_cursor(winit::window::CursorIcon::Default),
+        }
+        // Made visible once, when the image replaces a shape (or none); each later image is
+        // applied once, by `set_cursor`.
+        if !*shown {
+            window.set_cursor_visible(true);
+            *shown = true;
+        }
+        // The toolkit's requests leave with its connection's next flush, which an idle window
+        // may not make soon.
+        if let Some(t) = self.surface_taps.get(o) {
+            t.flush();
         }
     }
 
@@ -616,5 +673,27 @@ impl Drop for NestedHost {
         if let Some(j) = self.tap_join.take() {
             let _ = j.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_premultiplied_cursor_becomes_straight_rgba() {
+        // Opaque red, half-transparent black, a quarter-covered white, nothing.
+        let rgba = straight_rgba(&[0xFFFF_0000, 0x8000_0000, 0x4040_4040, 0x0000_0000]);
+        assert_eq!(rgba, [255, 0, 0, 255, 0, 0, 0, 128, 255, 255, 255, 64, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn the_toolkits_cursor_keeps_its_hotspot_inside_and_refuses_what_it_cannot_take() {
+        let image = |w: u32, h: u32, hotspot: [i32; 2]| super::super::CursorImage { width: w, height: h, hotspot, argb: vec![0xFF00_0000; (w * h) as usize].into() };
+        assert!(custom_cursor(&image(4, 4, [1, 2])).is_some());
+        // A hotspot outside the image is moved to its edge rather than refused.
+        assert!(custom_cursor(&image(4, 4, [9, -3])).is_some());
+        // Past what the toolkit takes.
+        assert!(custom_cursor(&image(70_000, 1, [0, 0])).is_none());
     }
 }

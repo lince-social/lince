@@ -19,7 +19,11 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 `HostEvent::Presented` carries `seq: Option<u64>` (the parent's `wp_presentation` sequence with
 its VSYNC flag), forwarded by `host/nested.rs`, matched in `stage/input.rs` and passed through
 `on_presented` (DR-45); `Stage::ensure_world` is `pub(crate)` for the static-collider sender
-(DR-43).
+(DR-43). Round 5, the programs' cursor images (DR-47): `CursorSent.image` and `HostCursorSent`,
+`cursor_wanted`/`pointer_image`/`take_cursor_update`/`sync_host_cursor` in `stage/input.rs`;
+`Host::set_cursor_image` (a default no-op) in `host/mod.rs`; the nested host's custom cursor
+(winit's `CustomCursor`, `custom_cursor`, `straight_rgba`, one flag per window) in
+`host/nested.rs`.
 
 ### What is built
 
@@ -143,7 +147,7 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
 `cursor_null`, `planes_null`, `spatial_null`. Shared files as above: exact-string edits only,
-commits through a private index (`07` §5). Decisions DR-1–DR-46 in [`DECISIONS.md`](DECISIONS.md).
+commits through a private index (`07` §5). Decisions DR-1–DR-47 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -181,6 +185,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **Overlay planes, the Stage side (DR-42):** Video and Game windows (`content_type`) in buffers without alpha offered for overlay planes (bottom view, nothing above meeting them, snapped to whole px); the composed frame leaves them out (no instances, not acquired); their next frames are overlay-only commits (`overlay_step`, no GPU work); a window leaving its overlay is redrawn; buffers held until the host lets them go, given back if a composed frame carrying them is discarded | `stage/compose.rs` (`overlay_candidates`, `plan_overlays`, `overlay_step`, `overlays_presented`, `overlays_flipped`), `stage/windows.rs` (`Planes`, `overlay_buffer`, `damage_in_window`), `stage/capture.rs`, shared `stage/mod.rs` (`StageCounters::overlay_frames`, one call in `on_flip`) | New; `planes_null` with a host that takes overlays; the GPU path (skipped commands) on lavapipe through `overlay_gpu`-style runs is next (no host with planes there) |
 | **Static colliders to Dynamics (DR-43):** the World's slabs and room proxies as boxes, model meshes as triangles (built once per mesh, shared by instances), terrain tiles as height grids; stable ids (object slot; tiles by key, high bit); once per spatial workspace, then the diff at each new `Colliders.version` (`Stage::set_colliders`); the Dynamics world made first | `scene/statics.rs`, `stage/spatial.rs` (`set_colliders`, `sync_statics`), `proof/h2.rs`; shell's `cards.rs` (`ensure_world` made `pub(crate)`, approved) | New; unit tests, `spatial_null` (the H2 world) |
 | **Streams culled to the damage; an opaque window's damage held by the px it paints (DR-44):** in a damage-filtered frame the arrow and proxy streams draw only the instances whose boxes meet the damage (≤ 16 runs each); holes and an exact window's surface damage use the px a surface paints (`painted_box`), so a frame that changed only an opaque window draws its quad alone, the filter starting at the window | `scene/drawlist.rs` (`filter_culled`, `cull_runs`), `stage/compose.rs` (`painted_box`, `opaque_holes`, `record`), `stage/windows.rs` (`damage_in_window`) | New; unit tests, lavapipe (`partial_redraw` images equal, `program` scenarios), measured below |
+| **Programs' own cursor images (DR-46, DR-47):** a cursor surface's shared-memory buffer read at its commit; on a cursor plane as `CursorUpdate::Image` once per image, on a host without one through `Host::set_cursor_image`; the nested host shows it as winit's custom cursor; the hotspot in buffer px (the glue multiplies by the buffer scale) | `stage/windows.rs`, `surfaces.rs`; shell's `stage/input.rs`, `host/{mod,nested}.rs` and the glue's line under the coordinator's one-off | New; `cursor_null`, the nested host's unit tests; not yet seen in a nested run |
 | **The parent's refresh count in nested feedback (DR-45):** `HostEvent::Presented { seq }` from the parent's `wp_presentation` (VSYNC only), given to programs as their sequence | `gpu/wsi.rs`, `stage/windows.rs` (`surfaces_shown`); shell's `host/{mod,nested}.rs`, `stage/{input,mod}.rs` under the coordinator's one-off | New; null suites; the Compositor's nested mpv check to rerun |
 
 ### Building, testing, measuring
@@ -353,29 +358,20 @@ Nothing of render's.
 
 ### Next steps, in order
 
-1. **The shell cursor one-offs** (still granted to render by the coordinator; DR-46 is step 1):
-   `CursorSent` gains `image: Option<(u64, u64)>` (surface, serial); `cursor_wanted` and
-   `take_cursor_update` (shell's `stage/input.rs`): while the pointer's program cursor is
-   `ProgramCursor::Surface(id)` and `Stage::program_cursor_image(id)` is `Some`, send
-   `CursorUpdate::Image` when (id, serial) changed, else `Move`; `sync_host_cursor`: on a host
-   without a cursor plane call a new `Host::set_cursor_image(o, Option<&CursorImage>)` (default
-   no-op, `host/mod.rs`) instead of `set_cursor_shape`; the nested host (`host/nested.rs`, winit)
-   shows it as its own cursor (a custom cursor from the pixels, the hotspot divided by the
-   parent's scale). A new image of the current program cursor must also wake the cursor path
-   (`arm_dirty`). Exact edits, the two-phase commit, the whole-tree check with lince-next.
-2. **`SurfaceEvent::WindowOutputs { window, outputs, scale_120 }`** for fractional scale: the
-   Compositor's temporary wildcard arm is in HEAD (4496a1fb), so the variant can be added; the
-   Compositor then handles it in the glue.
-3. **`ensure_item_text` once per transaction** (Content's finding, 26 November): it runs for every
+1. **`SurfaceEvent::WindowOutputs { window, outputs, scale_120 }`** for fractional scale: the
+   Compositor's temporary wildcard arm is in HEAD (4496a1fb); render adds the variant and, the
+   Compositor being paused, maps it in the glue under the coordinator's one-off
+   (`set_surface_outputs`, `set_surface_scale`) and removes the wildcard arm and its allow.
+2. **`ensure_item_text` once per transaction** (Content's finding, 26 November): it runs for every
    patched chunk and walks all the item's glyph lists; ensure each item's text once, after its
    patches. Measure a Markdown document and the terminal's take before and after.
-4. **`measure.sh suite-mix`** (images, program windows beside H1, H2; one hold).
-5. **The CPU remainder:** fixed staging slots so command buffers can be reused on the
+3. **`measure.sh suite-mix`** (images, program windows beside H1, H2; one hold).
+4. **The CPU remainder:** fixed staging slots so command buffers can be reused on the
    one-surface fast path (the frame's tables, view uniforms and commands live at per-frame staging
    offsets, and the acquire barriers name each frame's program buffer); then CPU per program frame
    against Niri (now 0.29–0.41 ms from 1 to 50 windows, DR-44). Nested-only costs by thread are in
    the figures of earlier rounds (the present helper, `wl-tap`, `wl-seat`, winit's monitor).
-6. Then: the Compositor's rerun of its classified hold and the mpv check (main forwards the
+5. Then: the Compositor's rerun of its classified hold and the mpv check (main forwards the
    results; DR-40, DR-41, DR-44 and DR-45 should clear the probe's misses and mpv's late
    intervals); overlay planes' leftovers (a headless host with planes for the skipped-command GPU
    path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once host-drm sets the

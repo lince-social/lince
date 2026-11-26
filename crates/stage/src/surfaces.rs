@@ -148,10 +148,10 @@ pub struct Commit {
     pub presentation_hint: PresentationHint,
     /// `wp_content_type_v1`.
     pub content_type: ContentType,
-    /// Cursor surfaces (`wl_pointer.set_cursor`): the hotspot in surface-local logical px, as the
-    /// Compositor tracks it (set_cursor's, moved by the surface's attach offsets); `None` for any
-    /// other surface. A program's cursor surface goes to a cursor plane with it
-    /// (`Surfaces::program_cursor_image`).
+    /// Cursor surfaces (`wl_pointer.set_cursor`): the hotspot in the buffer's px — the
+    /// Compositor's surface-local one (set_cursor's, moved by the surface's attach offsets) times
+    /// the buffer scale; `None` for any other surface. A program's cursor surface goes to a
+    /// cursor plane, or a nested host's parent, with it (`Surfaces::program_cursor_image`, DR-47).
     pub cursor_hotspot: Option<[i32; 2]>,
 }
 

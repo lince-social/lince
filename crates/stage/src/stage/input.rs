@@ -122,8 +122,8 @@ pub enum ProgramCursor {
     Hidden,
     /// A named shape ([`CursorShape::from_css_name`] maps the protocol's names).
     Shape(CursorShape),
-    /// The program's own cursor surface (the Compositor's id). The default arrow stands in until
-    /// render's cursor path shows a program's surface.
+    /// The program's own cursor surface (the Compositor's id): its image (DR-46, DR-47), or the
+    /// default arrow while it has none the Stage can read.
     Surface(u64),
 }
 
@@ -342,9 +342,8 @@ pub(crate) struct Seat {
     /// The constraint the host was last asked to put on its parent's pointer (DS-40): the output
     /// and what, in device px.
     pub host_constraint: Option<(usize, HostConstraintSent)>,
-    /// The shape a host that shows its parent's cursor was last given (DS-40): the output and
-    /// the shape, `None` hidden.
-    pub host_cursor: Option<(usize, Option<CursorShape>)>,
+    /// What a host that shows its parent's cursor was last given (DS-40, DR-47).
+    pub host_cursor: Option<HostCursorSent>,
     /// Room for a confinement's rectangles, reused each turn.
     confine_scratch: Vec<[f64; 4]>,
     /// The element whose content the pointer drags out of the canvas (DS-43).
@@ -410,7 +409,15 @@ pub struct CursorSent {
     pub pos: Option<[f32; 2]>,
     /// The shape whose image it shows; `None`: the host's own.
     pub shape: Option<CursorShape>,
+    /// A program's own cursor image (`ProgramCursor::Surface`) shown instead of a shape's: its
+    /// surface and the image's serial (`Stage::program_cursor_image`), so each new image is sent
+    /// once (DR-47).
+    pub image: Option<(u64, u64)>,
 }
+
+/// What a host that shows its parent's cursor was last given (DS-40): the output, the shape
+/// (`None` hidden) and a program's own image, as surface and serial (DR-47).
+pub type HostCursorSent = (usize, Option<CursorShape>, Option<(u64, u64)>);
 
 /// What a touch point went down on.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -3052,11 +3059,16 @@ impl<H: Host> Stage<H> {
     }
 
     /// What output `o`'s cursor should show now: the hotspot where the Stage's pointer is (after
-    /// grabs, locks and confinement), with the image of the shape under it; hidden on the other
-    /// outputs and while the session is inactive.
+    /// grabs, locks and confinement), with the program's own image or the image of the shape
+    /// under it; hidden on the other outputs and while the session is inactive.
     fn cursor_wanted(&self, o: usize) -> CursorSent {
         if o != self.seat.output || self.seat.session_inactive || o >= self.outputs.len() {
             return CursorSent::default();
+        }
+        let pos = Some([self.seat.pos[0] as f32, self.seat.pos[1] as f32]);
+        // A program's own cursor surface with an image (DR-47).
+        if let Some(image) = self.pointer_image() {
+            return CursorSent { pos, shape: None, image: Some(image) };
         }
         // A program that hid its cursor while its window has the pointer: none (DS-40).
         let Some(want) = self.pointer_shape() else {
@@ -3069,13 +3081,24 @@ impl<H: Host> Stage<H> {
         } else {
             None
         };
-        CursorSent { pos: Some([self.seat.pos[0] as f32, self.seat.pos[1] as f32]), shape }
+        CursorSent { pos, shape, image: None }
+    }
+
+    /// The program cursor image the pointer shows now (DR-47): while a program window has the
+    /// pointer and its program's cursor is a surface of its own with an image (DR-46), that
+    /// surface and the image's serial. O(1): two map lookups.
+    fn pointer_image(&self) -> Option<(u64, u64)> {
+        let w = self.pointer_program()?;
+        let ProgramCursor::Surface(surface) = *self.seat.program_cursors.get(&w)? else {
+            return None;
+        };
+        self.surfaces.program_cursor_image(surface).map(|(serial, _)| (surface, serial))
     }
 
     /// The shape the pointer shows now (DS-40): while a program window has the pointer, what its
     /// program asked for (`None`: hidden; the default arrow when it asked for nothing yet, or for a
-    /// surface of its own, which render's cursor path does not show yet); elsewhere the cursor of
-    /// what lies under it.
+    /// surface of its own that has no image — none committed yet, a dmabuf, larger than 256 px:
+    /// with one it shows that, `pointer_image`); elsewhere the cursor of what lies under it.
     fn pointer_shape(&self) -> Option<CursorShape> {
         match self.pointer_program() {
             Some(w) => match self.seat.program_cursors.get(&w) {
@@ -3087,14 +3110,31 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Tells a host that shows its parent compositor's cursor (the nested host) the shape the
-    /// pointer shows, on the output it is on, when that changed (DS-40): one comparison a turn.
+    /// Tells a host that shows its parent compositor's cursor (the nested host) what the pointer
+    /// shows, on the output it is on, when that changed (DS-40): one comparison a turn. A
+    /// program's own image goes to a host without a cursor plane through `set_cursor_image`, again
+    /// at each new image (DR-47); a host with one takes it with its commits
+    /// (`take_cursor_update`).
     fn sync_host_cursor(&mut self) {
-        let want = (self.seat.output, self.pointer_shape());
-        if self.seat.host_cursor != Some(want) {
-            self.seat.host_cursor = Some(want);
-            self.host.set_cursor_shape(want.0, want.1);
+        let o = self.seat.output;
+        let want = (o, self.pointer_shape(), self.pointer_image());
+        if self.seat.host_cursor == Some(want) {
+            return;
         }
+        let had_image = self.seat.host_cursor.is_some_and(|h| h.0 == o && h.2.is_some());
+        self.seat.host_cursor = Some(want);
+        if !self.host.has_cursor_plane(o) {
+            if let Some((surface, _)) = want.2
+                && let Some((_, image)) = self.surfaces.program_cursor_image(surface)
+            {
+                self.host.set_cursor_image(o, Some(image));
+                return;
+            }
+            if had_image {
+                self.host.set_cursor_image(o, None);
+            }
+        }
+        self.host.set_cursor_shape(o, want.1);
     }
 
     /// Whether output `o`'s cursor plane must be told something: a cursor-only commit is due
@@ -3105,7 +3145,7 @@ impl<H: Host> Stage<H> {
 
     /// The cursor change for output `o`'s next commit (a frame's `present`, or
     /// `Host::present_cursor`), counted as given: a new image with the position when the shape
-    /// changed, else a move, a hide, or nothing.
+    /// or the program's own image changed (DR-47), else a move, a hide, or nothing.
     pub fn take_cursor_update(&mut self, o: usize) -> CursorUpdate {
         let want = self.cursor_wanted(o);
         if self.seat.cursor_sent.len() <= o {
@@ -3119,6 +3159,12 @@ impl<H: Host> Stage<H> {
         let Some([x, y]) = want.pos else {
             return CursorUpdate::Hide;
         };
+        if let Some((surface, _)) = want.image {
+            return match self.surfaces.program_cursor_image(surface) {
+                Some((_, i)) if want.image != sent.image || sent.pos.is_none() => CursorUpdate::Image { width: i.width, height: i.height, hotspot: i.hotspot, argb: i.argb.clone(), x, y },
+                _ => CursorUpdate::Move { x, y },
+            };
+        }
         match want.shape.and_then(|s| self.seat.cursor_images.get(&s)) {
             Some(i) if want.shape != sent.shape || sent.pos.is_none() => CursorUpdate::Image { width: i.width, height: i.height, hotspot: i.hotspot, argb: i.argb.clone(), x, y },
             _ => CursorUpdate::Move { x, y },

@@ -2272,6 +2272,50 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `cursor_null` (an image with its hotspot and pixels; a hotspot moved with a new serial;
     none past 256 px or for a surface without the role).
 
+- **DR-47 — A program's own cursor image reaches the pointer; the nested host shows it as the
+  toolkit's custom cursor** (steps 2 and 3 of the coordinator's approved cursor design; made in
+  shell's files under the coordinator's one-off, 26 November).
+  - **The shell side.** `CursorSent.image: Option<(surface, serial)>`. While the window with the
+    pointer has `ProgramCursor::Surface(id)` and `program_cursor_image(id)` is `Some`,
+    `cursor_wanted` asks for that image instead of a shape's; `take_cursor_update` sends
+    `CursorUpdate::Image` when (surface, serial) changed or the cursor was hidden, else `Move`. A
+    new image while the output is idle arms a cursor-only commit with no new hook: its serial
+    makes `cursor_pending` true at the next `arm_dirty`. On a host without a cursor plane
+    `sync_host_cursor` calls the new `Host::set_cursor_image(o, Some(&image))` (a default no-op),
+    again at each new image or hotspot, and `set_cursor_image(o, None)` then `set_cursor_shape`
+    when the program goes back to a shape. A surface with no image the Stage can read (none
+    committed, a dmabuf, past 256 px) shows the default arrow, as before.
+  - **Deviation (approved): winit's `CustomCursor`, not a cursor surface of our own.** The design
+    said: a cursor `wl_surface` of the nested host's own, a `wl_shm` buffer, `wl_pointer.set_cursor`
+    with the hotspot divided by the parent's scale. The nested host has two `wl_pointer`s on one
+    connection, winit's and the seat reader's (DS-1), and winit applies its own cursor again at
+    every enter. Two parties setting the cursor at each enter, in an order neither controls, would
+    leave the wrong one up. winit's custom cursor is that same mechanism (its cursor surface, a
+    `wl_shm` buffer from its pool, `set_cursor` with the hotspot divided by the parent's scale, a
+    viewport for a fractional scale), and only one party sets the cursor; winit applies it again
+    at each enter. The cost: winit takes straight RGBA and premultiplies it again, so a
+    translucent pixel may be off by 1 in 255. Each image is applied once. It is made visible only
+    when it replaces a shape, and the connection is flushed, since an idle window has no frame due
+    to carry the request.
+  - **Gap: the hotspot's unit.** The Compositor's hotspot is surface-local logical px, and the
+    image is buffer px. The glue now multiplies the hotspot by the buffer scale (approved; render's
+    DR-46 line in `crates/next/src/programs.rs`), so `CursorImage.hotspot` is in image px, as a
+    cursor plane needs. The image's own density is not carried. The nested host divides by the
+    parent's scale, so a program that draws its cursor at a scale other than the one it was told
+    shows it at the wrong size: Xwayland at 1 on a scale-2 parent shows it at half size. A cursor
+    plane shows it 1:1 in device px. The reference panel is at scale 1.
+  - **Known.** A cursor plane has no `CursorUpdate` that restores the host's own arrow. With no
+    theme image for `CursorShape::Default`, a program's image therefore stays on the plane after
+    the pointer leaves its window. The Program loads the theme's arrow (P-6). Otherwise a variant
+    for the host's own image is needed, with one arm in host-drm. A cursor surface with a null
+    buffer attached shows the default arrow, where Wayland means no cursor (programs hide the
+    cursor with `set_cursor(NULL)`, which is `ProgramCursor::Hidden`).
+  - Tests: `cursor_null` (on a host without a cursor plane: the image, a new image, a moved
+    hotspot, then a shape after it, then the image again; on a cursor plane: one image, motions as
+    moves, one image per new image); the nested host's unit tests (premultiplied to straight RGBA;
+    the hotspot kept inside; an image the toolkit cannot take refused); shell's null suites
+    unchanged.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

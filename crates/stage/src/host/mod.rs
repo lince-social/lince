@@ -323,6 +323,15 @@ pub trait Host {
         let _ = (o, shape);
     }
 
+    /// The pointer on output `o` shows a program's own cursor image (`ProgramCursor::Surface`,
+    /// DR-46), or no longer does (`None`; a [`Host::set_cursor_shape`] follows): for a host
+    /// without a cursor plane whose cursor is a parent compositor's (DR-47). Called again at each
+    /// new image. The hotspot is in the image's px. Hosts with a cursor plane take images through
+    /// [`CursorUpdate`] instead.
+    fn set_cursor_image(&mut self, o: OutputId, image: Option<&CursorImage>) {
+        let _ = (o, image);
+    }
+
     /// The time of the output's most recent vblank, when the host can ask for it without a
     /// flip (P-9): the Stage re-phases a clock that was idle with it.
     fn vblank_time(&self, o: OutputId) -> Option<Ns> {

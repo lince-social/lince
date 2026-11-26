@@ -8,12 +8,13 @@
 use lince_stage::gpu::TargetImage;
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::host::null::NullHost;
-use lince_stage::host::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
+use lince_stage::host::{AcquiredTarget, CursorImage, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
 use lince_stage::scene::damage::Region;
 use lince_stage::stage::proto::StageCtl;
 use lince_stage::stage::{PointerCtl, Stage, StageConfig, StageLinks, StageReport, StageStatus};
 use lince_stage::sync::{Sender, ThreadStats, mailbox};
 use lince_stage::time::{Ns, now_ns};
+use lince_wire::CursorShape;
 use std::os::fd::BorrowedFd;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -24,11 +25,22 @@ const PERIOD: u64 = 4_166_667; // 240 Hz
 /// What the host was given: (cursor-only commit, serial, target vblank, the cursor change).
 type Log = Arc<Mutex<Vec<(bool, u64, Ns, CursorUpdate)>>>;
 
+/// What a host that shows its parent's cursor was told (DR-47): a program's own image (width,
+/// hotspot) or none, and the shapes.
+#[derive(Clone, Debug, PartialEq)]
+enum Told {
+    Image(Option<(u32, [i32; 2])>),
+    Shape(Option<CursorShape>),
+}
+
+type Calls = Arc<Mutex<Vec<Told>>>;
+
 /// The null host with a cursor plane: a cursor-only commit flips at its target vblank like a frame.
 struct CursorHost {
     inner: NullHost,
     plane: bool,
     log: Log,
+    calls: Calls,
 }
 
 impl Host for CursorHost {
@@ -66,6 +78,12 @@ impl Host for CursorHost {
         self.inner.frame_completed(o, serial, now_ns());
         true
     }
+    fn set_cursor_shape(&mut self, _o: OutputId, shape: Option<CursorShape>) {
+        self.calls.lock().unwrap().push(Told::Shape(shape));
+    }
+    fn set_cursor_image(&mut self, _o: OutputId, image: Option<&CursorImage>) {
+        self.calls.lock().unwrap().push(Told::Image(image.map(|i| (i.width, i.hotspot))));
+    }
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
         self.inner.poll(now, events);
     }
@@ -97,6 +115,10 @@ impl Running {
 }
 
 fn start(plane: bool, log: Log) -> Running {
+    start_told(plane, log, Calls::default())
+}
+
+fn start_told(plane: bool, log: Log, calls: Calls) -> Running {
     let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
     let status = Arc::new(StageStatus::default());
     let wake = stage_ends.wake.clone();
@@ -111,7 +133,7 @@ fn start(plane: bool, log: Log) -> Running {
             let _keep = (_raster_req, _raster_done);
             let outputs = [HeadlessOutput { name: "C".into(), width: 800, height: 480, period_ns: PERIOD, scale: 1.0, phase_offset_ns: 0 }];
             let inner = NullHost::new(&outputs).map_err(|e| e.to_string())?;
-            let (mut stage, _grants) = Stage::new_null(CursorHost { inner, plane, log }, links, StageConfig::default(), ThreadStats::new(), st).map_err(|e| e.to_string())?;
+            let (mut stage, _grants) = Stage::new_null(CursorHost { inner, plane, log, calls }, links, StageConfig::default(), ThreadStats::new(), st).map_err(|e| e.to_string())?;
             let ws = stage.add_workspace();
             let view = stage.add_view(0, ws);
             stage.set_camera(view, [0.0, 0.0], 1.0);
@@ -258,4 +280,116 @@ fn a_program_cursor_surface_becomes_its_cursor_image() {
     // A surface that never had the cursor role has none.
     assert!(stage.program_cursor_image(10).is_none());
     stage.shutdown();
+}
+
+/// A shared-memory buffer of `w` × `h` px, every pixel `px` (premultiplied ARGB).
+fn cursor_shm(w: u32, h: u32, px: u32) -> lince_stage::surfaces::ShmDesc {
+    use lince_stage::surfaces::{ShmDesc, drm_format};
+    ShmDesc {
+        width: w,
+        height: h,
+        stride: w * 4,
+        fourcc: drm_format::ARGB8888,
+        bytes_per_pixel: 4,
+        copy: Arc::new(move |r: [i32; 4], dst: &mut [u8], stride: usize| {
+            for y in 0..r[3] as usize {
+                for x in 0..r[2] as usize {
+                    dst[y * stride + x * 4..y * stride + x * 4 + 4].copy_from_slice(&px.to_le_bytes());
+                }
+            }
+            true
+        }),
+    }
+}
+
+/// A program window over the whole output, its cursor surface 9 with a 2 × 2 image (hotspot
+/// [1, 0]) as its program's cursor, and the pointer on the window.
+fn program_with_its_cursor(r: &mut Running) -> lince_wire::WindowId {
+    use lince_stage::shell::placements::Pose;
+    use lince_stage::stage::ProgramCursor;
+    use lince_stage::stage::proto::SurfaceCtl;
+    use lince_stage::surfaces::{Attach, Commit, TreeSurface};
+    let (tx, rx) = std::sync::mpsc::channel();
+    let flips = r.status.flips[0].load(Ordering::Relaxed);
+    r.ctl.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(0.0, 0.0), size: [4_000.0, 3_000.0], tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [4_000.0, 3_000.0] }], reply: tx }));
+    let window = rx.recv_timeout(PATIENCE).expect("reply").expect("a window");
+    // A press or a motion reads what the output shows (C12.3): the window, once a frame with it
+    // has flipped.
+    assert!(r.wait(PATIENCE, |s| s.flips[0].load(Ordering::Relaxed) > flips && s.idle[0].load(Ordering::Relaxed)), "the window shown");
+    r.ctl.send(StageCtl::Surface(SurfaceCtl::ImportShm { buffer: 50, desc: cursor_shm(2, 2, 0xFF00_00FF), reply: None }));
+    r.ctl.send(StageCtl::Surface(SurfaceCtl::ImportShm { buffer: 51, desc: cursor_shm(3, 3, 0x8000_0000), reply: None }));
+    r.ctl.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 9, commit: Commit { serial: 1, attach: Attach::Buffer(50), damage: vec![[0, 0, 2, 2]], cursor_hotspot: Some([1, 0]), ..Default::default() } }));
+    r.ctl.send(StageCtl::ProgramCursor { window, cursor: ProgramCursor::Surface(9) });
+    r.ctl.send(StageCtl::Pointer { output: 0, pos: [600.0, 400.0], kind: PointerCtl::Motion });
+    window
+}
+
+/// A new image of surface 9: 3 × 3 with hotspot [2, 2].
+fn new_cursor_image(r: &mut Running, serial: u64, hotspot: [i32; 2]) {
+    use lince_stage::stage::proto::SurfaceCtl;
+    use lince_stage::surfaces::{Attach, Commit};
+    r.ctl.send(StageCtl::Surface(SurfaceCtl::Commit { surface: 9, commit: Commit { serial, attach: Attach::Buffer(51), damage: vec![[0, 0, 3, 3]], cursor_hotspot: Some(hotspot), ..Default::default() } }));
+}
+
+/// The ceiling of a wait on a condition under load; a passing run never waits for it.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// A program's own cursor image on a host without a cursor plane (DR-47): the host is given it
+/// while the program's window has the pointer, again at each new image and hotspot, and the shape
+/// after it when the program asks for one.
+#[test]
+fn a_programs_own_cursor_image_goes_to_a_host_without_a_cursor_plane() {
+    use lince_stage::stage::ProgramCursor;
+    let (log, calls) = (Log::default(), Calls::default());
+    let mut r = start_told(false, log.clone(), calls.clone());
+    let window = program_with_its_cursor(&mut r);
+    let told = |want: &Told| calls.lock().unwrap().iter().any(|c| c == want);
+    assert!(r.wait(PATIENCE, |_| told(&Told::Image(Some((2, [1, 0]))))), "the image: {:?}", calls.lock().unwrap());
+    new_cursor_image(&mut r, 2, [2, 2]);
+    assert!(r.wait(PATIENCE, |_| told(&Told::Image(Some((3, [2, 2]))))), "the new image: {:?}", calls.lock().unwrap());
+    // The hotspot alone moves: a new serial, the image again with it.
+    new_cursor_image(&mut r, 3, [0, 1]);
+    assert!(r.wait(PATIENCE, |_| told(&Told::Image(Some((3, [0, 1]))))), "the moved hotspot: {:?}", calls.lock().unwrap());
+    // A shape: the image goes, the shape follows.
+    calls.lock().unwrap().clear();
+    r.ctl.send(StageCtl::ProgramCursor { window, cursor: ProgramCursor::Shape(CursorShape::Text) });
+    assert!(r.wait(PATIENCE, |_| calls.lock().unwrap().ends_with(&[Told::Image(None), Told::Shape(Some(CursorShape::Text))])), "the shape after the image: {:?}", calls.lock().unwrap());
+    // Its surface again: the image it has.
+    r.ctl.send(StageCtl::ProgramCursor { window, cursor: ProgramCursor::Surface(9) });
+    assert!(r.wait(PATIENCE, |_| calls.lock().unwrap().last() == Some(&Told::Image(Some((3, [0, 1]))))), "the image again: {:?}", calls.lock().unwrap());
+    // Nothing went to a cursor plane.
+    assert!(log.lock().unwrap().iter().all(|e| !e.0), "no cursor-only commit");
+    r.stop();
+}
+
+/// A program's own cursor image on a cursor plane (DR-47): committed as an image while the
+/// program's window has the pointer, again only when the image or its hotspot changes; a motion
+/// moves it.
+#[test]
+fn a_programs_own_cursor_image_goes_to_the_cursor_plane_once_per_image() {
+    let (log, calls) = (Log::default(), Calls::default());
+    let mut r = start_told(true, log.clone(), calls.clone());
+    program_with_its_cursor(&mut r);
+    let images = |log: &Log| -> Vec<(u32, [i32; 2], f32, f32)> {
+        log.lock().unwrap().iter().filter_map(|e| match &e.3 {
+            CursorUpdate::Image { width, hotspot, x, y, .. } => Some((*width, *hotspot, *x, *y)),
+            _ => None,
+        }).collect()
+    };
+    assert!(r.wait(PATIENCE, |_| images(&log).contains(&(2, [1, 0], 600.0, 400.0))), "the image at the pointer: {:?}", log.lock().unwrap());
+    let n = images(&log).len();
+    // Motions over the window move it: no image again.
+    for k in 1..=10 {
+        r.ctl.send(StageCtl::Pointer { output: 0, pos: [600.0 + k as f64, 400.0], kind: PointerCtl::Motion });
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(r.wait(PATIENCE, |_| log.lock().unwrap().iter().any(|e| e.3 == CursorUpdate::Move { x: 610.0, y: 400.0 })), "moved: {:?}", log.lock().unwrap());
+    assert_eq!(images(&log).len(), n, "no image for a move");
+    // A new image at the next commit.
+    new_cursor_image(&mut r, 2, [2, 2]);
+    assert!(r.wait(PATIENCE, |_| images(&log).contains(&(3, [2, 2], 610.0, 400.0))), "the new image: {:?}", log.lock().unwrap());
+    assert_eq!(images(&log).len(), n + 1, "once");
+    // A host with a cursor plane is never asked for the parent's cursor image.
+    assert!(calls.lock().unwrap().iter().all(|c| !matches!(c, Told::Image(_))), "{:?}", calls.lock().unwrap());
+    r.stop();
 }

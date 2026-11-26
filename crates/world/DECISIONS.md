@@ -456,3 +456,23 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   buffer holds `gpu::HOLE_SLOTS` (4) windows, one per spatial view of a world: the view block's
   `holes.z` is the view's slot (it was the window's side, now the shader's `HOLE_SIDE`, checked
   against `HOLE_WINDOW` with `HOLE_WORDS`); `Terrain::holes` gives slot 0, the Stage the view's.
+
+- **W-76 — F5's check before a user's shader may run** (`04c` C8 "check (Prep)", `05g` §16;
+  `effect`). `effect::check(source, mode)` runs off the frame path and reports every finding with
+  its line and column for the editor: naga's parse and validation; the subset (no loop statement —
+  WGSL has no recursion —, at most 64 KiB, 2,048 lines and 64 functions, no entry point, no global
+  but `var<private>`: the engine gives `shade` its inputs); `shade` with its mode's signature (flat
+  and albedo `fn shade(uv: vec2<f32>, t: f32) -> vec4<f32>`, volume `fn shade(p: vec3<f32>, t: f32)
+  -> vec4<f32>`) and an optional `fn deform(p: vec3<f32>, t: f32) -> vec3<f32>`; and the expression
+  bound — a function's emitted expressions plus the ones no statement emits (constants, arguments,
+  call results), one per other statement, at each call one more and the callee's bound, the larger
+  arm of a branch or switch — computed callees first whatever the order of declaration;
+  `ops_bound = ops(shade) + ops(deform)`, refused past 4,096. **Gap:** the signatures (the
+  design names `shade` and `deform`, not their arguments) and counting a non-emitted expression
+  once per function rather than per use (it costs no instruction of its own). `tile_px` and
+  `worst_ns` give a tile's largest area for one slice's worst case of 2 ms at U13 ns an expression
+  and pixel (from the calibration; the Stage's slices, next). naga is now a dependency of this
+  crate (it was a dev-dependency, at the Stage's version: the lock is unchanged). Tests: a small
+  flat effect and its bound, a loop refused at its line, the subset and signatures, a program past
+  the bound (2^13 calls), a callee declared after its caller, `deform` in the bound, a tile within
+  2 ms at its worst.

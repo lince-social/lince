@@ -26,8 +26,8 @@ gltf = { version = "=1.4.1", default-features = false, features = ["utils", "KHR
 # `.gcloud` splat files of saved workspaces are FlexBuffers (DECISIONS.md W-40).
 flexbuffers = "=25.12.19"
 
-[dev-dependencies]
-# Shader validation and layout reflection, at the Stage's version and features.
+# Effects' check before a user's shader may run (F5, `effect`), and in tests shader validation and
+# layout reflection: at the Stage's version and features.
 naga = { version = "=30.0.2", features = ["wgsl-in", "spv-out"] }
 
 [lints]

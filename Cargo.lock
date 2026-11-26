@@ -14034,6 +14034,7 @@ dependencies = [
  "simba 0.10.2",
  "static_assertions",
  "thiserror 2.0.21",
+ "web-time",
  "wide 1.7.1",
 ]
 
@@ -14056,6 +14057,7 @@ dependencies = [
  "simba 0.10.2",
  "static_assertions",
  "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]

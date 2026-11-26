@@ -32,6 +32,7 @@
 //! the cards touch (`World::census`: pairs, convex tests, tests that touch, contact points) and,
 //! for each card that leaves the world, its height and vertical speed over its last half second.
 
+use lince_dynamics::engine::{Census, Phases};
 use lince_dynamics::{BodyKind, BodySpec, Config, DynCmd, Outbox, Pose, StaticShape, Tuning, World, WorldCmd, WorldSettings, local_links, spawn};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -229,6 +230,12 @@ fn world_only(sc: Scene, label: &str) {
     // Cards that left the world, and when; with `--diag`, each card's height and vertical speed
     // over its last half second, to tell a fall through a floor from a slow push through it.
     let mut fallen: Vec<Option<f64>> = vec![None; n as usize];
+    // The landing's end (`--landing`, seconds): the steps after it, and, with the feature
+    // `profile`, where each step went and the census at every step longer than a tick.
+    let landing: f64 = arg("--landing").and_then(|v| v.parse().ok()).unwrap_or(2.0);
+    let mut after_ns: Vec<u64> = Vec::new();
+    let (mut phase_sum, mut phase_after, mut phase_n, mut phase_after_n) = (Phases::default(), Phases::default(), 0u32, 0u32);
+    let mut slow: Vec<(f64, u64, Phases, Option<Census>)> = Vec::new();
     let mut trail: Vec<[(f32, f32); 60]> = if diag { vec![[(0.0, 0.0); 60]; n as usize] } else { Vec::new() };
     let t_all = Instant::now();
     for k in 0..(max_s * 120.0) as u64 {
@@ -252,6 +259,21 @@ fn world_only(sc: Scene, label: &str) {
         step_ns.push(ns);
         snap_ns.push((t2 - t1).as_nanos() as u64);
         (acc_ns, acc_max, acc_n) = (acc_ns + ns, acc_max.max(ns), acc_n + 1);
+        let s_now = (k + 1) as f64 / 120.0;
+        if s_now > landing {
+            after_ns.push(ns);
+        }
+        if let Some(ph) = w.phases() {
+            add_phases(&mut phase_sum, &ph);
+            phase_n += 1;
+            if s_now > landing {
+                add_phases(&mut phase_after, &ph);
+                phase_after_n += 1;
+            }
+            if ns > 8_333_333 {
+                slow.push((s_now, ns, ph, w.census()));
+            }
+        }
         let lone = w.lone_seen().unwrap_or_default();
         movers_acc += u64::from(lone.movers);
         (wake_ns, sleep_ns) = (wake_ns + lone.wake_ns, sleep_ns + lone.sleep_ns);
@@ -330,6 +352,27 @@ fn world_only(sc: Scene, label: &str) {
         }
     }
     let elapsed = t_all.elapsed().as_secs_f64();
+    after_ns.sort_unstable();
+    let phases_json = if phase_n > 0 {
+        let mut worst: Vec<&(f64, u64, Phases, Option<Census>)> = slow.iter().filter(|e| e.0 > landing).collect();
+        worst.sort_by_key(|e| std::cmp::Reverse(e.1));
+        let worst: Vec<String> = worst.iter().take(5).map(|e| format!("{{\"t\":{:.3},\"ms\":{:.3},\"phases\":{},\"census\":{}}}", e.0, e.1 as f64 / 1e6, phases_json(&e.2, 1), e.3.map_or("null".into(), |c| census_json(&c)))).collect();
+        let landing_slow: Vec<&(f64, u64, Phases, Option<Census>)> = slow.iter().filter(|e| e.0 <= landing).collect();
+        let mut land = Phases::default();
+        for e in &landing_slow {
+            add_phases(&mut land, &e.2);
+        }
+        format!(
+            ",\"phases_mean\":{},\"phases_after_mean\":{},\"slow_steps\":{},\"landing_slow_mean\":{},\"worst_after\":[{}]",
+            phases_json(&phase_sum, phase_n),
+            phases_json(&phase_after, phase_after_n),
+            slow.len(),
+            phases_json(&land, landing_slow.len() as u32),
+            worst.join(",")
+        )
+    } else {
+        String::new()
+    };
     let drag = arg("--drag").and_then(|v| v.parse::<f64>().ok()).filter(|_| !rest_s.is_nan()).map(|d| drag_through(&mut w, n, d));
     let steps = step_ns.len();
     let mut sorted = step_ns.clone();
@@ -340,7 +383,7 @@ fn world_only(sc: Scene, label: &str) {
     let loadavg = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
     let series_json: Vec<String> = series.iter().map(|e| format!("[{:.2},{},{},{:.3},{:.3},{},{:.1},{},{}]", e.0, e.1, e.2, e.3, e.4, e.5, e.6, e.7, e.8)).collect();
     let summary = format!(
-        "{{{label},\"mode\":\"world\",\"statics\":{statics},\"statics_in_engine\":{run_by_engine},\"mesh_triangles\":{triangles},\"steps\":{steps},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"awake_mean\":{:.1},\"contacts_max\":{contacts_max},\"half_asleep_s\":{half_asleep:.3},\"asleep_95_s\":{most_asleep:.3},\"rest_s\":{rest_s:.3},\"fallen\":{},\"cpu_share_settling\":{:.4},\"cpu_s_to_rest\":{:.3},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\",\"series\":[{}]{}}}",
+        "{{{label},\"mode\":\"world\",\"statics\":{statics},\"statics_in_engine\":{run_by_engine},\"mesh_triangles\":{triangles},\"steps\":{steps},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"awake_mean\":{:.1},\"contacts_max\":{contacts_max},\"half_asleep_s\":{half_asleep:.3},\"asleep_95_s\":{most_asleep:.3},\"rest_s\":{rest_s:.3},\"fallen\":{},\"cpu_share_settling\":{:.4},\"cpu_s_to_rest\":{:.3},\"landing_s\":{landing},\"after_steps\":{},\"p50_after_ms\":{:.4},\"p99_after_ms\":{:.4},\"max_after_ms\":{:.4},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\",\"series\":[{}]{}}}",
         mean / 1e6,
         quantile(&sorted, 0.5) / 1e6,
         quantile(&sorted, 0.95) / 1e6,
@@ -352,9 +395,13 @@ fn world_only(sc: Scene, label: &str) {
         fallen.iter().flatten().count(),
         mean / 1e9 * 120.0,
         sorted.iter().sum::<u64>() as f64 / 1e9,
+        after_ns.len(),
+        quantile(&after_ns, 0.5) / 1e6,
+        quantile(&after_ns, 0.99) / 1e6,
+        after_ns.last().copied().unwrap_or(0) as f64 / 1e6,
         loadavg.trim(),
         series_json.join(","),
-        drag.as_ref().map_or(String::new(), |d| format!(",\"drag\":{}", d.json())),
+        drag.as_ref().map_or(String::new(), |d| format!(",\"drag\":{}", d.json())) + &phases_json,
     );
     eprintln!(
         "{n} bodies, {statics} static colliders ({triangles} mesh triangles): {steps} steps, step mean {:.3} ms p50 {:.3} p95 {:.3} p99 {:.3} max {:.3}; snapshot {:.4} ms, merge {:.4} ms; awake mean {:.0}; half asleep at {half_asleep:.2} s, 95 % at {most_asleep:.2} s, at rest at {rest_s:.2} s; {} left the world; {:.1} % of a core while settling, {:.2} s of steps to rest",
@@ -369,6 +416,13 @@ fn world_only(sc: Scene, label: &str) {
         fallen.iter().flatten().count(),
         mean / 1e9 * 120.0 * 100.0,
         sorted.iter().sum::<u64>() as f64 / 1e9,
+    );
+    eprintln!(
+        "after the landing ({landing} s): {} steps, p50 {:.3} ms p99 {:.3} max {:.3}",
+        after_ns.len(),
+        quantile(&after_ns, 0.5) / 1e6,
+        quantile(&after_ns, 0.99) / 1e6,
+        after_ns.last().copied().unwrap_or(0) as f64 / 1e6
     );
     if let Some(d) = &drag {
         eprintln!(
@@ -591,4 +645,34 @@ fn threaded(sc: Scene, label: &str) {
 /// The thread's merge of a skipped snapshot into the next (`lince_wire::merge_unread`).
 fn lince_wire_merge(poses: &mut Vec<(u32, Pose, lince_dynamics::Vel)>, unread: &[(u32, Pose, lince_dynamics::Vel)], gone: &std::collections::HashSet<u32>, scratch: &mut Vec<(u32, Pose, lince_dynamics::Vel)>) {
     lince_wire::merge_unread(poses, unread, |row| !gone.contains(&row), scratch);
+}
+
+fn add_phases(sum: &mut Phases, p: &Phases) {
+    sum.step += p.step;
+    sum.user_changes += p.user_changes;
+    sum.broad += p.broad;
+    sum.narrow += p.narrow;
+    sum.islands += p.islands;
+    sum.solver += p.solver;
+    sum.ccd += p.ccd;
+}
+
+/// Phases summed over `n` steps, as their mean, ms.
+fn phases_json(p: &Phases, n: u32) -> String {
+    let d = f64::from(n.max(1));
+    format!(
+        "{{\"n\":{n},\"step\":{:.4},\"user_changes\":{:.4},\"broad\":{:.4},\"narrow\":{:.4},\"islands\":{:.4},\"solver\":{:.4},\"ccd\":{:.4}}}",
+        p.step / d,
+        p.user_changes / d,
+        p.broad / d,
+        p.narrow / d,
+        p.islands / d,
+        p.solver / d,
+        p.ccd / d
+    )
+}
+
+fn census_json(c: &Census) -> String {
+    let w = |w: &lince_dynamics::engine::ContactWork| format!("[{},{},{},{}]", w.pairs, w.tests, w.touching, w.points);
+    format!("{{\"cards\":{},\"boxes\":{},\"meshes\":{},\"grids\":{}}}", w(&c.cards), w(&c.boxes), w(&c.meshes), w(&c.grids))
 }

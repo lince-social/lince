@@ -820,6 +820,11 @@ impl World {
         self.eng.contact_count()
     }
 
+    /// Where rapier's last step spent its time (`None` without the feature `profile`; benches).
+    pub fn phases(&self) -> Option<crate::engine::Phases> {
+        self.eng.phases()
+    }
+
     /// Rapier's narrow phase by what a card touches (`None` on the planar engine; for benches).
     pub fn census(&self) -> Option<crate::engine::Census> {
         self.eng.census()

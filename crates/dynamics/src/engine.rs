@@ -116,6 +116,19 @@ pub struct ContactWork {
     pub points: usize,
 }
 
+/// Where rapier's last step spent its time, ms (feature `profile`: rapier's own timers).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Phases {
+    pub step: f64,
+    /// Bodies and colliders changed since the last step.
+    pub user_changes: f64,
+    pub broad: f64,
+    pub narrow: f64,
+    pub islands: f64,
+    pub solver: f64,
+    pub ccd: f64,
+}
+
 /// Rapier's narrow phase by what a card touches: another card (or a sleeper's stand-in), a
 /// static box, a static mesh, a height grid.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1237,6 +1250,25 @@ impl Engine {
             Engine::Planar(p) => p.plane.contact_count(),
             Engine::Rapier(e) => e.narrow.contact_pairs().filter(|p| p.has_any_active_contact()).count(),
         }
+    }
+
+    /// Where rapier's last step spent its time (`None` without the feature `profile`, and on the
+    /// planar engine).
+    pub fn phases(&self) -> Option<Phases> {
+        let Engine::Rapier(e) = self else { return None };
+        if !cfg!(feature = "profile") {
+            return None;
+        }
+        let c = &e.pipeline.counters;
+        Some(Phases {
+            step: c.step_time_ms(),
+            user_changes: c.stages.user_changes.time_ms(),
+            broad: c.cd.broad_phase_time.time_ms() + c.cd.final_broad_phase_time.time_ms(),
+            narrow: c.cd.narrow_phase_time.time_ms(),
+            islands: c.stages.island_construction_time.time_ms(),
+            solver: c.stages.solver_time.time_ms(),
+            ccd: c.stages.ccd_time.time_ms(),
+        })
     }
 
     /// Rapier's narrow phase by what a card touches (O(pairs + tests): for benches; the planar

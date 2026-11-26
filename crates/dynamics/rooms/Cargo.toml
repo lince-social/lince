@@ -8,6 +8,10 @@ description = "Dynamics' spatial piles bench in the product's room: the H2 fixtu
 # A package of its own so that lince-dynamics never names the renderer (the coordinator, round 5).
 # The bench's machinery is lince-dynamics' `src/bin/spatial/piles.rs`, included by path.
 
+[features]
+# Rapier's timers of each step's phases (lince-dynamics' `profile`).
+profile = ["lince-dynamics/profile"]
+
 [[bin]]
 name = "dynamics-rooms"
 path = "src/main.rs"

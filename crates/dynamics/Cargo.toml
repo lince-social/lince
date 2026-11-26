@@ -28,6 +28,9 @@ plane = []
 # rapier's 2 × 2 block contact solver, on in rapier's own defaults. A feature so that H1 can be
 # measured with and without it.
 block-solver = ["rapier3d-f64?/block-solver", "rapier3d?/block-solver"]
+# Rapier's own timers of each step's phases, for benches (`World::phases`): broad and narrow
+# phase, islands, solver, CCD. Off in the product.
+profile = ["rapier3d-f64?/profiler", "rapier3d?/profiler"]
 
 [[bin]]
 name = "dynamics-h1"

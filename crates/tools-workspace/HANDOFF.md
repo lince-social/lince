@@ -45,58 +45,61 @@ saved: EL-30).
 
 Content time per event on the stage double (`examples/measure.rs`, fast profile, 60 samples per
 event; Content's handlers, turns and deferred units only), and the computations each event re-ran.
-Measured 2026-11-26 03:20 under the lock (`take-lock.sh`), **quiet** (wait-quiet passed; load 3.2,
-package 54 °C, governor powersave), with a binary built at 03:13 from HEAD 96063183 and this round's
-uncommitted work (the tree and the diff's hash are in `tree.txt`). Raw runs, ambient conditions and
-the summary: `.agents/reports/interface-architecture/measurements/2026-11-26-elements/`; the
-earlier rounds' are its siblings `2026-11-25-elements/` (under load) and `2026-11-24-elements/`.
-**Measured before** the shortcut editor's virtual list (EL-24) and the picker's one-computation
-rows (EL-39): "one key in the shortcut search" and "a type-ahead letter in the picker" are the
-keyed rows' and four computations per picker row's figures.
+Measured 2026-11-26 04:15 under the lock (`take-lock.sh`), **quiet** (wait-quiet passed; load 4.6,
+package 57 °C, governor powersave), with a binary built from 7a70dde2 (`tree.txt` beside the runs).
+Raw runs, ambient conditions and the summary:
+`.agents/reports/interface-architecture/measurements/2026-11-26-elements-b/`; the same events at
+03:20, before the shortcut editor's virtual list and the picker's one-computation rows, are in
+`2026-11-26-elements/`; the earlier rounds' in `2026-11-25-elements/` (under load) and
+`2026-11-24-elements/`.
 
 | Event | median of 3 runs | spread of the runs' medians | computations | 25 Nov, under load |
 | --- | --- | --- | --- | --- |
-| enter edit mode (panel + General built) | 127.1 µs | 125.0–137.7 µs | 36 | 259.1 µs |
-| enter edit mode again (rows kept 2 s) | 9.4 µs | 9.4–10.2 µs | 4 | 21.7 µs |
-| leave edit mode | 7.2 µs | 7.1–8.0 µs | 4 | 17.5 µs |
-| switch the panel's tab | 33.9 µs | 33.9–34.2 µs | 16 | 80.6 µs |
-| the selection changes (panel open, 1 or 2 items) | 35.1 µs | 33.1–39.1 µs | 1 | 81.8 µs |
-| one key in the shortcut search (100 commands) | 131.2 µs | 130.5–133.2 µs | 33 | 333.8 µs |
-| ask to delete two items (dialog built) | 9.4 µs | 9.0–9.8 µs | 2 | 21.5 µs |
-| ask again (rows kept 2 s) | 4.9 µs | 4.9–5.0 µs | 1 | 11.3 µs |
-| cancel the deletion | 5.2 µs | 5.1–5.2 µs | 1 | 11.8 µs |
-| show a tooltip (the Stage's hover) | 1.0 µs | 0.9–1.0 µs | 0 | 2.2 µs |
-| show a tooltip | 0.6 µs | 0.6–0.6 µs | 0 | 1.4 µs |
-| hide a tooltip | 0.4 µs | 0.4–0.4 µs | 0 | 1.0 µs |
-| open Overview (2 workspaces, 12 items, built) | 23.4 µs | 22.8–24.7 µs | 3 | 56.4 µs |
-| open Overview again (rows kept 2 s) | 0.4 µs | 0.4–0.4 µs | 0 | 1.0 µs |
-| close Overview (Escape) | 0.5 µs | 0.5–0.5 µs | 0 | 1.2 µs |
-| the tutorial's card shows its next page | 24.3 µs | 24.0–24.4 µs | 1 | 55.9 µs |
-| open a dropdown's menu (12 choices) | 33.8 µs | 33.6–37.7 µs | 0 | 74.9 µs |
-| choose in an open menu | 37.6 µs | 36.0–64.0 µs | 2 | 90.7 µs |
-| one slider step (key) | 9.7 µs | 9.3–17.2 µs | 3 | 23.3 µs |
-| one step of the Stage's slider drag | 10.3 µs | 9.0–17.6 µs | 3 | 22.9 µs |
-| a hex colour typed (picker closed) | 13.7 µs | 12.1–22.2 µs | 3 | 27.9 µs |
-| open the colour picker (square, strip painted) | 32.4 µs | 32.4–33.0 µs | 19 | 75.3 µs |
-| one step of the Stage's drag in the picker's square | 26.2 µs | 26.1–28.1 µs | 16 | 65.2 µs |
+| enter edit mode (panel + General built) | 133.2 µs | 109.0–148.4 µs | 36 | 259.1 µs |
+| enter edit mode again (rows kept 2 s) | 9.7 µs | 9.3–10.3 µs | 4 | 21.7 µs |
+| leave edit mode | 8.0 µs | 7.7–8.1 µs | 4 | 17.5 µs |
+| switch the panel's tab | 41.3 µs | 37.6–43.7 µs | 16 | 80.6 µs |
+| the selection changes (panel open, 1 or 2 items) | 36.7 µs | 34.2–39.9 µs | 1 | 81.8 µs |
+| one key in the shortcut search (100 commands) | 128.1 µs | 119.2–139.6 µs | 36 | 333.8 µs |
+| ask to delete two items (dialog built) | 10.5 µs | 10.3–11.2 µs | 2 | 21.5 µs |
+| ask again (rows kept 2 s) | 5.7 µs | 5.4–5.8 µs | 1 | 11.3 µs |
+| cancel the deletion | 6.0 µs | 5.9–6.2 µs | 1 | 11.8 µs |
+| show a tooltip (the Stage's hover) | 1.2 µs | 1.1–1.2 µs | 0 | 2.2 µs |
+| show a tooltip | 0.7 µs | 0.6–0.7 µs | 0 | 1.4 µs |
+| hide a tooltip | 0.5 µs | 0.4–0.5 µs | 0 | 1.0 µs |
+| open Overview (2 workspaces, 12 items, built) | 25.8 µs | 25.6–28.6 µs | 3 | 56.4 µs |
+| open Overview again (rows kept 2 s) | 0.5 µs | 0.5–0.5 µs | 0 | 1.0 µs |
+| close Overview (Escape) | 0.6 µs | 0.6–0.6 µs | 0 | 1.2 µs |
+| the tutorial's card shows its next page | 26.4 µs | 26.3–26.6 µs | 1 | 55.9 µs |
+| open a dropdown's menu (12 choices) | 35.1 µs | 34.7–35.3 µs | 0 | 74.9 µs |
+| choose in an open menu | 39.2 µs | 35.7–39.5 µs | 2 | 90.7 µs |
+| one slider step (key) | 9.6 µs | 9.4–9.8 µs | 3 | 23.3 µs |
+| one step of the Stage's slider drag | 9.1 µs | 9.1–9.6 µs | 3 | 22.9 µs |
+| a hex colour typed (picker closed) | 12.6 µs | 11.7–13.1 µs | 3 | 27.9 µs |
+| open the colour picker (square, strip painted) | 34.0 µs | 32.1–34.6 µs | 19 | 75.3 µs |
+| one step of the Stage's drag in the picker's square | 29.1 µs | 28.4–29.5 µs | 12 | 65.2 µs |
 | close the colour picker | 1.9 µs | 1.8–1.9 µs | 0 | 4.0 µs |
-| one answer typed into a question form | 8.5 µs | 8.3–8.9 µs | 0 | 20.6 µs |
-| open the schedule editor | 37.3 µs | 35.8–37.4 µs | 2 | 82.3 µs |
-| one key in the palette (1,000 Records) | 46.0 µs | 45.7–50.6 µs | 16 | 101.0 µs |
-| open the palette | 3.6 µs | 3.4–4.3 µs | 1 | 7.8 µs |
-| open the file picker (20 entries, listed) | 168.7 µs | 165.0–179.6 µs | 94 | new |
-| one step of the picker's choice (20,000 entries) | 16.9 µs | 16.1–17.2 µs | 3 | new |
-| a type-ahead letter in the picker (20,000) | 203.9 µs | 192.2–206.4 µs | 135 | new |
-| a type-ahead miss in the picker (20,000) | 66.7 µs | 66.6–68.4 µs | 0 | new |
-| show a folder of 20,000 entries (listed inline) | 2195.1 µs | 2183.7–2238.7 µs | 138 | new |
+| one answer typed into a question form | 9.1 µs | 8.5–9.4 µs | 0 | 20.6 µs |
+| open the schedule editor | 38.0 µs | 35.3–39.0 µs | 2 | 82.3 µs |
+| one key in the palette (1,000 Records) | 46.1 µs | 42.9–47.2 µs | 16 | 101.0 µs |
+| open the palette | 3.3 µs | 3.2–3.6 µs | 1 | 7.8 µs |
+| open the file picker (20 entries, listed) | 168.5 µs | 163.7–180.8 µs | 34 | new |
+| one step of the picker's choice (20,000 entries) | 17.5 µs | 16.5–18.0 µs | 3 | new |
+| a type-ahead letter in the picker (20,000) | 193.0 µs | 182.0–210.4 µs | 36 | new |
+| a type-ahead miss in the picker (20,000) | 67.5 µs | 67.2–70.7 µs | 0 | new |
+| show a folder of 20,000 entries (listed inline) | 2232.9 µs | 2223.7–2286.0 µs | 39 | new |
 
 Every event stays far inside a frame. New this round: the file picker opens in 169 µs (its card,
-the first listing of 20 entries and their rows), and one step of its choice over 20,000 entries
-costs 17 µs (two rows restyled); a type-ahead jump to a distant entry rebinds the rows in view
-(204 µs with four computations per row; one per row since); a type-ahead miss is one pass over
-20,000 names with nothing allocated (67 µs) and later letters of the same miss cost nothing;
-showing a folder of 20,000 entries costs 2.2 ms here because its listing and sorting run inline
-under the double — on a Content worker in the program. No frames while idle: both crates'
+the first listing of 20 entries and their rows, 34 computations), and one step of its choice over
+20,000 entries costs 18 µs (two rows restyled); a type-ahead jump to a distant entry rebinds the
+rows in view (193 µs; the computations fell from 135 to 36 with one per row, the time is the rows'
+text and layout); a type-ahead miss is one pass over 20,000 names with nothing allocated (68 µs),
+and later letters of the same miss cost nothing; showing a folder of 20,000 entries costs about
+2.2 ms here because its listing and sorting run inline under the double (on a Content worker in the
+program). A search key in the shortcut editor costs what it did with keyed rows (128 µs against
+131 µs at 100 commands), but opening the Shortcuts page now builds the rows in view only, and past
+a viewport the search no longer grows with the commands (`tests/costs.rs`). A tab switch costs
+7 µs more (the page's scroll view is made per tab now). No frames while idle: both crates'
 `null_stage.rs` assert that the real Stage composes nothing at rest at every step.
 
 ## API

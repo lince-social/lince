@@ -484,3 +484,70 @@ fn content_hides_a_tooltip_and_it_comes_back_only_after_the_pointer_left_and_ret
     assert_eq!(tips(&mut content, 4), vec![(9, true), (10, true), (10, false), (9, true)], "the return asks again");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn content_dragged_out_of_the_canvas_drives_a_drag_and_ends_with_where_it_landed() {
+    use lince_stage::stage::{NO_WINDOW, ProgramEv};
+    use lince_wire::{DragActions, DragBytes, DragData, DropAt};
+    let (mut stage, mut content, [card, ..]) = start();
+    // A press on the card's control (device 300–500 × 190–290).
+    stage.send(StageCtl::Pointer { output: 0, pos: [320.0, 200.0], kind: PointerCtl::Press { button: button::LEFT } });
+    wait("the press reached Content", || {
+        let mut got = false;
+        while let Some(e) = content.ui_rx.recv() {
+            got |= matches!(e, UiEvent::Pointer { item, kind: PointerKind::Press { .. }, .. } if item == card);
+        }
+        got
+    });
+    // Content decides the press became a drag of the card's text.
+    let offer = vec![DragData { mime: "text/plain;charset=utf-8".into(), data: DragBytes::Bytes(Arc::from(&b"hello"[..])) }];
+    let actions = DragActions { copy: true, move_: false };
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::DragOut { item: card, node: NodeRef(1), offer: offer.clone(), actions }));
+    wait("applied", || stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= 2);
+    stage.send(StageCtl::Pointer { output: 0, pos: [500.0, 300.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 400.0], kind: PointerCtl::Motion });
+    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 400.0], kind: PointerCtl::Release { button: button::LEFT } });
+    // The glue: the offer first, then the drag's motion and its release, in order.
+    let mut kinds = Vec::new();
+    wait("the drag's release", || {
+        let p = stage.status.program_input.lock().expect("input");
+        kinds = p.iter().map(|i| match &i.ev {
+            ProgramEv::CanvasDrag { offer: o, actions: a, .. } => {
+                assert_eq!((i.window, &o[..], *a), (NO_WINDOW, &offer[..], actions));
+                "offer"
+            }
+            ProgramEv::DragMotion { .. } => "motion",
+            ProgramEv::DragRelease { over: None, .. } => "release",
+            _ => "other",
+        }).collect::<Vec<_>>();
+        kinds.contains(&"release")
+    });
+    kinds.dedup();
+    assert_eq!(kinds, ["offer", "motion", "release"]);
+    // Content: its press cancelled, then the drag's end on the canvas, where nothing lies.
+    let mut seen = Vec::new();
+    wait("the drag's end", || {
+        while let Some(e) = content.ui_rx.recv() {
+            match e {
+                UiEvent::Pointer { item, kind: PointerKind::Cancel, .. } if item == card => seen.push("cancel".to_string()),
+                UiEvent::DragOutEnded { item, dropped } => {
+                    assert_eq!((item, dropped), (card, Some(DropAt { over_item: None, world: [200.0, 160.0], output: 0 })));
+                    seen.push("ended".to_string());
+                }
+                _ => {}
+            }
+        }
+        seen.len() == 2
+    });
+    assert_eq!(seen, ["cancel", "ended"]);
+    // A drag asked for with no press held is ignored.
+    stage.status.program_input.lock().expect("input").clear();
+    send(&mut content, 3, |t| t.shell.push(ShellRequest::DragOut { item: card, node: NodeRef(1), offer: offer.clone(), actions }));
+    wait("applied", || stage.status.txns.load(std::sync::atomic::Ordering::Relaxed) >= 3);
+    stage.send(StageCtl::Pointer { output: 0, pos: [610.0, 400.0], kind: PointerCtl::Motion });
+    let (tx, rx) = mpsc::channel();
+    stage.send(StageCtl::HitProbe { item: card, reply: tx });
+    rx.recv_timeout(PATIENCE).expect("probe");
+    assert!(!stage.status.program_input.lock().expect("input").iter().any(|i| matches!(i.ev, ProgramEv::CanvasDrag { .. } | ProgramEv::DragMotion { .. })), "no drag without a press held");
+    stage.stop().expect("clean stop");
+}

@@ -1364,6 +1364,34 @@ differently from what it says; **interim** something that stands in until a late
     `kept` for a pinned requester; the picker stays above an element restacked over it and takes a
     press between its controls; `file_granted` and `file_refused` reach Content).
 
+- **DS-43 — Native content dragged into programs rides the program-drag mode** (the coordinator's
+  approval, 26 November; the Compositor's X-09 `start_canvas_drag`). `lince_wire::drag`.
+  - **Who decides.** Content: when its press on a control becomes a drag of content that may leave
+    the canvas (its 5 px rule), it sends `ShellRequest::DragOut { item, node, offer: Vec<DragData {
+    mime, data: DragBytes::{Bytes(Arc<[u8]>), Grant(source)} }>, actions: DragActions { copy,
+    move_ } }`. It knows what can be dragged and builds the offer lazily; its round trip is well
+    under a millisecond.
+  - **The gate.** Honoured only while the Stage still holds that press's implicit grab
+    (`Grab::Content` of the same item and control): a drag the user is really doing. Otherwise,
+    or with an empty offer, ignored and counted.
+  - **The drag.** The press ends for Content as a `Cancel`; the pointer then drives the drag through
+    DS-14's mode, one routing path for programs' drags and canvas drags: `ProgramEv::CanvasDrag
+    { offer, actions }` first (window `NO_WINDOW`; the glue calls `start_canvas_drag`, and
+    `set_program_drag(false)` if it cannot start), then `DragMotion`, `DragRelease`, or
+    `DragCancel` on `Escape`. The cursor shows `Grabbing`.
+  - **The end.** Content hears `UiEvent::DragOutEnded { item, dropped }`: `None` over a program
+    (it took the drop or refused it) or when cancelled; `Some(DropAt { over_item, world, output })`
+    on the canvas, where the native drop is Content's (the element under the release, the world
+    point of the canvas view).
+  - **Files.** A grant's source travels in the offer; only the Program turns it into a `file://`
+    URI, and only on a drop the user makes onto a program, which is outside the component sandbox.
+    The path never returns to any component (the coordinator's condition).
+  - Content's `DragOut` and `DragOutEnded`, and the glue's `CanvasDrag` → `start_canvas_drag` with a
+    worker writing the bytes for `CanvasDragSend`, are theirs.
+  - Test: `elements_null` (the offer, the drag's motion and release to the glue in order; Content's
+    press cancelled and the end on the canvas with its world point; a `DragOut` with no press held
+    ignored).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

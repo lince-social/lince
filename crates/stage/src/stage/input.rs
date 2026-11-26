@@ -197,6 +197,12 @@ pub enum ProgramEv {
     /// `Escape` during the drag: cancel it. The drag mode ends; the key goes nowhere else.
     #[non_exhaustive]
     DragCancel {},
+    /// A drag of native content began (`ShellRequest::DragOut`, DS-43): start the Compositor's
+    /// drag with this offer (`start_canvas_drag`); `DragMotion`, `DragRelease` and `DragCancel`
+    /// follow as for a program's drag. Sent with [`NO_WINDOW`]. If the drag cannot start, the glue
+    /// calls `set_program_drag(false)`.
+    #[non_exhaustive]
+    CanvasDrag { offer: Arc<[lince_wire::DragData]>, actions: lince_wire::DragActions },
 }
 
 /// One event for a program window, in the order the Stage decided.
@@ -341,6 +347,8 @@ pub(crate) struct Seat {
     pub host_cursor: Option<(usize, Option<CursorShape>)>,
     /// Room for a confinement's rectangles, reused each turn.
     confine_scratch: Vec<[f64; 4]>,
+    /// The element whose content the pointer drags out of the canvas (DS-43).
+    pub canvas_drag: Option<ItemId>,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
@@ -465,6 +473,7 @@ impl Default for Seat {
             host_constraint: None,
             host_cursor: None,
             confine_scratch: Vec::new(),
+            canvas_drag: None,
             deliveries: Vec::new(),
         }
     }
@@ -1235,10 +1244,41 @@ impl<H: Host> Stage<H> {
     pub fn set_program_drag(&mut self, on: bool) {
         self.seat.program_drag = on;
         if !on {
+            self.end_canvas_drag(None);
             return;
         }
         // The press that started the drag in the program: its implicit grab is the drag now.
         self.seat.hover = None;
+    }
+
+    /// `ShellRequest::DragOut` (DS-43): Content's press on `node` of `item` became a drag of
+    /// content programs may take. Honoured only while the Stage holds that press's implicit grab:
+    /// the press ends for Content as a `Cancel`, and the pointer drives the drag as a program's.
+    pub fn drag_out(&mut self, item: ItemId, node: NodeRef, offer: Vec<lince_wire::DragData>, actions: lince_wire::DragActions) {
+        let Grab::Content { item: held, node: pressed, bind_gen, .. } = self.seat.grab else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        if held != item || pressed != node || offer.is_empty() || self.seat.program_drag {
+            self.counters.requests_ignored += 1;
+            return;
+        }
+        let t = now_ns();
+        self.send_pointer(item, node, bind_gen, PointerKind::Cancel, [0.0, 0.0], t);
+        self.seat.grab = Grab::None;
+        self.seat.hover = None;
+        self.seat.program_drag = true;
+        self.seat.canvas_drag = Some(item);
+        self.seat.cursor = CursorShape::Grabbing;
+        self.seat.program.push(ProgramInput { seq: self.input_seq, window: NO_WINDOW, ev: ProgramEv::CanvasDrag { offer: offer.into(), actions }, time: t });
+    }
+
+    /// The drag of native content ended (DS-43): Content hears where.
+    fn end_canvas_drag(&mut self, dropped: Option<lince_wire::DropAt>) {
+        if let Some(item) = self.seat.canvas_drag.take() {
+            self.seat.cursor = CursorShape::Default;
+            self.send_ui(UiEvent::DragOutEnded { item, dropped });
+        }
     }
 
     /// One drag event at device point `pos`: the window under it (or none: the canvas), the
@@ -1258,6 +1298,11 @@ impl<H: Host> Stage<H> {
             None => ProgramEv::DragMotion { over, local, world, output: o },
         };
         self.seat.program.push(ProgramInput { seq: self.input_seq, window: over.unwrap_or(NO_WINDOW), ev, time: t_dev });
+        // A drag of native content that ended on the canvas is a native drop (DS-43).
+        if release.is_some() {
+            let dropped = over.is_none().then(|| lince_wire::DropAt { over_item: self.item_at(o, pos), world, output: o as u8 });
+            self.end_canvas_drag(dropped);
+        }
     }
 
     /// A touchpad gesture: three- and four-finger swipes are the Stage's; others go to the
@@ -1984,6 +2029,7 @@ impl<H: Host> Stage<H> {
                 self.seat.program_drag = false;
                 self.seat.grab = Grab::None;
                 self.seat.program.push(ProgramInput { seq, window: NO_WINDOW, ev: ProgramEv::DragCancel {}, time: t_dev });
+                self.end_canvas_drag(None);
             }
             return seq;
         }

@@ -1735,6 +1735,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::FilePicker { picker, requester, name, mode, scope, keep } => self.open_file_picker(picker, requester, name, mode, scope, keep),
                 ShellRequest::FilePicked { picker, paths } => self.file_picked(picker, paths),
                 ShellRequest::FilePickerClosed { picker } => self.close_file_picker(picker),
+                ShellRequest::DragOut { item, node, offer, actions } => self.drag_out(item, node, offer, actions),
                 ShellRequest::Command { command } => {
                     if !self.run_command(command) {
                         self.counters.requests_ignored += 1;

@@ -326,6 +326,12 @@ pub enum ShellRequest {
     FilePicked { picker: ItemId, paths: Vec<std::path::PathBuf> },
     /// Picker `picker` closed (done or cancelled): its session ends.
     FilePickerClosed { picker: ItemId },
+    /// Content's press on control `node` of `item` became a drag of content that may leave the
+    /// canvas (Content's 5 px rule): programs the drag passes over are offered `offer`. Honoured
+    /// only while the Stage still holds that press's implicit grab — a drag the user is really
+    /// doing; the press then ends for Content as a `Cancel`, and the pointer drives the drag as it
+    /// drives a program's (stage DS-14, DS-43). Content hears `UiEvent::DragOutEnded` at its end.
+    DragOut { item: ItemId, node: crate::hit::NodeRef, offer: Vec<crate::drag::DragData>, actions: crate::drag::DragActions },
 }
 
 /// A font instance the Stage must learn about.

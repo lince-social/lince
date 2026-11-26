@@ -222,6 +222,10 @@ pub enum UiEvent {
     FileGranted { item: ItemId, grants: Vec<crate::files::FileGrant> },
     /// What the user chose for component `item` could not be granted (unreadable, not a file).
     FileRefused { item: ItemId, reason: Box<str> },
+    /// The drag of `item`'s content (`ShellRequest::DragOut`) ended: over a program (`None`: the
+    /// program took it or refused it; or the drag was cancelled), or on the canvas (`Some`: where,
+    /// and the element there, for a native drop) (stage DS-43).
+    DragOutEnded { item: ItemId, dropped: Option<crate::drag::DropAt> },
 }
 
 /// Where a value drag is (`UiEvent::Value`).

@@ -108,6 +108,8 @@ a viewport the search no longer grows with the commands (`tests/costs.rs`). A ta
 let ws = Workspace::install(&mut c.w, Env { zones, catalogue_sub, folders });   // folders: Option<Arc<dyn picker::Folders>>
 // install registers the file picker's opener with Content (World::set_file_picker)
 ws.open_picker(w, &PickerAsk { requester, name, mode, scope }) -> Option<ItemId>   // what Content's pick_file calls
+ws.picker_state(&w, picker) -> Option<Rc<picker::PickerState>>   // an open picker's state (tests, measuring)
+// the picker hands over a choice with the key install kept: World::file_picked_with(&key, picker, paths)
 for d in Workspace::defaults() { /* seed d.kind, d.title, d.placement, d.layer, d.show as a scene placement */ }
 ws.declare(&mut c.w, item, kind, title, workspace);   // Kind::{Toolbar, CornerMark, EditPanel, Palette, DeleteDialog,
                                            //   Tooltip, Tutorial, Overview { monitor }}
@@ -249,6 +251,14 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
 
 ## Remaining, in order
 
+0. **Program windows in the selection** (shell DS-48, 00441115; Content is adding `windows:
+   Vec<WindowId>` to `ShellEvent::Selection` and `DeleteRequest`, and `World::close_windows`):
+   the edit panel lists selected windows by title beside the items (the titles come through the
+   Program — `Model` needs `windows: Vec<(WindowId, Arc<str>)>` or the event carries them; ask
+   main which), and the deletion dialog counts them and, confirmed, calls `close_windows` for
+   them alongside `remove(items)` (a program may ask to save first; its window goes when it
+   unmaps). Content will change `{ items }` to `{ items, .. }` in `lib.rs` and
+   `tests/null_stage.rs` itself; re-read those files before editing them.
 1. **The tutorial's gating** (the cut-out and scrolling are done, EL-40). Assisted's gating
    (TU26–TU28) waits for the next shell round: main queued the whole proposal (`ShellRequest::Gate
    { allow }`, `hit_flags::NAVIGATE`, Content's `Handlers::navigates` and gate awareness, the

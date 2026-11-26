@@ -66,7 +66,8 @@ library (`organ`); `Tools` installs them for the Program.
 - **A contact's packages in the Organ library** (C-100): the catalogue, a package's manifest
   with what it asks for shown first, Receive after that.
 - **Bold and italic as faces** (C-101): `text::Faces` on a text node (`World::set_text_faces`),
-  the word path and Parley's; Markdown's strong, emphasis, headings and table heads. The Program
+  the word path and Parley's; Markdown's strong, emphasis, headings and table heads; a
+  terminal's bold and italic cells (`CellTable::faces` from `styled_face`). The Program
   must load Lato Bold, Italic and Bold Italic (asked of main); without them nothing changes.
 - **The picker's safety** (C-102): `set_file_picker` returns a `PickerKey`;
   `file_picked_with(&key, ..)` is the only way to hand a choice over; assistive clicks reach
@@ -297,11 +298,9 @@ files (2 ignored).
 
 ## Next steps, in order (after round 5, 2026-11-26; the owner's priority: interface speed first)
 
-1. The terminal's bold and italic cells in their faces: `CellTable::faces` holds four faces
-   but they are the regular face until set; `TextSys::styled_face` now finds them (C-101).
-2. The summary chunk's look; inline text boxes in the accessibility tree; the text tools;
+1. The summary chunk's look; inline text boxes in the accessibility tree; the text tools;
    compositions on the template path (about 1.2× a built-in).
-3. Smaller: the editor's picked file in `Tools::settings`; the Stage could ensure an item's text
+2. Smaller: the editor's picked file in `Tools::settings`; the Stage could ensure an item's text
    once per transaction instead of once per patched chunk (render's; told to main).
 
 The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).

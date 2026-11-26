@@ -157,7 +157,7 @@ pub struct CellGlyph {
 /// `05b` §8), for one face at one size: a cell costs a lookup, never shaping. ASCII is an array,
 /// anything else a hash lookup; a miss shapes the character once (a wide character centred in
 /// its two cells, a fallback face's glyph in its cell). A style is bold (1) and italic (2), each
-/// with a face of its own: the regular face until a family names others.
+/// with the family's face of that style when the Program loaded it, else the regular face.
 #[derive(Clone, Debug)]
 pub struct CellTable {
     pub faces: [FaceId; 4],
@@ -731,7 +731,10 @@ impl TextSys {
         let (ascent, descent) = (m.ascent * k, m.descent * k);
         let baseline = ((line_h - (ascent + descent)) * 0.5 + ascent).round();
         let cw = self.word(style.face, "0").advance * k;
-        CellTable { faces: [style.face; 4], size: style.size, cw, baseline, ascii: Box::new([0; 512]), plain: Box::new([[0.0, 0.0, 0.0, f32::from_bits(CellTable::UNSEEN)]; 128]), other: FxHashMap::default(), glyphs: Vec::new(), clusters: FxHashMap::default(), cluster_glyphs: Vec::new(), ids: FxHashMap::default(), seen: Vec::new(), stamp: 0 }
+        // Bold and italic cells in the family's own faces, where the Program loaded them (C-101).
+        let f = style.face;
+        let faces = [f, self.styled_face(f, face_bits::BOLD), self.styled_face(f, face_bits::ITALIC), self.styled_face(f, face_bits::BOLD | face_bits::ITALIC)];
+        CellTable { faces, size: style.size, cw, baseline, ascii: Box::new([0; 512]), plain: Box::new([[0.0, 0.0, 0.0, f32::from_bits(CellTable::UNSEEN)]; 128]), other: FxHashMap::default(), glyphs: Vec::new(), clusters: FxHashMap::default(), cluster_glyphs: Vec::new(), ids: FxHashMap::default(), seen: Vec::new(), stamp: 0 }
     }
 
     fn mono_cell(&mut self, face: FaceId, c: char) -> MonoCell {
@@ -1245,6 +1248,8 @@ pub(crate) mod tests {
         // Parley's path (text the word path does not take) takes the family's faces too.
         let p = t.paragraph_styled("plain\tbold", &st, f32::INFINITY, &[], &[(6..10, BOLD)]);
         assert!(p.glyphs.iter().any(|g| g.face == 1) && p.glyphs.iter().any(|g| g.face == 0), "{:?}", p.glyphs.iter().map(|g| g.face).collect::<Vec<_>>());
+        // A terminal's cells take the same faces for their bold and italic styles.
+        assert_eq!(t.cell_table(&st, 18.0).faces, [0, 1, 2, 3]);
         // One face only: bold stays in it.
         let mut one = text_sys();
         assert_eq!(one.styled_face(0, BOLD), 0);

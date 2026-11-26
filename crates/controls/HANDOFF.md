@@ -6,6 +6,13 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
+## Round 6 (2026-11-26, Content under main's one-off; Elements paused)
+
+Clippy clean (`--all-targets --no-deps`): the slider's step check uses a range's `contains`. The
+round's Elements work is in `crates/tools-workspace` (EL-43–EL-46, its HANDOFF): the tutorial's
+gate marks what only navigates with Content's `World::set_navigates`, which any control here can
+use too (none needed it).
+
 ## State (2026-11-26, round 3)
 
 | Control | Module | Parity | Status |

@@ -43,6 +43,52 @@ the Protein Area (`protein`), the Todo (`todo`), the Kanban (`kanban`), the code
 (`composition`, each in an isolating Area of its own), custom Castles (`castles`), the Organ
 library (`organ`); `Tools` installs them for the Program.
 
+## Round 6 (2026-11-26): what was added
+
+- **The tutorial's gate** (C-105; stage DS-52, TU26–TU28): `World::gate(Some(list))` sends
+  `ShellRequest::Gate` only when the list changes; `World::set_navigates` / `Handlers::navigates`
+  publish `hit_flags::NAVIGATE`. Content's own side of the gate: Tab inside an element
+  (`focus_order`) and `FocusEnter` visit only what it allows; the focus leaves, and `set_focus`
+  refuses, what it does not; assistive technology cannot click, focus or type into such a control;
+  an element listed by one control takes no keys at its root; a popup opened from an allowed
+  control is listed with it while it is open. `World::{gated, gate_allows, gate_lists}`.
+- **A drag into a program ends when the program finishes** (C-106; shell's DS-65,
+  `UiEvent::DragOutFinished`): `DragEnd::{Cancelled, Copied, Moved, Canvas}` (`Elsewhere` became
+  `Cancelled`); `DragOffer::moving()` allows a move; the control's `DragEndFn` removes what it
+  offered on `Moved`; a Move for a copy-only offer counts as a copy. No built-in offers a move.
+- **A picture card's summary shows its picture** (C-107, queue item 6): an item whose root shows a
+  picture filling it does so by itself; a tool names one with `World::summary_picture(item,
+  source, max_bytes, fit)` or `summary_picture_key` (needed for an item drawn as a summary before
+  it was ever built). The Live version while one is at hand, else a thumbnail decoded on the
+  workers at the box's size at the Live threshold (0.45), at most 128 px on its longer side; a
+  band of constant screen height behind the title; the clip rounded, and made again on a resize.
+- **Clippy clean** over content, components, controls and tools-workspace (`--all-targets
+  --no-deps`).
+- **In tools-workspace and controls, under main's one-off (Elements paused):** EL-43–EL-46 (the
+  tutorial's gate, `TutorialOp::Start`, Overview's close, programs not responding); see
+  `crates/tools-workspace/HANDOFF.md`.
+
+Round 6 tests: content 47 unit, protocol 31 (new: the gate, a program finishing a drop), images 6
+(new: a picture card's summary, a summary's picture by source), null_stage 5 (new: content moved
+into a program window removed, a copy left), term 19 and the rest; components 16 unit and the rest
+(2 ignored measurements); all pass.
+
+Round 6 figures — the summary thumbnails (the measuring lock, 15:30–15:33, quiet by
+`wait-quiet.sh`, one other workstream's rustc at idle priority capped to a core by the hold, load
+4.1–5.9, CPU 2.4 GHz mean powersave, GPU busy 8.7 %; three runs each; raw runs, ambient and tree
+records in `target/next-content/measure/summary-20261126-1528/`):
+
+| What | Figure |
+| --- | --- |
+| Content, fast profile, stage double (`load summary_pictures`; `load.tree`: HEAD 26cb1aeb, content and components clean): 200 picture cards of 320 × 180 at zoom 0.36, never built | a summary with the title only 2.3–2.5 µs per card; naming its picture (band, picture pending, fetch asked) 1.6–1.9 µs; each thumbnail landing (bytes applied, decode asked, thumbnail sent, summary encoded again) 14.9–18.9 µs, all 200 in 84–105 ms wall on two workers; a summary encoded again with its thumbnail resident median 1.5–1.6 µs; a worker's decode of a 320 × 240 PNG into its 108 × 81 thumbnail 796–872 µs; 45.6 KiB resident per card (texture and mips), no bytes kept |
+| The same machine, `pictures_landing` for comparison (200 Live pictures of 84 × 63) | 22.4–29.5 µs of Content time per landed picture, 93–108 ms wall |
+| GPU, the Stage's proof (render's clean snapshot of a0be67e7, `stage-proof-dr61` copied to `target/next-content/bins/`, with its tree record), headless 1920 × 1080 busy output and a 1366 × 768 idle one, 1,000 cards and 2,000 links, a pan at 600 px/s, paced at 60 Hz, 15 s, under `hang-watch.sh` | zoom 0.36, summaries with titles only (`pan --zoom 0.36`): GPU per frame p50 1.358 ms [1.354–1.359], p95 4.18 [3.97–4.30], p99 4.60 [4.34–4.63]; Stage compose CPU p50 0.35 ms; 892–896 of 900 frames on time, never two late in a row |
+| | zoom 0.36, every summary showing one of 200 distinct pictures of 128² (`images --zoom 0.36 --pictures 200:128`; 146 in view): GPU p50 1.672 ms [1.672–1.682] (+0.31 ms), p95 4.86 [4.80–4.94], p99 5.46 [5.21–5.69]; Stage compose CPU p50 0.40 ms; 892–896 of 900 on time (the same late frames as titles only: the GPU's clock at 150 MHz at those fences, DR-53), never two late in a row |
+
+The proof's stand-in Content draws its picture under the title (`standin/content.rs`), where
+Content draws it inside the whole frame with a band behind the title: one opaque and one
+translucent rect more per card, a small share of the 0.6 M more fragments per frame.
+
 ## Round 5 (2026-11-26): what was added
 
 - **For Elements** (C-93, C-94, C-98): the file picker as components ask for it
@@ -173,6 +219,10 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 
 ## Uncommitted or half-done
 
+Round 6: nothing uncommitted at the last commit. Not built: narrowing `World::shell`; a built-in
+that offers a move (C-106); the Program naming its never-built picture items' summary pictures
+(`World::summary_picture`, told to the Program).
+
 Round 5: see the last commit's message; the HANDOFF is committed with it. Not built yet: the
 real-Stage nearest-centre test; `Tools::settings` for an editor showing a picked file; removing
 content at a drag-out's move end (`DragOutEnded` does not say whether the program took a copy or
@@ -268,6 +318,11 @@ swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dyn
 real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, the bus,
 `Content::run`), `crates/tools-boards`, `crates/controls` and the other tool crates.
 
+Round 6 additions: `World::{gate, gated, gate_allows, gate_lists, set_navigates}`,
+`Handlers::navigates`; `drag::DragEnd::{Cancelled, Copied, Moved}`, `DragOffer::moving`;
+`World::{summary_picture, summary_picture_key}`, `image::{THUMB_LIVE_SCALE, THUMB_MAX_SIDE,
+thumb_size, decode_thumb}`, `Entry::{thumb, thumb_users, ..}`, `Images::summaries`.
+
 Round 5 additions: `files::{PickerAsk, PickerOpener, CANCELLED, NO_PICKER}`,
 `World::set_file_picker`, `pick_file`, `file_picked`, `file_picker_closed`,
 `ShellEvent::{FileGranted, FileRefused, Dropped}`, `Handlers::{pick, drag_out, drag_end}`;
@@ -313,10 +368,20 @@ files (2 ignored).
   not follow the item's size yet (`Session::resize` exists; nothing calls it on `Configure`); no
   scrollback (`05k`: the Stage owns scrolling back).
 
-## Next steps, in order (after round 5, 2026-11-26; the owner's priority: interface speed first)
+## Next steps, in order (after round 6, 2026-11-26; the owner's priority: interface speed first)
 
-1. The summary chunk's look; inline text boxes in the accessibility tree; the text tools;
-   compositions on the template path (about 1.2× a built-in).
+1. Inline text boxes in the accessibility tree; compositions on the template path (about 1.2×
+   a built-in); the text tools.
+2. Smaller: the editor's picked file in `Tools::settings` (a picked file's doc key is its grant
+   source: restore through `DocStore::open_file` when the saved key is one, once the Backend
+   persists grants); the picker's typed location and last folders (tools-workspace); a summary
+   thumbnail from the Live decode (one decode instead of two when a card is let go: the worker
+   could resize the decoded Live pixels).
+
+## Next steps after round 5 (kept for reference)
+
+1. The summary chunk's look (done, C-107); inline text boxes in the accessibility tree; the text
+   tools; compositions on the template path (about 1.2× a built-in).
 2. Smaller: the editor's picked file in `Tools::settings`; the Stage could ensure an item's text
    once per transaction instead of once per patched chunk (render's; told to main).
 

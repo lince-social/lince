@@ -205,9 +205,9 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 `src/stage/windows.rs`, `src/stage/{gfx,images,capture,spatial,titles}.rs`, `src/surfaces.rs`,
 `shaders/**`, `src/proof/**`, `src/bin/**`, `src/measure/**`, `scripts/**`, the `*_gpu` tests,
 `images_null`, `capture_null`, `held_null`, `explicit_sync_null`, `text_quiet_null`,
-`cursor_null`, `planes_null`, `spatial_null`, `ready_null`, `pacing_null`, `titles_null`. Shared
-files as above: exact-string edits only, commits through a private index (`07` §5). Decisions
-DR-1–DR-63 in [`DECISIONS.md`](DECISIONS.md).
+`cursor_null`, `planes_null`, `spatial_null`, `ready_null`, `pacing_null`, `titles_null`,
+`atlas_null`. Shared files as above: exact-string edits only, commits through a private index
+(`07` §5). Decisions DR-1–DR-65 in [`DECISIONS.md`](DECISIONS.md).
 
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
@@ -265,6 +265,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **No readiness wake for a program buffer (DR-61):** a buffer not ready at its commit is held aside (`PendState::Held`) and looked at again by the next latch; only a fence still pending then joins `epoll` | `stage/windows.rs` (`hold_fence`, `recheck_held`, `SurfaceProbe::held_*`) | New; `ready_null`, lavapipe and the GPU; measured (below) |
 | **Callbacks at the phase of the output's frames (DR-62):** an arm while a program waits for its next frame takes at least the class of the output's last frame; no at-once compose before the vblank whose callbacks were answered (`ArmCtx::paced_until`); `LINCE_STAGE_CALLBACK_PHASE=late`. Fixes the Firefox `--kiosk` 30 Hz lock-in and DR-61's late full-screen frames | shared `stage/mod.rs` (`arm_ctx`), `stage/windows.rs` (`program_frame_due`), `present/clock.rs` | New; `pacing_null` (locks without it in 3 of 3 runs, 57–60 buffers a second with it); on Firefox `--kiosk` nested, no lock-in in 3 runs, 1.15 % dropped |
 | **Dormant cards' titles (DR-63):** a row drawn at Summary or Live that Content has built nothing for shows a stand-in summary — the proxy's box and its stored title in the Stage's own glyphs (the top 2,048 glyph slots and 8 font instances, faces `256 + f` in the atlas), `ROOT_DIRECT` with the Stage's `SCREEN_SIZED` prim flag, 11 px at (4, 2), clipped by a Stage clip per box size — one command at its stacking rank, until Content's summary replaces it. Titles shaped on the raster worker (`TITLE_SET`, 64 a request; 20570952), kept by the Stage (4,096). Made at list rebuilds, let go when no list draws them, text ensured once per label context. Also: `resize_item` re-encodes the proxy stream; the atlas's waiting placements are a row set | `stage/titles.rs`, `text/{titles,raster,exact}.rs`, `scene/{drawlist,types}.rs`, `shaders/prim.wgsl`, `stage/compose.rs`; shared `stage/mod.rs` (the table split, the field, `on_mail`'s titles, `resize_item`, `StageStatus::standin_*`) | New (fdaff08f); `titles_null`, `titles_gpu` (lavapipe, GPU); measured (below) |
+| **Exact-set eviction (DR-64):** a full atlas (`StageConfig::atlas_pages`, 6) evicts the exact set used least recently by no view's context (`begin_frame` stamps them each compose), its cells NONE at once, its room free once the frames before it completed; the batch waits for that room; freed shelves serve any height (split, merge, the top back to the page); entry regions and contexts (past 64) reused; `atlas_evict = false` for before-and-after. **The settle frame after a zoom (DR-65):** the 150 ms wake adds full damage when a view's zoom has settled, so its exact context is taken with nothing else changing | `text/{atlas,exact}.rs`, `stage/compose.rs` (`atlas_begin_frame`, `publish_atlas_stats`); shared `stage/mod.rs` (`StageConfig::atlas_*`, `StageStatus::atlas_*`, `on_timers`) | New (137d16cf); unit tests, `atlas_null`, `atlas_gpu` (lavapipe, GPU); measured (below) |
 | **Measurement aids:** `measure.sh programs-fence` (`FENCE_OLD_BIN`, `FENCE_NEW_BIN`), `programs-held` (`HELD_OLD_BIN`); `scripts/syscalls.sh` and `syscalls.py` (system calls per program frame by thread and ioctl request, from a short and a long strace run); the null backend's simulated GPU times (`Stage::simulate_gpu_ns`: a timer stands in for each frame's sync file); `StageCounters.fence_eventfds`/`fence_sync_files` | `scripts/`, `stage/compose.rs`, `stage/gfx.rs` | New |
 
 ### Building, testing, measuring
@@ -310,6 +311,16 @@ program that draws MS after its callback), `--static-windows N`, `--program-size
 with `MESA_SHADER_CACHE_DISABLE=true LINCE_STAGE_PIPELINE_CACHE=off INTEL_DEBUG=vs,fs`.
 
 ### Figures
+
+**The atlas over 50 rest zooms (DR-64)** (`atlas_null`'s ignored measurement, 26 November 15:28,
+under the lock, one capped compile, load 5.2, package 96 °C; clean snapshot of 137d16cf,
+`bins/atlas-null-dr64`; null host; 400 glyphs of 20 px in Live chunks rested at zooms 1.0–2.96;
+bookkeeping counts, the same on a GPU; `measure/atlas64-1126/`): pages reach the budget of 6
+(24 MiB) at rest 35 and stay there, entries stop at 2,288 KiB, 35 evictions by rest 50, every size's
+54,831 images landed, none refused. With `atlas_evict = false` (the rule before): the same 6 pages,
+entries growing 64 KiB a size to 3,248 KiB, and 17,113 glyph images refused after rest 35 (ladder or
+curves). Run again with `nix develop .#interface -c target/next-render/bins/atlas-null-dr64
+--ignored --nocapture measure_the_atlas` under the lock.
 
 **Dormant cards' titles (DR-63)** (`titles_null`'s ignored measurement, 26 November 14:55–14:58,
 quiet but for the capped build slice, load 2.6, package 96 °C; clean snapshot of fdaff08f,
@@ -573,23 +584,24 @@ Done since round 7: the program frame's fast path (DR-57, DR-58), the wake coale
 frame fence's timeline (DR-60), no readiness wake (DR-61), callbacks at the output's phase (DR-62);
 buffer-object sub-allocation set aside (5 of 26 buffer objects are the Stage's, about 3 µs); the
 watchdog's deadline churn kept (11 `timerfd_settime` a frame, 0.85 µs a pair, against one to three
-cross-core watchdog wakes; DR-59); dormant cards' titles (DR-63). The queue now:
+cross-core watchdog wakes; DR-59); dormant cards' titles (DR-63); exact-set eviction (DR-64) and the
+settle frame after a zoom (DR-65). The queue now:
 
-1. **Exact-set eviction** (C6.2's least-recently-used by set; budgets 16 MiB exact, 8 MiB ladder):
-   since DR-50 every distinct rest scale makes exact sets and contexts, and once the six atlas pages
-   are full a new size stays on the ladder or the curves; entry regions and contexts are never
-   reused. Measure atlas memory over a sweep of 50 rest zooms.
-2. **A press scenario** (shell's proposal): `press` beside `typing` and `zoom` in
+1. **A press scenario** (shell's proposal): `press` beside `typing` and `zoom` in
    `proof/scenarios.rs`, the pointer on a card's centre, a press and a release at 10 Hz, 100 of
    them; three runs each headless and nested; `InputClass::Button`.
-3. A quiet live-text rerun with the per-frame clocks (DR-53): both holds of 26 November were not
+2. A quiet live-text rerun with the per-frame clocks (DR-53): both holds of 26 November were not
    quiet (lince-next's compiles began before the lock); record whether the cap was on.
-4. If the Program's `--kiosk` rerun on DR-62 shows uneven callback spacing: an A/B with
+3. If the Program's `--kiosk` rerun on DR-62 shows uneven callback spacing: an A/B with
    `LINCE_STAGE_CALLBACK_PHASE=late` in one binary (main forwards the figures).
-5. From DR-63, not built: a stand-in's kind icon (C3 lists an optional one; no stored icon reaches
+4. From DR-63, not built: a stand-in's kind icon (C3 lists an optional one; no stored icon reaches
    the Stage yet); a gesture resize (`resize_item_quietly`, shell's) does not re-encode the proxy
    stream, so a resized Proxy-level row and its stand-in keep the old size until the release's
    `Configure` round (`selected_resized` in shell's `select.rs` would be the one place: ask main).
+5. From DR-64: the proof's `--live-text` look puts scaled text in the summary chunk, which the
+   Stage ensures at the label context only, so it is exact only at zoom 1 (where the `livetext`
+   batch measures); give the stand-in Content real Live chunks for that look (`standin/content.rs`)
+   before measuring Live text at other zooms.
 6. Then the older list: overlay planes' leftovers (a headless host with planes for the
    skipped-command GPU path on lavapipe; overlay formats in dmabuf feedback; alpha buffers once
    host-drm sets the plane's blend mode to None); D6's zoom bucket in `WindowOutputs` (DR-48); the
@@ -600,9 +612,9 @@ cross-core watchdog wakes; DR-59); dormant cards' titles (DR-63). The queue now:
 
 Before-and-after runs use the kept binaries in `target/next-render/bins/` (5535fcc6, 7a2aa493,
 dr37, dr41, dr42, dr44, dr44b, dr49, dr50, dr51 (a tree build), dr52, dr56, dr57 (clean snapshots
-of 90d39ccd, f1d69966, 6f0033b8); `text-ensure-{before,after}`; `titles-null-dr63` (the
-measurement's test binary, a snapshot of fdaff08f; run it inside `nix develop`, it links the
-shell's libraries); each with its record, by
+of 90d39ccd, f1d69966, 6f0033b8); `text-ensure-{before,after}`; `titles-null-dr63` and
+`atlas-null-dr64` (the measurements' test binaries, snapshots of fdaff08f and 137d16cf; run them
+inside `nix develop`, they link the shell's libraries); each with its record, by
 `scripts/keep-bin.sh <binary> <name>`, `SNAPSHOT=<rev>` for a snapshot build). A snapshot is a
 `git archive <rev> -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo clippy.toml flake.nix
 flake.lock crates institute/assets/fonts/Lato` extracted under
@@ -640,9 +652,6 @@ path), and a snapshot build of the same commit writes the same path.
   answer to the focus and bring-up's last patches, over the damage's rectangle limit, and was drawn
   whole by design; an uncounted key now goes first.)
 - Selection rings are not drawn in spatial views (culled in the vertex stage, DR-56).
-- Exact sets are never evicted (C6.2's least-recently-used is not built): since DR-50 every
-  distinct rest scale of a view makes its own sets, and once the six atlas pages are full a new
-  size stays on the ladder or the curves (next steps).
 - A capture view draws Live text with no exact context (`stage/capture.rs` sets NONE): curves.
 - The `program` scenario's debug binary on lavapipe stops at bring-up ("content did not arrive":
   Content is too slow in debug there); use release binaries on lavapipe.

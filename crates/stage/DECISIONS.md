@@ -3462,6 +3462,74 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `titles_null`, `titles_gpu` (lavapipe with GPU-assisted validation, then the GPU with
     the hang watcher), unit tests in `text::exact`, `text::titles`, `stage::titles`.
 
+- **DR-64 — A full glyph atlas evicts the exact set used least recently by no view; freed room
+  serves any later size** (C6.2's "least-recently-used by set", not built until now; the
+  coordinator's queue item 2).
+  - **What was wrong.** Since DR-50 every distinct rest scale of a flat view makes an exact context
+    and exact sets. Once the six pages were full, the glyphs of a new size were refused and stayed
+    on the ladder or the curves (DR-50 measured the curves at 43 % more GPU time). Entry regions
+    and contexts were never reused, so `raster_entries` grew 64 KiB a size and `exact_base` 1 KiB a
+    context for the whole session.
+  - **Now.** Before each compose `ExactAtlas::begin_frame` stamps the exact and label contexts of
+    every view of every output as live. When an image finds no room and the atlas is at its page
+    budget (`StageConfig::atlas_pages`, 6), the exact set used least recently — by no live context,
+    with nothing on its way (`pick_victim`) — is evicted. Its `exact_base` cells read NONE at once,
+    so the frame being recorded and every later one draw its text from the ladder or the curves
+    until a context needs it again (the next ensure at that context makes a new set). Its shelves,
+    entry region and set slot are freed when the frames submitted before the eviction have
+    completed, never earlier: a frame in flight may still sample its texels. The batch waits for
+    that room, and while evicted room is still retiring a batch waits rather than refusing its
+    glyphs. Ladder sets are never evicted (eight a face, used while zooming and gliding). The
+    shelf packer's freed shelves serve any height that fits (split, the rest kept free); touching
+    free shelves merge, and a free shelf at the top of a page returns to it, so room left by one
+    size serves the next whatever its glyph heights. A new set takes a left region of its size,
+    every entry reset to invalid first (`cover_region` only extended the table); a growing set's old
+    region retires the same way. Past 64 exact contexts (`MAX_CTXS`) the one no view has had for
+    longest takes the new scale: its sets lose it as a user, and its cells are cleared by the next
+    ensure or upload, before any frame draws with it. `StageConfig::atlas_evict = false` keeps the
+    rule before.
+  - **Measured** (`atlas_null`'s ignored measurement, 26 November 15:28 under the lock; one capped
+    compile, load 5.2, package 96 °C; clean snapshot of 137d16cf, `bins/atlas-null-dr64`; null host;
+    400 glyphs of 20 px in Live chunks, rested at 50 zooms from 1.0 to 2.96 (20 to 59 ppem); the
+    counts are bookkeeping, the same on a GPU; `measure/atlas64-1126/`):
+
+    | After rest | Pages (MiB) | Entries (KiB) | Evictions | Off: entries (KiB) |
+    | --- | --- | --- | --- | --- |
+    | 1 | 1 (4) | 64 | 0 | 64 |
+    | 15 | 2 (8) | 976 | 0 | 976 |
+    | 35 | 6 (24) | 2,272 | 3 | 2,272 |
+    | 50 | 6 (24) | 2,288 | 35 | 3,248 |
+
+    With eviction every size's 54,831 images landed and none was refused. Off, the pages fill at rest
+    35 as well, and after that 17,113 glyph images were refused: those sizes stay on the ladder and
+    the curves. The atlas texture is the same 24 MiB in both: it never shrinks.
+  - **A gap found on the way.** The proof's `--live-text` look (DR-50's measurement) puts scaled
+    text in the summary chunk, and the Stage ensures a summary chunk's text at the label context
+    only (a summary's title is `SCREEN_SIZED`, C3). That text is therefore exact only where the
+    view's scale equals the output's, as at the `livetext` batch's zoom 1; `atlas_gpu` plays
+    Content with a real Live chunk instead.
+  - Tests: `text::atlas` (shelves split, merge and return to the page; 400 sets of varied heights
+    evicted in turn never need a second page), `text::exact` (a full one-page atlas evicts the set
+    no view draws and frees it once frame 1 has completed; a set a view draws is never evicted, its
+    glyphs refused instead; off, nothing is evicted; an evicted set's region serves the next set with
+    every entry invalid; contexts past the cap take new scales with their cells cleared),
+    `atlas_null` (a two-page budget over 12 rest zooms: within it, evictions, nothing refused, entries
+    bounded; off, later sizes refused), `atlas_gpu` (94 glyphs at 21 px over 25 rest zooms in a
+    one-page atlas: 23 evictions, and zoom 1.2 drawn the same afterwards to the pixel; lavapipe with
+    GPU-assisted validation, only naga's 10684, then the GPU with the hang watcher).
+
+- **DR-65 — The settle frame after a zoom comes on its own** (C6.4; DR-50 depended on it).
+  - **What was wrong.** A view whose zoom changes asks for a wake 150 ms after its last step (its
+    `SCALING` flag clears then). The wake (`on_timers`) cleared only gliding rows and armed outputs
+    that already had damage. With nothing else changing, no frame followed: the view kept its old
+    exact context, and its Live text stayed on the ladder at rest. In the proof and in lince-next,
+    Content's answers to the zoom's demand usually caused frames, which hid it. `atlas_null` showed
+    it: twelve rests made one context.
+  - **Now.** A due wake adds full damage to its output when a view there has a zoom that has settled
+    (or a rotated view's pan): that frame redraws the view whole, as compose step 5 decides anyway
+    when the flags change, and takes the view's exact context.
+  - Tests: `atlas_null` (twelve rests, twelve contexts), every null suite.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

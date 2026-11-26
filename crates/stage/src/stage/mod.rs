@@ -303,6 +303,8 @@ pub struct StageCounters {
     /// replayed as recorded, and recorded for it.
     pub fast_replays: u64,
     pub fast_records: u64,
+    /// The watchdog's wake-ups over the run (render's DR-59: none for units that end in time).
+    pub watchdog_wakes: u64,
 }
 
 /// What the Stage hands back when it stops.
@@ -965,14 +967,23 @@ impl<H: Host> Stage<H> {
         };
         let mut surface_events: Vec<crate::surfaces::SurfaceEvent> = Vec::new();
         let mut program_input: Vec<input::ProgramInput> = Vec::new();
-        let watchdog = crate::watchdog::Watchdog::start(vec![(self.heartbeat.clone(), crate::watchdog::STAGE_LIMIT_NS), (self.links.content_heartbeat.clone(), crate::watchdog::CONTENT_LIMIT_NS)]).ok();
+        // The Stage's units cost the watchdog nothing unless one passes its limit: a deadline armed
+        // when the loop wakes, disarmed before it blocks (render's DR-59, main's one-off).
+        let (watchdog, mut deadline) = match crate::watchdog::Watchdog::start_with(vec![(self.links.content_heartbeat.clone(), crate::watchdog::CONTENT_LIMIT_NS)], vec![(self.heartbeat.clone(), crate::watchdog::STAGE_LIMIT_NS)]) {
+            Ok((w, mut d)) => (Some(w), d.pop()),
+            Err(_) => (None, None),
+        };
         let mut events = [epoll::Event { flags: epoll::EventFlags::empty(), data: epoll::EventData::new_u64(0) }; 32];
         // Whatever was set up before the loop started is damage like any other.
         self.arm_dirty(now_ns());
         while !self.stop {
             // Arm the wake, then re-check: a producer that pushed in between is not missed.
             self.links.wake.arm();
-            let block = !self.has_mail();
+            let mut block = !self.has_mail();
+            // A host with events another thread read has them handled now; else it may hold its
+            // parent connection's read guard for the wait alone (render's DR-59, main's one-off).
+            let host_queued = block && self.host.before_block();
+            block &= !host_queued;
             let zero = Timespec { tv_sec: 0, tv_nsec: 0 };
             // Held input gives up on Content at its deadline (the barrier's 50 ms), and a held key
             // repeats: wake then.
@@ -982,6 +993,9 @@ impl<H: Host> Stage<H> {
             });
             let timeout = if !block { Some(&zero) } else { until.as_ref() };
             self.heartbeat.end();
+            if block && let Some(d) = deadline.as_mut() {
+                d.disarm();
+            }
             let n = match epoll::wait(&self.epoll, &mut events[..], timeout) {
                 Ok(n) => n,
                 Err(rustix::io::Errno::INTR) => 0,
@@ -993,11 +1007,15 @@ impl<H: Host> Stage<H> {
             self.links.wake.disarm();
             if block {
                 self.stats.woke();
+                if let Some(d) = deadline.as_mut() {
+                    d.arm(now_ns());
+                }
             }
 
             let mut timers = 0u32;
             let mut fences = 0u32;
-            let mut host_ready = false;
+            let mut host_ready = host_queued;
+            let mut host_bits = 0u32;
             let mut ext_ready = false;
             let mut ready: [usize; 32] = [0; 32];
             let mut n_ready = 0;
@@ -1011,6 +1029,7 @@ impl<H: Host> Stage<H> {
                     timers |= 1 << (token - TOK_TIMER);
                 } else if (TOK_HOST..TOK_HOST + self.host_source_count as u64).contains(&token) {
                     host_ready = true;
+                    host_bits |= 1 << ((token - TOK_HOST) & 31);
                 } else if (TOK_FENCE..TOK_FENCE + FRAME_SLOTS as u64).contains(&token) {
                     fences |= 1 << (token - TOK_FENCE);
                 } else if (windows::TOK_READY..windows::TOK_READY + windows::MAX_WATCHES as u64).contains(&token) {
@@ -1021,6 +1040,9 @@ impl<H: Host> Stage<H> {
                 }
             }
 
+            if block {
+                self.host.after_wake(host_bits);
+            }
             if block && n > 0 {
                 let c = &mut self.counters;
                 c.turns_woken += 1;
@@ -1095,6 +1117,7 @@ impl<H: Host> Stage<H> {
             self.stats.worked();
         }
         self.heartbeat.end();
+        self.counters.watchdog_wakes = watchdog.as_ref().map_or(0, |w| w.wakes());
         self.overruns = watchdog.map(|w| w.stop()).unwrap_or_default();
         self.report()
     }

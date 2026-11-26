@@ -8,17 +8,15 @@
 //! parent's. The pointer gives exact scroll frames (source, logical delta, `value120` steps,
 //! stops, the relative direction), which the toolkit would reduce to lines or pixels.
 //!
-//! The toolkit reads the socket on its own thread and wakes only its own queue, so the seat's
-//! queue has a reader of its own, like the tap's (DECISIONS.md D-24): libwayland lets several
-//! threads read one connection. Events go to the Stage's thread through a mailbox on the host's
-//! wake; `NestedHost::poll` turns them into `HostEvent`s.
+//! The Stage's thread is the one reader of the connection (render's DR-59, under main's one-off;
+//! before, the seat's queue had a reader thread of its own, D-24): the nested host reads the
+//! socket while the Stage is blocked, and dispatches this queue with [`SeatReader::dispatch`];
+//! `NestedHost::poll` turns what it gives into `HostEvent`s.
 
 use crate::stage::input::{AxisFrame, AxisSource, PointerCtl, TouchPhase};
-use crate::sync::{Sender, ThreadStats};
 use crate::time::{Ns, now_ns};
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use wayland_client::protocol::{wl_callback, wl_compositor, wl_keyboard, wl_pointer, wl_region, wl_registry, wl_seat, wl_surface, wl_touch};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
@@ -419,28 +417,28 @@ pub fn wl_time_us_ns(us: u64) -> Ns {
     if now.abs_diff(t) < 10_000_000_000 { t.min(now) } else { now }
 }
 
-/// The running seat reader.
+/// The seat reader: its queue and state, on the Stage's thread.
 pub struct SeatReader {
     conn: Connection,
     qh: QueueHandle<SeatState>,
+    queue: EventQueue<SeatState>,
+    state: SeatState,
     lock_parts: Arc<Mutex<LockParts>>,
     /// The constraint this host holds on the parent's pointer, while a program inside holds one.
     held: Mutex<Option<Held>>,
-    stop: Arc<AtomicBool>,
-    join: Option<std::thread::JoinHandle<()>>,
 }
 
 impl std::fmt::Debug for SeatReader {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SeatReader").field("running", &self.join.is_some()).finish()
+        f.debug_struct("SeatReader").field("seat", &self.state.seat.is_some()).finish()
     }
 }
 
 impl SeatReader {
-    /// Binds the seat on a queue of `conn` and starts its reader thread. `surfaces` are the
-    /// windows' `wl_surface` proxy addresses, by output. The first keymap and repeat settings
-    /// are read before this returns (two round trips, start-up only).
-    pub fn start(conn: Connection, surfaces: Vec<usize>, mut tx: Sender<SeatEvent>, stats: Arc<ThreadStats>) -> Result<SeatReader, String> {
+    /// Binds the seat on a queue of `conn`. `surfaces` are the windows' `wl_surface` proxy
+    /// addresses, by output. The first keymap and repeat settings are read before this returns
+    /// (round trips, start-up only), into `out`.
+    pub fn start(conn: Connection, surfaces: Vec<usize>, out: &mut Vec<SeatEvent>) -> Result<SeatReader, String> {
         let mut queue: EventQueue<SeatState> = conn.new_event_queue();
         let qh = queue.handle();
         let _registry = conn.display().get_registry(&qh, ());
@@ -453,32 +451,17 @@ impl SeatReader {
         if state.seat.is_none() {
             return Err("the host compositor has no seat".into());
         }
-        for ev in state.out.drain(..) {
-            tx.send(ev);
-        }
-        let stop = Arc::new(AtomicBool::new(false));
-        let flag = stop.clone();
-        let join = std::thread::Builder::new()
-            .name("wl-seat".into())
-            .spawn(move || {
-                stats.register();
-                loop {
-                    tx.flush();
-                    if queue.blocking_dispatch(&mut state).is_err() {
-                        return;
-                    }
-                    stats.woke();
-                    for ev in state.out.drain(..) {
-                        tx.send(ev);
-                    }
-                    tx.flush();
-                    if flag.load(Ordering::Relaxed) {
-                        return;
-                    }
-                }
-            })
-            .map_err(|e| e.to_string())?;
-        Ok(SeatReader { conn, qh, lock_parts, held: Mutex::new(None), stop, join: Some(join) })
+        out.append(&mut state.out);
+        Ok(SeatReader { conn, qh, queue, state, lock_parts, held: Mutex::new(None) })
+    }
+
+    /// Dispatches what was read for the seat's queue (by the Stage's read, or any other reader of
+    /// the connection) into `out`, in order. Never reads the socket. Returns how many events.
+    pub fn dispatch(&mut self, out: &mut Vec<SeatEvent>) -> usize {
+        let _ = self.queue.dispatch_pending(&mut self.state);
+        let n = self.state.out.len();
+        out.append(&mut self.state.out);
+        n
     }
 
     /// Constrains the parent compositor's pointer on `surface` as a program inside constrains its
@@ -533,18 +516,6 @@ impl SeatReader {
     }
 }
 
-impl Drop for SeatReader {
-    fn drop(&mut self) {
-        // Set the flag, then make the compositor send this queue one event so the blocking
-        // dispatch returns.
-        self.stop.store(true, Ordering::Relaxed);
-        let _ = self.conn.display().sync(&self.qh, ());
-        let _ = self.conn.flush();
-        if let Some(j) = self.join.take() {
-            let _ = j.join();
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -577,14 +548,14 @@ mod tests {
         let Ok(conn) = Connection::connect_to_env() else {
             return;
         };
-        let (tx, mut rx) = crate::sync::mailbox::<SeatEvent>(64, None);
+        let mut first = Vec::new();
         let t0 = std::time::Instant::now();
-        let Ok(reader) = SeatReader::start(conn, Vec::new(), tx, ThreadStats::new()) else {
+        let Ok(reader) = SeatReader::start(conn, Vec::new(), &mut first) else {
             return;
         };
         let started = t0.elapsed();
         let (mut keymap, mut repeat) = (None, None);
-        while let Some(ev) = rx.recv() {
+        for ev in first {
             match ev {
                 SeatEvent::Keymap(text) => keymap = Some(text),
                 SeatEvent::Repeat { rate_hz, delay_ms } => repeat = Some((rate_hz, delay_ms)),

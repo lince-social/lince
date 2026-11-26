@@ -342,6 +342,18 @@ pub trait Host {
     /// Collects pending events. Never blocks.
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>);
 
+    /// The Stage is about to block in its `epoll_wait` (render's DR-59, under main's one-off). A
+    /// host whose sources hold events another thread has already read returns `true`: the Stage
+    /// does not block and polls it. Otherwise the host may hold, for the wait alone, what must be
+    /// held only while the Stage sleeps (the nested host's read guard of its parent connection).
+    fn before_block(&mut self) -> bool {
+        false
+    }
+
+    /// The Stage woke from that wait, before anything else of its turn; bit `i` of `ready` says
+    /// that `sources()[i]` was readable. Called only after `before_block` returned `false`.
+    fn after_wake(&mut self, _ready: u32) {}
+
     /// The newest keymap the host reported with [`HostEvent::Keymap`], as XKB text (v1).
     fn take_keymap(&mut self) -> Option<String> {
         None

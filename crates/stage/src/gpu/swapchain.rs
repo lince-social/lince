@@ -340,7 +340,11 @@ impl AcquireStats {
 pub struct PresentLinks {
     pub wake: Arc<Wake>,
     pub rx: Receiver<PresentCmd>,
+    /// Its events, sent without a wake: `stage` wakes the Stage for those it waits for (DR-59).
     pub tx: Sender<PresentEvt>,
+    /// The Stage's wake: fired for an acquired image only while the Stage awaits one (armed), for
+    /// a refused frame, a new swapchain or a lost surface always.
+    pub stage: Arc<Wake>,
     pub acquire: Arc<AcquireStats>,
 }
 
@@ -365,6 +369,8 @@ pub fn present_thread(mut swapchain: Swapchain, tap: SurfaceTap, mut links: Pres
                         v.push(us);
                     }
                     links.tx.send(PresentEvt::Acquired { target, wait, generation: swapchain.generation });
+                    // The Stage takes it at its next frame; only a Stage that waits for it is woken.
+                    links.stage.notify();
                     have_image = true;
                 }
                 Ok(None) => {
@@ -372,6 +378,7 @@ pub fn present_thread(mut swapchain: Swapchain, tap: SurfaceTap, mut links: Pres
                 }
                 Err(_) => {
                     links.tx.send(PresentEvt::Lost);
+                    links.stage.notify_always();
                     return;
                 }
             }
@@ -395,6 +402,7 @@ pub fn present_thread(mut swapchain: Swapchain, tap: SurfaceTap, mut links: Pres
                         // Only a refused frame is worth a message: a successful present is
                         // followed by the acquisition below, which tells the Stage enough.
                         links.tx.send(PresentEvt::Queued { serial, t: now_ns(), ok });
+                        links.stage.notify_always();
                     }
                     have_image = false;
                     stats.worked();
@@ -406,10 +414,12 @@ pub fn present_thread(mut swapchain: Swapchain, tap: SurfaceTap, mut links: Pres
                     match swapchain.create(width, height) {
                         Ok(()) => {
                             links.tx.send(PresentEvt::Recreated { width: swapchain.extent.width, height: swapchain.extent.height, generation: swapchain.generation });
+                            links.stage.notify_always();
                             have_image = false;
                         }
                         Err(_) => {
                             links.tx.send(PresentEvt::Lost);
+                            links.stage.notify_always();
                             return;
                         }
                     }

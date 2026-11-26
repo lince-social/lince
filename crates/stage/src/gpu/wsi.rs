@@ -8,8 +8,9 @@
 //! with the host's vblank timestamp). Requests issued on the surface right before the present
 //! call attach to that commit, because both go out on the same connection in call order.
 //!
-//! The objects here live on their own event queue of the window toolkit's connection. The
-//! toolkit reads the socket; `WaylandTap::dispatch` then delivers what arrived for this queue.
+//! The objects here live on their own event queue of the window toolkit's connection. The Stage's
+//! thread reads the socket (render's DR-59: `WaylandTap::prepare_read` before it blocks, the read
+//! when it wakes); `WaylandTap::dispatch` then delivers what arrived for this queue.
 
 use super::{Gpu, GpuError, GpuResult, VkCtx};
 use crate::time::{NS_PER_SEC, Ns, now_ns};
@@ -184,15 +185,7 @@ impl SurfaceTap {
     }
 }
 
-/// Ends the tap's thread.
-#[derive(Clone, Debug)]
-pub struct TapStopper {
-    conn: Connection,
-    qh: QueueHandle<WlState>,
-    stop: Arc<std::sync::atomic::AtomicBool>,
-}
-
-/// Tag of the wake-up sync that ends the tap thread.
+/// Tag of the callbacks no frame waits for (the measurements' parent events).
 const STOP_OUTPUT: usize = usize::MAX;
 
 impl WaylandTap {
@@ -230,10 +223,6 @@ impl WaylandTap {
         Ok(SurfaceTap { conn: self.conn.clone(), surface, presentation: self.state.presentation.clone(), qh: self.queue.handle(), output })
     }
 
-    pub fn stopper(&self) -> TapStopper {
-        TapStopper { conn: self.conn.clone(), qh: self.queue.handle(), stop: Arc::new(std::sync::atomic::AtomicBool::new(false)) }
-    }
-
     /// Asks the parent for `hz` events a second on this queue from a thread of its own: a
     /// `wl_display.sync` each, answered with a callback the tap ignores. Stand-ins for pointer
     /// motion in measurements of the connection's readers (render's DR-59) that leave the owner's
@@ -260,33 +249,30 @@ impl WaylandTap {
         self.conn.clone()
     }
 
-    /// Body of the tap thread: blocks on the connection, dispatches this queue, and forwards
-    /// what the host compositor reported. The toolkit's own reader may consume the socket's
-    /// readiness without waking anyone for this queue, so the tap has a reader of its own
-    /// (libwayland lets several threads read one connection).
-    pub fn run(mut self, stopper: TapStopper, mut tx: crate::sync::Sender<WlEvent>, stats: Arc<crate::sync::ThreadStats>) {
-        stats.register();
-        loop {
-            if self.queue.blocking_dispatch(&mut self.state).is_err() {
-                return;
-            }
-            stats.woke();
-            for ev in self.state.events.drain(..) {
-                tx.send(ev);
-            }
-            if stopper.stop.load(std::sync::atomic::Ordering::Relaxed) {
-                return;
-            }
-        }
+    /// Dispatches what was read for this queue (by the Stage's read, or any other reader of the
+    /// connection) into `out`, in order. Never reads the socket. Returns how many events.
+    pub fn dispatch(&mut self, out: &mut Vec<WlEvent>) -> usize {
+        let _ = self.queue.dispatch_pending(&mut self.state);
+        let n = self.state.events.len();
+        out.append(&mut self.state.events);
+        n
     }
-}
 
-impl TapStopper {
-    /// Asks the tap thread to end: sets the flag and makes the compositor send one event to
-    /// the tap's queue so that its blocking dispatch returns.
-    pub fn stop(&self) {
-        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        let _ = self.conn.display().sync(&self.qh, FrameTag { output: STOP_OUTPUT, serial: 0 });
+    /// Begins a read of the connection, to hold only while the Stage is blocked (render's DR-59):
+    /// `None` when the connection's queue already holds events (dispatch them first). While the
+    /// guard is held no other reader (a present thread's WSI) can complete a read, so it must be
+    /// read or dropped as soon as the Stage wakes.
+    pub fn prepare_read(&self) -> Option<wayland_client::backend::ReadEventsGuard> {
+        self.conn.prepare_read()
+    }
+
+    /// The connection's socket, for the Stage's `epoll` (level-triggered).
+    pub fn poll_fd(&self) -> std::os::fd::BorrowedFd<'_> {
+        std::os::fd::AsFd::as_fd(&self.conn)
+    }
+
+    /// Sends buffered requests (the seat's constraints, the toolkit's cursor).
+    pub fn flush(&self) {
         let _ = self.conn.flush();
     }
 }

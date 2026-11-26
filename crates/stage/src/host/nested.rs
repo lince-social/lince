@@ -1,9 +1,14 @@
 //! The nested host: one window per output in the running Wayland compositor, each with a
 //! Vulkan swapchain (design: `02` §4 "Ordinary-window host", `02a` §1.1 `WindowHost`).
 //!
-//! The Stage runs on the thread that owns the window toolkit's event loop and pumps it when
-//! its file descriptor is readable. Each window has a present thread that owns the swapchain
-//! (acquire and present never run on the Stage). The host compositor's protocol events give
+//! The Stage runs on the thread that owns the window toolkit's event loop. It is the one reader of
+//! the parent connection (render's DR-59): it holds the connection's read guard only while it is
+//! blocked in `epoll_wait` (`Host::before_block`, `Host::after_wake`), reads the socket when it
+//! wakes readable, and dispatches the tap's and the seat's queues and pumps the toolkit in
+//! `poll` — one wake per batch of parent events, where a reader thread for the tap, one for the
+//! seat and the toolkit's own descriptor each woke before. Each window has a present thread that
+//! owns the swapchain (acquire and present never run on the Stage); the image it acquires ahead
+//! wakes the Stage only while the Stage waits for one. The host compositor's protocol events give
 //! the two instants the Stage needs:
 //!
 //! - the *frame callback* of a commit: the host compositor has taken the frame. This is the
@@ -31,7 +36,7 @@ use super::seat::{ParentConstraint, SeatEvent, SeatReader};
 use super::{AcquiredTarget, CursorUpdate, Host, HostEvent, OutputDesc, OutputId, PresentInfo};
 use crate::gpu::swapchain::{PresentCmd, PresentEvt, PresentLinks, Swapchain, present_thread};
 use crate::gpu::target::TargetFormat;
-use crate::gpu::wsi::{TapStopper, WaylandTap, WaylandWindow, WlEvent};
+use crate::gpu::wsi::{WaylandTap, WaylandWindow, WlEvent};
 use crate::gpu::{AcquireWait, Gpu, GpuError, GpuResult, TargetImage};
 use crate::measure::InputClass;
 use crate::scene::damage::Region;
@@ -214,6 +219,21 @@ struct Out {
     stats: Arc<ThreadStats>,
     counts: OutCounts,
     acquire: Arc<crate::gpu::swapchain::AcquireStats>,
+    /// The Stage asked for a target and there was none: the next acquisition wakes it (DR-59).
+    awaiting: bool,
+    /// Events of the present thread taken by `acquire` before `poll` could turn them into host
+    /// events.
+    later: Vec<PresentEvt>,
+}
+
+/// What the Stage read of the parent connection (DR-59): batches read when it woke, and the
+/// events of the tap's and the seat's queues among them.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize)]
+struct ParentCounts {
+    reads: u64,
+    events: u64,
+    tap_events: u64,
+    seat_events: u64,
 }
 
 /// What the host compositor did with the frames of one window.
@@ -252,13 +272,18 @@ pub struct NestedHost {
     surface_taps: Vec<crate::gpu::wsi::SurfaceTap>,
     /// Per window, whether a program's own cursor image is its cursor now (DR-47).
     custom_cursor: Vec<bool>,
-    seat_rx: Receiver<SeatEvent>,
     /// The newest keymap from the seat, until the Stage takes it.
     keymap: Option<String>,
-    tap_rx: Receiver<WlEvent>,
-    tap_stop: TapStopper,
-    tap_join: Option<JoinHandle<()>>,
-    /// Wake of the Stage for present-thread and tap events.
+    /// The tap's queue, dispatched on the Stage (DR-59).
+    tap: WaylandTap,
+    /// The connection's read guard, held only while the Stage is blocked.
+    read_guard: Option<wayland_client::backend::ReadEventsGuard>,
+    /// The seat's and the tap's events dispatched and not yet turned into host events.
+    seat_events: Vec<SeatEvent>,
+    wl_events: Vec<WlEvent>,
+    parent: ParentCounts,
+    /// Wake of the Stage for the present threads' events it waits for (armed while it awaits a
+    /// target; fired always for a refused frame, a new swapchain, a lost surface).
     wake: Arc<Wake>,
     /// One-shot timer for frames the host compositor never acknowledges.
     timer: OwnedFd,
@@ -307,7 +332,7 @@ impl NestedHost {
         }
         app.events.clear();
 
-        let wake = Wake::eventfd_always().map_err(platform)?;
+        let wake = Wake::eventfd().map_err(platform)?;
         let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC).map_err(platform)?;
         let first = WaylandWindow::of(app.windows[0].clone())?;
         let tap = WaylandTap::new(&first)?;
@@ -346,7 +371,7 @@ impl NestedHost {
             let surface_tap = tap.surface(&ww, i)?;
             surface_taps.push(surface_tap.clone());
             let stats = ThreadStats::new();
-            let (evt_tx, rx) = mailbox::<PresentEvt>(64, Some(wake.clone()));
+            let (evt_tx, rx) = mailbox::<PresentEvt>(64, None);
             let (start_tx, start_rx) = std::sync::mpsc::channel::<PresentLinks>();
             let thread_stats = stats.clone();
             let join = std::thread::Builder::new()
@@ -360,9 +385,9 @@ impl NestedHost {
             let present_wake = Wake::for_thread(join.thread().clone());
             let (tx, cmd_rx) = mailbox::<PresentCmd>(64, Some(present_wake.clone()));
             let acquire = Arc::new(crate::gpu::swapchain::AcquireStats::default());
-            start_tx.send(PresentLinks { wake: present_wake, rx: cmd_rx, tx: evt_tx, acquire: acquire.clone() }).map_err(|_| platform("present thread did not start"))?;
+            start_tx.send(PresentLinks { wake: present_wake, rx: cmd_rx, tx: evt_tx, stage: wake.clone(), acquire: acquire.clone() }).map_err(|_| platform("present thread did not start"))?;
             helper_stats.push((format!("present{i}"), stats.clone()));
-            outs.push(Out { tx, rx, join: Some(join), acquired: None, generation: 0, frame_no: 0, image_frame: vec![0; sc.images as usize], pending: None, last_presented: None, period_ns, stats, counts: OutCounts::default(), acquire });
+            outs.push(Out { tx, rx, join: Some(join), acquired: None, generation: 0, frame_no: 0, image_frame: vec![0; sc.images as usize], pending: None, last_presented: None, period_ns, stats, counts: OutCounts::default(), acquire, awaiting: false, later: Vec::new() });
         }
 
         // The seat, on a queue of its own on the toolkit's connection.
@@ -374,24 +399,69 @@ impl NestedHost {
                 _ => 0,
             })
             .collect();
-        let (seat_tx, seat_rx) = mailbox::<SeatEvent>(1024, Some(wake.clone()));
-        let seat_stats = ThreadStats::new();
-        let seat = SeatReader::start(tap.connection(), surfaces, seat_tx, seat_stats.clone()).ok();
-        if seat.is_some() {
-            helper_stats.push(("wl-seat".into(), seat_stats));
-        }
+        // Its first keymap and repeat settings wait in `seat_events` for the first `poll`.
+        let mut seat_events = Vec::new();
+        let seat = SeatReader::start(tap.connection(), surfaces, &mut seat_events).ok();
         info.seat = seat.is_some();
 
         let noise = if opts.parent_noise_hz > 0 { tap.noise(opts.parent_noise_hz).ok() } else { None };
-        let (tap_tx, tap_rx) = mailbox::<WlEvent>(256, Some(wake.clone()));
-        let tap_stop = tap.stopper();
-        let tap_stats = ThreadStats::new();
-        helper_stats.push(("wl-tap".into(), tap_stats.clone()));
-        let stopper = tap_stop.clone();
-        let tap_join = std::thread::Builder::new().name("wl-tap".into()).spawn(move || tap.run(stopper, tap_tx, tap_stats)).map_err(platform)?;
-
         let custom_cursor = vec![false; surface_taps.len()];
-        Ok(NestedHost { outs, seat, surface_taps, custom_cursor, seat_rx, keymap: None, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop, noise })
+        Ok(NestedHost {
+            outs,
+            seat,
+            surface_taps,
+            custom_cursor,
+            keymap: None,
+            tap,
+            read_guard: None,
+            seat_events,
+            wl_events: Vec::new(),
+            parent: ParentCounts::default(),
+            wake,
+            timer,
+            descs,
+            format: format.unwrap_or(crate::gpu::target::SDR_TARGET),
+            info,
+            helper_stats,
+            app,
+            event_loop,
+            noise,
+        })
+    }
+
+    /// The present thread's events for output `o` (sent without a wake, DR-59): an acquired image
+    /// is taken here; the rest wait in `later` for `poll`. Returns whether an image was taken.
+    fn take_present(&mut self, o: OutputId) -> bool {
+        let Some(out) = self.outs.get_mut(o) else {
+            return false;
+        };
+        let mut took = false;
+        while let Some(ev) = out.rx.recv() {
+            match ev {
+                PresentEvt::Acquired { target, wait, generation } if generation >= out.generation => {
+                    out.generation = generation;
+                    out.acquired = Some((target, wait));
+                    took = true;
+                }
+                PresentEvt::Acquired { .. } => {}
+                other => out.later.push(other),
+            }
+        }
+        took
+    }
+
+    /// Outputs that wait for an image are woken by the next acquisition: armed, then looked at
+    /// again, so an image sent in between is not missed.
+    fn await_targets(&mut self) {
+        if !self.outs.iter().any(|o| o.awaiting && o.acquired.is_none()) {
+            return;
+        }
+        self.wake.arm();
+        for o in 0..self.outs.len() {
+            if self.outs[o].awaiting && self.outs[o].acquired.is_none() && self.take_present(o) {
+                self.wake.disarm();
+            }
+        }
     }
 
     fn arm_timeout(&self) {
@@ -474,8 +544,51 @@ impl Host for NestedHost {
         }
     }
 
+    /// Before the Stage blocks (DR-59): events another reader of the connection (a present
+    /// thread's WSI) queued since the Stage's last read are dispatched, and handled at once if
+    /// there are any; otherwise the connection's read guard is held for the wait.
+    fn before_block(&mut self) -> bool {
+        let mut queued = !self.seat_events.is_empty() || !self.wl_events.is_empty();
+        if let Some(seat) = self.seat.as_mut() {
+            queued |= seat.dispatch(&mut self.seat_events) > 0;
+        }
+        queued |= self.tap.dispatch(&mut self.wl_events) > 0;
+        if queued {
+            return true;
+        }
+        match self.tap.prepare_read() {
+            Some(guard) => {
+                self.read_guard = Some(guard);
+                false
+            }
+            // The connection's own queue holds events: dispatch them first.
+            None => true,
+        }
+    }
+
+    /// The Stage woke: the parent's socket is read if it is readable (bit 0, `sources`' first),
+    /// else the guard is dropped so that another reader may read. While the guard was held no
+    /// read could complete elsewhere, so what made the socket readable is all still there.
+    fn after_wake(&mut self, ready: u32) {
+        let Some(guard) = self.read_guard.take() else {
+            return;
+        };
+        if ready & 1 != 0 {
+            match guard.read() {
+                Ok(n) => {
+                    self.parent.reads += 1;
+                    self.parent.events += n as u64;
+                }
+                Err(_) => self.parent.reads += 1,
+            }
+        }
+    }
+
+    /// The parent connection's socket first (`after_wake` reads it when its bit is set), the
+    /// timeout timer, the present threads' wake. The toolkit's own descriptor is not among them:
+    /// the toolkit is pumped after each read (DR-59).
     fn sources(&self) -> Vec<BorrowedFd<'_>> {
-        let mut fds = vec![self.event_loop.as_fd(), self.timer.as_fd()];
+        let mut fds = vec![self.tap.poll_fd(), self.timer.as_fd()];
         if let Some(fd) = self.wake.fd() {
             fds.push(fd);
         }
@@ -487,8 +600,16 @@ impl Host for NestedHost {
     }
 
     fn acquire(&mut self, o: OutputId) -> Option<AcquiredTarget> {
+        // The present thread hands its next image over without a wake (DR-59).
+        self.take_present(o);
+        if self.outs.get(o)?.acquired.is_none() {
+            // None yet: the next acquisition wakes the Stage (armed, then looked at again).
+            self.outs[o].awaiting = true;
+            self.await_targets();
+        }
         let out = self.outs.get_mut(o)?;
         let (mut image, wait) = out.acquired?;
+        out.awaiting = false;
         // Age: how many frames ago this image last held a complete frame of this output.
         let last = out.image_frame.get(image.index as usize).copied().unwrap_or(0);
         let age = if last == 0 { 0 } else { out.frame_no + 1 - last };
@@ -542,11 +663,17 @@ impl Host for NestedHost {
                 v
             })
             .collect();
-        serde_json::json!({ "outputs": outputs, "parent_noise_hz": self.app.opts.parent_noise_hz })
+        serde_json::json!({ "outputs": outputs, "parent_noise_hz": self.app.opts.parent_noise_hz, "parent": self.parent })
     }
 
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
-        // The window toolkit: window events and host-window input.
+        // What the Stage's read (or another reader) brought for the seat's and the tap's queues.
+        if let Some(seat) = self.seat.as_mut() {
+            self.parent.seat_events += seat.dispatch(&mut self.seat_events) as u64;
+        }
+        self.parent.tap_events += self.tap.dispatch(&mut self.wl_events) as u64;
+        // The window toolkit: window events and host-window input (its queue was filled by the
+        // same read; the pump dispatches it and flushes the connection).
         let _ = self.event_loop.pump_app_events(Some(Duration::ZERO), &mut self.app);
         for ev in self.app.events.drain(..) {
             match ev {
@@ -570,7 +697,7 @@ impl Host for NestedHost {
         let _ = rustix::io::read(&self.timer, &mut buf);
 
         // The seat: keys for the Stage's xkb state, the pointer in device px.
-        while let Some(ev) = self.seat_rx.recv() {
+        for ev in std::mem::take(&mut self.seat_events) {
             match ev {
                 SeatEvent::Keymap(text) => {
                     self.keymap = Some(text);
@@ -593,14 +720,19 @@ impl Host for NestedHost {
             }
         }
 
-        // The present threads.
+        // The present threads: what `acquire` left, then what came since.
         for (o, out) in self.outs.iter_mut().enumerate() {
+            let mut later = std::mem::take(&mut out.later);
             while let Some(ev) = out.rx.recv() {
+                later.push(ev);
+            }
+            for ev in later.drain(..) {
                 match ev {
                     PresentEvt::Acquired { target, wait, generation } => {
                         if generation >= out.generation {
                             out.generation = generation;
                             out.acquired = Some((target, wait));
+                            out.awaiting = false;
                             events.push(HostEvent::TargetReady { output: o });
                         }
                     }
@@ -625,10 +757,11 @@ impl Host for NestedHost {
                     PresentEvt::Lost => events.push(HostEvent::Close),
                 }
             }
+            out.later = later;
         }
 
         // The host compositor's word on our commits.
-        while let Some(ev) = self.tap_rx.recv() {
+        for ev in std::mem::take(&mut self.wl_events) {
             match ev {
                 WlEvent::Latched { tag, t } => {
                     let Some(out) = self.outs.get_mut(tag.output) else {
@@ -676,6 +809,7 @@ impl Host for NestedHost {
             }
         }
         self.arm_timeout();
+        self.await_targets();
     }
 }
 
@@ -696,12 +830,9 @@ impl Drop for NestedHost {
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
             let _ = join.join();
         }
-        // The seat reader before the tap: both read the toolkit's connection.
+        // No guard outlives the wait; the seat's objects go before the windows.
+        drop(self.read_guard.take());
         drop(self.seat.take());
-        self.tap_stop.stop();
-        if let Some(j) = self.tap_join.take() {
-            let _ = j.join();
-        }
     }
 }
 

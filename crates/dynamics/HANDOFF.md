@@ -5,7 +5,7 @@ The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, 
 its own thread; cards are rigid bodies; Areas of Influence apply forces, sorting, scale,
 immunity and Record triggers; the relation view's graph layout; batches settled "after physics"
 before cards are shown; static colliders of spatial worlds. Every choice where the design left a
-gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-50); this
+gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-54); this
 file does not repeat them.
 
 ## Where it sits
@@ -33,11 +33,50 @@ file does not repeat them.
 | `plane.rs` | the planar engine for flat workspaces of unturned cards (D-29, D-33): kept pair list, speculative warm-started contacts, split-impulse recovery, islands |
 | `graph.rs` | R49's layout laws, the kept neighbour list (D-32) |
 | `areas.rs`, `geom.rs`, `triggers.rs` | Area laws, geometry, Record triggers as a pure decision |
-| `statics.rs` | static collider shapes from World's model (D-35) |
+| `statics.rs` | static collider shapes from World's model (D-35); the engine meets height grids at its own resolution (D-51) and builds the canvas plane's ground (D-52) |
 | `src/bin/h1.rs` | H1 bench (`dynamics-h1`) |
 | `src/bin/view.rs` | the relation view as the Stage drives it, real thread in real time, time to rest (`dynamics-view`); `--world-only` runs the same on a `World`, deterministic, with `--open`, `--drag`, `--global-heat`, `--converge`, `--diag` and tuning flags |
 | `src/bin/spatial.rs`, `src/bin/spatial/piles.rs` | cards settling in a room of static colliders on rapier (`dynamics-spatial`): the bench's room; the machinery (`piles.rs`) is shared with `dynamics-rooms` |
 | `rooms/` (package `lince-dynamics-rooms`) | the same bench in the product's room (`dynamics-rooms`): the H2 fixture's World turned into static colliders by the Stage's own sender (`lince_stage::scene::statics::StaticSet`, behind `Stage::set_colliders`). A package of its own so that lince-dynamics never names the renderer (the coordinator); that conversion is pure data and may later move into lince-world, and this package would then drop the Stage |
+
+## State (26 November, round 6)
+
+What round 6 changed (decisions D-51 … D-54; figures: DECISIONS.md "Round 6 measurements"):
+
+- **The product's room: its spikes and its endless fall** (D-51, D-52). `dynamics-rooms --diag`
+  showed both causes. (1) The 25 terrain tiles (65 × 65 heights, 8-unit cells) were the cost:
+  rapier tests a card against every triangle under its box; at the landing of 500 cards it ran
+  311,968 tests against the grids and kept 107,696 contact points from them (cards: 3,889; boxes
+  285; model meshes 661). Now a grid is met at the coarsest power-of-two stride within
+  `Tuning::grid_tolerance` (2 units) of the full grid: 19,714 tests, 8,485 points. (2) The room
+  never rested because cards slid off the terrain block or into the gap between the room and the
+  hills and fell for ever (34 of 500; 168 of 2,000 within 8 s): the Stage sent no ground outside
+  the tiles. Now every spatial world stands on the canvas plane z = 0, built by the engine as
+  boxes that give way to the height grids and to floors lying on the plane, rebuilt once before
+  the next step by a sweep; a grid set under cards lifts the buried ones onto it.
+- Measured (hold 1, two runs, capped compilers present): 500 cards in the H2 room rest at 5.66 s
+  (before: never), 0 leave the world, steps after the landing p99 3.16 ms (12.5), the real thread
+  0.000 ms/s at rest. **2,000 cards still never rest** (steps after the landing 25 ms, p99 35;
+  the profiled build: solver 12.6 ms, narrow phase 7.3, about 24,000 awake card pairs at 30 s):
+  what remains, next step 1.
+- Agreed with World (the 3D workstream), landed in 09c2e20d (DW-16): a records World sends
+  Dynamics every tile of its field whatever the camera looks at (until then a tile the camera
+  left was removed after 2 s and the cards on it lost their ground), and model meshes at their
+  coarsest level within 2 units instead of level 0. H2 and hand-built worlds keep the drawn tiles;
+  `dynamics-rooms` seeds the coarse model levels as the Stage does (`--fine-models`: level 0).
+- **The landing's poses** (D-53): a world whose last step took longer than half a tick takes one
+  step per wake, and each step publishes its snapshot — the same simulated time, about twice the
+  poses the Stage samples during a big landing (was: two steps, one snapshot).
+- **A card growing into a dynamic neighbour on a spatial floor pushes it** (D-54): past the
+  slab's 16 units rapier parted the two across their thickness (overlap 190); growth now slows as
+  it presses (to a fifth at ¾ of the slab): overlap under 15, the neighbour pushed clear.
+- Benches: `World::census` (the narrow phase by what a card touches: pairs, convex tests,
+  touching tests, points), `World::phases` with the feature `profile` (rapier's own timers: broad
+  and narrow phase, islands, solver, CCD; Cargo.lock lists web-time under rapier for it); the
+  spatial benches count the cards that leave the world (`fallen`), report the steps after the
+  landing (`--landing`, 2 s), and with `--diag` print the census and each fall's trail; the
+  profiled build reports the phases and census of every step longer than a tick;
+  `--without boxes,meshes,grids`, `--grid-tolerance T`, `--no-ground`.
 
 ## State (26 November, round 5)
 

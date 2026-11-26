@@ -885,3 +885,44 @@ Cards awake over time (round 5): 1 s 1,997 (14.6 ms a step), 2 s 1,382 (9.5), 3 
   frames do not); from 3 s the step falls below 6 ms, from 5 s about 1 ms.
 - A drag through a rested pile wakes only the cards around the held card (160 of 2,000) and
   costs about what they cost: sleepers cost nothing per step (stand-ins, D-49 3.).
+
+## Round 6 measurements
+
+Hold 1, 26 November 12:31–12:45 (`measurements/2026-11-26-dynamics-round6/hold1/`): labelled
+"under load" — two other workstreams' compilers ran, capped to one core at idle priority; load
+average 2.1–5.4, package 86–90 °C; measured runs in the high-weight scope; release builds from a
+clean snapshot of 28bcdc06 (D-51, D-52 and the benches' census and phases). Two runs per
+configuration (the third round did not fit the 19 minutes; hold 2 adds it); median [min–max].
+"Before" is the same binary with `--no-ground --grid-tolerance 0`: D-51 and D-52 off, the physics
+of 2f5f0ebf. `dynamics-rooms`: the H2 fixture's colliders through the Stage's `StaticSet` (model
+meshes at level 0, as before World's DW-16), cards dropped in layers over the room (5 × 4) and the
+hills (8 × 8); "after the landing" = steps after 2 s.
+
+| H2 room, 500 cards | Before | After (D-51, D-52) |
+| --- | --- | --- |
+| Cards that left the world | 34 | **0** |
+| At rest | never (20 s) | **5.66 s** (half asleep 2.6 s, 95 % 4.4 s) |
+| Step mean / p50 / p99 / max, ms | 6.38 / 0.29 / 145 / 185 | 6.00 / 1.22 / 57.2 / 68.8 |
+| After the landing: p50 / p99 / max, ms | 0.09 / 12.5 / 20.9 (falling cards, for ever) | **0.34 / 3.16 / 3.59** |
+| Steps' CPU | 15.3 s in 20 s, then for ever | **4.08 s** to rest |
+| Real thread: settled, thread CPU, CPU at rest | — | 8.59 s, 5.15 s, **0.000 ms/s** (351 late ticks) |
+
+| H2 room, 2,000 cards | Before (8 s) | After (30 s) |
+| --- | --- | --- |
+| Cards that left the world | 168 within 8 s | **0** |
+| At rest | never | never (30 s; the real thread: not within 60 s) |
+| Step mean / p50 / p99 / max, ms | 66.4 / 43.7 / 301 / 336 | 28.4 / 25.2 / 127 / 175 |
+| After the landing: p50 / p99 / max, ms | 42.2 / 60.3 / 71.3 | 25.1 / 34.7 / 45.0 |
+
+Where the 2,000 cards' steps go after the landing (the profiled build, rapier's own timers): 23.5
+ms a step, of it the solver 12.6 ms and the narrow phase 7.3 ms (broad phase 0.4, islands 0.03,
+CCD 0); at the landing's slow steps 72.5 ms, the narrow phase 27.5 of it. At the worst steps after
+the landing (t = 8–30 s): about 24,000 card pairs (5,750 touching, 25,000 points), the models'
+meshes 50 pairs and 170,000–210,000 tests, the grids 1,600 pairs and 28,500–34,000 tests (10,000
+points). Most of the 2,000 cards are still awake at 30 s: the pile does not rest — what remains.
+
+| Bench's room, 2,000 cards | Round 5 (11608554) | Round 6 |
+| --- | --- | --- |
+| At rest | 10.28 s | 15.84 s |
+| Step mean / p99, ms | 4.27 / 20.5 | 2.52 / 18.9 (after the landing: p99 10.7, max 13.4) |
+| Steps' CPU to rest | 5.26 s | 4.78 s |

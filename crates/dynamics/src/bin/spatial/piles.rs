@@ -593,13 +593,21 @@ fn threaded(sc: Scene, label: &str) {
     let mut next_frame = Instant::now();
     let (mut rest_s, mut cpu_at_rest) = (f64::NAN, 0u64);
     let (mut frames, mut moving_frames) = (0u64, 0u64);
+    // The poses the Stage samples (D-53): frames before the settled snapshot that found no new
+    // snapshot, and the last of them — the landing's end as the Stage sees it, in real time.
+    let (mut stale_frames, mut last_stale_s) = (0u64, 0.0f64);
     loop {
         let now = t0.elapsed().as_secs_f64();
         ends.cmd.flush();
         while ends.stage.recv().is_some() {}
         while ends.content.recv().is_some() {}
         frames += 1;
-        if let Some(s) = ends.snapshots.take() {
+        let fresh = ends.snapshots.take();
+        if fresh.as_ref().is_none_or(|s| s.poses.is_empty()) && rest_s.is_nan() && now > 0.05 {
+            stale_frames += 1;
+            last_stale_s = now;
+        }
+        if let Some(s) = fresh {
             if !s.poses.is_empty() {
                 moving_frames += 1;
             }
@@ -625,7 +633,7 @@ fn threaded(sc: Scene, label: &str) {
     let at_rest_ms_per_s = if rest_s.is_nan() { f64::NAN } else { (cpu_end - cpu_at_rest) as f64 / 1e6 / watched };
     let mean_step = report.step_ns_total as f64 / report.steps.max(1) as f64 / 1e6;
     eprintln!(
-        "{n} bodies, real thread: settled snapshot at {rest_s:.2} s; thread CPU {to_rest:.2} s until then, {at_rest_ms_per_s:.3} ms per second over the {watched:.1} s after; {} steps (mean {mean_step:.3} ms, max {:.2} ms), {} late ticks, {} snapshots; frames with motion {moving_frames} of {frames}",
+        "{n} bodies, real thread: settled snapshot at {rest_s:.2} s; thread CPU {to_rest:.2} s until then, {at_rest_ms_per_s:.3} ms per second over the {watched:.1} s after; {} steps (mean {mean_step:.3} ms, max {:.2} ms), {} late ticks, {} snapshots; frames with motion {moving_frames} of {frames}; {stale_frames} frames before rest without new poses, the last at {last_stale_s:.2} s",
         report.steps,
         report.step_ns_max as f64 / 1e6,
         report.late_ticks,
@@ -633,7 +641,7 @@ fn threaded(sc: Scene, label: &str) {
     );
     if json {
         println!(
-            "{{{label},\"mode\":\"thread\",\"rest_s\":{rest_s:.3},\"thread_cpu_to_rest_s\":{to_rest:.3},\"at_rest_cpu_ms_per_s\":{at_rest_ms_per_s:.4},\"after_s\":{watched:.2},\"steps\":{},\"step_mean_ms\":{mean_step:.4},\"step_max_ms\":{:.3},\"late_ticks\":{},\"snapshots\":{},\"frames\":{frames},\"frames_with_motion\":{moving_frames}}}",
+            "{{{label},\"mode\":\"thread\",\"rest_s\":{rest_s:.3},\"thread_cpu_to_rest_s\":{to_rest:.3},\"at_rest_cpu_ms_per_s\":{at_rest_ms_per_s:.4},\"after_s\":{watched:.2},\"steps\":{},\"step_mean_ms\":{mean_step:.4},\"step_max_ms\":{:.3},\"late_ticks\":{},\"snapshots\":{},\"frames\":{frames},\"frames_with_motion\":{moving_frames},\"stale_frames\":{stale_frames},\"last_stale_s\":{last_stale_s:.3}}}",
             report.steps,
             report.step_ns_max as f64 / 1e6,
             report.late_ticks,

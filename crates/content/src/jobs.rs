@@ -68,11 +68,8 @@ impl Jobs {
             let rx = rx.clone();
             let _ = std::thread::Builder::new().name(format!("content-job-{k}")).spawn(move || {
                 loop {
-                    let next = match rx.lock() {
-                        Ok(r) => r.recv(),
-                        Err(_) => return,
-                    };
-                    let Ok((id, f)) = next else { return };
+                    let Ok(next) = next_work(&rx, &mut tx) else { return };
+                    let Some((id, f)) = next else { continue };
                     tx.send((id, f()));
                 }
             });
@@ -160,6 +157,24 @@ impl World {
     }
 }
 
+/// A worker's next piece of work. While results wait on the worker's side for room in the ring
+/// to Content (Content was slow to take them), it waits at most 2 ms and retries them, so the
+/// last results never stay behind; otherwise it sleeps until work comes. `Err` once the queue is
+/// gone.
+pub(crate) fn next_work<J, R>(rx: &std::sync::Mutex<std::sync::mpsc::Receiver<J>>, tx: &mut lince_wire::Sender<R>) -> Result<Option<J>, ()> {
+    tx.flush();
+    let r = rx.lock().map_err(|_| ())?;
+    if tx.spilled() > 0 {
+        match r.recv_timeout(std::time::Duration::from_millis(2)) {
+            Ok(j) => Ok(Some(j)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(()),
+        }
+    } else {
+        r.recv().map(Some).map_err(|_| ())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,3 +197,4 @@ mod tests {
         assert_eq!(w.jobs.in_flight(), 0);
     }
 }
+

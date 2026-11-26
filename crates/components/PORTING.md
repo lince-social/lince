@@ -96,7 +96,9 @@ pub fn todo(def: TodoDef) -> Builder {
 - **Pictures**: `let key = w.image_from_bytes(bytes);` then `w.image(parent, l, v, key,
   ImageFit::Contain | Fill)`; give it `Semantics { role: Role::Image, name: Some(alt) }`. It is
   decoded at the size it is shown, sharper when shown larger, and its texture goes when nothing
-  shows it.
+  shows it. A picture a Record names (a stored file, a blob, a URL): `w.image_source(parent, l,
+  v, source, max_bytes, fit)`; one fetch per source for every node showing it, a placeholder until
+  the bytes land, and the bytes let go (a fetch on its way cancelled) when nothing shows it.
 - **Templates** (a card, a row repeated many times): `let mut t = w.template("name");` then
   `t.node`, `t.label`, `t.field_text` / `t.field_text_or` (a Record field, with a local value),
   `t.done_box` (a colour rule), `t.edit` (an editable field), `t.kind_node` (a scroll container),

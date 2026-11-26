@@ -596,13 +596,59 @@ fn composition_against_builtin() -> String {
     format!("an item of 50 parts built: a built-in template median {bm:.1} µs (p95 {bp:.1}), a composition median {cm:.1} µs (p95 {cp:.1}) of Content time")
 }
 
+/// 200 pictures by source (`World::image_source`) in one item, their bytes answered all at once
+/// as the adapter would: Content time per landed picture, from the answer to the decoded version
+/// sent to the Stage, with decoding on Content's two workers as in the real loop.
+fn pictures_landing() -> String {
+    use lince_content::bus::{Body, Envelope, Request};
+    use lince_content::image::ImageFit;
+    use lince_content::style::Dir;
+    let mut d = double([1920.0, 1200.0]);
+    let wake = lince_wire::Wake::parked();
+    d.c.w.images.start_workers(&wake);
+    d.w().add_item(1, "Photos", Rc::new(|w: &mut World, _, root| {
+        let grid = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 20 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+        for i in 0..200 {
+            w.image_source(grid, LayoutStyle::default().fixed(84.0, 63.0), Visual::NONE, &format!("blob:photo-{i}"), 1 << 20, ImageFit::Contain);
+        }
+    }));
+    d.place(1, [0.0, 0.0], [1800.0, 1100.0], Lod::Live);
+    d.pump();
+    let fetches: Vec<u64> = d.c.w.store.out.iter().filter_map(|r| match r {
+        Request::Fetch { id, .. } => Some(*id),
+        _ => None,
+    }).collect();
+    // 200 different pictures of 320 × 240, made before the clock starts.
+    let pngs: Vec<Arc<[u8]>> = (0..200u32)
+        .map(|i| {
+            let img = image::RgbaImage::from_fn(320, 240, |x, y| image::Rgba([(x + i) as u8, (y * 2 + i) as u8, (i * 7) as u8, 255]));
+            let mut out = std::io::Cursor::new(Vec::new());
+            img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+            Arc::from(out.into_inner())
+        })
+        .collect();
+    let c0 = d.content_ns;
+    let t0 = std::time::Instant::now();
+    for (k, id) in fetches.iter().enumerate() {
+        d.c.bus.push_back(Envelope { stamp: k as u64 + 1, body: Body::Fetched { id: *id, result: Ok(pngs[k % pngs.len()].clone()) } });
+    }
+    let deadline = t0 + std::time::Duration::from_secs(30);
+    while d.images.len() < fetches.len() && std::time::Instant::now() < deadline {
+        d.pump();
+        std::thread::sleep(std::time::Duration::from_micros(500));
+    }
+    let wall = t0.elapsed().as_secs_f64() * 1e3;
+    let per = (d.content_ns - c0) as f64 / 1e3 / fetches.len().max(1) as f64;
+    format!("{} pictures by source landing at once: {} sent in {wall:.0} ms; Content {per:.1} µs per landed picture (answer applied, decode asked, version sent, drawn), decoding on two workers", fetches.len(), d.images.len())
+}
+
 /// A measurement: its name, and what it prints.
 type Scenario = (&'static str, fn() -> String);
 
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 13] = [
+    let scenarios: [Scenario; 14] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
@@ -616,6 +662,7 @@ fn main() {
         ("terminal_line", terminal_line),
         ("composition_events", composition_events),
         ("composition_against_builtin", composition_against_builtin),
+        ("pictures_landing", pictures_landing),
     ];
     for run in 0..3 {
         println!("run {run}:");

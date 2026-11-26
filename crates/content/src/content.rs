@@ -172,6 +172,10 @@ impl Content {
             UiEvent::Configure { item, size_serial, size, px_per_logical } => {
                 if let Some(it) = w.items.get_mut(&item) {
                     if it.size != size || it.px_per_logical != px_per_logical {
+                        if it.px_per_logical != px_per_logical {
+                            // Pictures shown at another device scale may want other versions.
+                            w.images.ask = true;
+                        }
                         it.size = size;
                         it.px_per_logical = px_per_logical;
                         if it.root != NIL {
@@ -193,6 +197,10 @@ impl Content {
             UiEvent::Demand { item, level, scale, moving } => {
                 let now = w.now_ns;
                 if let Some(it) = w.items.get_mut(&item) {
+                    if it.scale != scale {
+                        // Pictures shown at another scale may want sharper versions.
+                        w.images.ask = true;
+                    }
                     it.scale = scale;
                     if level == Lod::Live && it.demand != Lod::Live {
                         // Only a demand that motion made waits out the dwell (a card sweeping

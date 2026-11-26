@@ -182,6 +182,8 @@ pub struct Store {
     /// Fetches: asked, and their answers until taken ([`World::fetched`]).
     next_fetch: FetchId,
     fetched: FxHashMap<FetchId, Option<FetchResult>>,
+    /// Fetches answered since the pictures last looked ([`World::image_source`]).
+    pub(crate) landed: Vec<FetchId>,
     fetch_sig: Option<SignalId>,
     /// Content's turn, for keeping receipt states a few turns.
     pub turn: u64,
@@ -192,7 +194,7 @@ pub struct Store {
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), fetch_sig: None, turn: 0, early: FxHashMap::default(), stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), stats: StoreStats::default() }
     }
 }
 
@@ -425,6 +427,14 @@ impl World {
         };
         self.track_signal(s);
         self.store.fetched.get(&id).cloned().flatten()
+    }
+
+    /// Takes the answer to fetch `id` once it came (untracked): it is forgotten.
+    pub(crate) fn take_fetched(&mut self, id: FetchId) -> Option<FetchResult> {
+        match self.store.fetched.get(&id) {
+            Some(Some(_)) => self.store.fetched.remove(&id).flatten(),
+            _ => None,
+        }
     }
 
     /// The answer is no longer wanted (what asked is gone), or it was taken: forgotten, and the
@@ -766,6 +776,7 @@ impl World {
                 // Kept only while someone waits for it.
                 if let Some(answer) = self.store.fetched.get_mut(id) {
                     *answer = Some(result.clone());
+                    self.store.landed.push(*id);
                     if let Some(s) = self.store.fetch_sig {
                         self.notify(s);
                     }

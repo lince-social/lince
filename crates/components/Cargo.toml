@@ -29,3 +29,5 @@ lince-wire = { path = "../wire" }
 lince-tools-boards = { path = "../tools-boards" }
 # Tests only: the tools with the real Dynamics thread (an Area's rules decided there).
 lince-dynamics = { path = "../dynamics" }
+# Measurements only: pictures to land (`examples/load`).
+image = { workspace = true }

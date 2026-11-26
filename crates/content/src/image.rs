@@ -20,6 +20,9 @@ use std::sync::{mpsc, Arc, Mutex};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ImageKey(pub u64);
 
+/// What a picture shows before anything of it is known (its bytes on their way).
+pub const PENDING: u32 = crate::style::rgba(222, 224, 230, 255);
+
 /// How a picture fills its node's box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ImageFit {
@@ -103,6 +106,9 @@ pub struct Entry {
     pub error: Option<Arc<str>>,
     /// The Stage refused a version: the next one is at most half its size.
     pub refused: Option<[u32; 2]>,
+    /// Where its bytes come from ([`crate::world::World::image_source`]), and the fetch on its way.
+    pub source: Option<Arc<str>>,
+    pub fetch: Option<crate::bus::FetchId>,
 }
 
 /// A node that shows a picture.
@@ -137,6 +143,16 @@ enum Decoder {
 pub struct Images {
     pub entries: FxHashMap<ImageKey, Entry>,
     pub nodes: FxHashMap<NodeIdx, ImageNode>,
+    /// Pictures by source ([`crate::world::World::image_source`]): one fetch per source, shared by its
+    /// nodes.
+    pub sources: FxHashMap<Arc<str>, ImageKey>,
+    /// Fetches on their way: the picture each is for.
+    fetching: FxHashMap<crate::bus::FetchId, ImageKey>,
+    pub stats: ImageStats,
+    /// Something that decides which versions pictures want changed (a node made or gone, a size,
+    /// a scale, a version or bytes landed, a refusal): `images_ask` looks only then, so a turn
+    /// that touched no picture costs nothing here.
+    pub(crate) ask: bool,
     next: u64,
     /// Free slots below the highest handed out; `next_slot` above.
     free_slots: Vec<u32>,
@@ -158,8 +174,17 @@ impl std::fmt::Debug for Images {
 
 impl Default for Images {
     fn default() -> Self {
-        Images { entries: FxHashMap::default(), nodes: FxHashMap::default(), next: 1, free_slots: Vec::new(), next_slot: slots::SURFACE, decoder: Decoder::Inline { done: Vec::new() }, inline_left: Vec::new(), resident: 0, budget: 256 << 20 }
+        Images { entries: FxHashMap::default(), nodes: FxHashMap::default(), sources: FxHashMap::default(), fetching: FxHashMap::default(), stats: ImageStats::default(), ask: false, next: 1, free_slots: Vec::new(), next_slot: slots::SURFACE, decoder: Decoder::Inline { done: Vec::new() }, inline_left: Vec::new(), resident: 0, budget: 256 << 20 }
     }
+}
+
+/// Counters of pictures by source.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ImageStats {
+    pub fetches: u64,
+    pub landed: u64,
+    pub cancelled: u64,
+    pub forgotten: u64,
 }
 
 /// Resident bytes of a version: the texture and its mips.
@@ -189,11 +214,8 @@ impl Images {
             let rx = rx.clone();
             let _ = std::thread::Builder::new().name(format!("content-decode-{k}")).spawn(move || {
                 loop {
-                    let job = match rx.lock() {
-                        Ok(r) => r.recv(),
-                        Err(_) => return,
-                    };
-                    let Ok(job) = job else { return };
+                    let Ok(job) = crate::jobs::next_work(&rx, &mut tx) else { return };
+                    let Some(job) = job else { continue };
                     let result = decode(&job.bytes, job.target);
                     tx.send(Done { key: job.key, target: job.target, result });
                 }
@@ -277,13 +299,38 @@ impl crate::world::World {
         self.images.add_bytes(bytes)
     }
 
+    /// A node showing the picture at `source` (a stored file or blob a Record names, a URL):
+    /// fetched once per source however many nodes show it (`Request::Fetch`, at most
+    /// `max_bytes`), a placeholder until its bytes land, then decoded on the image workers like
+    /// [`World::image`]. The bytes are kept while a node shows it; when none does, a fetch on its
+    /// way is cancelled and the bytes are let go (the decoded pixels go as for any picture).
+    pub fn image_source(&mut self, parent: NodeIdx, l: crate::style::LayoutStyle, v: crate::style::Visual, source: &str, max_bytes: u64, fit: ImageFit) -> NodeIdx {
+        let key = match self.images.sources.get(source) {
+            Some(&k) => k,
+            None => {
+                let key = ImageKey(self.images.next);
+                self.images.next += 1;
+                let id = self.fetch(source, max_bytes);
+                let src: Arc<str> = Arc::from(source);
+                self.images.entries.insert(key, Entry { source: Some(src.clone()), fetch: Some(id), ..Default::default() });
+                self.images.sources.insert(src, key);
+                self.images.fetching.insert(id, key);
+                self.images.stats.fetches += 1;
+                key
+            }
+        };
+        self.image(parent, l, v, key, fit)
+    }
+
     /// A node showing picture `key`: laid out like a box (a fixed size, or the picture's aspect
     /// at the width it gets, with `Sizing::Fit` height), drawn over a placeholder of the
     /// picture's average colour. Give it a name for assistive technology with
     /// `Semantics { role: Role::Image, name: Some(alt) }`.
     pub fn image(&mut self, parent: NodeIdx, l: crate::style::LayoutStyle, v: crate::style::Visual, key: ImageKey, fit: ImageFit) -> NodeIdx {
-        let n = self.node(parent, crate::rows::NodeKind::Box, l, v);
+        // A chunk of its own: a version landing draws this picture again, not what is around it.
+        let n = self.owner_node(parent, crate::rows::NodeKind::Box, l, v);
         self.images.nodes.insert(n, ImageNode { key, fit });
+        self.images.ask = true;
         if let Some(e) = self.images.entries.get_mut(&key) {
             e.users += 1;
         }
@@ -293,10 +340,11 @@ impl crate::world::World {
 
     /// The node `n` went (its scope was disposed).
     pub(crate) fn image_node_released(&mut self, n: NodeIdx) {
-        if let Some(im) = self.images.nodes.remove(&n)
-            && let Some(e) = self.images.entries.get_mut(&im.key)
-        {
-            e.users = e.users.saturating_sub(1);
+        if let Some(im) = self.images.nodes.remove(&n) {
+            self.images.ask = true;
+            if let Some(e) = self.images.entries.get_mut(&im.key) {
+                e.users = e.users.saturating_sub(1);
+            }
         }
     }
 
@@ -316,8 +364,30 @@ impl crate::world::World {
     /// Decoded versions that came back go to the Stage, and the nodes showing them are laid out
     /// (a newly known aspect) and drawn again. Before layout, once per turn.
     pub(crate) fn images_landed(&mut self) {
+        // Bytes that came for pictures by source: decoded once a node asks (`images_ask`).
+        if !self.store.landed.is_empty() {
+            self.images.ask = true;
+            for id in std::mem::take(&mut self.store.landed) {
+                let Some(key) = self.images.fetching.remove(&id) else { continue };
+                let answer = self.take_fetched(id);
+                let Some(e) = self.images.entries.get_mut(&key) else { continue };
+                e.fetch = None;
+                match answer {
+                    Some(Ok(bytes)) => {
+                        e.bytes = Some(bytes);
+                        self.images.stats.landed += 1;
+                    }
+                    Some(Err(why)) => e.error = Some(why),
+                    None => {}
+                }
+            }
+        }
         // Versions that came back.
-        for d in self.images.take_done() {
+        let done = self.images.take_done();
+        if !done.is_empty() {
+            self.images.ask = true;
+        }
+        for d in done {
             let Some(e) = self.images.entries.get_mut(&d.key) else { continue };
             if e.pending != Some(d.target) {
                 continue;
@@ -364,6 +434,9 @@ impl crate::world::World {
     /// Pictures shown larger than the version they have ask for a sharper one; pictures nothing
     /// shows give their slot back. After layout, once per turn.
     pub(crate) fn images_ask(&mut self) {
+        if !std::mem::take(&mut self.images.ask) {
+            return;
+        }
         // What each picture is shown at: the largest box among its nodes, in device pixels.
         let mut want: FxHashMap<ImageKey, [u32; 2]> = FxHashMap::default();
         for (&n, im) in &self.images.nodes {
@@ -405,8 +478,9 @@ impl crate::world::World {
         for (key, px) in asks {
             self.images.request(key, px);
         }
-        // Pictures nothing shows give their slot back (`FreeMsg::Surface` returns it).
-        let unused: Vec<ImageKey> = self.images.entries.iter().filter(|(_, e)| e.users == 0 && e.slot.is_some()).map(|(k, _)| *k).collect();
+        // Pictures nothing shows give their slot back (`FreeMsg::Surface` returns it); a picture
+        // by source also lets its bytes go, and its fetch if it is still on its way.
+        let unused: Vec<ImageKey> = self.images.entries.iter().filter(|(_, e)| e.users == 0 && (e.slot.is_some() || e.source.is_some())).map(|(k, _)| *k).collect();
         for key in unused {
             if let Some(e) = self.images.entries.get_mut(&key)
                 && let Some(slot) = e.slot.take()
@@ -415,11 +489,25 @@ impl crate::world::World {
                 self.images.resident = self.images.resident.saturating_sub(bytes);
                 self.shell.push(lince_wire::ShellRequest::DropImage { slot });
             }
+            if self.images.entries.get(&key).is_some_and(|e| e.source.is_some())
+                && let Some(e) = self.images.entries.remove(&key)
+            {
+                if let Some(src) = &e.source {
+                    self.images.sources.remove(src);
+                }
+                if let Some(id) = e.fetch {
+                    self.images.fetching.remove(&id);
+                    self.cancel_fetch(id);
+                    self.images.stats.cancelled += 1;
+                }
+                self.images.stats.forgotten += 1;
+            }
         }
     }
 
     /// The Stage refused a version (`UiEvent::ImageFailed`): the next is at most half its size.
     pub(crate) fn image_failed(&mut self, slot: u32) {
+        self.images.ask = true;
         let Some(e) = self.images.entries.values_mut().find(|e| e.slot == Some(slot)) else { return };
         let bytes = e.sent.map_or(0, resident_bytes);
         e.refused = e.sent.take().or(Some(e.want));
@@ -442,6 +530,9 @@ impl crate::world::World {
         };
         if e.average >> 24 != 0 {
             out.push(lince_wire::Prim::rect(lince_wire::Kind::Rect, rect, e.average, 0, lince_wire::StyleId(0), node, clip));
+        } else if e.slot.is_none() && e.error.is_none() {
+            // Nothing known yet (its bytes are on their way): a neutral placeholder.
+            out.push(lince_wire::Prim::rect(lince_wire::Kind::Rect, rect, PENDING, 0, lince_wire::StyleId(0), node, clip));
         }
         if let Some(slot) = e.slot {
             out.push(lince_wire::Prim::surface(lince_wire::Kind::Image, rect, slot, 0xFFFF_FFFF, 0, node, clip));

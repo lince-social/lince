@@ -92,3 +92,52 @@ fn a_picture_that_is_not_one_draws_its_placeholder_only() {
     assert!(d.images.is_empty());
     assert!(d.c.w.images.entries[&key].error.is_some(), "why it cannot be shown is kept");
 }
+
+/// A picture by source: one fetch per source however many nodes show it, nothing to send before
+/// its bytes land, then decoded at the size shown; when nothing shows it, its slot and bytes go,
+/// and a fetch still on its way is cancelled.
+#[test]
+fn a_picture_by_source_is_fetched_once_and_let_go_when_nothing_shows_it() {
+    use lince_content::bus::{Body, Envelope, Request};
+    let mut d = double();
+    d.w().add_item(1, "Photos", Rc::new(|w: &mut World, _, root| {
+        for _ in 0..3 {
+            w.image_source(root, LayoutStyle::default().fixed(100.0, 75.0), Visual::NONE, "blob:photo-1", 1 << 20, ImageFit::Contain);
+        }
+    }));
+    d.place(1, [0.0, 0.0], [400.0, 300.0], Lod::Live);
+    d.pump();
+    let fetches: Vec<u64> = d.c.w.store.out.iter().filter_map(|r| match r {
+        Request::Fetch { id, source, .. } if &**source == "blob:photo-1" => Some(*id),
+        _ => None,
+    }).collect();
+    assert_eq!(fetches.len(), 1, "one fetch for three nodes");
+    assert!(d.images.is_empty(), "nothing to send before the bytes");
+    // The bytes land: decoded at the size the nodes show, sent once for the three.
+    d.c.bus.push_back(Envelope { stamp: 1, body: Body::Fetched { id: fetches[0], result: Ok(png(800, 600)) } });
+    d.pump();
+    d.pump();
+    assert_eq!(d.images.len(), 1, "one slot for the three nodes");
+    assert_eq!(d.images.values().next().unwrap().0, [128, 96]);
+    assert_eq!(d.c.w.images.stats.landed, 1);
+    // Gone: the slot is given back and the bytes are let go.
+    d.w().release_item(1);
+    d.pump();
+    d.pump();
+    assert!(d.images.is_empty(), "the slot went");
+    assert!(d.c.w.images.sources.is_empty() && d.c.w.images.entries.is_empty(), "the bytes went");
+    // A picture whose bytes never came: its fetch is cancelled when its node goes.
+    d.w().add_item(2, "Far", Rc::new(|w: &mut World, _, root| {
+        w.image_source(root, LayoutStyle::default().fixed(100.0, 75.0), Visual::NONE, "https://far.example/away.png", 4 << 20, ImageFit::Contain);
+    }));
+    d.place(2, [0.0, 400.0], [200.0, 100.0], Lod::Live);
+    d.pump();
+    let far = d.c.w.store.out.iter().rev().find_map(|r| match r {
+        Request::Fetch { id, .. } => Some(*id),
+        _ => None,
+    }).unwrap();
+    d.w().release_item(2);
+    d.pump();
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::CancelFetch { id } if *id == far)), "cancelled");
+    assert_eq!(d.c.w.images.stats.cancelled, 1);
+}

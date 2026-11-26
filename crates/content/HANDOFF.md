@@ -80,10 +80,9 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 
 ## Uncommitted or half-done
 
-- **In the working tree (2026-11-25 evening):** `World::image_source` (C-79, `image.rs`,
-  `store.rs`, `jobs.rs`, `tests/images.rs`, PORTING.md), tested; its `pictures_landing` load
-  scenario and Record parts (C-80) are prepared outside the tree. If you take over here: commit
-  C-79's files after a test run.
+- **Prepared, not in the tree yet:** Record parts (C-80): a patch kept by the last agent; see the
+  next steps for what it does. The pictures' figures (200 landing, the hook's cost per key) are to
+  be measured with `examples/load typing_alone typing_with_hook pictures_landing`.
 - **Images** are in (C-62); their bytes come from `World::image_from_bytes`, or from
   `World::image_source` (`Request::Fetch`, which the Backend's adapter answers).
   Pictures get sharper on zoom now that the Stage sends `Demand` on a scale change within a
@@ -131,7 +130,9 @@ Tools use `lince_content::world::World` and `lince_content::vocab` only (PORTING
 calls). For the Program: `World::on_turn_end(Rc<dyn Fn(&mut World)>)` runs once at the end of a
 turn in which tool code ran, before layout and publication, never at rest;
 `World::remove(items)` frees the rows (an owner's cards' too) and sends `ShellRequest::Remove`;
-`World::stage_command(command)`; `ShellEvent::Selection` (C-78). Content depends on `lince-wire` (the contract with the Stage and Dynamics), Parley,
+`World::stage_command(command)`; `ShellEvent::Selection` (C-78). Tools:
+`World::image_source(parent, l, v, source, max_bytes, fit)` shows a picture fetched once per source
+(C-79). Content depends on `lince-wire` (the contract with the Stage and Dynamics), Parley,
 swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dynamics` (the
 real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, the bus,
 `Content::run`), `crates/tools-boards`, `crates/controls` and the other tool crates.
@@ -161,21 +162,18 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
 
 ## Next steps, in order (main's queue, 2026-11-25; the owner's priority: interface speed first)
 
-1. `World::image_source(parent, l, v, source, max_bytes, fit)`: a picture fed by a fetch, one per
-   source, bytes let go and the fetch cancelled when nothing shows it; measure 200 pictures
-   landing (main's request).
-2. Record parts as cards in compositions: a Record part resolves its reference (a Record UID)
+1. Record parts as cards in compositions: a Record part resolves its reference (a Record UID)
    through a query of its own (`{"source":"record","where":[{"uid_eq":…}],"limit":1}`, with a
    field mask; the adapter's interner gives the Record id, confirmed by the Backend) and shows
    the Record card (full), its body (description) or a call placeholder; subscriptions opened by
    Content take ids from `store::OWN_SUBS` up.
-3. CC11–CC13 (`PARITY-compositions.md`): a composition's own Area; custom Castles (capture and
+2. CC11–CC13 (`PARITY-compositions.md`): a composition's own Area; custom Castles (capture and
    files); the Organ library and packages.
-4. Compositions on the template path (about 1.2× a built-in template's cost today).
-5. The terminal's remaining encoding (about 2.7 µs per 213-cell row; a full-screen take 190 µs
+3. Compositions on the template path (about 1.2× a built-in template's cost today).
+4. The terminal's remaining encoding (about 2.7 µs per 213-cell row; a full-screen take 190 µs
    against `05b` §8's ~120 µs), then combining-mark clusters, the grid following the item's size,
    and scrollback.
-6. The editor's horizontal scrolling and find; builds nearest the view's centre; Markdown blocks;
+5. The editor's horizontal scrolling and find; builds nearest the view's centre; Markdown blocks;
    the summary chunk's look; inline text boxes in the accessibility tree; the text tools. The
    editor's saving waits on a Backend request (to propose to main).
 

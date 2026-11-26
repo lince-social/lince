@@ -471,6 +471,23 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   group. `World::stage_command(command)` runs a Stage command as its key would
   (`ShellRequest::Command`); `UiEvent::Selection` reaches tools as `ShellEvent::Selection`.
 
+- **C-79 — A picture by source: one fetch, shared, let go when nothing shows it** (main's
+  request: real pictures in cards and the Program's many-images workload). `World::image_source
+  (parent, l, v, source, max_bytes, fit)` asks for the bytes once per source
+  (`Request::Fetch`); every node showing that source shares the picture; until the bytes land the
+  node draws a neutral placeholder (`image::PENDING`), then the picture is decoded on the image
+  workers at the size shown and drawn over its average colour, as `World::image` does. The answer is picked up from the store's
+  landed list, so a turn looks only at fetches that came. When no node shows the picture (its
+  item released after the grace, a row recycled), its slot goes as for any picture, its bytes and
+  key are let go, and a fetch still on its way is cancelled (`Request::CancelFetch`); showing it
+  again fetches again. Every picture node is now a paint boundary of its own, so a version that
+  lands redraws that picture only, not the card or grid around it; and which versions pictures
+  want is worked out only in a turn where something about pictures changed (a node made or gone,
+  a size, a scale, bytes or a version landed, a refusal), not by walking every picture node each
+  turn. The decode and job workers
+  retry results that waited for room in their ring before they sleep (the last results of a
+  burst could stay behind).
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

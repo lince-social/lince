@@ -966,6 +966,10 @@ impl World {
     /// Layout changed the size of node `n`.
     pub(crate) fn resized(&mut self, n: NodeIdx) {
         self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        // A picture shown at another size may want another version.
+        if !self.images.nodes.is_empty() && self.images.nodes.contains_key(&n) {
+            self.images.ask = true;
+        }
         if self.owners.contains_key(&n) {
             self.paint_dirty.insert(n);
             self.moved_owners.insert(n);

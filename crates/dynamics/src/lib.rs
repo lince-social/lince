@@ -33,7 +33,7 @@ pub use lince_wire::{
 };
 pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
 pub use statics::{StaticId, StaticShape};
-pub use world::{Outbox, Restart, StepStats, World, WorldCmd};
+pub use world::{Outbox, Restart, StepStats, Tuning, World, WorldCmd};
 
 /// The physics engine, for tools that inspect it.
 #[cfg(not(feature = "f32"))]

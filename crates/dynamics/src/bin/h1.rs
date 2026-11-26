@@ -47,6 +47,8 @@ struct Phase {
     list_builds: u64,
     broad_pairs: u64,
     broad_builds: u64,
+    /// The planar engine's phases (broad phase, contacts, parts, sleep), summed over steps.
+    plane_ns: [u64; 4],
     contacts: Vec<usize>,
     /// Cards whose boxes overlap beyond 0.5 at the phase's end: pairs, deepest and mean depth.
     overlap: (usize, f64, f64),
@@ -72,7 +74,7 @@ impl Phase {
         let mut snap = self.snapshot_ns.clone();
         snap.sort_unstable();
         format!(
-            "{{\"phase\":\"{name}\",\"steps\":{},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"forces_mean_ms\":{:.4},\"solver_mean_ms\":{:.4},\"after_mean_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"merged_rows_mean\":{:.0},\"awake_mean\":{:.1},\"layout_pairs_mean\":{:.0},\"layout_listed_mean\":{:.0},\"layout_list_builds\":{},\"broad_pairs_mean\":{:.0},\"broad_builds\":{},\"cpu_share_hot\":{:.4},\"overlaps_end\":{},\"overlap_max_end\":{:.2},\"overlap_mean_end\":{:.2},\"overlaps_end_without_dragged\":{},\"overlap_max_end_without_dragged\":{:.2},\"overlap_mean_end_without_dragged\":{:.2}}}",
+            "{{\"phase\":\"{name}\",\"steps\":{},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"forces_mean_ms\":{:.4},\"solver_mean_ms\":{:.4},\"after_mean_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"merged_rows_mean\":{:.0},\"awake_mean\":{:.1},\"layout_pairs_mean\":{:.0},\"layout_listed_mean\":{:.0},\"layout_list_builds\":{},\"broad_pairs_mean\":{:.0},\"broad_builds\":{},\"plane_broad_mean_ms\":{:.4},\"plane_contacts_mean_ms\":{:.4},\"plane_solve_mean_ms\":{:.4},\"plane_sleep_mean_ms\":{:.4},\"cpu_share_hot\":{:.4},\"overlaps_end\":{},\"overlap_max_end\":{:.2},\"overlap_mean_end\":{:.2},\"overlaps_end_without_dragged\":{},\"overlap_max_end_without_dragged\":{:.2},\"overlap_mean_end_without_dragged\":{:.2}}}",
             s.len(),
             mean / 1e6,
             quantile(&s, 0.5) / 1e6,
@@ -91,6 +93,10 @@ impl Phase {
             self.list_builds,
             self.broad_pairs as f64 / n,
             self.broad_builds,
+            self.plane_ns[0] as f64 / n / 1e6,
+            self.plane_ns[1] as f64 / n / 1e6,
+            self.plane_ns[2] as f64 / n / 1e6,
+            self.plane_ns[3] as f64 / n / 1e6,
             mean / 1e9 * 120.0,
             self.overlap.0,
             self.overlap.1,
@@ -224,6 +230,11 @@ fn main() {
             if let Some((pairs, _)) = w.broad_phase() {
                 phase.broad_pairs += pairs as u64;
             }
+            if let Some(seen) = w.seen() {
+                for (k, t) in [seen.broad_ns, seen.contacts_ns, seen.solve_ns, seen.sleep_ns].into_iter().enumerate() {
+                    phase.plane_ns[k] += t;
+                }
+            }
             if k % 60 == 59 {
                 phase.contacts.push(w.contact_count());
             }
@@ -274,6 +285,9 @@ fn main() {
         both.list_builds += p.list_builds;
         both.broad_pairs += p.broad_pairs;
         both.broad_builds += p.broad_builds;
+        for k in 0..4 {
+            both.plane_ns[k] += p.plane_ns[k];
+        }
     }
     both.overlap = drag.overlap;
     both.overlap_others = drag.overlap_others;
@@ -301,7 +315,7 @@ fn main() {
         s.sort_unstable();
         let mean = s.iter().sum::<u64>() as f64 / s.len().max(1) as f64;
         eprintln!(
-            "{name:<12} step mean {:.3} ms  p50 {:.3}  p95 {:.3}  p99 {:.3}  max {:.3} | forces {:.3} solver {:.3} after {:.3} | awake {:.0} pairs {:.0} listed {:.0} builds {} | broad {:.0} builds {} | overlaps {} max {:.1} mean {:.1} (without the dragged card {} max {:.1} mean {:.1}) | contacts {:?}",
+            "{name:<12} step mean {:.3} ms  p50 {:.3}  p95 {:.3}  p99 {:.3}  max {:.3} | forces {:.3} solver {:.3} (broad {:.3} contacts {:.3} parts {:.3} sleep {:.3}) after {:.3} | awake {:.0} pairs {:.0} listed {:.0} builds {} | broad {:.0} builds {} | overlaps {} max {:.1} mean {:.1} (without the dragged card {} max {:.1} mean {:.1}) | contacts {:?}",
             mean / 1e6,
             quantile(&s, 0.5) / 1e6,
             quantile(&s, 0.95) / 1e6,
@@ -309,6 +323,10 @@ fn main() {
             s.last().copied().unwrap_or(0) as f64 / 1e6,
             p.forces_ns as f64 / s.len().max(1) as f64 / 1e6,
             p.solver_ns as f64 / s.len().max(1) as f64 / 1e6,
+            p.plane_ns[0] as f64 / s.len().max(1) as f64 / 1e6,
+            p.plane_ns[1] as f64 / s.len().max(1) as f64 / 1e6,
+            p.plane_ns[2] as f64 / s.len().max(1) as f64 / 1e6,
+            p.plane_ns[3] as f64 / s.len().max(1) as f64 / 1e6,
             p.after_ns as f64 / s.len().max(1) as f64 / 1e6,
             p.awake as f64 / s.len().max(1) as f64,
             p.pairs as f64 / s.len().max(1) as f64,

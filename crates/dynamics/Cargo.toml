@@ -37,5 +37,9 @@ path = "src/bin/h1.rs"
 name = "dynamics-view"
 path = "src/bin/view.rs"
 
+[[bin]]
+name = "dynamics-spatial"
+path = "src/bin/spatial.rs"
+
 [lints]
 workspace = true

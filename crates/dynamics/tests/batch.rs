@@ -160,3 +160,30 @@ fn a_resize_or_removal_of_a_card_still_in_a_batch_reaches_the_batch() {
         assert!(!overlap(p, q, [140.0, 100.0], [140.0, 56.0], 2.0), "card {r} overlaps the resized card");
     }
 }
+
+#[test]
+fn a_restart_in_the_tick_a_batch_joins_reaches_its_cards() {
+    // A size change and a setting change applied right after the join, before any step: the
+    // layout's member list must already hold the batch's cards, or the restart is lost.
+    let mut w = graph_world();
+    apply(&mut w, WorldCmd::SettleBatch { batch: 1, bodies: seeded(30), ticks: 120 });
+    run_to_end(&mut w, 1);
+    assert_eq!(w.heat(7), Some(0.0), "joined cold");
+    apply(&mut w, WorldCmd::Resize { row: 200, size: [280.0, 200.0] });
+    let (_, max, warm) = w.heats().next().expect("the layout");
+    assert!(max == 1.0 && warm > 1, "the resized card's neighbours warm ({warm})");
+    let mut out = Outbox::default();
+    settle(&mut w, 2_000, &mut out);
+    assert!(w.at_rest());
+
+    let mut w = graph_world();
+    apply(&mut w, WorldCmd::SettleBatch { batch: 1, bodies: seeded(30), ticks: 120 });
+    run_to_end(&mut w, 1);
+    let mut a = AreaSpec::rect([0.0, 0.0], [600.0, 400.0]);
+    a.graph = Some(lince_dynamics::GraphLayout { repulsion: 4_000.0, ..lince_dynamics::GraphLayout::default() });
+    a.own_cards_only = true;
+    a.reach = lince_dynamics::Reach::Unlimited;
+    area(&mut w, 7, a);
+    let (_, max, warm) = w.heats().next().expect("the layout");
+    assert!(max == 1.0 && warm == 30, "a setting change warms every card ({warm})");
+}

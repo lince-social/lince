@@ -24,6 +24,7 @@ use rp::dynamics::{
     RigidBodyType, SoftBodySet,
 };
 use rp::geometry::{BroadPhaseBvh, Collider, ColliderBuilder, ColliderHandle, ColliderSet, NarrowPhase, SharedShape, SolverFlags};
+use rp::parry::bounding_volume::BoundingVolume;
 use rp::parry::utils::Array2;
 use rp::math::{Pose as RPose, Real, Rotation, Vector};
 use rp::pipeline::{ActiveHooks, PairFilterContext, PhysicsHooks, PhysicsPipeline};
@@ -510,12 +511,34 @@ impl Engine {
             Engine::Planar(p) => p.plane.set_half(Self::ph(h), half),
             Engine::Rapier(e) => {
                 let rh = Rapier::h(h);
-                if let Some(&c) = e.bodies[rh].colliders().first() {
-                    e.colliders[c].set_shape(SharedShape::cuboid(r(half[0]), r(half[1]), r(s.depth_half(half))));
-                }
-                let Rapier { islands, bodies, .. } = &mut **e;
+                let Some(&c) = e.bodies[rh].colliders().first() else { return };
+                let grew = e.colliders[c].shape().as_cuboid().is_some_and(|b| half[0] > f(b.half_extents.x) || half[1] > f(b.half_extents.y));
+                e.colliders[c].set_shape(SharedShape::cuboid(r(half[0]), r(half[1]), r(s.depth_half(half))));
+                let Rapier { islands, bodies, colliders, .. } = &mut **e;
                 islands.wake_up(bodies, rh, true);
+                if grew {
+                    // A box that grows pushes what it meets: the sleeping bodies it now touches
+                    // wake (a fixed body's new shape wakes nothing by itself: D-40).
+                    let reach = colliders[c].compute_aabb().loosened(r(1.0));
+                    let touched: Vec<RigidBodyHandle> = bodies
+                        .iter()
+                        .filter(|(bh, b)| *bh != rh && b.is_sleeping() && b.colliders().first().is_some_and(|o| colliders[*o].compute_aabb().intersects(&reach)))
+                        .map(|(bh, _)| bh)
+                        .collect();
+                    for bh in touched {
+                        islands.wake_up(bodies, bh, true);
+                    }
+                }
             }
+        }
+    }
+
+    /// Damping added to the world's for this body, per second (DECISIONS.md D-41). Does not wake
+    /// it.
+    pub fn set_extra_damping(&mut self, s: &EngineSettings, h: BodyHandle, extra: f64) {
+        match self {
+            Engine::Planar(p) => p.plane.set_extra_damping(Self::ph(h), extra),
+            Engine::Rapier(e) => e.bodies[Rapier::h(h)].set_linear_damping(r(s.damping + extra.max(0.0))),
         }
     }
 
@@ -603,6 +626,15 @@ impl Engine {
         match self {
             Engine::Planar(p) => Some(p.plane.seen()),
             Engine::Rapier(_) => None,
+        }
+    }
+
+    /// The body's deepest overlap with a partner at the end of the last step, units (planar
+    /// engine; rapier: 0, its penetrations are not read back).
+    pub fn overlap(&self, h: BodyHandle) -> f64 {
+        match self {
+            Engine::Planar(p) => p.plane.overlap(Self::ph(h)),
+            Engine::Rapier(_) => 0.0,
         }
     }
 

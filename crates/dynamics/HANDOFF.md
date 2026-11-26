@@ -5,7 +5,7 @@ The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, 
 its own thread; cards are rigid bodies; Areas of Influence apply forces, sorting, scale,
 immunity and Record triggers; the relation view's graph layout; batches settled "after physics"
 before cards are shown; static colliders of spatial worlds. Every choice where the design left a
-gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-36); this
+gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-45); this
 file does not repeat them.
 
 ## Where it sits
@@ -35,7 +35,47 @@ file does not repeat them.
 | `areas.rs`, `geom.rs`, `triggers.rs` | Area laws, geometry, Record triggers as a pure decision |
 | `statics.rs` | static collider shapes from World's model (D-35) |
 | `src/bin/h1.rs` | H1 bench (`dynamics-h1`) |
-| `src/bin/view.rs` | the relation view as the Stage drives it, real thread in real time, time to rest (`dynamics-view`) |
+| `src/bin/view.rs` | the relation view as the Stage drives it, real thread in real time, time to rest (`dynamics-view`); `--world-only` runs the same on a `World`, deterministic, with `--open`, `--drag`, `--global-heat`, `--converge`, `--diag` and tuning flags |
+| `src/bin/spatial.rs` | rigid bodies settling in a room of static colliders on rapier (`dynamics-spatial`) |
+
+## State (25 November, round 3)
+
+What round 3 changed (decisions D-39 … D-45):
+
+- **Layout forces integrated within limits** (D-39): at most 4,000 units/s² per card, and never
+  past 1,000 units/s from the layout's force (throws, drags and contacts are not limited). The
+  size jam's peak speed fell from 15,450 to about 1,100 units/s.
+- **Colliders grow at 240 units per side per second** (D-40), and shrink at once; a size, scale or
+  Record change holds its neighbours at full heat until the card has grown and 0.75 s more,
+  then fades within a second (D-38's Area rate for these causes is gone).
+- **Damping rises as a local warmth fades** (D-41), +16/s once cut, until the card sleeps; a
+  thrown card is braked with the rest.
+- **A sleeper pressed hard wakes** (D-42, bug): a push through sleeping cards built impulses and
+  threw cards out at up to 15,800 units/s; now about 1,600 at most.
+- **A local warmth fades only once its card is clear** (D-43): overlapping a neighbour by more
+  than 2 units, it cools on the Area's rate, so R49's own cooling parts compressed cards first.
+  No visible overlap is left (dense open: deepest 0.6 units, was 150), at the cost of rest time.
+- **Restarts after a join in the same tick reach the new members** (D-44, bug).
+- **A converging batch** (D-45): see "In progress" below.
+- Trims: recovery passes visit only the contacts overlapping beyond the slop (results bit for
+  bit the same); timers for the planar step's phases (`Seen::{broad,contacts,solve,sleep}_ns`,
+  reported by `dynamics-h1`).
+
+World-only figures (deterministic, before the measured session), 1,000 cards and 2,000 links
+from the Stage's spiral seeds:
+
+| Scenario | Round 2 | Round 3 |
+| --- | --- | --- |
+| Every natural size within 5 s of showing: rest after the last | 21.5 s (thread: 26.2 s), peak 15,450 units/s | 11.7 s, peak 1,110, overlaps at rest mostly at the slop |
+| One card opening (680 × 400) in the batch's layout | — | 3.2 s, no overlap |
+| One card opening in a converged (dense) layout | — | 7.6 s, overlaps at the slop only (deepest 0.6) |
+| A drag through the cards, dropped | — | rest 1.70 s after the release |
+
+**Root cause found** (and the reason for D-45): the batch's anneal (120 steps from the Stage's
+spiral, which gives each card three times its box where R49's balance gives about 1.3) leaves
+the layout far from its balance; any long or global heat afterwards — every size arriving, or
+R49's global causes such as a card or link added — contracts the whole layout at the speed cap
+and compresses the piles.
 
 ## State (24 November, round 2)
 
@@ -75,9 +115,16 @@ Round 2, what changed and why:
 
 ## Uncommitted or half-done
 
-- Nothing half-done in this crate. The Stage's sender of static shapes (beside
-  `Colliders::from_world`, Stage · render) is not written yet; until then spatial worlds have no
-  static geometry.
+- **In progress: D-45, the converging batch** (the coordinator's order, 25 November): a
+  positions-only pre-layout of a graph batch's cards — R49's forces at a cooled layout's
+  proportions, each card stepping along its force by a step of its own that grows while its
+  direction holds and halves when it turns, up to 300 iterations, two per step of the batch's
+  budget — before the batch's physical steps, which then start at heat 0.05 instead of 1. To
+  measure: the batch's cost (rest after showing stays near 0.5 s), how far a later global heat
+  moves the layout with and without it (`dynamics-view --world-only --no-resize --global-heat
+  [--no-prelayout]`), and the size jam again.
+- The Stage's sender of static shapes (beside `Colliders::from_world`, Stage · render) is not
+  written yet; until then spatial worlds have no static geometry.
 
 ## Build, test, measure
 

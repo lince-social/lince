@@ -79,6 +79,11 @@ pub struct Plane {
     still: Vec<f64>,
     /// Time a body has been moved only by recovery, its own motion slow.
     recovering: Vec<f64>,
+    /// Damping added to the world's, per second (DECISIONS.md D-41).
+    extra_damping: Vec<f64>,
+    /// The box grew since the last step (D-40): it pushes what it meets as a moving body does,
+    /// and does not sleep.
+    growing: Vec<bool>,
     alive: Vec<bool>,
     generation: Vec<u32>,
     free: Vec<u32>,
@@ -86,8 +91,9 @@ pub struct Plane {
     /// Pairs (lower slot, higher slot), sorted, of live bodies that may touch and whose boxes grown
     /// by the skin overlapped when the list was built.
     pairs: Vec<(u32, u32)>,
-    /// Positions when the list was built.
+    /// Positions and half-sizes when the list was built.
     built_at: Vec<[f64; 2]>,
+    built_half: Vec<[f64; 2]>,
     skin: f64,
     pairs_valid: bool,
     /// Times the list was built.
@@ -110,6 +116,11 @@ pub struct Plane {
     woke: Vec<u32>,
     restless: Vec<bool>,
     island: Vec<u32>,
+    /// This part's contacts overlapping beyond the slop: the only ones recovery visits.
+    deep: Vec<u32>,
+    /// Each body's deepest overlap with a partner at the end of the last step (0: none beyond
+    /// the slop), for the world (D-43).
+    overlap: Vec<f64>,
 }
 
 /// What a step saw: contacts overlapping beyond the slop and the deepest, the fastest body
@@ -120,6 +131,12 @@ pub struct Seen {
     pub deepest: f64,
     pub fastest: f64,
     pub restless: u32,
+    /// Time of the step's phases, nanoseconds (reported only, never used): the broad phase's
+    /// check and rebuild; the contacts and their warm start; the parts; sleep and islands.
+    pub broad_ns: u64,
+    pub contacts_ns: u64,
+    pub solve_ns: u64,
+    pub sleep_ns: u64,
 }
 
 /// One contact of a step.
@@ -185,11 +202,14 @@ impl Plane {
             sleeping: Vec::new(),
             still: Vec::new(),
             recovering: Vec::new(),
+            extra_damping: Vec::new(),
+            growing: Vec::new(),
             alive: Vec::new(),
             generation: Vec::new(),
             free: Vec::new(),
             pairs: Vec::new(),
             built_at: Vec::new(),
+            built_half: Vec::new(),
             skin: 0.0,
             pairs_valid: false,
             builds: 0,
@@ -205,6 +225,8 @@ impl Plane {
             woke: Vec::new(),
             restless: Vec::new(),
             island: Vec::new(),
+            deep: Vec::new(),
+            overlap: Vec::new(),
         }
     }
 
@@ -244,6 +266,8 @@ impl Plane {
                 self.sleeping[i] = sleeping;
                 self.still[i] = 0.0;
                 self.recovering[i] = 0.0;
+                self.extra_damping[i] = 0.0;
+                self.growing[i] = false;
                 self.alive[i] = true;
                 self.pv[i] = [0.0; 2];
                 self.generation[i] = self.generation[i].wrapping_add(1);
@@ -262,6 +286,8 @@ impl Plane {
                 self.sleeping.push(sleeping);
                 self.still.push(0.0);
                 self.recovering.push(0.0);
+                self.extra_damping.push(0.0);
+                self.growing.push(false);
                 self.alive.push(true);
                 self.pv.push([0.0; 2]);
                 self.generation.push(0);
@@ -374,16 +400,24 @@ impl Plane {
         self.wake(h);
     }
 
+    /// A new box. The pair list stays valid: its check counts growth like motion. A box that grows
+    /// pushes what it meets in the next step as a moving body does, waking it (D-40).
     pub fn set_half(&mut self, h: Handle, half: [f64; 2]) {
         let i = h.slot as usize;
+        if half[0] > self.half[i][0] || half[1] > self.half[i][1] {
+            self.growing[i] = true;
+        }
         self.half[i] = half;
-        self.pairs_valid = false;
         self.mass[i] = (4.0 * half[0] * half[1]).max(1e-9);
         if self.kind[i] == Kind::Dynamic {
             self.inv_mass[i] = 1.0 / self.mass[i];
         }
         self.wake(h);
-        self.wake_touching(i);
+    }
+
+    /// Damping added to the world's for this body, per second (D-41).
+    pub fn set_extra_damping(&mut self, h: Handle, extra: f64) {
+        self.extra_damping[h.slot as usize] = extra.max(0.0);
     }
 
     pub fn set_group(&mut self, h: Handle, group: u32) {
@@ -441,11 +475,17 @@ impl Plane {
         self.seen
     }
 
-    /// Whether the pair list still holds: no two bodies together have moved, since it was built,
-    /// plus what they may move in this step, more than the skin less the slop (along either
-    /// axis), so a pair outside it can neither touch nor come within a speculative contact.
+    /// The body's deepest overlap with a partner at the end of the last step (0: none beyond the
+    /// slop).
+    pub fn overlap(&self, h: Handle) -> f64 {
+        self.overlap.get(h.slot as usize).copied().unwrap_or(0.0)
+    }
+
+    /// Whether the pair list still holds: no two bodies together have moved and grown, since it
+    /// was built, plus what they may move in this step, more than the skin less the slop (along
+    /// either axis), so a pair outside it can neither touch nor come within a speculative contact.
     fn pairs_hold(&self) -> bool {
-        if !self.pairs_valid || self.built_at.len() != self.x.len() {
+        if !self.pairs_valid || self.built_at.len() != self.x.len() || self.built_half.len() != self.x.len() {
             return false;
         }
         let dt = self.dt;
@@ -455,7 +495,8 @@ impl Plane {
                 continue;
             }
             let ahead = if self.sleeping[i] || self.kind[i] == Kind::Fixed { 0.0 } else { self.v[i][0].abs().max(self.v[i][1].abs()) * dt };
-            let m = (self.x[i][0] - self.built_at[i][0]).abs().max((self.x[i][1] - self.built_at[i][1]).abs()) + ahead;
+            let grown = (self.half[i][0] - self.built_half[i][0]).max(self.half[i][1] - self.built_half[i][1]).max(0.0);
+            let m = (self.x[i][0] - self.built_at[i][0]).abs().max((self.x[i][1] - self.built_at[i][1]).abs()) + grown + ahead;
             if m > m2 {
                 if m > m1 {
                     m2 = m1;
@@ -516,6 +557,8 @@ impl Plane {
         self.pairs.sort_unstable();
         self.built_at.clear();
         self.built_at.extend_from_slice(&self.x);
+        self.built_half.clear();
+        self.built_half.extend_from_slice(&self.half);
         self.pairs_valid = true;
         self.builds += 1;
     }
@@ -544,13 +587,13 @@ impl Plane {
         // for its target.
         self.v0.clear();
         self.v0.extend_from_slice(&self.v);
-        let damp = 1.0 / (1.0 + self.damping * dt);
         self.kin.clear();
         for &a in &self.awake {
             let i = a as usize;
             match self.kind[i] {
                 Kind::Dynamic => {
                     let im = self.inv_mass[i];
+                    let damp = 1.0 / (1.0 + (self.damping + self.extra_damping[i]) * dt);
                     for k in 0..2 {
                         self.v[i][k] = (self.v[i][k] + self.force[i][k] * im * dt) * damp;
                     }
@@ -566,9 +609,11 @@ impl Plane {
         // Broad phase: the listed pairs, rebuilt when a pair outside the list may touch within
         // this step. Contacts: listed pairs with an awake body that touch or may touch within
         // this step (speculative contacts: an approach is stopped where the gap closes).
+        let t0 = std::time::Instant::now();
         if !self.pairs_hold() {
             self.build_pairs();
         }
+        let t1 = std::time::Instant::now();
         self.contacts.clear();
         self.woke.clear();
         let mut p = 0;
@@ -578,8 +623,9 @@ impl Plane {
             }
             let before = (p < self.prev.len() && (self.prev[p].a, self.prev[p].b) == (a, b)).then(|| self.prev[p]);
             let (a, b) = (a as usize, b as usize);
-            let a_awake = !self.sleeping[a] && self.kind[a] != Kind::Fixed;
-            let b_awake = !self.sleeping[b] && self.kind[b] != Kind::Fixed;
+            // A growing box counts as awake here even when it is fixed: it pushes what it meets.
+            let a_awake = (!self.sleeping[a] && self.kind[a] != Kind::Fixed) || self.growing[a];
+            let b_awake = (!self.sleeping[b] && self.kind[b] != Kind::Fixed) || self.growing[b];
             if !(a_awake || b_awake) {
                 continue;
             }
@@ -600,10 +646,10 @@ impl Plane {
                 }
             };
             // A sleeping body wakes when its partner really moves (its own velocity, not
-            // recovery): a dragged, falling or laid-out card wakes what it meets; a pile only
-            // pushed about by recovery does not keep waking its neighbours. One left asleep is
-            // immovable in this contact.
-            let moving = |k: usize| !self.sleeping[k] && self.kind[k] != Kind::Fixed && self.v[k][0].abs().max(self.v[k][1].abs()) >= self.sleep_speed;
+            // recovery) or grows: a dragged, falling, laid-out or opening card wakes what it
+            // meets; a pile only pushed about by recovery does not keep waking its neighbours.
+            // One left asleep is immovable in this contact.
+            let moving = |k: usize| self.growing[k] || (!self.sleeping[k] && self.kind[k] != Kind::Fixed && self.v[k][0].abs().max(self.v[k][1].abs()) >= self.sleep_speed);
             let (mut wa, mut wb) = (self.inv_mass[a], self.inv_mass[b]);
             if self.sleeping[a] {
                 if moving(b) {
@@ -632,6 +678,7 @@ impl Plane {
                 self.awake.push(i as u32);
             }
         }
+        let t2 = std::time::Instant::now();
         // Substeps (as rapier's solver iterations are): the step's time in `iterations` equal
         // parts, each with the forces, one velocity pass and one recovery pass, so a pile's
         // pressure is met little by little instead of all at once.
@@ -663,13 +710,17 @@ impl Plane {
                 let i = a as usize;
                 if self.kind[i] == Kind::Dynamic {
                     let im = self.inv_mass[i];
+                    let extra = self.extra_damping[i];
+                    let d = if extra == 0.0 { damp_h } else { 1.0 / (1.0 + (self.damping + extra) * h) };
                     for k in 0..2 {
-                        self.v[i][k] = (self.v[i][k] + self.force[i][k] * im * h) * damp_h;
+                        self.v[i][k] = (self.v[i][k] + self.force[i][k] * im * h) * d;
                     }
                 }
             }
             // Each contact's gap now, along its axis; a pair slid apart sideways is no contact
             // for this part. Its impulses of the part before are applied again (warm start).
+            // Contacts overlapping beyond the slop are listed for recovery.
+            self.deep.clear();
             for c in 0..self.contacts.len() {
                 let ct = self.contacts[c];
                 let (a, b, k) = (ct.a as usize, ct.b as usize, ct.axis as usize);
@@ -681,7 +732,12 @@ impl Plane {
                     self.contacts[c].tangent = 0.0;
                     continue;
                 }
-                self.contacts[c].sep = ct.sign * (self.x[b][k] - self.x[a][k]) - (self.half[a][k] + self.half[b][k]);
+                let sep = ct.sign * (self.x[b][k] - self.x[a][k]) - (self.half[a][k] + self.half[b][k]);
+                self.contacts[c].sep = sep;
+                if sep < -SLOP {
+                    self.contacts[c].recover = 0.0;
+                    self.deep.push(c as u32);
+                }
                 let (wa, wb) = (ct.wa, ct.wb);
                 self.v[a][k] -= ct.sign * ct.normal * wa;
                 self.v[b][k] += ct.sign * ct.normal * wb;
@@ -717,15 +773,10 @@ impl Plane {
             for &a in &self.awake {
                 self.pv[a as usize] = [0.0; 2];
             }
-            for c in 0..self.contacts.len() {
-                self.contacts[c].recover = 0.0;
-            }
             for _ in 0..RECOVERY_PASSES {
-                for c in 0..self.contacts.len() {
+                for &c in &self.deep {
+                    let c = c as usize;
                     let ct = self.contacts[c];
-                    if ct.sep >= -SLOP {
-                        continue;
-                    }
                     let (a, b, k) = (ct.a as usize, ct.b as usize, ct.axis as usize);
                     let (wa, wb) = (ct.wa, ct.wb);
                     let target = (RECOVERY_RATE * (-ct.sep - SLOP) / h).min(MAX_RECOVERY_SPEED);
@@ -750,14 +801,32 @@ impl Plane {
         for &(a, t) in &self.kin {
             self.x[a as usize] = t;
         }
+        let t3 = std::time::Instant::now();
+        // A body left asleep in a contact was immovable there. If its awake partner pressed it
+        // hard enough to move it faster than the sleep speed, it wakes for the next step: a push
+        // goes on through a pile instead of building impulses part after part against a wall,
+        // which a slip then releases as a card thrown out of the pile (a crush).
+        for c in &self.contacts {
+            for (k, w) in [(c.a as usize, c.wa), (c.b as usize, c.wb)] {
+                if w == 0.0 && self.sleeping[k] && self.kind[k] == Kind::Dynamic && c.normal * self.inv_mass[k] >= self.sleep_speed {
+                    self.sleeping[k] = false;
+                    self.still[k] = 0.0;
+                }
+            }
+        }
         self.prev.clear();
         self.prev.extend_from_slice(&self.contacts);
         self.seen = Seen::default();
+        self.overlap.clear();
+        self.overlap.resize(n, 0.0);
         for c in &self.contacts {
             let o = self.half[c.a as usize][c.axis as usize] + self.half[c.b as usize][c.axis as usize] - (self.x[c.b as usize][c.axis as usize] - self.x[c.a as usize][c.axis as usize]).abs();
             if c.sep != f64::INFINITY && o > SLOP {
                 self.seen.deep += 1;
                 self.seen.deepest = self.seen.deepest.max(o);
+                for k in [c.a as usize, c.b as usize] {
+                    self.overlap[k] = self.overlap[k].max(o);
+                }
             }
         }
         // Sleep: a body slow in its own motion and in its net motion (recovery included) may
@@ -768,7 +837,7 @@ impl Plane {
                 let real = (self.v[i][0] * self.v[i][0] + self.v[i][1] * self.v[i][1]).sqrt();
                 let (vx, vy) = ((self.x[i][0] - self.x0[i][0]) / dt, (self.x[i][1] - self.x0[i][1]) / dt);
                 let net = (vx * vx + vy * vy).sqrt();
-                if real >= self.sleep_speed {
+                if real >= self.sleep_speed || self.growing[i] {
                     self.still[i] = 0.0;
                     self.recovering[i] = 0.0;
                 } else if net >= self.sleep_speed {
@@ -820,6 +889,13 @@ impl Plane {
                 }
             }
         }
+        // Growth is told again before every step it goes on.
+        self.growing.fill(false);
+        let t4 = std::time::Instant::now();
+        self.seen.broad_ns = (t1 - t0).as_nanos() as u64;
+        self.seen.contacts_ns = (t2 - t1).as_nanos() as u64;
+        self.seen.solve_ns = (t3 - t2).as_nanos() as u64;
+        self.seen.sleep_ns = (t4 - t3).as_nanos() as u64;
     }
 }
 

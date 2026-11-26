@@ -252,3 +252,192 @@ fn a_local_cause_warms_only_the_cards_around_it_and_a_global_one_all() {
     steps(&mut w, 1);
     assert_eq!(w.heats().next().map(|h| h.2), Some(10));
 }
+
+/// Pairs of the given rows whose colliders overlap by more than `slop`.
+fn overlapping(w: &World, rows: &[u32], slop: f64) -> Vec<(u32, u32, f64)> {
+    let mut v = Vec::new();
+    for (i, &a) in rows.iter().enumerate() {
+        for &b in &rows[i + 1..] {
+            let (pa, pb) = (pos(w, a), pos(w, b));
+            let (ha, hb) = (w.collider_half(a).unwrap(), w.collider_half(b).unwrap());
+            let (ox, oy) = (ha[0] + hb[0] - (pa[0] - pb[0]).abs(), ha[1] + hb[1] - (pa[1] - pb[1]).abs());
+            if ox > slop && oy > slop {
+                v.push((a, b, ox.min(oy)));
+            }
+        }
+    }
+    v
+}
+
+fn speed(w: &World, row: u32) -> f64 {
+    let v = w.vel(row).unwrap().lin;
+    f64::from(v[0]).hypot(f64::from(v[1]))
+}
+
+#[test]
+fn an_opened_cards_neighbours_make_room_and_return_when_it_closes() {
+    // D-38's case with the size warmth now fading (D-40): a card with four linked neighbours
+    // opens, they make room; it closes, they come back; nothing overlaps at any rest.
+    let mut w = world();
+    layout_area(&mut w);
+    card(&mut w, 1, 0.0, 0.0);
+    card(&mut w, 2, 450.0, 0.0);
+    card(&mut w, 3, -450.0, 0.0);
+    card(&mut w, 4, 0.0, 250.0);
+    card(&mut w, 5, 0.0, -250.0);
+    links(&mut w, &[(1, 2), (1, 3), (1, 4), (1, 5)]);
+    let rows = [1, 2, 3, 4, 5];
+    let mut out = Outbox::default();
+    settle(&mut w, 4_000, &mut out);
+    assert!(w.at_rest());
+    let rest: Vec<[f64; 3]> = rows.iter().map(|&r| pos(&w, r)).collect();
+    // The edge gap from card 1 to each neighbour, along the line between them (R25).
+    let gap = |w: &World, r: u32| {
+        let (a, b) = (pos(w, 1), pos(w, r));
+        let (ha, hb) = (w.collider_half(1).unwrap(), w.collider_half(r).unwrap());
+        ((a[0] - b[0]).abs() - ha[0] - hb[0]).max((a[1] - b[1]).abs() - ha[1] - hb[1])
+    };
+    let before: Vec<f64> = rows[1..].iter().map(|&r| gap(&w, r)).collect();
+    assert!(before.iter().all(|&g| g > 20.0), "spaced at rest: {before:?}");
+
+    // Opens: 280 × 112 → 680 × 400.
+    apply(&mut w, WorldCmd::Resize { row: 1, size: [680.0, 400.0] });
+    let mut deepest = 0.0f64;
+    let mut n = 0;
+    while !w.at_rest() && n < 4_000 {
+        steps(&mut w, 1);
+        deepest = overlapping(&w, &rows, 0.0).iter().fold(deepest, |m, e| m.max(e.2));
+        n += 1;
+    }
+    assert!(w.at_rest() && (n as f64) < 3.5 * 120.0, "the opened card's neighbours rest within 3.5 s ({n} steps)");
+    assert!(deepest < 6.0, "no card lands on another while it opens (deepest {deepest:.1})");
+    let opened: Vec<f64> = rows[1..].iter().map(|&r| gap(&w, r)).collect();
+    for (k, (&b, &o)) in before.iter().zip(&opened).enumerate() {
+        assert!(o > 0.5 * b, "neighbour {} made room: edge gap {b:.1} → {o:.1}", rows[k + 1]);
+    }
+    assert!(overlapping(&w, &rows, 0.5).is_empty(), "nothing overlaps at rest");
+
+    // Closes: back to 280 × 112; the links bring the neighbours back.
+    apply(&mut w, WorldCmd::Resize { row: 1, size: [280.0, 112.0] });
+    settle(&mut w, 4_000, &mut out);
+    assert!(w.at_rest());
+    assert!(overlapping(&w, &rows, 0.5).is_empty(), "nothing overlaps after closing");
+    for (k, &r) in rows.iter().enumerate() {
+        let d = dist2(pos(&w, r), rest[k]);
+        assert!(d < 80.0, "card {r} came back near its place: {d:.1} away");
+    }
+}
+
+#[test]
+fn the_layout_never_drives_a_card_past_the_speed_cap_and_a_throw_is_not_limited() {
+    use lince_dynamics::world::{LAYOUT_MAX_ACC, LAYOUT_MAX_SPEED};
+    let mut w = world();
+    let mut a = AreaSpec::rect([0.0, 0.0], [100_000.0, 100_000.0]);
+    a.graph = Some(GraphLayout::default());
+    area(&mut w, 1, a);
+    // Linked cards 12,000 apart: the spring alone asks R49's limit of 100,000.
+    card(&mut w, 1, -6_000.0, 0.0);
+    card(&mut w, 2, 6_000.0, 0.0);
+    card(&mut w, 3, 0.0, 9_000.0);
+    links(&mut w, &[(1, 2)]);
+    steps(&mut w, 1);
+    assert!(speed(&w, 1) <= LAYOUT_MAX_ACC / 120.0 + 1e-6, "eased in, not kicked: {}", speed(&w, 1));
+    let mut top = 0.0f64;
+    for _ in 0..600 {
+        steps(&mut w, 1);
+        top = (1..=3).map(|r| speed(&w, r)).fold(top, f64::max);
+    }
+    assert!(top <= LAYOUT_MAX_SPEED + 1e-6, "layout-driven speed {top:.1} above the cap");
+    assert!(top > 0.9 * LAYOUT_MAX_SPEED, "the far cards do travel at about the cap: {top:.1}");
+    // A throw three times the cap keeps its speed apart from damping.
+    let p = pos(&w, 3);
+    hold(&mut w, 3, p[0], p[1]);
+    steps(&mut w, 1);
+    apply(&mut w, WorldCmd::Release { row: 3, vel: Some([3_000.0, 0.0, 0.0]), cancel: false });
+    steps(&mut w, 1);
+    let s = speed(&w, 3);
+    assert!(s > 2_800.0, "the throw is the user's: {s:.1}");
+}
+
+#[test]
+fn cards_dropped_on_each_other_are_parted_without_being_flung() {
+    use lince_dynamics::world::{LAYOUT_MAX_ACC, LAYOUT_MAX_SPEED};
+    let mut w = world();
+    layout_area(&mut w);
+    // Three cards almost on top of each other: R49's strongest repulsion, and its clearance push.
+    card(&mut w, 1, 0.0, 0.0);
+    card(&mut w, 2, 12.0, 5.0);
+    card(&mut w, 3, -8.0, 9.0);
+    let rows = [1, 2, 3];
+    steps(&mut w, 1);
+    let first = rows.iter().map(|&r| speed(&w, r)).fold(0.0, f64::max);
+    assert!(first <= LAYOUT_MAX_ACC / 120.0 + 1e-6, "not at once: {first:.1} units/s after one step");
+    let mut top = 0.0f64;
+    let mut out = Outbox::default();
+    for _ in 0..4_000 {
+        if w.at_rest() {
+            break;
+        }
+        w.step(&mut out);
+        top = rows.iter().map(|&r| speed(&w, r)).fold(top, f64::max);
+    }
+    assert!(top <= LAYOUT_MAX_SPEED + 1e-6, "parted at most at the cap: {top:.1}");
+    assert!(w.at_rest() && overlapping(&w, &rows, 0.5).is_empty(), "parted and at rest");
+}
+
+#[test]
+fn a_drags_neighbours_brake_as_its_warmth_fades_and_rest_within_two_seconds() {
+    let mut w = world();
+    layout_area(&mut w);
+    for i in 0..25u32 {
+        card(&mut w, i, f64::from(i % 5) * 340.0 - 680.0, f64::from(i / 5) * 160.0 - 320.0);
+    }
+    links(&mut w, &(0..24u32).map(|i| (i, i + 1)).collect::<Vec<_>>());
+    let mut out = Outbox::default();
+    settle(&mut w, 6_000, &mut out);
+    assert!(w.at_rest());
+    // Card 12 (the centre) dragged 600 units through the others over a second, then let go
+    // still (no throw).
+    let p = pos(&w, 12);
+    for k in 0..=120 {
+        hold(&mut w, 12, p[0] + 5.0 * f64::from(k), p[1] + 2.0 * f64::from(k));
+        steps(&mut w, 1);
+    }
+    steps(&mut w, 4);
+    apply(&mut w, WorldCmd::Release { row: 12, vel: None, cancel: false });
+    let neighbours: Vec<u32> = (0..25u32).filter(|&r| r != 12).collect();
+    steps(&mut w, 60);
+    let rising = neighbours.iter().filter(|&&r| w.extra_damping(r).unwrap() > 8.0).count();
+    assert!(rising > 0, "half a second after the release the warm neighbours brake harder");
+    let n = settle(&mut w, 600, &mut out) + 60;
+    assert!(w.at_rest() && (n as f64) < 2.0 * 120.0, "at rest {:.2} s after the release", n as f64 / 120.0);
+    assert!(neighbours.iter().all(|&r| w.extra_damping(r) == Some(0.0)), "asleep: the world's damping again");
+}
+
+#[test]
+fn a_card_held_where_it_lies_stirs_its_neighbours_little_and_they_rest_clear() {
+    // A cooled layout, then one card held still where it lies: its neighbours warm (a drag's
+    // warmth) at R49's hotter proportions and draw in a little; they must come to rest soon after
+    // the release, nowhere near each other's boxes (D-38, D-41, D-43).
+    let mut w = world();
+    layout_area(&mut w);
+    let mut rows = Vec::new();
+    for i in 0..36u32 {
+        card(&mut w, i, f64::from(i % 6) * 420.0 - 1_050.0, f64::from(i / 6) * 260.0 - 650.0);
+        rows.push(i);
+    }
+    links(&mut w, &(0..35u32).map(|i| (i, i + 1)).collect::<Vec<_>>());
+    let mut out = Outbox::default();
+    settle(&mut w, 6_000, &mut out);
+    assert!(w.at_rest());
+    let before: Vec<[f64; 3]> = rows.iter().map(|&r| pos(&w, r)).collect();
+    let p = pos(&w, 14);
+    hold(&mut w, 14, p[0], p[1]);
+    steps(&mut w, 60);
+    apply(&mut w, WorldCmd::Release { row: 14, vel: Some([0.0; 3]), cancel: false });
+    let n = settle(&mut w, 1_200, &mut out);
+    assert!(w.at_rest() && n < 2 * 120, "at rest {:.2} s after the release", n as f64 / 120.0);
+    let moved = rows.iter().zip(&before).map(|(&r, b)| dist2(pos(&w, r), *b)).fold(0.0f64, f64::max);
+    assert!(moved < 80.0, "a card held where it lay stirs its neighbours little (moved up to {moved:.1})");
+    assert!(overlapping(&w, &rows, 0.5).is_empty());
+}

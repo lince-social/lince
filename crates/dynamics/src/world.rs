@@ -32,6 +32,43 @@ const FROZEN: u32 = 1 << 31;
 pub const MAX_BATCH_TICKS: u32 = 600;
 /// A held card whose pointer has not moved for this many steps is dropped without a throw.
 const THROW_STALE_TICKS: u64 = 3;
+/// The engine's limits on integrating the layout's forces (DECISIONS.md D-39): a member's
+/// layout acceleration is at most this, units/s² — R49's laws are computed whole, but the
+/// strongest of them (deep overlaps, stretched links: up to R49's 100,000) is not integrated at
+/// once; with the default damping of 4/s it is also the acceleration whose terminal speed is
+/// [`LAYOUT_MAX_SPEED`], so a card eases into the cap instead of hitting it.
+pub const LAYOUT_MAX_ACC: f64 = 4_000.0;
+/// The layout's forces never raise a card's speed past this, units/s, whatever the damping
+/// (D-39). Speed from a drag, a throw or a contact is not limited.
+pub const LAYOUT_MAX_SPEED: f64 = 1_000.0;
+/// A collider grows toward a larger size at most this fast per side, units/s, a little below
+/// the speed at which contacts recover overlap (300), so a card that grows pushes its
+/// neighbours aside instead of landing on them; it shrinks at once (D-40).
+pub const GROW_SPEED: f64 = 240.0;
+/// The damping a local warmth adds as it fades, per second (D-41): the world's damping (4) at
+/// full heat, 4 + 16 once the heat is cut, until the card sleeps.
+pub const FADE_DAMPING: f64 = 16.0;
+/// A card overlapping a neighbour by more than this, units, keeps its local warmth on the Area's
+/// cooling instead of fading (D-43): the layout parts them first.
+pub const OVERLAP_HOLDS: f64 = 2.0;
+
+/// How the world integrates layouts, grows colliders and fades local warmth (D-39–D-41): the
+/// constants above by default; benches and tests may set others ([`World::set_tuning`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tuning {
+    pub layout_max_acc: f64,
+    pub layout_max_speed: f64,
+    pub grow_speed: f64,
+    pub fade_damping: f64,
+    /// Seconds a size, scale or Record change holds the cards around it at full heat.
+    pub size_hold: f64,
+}
+
+impl Default for Tuning {
+    fn default() -> Self {
+        Tuning { layout_max_acc: LAYOUT_MAX_ACC, layout_max_speed: LAYOUT_MAX_SPEED, grow_speed: GROW_SPEED, fade_damping: FADE_DAMPING, size_hold: crate::graph::SIZE_HOLD }
+    }
+}
 
 /// A command to one world, as the world applies and logs it. The physics thread translates the
 /// wire's [`lince_wire::DynCmd`] into these.
@@ -170,11 +207,12 @@ impl Restart {
         matches!(self, Restart::Size | Restart::Scale | Restart::Record | Restart::Moved | Restart::Held | Restart::Released)
     }
 
-    /// A drag (a card held, let go or moved): the warmth it gives fades within a second, so the
-    /// cards around come to rest soon after the release (D-38). A card's size, scale or Record
-    /// changing warms on the Area's rate, so the spacing around it is restored.
-    pub fn fades_fast(self) -> bool {
-        matches!(self, Restart::Moved | Restart::Held | Restart::Released)
+    /// Whether a local cause holds the cards around it at full heat before their warmth fades
+    /// within [`crate::graph::LOCAL_REST`]: a drag (a card held, let go or moved) does not — the
+    /// drag itself keeps restarting it (D-38); a card's size, scale or Record changing does, for
+    /// [`Tuning::size_hold`], time for the spacing around it to be restored (D-40).
+    pub fn holds(self) -> bool {
+        matches!(self, Restart::Size | Restart::Scale | Restart::Record)
     }
 
     pub const COUNT: usize = 10;
@@ -226,6 +264,11 @@ struct Body {
     held: Option<Held>,
     changed: bool,
     resize: bool,
+    /// The half-size the collider and the layouts use now: [`Self::half`], reached at
+    /// [`GROW_SPEED`] when the card grows (D-40).
+    grown: V2,
+    /// The damping added to the world's, as applied in the engine (D-41).
+    extra_damping: f64,
 }
 
 impl Body {
@@ -233,6 +276,7 @@ impl Body {
         self.flags & body_flags::AREA_EXEMPT != 0
     }
 
+    /// The card's box: its size times its scale, halved.
     fn half(&self) -> V2 {
         [self.size[0] * self.scale * 0.5, self.size[1] * self.scale * 0.5]
     }
@@ -286,6 +330,8 @@ struct Scratch {
     pos: Vec<V2>,
     half: Vec<V2>,
     acc: Vec<V2>,
+    /// Per layout member: its card overlaps a neighbour beyond [`OVERLAP_HOLDS`] (D-43).
+    overlapped: Vec<bool>,
     layout: LayoutScratch,
     sort_items: Vec<SortItem>,
 }
@@ -390,6 +436,25 @@ fn sanitize_settings(s: WorldSettings) -> WorldSettings {
     }
 }
 
+/// The engine's limits on integrating a member's layout acceleration `a` (R49's, already within
+/// R49's own limit) for a card moving at `v` (DECISIONS.md D-39): at most [`LAYOUT_MAX_ACC`], and
+/// never raising the card's speed past [`LAYOUT_MAX_SPEED`] within a step. At the cap the layout
+/// can still turn a card, as at a terminal speed; a card already faster (thrown, dragged,
+/// pushed) may be turned or slowed by the layout, never sped up.
+pub fn limit_layout_acc(a: V2, v: V2, max_acc: f64, max_speed: f64) -> V2 {
+    let m = (a[0] * a[0] + a[1] * a[1]).sqrt();
+    let a = if m > max_acc { [a[0] * max_acc / m, a[1] * max_acc / m] } else { a };
+    let w = [v[0] + a[0] * DT, v[1] + a[1] * DT];
+    let limit = max_speed.max((v[0] * v[0] + v[1] * v[1]).sqrt());
+    let ww = w[0] * w[0] + w[1] * w[1];
+    if ww <= limit * limit {
+        return a;
+    }
+    // The velocity the step would give, brought back to the limit along its own direction.
+    let s = limit / ww.sqrt();
+    [(w[0] * s - v[0]) / DT, (w[1] * s - v[1]) / DT]
+}
+
 fn engine_settings(s: &WorldSettings) -> EngineSettings {
     EngineSettings {
         spatial: s.spatial,
@@ -444,6 +509,7 @@ pub struct World {
     /// A batch's scratch world: its layouts start once, when the batch's cards first join, and
     /// then only cool (the batch is the restart: D-34).
     anneal: bool,
+    tuning: Tuning,
 }
 
 impl std::fmt::Debug for World {
@@ -484,7 +550,18 @@ impl World {
             joined: None,
             statics: BTreeMap::new(),
             anneal: false,
+            tuning: Tuning::default(),
         }
+    }
+
+    /// How layouts are integrated, colliders grow and local warmth fades (D-39–D-41).
+    pub fn tuning(&self) -> Tuning {
+        self.tuning
+    }
+
+    /// Other values than the defaults, for benches and tests; batches started later take them.
+    pub fn set_tuning(&mut self, t: Tuning) {
+        self.tuning = t;
     }
 
     pub fn id(&self) -> WorldId {
@@ -590,6 +667,11 @@ impl World {
     /// The collider's half-sizes in the plane.
     pub fn collider_half(&self, row: Row) -> Option<V2> {
         self.body(row).map(|b| self.eng.half(b.handle))
+    }
+
+    /// The damping added to the world's for this body by a fading warmth (D-41).
+    pub fn extra_damping(&self, row: Row) -> Option<f64> {
+        self.body(row).map(|b| b.extra_damping)
     }
 
     pub fn heat(&self, area: AreaId) -> Option<f64> {
@@ -747,6 +829,11 @@ impl World {
         } else {
             let handles: Vec<BodyHandle> = self.slots.iter().flatten().map(|b| b.handle).collect();
             self.eng.apply_settings(&old_es, &es, &handles);
+            // Rapier keeps one damping per body: the extra of a fading warmth goes on top again.
+            let extra: Vec<(BodyHandle, f64)> = self.slots.iter().flatten().filter(|b| b.extra_damping != 0.0).map(|b| (b.handle, b.extra_damping)).collect();
+            for (h, x) in extra {
+                self.eng.set_extra_damping(&es, h, x);
+            }
             if old.slab != self.settings.slab {
                 for row in self.rows() {
                     self.schedule_resize(row);
@@ -756,6 +843,7 @@ impl World {
         if old.rules_paused != self.settings.rules_paused || old.spatial != self.settings.spatial {
             self.reevaluate_all(out);
             self.wake_all();
+            self.refresh_if_stale();
             for g in 0..self.graphs.len() {
                 self.restart_graph(g, Restart::Settings);
             }
@@ -773,12 +861,15 @@ impl World {
             let vel = self.eng.vel(b.handle);
             let sleeping = self.eng.is_sleeping(b.handle);
             let motion = if b.held.is_some() { Motion::Kinematic } else { b.motion() };
-            let h = eng.insert(&es, b.row, motion, &pose, b.half(), b.group, b.flags & FROZEN != 0);
+            let h = eng.insert(&es, b.row, motion, &pose, b.grown, b.group, b.flags & FROZEN != 0);
             if motion == Motion::Dynamic {
                 eng.set_linvel(h, vel.lin.map(|v| v as f64), false);
                 if sleeping {
                     eng.sleep(h);
                 }
+            }
+            if b.extra_damping != 0.0 {
+                eng.set_extra_damping(&es, h, b.extra_damping);
             }
             self.slots[slot].as_mut().expect("slot").handle = h;
         }
@@ -861,6 +952,8 @@ impl World {
             held: None,
             changed: false,
             resize: false,
+            grown: [spec.size[0] * 0.5, spec.size[1] * 0.5],
+            extra_damping: 0.0,
         };
         let slot = match self.free.pop() {
             Some(s) => {
@@ -1104,6 +1197,9 @@ impl World {
         match (graph, self.graph_index(id)) {
             (Some(s), Some(g)) => {
                 let s = crate::graph::sanitize(s);
+                if self.graphs[g].settings != s || moved {
+                    self.refresh_if_stale();
+                }
                 if self.graphs[g].settings != s {
                     self.graphs[g].settings = s;
                     self.restart_graph(g, Restart::Settings);
@@ -1175,6 +1271,7 @@ impl World {
             return;
         }
         let mut w = World::new(self.id, WorldSettings { physics: true, ..self.settings.clone() });
+        w.tuning = self.tuning;
         let mut sink = Outbox::default();
         for a in &self.areas.list {
             w.areas.upsert(a.id, a.spec.clone());
@@ -1545,6 +1642,15 @@ impl World {
 
     // ── layouts and sorted rows ──────────────────────────────────────────────────────────────
 
+    /// Layout memberships brought up to date before a restart: members that joined in this
+    /// tick (a batch's cards, a body added) are not listed until a refresh, and a restart then
+    /// would miss them — a resize in the tick its card joined warmed nothing.
+    fn refresh_if_stale(&mut self) {
+        if self.joined.is_some() || self.links_changed || self.graphs.iter().any(|g| g.dirty) {
+            self.refresh();
+        }
+    }
+
     /// Every member of a layout back to full heat (a global cause).
     fn restart_graph(&mut self, g: usize, cause: Restart) {
         if self.anneal {
@@ -1567,6 +1673,10 @@ impl World {
         let gr = &self.graphs[g];
         let Some(bk) = self.body(gr.members[k]) else { return };
         let (pk, hk) = (self.eng.translation(bk.handle), bk.half());
+        // A card that changed size holds the cards around it warm until it has grown, and then
+        // for the hold (D-40).
+        let growth = (hk[0] - bk.grown[0]).max(hk[1] - bk.grown[1]).max(0.0) / self.tuning.grow_speed;
+        let hold = if cause.holds() { self.tuning.size_hold + growth } else { 0.0 };
         let clearance = gr.settings.clearance;
         let mut warm = Vec::new();
         for (j, &row) in gr.members.iter().enumerate() {
@@ -1586,7 +1696,7 @@ impl World {
             }
         }
         let wake: Vec<BodyHandle> = warm.iter().filter(|&&j| self.graphs[g].heat[j] <= 0.0).filter_map(|&j| self.body(self.graphs[g].members[j]).map(|b| b.handle)).collect();
-        self.graphs[g].restart_members(&warm, cause.fades_fast());
+        self.graphs[g].restart_members(&warm, hold);
         self.restarts[cause as usize] += 1;
         for h in wake {
             self.eng.wake(h);
@@ -1603,6 +1713,7 @@ impl World {
     /// A member moved by anything but the layout, resized, rescaled or given another Record:
     /// its layouts start again (R49).
     fn restart_graphs_of(&mut self, row: Row, cause: Restart) {
+        self.refresh_if_stale();
         for g in 0..self.graphs.len() {
             if let Ok(k) = self.graphs[g].members.binary_search(&row) {
                 if cause.is_local() {
@@ -1666,7 +1777,8 @@ impl World {
                     for (i, r) in gr.members.iter().enumerate() {
                         if rows.binary_search(r).is_ok() {
                             gr.heat[i] = heat;
-                            gr.local[i] = false;
+                            gr.fade[i] = crate::graph::Fade::Area;
+                            gr.hold[i] = 0.0;
                         }
                     }
                     if cold && heat > 0.0 {
@@ -1746,9 +1858,13 @@ impl World {
         let t2 = Instant::now();
         for gi in 0..self.graphs.len() {
             if self.graph_running(&self.graphs[gi]) {
-                self.graphs[gi].cool(DT);
+                self.mark_overlapped(gi);
+                let overlapped = std::mem::take(&mut self.scr.overlapped);
+                self.graphs[gi].cool(DT, &overlapped);
+                self.scr.overlapped = overlapped;
             }
         }
+        self.update_damping();
         // Moved: awake before the step, or woken during it.
         let mut moved = std::mem::take(&mut self.scr.moved);
         moved.clear();
@@ -1773,15 +1889,76 @@ impl World {
         self.stats.after_ns = (t3 - t2).as_nanos() as u64;
     }
 
+    /// Colliders toward their cards' boxes: a smaller box at once, a larger one at most
+    /// [`GROW_SPEED`] per side and second, so a card that grows pushes its neighbours aside
+    /// instead of landing on them (D-40). A collider still growing stays pending: the world is
+    /// not at rest until it has grown.
     fn apply_resizes(&mut self) {
         let rows = std::mem::take(&mut self.pending_resize);
         let es = self.engine_settings();
+        let most = self.tuning.grow_speed * DT;
         for row in rows {
             let Some(s) = self.slot_of(row) else { continue };
             let b = self.slots[s].as_mut().expect("row map");
-            b.resize = false;
-            let (half, h) = (b.half(), b.handle);
-            self.eng.set_half(&es, h, half);
+            let target = b.half();
+            let next = [0, 1].map(|k| if target[k] <= b.grown[k] { target[k] } else { (b.grown[k] + most).min(target[k]) });
+            let done = next == target;
+            b.grown = next;
+            b.resize = !done;
+            let h = b.handle;
+            self.eng.set_half(&es, h, next);
+            if !done {
+                self.pending_resize.push(row);
+            }
+        }
+    }
+
+    /// Which members of layout `gi` overlap a neighbour beyond [`OVERLAP_HOLDS`] (in
+    /// `scr.overlapped`); only members whose warmth is local are looked at.
+    fn mark_overlapped(&mut self, gi: usize) {
+        let g = &self.graphs[gi];
+        self.scr.overlapped.clear();
+        self.scr.overlapped.resize(g.members.len(), false);
+        if !g.any_local() {
+            return;
+        }
+        for k in 0..g.members.len() {
+            if g.fade[k] == crate::graph::Fade::Local
+                && g.heat[k] > 0.0
+                && let Some(b) = self.body(g.members[k])
+            {
+                self.scr.overlapped[k] = self.eng.overlap(b.handle) > OVERLAP_HOLDS;
+            }
+        }
+    }
+
+    /// Each layout member's damping as its warmth asks (D-41): the world's while it is held at
+    /// full heat, cools on the Area's rate or overlaps a neighbour; rising by up to
+    /// [`FADE_DAMPING`] as a local warmth fades, and staying raised once it is cut until the card
+    /// sleeps. A card let go moving is braked with the rest as the drag's warmth fades.
+    fn update_damping(&mut self) {
+        let es = self.engine_settings();
+        for gi in 0..self.graphs.len() {
+            if !self.graphs[gi].any_local() {
+                continue;
+            }
+            self.mark_overlapped(gi);
+            for k in 0..self.graphs[gi].members.len() {
+                let row = self.graphs[gi].members[k];
+                let Some(&s) = self.rows.get(&row) else { continue };
+                let b = self.slots[s as usize].as_mut().expect("layout member");
+                let h = b.handle;
+                let sleeping = self.eng.is_sleeping(h);
+                if sleeping {
+                    self.graphs[gi].forget_fade(k);
+                }
+                let overlapped = self.scr.overlapped[k];
+                let want = if b.held.is_some() { 0.0 } else { self.graphs[gi].fade_damping(k, self.tuning.fade_damping, overlapped) };
+                if want != b.extra_damping {
+                    b.extra_damping = want;
+                    self.eng.set_extra_damping(&es, h, want);
+                }
+            }
         }
     }
 
@@ -1844,7 +2021,8 @@ impl World {
                 let b = self.body(row).expect("layout member");
                 let t = self.eng.translation(b.handle);
                 pos.push([t[0] - target[0], t[1] - target[1]]);
-                half.push(b.half());
+                // The box as the collider has it now: a card that grows pushes as it grows (D-40).
+                half.push(b.grown);
             }
             let g = &mut self.graphs[gi];
             layout_acc(&g.settings, &g.heat, &pos, &half, &g.links, &mut acc, &mut self.scr.layout, &mut g.near);
@@ -1857,12 +2035,16 @@ impl World {
                     continue;
                 }
                 self.stats.layout_members += 1;
-                let a = acc[k];
+                if acc[k] == [0.0, 0.0] {
+                    continue;
+                }
+                let h = b.handle;
+                let v = self.eng.vel(h).lin;
+                let a = limit_layout_acc(acc[k], [f64::from(v[0]), f64::from(v[1])], self.tuning.layout_max_acc, self.tuning.layout_max_speed);
                 if a == [0.0, 0.0] {
                     continue;
                 }
                 // A warm layout keeps its members awake (R26: it rests once it has cooled).
-                let h = b.handle;
                 self.eng.add_acc(h, a, true);
                 self.forced.push(h);
             }
@@ -1900,5 +2082,40 @@ mod tests {
         diff_sorted(&[1, 3, 5], &[2, 3, 6], &mut e, &mut l);
         assert_eq!(e, vec![2, 6]);
         assert_eq!(l, vec![1, 5]);
+    }
+
+    fn len(v: V2) -> f64 {
+        (v[0] * v[0] + v[1] * v[1]).sqrt()
+    }
+
+    fn limit(a: V2, v: V2) -> V2 {
+        limit_layout_acc(a, v, LAYOUT_MAX_ACC, LAYOUT_MAX_SPEED)
+    }
+
+    fn after(a: V2, v: V2) -> V2 {
+        let l = limit(a, v);
+        [v[0] + l[0] * DT, v[1] + l[1] * DT]
+    }
+
+    #[test]
+    fn the_layout_is_integrated_within_its_limits() {
+        // Below both limits: as R49 gives it.
+        assert_eq!(limit([1_200.0, -500.0], [10.0, 0.0]), [1_200.0, -500.0]);
+        // R49's strongest (its own limit, 100,000) is integrated at most at the cap, same direction.
+        let a = limit([60_000.0, 80_000.0], [0.0, 0.0]);
+        assert!((len(a) - LAYOUT_MAX_ACC).abs() < 1e-6 && (a[0] / a[1] - 0.75).abs() < 1e-12, "{a:?}");
+        // At the speed cap, pulled on along the motion: no faster.
+        let v = [LAYOUT_MAX_SPEED, 0.0];
+        assert!((len(after([3_000.0, 0.0], v)) - LAYOUT_MAX_SPEED).abs() < 1e-9);
+        // Pulled sideways at the cap: it turns, at the cap.
+        let w = after([0.0, 3_000.0], v);
+        assert!(w[1] > 0.0 && (len(w) - LAYOUT_MAX_SPEED).abs() < 1e-9, "{w:?}");
+        // Pulled back: slowed as R49 says.
+        assert_eq!(limit([-3_000.0, 0.0], v), [-3_000.0, 0.0]);
+        // Thrown at three times the cap: the layout may turn or slow it, never speed it up.
+        let thrown = [3_000.0, 0.0];
+        assert!((len(after([3_000.0, 0.0], thrown)) - 3_000.0).abs() < 1e-9);
+        assert!(len(after([-3_000.0, 1_000.0], thrown)) < 3_000.0);
+        assert_eq!(limit([-3_000.0, 0.0], thrown), [-3_000.0, 0.0]);
     }
 }

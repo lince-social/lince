@@ -144,13 +144,59 @@ fn a_pointer_that_stopped_drops_the_card_without_a_throw() {
 }
 
 #[test]
-fn resizing_changes_the_collider_at_the_next_step() {
+fn a_collider_grows_at_a_bounded_speed_and_shrinks_at_once() {
+    use lince_dynamics::world::GROW_SPEED;
     let mut w = world();
     card(&mut w, 1, 0.0, 0.0);
     assert_eq!(w.collider_half(1), Some([140.0, 56.0]));
     apply(&mut w, WorldCmd::Resize { row: 1, size: [400.0, 300.0] });
+    // 60 and 94 more per side, at most GROW_SPEED per second: 2 units a step.
+    let per_step = GROW_SPEED / 120.0;
     steps(&mut w, 1);
-    assert_eq!(w.collider_half(1), Some([200.0, 150.0]));
+    assert_eq!(w.collider_half(1), Some([140.0 + per_step, 56.0 + per_step]));
+    let n = (94.0 / per_step).ceil() as usize;
+    steps(&mut w, n - 2);
+    assert!(w.collider_half(1).unwrap()[1] < 150.0, "still growing");
+    steps(&mut w, 1);
+    assert_eq!(w.collider_half(1), Some([200.0, 150.0]), "grown after {n} steps");
+    let mut out = Outbox::default();
+    assert!(settle(&mut w, 240, &mut out) < 240, "then it rests");
+    // Smaller: at once.
+    apply(&mut w, WorldCmd::Resize { row: 1, size: [100.0, 50.0] });
+    steps(&mut w, 1);
+    assert_eq!(w.collider_half(1), Some([50.0, 25.0]));
+}
+
+#[test]
+fn a_card_that_grows_pushes_its_sleeping_neighbours_aside_without_landing_on_them() {
+    let mut w = world();
+    // A pinned card and a free one, each touching a sleeping neighbour on its right.
+    let mut p = BodySpec::card(0.0, 0.0, 280.0, 112.0);
+    p.kind = BodyKind::Pinned;
+    add(&mut w, 1, p);
+    card(&mut w, 2, 281.0, 0.0);
+    card(&mut w, 3, 0.0, 2_000.0);
+    card(&mut w, 4, 281.0, 2_000.0);
+    let mut out = Outbox::default();
+    settle(&mut w, 600, &mut out);
+    assert!(w.is_sleeping(2).unwrap() && w.is_sleeping(4).unwrap());
+    // Both open 200 to each side.
+    apply(&mut w, WorldCmd::Resize { row: 1, size: [680.0, 112.0] });
+    apply(&mut w, WorldCmd::Resize { row: 3, size: [680.0, 112.0] });
+    let mut deepest = 0.0f64;
+    for _ in 0..240 {
+        steps(&mut w, 1);
+        for (a, b) in [(1, 2), (3, 4)] {
+            let (pa, pb) = (pos(&w, a), pos(&w, b));
+            let (ha, hb) = (w.collider_half(a).unwrap(), w.collider_half(b).unwrap());
+            deepest = deepest.max(ha[0] + hb[0] - (pb[0] - pa[0]).abs());
+        }
+    }
+    assert!(deepest < 4.0, "the growing card never lands on its neighbour (deepest overlap {deepest:.2})");
+    assert_eq!(pos(&w, 1), [0.0, 0.0, 0.0], "pinned: it did not move");
+    assert!(pos(&w, 2)[0] >= 340.0 + 140.0 - 1.0, "pushed by the pinned card: {:?}", pos(&w, 2));
+    assert!(pos(&w, 4)[0] - pos(&w, 3)[0] >= 480.0 - 1.0, "pushed by the free card: {:?} {:?}", pos(&w, 3), pos(&w, 4));
+    assert!(settle(&mut w, 600, &mut out) < 600, "then they rest");
 }
 
 #[test]
@@ -184,4 +230,33 @@ fn removing_a_body_leaves_the_others_alone() {
     assert!(poses.iter().all(|e| e.0 != 1), "a removed row is never published");
     steps(&mut w, 60);
     assert!(w.contains(2));
+}
+
+#[test]
+fn a_push_through_sleeping_cards_wakes_them_instead_of_crushing_and_throwing_one() {
+    // A held card driven into a row of sleeping cards packed against each other: each card it
+    // presses must wake and give way. Before, a card pressed against a sleeper (immovable while
+    // asleep) built up its contact impulses part after part and was thrown out when it slipped.
+    let mut w = world();
+    for i in 0..8u32 {
+        card(&mut w, 10 + i, f64::from(i) * 281.0, 0.0);
+        card(&mut w, 20 + i, f64::from(i) * 281.0 + 140.0, 113.0);
+    }
+    let mut out = Outbox::default();
+    settle(&mut w, 600, &mut out);
+    assert!(w.is_sleeping(13).unwrap());
+    card(&mut w, 1, -600.0, 56.0);
+    hold(&mut w, 1, -600.0, 56.0);
+    let mut top = 0.0f32;
+    for k in 1..=240 {
+        hold(&mut w, 1, -600.0 + f64::from(k) * 5.0, 56.0);
+        steps(&mut w, 1);
+        for r in (10..18).chain(20..28) {
+            let v = w.vel(r).unwrap().lin;
+            top = top.max(v[0].hypot(v[1]));
+        }
+    }
+    // The pointer moves at 600 units/s: nothing pushed by it should go much faster.
+    assert!(top < 1_500.0, "a pushed card reached {top:.0} units/s");
+    assert!(pos(&w, 17)[0] > 7.0 * 281.0 + 50.0, "the push reached the end of the row: {:?}", pos(&w, 17));
 }

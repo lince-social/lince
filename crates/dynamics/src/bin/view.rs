@@ -8,8 +8,8 @@
 //! (`Placed`), the last layout restart, when the view comes to rest (the settled snapshot), the
 //! frames with motion, and the thread's steps.
 //!
-//! Usage: `dynamics-view [--cards N] [--links M] [--ticks K] [--resize-window S | --no-resize]
-//! [--drag S [--drop]] [--max S] [--world-only] [--json]`
+//! Usage: `dynamics-view [--cards N] [--links M] [--ticks K] [--resize-window S | --no-resize |
+//! --open] [--drag S [--drop]] [--max S] [--world-only [--converge] [--diag]] [--json]`
 //! With `LINCE_DYNAMICS_TRACE=1` the thread prints its trace (heat, restarts by cause, commands).
 
 use lince_dynamics::{AreaSpec, BodyKind, BodySpec, Config, DynCmd, DynEvent, GraphLayout, Outbox, Pose, Reach, World, WorldCmd, WorldSettings, local_links, spawn};
@@ -48,13 +48,14 @@ fn seeds(n: usize, size: [f64; 2], clearance: f64) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// Pairs of cards whose boxes overlap beyond `slop`: count, deepest, mean (shallower axis).
-fn overlaps(all: &[(u32, Pose, lince_dynamics::Vel)], half: [f64; 2], slop: f64) -> (usize, f64, f64) {
+/// Pairs of cards whose colliders overlap beyond `slop`: count, deepest, mean (shallower axis).
+fn overlaps(w: &World, all: &[(u32, Pose, lince_dynamics::Vel)], slop: f64) -> (usize, f64, f64) {
+    let half: Vec<[f64; 2]> = all.iter().map(|e| w.collider_half(e.0).unwrap_or([0.0; 2])).collect();
     let (mut count, mut max, mut sum) = (0usize, 0.0f64, 0.0f64);
     for i in 0..all.len() {
         for j in (i + 1)..all.len() {
-            let ox = 2.0 * half[0] - (all[i].1.pos[0] - all[j].1.pos[0]).abs();
-            let oy = 2.0 * half[1] - (all[i].1.pos[1] - all[j].1.pos[1]).abs();
+            let ox = half[i][0] + half[j][0] - (all[i].1.pos[0] - all[j].1.pos[0]).abs();
+            let oy = half[i][1] + half[j][1] - (all[i].1.pos[1] - all[j].1.pos[1]).abs();
             let d = ox.min(oy);
             if ox > 0.0 && oy > 0.0 && d > slop {
                 count += 1;
@@ -70,7 +71,18 @@ fn overlaps(all: &[(u32, Pose, lince_dynamics::Vel)], half: [f64; 2], slop: f64)
 /// line every second of simulated time: heat, awake bodies, the fastest, contacts, overlaps.
 fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, BodySpec)>, spec: AreaSpec, max_s: f64, resizes: &[(f64, u32, [f64; 2])]) {
     let mut w = World::new(1, WorldSettings { physics: true, ..WorldSettings::default() });
+    // Other tuning for experiments: `--max-acc A --max-speed V --grow G --fade-damping D --hold H`.
+    let mut t = w.tuning();
+    let num = |name: &str, d: f64| arg(name).and_then(|v| v.parse().ok()).unwrap_or(d);
+    t.layout_max_acc = num("--max-acc", t.layout_max_acc);
+    t.layout_max_speed = num("--max-speed", t.layout_max_speed);
+    t.grow_speed = num("--grow", t.grow_speed);
+    t.fade_damping = num("--fade-damping", t.fade_damping);
+    t.size_hold = num("--hold", t.size_hold);
+    w.set_tuning(t);
+    eprintln!("tuning: {t:?}");
     let mut out = Outbox::default();
+    let spec_again = spec.clone();
     w.apply(WorldCmd::SetArea { area: 7, spec: Box::new(spec) }, &mut out);
     w.apply(WorldCmd::SettleBatch { batch: 1, bodies, ticks }, &mut out);
     w.apply(WorldCmd::SetLinks { links: Arc::from(l) }, &mut out);
@@ -82,22 +94,58 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
         }
     }
     w.all_poses(&mut all);
-    let o = overlaps(&all, [140.0, 56.0], 0.5);
+    let o = overlaps(&w, &all, 0.5);
     eprintln!("joined: {} cards; overlaps beyond the slop {} (deepest {:.1}, mean {:.1})", all.len(), o.0, o.1, o.2);
+    // `--converge`: before the sizes, the layout restarted as a whole (a setting nudged) and run
+    // until it rests, to see how a layout near its balance takes the same sizes.
+    if std::env::args().any(|a| a == "--converge") {
+        let mut nudged = spec_again.clone();
+        if let Some(g) = &mut nudged.graph {
+            g.cooling *= 0.9999;
+        }
+        w.apply(WorldCmd::SetArea { area: 7, spec: Box::new(nudged) }, &mut out);
+        let mut n = 0;
+        while !w.at_rest() && n < 120 * 60 {
+            w.step(&mut out);
+            out.clear();
+            n += 1;
+        }
+        w.all_poses(&mut all);
+        let o = overlaps(&w, &all, 0.5);
+        let r = all.iter().map(|e| e.1.pos[0].hypot(e.1.pos[1])).fold(0.0f64, f64::max);
+        eprintln!("converged in {:.1} s: radius {r:.0}; overlaps beyond the slop {} (deepest {:.1}, mean {:.1})", n as f64 / 120.0, o.0, o.1, o.2);
+    }
     let t = std::time::Instant::now();
     let mut next = 0;
+    let (mut last_resize, mut peak, mut peak_after) = (0.0f64, 0.0f32, 0.0f32);
+    let mut cpu_steps = 0u64;
+    // `--diag`: how deep overlaps form — each pair's overlap over its last steps, printed when it
+    // first passes 30 units (the first 12 such pairs).
+    let diag = std::env::args().any(|a| a == "--diag");
+    let mut hist: std::collections::HashMap<(u32, u32), Vec<(u64, f64, f64, f64)>> = std::collections::HashMap::new();
+    let mut events = 0u32;
     for step in 1..=(max_s * 120.0) as u64 {
         while next < resizes.len() && resizes[next].0 <= (step - 1) as f64 / 120.0 {
             let (_, row, size) = resizes[next];
             w.apply(WorldCmd::Resize { row, size }, &mut out);
+            last_resize = (step - 1) as f64 / 120.0;
             next += 1;
         }
         w.step(&mut out);
+        cpu_steps += 1;
         out.clear();
+        w.all_poses(&mut all);
+        if diag {
+            diagnose(&w, &all, step, &mut hist, &mut events);
+        }
+        let vmax = all.iter().map(|e| (e.2.lin[0] * e.2.lin[0] + e.2.lin[1] * e.2.lin[1]).sqrt()).fold(0.0f32, f32::max);
+        peak = peak.max(vmax);
+        if next == resizes.len() {
+            peak_after = peak_after.max(vmax);
+        }
         let rest = w.at_rest();
         if step % 120 == 0 || rest {
-            w.all_poses(&mut all);
-            let o = overlaps(&all, [140.0, 56.0], 0.5);
+            let o = overlaps(&w, &all, 0.5);
             let vmax = all.iter().map(|e| (e.2.lin[0] * e.2.lin[0] + e.2.lin[1] * e.2.lin[1]).sqrt()).fold(0.0f32, f32::max);
             let fast = all.iter().filter(|e| (e.2.lin[0] * e.2.lin[0] + e.2.lin[1] * e.2.lin[1]).sqrt() > 2.0).count();
             let heat = w.heats().map(|h| h.1).fold(0.0, f64::max);
@@ -117,10 +165,115 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
             );
         }
         if rest && next == resizes.len() {
+            eprintln!("at rest at {:.2} s of simulated time: {:.2} s after the last resize; peak speed {peak:.1} (after the last resize {peak_after:.1}); {cpu_steps} steps", step as f64 / 120.0, step as f64 / 120.0 - last_resize);
             break;
         }
     }
+    // `--drag S [--drop]` after the rest, as in the threaded run: the card nearest the centre held
+    // where it is and dragged 1,200 units along a diagonal over S seconds, the pointer moving at
+    // 60 Hz; let go moving, or (`--drop`) a quarter second after the pointer stops.
+    let drag_s: f64 = arg("--drag").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    if drag_s > 0.0 && w.at_rest() {
+        let drop = std::env::args().any(|a| a == "--drop");
+        w.all_poses(&mut all);
+        let n = all.len().max(1) as f64;
+        let c = [all.iter().map(|e| e.1.pos[0]).sum::<f64>() / n, all.iter().map(|e| e.1.pos[1]).sum::<f64>() / n];
+        let row = all.iter().min_by(|a, b| (a.1.pos[0] - c[0]).hypot(a.1.pos[1] - c[1]).total_cmp(&(b.1.pos[0] - c[0]).hypot(b.1.pos[1] - c[1]))).map_or(0, |e| e.0);
+        let from = w.pose(row).expect("dragged card").pos;
+        let start: Vec<[f64; 3]> = all.iter().map(|e| e.1.pos).collect();
+        let (drag_steps, hold_steps) = ((drag_s * 120.0) as u64, if drop { 30 } else { 0 });
+        let (mut moved, mut busy, mut top) = (std::collections::HashSet::new(), 0u64, 0.0f32);
+        let mut step = 0u64;
+        let mut released = None;
+        let mut changed = Vec::new();
+        let t0 = std::time::Instant::now();
+        while step < drag_steps + hold_steps + 120 * 30 {
+            if step <= drag_steps + hold_steps && step % 2 == 0 && released.is_none() {
+                let k = (step.min(drag_steps)) as f64 / drag_steps as f64;
+                w.apply(WorldCmd::Hold { row, target: Pose::flat(from[0] + 848.5 * k, from[1] + 848.5 * k) }, &mut out);
+            }
+            if step == drag_steps + hold_steps && released.is_none() {
+                w.apply(WorldCmd::Release { row, vel: None, cancel: false }, &mut out);
+                released = Some(step);
+            }
+            w.step(&mut out);
+            out.clear();
+            busy += 1;
+            changed.clear();
+            w.drain_changed(&mut changed);
+            for e in &changed {
+                moved.insert(e.0);
+                if e.0 != row {
+                    top = top.max((e.2.lin[0] * e.2.lin[0] + e.2.lin[1] * e.2.lin[1]).sqrt());
+                }
+            }
+            step += 1;
+            if released.is_some() && w.at_rest() {
+                break;
+            }
+        }
+        w.all_poses(&mut all);
+        let o = overlaps(&w, &all, 0.5);
+        let far = all.iter().zip(&start).filter(|(e, s)| e.0 != row && (e.1.pos[0] - s[0]).hypot(e.1.pos[1] - s[1]) > 1.0).count();
+        let after = released.map_or(f64::NAN, |r| (step - r) as f64 / 120.0);
+        eprintln!(
+            "drag: rest {after:.2} s after the release; {} cards published moving, {far} moved more than a unit; fastest other card {top:.1}; {busy} steps, {:.3} ms of step time each; overlaps at rest {} (deepest {:.1})",
+            moved.len(),
+            t0.elapsed().as_secs_f64() * 1e3 / busy.max(1) as f64,
+            o.0,
+            o.1
+        );
+    }
     eprintln!("{cards} cards, {:.2} s of wall time", t.elapsed().as_secs_f64());
+}
+
+/// One step of `--diag`: every pair of overlapping colliders (sweep along x), its overlap along
+/// x and y kept for the last 40 steps; a pair passing 30 units deep for the first time is printed
+/// with that history and both cards' state.
+fn diagnose(w: &World, all: &[(u32, Pose, lince_dynamics::Vel)], step: u64, hist: &mut std::collections::HashMap<(u32, u32), Vec<(u64, f64, f64, f64)>>, events: &mut u32) {
+    let half: Vec<[f64; 2]> = all.iter().map(|e| w.collider_half(e.0).unwrap_or([0.0; 2])).collect();
+    let mut order: Vec<usize> = (0..all.len()).collect();
+    order.sort_by(|&a, &b| (all[a].1.pos[0] - half[a][0]).total_cmp(&(all[b].1.pos[0] - half[b][0])));
+    let mut seen_now = std::collections::HashSet::new();
+    for (k, &i) in order.iter().enumerate() {
+        let right = all[i].1.pos[0] + half[i][0];
+        for &j in &order[k + 1..] {
+            if all[j].1.pos[0] - half[j][0] >= right {
+                break;
+            }
+            let ox = half[i][0] + half[j][0] - (all[i].1.pos[0] - all[j].1.pos[0]).abs();
+            let oy = half[i][1] + half[j][1] - (all[i].1.pos[1] - all[j].1.pos[1]).abs();
+            if ox <= 0.5 || oy <= 0.5 {
+                continue;
+            }
+            let key = (all[i].0.min(all[j].0), all[i].0.max(all[j].0));
+            seen_now.insert(key);
+            let h = hist.entry(key).or_default();
+            let was = h.last().map_or(0.0, |e| e.1.min(e.2));
+            let rel = {
+                let (a, b) = (all[i].2.lin, all[j].2.lin);
+                (f64::from(a[0] - b[0])).hypot(f64::from(a[1] - b[1]))
+            };
+            h.push((step, ox, oy, rel));
+            if h.len() > 40 {
+                h.remove(0);
+            }
+            let now = ox.min(oy);
+            if was <= 30.0 && now > 30.0 && *events < 12 {
+                *events += 1;
+                let (a, b) = (key.0, key.1);
+                let (ia, ib) = if all[i].0 == a { (i, j) } else { (j, i) };
+                eprintln!("DIAG step {step} t={:.3}s pair {a}-{b}: overlap x {ox:.1} y {oy:.1}", step as f64 / 120.0);
+                for (r, ix) in [(a, ia), (b, ib)] {
+                    let e = &all[ix];
+                    eprintln!("  card {r}: at ({:.1}, {:.1}) v ({:.1}, {:.1}) collider half ({:.1}, {:.1}) asleep {:?}", e.1.pos[0], e.1.pos[1], e.2.lin[0], e.2.lin[1], half[ix][0], half[ix][1], w.is_sleeping(r));
+                }
+                let line: Vec<String> = h.iter().map(|e| format!("{}:{:.0}/{:.0}@{:.0}", e.0, e.1, e.2, e.3)).collect();
+                eprintln!("  history (step:ox/oy@relative speed): {}", line.join(" "));
+            }
+        }
+    }
+    hist.retain(|k, _| seen_now.contains(k));
 }
 
 /// The CPU time of this process's thread named `name`, seconds (user + system, from the kernel).
@@ -186,6 +339,9 @@ fn main() {
     // height somewhere between 80 and 160 (a card's content laid out). `--no-resize`: none.
     let mut resizes: Vec<(f64, u32, [f64; 2])> = if std::env::args().any(|a| a == "--no-resize") {
         Vec::new()
+    } else if std::env::args().any(|a| a == "--open") {
+        // `--open`: one card near the centre (the spiral's first) opens to 680 × 400 at once.
+        vec![(0.0, 0, [680.0, 400.0])]
     } else {
         (0..cards).map(|k| (rng.f() * window, k, [280.0, 80.0 + (rng.f() * 80.0).round()])).collect()
     };
@@ -221,6 +377,8 @@ fn main() {
     let mut frames_moving_in_drag = 0u64;
     let (mut frames, mut moving_frames, mut moved_bodies) = (0u64, 0u64, 0u64);
     let mut last_motion_s = 0.0;
+    // The fastest card in any snapshot after the cards appear (layout, contacts and throws alike).
+    let mut peak_speed = 0.0f32;
     let frame = Duration::from_nanos(16_666_667);
     let mut next_frame = Instant::now();
     loop {
@@ -256,6 +414,9 @@ fn main() {
             for e in &s.poses {
                 if let Some(p) = at.get_mut(e.0 as usize) {
                     *p = [e.1.pos[0], e.1.pos[1]];
+                }
+                if placed_s.is_some() {
+                    peak_speed = peak_speed.max((e.2.lin[0] * e.2.lin[0] + e.2.lin[1] * e.2.lin[1]).sqrt());
                 }
                 if drag.is_some() {
                     moved_in_drag.insert(e.0);
@@ -322,7 +483,7 @@ fn main() {
     let drag_moved = moved_in_drag.len();
     let mean_step = report.step_ns_total as f64 / report.steps.max(1) as f64 / 1e6;
     let summary = format!(
-        "{{\"cards\":{cards},\"links\":{links},\"ticks\":{ticks},\"resize_window_s\":{window},\"profile\":\"{}\",\"placed_s\":{p:.3},\"last_resize_s\":{after:.3},\"rest_s\":{rest:.3},\"rest_after_last_change_s\":{:.3},\"drag_s\":{drag_s},\"rest_after_release_s\":{after_release:.3},\"drag_cards_moved\":{drag_moved},\"drag_frames_with_motion\":{frames_moving_in_drag},\"drag_thread_cpu_s\":{drag_cpu:.2},\"last_motion_s\":{last_motion_s:.3},\"frames\":{frames},\"frames_with_motion\":{moving_frames},\"bodies_moved_per_frame\":{:.1},\"steps\":{},\"late_ticks\":{},\"step_mean_ms\":{mean_step:.4},\"step_max_ms\":{:.3},\"step_time_s\":{:.3},\"thread_cpu_s\":{cpu:.2},\"snapshots\":{}}}",
+        "{{\"cards\":{cards},\"links\":{links},\"ticks\":{ticks},\"resize_window_s\":{window},\"profile\":\"{}\",\"placed_s\":{p:.3},\"last_resize_s\":{after:.3},\"rest_s\":{rest:.3},\"rest_after_last_change_s\":{:.3},\"drag_s\":{drag_s},\"rest_after_release_s\":{after_release:.3},\"drag_cards_moved\":{drag_moved},\"drag_frames_with_motion\":{frames_moving_in_drag},\"drag_thread_cpu_s\":{drag_cpu:.2},\"last_motion_s\":{last_motion_s:.3},\"peak_speed\":{peak_speed:.1},\"frames\":{frames},\"frames_with_motion\":{moving_frames},\"bodies_moved_per_frame\":{:.1},\"steps\":{},\"late_ticks\":{},\"step_mean_ms\":{mean_step:.4},\"step_max_ms\":{:.3},\"step_time_s\":{:.3},\"thread_cpu_s\":{cpu:.2},\"snapshots\":{}}}",
         if cfg!(debug_assertions) { "debug" } else { "release" },
         rest - after,
         moved_bodies as f64 / moving_frames.max(1) as f64,
@@ -333,7 +494,7 @@ fn main() {
         report.snapshots,
     );
     eprintln!(
-        "placed at {p:.2} s; last resize at {after:.2} s; rest at {rest:.2} s ({:.2} s after the last change); rest {after_release:.2} s after the drag's release ({drag_moved} cards moved, {frames_moving_in_drag} frames with motion, thread CPU {drag_cpu:.2} s from the drag's start); frames with motion {moving_frames} of {frames}; steps {} (late ticks {}), step mean {mean_step:.3} ms, max {:.2} ms; thread step time {:.2} s, thread CPU {cpu:.2} s",
+        "placed at {p:.2} s; last resize at {after:.2} s; rest at {rest:.2} s ({:.2} s after the last change); rest {after_release:.2} s after the drag's release ({drag_moved} cards moved, {frames_moving_in_drag} frames with motion, thread CPU {drag_cpu:.2} s from the drag's start); frames with motion {moving_frames} of {frames}; peak speed {peak_speed:.1}; steps {} (late ticks {}), step mean {mean_step:.3} ms, max {:.2} ms; thread step time {:.2} s, thread CPU {cpu:.2} s",
         rest - after,
         report.steps,
         report.late_ticks,

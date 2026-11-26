@@ -197,6 +197,96 @@ something that stands in until a later step.
   second does not allow. Why: after a drag through 1,000 linked cards, with local reheat alone,
   30–60 cards crept at 16–19 units/s for the rest of the 9.6 s; a dragged card's neighbours only
   need to make way and settle. The alternative is the Area's rate for drags too.
+  *Round 3: size, scale and Record causes fade as well, after a hold (D-40); damping rises as a
+  local warmth fades (D-41).*
+
+- **D-39 — The engine integrates the layout's forces within two limits: 4,000 units/s² per
+  card, and never past 1,000 units/s** (decision, asked by the coordinator: "R49 defines the
+  forces; integration limits are the engine's"). R49's laws are computed whole, its own limit of
+  100,000 per card included; the engine then adds a member's layout acceleration to its body at
+  most `LAYOUT_MAX_ACC`, and the layout's force never takes a card past `LAYOUT_MAX_SPEED` within
+  a step: the step's velocity is brought back to the cap along its own direction, so at the cap
+  the layout still turns a card, as at a terminal speed; a card already faster — thrown,
+  dragged, pushed by a contact — is turned or slowed by the layout, never sped up. With the
+  default damping (4/s) the acceleration limit is exactly the one whose terminal speed is the
+  cap, so cards ease into it instead of hitting it; the speed limit holds whatever the damping.
+  Why: with every natural size arriving within 5 s of showing (`dynamics-view
+  --resize-window 5`), deep overlaps met R49's strongest repulsion (43,000 per pair within a
+  quarter of the pair's size), links stretched across the batch's unconverged spiral pulled at
+  up to R49's limit, and cards flew at 15,000 units/s; piles pressed at up to 100,000 per card
+  were crushed past what contacts hold, and the overlaps left kept 953 cards awake for 21 s
+  after the heat was cut. Near the layout's balance the forces are well under the limit
+  (repulsion at the spacing 700–1,400, links 8 × a few hundred), so the limits change how fast
+  the layout moves, not where it rests. Area forces (R45) are the user's settings and are not
+  limited. Alternatives: a speed cap alone (piles still crushed: the overlaps stay); a softer
+  near field (changes R49's law).
+
+- **D-40 — A collider grows at most 240 units per side per second; a size, scale or Record
+  change holds the cards around it at full heat until the card has grown and 0.75 s more,
+  then fades within a second** (decision, asked by the coordinator; deviation from `04c` C13's
+  "opening a card resizes its collider at the next tick", and from D-38, which kept these
+  causes on the Area's 9.6 s). A larger box is reached at `GROW_SPEED`, below the speed at
+  which contacts recover overlap (300 units/s), so a card that grows pushes its neighbours
+  aside as it grows — R25's "the neighbours move away by the growth" — instead of landing on
+  them; a smaller box is taken at once. The layouts see the growing box, so the clearance push
+  and the links' rest lengths grow with it. The planar engine counts growth like motion when it
+  checks its pair list (no rebuild every step of a growth), and a growing card — a pinned one
+  too — wakes the sleeping cards it pushes, as a moving card does (D-33's rule otherwise leaves
+  them immovable). The warmth: once the neighbours have been pushed aside, the layout only has to
+  rebalance the spacing — 0.75 s at full heat (the link springs, period 2.2 s, damping ratio 0.7,
+  settle most of the way) and the fade of a drag (D-38). Rest then comes about 2.5 s after the
+  last size instead of 10 s or more. Tested: an opened card's four linked neighbours make room
+  with nothing overlapping, and come back near their places when it closes (the coordinator's
+  check of D-38's case); a card opening next to sleeping neighbours, pinned or free, never
+  overlaps them by more than 4 units. The Stage draws the new size at once; if it wants the
+  drawn box to follow the collider, the speed is `lince_dynamics::world::GROW_SPEED`.
+
+- **D-41 — Damping rises as a local warmth fades** (decision by the coordinator). While a card's
+  local warmth (a drag, a size change) is held at full heat, or its heat cools on the Area's
+  rate, it has the world's damping; as the warmth fades, up to `FADE_DAMPING` (16/s) more, in
+  proportion to 1 − heat; once the heat is cut, the whole rise until the card sleeps, and then
+  the world's damping again. A card let go moving is braked with the rest (a throw of 300
+  units/s glides about a third less far inside a relation view; elsewhere throws are untouched):
+  the coordinator's target of rest within 2 s of a release is measured with a throw, and the
+  throw's own glide at the world's damping took 1.75 s of it. The half second of stillness
+  before sleep is kept: sleeping while cards still move risks visible stops and wake cascades. Why: after a drag's warmth had faded (1 s),
+  damping needed about 0.9 s more to bring the last cards under the sleep speed; with the rise
+  they are nearly still when the heat is cut.
+
+- **D-43 — A local warmth fades only once its card is clear of its neighbours** (gap; with
+  D-40 the coordinator asked that fading early never leave cards overlapping or misplaced). A
+  member whose warmth is local and whose card overlaps a neighbour by more than `OVERLAP_HOLDS`
+  (2 units) cools on the Area's rate instead of fading, and its damping does not rise; once
+  clear, it fades within the second of D-38. R49's own cooling is what parts compressed cards:
+  the load falls with the heat, the clearance push only with its square root, so as the heat
+  falls the push wins. A fade within a second gave it no time, and with the rising damping it
+  froze the compression in place: in the relation view with every natural size arriving within
+  5 s, 600–800 pairs overlapped (up to 118 units) when the heat was cut, and stayed. The planar
+  engine reports each body's deepest overlap at the end of a step; rapier reports none, so on
+  rapier a local warmth always fades within the second. Rejected on the way: keeping the cooled
+  layout's proportions for local warmths (the clearance push ∝ heat × 10 instead of √heat, so a
+  patch warmed around a drag does not contract against its cold neighbours) — it removed the
+  square-root advantage that parts compressed cards, and the size scenario rested 21 s after the
+  last size instead of 9.
+
+## Engines (round 3)
+
+- **D-42 — A sleeping card pressed hard by an awake one wakes** (bug fix in D-33's rules). D-33
+  leaves a sleeping body immovable in a contact unless its partner really moves; but a card
+  pushed into a sleeping one has its own velocity cancelled by that contact in every part, so it
+  never counted as moving, and the two contacts' impulses grew part after part — a card pushed
+  by a drag into a pile was then thrown out at up to 15,800 units/s when the geometry slipped (a
+  drag through a converged 1,000-card layout: 785 cards moved). Now, after the step, a sleeping
+  body whose partner's contact impulse would have moved it faster than the sleep speed wakes for
+  the next step, and the push goes on through the pile: the fastest pushed card in that drag fell
+  to about 1,600 units/s. A card crushed between a held card and a pinned one has no way out and
+  is not covered.
+
+- **D-44 — A restart after a membership change in the same tick reaches the new members**
+  (bug fix). Layout memberships are brought up to date at the start of a step; a restart applied
+  before that — a resize, a setting changed or the Area moved in the tick a batch joined or a
+  card was added — found the old member list (empty, for a batch's first cards) and was lost.
+  Restarts now bring the memberships up to date first.
 
 ## Batches
 

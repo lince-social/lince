@@ -15,6 +15,11 @@
 //!               a member's total is limited to 100,000
 //! ```
 //!
+//! Each member has its own heat (D-37): a global cause warms all on the Area's rate; a local
+//! one warms the cards around it, held at 1 for a while after a size change, then fading within
+//! a second once its card is clear of its neighbours (D-38, D-40, D-43). How the engine
+//! integrates these accelerations — the limits on acceleration and speed — is the world's (D-39).
+//!
 //! Neighbours come from a list kept across steps (a Verlet list, [`Neighbours`]): the pairs within
 //! reach plus a skin, found through a uniform grid whose cell is the largest reach plus the skin,
 //! so only the 3 × 3 cells around a member hold its neighbours. The grid is walked again only when
@@ -38,8 +43,23 @@ pub const HEAT_FLOOR: f64 = 0.01;
 pub const REPULSION_REACH: f64 = 3.0;
 /// The neighbour list's skin, as a fraction of the largest pair reach (DECISIONS.md D-32).
 pub const SKIN: f64 = 0.1;
-/// Heat from a drag falls to the cut-off within this many seconds (D-38).
+/// A local warmth falls from 1 to the cut-off within this many seconds once its hold is over
+/// (D-38, D-40).
 pub const LOCAL_REST: f64 = 1.0;
+/// A card's size, scale or Record changing holds the cards around it at full heat this long
+/// before their warmth fades: time for the spacing around the card to be restored (D-40).
+pub const SIZE_HOLD: f64 = 0.75;
+
+/// How a member's heat falls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fade {
+    /// On the Area's cooling rate (R49): a global cause.
+    Area,
+    /// After its hold, to the cut-off within [`LOCAL_REST`] (a local cause: D-37, D-38, D-40).
+    /// The card's damping rises as the warmth fades and stays raised once the heat is cut,
+    /// until the card sleeps (D-41).
+    Local,
+}
 
 /// One graph layout.
 #[derive(Clone, Debug)]
@@ -49,9 +69,10 @@ pub struct Graph {
     /// Each member's heat, aligned with `members`: 1 after a disturbance that reached it,
     /// falling to 0 (D-37: a local cause warms only the cards around it).
     pub heat: Vec<f64>,
-    /// Whether a member's heat came from a drag (a card held, let go or moved): it then fades
-    /// within [`LOCAL_REST`] instead of on the Area's cooling (D-38).
-    pub local: Vec<bool>,
+    /// How each member's heat falls.
+    pub fade: Vec<Fade>,
+    /// Seconds a member's local warmth stays at full heat before it fades (D-40).
+    pub hold: Vec<f64>,
     /// Sorted.
     pub members: Vec<Row>,
     /// Pairs of member indices, `i < j`, sorted, each link once.
@@ -64,22 +85,25 @@ pub struct Graph {
 
 impl Graph {
     pub fn new(area: AreaId, settings: GraphLayout) -> Graph {
-        Graph { area, settings: sanitize(settings), heat: Vec::new(), local: Vec::new(), members: Vec::new(), links: Vec::new(), dirty: true, near: Neighbours::default() }
+        Graph { area, settings: sanitize(settings), heat: Vec::new(), fade: Vec::new(), hold: Vec::new(), members: Vec::new(), links: Vec::new(), dirty: true, near: Neighbours::default() }
     }
 
     /// Every member back to full heat, cooling on the Area's rate (a global cause: D-37).
     pub fn restart(&mut self) {
         self.heat.fill(1.0);
-        self.local.fill(false);
+        self.fade.fill(Fade::Area);
+        self.hold.fill(0.0);
     }
 
-    /// These members back to full heat (a local cause: D-37); with `fast`, fading within
-    /// [`LOCAL_REST`] (a drag: D-38), else on the Area's rate.
-    pub fn restart_members(&mut self, members: &[usize], fast: bool) {
+    /// These members back to full heat (a local cause: D-37), held there `hold` seconds and then
+    /// fading within [`LOCAL_REST`] (D-38, D-40). A longer hold already running is kept.
+    pub fn restart_members(&mut self, members: &[usize], hold: f64) {
         for &k in members {
             if let Some(h) = self.heat.get_mut(k) {
+                let longer = if self.fade[k] == Fade::Local && *h > 0.0 { self.hold[k].max(hold) } else { hold };
                 *h = 1.0;
-                self.local[k] = fast;
+                self.fade[k] = Fade::Local;
+                self.hold[k] = longer;
             }
         }
     }
@@ -98,18 +122,53 @@ impl Graph {
         self.heat.iter().filter(|&&h| h > 0.0).count()
     }
 
-    /// One step of cooling: the Area's rate, or for heat from a drag the rate that reaches the
-    /// cut-off within [`LOCAL_REST`].
-    pub fn cool(&mut self, dt: f64) {
+    /// One step of cooling: the Area's rate; a local warmth, once its hold is over, at the rate
+    /// that reaches the cut-off within [`LOCAL_REST`] (or the Area's, if faster) — but on the
+    /// Area's rate while the member's card overlaps a neighbour (`overlapped`, by member), so
+    /// that R49's own cooling, the load falling with the heat and the clearance push only with
+    /// its square root, parts them before the warmth lets go (D-43).
+    pub fn cool(&mut self, dt: f64, overlapped: &[bool]) {
         let f = (-self.settings.cooling * dt).exp();
-        let fl = (-(1.0 / HEAT_FLOOR).ln() / LOCAL_REST * dt).exp();
-        for (h, &local) in self.heat.iter_mut().zip(&self.local) {
-            if *h > 0.0 {
-                *h *= if local { fl.min(f) } else { f };
-                if *h < HEAT_FLOOR {
-                    *h = 0.0;
-                }
+        let fl = (-(1.0 / HEAT_FLOOR).ln() / LOCAL_REST * dt).exp().min(f);
+        for k in 0..self.heat.len() {
+            let h = &mut self.heat[k];
+            if *h <= 0.0 {
+                continue;
             }
+            match self.fade[k] {
+                Fade::Area => *h *= f,
+                Fade::Local if self.hold[k] > 0.0 => self.hold[k] = (self.hold[k] - dt).max(0.0),
+                Fade::Local if overlapped.get(k).copied().unwrap_or(false) => *h *= f,
+                Fade::Local => *h *= fl,
+            }
+            if *h < HEAT_FLOOR {
+                *h = 0.0;
+            }
+        }
+    }
+
+    /// The extra damping a member's warmth asks for (D-41): none while it is held at full heat,
+    /// cools on the Area's rate or its card overlaps a neighbour; rising to `rise` as a local
+    /// warmth fades, and `rise` once it is cut, until the card sleeps (the caller then calls
+    /// [`Self::forget_fade`]).
+    pub fn fade_damping(&self, k: usize, rise: f64, overlapped: bool) -> f64 {
+        match self.fade[k] {
+            Fade::Local if self.hold[k] <= 0.0 && !overlapped => rise * (1.0 - self.heat[k]),
+            _ => 0.0,
+        }
+    }
+
+    /// Whether any member's heat fades locally (warm or just cut).
+    pub fn any_local(&self) -> bool {
+        self.fade.contains(&Fade::Local)
+    }
+
+    /// A member whose local warmth was cut and whose card now sleeps: back to the Area's
+    /// schedule, so nothing about it is special when it is woken by anything else.
+    pub fn forget_fade(&mut self, k: usize) {
+        if self.heat[k] <= 0.0 {
+            self.fade[k] = Fade::Area;
+            self.hold[k] = 0.0;
         }
     }
 
@@ -122,7 +181,8 @@ impl Graph {
         }
         let kept: Vec<Option<usize>> = members.iter().map(|r| self.members.binary_search(r).ok()).collect();
         self.heat = kept.iter().map(|k| k.map_or(0.0, |i| self.heat[i])).collect();
-        self.local = kept.iter().map(|k| k.is_some_and(|i| self.local[i])).collect();
+        self.fade = kept.iter().map(|k| k.map_or(Fade::Area, |i| self.fade[i])).collect();
+        self.hold = kept.iter().map(|k| k.map_or(0.0, |i| self.hold[i])).collect();
         self.members = members;
         self.near.invalidate();
         true
@@ -512,11 +572,53 @@ mod tests {
         g.set_members(vec![1]);
         g.restart();
         while g.is_warm() {
-            g.cool(1.0 / 120.0);
+            g.cool(1.0 / 120.0, &[]);
             steps += 1;
         }
         let secs = steps as f64 / 120.0;
         assert!((secs - 9.59).abs() < 0.02, "{secs}");
+    }
+
+    #[test]
+    fn a_local_warmth_holds_then_fades_within_a_second_and_asks_for_rising_damping() {
+        let mut g = Graph::new(1, GraphLayout::default());
+        g.set_members(vec![1, 2, 3]);
+        let dt = 1.0 / 120.0;
+        // Member 0 from a size change (held 0.75 s), member 1 from a drag (no hold), member 2
+        // from a global cause (the Area's rate).
+        g.restart_members(&[0], SIZE_HOLD);
+        g.restart_members(&[1], 0.0);
+        g.heat[2] = 1.0;
+        assert_eq!(g.fade_damping(0, 16.0, false), 0.0, "held at full heat: the world's damping");
+        assert_eq!(g.fade_damping(1, 16.0, false), 0.0, "full heat: none yet");
+        let (mut held, mut gone, mut half) = (0, [0usize; 2], 0.0);
+        for step in 1..=400 {
+            g.cool(dt, &[]);
+            if g.heat[0] == 1.0 {
+                held = step;
+            }
+            for k in 0..2 {
+                if g.heat[k] == 0.0 && gone[k] == 0 {
+                    gone[k] = step;
+                }
+            }
+            if step == 60 {
+                half = g.fade_damping(1, 16.0, false);
+            }
+        }
+        assert!((held as f64 * dt - SIZE_HOLD).abs() < 2.0 * dt, "held {held} steps");
+        assert!(((gone[0] - held) as f64 * dt - LOCAL_REST).abs() < 2.0 * dt, "faded {} steps after the hold", gone[0] - held);
+        assert!((gone[1] as f64 * dt - LOCAL_REST).abs() < 2.0 * dt, "a drag's: {} steps", gone[1]);
+        assert!(half > 12.0 && half < 16.0, "half a second into the fade the heat is 0.1: {half}");
+        assert_eq!(g.fade_damping(1, 16.0, false), 16.0, "cut: the full rise until the card sleeps");
+        assert!(g.heat[2] > 0.0 && g.fade_damping(2, 16.0, false) == 0.0, "the Area's rate: no rise");
+        // A longer hold already running is kept; the card sleeps and the special case is gone.
+        g.restart_members(&[0], SIZE_HOLD);
+        g.restart_members(&[0], 0.0);
+        assert_eq!(g.hold[0], SIZE_HOLD);
+        g.forget_fade(1);
+        assert_eq!((g.fade[1], g.fade_damping(1, 16.0, false)), (Fade::Area, 0.0));
+        assert!(g.any_local(), "member 0 still fades locally");
     }
 
     #[test]

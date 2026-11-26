@@ -1416,6 +1416,53 @@ differently from what it says; **interim** something that stands in until a late
     press on a selected card keeps the selection and the drag moves both by the same distance, saved
     as one batch).
 
+- **DS-45 — A window that confines the pointer keeps it; a constraint activated in the turn of a
+  motion keeps that motion from the program** (the Compositor's nested game-input check, round 4:
+  one confinement ended where a card covered the window, and one absolute motion reached the probe
+  at its lock's first instant).
+  - **Confinement.** While the window with the pointer (under it, or holding its implicit grab)
+    holds a confinement, the pointer is that window's: a motion — absolute and clamped into the
+    region (DS-40), or a relative device motion's new point — goes to it at once as
+    `ProgramEv::Motion`, with no hit test and no hover work. Native content covering part of the
+    window (a card, an element pinned to the screen) used to take the pointer there, which sent
+    `Leave` and ended the confinement in the Compositor (a constraint is active only while its
+    surface has the pointer). Presses and the wheel at the pointer reach the window too
+    (`confined_hit`), and the release of a program's grab keeps the pointer there: a press on a
+    covering card would take the keyboard and end the confinement as well (I-04), and a program
+    that hears motion at a point must hear the button there. The pointer-move binding (`Mod` +
+    drag) still decides on the window. **Reading:** the queue named motion; presses and the wheel
+    follow from the same rule.
+  - **The lock's first instant.** The loop routes a turn's input (steps 1 and 3) before the
+    extension's dispatch (step 4) and hands program input over after it, so a constraint the
+    Compositor activates in its dispatch — its `locked` already sent — was followed by the motion
+    routed earlier in the same turn. `set_pointer_constraint` now goes over the input not yet
+    handed over: under a lock the window's absolute motion is dropped (`zwp_locked_pointer_v1`: no
+    `wl_pointer.motion` while locked), under a confinement it is clamped into the region; relative
+    motion stays. **Not covered here (the Compositor's):** a constraint activated while the glue
+    delivers one batch (`pointer_motion` activates after its motion, and later motions of the batch
+    follow `locked`), and the motion the glue sends before each button and scroll frame; the
+    Compositor's `pointer_motion` should send nothing to a surface whose lock is active.
+  - Tests: `program_input_null` (a card pinned over the window takes the pointer without a
+    constraint and not with one — motion, press, wheel, a motion off the window clamped into it,
+    no leave; a test extension activates a lock, then a confinement, in its dispatch after a motion
+    of the same turn).
+
+- **DS-46 — A pinned box stays inside the usable rectangle** (the coordinator's queue, for
+  Elements' toolbar overflowing into a "More controls" popup on narrow outputs; `05am`: every
+  control reachable on a narrow viewport). `place_pinned` sizes the box after the pin's scale: on
+  an axis where it is larger than the usable rectangle it gets the rectangle's size, and the row
+  is resized, so Content hears `Configure` at that size (item units: the rectangle over the pin's
+  scale) and lays the element out for it (`World::item_size`); a box the pin's offset puts partly
+  outside is moved inside. The Stage remembers the element's own size while it is clamped and gives
+  it back when there is room again (the output or its usable rectangle grows); a size set by
+  anything else meanwhile (a declaration, a resize gesture) is the element's own from then on. The
+  pin is neither changed nor saved: the clamp belongs to this screen. A redeclared pinned element
+  is placed by its pin again. Fills are unchanged. **Reading:** moving the box inside is the same
+  rule for position (a corner's offset on a narrow output); an element dropped partly off the
+  screen is saved as dropped and moved inside at its next placement. Tests: `elements_null` (a
+  toolbar 300 wide in a usable rectangle 200 wide gets 200, Content hears it, and gets 300 back),
+  the unit test `a_pinned_box_stays_inside_the_usable_rectangle`.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

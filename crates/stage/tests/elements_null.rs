@@ -551,3 +551,30 @@ fn content_dragged_out_of_the_canvas_drives_a_drag_and_ends_with_where_it_landed
     assert!(!stage.status.program_input.lock().expect("input").iter().any(|i| matches!(i.ev, ProgramEv::CanvasDrag { .. } | ProgramEv::DragMotion { .. })), "no drag without a press held");
     stage.stop().expect("clean stop");
 }
+
+#[test]
+fn a_pinned_box_stays_inside_the_usable_rectangle_and_content_hears_the_size_it_gets() {
+    let (mut stage, mut content, [_card, toolbar, _corner]) = start();
+    let configured = |content: &mut ContentEnds, evs: &mut Vec<UiEvent>, want: [f32; 2]| {
+        wait("the configure", || {
+            while let Some(e) = content.ui_rx.recv() {
+                evs.push(e);
+            }
+            evs.iter().any(|e| matches!(e, UiEvent::Configure { item, size, .. } if *item == toolbar && *size == want))
+        });
+    };
+    let mut evs = Vec::new();
+    // The toolbar (300 × 40) centred at the bottom, 16 px up.
+    send(&mut content, 2, |t| t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.5, 1.0], [0.0, -16.0]) }));
+    wait_box(&mut stage, toolbar, ([400.0, 444.0], [300.0, 40.0]), "pinned");
+    // A usable rectangle 200 wide: the box is as wide as it, inside it, and Content hears that
+    // size, to lay the toolbar out for it.
+    stage.send(StageCtl::Usable { output: 0, rect: Some([100.0, 0.0, 200.0, 480.0]) });
+    wait_box(&mut stage, toolbar, ([200.0, 444.0], [200.0, 40.0]), "clamped");
+    configured(&mut content, &mut evs, [200.0, 40.0]);
+    // Room again: its own size comes back.
+    stage.send(StageCtl::Usable { output: 0, rect: None });
+    wait_box(&mut stage, toolbar, ([400.0, 444.0], [300.0, 40.0]), "its own size again");
+    configured(&mut content, &mut evs, [300.0, 40.0]);
+    stage.stop().expect("clean stop");
+}

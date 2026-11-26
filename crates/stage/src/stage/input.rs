@@ -860,6 +860,12 @@ impl<H: Host> Stage<H> {
         self.seat.pos = pos;
         let (t_stage, seq0, grab0) = (now_ns(), self.input_seq, self.seat.grab);
         self.seat.reacted = false;
+        // A window that confines the pointer keeps it: the clamped motion is its own, with no hit
+        // test against native content covering the window (DS-45).
+        if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) && matches!(self.seat.grab, Grab::None | Grab::Program { .. }) && !self.seat.program_drag && self.confined_motion(o, pos, t_dev) {
+            self.arm_dirty(now_ns());
+            return;
+        }
         // A motion with no grab: a program's own over its window, at once; the interface's hover
         // work once per turn (DS-39).
         if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) && self.seat.grab == Grab::None && !self.seat.program_drag && self.hover_motion(o, pos, t_dev) {
@@ -1071,6 +1077,40 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// The window that confines the pointer and has it (DS-45): while it does, the pointer is its
+    /// own — motion, buttons and the wheel — whatever native content covers part of the window
+    /// (a card above it must not take the pointer, which would end the confinement).
+    fn confining_window(&self) -> Option<WindowId> {
+        let w = self.pointer_program()?;
+        matches!(self.seat.constraints.get(&w), Some(PointerConstraint::Confine { .. })).then_some(w)
+    }
+
+    /// A motion to `pos` (clamped into the region already) while a window confines the pointer:
+    /// that window's, at once, with no hit test. Returns whether it was.
+    fn confined_motion(&mut self, o: usize, pos: [f64; 2], t_dev: Ns) -> bool {
+        let Some(w) = self.confining_window() else {
+            return false;
+        };
+        let Some(local) = self.window_local_at(o, pos, w) else {
+            return false;
+        };
+        self.seat.motion_due = None;
+        self.seat.program.push(ProgramInput { seq: self.input_seq, window: w, ev: ProgramEv::Motion { local }, time: t_dev });
+        true
+    }
+
+    /// What a press or the wheel at `pos` of output `o` reaches while a window confines the
+    /// pointer (DS-45): that window, at the point in its space, when its box there contains it.
+    fn confined_hit(&self, o: usize, pos: [f64; 2]) -> Option<Hit> {
+        let window = self.confining_window()?;
+        let row = self.window_row(window)?;
+        let view = self.view_of_row(o, row)?;
+        let world = self.view_point(view, pos);
+        let local = self.world_to_item(row, world)?;
+        let h = self.shell.placements.half_ext[row as usize];
+        (local[0] >= 0.0 && local[1] >= 0.0 && local[0] <= 2.0 * h[0] && local[1] <= 2.0 * h[1]).then_some(Hit::Window { view, world, row, window, local })
+    }
+
     /// Where an absolute motion to `pos` puts the pointer under the constraint of the window that
     /// has it (DS-40): `None` under a lock (the cursor stays where it is), the nearest point of the
     /// region under a confinement, else `pos`. O(1): that window's constraint only.
@@ -1191,6 +1231,11 @@ impl<H: Host> Stage<H> {
         self.seat.ptr_cache = None;
         match constraint {
             Some(c) => {
+                // The Compositor activates a constraint in its dispatch, after this turn's input
+                // was routed and before it goes out: the window's absolute motion still waiting
+                // would reach the program after its `locked` (DS-45). Under a lock it goes; under a
+                // confinement it is clamped into the region.
+                self.constrain_waiting_motion(window, &c);
                 self.seat.constraints.insert(window, c);
             }
             None => {
@@ -1198,6 +1243,26 @@ impl<H: Host> Stage<H> {
             }
         }
         self.sync_host_constraint();
+    }
+
+    /// The absolute motion for `window` decided this turn and not yet handed to the glue, under the
+    /// constraint `c` that just became active (DS-45): none under a lock (`zwp_locked_pointer_v1`:
+    /// no `wl_pointer.motion` while locked), clamped into the region under a confinement.
+    fn constrain_waiting_motion(&mut self, window: WindowId, c: &PointerConstraint) {
+        match c {
+            PointerConstraint::Lock => self.seat.program.retain(|i| i.window != window || !matches!(i.ev, ProgramEv::Motion { .. })),
+            PointerConstraint::Confine { region } => {
+                let Some(row) = self.window_row(window) else {
+                    return;
+                };
+                let h = self.shell.placements.half_ext[row as usize];
+                for i in self.seat.program.iter_mut().filter(|i| i.window == window) {
+                    if let ProgramEv::Motion { local } = &mut i.ev {
+                        *local = confine(*local, region, [2.0 * h[0], 2.0 * h[1]]);
+                    }
+                }
+            }
+        }
     }
 
     /// What window `window`'s program asked its pointer to show (DS-40): shown while the window
@@ -1651,7 +1716,8 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_press(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
-        let Some(hit) = self.hit_displayed(o, pos) else {
+        // A window that confines the pointer takes its presses, whatever covers it (DS-45).
+        let Some(hit) = self.confined_hit(o, pos).or_else(|| self.hit_displayed(o, pos)) else {
             return;
         };
         // A press on a picker's PICK control waits for its release (DS-42); any other press ends it.
@@ -1781,8 +1847,9 @@ impl<H: Host> Stage<H> {
                 self.seat.router.route(ev, now, &mut out);
                 self.seat.deliveries = out;
                 // The grab ended off the window: what lies under the pointer has it now, and the
-                // window gets `Leave` after its release (DS-40).
-                if !matches!(self.hit(o, pos), Some(Hit::Window { window: w, .. }) if w == window) {
+                // window gets `Leave` after its release (DS-40) — unless it confines the pointer,
+                // which keeps it whatever covers the window (DS-45).
+                if self.confining_window() != Some(window) && !matches!(self.hit(o, pos), Some(Hit::Window { window: w, .. }) if w == window) {
                     self.flush_deliveries();
                     self.pointer_motion(o, pos, t_dev);
                 }
@@ -1872,12 +1939,14 @@ impl<H: Host> Stage<H> {
         let now = now_ns();
         // A started zoom keeps the canvas for 250 ms after its last step; fingers lifting end
         // the gesture.
-        let kept = self.seat.wheel_keep.filter(|&(_, until)| now < until).map(|(v, _)| v);
+        // A window that confines the pointer takes the wheel, whatever covers it (DS-45).
+        let confined = self.confined_hit(o, pos);
+        let kept = self.seat.wheel_keep.filter(|&(_, until)| now < until && confined.is_none()).map(|(v, _)| v);
         if frame.stop.iter().any(|&s| s) && frame.delta == [0.0; 2] {
             self.seat.wheel_keep = None;
         }
         // The topmost item under the pointer decides (`hit_for` with the wheel).
-        let hit = self.hit_for(o, pos, true);
+        let hit = confined.or_else(|| self.hit_for(o, pos, true));
         let shift = self.seat.mods.0 & Mods::SHIFT != 0;
         if kept.is_none() {
             match hit {

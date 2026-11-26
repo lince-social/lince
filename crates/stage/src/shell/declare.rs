@@ -100,6 +100,10 @@ impl<H: Host> Stage<H> {
             self.resize_item(item, size);
         }
         self.move_item(item, pose.pos[0], pose.pos[1]);
+        // A pinned element is placed by its pin, inside the usable rectangle (DS-46).
+        if self.row_pin(row).is_some() {
+            self.place_pinned(row);
+        }
         self.set_layer(item, layer);
         // Shown again unless its visibility is a rule of its own (edit mode, revealed).
         match self.screen_visible(item) {

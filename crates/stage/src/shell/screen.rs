@@ -105,6 +105,9 @@ pub(crate) struct Screen {
     highlight_placed: Option<(u8, [f32; 4])>,
     /// The dim's four rows in each screen workspace that showed it, kept for the next time.
     highlight_rows: Vec<(u8, [Row; 4])>,
+    /// Pinned elements whose box the Stage clamped to the usable rectangle (DS-46): their own
+    /// size and the size the Stage gave them, item units.
+    clamped: HashMap<Row, ([f32; 2], [f32; 2])>,
 }
 
 /// The intersection of two rectangles (x, y, w, h), when they overlap.
@@ -112,6 +115,19 @@ fn meet(a: [f32; 4], b: [f32; 4]) -> Option<[f32; 4]> {
     let (x0, y0) = (a[0].max(b[0]), a[1].max(b[1]));
     let (x1, y1) = ((a[0] + a[2]).min(b[0] + b[2]), (a[1] + a[3]).min(b[1] + b[3]));
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1 - x0, y1 - y0])
+}
+
+/// The size (item units) and the box on screen (x, y, w, h, logical px) of an element of its own
+/// size `own` pinned by `pin` in the usable rectangle `area` (DS-46): its size times the pin's
+/// scale, no larger than the rectangle, and the box moved inside it where the pin's offset would
+/// put part of it outside.
+fn pinned_box(pin: &ScreenPin, own: [f32; 2], area: [f32; 4]) -> ([f32; 2], [f32; 4]) {
+    let s = pin.scale.max(1e-6);
+    let size = [own[0].min(area[2].max(1.0) / s), own[1].min(area[3].max(1.0) / s)];
+    let b = pin.place(size, area);
+    let x = b[0].clamp(area[0], (area[0] + area[2] - b[2]).max(area[0]));
+    let y = b[1].clamp(area[1], (area[1] + area[3] - b[3]).max(area[1]));
+    (size, [x, y, b[2], b[3]])
 }
 
 /// The dim around a cut-out `hole` inside `area` (x, y, w, h): above it and below it across the
@@ -267,8 +283,13 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Places a pinned element by its fill or its pin, in the screen that shows it.
-    fn place_pinned(&mut self, row: Row) {
+    /// Places a pinned element by its fill or its pin, in the screen that shows it. A pinned box
+    /// stays inside the usable rectangle (DS-46): after the pin's scale, a box larger than the
+    /// rectangle is given the rectangle's size — the row is resized, so Content hears `Configure`
+    /// at that size and can lay the element out for it (a toolbar overflowing into a "More
+    /// controls" popup) — and one its offset puts partly outside is moved in. The element's own
+    /// size comes back when there is room for it again.
+    pub(crate) fn place_pinned(&mut self, row: Row) {
         let ws = self.shell.placements.workspace[row as usize];
         if let Some(&rect) = self.screen.fills.get(&row) {
             if let Some(r) = self.screen_area(ws, rect) {
@@ -280,13 +301,31 @@ impl<H: Host> Stage<H> {
             return;
         };
         let h = self.shell.placements.half_ext[row as usize];
-        let b = pin.place([2.0 * h[0], 2.0 * h[1]], area);
+        let now = [2.0 * h[0], 2.0 * h[1]];
+        let same = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() <= 0.01 && (a[1] - b[1]).abs() <= 0.01;
+        // Its own size: the one it had before the Stage clamped it, unless something else resized
+        // it since (that size is its own from then on).
+        let own = match self.screen.clamped.get(&row) {
+            Some(&(own, given)) if same(given, now) => own,
+            _ => now,
+        };
+        let (size, b) = pinned_box(&pin, own, area);
+        if same(size, own) {
+            self.screen.clamped.remove(&row);
+        } else {
+            self.screen.clamped.insert(row, (own, size));
+        }
         let pl = &mut self.shell.placements;
         if pl.resolved[row as usize].scale != pin.scale {
             pl.resolved[row as usize].scale = pin.scale;
             pl.refresh_bounds(row);
         }
-        self.move_row(row, f64::from(b[0] + b[2] * 0.5), f64::from(b[1] + b[3] * 0.5));
+        let centre = [f64::from(b[0] + b[2] * 0.5), f64::from(b[1] + b[3] * 0.5)];
+        if same(size, now) {
+            self.move_row(row, centre[0], centre[1]);
+        } else {
+            self.resize_row(row, size, centre);
+        }
     }
 
     /// An output changed size or usable rectangle: the pinned elements of its screens are placed
@@ -1039,6 +1078,23 @@ mod tests {
         assert_eq!(covered, 800.0 * 480.0);
         // A hole at the left edge leaves the left box empty.
         assert_eq!(dim_boxes([0.0, 100.0, 20.0, 30.0], area)[2][2], 0.0);
+    }
+
+    #[test]
+    fn a_pinned_box_stays_inside_the_usable_rectangle() {
+        let narrow = [0.0, 40.0, 360.0, 600.0];
+        // A toolbar 600 wide, centred at the bottom 16 px up: as wide as the rectangle, in it.
+        let bar = ScreenPin { anchor: [0.5, 1.0], offset: [0.0, -16.0], scale: 1.0 };
+        assert_eq!(pinned_box(&bar, [600.0, 48.0], narrow), ([360.0, 48.0], [0.0, 40.0 + 600.0 - 48.0 - 16.0, 360.0, 48.0]));
+        // Scaled by 2: the size in item units is half the rectangle's.
+        let big = ScreenPin { scale: 2.0, ..bar };
+        assert_eq!(pinned_box(&big, [600.0, 48.0], narrow).0, [180.0, 48.0]);
+        // A box that fits keeps its size; an offset that puts it partly outside moves it in.
+        let corner = ScreenPin { anchor: [1.0, 0.0], offset: [100.0, -60.0], scale: 1.0 };
+        assert_eq!(pinned_box(&corner, [40.0, 40.0], narrow), ([40.0, 40.0], [320.0, 40.0, 40.0, 40.0]));
+        // With room it is placed as its pin says.
+        let wide = [0.0, 0.0, 1920.0, 1080.0];
+        assert_eq!(pinned_box(&bar, [600.0, 48.0], wide), ([600.0, 48.0], bar.place([600.0, 48.0], wide)));
     }
 
     #[test]

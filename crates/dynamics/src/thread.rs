@@ -332,6 +332,9 @@ fn run(config: Config, mut links: Links) -> Report {
     let mut out = Outbox::default();
     let mut rows: Vec<(Row, Pose, Vel)> = Vec::new();
     let mut scratch: Vec<(Row, Pose, Vel)> = Vec::new();
+    // Rows whose bodies a world dropped (`RemoveBody` applied from its inbox), told to the Stage as
+    // `DynEvent::Removed` after the next snapshot published once they went (shell's DS-67).
+    let mut removed: Vec<Row> = Vec::new();
     let base = now_ns();
     let mut grid_tick: u64 = 0;
     let mut resting = true;
@@ -367,6 +370,9 @@ fn run(config: Config, mut links: Links) -> Report {
                     if trace {
                         slot.trace.command(cmd.kind());
                     }
+                    if let WorldCmd::RemoveBody { row } = cmd {
+                        removed.push(row);
+                    }
                     slot.world.apply(cmd, &mut out);
                 }
                 slot.world.settle_commands();
@@ -391,6 +397,9 @@ fn run(config: Config, mut links: Links) -> Report {
                     for cmd in slot.inbox.drain(..) {
                         if trace {
                             slot.trace.command(cmd.kind());
+                        }
+                        if let WorldCmd::RemoveBody { row } = cmd {
+                            removed.push(row);
                         }
                         slot.world.apply(cmd, &mut out);
                     }
@@ -466,6 +475,13 @@ fn run(config: Config, mut links: Links) -> Report {
                 if leaving_rest {
                     out.stage.insert(0, DynEvent::Awake);
                 }
+            }
+            // The bodies dropped so far are in no snapshot from now on: the one just published (or
+            // recycled empty) was drained after their worlds dropped them, and an unread one was
+            // merged into it without rows no world holds. The Stage may give their rows back
+            // (shell's DS-67, made under main's one-off).
+            if !removed.is_empty() {
+                out.stage.push(DynEvent::Removed { rows: std::mem::take(&mut removed).into() });
             }
         }
         for e in out.stage.drain(..) {

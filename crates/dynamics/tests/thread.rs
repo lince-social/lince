@@ -230,3 +230,77 @@ fn static_colliders_reach_their_world_through_the_wire() {
     ends.cmd.flush();
     h.join().unwrap();
 }
+
+/// A body dropped while it moves: Dynamics says so (`DynEvent::Removed`, shell's DS-67) after the
+/// first snapshot published once it went, and no snapshot taken after the event names its row
+/// until a body is added at the row again.
+#[test]
+fn a_removed_body_is_announced_and_no_later_snapshot_names_its_row() {
+    let (links, mut ends) = local_links();
+    let h = spawn(Config::default(), links);
+    send_world(&mut ends.cmd, 3);
+    until_settled(&mut ends.snapshots, 5.0);
+    while ends.stage.recv().is_some() {}
+    // Cards 0 and 1 carried, so snapshots keep coming and name both.
+    let mut k = 0u32;
+    let carry = |cmd: &mut lince_wire::Sender<DynCmd>, k: &mut u32| {
+        *k += 1;
+        cmd.send(DynCmd::Hold { row: 0, target: Pose::flat(0.0, *k as f64 * 10.0) });
+        cmd.send(DynCmd::Hold { row: 1, target: Pose::flat(400.0, *k as f64 * 10.0) });
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        carry(&mut ends.cmd, &mut k);
+        std::thread::sleep(Duration::from_millis(8));
+        if let Some(s) = ends.snapshots.take() {
+            let named = s.poses.iter().any(|e| e.0 == 1);
+            ends.snapshots.give_back(s);
+            if named {
+                break;
+            }
+        }
+        assert!(Instant::now() < deadline, "card 1 is in the snapshots while carried");
+    }
+    // Card 1 goes while it moves; card 0 is still carried.
+    ends.cmd.send(DynCmd::RemoveBody { row: 1 });
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let mut announced = false;
+    let mut after = 0;
+    while after < 20 {
+        k += 1;
+        ends.cmd.send(DynCmd::Hold { row: 0, target: Pose::flat(0.0, k as f64 * 10.0) });
+        std::thread::sleep(Duration::from_millis(8));
+        while let Some(e) = ends.stage.recv() {
+            if let DynEvent::Removed { rows } = e {
+                assert_eq!(&*rows, &[1]);
+                announced = true;
+            }
+        }
+        if let Some(s) = ends.snapshots.take() {
+            if announced {
+                assert!(!s.poses.iter().any(|e| e.0 == 1), "a snapshot taken after the event names the removed row: {:?}", s.poses);
+                after += 1;
+            }
+            ends.snapshots.give_back(s);
+        }
+        assert!(Instant::now() < deadline, "announced, then snapshots without the row (announced {announced}, {after} after)");
+    }
+    // A body added at the row again is named again.
+    ends.cmd.send(DynCmd::AddBody { world: 1, row: 1, body: BodySpec::card(400.0, 800.0, 280.0, 112.0) });
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        k += 1;
+        ends.cmd.send(DynCmd::Hold { row: 0, target: Pose::flat(0.0, k as f64 * 10.0) });
+        std::thread::sleep(Duration::from_millis(8));
+        if let Some(s) = ends.snapshots.take() {
+            let named = s.poses.iter().any(|e| e.0 == 1);
+            ends.snapshots.give_back(s);
+            if named {
+                break;
+            }
+        }
+        assert!(Instant::now() < deadline, "the new body at the row is in the snapshots");
+    }
+    ends.cmd.send(DynCmd::Stop);
+    h.join().unwrap();
+}

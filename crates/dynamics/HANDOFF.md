@@ -39,6 +39,17 @@ file does not repeat them.
 | `src/bin/spatial.rs`, `src/bin/spatial/piles.rs` | cards settling in a room of static colliders on rapier (`dynamics-spatial`): the bench's room; the machinery (`piles.rs`) is shared with `dynamics-rooms` |
 | `rooms/` (package `lince-dynamics-rooms`) | the same bench in the product's room (`dynamics-rooms`): the H2 fixture's World turned into static colliders by the Stage's own sender (`lince_stage::scene::statics::StaticSet`, behind `Stage::set_colliders`). A package of its own so that lince-dynamics never names the renderer (the coordinator); that conversion is pure data and may later move into lince-world, and this package would then drop the Stage |
 
+## Made by Stage · shell under main's one-off (26 November, while Dynamics is paused)
+
+- `src/thread.rs`: `DynEvent::Removed { rows }` (shell's DS-67). The rows of every `RemoveBody` a
+  world applies from its inbox (only rows `row_world` held reach an inbox) are collected and sent,
+  with the events, after the publish block of the next iteration that stepped. That iteration's
+  snapshot was drained after the worlds dropped the bodies (`drain_changed` skips rows a world no
+  longer holds), and an unread one was merged into it without rows no world holds — so no snapshot
+  taken after the event names those rows until an `AddBody` at the row. The Stage gives a graph
+  card's row back only then. Test: `tests/thread.rs`
+  `a_removed_body_is_announced_and_no_later_snapshot_names_its_row`.
+
 ## State (26 November, round 6)
 
 What round 6 changed (decisions D-51 … D-54; figures: DECISIONS.md "Round 6 measurements"):

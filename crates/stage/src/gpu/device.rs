@@ -45,6 +45,10 @@ pub struct DeviceInfo {
     pub dmabuf_import: bool,
     /// Sampled images indexed per prim in the fragment stage (images and program surfaces).
     pub sampled_image_non_uniform: bool,
+    /// A timeline semaphore can be exported as an opaque file descriptor (a DRM syncobj on Mesa's
+    /// drivers): how a frame's completion reaches `epoll` without a sync file per frame (render's
+    /// DR-60).
+    pub timeline_export: bool,
     /// DRM primary and render node of the device as (major, minor), when the driver reports them.
     pub drm_primary: Option<(i64, i64)>,
     pub drm_render: Option<(i64, i64)>,
@@ -80,6 +84,7 @@ impl DeviceInfo {
             pipeline_statistics: false,
             dmabuf_import: false,
             sampled_image_non_uniform: false,
+            timeline_export: false,
             drm_primary: None,
             drm_render: None,
             global_priority: false,
@@ -101,6 +106,8 @@ pub struct DeviceShared {
     pub(crate) queue_family: u32,
     pub(crate) mem_props: vk::PhysicalDeviceMemoryProperties,
     pub(crate) fence_fd: ash::khr::external_fence_fd::Device,
+    /// Present when `info.timeline_export` (render's DR-60).
+    pub(crate) semaphore_fd: Option<ash::khr::external_semaphore_fd::Device>,
     pub(crate) surface_ext: Option<ash::khr::surface::Instance>,
     pub(crate) wayland_ext: Option<ash::khr::wayland_surface::Instance>,
     pub(crate) swapchain_ext: Option<ash::khr::swapchain::Device>,
@@ -212,6 +219,9 @@ impl Gpu {
                 dev_exts.push(n.as_ptr());
             }
         }
+        if picked.info.timeline_export {
+            dev_exts.push(ash::khr::external_semaphore_fd::NAME.as_ptr());
+        }
         if cfg.wsi {
             dev_exts.push(ash::khr::swapchain::NAME.as_ptr());
             if picked.incremental_present {
@@ -227,7 +237,8 @@ impl Gpu {
         let f12 = vk::PhysicalDeviceVulkan12Features::default()
             .shader_storage_buffer_array_non_uniform_indexing(true)
             .shader_sampled_image_array_non_uniform_indexing(picked.info.sampled_image_non_uniform)
-            .runtime_descriptor_array(picked.info.sampled_image_non_uniform);
+            .runtime_descriptor_array(picked.info.sampled_image_non_uniform)
+            .timeline_semaphore(picked.info.timeline_export);
         let f13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true).synchronization2(true);
         let prio = [1.0f32];
         // The Stage's queue asks for the highest global priority it is allowed (D-83): REALTIME,
@@ -282,6 +293,7 @@ impl Gpu {
         let mem_props = unsafe { instance.get_physical_device_memory_properties(picked.pdev) };
 
         let fence_fd = ash::khr::external_fence_fd::Device::new(&instance, &device);
+        let semaphore_fd = picked.info.timeline_export.then(|| ash::khr::external_semaphore_fd::Device::new(&instance, &device));
         let (surface_ext, wayland_ext, swapchain_ext) = if cfg.wsi {
             (
                 Some(ash::khr::surface::Instance::new(&entry, &instance)),
@@ -307,6 +319,7 @@ impl Gpu {
                 queue_family: picked.queue_family,
                 mem_props,
                 fence_fd,
+                semaphore_fd,
                 surface_ext,
                 wayland_ext,
                 swapchain_ext,
@@ -425,6 +438,16 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
     if !fence_props.external_fence_features.contains(vk::ExternalFenceFeatureFlags::EXPORTABLE) {
         missing.push("exportable SYNC_FD fences");
     }
+    // Frames signal a timeline semaphore exported once as a syncobj, whose eventfd tells the Stage
+    // a frame is done (render's DR-60); without one each frame exports its fence as a sync file.
+    let timeline_export = has(ash::khr::external_semaphore_fd::NAME) && f12.timeline_semaphore == vk::TRUE && {
+        let mut ty = vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
+        let sem_info = vk::PhysicalDeviceExternalSemaphoreInfo::default().handle_type(vk::ExternalSemaphoreHandleTypeFlags::OPAQUE_FD).push_next(&mut ty);
+        let mut sem_props = vk::ExternalSemaphoreProperties::default();
+        // SAFETY: see above.
+        unsafe { instance.get_physical_device_external_semaphore_properties(pdev, &sem_info, &mut sem_props) };
+        sem_props.external_semaphore_features.contains(vk::ExternalSemaphoreFeatureFlags::EXPORTABLE)
+    };
 
     // SAFETY: see above.
     let families = unsafe { instance.get_physical_device_queue_family_properties(pdev) };
@@ -469,6 +492,7 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         pipeline_statistics: f10.pipeline_statistics_query == vk::TRUE,
         dmabuf_import,
         sampled_image_non_uniform: f12.shader_sampled_image_array_non_uniform_indexing == vk::TRUE && f12.runtime_descriptor_array == vk::TRUE && f10.shader_sampled_image_array_dynamic_indexing == vk::TRUE,
+        timeline_export,
         drm_primary,
         drm_render,
         global_priority,

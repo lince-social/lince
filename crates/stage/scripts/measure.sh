@@ -30,6 +30,9 @@
 #                                             | programs-wakes (DR-59: wake-ups by cause per program
 #                                               frame, nested and headless, WAKE_OLD_BIN before; the
 #                                               30 s stall check with parent events at 500 Hz)
+#                                             | programs-fence (DR-60: the frame fence on the timeline
+#                                               against the sync file, FENCE_OLD_BIN before; headless
+#                                               and nested, as lince-next runs)
 #                                             | programs-prof (one program window, canvas idle: the
 #                                               Stage CPU per program frame, and a perf profile with
 #                                               PERF=<perf binary>)
@@ -325,6 +328,22 @@ for rep in 1 2 3; do
       ps=(program --seconds 30 --one-output --canvas pan --parent-noise 500 --lean)
       bin=$old wrun_nested "pw-old-stress-$rep" "${ps[@]}"
       wrun_nested "pw-new-stress-$rep" "${ps[@]}"
+      ;;
+    programs-fence)
+      # The frame fence on the frames' timeline (render's DR-60), FENCE_OLD_BIN before: a program at
+      # its own pace, the canvas idle, as lince-next runs (--lean), headless and nested (a window in
+      # Niri, a callback-only commit after each buffer, Firefox's pattern); the new binary also
+      # with LINCE_STAGE_FENCE_WATCH=sync-file (one binary's split). The Stage CPU per program
+      # frame and the submit-to-complete time by summarize.py, the wake-ups by wakes.py; system
+      # calls per frame by syscalls.sh, outside the lock (strace gives counts, not times).
+      old=${FENCE_OLD_BIN:?FENCE_OLD_BIN: the binary before}
+      pe=(program --seconds 10 --one-output --lean)
+      bin=$old wrun "pe-old-$rep" "${pe[@]}"
+      wrun "pe-new-$rep" "${pe[@]}"
+      LINCE_STAGE_FENCE_WATCH=sync-file wrun "pe-file-$rep" "${pe[@]}"
+      bin=$old wrun_nested "pe-old-nested-$rep" "${pe[@]}" --program-callback-commit
+      wrun_nested "pe-new-nested-$rep" "${pe[@]}" --program-callback-commit
+      LINCE_STAGE_FENCE_WATCH=sync-file wrun_nested "pe-file-nested-$rep" "${pe[@]}" --program-callback-commit
       ;;
     programs-prof)
       # Where a program-only frame's Stage CPU goes (render's queue, item 3): one 480x270 program at

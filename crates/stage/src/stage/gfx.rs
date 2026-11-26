@@ -7,7 +7,7 @@
 //! can read back to say what a frame would draw. That is what makes the Stage and Content
 //! testable together without a device (DECISIONS.md D-60).
 
-use crate::gpu::{BlockGrant, FramePool, FrameTimes, Gpu, GpuError, GpuResult, PipelineSet, SceneBindings};
+use crate::gpu::{BlockGrant, FrameFence, FramePool, FrameTimes, Gpu, GpuError, GpuResult, PipelineSet, SceneBindings};
 use crate::scene::table::VecSink;
 use crate::scene::types::{BLOCK_PRIMS, MAX_BLOCKS, Prim};
 use lince_wire::{PlainBlock, PlainTable};
@@ -47,6 +47,38 @@ impl Gfx {
         match self {
             Gfx::Vulkan(v) => v.frames.fast_counts(),
             Gfx::Null(_) => (0, 0),
+        }
+    }
+
+    /// The frames' timeline's eventfd, for the Stage's `epoll` set, edge-triggered (render's
+    /// DR-60); `None` with no GPU or where every frame exports a sync file.
+    pub(crate) fn fence_fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        match self {
+            Gfx::Vulkan(v) => v.frames.fence_fd(),
+            Gfx::Null(_) => None,
+        }
+    }
+
+    /// The highest serial whose frame is done, of those watched on the timeline (DR-60).
+    pub(crate) fn timeline_reached(&mut self) -> u64 {
+        match self {
+            Gfx::Vulkan(v) => v.frames.timeline_reached(),
+            Gfx::Null(_) => 0,
+        }
+    }
+
+    /// Frame `serial` is needed by `deadline_ns`, its vblank (DR-25): set on its sync file or its
+    /// timeline point, where the driver uses deadlines.
+    pub(crate) fn fence_deadline(&self, fence: &FrameFence, serial: u64, deadline_ns: u64) {
+        let Gfx::Vulkan(v) = self else {
+            return;
+        };
+        match fence {
+            FrameFence::SyncFile(fd) if v.frames.fence_deadlines() => {
+                let _ = crate::gpu::syncobj::set_fence_deadline(std::os::fd::AsFd::as_fd(fd), deadline_ns);
+            }
+            FrameFence::Timeline => v.frames.fence_deadline(serial, deadline_ns),
+            _ => {}
         }
     }
 

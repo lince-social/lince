@@ -207,7 +207,9 @@ impl StageStatus {
 }
 
 struct InFlight {
-    fd: OwnedFd,
+    /// The frame's sync file; `None`: watched on the frames' timeline, whose eventfd is always in
+    /// the `epoll` set (render's DR-60).
+    fd: Option<OwnedFd>,
     serial: u64,
     output: usize,
     class: FrameClass,
@@ -305,6 +307,10 @@ pub struct StageCounters {
     pub fast_records: u64,
     /// The watchdog's wake-ups over the run (render's DR-59: none for units that end in time).
     pub watchdog_wakes: u64,
+    /// Frames whose completion came through the frames' timeline's eventfd, and through a sync
+    /// file (render's DR-60).
+    pub fence_eventfds: u64,
+    pub fence_sync_files: u64,
 }
 
 /// What the Stage hands back when it stops.
@@ -465,6 +471,10 @@ const TOK_WAKE: u64 = 1;
 const TOK_TIMER: u64 = 0x100;
 const TOK_HOST: u64 = 0x200;
 const TOK_FENCE: u64 = 0x300;
+/// The frames' timeline's eventfd (render's DR-60).
+const TOK_TIMELINE: u64 = 0x380;
+/// In `on_fences`' mask: the timeline's eventfd rang.
+const TIMELINE_RANG: u32 = 1 << 16;
 
 /// Capacities of the append-only tables. Fixed in this package; DECISIONS.md D-11.
 const STYLE_CAPACITY: u32 = 4096;
@@ -558,6 +568,11 @@ impl<H: Host> Stage<H> {
         let host_source_count = sources.len();
         for (i, fd) in sources.into_iter().enumerate() {
             epoll::add(&epoll, fd, epoll::EventData::new_u64(TOK_HOST + i as u64), epoll::EventFlags::IN).map_err(|e| io_err("epoll_ctl", e))?;
+        }
+        // The frames' timeline's eventfd: a doorbell rung for each frame watched on it, never read
+        // (render's DR-60).
+        if let Some(fd) = gfx.fence_fd() {
+            epoll::add(&epoll, fd, epoll::EventData::new_u64(TOK_TIMELINE), epoll::EventFlags::IN | epoll::EventFlags::ET).map_err(|e| io_err("epoll_ctl", e))?;
         }
 
         let mut outputs = Vec::new();
@@ -1032,6 +1047,8 @@ impl<H: Host> Stage<H> {
                     host_bits |= 1 << ((token - TOK_HOST) & 31);
                 } else if (TOK_FENCE..TOK_FENCE + FRAME_SLOTS as u64).contains(&token) {
                     fences |= 1 << (token - TOK_FENCE);
+                } else if token == TOK_TIMELINE {
+                    fences |= TIMELINE_RANG;
                 } else if (windows::TOK_READY..windows::TOK_READY + windows::MAX_WATCHES as u64).contains(&token) {
                     ready[n_ready] = (token - windows::TOK_READY) as usize;
                     n_ready += 1;
@@ -1295,13 +1312,18 @@ impl<H: Host> Stage<H> {
         self.surfaces_shown(o, serial, ts, true, seq);
     }
 
+    /// `fences`: bit `slot` for a readable sync file, `TIMELINE_RANG` when the timeline's eventfd
+    /// rang.
     fn on_fences(&mut self, fences: u32) {
+        // Frames watched on the timeline are done up to the value it has reached: one query answers
+        // for all of them (render's DR-60).
+        let reached = if fences & TIMELINE_RANG != 0 { self.gfx.timeline_reached() } else { 0 };
         // Frames complete in submission order; handle them in that order.
         let mut ready: [(u64, usize); FRAME_SLOTS] = [(u64::MAX, 0); FRAME_SLOTS];
         let mut n = 0;
         for (slot, f) in self.in_flight.iter().enumerate() {
-            if fences & (1 << slot) != 0
-                && let Some(f) = f
+            if let Some(f) = f
+                && (if f.fd.is_some() { fences & (1 << slot) != 0 } else { f.serial <= reached })
             {
                 ready[n] = (f.serial, slot);
                 n += 1;
@@ -1310,7 +1332,9 @@ impl<H: Host> Stage<H> {
         ready[..n].sort_unstable();
         for &(_, slot) in &ready[..n] {
             if let Some(f) = self.in_flight[slot].take() {
-                let _ = epoll::delete(&self.epoll, &f.fd);
+                if let Some(fd) = &f.fd {
+                    let _ = epoll::delete(&self.epoll, fd);
+                }
                 self.frame_completed(f.serial, slot, f.output, f.class, f.predicted_ns);
             }
         }
@@ -2260,7 +2284,9 @@ impl<H: Host> Stage<H> {
         self.gfx.wait_idle();
         for slot in 0..FRAME_SLOTS {
             if let Some(f) = self.in_flight[slot].take() {
-                let _ = epoll::delete(&self.epoll, &f.fd);
+                if let Some(fd) = &f.fd {
+                    let _ = epoll::delete(&self.epoll, fd);
+                }
                 self.frame_completed(f.serial, slot, f.output, f.class, f.predicted_ns);
             }
         }
@@ -2280,9 +2306,15 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    pub(crate) fn register_fence(&mut self, slot: usize, fd: OwnedFd, serial: u64, output: usize, class: FrameClass, predicted_ns: u32) {
+    /// A submitted frame's completion, watched through its sync file `fd`, or on the frames'
+    /// timeline when `None` (render's DR-60).
+    pub(crate) fn register_fence(&mut self, slot: usize, fd: Option<OwnedFd>, serial: u64, output: usize, class: FrameClass, predicted_ns: u32) {
+        let Some(fd) = fd else {
+            self.in_flight[slot] = Some(InFlight { fd: None, serial, output, class, predicted_ns });
+            return;
+        };
         match epoll::add(&self.epoll, &fd, epoll::EventData::new_u64(TOK_FENCE + slot as u64), epoll::EventFlags::IN) {
-            Ok(()) => self.in_flight[slot] = Some(InFlight { fd, serial, output, class, predicted_ns }),
+            Ok(()) => self.in_flight[slot] = Some(InFlight { fd: Some(fd), serial, output, class, predicted_ns }),
             // Cannot watch it: treat the frame as complete once the queue is idle. Not expected.
             Err(_) => {
                 self.gfx.wait_idle();

@@ -8,8 +8,9 @@
 //! 3. the output pass, under the damage scissor: background, then the multi-draw of the list;
 //! 4. the return of the target to its rest layout.
 //!
-//! Three timestamps bracket steps 1–2 and step 3. The submission signals a fence that is
-//! exported as a sync file, so that completion reaches the Stage's `epoll` as a readable fd.
+//! Three timestamps bracket steps 1–2 and step 3. The submission signals the frames' timeline
+//! semaphore at the frame's serial, and the frame's completion reaches the Stage's `epoll` through
+//! the timeline's eventfd (`fence`, DR-60) or as a sync file exported from its slot's fence.
 //!
 //! Nothing here panics on a Vulkan error: every fallible call returns [`GpuError`]. Dropping a
 //! [`FrameEncoder`] without submitting abandons the frame and releases what it reserved.
@@ -24,7 +25,7 @@ use crate::geom::IRect;
 use crate::scene::types::DrawCmd;
 use ash::vk;
 use bytemuck::{Pod, Zeroable};
-use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::fd::{BorrowedFd, FromRawFd, OwnedFd};
 use std::sync::Arc;
 
 /// Frames that may be in flight at once. A frame that finds no free slot is skipped.
@@ -139,6 +140,23 @@ pub struct SubmitInfo {
     pub signal_present: bool,
     /// Wait for a swapchain acquisition before the colour output.
     pub wait_acquire: Option<AcquireWait>,
+    /// The frame's host takes its completion as a sync file (a KMS host's in-fence for a scan-out
+    /// buffer, `Host::render_done`): its fence is exported (DR-60).
+    pub sync_file: bool,
+}
+
+/// How the Stage learns that a submitted frame has completed (render's DR-60).
+#[derive(Debug)]
+pub enum FrameFence {
+    /// It had completed already.
+    Done,
+    /// A sync file that becomes readable when it completes: for a host that takes one
+    /// ([`SubmitInfo::sync_file`]), or where there is no timeline.
+    SyncFile(OwnedFd),
+    /// Its point on the frames' timeline: the timeline's eventfd ([`FramePool::fence_fd`]) rings
+    /// when it signals, and the frame is done once [`FramePool::timeline_reached`] reaches its
+    /// serial.
+    Timeline,
 }
 
 /// A submitted frame.
@@ -146,9 +164,8 @@ pub struct SubmitInfo {
 pub struct Submitted {
     pub serial: u64,
     pub slot: usize,
-    /// Sync file that becomes readable when the frame has completed on the GPU. `None`: it had
-    /// already completed when the fence was exported.
-    pub fence: Option<OwnedFd>,
+    /// How the Stage learns that the frame has completed on the GPU.
+    pub fence: FrameFence,
     pub present_wait: Option<PresentWait>,
     /// Bytes this frame wrote into the staging ring.
     pub staging_bytes: u64,
@@ -196,6 +213,8 @@ struct Slot {
     query_block: u32,
     /// The fast entry whose command buffer its frame submitted.
     fast: Option<usize>,
+    /// Its fence was submitted and not reset by an export: `complete` resets it (DR-60).
+    reset_due: bool,
 }
 
 /// What a recorded command buffer of the fast path was recorded for (render's DR-58): equal keys
@@ -275,6 +294,11 @@ pub struct FramePool {
     /// Frames submitted through the fast path: replayed as recorded, and recorded for it.
     fast_replays: u64,
     fast_records: u64,
+    /// The frames' timeline and its eventfd (DR-60); `None`: every frame exports its fence as a
+    /// sync file.
+    watch: Option<super::fence::FenceWatch>,
+    /// Whether a frame's sync file gets its vblank as a deadline (DR-25).
+    deadlines: bool,
 }
 
 impl std::fmt::Debug for FramePool {
@@ -291,6 +315,8 @@ impl FramePool {
         let pool_info = vk::CommandPoolCreateInfo::default().queue_family_index(shared.queue_family).flags(vk::CommandPoolCreateFlags::RESET_COMMAND_BUFFER);
         // SAFETY: valid create info; the pool is used by the Stage thread only.
         let cmd_pool = unsafe { dev.create_command_pool(&pool_info, None) }.ctx("vkCreateCommandPool")?;
+        let watch = super::fence::FenceWatch::new(&shared);
+        let deadlines = watch.as_ref().map_or_else(|| super::fence::deadlines_for(None), |w| w.deadlines);
         let mut this = FramePool {
             gpu: gpu.clone(),
             shared: shared.clone(),
@@ -306,6 +332,8 @@ impl FramePool {
             fast: Vec::with_capacity(FAST_ENTRIES),
             fast_replays: 0,
             fast_records: 0,
+            watch,
+            deadlines,
         };
         // From here, `Drop` cleans up whatever exists if a later step fails. One block of queries
         // per slot, then one per fast entry.
@@ -344,7 +372,7 @@ impl FramePool {
                 }
             };
             let query_block = this.slots.len() as u32;
-            this.slots.push(Slot { cb, fence, semaphore, serial: 0, busy: false, req_mhz: 0, query_block, fast: None });
+            this.slots.push(Slot { cb, fence, semaphore, serial: 0, busy: false, req_mhz: 0, query_block, fast: None, reset_due: false });
         }
         Ok(this)
     }
@@ -414,6 +442,36 @@ impl FramePool {
         (self.fast_replays, self.fast_records)
     }
 
+    /// The frames' timeline's eventfd, for the Stage's `epoll` set, edge-triggered (DR-60); `None`
+    /// when every frame exports a sync file.
+    pub fn fence_fd(&self) -> Option<BorrowedFd<'_>> {
+        self.watch.as_ref().map(|w| w.fd())
+    }
+
+    /// The highest serial whose frame is done, of those watched on the timeline (DR-60): read when
+    /// its eventfd rang. 0 with no timeline.
+    pub fn timeline_reached(&mut self) -> u64 {
+        self.watch.as_mut().map_or(0, |w| w.reached())
+    }
+
+    /// Frame `serial`, watched on the timeline, is needed by `deadline_ns` (DR-25).
+    pub fn fence_deadline(&self, serial: u64, deadline_ns: u64) {
+        if let Some(w) = &self.watch {
+            w.set_deadline(serial, deadline_ns);
+        }
+    }
+
+    /// Whether a frame's sync file gets its vblank as a deadline (DR-25): not where the driver
+    /// ignores deadlines.
+    pub fn fence_deadlines(&self) -> bool {
+        self.deadlines
+    }
+
+    /// Eventfd arms that failed, whose frames were waited for (DR-60); `None`: no timeline.
+    pub fn fence_failures(&self) -> Option<u64> {
+        self.watch.as_ref().map(|w| w.failures)
+    }
+
     /// The fence of frame `serial` in `slot` has signalled: frees the slot, releases the
     /// frame's staging data and reads its timestamps.
     pub fn complete(&mut self, serial: u64, slot: usize) -> FrameTimes {
@@ -438,11 +496,14 @@ impl FramePool {
             // Its command buffer and region may be used again.
             entry.pending = None;
         }
-        let fence = s.fence;
-        // SAFETY: the frame that used this fence has completed, so no queue operation refers
-        // to it. Exporting already reset it; this makes the unsignalled state certain.
-        unsafe {
-            let _ = self.shared.device.reset_fences(&[fence]);
+        if std::mem::take(&mut s.reset_due) {
+            let fence = s.fence;
+            // SAFETY: the frame that used this fence has completed, so no queue operation refers
+            // to it. (A fence whose sync file was exported was reset by the export, copy
+            // transference; a frame watched on the timeline submitted none: DR-60.)
+            unsafe {
+                let _ = self.shared.device.reset_fences(&[fence]);
+            }
         }
         self.staging.complete_through(serial);
         let mut data = [[0u64; 2]; QUERIES_PER_FRAME as usize];
@@ -1583,13 +1644,25 @@ impl<'a> FrameEncoder<'a> {
         let dev = &self.pool.shared.device;
         let slot = &self.pool.slots[self.slot];
         let (fence, semaphore) = (slot.fence, slot.semaphore);
+        // How the frame's completion reaches the Stage (DR-60): every submission signals the
+        // frames' timeline at its serial, and the timeline's eventfd is armed for that point
+        // unless the frame's host takes a sync file (exported from the slot's fence) or there is
+        // no timeline.
+        let timeline = self.pool.watch.as_ref().map(|w| w.timeline());
+        let by_eventfd = timeline.is_some() && !info.sync_file;
         let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(self.cb)];
-        let signals = [vk::SemaphoreSubmitInfo::default().semaphore(semaphore)];
-        let waits = [vk::SemaphoreSubmitInfo::default().semaphore(info.wait_acquire.map_or(vk::Semaphore::null(), |w| w.0)).stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
-        let mut submit = vk::SubmitInfo2::default().command_buffer_infos(&cbs);
+        let mut signals = [vk::SemaphoreSubmitInfo::default(); 2];
+        let mut signal_count = 0;
         if info.signal_present {
-            submit = submit.signal_semaphore_infos(&signals);
+            signals[signal_count] = vk::SemaphoreSubmitInfo::default().semaphore(semaphore).stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS);
+            signal_count += 1;
         }
+        if let Some(t) = timeline {
+            signals[signal_count] = vk::SemaphoreSubmitInfo::default().semaphore(t).value(self.serial).stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS);
+            signal_count += 1;
+        }
+        let waits = [vk::SemaphoreSubmitInfo::default().semaphore(info.wait_acquire.map_or(vk::Semaphore::null(), |w| w.0)).stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)];
+        let mut submit = vk::SubmitInfo2::default().command_buffer_infos(&cbs).signal_semaphore_infos(&signals[..signal_count]);
         if info.wait_acquire.is_some() {
             submit = submit.wait_semaphore_infos(&waits);
         }
@@ -1597,10 +1670,12 @@ impl<'a> FrameEncoder<'a> {
         let req_mhz = self.pool.freq.as_ref().map_or(0, |f| f.requested());
         {
             let queue = self.pool.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
-            // SAFETY: the queue lock is held; the command buffer is complete; the fence is
-            // unsignalled and unused (its slot was free); the semaphores are unsignalled
-            // (present consumed the previous signal) or signalled by the acquire.
-            unsafe { dev.queue_submit2(*queue, &[submit], fence) }.ctx("vkQueueSubmit2")?;
+            // SAFETY: the queue lock is held; the command buffer is complete; the fence, when one is
+            // given, is unsignalled and unused (its slot was free, its last use reset); the binary
+            // semaphores are unsignalled (present consumed the previous signal) or signalled by
+            // the acquire; the timeline's value is this frame's serial, above every serial
+            // submitted before (serials increase, `begin`).
+            unsafe { dev.queue_submit2(*queue, &[submit], if by_eventfd { vk::Fence::null() } else { fence }) }.ctx("vkQueueSubmit2")?;
         }
         // From here the frame is in flight whatever happens next.
         self.submitted = true;
@@ -1613,6 +1688,7 @@ impl<'a> FrameEncoder<'a> {
         s.req_mhz = req_mhz;
         s.query_block = self.query_block;
         s.fast = self.fast.map(|f| f.entry);
+        s.reset_due = false;
         if let Some(f) = self.fast
             && let Some(e) = self.pool.fast.get_mut(f.entry)
         {
@@ -1631,23 +1707,39 @@ impl<'a> FrameEncoder<'a> {
             self.bindings.atlas_copy_from = None;
         }
 
-        let get = vk::FenceGetFdInfoKHR::default().fence(fence).handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
-        // SAFETY: the fence has a pending signal operation from the submit above, which is what
-        // SYNC_FD export requires. Export copies the payload and resets the fence.
-        let fence = match unsafe { self.pool.shared.fence_fd.get_fence_fd(&get) } {
-            // SAFETY: the driver returned a new file descriptor that this process now owns.
-            Ok(fd) if fd >= 0 => Some(unsafe { OwnedFd::from_raw_fd(fd) }),
-            // -1: the work had already completed.
-            Ok(_) => None,
-            Err(_) => {
-                // The frame is in flight but its completion cannot be observed through a file
-                // descriptor. Wait for it here, once, so the caller can treat it as complete;
-                // this path is not expected on a driver that advertised SYNC_FD export.
-                // SAFETY: the fence belongs to this device and has a pending signal.
-                unsafe {
-                    let _ = self.pool.shared.device.wait_for_fences(&[fence], true, u64::MAX);
+        let fence = match self.pool.watch.as_mut() {
+            Some(w) if by_eventfd => {
+                if w.arm(self.serial) {
+                    FrameFence::Timeline
+                } else {
+                    // The eventfd could not be armed: wait for the frame here, once, so the caller
+                    // can treat it as complete. Not expected once the probe has passed.
+                    w.wait(self.serial);
+                    FrameFence::Done
                 }
-                None
+            }
+            _ => {
+                let get = vk::FenceGetFdInfoKHR::default().fence(fence).handle_type(vk::ExternalFenceHandleTypeFlags::SYNC_FD);
+                // SAFETY: the fence has a pending signal operation from the submit above, which is
+                // what SYNC_FD export requires. Export copies the payload and resets the fence.
+                match unsafe { self.pool.shared.fence_fd.get_fence_fd(&get) } {
+                    // SAFETY: the driver returned a new file descriptor that this process now owns.
+                    Ok(fd) if fd >= 0 => FrameFence::SyncFile(unsafe { OwnedFd::from_raw_fd(fd) }),
+                    // -1: the work had already completed.
+                    Ok(_) => FrameFence::Done,
+                    Err(_) => {
+                        // The frame is in flight but its completion cannot be observed through a
+                        // file descriptor. Wait for it here, once, so the caller can treat it as
+                        // complete; not expected on a driver that advertised SYNC_FD export. Not
+                        // exported, the fence stays signalled: `complete` resets it.
+                        // SAFETY: the fence belongs to this device and has a pending signal.
+                        unsafe {
+                            let _ = self.pool.shared.device.wait_for_fences(&[fence], true, u64::MAX);
+                        }
+                        self.pool.slots[self.slot].reset_due = true;
+                        FrameFence::Done
+                    }
+                }
             }
         };
         Ok(Submitted { serial: self.serial, slot: self.slot, fence, present_wait: info.signal_present.then_some(PresentWait(semaphore)), staging_bytes })

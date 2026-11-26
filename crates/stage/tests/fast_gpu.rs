@@ -164,4 +164,17 @@ fn a_program_windows_frames_through_recorded_command_buffers_show_its_pixels_exa
         assert!(c.fast_records >= 1 && c.fast_records <= BUFFERS as u64 + 2, "one recording per buffer (and target): {} recorded", c.fast_records);
         assert!(c.fast_replays >= (FRAMES - BUFFERS - 3) as u64, "the later frames replay: {} replayed", c.fast_replays);
     }
+    // How each frame's completion was watched (render's DR-60): on the frames' timeline, through
+    // its eventfd, where the device and the kernel can (a DRM device's timeline exported as a
+    // syncobj, Linux 6.6), else through a sync file; on a headless host (no scan-out buffer) every
+    // frame the same way.
+    let frames = report.stage.frame_totals.first().copied().unwrap_or(0);
+    eprintln!("frame fences: {} on the timeline, {} through sync files, of {frames} frames", c.fence_eventfds, c.fence_sync_files);
+    assert!(c.fence_eventfds + c.fence_sync_files > 0 && c.fence_eventfds + c.fence_sync_files <= frames, "each frame watched at most once");
+    assert!(c.fence_eventfds == 0 || c.fence_sync_files == 0, "one way for every frame: {} eventfds, {} sync files", c.fence_eventfds, c.fence_sync_files);
+    if std::env::var("LINCE_STAGE_FENCE_WATCH").is_ok_and(|v| v == "sync-file") {
+        assert_eq!(c.fence_eventfds, 0, "with the switch every frame exports a sync file");
+    } else if c.fence_eventfds > 0 {
+        assert_eq!(c.fence_eventfds, frames, "every frame on the timeline");
+    }
 }

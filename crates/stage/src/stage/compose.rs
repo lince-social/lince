@@ -25,7 +25,7 @@ use crate::geom::IRect;
 use super::gfx::{Gfx, VulkanGfx};
 use super::windows::OnOverlay;
 use crate::gpu::frame::FastFrame;
-use crate::gpu::{AcquireWait, FrameEncoder, GpuResult, GridParams, LoadKind, SubmitInfo, Submitted, TargetImage};
+use crate::gpu::{AcquireWait, FrameEncoder, FrameFence, GpuResult, GridParams, LoadKind, SubmitInfo, Submitted, TargetImage};
 use crate::host::{Host, PresentInfo};
 use crate::measure::{FrameCounts, FrameRec, MissReason};
 use crate::present::clock::{ClockState, FrameClass};
@@ -115,13 +115,6 @@ pub(super) fn damage_edges_in(shell: &Shell, outputs: &mut [OutputState], row: R
         }
         out.dirty = true;
     }
-}
-
-/// Whether frames carry their vblank as a deadline on their fence (DR-25).
-/// `LINCE_STAGE_FENCE_DEADLINE=off` turns it off (measurements of the GPU clock without it).
-fn fence_deadlines() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("LINCE_STAGE_FENCE_DEADLINE").map(|v| v != "off" && v != "0").unwrap_or(true))
 }
 
 /// Whether one-surface frames go through recorded command buffers (render's DR-58).
@@ -585,12 +578,11 @@ impl<H: Host> Stage<H> {
             let view = &mut self.shell.views[vf.id as usize];
             view.drawn_camera = Some(view.camera);
         }
-        if let Some(fd) = recorded.submitted.fence.as_ref() {
-            // The frame is needed by its vblank: a deadline on its fence lets the driver raise the
-            // GPU's clock when it would finish late (DR-25).
-            if fence_deadlines() {
-                let _ = crate::gpu::syncobj::set_fence_deadline(std::os::fd::AsFd::as_fd(fd), target_vblank);
-            }
+        // The frame is needed by its vblank: a deadline on its fence lets the driver raise the GPU's
+        // clock when it would finish late (DR-25; `LINCE_STAGE_FENCE_DEADLINE=on|off`, by default
+        // not on drivers that ignore it, DR-60).
+        self.gfx.fence_deadline(&recorded.submitted.fence, serial, target_vblank);
+        if let FrameFence::SyncFile(fd) = &recorded.submitted.fence {
             self.host.render_done(o, serial, std::os::fd::AsFd::as_fd(fd));
         }
         // The cursor plane's change rides with the frame's commit (P-6) on a host with a cursor
@@ -648,8 +640,15 @@ impl<H: Host> Stage<H> {
         });
         let slot = recorded.submitted.slot;
         match recorded.submitted.fence {
-            Some(fd) => self.register_fence(slot, fd, serial, o, class, predicted),
-            None => self.frame_completed(serial, slot, o, class, predicted),
+            FrameFence::SyncFile(fd) => {
+                self.counters.fence_sync_files += 1;
+                self.register_fence(slot, Some(fd), serial, o, class, predicted);
+            }
+            FrameFence::Timeline => {
+                self.counters.fence_eventfds += 1;
+                self.register_fence(slot, None, serial, o, class, predicted);
+            }
+            FrameFence::Done => self.frame_completed(serial, slot, o, class, predicted),
         }
 
         // Follow-ups that need another frame or a wake.
@@ -1621,7 +1620,7 @@ impl<H: Host> Stage<H> {
         }
         null.last_submitted = serial;
         let staging_bytes = null.sink.0.len() as u64;
-        Ok(Recorded { submitted: Submitted { serial, slot: 0, fence: None, present_wait: None, staging_bytes }, region, commands: total_cmds, prims: total_prims, t_recorded: now_ns() })
+        Ok(Recorded { submitted: Submitted { serial, slot: 0, fence: FrameFence::Done, present_wait: None, staging_bytes }, region, commands: total_cmds, prims: total_prims, t_recorded: now_ns() })
     }
 
     /// Steps 9–11: stage, record, submit.
@@ -1881,7 +1880,7 @@ impl<H: Host> Stage<H> {
                     surfaces.frame_foreign = foreign;
                     took?;
                     let t_recorded = now_ns();
-                    let submitted = enc.submit(SubmitInfo { signal_present: present_wait, wait_acquire: wait })?;
+                    let submitted = enc.submit(SubmitInfo { signal_present: present_wait, wait_acquire: wait, sync_file: target.foreign })?;
                     return Ok(Recorded { submitted, region, commands: total_cmds, prims: total_prims, t_recorded });
                 }
             }
@@ -1973,7 +1972,7 @@ impl<H: Host> Stage<H> {
 
         // 11. Submit.
         let t_recorded = now_ns();
-        let submitted = enc.submit(SubmitInfo { signal_present: present_wait, wait_acquire: wait })?;
+        let submitted = enc.submit(SubmitInfo { signal_present: present_wait, wait_acquire: wait, sync_file: target.foreign })?;
         Ok(Recorded { submitted, region, commands: total_cmds, prims: total_prims, t_recorded })
     }
 }

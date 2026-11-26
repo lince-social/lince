@@ -3078,6 +3078,59 @@ differently from what it says; **interim** something that stands in until a late
     the latch timer, the frame's fence, the program buffer's readiness, the program's commit and
     the parent's two events (the frame callback and the presentation feedback).
 
+- **DR-60 — A frame's completion reaches the Stage on one timeline semaphore and its eventfd, not
+  a sync file per frame** (render's queue item 1, round 8; the coordinator's ask after the count
+  of the submission in DR-59's hand-off; refines C4 step 12's exported fence and DR-25).
+  - **What was costly.** After each frame's `vkQueueSubmit2` the Stage exported the frame's fence
+    as a sync file. ANV's `vkGetFenceFdKHR` waits for the fence to materialise
+    (`SYNCOBJ_TIMELINE_WAIT`), exports it (`SYNCOBJ_HANDLE_TO_FD`) and resets the fence
+    (`SYNCOBJ_RESET`, copy transference). Then came the deadline (`SYNC_IOC_SET_DEADLINE`, a no-op on
+    i915) and `epoll_ctl` to add the sync file; at completion, `epoll_ctl` to remove it, `close`, and
+    `vkResetFences` (a second `SYNCOBJ_RESET`). That is eight calls into the kernel per frame besides
+    the execbuffer.
+  - **Now.** The device enables timeline semaphores and `VK_KHR_external_semaphore_fd` where a
+    timeline exports as an opaque fd (`DeviceInfo::timeline_export`). `FramePool` makes one timeline
+    semaphore (`gpu::fence::FenceWatch`), exports it once, imports it on the device's render node as
+    a syncobj, and keeps one eventfd in the Stage's `epoll` set, edge-triggered. Every submission
+    signals the timeline at the frame's serial (stage mask ALL_COMMANDS). A frame with no host that
+    takes its fence is submitted without one and arms the eventfd for its point
+    (`DRM_IOCTL_SYNCOBJ_EVENTFD`, Linux 6.6). When the eventfd rings, the Stage reads the timeline's
+    value (`vkGetSemaphoreCounterValue`, one `SYNCOBJ_QUERY`) and completes every frame up to it, in
+    submission order (`FrameFence::Timeline`, `InFlight.fd == None`, `TIMELINE_RANG` in
+    `on_fences`). That makes two calls per frame instead of eight.
+  - **Why the value and not the eventfd's count.** The eventfd is a doorbell and is never read. It
+    can ring once for several frames, and a ring can never be taken for a later frame's: the
+    semaphore's value is the truth. The query is also what the Vulkan validation layer sees. With
+    completions observed only through the DRM eventfd, the layer took every command buffer for
+    pending forever. On the GPU it reported `vkBeginCommandBuffer` and `vkQueueSubmit2` on pending
+    command buffers (00049, 03875) and image layouts against unretired submissions (09592, 09600),
+    all on the fast path's replayed buffers. Read through the semaphore, both paths validate clean
+    with the Khronos layer on the GPU.
+  - **Where the sync file stays.** A frame drawn into a scan-out buffer (`TargetImage::foreign`:
+    the KMS host's in-fence, `Host::render_done`) still exports its fence
+    (`SubmitInfo::sync_file`). So does every frame where the timeline is not available: no export
+    (lavapipe has no DRM node), or a kernel without the eventfd ioctl (probed once: an eventfd armed
+    on a signalled syncobj must count one at once). `LINCE_STAGE_FENCE_WATCH=sync-file` forces the
+    sync file for before-and-after runs. On that path the fence is no longer reset at completion,
+    since the export reset it (copy transference); it is reset only where the export failed and the
+    frame was waited for (`Slot::reset_due`). That saves one call there too.
+  - **The deadline (DR-25, refined).** It is set on the timeline point with a zero-timeout
+    `SYNCOBJ_TIMELINE_WAIT` carrying `WAIT_DEADLINE` (Linux 6.4), or on the sync file as before. By
+    default it is skipped on drivers whose fences ignore deadlines (i915 has no `set_deadline` in
+    6.18), where it cost an ioctl a frame for nothing; the driver is named by `DRM_IOCTL_VERSION` on
+    the render node. `LINCE_STAGE_FENCE_DEADLINE=on|off` overrides.
+  - **The lead's input (DR-51) is kept.** The Stage is still woken at the fence: the eventfd rings
+    from the frame fence's callbacks, as the sync file's poll did, so `frame_completed` timestamps
+    the same moment. `t_submitted` is now taken without the export (three ioctls) between the
+    execbuffer and it.
+  - Also: the present semaphore's signal names ALL_COMMANDS (its stage mask was empty, NONE).
+  - Tests: `fence` unit test (deadlines off only for drivers that ignore them); `fast_gpu` asserts
+    how frames were watched: on the timeline, every frame, where available; all through sync files
+    with the switch. On lavapipe with GPU-assisted validation (the sync-file path: no DRM node),
+    every GPU suite and the `program` scenarios show only naga's 10684 (`surfaces_gpu` needs a DRM
+    node, as before). On the GPU with the hang watcher, every GPU suite passes on both paths;
+    `fast_gpu` with the Khronos layer is clean on both. The null suites all pass.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

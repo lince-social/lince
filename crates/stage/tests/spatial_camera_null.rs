@@ -186,6 +186,47 @@ fn leaving_edit_mode_moves_a_camera_out_of_geometry_or_stays_with_the_products_m
     stage.stop().expect("clean stop");
 }
 
+/// DW-25 through shell's `set_edit_mode` (DS-80): turning edit mode off with the camera inside a
+/// wall moves it clear and normal mode follows; inside a solid block edit mode stays on and Content
+/// hears the product's message instead of the mode's change.
+#[test]
+fn edit_mode_off_tests_the_camera_first() {
+    // Waits for Content's events until `done` says enough, or the patience runs out.
+    fn events(content: &mut ContentEnds, mut done: impl FnMut(&UiEvent) -> bool) -> Vec<UiEvent> {
+        let (deadline, mut seen) = (Instant::now() + PATIENCE, Vec::new());
+        loop {
+            while let Some(e) = content.ui_rx.recv() {
+                let stop = done(&e);
+                seen.push(e);
+                if stop {
+                    return seen;
+                }
+            }
+            assert!(Instant::now() < deadline, "no such event: {seen:?}");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    let (mut stage, mut content, _card) = start(wall(), DVec3::new(0.0, -200.0, 100.0));
+    stage.send(StageCtl::EditMode { on: true });
+    events(&mut content, |e| matches!(e, UiEvent::Mode { edit: true }));
+    stage.send(StageCtl::EditMode { on: false });
+    events(&mut content, |e| matches!(e, UiEvent::Mode { edit: false }));
+    let c = camera(&mut stage);
+    assert!(wall().is_clear(c.pos, CAMERA_RADIUS), "moved clear before normal mode: {:?}", c.pos);
+    stage.stop().expect("clean stop");
+    let (mut stage, mut content, _card) = start(block(), DVec3::new(3.0, -5.0, 1002.0));
+    stage.send(StageCtl::EditMode { on: true });
+    events(&mut content, |e| matches!(e, UiEvent::Mode { edit: true }));
+    stage.send(StageCtl::EditMode { on: false });
+    let seen = events(&mut content, |e| matches!(e, UiEvent::CommandRefused { .. }));
+    assert!(seen.iter().any(|e| matches!(e, UiEvent::CommandRefused { reason, .. } if &**reason == NO_CLEAR_POSITION)));
+    assert!(!seen.iter().any(|e| matches!(e, UiEvent::Mode { edit: false })), "edit mode stays: {seen:?}");
+    // Still edit mode: the camera flies through the block freely.
+    hold(&mut stage, &[KEY_W], 300);
+    wait_camera(&mut stage, "flies in edit mode", |c| c.pos.y < -10.0);
+    stage.stop().expect("clean stop");
+}
+
 #[test]
 fn a_blocked_start_opens_edit_mode_with_the_products_message_once() {
     let (mut stage, mut content, _card) = start(block(), DVec3::new(3.0, -5.0, 1002.0));

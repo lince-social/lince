@@ -23,7 +23,8 @@ its VSYNC flag), forwarded by `host/nested.rs`, matched in `stage/input.rs` and 
 `cursor_wanted`/`pointer_image`/`take_cursor_update`/`sync_host_cursor` in `stage/input.rs`;
 `Host::set_cursor_image` (a default no-op) in `host/mod.rs`; the nested host's custom cursor
 (winit's `CustomCursor`, `custom_cursor`, `straight_rgba`, one flag per window) in
-`host/nested.rs`.
+`host/nested.rs`. Round 7: `select::OUTLINE_COLOUR` lost its `allow(dead_code)`, now that
+render's marks encoder reads it (DR-56).
 
 ### What is built
 

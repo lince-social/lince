@@ -36,7 +36,6 @@ pub const CLICK_PX: f64 = 4.0;
 
 /// The accent colour of the selection's outlines and of the live rectangle (`05al` §1): opaque
 /// blue, premultiplied RGBA8 as the wire writes it (R in the least significant byte).
-#[allow(dead_code, reason = "read by render's encode of the marks stream (DS-49)")]
 pub const OUTLINE_COLOUR: u32 = 0xFFFF_9A4C;
 
 /// The selected rows, in the order selected, with a bit per row.

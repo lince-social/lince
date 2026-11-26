@@ -148,6 +148,20 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   the relative motion (shell's `ProgramEv::RelativeMotion`), the hints and the source rectangle
   (render), per-output `set_surface_scale`.
 
+- **Locked figures** (25 Nov 21:20–21:30, `fast`, under the lock but not quiet: other
+  workstreams' compiles at 6 cores' worth, load 8.6–8.9, 2.9–3.3 GHz; medians of three
+  round-robin runs; `target/next-compositor/measure/2026-11-25-round3-benches/summary.txt`).
+  One program's commit at 1 / 10 / 50 programs (each with a window and an open menu): before
+  11.8 / 11.8 / 15.3 µs, after 10.4 / 10.6 / 11.0 µs. Pointer motion before 2.3 / 6.5 / 25.2 µs,
+  after 2.1 / 2.1 / 2.2 µs. `surface_under` before 0.62 / 1.21 / 3.78, after 0.14 / 0.14 /
+  0.15 µs. Popup constraint before 0.24 / 0.88 / 3.60, after 0.20 µs. Presented + release + flush
+  1.8–2.2 µs either way (wayland-backend's flush visits every client: +0.4 µs at 50). Xwayland
+  start with 1 GiB resident: fork 40–164 ms (median 62) and a writing thread stalled 21–83 ms
+  (median 37); posix_spawn 0.4–3.4 ms (median 0.6), stall 0.01–3 ms (median 0.02).
+- Open: `bench_commits`' "terminal among 30 other windows" is still about 4 µs above the window
+  alone (14.7 vs 10.8 µs; before 15.5 vs 11.6) while `bench_scaling` is flat at 50; its 30 other
+  clients never read their sockets — find what is sent to them.
+
 ### Outside this crate (sent to `main`)
 
 - Stage (render), `crates/stage/src/stage/windows.rs`, work proportional to every surface:

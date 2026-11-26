@@ -5,7 +5,8 @@
 //! two can be compared at the protocol level (HANDOFF §7, the programs' harness).
 //!
 //! ```text
-//! pacing-probe [--seconds S] [--size WxH] [--label NAME]
+//! pacing-probe [--seconds S] [--size WxH] [--label NAME]     --size: keep this size whatever
+//!                                                            the compositor configures
 //! ```
 //!
 //! Shared memory, triple-buffered; each frame rewrites and damages one 64-px band, so the program's
@@ -154,6 +155,7 @@ fn main() {
     let mut seconds = 10.0f64;
     let (mut w, mut h) = (640i32, 360i32);
     let mut label = String::from("probe");
+    let mut fixed = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -162,6 +164,7 @@ fn main() {
                 if let Some((a, b)) = args.next().as_deref().and_then(|s| s.split_once('x')) {
                     w = a.parse().unwrap_or(w);
                     h = b.parse().unwrap_or(h);
+                    fixed = true;
                 }
             }
             "--label" => label = args.next().unwrap_or(label),
@@ -192,7 +195,9 @@ fn main() {
         queue.blocking_dispatch(&mut p).expect("configure");
     }
     let (serial, cw, ch) = p.configured.unwrap_or((0, 0, 0));
-    if cw > 0 && ch > 0 {
+    // A size given on the command line is kept (the same work under every compositor);
+    // otherwise the compositor's.
+    if cw > 0 && ch > 0 && !fixed {
         (w, h) = (cw, ch);
     }
     xdg.ack_configure(serial);

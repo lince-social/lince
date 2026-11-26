@@ -131,12 +131,12 @@ def client_command(kind, args, tag, outdir):
     out = os.path.join(outdir, f"{tag}.client.out")
     s = args.seconds
     if kind == "probe":
-        cmd = f"exec {shlex.quote(args.probe)} --seconds {s} --label {tag}"
+        cmd = f"exec {shlex.quote(args.probe)} --seconds {s} --size 900x600 --label {tag}"
     elif kind == "vkcube":
-        cmd = f"WAYLAND_DEBUG=client exec vkcube --wsi wayland --width 960 --height 540 --c {int(s * 60)}"
+        cmd = f"WAYLAND_DEBUG=client exec vkcube --wsi wayland --width 900 --height 600 --c {int(s * 60)}"
     elif kind == "mpv":
         cmd = (f"WAYLAND_DEBUG=client exec mpv --no-config --audio=no --vo=gpu-next --hwdec=auto-safe "
-               f"--video-sync=display-resample --length={s} --geometry=960x540 --force-window=yes "
+               f"--video-sync=display-resample --length={s} --geometry=900x600 --force-window=yes "
                f"--scripts={shlex.quote(os.path.join(HERE, 'mpv-stats.lua'))} --msg-level=all=warn {shlex.quote(args.video)}")
     else:
         raise ValueError(kind)

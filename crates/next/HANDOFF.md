@@ -328,6 +328,21 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
 - **Spatial workspaces through the Stage's own 3D switch** (P-52, shell's DS-63), the **3D camera's
   keys** bound (P-53, shell's DS-68), the **palette's edit toggle** reaching the Stage (P-54), and
   **programs not responding** fed to the model (the Compositor's ab24c6cf, Elements' d512235a).
+- **The hidden workspace's memory** (P-56, `window --switch`; `lince-next-fast-r10`, a clean
+  snapshot of 236f1055; `target/next-runs/r10-switch` 17:12–17:14, under the lock, the watcher
+  armed, 3 runs, window0 at 60 Hz; samples before / after the switch's first frame / 3 s later):
+  leaving the 1,000-card relation view for an empty workspace, Content lets go of what it built
+  for it within 3 s (built items 92 → 92 → 0, live row nodes 721 → 721 → 0; its 1,012 item
+  declarations stay), and builds it again on the way back by the switch's first frame (0 → 92,
+  721). The process's RSS does not fall: 240–241 MB, +0.2–0.3 MB across the switch away and
+  +0.1–0.2 MB back (anonymous 139–142 MB, file-backed 99–101 MB): what Content frees stays in
+  the allocator for reuse. The GPU's memory is constant: 133,104 KiB total and 130,920 KiB
+  resident (i915 fdinfo) before and after every switch (the Stage's arenas are allocated once).
+  Every switch frame on time: away Stage CPU 0.28–0.53 ms, GPU 0.33–0.50 ms, latch to
+  presentation 5.5–8.0 ms; back (the whole view drawn again) Stage CPU 0.62–0.76 ms, GPU
+  2.88–2.90 ms, latch to presentation 14.5–17.6 ms; no late frame in either phase. So Content does
+  not keep a hidden workspace's built state for ever; returning its memory to the system (the
+  allocator's trimming, or Content's chunks as one arena) would be Content's item if RSS matters.
 
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
@@ -468,12 +483,8 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. **The hidden workspace's memory** (`main`'s ask after shell's DS-66): `window --switch` is built
-   (P-56) — from the 1,000 cards to an empty workspace for 3.5 s and back, with the process's RSS,
-   the GPU's memory (i915 fdinfo) and Content's items, built items and row nodes before, after the
-   switch's first frame and 3 s later, and the switch's first frame. Run it on a clean fast
-   snapshot under the lock, 3 runs (`window.sh <bin> out.json -- --switch`), and report whether
-   Content keeps a hidden workspace's chunks, text and pictures (then it is Content's item).
+1. (Done in round 8: see "Round 8".) The hidden workspace's memory again after a change to
+   Content's release or the allocator: `window.sh <bin> out.json -- --switch`, 3 runs, one hold.
 2. **The lesson engine, next slice** (P-50's "not in this slice"): the operation-to-control table
    (each operation's target, role and accessible name, TU13–TU15; Elements' gate then engages),
    the sample objects on the practice workspace (`samples`, TU5), Perform through the features and

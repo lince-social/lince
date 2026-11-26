@@ -139,6 +139,10 @@ pub enum UiEvent {
     /// The Stage moved keyboard focus onto (`gained`) or away from a native item (a click, a
     /// binding, a workspace switch).
     Focus { item: ItemId, gained: bool, by_keyboard: bool },
+    /// The keyboard came to `item` by `Tab` from another element (`Txn::tab_out`, stage DS-58):
+    /// focus its first focusable control, or its last when it came by `Shift+Tab` (`from_end`).
+    /// Follows the `Focus` that gives it the keyboard.
+    FocusEnter { item: ItemId, from_end: bool },
     /// A binding whose command Content runs.
     Command { seq: InputSeq, item: Option<ItemId>, command: u32 },
     /// A placement crossed Areas of Influence (from Dynamics, translated to the item).

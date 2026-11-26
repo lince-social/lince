@@ -1741,6 +1741,31 @@ differently from what it says; **interim** something that stands in until a late
   one-column grid from its corner; a reorder keeps every card's Area; the right Area removed, its
   cards join the left one).
 
+- **DS-58 — `Tab` between elements: Content reports the end of an item's order, the Stage picks
+  the next element in reading order** (`05d` §14; `05ac` §10: "focus order inside an item is
+  Content's; between items, the Stage's"; `02e` §10.2 "Focus"). `shell::traverse`; Content's side
+  under main's one-off.
+  - **The protocol.** When `Tab` passes an item's last focusable control (`Shift+Tab` its first),
+    Content no longer wraps inside the item: it reports `Txn::tab_out { item, back, seq }`. The
+    Stage, if its keyboard focus is still on that item (a click may have moved it meanwhile; a
+    stale report changes nothing), moves the keyboard to the next (previous) element and tells
+    Content where to land with `UiEvent::FocusEnter { item, from_end }`, after the `Focus` that
+    gives it the keyboard (by keyboard: the camera follows a canvas element, the focus ring shows).
+    Content focuses the first control of `focus_order(item)`, or the last after `Shift+Tab`.
+  - **The order.** Reading order over what the output's views show: the canvas's rows and the
+    screen layer's (the strip of a slide left out), each element drawn Live, not hidden or removed,
+    whose newest hit map has a `FOCUSABLE` region; sorted by the top of its box on screen, then its
+    left. It wraps. While the tutorial's gate holds, only the elements it lists (DS-52: "Tab visits
+    only listed elements").
+  - **Wrapping inside.** An element alone in the order takes the keyboard back at its other end. A
+    modal element (a dialog) or one that takes every key (the shortcut editor) keeps `Tab` inside
+    it: Content wraps there itself (its `World` now keeps the items it made modal), and the Stage
+    answers a report from one with `FocusEnter` on the same element.
+  - **Cost.** O(visible rows · regions) once per `Tab` that leaves an item; nothing otherwise.
+  - Tests: `tab_null` (three elements made in another order than they read: `Tab` from the top left
+    reaches the top right, then the one below, then wraps; `Shift+Tab` lands at the last control
+    going back; a stale report moves nothing; under the gate listing two, the third is skipped).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

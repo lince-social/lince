@@ -239,6 +239,9 @@ pub struct World {
     pub focus_by_keyboard: bool,
     /// Set while a key is handled, so a focus move it makes counts as by keyboard.
     pub(crate) in_key: bool,
+    /// The items a tool made modal (`World::modal`): `Tab` wraps inside them instead of leaving
+    /// (stage DS-58).
+    pub(crate) modals: Vec<ItemId>,
     focus_sig: Option<crate::reactive::SignalId>,
     /// The focus ring's look: drawn around the focused control, outside its box.
     pub focus_ring: Visual,
@@ -343,6 +346,9 @@ pub enum ShellEvent {
     DeleteRequest { items: Vec<ItemId>, windows: Vec<lince_wire::WindowId> },
     /// The zoom of the canvas a workspace shows (the corner controls' readout).
     CanvasZoom { workspace: u8, zoom: f64 },
+    /// Output `output`'s canvas shows the Stage's workspace `workspace` now: at start and after
+    /// every switch, whoever made it (the Program, a bound command, a swipe; stage DS-54).
+    WorkspaceShown { output: u8, workspace: u8 },
     /// The selection changed: its items in the order they were selected, and its program
     /// windows, both empty when cleared (for the edit panel; no element is told it is selected;
     /// a window that unmaps leaves it, stage DS-48).
@@ -507,6 +513,7 @@ impl World {
             focus_moved: None,
             focus_by_keyboard: false,
             in_key: false,
+            modals: Vec::new(),
             focus_sig: None,
             focus_ring: Visual { fill: 0, border_colour: crate::style::rgba(70, 120, 230, 255), border: 2.0, radius: 4.0, shadow: None },
             mono_face: 0,
@@ -1296,6 +1303,10 @@ impl World {
 
     /// A modal item (a dialog, Overview) takes the keys while `on`.
     pub fn modal(&mut self, item: ItemId, on: bool) {
+        self.modals.retain(|&m| m != item);
+        if on {
+            self.modals.push(item);
+        }
         self.shell.push(ShellRequest::Modal { item, on });
     }
 

@@ -81,6 +81,14 @@ library (`organ`); `Tools` installs them for the Program.
   program windows in the edit panel's selection and the deletion dialog (`Model::windows`,
   `selection_windows`; Delete closes them with `World::close_windows`); Group, Ungroup and Detach
   buttons with the refusal's reason. Noted in `crates/tools-workspace/HANDOFF.md`.
+- **Under main's one-off for Stage · shell (26 November; stage DS-54, DS-58)**, in `content.rs`
+  and `world.rs`: `Tab` past an item's last focusable control (`Shift+Tab` past its first) reports
+  `Txn::tab_out { item, back, seq }` instead of wrapping, and the Stage moves the keyboard to the
+  next element in reading order; a modal item still wraps (`World::modal` keeps `World::modals`).
+  `UiEvent::FocusEnter { item, from_end }` focuses the first control of `focus_order(item)`, or the
+  last, by keyboard. `UiEvent::WorkspaceShown` is forwarded as `ShellEvent::WorkspaceShown { output,
+  workspace }` for the tools' model. Tested on the Stage (`crates/stage/tests/tab_null.rs`);
+  content's own tests unchanged.
 
 Round 5 tests: content 47 unit, files 6, markdown 3, null_stage 4 (the real Stage: the terminal,
 drag out, nearest-centre builds), protocol 29, term 19 and the rest; components 16 unit, editor

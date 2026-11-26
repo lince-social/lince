@@ -2895,6 +2895,10 @@ impl<H: Host> Stage<H> {
         let mut out = std::mem::take(&mut self.seat.deliveries);
         self.seat.router.applied(txn.covers_input, change, now_ns(), &mut out);
         self.seat.deliveries = out;
+        // `Tab` left an element's controls: the keyboard goes to the next element (DS-58).
+        if let Some(t) = txn.tab_out {
+            self.tab_out(t.item, t.back);
+        }
         self.flush_deliveries();
     }
 

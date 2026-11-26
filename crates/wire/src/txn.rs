@@ -46,6 +46,21 @@ pub struct Txn {
     /// Stage takes a click on an open file picker's `hit_flags::PICK` control as a confirm gesture,
     /// as a click released on it (stage DS-47). Applied before the transaction's shell requests.
     pub access: Vec<(ItemId, crate::hit::NodeRef)>,
+    /// `Tab` (or `Shift+Tab`) passed the last (first) focusable control of an item in this turn:
+    /// the keyboard leaves the item, and the Stage moves it to the next (previous) element in
+    /// reading order, telling Content where to land with `UiEvent::FocusEnter` (`05d` §14; stage
+    /// DS-58). Content does not wrap inside the item.
+    pub tab_out: Option<TabOut>,
+}
+
+/// Where `Tab` left an item's controls (`Txn::tab_out`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TabOut {
+    pub item: ItemId,
+    /// `Shift+Tab`: past the first control, towards the previous element.
+    pub back: bool,
+    /// The `Tab` key's input sequence.
+    pub seq: InputSeq,
 }
 
 /// What the input method needs to know about the focused native field (02e §10.2, R10).
@@ -78,11 +93,12 @@ impl Txn {
         self.focus_change = None;
         self.ime = None;
         self.access.clear();
+        self.tab_out = None;
     }
 
     /// Whether the transaction changes nothing (it may still acknowledge input).
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.shell.is_empty() && self.font_defs.is_empty() && self.glyph_defs.is_empty() && self.focused.is_none() && self.focus_change.is_none() && self.ime.is_none() && self.access.is_empty()
+        self.items.is_empty() && self.shell.is_empty() && self.font_defs.is_empty() && self.glyph_defs.is_empty() && self.focused.is_none() && self.focus_change.is_none() && self.ime.is_none() && self.access.is_empty() && self.tab_out.is_none()
     }
 }
 

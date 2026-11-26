@@ -13,6 +13,7 @@ pub(crate) mod remove;
 pub(crate) mod saved;
 pub(crate) mod screen;
 pub(crate) mod select;
+pub(crate) mod traverse;
 pub mod view;
 pub mod workspaces;
 

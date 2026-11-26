@@ -89,6 +89,9 @@ pub struct Content {
     /// Clicks of assistive technology run this turn (`Txn::access`, stage DS-47): filled only
     /// here, from the accessibility bridge's requests, never through `World`.
     access_clicks: Vec<(ItemId, lince_wire::NodeRef)>,
+    /// `Tab` passed an item's last (first) control this turn (`Txn::tab_out`): the Stage moves the
+    /// keyboard to the next element in reading order (stage DS-58; the shell's one-off).
+    tab_out: Option<lince_wire::TabOut>,
     #[allow(clippy::vec_box, reason = "transactions travel through the rings as boxes; the boxes are what is recycled")]
     txn_pool: Vec<Box<Txn>>,
     /// Items waiting to be built, nearest first (the Stage's demand order).
@@ -140,7 +143,7 @@ impl Content {
     }
 
     pub fn from_world(w: World) -> Content {
-        Content { w, turn: 0, covers_input: 0, published_input: 0, access_clicks: Vec::new(), txn_pool: Vec::new(), deferred: VecDeque::new(), queued: Default::default(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), turns_total: 0, busy_ns: 0, txns_total: 0, front: 0, sched: Sched::default(), releasing: Default::default(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false, ran: false }
+        Content { w, turn: 0, covers_input: 0, published_input: 0, access_clicks: Vec::new(), tab_out: None, txn_pool: Vec::new(), deferred: VecDeque::new(), queued: Default::default(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), turns_total: 0, busy_ns: 0, txns_total: 0, front: 0, sched: Sched::default(), releasing: Default::default(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false, ran: false }
     }
 
     pub fn stopped(&self) -> bool {
@@ -335,6 +338,18 @@ impl Content {
             UiEvent::ItemBlock { first, count } => self.w.grant_items(first, count),
             // The zoom of the canvas a workspace shows.
             UiEvent::CanvasZoom { workspace, zoom, .. } => self.w.shell_event(&crate::world::ShellEvent::CanvasZoom { workspace, zoom }),
+            // The workspace an output's canvas shows (stage DS-54).
+            UiEvent::WorkspaceShown { output, workspace } => self.w.shell_event(&crate::world::ShellEvent::WorkspaceShown { output, workspace }),
+            // `Tab` brought the keyboard from another element (stage DS-58): its first control, or
+            // its last after `Shift+Tab`, by keyboard (the focus ring shows).
+            UiEvent::FocusEnter { item, from_end } => {
+                let order = self.w.focus_order(item);
+                if let Some(&n) = if from_end { order.last() } else { order.first() } {
+                    let was = std::mem::replace(&mut self.w.in_key, true);
+                    self.w.set_focus(Some(n));
+                    self.w.in_key = was;
+                }
+            }
             UiEvent::Spawned { owner, batch, items } => self.w.spawned(owner, batch, items),
             UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
@@ -484,7 +499,7 @@ impl Content {
             return;
         }
         match ks {
-            keysym::TAB => return self.focus_next(n, mods.has(Mods::SHIFT)),
+            keysym::TAB => return self.focus_next(n, mods.has(Mods::SHIFT), seq),
             keysym::RETURN | keysym::SPACE if !repeat => {
                 if let Some(a) = self.w.rows.handlers.get(&n).and_then(|h| h.click.clone()) {
                     return self.run_action(&a, n);
@@ -516,15 +531,21 @@ impl Content {
         key_mods.is_some_and(|f| f(&mut self.w, root, ks, mods, repeat)) || key.is_some_and(|f| f(&mut self.w, root, ks, repeat))
     }
 
-    fn focus_next(&mut self, n: NodeIdx, back: bool) {
+    fn focus_next(&mut self, n: NodeIdx, back: bool, seq: InputSeq) {
         let item = self.w.rows.item[n as usize];
         let order = self.w.focus_order(item);
         let Some(i) = order.iter().position(|x| *x == n) else {
             return;
         };
         let k = order.len();
-        let next = if back { (i + k - 1) % k } else { (i + 1) % k };
-        self.w.set_focus(Some(order[next]));
+        // Past the item's last (first) control the keyboard goes to the next (previous) element,
+        // which the Stage picks in reading order (`05d` §14, stage DS-58): reported, not wrapped —
+        // except in a modal item (a dialog), which keeps the keyboard and wraps.
+        if ((back && i == 0) || (!back && i + 1 == k)) && !self.w.modals.contains(&item) {
+            self.tab_out = Some(lince_wire::TabOut { item, back, seq });
+            return;
+        }
+        self.w.set_focus(Some(order[if back { (i + k - 1) % k } else { (i + 1) % k }]));
     }
 
     /// Runs an edit on field `n` and carries out what it asks for.
@@ -550,7 +571,7 @@ impl Content {
                     self.run_action(&a, n);
                 }
             }
-            Edit::FocusNext(back) => self.focus_next(n, back),
+            Edit::FocusNext(back) => self.focus_next(n, back, seq),
             Edit::Blur => self.w.set_focus(None),
             Edit::Copy(t) => self.offer_selection(t),
             Edit::Cut(t, sp) => {
@@ -833,6 +854,8 @@ impl Content {
         txn.ime = self.ime_state();
         // A tool handed the keyboard focus to another item: the Stage's focus follows (C12.2).
         txn.focused = self.w.focus_moved.take();
+        // `Tab` left an item: the Stage picks the next element (stage DS-58).
+        txn.tab_out = self.tab_out.take();
         self.w.text.take_defs(&mut txn.font_defs, &mut txn.glyph_defs);
         self.w.flush_text_ops();
         if let Some(a) = &mut self.access {

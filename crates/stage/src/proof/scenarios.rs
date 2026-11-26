@@ -10,7 +10,7 @@
 use super::procfs::{self, TaskStat};
 use super::{HostChoice, Rig, RigConfig, RigReport, Rng, SceneSpec};
 use crate::host::headless::HeadlessOutput;
-use crate::measure::{FrameRec, InputRec, MissReason, Summary, quantile};
+use crate::measure::{FrameRec, InputClass, InputRec, MissReason, Summary, quantile};
 use crate::stage::proto::StageCtl;
 use crate::stage::{GlidePolicy, StageConfig, StageStatus};
 use crate::time::{Ns, now_ns};
@@ -367,7 +367,6 @@ pub fn resource_fields(a: &Resources, b: &Resources, stage_drm: &[u64]) -> Value
 /// The input-to-frame latency of every traced input latched in `[t0, t1)`, per class, split by
 /// stage (Stage · shell's trace, `input::latency`, DS-23).
 fn latency_fields(traced: &crate::input::latency::Traced, t0: Ns, t1: Ns) -> Value {
-    use crate::measure::InputClass;
     let mut by_class = serde_json::Map::new();
     for class in [InputClass::Motion, InputClass::Button, InputClass::Wheel, InputClass::Key, InputClass::Command] {
         let mine: Vec<&crate::input::latency::LatencySplit> = traced.iter().filter(|(t, s)| t.class == class && t.t_dev >= t0 && t.t_dev < t1 && s.is_some()).filter_map(|(_, s)| s.as_ref()).collect();
@@ -1172,6 +1171,102 @@ pub fn typing(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
+/// `press`: a pointer presses and releases on the focus card's centre at 10 Hz, 100 times (shell's
+/// proposal: the latency split's press class, `InputClass::Button`). Each press reaches Content
+/// through the card's click region, and Content answers with its pressed look (the stand-in toggles
+/// the frame's colour and re-encodes its summary), so a press is traced from the Stage to the frame
+/// that shows the answer, as `typing` traces keys. `--seconds` is ignored: 100 presses take 10 s.
+pub fn press(opts: &Options) -> Result<Value, String> {
+    const PRESSES: u64 = 100;
+    let mut rig = Rig::start(rig_config(opts))?;
+    let bring_up_ms = bring_up(&rig)?;
+    wait_pipelines(&rig);
+    wait_shown(&mut rig)?;
+    let period = rig.info.outputs[0].period_ns;
+    let outputs = rig.info.outputs.len();
+    // The focus card's centre in device px of output 0 (the busy view fills it).
+    let (tx, rx) = std::sync::mpsc::channel();
+    rig.send(StageCtl::ItemBox { item: rig.info.focus_item, reply: tx });
+    let (c, _) = rx.recv_timeout(Duration::from_secs(5)).ok().flatten().ok_or("no box for the focus card")?;
+    let out = rig.info.outputs[0].clone();
+    let ppu = rig.info.zoom * out.scale as f64;
+    let pos = [(c[0] - rig.info.centre[0]) * ppu + out.width as f64 * 0.5, (c[1] - rig.info.centre[1]) * ppu + out.height as f64 * 0.5];
+    let click = |rig: &mut Rig| {
+        rig.send(StageCtl::Pointer { output: 0, pos, kind: crate::stage::PointerCtl::Press { button: lince_wire::button::LEFT } });
+        sleep(0.05);
+        rig.send(StageCtl::Pointer { output: 0, pos, kind: crate::stage::PointerCtl::Release { button: lince_wire::button::LEFT } });
+        sleep(0.05);
+    };
+    // Warm-up: the pressed look's first encodings (reported, not hidden).
+    for _ in 0..4 {
+        click(&mut rig);
+    }
+    settle(&rig, outputs)?;
+    let a = sample(&rig);
+    let t0 = now_ns();
+    for _ in 0..PRESSES {
+        click(&mut rig);
+    }
+    settle(&rig, outputs)?;
+    let b = sample(&rig);
+    let (threads, _) = thread_deltas(&a, &b);
+    let traced = traces(&mut rig);
+    let resources = resource_fields(&a.res, &b.res, &rig.stage_drm);
+    let mut m = describe(&rig, "press");
+    let host_is_nested = rig.info.host_name == "nested";
+    let report = finish(rig, opts)?;
+
+    let inputs: Vec<&InputRec> = report.stage.inputs.iter().filter(|r| r.class == InputClass::Button && r.t_dev >= t0).collect();
+    let answered: Vec<&&InputRec> = inputs.iter().filter(|r| r.t_completed != 0 && r.t_flip != 0).collect();
+    let completed: Vec<u64> = answered.iter().map(|r| r.t_completed.saturating_sub(r.t_dev)).collect();
+    let scanout: Vec<u64> = answered.iter().map(|r| r.t_flip.saturating_sub(r.t_dev)).collect();
+    let routed: Vec<u64> = inputs.iter().map(|r| r.t_routed.saturating_sub(r.t_dev)).collect();
+    let scan = Summary::of(scanout);
+    let p = period as f64 / 1e6;
+    let serials: Vec<u64> = answered.iter().map(|r| r.frame).collect();
+    let frames: Vec<&FrameRec> = report.stage.frames[0].iter().filter(|r| serials.contains(&r.serial)).collect();
+    let partial = frames.iter().filter(|r| r.class == 0).count();
+    let turn_ns: Vec<u64> = report.content.turns.iter().filter(|t| t.t_begin >= t0 && t.n.items_encoded > 0).map(|t| t.t_commit.saturating_sub(t.t_begin)).collect();
+    let not_observed = vec![
+        "the device: the driver's presses reach the Stage through its control ring and are stamped when the Stage reads them, so the kernel-to-Stage hop of a real device is not included",
+        if host_is_nested { "anything after the host compositor's presentation timestamp (panel response)" } else { "physical scan-out: the flip is a virtual vblank" },
+    ];
+    m.insert(
+        "result".into(),
+        json!({
+            "presses_sent": PRESSES,
+            "presses_traced": inputs.len(),
+            "presses_answered": answered.len(),
+            "period_ms": round(p, 4),
+            "input_to_completed_frame_ms": ms_summary(completed),
+            "input_to_scanout_ms": serde_json::to_value(scan).unwrap_or(Value::Null),
+            "input_to_scanout_periods": { "p50": round(scan.p50_ms / p, 3), "p95": round(scan.p95_ms / p, 3), "max": round(scan.max_ms / p, 3) },
+            "input_to_routed_ms": ms_summary(routed),
+            "content_turn_ms": ms_summary(turn_ns),
+            "answering_frames": {
+                "count": frames.len(),
+                "partial": partial,
+                "gpu_ms": ms_summary(frames.iter().filter(|r| r.gpu_total_ns != 0).map(|r| r.gpu_total_ns as u64).collect()),
+                "stage_compose_wall_ms": ms_summary(frames.iter().map(|r| r.t_committed - r.t_latch).collect()),
+            },
+            "threads": threads,
+            "resources": resources,
+            "input_latency": latency_fields(&traced, t0, b.t),
+            "could_not_observe": not_observed,
+            "bring_up_ms": round(bring_up_ms, 1),
+        }),
+    );
+    m.insert(
+        "criteria".into(),
+        json!({
+            "press_scanout_p95_at_most_1_3_periods": { "pass": scan.p95_ms / p <= 1.3, "measured_periods": round(scan.p95_ms / p, 3) },
+            "every_press_answered": { "pass": answered.len() as u64 == PRESSES && inputs.len() as u64 == PRESSES },
+        }),
+    );
+    m.insert("totals".into(), tail(&report));
+    Ok(Value::Object(m))
+}
+
 /// `zoom`: H3's zoom (`04d` §3) over the settled H1 scene: from the overview into the card at
 /// the centre in 16 wheel steps of ×1.2 (0.164 → 3.0) 80 ms apart, rest until the text is exact,
 /// and back out the same way; repeated for the window. Reports the frames of the window and, per
@@ -1621,13 +1716,14 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
         "h1-synthetic" => h1_synthetic(opts),
         "pan" => pan(opts),
         "typing" => typing(opts),
+        "press" => press(opts),
         "h2" => h2(opts),
         "flat-splats" => crate::proof::flat_splats::run(opts),
         "zoom" => zoom(opts),
         "images" => images(opts),
         "startup" => startup(opts),
         "program" => program(opts),
-        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, zoom, images, startup, program or h2")),
+        other => Err(format!("unknown scenario {other:?}; expected idle, h1-synthetic, pan, typing, press, zoom, images, startup, program or h2")),
     }
 }
 

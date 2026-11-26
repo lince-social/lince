@@ -194,6 +194,12 @@ for rep in 1 2 3; do
       wrun "s-images-$rep" images --seconds 15
       wrun "s-images-b2b-$rep" images --seconds 8 --unpaced
       ;;
+    press)
+      # A pointer pressing and releasing on the focus card's centre at 10 Hz, 100 times: the latency
+      # split's press class (InputClass::Button), headless and nested (a window in Niri).
+      wrun "press-$rep" press --one-output
+      wrun_nested "press-nested-$rep" press --one-output
+      ;;
     livetext)
       # Live text (titles and bodies scaled with the view, not screen-sized) panned in whole
       # pixels at a steady scale — the exact path's case; at rest nothing is drawn at all — at

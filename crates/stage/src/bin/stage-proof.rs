@@ -4,7 +4,7 @@
 //! ```text
 //! stage-proof <scenario> [options]
 //!
-//! scenarios:  idle | h1-synthetic | pan | typing | zoom | images | h2 | startup | program | probe
+//! scenarios:  idle | h1-synthetic | pan | typing | press | zoom | images | h2 | startup | program | probe
 //! options:    --host headless|nested     where frames go (default: headless)
 //!             --seconds N                length of the measured window
 //!             --records FILE             write every frame, input and turn record as JSON
@@ -47,7 +47,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: stage-proof <idle|h1-synthetic|pan|typing|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--live-text] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS] [--program-callback-commit] [--parent-noise HZ] [--lean]"
+        "usage: stage-proof <idle|h1-synthetic|pan|typing|press|zoom|images|h2|startup|program|probe> [--host headless|nested|null] [--seconds N] [--records FILE] [--dump FILE.ppm] [--snap] [--items N] [--edges N] [--one-output] [--shadows] [--pack-summaries] [--hz N] [--text-mode auto|exact|ladder|curve|none] [--body-lines N] [--live-text] [--zoom Z] [--label-px N] [--fullscreen] [--validation] [--producer normal|slow] [--producers N] [--pointer HZ] [--pictures N:SIDE] [--no-grid] [--unpaced] [--program-size WxH|full] [--canvas idle|pan|h1] [--static-windows N] [--program-delay MS] [--program-callback-commit] [--parent-noise HZ] [--lean]"
     );
     ExitCode::from(2)
 }

@@ -75,6 +75,22 @@ impl Default for InnerGpu {
 /// the same name, so the vertex stage can test `(root.flags | inner.flags)`.
 pub use lince_wire::gpu::inner_flags;
 
+/// Prim flags only the Stage encodes, beside `lince_wire::gpu::prim_flags` (the shader's `PF_*`).
+pub mod stage_prim_flags {
+    use lince_wire::gpu::prim_flags;
+
+    /// With `ROOT_DIRECT`: a glyph drawn at a constant device size, anchored at its root's origin
+    /// in logical px, as under an inner node flagged `SCREEN_SIZED` (the Stage's summaries of
+    /// dormant cards, render's DR-63: a Stage prim has no inner node). Without `ROOT_DIRECT` it
+    /// means nothing, so a Content prim never takes this path whatever its bits.
+    pub const SCREEN_SIZED: u32 = 32;
+
+    const _: () = assert!(
+        SCREEN_SIZED & (prim_flags::ROOT_DIRECT | prim_flags::OPAQUE | prim_flags::OVER_EFFECT | prim_flags::ARROW_A | prim_flags::ARROW_B) == 0 && SCREEN_SIZED < 128,
+        "a bit of the seven no shared prim flag uses"
+    );
+}
+
 /// Clip record. 48 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable, Default)]

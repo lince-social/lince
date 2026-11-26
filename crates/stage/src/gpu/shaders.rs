@@ -268,6 +268,8 @@ mod tests {
             ("PF_ROOT_DIRECT", t::prim_flags::ROOT_DIRECT),
             ("PF_ARROW_A", t::prim_flags::ARROW_A),
             ("PF_ARROW_B", t::prim_flags::ARROW_B),
+            ("PF_SCREEN_SIZED", t::stage_prim_flags::SCREEN_SIZED),
+            ("PF_ROOT_SCREEN", t::prim_flags::ROOT_DIRECT | t::stage_prim_flags::SCREEN_SIZED),
         ];
         for (name, value) in flags {
             assert!(src.contains(&format!("const {name}: u32 = {value}u;")), "{name}");

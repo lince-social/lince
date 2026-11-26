@@ -41,6 +41,20 @@ pub const EXACT_MAX_PAGES: u32 = 6;
 pub const LADDER_PPEM: [f32; 8] = [5.656_854, 8.0, 11.313_708, 16.0, 22.627_417, 32.0, 45.254_834, 64.0];
 /// Requests that carry only curves name this set.
 pub const CURVE_SET: u32 = u32::MAX - 1;
+/// Requests that carry only titles to shape (the Stage's summaries of dormant cards) name this
+/// set; their answers never reach the atlas.
+pub const TITLE_SET: u32 = u32::MAX - 2;
+/// The faces of the Stage's own glyphs and font instances are numbered from here (the dormant
+/// titles' namespace, render's DR-63): `STAGE_FACE_BASE + f` is face `f` of the font database.
+/// Raster sets are keyed by face and rows are dense per face and per definer, so the Stage's
+/// glyphs never share a set (or a ladder cell) with Content's. Content's faces stay below it.
+pub const STAGE_FACE_BASE: FaceId = 256;
+
+/// The face of the font database a face of the atlas names: the Stage's namespace maps back.
+#[inline]
+pub fn db_face(face: FaceId) -> FaceId {
+    if face >= STAGE_FACE_BASE { face - STAGE_FACE_BASE } else { face }
+}
 
 /// The ladder bucket the shader picks for a device size: `clamp(round(2 · log2(ppem / 5.66)), 0, 7)`.
 #[inline]
@@ -88,7 +102,36 @@ struct RasterSet {
     in_flight: u32,
     /// Placements that drew a chunk while one of its glyphs was still on its way: damaged when
     /// the set's next batch lands, so the glyph appears (whichever request carries it).
-    waiting: Vec<Row>,
+    waiting: RowSet,
+}
+
+/// Placements, each once: in the order they came, with a bit per row, so adding one is O(1)
+/// however many wait (a thousand cards waiting on the same glyphs at start-up).
+#[derive(Debug, Default)]
+struct RowSet {
+    list: Vec<Row>,
+    bits: Vec<u64>,
+}
+
+impl RowSet {
+    /// Adds `row`; `false` when it was there.
+    fn insert(&mut self, row: Row) -> bool {
+        if bit(&self.bits, row) {
+            return false;
+        }
+        set_bit(&mut self.bits, row);
+        self.list.push(row);
+        true
+    }
+
+    fn clear(&mut self) {
+        for &r in &self.list {
+            if let Some(w) = self.bits.get_mut((r >> 6) as usize) {
+                *w &= !(1u64 << (r & 63));
+            }
+        }
+        self.list.clear();
+    }
 }
 
 fn bit(v: &[u64], i: u32) -> bool {
@@ -115,6 +158,21 @@ pub struct ExactStats {
     pub ladder_sets: u32,
     pub curves_built: u64,
     pub curve_words: u64,
+    /// The Stage's summaries of dormant cards (render's DR-63): requests of titles to shape,
+    /// titles shaped, stand-in summaries encoded, their prims, the Stage's own glyph slots
+    /// defined, and glyphs or stand-ins refused (no slot left, or no arena room).
+    pub title_requests: u64,
+    pub titles_shaped: u64,
+    pub standins_encoded: u64,
+    pub standin_prims: u64,
+    pub stage_glyphs: u32,
+    pub standins_refused: u64,
+    /// The Stage thread's time in that work (preparing stand-ins before a list is rebuilt, taking
+    /// stock after it, defining a shaped title's glyphs), the list rebuilds that prepared, and the
+    /// worker's time shaping titles.
+    pub standin_ns: u64,
+    pub standin_passes: u64,
+    pub title_worker_ns: u64,
 }
 
 /// Raster contexts, raster sets and the atlas packing.
@@ -134,7 +192,9 @@ pub struct ExactAtlas {
     /// Next free word of the curve table.
     curves_next: u32,
     /// Placements that drew while a glyph's curves were on their way.
-    curve_waiting: Vec<Row>,
+    curve_waiting: RowSet,
+    /// The placements one `take_uploads` damages, each once.
+    damaged_seen: RowSet,
     /// Next free slot in `raster_entries`.
     entries_next: u32,
     packer: ShelfPacker,
@@ -162,7 +222,8 @@ impl ExactAtlas {
             curves_requested: Vec::new(),
             curves_present: Vec::new(),
             curves_next: 0,
-            curve_waiting: Vec::new(),
+            curve_waiting: RowSet::default(),
+            damaged_seen: RowSet::default(),
             entries_next: 0,
             packer: ShelfPacker::new(ATLAS_SIZE, 1),
             pending: VecDeque::new(),
@@ -225,7 +286,7 @@ impl ExactAtlas {
         let base = self.entries_next;
         self.entries_next += cap * bins;
         cover_region(entries, base, cap * bins);
-        self.sets.push(RasterSet { face, ppem_64, bins, bucket, base, cap, present: Vec::new(), requested: Vec::new(), users: Vec::new(), in_flight: 0, waiting: Vec::new() });
+        self.sets.push(RasterSet { face, ppem_64, bins, bucket, base, cap, present: Vec::new(), requested: Vec::new(), users: Vec::new(), in_flight: 0, waiting: RowSet::default() });
         if bucket.is_some() {
             self.stats.ladder_sets += 1;
         } else {
@@ -308,13 +369,11 @@ impl ExactAtlas {
                 if bit(&set.requested, g.g_local) {
                     // On its way in another request: this placement waits for the set's next
                     // batch, which damages it.
-                    if !set.waiting.contains(&row) {
-                        set.waiting.push(row);
-                    }
+                    set.waiting.insert(row);
                     continue;
                 }
                 set_bit(&mut set.requested, g.g_local);
-                req.get_or_insert_with(|| RasterRequest { set: id, face: font.face, ppem_64, bins: EXACT_BINS as u8, hinted: true, rows: vec![row], ..Default::default() }).glyphs.push(GlyphReq { gid: g.gid, g_local: g.g_local });
+                req.get_or_insert_with(|| RasterRequest { set: id, face: db_face(font.face), ppem_64, bins: EXACT_BINS as u8, hinted: true, rows: vec![row], ..Default::default() }).glyphs.push(GlyphReq { gid: g.gid, g_local: g.g_local });
             }
             if let Some(r) = req {
                 self.stats.requests += 1;
@@ -362,13 +421,11 @@ impl ExactAtlas {
                     continue;
                 }
                 if bit(&set.requested, g.g_local) {
-                    if !set.waiting.contains(&row) {
-                        set.waiting.push(row);
-                    }
+                    set.waiting.insert(row);
                     continue;
                 }
                 set_bit(&mut set.requested, g.g_local);
-                req.get_or_insert_with(|| RasterRequest { set: id, face: font.face, ppem_64, bins: 1, hinted: false, rows: vec![row], ..Default::default() }).glyphs.push(GlyphReq { gid: g.gid, g_local: g.g_local });
+                req.get_or_insert_with(|| RasterRequest { set: id, face: db_face(font.face), ppem_64, bins: 1, hinted: false, rows: vec![row], ..Default::default() }).glyphs.push(GlyphReq { gid: g.gid, g_local: g.g_local });
             }
             if let Some(r) = req {
                 self.stats.requests += 1;
@@ -392,10 +449,12 @@ impl ExactAtlas {
                 continue;
             }
             set_bit(&mut self.curves_requested, slot);
-            let req = match by_face.iter_mut().position(|r| r.face == g.face) {
+            // The worker builds from the font database's face (the Stage's namespace maps back).
+            let face = db_face(g.face);
+            let req = match by_face.iter_mut().position(|r| r.face == face) {
                 Some(i) => &mut by_face[i],
                 None => {
-                    by_face.push(RasterRequest { set: CURVE_SET, face: g.face, ..Default::default() });
+                    by_face.push(RasterRequest { set: CURVE_SET, face, ..Default::default() });
                     by_face.last_mut().unwrap_or_else(|| unreachable!())
                 }
             };
@@ -407,6 +466,20 @@ impl ExactAtlas {
         }
     }
 
+    /// A request of titles to shape went to a worker ([`TITLE_SET`]): the text is not quiet until
+    /// its answer is back.
+    pub fn titles_sent(&mut self) {
+        self.in_flight += 1;
+        self.stats.title_requests += 1;
+    }
+
+    /// The answer to a request of titles came back, shaped in `worker_ns`.
+    pub fn titles_done(&mut self, shaped: usize, worker_ns: u64) {
+        self.in_flight = self.in_flight.saturating_sub(1);
+        self.stats.titles_shaped += shaped as u64;
+        self.stats.title_worker_ns += worker_ns;
+    }
+
     /// Whether the curves of a glyph slot are built (or it has no outline).
     pub fn has_curves(&self, slot: u32) -> bool {
         bit(&self.curves_present, slot)
@@ -414,9 +487,7 @@ impl ExactAtlas {
 
     /// A placement drew a glyph whose curves are still on their way: damaged when they land.
     pub fn wait_for_curves(&mut self, row: Row) {
-        if !self.curve_waiting.contains(&row) {
-            self.curve_waiting.push(row);
-        }
+        self.curve_waiting.insert(row);
     }
 
     /// A worker finished a request.
@@ -435,6 +506,18 @@ impl ExactAtlas {
     /// number of atlas pages the uploads need; the caller grows the GPU atlas to that many
     /// before recording the copies.
     pub fn take_uploads(&mut self, sink: &mut impl StagingSink, tables: TextTables<'_>, budget: u32, uploads: &mut Vec<AtlasUpload>, damaged: &mut Vec<Row>) -> GpuResult<u32> {
+        // Each placement once in `damaged`: what it holds already, then what lands now (a row set,
+        // so a thousand placements waiting on one glyph cost a thousand steps, not a million).
+        for &r in damaged.iter() {
+            self.damaged_seen.insert(r);
+        }
+        let result = self.take_uploads_inner(sink, tables, budget, uploads, damaged);
+        self.damaged_seen.clear();
+        result
+    }
+
+    /// [`ExactAtlas::take_uploads`] once `damaged_seen` holds what `damaged` held.
+    fn take_uploads_inner(&mut self, sink: &mut impl StagingSink, tables: TextTables<'_>, budget: u32, uploads: &mut Vec<AtlasUpload>, damaged: &mut Vec<Row>) -> GpuResult<u32> {
         let TextTables { entries, curve_base, curves } = tables;
         let mut spent = 0u32;
         'batches: while let Some((done, cursor)) = self.pending.front_mut() {
@@ -454,8 +537,8 @@ impl ExactAtlas {
             }
             let set_id = done.set;
             if set_id == CURVE_SET {
-                for &r in done.rows.iter().chain(self.curve_waiting.iter()) {
-                    if !damaged.contains(&r) {
+                for &r in done.rows.iter().chain(self.curve_waiting.list.iter()) {
+                    if self.damaged_seen.insert(r) {
                         damaged.push(r);
                     }
                 }
@@ -512,8 +595,8 @@ impl ExactAtlas {
             }
             let set = &mut self.sets[set_id as usize];
             set.in_flight = set.in_flight.saturating_sub(1);
-            for &r in done.rows.iter().chain(set.waiting.iter()) {
-                if !damaged.contains(&r) {
+            for &r in done.rows.iter().chain(set.waiting.list.iter()) {
+                if self.damaged_seen.insert(r) {
                     damaged.push(r);
                 }
             }
@@ -857,6 +940,42 @@ mod tests {
         assert_eq!((c.1.get(0), c.1.get(3)), (1, 4));
         assert_eq!(damaged, vec![8], "a placement waiting for curves is redrawn");
         assert!(a.is_quiet());
+    }
+
+    #[test]
+    fn the_stages_glyphs_have_sets_of_their_own_and_ask_the_worker_for_the_database_face() {
+        // Content's glyph 0 of face 0 and the Stage's glyph 0 of face 0 (its namespace), both at
+        // 11 px: two sets, so their rows never collide; every request names face 0.
+        let mut a = atlas_with_glyphs(1);
+        let stage_face = STAGE_FACE_BASE;
+        a.define_font(250, stage_face, 11.0);
+        a.define_glyph(16_384, GlyphMeta { face: stage_face, gid: 77, g_local: 0 });
+        let (mut eb, mut en) = tables();
+        let ctx = a.ctx_for_scale(1.0);
+        let mut out = Vec::new();
+        a.ensure(ctx, &uses(&[100]), 1, &mut eb, &mut en, &mut out);
+        let stage_uses: GlyphUses = vec![(250u32, vec![16_384u32].into_boxed_slice())].into_boxed_slice();
+        a.ensure(ctx, &stage_uses, 2, &mut eb, &mut en, &mut out);
+        assert_eq!(out.len(), 2, "one request per set");
+        assert_ne!(out[0].set, out[1].set);
+        assert_eq!((out[0].face, out[1].face), (0, 0), "the worker scales the database's face");
+        assert_eq!(out[1].glyphs, vec![GlyphReq { gid: 77, g_local: 0 }]);
+        assert_ne!(a.set_base(0, 11 * 64), a.set_base(stage_face, 11 * 64));
+        assert_eq!(eb.get(ctx * MAX_FONT_INST + 250), a.set_base(stage_face, 11 * 64).unwrap());
+        // The ladder: a cell of the Stage's face, apart from face 0's.
+        let mut lb = Table::new(TableId::LadderBase, NONE, 0, 0);
+        out.clear();
+        a.ensure_ladder(1.0, &stage_uses, 2, &mut lb, &mut en, &mut out);
+        assert_eq!((out.len(), out[0].face), (1, 0));
+        assert_ne!(lb.get(stage_face as u32 * 8 + 2), NONE);
+        assert_eq!(lb.get(2), NONE, "face 0's cell untouched");
+        // Curves: built from face 0, per slot.
+        out.clear();
+        a.ensure_curves(&[100, 16_384], &mut out);
+        assert_eq!(out.len(), 1, "one request for the one database face");
+        assert_eq!((out[0].face, out[0].curves.clone()), (0, vec![(100, 40), (16_384, 77)]));
+        assert_eq!(db_face(stage_face + 3), 3);
+        assert_eq!(db_face(3), 3);
     }
 
     #[test]

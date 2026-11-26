@@ -49,17 +49,31 @@ pub struct TitleReq {
     pub size: f32,
 }
 
+/// One glyph of a shaped title, with what the Stage needs to define its slot.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TitleGlyph {
+    /// Its face (Parley may fall back to another than the one asked for).
+    pub face: FaceId,
+    pub gid: u16,
+    /// Pen position, logical px from the line's left edge and top: x of the origin, y of the
+    /// baseline.
+    pub x: f32,
+    pub y: f32,
+    /// Bounding box in font units (empty for a glyph without an outline).
+    pub bbox: [i16; 4],
+}
+
 /// A shaped title: its glyphs, with what the Stage needs to define their slots.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ShapedTitle {
     pub text: std::sync::Arc<str>,
     pub size: f32,
-    /// Each glyph: its face (Parley may fall back to another), its id, its pen position (logical
-    /// px from the line's left edge and top: x of the origin, y of the baseline), and its bounding
-    /// box in font units (empty for a glyph without an outline).
-    pub glyphs: Vec<(FaceId, u16, f32, f32, [i16; 4])>,
+    pub glyphs: Vec<TitleGlyph>,
     /// Advance width of the line, logical px.
     pub width: f32,
+    /// Units per em of each face the glyphs use: the Stage holds no font data, and a font
+    /// instance it defines needs them.
+    pub upem: Vec<(FaceId, u16)>,
 }
 
 /// One rastered image: coverage of one glyph at one sub-pixel bin.

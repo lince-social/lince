@@ -156,6 +156,10 @@ const RING_STRIP_FIRST: u32 = 48u;
 const PF_ROOT_DIRECT: u32 = 1u;
 const PF_ARROW_A: u32 = 8u;
 const PF_ARROW_B: u32 = 16u;
+// A Stage-encoded glyph at a constant device size: with ROOT_DIRECT only, as under a SCREEN_SIZED
+// inner node (`scene::types::stage_prim_flags`; the Stage's summaries of dormant cards, DR-63).
+const PF_SCREEN_SIZED: u32 = 32u;
+const PF_ROOT_SCREEN: u32 = 33u;
 
 const RF_VIEW_FRACTION: u32 = 1u;
 const RF_HIDDEN: u32 = 2u;
@@ -693,7 +697,7 @@ fn vs_spatial(prim: Prim, kind: u32, pflags: u32, style: Style, corner: vec2<f32
     if (view.flags & VF_CAPTURE) != 0u && (root.flags & RF_CAPTURE_OK) == 0u {
         return culled();
     }
-    let screen_sized = (inner.flags & IF_SCREEN_SIZED) != 0u;
+    let screen_sized = (inner.flags & IF_SCREEN_SIZED) != 0u || (pflags & PF_ROOT_SCREEN) == PF_ROOT_SCREEN;
     let in_motion = (view.flags & (VF_SCALING | VF_MOVING)) != 0u || (root.flags & (RF_GLIDE | RF_SCALING)) != 0u || (inner.flags & RF_SCALING) != 0u;
     let o_root = rel_of(root);
     var f: Frame3;
@@ -904,7 +908,8 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let aligned = (view.flags & VF_AXIS_ALIGNED) != 0u;
     let snap_root = snaps_root(root.flags);
     let snap_label = aligned && (root.flags & RF_GLIDE) == 0u;
-    let screen_sized = (inner.flags & IF_SCREEN_SIZED) != 0u;
+    // A label: under a SCREEN_SIZED inner node, or a Stage prim on its root with the flag (DR-63).
+    let screen_sized = (inner.flags & IF_SCREEN_SIZED) != 0u || (pflags & PF_ROOT_SCREEN) == PF_ROOT_SCREEN;
     let exactable = snap_root && (inner.flags & (RF_SCALED | RF_ROTATED | RF_SCALING)) == 0u;
     let in_motion = (view.flags & (VF_SCALING | VF_MOVING)) != 0u
         || (root.flags & (RF_GLIDE | RF_SCALING)) != 0u

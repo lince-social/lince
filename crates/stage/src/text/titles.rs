@@ -4,7 +4,7 @@
 //! cache of shaped titles, the least recently used going first.
 
 use super::font::{FaceId, FontDb};
-use super::raster::{ShapedTitle, TitleReq};
+use super::raster::{ShapedTitle, TitleGlyph, TitleReq};
 use super::shape::{ShapedLine, Shaper, glyph_bbox};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -59,8 +59,14 @@ impl TitleShaper {
             },
         };
         shaper.shape_line(&req.text, req.face, req.size, &mut self.line);
-        let glyphs = self.line.glyphs.iter().map(|g| (g.face, g.gid, g.x, g.y, glyph_bbox(&self.db, g.face, g.gid))).collect();
-        let title = ShapedTitle { text: req.text.clone(), size: req.size, glyphs, width: self.line.width };
+        let glyphs: Vec<TitleGlyph> = self.line.glyphs.iter().map(|g| TitleGlyph { face: g.face, gid: g.gid, x: g.x, y: g.y, bbox: glyph_bbox(&self.db, g.face, g.gid) }).collect();
+        let mut upem: Vec<(FaceId, u16)> = Vec::new();
+        for g in &glyphs {
+            if !upem.iter().any(|u| u.0 == g.face) {
+                upem.push((g.face, self.db.face(g.face).map_or(1000, |f| f.units_per_em)));
+            }
+        }
+        let title = ShapedTitle { text: req.text.clone(), size: req.size, glyphs, width: self.line.width, upem };
         self.shaped += 1;
         if self.cache.len() >= TITLE_CACHE {
             self.evict();
@@ -93,8 +99,9 @@ mod tests {
         let a = s.shape(&req("Groceries", 14.0));
         assert_eq!(a.glyphs.len(), 9, "{a:?}");
         assert!(a.width > 0.0);
-        assert!(a.glyphs.windows(2).all(|w| w[1].2 > w[0].2), "pen positions advance along the line");
-        assert!(a.glyphs.iter().all(|g| g.4[2] > g.4[0] && g.4[3] > g.4[1]), "every letter has an outline");
+        assert!(a.glyphs.windows(2).all(|w| w[1].x > w[0].x), "pen positions advance along the line");
+        assert!(a.glyphs.iter().all(|g| g.bbox[2] > g.bbox[0] && g.bbox[3] > g.bbox[1]), "every letter has an outline");
+        assert_eq!(a.upem, vec![(0, 2000)], "the one face's units per em (Lato's)");
         let b = s.shape(&req("Groceries", 14.0));
         assert_eq!((a, s.shaped), (b, 1), "shaped once, then from the cache");
         let c = s.shape(&req("Groceries", 20.0));

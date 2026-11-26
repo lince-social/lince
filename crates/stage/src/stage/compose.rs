@@ -1387,6 +1387,7 @@ impl<H: Host> Stage<H> {
             if let ContentRef::Native(item) = self.shell.placements.content[row as usize] {
                 self.ensure_item_text(item);
             }
+            self.standin_glides(row);
         }
         self.rows_scratch = started_gliding;
         if last {
@@ -1474,6 +1475,9 @@ impl<H: Host> Stage<H> {
     /// Rebuilds the draw list of a view (only when its `list_dirty` flag is set) and asks for
     /// the rasters its text chunks lack.
     fn rebuild_list(&mut self, vi: u32) {
+        // The Stage's stand-in summaries of rows Content has built nothing for (DR-63): made or
+        // refreshed first, so the list draws them.
+        self.prepare_standins(vi);
         let view = &self.shell.views[vi as usize];
         let ws = &self.shell.workspaces[view.workspace as usize];
         let windows = &self.surfaces.windows;
@@ -1481,8 +1485,18 @@ impl<H: Host> Stage<H> {
         self.lists[vi as usize].contiguous_runs = self.spatial.view(vi).is_some();
         let spatial = &self.spatial;
         let stage_row = |row: Row| super::spatial::flat_prims(spatial, vi, row);
-        self.lists[vi as usize].build(vi, &view.visible, &self.shell.placements, ws, &mut self.items, &window, &stage_row);
+        let mut drawn = self.titles.take_drawn();
+        {
+            let titles = &self.titles;
+            let mut standin = |row: Row| {
+                let s = titles.standin(row)?;
+                drawn.push(row);
+                Some(s)
+            };
+            self.lists[vi as usize].build(vi, &view.visible, &self.shell.placements, ws, &mut self.items, &window, &stage_row, &mut standin);
+        }
         self.counters.list_rebuilds += 1;
+        self.standins_drawn(vi, drawn);
         let visible = std::mem::take(&mut self.shell.views[vi as usize].visible);
         self.note_window_visibility(vi, &visible);
         self.shell.views[vi as usize].visible = visible;

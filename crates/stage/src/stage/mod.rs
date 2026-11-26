@@ -21,6 +21,7 @@ pub mod spatial;
 pub(crate) mod windows;
 pub(crate) mod cards;
 pub mod input;
+pub(crate) mod titles;
 
 pub use input::{AxisFrame, AxisSource, HitProbe, NO_WINDOW, PadGesture, PointerConstraint, PointerCtl, ProgramCursor, ProgramEv, ProgramInput, TouchPhase};
 pub use windows::SurfaceProbe;
@@ -191,6 +192,12 @@ pub struct StageStatus {
     /// A thread to unpark whenever `dyn_awake` changes value (a program's rest watch), so it
     /// parks instead of polling.
     pub dyn_watch: std::sync::Mutex<Option<std::thread::Thread>>,
+    /// The Stage's summaries of dormant cards (render's DR-63), for measurements: its thread's
+    /// time in that work so far (ns), the list rebuilds that prepared stand-ins, and the
+    /// stand-ins it holds now.
+    pub standin_ns: AtomicU64,
+    pub standin_passes: AtomicU64,
+    pub standins: AtomicU64,
 }
 
 impl StageStatus {
@@ -364,6 +371,8 @@ pub struct Stage<H: Host> {
     /// Packed summary stream of each view (only with `pack_summaries`).
     pub(crate) packs: Vec<ArenaRange>,
     pub(crate) text: ExactAtlas,
+    /// The Stage's summaries of dormant cards: its glyphs, shaped titles and stand-ins (DR-63).
+    pub(crate) titles: titles::Titles,
     pub(crate) shell: Shell,
     pub(crate) outputs: Vec<OutputState>,
     pub(crate) gpu_queue: GpuQueue,
@@ -479,7 +488,9 @@ const TIMELINE_RANG: u32 = 1 << 16;
 /// Capacities of the append-only tables. Fixed in this package; DECISIONS.md D-11.
 const STYLE_CAPACITY: u32 = 4096;
 const FONT_INST_CAPACITY: u32 = crate::scene::types::MAX_FONT_INST;
-const GLYPH_CAPACITY: u32 = 16_384;
+/// Content's glyph slots; the Stage's own follow them (render's DR-63).
+const CONTENT_GLYPHS: u32 = 16_384;
+const GLYPH_CAPACITY: u32 = CONTENT_GLYPHS + titles::STAGE_GLYPHS;
 
 fn set_timer(fd: &OwnedFd, action: TimerAction) {
     let at = match action {
@@ -549,6 +560,10 @@ impl<H: Host> Stage<H> {
     #[allow(clippy::too_many_arguments, reason = "the two constructors hand over everything they built")]
     fn assemble(gfx: gfx::Gfx, host: H, links: StageLinks, cfg: StageConfig, stats: Arc<ThreadStats>, status: Arc<StageStatus>, stage_grant: lince_wire::BlockGrant, grants: ContentGrants) -> GpuResult<(Stage<H>, ContentGrants)> {
         let ContentGrants { block_index, block, styles, font_insts, glyph_info } = grants;
+        // The Stage's own parts of the append-only font and glyph tables, the top slots of each:
+        // its summaries of dormant cards (render's DR-63).
+        let (font_insts, stage_fonts) = font_insts.split_at(FONT_INST_CAPACITY - titles::STAGE_FONT_INSTS);
+        let (glyph_info, stage_glyphs) = glyph_info.split_at(CONTENT_GLYPHS);
         let (mut stage_styles, content_styles) = styles.split_at(STAGE_STYLE_SLOTS);
         // Style 0 is the default style of prims that name none.
         stage_styles.write(0, &Style::default()).map_err(GpuError::from)?;
@@ -622,6 +637,7 @@ impl<H: Host> Stage<H> {
             lists: Vec::new(),
             packs: Vec::new(),
             text: ExactAtlas::new(),
+            titles: titles::Titles::new(stage_fonts, stage_glyphs),
             shell: Shell::default(),
             outputs,
             gpu_queue: GpuQueue::default(),
@@ -1476,6 +1492,10 @@ impl<H: Host> Stage<H> {
         pl.refresh_bounds(row);
         self.tables.roots.write(row, self.shell.placements.root(row));
         self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+        // The proxy stream carries the box's size, and so does render's stand-in summary (DR-63).
+        if let Some(w) = self.shell.workspaces.get_mut(self.shell.placements.workspace[row as usize] as usize) {
+            w.proxies.dirty = true;
+        }
         let new = self.row_text_bounds(row);
         self.damage_row(row, &new);
         let it = &mut self.items[item as usize];
@@ -1733,7 +1753,13 @@ impl<H: Host> Stage<H> {
         }
         any |= self.on_uploads();
         any |= self.on_splat_results();
-        while let Some(done) = self.links.raster_rx.recv() {
+        while let Some(mut done) = self.links.raster_rx.recv() {
+            // Titles the Stage draws itself (render's DR-63): never the atlas's.
+            if done.set == crate::text::exact::TITLE_SET {
+                self.titles_shaped(std::mem::take(&mut done.titles), done.worker_ns);
+                any = true;
+                continue;
+            }
             // The chunks that use these glyphs are damaged (C6.5 "on batch done").
             for &row in &done.rows {
                 let bounds = self.row_text_bounds(row);

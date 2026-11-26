@@ -3574,6 +3574,10 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     1 Mi elements; untouched capacity costs no memory), each allocation inside one chunk, freed
     ranges reused within their chunk; global indices stay contiguous, so they remain the GPU
     buffer's offsets.
+  - **Measured** (the room bench, release, quiet hold of 26 November 14:00, 3 runs each, clean
+    snapshots): the longest records pass on the Stage thread 1.90 ms [1.84–2.04] before, 0.241 ms
+    [0.225–0.266] after; the statics sync 0.12–0.20 ms; a landing 1.74 ms [1.73–1.93] (the model's
+    meshes copied into the arena, which no longer reallocates).
 
 - **DW-16 — Physics stands on every tile the field reaches, whatever the views look at; model
   meshes at a physics level** (Dynamics' asks of 26 November, agreed with Dynamics and render).

@@ -829,19 +829,31 @@ late frames are spikes elsewhere. Calibration is the next step.
 world's GPU bytes 13.90 → 8.56 MB at removal (5.34 MB freed: arena, chunk table, colour stream, the
 view's order buffer), the imported file 2.72 MB → 0; on the GPU the process's `drm-total-system0`
 (i915 fdinfo) fell 1.1 MiB at once and stayed there a second later (the driver keeps the rest for
-its next allocations). The room's loading frames before DW-15 (release `measure_installing_a_room`,
-noisy diagnostic runs in the idle build slice, three runs): colliders' build 0.03–0.05 ms; statics
-sync 5.1–6.5 ms; an import or tile landing 13.6–23 ms (the arena's reallocation). Quiet figures
-before and after DW-15, and the room's first frames on the GPU, are the next measurements.
+its next allocations).
+
+One hold (26 November 14:00–14:04, quiet but for one capped rustc in the idle build slice, load
+4.0, GPU 9 % busy; binaries from clean snapshots, trees beside them; `crates/world/scripts/measure-room.sh`;
+results in `target/next-world/measure/round4-1126/`):
+
+| | Before | After |
+| --- | --- | --- |
+| The room bench's longest records pass on the Stage thread (DW-15; release, null host, 300 cards, 2 × 97,682-triangle model, a 300,000-splat cloud, 288 tiles; 3 runs, before c05f109c, after 09c2e20d) | 1.90 ms [1.84–2.04] | **0.241 ms [0.225–0.266]** |
+| of which Dynamics' statics sync (after) | — | 0.185 ms [0.117–0.196] |
+| an import or tile landing on the Stage thread (after; before: 5–23 ms in noisy diagnostics) | — | 1.74 ms [1.73–1.93] |
+| A hill of ten tiles behind a still camera, 30 s (W-71; 2 runs each, one binary, `LINCE_STAGE_TILE_BOUNDS=loose` for before) | 150 tiles built, 76–79 colliders' versions | **0 and 0** |
+
+The Program's room on the GPU (698d23eb's fixture in lince-next built from a clean snapshot of
+09c2e20d, `window.sh --room --seconds 10` inside `tools/hang-watch.sh`, 3 runs, no hang): the first
+frame 388–958 ms after start (the first run cold), presented 13–40 ms later, GPU 5.9–9.2 ms; the
+frame that carried the tiles' and indices' uploads (3.0 MB, inside one frame's 4 MiB allowance) GPU
+2.1–2.6 ms; 4 frames in the whole 10 s (nothing moves: no work at rest), none late, none skipped.
+No upload needs spreading over frames at this size; a heavier room (the bench's) is the next check.
 
 ### Next steps, in order
 
-1. Measure DW-15 under the lock (the room's records frames and landings, `measure_installing_a_room`
-   release, before at c05f109c and after), then the room's first frames on the GPU (item 3): the
-   Program's room (698d23eb; `lince-next fixtures` once, then `crates/next/scripts/window.sh <bin>
-   <out>.json -- --room --seconds 10`, with a kernel-log hang watcher around it: window.sh arms
-   none), a fast build from a clean snapshot in `target/next-world`; any frame late while the meshes
-   upload or land; spread the uploads or the landings over frames if one is.
+1. The room's first frames with the bench's heavier contents on the GPU (a 97,682-triangle model
+   and a 300,000-splat cloud: the model's landing still copies about 3.6 MB into the arena on the
+   Stage thread, 1.7 ms; spread it, or enter meshes in parts, if a frame goes late).
 2. Calibrate the governor on this GPU (DW-10's follow-up): U10 for a depth-only shadow pass and U11's
    splat rates, from a fit of per-frame terms against the frame's world time or per-pass timestamps
    (an agreed edit of render's `gpu/frame.rs`; render is a9e1a81e5f6bb863f); then remeasure DW-10

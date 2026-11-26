@@ -389,4 +389,6 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   heights can reach either way, the sum of the amplitudes of the effects that reach it (a preset
   stays within its amplitude; a formula, only clamped, counts 100,000), and an unbuilt tile is
   culled with that. `Terrain::loose_bounds` (the Stage's `LINCE_STAGE_TILE_BOUNDS=loose`) culls as
-  before, for before-and-after runs.
+  before, for before-and-after runs. Measured (release, quiet hold of 26 November 14:00, a hill of
+  ten tiles behind a still camera, 30 s, two runs each): 150 tiles built and 76–79 colliders'
+  versions before; none after.

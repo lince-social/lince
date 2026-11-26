@@ -11,7 +11,9 @@
 #
 # Run from the repository root, outside the development shell:
 #   crates/world/scripts/snapshot.sh <rev> <name> <cargo subcommand and arguments...>
-# e.g. crates/world/scripts/snapshot.sh HEAD records-room test --release -p lince-stage --test spatial_records_null --no-run
+# e.g. TARGET=spatial_records_null crates/world/scripts/snapshot.sh HEAD records-room test --release -p lince-stage --test spatial_records_null --no-run
+# (TARGET names the executable to keep when the command builds several: a test also builds its
+# package's bins.)
 #      crates/world/scripts/snapshot.sh HEAD lince-next-room build -p lince-next --profile fast
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
@@ -37,18 +39,20 @@ nix develop "$root#interface" -c env CARGO_TARGET_DIR="$root/target/next-world" 
   RUSTC_WORKSPACE_WRAPPER="$root/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh" \
   "$root/.agents/reports/interface-architecture/tools/cargo-guarded.sh" world "$@" --manifest-path "$snap/Cargo.toml" \
   --message-format=json-render-diagnostics > "$log"
+# The executable of target TARGET (a test's or a bin's name), or the last one built.
 bin=$(python3 -c '
 import json, sys
-exe = None
+want, exe = sys.argv[2], None
 for line in open(sys.argv[1]):
     try:
         m = json.loads(line)
     except ValueError:
         continue
     if m.get("reason") == "compiler-artifact" and m.get("executable"):
-        exe = m["executable"]
+        if not want or m.get("target", {}).get("name") == want:
+            exe = m["executable"]
 print(exe or "")
-' "$log")
+' "$log" "${TARGET:-}")
 [ -n "$bin" ] || { echo "snapshot: no executable in the build's output ($log)" >&2; exit 1; }
 mkdir -p "$root/target/next-world/bins"
 cp "$bin" "$root/target/next-world/bins/$name"

@@ -299,6 +299,16 @@ Measured (debug, quiet, under the lock; DECISIONS-BUS "The adapter round" 6): ty
 character into a 100 KB body, keystroke to journaled p50 about 6 ms (p95 7 ms), keystroke to
 applied p50 18 ms (p95 25 ms). The apply is mostly SQLite writing the whole body per keystroke.
 
+**Round 4 (26 November, 478874cf):** `Request::SaveFile` → `Engine::save_file` → `Receipt::Saved`
+(file grants, `05u` #40); `Request::Action`'s allowlist (`actions.rs`: `create-record` of kind
+sand → the engine's validated `CreateCustomComponent`, plain → `CreateRecord`; `sand-package`
+receive by a catalogue row's id); Sand packages as board-style queries (`packages.rs`, a row's id
+standing for the package); the ontology's Linguas and Concepts answered; field ids 36–54 (agreed
+with `main`). `adapter::` and `fields::`: 39 pass (4 ignored measurements), with live tests for
+each of these. The live harness points the engine's file grants at its temporary directory:
+**never let a test use the default table**, which without a data-directory override is the
+owner's `~/.config/lince`. Decisions and details: transport's DECISIONS-BUS and HANDOFF "Round 4".
+
 ### Build and test
 
 The adapter lives in the `lince-next` binary crate; through the guard (see transport's hand-off for
@@ -307,6 +317,10 @@ the full command, target `target/next-backend`):
 ```
 cargo test -p lince-next --bin lince-next -- adapter:: fields::
 ```
+
+Build it with the Program's frame-path overrides (the list in `scripts/build-measure.sh`, with
+`CARGO_INCREMENTAL=0`) so its artifacts are shared, through the guard as `backend`, and inside
+the development shell: outside it the test binary does not link (`-lxkbcommon`).
 
 `adapter::live_tests` opens a Cell database in a temporary directory; the fetch test points
 Lince's data directory (a process-wide setting) at it.
@@ -325,13 +339,13 @@ Lince's data directory (a process-wide setting) at it.
 
 ### Next steps, in order
 
-1. A live test per board query (each against a Cell), and a finer re-run rule than "every fact
-   batch" for completions and assertions. Remeasure typing (`adapter::live_tests::keystroke`,
-   ignored; run in the development shell, it needs its libraries) after any change to the path.
-2. The ontology's board queries (Boards' commit 4cdb1239). With them, append Boards' nine
-   ontology field names (`visibility`, `concept_count`, `organ_count`, `permanent`, `parents`,
-   `linguas`, `language`, `preferred`, `personal`) to `src/fields.rs` as ids 36–44 (the same
-   one-off exception as ids 18–35, agreed with `main`) and extend its uniqueness and density
-   test. Also `revise_definition` carrying the revision the user read, so a concurrent revision
-   is refused rather than overwritten.
+1. The ontology's remaining board queries (`boards.rs`): Terms (`store::vocabulary` terms of a
+   concept: `name`, `language`, `preferred`, `personal`), Definitions (`definition`, `revision`,
+   `created_at`), AllAssertions (the assertion rows of every subject) and History (`head`, `body`,
+   `amount`, `revision`, `created_at`); then the field writes the ontology's lists offer
+   (renaming a Lingua or concept, `linguas` and `parents`, term fields) mapped in `edit`, and
+   `revise_definition` carrying the revision the user read.
+2. A live test per remaining board query, and a finer re-run rule than "every fact batch" for
+   completions, assertions and the ontology's lists. Remeasure typing
+   (`adapter::live_tests::keystroke`, ignored) after any change to the path.
 3. Concept and assignee changes (`Request::Change`), when the backend's change request has them.

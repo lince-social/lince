@@ -63,7 +63,7 @@ library (`organ`); `Tools` installs them for the Program.
   its monospace face), `World::rich_label`, `World::mono_label`, `World::scroll_tos` for plain
   scroll nodes.
 
-## State (2026-11-25)
+## State (2026-11-25, round 3; round 4 above)
 
 Built and tested: everything in the table above, the four tools, the real-Stage input path
 (keys, input method, resize, pointer, wheel), placements on the real Stage (Grid, Groups, Graph
@@ -190,6 +190,15 @@ swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dyn
 real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, the bus,
 `Content::run`), `crates/tools-boards`, `crates/controls` and the other tool crates.
 
+Round 4 additions: `World::terminal_on_size`, `term_follow`, `term_scroll_lines` (terminals);
+`World::poster()` → `jobs::Poster` (work posted from other threads, run in the next turn);
+`World::set_ext` / `ext::<T>()`; `World::item_size(item)` (tracked); `World::mono_face`;
+`World::markdown`, `markdown_list`, `md_block`, `rich_label`, `mono_label` (`content::markdown`);
+`World::code_reveal_col`, `code_first_col`; `World::save_file`, `on_saved`, `bus::file_stamp`,
+`Request::SaveFile`, `Receipt::Saved`, `SaveOutcome`; the double's `areas_of`. Tests: content 46
+unit, 17 terminal, 2 Markdown, 25 protocol and the rest; components 16 unit and 47 in its test
+files (2 ignored).
+
 ## Open questions and known issues
 
 - A 1,000-card relation view does not come to rest within 40 s on the null Stage in a debug
@@ -213,17 +222,28 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
   not follow the item's size yet (`Session::resize` exists; nothing calls it on `Configure`); no
   scrollback (`05k`: the Stage owns scrolling back).
 
-## Next steps, in order (main's queue, 2026-11-25; the owner's priority: interface speed first)
+## Next steps, in order (after round 4, 2026-11-26; the owner's priority: interface speed first)
 
-1. CC11–CC13 (`PARITY-compositions.md`): a composition's own Area; custom Castles (capture and
-   files); the Organ library and packages.
-2. Compositions on the template path (about 1.2× a built-in template's cost today).
-3. The terminal's remaining encoding (about 2.7 µs per 213-cell row; a full-screen take 190 µs
-   against `05b` §8's ~120 µs), then combining-mark clusters, the grid following the item's size,
-   and scrollback.
-4. The editor's horizontal scrolling and find; builds nearest the view's centre; Markdown blocks;
-   the summary chunk's look; inline text boxes in the accessibility tree; the text tools. The
-   editor's saving waits on a Backend request (to propose to main).
+1. **The terminal's encoding** (146–148 µs of a 176–179 µs flood take, loaded machine, against
+   `05b` §8's ~120 µs). Profile `examples/terminal flood` first (`perf record` through
+   `run-guarded.sh`; perf is in the nix store, `perf-linux-7.3.4`). Suspects, in order: the
+   per-row chunk overhead in `encode::publish_item` (owner clones, `inherited_clip`, the glyph-use
+   boxes of `glyph_uses_unique`), the stage double's word-by-word arena write (the GPU Stage
+   copies with one `memcpy`: measure the encoding without it), the per-glyph table lookup and
+   `first_use`. C-85 (size classes) and C-76's row skipping are already in.
+2. **The Organ library's packages** (CC13): the Backend's shapes are agreed (main, 26 November):
+   the catalogue `{"source":"sand-packages","organ":<uid|null>,"offset":0}` (rows: name, kind,
+   author, execution, public, origin_verified, origin, version; field ids 29, 4, 46–50, 32), one
+   package `{"source":"sand-package","package":<row id>}` (adds permissions 53, licenses 51,
+   credits 52, payload 54), receiving `{"action":"sand-package","operation":"receive","package":
+   <row id>}`; show the permissions before receiving. Saving into the Organ (`create-record` of
+   kind Sand) is mapped by the Backend.
+3. **Markdown**: strong and emphasis are colours today (C-88); faces in spans (a bold and an
+   italic face per family, on the word path and Parley's) would show them as type.
+4. Builds nearest the view's centre: C-60 builds the newest demands in the Stage's order (DS-22:
+   nearest first); a test with the real Stage that a burst builds centre-first would pin it.
+5. The summary chunk's look; inline text boxes in the accessibility tree (`SetTextSelection`);
+   the text tools; compositions on the template path (about 1.2× a built-in today).
 
 ## Components
 
@@ -239,7 +259,15 @@ real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, 
   publishes into the session's `TermShared` after a 16 KiB piece once Content took the last
   publication, and before it waits; `Session::resize` reaches it through the output queue.
 - Composition parts of other crates' kinds: `tools.compositions.parts.register(kind, builder)`.
-- `src/editor.rs`: the code editor, `Kind::Editor`.
+- `src/editor.rs`: the code editor, `Kind::Editor`; the columns follow the caret (C-87), find
+  (Ctrl+F, F3, C-90), a document opened from a granted file (`DocStore::open_file`) saved with
+  Ctrl+S, guarded by the hash of what was read (C-92).
+- `src/castles.rs`: custom Castles' model (`Castles`: list, status, selection, outbox; the Program
+  answers with `post_list` / `post_done`) and library, `Kind::Castles` (C-89).
+- `src/organ.rs`: the Organ library of Sand components, `Kind::Organ(OrganDef { sub })`; its
+  outbox `OrganOp::Add` is the Program's to place (C-91).
+- `src/card.rs`: descriptions as Markdown blocks (`description`, the first 4 KiB, at most 24
+  blocks); `body_document` for a long body (C-88).
 
 - `Tools::install(w)`, `Tools::builder(kind)`, `Tools::declare(w, item, title, kind)` (binds a
   Protein Area's or Kanban's data at declaration), `Tools::settings(w, item)` (what to save),

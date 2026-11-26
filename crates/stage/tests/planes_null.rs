@@ -163,7 +163,7 @@ impl Running {
     }
 
     fn commit(&mut self, buffer: u64, serial: u64) {
-        self.surface(SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial, attach: Attach::Buffer(buffer), damage: vec![[0, 0, W as i32, H as i32]], ready: None, wants_frame: true, wants_feedback: false } });
+        self.surface(SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial, attach: Attach::Buffer(buffer), damage: vec![[0, 0, W as i32, H as i32]], ready: None, wants_frame: true, wants_feedback: false, ..Default::default() } });
     }
 
     fn stop(mut self) -> StageReport {
@@ -296,6 +296,29 @@ fn a_buffer_with_alpha_whose_opaque_region_covers_it_is_scanned_out() {
     r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: vec![[0, 0, W as i32, H as i32 - 1]] });
     let n = r.seen().len();
     r.commit(1, 3);
+    assert!(r.wait(Duration::from_secs(2), |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "composed: {:?}", r.seen());
+    assert!(directs(&r.seen()[n..]).is_empty());
+    r.stop();
+}
+
+#[test]
+fn a_decoder_buffer_cropped_to_the_output_is_scanned_out_with_its_crop() {
+    let mut r = start();
+    // 800 × 488: eight padding rows below the picture, cropped away by the program's viewport.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let desc = DmabufDesc { fourcc: drm_format::XRGB8888, width: W, height: H + 8, modifier: drm_format::MOD_LINEAR, y_inverted: false, planes: vec![DmabufPlane { fd: eventfd(), offset: 0, stride: W * 4 }] };
+    r.surface(SurfaceCtl::ImportDmabuf { buffer: 1, desc, reply: Some(tx) });
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("imported");
+    map(&mut r, [400.0, 240.0], [W as f32, H as f32]);
+    let commit = |serial: u64, source: Option<[f32; 4]>| SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial, attach: Attach::Buffer(1), damage: vec![[0, 0, W as i32, H as i32 + 8]], wants_frame: true, source, ..Default::default() } };
+    let crop = Some([0.0, 0.0, W as f32, H as f32]);
+    r.surface(commit(1, crop));
+    std::thread::sleep(Duration::from_millis(30));
+    r.surface(commit(2, crop));
+    assert!(r.wait(Duration::from_secs(2), |_, sh| directs(&sh.seen).contains(&1)), "scanned out: {:?}", r.seen());
+    // Without the crop the buffer is taller than the output: composed.
+    let n = r.seen().len();
+    r.surface(commit(3, None));
     assert!(r.wait(Duration::from_secs(2), |_, sh| sh.seen[n..].iter().any(|s| matches!(s, Seen::Frame(_)))), "composed: {:?}", r.seen());
     assert!(directs(&r.seen()[n..]).is_empty());
     r.stop();

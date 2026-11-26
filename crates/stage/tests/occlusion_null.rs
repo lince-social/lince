@@ -55,7 +55,7 @@ fn map(stage: &mut StageHandle) {
 
 fn commit(stage: &mut StageHandle, serial: u64, attach: Attach) {
     let damage = if matches!(attach, Attach::Unchanged) { Vec::new() } else { vec![[0, 0, W as i32, H as i32]] };
-    stage.send(StageCtl::Surface(SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial, attach, damage, ready: None, wants_frame: false, wants_feedback: false } }));
+    stage.send(StageCtl::Surface(SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial, attach, damage, ready: None, wants_frame: false, wants_feedback: false, ..Default::default() } }));
 }
 
 /// Asks for a frame for `item` and waits until the Stage has applied the request.

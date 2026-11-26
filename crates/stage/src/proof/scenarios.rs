@@ -75,6 +75,9 @@ pub struct Options {
     pub program_size: Option<(u32, u32)>,
     /// `program`: the canvas beside the programs: `idle`, `pan` or `h1`.
     pub canvas: String,
+    /// `program`: windows that show one still picture each, beside the programs (the Stage's
+    /// cost per program frame must not grow with them).
+    pub static_windows: usize,
 }
 
 impl Default for Options {
@@ -107,6 +110,7 @@ impl Default for Options {
             unpaced: false,
             program_size: None,
             canvas: "idle".into(),
+            static_windows: 0,
         }
     }
 }
@@ -781,7 +785,7 @@ impl Producer {
             Ok(ready) => {
                 rig.send(StageCtl::Surface(SurfaceCtl::Commit {
                     surface: self.surface,
-                    commit: Commit { serial: self.frame, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, PRODUCER_W as i32, PRODUCER_H as i32]], ready: Some(ready), wants_frame: true, wants_feedback: false },
+                    commit: Commit { serial: self.frame, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, PRODUCER_W as i32, PRODUCER_H as i32]], ready: Some(ready), wants_frame: true, wants_feedback: false, ..Default::default() },
                 }));
                 self.committed += 1;
             }
@@ -1282,7 +1286,7 @@ impl PacedProgram {
                 let t = now_ns();
                 rig.send(StageCtl::Surface(SurfaceCtl::Commit {
                     surface: self.surface,
-                    commit: Commit { serial: self.frame, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, self.size[0] as i32, self.size[1] as i32]], ready: Some(ready), wants_frame: true, wants_feedback: true },
+                    commit: Commit { serial: self.frame, attach: Attach::Buffer(self.first_buffer + i as u64), damage: vec![[0, 0, self.size[0] as i32, self.size[1] as i32]], ready: Some(ready), wants_frame: true, wants_feedback: true, ..Default::default() },
                 }));
                 self.open.push_back((self.frame, t));
                 self.may_draw = false;
@@ -1291,6 +1295,37 @@ impl PacedProgram {
             Err(_) => self.free.push_back(i),
         }
     }
+}
+
+/// `count` windows of 64 × 64 that show one still picture each, in a grid over the busy view;
+/// their buffers come from one producer, drawn once. Kept alive while they are shown.
+fn map_still_windows(rig: &mut Rig, count: usize) -> Result<Option<crate::gpu::producer::SyntheticProducer>, String> {
+    use crate::stage::proto::SurfaceCtl;
+    use crate::surfaces::{Attach, Commit};
+    if count == 0 {
+        return Ok(None);
+    }
+    let mut p = crate::gpu::producer::SyntheticProducer::new(64, 64, count).map_err(|e| format!("stills: {e}"))?;
+    let info = rig.info.clone();
+    let units = [64.0 / info.zoom as f32, 64.0 / info.zoom as f32];
+    let (ow, oh) = (info.outputs[0].width as f64 / info.zoom, info.outputs[0].height as f64 / info.zoom);
+    let cols = (count as f64).sqrt().ceil().max(1.0) as usize;
+    for i in 0..count {
+        let buffer = 5000 + i as u64;
+        let surface = 5000 + i as u64;
+        let (tx, rx) = std::sync::mpsc::channel();
+        rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer, desc: p.desc(i).map_err(|e| e.to_string())?, reply: Some(tx) }));
+        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no import reply")?.map_err(|e| format!("import: {e}"))?;
+        let (c, r) = (i % cols, i / cols);
+        let x = info.centre[0] - 0.45 * ow + 0.9 * ow * (c as f64 + 0.5) / cols as f64;
+        let y = info.centre[1] - 0.45 * oh + 0.9 * oh * (r as f64 + 0.5) / cols as f64;
+        let (tx, rx) = std::sync::mpsc::channel();
+        rig.send(StageCtl::Surface(SurfaceCtl::MapWindow { workspace: 0, pose: crate::shell::placements::Pose::flat(x, y), size: units, tree: vec![crate::surfaces::TreeSurface { surface, offset: [0.0, 0.0], size: units }], reply: tx }));
+        rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "no map reply")?.ok_or("window not mapped")?;
+        let ready = p.render(i, [0.3, 0.2 + 0.5 * i as f32 / count as f32, 0.4, 1.0], [0.9, 0.9, 0.9, 1.0], [8, 8], 0).map_err(|e| format!("stills: {e}"))?;
+        rig.send(StageCtl::Surface(SurfaceCtl::Commit { surface, commit: Commit { serial: 1, attach: Attach::Buffer(buffer), damage: vec![[0, 0, 64, 64]], ready: Some(ready), ..Default::default() } }));
+    }
+    Ok(Some(p))
 }
 
 /// `program`: program windows at their own pace (`05-staged-plan.md`, "Programs' windows keep their
@@ -1318,6 +1353,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
     for k in 0..n {
         programs.push(PacedProgram::start(&mut rig, k, n, size, opts.producer == Some(true))?);
     }
+    let _stills = map_still_windows(&mut rig, opts.static_windows)?;
     match opts.canvas.as_str() {
         "pan" => {
             let width_units = info.outputs[0].width as f64 / info.zoom;
@@ -1423,6 +1459,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
             "busy_output": stats,
             "stage_cpu_ms_per_program_frame": if program_frames > 0 { round(stage_cpu_ms / program_frames as f64, 4) } else { 0.0 },
             "direct_frames": report.stage.counters.direct_frames,
+            "still_windows": opts.static_windows,
             "threads": threads,
             "resources": resources,
             "settled_afterwards": settled,

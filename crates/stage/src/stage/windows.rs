@@ -27,7 +27,7 @@ use crate::scene::alloc::ArenaRange;
 use crate::scene::types::{Kind, Prim, SurfaceGpu, prim_flags};
 use crate::shell::placements::{Authority, ContentRef, Pose, Row};
 use crate::shell::view::{Lod, VisRow};
-use crate::surfaces::{Attach, Commit, DmabufDesc, DmabufFormats, ExplicitSync, ImportError, ShmCopy, ShmDesc, SurfaceEvent, SyncPoint, TreeSurface, drm_format, presentation_flags};
+use crate::surfaces::{Attach, Commit, DmabufDesc, DmabufFormats, ExplicitSync, ImportError, ShmCopy, ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface, drm_format, presentation_flags};
 use crate::sync::{Receiver, Sender, Wake, mailbox};
 use crate::time::{Ns, now_ns};
 use rustix::event::epoll;
@@ -157,6 +157,8 @@ struct Pending {
     wants_feedback: bool,
     /// Explicit sync: the point to signal once nothing reads this commit's buffer any more.
     release: Option<SyncPoint>,
+    /// The part of the buffer shown and its transform, from this commit.
+    view: SurfaceView,
 }
 
 /// One program surface (02d §9.1 `SurfaceEntry`).
@@ -189,6 +191,11 @@ pub(crate) struct SurfaceEntry {
     window: Option<u32>,
     /// Explicit sync: the release point of the commit shown now.
     current_release: Option<SyncPoint>,
+    /// The part of the current buffer shown and its transform (viewport source, buffer
+    /// transform), latched with it.
+    view: SurfaceView,
+    /// Whether the current buffer's rows run bottom to top.
+    y_inverted: bool,
 }
 
 /// What the Stage holds for a surface (`Stage::surface_probe`).
@@ -291,8 +298,9 @@ impl Surfaces {
     /// without alpha, or an opaque region over all of `size`, its logical size): what the plane
     /// step may put on a plane (P-11). `None` for a shared-memory surface, an inverted buffer or one
     /// whose description was not kept.
-    pub(crate) fn direct_buffer(&self, surface: u64, size: [f32; 2]) -> Option<(u64, [u32; 2], bool)> {
-        let buffer = self.surfaces.get(&surface)?.current?;
+    pub(crate) fn direct_buffer(&self, surface: u64, size: [f32; 2]) -> Option<(u64, [u32; 4], bool)> {
+        let s = self.surfaces.get(&surface)?;
+        let buffer = s.current?;
         let b = self.buffers.get(&buffer)?;
         let BufKind::Dmabuf { desc: Some(desc), .. } = &b.kind else {
             return None;
@@ -300,8 +308,10 @@ impl Surfaces {
         if b.y_inverted {
             return None;
         }
+        // Untransformed, cropped (or not) to whole pixels: a plane takes the source as it is.
+        let src = s.view.plane_source(b.size)?;
         let opaque = matches!(desc.fourcc, drm_format::XRGB8888 | drm_format::XBGR8888) || self.region_covers(surface, size);
-        Some((buffer, b.size, opaque))
+        Some((buffer, src, opaque))
     }
 
     /// Whether surface `surface`'s opaque region covers a surface of logical `size`.
@@ -374,9 +384,9 @@ impl Surfaces {
 
     /// The record of a surface showing texture `tex` of a buffer of `size` (single level,
     /// sampled as its bytes are: program buffers are composed in encoded space as they are).
-    fn record(tex: u32, size: [u32; 2], y_inverted: bool) -> SurfaceGpu {
-        let uv = if y_inverted { [1.0, 0.0, 0.0, -1.0, 0.0, 1.0] } else { SurfaceGpu::UV_IDENTITY };
-        SurfaceGpu::new(tex, 0, size, 1, uv)
+    /// `view` (crop, transform) and the rows' order fold into the record's uv transform.
+    fn record(tex: u32, size: [u32; 2], y_inverted: bool, view: &SurfaceView) -> SurfaceGpu {
+        SurfaceGpu::new(tex, 0, size, 1, view.uv_xf(size, y_inverted))
     }
 
     /// Records this frame's texture copies and takes the program buffers it samples. Before
@@ -424,11 +434,16 @@ impl Surfaces {
     }
 }
 
-/// The whole of a `size` buffer as one rectangle.
+/// The part of the buffer a commit shows and its transform.
+fn commit_view(commit: &Commit) -> SurfaceView {
+    SurfaceView { source: commit.source, transform: commit.transform }
+}
+
 /// A commit's damage rectangles reach the outputs one by one up to this many; more are their
 /// bounding box (an output keeps a handful of rectangles before it redraws their box anyway).
 const MAX_SEPARATE_DAMAGE: usize = 4;
 
+/// The whole of a `size` buffer as one rectangle.
 fn full(size: [u32; 2]) -> [i32; 4] {
     [0, 0, size[0] as i32, size[1] as i32]
 }
@@ -698,10 +713,13 @@ impl<H: Host> Stage<H> {
                 feedback: Vec::new(),
                 window: None,
                 current_release: None,
+                view: SurfaceView::default(),
+                y_inverted: false,
             };
             self.surfaces.surfaces.insert(surface, entry);
         }
-        let Commit { serial, attach, damage, ready, wants_frame, wants_feedback } = commit;
+        let view = commit_view(&commit);
+        let Commit { serial, attach, damage, ready, wants_frame, wants_feedback, .. } = commit;
         match attach {
             Attach::Buffer(buffer) => {
                 let Some(b) = self.surfaces.buffers.get(&buffer) else {
@@ -728,7 +746,7 @@ impl<H: Host> Stage<H> {
                     }
                 };
                 let s = self.surfaces.surfaces.get_mut(&surface).expect("inserted above");
-                s.pending = Some(Pending { serial, buffer, damage, state, wants_frame, wants_feedback, release });
+                s.pending = Some(Pending { serial, buffer, damage, state, wants_frame, wants_feedback, release, view });
                 match state {
                     PendState::Ready => {
                         self.surfaces.to_latch.push(surface);
@@ -747,7 +765,17 @@ impl<H: Host> Stage<H> {
                     s.feedback.push((serial, self.serial + 1));
                 }
                 let size = s.size;
-                if !damage.is_empty() {
+                if s.view != view {
+                    // A new crop or transform of the same buffer: the record changes, all of the
+                    // surface is redrawn.
+                    s.view = view;
+                    if s.tex != 0 {
+                        let rec = Surfaces::record(s.tex, size, s.y_inverted, &view);
+                        let slot = s.slot;
+                        self.tables.surfaces.write(slot, rec);
+                        self.damage_surface_whole(surface);
+                    }
+                } else if !damage.is_empty() {
                     self.damage_surface(surface, &clip_rects(&damage, size));
                 } else if wants_frame {
                     // No new pixels: the outputs that show it compose nothing and answer at
@@ -1192,9 +1220,11 @@ impl<H: Host> Stage<H> {
                 BufKind::Shm(_) => (s.shm_tex, false, b.size),
             };
             let old = if matches!(b.kind, BufKind::Dmabuf { .. }) { s.current.replace(p.buffer) } else { s.current.take() };
-            let first_or_resized = s.tex == 0 || s.size != size;
+            let first_or_resized = s.tex == 0 || s.size != size || s.view != p.view || s.y_inverted != y_inverted;
             s.tex = tex;
             s.size = size;
+            s.view = p.view;
+            s.y_inverted = y_inverted;
             // Explicit sync: the commit shown until now is released once the frames that may
             // read it have completed, whatever its buffer (the same buffer may come back).
             let old_release = std::mem::replace(&mut s.current_release, p.release.clone());
@@ -1206,7 +1236,7 @@ impl<H: Host> Stage<H> {
             }
             let slot = s.slot;
             let damage = if first_or_resized { vec![full(size)] } else { clip_rects(&p.damage, size) };
-            self.tables.surfaces.write(slot, Surfaces::record(tex, size, y_inverted));
+            self.tables.surfaces.write(slot, Surfaces::record(tex, size, y_inverted, &p.view));
             if let Some(old) = old
                 && old != p.buffer
                 && matches!(self.surfaces.buffers.get(&old).map(|b| &b.kind), Some(BufKind::Dmabuf { .. }))
@@ -1278,15 +1308,16 @@ impl<H: Host> Stage<H> {
         };
         let row = win.row;
         let size = s.size;
-        let (sx, sy) = if size[0] > 0 && size[1] > 0 { (t.size[0] / size[0] as f32, t.size[1] / size[1] as f32) } else { (1.0, 1.0) };
-        if rects.is_empty() {
+        let view = s.view;
+        if rects.is_empty() || size[0] == 0 || size[1] == 0 {
             return;
         }
-        let (ox, oy) = (t.offset[0], t.offset[1]);
-        let local = |r: &[i32; 4]| Rect::from_xywh(ox + r[0] as f32 * sx, oy + r[1] as f32 * sy, r[2] as f32 * sx, r[3] as f32 * sy);
+        let ([ox, oy], [tw, th]) = (t.offset, t.size);
+        // Buffer px → the surface's unit square (through the crop and the transform) → window px.
+        let local = |r: &[i32; 4]| view.unit_rect(size, r).map(|[s0, t0, s1, t1]| Rect::from_xywh(ox + s0 * tw, oy + t0 * th, (s1 - s0) * tw, (t1 - t0) * th));
         // Only what the program damaged: each rectangle on its own (a video and its progress bar
         // are not their bounding box), up to a few; more are their box.
-        let areas: Vec<Rect> = if rects.len() <= MAX_SEPARATE_DAMAGE { rects.iter().map(local).collect() } else { vec![rects.iter().fold(Rect::EMPTY, |a, r| a.union(&local(r)))] };
+        let areas: Vec<Rect> = if rects.len() <= MAX_SEPARATE_DAMAGE { rects.iter().filter_map(local).collect() } else { vec![rects.iter().filter_map(local).fold(Rect::EMPTY, |a, r| a.union(&r))] };
         for area in &areas {
             self.damage_row(row, area);
         }

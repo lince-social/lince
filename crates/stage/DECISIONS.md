@@ -1567,6 +1567,29 @@ differently from what it says; **interim** something that stands in until a late
     the region goes); `planes_null` (an alpha buffer with a covering opaque region goes direct; a
     region one row short is composed); `surfaces_null`, `frames_null`, `capture_null` unchanged.
 
+- **DR-33 — The surface API's commit carries the viewport, the transform, timing and hints** (the
+  Compositor's audit, 225c66bc: S-10, S-12, S-13).
+  - `surfaces::Commit` gains `source: Option<[f32; 4]>` (buffer px as drawn, before the transform
+    is undone), `transform: BufferTransform` (`wl_output.transform`'s numbering), `target_time:
+    Option<Ns>`, `fifo_barrier`, `fifo_wait`, `presentation_hint` (Vsync | Async) and
+    `content_type` (None | Photo | Video | Game). The glue's literal ends in
+    `..Default::default()` (1161f11a), so each field defaults to what the Stage did before.
+  - **Crop and transform:** latched with the buffer; a commit without a buffer applies a new view
+    at once and redraws the surface. The crop, the transform and the rows' order fold into
+    `SurfaceGpu.uv_xf` (`SurfaceView::uv_xf`): no shader change. Damage in buffer px maps back
+    through the crop and the inverse transform (`SurfaceView::unit_rect`): damage in a decoder's
+    padding rows reaches nothing.
+  - **The plane step takes the crop:** an untransformed buffer cropped to whole pixels is a direct
+    scan-out candidate when the crop is the output's size, with the crop as the plane's source: a
+    1920×1088 decoder buffer cropped to 1080 rows goes direct with `src = [0, 0, 1920, 1080]`.
+  - At a crop edge of a scaled surface, bilinear filtering may read half a texel of the padding
+    (1:1 it reads none); clamping to the crop is open, if a program shows it.
+  - Not honoured yet: `target_time` and `fifo_*` (next), `presentation_hint` (an async flip on the
+    KMS host), `content_type` (the overlay step).
+  - Tests: `surfaces.rs` (each transform against weston's mapping and its inverse, a decoder's
+    crop, a rotated buffer's damage), `planes_null` (a decoder buffer cropped to the output goes
+    direct; uncropped, it is composed).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

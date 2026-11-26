@@ -520,7 +520,7 @@ impl<H: Host> Stage<H> {
     fn plane_step(&mut self, o: usize, target_vblank: Ns, t_latch: Ns, cpu0: u64, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT], continuous: bool) -> bool {
         let candidate = self.direct_candidate(o, views);
         let planned = self.surfaces.planes.planned.get(o).copied().unwrap_or(false);
-        let Some((buffer, size)) = candidate else {
+        let Some((buffer, src)) = candidate else {
             if planned {
                 // Whatever the host planned for the last frame does not hold any more.
                 self.host.plan_planes(o, &[]);
@@ -533,7 +533,8 @@ impl<H: Host> Stage<H> {
             let Some(desc) = surfaces.dmabuf_desc(buffer) else {
                 return false;
             };
-            let c = crate::host::PlaneCandidate { buffer, dmabuf: desc, src: [0, 0, size[0], size[1]], dst: [0, 0, size[0] as i32, size[1] as i32], opaque: true };
+            // The program's crop of its buffer (a decoder's padding rows left out), 1:1 on the output.
+            let c = crate::host::PlaneCandidate { buffer, dmabuf: desc, src, dst: [0, 0, src[2] as i32, src[3] as i32], opaque: true };
             host.plan_planes(o, std::slice::from_ref(&c))
         };
         self.set_planned(o, true);
@@ -610,7 +611,7 @@ impl<H: Host> Stage<H> {
     /// (a screen layer) draws nothing; the window has one surface, latched to a dmabuf without
     /// alpha, not y-inverted, fully opaque, whose rectangle on the output is the whole output at
     /// one buffer pixel per device pixel. No capture, picture band or glyph upload may be due.
-    fn direct_candidate(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) -> Option<(u64, [u32; 2])> {
+    fn direct_candidate(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) -> Option<(u64, [u32; 4])> {
         if self.surfaces.windows.is_empty() || self.surfaces.captures.wants_frame(o) || self.surfaces.images.wants_frame(o) || self.text.has_pending() {
             return None;
         }
@@ -637,8 +638,8 @@ impl<H: Host> Stage<H> {
         let (vi, row, win) = window?;
         let wc = self.surfaces.windows.get(win as usize).filter(|wc| wc.mapped && wc.tree.len() == 1)?;
         let ts = wc.tree[0];
-        let (buffer, size, opaque) = self.surfaces.direct_buffer(ts.surface, ts.size)?;
-        if !opaque || size != [w, h] {
+        let (buffer, src, opaque) = self.surfaces.direct_buffer(ts.surface, ts.size)?;
+        if !opaque || [src[2], src[3]] != [w, h] {
             return None;
         }
         // The window's root: unrotated, unscaled by its pose, fully opaque, shown.
@@ -663,7 +664,7 @@ impl<H: Host> Stage<H> {
         let dw = ts.size[0] as f64 * m0[0] as f64 * ppu;
         let dh = ts.size[1] as f64 * m1[1] as f64 * ppu;
         let close = |a: f64, b: f64| (a - b).abs() < 0.5;
-        (close(dx0, 0.0) && close(dy0, 0.0) && close(dw, w as f64) && close(dh, h as f64)).then_some((buffer, size))
+        (close(dx0, 0.0) && close(dy0, 0.0) && close(dw, w as f64) && close(dh, h as f64)).then_some((buffer, src))
     }
 
     fn set_planned(&mut self, o: usize, on: bool) {

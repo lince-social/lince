@@ -173,13 +173,6 @@ pub struct SurfaceTap {
     output: usize,
 }
 
-impl SurfaceTap {
-    /// The window's wl_surface on the toolkit's connection (for the nested host's pointer lock).
-    pub fn wl_surface(&self) -> &wl_surface::WlSurface {
-        &self.surface
-    }
-}
-
 /// Ends the tap's thread.
 #[derive(Clone, Debug)]
 pub struct TapStopper {

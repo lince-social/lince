@@ -3397,3 +3397,11 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     and stayed there a second later: the driver keeps the rest of the freed memory for its next
     allocations, as far as the kernel shows. Tested on lavapipe with GPU-assisted validation and on
     the GPU with the hang watcher; `spatial_records_null` `a_removed_cloud_and_model_give_their_memory_back`.
+
+- **DW-14 — A records World's terrain change rebuilds only the tiles it reaches, the old ones drawn
+  meanwhile** (DW-9's interim, with the World's W-69). Jobs under way for tiles the change reached
+  leave the building set (their results are refused when they land), so those tiles are asked for
+  again at once; a landing clears its key from the set only if it is that key's job. Tested:
+  `spatial_records_null` `a_terrain_change_rebuilds_only_the_tiles_it_reaches` (two alike hills; the
+  grown one's tiles rebuilt once each, the other's untouched, the tile count never drops while they
+  are rebuilt).

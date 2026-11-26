@@ -81,6 +81,11 @@ pub struct WorldProbe {
     /// Imported assets the Stage holds (shared by every world), and the bytes of their data.
     pub assets: usize,
     pub asset_bytes: u64,
+    /// Terrain tiles drawn from a field that has changed under them since, tiles field changes
+    /// made stale so far, and tiles that landed and entered so far (W-69).
+    pub tiles_stale: usize,
+    pub tiles_restaled: u64,
+    pub tiles_built: u64,
 }
 
 /// Per row of the placement table, for a world built from records: what its slab was made from.
@@ -111,11 +116,14 @@ pub(crate) struct FromRecords {
     rows_scanned: u32,
     seen: Vec<RowSeen>,
     pass: u32,
-    /// The terrain's tiles, the field the tile jobs read and its version, the tiles being built.
+    /// The terrain's tiles, the field the tile jobs read, the tiles being built (each with the
+    /// field version its job reads).
     terrain: Terrain,
     field: Arc<Field>,
-    field_version: u64,
-    building: HashSet<(i32, i32)>,
+    building: HashMap<(i32, i32), u64>,
+    /// Tiles a field change made stale, and tiles that landed and entered (measurements, W-69).
+    tiles_restaled: u64,
+    tiles_built: u64,
     /// The field changed since the tiles were made: re-tiled at the next frame.
     terrain_due: bool,
     colliders_due: bool,
@@ -263,8 +271,9 @@ impl<H: Host> Stage<H> {
             pass: 0,
             terrain,
             field: Arc::new(field),
-            field_version: 1,
-            building: HashSet::new(),
+            building: HashMap::new(),
+            tiles_restaled: 0,
+            tiles_built: 0,
             terrain_due: false,
             colliders_due: true,
             colliders_version: 0,
@@ -385,6 +394,9 @@ impl<H: Host> Stage<H> {
             retired: self.spatial.retired_count(),
             assets: self.spatial.assets.held().0,
             asset_bytes: self.spatial.assets.held().1,
+            tiles_stale: scene.records.as_ref().map_or(0, |r| r.terrain.stale()),
+            tiles_restaled: scene.records.as_ref().map_or(0, |r| r.tiles_restaled),
+            tiles_built: scene.records.as_ref().map_or(0, |r| r.tiles_built),
         })
     }
 
@@ -590,10 +602,14 @@ impl<H: Host> Stage<H> {
                 return;
             };
             if rec.terrain_due {
-                rec.terrain.set_field(rec.sync.field(), world, meshes, serial);
+                // Only the tiles the change reaches are rebuilt; they stay drawn meanwhile (W-69).
+                let stale = rec.terrain.set_field(rec.sync.field(), world, meshes, serial);
+                rec.tiles_restaled += stale as u64;
                 rec.field = Arc::new(rec.terrain.field.clone());
-                rec.field_version += 1;
-                rec.building.clear();
+                // Jobs under way for tiles the change reached read the old field: theirs are
+                // refused when they land, and the tiles asked for again.
+                let FromRecords { building, terrain, .. } = &mut **rec;
+                building.retain(|key, version| terrain.accepts(*key, *version));
                 rec.terrain_due = false;
                 rec.colliders_due = true;
             }
@@ -603,8 +619,9 @@ impl<H: Host> Stage<H> {
                     if jobs.len() >= TILE_JOBS_PER_FRAME {
                         break;
                     }
-                    if rec.building.insert(key) {
-                        jobs.push(WorkerJob::Tile { world: k, key, version: rec.field_version, field: rec.field.clone() });
+                    if !rec.building.contains_key(&key) {
+                        rec.building.insert(key, rec.terrain.version);
+                        jobs.push(WorkerJob::Tile { world: k, key, version: rec.terrain.version, field: rec.field.clone() });
                     }
                 }
             }
@@ -622,9 +639,10 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// A terrain tile built on the worker: it enters world `k` if its field is still the world's.
+    /// A terrain tile built on the worker: it enters world `k`, replacing the tile drawn there, if
+    /// no change of the field has reached it since its job started (W-69).
     pub(super) fn tile_landed(&mut self, k: usize, key: (i32, i32), version: u64, tile: Tile) {
-        let now = now_ns();
+        let (now, serial) = (now_ns(), self.serial);
         let Some(scene) = self.spatial.worlds.get_mut(k) else {
             return;
         };
@@ -632,12 +650,14 @@ impl<H: Host> Stage<H> {
         let Some(rec) = records.as_mut() else {
             return;
         };
-        rec.building.remove(&key);
-        if version != rec.field_version {
-            return;
+        if rec.building.get(&key) == Some(&version) {
+            rec.building.remove(&key);
         }
         let now_s = now.saturating_sub(rec.epoch) as f64 * 1e-9;
-        rec.terrain.insert(tile, world, meshes, now_s);
+        if !rec.terrain.replace(tile, version, world, meshes, now_s, serial) {
+            return;
+        }
+        rec.tiles_built += 1;
         rec.colliders_due = true;
         self.damage_world(k);
     }

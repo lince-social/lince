@@ -144,26 +144,67 @@ impl Field {
     pub fn tiles(&self) -> Vec<(i32, i32)> {
         let mut set = std::collections::BTreeSet::new();
         for e in self.effects.iter().filter(|e| e.enabled && e.amplitude != 0.0) {
-            let r = e.reach();
-            let (x0, x1) = (((e.centre[0] - r) / TILE_SIZE).floor() as i32, ((e.centre[0] + r) / TILE_SIZE).floor() as i32);
-            let (y0, y1) = (((e.centre[1] - r) / TILE_SIZE).floor() as i32, ((e.centre[1] + r) / TILE_SIZE).floor() as i32);
-            for ty in y0..=y1 {
-                for tx in x0..=x1 {
-                    // The tile's nearest point to the centre must lie inside the disk.
-                    let (ax, ay) = (tx as f64 * TILE_SIZE, ty as f64 * TILE_SIZE);
-                    let nx = e.centre[0].clamp(ax, ax + TILE_SIZE);
-                    let ny = e.centre[1].clamp(ay, ay + TILE_SIZE);
-                    if (nx - e.centre[0]).powi(2) + (ny - e.centre[1]).powi(2) < r * r {
-                        set.insert((tx, ty));
-                    }
-                    if set.len() >= MAX_TILES {
-                        return set.into_iter().collect();
-                    }
-                }
+            if !effect_tiles(e, &mut set) {
+                break;
             }
         }
         set.into_iter().collect()
     }
+}
+
+/// Adds the tiles effect `e` reaches to `set`; `false` once the set holds [`MAX_TILES`].
+fn effect_tiles(e: &Effect, set: &mut std::collections::BTreeSet<(i32, i32)>) -> bool {
+    let r = e.reach();
+    let (x0, x1) = (((e.centre[0] - r) / TILE_SIZE).floor() as i32, ((e.centre[0] + r) / TILE_SIZE).floor() as i32);
+    let (y0, y1) = (((e.centre[1] - r) / TILE_SIZE).floor() as i32, ((e.centre[1] + r) / TILE_SIZE).floor() as i32);
+    for ty in y0..=y1 {
+        for tx in x0..=x1 {
+            // The tile's nearest point to the centre must lie inside the disk.
+            let (ax, ay) = (tx as f64 * TILE_SIZE, ty as f64 * TILE_SIZE);
+            let nx = e.centre[0].clamp(ax, ax + TILE_SIZE);
+            let ny = e.centre[1].clamp(ay, ay + TILE_SIZE);
+            if (nx - e.centre[0]).powi(2) + (ny - e.centre[1]).powi(2) < r * r {
+                set.insert((tx, ty));
+            }
+            if set.len() >= MAX_TILES {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Whether two effects shape the ground alike (a formula by its identity).
+fn same_effect(a: &Effect, b: &Effect) -> bool {
+    let formula = match (&a.formula, &b.formula) {
+        (None, None) => true,
+        (Some(f), Some(g)) => Arc::ptr_eq(f, g),
+        _ => false,
+    };
+    formula && a.centre == b.centre && a.rotation == b.rotation && a.preset == b.preset && a.amplitude == b.amplitude && a.extent == b.extent && a.falloff == b.falloff && a.enabled == b.enabled
+}
+
+/// The tiles whose heights may differ between fields `old` and `new` (W-69): those an effect that
+/// is in one and not the other reaches — at its old place and at its new — the effects compared as
+/// multisets, so their order does not matter.
+pub fn changed_tiles(old: &Field, new: &Field) -> std::collections::BTreeSet<(i32, i32)> {
+    let live = |f: &Field| f.effects.iter().filter(|e| e.enabled && e.amplitude != 0.0).cloned().collect::<Vec<Effect>>();
+    let (old, mut new) = (live(old), live(new));
+    let mut changed = Vec::new();
+    for e in old {
+        match new.iter().position(|n| same_effect(&e, n)) {
+            Some(i) => {
+                new.swap_remove(i);
+            }
+            None => changed.push(e),
+        }
+    }
+    changed.extend(new);
+    let mut set = std::collections::BTreeSet::new();
+    for e in &changed {
+        effect_tiles(e, &mut set);
+    }
+    set
 }
 
 /// The origin (north-west corner) of a tile.
@@ -351,6 +392,8 @@ struct Resident {
     mesh: MeshId,
     tile: Arc<Tile>,
     last_demand: f64,
+    /// The field version it was built from.
+    version: u64,
 }
 
 /// The tiles of one workspace: which exist, which are wanted, which can go.
@@ -362,27 +405,52 @@ pub struct Terrain {
     /// Bumped when the field changes: tiles built from an older field are rebuilt.
     pub version: u64,
     pub material: u16,
+    /// The field version at which each tile was last reached by a changed effect (W-69): a tile
+    /// built from an older field is stale there. Kept for candidates only.
+    changed_at: HashMap<(i32, i32), u64>,
 }
 
 impl Terrain {
     pub fn new(field: Field, material: u16) -> Terrain {
         let candidates = field.tiles();
-        Terrain { field, candidates, resident: HashMap::new(), version: 1, material }
+        Terrain { field, candidates, resident: HashMap::new(), version: 1, material, changed_at: HashMap::new() }
     }
 
-    /// Replaces the field: every tile is stale and will be rebuilt on demand.
-    pub fn set_field(&mut self, field: Field, world: &mut World, meshes: &mut Meshes, serial: u64) {
+    /// Replaces the field (W-69). Only the tiles an effect that changed reaches — added, removed or
+    /// edited, at its old place and its new — are stale; they stay drawn until their rebuilt tiles
+    /// land ([`Terrain::demand_view`] asks for them again, [`Terrain::replace`] swaps them in).
+    /// Tiles no effect reaches any more go at once (released at frame `serial`). Returns how many
+    /// resident tiles became stale.
+    pub fn set_field(&mut self, field: Field, world: &mut World, meshes: &mut Meshes, serial: u64) -> usize {
+        let reached = changed_tiles(&self.field, &field);
         self.candidates = field.tiles();
         self.field = field;
         self.version += 1;
-        let keys: Vec<_> = self.resident.keys().copied().collect();
-        for k in keys {
+        for &k in &reached {
+            self.changed_at.insert(k, self.version);
+        }
+        let candidates: std::collections::HashSet<(i32, i32)> = self.candidates.iter().copied().collect();
+        self.changed_at.retain(|k, _| candidates.contains(k));
+        let gone: Vec<_> = self.resident.keys().filter(|k| !candidates.contains(k)).copied().collect();
+        for k in gone {
             self.release(k, world, meshes, serial);
         }
+        self.resident.iter().filter(|(k, r)| !self.accepts(**k, r.version)).count()
     }
 
-    /// Tiles a spatial view's frustum wants at time `now` (seconds) that are not built yet: the
-    /// jobs to start. Marks the resident ones as demanded.
+    /// Whether a tile built from field `version` is current for `key`: no effect reaching it has
+    /// changed since.
+    pub fn accepts(&self, key: (i32, i32), version: u64) -> bool {
+        self.changed_at.get(&key).is_none_or(|&c| c <= version)
+    }
+
+    /// Resident tiles built from a field that has since changed under them (W-69).
+    pub fn stale(&self) -> usize {
+        self.resident.iter().filter(|(k, r)| !self.accepts(**k, r.version)).count()
+    }
+
+    /// Tiles a spatial view's frustum wants at time `now` (seconds) that are not built yet, or are
+    /// stale (W-69): the jobs to start, nearest first. Marks the resident ones as demanded.
     pub fn demand_view(&mut self, cam: &Camera, now: f64) -> Vec<(i32, i32)> {
         let f = cam.frustum();
         let mut missing = Vec::new();
@@ -393,8 +461,14 @@ impl Terrain {
             let half_z = ((hi - lo) * 0.5).min(1.0e5);
             let radius = (2.0 * (TILE_SIZE * 0.5).powi(2) + half_z * half_z).sqrt() as f32;
             if f.sphere((centre - cam.pos).as_vec3(), radius) {
+                let stale = self.resident.get(&key).is_some_and(|r| self.changed_at.get(&key).is_some_and(|&c| c > r.version));
                 match self.resident.get_mut(&key) {
-                    Some(r) => r.last_demand = now,
+                    Some(r) => {
+                        r.last_demand = now;
+                        if stale {
+                            missing.push(key);
+                        }
+                    }
                     None => missing.push(key),
                 }
             }
@@ -421,14 +495,33 @@ impl Terrain {
         }
     }
 
-    /// A finished job: the tile enters the arena and the world.
+    /// A finished job built from the current field, for a key with no tile yet: the tile enters
+    /// the arena and the world.
     pub fn insert(&mut self, tile: Tile, world: &mut World, meshes: &mut Meshes, now: f64) -> ObjectId {
+        let version = self.version;
+        self.enter(tile, version, world, meshes, now)
+    }
+
+    /// A tile built from field `version` lands (W-69): it enters if it is current for its key and
+    /// some effect still reaches it, replacing the tile drawn there (released at frame `serial`)
+    /// unless that one is as new. Whether it entered.
+    pub fn replace(&mut self, tile: Tile, version: u64, world: &mut World, meshes: &mut Meshes, now: f64, serial: u64) -> bool {
+        let key = tile.key;
+        if !self.accepts(key, version) || !self.candidates.contains(&key) || self.resident.get(&key).is_some_and(|r| r.version >= version) {
+            return false;
+        }
+        self.release(key, world, meshes, serial);
+        self.enter(tile, version, world, meshes, now);
+        true
+    }
+
+    fn enter(&mut self, tile: Tile, version: u64, world: &mut World, meshes: &mut Meshes, now: f64) -> ObjectId {
         meshes.ensure_terrain_indices();
         let key = tile.key;
         let mesh = meshes.add_terrain(&tile.vertices, tile.errors);
         let obj = Object { kind: ObjectKind::Terrain { key }, pose: Pose::at(tile_origin(key)), mesh, material: self.material, tint: u32::MAX, flags: 0, hidden: false };
         let object = world.add(obj, meshes);
-        self.resident.insert(key, Resident { object, mesh, tile: Arc::new(tile), last_demand: now });
+        self.resident.insert(key, Resident { object, mesh, tile: Arc::new(tile), last_demand: now, version });
         object
     }
 
@@ -615,5 +708,53 @@ mod tests {
         assert_eq!(t.release_unused(2.5, &mut world, &mut meshes, 7), 0, "demanded at 1.0");
         assert_eq!(t.release_unused(3.5, &mut world, &mut meshes, 7), 3);
         assert_eq!(t.resident(), 0);
+    }
+
+    /// W-69: a changed effect re-tiles only the tiles it reaches (at its old place and its new);
+    /// the stale tiles stay drawn until their rebuilt ones land, and a tile built from the old
+    /// field is refused where the change reached.
+    #[test]
+    fn a_changed_effect_retiles_only_the_tiles_it_reaches() {
+        let a = Effect::preset(Preset::Hill, [256.0, 256.0], 200.0, [600.0, 600.0]);
+        let b = Effect::preset(Preset::Valley, [20_000.0, 256.0], 150.0, [600.0, 600.0]);
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let mut t = Terrain::new(Field { effects: vec![a.clone(), b.clone()] }, world.ground_material);
+        let all = t.field.tiles();
+        for &k in &all {
+            let tile = build_tile(&t.field, k);
+            t.insert(tile, &mut world, &mut meshes, 0.0);
+        }
+        let (of_a, of_b) = (Field { effects: vec![a.clone()] }.tiles(), Field { effects: vec![b.clone()] }.tiles());
+        assert_eq!(of_a.len() + of_b.len(), all.len());
+        // The same effects in another order change nothing.
+        assert_eq!(t.set_field(Field { effects: vec![b.clone(), a.clone()] }, &mut world, &mut meshes, 1), 0);
+        // The hill grows: its tiles are stale, the valley's are not; nothing is released yet.
+        let higher = Effect { amplitude: 300.0, ..a.clone() };
+        let v_old = t.version;
+        let stale = t.set_field(Field { effects: vec![higher.clone(), b.clone()] }, &mut world, &mut meshes, 2);
+        assert_eq!((stale, t.stale(), t.resident()), (of_a.len(), of_a.len(), all.len()));
+        assert!(of_b.iter().all(|&k| t.accepts(k, v_old)) && of_a.iter().all(|&k| !t.accepts(k, v_old)));
+        // A view of everything asks for the hill's tiles again, and only those.
+        let cam = Camera::from_yaw_pitch(DVec3::new(10_000.0, 30_000.0, 30_000.0), 0.0, -0.75, 1.4, 0.5, 2.0);
+        let mut wanted = t.demand_view(&cam, 1.0);
+        wanted.sort();
+        assert_eq!(wanted, of_a);
+        // A tile of the hill built from the old field is refused; one from the new replaces it.
+        let k = of_a[0];
+        assert!(!t.replace(build_tile(&Field { effects: vec![a.clone(), b.clone()] }, k), v_old, &mut world, &mut meshes, 1.0, 3));
+        let before = t.tile(k).map(|x| x.max).unwrap();
+        assert!(t.replace(build_tile(&t.field.clone(), k), t.version, &mut world, &mut meshes, 1.0, 3));
+        assert!(t.tile(k).map(|x| x.max).unwrap() > before, "the higher hill");
+        assert_eq!((t.stale(), t.resident()), (of_a.len() - 1, all.len()));
+        // The valley moves away: its old tiles go at once (nothing reaches them), its new ones are
+        // wanted; the hill's are untouched.
+        let moved = Effect { centre: [40_000.0, 256.0], ..b.clone() };
+        t.set_field(Field { effects: vec![higher, moved.clone()] }, &mut world, &mut meshes, 4);
+        assert_eq!(t.resident(), of_a.len());
+        assert!(of_b.iter().all(|k| t.tile(*k).is_none()));
+        assert!(!t.replace(build_tile(&Field { effects: vec![b] }, of_b[0]), t.version, &mut world, &mut meshes, 2.0, 5), "no effect reaches it any more");
+        let of_moved = Field { effects: vec![moved] }.tiles();
+        assert!(of_moved.iter().all(|&k| t.tile(k).is_none() && t.accepts(k, t.version)));
     }
 }

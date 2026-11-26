@@ -371,3 +371,50 @@ fn a_removed_cloud_and_model_give_their_memory_back() {
     stage.stop().expect("stop");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The World's W-69 on the Stage: a terrain effect's change rebuilds only the tiles it reaches,
+/// on the worker; the old tiles stay drawn until theirs land (the tile count never drops), and the
+/// other effect's tiles are not touched.
+#[test]
+fn a_terrain_change_rebuilds_only_the_tiles_it_reaches() {
+    let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget((content, dynamics));
+    let hill_at = |x: f64| TerrainEffectSpec { name: format!("hill {x}").into(), ..hill() };
+    let (mut stage, _grants, (world, ws)) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let mut records = Vec::new();
+        for (n, x) in [(30u128, -2000.0), (31, 2000.0)] {
+            let row = s.add_item(ws, Pose::flat(x, 0.0), [32.0, 32.0, 0.0], 0, Authority::Authored).expect("hill");
+            s.set_item_pid(row, Pid(n));
+            records.push((Pid(n), Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, Spatial::Terrain(hill_at(x))));
+        }
+        let records = WorkspaceRecords { lighting: Lighting::default(), materials: Vec::new(), records, slab_materials: Vec::new(), assets: PathBuf::from("/nonexistent") };
+        let world = s.world_install(ws, records);
+        // High above both hills, looking straight down.
+        s.set_spatial(view, world, Camera::from_yaw_pitch(DVec3::new(0.0, 0.0, 6000.0), 0.0, -1.55, 1.05, 0.5, 16.0 / 9.0));
+        (world, ws)
+    })
+    .expect("stage");
+    // Each hill reaches the same number of tiles; the view sees them all.
+    let per_hill = lince_world::terrain::Field { effects: vec![lince_world::records::effect(&hill_at(2000.0), [2000.0, 0.0])] }.tiles().len();
+    let built = wait(&mut stage, world, "both hills' tiles", |p| p.tiles == 2 * per_hill && p.tiles_stale == 0);
+    assert_eq!(built.tiles_built as usize, built.tiles, "{built:?}");
+    // The east hill grows.
+    let higher = TerrainEffectSpec { amplitude: 400.0, ..hill_at(2000.0) };
+    let change = RecordChange::Spatial { placement: Pid(31), content: Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, record: Some(Spatial::Terrain(higher)) };
+    stage.send(StageCtl::World(WorldCtl::Change { workspace: ws, change: Box::new(change) }));
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let done = loop {
+        let p = probe(&mut stage, world);
+        assert_eq!(p.tiles, built.tiles, "a stale tile stays drawn until its rebuild lands: {p:?}");
+        if p.tiles_restaled > 0 && p.tiles_stale == 0 {
+            break p;
+        }
+        assert!(Instant::now() < deadline, "the east hill rebuilt: {p:?}");
+        std::thread::sleep(Duration::from_millis(2));
+    };
+    assert_eq!(done.tiles_restaled as usize, per_hill, "only the east hill's tiles: {done:?}");
+    assert_eq!(done.tiles_built as usize, built.tiles + per_hill, "each rebuilt once: {done:?}");
+    stage.stop().expect("stop");
+}

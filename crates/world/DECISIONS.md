@@ -362,3 +362,13 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   (`ModelAsset::enter_with` takes each slot from the caller). The asset is then held by nothing in
   the World, and the Stage's cache drops it (the Stage's DW-13). `Residency::default` is the empty
   residency a released cloud keeps.
+- **W-69 — A field change re-tiles only the tiles a changed effect reaches** (gap: W-30 and `02e`
+  §11.4 build tiles from the field; DW-9's interim re-tiled everything, releasing every tile at
+  once, so the terrain vanished and came back eight tiles a frame). `changed_tiles(old, new)`
+  compares the effects as multisets (a formula by identity): those in one field and not the other
+  reach the stale tiles, at their old place and their new. `Terrain::set_field` records for each
+  such tile the version that reached it (`changed_at`), releases at once the tiles no effect reaches
+  any more, and keeps the stale ones drawn; `demand_view` asks again for the stale tiles in view;
+  `replace` swaps in a tile built from field version v only if no change reached its key after v
+  and an effect still reaches it, releasing the one drawn there. `accepts(key, v)` tells a job's
+  result from a stale one.

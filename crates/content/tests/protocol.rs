@@ -820,3 +820,87 @@ fn a_tooltip_is_shown_at_once_over_its_control() {
     assert!(asked, "the tip is placed by the Stage: {:?}", d.shell);
     assert!(!d.c.w.tooltip_setting(), "the tooltip setting is off by default (TT5)");
 }
+
+/// The Program's turn-end hook runs once at the end of a turn in which tool code ran (a click
+/// here), before that turn's transaction, and never at rest.
+#[test]
+fn a_turn_end_hook_runs_after_tool_code_and_never_at_rest() {
+    let mut d = double();
+    let clicks = Rc::new(Cell::new(0));
+    let h = clicks.clone();
+    d.w().add_item(1, "Buttons", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0), panel());
+        let b = w.label(col, LayoutStyle::default().pad(4.0), ink(14.0), "Press me");
+        let h = h.clone();
+        w.on_click(b, Action::Fn(Rc::new(move |_, _| h.set(h.get() + 1))));
+        w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+    }));
+    d.place(1, [0.0, 0.0], [200.0, 100.0], Lod::Live);
+    d.pump();
+    d.attach();
+    // What the hook saw: the clicks so far, when it ran.
+    let seen: Rc<RefCell<Vec<u32>>> = Rc::default();
+    let (s2, c2) = (seen.clone(), clicks.clone());
+    d.w().on_turn_end(Rc::new(move |_w: &mut World| s2.borrow_mut().push(c2.get())));
+    for _ in 0..10 {
+        d.pump();
+    }
+    assert!(seen.borrow().is_empty(), "at rest: no turn ran tool code, the hook never ran");
+    d.click(Role::Button, "Press me").unwrap();
+    assert_eq!(*seen.borrow(), vec![1], "once, after the click's handler");
+    for _ in 0..10 {
+        d.pump();
+    }
+    assert_eq!(seen.borrow().len(), 1, "and not again at rest");
+}
+
+/// Removing elements frees their rows and tells the Stage in the same transaction
+/// (`ShellRequest::Remove`): a removal is never half done.
+#[test]
+fn removing_items_frees_their_rows_and_tells_the_stage_at_once() {
+    let mut d = double();
+    for id in [1, 2, 3] {
+        d.w().add_item(id, "Box", Rc::new(|w: &mut World, _, root| {
+            w.label(root, LayoutStyle::default(), ink(14.0), "an element");
+        }));
+        d.place(id, [0.0, id as f32 * 60.0], [200.0, 50.0], Lod::Live);
+    }
+    d.pump();
+    d.keep_txns = true;
+    let before = d.txns.len();
+    d.w().remove(&[1, 3]);
+    d.pump();
+    assert!(!d.c.w.items.contains_key(&1) && !d.c.w.items.contains_key(&3), "gone from Content");
+    assert!(d.c.w.items.contains_key(&2), "the other stays");
+    let removed: Vec<Vec<u32>> = d.shell.iter().filter_map(|r| match r {
+        lince_wire::ShellRequest::Remove { items } => Some(items.clone()),
+        _ => None,
+    }).collect();
+    assert_eq!(removed, vec![vec![1, 3]], "one request for both");
+    assert_eq!(d.txns.len(), before + 1, "in one transaction");
+    // Nothing is sent for an empty list.
+    d.w().remove(&[]);
+    d.pump();
+    assert_eq!(d.shell.iter().filter(|r| matches!(r, lince_wire::ShellRequest::Remove { .. })).count(), 1);
+}
+
+/// The Stage's selection reaches tools as a shell event, in the order selected (for the edit
+/// panel), and a Stage command goes out as a request.
+#[test]
+fn the_selection_reaches_tools_and_a_stage_command_goes_out() {
+    let mut d = double();
+    let heard: Rc<RefCell<Vec<Vec<u32>>>> = Rc::default();
+    let h = heard.clone();
+    d.w().on_shell(Rc::new(move |_w: &mut World, ev: &lince_content::world::ShellEvent| {
+        if let lince_content::world::ShellEvent::Selection { items } = ev {
+            h.borrow_mut().push(items.clone());
+        }
+    }));
+    d.send(UiEvent::Selection { items: vec![7, 3] });
+    d.send(UiEvent::Selection { items: vec![] });
+    d.pump();
+    assert_eq!(*heard.borrow(), vec![vec![7, 3], vec![]]);
+    d.w().stage_command(lince_wire::screen::command::DELETE_SELECTION);
+    d.pump();
+    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Command { command } if *command == lince_wire::screen::command::DELETE_SELECTION)));
+}

@@ -281,7 +281,12 @@ pub struct World {
     pub term_stats: crate::term::TermStats,
     /// The Content thread's wake, for producers on other threads (a terminal's emulator).
     pub wake: Option<Arc<lince_wire::Wake>>,
+    /// What runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
+    pub(crate) turn_end: Vec<TurnEndHook>,
 }
+
+/// What the Program runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
+pub type TurnEndHook = std::rc::Rc<dyn Fn(&mut World)>;
 
 /// Where an element Content declares itself is placed ([`World::declare`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -319,6 +324,9 @@ pub enum ShellEvent {
     DeleteRequest { items: Vec<ItemId> },
     /// The zoom of the canvas a workspace shows (the corner controls' readout).
     CanvasZoom { workspace: u8, zoom: f64 },
+    /// The selection changed: its items in the order they were selected, empty when cleared
+    /// (for the edit panel; no element is told it is selected).
+    Selection { items: Vec<ItemId> },
 }
 
 /// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).
@@ -486,6 +494,7 @@ impl World {
             term_changed: Vec::new(),
             term_stats: Default::default(),
             wake: None,
+            turn_end: Vec::new(),
         }
     }
 
@@ -612,6 +621,45 @@ impl World {
         self.immediate.remove(&id);
         self.items_dirty.remove(&id);
         self.wants_build.retain(|i| *i != id);
+    }
+
+    /// Removes these elements for good (the delete dialog confirmed, an element closed itself):
+    /// their rows and queries go, and an owner's cards' rows with it, as [`World::remove_item`]
+    /// does; then `ShellRequest::Remove` goes in the same transaction, so a removal is never half
+    /// done. The Stage hides the placements for good, removes an owner's cards with it, and saves
+    /// the removal itself as one undo group (stage DS-36): nothing else is sent or saved here.
+    pub fn remove(&mut self, items: &[ItemId]) {
+        if items.is_empty() {
+            return;
+        }
+        for &i in items {
+            // The Stage removes the cards with their owner: only their rows go here.
+            if let Some(o) = self.placed.remove(&i) {
+                let mut cards: Vec<ItemId> = o.items.values().copied().collect();
+                cards.sort_unstable();
+                for c in cards {
+                    self.remove_item(c);
+                }
+            }
+            self.remove_item(i);
+        }
+        self.shell.push(ShellRequest::Remove { items: items.to_vec() });
+    }
+
+    /// Runs a Stage command as its key binding would (`ShellRequest::Command`; a button, the
+    /// palette): `screen::command::DELETE_SELECTION` gathers the selection and answers with
+    /// `ShellEvent::DeleteRequest`.
+    pub fn stage_command(&mut self, command: u32) {
+        self.shell.push(ShellRequest::Command { command });
+    }
+
+    /// Runs `f` once at the end of every turn in which tool code ran — a handler of input or of a
+    /// shell event, a backend message, a worker's result, a computation, a build — before layout
+    /// and publication, so what it changes goes out in the same transaction. Never at rest (a
+    /// turn runs only when something arrived), and not for a turn that only took a terminal's
+    /// rows or applied the Stage's bookkeeping. With no hook, a turn pays one emptiness test.
+    pub fn on_turn_end(&mut self, f: TurnEndHook) {
+        self.turn_end.push(f);
     }
 
     /// Replaces an item's root layout style (its sizing on the canvas).

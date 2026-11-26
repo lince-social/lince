@@ -116,6 +116,9 @@ pub struct Content {
     dyn_pending: rustc_hash::FxHashMap<crate::bus::MutationId, (WorldId, RecordKey)>,
     pub areas: rustc_hash::FxHashMap<AreaId, AreaStatus>,
     stop: bool,
+    /// Tool code ran since the last turn (a handler, a backend message, a worker's result, a
+    /// build): the turn-end hooks run ([`World::on_turn_end`]).
+    ran: bool,
 }
 
 /// The default text style of Content's own UI.
@@ -134,7 +137,7 @@ impl Content {
     }
 
     pub fn from_world(w: World) -> Content {
-        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), queued: Default::default(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), turns_total: 0, busy_ns: 0, txns_total: 0, front: 0, sched: Sched::default(), releasing: Default::default(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false }
+        Content { w, turn: 0, covers_input: 0, published_input: 0, txn_pool: Vec::new(), deferred: VecDeque::new(), queued: Default::default(), bus: VecDeque::new(), dropped_press: Vec::new(), records: Vec::new(), turns_total: 0, busy_ns: 0, txns_total: 0, front: 0, sched: Sched::default(), releasing: Default::default(), access: None, dyn_pending: Default::default(), areas: Default::default(), stop: false, ran: false }
     }
 
     pub fn stopped(&self) -> bool {
@@ -160,6 +163,10 @@ impl Content {
 
     /// Handles one event from the Stage.
     pub fn handle(&mut self, ev: UiEvent) {
+        // Everything but the Stage's bookkeeping reaches tool code.
+        if !matches!(ev, UiEvent::Configure { .. } | UiEvent::Demand { .. } | UiEvent::Block { .. } | UiEvent::ImageFailed { .. } | UiEvent::Frame { .. } | UiEvent::ItemBlock { .. } | UiEvent::Stop) {
+            self.ran = true;
+        }
         let w = &mut self.w;
         match ev {
             UiEvent::Configure { item, size_serial, size, px_per_logical } => {
@@ -303,6 +310,7 @@ impl Content {
                 }
             }
             UiEvent::DeleteRequest { items } => self.w.shell_event(&crate::world::ShellEvent::DeleteRequest { items }),
+            UiEvent::Selection { items } => self.w.shell_event(&crate::world::ShellEvent::Selection { items }),
             UiEvent::ItemBlock { first, count } => self.w.grant_items(first, count),
             // The zoom of the canvas a workspace shows.
             UiEvent::CanvasZoom { workspace, zoom, .. } => self.w.shell_event(&crate::world::ShellEvent::CanvasZoom { workspace, zoom }),
@@ -321,6 +329,7 @@ impl Content {
     /// (shown at once, sent to the backend, confirmed by receipt); its receipt goes back to
     /// Dynamics, so a refused write suspends the Area (R22).
     pub fn dynamics(&mut self, ev: DynContentEvent) {
+        self.ran = true;
         match ev {
             DynContentEvent::Write { world, change, .. } => {
                 let record = change.record;
@@ -708,6 +717,7 @@ impl Content {
         // 3. The backend, bounded.
         let deadline = now_ns() + BUS_BUDGET_NS;
         while let Some(env) = self.bus.pop_front() {
+            self.ran = true;
             self.w.apply_envelope(&env);
             if now_ns() > deadline {
                 break;
@@ -715,7 +725,9 @@ impl Content {
         }
         self.dyn_receipts();
         // Work that came back from the workers (syntax colours, a search).
+        let finished = self.w.jobs.stats.finished;
         self.w.jobs_landed();
+        self.ran |= self.w.jobs.stats.finished != finished;
         // 4. Dependents again.
         self.w.flush();
         rec.t_flush = now_ns();
@@ -736,6 +748,15 @@ impl Content {
         self.w.images_landed();
         // What terminals' emulators wrote: rows moved, rows filled (at most once per frame).
         self.w.terms_poll();
+        // Tool code ran in this turn: the Program's turn-end hooks act on what it left (the
+        // tools' outboxes), before layout, so what they change goes out in this transaction.
+        let ran = std::mem::take(&mut self.ran) || self.w.rt.stats.runs != runs0;
+        if ran && !self.w.turn_end.is_empty() {
+            for h in self.w.turn_end.clone() {
+                h(&mut self.w);
+            }
+            self.w.flush();
+        }
         // 5. Layout.
         self.layout();
         // Pictures shown larger than the version they have ask for a sharper one; pictures
@@ -794,6 +815,7 @@ impl Content {
                 Some(true) => {
                     self.queued.remove(&item);
                     self.w.build_item(item);
+                    self.ran = true;
                 }
             }
             if now_ns() - t0 >= UNIT_NS {
@@ -942,6 +964,7 @@ impl Content {
         let Some(n) = self.access.as_ref().and_then(|a| a.resolve(req.target_node)) else {
             return;
         };
+        self.ran = true;
         if !self.w.rows.is_live(n) {
             return;
         }

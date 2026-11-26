@@ -458,6 +458,19 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   compares the owner order with the last one first and builds the old and new sets only when it
   changed.
 
+- **C-78 — Turn-end hooks, removal, Stage commands, the selection** (main's requests for the
+  Program's default elements; stage DS-35, DS-36). `World::on_turn_end(hook)` runs each hook once
+  at the end of a turn in which tool code ran — a handler of input or of a shell event, a backend
+  message, a worker's result, a computation, a build — before layout and publication, so what it
+  changes goes out in the same transaction. Never at rest (no turn runs), and not after a turn
+  that only applied the Stage's bookkeeping (`Configure`, `Demand`, blocks, frames, item grants)
+  or took a terminal's rows; with no hook a turn pays one emptiness test. `World::remove(items)`
+  frees the rows and queries of the elements and of an owner's cards (as `remove_item`, but
+  sending no `Despawn`: the Stage removes the cards with their owner) and sends
+  `ShellRequest::Remove` in the same transaction; the Stage saves the removal itself, as one undo
+  group. `World::stage_command(command)` runs a Stage command as its key would
+  (`ShellRequest::Command`); `UiEvent::Selection` reaches tools as `ShellEvent::Selection`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

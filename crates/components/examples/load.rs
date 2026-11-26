@@ -154,17 +154,32 @@ fn long_document() -> String {
 }
 
 fn typing_with_cards() -> String {
-    typing(1000)
+    typing(1000, false)
 }
 
 fn typing_alone() -> String {
-    typing(0)
+    typing(0, false)
+}
+
+/// The same, with a turn-end hook set (`World::on_turn_end`) that looks at an empty outbox, as
+/// the Program's does: what a hook costs per key.
+fn typing_with_hook() -> String {
+    typing(0, true)
 }
 
 /// Typing into a field while `cards` template cards are live: the Content time per key, and
 /// where a turn spends it (flush and the bus; releases and layout; publish).
-fn typing(cards: u64) -> String {
+fn typing(cards: u64, hook: bool) -> String {
     let mut d = double([40_000.0, 40_000.0]);
+    let calls = Rc::new(std::cell::Cell::new(0u64));
+    if hook {
+        let outbox: Rc<std::cell::RefCell<Vec<u32>>> = Rc::default();
+        let c2 = calls.clone();
+        d.w().on_turn_end(Rc::new(move |_w: &mut World| {
+            c2.set(c2.get() + 1);
+            let _ = std::mem::take(&mut *outbox.borrow_mut());
+        }));
+    }
     let tools = Tools::install(d.w());
     let def = CardDef { width: 240.0, properties: vec![Property::text("head"), Property::text("quantity")], delete: false };
     let tpl = lince_components::card::compile(d.w(), &def, None);
@@ -209,7 +224,8 @@ fn typing(cards: u64) -> String {
     let (m, p95, max) = spread(t);
     let (rm, _, rmax) = spread(runs);
     let [f, l, p] = phases.map(|v| spread(v).0);
-    format!("typing in a field while {live} items are live: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per key (turn medians: flush {f:.1}, releases and layout {l:.1}, publish {p:.1}); computations per key median {rm:.0}, max {rmax:.0}")
+    let hooked = if hook { format!("; a turn-end hook set, run {} times for {} keys", calls.get(), "the quick brown fox jumps over the lazy dog ".len() * 5) } else { String::new() };
+    format!("typing in a field while {live} items are live: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per key (turn medians: flush {f:.1}, releases and layout {l:.1}, publish {p:.1}); computations per key median {rm:.0}, max {rmax:.0}{hooked}")
 }
 
 fn zoom_sweep() -> String {
@@ -586,10 +602,11 @@ type Scenario = (&'static str, fn() -> String);
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 12] = [
+    let scenarios: [Scenario; 13] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
+        ("typing_with_hook", typing_with_hook),
         ("typing_with_cards", typing_with_cards),
         ("zoom_sweep", zoom_sweep),
         ("memory_per_card", memory_per_card),

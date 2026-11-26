@@ -446,7 +446,7 @@ impl Workspace {
         match kind {
             Kind::Toolbar => toolbar::toolbar(m.clone(), m.edit, workspace),
             Kind::CornerMark => toolbar::corner(toolbar::CORNER_COLOUR),
-            Kind::EditPanel => edit::panel(m.clone(), m.edit, s.panel.clone()),
+            Kind::EditPanel => edit::panel(m.clone(), m.edit, s.panel.clone(), workspace),
             Kind::Palette => Rc::new(move |w: &mut World, item, root| {
                 let st = s.palette(w, item);
                 palette::palette(s.model.clone(), s.panel.clone(), st)(w, item, root)

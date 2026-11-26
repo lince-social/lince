@@ -145,8 +145,9 @@ impl PanelState {
     }
 }
 
-/// The edit panel's builder.
-pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builder {
+/// The edit panel's builder, for the panel of Stage workspace `workspace` (its General page's
+/// view entry turns that workspace).
+pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace: u8) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
@@ -209,7 +210,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>) -> Builde
                     let scroll = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
                     w.node(scroll, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 16.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE)
                 };
-                build_page(w, page, t, &m, &s, fixed);
+                build_page(w, page, t, &m, &s, fixed, workspace);
             });
         });
         // Opening edit mode gives the keyboard to the shown tab's button (EM9).
@@ -265,10 +266,10 @@ fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, rep
 /// filling it: the frame's head and tabs, the page's other rows, and two command rows.
 pub const SHORTCUTS_FIXED_H: f32 = 680.0;
 
-fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<PanelState>, fixed: bool) {
+fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<PanelState>, fixed: bool, workspace: u8) {
     look::heading(w, page, t.heading());
     match t {
-        Tab::General => general(w, page, m),
+        Tab::General => general(w, page, m, workspace),
         Tab::Workspaces => workspaces(w, page, m, st),
         Tab::Store => store(w, page, m, st),
         Tab::Licenses => licences(w, page, m),
@@ -322,7 +323,11 @@ fn number_field(w: &mut World, parent: NodeIdx, m: &Rc<Model>, name: &'static st
     });
 }
 
-fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
+/// The General page's view entry while the workspace is flat, and while it shows in 3D.
+pub const VIEW_FLAT: &str = "View: Flat";
+pub const VIEW_3D: &str = "View: 3D";
+
+fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
     setting_toggle(w, page, m, |s| format!("Always show controls: {}", on_off(s.always_controls)), |s| Setting::AlwaysControls(!s.always_controls));
     // Physics, with its file and its error (EM43).
     look::label(w, page, BODY, INK, "Physics");
@@ -337,6 +342,14 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
     let err = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, DANGER), move |w| w.with(m1.settings, |s| s.settings_error.as_ref().map(|e| format!("Settings error: {e}")).unwrap_or_default()).into());
     w.semantics(err, Semantics { role: Role::Label, name: Some("Settings error".into()), live: Some(Live::Polite), ..Default::default() });
     setting_toggle(w, page, m, |s| if s.tiling { "Tiling on".into() } else { "Tiling off".into() }, |s| Setting::Tiling(!s.tiling));
+    // The workspace's view, flat or 3D, as the toolbar's View control turns it; it navigates
+    // (TU26): the workspace is seen otherwise, nothing in it changes (`05g` §10).
+    let (m1, m2) = (m.clone(), m.clone());
+    let view = look::toggle(w, page, move |w| Arc::from(if m1.is_spatial(w, workspace) { VIEW_3D } else { VIEW_FLAT }), move |w| {
+        let spatial = w.untrack(|w| m2.is_spatial(w, workspace));
+        m2.push(Op::SetSpatial { workspace, spatial: !spatial });
+    });
+    w.set_navigates(view, true);
     // Inspection (EM45).
     let row = look::row(w, page, 4.0);
     for (k, kind) in Inspect::ALL.into_iter().enumerate() {

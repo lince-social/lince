@@ -66,6 +66,11 @@ fn program(rig: &mut Rig, ws: &Workspace) -> Vec<Op> {
                 }
                 rig.w().set(m.workspaces, rows);
             }
+            Op::SetSpatial { workspace, spatial } => {
+                let mut s = rig.w().peek(m.spatial).unwrap();
+                s.insert(*workspace, *spatial);
+                rig.w().set(m.spatial, s);
+            }
             Op::TrashWorkspace(id) => {
                 let mut rows = rig.w().peek(m.workspaces).unwrap();
                 let gone: Vec<WorkspaceRow> = rows.iter().filter(|r| r.id == *id).cloned().collect();
@@ -334,6 +339,52 @@ fn cc_the_toolbar_asks_the_stage_for_its_camera_actions() {
     assert_eq!(program(&mut rig, &ws), [Op::Set(Setting::Tiling(true))]);
     assert!(rig.has(Role::Button, "Tiling on"));
     let _ = Arc::<str>::from("");
+}
+
+/// Flat and 3D from the interface (the shape agreed with the Program): the toolbar's View control
+/// and the General page's entry both ask the Program to turn the workspace they belong to, show
+/// its mode as the Program sets it, and only navigate.
+#[test]
+fn cc_the_view_turns_the_workspace_flat_or_3d_from_the_toolbar_and_the_general_page() {
+    let (mut rig, ws, _) = start([1280.0, 1600.0], 1.0);
+    let m = ws.model();
+    let tooltip = |rig: &Rig, n| rig.d.c.w.rows.handlers.get(&n).and_then(|h| h.tooltip.clone());
+    let flags = |rig: &mut Rig, name: &str| {
+        let n = rig.find(Role::Button, name);
+        let r = rig.d.node_rect(n).expect("laid out");
+        rig.d.hit([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]).map(|h| h.4).expect("its region")
+    };
+    // Flat (nothing set): the caption names what a press shows; its name and tooltip say it whole.
+    let view = rig.find(Role::Button, toolbar::VIEW_3D);
+    assert_eq!(rig.text_of(view), "3D");
+    assert_eq!(tooltip(&rig, view).as_deref(), Some(toolbar::VIEW_3D));
+    assert_ne!(flags(&mut rig, toolbar::VIEW_3D) & lince_wire::hit_flags::NAVIGATE, 0, "it navigates");
+    // Another workspace in 3D changes nothing here.
+    rig.w().set(m.spatial, [(3u8, true)].into_iter().collect());
+    rig.pump();
+    assert!(rig.has(Role::Button, toolbar::VIEW_3D));
+    // A press asks the Program; the control follows what the Program sets, not the press.
+    rig.click(Role::Button, toolbar::VIEW_3D);
+    assert_eq!(m.take_ops(), [Op::SetSpatial { workspace: 0, spatial: true }]);
+    rig.pump();
+    assert!(rig.has(Role::Button, toolbar::VIEW_3D), "unchanged until the Program turns it");
+    rig.click(Role::Button, toolbar::VIEW_3D);
+    assert_eq!(program(&mut rig, &ws), [Op::SetSpatial { workspace: 0, spatial: true }]);
+    let view = rig.find(Role::Button, toolbar::VIEW_FLAT);
+    assert_eq!(rig.text_of(view), "Flat");
+    assert_eq!(tooltip(&rig, view).as_deref(), Some(toolbar::VIEW_FLAT));
+    // The General page shows the mode and turns it back.
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    assert!(rig.has(Role::Button, edit::VIEW_3D));
+    assert_ne!(flags(&mut rig, edit::VIEW_3D) & lince_wire::hit_flags::NAVIGATE, 0, "it navigates");
+    rig.click(Role::Button, edit::VIEW_3D);
+    assert_eq!(program(&mut rig, &ws), [Op::SetSpatial { workspace: 0, spatial: false }]);
+    assert!(rig.has(Role::Button, edit::VIEW_FLAT) && rig.has(Role::Button, toolbar::VIEW_3D), "both follow");
+    // The Program turning it from elsewhere (its commands `view.spatial`, `view.flat`).
+    rig.w().set(m.spatial, [(0u8, true), (3, true)].into_iter().collect());
+    rig.pump();
+    assert!(rig.has(Role::Button, edit::VIEW_3D) && rig.has(Role::Button, toolbar::VIEW_FLAT));
+    assert!(m.take_ops().is_empty());
 }
 
 #[test]

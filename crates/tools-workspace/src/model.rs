@@ -196,6 +196,11 @@ pub enum Op {
     Tutorial(crate::tutorial::TutorialOp),
     /// Open a workspace on this output, focusing an item of it (Overview, OV21).
     OpenWorkspace { workspace: u32, item: Option<ItemId> },
+    /// Show Stage workspace `workspace` in 3D (`spatial`) or flat (the toolbar's View control, the
+    /// General page's entry). The Program saves the workspace's mode (`Cameras::dim`), turns the
+    /// Stage's view (`set_workspace_spatial`), installs the workspace's World on its first turn to
+    /// 3D, and sets [`Model::spatial`] again; until then nothing changes on the screen.
+    SetSpatial { workspace: u8, spatial: bool },
 }
 
 /// The workspace's state, set by the Program, and its outbox.
@@ -227,6 +232,11 @@ pub struct Model {
     /// The zoom of the canvas each Stage workspace shows (`ShellEvent::CanvasZoom`), for the
     /// corner controls' percentage (CC17).
     pub zooms: Signal<rustc_hash::FxHashMap<u8, f64>>,
+    /// Which Stage workspaces show in 3D (absent: flat), as the Program keeps it from every path
+    /// that changes a workspace's mode ([`Op::SetSpatial`], its commands `view.spatial` and
+    /// `view.flat`, a workspace loaded spatial): the toolbar's View control and the General page's
+    /// entry show it.
+    pub spatial: Signal<rustc_hash::FxHashMap<u8, bool>>,
     /// The desktop commands the palette lists after its own (OP14–OP16), from the shortcut table.
     pub commands: Signal<Vec<crate::palette::CommandRow>>,
     /// Every command that can be bound, in the editor's order (SK16).
@@ -266,6 +276,7 @@ impl Model {
             placed: w.signal(Vec::new()),
             licences: w.signal(Vec::new()),
             zooms: w.signal(rustc_hash::FxHashMap::default()),
+            spatial: w.signal(rustc_hash::FxHashMap::default()),
             commands: w.signal(Vec::new()),
             command_table: w.signal(Vec::new()),
             bindings: w.signal(crate::keys::Bindings::default()),
@@ -289,6 +300,11 @@ impl Model {
     /// The settings as they stand (untracked).
     pub fn settings_now(&self, w: &World) -> Settings {
         w.peek(self.settings).unwrap_or_default()
+    }
+
+    /// Whether Stage workspace `workspace` shows in 3D (tracked; absent: flat).
+    pub fn is_spatial(&self, w: &mut World, workspace: u8) -> bool {
+        w.with(self.spatial, |s| s.get(&workspace).copied().unwrap_or(false))
     }
 
     /// Whether window `window`'s program is not responding (tracked).

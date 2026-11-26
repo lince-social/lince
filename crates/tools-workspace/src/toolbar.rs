@@ -56,6 +56,8 @@ pub fn zoom_text(zoom: f64) -> String {
 pub enum Control {
     Tiling,
     Recenter,
+    /// Flat or 3D: the workspace's view (`Op::SetSpatial`).
+    View,
     BringHere,
     ZoomOut,
     Percent,
@@ -63,7 +65,7 @@ pub enum Control {
 }
 
 /// The controls after the Edit toggle and their widths.
-pub const CONTROLS: [(Control, f32); 6] = [(Control::Tiling, 96.0), (Control::Recenter, 92.0), (Control::BringHere, 104.0), (Control::ZoomOut, 40.0), (Control::Percent, 72.0), (Control::ZoomIn, 40.0)];
+pub const CONTROLS: [(Control, f32); 7] = [(Control::Tiling, 96.0), (Control::Recenter, 92.0), (Control::View, 60.0), (Control::BringHere, 104.0), (Control::ZoomOut, 40.0), (Control::Percent, 72.0), (Control::ZoomIn, 40.0)];
 /// Between two controls of the row.
 pub const GAP: f32 = 6.0;
 /// The "More controls" button, which opens the controls that do not fit.
@@ -172,6 +174,35 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
             });
             tiling
         }
+        Control::View => {
+            let view = control(w, parent, width);
+            let m1 = m.clone();
+            look::make_button(w, view, Some(VIEW_3D.into()), move |w| {
+                let spatial = w.untrack(|w| m1.is_spatial(w, workspace));
+                m1.push(Op::SetSpatial { workspace, spatial: !spatial });
+            });
+            // The caption names what a press shows, as a map's 3D button does ("3D" while the
+            // workspace is flat, "Flat" while it shows in 3D); its name and tooltip say it whole.
+            // One computation keeps the three; only text changes, so the hit map is not rebuilt.
+            look::tip(w, view, VIEW_3D, true);
+            let m2 = m.clone();
+            w.bound_label(view, LayoutStyle::default(), look::text(look::BODY, INK), move |w| {
+                let spatial = m2.is_spatial(w, workspace);
+                let name: Arc<str> = Arc::from(view_name(spatial));
+                w.rows.handlers.entry(view).or_default().tooltip = Some(name.clone());
+                if let Some(sem) = w.rows.semantics.get_mut(&view)
+                    && sem.name.as_ref() != Some(&name)
+                {
+                    sem.name = Some(name);
+                    w.sem_dirty.insert(view);
+                }
+                Arc::from(if spatial { "Flat" } else { "3D" })
+            });
+            // Turning the view changes how the workspace is seen, not what it holds (`05g` §10):
+            // it navigates (TU26).
+            w.set_navigates(view, true);
+            view
+        }
         Control::Percent => {
             let m1 = m.clone();
             let pct = control(w, parent, width);
@@ -220,6 +251,15 @@ fn open_more(w: &mut World, more: NodeIdx, k: usize, m: &Rc<Model>, item: ItemId
 
 /// The zoom percentage's name (CC14).
 pub const RESET_ZOOM: &str = "Reset zoom to 100%";
+
+/// The View control's name and tooltip while its workspace is flat, and while it shows in 3D.
+pub const VIEW_3D: &str = "Show in 3D";
+pub const VIEW_FLAT: &str = "Show flat";
+
+/// The View control's name: what a press shows.
+pub fn view_name(spatial: bool) -> &'static str {
+    if spatial { VIEW_FLAT } else { VIEW_3D }
+}
 
 /// The corner mark's builder: a small mark at the bottom-left corner, a button "Show controls"
 /// in the Tab order (CC1–CC3). Its colour and transparency are theme tokens.

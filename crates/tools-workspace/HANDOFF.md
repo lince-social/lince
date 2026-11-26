@@ -6,6 +6,16 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
+## Made by Content under main's one-off, round 7 (2026-11-26, Elements paused)
+
+- **Flat and 3D from the interface** (EL-48; the shape agreed with the Program):
+  `Op::SetSpatial { workspace: u8, spatial: bool }`, `Model::spatial` (`FxHashMap<u8, bool>`, by
+  Stage workspace, absent: flat; `Model::is_spatial`), the toolbar's View control after Recenter
+  ("3D" / "Flat", named "Show in 3D" / "Show flat") and the General page's "View: Flat" /
+  "View: 3D", both pushing the op for the workspace they belong to, both `navigates`, both
+  following the model only. `edit::panel` takes the panel's Stage workspace. Test
+  `cc_the_view_turns_the_workspace_flat_or_3d_from_the_toolbar_and_the_general_page`.
+
 ## Made by Content under main's one-off, round 6 (2026-11-26, Elements paused)
 
 - **Assisted's gate** (EL-43; Content's C-105, stage DS-52): `track_target` sends `World::gate`
@@ -200,6 +210,7 @@ simply not re-set, and the panel keeps showing the old value.
 | `lesson: Option<Lesson>` | the lesson engine; `practice` (the practice workspace is shown: the cut-out and gating apply only then, TU15/TU28) and `samples` (TU26); `target` only while the step waits | per step |
 | `overview_items: Vec<(workspace u32, OverviewItem { item, name, rect, focused })>` | the Stage's placements per workspace; `rect` in the workspace's preview space | when Overview opens |
 | `windows: Vec<(WindowId, Arc<str>)>` (to be added with Content's `windows`, item 0 of "Remaining") | the programs' windows and their titles | when a window maps, unmaps or retitles |
+| `spatial: FxHashMap<u8, bool>` (EL-48) | each Stage workspace's mode (absent: flat) | start, after `Op::SetSpatial`, after `view.spatial` / `view.flat`, a workspace loaded spatial |
 
 Fed by the Stage through the tools' own listeners (nothing to do): `selection`, `zooms`, `edit`.
 
@@ -227,6 +238,9 @@ Fed by the Stage through the tools' own listeners (nothing to do): `selection`, 
   ones and report it.
 - `Tutorial(op)`: to the lesson engine (Next, Skip, Perform, Retry, Continue, Close, Keep, Discard,
   Mode).
+- `SetSpatial { workspace, spatial }` (EL-48): turn that Stage workspace to 3D or flat — save
+  `Cameras::dim`, `set_workspace_spatial`, install the World on its first turn to 3D — then set
+  `spatial` again.
 
 **C. What each `Setting` means**
 
@@ -313,14 +327,10 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    `WindowId` needs Content's `vocab` re-export (tools do not depend on `wire`). `Op::DeleteItems`
    then carries the confirmed windows too, or the dialog calls `World::close_windows` itself. Content will change `{ items }` to `{ items, .. }` in `lib.rs` and
    `tests/null_stage.rs` itself; re-read those files before editing them.
-1. **Flat and 3D from the interface** (main's request from the Program, 26 November; the shape
-   agreed with the Program, not built): `Op::SetSpatial { workspace: u8, spatial: bool }`;
-   `Model::spatial: Signal<FxHashMap<u8, bool>>` (the Program sets it from every path that changes
-   a workspace's mode; absent: flat); a toolbar `Control::View` after Recenter ("3D" while flat,
-   "Flat" while spatial) and a General-page entry in the edit panel, both pushing the op and marked
-   `navigates`. The Program then adds `view.spatial` and `view.flat` to its command table (scope
-   Canvas, unbound) and runs them itself: it saves `Cameras::dim`, calls `set_workspace_spatial`,
-   and installs the World on a workspace's first turn to spatial.
+1. **Flat and 3D from the interface: done** (EL-48, round 7). The Program adds `view.spatial`
+   and `view.flat` to its command table (scope Canvas, unbound), carries out `Op::SetSpatial`
+   (saves `Cameras::dim`, calls `set_workspace_spatial`, installs the World on a workspace's first
+   turn to spatial) and sets `Model::spatial` from every path that changes a mode.
 1. **The tutorial's gating: done** (EL-43, round 6). What the Program's next lesson slice fills
    (`Lesson::target` from its operation-to-control table, `samples`) makes it engage; TU27's
    `Operations::forbidden` is the Program's and independent of the gate.

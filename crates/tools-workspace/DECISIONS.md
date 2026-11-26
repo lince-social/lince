@@ -353,6 +353,23 @@ between possible readings.
   `Op::FolderChosen { requester, folder }` it saves). Test `picker`
   `a_typed_location_shows_its_folder_or_chooses_its_file`.
 
+- **EL-48 — Flat and 3D from the interface** (main's request from the Program; the shape agreed
+  with it; Content under main's one-off, round 7). `Op::SetSpatial { workspace: u8, spatial: bool
+  }` and `Model::spatial: Signal<FxHashMap<u8, bool>>`, which the Program sets from every path
+  that changes a workspace's mode (absent: flat); the toolbar's `Control::View` after Recenter
+  (60 px) and a toggle on the General page after Tiling. **Reading:** the toolbar's caption names
+  what a press shows, as a map's 2D/3D button does — "3D" while flat, "Flat" while in 3D — and its
+  accessible name and tooltip say it whole (`toolbar::VIEW_3D` "Show in 3D", `VIEW_FLAT` "Show
+  flat"), one computation keeping the three; the General page's entry shows the mode as its other
+  toggles show theirs (`edit::VIEW_FLAT` "View: Flat", `VIEW_3D` "View: 3D"). Both follow the
+  model, never the press: nothing changes until the Program sets `spatial` again. Both navigate
+  (TU26): turning the view changes how the workspace is seen, not what it holds (`05g` §10). The
+  General entry turns the Stage workspace its panel belongs to (`edit::panel` takes it, as the
+  toolbar's builder does). On a 400 px output View is the first control behind "More controls".
+  The Program carries the op out (it saves `Cameras::dim`, calls `set_workspace_spatial`, installs
+  the World on a workspace's first turn to 3D) and adds the commands `view.spatial`, `view.flat`.
+  Test `edit_panel` `cc_the_view_turns_the_workspace_flat_or_3d_from_the_toolbar_and_the_general_page`.
+
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):

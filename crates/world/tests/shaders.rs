@@ -284,3 +284,20 @@ fn shader_constants_match_rust() {
         assert!(src.contains(&format!("const {name}: u32 = {value}u;")), "{name}");
     }
 }
+
+/// F5's tile program (`04c` C8): a user's flat effect with the engine's entry points validates with
+/// the Stage's capabilities and translates to SPIR-V, and `LinceTile` is `EffectTileGpu`'s twin.
+#[test]
+fn an_effect_tile_program_translates_and_its_tile_block_matches_rust() {
+    use lince_world::effect::{EffectMode, EffectTileGpu, TILE_FRAGMENT, TILE_VERTEX, program};
+    let source = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv, 0.5 + 0.5 * sin(t), 1.0);\n}\n";
+    for mode in [EffectMode::Flat, EffectMode::Albedo] {
+        let (wrapped, ops) = program(source, mode).expect("a flat effect's program");
+        assert!(ops > 0 && ops < 64, "{ops}");
+        let (module, info) = check(&wrapped, "effect");
+        let vs = to_spirv(&module, &info, naga::ShaderStage::Vertex, TILE_VERTEX);
+        assert_eq!(vs[0], 0x0723_0203, "SPIR-V magic");
+        assert!(to_spirv(&module, &info, naga::ShaderStage::Fragment, TILE_FRAGMENT).len() > 50);
+        same(&module, "LinceTile", size_of::<EffectTileGpu>(), &[("image", offset_of!(EffectTileGpu, image)), ("t", offset_of!(EffectTileGpu, t))]);
+    }
+}

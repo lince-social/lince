@@ -240,6 +240,74 @@ fn block_ops(block: &Block, ops: &[u32], loops: &mut Vec<naga::Span>) -> u32 {
     n
 }
 
+/// The engine's inputs to one tile of an effect slice (`04c` C8), pushed as immediates (16 bytes):
+/// the effect image's size and the time. Its WGSL twin is `LinceTile` in [`TILE_WGSL`].
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct EffectTileGpu {
+    /// The effect image's size, px.
+    pub image: [f32; 2],
+    /// Seconds since the effect view started, wrapped by the Stage.
+    pub t: f32,
+    pub _pad: f32,
+}
+
+/// The engine's part of a flat or albedo program, after the user's functions: a full-image
+/// triangle (the Stage's scissor keeps a tile's pixels) and a fragment entry that calls `shade` at
+/// the pixel's centre in the image's 0–1 coordinates, replaces a NaN by 0, clamps to 0–1 and writes
+/// the colour premultiplied. Its names start with `lince_`/`Lince` (a user's that collide are
+/// reported by [`program`]).
+pub const TILE_WGSL: &str = r#"
+// ── the engine's (04c C8): one tile of an effect slice ──
+struct LinceTile {
+    image: vec2<f32>,
+    t: f32,
+    pad: f32,
+}
+
+var<immediate> lince_tile: LinceTile;
+
+@vertex
+fn lince_vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
+    let x = f32((vi << 1u) & 2u);
+    let y = f32(vi & 2u);
+    return vec4<f32>(x * 2.0 - 1.0, y * 2.0 - 1.0, 0.0, 1.0);
+}
+
+@fragment
+fn lince_fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
+    let raw = shade(frag.xy / lince_tile.image, lince_tile.t);
+    let c = clamp(select(vec4<f32>(0.0), raw, raw == raw), vec4<f32>(0.0), vec4<f32>(1.0));
+    return vec4<f32>(c.rgb * c.a, c.a);
+}
+"#;
+
+/// The engine's entry points of a tile program ([`TILE_WGSL`]).
+pub const TILE_VERTEX: &str = "lince_vs";
+pub const TILE_FRAGMENT: &str = "lince_fs";
+
+/// The program the engine runs for `source` in `mode`, as WGSL for the Stage's naga to translate:
+/// the user's functions, checked ([`check`]), then the engine's entry points ([`TILE_WGSL`]),
+/// validated whole with immediates (the Stage's capability). Its expression bound with it.
+/// Diagnostics as `check`'s; the user's lines keep their numbers (the engine's come after them).
+/// Flat and albedo only: a volume is marched by the engine against the world layer's depth, not
+/// built yet.
+pub fn program(source: &str, mode: EffectMode) -> Result<(String, u32), Vec<Diagnostic>> {
+    if matches!(mode, EffectMode::Volume { .. }) {
+        return Err(vec![Diagnostic::plain("Volume effects are not available yet.")]);
+    }
+    let checked = check(source, mode)?;
+    let wrapped = format!("{source}\n{TILE_WGSL}");
+    let module = naga::front::wgsl::parse_str(&wrapped).map_err(|e| {
+        let at = e.location(&wrapped).filter(|l| l.line_number as usize <= source.lines().count());
+        vec![Diagnostic { line: at.map(|l| l.line_number), column: at.map(|l| l.line_position), message: format!("{} (names starting with `lince_` or `Lince` are the engine's)", e.message()) }]
+    })?;
+    naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::IMMEDIATES)
+        .validate(&module)
+        .map_err(|e| vec![Diagnostic::plain(format!("The program with the engine's entry points does not validate: {}", e.as_inner()))])?;
+    Ok((wrapped, checked.ops_bound))
+}
+
 /// A tile's largest area for a program of `ops_bound` in `mode`, px: as large as fits one slice's
 /// worst case (2 ms) at `ns_per_op` per evaluated expression and pixel (U13, from the calibration),
 /// at most 256 × 256, at least one pixel.
@@ -256,6 +324,22 @@ pub fn worst_ns(px: u64, ops_bound: u32, mode: EffectMode, ns_per_op: f64) -> f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_wraps_a_checked_shade_and_reports_the_engines_names() {
+        let ok = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv.x, uv.y, t, 1.0); }";
+        let (wrapped, ops) = program(ok, EffectMode::Flat).expect("wraps");
+        assert!(wrapped.starts_with(ok) && wrapped.contains("fn lince_fs"), "the user's lines first");
+        assert_eq!(ops, check(ok, EffectMode::Flat).unwrap().ops_bound);
+        // A user's name the engine uses is refused with a diagnostic that says so.
+        let clash = "fn lince_vs() -> f32 { return 1.0; }\nfn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(lince_vs()); }";
+        let found = program(clash, EffectMode::Flat).expect_err("a clash");
+        assert!(found[0].message.contains("engine's"), "{found:?}");
+        // The check's own findings come through unchanged.
+        let looped = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    loop { break; }\n    return vec4<f32>(1.0);\n}";
+        assert!(program(looped, EffectMode::Flat).is_err());
+        assert!(program(ok, EffectMode::Volume { steps: 16 }).is_err(), "volumes are not built yet");
+    }
 
     const RINGS: &str = "
 fn ring(d: f32, t: f32) -> f32 {

@@ -109,8 +109,13 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   configure bounds, the vblank `seq`.
 - To check in the next hold: mpv starts inside lince-next (X-08 and the bounds), and vkcube and
   mpv pace with fifo-v1 (`target/next-compositor/bench/lince-next-fifo`, the 23:06 build).
-- The pan misses (render's): `scripts/summarize-harness.py --classify` on
-  `target/next-compositor/measure/2026-11-25-round3-classified/` sorts each missed refresh.
+- The pan misses (render's): the classified hold (23:26–23:31, probe nested, 3 × 8 s idle and
+  3 × 8 s panning, frozen 22:51 lince-next; `target/next-compositor/measure/
+  2026-11-25-round3-classified/`, `scripts/summarize-harness.py --classify`) found 2/1/1 misses
+  idle and 1/1/1 panning, every one "in time, shown late": the callback came 0.2–2.5 ms after the
+  previous presentation and the commit ~0.1 ms later, ~14 ms before the next vblank, and the
+  frame was still shown a refresh late. The Stage skipped the refresh or did not latch the ready
+  shm commit (the upload worker's copy?). Sent to render through `main`.
 - Still to forward in the glue when shell lands them: `PointerConstraintChanged` (hold the
   cursor) and `ProgramEv::RelativeMotion` → `pointer_relative_motion`; per-output
   `set_surface_scale`.

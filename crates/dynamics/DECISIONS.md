@@ -336,6 +336,77 @@ something that stands in until a later step.
   later global heat — a card or a link added — contracted all of it at the speed cap, compressing
   the piles (D-39, D-43). The alternative is denser seeds from the Stage (shell's), which would
   not group linked cards.
+  *Round 4: superseded by D-46 (its method, and its heat: with contacts, full heat).*
+
+- **D-46 — A graph batch's links reach it; its pre-layout runs coarse to fine with contacts; it
+  ends once its cards are still, and they join asleep** (decision, round 4: the showing
+  regression of D-45, the owner's "a fast first look at every view"; supersedes D-45's method
+  and D-34's anneal for batches with a pre-layout). Five parts:
+  1. *The links* (bug). The Stage sends a batch's links right after the batch (`cards.rs`:
+     `SettleBatch`, then `send_links`), and `SetLinks` never reached a batch's scratch world, so
+     every batch was laid out and settled without its links (round 3's measured layouts too),
+     and the links met the cards only at the next global restart. Now `SetLinks` reaches every
+     batch still settling (a pre-layout under way starts again from where its cards are).
+  2. *Coarse to fine* (`prelayout.rs`). Linked movable cards are merged in pairs, level after
+     level (each node in index order with the unmerged neighbour whose links weigh most for the
+     two weights), until a level would keep more than four fifths of its nodes or has 24 or
+     fewer; a merged node stands for its cards (weight), its box exactly its two children's
+     boxes the clearance apart, stacked or side by side, whichever is squarer, its links
+     summed. Each level, from the coarsest, takes R49's forces with weights (another node
+     pushes as its cards would; a link pulls each end by its weight over the end's) — at
+     weight 1 exactly R49's law, the same kernel (`graph::weighted_layout_acc`); its children
+     then start where its box holds them, so a coarse layout without overlaps unfolds into a
+     finer one without overlaps (an area-equivalent box, tried first, unfolded into jams up to
+     112 units deep). The coarse levels arrange the clusters for a fraction of the cards'
+     iterations; the world's own cards (frozen) are never merged and never move.
+  3. *Contacts*. Links pull a cluster together harder than the clearance push holds, and in
+     R49's physics the cards' boxes carry that load; a layout on positions alone had none, and
+     500 linked cards ended up to 90 units deep in each other. The pre-layout adds a stiff push
+     between overlapping boxes (25 times the clearance stiffness, whatever the heat; 150 times
+     left less to part but a layout a later restart moved 2.7 times as far), and once its
+     cards have converged it projects out what is left: every pair closer than a unit is
+     parted along its axis of least overlap, half each when both move, pass after pass (at
+     most 64); the physical steps part the few units a jammed core may keep. A projection
+     inside every iteration was tried first: one pass could not keep up with the links.
+     *The heat*: D-45 took the cooled proportions (0.15) for a pre-layout without contacts;
+     with contacts the full heat's balance is the one a later restart moves least (1,000
+     cards: 278 units at 0.15, 227 at 0.5, 122 at 1, all else equal), so the pre-layout takes
+     full heat (`Tuning::prelayout_heat`).
+  4. *Convergence*. D-45's step rule (grow by a fifth while the direction holds within 60°,
+     halve on a reversal) let steps hover around a unit near the balance, so no level ever
+     converged — D-45 always ran its 300 iterations. Now a step also shrinks by a fifth when its
+     direction wanders by more than 60° and grows only within about 25°, and a level has
+     converged when its mean step is small (level 0: one unit; a coarse level: 2 % of its
+     largest half-size); each level has an iteration cap (level 0 `Tuning::prelayout_iterations`,
+     default 100; a coarse level what costs 12 passes over the cards, `prelayout_coarse_work`,
+     between 20 and 300 iterations).
+  5. *The end of a batch*. The pre-layout is the layout's settle, so the physical steps that
+     follow run without the layout (heat 0) and only part contacts and carry other Areas'
+     forces. A batch's steps are now a maximum (`05g` §5's 120 by default): it ends once its
+     cards have been slower than the sleep speed, overlapping nothing beyond the slop, with no
+     layout warm, for 8 steps (any batch, not only a graph's), and its cards then join asleep —
+     the world rests at the first step after they show instead of after half a second of
+     stillness, and nothing is stepped, published or drawn for them meanwhile. A batch that
+     runs out of steps still moving joins awake, as before.
+  Figures: "Round 4 measurements". Alternatives weighed (HANDOFF, round 3): a time-capped
+  pre-layout (a deterministic work budget would do; the coarse levels made it unnecessary), a
+  parallel one (more cores for the same work: the owner's priority is the least resources),
+  showing the cards at their seeds and converging over the first frames (visible motion, and
+  `SpawnMode::AfterPhysics` promises cards at rest).
+
+- **D-47 — Rapier reads overlaps back** (gap closed, round 4; D-43 held on the planar engine
+  only). `Engine::overlap` on rapier is the deepest penetration among the contact manifolds of
+  the body's collider, reported as the planar engine reports it (0 within the slop), so a local
+  warmth on rapier also waits until its card is clear (D-43), and a batch on rapier ends only
+  without overlaps (D-46).
+
+- **D-48 — An Area's force never takes a card past the layout's speed cap** (decision, round 4;
+  closes HANDOFF's "Area forces not speed-capped", a deviation from D-39's "Area forces are not
+  limited"). R45's strengths are the user's and are applied whole, but what they add to a
+  card's speed stops at `LAYOUT_MAX_SPEED` (1,000 units/s), as the layout's does: a Newtonian
+  pull of 100,000 from far away reached several thousand units per second and threw cards
+  through the canvas (no visible chaos). Each source is limited on its own: a card under both a
+  layout and an Area may reach at most twice the cap.
 
 ## Engines
 
@@ -571,3 +642,32 @@ real thread in real time (`dynamics-view`); "global" rows are world-only.
   cards either; `02f` §12.6 named the risk (stacking thin slabs under gravity jitters). The
   bench's sleep columns of this session were wrong (rapier's active set is empty before its
   first step) and are fixed for the next run.
+
+## Round 4 figures, world-only (deterministic)
+
+`dynamics-view --world-only --no-resize --global-heat`: 1,000 cards of 280 × 112 and 2,000 links
+(50 clusters of 20) from the Stage's spiral seeds, the links sent right after the batch as the
+Stage sends them; the same binary gives the same layout on every run (the times beside them
+were taken while other workstreams built, and are indicative only). "Later restart": the whole
+layout restarted once it rests (a setting nudged, as a card or a link added would do), the
+cards' mean and largest move until they rest again.
+
+| Configuration | Join: overlaps beyond the slop (deepest) | Batch's physical steps | Later restart: mean / max move, overlaps at rest |
+| --- | --- | --- | --- |
+| Round 3 (630e85f4), links never in the batch | 115 (11.3) | 120 | 113 / 741, 0 |
+| Round 3 with the links fix alone | 2,584 (112.0) | 120 | 458 / 1,050, **1,266 overlaps (deepest 112)** |
+| No pre-layout, links in the batch | 0 | 120 | 1,205 / 3,246, 0 |
+| Round 4: D-46 as committed (level 0 ≤ 100 iterations) | 334 (1.5: resting contacts) | 53, settled | **83 / 468, 0** |
+| Round 4 with level 0 ≤ 60 iterations | 39 (0.5) | 8, settled | 138 / 647, 0 |
+| Round 4 at round 3's heat (0.15), contacts 25× | 1 (0.5) | 8, settled | 278 / 1,128, 0 |
+| Round 4, one level only (no coarsening), 300 iterations | 538 (13.4) | 120, not settled | 110 / 1,071, 1 |
+
+- The links fix alone breaks round 3's method: without contacts the links crush the clusters,
+  the batch works 1.2 s, and the jams stay through every later restart. Round 4's contacts are
+  what make the links usable.
+- Round 4's batches settle: their cards join asleep and the world rests at the first step
+  after they show (0.008 s of simulated time), against 1.09 s in round 3.
+- Product-like inputs (`--cards 112 --varied`, the Program's drag, threaded, real time): cards
+  appear at 0.03 s and rest at once; with natural sizes arriving within 0.5 s, rest 2.4 s after
+  the last size; rest 1.7 s after the drag's release (the Program's run of a mid-edit build
+  measured 15.4 s: its pre-layout jammed linked layouts and D-43 held the dragged region warm).

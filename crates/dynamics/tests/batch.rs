@@ -47,7 +47,8 @@ fn a_batch_settles_out_of_sight_and_joins_at_rest_without_overlap() {
         assert!(poses.iter().all(|e| e.0 < 100), "no batch card is published before the result");
     }
     assert_eq!(done, vec![7]);
-    assert_eq!(slices, 600 / 8);
+    // The steps are at most the batch's; it ends once its cards are still (D-46).
+    assert!(slices <= 600 / 8, "{slices} slices");
     let out = apply(&mut w, WorldCmd::ApplyBatch { batch: 7 });
     let placed = out.stage.iter().find_map(|e| if let DynEvent::Placed { batch: 7, rows } = e { Some(rows.clone()) } else { None }).expect("Placed");
     assert_eq!(placed.len(), 20);
@@ -129,18 +130,51 @@ fn run_to_end(w: &mut World, batch: u32) {
 }
 
 #[test]
-fn a_graph_batch_anneals_and_joins_cold_so_nothing_moves_after_it_is_shown() {
+fn a_graph_batch_joins_cold_and_asleep_so_nothing_moves_after_it_is_shown() {
     let mut w = graph_world();
     apply(&mut w, WorldCmd::SettleBatch { batch: 1, bodies: seeded(60), ticks: 120 });
     apply(&mut w, WorldCmd::SetLinks { links: (0..59).map(|i| (200 + i, 201 + i)).collect::<Vec<_>>().into() });
     run_to_end(&mut w, 1);
+    let report = w.last_batch().expect("the batch's report").clone();
+    assert!(report.settled, "{report:?}");
+    assert!(report.steps < 120, "it ended once still: {report:?}");
+    assert!((200..260).all(|r| w.is_sleeping(r) == Some(true)), "its cards join asleep");
     let shown: Vec<[f64; 3]> = (200..260).map(|r| pos(&w, r)).collect();
     let mut out = Outbox::default();
     let n = settle(&mut w, 600, &mut out);
-    assert!(n < 120, "at rest within a second of joining ({n} steps)");
+    assert!(n <= 1, "at rest at the first step after joining ({n} steps)");
     assert_eq!(w.heat(7), Some(0.0), "the batch's heat, not a restart");
     let moved = (200..260).zip(&shown).map(|(r, p)| ((pos(&w, r)[0] - p[0]).powi(2) + (pos(&w, r)[1] - p[1]).powi(2)).sqrt()).fold(0.0f64, f64::max);
     assert!(moved < 2.0, "the shown cards stay where they appeared (moved up to {moved:.2})");
+}
+
+/// The Stage sends a batch's links right after the batch (`cards.rs`: `SettleBatch`, then
+/// `send_links`); they used to stay out of the batch's scratch world, so every batch was laid
+/// out without its links. Now they reach a batch still settling: the same layout as links known
+/// before the batch, and linked cards end closer than without links (D-46).
+#[test]
+fn links_sent_right_after_a_batch_reach_it_and_its_cards_are_laid_out_with_them() {
+    let links: Vec<(u32, u32)> = (0..59u32).filter(|i| i % 10 != 9).map(|i| (200 + i, 201 + i)).collect();
+    let run = |when: u8| {
+        let mut w = graph_world();
+        if when == 0 {
+            apply(&mut w, WorldCmd::SetLinks { links: links.clone().into() });
+        }
+        apply(&mut w, WorldCmd::SettleBatch { batch: 1, bodies: seeded(60), ticks: 120 });
+        if when == 1 {
+            apply(&mut w, WorldCmd::SetLinks { links: links.clone().into() });
+        }
+        run_to_end(&mut w, 1);
+        (200..260).map(|r| pos(&w, r)).collect::<Vec<_>>()
+    };
+    let (before, after, none) = (run(0), run(1), run(2));
+    for (k, (a, b)) in before.iter().zip(&after).enumerate() {
+        assert_eq!(a.map(f64::to_bits), b.map(f64::to_bits), "card {}: links before or right after the batch lay it out alike", 200 + k);
+    }
+    let mean_link = |p: &[[f64; 3]]| links.iter().map(|&(a, b)| dist2(p[(a - 200) as usize], p[(b - 200) as usize])).sum::<f64>() / links.len() as f64;
+    let (with, without) = (mean_link(&after), mean_link(&none));
+    eprintln!("linked cards {with:.0} apart on average with the links, {without:.0} without");
+    assert!(with < 0.7 * without, "with the links {with:.0}, without {without:.0}");
 }
 
 #[test]

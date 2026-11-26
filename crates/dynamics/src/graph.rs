@@ -230,7 +230,7 @@ pub fn sanitize(s: GraphLayout) -> GraphLayout {
 /// Reused memory of the force pass.
 #[derive(Clone, Debug, Default)]
 pub struct LayoutScratch {
-    keyed: Vec<(i64, u32)>,
+    pub(crate) keyed: Vec<(i64, u32)>,
     rep: Vec<V2>,
     clr: Vec<V2>,
     /// Pairs within repulsion reach in the last pass.
@@ -276,6 +276,20 @@ impl Neighbours {
 
     pub fn is_empty(&self) -> bool {
         self.partner.is_empty()
+    }
+
+    /// Rebuilds the list if a pair outside it may have come within reach (as the force pass
+    /// does): for passes over the pairs other than the forces (a pre-layout's overlap
+    /// projection, D-46).
+    pub(crate) fn ensure(&mut self, pos: &[V2], half: &[V2], clearance: f64, keyed: &mut Vec<(i64, u32)>) {
+        if self.stale(pos, half, clearance) {
+            self.build(pos, half, clearance, keyed);
+        }
+    }
+
+    /// Every listed pair `(i, j)` once, in the list's fixed order.
+    pub(crate) fn pairs(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.order.iter().enumerate().flat_map(move |(a, &i)| self.partner[self.first[a] as usize..self.first[a + 1] as usize].iter().map(move |&j| (i as usize, j as usize)))
     }
 
     fn stale(&self, pos: &[V2], half: &[V2], clearance: f64) -> bool {
@@ -387,6 +401,46 @@ fn fallback_dir(i: u32, j: u32) -> V2 {
 /// half-sizes of the cards' boxes.
 #[expect(clippy::too_many_arguments, reason = "the kernel's inputs: settings, heat, members, links, and its three kinds of memory")]
 pub fn layout_acc(s: &GraphLayout, heat: &[f64], pos: &[V2], half: &[V2], links: &[(u32, u32)], acc: &mut Vec<V2>, scr: &mut LayoutScratch, near: &mut Neighbours) {
+    forces::<false>(s, heat, pos, half, &[], links, &[], acc, scr, near);
+}
+
+/// The same law on a coarse level of a batch's pre-layout (DECISIONS.md D-46): node `i` stands
+/// for `weight[i]` cards, so another node pushes it as that node's cards would (× its weight),
+/// and a link of weight `w` pulls each end by `w ÷` the end's weight (its cards share the pull).
+/// With every weight 1 it is [`layout_acc`] exactly.
+#[expect(clippy::too_many_arguments, reason = "the kernel's inputs, with the weights of a coarse level")]
+pub fn weighted_layout_acc(
+    s: &GraphLayout,
+    heat: &[f64],
+    pos: &[V2],
+    half: &[V2],
+    weight: &[f64],
+    links: &[(u32, u32)],
+    link_weight: &[f64],
+    acc: &mut Vec<V2>,
+    scr: &mut LayoutScratch,
+    near: &mut Neighbours,
+) {
+    debug_assert!(weight.len() == pos.len() && link_weight.len() == links.len());
+    forces::<true>(s, heat, pos, half, weight, links, link_weight, acc, scr, near);
+}
+
+/// R49's forces; `W`: node and link weights apply (a pre-layout's coarse level). Unweighted, a
+/// weight is the constant 1, whose products the compiler removes (`x × 1.0` is exact).
+#[expect(clippy::too_many_arguments, reason = "the kernel's inputs")]
+#[inline(always)]
+fn forces<const W: bool>(
+    s: &GraphLayout,
+    heat: &[f64],
+    pos: &[V2],
+    half: &[V2],
+    weight: &[f64],
+    links: &[(u32, u32)],
+    link_weight: &[f64],
+    acc: &mut Vec<V2>,
+    scr: &mut LayoutScratch,
+    near: &mut Neighbours,
+) {
     let n = pos.len();
     acc.clear();
     acc.resize(n, [0.0, 0.0]);
@@ -420,6 +474,7 @@ pub fn layout_acc(s: &GraphLayout, heat: &[f64], pos: &[V2], half: &[V2], links:
         for (a, &i) in near.order.iter().enumerate() {
             let i = i as usize;
             let (pi, hi) = (pos[i], half[i]);
+            let wi = if W { weight[i] } else { 1.0 };
             let cold_i = heat[i] <= 0.0;
             let (mut ri, mut ci) = ([0.0f64; 2], [0.0f64; 2]);
             for &j in &near.partner[near.first[a] as usize..near.first[a + 1] as usize] {
@@ -427,6 +482,7 @@ pub fn layout_acc(s: &GraphLayout, heat: &[f64], pos: &[V2], half: &[V2], links:
                 if cold_i && heat[j] <= 0.0 {
                     continue;
                 }
+                let wj = if W { weight[j] } else { 1.0 };
                 let dx = pos[j][0] - pi[0];
                 let dy = pos[j][1] - pi[1];
                 let d2 = dx * dx + dy * dy;
@@ -452,21 +508,21 @@ pub fn layout_acc(s: &GraphLayout, heat: &[f64], pos: &[V2], half: &[V2], links:
                     let m = w * 16.0 * s.repulsion;
                     [m * u[0], m * u[1]]
                 };
-                ri[0] -= f[0];
-                ri[1] -= f[1];
-                rep[j][0] += f[0];
-                rep[j][1] += f[1];
+                ri[0] -= wj * f[0];
+                ri[1] -= wj * f[1];
+                rep[j][0] += wi * f[0];
+                rep[j][1] += wi * f[1];
                 let ox = sx + clearance - dx.abs();
                 let oy = sy + clearance - dy.abs();
                 if ox > 0.0 && oy > 0.0 {
                     if ox < oy {
                         let push = CLEARANCE_STIFFNESS * ox * if dx >= 0.0 { 1.0 } else { -1.0 };
-                        ci[0] -= push;
-                        clr[j][0] += push;
+                        ci[0] -= wj * push;
+                        clr[j][0] += wi * push;
                     } else {
                         let push = CLEARANCE_STIFFNESS * oy * if dy >= 0.0 { 1.0 } else { -1.0 };
-                        ci[1] -= push;
-                        clr[j][1] += push;
+                        ci[1] -= wj * push;
+                        clr[j][1] += wi * push;
                     }
                 }
             }
@@ -481,7 +537,7 @@ pub fn layout_acc(s: &GraphLayout, heat: &[f64], pos: &[V2], half: &[V2], links:
 
     // Link springs, on edge-to-edge gaps (R25).
     let rest_gap = s.link_spacing.max(clearance);
-    for &(i, j) in links {
+    for (l, &(i, j)) in links.iter().enumerate() {
         let (i, j) = (i as usize, j as usize);
         let dx = pos[j][0] - pos[i][0];
         let dy = pos[j][1] - pos[i][1];
@@ -492,10 +548,11 @@ pub fn layout_acc(s: &GraphLayout, heat: &[f64], pos: &[V2], half: &[V2], links:
         let u = [dx / d, dy / d];
         let rest = box_edge_distance(half[i], u) + box_edge_distance(half[j], u) + rest_gap;
         let f = LINK_STIFFNESS * (d - rest);
-        scr.rep[i][0] += f * u[0];
-        scr.rep[i][1] += f * u[1];
-        scr.rep[j][0] -= f * u[0];
-        scr.rep[j][1] -= f * u[1];
+        let (fi, fj) = if W { (f * link_weight[l] / weight[i], f * link_weight[l] / weight[j]) } else { (f, f) };
+        scr.rep[i][0] += fi * u[0];
+        scr.rep[i][1] += fi * u[1];
+        scr.rep[j][0] -= fj * u[0];
+        scr.rep[j][1] -= fj * u[1];
     }
 
     for i in 0..n {

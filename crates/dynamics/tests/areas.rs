@@ -362,3 +362,25 @@ fn physics_off_still_works_out_membership_when_items_move() {
     assert_eq!(writes(&out).len(), 1);
     assert_eq!(w.tick(), 0, "nothing stepped");
 }
+
+#[test]
+fn a_strong_pull_never_throws_a_card_past_the_speed_cap() {
+    // D-48: an Area's strength is the user's, but what it adds to a card's speed stops at the
+    // layout's cap (1,000 units/s); a Newtonian pull of 100,000 from 1,500 units away would
+    // otherwise reach several thousand units per second before the card arrives.
+    let mut w = world();
+    let mut a = AreaSpec::rect([0.0, 0.0], [200.0, 200.0]);
+    a.forces.push(Force { kind: ForceKind::Attract, law: ForceLaw::Newtonian, strength: 100_000.0, target: None });
+    a.selector = Some(Arc::new(RecordSet::from_query_order(1..2)));
+    area(&mut w, 1, a);
+    record_card(&mut w, 1, 1_500.0, 0.0, 1);
+    let mut top = 0.0f32;
+    for _ in 0..1_200 {
+        steps(&mut w, 1);
+        let v = w.vel(1).unwrap().lin;
+        top = top.max((v[0] * v[0] + v[1] * v[1]).sqrt());
+    }
+    assert!(top <= 1_000.5, "fastest {top:.1} units/s");
+    assert!(top > 900.0, "it still travels at the cap: {top:.1}");
+    assert!(pos(&w, 1)[0].abs() < 1_000.0, "and comes near: {:?}", pos(&w, 1));
+}

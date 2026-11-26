@@ -20,6 +20,7 @@ pub mod engine;
 pub mod geom;
 pub mod graph;
 pub mod plane;
+pub mod prelayout;
 pub mod statics;
 pub mod thread;
 pub mod triggers;
@@ -33,7 +34,7 @@ pub use lince_wire::{
 };
 pub use thread::{Config, Links, LocalEnds, Report, WorldLog, local_links, replay, spawn};
 pub use statics::{StaticId, StaticShape};
-pub use world::{Outbox, Restart, StepStats, Tuning, World, WorldCmd};
+pub use world::{BatchReport, Outbox, Restart, StepStats, Tuning, World, WorldCmd};
 
 /// The physics engine, for tools that inspect it.
 #[cfg(not(feature = "f32"))]

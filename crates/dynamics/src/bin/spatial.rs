@@ -9,7 +9,9 @@
 //! merged for a reader at 60 Hz as in `dynamics-h1`). Reported: step mean and quantiles, snapshot
 //! cost, when the bodies sleep (half, 95 %, all), and the share of a core at 120 Hz while awake.
 //!
-//! Usage: `dynamics-spatial [--bodies N] [--max S] [--gravity G] [--damping C] [--json]`
+//! Usage: `dynamics-spatial [--bodies N] [--max S] [--gravity G] [--damping C] [--sleep-speed V]
+//! [--slab D] [--iterations I] [--json]` (the last three: the world's settings, for item 2 of
+//! HANDOFF's next steps: piles of thin cards that do not rest).
 
 use lince_dynamics::{BodyKind, BodySpec, Outbox, Pose, StaticShape, World, WorldCmd, WorldSettings};
 use std::sync::Arc;
@@ -109,8 +111,12 @@ fn main() {
     let gravity: f64 = arg("--gravity").and_then(|v| v.parse().ok()).unwrap_or(9_810.0);
     let damping: f64 = arg("--damping").and_then(|v| v.parse().ok()).unwrap_or(0.5);
     let json = std::env::args().any(|a| a == "--json");
+    let d = WorldSettings::default();
+    let sleep_speed: f64 = arg("--sleep-speed").and_then(|v| v.parse().ok()).unwrap_or(d.sleep_speed);
+    let slab: f64 = arg("--slab").and_then(|v| v.parse().ok()).unwrap_or(d.slab);
+    let iterations: u8 = arg("--iterations").and_then(|v| v.parse().ok()).unwrap_or(d.solver_iterations);
 
-    let settings = WorldSettings { physics: true, spatial: true, gravity: [0.0, 0.0, -gravity], damping, ..WorldSettings::default() };
+    let settings = WorldSettings { physics: true, spatial: true, gravity: [0.0, 0.0, -gravity], damping, sleep_speed, slab, solver_iterations: iterations, ..d };
     let mut w = World::new(1, settings);
     let mut out = Outbox::default();
     let shapes = room();
@@ -190,7 +196,7 @@ fn main() {
     let merge = merge_ns.iter().sum::<u64>() as f64 / merge_ns.len().max(1) as f64;
     let loadavg = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
     let summary = format!(
-        "{{\"bodies\":{n},\"engine\":\"rapier3d-f64\",\"profile\":\"{}\",\"statics\":{statics},\"statics_in_engine\":{run_by_engine},\"mesh_triangles\":{triangles},\"gravity\":{gravity},\"damping\":{damping},\"steps\":{steps},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"awake_mean\":{:.1},\"contacts_max\":{contacts_max},\"half_asleep_s\":{half_asleep:.3},\"asleep_95_s\":{most_asleep:.3},\"rest_s\":{rest_s:.3},\"cpu_share_awake\":{:.4},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\"}}",
+        "{{\"bodies\":{n},\"engine\":\"rapier3d-f64\",\"profile\":\"{}\",\"sleep_speed\":{sleep_speed},\"slab\":{slab},\"iterations\":{iterations},\"statics\":{statics},\"statics_in_engine\":{run_by_engine},\"mesh_triangles\":{triangles},\"gravity\":{gravity},\"damping\":{damping},\"steps\":{steps},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"awake_mean\":{:.1},\"contacts_max\":{contacts_max},\"half_asleep_s\":{half_asleep:.3},\"asleep_95_s\":{most_asleep:.3},\"rest_s\":{rest_s:.3},\"cpu_share_awake\":{:.4},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\"}}",
         if cfg!(debug_assertions) { "debug" } else { "release" },
         mean / 1e6,
         quantile(&sorted, 0.5) / 1e6,

@@ -629,12 +629,18 @@ impl Engine {
         }
     }
 
-    /// The body's deepest overlap with a partner at the end of the last step, units (planar
-    /// engine; rapier: 0, its penetrations are not read back).
+    /// The body's deepest overlap with a partner at the end of the last step, units; 0 when
+    /// none goes beyond the planar engine's slop. Rapier: the deepest penetration among its
+    /// collider's contact manifolds (D-43 on both engines, D-47).
     pub fn overlap(&self, h: BodyHandle) -> f64 {
         match self {
             Engine::Planar(p) => p.plane.overlap(Self::ph(h)),
-            Engine::Rapier(_) => 0.0,
+            Engine::Rapier(e) => {
+                let Some(rb) = e.bodies.get(Rapier::h(h)) else { return 0.0 };
+                let Some(&c) = rb.colliders().first() else { return 0.0 };
+                let deepest = e.narrow.contact_pairs_with(c).filter_map(|pair| pair.find_deepest_contact()).fold(0.0f64, |d, (_, contact)| d.max(-f(contact.dist)));
+                if deepest > plane::SLOP { deepest } else { 0.0 }
+            }
         }
     }
 

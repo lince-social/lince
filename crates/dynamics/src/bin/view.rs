@@ -8,9 +8,13 @@
 //! (`Placed`), the last layout restart, when the view comes to rest (the settled snapshot), the
 //! frames with motion, and the thread's steps.
 //!
-//! Usage: `dynamics-view [--cards N] [--links M] [--ticks K] [--resize-window S | --no-resize |
-//! --open] [--drag S [--drop]] [--no-prelayout] [--max S] [--world-only [--converge] [--diag]
-//! [--global-heat]] [--json]`
+//! `--varied`: each card its own natural size (240–360 × 80–240, as the product's cards), the
+//! seeds from their mean area as the Stage's `graph_seeds` takes them; with `--cards 112` and
+//! `--drag 4`, the Program's cards run (`crates/next/src/window.rs`).
+//!
+//! Usage: `dynamics-view [--cards N] [--links M] [--varied] [--ticks K] [--resize-window S | --no-resize |
+//! --open] [--drag S [--drop]] [--no-prelayout] [--pre-iterations I] [--pre-coarse W] [--max S]
+//! [--world-only [--converge] [--diag] [--global-heat]] [--json]`
 //! With `LINCE_DYNAMICS_TRACE=1` the thread prints its trace (heat, restarts by cause, commands).
 
 use lince_dynamics::{AreaSpec, BodyKind, BodySpec, Config, DynCmd, DynEvent, GraphLayout, Outbox, Pose, Reach, Tuning, World, WorldCmd, WorldSettings, local_links, spawn};
@@ -35,10 +39,11 @@ fn arg(name: &str) -> Option<String> {
 }
 
 /// The Stage's seeds (`lince_stage::shell::arrange::graph_seeds`): a golden-angle spiral, each
-/// card owning three times its box with clearance.
-fn seeds(n: usize, size: [f64; 2], clearance: f64) -> Vec<[f64; 2]> {
+/// card owning three times the mean box with clearance.
+fn seeds(sizes: &[[f64; 2]], clearance: f64) -> Vec<[f64; 2]> {
     const GOLDEN: f64 = 2.399_963_229_728_653;
-    let area = (size[0] + clearance) * (size[1] + clearance);
+    let n = sizes.len();
+    let area = sizes.iter().map(|s| (s[0] + clearance) * (s[1] + clearance)).sum::<f64>() / n.max(1) as f64;
     let c = (3.0 * area / std::f64::consts::PI).sqrt();
     (0..n)
         .map(|k| {
@@ -85,7 +90,10 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
     }
     t.prelayout_heat = num("--pre-heat", t.prelayout_heat);
     t.prelayout_iterations = num("--pre-iterations", f64::from(t.prelayout_iterations)) as u32;
+    t.prelayout_coarse_work = num("--pre-coarse", t.prelayout_coarse_work);
     w.set_tuning(t);
+    let json = std::env::args().any(|a| a == "--json");
+    let mut summary: Vec<String> = vec![format!("\"cards\":{cards}"), "\"mode\":\"world-only\"".to_string()];
     eprintln!("tuning: {t:?}");
     let mut out = Outbox::default();
     let spec_again = spec.clone();
@@ -104,9 +112,31 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
     w.all_poses(&mut all);
     let radius = all.iter().map(|e| e.1.pos[0].hypot(e.1.pos[1])).fold(0.0f64, f64::max);
     eprintln!("batch: {batch_ms:.1} ms of work (pre-layout and {ticks} steps); the cards within {radius:.0} of the centre");
+    if let Some(r) = w.last_batch() {
+        eprintln!(
+            "batch report: pre-layout {:.1} ms, iterations by level (cards first) {:?}, projection {:?}; {} physical steps {:.1} ms; settled {}",
+            r.prelayout_ns as f64 / 1e6,
+            r.prelayout_iterations,
+            r.projection,
+            r.steps,
+            r.steps_ns as f64 / 1e6,
+            r.settled
+        );
+        summary.push(format!(
+            "\"prelayout_ms\":{:.2},\"levels\":{},\"fine_iterations\":{},\"batch_steps\":{},\"batch_steps_ms\":{:.2},\"settled\":{}",
+            r.prelayout_ns as f64 / 1e6,
+            r.prelayout_iterations.first().map_or(0, Vec::len),
+            r.prelayout_iterations.first().and_then(|v| v.first()).copied().unwrap_or(0),
+            r.steps,
+            r.steps_ns as f64 / 1e6,
+            r.settled
+        ));
+    }
+    summary.push(format!("\"batch_ms\":{batch_ms:.2},\"radius\":{radius:.0}"));
     w.all_poses(&mut all);
     let o = overlaps(&w, &all, 0.5);
     eprintln!("joined: {} cards; overlaps beyond the slop {} (deepest {:.1}, mean {:.1})", all.len(), o.0, o.1, o.2);
+    summary.push(format!("\"joined_overlaps\":{},\"joined_deepest\":{:.2}", o.0, o.1));
     // `--converge`: before the sizes, the layout restarted as a whole (a setting nudged) and run
     // until it rests, to see how a layout near its balance takes the same sizes.
     if std::env::args().any(|a| a == "--converge") {
@@ -177,6 +207,7 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
         }
         if rest && next == resizes.len() {
             eprintln!("at rest at {:.2} s of simulated time: {:.2} s after the last resize; peak speed {peak:.1} (after the last resize {peak_after:.1}); {cpu_steps} steps", step as f64 / 120.0, step as f64 / 120.0 - last_resize);
+            summary.push(format!("\"rest_s\":{:.3},\"rest_after_last_change_s\":{:.3},\"peak_speed\":{peak:.1}", step as f64 / 120.0, step as f64 / 120.0 - last_resize));
             break;
         }
     }
@@ -215,6 +246,7 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
             o.0,
             o.1
         );
+        summary.push(format!("\"global_rest_s\":{:.2},\"global_mean\":{mean:.1},\"global_max\":{max:.1},\"global_peak\":{top:.1},\"global_overlaps\":{}", n as f64 / 120.0, o.0));
     }
     // `--drag S [--drop]` after the rest, as in the threaded run: the card nearest the centre held
     // where it is and dragged 1,200 units along a diagonal over S seconds, the pointer moving at
@@ -272,6 +304,9 @@ fn world_only(cards: u32, ticks: u32, l: Vec<(u32, u32)>, bodies: Vec<(u32, Body
         );
     }
     eprintln!("{cards} cards, {:.2} s of wall time", t.elapsed().as_secs_f64());
+    if json {
+        println!("{{{}}}", summary.join(","));
+    }
 }
 
 /// `--diag`'s memory: per overlapping pair, its last steps as (step, overlap x, overlap y,
@@ -368,12 +403,14 @@ fn main() {
     spec.graph = Some(layout);
     spec.own_cards_only = true;
     spec.reach = Reach::Unlimited;
-    let size = [280.0, 112.0];
-    let bodies: Vec<_> = seeds(cards as usize, size, layout.clearance)
+    let varied = std::env::args().any(|a| a == "--varied");
+    let mut size_rng = Lcg(0x5eed_0004);
+    let sizes: Vec<[f64; 2]> = (0..cards).map(|_| if varied { [240.0 + (size_rng.f() * 120.0).round(), 80.0 + (size_rng.f() * 160.0).round()] } else { [280.0, 112.0] }).collect();
+    let bodies: Vec<_> = seeds(&sizes, layout.clearance)
         .into_iter()
         .enumerate()
         .map(|(k, p)| {
-            (k as u32, BodySpec { pose: Pose::flat(p[0], p[1]), size, kind: BodyKind::Dynamic, group: None, record: Some(k as u64), source: Some(area), flags: 0 })
+            (k as u32, BodySpec { pose: Pose::flat(p[0], p[1]), size: sizes[k], kind: BodyKind::Dynamic, group: None, record: Some(k as u64), source: Some(area), flags: 0 })
         })
         .collect();
     let cluster = 20u32.min(cards.max(1));
@@ -394,7 +431,13 @@ fn main() {
         // `--open`: one card near the centre (the spiral's first) opens to 680 × 400 at once.
         vec![(0.0, 0, [680.0, 400.0])]
     } else {
-        (0..cards).map(|k| (rng.f() * window, k, [280.0, 80.0 + (rng.f() * 80.0).round()])).collect()
+        (0..cards)
+            .map(|k| {
+                let t = rng.f() * window;
+                let h = if varied { (sizes[k as usize][1] * (0.8 + 0.4 * rng.f())).round() } else { 80.0 + (rng.f() * 80.0).round() };
+                (t, k, [sizes[k as usize][0], h])
+            })
+            .collect()
     };
     resizes.sort_by(|a, b| a.0.total_cmp(&b.0));
     if std::env::args().any(|a| a == "--world-only") {
@@ -406,6 +449,12 @@ fn main() {
     let mut tuning = Tuning::default();
     if std::env::args().any(|a| a == "--no-prelayout") {
         tuning.prelayout_iterations = 0;
+    }
+    if let Some(v) = arg("--pre-iterations").and_then(|v| v.parse().ok()) {
+        tuning.prelayout_iterations = v;
+    }
+    if let Some(v) = arg("--pre-coarse").and_then(|v| v.parse().ok()) {
+        tuning.prelayout_coarse_work = v;
     }
     let join = spawn(Config { tuning: Some(tuning), ..Config::default() }, thread_links);
     ends.cmd.send(DynCmd::World { world, settings: WorldSettings { physics: true, ..WorldSettings::default() } });

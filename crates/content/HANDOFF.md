@@ -53,11 +53,26 @@ library (`organ`); `Tools` installs them for the Program.
   `text_selection`, and `SetTextSelection` (gated like a focus); Parley's `accesskit` feature is
   on (`Field::access_runs`, `Field::select_from_access`). Not yet: read-only text and the code
   view as runs.
+- **Only the core sends the Stage requests** (C-112): `World::shell` is `pub(crate)`; built-in
+  code asks through the World's typed calls. Nothing outside Content used it.
 - **A summary's thumbnail from the Live decode** (C-111, queue item 5): a summary picture's Live
   decode also resizes its pixels into the thumbnail the summary will need, kept unsent
   (`Entry::thumb_ready`) and sent when the card is let go — no second decode of the bytes.
   `image::thumb_from`, `ImageStats::{thumbs_decoded, thumbs_from_live}`; the load scenario
   `thumbs_from_live`.
+
+Round 7 figures — thumbnails from the Live decode (the measuring lock, 17:10, quiet by
+`wait-quiet.sh` with other workstreams' rustc at idle priority capped to a core by the hold, load
+8.9–9.9, CPU mean 2.0–2.5 GHz powersave, GPU busy 7 %, package 94–100 °C; fast profile, built from
+f84b3bc0 (`load.tree`); one process, three runs; raw output and ambient in
+`target/next-content/measure/thumbs-20261126-1709/`):
+
+| What | Figure (median, spread of three) |
+| --- | --- |
+| 200 picture cards of 320 × 180 built at zoom 1, zoomed out and let go | 4.3 µs of Content time per card (4.0–4.3); 200 thumbnails sent from the Live decode, 0 decoded, 200 summaries drawing the picture |
+| A worker's thumbnail of 108 × 81 from a 2048 × 1536 JPEG photo | decoded from the bytes 32.6 ms (30.1–32.8); made from its Live version (512 × 384) 0.77 ms (0.77–1.30) |
+| The same from a 320 × 240 PNG | decoded 821 µs (778–913); from the Live version (320 × 240) 421 µs (378–496) |
+| For reference, never-built summaries (`summary_pictures`, unchanged) | a thumbnail landing 14.9 µs of Content time (14.0–15.7); a worker's decode 908 µs (842–999) |
 - **In tools-workspace and controls, under main's one-off (Elements paused):** flat and 3D from
   the interface (EL-48), the picker's last folders across restarts (EL-49), a refused command's
   reason as a notice that goes by itself (EL-50), and the two flaky idle checks of its
@@ -247,6 +262,10 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 
 ## Uncommitted or half-done
 
+Round 7: nothing uncommitted at the last commit. Not built: a built-in that offers a move (C-106);
+read-only text and the code view as text runs (C-110); compositions on the template path; the
+text tools.
+
 Round 6: nothing uncommitted at the last commit. Not built: narrowing `World::shell`; a built-in
 that offers a move (C-106); the Program naming its never-built picture items' summary pictures
 (`World::summary_picture`, told to the Program).
@@ -346,6 +365,11 @@ swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dyn
 real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, the bus,
 `Content::run`), `crates/tools-boards`, `crates/controls` and the other tool crates.
 
+Round 7 additions: `World::{after, cancel_timer, next_timer, run_timers}`, `world::TimerId`
+(C-109); `Field::{access_runs, select_from_access}` (C-110); `image::thumb_from`,
+`Entry::thumb_ready`, `ImageStats::{thumbs_decoded, thumbs_from_live}` (C-111). Narrowed:
+`World::shell` is `pub(crate)` (C-112).
+
 Round 6 additions: `World::{gate, gated, gate_allows, gate_lists, set_navigates}`,
 `Handlers::navigates`; `drag::DragEnd::{Cancelled, Copied, Moved}`, `DragOffer::moving`;
 `World::{summary_picture, summary_picture_key}`, `image::{THUMB_LIVE_SCALE, THUMB_MAX_SIDE,
@@ -396,7 +420,22 @@ files (2 ignored).
   not follow the item's size yet (`Session::resize` exists; nothing calls it on `Configure`); no
   scrollback (`05k`: the Stage owns scrolling back).
 
-## Next steps, in order (after round 6, 2026-11-26; the owner's priority: interface speed first)
+## Next steps, in order (after round 7, 2026-11-26; the owner's priority: interface speed first)
+
+1. Compositions on the template path (about 1.2× a built-in today: compile a composition into
+   the `template` module's form so it builds as a built-in does); the text tools.
+2. Read-only text (paragraphs, Markdown blocks) and the code view's lines as text runs (C-110's
+   rest), so a screen reader moves through documents by character and word.
+3. Smaller: a built-in that offers a move where nothing can be lost (a field's selected text
+   dragged into a program, removed on `Moved`, undoable: C-106); the Program saving tools'
+   settings (`Tools::settings`, C-108) and naming never-built picture items' summary pictures
+   (`World::summary_picture`).
+
+Done in round 7 from the round-6 list: inline text boxes for fields (C-110), the picker's last
+folders (tools-workspace EL-49), a summary thumbnail from the Live decode (C-111), narrowing
+`World::shell` (C-112).
+
+## Next steps after round 6 (kept for reference)
 
 1. Inline text boxes in the accessibility tree; compositions on the template path (about 1.2×
    a built-in); the text tools.

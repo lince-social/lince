@@ -214,8 +214,10 @@ pub struct World {
     /// Native selections offered to the Stage, by id.
     pub selections: FxHashMap<u32, Arc<str>>,
     pub next_selection: u32,
-    /// Shell requests for the next transaction.
-    pub shell: Vec<ShellRequest>,
+    /// Shell requests for the next transaction. Only Content's own methods push them (C-112):
+    /// built-in code asks through the World's typed calls, so no code outside the core can send
+    /// the Stage a request the core has not vetted (a picker's choice, a gate, a removal).
+    pub(crate) shell: Vec<ShellRequest>,
     pub now_ns: u64,
     pub stats: WorldStats,
     /// Messages for a status line (refusals, warnings).

@@ -861,9 +861,21 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   Live version smaller than the thumbnail makes none (the bytes are decoded then, as before).
   **Reading:** kept in Content rather than sent at once, so the Stage holds no second texture
   for a card that is never let go while zoomed out; the cost is that small buffer per built
-  picture card. `ImageStats::{thumbs_decoded, thumbs_from_live}`. Test `images`
+  picture card. **Measured** (components' `load thumbs_from_live`, fast, under the lock, three
+  runs): 200 built cards zoomed out and let go cost 4.0–4.3 µs of Content time each, 200
+  thumbnails sent and none decoded; a worker's thumbnail of a 2048 × 1536 JPEG photo costs
+  0.77 ms from its Live version against 32.6 ms decoded from the bytes (medians), so a zoom-out
+  over 200 photos no longer queues ~3 s of decoding on the two workers before every summary shows
+  its picture. `ImageStats::{thumbs_decoded, thumbs_from_live}`. Test `images`
   `a_picture_cards_summary_shows_its_picture` (sent with no decode; its pixels within 12 per
   channel of a decoded thumbnail's).
+- **C-112 — Only the core sends the Stage requests** (round 5's "narrowing `World::shell`").
+  `World::shell` is `pub(crate)`: built-in code (the Program, the tool crates) asks through the
+  World's typed calls (`pin`, `declare`, `gate`, `file_picked_with`, `remove`, …), so nothing
+  outside the core can push a request the core has not vetted — a picker's choice without its
+  key (C-102), a gate, a removal. Nothing outside Content pushed one (the Program's and the
+  tests' own `shell` lists are the double's and the transaction's); the whole tree builds
+  unchanged.
 
 ## Not built in this round
 

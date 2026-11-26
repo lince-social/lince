@@ -600,11 +600,14 @@ fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.
 | --- | --- | --- |
 | Splats in the `over` pass: the cut and sort on a `splats` worker (one job per view and cloud, results wake the Stage), residency and the splat arena, colour at tier 0 and at rest, one order buffer per view and cloud, the pass at `s · over_scale` testing the layer's depth, OverBlit after the faces, the governor's U11 terms | `stage/spatial.rs`, `gpu/world.rs`, `world/shaders/splat.wgsl` | built; `world_gpu` (a splat in the open, one behind a box) and `spatial_gpu` pass on lavapipe with GPU-assisted validation; H2 with the 1.5 M cloud on lavapipe (still and flying) clean; measured below; DW-1 |
 | Shadow maps: plans per frame, a map redrawn when it no longer serves its plan (one a frame in motion), a lagging map read where it was drawn, taps by tier | `stage/spatial.rs`, `gpu/world.rs` | built; lavapipe as above; measured below; DW-2 |
-| A cloud in a flat view (`Stage::show_splats_flat`): a cached image refreshed in tiles on the worker's cut (stale on a steady new scale or when the view leaves the region), drawn as one quad above the grid — **temporary: not yet at the placement's stacking rank** (follow-up: the encoder's Surface prim path, with render) | `stage/spatial/flat.rs`, `gpu/world/flat.rs`, compose's flat branch (two hooks, approved), `proof/flat_splats.rs` | built; `world_gpu` (the image where the cloud lies; a pan moves it with no refresh) and the `flat-splats` scenario on lavapipe with GPU-assisted validation; measured below; DW-3 |
+| A cloud in a flat view (`Stage::show_splats_flat`): a cached image refreshed in tiles on the worker's cut (stale on a steady new scale or when the view leaves the region), drawn at its placement's stacking rank since DW-11 (a Surface prim at the cloud's row) | `stage/spatial/flat.rs`, `gpu/world/flat.rs`, `proof/flat_splats.rs` | built; `world_gpu` (the image where the cloud lies; a pan moves it with no refresh) and the `flat-splats` scenario on lavapipe with GPU-assisted validation; measured below; DW-3 |
 | A resized spatial view gets a layer of its size; the old one and the order buffers naming its depth retired past their frames | `stage/spatial.rs` | built; DW-4 |
 | A flip handled after the next vblank's latch still gets that vblank while the frame fits; the queue rule takes the GPU estimate capped like the lead (H2's frameless vblanks) | render's `present/clock.rs` (agreed, 76a87016) | built; 3 clock tests, render's null suites; measured below; DW-7 |
 | A frame that missed its vblank on the GPU leads the next frames of its class (the flat pan's pairs at the GPU's lowest clock) | render's `present/clock.rs`, `stage/mod.rs` `frame_completed` (agreed, 76a87016) | built; clock test; measured below (no pairs occurred); DW-8 |
 | The proof's frame statistics: `frameless_vblanks`, `longest_run_of_misses` (late frames and frameless vblanks in frame order) | render's `proof/scenarios.rs` `frame_stats` (asked by render) | built; render adds them to `summarize.py` |
+| The shadow maps a frame redraws counted in the tier it chooses | `stage/spatial.rs` | built (cc693185); unit test; measured below (no fewer late frames; lower tiers); DW-10 |
+| A cloud's flat image as one Surface prim at its placement's stacking rank (a Stage surface slot; the drawlist's `stage_row` lookup; the row's box its footprint; a gone cloud's layer retired) | `stage/spatial/flat.rs`; render's `scene/drawlist.rs`, `compose.rs` `build` call, `windows.rs` slots (agreed) | built (9341ae95); `world_gpu` stacking checks on lavapipe and the GPU; DW-11 |
+| `Stage::set_flat(view)`: leave 3D on a view, the World kept (the Program's workspace switch) | `stage/spatial.rs` | built (e1938aa0); `spatial_records_null`; DW-9 |
 | A spatial workspace's World from its saved records: `world_install`, `world_change` (one record at a time), `world_remove`, `spatial_camera`, `world_probe`, `StageCtl::World`; record rows followed; slabs from rows; imports on an `imports` worker shared by asset id; terrain tiles on demand on the splat worker; colliders once a frame | `stage/spatial/install.rs`, `stage/spatial.rs`, shared `proto.rs` (one variant) and `mod.rs` (one arm) | built (51e3b7f1, 7c283f84); `spatial_records_null`; lavapipe `world_gpu`, `spatial_gpu`; measured below; the Program wires it; DW-9 |
 
 ### Building, testing, measuring
@@ -707,17 +710,32 @@ the worker: the longest (the cloud: read, octree, quantisation) 559 ms [546–56
 trip through the Stage's mail 0.110 ms [0.100–0.212]. The GPU's first frame (mesh uploads within
 the 4 MiB a frame) is not in these null-host figures.
 
+**DW-10, before and after** (26 November 10:17–10:24, H2 58 s ×3 each interleaved, one binary
+`target/next-world/bins/stage-proof-dw10` from a clean snapshot of cc693185, the rule switched off by
+environment; quiet but for one capped rustc in the idle build slice; `target/next-world/measure/dw10-1126/`):
+on time 99.74 % [99.68–99.83] off, 99.60 % [99.57–99.86] on; late 4 [3–5] off, 6 [2–7] on; never two
+in a row either way; GPU p50 4.91 / 4.84, p95 7.81 / 7.80, p99 10.28 / 10.46 ms; tiers of the first
+run 231 / 296 / 1,468 / 958 / 522 frames off, 78 / 327 / 1,249 / 1,351 / 473 on. Counting the maps
+lowers the tiers chosen as designed but shows no fewer late frames in this sample: the maps' charge
+(caster triangles at U10, the colour pass's rate) is likely too high for a depth-only pass, and the
+late frames are spikes elsewhere. Calibration is the next step.
+
 ### Next steps, in order
 
-1. The Program wires item 3 (ab83cfa01e86ec05d has the commits and signatures); then the H2 room
-   from records on the GPU (first frame, uploads).
-2. The flat layer at its placement's stacking rank (DW-3's follow-up, with render).
-3. The governor's tail in H2: fold the shadow maps into `choose`, calibrate U11 on this GPU (DW-5
-   added; remeasure over more runs).
-4. Camera input with collision, picking in 3D, the remaining World items (`crates/world/HANDOFF.md`),
-   the ground-hole window (binding 6) so terrain below the canvas plane shows.
-5. Remeasure DW-8 when the pan's low-clock pairs recur (a quieter GPU, early runs).
-6. DW-9's interim: a changed terrain field re-tiles everything (only the tiles an effect reaches
+1. The Program wires item 3 (ab83cfa01e86ec05d has the commits and signatures; e1938aa0 `set_flat`);
+   then the room from records on the GPU: the first frame's mesh uploads, any late frame while they
+   happen, the uploads spread over frames if one does (the coordinator's ask).
+2. Calibrate the governor on this GPU (DW-10's follow-up): U10 for a depth-only shadow pass and U11's
+   splat rates, from per-pass GPU times (render's frame has three timestamps: more need an agreed edit
+   of `gpu/frame.rs`) or from a fit of per-frame terms against the frame's world time; then remeasure
+   DW-10 (`LINCE_STAGE_SHADOWS_IN_CHOOSE=off` is the before).
+3. Camera input with collision (hooks in shell's `input.rs` and `route_key`: send main the exact lines
+   for a one-off), picking in 3D through the Stage's hit path.
+4. F5 effects; the ground-hole window (binding 6) so terrain below the canvas plane shows.
+5. A records World's clouds in its workspace's flat views (`show_splats_flat` with the cloud's row)
+   once the Program shows spatial workspaces flat.
+6. Remeasure DW-8 when the pan's low-clock pairs recur (a quieter GPU, early runs).
+7. DW-9's interim: a changed terrain field re-tiles everything (only the tiles an effect reaches
    need it); a removed cloud's GPU memory goes only with its World; the loading frame's 2 ms
    (colliders and statics) could move to the worker.
 

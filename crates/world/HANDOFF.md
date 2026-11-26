@@ -116,7 +116,9 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
    approved: `records.rs` (W-67, e40e4c62) and the Stage's side (DW-9: `world_install`,
    `world_change`, `world_remove`, `spatial_camera`, `StageCtl::World`; 51e3b7f1, 7c283f84) are in
    and measured (install of a 300-card room 0.20 ms on the Stage thread); the Program
-   (ab83cfa01e86ec05d) wires them.
+   (ab83cfa01e86ec05d) wires them (`set_flat` for its workspace switch, e1938aa0). The governor's
+   shadow maps counted in `choose` (DW-10, measured: lower tiers, no fewer late frames — calibration
+   next) and a cloud's flat image at its placement's stacking rank (DW-11, with render) are in.
 1. Done this round: the splat pass on screen in H2 (DW-1) and shadows (DW-2), measured above.
 2. The governor's tail in H2: the late frames are spikes the prediction missed (12–15.6 ms GPU at
    tiers 0–1); the shadow map's cost is added after the tier is chosen (DW-2), and the splat

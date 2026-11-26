@@ -169,7 +169,8 @@ fn a_press_on_a_model_focuses_its_placement() {
 }
 
 /// What a pick costs: in H2 (its 30 faces, 36 boxes, 3 models and terrain), along the fly path, and
-/// through a dense room of 1,000 cards with slabs, all in view. Release, under the measuring lock:
+/// through a dense room of 1,000 cards with slabs, all in view: each pointer motion is a hover pick,
+/// paced 3 ms apart (motions queued together make one hit test). Release, under the measuring lock:
 /// `cargo test --release -p lince-stage --test spatial_pick_null -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measurement"]
@@ -198,8 +199,10 @@ fn measure_picking() {
         let cam = path.camera(k as f32 * 3.0, lince_stage::proof::h2::FOV_Y, 800.0 / 480.0);
         stage.send(StageCtl::Workspaces(lince_stage::shell::workspaces::WorkspacesCtl::SpatialCamera { view: 0, camera: cam }));
         std::thread::sleep(Duration::from_millis(20));
+        // Paced: motions queued together are one hit test at the Stage's next turn.
         for _ in 0..20 {
             stage.send(StageCtl::Pointer { output: 0, pos: [next() * 800.0, next() * 480.0], kind: PointerCtl::Motion });
+            std::thread::sleep(Duration::from_millis(3));
         }
     }
     std::thread::sleep(Duration::from_millis(200));
@@ -235,6 +238,7 @@ fn measure_picking() {
     let _ = rx.recv_timeout(PATIENCE);
     for _ in 0..400 {
         stage.send(StageCtl::Pointer { output: 0, pos: [next() * 800.0, next() * 480.0], kind: PointerCtl::Motion });
+        std::thread::sleep(Duration::from_millis(3));
     }
     std::thread::sleep(Duration::from_millis(300));
     let p = camera_probe(&mut stage);

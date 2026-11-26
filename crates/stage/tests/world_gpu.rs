@@ -493,3 +493,148 @@ fn terrain_below_the_canvas_plane_shows_through_the_ground() {
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }
+
+/// The room bench's heavier contents on the GPU (the 3D workstream's queue): 300 cards with slabs,
+/// 8 lights (2 with shadows), 16 materials, 3 terrain effects, a 97,682-triangle model placed
+/// twice and a 300,000-splat cloud, installed while the camera circles the room at 1920 × 1080 and
+/// 60 Hz, so that every landing (the imports, the terrain tiles) falls among frames that are due:
+/// the frames from the install until 3 s after the last import landed, the late ones with their
+/// compose CPU and GPU time, the longest landing on the Stage thread. A measurement (`--ignored`):
+/// lavapipe first, then the GPU with the hang watcher (`crates/world/scripts/gpu-test.sh`).
+#[test]
+#[ignore = "a measurement"]
+fn measure_a_heavy_room_landing() {
+    use lince_scene::{Content, InstanceSpec, LightSpec, Lighting, MaterialSpec, Pid, Spatial, TerrainEffectSpec, TerrainPreset};
+    use lince_stage::shell::placements::{Authority, Pose as RowPose};
+    use lince_stage::stage::proto::StageCtl;
+    use lince_stage::stage::spatial::{WorldCtl, WorldProbe};
+    use lince_world::fixture::{FlyPath, Key};
+    use lince_world::records::WorkspaceRecords;
+    const MODEL: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab";
+    const CLOUD: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbc";
+    let dir = std::env::temp_dir().join(format!("lince-world-gpu-room-{}", std::process::id()));
+    for id in [MODEL, CLOUD] {
+        std::fs::create_dir_all(dir.join(id)).unwrap();
+    }
+    std::fs::write(dir.join(MODEL).join("source.gltf"), grid_gltf(221, [0.6, 0.6, 0.6])).unwrap(); // 97,682 triangles
+    red_block_ply(&dir.join(CLOUD).join("source.ply"), 300_000);
+    let assets = dir.clone();
+    let up = [0.0, 0.0, 0.0, 1.0];
+    // A circle of 7,000 units around the room, 3,000 up, looking at its middle, once in 40 s.
+    let orbit = FlyPath {
+        keys: (0..=8)
+            .map(|k| {
+                let a = k as f64 / 8.0 * std::f64::consts::TAU;
+                Key { t: k as f32 * 5.0, pos: DVec3::new(7000.0 * a.sin(), 7000.0 * a.cos(), 3000.0), look: DVec3::new(0.0, 0.0, 0.0) }
+            })
+            .collect(),
+    };
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "room".into(), width: 1920, height: 1080, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let t_install = lince_wire::now_ns();
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let mut records = Vec::new();
+        for n in 0..300u128 {
+            let (x, y) = ((n % 20) as f64 * 300.0 - 3000.0, (n / 20) as f64 * 200.0 - 1500.0);
+            let card = s.add_item(ws, RowPose { pos: [x, y, 15.0], rot: up, scale: 1.0 }, [140.0, 90.0, 10.0], 0xFF80_6040 | (n as u32 & 0x3F), Authority::Authored).expect("card");
+            s.set_item_pid(card, Pid(1_000 + n));
+        }
+        for n in 0..8u128 {
+            let lamp = s.add_item(ws, RowPose { pos: [n as f64 * 700.0 - 2800.0, 0.0, 600.0], rot: up, scale: 1.0 }, [10.0, 10.0, 0.0], 0, Authority::Authored).expect("lamp");
+            s.set_item_pid(lamp, Pid(100 + n));
+            records.push((Pid(100 + n), Content::Light, Spatial::Light(LightSpec { shadow: (n < 2).then_some(1024), ..LightSpec::default() })));
+        }
+        for (n, x) in [(200u128, -6000.0), (201, 0.0), (202, 6000.0)] {
+            let row = s.add_item(ws, RowPose::flat(x, -6000.0), [32.0, 32.0, 0.0], 0, Authority::Authored).expect("effect");
+            s.set_item_pid(row, Pid(n));
+            let hill = TerrainEffectSpec { name: "hill".into(), enabled: true, preset: TerrainPreset::Hill, amplitude: 200.0, radii: [2500.0, 2500.0], rotation: 0.0, falloff: 3.0 };
+            records.push((Pid(n), Content::Native { kind: lince_scene::spatial::TERRAIN_KIND.into() }, Spatial::Terrain(hill)));
+        }
+        for (n, x) in [(300u128, -1500.0), (301, 1500.0)] {
+            let row = s.add_item(ws, RowPose { pos: [x, 2500.0, 0.0], rot: up, scale: 1.0 }, [50.0, 50.0, 0.0], 0, Authority::Authored).expect("model");
+            s.set_item_pid(row, Pid(n));
+            records.push((Pid(n), Content::Model { source: MODEL.into() }, Spatial::Instance(InstanceSpec { scale: 1000.0, budget: None })));
+        }
+        let cloud = s.add_item(ws, RowPose { pos: [0.0, -3500.0, 0.0], rot: up, scale: 1.0 }, [50.0, 50.0, 0.0], 0, Authority::Authored).expect("cloud");
+        s.set_item_pid(cloud, Pid(400));
+        records.push((Pid(400), Content::Splat { source: CLOUD.into() }, Spatial::Instance(InstanceSpec::default())));
+        let materials = (0..16u128).map(|n| MaterialSpec::new(Pid(500 + n), Pid(1))).collect();
+        let world = s.world_install(ws, WorkspaceRecords { lighting: Lighting::default(), materials, records, slab_materials: Vec::new(), assets });
+        s.set_spatial(view, world, orbit.camera(0.0, 1.05, 1920.0 / 1080.0));
+        s.fly(view, Some(orbit));
+        world
+    });
+    let (mut stage, _grants, world) = match started {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("skipped: no Vulkan device ({e})");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+    };
+    let probe = |stage: &mut lince_stage::proof::device::DeviceStage| -> WorldProbe {
+        let (tx, rx) = std::sync::mpsc::channel();
+        stage.send(StageCtl::World(WorldCtl::Probe { world, reply: tx }));
+        rx.recv_timeout(Duration::from_secs(10)).unwrap_or_default()
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    let landed = loop {
+        let p = probe(&mut stage);
+        if p.models == 2 && p.clouds == 1 && p.imports_pending == 0 && p.tiles > 0 {
+            break lince_wire::now_ns();
+        }
+        assert!(std::time::Instant::now() < deadline, "the room landed: {p:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    std::thread::sleep(Duration::from_secs(3));
+    let t_end = lince_wire::now_ns();
+    let p = probe(&mut stage);
+    let report = stage.stop().unwrap();
+    let frames: Vec<_> = report.frames[0].iter().filter(|f| f.t_latch >= t_install && f.t_latch < t_end).collect();
+    let late: Vec<_> = frames.iter().filter(|f| f.late).collect();
+    let mut run = 0;
+    let mut longest = 0;
+    for f in &frames {
+        run = if f.late { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    let q = |mut v: Vec<f64>, x: f64| {
+        v.sort_by(f64::total_cmp);
+        v.get(((v.len() as f64 - 1.0) * x).round().max(0.0) as usize).copied().unwrap_or(0.0)
+    };
+    let cpu: Vec<f64> = frames.iter().map(|f| f.cpu_ns as f64 * 1e-6).collect();
+    let gpu: Vec<f64> = frames.iter().map(|f| f.gpu_total_ns as f64 * 1e-6).collect();
+    println!(
+        "heavy room: {} frames from the install to 3 s after the last import ({:.2} s, the imports landed after {:.2} s), {} late, longest run {}; compose CPU p50 {:.3} / p99 {:.3} / max {:.3} ms; GPU p50 {:.2} / p99 {:.2} / max {:.2} ms",
+        frames.len(),
+        (t_end - t_install) as f64 * 1e-9,
+        (landed - t_install) as f64 * 1e-9,
+        late.len(),
+        longest,
+        q(cpu.clone(), 0.5),
+        q(cpu.clone(), 0.99),
+        q(cpu, 1.0),
+        q(gpu.clone(), 0.5),
+        q(gpu.clone(), 0.99),
+        q(gpu, 1.0)
+    );
+    for f in &late {
+        println!("  late at {:.3} s: compose CPU {:.3} ms, GPU {:.2} ms, {:?}", (f.t_latch - t_install) as f64 * 1e-9, f.cpu_ns as f64 * 1e-6, f.gpu_total_ns as f64 * 1e-6, f.why);
+    }
+    println!(
+        "  on the Stage thread, longest: an import or tile landing {:.3} ms, records pass {:.3} ms, colliders {:.3} ms, statics {:.3} ms; longest import on the worker {:.0} ms; {} tiles, {} buffer growths, {:.1} MB on the GPU",
+        p.landing_ns_max as f64 * 1e-6,
+        p.frame_ns_max as f64 * 1e-6,
+        p.colliders_ns_max as f64 * 1e-6,
+        p.statics_ns_max as f64 * 1e-6,
+        p.longest_import_ns as f64 * 1e-6,
+        p.tiles,
+        p.grows,
+        p.gpu_bytes as f64 / 1e6
+    );
+    assert_eq!(report.counters.frames_skipped, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}

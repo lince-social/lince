@@ -248,6 +248,18 @@ fn a_resize_saves_the_natural_size_then_the_position() {
         ],
         "the left edge stays put"
     );
+    // Its proxy follows the gesture: drawn 240 wide (its row is 1, after the owner's).
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let p = stage.probe(0).expect("probe");
+        let widths: Vec<f32> = p.prims.iter().filter(|q| q.node == 1 && q.style & 0x1f == lince_wire::Kind::Rect as u32).map(|q| q.a[2]).collect();
+        if widths.contains(&240.0) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the proxy was drawn at its new width: {widths:?}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
     stage.stop().expect("clean stop");
 }
 

@@ -276,11 +276,16 @@ impl<H: Host> Stage<H> {
 
     /// A selected row changed size: its outline is re-encoded (DS-49).
     pub(crate) fn selected_resized(&mut self, row: Row) {
-        if self.seat.selection.contains(row)
-            && let Some(&ws) = self.shell.placements.workspace.get(row as usize)
+        let selected = self.seat.selection.contains(row);
+        if let Some(&ws) = self.shell.placements.workspace.get(row as usize)
             && let Some(w) = self.shell.workspaces.get_mut(ws as usize)
         {
-            w.marks.dirty = true;
+            // The proxy stream carries the box's size (render's DR-63): a gesture resize, which
+            // tells Content later (DS-51), re-encodes it too.
+            w.proxies.dirty = true;
+            if selected {
+                w.marks.dirty = true;
+            }
         }
     }
 

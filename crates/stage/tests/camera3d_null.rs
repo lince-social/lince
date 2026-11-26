@@ -29,9 +29,17 @@ const XK_W: u32 = 0x77;
 const XK_D: u32 = 0x64;
 const XK_LEFT: u32 = 0xff51;
 
-const FORWARD: u16 = 1 << (command::CAMERA_FORWARD - command::CAMERA_FORWARD);
-const RIGHT: u16 = 1 << (command::CAMERA_RIGHT - command::CAMERA_FORWARD);
-const TURN_LEFT: u16 = 1 << (command::CAMERA_TURN_LEFT - command::CAMERA_FORWARD);
+/// The held bit of a camera command.
+const fn bit(cmd: u32) -> u16 {
+    match command::camera_bit(cmd) {
+        Some(b) => b,
+        None => 0,
+    }
+}
+
+const FORWARD: u16 = bit(command::CAMERA_FORWARD);
+const RIGHT: u16 = bit(command::CAMERA_RIGHT);
+const TURN_LEFT: u16 = bit(command::CAMERA_TURN_LEFT);
 
 /// One output of 800 × 480; canvas view 0 shows workspace C in 3D over an empty World; workspace
 /// F is flat, with a card. `W`, `D` and the left arrow are bound to fly forward, right and turn

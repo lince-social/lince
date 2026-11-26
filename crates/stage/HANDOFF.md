@@ -605,6 +605,7 @@ fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.
 | A flip handled after the next vblank's latch still gets that vblank while the frame fits; the queue rule takes the GPU estimate capped like the lead (H2's frameless vblanks) | render's `present/clock.rs` (agreed, 76a87016) | built; 3 clock tests, render's null suites; measured below; DW-7 |
 | A frame that missed its vblank on the GPU leads the next frames of its class (the flat pan's pairs at the GPU's lowest clock) | render's `present/clock.rs`, `stage/mod.rs` `frame_completed` (agreed, 76a87016) | built; clock test; measured below (no pairs occurred); DW-8 |
 | The proof's frame statistics: `frameless_vblanks`, `longest_run_of_misses` (late frames and frameless vblanks in frame order) | render's `proof/scenarios.rs` `frame_stats` (asked by render) | built; render adds them to `summarize.py` |
+| A spatial workspace's World from its saved records: `world_install`, `world_change` (one record at a time), `world_remove`, `spatial_camera`, `world_probe`, `StageCtl::World`; record rows followed; slabs from rows; imports on an `imports` worker shared by asset id; terrain tiles on demand on the splat worker; colliders once a frame | `stage/spatial/install.rs`, `stage/spatial.rs`, shared `proto.rs` (one variant) and `mod.rs` (one arm) | built (51e3b7f1, 7c283f84); `spatial_records_null`; lavapipe `world_gpu`, `spatial_gpu`; measured below; the Program wires it; DW-9 |
 
 ### Building, testing, measuring
 
@@ -693,18 +694,32 @@ GPU 1.4–3.9 ms; ghostty at 3–4 % and Niri at 1 % of the render engine), not 
 spread); its effect on a low-clock pair is the clock test's. The pan's frameless vblanks are likely
 its turnarounds (an unchanged camera composes nothing), which the field also counts.
 
+**Installing a room from its records (DW-9)** (26 November 10:05, **quiet**, load 2.3, package
+75–80 °C; null host, the release `spatial_records_null` test `measure_installing_a_room` from a clean
+snapshot of 7c283f84, `target/next-world/bins/records-room`; three runs, median [range];
+`target/next-world/measure/room-1126/`): a room of 300 cards, 8 lights (2 shadowed), 16
+materials, 3 terrain effects (288 tiles), a 97,682-triangle glTF placed twice and a 300,000-splat
+PLY cloud. Install on the Stage thread **0.203 ms** [0.201–0.207] (the World, its records and the
+300 slabs; imports excluded). The records pass of a spatial frame 0.022–0.047 ms steady, at most
+2.0 ms [2.01–2.40] in the loading frame that rebuilds the colliders and Dynamics' statics. Imports on
+the worker: the longest (the cloud: read, octree, quantisation) 559 ms [546–567]; the room whole
+(both models, the cloud, the first tiles) 827 ms [815–828] after install. One light's change, round
+trip through the Stage's mail 0.110 ms [0.100–0.212]. The GPU's first frame (mesh uploads within
+the 4 MiB a frame) is not in these null-host figures.
+
 ### Next steps, in order
 
-1. **A spatial workspace's World from its saved records** (the coordinator's item 3, agreed with the
-   Program; `lince_world::records` landed in e40e4c62, W-67): `Stage::world_install`,
-   `world_change`, `world_remove`, `spatial_camera`, `StageCtl::World`; slabs from the Stage's rows;
-   the rows with records followed; model and cloud imports on a worker; terrain tiles on demand;
-   colliders to Dynamics. Then tell the Program (ab83cfa01e86ec05d) the commit.
+1. The Program wires item 3 (ab83cfa01e86ec05d has the commits and signatures); then the H2 room
+   from records on the GPU (first frame, uploads).
 2. The flat layer at its placement's stacking rank (DW-3's follow-up, with render).
 3. The governor's tail in H2: fold the shadow maps into `choose`, calibrate U11 on this GPU (DW-5
    added; remeasure over more runs).
-4. Camera input with collision, picking in 3D, the remaining World items (`crates/world/HANDOFF.md`).
+4. Camera input with collision, picking in 3D, the remaining World items (`crates/world/HANDOFF.md`),
+   the ground-hole window (binding 6) so terrain below the canvas plane shows.
 5. Remeasure DW-8 when the pan's low-clock pairs recur (a quieter GPU, early runs).
+6. DW-9's interim: a changed terrain field re-tiles everything (only the tiles an effect reaches
+   need it); a removed cloud's GPU memory goes only with its World; the loading frame's 2 ms
+   (colliders and statics) could move to the worker.
 
 ### Known issues
 

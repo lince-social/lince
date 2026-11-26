@@ -495,11 +495,12 @@ impl WorldSync {
     /// through its asset's BVH under its pose, the ground (the canvas plane lifted by the field).
     pub fn colliders(&self, world: &World, meshes: &Meshes, version: u64) -> Colliders {
         let mut c = Colliders::from_world(world, meshes, Some(self.field()));
-        for h in self.held.values() {
+        for (pid, h) in &self.held {
             if let (Made::Model { .. }, Spatial::Instance(spec), Some((id, _))) = (&h.made, &h.record, source_of(&h.content))
                 && let Some((asset, _)) = self.entered.get(&id)
             {
-                c.add_mesh(asset.collider.clone(), instance_pose(spec, &h.at));
+                // Tagged with its placement, which picking selects.
+                c.add_mesh_tagged(asset.collider.clone(), instance_pose(spec, &h.at), Some(pid.0));
             }
         }
         c.version = version;

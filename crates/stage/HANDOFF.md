@@ -202,6 +202,13 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
   machine was under IO pressure, and it swaps (35 M pages swapped in since boot). The suspicion
   is reclaimed memory faulted back in; not yet proven, DS-30's fields will tell.
 
+**Made in shell's files under main's one-offs (the 3D workstream, 26 November):** in
+`stage/input.rs`, `follow_row` gives a spatial view's camera to the 3D controller's dock
+(`follow_row_3d`, DW-18) instead of a flat slide (2e992506); `hit_with` sends a spatial view to the
+3D pick (`spatial_hit`, DW-19), and `hit_content` is the per-content dispatch extracted verbatim
+from `hit_in_view` (a pure extraction for flat views, the level passed in; shell's eight null
+suites the same before and after).
+
 ## Stage · render
 
 **Paths:** `src/gpu/**`, `src/present/**`, `src/text/**`, `src/scene/**`, `src/stage/compose.rs`,

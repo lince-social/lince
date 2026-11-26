@@ -703,6 +703,10 @@ impl<H: Host> Stage<H> {
                 }
                 return Some(Hit::Background { view: v, world: view_point_with(view, &view.camera, pos) });
             }
+            // A spatial view picks along its camera's ray (the 3D workstream's DW-19).
+            if self.is_spatial(v) {
+                return Some(self.spatial_hit(o, v, pos, wheel, held));
+            }
             let camera = match held.and_then(|h| h.get(HeldKey::Camera(v))) {
                 Some(HeldOld::Camera(c)) => c,
                 _ => view.camera,
@@ -720,7 +724,6 @@ impl<H: Host> Stage<H> {
 
     /// The topmost item or window of view `view` at world point `world`, if any.
     fn hit_in_view(&self, o: usize, view: u32, world: [f64; 2], wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
-        let flipped = self.outputs[o].flipped_turn;
         let pl = &self.shell.placements;
         let v = &self.shell.views[view as usize];
         for vr in v.visible.iter().rev() {
@@ -763,52 +766,63 @@ impl<H: Host> Stage<H> {
             if local[0] < 0.0 || local[1] < 0.0 || local[0] > 2.0 * h[0] || local[1] > 2.0 * h[1] {
                 continue;
             }
-            match pl.content[i] {
-                // An unmapped window has no program to take input, not even before the frame
-                // that hides it (DS-40): what lies below it is hit.
-                ContentRef::Window(window) if !self.surfaces.windows.get(window as usize).is_some_and(|w| w.mapped) => continue,
-                ContentRef::Window(window) => return Some(Hit::Window { view, world, row, window, local }),
-                ContentRef::Native(item) => {
-                    let map = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped));
-                    // An item the view draws below Live shows its summary or its proxy, not the
-                    // content its map describes, and an item with no map was never built: either
-                    // way it is its body, with no controls on screen (DS-28). It is opaque
-                    // wherever its last map takes the pointer, and over its whole box when that
-                    // map is empty or absent (an unbuilt or a released card can be picked up at
-                    // the overview); a frame, as an Area's band, stays a frame. The wheel passes
-                    // over it, so the canvas zooms over a field of cards.
-                    let below_live = self.shell.views[view as usize].level_of(row) < Lod::Live;
-                    // An open file picker is opaque over its whole box, to the wheel too (DS-42).
-                    let picker = self.is_picker(item);
-                    let map = match map {
-                        Some(map) if !below_live => map,
-                        _ => {
-                            if wheel && !picker {
-                                continue;
-                            }
-                            let body = match map {
-                                Some(map) if !map.is_empty() => self.region_at(map, local, false, held).is_some(),
-                                _ => true,
-                            };
-                            if !body {
-                                continue;
-                            }
-                            return Some(Hit::Item { view, world, row, item, region: None, local });
-                        }
-                    };
-                    let region = if wheel { self.region_at(map, local, true, None).or_else(|| self.region_at(map, local, false, None)) } else { self.region_at(map, local, false, held) };
-                    // A native item is transparent wherever its hit map has no region: the test
-                    // continues down the rows (a relation Area under its cards leaves its interior
-                    // to the background; a card is opaque through its body region).
-                    if region.is_none() && !picker {
-                        continue;
-                    }
-                    return Some(Hit::Item { view, world, row, item, region, local });
-                }
-                ContentRef::None => continue,
+            if let Some(hit) = self.hit_content(o, view, world, row, local, self.shell.views[view as usize].level_of(row), wheel, held) {
+                return Some(hit);
             }
         }
         None
+    }
+
+    /// What row `row` of view `view` takes at item-space point `local` inside its box, by its
+    /// content, the row drawn at level `lod` (the flat test and the spatial one share it, DW-19):
+    /// `None` where the row lets the point through to what lies below.
+    #[allow(clippy::too_many_arguments, reason = "the inputs of one hit: where, what, at which level, for what")]
+    pub(crate) fn hit_content(&self, o: usize, view: u32, world: [f64; 2], row: Row, local: [f32; 2], lod: Lod, wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
+        let flipped = self.outputs[o].flipped_turn;
+        match self.shell.placements.content[row as usize] {
+            // An unmapped window has no program to take input, not even before the frame
+            // that hides it (DS-40): what lies below it is hit.
+            ContentRef::Window(window) if !self.surfaces.windows.get(window as usize).is_some_and(|w| w.mapped) => None,
+            ContentRef::Window(window) => Some(Hit::Window { view, world, row, window, local }),
+            ContentRef::Native(item) => {
+                let map = self.items.get(item as usize).and_then(|it| it.hits.for_flipped(flipped));
+                // An item the view draws below Live shows its summary or its proxy, not the
+                // content its map describes, and an item with no map was never built: either
+                // way it is its body, with no controls on screen (DS-28). It is opaque
+                // wherever its last map takes the pointer, and over its whole box when that
+                // map is empty or absent (an unbuilt or a released card can be picked up at
+                // the overview); a frame, as an Area's band, stays a frame. The wheel passes
+                // over it, so the canvas zooms over a field of cards.
+                let below_live = lod < Lod::Live;
+                // An open file picker is opaque over its whole box, to the wheel too (DS-42).
+                let picker = self.is_picker(item);
+                let map = match map {
+                    Some(map) if !below_live => map,
+                    _ => {
+                        if wheel && !picker {
+                            return None;
+                        }
+                        let body = match map {
+                            Some(map) if !map.is_empty() => self.region_at(map, local, false, held).is_some(),
+                            _ => true,
+                        };
+                        if !body {
+                            return None;
+                        }
+                        return Some(Hit::Item { view, world, row, item, region: None, local });
+                    }
+                };
+                let region = if wheel { self.region_at(map, local, true, None).or_else(|| self.region_at(map, local, false, None)) } else { self.region_at(map, local, false, held) };
+                // A native item is transparent wherever its hit map has no region: the test
+                // continues down the rows (a relation Area under its cards leaves its interior
+                // to the background; a card is opaque through its body region).
+                if region.is_none() && !picker {
+                    return None;
+                }
+                Some(Hit::Item { view, world, row, item, region, local })
+            }
+            ContentRef::None => None,
+        }
     }
 
     /// The topmost region of `map` under the item-space point `p` (later regions lie above

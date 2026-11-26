@@ -38,8 +38,19 @@ pub struct Obb {
 pub struct MeshCollider {
     pub bvh: Arc<TriBvh>,
     pub pose: Pose,
+    /// Whose it is, for picking (a model placement's pid); `None` for an anonymous one.
+    pub tag: Option<u128>,
     centre: DVec3,
     radius: f64,
+}
+
+/// What a ray meets first ([`Colliders::ray_hit`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RayHit {
+    /// Its distance along the ray.
+    pub t: f64,
+    /// The tag of the model it met; `None` for a box, the ground or an anonymous model.
+    pub tag: Option<u128>,
 }
 
 /// What a sphere touches most deeply.
@@ -80,6 +91,11 @@ impl Colliders {
     }
 
     pub fn add_mesh(&mut self, bvh: Arc<TriBvh>, pose: Pose) {
+        self.add_mesh_tagged(bvh, pose, None);
+    }
+
+    /// [`Colliders::add_mesh`] with whose it is, which [`Colliders::ray_hit`] reports.
+    pub fn add_mesh_tagged(&mut self, bvh: Arc<TriBvh>, pose: Pose, tag: Option<u128>) {
         let (centre, radius) = match bvh.bounds() {
             Some((lo, hi)) => {
                 let s = pose.scale.abs().max_element() as f64;
@@ -87,7 +103,7 @@ impl Colliders {
             }
             None => (pose.pos, 0.0),
         };
-        self.meshes.push(MeshCollider { bvh, pose, centre, radius });
+        self.meshes.push(MeshCollider { bvh, pose, tag, centre, radius });
     }
 
     /// The deepest contact of a sphere, if it touches anything.
@@ -177,14 +193,25 @@ impl Colliders {
     /// Moves a sphere by `motion`, sliding along what it meets: sub-steps of at most half the
     /// radius, at most [`SLIDE_ITERATIONS`] corrections each, the motion into a contact removed.
     pub fn slide(&self, from: DVec3, motion: DVec3, r: f32) -> DVec3 {
+        self.slide_clear(from, motion, r).0
+    }
+
+    /// [`Colliders::slide`], and whether the sphere is known clear where it ends (its last
+    /// correction found no contact): the next move may then start there without a query.
+    pub fn slide_clear(&self, from: DVec3, motion: DVec3, r: f32) -> (DVec3, bool) {
         let len = motion.length();
         let steps = (len / (r as f64 * 0.5)).ceil().clamp(1.0, 4096.0) as usize;
         let mut step = motion * (1.0 / steps as f64);
         let mut p = from;
+        let mut clear = false;
         for _ in 0..steps {
             p += step;
+            clear = false;
             for _ in 0..SLIDE_ITERATIONS {
-                let Some(c) = self.contact(p, r) else { break };
+                let Some(c) = self.contact(p, r) else {
+                    clear = true;
+                    break;
+                };
                 let n = c.normal.as_dvec3();
                 p += n * (c.depth + 1e-4);
                 let into = step.dot(n);
@@ -193,7 +220,7 @@ impl Colliders {
                 }
             }
         }
-        p
+        (p, clear)
     }
 
     /// C9.6: a free position for a camera that cannot be pushed out — candidates backwards along
@@ -208,8 +235,15 @@ impl Colliders {
     /// The first static geometry along a ray (`dir` unit length) within `t_max`: picking rejects
     /// a face behind it (`02e` §10.2).
     pub fn ray(&self, origin: DVec3, dir: Vec3, t_max: f64) -> Option<f64> {
+        self.ray_hit(origin, dir, t_max).map(|h| h.t)
+    }
+
+    /// [`Colliders::ray`], with the tag of the model met first, if it is one: picking selects that
+    /// model's placement.
+    pub fn ray_hit(&self, origin: DVec3, dir: Vec3, t_max: f64) -> Option<RayHit> {
         let mut best = t_max;
         let mut hit = false;
+        let mut tag = None;
         for b in &self.boxes {
             let inv = b.rot.conjugate();
             let o = inv.rotate((origin - b.centre).as_vec3());
@@ -220,6 +254,7 @@ impl Colliders {
             {
                 best = t as f64;
                 hit = true;
+                tag = None;
             }
         }
         for m in &self.meshes {
@@ -232,6 +267,7 @@ impl Colliders {
             {
                 best = (t * s) as f64;
                 hit = true;
+                tag = m.tag;
             }
         }
         if let Some(g) = &self.ground {
@@ -255,6 +291,7 @@ impl Colliders {
                         if hi < best {
                             best = hi;
                             hit = true;
+                            tag = None;
                         }
                         break;
                     }
@@ -263,7 +300,7 @@ impl Colliders {
                 }
             }
         }
-        hit.then_some(best)
+        hit.then_some(RayHit { t: best, tag })
     }
 }
 
@@ -349,6 +386,16 @@ mod tests {
         assert!((t - 50.0).abs() < 1.0, "{t}");
         let t = c.ray(DVec3::new(0.0, -500.0, 100.0), Vec3::new(0.0, 0.6, -0.8), 1e9).unwrap();
         assert!((t - 125.0).abs() < 0.01, "{t}");
+        // A tagged model says whose it is; the wall in front of it hides it.
+        let mut tagged = room();
+        tagged.ground = None;
+        let (p, idx) = crate::simplify::tests::sphere(16, 32, 1.0);
+        let tris: Vec<[Vec3; 3]> = idx.as_chunks::<3>().0.iter().map(|t| [p[t[0] as usize], p[t[1] as usize], p[t[2] as usize]]).collect();
+        tagged.add_mesh_tagged(Arc::new(TriBvh::build(tris)), Pose { pos: DVec3::new(0.0, 300.0, 150.0), rot: Quat::IDENTITY, scale: Vec3::splat(50.0) }, Some(7));
+        let h = tagged.ray_hit(DVec3::new(0.0, 500.0, 150.0), Vec3::new(0.0, -1.0, 0.0), 1e9).unwrap();
+        assert!(h.tag == Some(7) && (h.t - 150.0).abs() < 1.0, "{h:?}");
+        let h = tagged.ray_hit(DVec3::new(0.0, 0.0, 150.0), Vec3::new(0.0, 1.0, 0.0), 1e9).unwrap();
+        assert!(h.tag.is_none() && (h.t - 95.0).abs() < 1e-3, "the wall first: {h:?}");
         // A hill lifts the ground.
         c.ground = Some(Field { effects: vec![Effect::preset(Preset::Hill, [0.0, 0.0], 100.0, [1000.0, 1000.0])] });
         assert!(!c.is_clear(DVec3::new(0.0, -100.0, 90.0), CAMERA_RADIUS));

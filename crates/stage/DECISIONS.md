@@ -4062,6 +4062,38 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     3D view (`spatial_camera_null` now checks the output rests).
   - **The camera's aspect follows its view** (a resize, another output); before, a camera kept the
     aspect it was saved with.
+  - **A move skips its start's query** when the last slide ended provably clear (its last
+    correction found no contact, `Colliders::slide_clear`) against the same colliders' version.
   - Tests: `camera.rs` unit tests (the rules above, the clear start, the arc); `spatial_camera_null`
     (a wall stops and slides the sphere, edit mode flies through, a blocked start opens edit mode
     with the message once, the look rate, the follow docks and the output rests).
+
+- **DW-19 — Picking in 3D: along the camera's ray, the nearest face seen from the front that takes
+  the point, unless static geometry is nearer; a model selects its placement** (`02e` §10.2 "Hit
+  testing, spatial view" with its correction — picking takes the nearest hit; `stage/spatial/pick.rs`;
+  in shell's `stage/input.rs`, main's one-off: the dispatch in `hit_with` and `hit_content`, the
+  flat test's per-content dispatch extracted verbatim from `hit_in_view`).
+  - **The ray** from the camera through the device pixel, the inverse of `rel_to_clip` (the
+    camera's aspect follows its view since DW-18, so pixel and ray agree).
+  - **Faces.** The view's visible rows (`visible`, as drawn), each a rectangle in its pose's plane,
+    met from the front (seen from behind, a card shows its slab, not its content), nearest first; at
+    equal distance the face drawn later (above) first. Each goes through `hit_content` with its
+    level from `visible` (a spatial view never fills `level_of`): a program window, a native item's
+    hit map, an item below Live as its body; a point a face lets through passes to the next one.
+    Content, focus and typing are therefore the flat view's.
+  - **Occlusion.** One ray through the World's colliders, cut at the farthest face met: a face
+    farther than the nearest static geometry by more than 10⁻⁴ of its distance plus 0.01 units is
+    hidden, with everything behind it. The tolerance keeps a face from hiding behind its own slab's
+    front (coplanar, W-20) or the ground it lies on.
+  - **Models.** Mesh colliders carry their placement's pid (W-72). A model the ray meets before any
+    face takes the point is its placement's item, as its body (`region: None`): a press focuses it
+    in normal mode and selects or moves it in edit mode, as a card's body; the wheel passes over.
+  - **Nothing**: `Background` at the canvas-plane point under the ray (the camera's own above the
+    horizon); a drag there is a look (DS-68).
+  - **Gaps left:** in 3D the poses the Stage moved since the last flip (DS-54) are not consulted;
+    edit mode's resize handles; a slab seen edge-on hides, but is not its card.
+  - Tests: `pick.rs` unit tests (the ray projects back onto its pixel; a face's point in item space,
+    scaled, from the front only); `spatial_pick_null` (a press on a face focuses its card, a wall in
+    front hides it, a press on a model focuses its placement); shell's eight null suites (input,
+    select, held, hidden_poses, program_input, tab, cursor, elements) the same 60 passes before and
+    after the extraction.

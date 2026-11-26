@@ -49,6 +49,7 @@ use std::sync::Arc;
 mod camera;
 mod flat;
 mod install;
+mod pick;
 pub use camera::CameraProbe;
 pub use flat::FlatSplatStats;
 pub use install::{WorldCtl, WorldProbe};
@@ -645,6 +646,8 @@ pub(crate) struct Spatial {
     pub(crate) assets: install::Assets,
     /// Surface slots of removed flat layers, given back once the frame given has completed.
     pub(crate) retired_slots: Vec<(u64, u32)>,
+    /// What picking in 3D has measured (DW-19).
+    pub(crate) picks: std::cell::Cell<pick::PickStats>,
 }
 
 impl std::fmt::Debug for Spatial {

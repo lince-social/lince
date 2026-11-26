@@ -83,6 +83,9 @@ const FLY: u16 = FORWARD | BACK | LEFT | RIGHT | DOWN | UP;
 pub(crate) struct Controller {
     /// Where the camera's sphere was last clear (the product's fallback for a blocked start).
     last_clear: Option<DVec3>,
+    /// Where the last slide ended known clear, against which colliders' version: a move from
+    /// there skips the start's query.
+    clear_at: Option<(DVec3, u64)>,
     /// A blocked start opened edit mode; not again until the camera moves once more.
     blocked: bool,
     follow: Option<Follow>,
@@ -229,6 +232,11 @@ pub struct CameraProbe {
     pub ns_p50: u32,
     pub ns_p99: u32,
     pub ns_max: u64,
+    /// Picks in 3D across the Stage (DW-19): how many, and the last, the mean and the longest, ns.
+    pub picks: u64,
+    pub pick_ns_last: u64,
+    pub pick_ns_mean: u64,
+    pub pick_ns_max: u64,
 }
 
 impl<H: Host> Stage<H> {
@@ -280,18 +288,22 @@ impl<H: Host> Stage<H> {
         let mut blocked = false;
         if motion != DVec3::ZERO {
             match colliders.filter(|_| !edit) {
-                Some(c) => match clear_start(c, cam.pos, cam.forward(), sv.ctl.last_clear) {
-                    Some(start) => {
-                        let to = c.slide(start, motion, CAMERA_RADIUS);
-                        if (to - (start + motion)).length_squared() > 1e-12 || start != cam.pos {
-                            sv.ctl.slid += 1;
+                Some(c) => {
+                    let known = sv.ctl.clear_at == Some((cam.pos, c.version));
+                    match if known { Some(cam.pos) } else { clear_start(c, cam.pos, cam.forward(), sv.ctl.last_clear) } {
+                        Some(start) => {
+                            let (to, clear) = c.slide_clear(start, motion, CAMERA_RADIUS);
+                            if (to - (start + motion)).length_squared() > 1e-12 || start != cam.pos {
+                                sv.ctl.slid += 1;
+                            }
+                            cam.pos = to;
+                            sv.ctl.last_clear = Some(to);
+                            sv.ctl.clear_at = clear.then_some((to, c.version));
+                            sv.ctl.blocked = false;
                         }
-                        cam.pos = to;
-                        sv.ctl.last_clear = Some(to);
-                        sv.ctl.blocked = false;
+                        None => blocked = true,
                     }
-                    None => blocked = true,
-                },
+                }
                 None => {
                     cam.pos += motion;
                     sv.ctl.blocked = false;
@@ -409,6 +421,7 @@ impl<H: Host> Stage<H> {
         let mut ns = c.samples.clone();
         ns.sort_unstable();
         let pick = |q: f64| ns.get(((ns.len() as f64 - 1.0) * q).round().max(0.0) as usize).copied().unwrap_or(0);
+        let picks = self.spatial.picks.get();
         CameraProbe {
             camera: Some(sv.camera),
             following: c.follow.is_some(),
@@ -420,6 +433,10 @@ impl<H: Host> Stage<H> {
             ns_p50: pick(0.5),
             ns_p99: pick(0.99),
             ns_max: c.max_ns,
+            picks: picks.n,
+            pick_ns_last: picks.last_ns,
+            pick_ns_mean: picks.total_ns.checked_div(picks.n).unwrap_or(0),
+            pick_ns_max: picks.max_ns,
         }
     }
 }

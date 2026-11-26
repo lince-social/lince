@@ -209,6 +209,11 @@ impl FromRecords {
         set.use_tiles(Some(self.physics.iter().map(|(k, (_, h))| (*k, h.clone())).collect()));
     }
 
+    /// The row of placement `pid`, as last found (a model's placement, which picking selects).
+    pub(super) fn row_of(&self, pid: Pid) -> Option<Row> {
+        self.rows.get(&pid).copied()
+    }
+
     fn note(&mut self, s: Synced) {
         self.terrain_due |= s.terrain;
         self.colliders_due |= s.statics || s.terrain;

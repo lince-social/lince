@@ -208,10 +208,11 @@ fn a_focus_that_follows_docks_the_camera_in_front_of_the_face_and_the_output_res
     let frames = stage.status.frames[0].load(std::sync::atomic::Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(stage.status.frames[0].load(std::sync::atomic::Ordering::Relaxed), frames, "no frame at rest");
-    // The focused card has the keyboard, so `W` is its own (DS-68); a look drag lets the follow go.
-    pointer(&mut stage, [100.0, 300.0], PointerCtl::Press { button: button::LEFT });
-    pointer(&mut stage, [110.0, 300.0], PointerCtl::Motion);
-    pointer(&mut stage, [110.0, 300.0], PointerCtl::Release { button: button::LEFT });
+    // The focused card has the keyboard, so `W` is its own (DS-68); a look drag on the background
+    // (a corner: the docked face fills the middle) lets the follow go.
+    pointer(&mut stage, [10.0, 10.0], PointerCtl::Press { button: button::LEFT });
+    pointer(&mut stage, [20.0, 10.0], PointerCtl::Motion);
+    pointer(&mut stage, [20.0, 10.0], PointerCtl::Release { button: button::LEFT });
     let deadline = Instant::now() + PATIENCE;
     while probe(&mut stage).following {
         assert!(Instant::now() < deadline, "the follow let go");

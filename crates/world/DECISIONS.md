@@ -392,3 +392,14 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   before, for before-and-after runs. Measured (release, quiet hold of 26 November 14:00, a hill of
   ten tiles behind a still camera, 30 s, two runs each): 150 tiles built and 76–79 colliders'
   versions before; none after.
+
+## Round 5 (26 November): the 3D workstream
+
+- **W-72 — Colliders say what a ray met and whether a slide ended clear** (the Stage's DW-18 and
+  DW-19). A model's collider carries a tag, its placement's pid (`MeshCollider::tag`,
+  `Colliders::add_mesh_tagged`; `WorldSync::colliders` tags every model instance), and
+  `Colliders::ray_hit` returns the nearest hit with the tag of the model it met (none for a box or
+  the ground): picking selects that placement. `Colliders::slide_clear` also says whether the
+  sphere is known clear where the slide ends (its last correction found no contact), so the
+  camera's next move may start there without a query. `WorldSync::models_pending`: a model of the
+  records still being imported (the camera does not fly into what is not solid yet, `05g` §15).

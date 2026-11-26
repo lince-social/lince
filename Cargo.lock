@@ -5591,6 +5591,7 @@ dependencies = [
  "tokio-tungstenite 0.30.0",
  "tokio-util",
  "tracing",
+ "twox-hash",
  "uuid",
  "vodozemac",
  "x25519-dalek 3.0.0",

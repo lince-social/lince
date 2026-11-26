@@ -60,6 +60,7 @@ pub mod enrolment;
 pub mod error;
 pub mod expiry;
 pub mod fetch;
+pub mod file_grants;
 pub mod file_sync;
 pub mod groups;
 pub mod identity;
@@ -234,6 +235,9 @@ pub struct Engine {
     pub(crate) joining: std::sync::atomic::AtomicBool,
     pub(crate) enroller: std::sync::Mutex<Option<std::sync::Weak<dyn enrolment::CellTransport>>>,
     pub(crate) stale_siblings: std::sync::Mutex<Vec<wire::StaleSibling>>,
+    /// The files the interface may reach (`05u` #40): Lince's `files/` and the grants the Stage
+    /// mints. A cheap handle the Program may clone for the Stage.
+    pub file_grants: file_grants::FileGrants,
 }
 
 impl Engine {
@@ -340,6 +344,7 @@ impl Engine {
             joining: std::sync::atomic::AtomicBool::new(false),
             enroller: std::sync::Mutex::new(None),
             stale_siblings: std::sync::Mutex::new(Vec::new()),
+            file_grants: file_grants::FileGrants::default(),
         };
         Ok(engine)
     }

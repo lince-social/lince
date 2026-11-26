@@ -1,0 +1,267 @@
+use super::*;
+
+#[cfg(unix)]
+use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+/// A temporary directory with Lince's data folder (`data/files`) and a table over it.
+fn setup() -> (tempfile::TempDir, FileGrants) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("data/files")).unwrap();
+    let grants = FileGrants::with_data_folder(dir.path().join("data/files"));
+    (dir, grants)
+}
+
+/// The entries of a folder whose names start with a dot (temporary files left behind).
+fn hidden(folder: &Path) -> Vec<String> {
+    std::fs::read_dir(folder)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with('.'))
+        .collect()
+}
+
+#[test]
+fn tokens_are_opaque_text_and_parse_back() {
+    let token = GrantToken::random().unwrap();
+    let text = token.to_string();
+    assert_eq!(text.len(), 32);
+    assert_eq!(GrantToken::parse(&text), Some(token));
+    assert_ne!(GrantToken::random().unwrap(), token);
+    for bad in ["", "abc", &text.to_uppercase(), &format!("{text}0"), &text.replace(&text[..1], "g")] {
+        if bad != text {
+            assert_eq!(GrantToken::parse(bad), None, "{bad}");
+        }
+    }
+    assert!(!format!("{token:?}").contains(&text[..28]), "a log never shows the whole token");
+    assert_eq!(token.source(""), format!("file:{text}"));
+    assert_eq!(token.source("src/main.rs"), format!("file:{text}/src/main.rs"));
+}
+
+#[test]
+fn a_folder_grant_reads_inside_it_and_nothing_outside() {
+    let (dir, grants) = setup();
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(project.join("src/main.rs"), b"fn main() {}").unwrap();
+    std::fs::write(dir.path().join("secret"), b"no").unwrap();
+    let token = grants.mint(&project, Mode::Read, Scope::Folder, Origin::Picked, false).unwrap();
+    let read = |path: &str| grants.read_blocking(&token.source(path), FILE_LIMIT);
+    assert_eq!(&*read("src/main.rs").unwrap(), b"fn main() {}");
+    for outside in ["../secret", "src/../../secret", "/etc/hostname", "", "src", "src//main.rs", "./src/main.rs", "src/./main.rs", "src/main.rs/"] {
+        assert!(read(outside).is_err(), "{outside}");
+    }
+    assert!(grants.read_blocking(&token.source("src/main.rs"), 4).is_err(), "over the limit");
+    assert!(read("src/missing.rs").is_err());
+    #[cfg(unix)]
+    {
+        // A link inside the grant to a file inside it is followed; one that leaves it is not.
+        symlink(project.join("src/main.rs"), project.join("inner")).unwrap();
+        symlink(dir.path().join("secret"), project.join("outer")).unwrap();
+        symlink(dir.path(), project.join("up")).unwrap();
+        assert_eq!(&*read("inner").unwrap(), b"fn main() {}");
+        assert!(read("outer").is_err());
+        assert!(read("up/secret").is_err());
+    }
+    assert!(grants.read_blocking(&token.source(""), FILE_LIMIT).is_err(), "a folder is not a file");
+    let stranger = GrantToken::random().unwrap();
+    assert!(grants.read_blocking(&stranger.source("src/main.rs"), FILE_LIMIT).is_err(), "a token never minted");
+    assert!(grants.read_blocking("file:not-a-token/src/main.rs", FILE_LIMIT).is_err());
+    assert!(grants.revoke(token));
+    assert!(!grants.revoke(token));
+    assert!(read("src/main.rs").is_err(), "withdrawn");
+}
+
+#[test]
+fn a_file_grant_is_that_file_alone() {
+    let (dir, grants) = setup();
+    std::fs::write(dir.path().join("notes.txt"), b"notes").unwrap();
+    std::fs::write(dir.path().join("secret"), b"no").unwrap();
+    assert!(grants.mint(dir.path(), Mode::Read, Scope::File, Origin::Dropped, false).is_err(), "a folder is not a file");
+    assert!(grants.mint(&dir.path().join("notes.txt"), Mode::Read, Scope::Folder, Origin::Dropped, false).is_err());
+    let token = grants.mint(&dir.path().join("notes.txt"), Mode::Read, Scope::File, Origin::Dropped, true).unwrap();
+    let grant = grants.grant(token).unwrap();
+    assert_eq!((grant.mode, grant.scope, grant.origin, grant.kept), (Mode::Read, Scope::File, Origin::Dropped, true));
+    assert_eq!(&*grants.read_blocking(&token.source(""), FILE_LIMIT).unwrap(), b"notes");
+    assert!(grants.read_blocking(&token.source("secret"), FILE_LIMIT).is_err());
+    assert!(grants.read_blocking(&token.source("../secret"), FILE_LIMIT).is_err());
+    #[cfg(unix)]
+    {
+        // The granted file replaced by a link to another file: that file was never granted.
+        std::fs::remove_file(dir.path().join("notes.txt")).unwrap();
+        symlink(dir.path().join("secret"), dir.path().join("notes.txt")).unwrap();
+        assert!(grants.read_blocking(&token.source(""), FILE_LIMIT).is_err());
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn a_granted_folder_replaced_by_a_link_is_no_longer_granted() {
+    let (dir, grants) = setup();
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("a.txt"), b"a").unwrap();
+    std::fs::create_dir_all(dir.path().join("elsewhere")).unwrap();
+    std::fs::write(dir.path().join("elsewhere/a.txt"), b"elsewhere").unwrap();
+    let token = grants.mint(&project, Mode::ReadWrite, Scope::Folder, Origin::Picked, false).unwrap();
+    std::fs::rename(&project, dir.path().join("moved")).unwrap();
+    symlink(dir.path().join("elsewhere"), &project).unwrap();
+    assert!(grants.read_blocking(&token.source("a.txt"), FILE_LIMIT).is_err());
+    assert!(matches!(grants.save_blocking(&token.source("a.txt"), b"x", None), SaveOutcome::Refused(_)));
+    assert_eq!(std::fs::read(dir.path().join("elsewhere/a.txt")).unwrap(), b"elsewhere");
+}
+
+#[test]
+fn a_save_replaces_the_file_only_if_it_is_the_one_opened() {
+    let (dir, grants) = setup();
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let token = grants.mint(&project, Mode::ReadWrite, Scope::Folder, Origin::Picked, false).unwrap();
+    let source = token.source("a.txt");
+    let save = |bytes: &[u8], expect: Option<u64>| grants.save_blocking(&source, bytes, expect);
+    // Created (expect None), then refused as a creation once it exists.
+    assert_eq!(save(b"one", None), SaveOutcome::Accepted { hash: content_hash(b"one") });
+    assert_eq!(std::fs::read(project.join("a.txt")).unwrap(), b"one");
+    assert_eq!(save(b"again", None), SaveOutcome::Changed(EXISTS.into()));
+    // Saved over the bytes it was opened with; refused over any others.
+    assert_eq!(save(b"two", Some(content_hash(b"one"))), SaveOutcome::Accepted { hash: content_hash(b"two") });
+    assert_eq!(save(b"stale", Some(content_hash(b"one"))), SaveOutcome::Changed(CHANGED.into()));
+    std::fs::write(project.join("a.txt"), b"changed elsewhere").unwrap();
+    assert_eq!(save(b"three", Some(content_hash(b"two"))), SaveOutcome::Changed(CHANGED.into()));
+    assert_eq!(std::fs::read(project.join("a.txt")).unwrap(), b"changed elsewhere");
+    // Removed since it was opened.
+    std::fs::remove_file(project.join("a.txt")).unwrap();
+    assert_eq!(save(b"four", Some(content_hash(b"changed elsewhere"))), SaveOutcome::Changed(REMOVED.into()));
+    assert!(!project.join("a.txt").exists());
+    // An empty file saves and hashes like any other.
+    assert_eq!(save(b"", None), SaveOutcome::Accepted { hash: content_hash(b"") });
+    assert_eq!(save(b"five", Some(content_hash(b""))), SaveOutcome::Accepted { hash: content_hash(b"five") });
+    assert!(hidden(&project).is_empty(), "no temporary file left: {:?}", hidden(&project));
+    // What a save answered is what a read of the file hashes to.
+    let read = grants.read_blocking(&source, FILE_LIMIT).unwrap();
+    assert_eq!(content_hash(&read), content_hash(b"five"));
+}
+
+#[test]
+#[cfg(unix)]
+fn a_save_keeps_the_files_permissions_and_its_links() {
+    let (dir, grants) = setup();
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("real.txt"), b"real").unwrap();
+    std::fs::set_permissions(project.join("real.txt"), std::fs::Permissions::from_mode(0o600)).unwrap();
+    symlink(project.join("real.txt"), project.join("alias")).unwrap();
+    let token = grants.mint(&project, Mode::ReadWrite, Scope::Folder, Origin::Picked, false).unwrap();
+    let saved = grants.save_blocking(&token.source("alias"), b"through the link", Some(content_hash(b"real")));
+    assert_eq!(saved, SaveOutcome::Accepted { hash: content_hash(b"through the link") });
+    assert_eq!(std::fs::read(project.join("real.txt")).unwrap(), b"through the link");
+    assert!(std::fs::symlink_metadata(project.join("alias")).unwrap().file_type().is_symlink(), "the link stays a link");
+    let mode = std::fs::metadata(project.join("real.txt")).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    assert!(hidden(&project).is_empty());
+}
+
+#[test]
+fn saves_outside_the_grant_or_its_mode_are_refused() {
+    let (dir, grants) = setup();
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(project.join("folder")).unwrap();
+    std::fs::write(project.join("a.txt"), b"a").unwrap();
+    std::fs::write(dir.path().join("secret"), b"no").unwrap();
+    let reading = grants.mint(&project, Mode::Read, Scope::Folder, Origin::Picked, false).unwrap();
+    assert!(matches!(grants.save_blocking(&reading.source("a.txt"), b"x", Some(content_hash(b"a"))), SaveOutcome::Refused(_)));
+    let writing = grants.mint(&project, Mode::ReadWrite, Scope::Folder, Origin::Picked, false).unwrap();
+    let save = |path: &str, bytes: &[u8], expect: Option<u64>| grants.save_blocking(&writing.source(path), bytes, expect);
+    for outside in ["../secret", "../new", "/tmp/new", "", "missing-folder/new.txt", "a.txt/"] {
+        assert!(matches!(save(outside, b"x", None), SaveOutcome::Refused(_)), "{outside}");
+    }
+    assert!(matches!(save("folder", b"x", Some(0)), SaveOutcome::Refused(_)), "a folder is not a file");
+    #[cfg(unix)]
+    {
+        symlink(dir.path().join("secret"), project.join("outer")).unwrap();
+        symlink(dir.path(), project.join("up")).unwrap();
+        assert!(matches!(save("outer", b"x", Some(content_hash(b"no"))), SaveOutcome::Refused(_)));
+        assert!(matches!(save("up/new", b"x", None), SaveOutcome::Refused(_)));
+        assert_eq!(std::fs::read(dir.path().join("secret")).unwrap(), b"no");
+        assert!(!dir.path().join("new").exists());
+    }
+    let large = vec![0u8; usize::try_from(FILE_LIMIT).unwrap() + 1];
+    assert!(matches!(save("large.bin", &large, None), SaveOutcome::Refused(_)));
+    assert!(!project.join("large.bin").exists());
+    assert!(matches!(grants.save_blocking("file:0123/a.txt", b"x", None), SaveOutcome::Refused(_)));
+    assert!(matches!(grants.save_blocking("/etc/hostname", b"x", None), SaveOutcome::Refused(_)));
+    // A granted file: itself, and nothing beside it.
+    let file = grants.mint(&project.join("a.txt"), Mode::ReadWrite, Scope::File, Origin::Dropped, false).unwrap();
+    assert_eq!(grants.save_blocking(&file.source(""), b"b", Some(content_hash(b"a"))), SaveOutcome::Accepted { hash: content_hash(b"b") });
+    assert!(matches!(grants.save_blocking(&file.source("x"), b"x", None), SaveOutcome::Refused(_)));
+    assert!(hidden(&project).is_empty());
+}
+
+#[test]
+fn two_saves_based_on_the_same_bytes_cannot_both_win() {
+    let (dir, grants) = setup();
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("a.txt"), b"base").unwrap();
+    let token = grants.mint(&project, Mode::ReadWrite, Scope::Folder, Origin::Picked, false).unwrap();
+    for round in 0..20 {
+        let base = std::fs::read(project.join("a.txt")).unwrap();
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+        let outcomes: Vec<(Vec<u8>, SaveOutcome)> = (0..2)
+            .map(|writer| {
+                let (grants, source, barrier, base) = (grants.clone(), token.source("a.txt"), barrier.clone(), base.clone());
+                std::thread::spawn(move || {
+                    let bytes = format!("round {round} writer {writer}").into_bytes();
+                    barrier.wait();
+                    let outcome = grants.save_blocking(&source, &bytes, Some(content_hash(&base)));
+                    (bytes, outcome)
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|writer| writer.join().unwrap())
+            .collect();
+        let won: Vec<&Vec<u8>> = outcomes.iter().filter(|(_, o)| matches!(o, SaveOutcome::Accepted { .. })).map(|(b, _)| b).collect();
+        assert_eq!(won.len(), 1, "round {round}: {outcomes:?}");
+        assert!(outcomes.iter().any(|(_, o)| *o == SaveOutcome::Changed(CHANGED.into())), "round {round}: {outcomes:?}");
+        assert_eq!(&std::fs::read(project.join("a.txt")).unwrap(), won[0]);
+    }
+    assert!(hidden(&project).is_empty());
+}
+
+#[test]
+fn lince_s_data_folder_is_a_standing_grant() {
+    let dir = tempfile::tempdir().unwrap();
+    // Not there yet: a save makes Lince's own folder (and nothing under it).
+    let grants = FileGrants::with_data_folder(dir.path().join("data/files"));
+    assert!(grants.read_blocking("files/today.md", FILE_LIMIT).is_err());
+    assert!(matches!(grants.save_blocking("files/notes/today.md", b"x", None), SaveOutcome::Refused(_)));
+    assert_eq!(grants.save_blocking("files/today.md", b"today", None), SaveOutcome::Accepted { hash: content_hash(b"today") });
+    assert_eq!(&*grants.read_blocking("files/today.md", FILE_LIMIT).unwrap(), b"today");
+    std::fs::write(dir.path().join("data/secret"), b"no").unwrap();
+    assert!(grants.read_blocking("files/../secret", FILE_LIMIT).is_err());
+    assert!(matches!(grants.save_blocking("files/../secret", b"x", None), SaveOutcome::Refused(_)));
+    assert!(is_file_source("files/today.md") && is_file_source("file:00") && !is_file_source("asset:r/d") && !is_file_source("https://x"));
+}
+
+/// Through the Engine: `fetch_bytes` opens `file:` sources under the same check, and both open
+/// and save are the local interface's alone.
+#[tokio::test]
+async fn the_engine_opens_and_saves_through_grants_for_the_local_interface_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = crate::Engine::open_memory().await.unwrap();
+    engine.file_grants = FileGrants::with_data_folder(dir.path().join("files"));
+    let project = dir.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::write(project.join("a.txt"), b"a").unwrap();
+    let token = engine.file_grants.mint(&project, Mode::ReadWrite, Scope::Folder, Origin::Picked, false).unwrap();
+    let source = token.source("a.txt");
+    assert_eq!(&*engine.fetch_bytes(None, &source, 1024).await.unwrap(), b"a");
+    assert!(engine.fetch_bytes(None, &source, 0).await.is_err(), "never more than asked");
+    assert!(engine.fetch_bytes(Some("remote-person"), &source, 1024).await.is_err());
+    let bytes: Arc<[u8]> = Arc::from(&b"b"[..]);
+    assert!(matches!(engine.save_file(Some("remote-person"), &source, bytes.clone(), Some(content_hash(b"a"))).await, SaveOutcome::Refused(_)));
+    assert_eq!(engine.save_file(None, &source, bytes, Some(content_hash(b"a"))).await, SaveOutcome::Accepted { hash: content_hash(b"b") });
+    assert_eq!(&*engine.fetch_bytes(None, &source, 1024).await.unwrap(), b"b");
+    assert!(matches!(engine.save_file(None, "https://example.com/a", Arc::from(&b"x"[..]), None).await, SaveOutcome::Refused(_)));
+}

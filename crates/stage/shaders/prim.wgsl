@@ -149,6 +149,9 @@ const CLASS_ALL: u32 = 0u;
 const CLASS_EDGES: u32 = 1u;
 const CLASS_RECTS: u32 = 2u;
 const CLASS_FIRST_RECTS: u32 = 32u;
+// A `Rect` drawn from this first vertex takes the ring form (`DrawCmd::rings`, the marks stream,
+// DR-56): its border alone, ten vertices of a strip around the box.
+const RING_STRIP_FIRST: u32 = 48u;
 
 const PF_ROOT_DIRECT: u32 = 1u;
 const PF_ARROW_A: u32 = 8u;
@@ -871,6 +874,9 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     let corner = vec2<f32>(f32(vi & 1u), f32((vi >> 1u) & 1u));
 
     if SPATIAL {
+        if vi >= RING_STRIP_FIRST {
+            return culled(); // selection outlines in a spatial view: not drawn yet (DR-56)
+        }
         return vs_spatial(prim, kind, pflags, style, corner);
     }
     if kind == KIND_EDGE {
@@ -975,8 +981,16 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
     } else if kind == KIND_RECT || kind == KIND_SHADOW || kind == KIND_SCRIM || kind == KIND_PICKER_HSV || kind == KIND_PICKER_HUE {
         let ux = f.bx / sx;
         let uy = f.by / sy;
-        let half = prim.a.zw * 0.5 * vec2<f32>(sx, sy);
-        let centre = f.o + f.bx * (prim.a.x + prim.a.z * 0.5) + f.by * (prim.a.y + prim.a.w * 0.5);
+        var half = prim.a.zw * 0.5 * vec2<f32>(sx, sy);
+        var centre = f.o + f.bx * (prim.a.x + prim.a.z * 0.5) + f.by * (prim.a.y + prim.a.w * 0.5);
+        let ring = vi >= RING_STRIP_FIRST;
+        if ring && snap_root {
+            // A hairline sits on whole device px, as its box does at rest (DR-56).
+            let tl = round_half_up(centre - half);
+            let br = round_half_up(centre + half);
+            half = max((br - tl) * 0.5, vec2<f32>(0.5, 0.5));
+            centre = tl + half;
+        }
         let smin = min(sx, sy);
         out.colour2 = unpack_colour(style.colour2) * opacity;
         var grow = vec2<f32>(1.0, 1.0);
@@ -990,7 +1004,20 @@ fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> 
         } else {
             out.border = style.border * smin;
         }
-        let l = (corner * 2.0 - vec2<f32>(1.0, 1.0)) * (half + grow);
+        var l = (corner * 2.0 - vec2<f32>(1.0, 1.0)) * (half + grow);
+        if ring {
+            // The ring form: the border alone, its widths device px whatever the zoom, as a strip
+            // of outer and inner corners in turn, (0,0) (1,0) (1,1) (0,1) and back to the first, so
+            // nothing inside the border is drawn. The inner corners lie a coverage pixel inside the
+            // border, never past the centre.
+            out.border = style.border;
+            let s = min(vi - RING_STRIP_FIRST, 9u);
+            let c = (s >> 1u) & 3u;
+            let sgn = vec2<f32>(select(-1.0, 1.0, c == 1u || c == 2u), select(-1.0, 1.0, c >= 2u));
+            let b = out.border;
+            let inner = max(vec2<f32>(select(half.x - b.x, half.x - b.z, sgn.x > 0.0), select(half.y - b.y, half.y - b.w, sgn.y > 0.0)) - grow, vec2<f32>(0.0, 0.0));
+            l = sgn * select(inner, half + grow, (s & 1u) == 0u);
+        }
         dev = centre + ux * l.x + uy * l.y;
         out.local = l;
         out.shape = vec4<f32>(half, 0.0, 0.0);

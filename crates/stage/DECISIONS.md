@@ -2889,6 +2889,39 @@ differently from what it says; **interim** something that stands in until a late
     that commits nothing new on every done after its first buffer, 29 over 30 (0 without); a buffer
     client stays held to the refresh (29 over 30).
 
+- **DR-56 — The marks stream: each selection outline a `Rect` in the ring form, through its row's
+  root; the live rectangle through a root of the Stage's** (`05al` §2, §4; shell's DS-49 source).
+  - **Encoding** (`scene::streams::encode_marks`, in `encode_streams` when `marks.dirty`): one prim
+    per selected row in the order selected — a `Rect` of the row's box from its origin,
+    `ROOT_DIRECT` on the row's root, so it follows the row with nothing re-encoded — then one for
+    the live rectangle. The rectangle's root is a Stage root slot per workspace past the placement
+    rows and the capture root (`RECT_ROOT_BASE + workspace`), placed at its corner by
+    `mark_root` (cell and offset, exact far from the origin; allowed in captures), rewritten with
+    the stream. 32 bytes per outline, as `05al` §2 counts. Hidden rows keep their outline: their
+    root hides it (shell's damage of a change is unchanged, and a row shown again needs no
+    re-encode).
+  - **The style** (`OUTLINE_STYLE`, the Stage's last style id, written once at start): a border of
+    one in `shell::select::OUTLINE_COLOUR`, a transparent fill.
+  - **The ring form** (gap: `05al` asks for a 1 px outline at any zoom, the design has no prim
+    for it). A command whose first vertex is `RING_STRIP_FIRST` (48), ten vertices per instance
+    (`DrawCmd::rings`, `CmdClass::Rings`, drawn by the boxes' specialised pipeline), draws a
+    `Rect` as a strip of its outer and inner corners in turn: the border alone, its widths device
+    px whatever the zoom, and nothing inside it — only the ring's pixels are shaded (a selected
+    card that fills the output costs its perimeter, not its area). At rest in an axis-aligned
+    view the ring sits on whole device px with its box (the same snap as the root's); while
+    gliding or zooming it is antialiased. Spatial views do not draw rings yet (culled in the vertex
+    stage; selection in 3D is a later item). `sane` accepts the form.
+  - **Cull** (`filter_culled`): ring k is kept when outline k's row box meets the damage, the last
+    when the rectangle does; a stream encoded from another source than the one held now (its
+    re-encode pending) is kept whole.
+  - Tests: `streams` unit tests (one prim per outline through its row, the rectangle last from its
+    corner, moving a row re-encodes nothing; the root exact at 10⁹ units), `drawlist` (the stream
+    last as rings, culled to row 3's outline, kept whole when stale), `marks_null` (a Ctrl + right
+    click and a live rectangle: the probe's ring command and prims), `marks_gpu` (on lavapipe with
+    GPU-assisted validation, only naga's 10684, then on the GPU with the hang watcher: the ring is
+    the accent on the box's outermost px and the card one px inside, at zoom 1 and 0.5, and the
+    live rectangle the same).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

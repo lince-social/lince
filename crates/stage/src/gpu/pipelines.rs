@@ -54,7 +54,7 @@ impl FormatPipelines {
         let p = match class {
             CmdClass::All => self.prims,
             CmdClass::Edges => self.edges,
-            CmdClass::Rects => self.rects,
+            CmdClass::Rects | CmdClass::Rings => self.rects,
         };
         if p == vk::Pipeline::null() { self.prims } else { p }
     }

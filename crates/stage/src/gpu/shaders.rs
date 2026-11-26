@@ -232,6 +232,7 @@ mod tests {
         assert!(src.contains(&format!("const SURF_SRGB: u32 = {}u;", t::surface_flags::SRGB)));
         assert!(src.contains(&format!("const EDGE_STRIP_FIRST: u32 = {}u;", t::EDGE_STRIP_FIRST)));
         assert!(src.contains(&format!("const CLASS_FIRST_RECTS: u32 = {}u;", t::CLASS_FIRST_RECTS)));
+        assert!(src.contains(&format!("const RING_STRIP_FIRST: u32 = {}u;", t::RING_STRIP_FIRST)));
         assert!(src.contains(&format!("const CLASS_EDGES: u32 = {}u;", prim_class::EDGES)));
         assert!(src.contains(&format!("const CLASS_RECTS: u32 = {}u;", prim_class::RECTS)));
         let kinds = [

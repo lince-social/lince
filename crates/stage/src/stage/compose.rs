@@ -1370,11 +1370,11 @@ impl<H: Host> Stage<H> {
     /// Re-encodes the Stage's streams of a workspace if their inputs changed (C3 table).
     /// Published prims are never modified: a new range is written and the old one retired (G1).
     fn encode_streams(&mut self, wsi: usize) {
-        let (proxies_dirty, edges_dirty) = {
+        let (proxies_dirty, edges_dirty, marks_dirty) = {
             let ws = &self.shell.workspaces[wsi];
-            (ws.proxies.dirty, ws.edge_stream.dirty)
+            (ws.proxies.dirty, ws.edge_stream.dirty, ws.marks.dirty)
         };
-        if !proxies_dirty && !edges_dirty {
+        if !proxies_dirty && !edges_dirty && !marks_dirty {
             return;
         }
         if proxies_dirty {
@@ -1389,6 +1389,19 @@ impl<H: Host> Stage<H> {
             encode_edges(&self.shell.placements, &ws.edges, &mut self.scratch_prims);
             if let Some(stream) = self.publish_stream(ws.edge_stream) {
                 self.shell.workspaces[wsi].edge_stream = stream;
+            }
+        }
+        if marks_dirty {
+            // The selection's outlines and the live rectangle (DS-49, DR-56): the rectangle's root
+            // is placed at its corner; the outlines follow their rows' roots.
+            let rect_root = crate::scene::streams::RECT_ROOT_BASE + wsi as u32;
+            if let Some([x0, y0, x1, y1]) = self.shell.workspaces[wsi].marks_src.rect {
+                self.tables.roots.write(rect_root, crate::scene::streams::mark_root(x0.min(x1), y0.min(y1)));
+            }
+            let ws = &self.shell.workspaces[wsi];
+            crate::scene::streams::encode_marks(&self.shell.placements, &ws.marks_src, rect_root, &mut self.scratch_prims);
+            if let Some(stream) = self.publish_stream(ws.marks) {
+                self.shell.workspaces[wsi].marks = stream;
             }
         }
         // The lists name the stream ranges.

@@ -56,13 +56,16 @@ pub struct DrawList {
 }
 
 /// A command the GPU can run in bounded time: four vertices per instance from 0 (or the edge
-/// strip's ten from its first, DR-28), its instances inside their arena block. Anything else is a
-/// bug upstream; it draws nothing rather than asking the GPU for billions of instances (DR-22).
+/// strip's ten from its first, DR-28, or the ring's ten from its first, DR-56), its instances
+/// inside their arena block. Anything else is a bug upstream; it draws nothing rather than asking
+/// the GPU for billions of instances (DR-22).
 #[inline]
 fn sane(cmd: DrawCmd) -> DrawCmd {
-    use crate::scene::types::{CLASS_FIRST_RECTS, EDGE_STRIP_FIRST, EDGE_STRIP_VERTICES};
+    use crate::scene::types::{CLASS_FIRST_RECTS, EDGE_STRIP_FIRST, EDGE_STRIP_VERTICES, RING_STRIP_FIRST, RING_STRIP_VERTICES};
     let first = cmd.first_instance & (lince_wire::gpu::BLOCK_PRIMS - 1);
-    let shape = (cmd.vertex_count <= 4 && (cmd.first_vertex == 0 || cmd.first_vertex == CLASS_FIRST_RECTS)) || (cmd.vertex_count == EDGE_STRIP_VERTICES && cmd.first_vertex == EDGE_STRIP_FIRST);
+    let shape = (cmd.vertex_count <= 4 && (cmd.first_vertex == 0 || cmd.first_vertex == CLASS_FIRST_RECTS))
+        || (cmd.vertex_count == EDGE_STRIP_VERTICES && cmd.first_vertex == EDGE_STRIP_FIRST)
+        || (cmd.vertex_count == RING_STRIP_VERTICES && cmd.first_vertex == RING_STRIP_FIRST);
     let ok = shape && first as u64 + cmd.instance_count as u64 <= lince_wire::gpu::BLOCK_PRIMS as u64;
     debug_assert!(ok, "a draw command past its block: {cmd:?}");
     if ok { cmd } else { DrawCmd { instance_count: 0, ..cmd } }
@@ -86,9 +89,10 @@ impl DrawList {
         self.owner.push(owner);
     }
 
-    fn push_stream(&mut self, s: &Stream) {
+    /// The marks stream: each outline as its ring of device px (DR-56).
+    fn push_rings(&mut self, s: &Stream) {
         if !s.range.is_empty() {
-            self.push(DrawCmd::quads(s.range.block, s.range.first, s.range.count), Rect::EMPTY, OWNER_MANY);
+            self.push(DrawCmd::rings(s.range.block, s.range.first, s.range.count), Rect::EMPTY, OWNER_MANY);
         }
     }
 
@@ -188,7 +192,7 @@ impl DrawList {
             }
         }
         close(self, &mut run);
-        self.push_stream(&ws.marks);
+        self.push_rings(&ws.marks);
         if !self.cmds.is_empty() {
             self.segments.push(Segment::Prims { first: 0, count: self.cmds.len() as u32 });
         }
@@ -250,6 +254,7 @@ impl DrawList {
                 let (range, class) = (match cmd.class() {
                     CmdClass::Edges => Some(ws.edge_stream.range),
                     CmdClass::Rects => Some(ws.proxies.range),
+                    CmdClass::Rings => Some(ws.marks.range),
                     CmdClass::All => None,
                 }, cmd.class());
                 let base = range.and_then(|r| (cmd.first_instance & mask).checked_sub(r.first));
@@ -266,6 +271,21 @@ impl DrawList {
                     (Some(base), CmdClass::Rects) => cull_runs(cmd, base, |k| {
                         ws.z_list.get(k as usize).and_then(|&row| row_box(pl, row)).is_none_or(|b| damage.intersects(&view.device_rect(&b, 2)))
                     }, &mut out[n..n + room]),
+                    // Outline k lies inside the box of the k-th selected row; the live rectangle is
+                    // last (`encode_marks`). A stream encoded from another source than the one held
+                    // now (its re-encode still pending) is kept whole.
+                    (Some(base), CmdClass::Rings) => {
+                        let src = &ws.marks_src;
+                        let outlines = src.outlines.len() as u32;
+                        let current = ws.marks.range.count == outlines + src.rect.is_some() as u32;
+                        cull_runs(cmd, base, |k| {
+                            if !current {
+                                return true;
+                            }
+                            let world = if k < outlines { src.outlines.get(k as usize).and_then(|&row| row_box(pl, row)) } else { src.rect.map(|[x0, y0, x1, y1]| DRect { x0: x0.min(x1), y0: y0.min(y1), x1: x0.max(x1), y1: y0.max(y1) }) };
+                            world.is_none_or(|b| damage.intersects(&view.device_rect(&b, 2)))
+                        }, &mut out[n..n + room])
+                    }
                     _ if room > 0 => {
                         out[n] = *cmd;
                         1
@@ -499,6 +519,37 @@ mod tests {
         assert!(n2 <= 1 && from.iter().all(|&o| o == OWNER_MANY || o == row), "{from:?}");
         assert!(n <= tight.len());
         assert!(tight[..n].iter().all(|c| c.instance_count >= 1 && (c.first_instance & 0xFFFF) + c.instance_count <= 1006));
+    }
+
+    #[test]
+    fn the_marks_stream_is_drawn_last_as_rings_and_culled_by_its_rows_boxes() {
+        let (mut shell, mut items, visible) = fixture(&[Lod::Proxy; 6]);
+        let rows: Vec<u32> = visible.iter().map(|v| v.row).collect();
+        // Rows 1 and 3 outlined, and a live rectangle far to the left of them (world x −2000..−1900).
+        shell.workspaces[0].marks_src = crate::shell::MarksSrc { outlines: vec![rows[1], rows[3]], rect: Some([-2000.0, -50.0, -1900.0, 50.0]) };
+        shell.workspaces[0].marks = Stream { range: ArenaRange { block: 0, first: 2000, count: 3 }, dirty: false };
+        let mut list = DrawList::default();
+        list.build(0, &visible, &shell.placements, &shell.workspaces[0], &mut items, &|_| None);
+        let last = *list.cmds.last().expect("commands");
+        assert_eq!(last, DrawCmd::rings(0, 2000, 3), "the marks stream, last, in the ring form");
+        assert_eq!(last.class(), CmdClass::Rings);
+        // The damage over row 3: only its outline (instance 1).
+        let damage = damage_over(&shell, rows[3]);
+        let mut out = vec![DrawCmd::default(); list.cmds.len() + 3 * MAX_STREAM_RUNS];
+        let n = list.filter_culled(&damage, &shell.views[0], &shell.placements, &shell.workspaces[0], None, &mut out, |_, _| {});
+        let rings: Vec<(u32, u32)> = out[..n].iter().filter(|c| c.class() == CmdClass::Rings).map(|c| (c.first_instance, c.instance_count)).collect();
+        assert_eq!(rings, vec![(2001, 1)], "{:?}", &out[..n]);
+        // A stream encoded from another selection than the one held now is kept whole.
+        shell.workspaces[0].marks_src.outlines.push(rows[5]);
+        let n = list.filter_culled(&damage, &shell.views[0], &shell.placements, &shell.workspaces[0], None, &mut out, |_, _| {});
+        let rings: Vec<(u32, u32)> = out[..n].iter().filter(|c| c.class() == CmdClass::Rings).map(|c| (c.first_instance, c.instance_count)).collect();
+        assert_eq!(rings, vec![(2000, 3)]);
+        // A damage over nothing outlined: no ring is drawn.
+        let n = list.filter_culled(&damage_over(&shell, rows[4]), &shell.views[0], &shell.placements, &shell.workspaces[0], None, &mut out, |_, _| {});
+        shell.workspaces[0].marks_src.outlines.pop();
+        let n2 = list.filter_culled(&damage_over(&shell, rows[4]), &shell.views[0], &shell.placements, &shell.workspaces[0], None, &mut out, |_, _| {});
+        assert!(n >= n2);
+        assert!(out[..n2].iter().all(|c| c.class() != CmdClass::Rings), "{:?}", &out[..n2]);
     }
 
     #[test]

@@ -233,6 +233,11 @@ pub const EDGE_STRIP_FIRST: u32 = 16;
 /// The first vertex index of a command of the proxy stream's boxes (DR-30): it selects the
 /// pipeline specialised to them; the general one draws it the same.
 pub const CLASS_FIRST_RECTS: u32 = 32;
+/// Vertices of one `Rect` drawn in the ring form (the marks stream, DR-56): its border alone, as a
+/// strip around the box, outer and inner corners in turn, closed (the shader's `RING_STRIP_FIRST`).
+pub const RING_STRIP_VERTICES: u32 = 10;
+/// The first vertex index of a ring-form command, which tells the shader which form it draws.
+pub const RING_STRIP_FIRST: u32 = 48;
 
 /// Which pipeline draws a command (DR-30): its class, told by its first vertex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -243,6 +248,8 @@ pub enum CmdClass {
     Edges,
     /// The proxy stream's boxes.
     Rects,
+    /// The marks stream's outlines: `Rect`s in the ring form, drawn by the boxes' pipeline.
+    Rings,
 }
 
 impl DrawCmd {
@@ -252,6 +259,7 @@ impl DrawCmd {
         match self.first_vertex {
             EDGE_STRIP_FIRST => CmdClass::Edges,
             CLASS_FIRST_RECTS => CmdClass::Rects,
+            RING_STRIP_FIRST => CmdClass::Rings,
             _ => CmdClass::All,
         }
     }
@@ -272,6 +280,12 @@ impl DrawCmd {
     #[inline]
     pub fn edges(block: u16, first: u32, count: u32) -> Self {
         DrawCmd { vertex_count: EDGE_STRIP_VERTICES, instance_count: count, first_vertex: EDGE_STRIP_FIRST, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
+    }
+
+    /// The marks stream: each `Rect` as its border alone, in device px (DR-56).
+    #[inline]
+    pub fn rings(block: u16, first: u32, count: u32) -> Self {
+        DrawCmd { vertex_count: RING_STRIP_VERTICES, instance_count: count, first_vertex: RING_STRIP_FIRST, first_instance: ((block as u32) << BLOCK_SHIFT) | first }
     }
 }
 

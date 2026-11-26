@@ -525,6 +525,8 @@ impl<H: Host> Stage<H> {
         let (mut stage_styles, content_styles) = styles.split_at(STAGE_STYLE_SLOTS);
         // Style 0 is the default style of prims that name none.
         stage_styles.write(0, &Style::default()).map_err(GpuError::from)?;
+        // The selection's outlines (render's DR-56).
+        stage_styles.write(crate::scene::streams::OUTLINE_STYLE.0, &crate::scene::streams::outline_style()).map_err(GpuError::from)?;
 
         let mut arena = ArenaWriter::new();
         arena.attach(0, stage_grant);

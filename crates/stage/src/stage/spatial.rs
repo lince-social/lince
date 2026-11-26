@@ -330,8 +330,10 @@ pub struct WorldScene {
     /// What the world needed when growing its buffers last failed: not tried again until it
     /// needs more.
     grow_failed: Option<[u64; 4]>,
-    /// How many times its buffers grew (measurements).
+    /// How many times its buffers grew, and the longest making of its buffers on the Stage thread,
+    /// ns (measurements).
     pub(crate) grows: u32,
+    pub(crate) buffers_ns_max: u64,
     /// What the ground-hole buffer (binding 6) holds: `None` before its first copy.
     holes_shown: Option<[u32; lince_world::gpu::HOLE_WORDS]>,
 }
@@ -358,6 +360,7 @@ impl WorldScene {
             grow_pending: None,
             grow_failed: None,
             grows: 0,
+            buffers_ns_max: 0,
             holes_shown: None,
         }
     }
@@ -385,6 +388,7 @@ impl WorldScene {
     /// old ones stay for the next frame to copy from. One growth at a time.
     pub(crate) fn ensure_gpu(&mut self, gpu: &crate::gpu::Gpu, pipes: &crate::gpu::world::WorldPipelines, staging: ash::vk::Buffer, empty: ash::vk::ImageView) {
         let need = self.needs();
+        let t0 = crate::time::now_ns();
         match self.gpu.as_mut() {
             None => {
                 let cap = |n: u64| (n * 3 / 2).max(1024);
@@ -409,6 +413,7 @@ impl WorldScene {
             }
             Some(_) => {}
         }
+        self.buffers_ns_max = self.buffers_ns_max.max(crate::time::now_ns().saturating_sub(t0));
         for c in &mut self.clouds {
             if c.gpu.is_none() && !c.gone {
                 c.gpu = SplatBuffers::new(gpu, c.records, c.sh_records)

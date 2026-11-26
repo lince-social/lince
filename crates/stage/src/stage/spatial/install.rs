@@ -85,8 +85,10 @@ pub struct WorldProbe {
     pub colliders_ns_max: u64,
     pub statics_ns_max: u64,
     pub landing_ns_max: u64,
-    /// How many times its GPU buffers grew (DW-12).
+    /// How many times its GPU buffers grew (DW-12), and the longest making of them on the Stage
+    /// thread (new or grown), ns.
     pub grows: u32,
+    pub buffers_ns_max: u64,
     /// Bytes of device memory it holds: its buffers, its clouds', its views' order buffers.
     pub gpu_bytes: u64,
     /// GPU objects retired across the Stage and not yet dropped.
@@ -480,6 +482,7 @@ impl<H: Host> Stage<H> {
             statics_ns_max: scene.records.as_ref().map_or(0, |r| r.statics_ns_max),
             landing_ns_max: scene.records.as_ref().map_or(0, |r| r.landing_ns_max),
             grows: scene.grows,
+            buffers_ns_max: scene.buffers_ns_max,
             gpu_bytes: self.spatial.world_gpu_bytes(world),
             retired: self.spatial.retired_count(),
             assets: self.spatial.assets.held().0,

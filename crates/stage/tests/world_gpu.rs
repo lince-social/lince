@@ -621,12 +621,29 @@ fn measure_a_heavy_room_landing() {
         q(gpu.clone(), 0.99),
         q(gpu, 1.0)
     );
-    for f in &late {
-        println!("  late at {:.3} s: compose CPU {:.3} ms, GPU {:.2} ms, {:?}", (f.t_latch - t_install) as f64 * 1e-9, f.cpu_ns as f64 * 1e-6, f.gpu_total_ns as f64 * 1e-6, f.why);
+    // The late frames and the heavy ones, with their phases: build (transactions, views, the
+    // spatial frame and what it lands), record (uploads, tables, passes), submit.
+    let ms = |a: u64, b: u64| b.saturating_sub(a) as f64 * 1e-6;
+    for f in frames.iter().filter(|f| f.late || f.cpu_ns > 4_000_000) {
+        println!(
+            "  {} at {:.3} s: compose CPU {:.3} ms (build {:.3}, record {:.3}, submit {:.3}), {:.2} MB uploaded, GPU {:.2} ms (copies and world {:.2}, output {:.2}), {:?}",
+            if f.late { "late" } else { "heavy" },
+            (f.t_latch - t_install) as f64 * 1e-9,
+            f.cpu_ns as f64 * 1e-6,
+            ms(f.t_latch, f.t_built),
+            ms(f.t_built, f.t_recorded),
+            ms(f.t_recorded, f.t_submitted),
+            f.n.upload_bytes as f64 / 1e6,
+            f.gpu_total_ns as f64 * 1e-6,
+            f.gpu_ns[0] as f64 * 1e-6,
+            f.gpu_ns[1] as f64 * 1e-6,
+            f.why
+        );
     }
     println!(
-        "  on the Stage thread, longest: an import or tile landing {:.3} ms, records pass {:.3} ms, colliders {:.3} ms, statics {:.3} ms; longest import on the worker {:.0} ms; {} tiles, {} buffer growths, {:.1} MB on the GPU",
+        "  on the Stage thread, longest: an import or tile landing {:.3} ms, making the world's buffers {:.3} ms, records pass {:.3} ms, colliders {:.3} ms, statics {:.3} ms; longest import on the worker {:.0} ms; {} tiles, {} buffer growths, {:.1} MB on the GPU",
         p.landing_ns_max as f64 * 1e-6,
+        p.buffers_ns_max as f64 * 1e-6,
         p.frame_ns_max as f64 * 1e-6,
         p.colliders_ns_max as f64 * 1e-6,
         p.statics_ns_max as f64 * 1e-6,

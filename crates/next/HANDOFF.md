@@ -300,6 +300,15 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   editor wheel p50 2.8 → 2.4 ms, typing key p50 3.6 → 2.4 ms; terminal key → echo on screen p50 1.8
   → 1.3 ms, `seq 1 100000` 56 → 51 ms. `summary.txt` in each directory.
 
+- **The kiosk rerun on render's DR-62** (`lince-next-fast-r9`, a clean snapshot whose tree file
+  names d282bff7, containing ff5464fb; `target/next-runs/r9-kiosk` 14:06–14:12, the fixed cap, the
+  watcher armed, 3 runs interleaved): `--kiosk` inside 27 (17–33) dropped, 1.15 %, against 304
+  (248–430), 14.9 % natively; no 30 Hz lock-in in any run (round 7's fs-1 had one). The drops are
+  the page's start (about 4 s) and the video's own second near 32 s; outside them the video
+  trace has done → buffer p50 1.7 ms and p95 2.7–3.0 ms, no buffer missing its latch, dones and
+  buffers 60 a second, 0.9–1.9 vblanks a second without a Stage frame. lince-next 65.8 ms/s and
+  656 wakeups/s (stage 50–53 ms/s at ~405/s); Niri + lince-next 154.9 ms/s and 929/s.
+
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).

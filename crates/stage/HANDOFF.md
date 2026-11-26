@@ -33,7 +33,7 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | The physical session's host events (KMS host P-1 … P-10): presentable, output changed, session, touch, tablet, lid, cursor-only commits' Stage side, VT switch, LEDs, vblank time | `host/mod.rs`, `stage/input.rs` (`host_event`) | built, tested (`tests/host_null.rs`); DS-20; the clock side of cursor-only commits is render's |
 | Held-back geometry: a press reads what its output shows (C12.3) | `input/held.rs`, `stage/input.rs` | built, tested (`tests/input_null.rs`); DS-21; Dynamics poses sampled in compose wait for render's hook |
 | Demand during motion: nearest first, Live only at rest and inside the core; sent again when the scale moves at the same level; says whether it comes from motion | `shell/view.rs` | built, tested (unit); DS-22, DS-27, DS-31 |
-| Input-to-frame latency traces, split by stage | `input/latency.rs`, `stage/input.rs` | built, tested (`tests/latency_null.rs`); measured on the null host; DS-23 |
+| Input-to-frame latency traces, split by stage | `input/latency.rs`, `stage/input.rs` | built, tested (`tests/latency_null.rs`); measured on the null host and, at 60 Hz, on the headless and nested GPU hosts (pan 15.4–15.7 ms, key 11.2 ms headless and 4.0 ms nested to the host's latch, wheel 16.0 / 4.2 ms; medians): DS-23 |
 | Watchdog: each overrun says where the thread's time went (CPU, run queue, blocked, major faults) and what it was doing at each look (running, or asleep in which kernel function and system call) | `watchdog.rs`, `lince_wire::watchdog` | built, tested (unit); D-78, DS-30 |
 | The `Camera` request by element and the zoom report by canvas workspace | `stage/input.rs` | built, tested (`tests/shell_null.rs`); DS-25 |
 | Tooltips: hover events for `TOOLTIP` regions, the tooltip element placed above its control and hidden by the Stage | `shell/screen.rs`, `lince_wire::screen::place_tooltip` | built, tested (`tests/elements_null.rs`); DS-32 |
@@ -43,6 +43,7 @@ threads). Shared with render, additive edits only: `src/lib.rs`, `src/stage/mod.
 | A pinned element's gesture saves its `Pin` (J-23): a move `{ Pin }`, a resize `{ Natural }` then `{ Pin }`, never `pos` | `shell/saved.rs` | built, tested (`tests/cards_null.rs`); DS-18 |
 | The selection, its smallest part (`05al`): a press selects in edit mode, a background click clears; `Ctrl` + right click; normal mode's left press on the canvas clears; `UiEvent::Selection` to Content. The binding table of key step 4: `Delete` runs `DELETE_SELECTION` → `UiEvent::DeleteRequest`, `Escape` clears, only with no focus, capture or modal; `ShellRequest::Command` runs a Stage command | `shell/select.rs`, `input/bindings.rs`, `stage/input.rs` (press, release); hook in `stage/mod.rs` (`route_key`) | built, tested (`tests/select_null.rs`, unit); DS-35 |
 | Removing elements (`ShellRequest::Remove`): hidden for good (`pl_flags::REMOVED`), never hit, out of focus, rules, popups, tooltips, selection, frame callbacks, arrows and Dynamics; a removed owner takes its cards; one saved batch of `RemovePlacement`, cards first, a revealed element's `Visibility::Always` before its trigger | `shell/remove.rs`, `shell/screen.rs` (`screen_forget`), `stage/cards.rs` (`cards_forget`), `shell/saved.rs` | built, tested (`tests/select_null.rs`); DS-36 |
+| Input to programs at native rate: a motion over a program's window is a rectangle test however full the canvas (a cache valid until the output flips); the interface's hover once per turn; relative motion to a locked or confined window with no hit test; `ProgramEv::RelativeMotion { delta, unaccel, time_us }` in f64; the nested host's `zwp_relative_pointer_v1` and parent lock (`Host::set_pointer_lock`) | `stage/input.rs` (`hover_motion`, `PointerCache`), `host/seat.rs`, `host/nested.rs`, `host/mod.rs` | built, tested (`tests/program_input_null.rs`); the nested parts untried against Niri; DS-39 |
 
 ### Building and testing
 
@@ -53,7 +54,8 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   /home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools/cargo-guarded.sh shell \
   test -p lince-stage --lib --test input_null --test shell_null --test elements_null --test host_null \
   --test cards_null --test graph_null --test overlay_null --test keyboard_null --test surfaces_null \
-  --test images_null --test null_host --test latency_null --test frames_null --test select_null
+  --test images_null --test null_host --test latency_null --test frames_null --test select_null \
+  --test program_input_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
@@ -66,18 +68,11 @@ measurement is an ignored test, run under the measuring lock (07 §4):
 
 ### Next steps, in order
 
-1. Input-to-frame latency on the GPU hosts, at 60 Hz (the owner: no need for 120 Hz and above
-   now): the DS-23 split from render's proof on the headless and nested hosts
-   (`stage-proof pan --pointer HZ`, `typing`, `zoom`; the JSON's `input_latency`), three runs
-   under the lock, beside the null host's figures in DS-23. A press class needs a proof scenario
-   (render's) or is measured on the null host only.
-2. Input to programs (the owner: programs in park mode at native performance, games to video):
-   - relative motion to a program holding `zwp_relative_pointer_v1` and a pointer constraint (games'
-     mouse look; the Compositor adds the protocol, the event agreed through `main`);
-   - high-rate mice (1,000–8,000 Hz) delivered to programs without added latency, coalesced per
-     frame only for the interface's own handling;
-   - no per-event work that grows with the canvas: a pointer event for a focused program must not
-     touch the item index; measure the cost per event with 1,000 cards against an empty canvas.
+1. `hit_flags::EDIT_BODY` (DS-38, approved): a region that is the element's body in edit mode
+   and transparent outside it, so that an element with gaps (a toolbar) is grabbed and selected
+   between its controls; the Elements' defaults publish it in their next round.
+2. Try the nested host's relative pointer and parent lock against Niri: a nested run with a
+   program that locks the pointer (DS-39 builds and tests the Stage side only).
 3. The rest of `05al`: companions and groups, the live rectangle (`Grab::Select` keeps its row
    already), outlines in the marks stream (render's stream encoding: ask), moving and resizing the
    selection together, windows in `Selection`/`DeleteRequest`, 3D.

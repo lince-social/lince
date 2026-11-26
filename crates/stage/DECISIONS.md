@@ -900,6 +900,37 @@ differently from what it says; **interim** something that stands in until a late
   proof) come next. The stand-in Content now answers a press with a pressed look and publishes a
   hit region over each summary, so the press path can be measured.
 
+  **On the GPU hosts** (25 November 21:40–21:44, under the measuring lock, quiet; `stage-proof`
+  release built from the tree at dd8e5e47 with render's uncommitted work; 60 Hz: the headless
+  host's 1920 × 1080 output, and the nested host's window in Niri on a 60 Hz monitor; H1's scene,
+  one output; pans dragged with the pointer at 500 Hz, keys typed into a label, zoom by wheel
+  steps; three runs each, medians of the runs' medians [range], µs; load average 7.3 at the start
+  and 1.7 at the end; CPU 1.8 GHz mean, powersave; GPU busy 9 % at the start and 53 % at the end,
+  the owner's video; package 88 °C at the start, 57 °C mean during the runs):
+
+  | | wait for the latch | compose | submit → flip | total (p95) |
+  | --- | --- | --- | --- | --- |
+  | headless, pan (4,001 moves) | 8,455 [8,404–8,532] | 391 [388–394] | 6,392 [5,601–7,131] | 15,713 [14,294–16,009] (23,824) |
+  | headless, key (97) | 7,823 [6,628–7,979] | 326 [324–326] | 3,255 [2,114–3,620] | 11,247 [10,510–11,646] (19,892) |
+  | headless, wheel (96 steps) | 8,454 [7,528–8,889] | 455 [404–499] | 6,084 [6,045–9,366] | 16,005 [15,043–18,562] (24,951) |
+  | nested, pan | 8,358 [8,284–8,382] | 353 [270–378] | 6,799 [6,048–7,202] | 15,352 [14,964–15,591] (23,405) |
+  | nested, key | 13 [10–15] | 314 [308–334] | 3,367 [1,708–5,602] | 4,013 [2,333–6,411] (10,431) |
+  | nested, wheel | 20 [17–20] | 505 [486–515] | 3,502 [3,498–3,814] | 4,162 [4,115–4,415] (12,338) |
+
+  A key's device → Stage was 46–68 µs and its Content round trip (the stand-in re-shaping its
+  label) 124–127 µs; the proof stamps its pointer events as they arrive, so theirs reads 0. Every
+  traced input was shown. Reading:
+  - The wait for the latch is half a period on average, as on the null host.
+  - A frame that redraws the whole output (a pan, a zoom step) is latched 6.4–6.8 ms before its
+    flip, a partial one (a key) 3.3 ms: the lead allows for the GPU's p95 of its class (D-47,
+    DR-23), and H1's full frames at 60 Hz run at a low GPU clock. Leading pans by their predicted
+    GPU time is the lever (render's next steps).
+  - On the nested host a key or a wheel step after idle is composed at once (D-48): 4 ms to the
+    host's latch, and Niri shows it at its next vblank, up to one more period (the host latency
+    `present_latency_ns` counts). Continuous input (a pan) keeps the late latch and matches the
+    headless host.
+  - A press needs a proof scenario (not built); the null host's figure stands.
+
 - **DS-24 — Readability is a matter of scale, not of size** (fix; C3 `classify`; found by the
   Elements workstream: a 22 × 22 corner mark pinned to the screen stayed a proxy, got no hit map,
   and its toolbar's reveal never fired). `classify` returned a proxy for any box under
@@ -1143,6 +1174,47 @@ differently from what it says; **interim** something that stands in until a late
     transaction waits for the counter (the modal test sent its key 30 ms after the modal and lost
     that race under load). A rate is judged against the vblanks that actually passed: the frame
     callback flood runs until twenty answers instead of counting them in 300 ms.
+
+- **DS-39 — Input to programs: a motion over a program's window costs a rectangle test however
+  full the canvas; the interface's own hover work runs once per turn; a window that locks or
+  confines the pointer gets relative motion with no hit test** (the owner: programs in park mode
+  keep native performance, from games to video, with mice of 1,000–8,000 Hz, and no per-event work
+  grows with the canvas; the Compositor's `pointer_relative_motion`).
+  - **The event:** `ProgramEv::RelativeMotion { delta: [f64; 2], unaccel: [f64; 2], time_us }`
+    (the Compositor's shape; it was f32 with `delta_unaccel`, and nothing outside the Stage read it),
+    for every relative motion while the pointer is over a program window or a program holds a lock
+    or a confinement.
+  - **The cache:** a full hover test that finds a program window keeps that window's box on the
+    output (device px, clipped to its view) and the boxes of what lies above it there: rows above it
+    in its view, and rows of the views above that one, such as elements pinned to the screen. That
+    costs O(visible rows), at most once per frame. It holds while the output has not flipped since
+    (the screen shows the same), the window's bounds and its view's camera are unchanged and the
+    window is still there; a new hit map or a pointer constraint ends it. Rotated views and windows,
+    and spatial views, are not cached.
+  - **A motion with no grab:** inside the box and under none of the boxes above, it is
+    `ProgramEv::Motion` at the window-local point, at once: O(boxes above), however full the canvas.
+    Otherwise, when a full test already ran in this frame and found no window, the motion waits for
+    the end of the turn, where the interface's own hover work (hit test, hover enter and leave,
+    cursor, reveals, tooltips) runs once, at the newest point; else the full test runs now, so that
+    a window under the pointer loses none of its motion. A button, the wheel or a gesture handles a
+    waiting motion first. While the pointer is over a window, a full test runs at most once per
+    frame of its output: over a 1–8 kHz mouse, O(1) per event.
+  - **Relative motion:** a window that locks or confines the pointer, and has it, gets the motion
+    directly; otherwise the window with the pointer (from the cache), and none while the last full
+    test of this frame found no window. A relative-only event (from a host that reports the absolute
+    motion apart, the nested host) moves nothing else; under a lock the cursor stays.
+  - **The nested host** binds Niri's `zwp_relative_pointer_manager_v1`, whose motion it reports as
+    `PointerCtl::Relative` with its µs time, and `zwp_pointer_constraints_v1`: when the window with
+    the pointer takes a lock, the Stage asks the host to lock the parent's pointer on its window
+    (`Host::set_pointer_lock`, new; nothing for hosts that own the pointer), so the parent's cursor
+    stays and only relative motion comes, until the constraint ends.
+  - **Measured:** see the figures added below once the measuring lock is free (the ignored
+    `measure_the_cost_of_a_pointer_event_for_a_program`).
+  - Tests: `tests/program_input_null.rs` (every motion over a window reaches its program, none
+    coalesced, with 0 and with 1,000 cards; a motion off the window is not the program's and the one
+    back in is; a locked window gets every relative motion and the cursor stays); the measurement is
+    an ignored test there. Not run yet: the nested host's relative pointer and lock against Niri (a
+    nested run).
 
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 

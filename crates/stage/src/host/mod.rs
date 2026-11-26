@@ -263,6 +263,13 @@ pub trait Host {
         let _ = (caps, num, scroll);
     }
 
+    /// A program holds a pointer lock on a window of output `o` (`locked`), or no longer does: a
+    /// host whose pointer belongs to a parent compositor locks it there too, so only relative
+    /// motion comes (DS-39). Hosts that own the pointer need nothing.
+    fn set_pointer_lock(&mut self, o: OutputId, locked: bool) {
+        let _ = (o, locked);
+    }
+
     /// The time of the output's most recent vblank, when the host can ask for it without a
     /// flip (P-9): the Stage re-phases a clock that was idle with it.
     fn vblank_time(&self, o: OutputId) -> Option<Ns> {

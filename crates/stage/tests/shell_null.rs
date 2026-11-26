@@ -129,7 +129,7 @@ fn a_locked_pointer_stays_still_and_the_window_gets_relative_motion_and_touch_po
     stage.send(StageCtl::Constraint { window, constraint: Some(PointerConstraint::Lock) });
     let before = program(&stage).iter().filter(|(_, e)| matches!(e, ProgramEv::Motion { .. })).count();
     stage.send(StageCtl::Pointer { output: 0, pos: [720.0, 250.0], kind: PointerCtl::Relative { delta: [20.0, 10.0], unaccel: [10.0, 5.0] } });
-    wait("relative motion", || program(&stage).iter().any(|(w, e)| *w == window && matches!(e, ProgramEv::RelativeMotion { delta: [20.0, 10.0], delta_unaccel: [10.0, 5.0], .. })));
+    wait("relative motion", || program(&stage).iter().any(|(w, e)| *w == window && matches!(e, ProgramEv::RelativeMotion { delta: [20.0, 10.0], unaccel: [10.0, 5.0], .. })));
     assert_eq!(program(&stage).iter().filter(|(_, e)| matches!(e, ProgramEv::Motion { .. })).count(), before, "the cursor stays put: no motion");
     // Touch: down on the window, a motion, up, then the frame marker.
     stage.send(StageCtl::Touch { output: 0, id: 7, phase: TouchPhase::Down, pos: [660.0, 200.0] });

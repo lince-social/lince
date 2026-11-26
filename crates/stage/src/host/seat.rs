@@ -19,8 +19,11 @@ use crate::time::{Ns, now_ns};
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use wayland_client::protocol::{wl_callback, wl_keyboard, wl_pointer, wl_registry, wl_seat};
+use std::sync::Mutex;
+use wayland_client::protocol::{wl_callback, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_surface};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum};
+use wayland_protocols::wp::pointer_constraints::zv1::client::{zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
+use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
 
 /// Highest `wl_seat` version the reader understands (9: `axis_relative_direction`).
 const SEAT_VERSION: u32 = 9;
@@ -49,10 +52,22 @@ struct AxisAcc {
     any: bool,
 }
 
+/// What the Stage's thread needs to lock the parent's pointer: the seat's pointer and the
+/// constraints global, as the reader thread last saw them.
+#[derive(Debug, Default)]
+struct LockParts {
+    pointer: Option<wl_pointer::WlPointer>,
+    constraints: Option<zwp_pointer_constraints_v1::ZwpPointerConstraintsV1>,
+}
+
 struct SeatState {
     seat: Option<wl_seat::WlSeat>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
+    /// The parent's relative pointer (`zwp_relative_pointer_v1`, DS-39), when it offers one.
+    relative_manager: Option<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1>,
+    relative: Option<zwp_relative_pointer_v1::ZwpRelativePointerV1>,
+    lock_parts: Arc<Mutex<LockParts>>,
     /// The `wl_surface` of each output's window (its libwayland proxy address), by output.
     surfaces: Vec<usize>,
     /// The output under the pointer, and the pointer's last surface-local position.
@@ -110,12 +125,21 @@ fn read_keymap(fd: OwnedFd, size: u32) -> Option<String> {
 
 impl Dispatch<wl_registry::WlRegistry, ()> for SeatState {
     fn event(state: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let wl_registry::Event::Global { name, interface, version } = event
-            && interface == "wl_seat"
-            && state.seat.is_none()
-        {
+        let wl_registry::Event::Global { name, interface, version } = event else {
+            return;
+        };
+        match interface.as_str() {
             // The first seat: a window toolkit's own seat is the same one.
-            state.seat = Some(registry.bind::<wl_seat::WlSeat, _, _>(name, version.min(SEAT_VERSION), qh, ()));
+            "wl_seat" if state.seat.is_none() => state.seat = Some(registry.bind::<wl_seat::WlSeat, _, _>(name, version.min(SEAT_VERSION), qh, ())),
+            "zwp_relative_pointer_manager_v1" if state.relative_manager.is_none() => state.relative_manager = Some(registry.bind(name, 1, qh, ())),
+            "zwp_pointer_constraints_v1" => {
+                if let Ok(mut p) = state.lock_parts.lock()
+                    && p.constraints.is_none()
+                {
+                    p.constraints = Some(registry.bind(name, 1, qh, ()));
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -138,9 +162,22 @@ impl Dispatch<wl_seat::WlSeat, ()> for SeatState {
         }
         if caps.contains(wl_seat::Capability::Pointer) {
             if state.pointer.is_none() {
-                state.pointer = Some(seat.get_pointer(qh, ()));
+                let pointer = seat.get_pointer(qh, ());
+                if let Some(m) = &state.relative_manager {
+                    state.relative = Some(m.get_relative_pointer(&pointer, qh, ()));
+                }
+                if let Ok(mut p) = state.lock_parts.lock() {
+                    p.pointer = Some(pointer.clone());
+                }
+                state.pointer = Some(pointer);
             }
         } else if let Some(p) = state.pointer.take() {
+            if let Some(r) = state.relative.take() {
+                r.destroy();
+            }
+            if let Ok(mut parts) = state.lock_parts.lock() {
+                parts.pointer = None;
+            }
             if release {
                 p.release();
             }
@@ -247,10 +284,48 @@ impl Dispatch<wl_callback::WlCallback, ()> for SeatState {
     fn event(_: &mut Self, _: &wl_callback::WlCallback, _: wl_callback::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
 }
 
+impl Dispatch<zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1, ()> for SeatState {
+    fn event(_: &mut Self, _: &zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1, _: zwp_relative_pointer_manager_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<zwp_relative_pointer_v1::ZwpRelativePointerV1, ()> for SeatState {
+    /// Relative motion, accelerated and not, in the parent's logical px, with its µs time: what a
+    /// game's mouse look reads (DS-39). The absolute motion comes on its own (`wl_pointer.motion`),
+    /// unless the parent's pointer is locked, when only this comes.
+    fn event(state: &mut Self, _: &zwp_relative_pointer_v1::ZwpRelativePointerV1, event: zwp_relative_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        let zwp_relative_pointer_v1::Event::RelativeMotion { utime_hi, utime_lo, dx, dy, dx_unaccel, dy_unaccel } = event else {
+            return;
+        };
+        if let Some((output, pos)) = state.pointer_at {
+            let us = (u64::from(utime_hi) << 32) | u64::from(utime_lo);
+            state.out.push(SeatEvent::Pointer { output, pos, kind: PointerCtl::Relative { delta: [dx, dy], unaccel: [dx_unaccel, dy_unaccel] }, t: wl_time_us_ns(us) });
+        }
+    }
+}
+
+impl Dispatch<zwp_pointer_constraints_v1::ZwpPointerConstraintsV1, ()> for SeatState {
+    fn event(_: &mut Self, _: &zwp_pointer_constraints_v1::ZwpPointerConstraintsV1, _: zwp_pointer_constraints_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<zwp_locked_pointer_v1::ZwpLockedPointerV1, ()> for SeatState {
+    fn event(_: &mut Self, _: &zwp_locked_pointer_v1::ZwpLockedPointerV1, _: zwp_locked_pointer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+/// The parent compositor's µs time of a relative motion on the Stage's clock: the same instant
+/// when the clocks agree (within 10 s), else now.
+pub fn wl_time_us_ns(us: u64) -> Ns {
+    let now = now_ns();
+    let t = us.saturating_mul(1_000);
+    if now.abs_diff(t) < 10_000_000_000 { t.min(now) } else { now }
+}
+
 /// The running seat reader.
 pub struct SeatReader {
     conn: Connection,
     qh: QueueHandle<SeatState>,
+    lock_parts: Arc<Mutex<LockParts>>,
+    /// The parent's pointer lock this host holds, while a program inside holds one.
+    locked: Mutex<Option<zwp_locked_pointer_v1::ZwpLockedPointerV1>>,
     stop: Arc<AtomicBool>,
     join: Option<std::thread::JoinHandle<()>>,
 }
@@ -269,7 +344,8 @@ impl SeatReader {
         let mut queue: EventQueue<SeatState> = conn.new_event_queue();
         let qh = queue.handle();
         let _registry = conn.display().get_registry(&qh, ());
-        let mut state = SeatState { seat: None, keyboard: None, pointer: None, surfaces, pointer_at: None, axis: AxisAcc::default(), out: Vec::new() };
+        let lock_parts = Arc::new(Mutex::new(LockParts::default()));
+        let mut state = SeatState { seat: None, keyboard: None, pointer: None, relative_manager: None, relative: None, lock_parts: lock_parts.clone(), surfaces, pointer_at: None, axis: AxisAcc::default(), out: Vec::new() };
         // The globals; then the seat's capabilities; then the keyboard's keymap and repeat.
         for _ in 0..3 {
             queue.roundtrip(&mut state).map_err(|e| format!("wayland roundtrip: {e}"))?;
@@ -302,7 +378,25 @@ impl SeatReader {
                 }
             })
             .map_err(|e| e.to_string())?;
-        Ok(SeatReader { conn, qh, stop, join: Some(join) })
+        Ok(SeatReader { conn, qh, lock_parts, locked: Mutex::new(None), stop, join: Some(join) })
+    }
+
+    /// Locks the parent compositor's pointer on `surface` — a program inside holds a lock, so only
+    /// relative motion comes and the parent's cursor stays — or lets it go (`None`). Nothing
+    /// without the parent's `zwp_pointer_constraints_v1`.
+    pub fn lock_pointer(&self, surface: Option<&wl_surface::WlSurface>) {
+        let Ok(mut locked) = self.locked.lock() else {
+            return;
+        };
+        if let Some(l) = locked.take() {
+            l.destroy();
+        }
+        if let (Some(s), Ok(parts)) = (surface, self.lock_parts.lock())
+            && let (Some(p), Some(c)) = (parts.pointer.as_ref(), parts.constraints.as_ref())
+        {
+            *locked = Some(c.lock_pointer(s, p, None, zwp_pointer_constraints_v1::Lifetime::Persistent, &self.qh, ()));
+        }
+        let _ = self.conn.flush();
     }
 }
 

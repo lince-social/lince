@@ -150,7 +150,7 @@ pub enum ProgramEv {
     /// Relative motion for the window under the pointer (or the one that holds it): logical px,
     /// accelerated and not, with the device time in µs (`pointer_relative_motion`).
     #[non_exhaustive]
-    RelativeMotion { delta: [f32; 2], delta_unaccel: [f32; 2], time_us: u64 },
+    RelativeMotion { delta: [f64; 2], unaccel: [f64; 2], time_us: u64 },
     /// A touch point of this window: it went down on the window and stays its until it lifts.
     #[non_exhaustive]
     Touch { id: u32, phase: TouchPhase, local: [f32; 2] },
@@ -294,7 +294,46 @@ pub(crate) struct Seat {
     /// Where the newest press of the mouse was, device px: a release within 4 px of it is a
     /// click.
     pub press_at: [f64; 2],
+    /// The program window under the pointer and its box, while the screen shows it (DS-39): a
+    /// motion inside it is that program's at the cost of a rectangle test.
+    pub ptr_cache: Option<PointerCache>,
+    /// The newest motion the interface has not handled yet (output, point, device time): its own
+    /// hover work runs once per turn (DS-39).
+    pub motion_due: Option<(usize, [f64; 2], Ns)>,
+    /// The output and its flip count at the last full hover test that found no program window
+    /// under the pointer: until that output flips again, a motion that misses the cache waits for
+    /// the turn's end.
+    pub hover_tested: Option<(usize, u64)>,
+    /// The program window with the pointer, as the last full hover test found it.
+    pub pointer_focus: Option<WindowId>,
     deliveries: Vec<Delivery<RoutedEv>>,
+}
+
+/// A program window under the pointer, as a full hit test found it (DS-39).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PointerCache {
+    pub output: usize,
+    pub window: WindowId,
+    pub row: Row,
+    pub view: u32,
+    /// The window's box on the output, device px, clipped to its view.
+    pub rect: [f64; 4],
+    /// Boxes of what lies above it there (rows above it in its view, rows of views above that
+    /// one), device px: a point in one of them is not the window's.
+    pub above: Vec<[f64; 4]>,
+    /// The output's flip count when it was made: the next flip (the screen changed) ends it.
+    pub flips: u64,
+    /// The window's world bounds then: a move or a resize of it ends it at once.
+    pub bounds: [f64; 4],
+    /// Its view's camera then: a camera change ends it at once.
+    pub camera: crate::shell::view::FlatCamera,
+}
+
+impl PointerCache {
+    fn covers(&self, pos: [f64; 2]) -> bool {
+        let inside = |r: &[f64; 4]| pos[0] >= r[0] && pos[1] >= r[1] && pos[0] < r[2] && pos[1] < r[3];
+        inside(&self.rect) && !self.above.iter().any(inside)
+    }
 }
 
 /// A tablet tool's state.
@@ -375,6 +414,10 @@ impl Default for Seat {
             selection: Default::default(),
             bindings: Default::default(),
             press_at: [0.0, 0.0],
+            ptr_cache: None,
+            motion_due: None,
+            hover_tested: None,
+            pointer_focus: None,
             deliveries: Vec::new(),
         }
     }
@@ -705,9 +748,19 @@ impl<H: Host> Stage<H> {
         if o >= self.outputs.len() {
             return;
         }
+        // A button, the wheel or a gesture acts after the motion that came before it (DS-39).
+        if !matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) {
+            self.flush_motion();
+        }
         // Relative motion first: a lock keeps the cursor where it is, a confinement clamps it.
         let pos = match kind {
             PointerCtl::Relative { delta, unaccel } => match self.pointer_relative(o, pos, delta, unaccel, t_dev) {
+                // Relative motion alone, from a host that reports the absolute motion on its own
+                // (the nested host): the program has it, and nothing else moves.
+                Some(p) if o == self.seat.output && p == self.seat.pos => {
+                    self.flush_deliveries();
+                    return;
+                }
                 Some(p) => p,
                 None => {
                     self.flush_deliveries();
@@ -720,6 +773,12 @@ impl<H: Host> Stage<H> {
         self.seat.pos = pos;
         let (t_stage, seq0, grab0) = (now_ns(), self.input_seq, self.seat.grab);
         self.seat.reacted = false;
+        // A motion with no grab: a program's own over its window, at once; the interface's hover
+        // work once per turn (DS-39).
+        if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) && self.seat.grab == Grab::None && !self.seat.program_drag && self.hover_motion(o, pos, t_dev) {
+            self.arm_dirty(now_ns());
+            return;
+        }
         if self.seat.program_drag {
             // A program's drag: motion and the release go to the glue with the target under the
             // pointer; nothing native happens meanwhile.
@@ -755,9 +814,124 @@ impl<H: Host> Stage<H> {
     }
 
     /// The window that has the pointer now: the one an implicit grab holds, else the one under it.
+    /// A motion with no grab (DS-39). Over the program window the cache holds, it is that
+    /// program's at once, for a rectangle test whatever the canvas holds. Elsewhere the interface's
+    /// own hover work runs once per turn, at the newest point — unless the screen changed since the
+    /// last full test, which then runs now: it finds a window a program may have under the
+    /// pointer, so that none of its motion waits. Returns whether the motion was handled.
+    fn hover_motion(&mut self, o: usize, pos: [f64; 2], t_dev: Ns) -> bool {
+        if let Some((window, local)) = self.cached_window_at(o, pos) {
+            self.seat.motion_due = None;
+            self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev: ProgramEv::Motion { local }, time: t_dev });
+            return true;
+        }
+        if self.seat.hover_tested == Some((o, self.status.flips[o].load(Ordering::Relaxed))) {
+            self.seat.motion_due = Some((o, pos, t_dev));
+            return true;
+        }
+        false
+    }
+
+    /// The interface's own hover work for the newest motion it has not handled (DS-39): once per
+    /// turn, and before a button, the wheel or a gesture.
+    pub(crate) fn flush_motion(&mut self) {
+        if let Some((o, pos, t)) = self.seat.motion_due.take() {
+            self.pointer_motion(o, pos, t);
+            self.flush_deliveries();
+            self.arm_dirty(now_ns());
+        }
+    }
+
+    /// After a full hover test: the program window under the pointer has it, and is cached; or
+    /// none has, as of this frame of the output.
+    fn note_pointer_target(&mut self, o: usize, hit: Option<&Hit>) {
+        match hit {
+            Some(&Hit::Window { view, row, window, .. }) => {
+                self.seat.pointer_focus = Some(window);
+                self.seat.hover_tested = None;
+                self.seat.ptr_cache = self.pointer_cache(o, view, row, window);
+            }
+            _ => {
+                self.seat.pointer_focus = None;
+                self.seat.ptr_cache = None;
+                self.seat.hover_tested = Some((o, self.status.flips[o].load(Ordering::Relaxed)));
+            }
+        }
+    }
+
+    /// The window the cache holds, and the point in its space, when `pos` on output `o` is still
+    /// its: same output and frame, inside its box and under nothing, the window where it was and
+    /// its view's camera unchanged. O(boxes above it), whatever the canvas holds.
+    fn cached_window_at(&self, o: usize, pos: [f64; 2]) -> Option<(WindowId, [f32; 2])> {
+        let c = self.seat.ptr_cache.as_ref()?;
+        if c.output != o || c.flips != self.status.flips[o].load(Ordering::Relaxed) || !c.covers(pos) {
+            return None;
+        }
+        let pl = &self.shell.placements;
+        let i = c.row as usize;
+        if self.window_row(c.window) != Some(c.row) || pl.hidden(c.row) || [pl.bx0[i], pl.by0[i], pl.bx1[i], pl.by1[i]] != c.bounds {
+            return None;
+        }
+        let v = &self.shell.views[c.view as usize];
+        if v.camera != c.camera {
+            return None;
+        }
+        let local = self.world_to_item(c.row, view_point_with(v, &v.camera, pos))?;
+        Some((c.window, local))
+    }
+
+    /// The cache for window `window` (row `row`) of view `view` on output `o`: its box on the
+    /// output and the boxes above it there — O(visible rows) once per frame at most. `None` where
+    /// a box is no exact test: a rotated view or window, a spatial view.
+    fn pointer_cache(&self, o: usize, view: u32, row: Row, window: WindowId) -> Option<PointerCache> {
+        use crate::geom::DRect;
+        let pl = &self.shell.placements;
+        let v = &self.shell.views[view as usize];
+        let i = row as usize;
+        if v.camera.rot != 0.0 || pl.resolved[i].is_rotated() || self.is_spatial(view) {
+            return None;
+        }
+        let device = |v: &crate::shell::view::View, j: usize| {
+            let r = v.device_rect(&DRect { x0: pl.bx0[j], y0: pl.by0[j], x1: pl.bx1[j], y1: pl.by1[j] }, 0);
+            [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64]
+        };
+        let meets = |a: &[f64; 4], b: &[f64; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+        let t = v.target;
+        let own = device(v, i);
+        let rect = [own[0].max(t.x0 as f64), own[1].max(t.y0 as f64), own[2].min(t.x1 as f64), own[3].min(t.y1 as f64)];
+        let mut above = Vec::new();
+        let k = v.visible.iter().position(|r| r.row == row)?;
+        for r in &v.visible[k + 1..] {
+            let b = device(v, r.row as usize);
+            if r.lod != Lod::Hidden && meets(&b, &rect) {
+                above.push(b);
+            }
+        }
+        let views = &self.outputs[o].views;
+        let at = views.iter().position(|&x| x == view)?;
+        for &w in &views[at + 1..] {
+            let vw = &self.shell.views[w as usize];
+            for r in &vw.visible {
+                let b = device(vw, r.row as usize);
+                if r.lod != Lod::Hidden && meets(&b, &rect) {
+                    above.push(b);
+                }
+            }
+        }
+        Some(PointerCache { output: o, window, row, view, rect, above, flips: self.status.flips[o].load(Ordering::Relaxed), bounds: [pl.bx0[i], pl.by0[i], pl.bx1[i], pl.by1[i]], camera: v.camera })
+    }
+
     fn pointer_window(&self, o: usize, pos: [f64; 2]) -> Option<WindowId> {
         if let Grab::Program { window, .. } = self.seat.grab {
             return Some(window);
+        }
+        if let Some((window, _)) = self.cached_window_at(o, pos) {
+            return Some(window);
+        }
+        // No window under the pointer at the last full test, and the screen has not changed
+        // since: the turn's hover work looks again.
+        if self.seat.hover_tested == Some((o, self.status.flips[o].load(Ordering::Relaxed))) {
+            return None;
         }
         match self.hit(o, pos) {
             Some(Hit::Window { window, .. }) => Some(window),
@@ -769,9 +943,13 @@ impl<H: Host> Stage<H> {
     /// cursor stays (`None`: no motion at all), under its confinement the new point is clamped
     /// into the region. Returns where the pointer goes.
     fn pointer_relative(&mut self, o: usize, pos: [f64; 2], delta: [f64; 2], unaccel: [f64; 2], t_dev: Ns) -> Option<[f64; 2]> {
-        let window = self.pointer_window(o, self.seat.pos);
+        // A window that locks or confines the pointer has it: no hit test (DS-39).
+        let window = match self.seat.pointer_focus.filter(|w| self.seat.constraints.contains_key(w)) {
+            Some(w) => Some(w),
+            None => self.pointer_window(o, self.seat.pos),
+        };
         if let Some(w) = window {
-            let ev = ProgramEv::RelativeMotion { delta: [delta[0] as f32, delta[1] as f32], delta_unaccel: [unaccel[0] as f32, unaccel[1] as f32], time_us: t_dev / 1_000 };
+            let ev = ProgramEv::RelativeMotion { delta, unaccel, time_us: t_dev / 1_000 };
             self.seat.program.push(ProgramInput { seq: self.input_seq, window: w, ev, time: t_dev });
         }
         let Some(w) = window else {
@@ -806,6 +984,13 @@ impl<H: Host> Stage<H> {
     /// A program's pointer constraint became active (`Some`) or ended (`None`), as the
     /// Compositor reports it (its I-04).
     pub fn set_pointer_constraint(&mut self, window: WindowId, constraint: Option<PointerConstraint>) {
+        self.seat.ptr_cache = None;
+        // A lock of the window with the pointer locks a parent compositor's pointer too (DS-39).
+        let was = matches!(self.seat.constraints.get(&window), Some(PointerConstraint::Lock));
+        let now = matches!(constraint, Some(PointerConstraint::Lock));
+        if was != now && (!now || self.seat.pointer_focus == Some(window)) {
+            self.host.set_pointer_lock(self.seat.output, now);
+        }
         match constraint {
             Some(c) => {
                 self.seat.constraints.insert(window, c);
@@ -1036,6 +1221,9 @@ impl<H: Host> Stage<H> {
             }
             Grab::None => {
                 let hit = self.hit(o, pos);
+                // The newest point is handled now; the program window under it, if any, is cached.
+                self.seat.motion_due = None;
+                self.note_pointer_target(o, hit.as_ref());
                 // Elements revealed on hover note where the pointer is; a tooltip region tells Content.
                 let hit_item = match hit {
                     Some(Hit::Item { item, .. }) => Some(item),
@@ -1842,6 +2030,8 @@ impl<H: Host> Stage<H> {
 
     /// A new hit map for an item, from Content's turn `turn`.
     pub(crate) fn push_hit_map(&mut self, item: ItemId, map: Arc<HitMap>, turn: u64) {
+        // An item above a window may take the pointer where it did not: the cache goes (DS-39).
+        self.seat.ptr_cache = None;
         let Some(it) = self.items.get_mut(item as usize) else {
             return;
         };
@@ -1875,6 +2065,7 @@ impl<H: Host> Stage<H> {
     /// The barrier's 50 ms: held events go on without Content's answer (an overrun record). Then
     /// a key repeat that came due, for native content only.
     pub(crate) fn input_tick(&mut self) {
+        self.flush_motion();
         self.grant_first_items();
         self.report_zoom();
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {

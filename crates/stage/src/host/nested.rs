@@ -186,6 +186,8 @@ pub struct NestedHost {
     // the windows go.
     outs: Vec<Out>,
     seat: Option<SeatReader>,
+    /// Each window's surface on the toolkit's connection, for the parent's pointer lock.
+    surface_taps: Vec<crate::gpu::wsi::SurfaceTap>,
     seat_rx: Receiver<SeatEvent>,
     /// The newest keymap from the seat, until the Stage takes it.
     keymap: Option<String>,
@@ -246,6 +248,7 @@ impl NestedHost {
         let has_presentation = tap.has_presentation_clock();
 
         let mut outs = Vec::new();
+        let mut surface_taps = Vec::new();
         let mut descs = Vec::new();
         let mut helper_stats = Vec::new();
         let mut format = None;
@@ -275,6 +278,7 @@ impl NestedHost {
                 shows_at_once_when_idle: true,
             });
             let surface_tap = tap.surface(&ww, i)?;
+            surface_taps.push(surface_tap.clone());
             let stats = ThreadStats::new();
             let (evt_tx, rx) = mailbox::<PresentEvt>(64, Some(wake.clone()));
             let (start_tx, start_rx) = std::sync::mpsc::channel::<PresentLinks>();
@@ -318,7 +322,7 @@ impl NestedHost {
         let stopper = tap_stop.clone();
         let tap_join = std::thread::Builder::new().name("wl-tap".into()).spawn(move || tap.run(stopper, tap_tx, tap_stats)).map_err(platform)?;
 
-        Ok(NestedHost { outs, seat, seat_rx, keymap: None, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop })
+        Ok(NestedHost { outs, seat, surface_taps, seat_rx, keymap: None, tap_rx, tap_stop, tap_join: Some(tap_join), wake, timer, descs, format: format.unwrap_or(crate::gpu::target::SDR_TARGET), info, helper_stats, app, event_loop })
     }
 
     fn arm_timeout(&self) {
@@ -332,6 +336,15 @@ impl NestedHost {
 impl Host for NestedHost {
     fn outputs(&self) -> &[OutputDesc] {
         &self.descs
+    }
+
+    /// A program inside locks the pointer on output `o`'s window: the parent's pointer is locked
+    /// there too (`zwp_pointer_constraints_v1`), so its cursor stays and only relative motion comes
+    /// (DS-39).
+    fn set_pointer_lock(&mut self, o: OutputId, locked: bool) {
+        if let Some(seat) = &self.seat {
+            seat.lock_pointer(if locked { self.surface_taps.get(o).map(|t| t.wl_surface()) } else { None });
+        }
     }
 
     fn sources(&self) -> Vec<BorrowedFd<'_>> {

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds lince-next for measuring the window: the development profile, with the crates on the
-# frame path (the Stage, Content and its tools, wire, Dynamics, the text stack, the Vulkan binding)
-# optimised and without debug assertions. Crates the backend also uses are left alone, so the
+# frame path (the Stage, Content and its tools, wire, Dynamics, the text stack, the Vulkan binding,
+# the Compositor and its Wayland server stack) optimised and without debug assertions. Crates the backend also uses are left alone, so the
 # backend is not rebuilt; it stays unoptimised: it is not on the frame path (it answers once at the
 # start and on edits). Profile overrides are passed with --config, not written to Cargo.toml.
 #
@@ -17,7 +17,7 @@ root=$(pwd)
 sub=build
 case "${1:-}" in build|test|clippy) sub=$1; shift ;; esac
 opt=()
-for p in lince-stage lince-wire lince-content lince-components lince-dynamics lince-scene lince-journal lince-next parley swash skrifa read-fonts harfrust fontique zeno ash rapier3d-f64 parry3d-f64; do
+for p in lince-stage lince-wire lince-content lince-components lince-dynamics lince-scene lince-journal lince-next parley swash skrifa read-fonts harfrust fontique zeno ash rapier3d-f64 parry3d-f64 lince-compositor smithay wayland-server wayland-backend; do
   opt+=(--config "profile.dev.package.$p.opt-level=3" --config "profile.dev.package.$p.debug-assertions=false" --config "profile.dev.package.$p.overflow-checks=false")
 done
 export CARGO_TARGET_DIR=$root/target/next-backend CARGO_BUILD_JOBS=2

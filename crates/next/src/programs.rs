@@ -137,6 +137,9 @@ pub struct Programs {
     workspace: u8,
     places: Places,
     windows: HashMap<SurfaceId, Window>,
+    /// The root surface of each window the Stage shows, by the Stage's window id: routed input
+    /// finds its window without looking at the others.
+    by_stage: HashMap<u32, SurfaceId>,
     /// Buffers whose import failed: their later attaches are released at once.
     refused: HashSet<u64>,
     /// Drops on the canvas read by workers; a worker wakes the Stage's loop through `wake`.
@@ -234,6 +237,8 @@ impl Programs {
             socket: comp::SocketConfig::Auto,
             dmabuf: (!formats.formats.is_empty()).then(|| comp::DmabufConfig::new(formats.main_device, formats.formats.clone())),
             explicit_sync: true,
+            // The scale new windows are told before their first configure: the first output's.
+            default_scale: stage.output_descs().first().map_or(1.0, |o| f64::from(o.scale)),
             // What capture clients may allocate: the Stage's capture formats, not its sampling ones.
             capture_formats: Some(stage.capture_dmabuf_formats().formats),
             ..comp::Config::default()
@@ -271,7 +276,7 @@ impl Programs {
         }
         let wake = UnixStream::pair().map_err(|e| format!("the drop wake-up: {e}"))?;
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, stats })
     }
 
     /// The X display programs use (`DISPLAY=:N`), when Xwayland was started.
@@ -321,9 +326,12 @@ impl Programs {
             BufferUpdate::Removed => Attach::Detach,
             BufferUpdate::New(b) => {
                 if self.import(stage, b) {
-                    if let BufferContent::Dmabuf(d) = &b.content {
+                    if let BufferContent::Dmabuf(d) = &b.content
+                        && sc.sync.is_none()
+                    {
                         // The buffer's "rendering finished" fence: the Stage latches it only
-                        // once it signals, and never waits for it.
+                        // once it signals, and never waits for it. With explicit sync the
+                        // acquire point takes its place, so none is exported.
                         ready = d.export_read_fence().ok();
                     }
                     Attach::Buffer(b.id.0)
@@ -352,7 +360,9 @@ impl Programs {
             release: surfaces::SyncPoint { timeline: s.release.timeline.clone(), point: s.release.point },
         });
         let release_unused = sc.release_unused.iter().map(|p| surfaces::SyncPoint { timeline: p.timeline.clone(), point: p.point }).collect();
-        let commit = surfaces::Commit { serial: sc.serial.0, attach, damage: sc.buffer_damage_rects(), ready, wants_frame: sc.wants_frame, wants_feedback: sc.wants_feedback };
+        // Fields render adds to `surfaces::Commit` take their defaults until they are mapped here.
+        #[allow(clippy::needless_update, reason = "render's new Commit fields land after this")]
+        let commit = surfaces::Commit { serial: sc.serial.0, attach, damage: sc.buffer_damage_rects(), ready, wants_frame: sc.wants_frame, wants_feedback: sc.wants_feedback, ..Default::default() };
         stage.commit_explicit(sc.surface.0, commit, sync, release_unused);
     }
 
@@ -455,6 +465,9 @@ impl Programs {
                     let centre = w.place.0;
                     w.stage = stage.map_window(self.workspace, Pose::flat(centre[0], centre[1]), size, &tree);
                     self.stats.mapped += u64::from(w.stage.is_some());
+                    if let Some(id) = w.stage {
+                        self.by_stage.insert(id, surface);
+                    }
                     // A saved place: the user's changes to the window are saved to it (J-21).
                     if let (Some(id), Some(pid)) = (w.stage, w.place.2) {
                         stage.set_window_pid(id, pid);
@@ -463,11 +476,13 @@ impl Programs {
             }
             Event::Unmapped { surface, role: comp::Role::Toplevel } => {
                 if let Some(id) = self.windows.get_mut(&surface).and_then(|w| w.stage.take()) {
+                    self.by_stage.remove(&id);
                     stage.unmap_window(id);
                 }
             }
             Event::ToplevelDestroyed { surface } => {
                 if let Some(id) = self.windows.remove(&surface).and_then(|w| w.stage) {
+                    self.by_stage.remove(&id);
                     stage.unmap_window(id);
                 }
             }
@@ -551,7 +566,9 @@ impl<H: Host> StageExtension<H> for Programs {
     fn program_input(&mut self, stage: &mut Stage<H>, input: &[ProgramInput]) {
         self.forward_keymap(stage);
         for i in input {
-            let Some((root, geometry, surfaces)) = self.windows.iter().find(|(_, w)| w.stage == Some(i.window)).map(|(s, w)| (*s, w.geometry, w.entries.iter().map(|e| e.surface).collect::<Vec<_>>())) else {
+            // One lookup per event, nothing allocated: high-rate mice cost the same with any
+            // number of windows.
+            let Some((root, geometry)) = self.by_stage.get(&i.window).and_then(|r| self.windows.get(r).map(|w| (*r, w.geometry))) else {
                 continue;
             };
             self.stats.input += 1;
@@ -594,7 +611,8 @@ impl<H: Host> StageExtension<H> for Programs {
                     self.comp.set_keyboard_focus(Some(root));
                 }
                 ProgramEv::Focus { gained: false, .. } => {
-                    if self.comp.keyboard_focus().is_some_and(|f| f == root || surfaces.contains(&f)) {
+                    let ours = |f: SurfaceId| f == root || self.windows.get(&root).is_some_and(|w| w.entries.iter().any(|e| e.surface == f));
+                    if self.comp.keyboard_focus().is_some_and(ours) {
                         self.comp.set_keyboard_focus(None);
                     }
                 }

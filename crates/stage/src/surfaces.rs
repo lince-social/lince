@@ -331,6 +331,12 @@ pub enum SurfaceEvent {
     /// (`SurfaceCtl::ScanoutTranche`), or withdraws it, so it can allocate buffers the plane takes
     /// (P-11).
     Scanout { surface: u64, output: usize, candidate: bool },
+    /// The outputs that show window `window` changed (bit per output index), or the scale its
+    /// program should draw at (`scale_120` / 120: the largest scale of those outputs, kept while
+    /// it is on none): the glue sends `wl_surface.enter`/`leave` and the preferred scale
+    /// (`02d` §9.2, D6; DR-48). Shown means inside a view's visible set and not hidden, covered
+    /// or not.
+    WindowOutputs { window: u32, outputs: u32, scale_120: u32 },
 }
 
 /// A point on a program's DRM syncobj timeline (`linux-drm-syncobj-v1`): the timeline's file

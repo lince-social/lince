@@ -2423,6 +2423,32 @@ differently from what it says; **interim** something that stands in until a late
     the hotspot kept inside; an image the toolkit cannot take refused); shell's null suites
     unchanged.
 
+- **DR-48 — The outputs that show a program window, and the scale its program draws at, go to
+  the glue** (`SurfaceEvent::WindowOutputs { window, outputs, scale_120 }`; `02d` §9.2 "Scale …
+  programs are told through the fractional-scale protocol", D6; the Compositor's queued item).
+  - **Reading.** "Shows" means inside a view's visible set and not hidden, whether covered or
+    not. `wl_surface.enter` means "within the scanout region", which a covered window still is.
+    Frame callbacks stop for a covered window (D14), but enter and leave must not flap with
+    occlusion. The visible set uses the view's fat bounds, so enter may come slightly before
+    the window is in the viewport. The scale is the largest among those outputs, so the window
+    is sharp on the densest, in 1/120 (fractional-scale-v1's unit). It is kept while the window
+    is on no output, so a window brought back is sharp at once.
+  - **How.** The `WindowContent` gains `shown_in` (views, covered or not, beside `views`, which
+    stays the drawn set) and `told`. `note_window_visibility`, run when a view's list is
+    rebuilt, ends with `tell_window_outputs`. That is O(windows), and an event goes out only on a
+    change. A pan that keeps a window on the same outputs tells nothing.
+  - **The glue** (under the coordinator's one-off; the Compositor is paused):
+    `set_surface_outputs` with those outputs' ids, then `set_surface_scale` while the window is
+    on at least one. The temporary wildcard arm (4496a1fb) and its allow are gone. The
+    configure's `set_surface_outputs` with every output stays for the first buffer. Under the
+    same one-off, the same commit maps shell's `ProgramEv::Close` (DS-48) to `close_toplevel`
+    and gives the cursor hotspot in buffer px (DR-47).
+  - **Not built: D6's zoom bucket.** Output scale × {1, 1.25, 1.5, 2, 2.5, 3}, after 300 ms of
+    stable zoom, for focused, hovered or large windows, never below the output's scale. It is
+    the same event with the bucket in `scale_120`.
+  - Tests: `outputs_null` (two outputs at 1 and 1.5 showing one workspace: both, then A alone,
+    then none with the scale kept, then B alone; nothing told for a pan within them).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

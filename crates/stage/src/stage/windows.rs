@@ -261,6 +261,11 @@ pub(crate) struct WindowContent {
     pub bounds: Rect,
     /// Views whose draw list includes the window (bit per view id below 64).
     pub views: u64,
+    /// Views whose visible set holds the window, covered or not (bit per view id below 64): the
+    /// outputs that show it, for `SurfaceEvent::WindowOutputs` (DR-48).
+    pub shown_in: u64,
+    /// The outputs (bits) and the scale (1/120) last told to the glue (DR-48).
+    pub told: (u32, u32),
     pub mapped: bool,
     /// What of the window hides what lies below it, window-local logical px (x, y, w, h): its
     /// root surface while that is shown and opaque (`Surfaces::window_opaque`). Kept by
@@ -1281,7 +1286,7 @@ impl<H: Host> Stage<H> {
         let row = self.shell.add_placement(workspace, pose, [size[0] * 0.5, size[1] * 0.5, 0.0], 0, Authority::Authored)?;
         self.tables.roots.write(row, self.shell.placements.root(row));
         let id = self.surfaces.windows.len() as u32;
-        self.surfaces.windows.push(WindowContent { row, tree: Vec::new(), chunk: ArenaRange::EMPTY, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), views: 0, mapped: true, occluder: None });
+        self.surfaces.windows.push(WindowContent { row, tree: Vec::new(), chunk: ArenaRange::EMPTY, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), views: 0, shown_in: 0, told: (0, 0), mapped: true, occluder: None });
         self.shell.placements.content[row as usize] = ContentRef::Window(id);
         self.set_window_tree(id, size, tree);
         Some(id)
@@ -2105,15 +2110,49 @@ impl<H: Host> Stage<H> {
         let bit = 1u64 << view;
         for w in &mut self.surfaces.windows {
             w.views &= !bit;
+            w.shown_in &= !bit;
         }
         for v in visible {
-            if v.occluded || v.lod == Lod::Hidden {
+            if v.lod == Lod::Hidden {
                 continue;
             }
             if let ContentRef::Window(w) = self.shell.placements.content[v.row as usize]
                 && let Some(win) = self.surfaces.windows.get_mut(w as usize)
             {
-                win.views |= bit;
+                win.shown_in |= bit;
+                if !v.occluded {
+                    win.views |= bit;
+                }
+            }
+        }
+        self.tell_window_outputs();
+    }
+
+    /// `SurfaceEvent::WindowOutputs` for each mapped window whose outputs or preferred scale
+    /// changed (DR-48): the outputs of the views whose visible set holds it, covered or not, and the
+    /// largest scale among them (kept while it is on none). O(windows); runs when a view's list is
+    /// rebuilt.
+    fn tell_window_outputs(&mut self) {
+        let (views, outputs) = (&self.shell.views, &self.outputs);
+        for (id, win) in self.surfaces.windows.iter_mut().enumerate() {
+            if !win.mapped {
+                continue;
+            }
+            let (mut on, mut scale) = (0u32, 0.0f32);
+            let mut bits = win.shown_in;
+            while bits != 0 {
+                let v = bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                let Some(o) = views.get(v).map(|v| v.output as usize).filter(|&o| o < 32) else {
+                    continue;
+                };
+                on |= 1 << o;
+                scale = scale.max(outputs.get(o).map_or(1.0, |out| out.desc.scale));
+            }
+            let scale_120 = if on == 0 { win.told.1 } else { (scale * 120.0).round().max(1.0) as u32 };
+            if (on, scale_120) != win.told {
+                win.told = (on, scale_120);
+                self.surfaces.events.push(SurfaceEvent::WindowOutputs { window: id as u32, outputs: on, scale_120 });
             }
         }
     }

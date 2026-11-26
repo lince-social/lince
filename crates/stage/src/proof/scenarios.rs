@@ -1415,7 +1415,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
                             }
                         }
                     }
-                    E::Scanout { .. } => {}
+                    E::Scanout { .. } | E::WindowOutputs { .. } => {}
                 }
             }
             for p in programs.iter_mut() {

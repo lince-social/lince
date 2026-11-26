@@ -510,7 +510,8 @@ impl Programs {
                 comp::ContentType::Game => surfaces::ContentType::Game,
                 comp::ContentType::None => surfaces::ContentType::None,
             },
-            cursor_hotspot: sc.cursor_hotspot,
+            // In the buffer's px, like the cursor image read from it (DR-46, DR-47).
+            cursor_hotspot: sc.cursor_hotspot.map(|h| [h[0] * sc.buffer_scale, h[1] * sc.buffer_scale]),
         };
         stage.commit_explicit(sc.surface.0, commit, sync, release_unused);
     }
@@ -943,6 +944,9 @@ impl<H: Host> StageExtension<H> for Programs {
                         self.comp.pointer_motion(None, ms);
                     }
                 }
+                // The user confirmed deleting the selected window (stage DS-48): its program is
+                // asked to close; it may ask to save first, and the window goes when it unmaps.
+                ProgramEv::Close { .. } => self.comp.close_toplevel(root),
                 _ => {}
             }
         }
@@ -1013,10 +1017,18 @@ impl<H: Host> StageExtension<H> for Programs {
                         .map(|t| vec![comp::DmabufTranche { target_device: t.device, scanout: true, formats: t.formats.into_iter().collect() }]);
                     let _ = self.comp.set_surface_dmabuf_feedback(SurfaceId(surface), tranches);
                 }
-                // Until render's WindowOutputs lands (per-output scale): then set_surface_outputs and
-                // set_surface_scale for that window, and this arm goes.
-                #[allow(unreachable_patterns, reason = "SurfaceEvent::WindowOutputs is being added by render")]
-                _ => {}
+                // The outputs that show a window changed, or the scale its program should draw at
+                // (stage DR-48): `wl_surface.enter`/`leave` per output, and the preferred scale
+                // (fractional where the program takes it), kept while it is on no output.
+                SurfaceEvent::WindowOutputs { window, outputs, scale_120 } => {
+                    if let Some(&root) = self.by_stage.get(&window) {
+                        let on: Vec<OutputId> = self.outputs.iter().enumerate().filter(|&(i, _)| i < 32 && outputs & (1 << i) != 0).map(|(_, &o)| o).collect();
+                        self.comp.set_surface_outputs(root, &on);
+                        if outputs != 0 {
+                            self.comp.set_surface_scale(root, f64::from(scale_120) / 120.0);
+                        }
+                    }
+                }
             }
         }
         self.comp.flush();

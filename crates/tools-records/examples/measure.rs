@@ -1,0 +1,207 @@
+//! Content time per event for the Record tools (`05ah` step 6), on the stage double: no GPU,
+//! Content's time only (its handlers, turns and deferred units; the double's own work is
+//! excluded). Each event is repeated; the median and the spread (max − min of the run's samples)
+//! are printed, with the most computations one event ran.
+//!
+//! The full Record view (`05ai` §6): building the card when its Record arrives; a key typed in the
+//! title (its text session); a remote change of the title; a one-line property's edit (an overlay
+//! and one field write); opening and closing the accordion; a view whose body has 2,000 blocks
+//! opened in "Pretty" (the blocks cut on a worker, only those near the view laid out); a key typed
+//! in that body's editor in "Side by side". Under the stage double jobs run inline, so the cut of
+//! the long body into blocks — a worker's in the program — is timed alone as well.
+//!
+//! `crates/tools-records/scripts/cargo.sh build -p lince-tools-records --profile fast --example measure`
+
+#[path = "../tests/common/mod.rs"]
+mod common;
+
+use common::*;
+use lince_content::bus::{Row, Value};
+use lince_content::harness::StageDouble;
+use lince_content::rows::Role;
+use lince_content::vocab::Lod;
+use lince_tools_records::view::ViewDef;
+use lince_tools_records::{Kind, Records};
+
+const SUB: u32 = 40;
+const R: u64 = 7;
+
+fn milk(body: &str) -> Row {
+    row(R, &[("head", text("Buy milk")), ("slug", text("buy-milk")), ("quantity", Value::Int(-1)), ("due_date", Value::Date(20_787)), ("assignees", text(r#"[{"uid":"p_ana","head":"Ana"}]"#)), ("body", text(body))])
+}
+
+fn open(d: &mut StageDouble, r: &Records) {
+    d.w().add_item(1, "Record", r.builder(Kind::RecordView(ViewDef::new(R, SUB))));
+    d.place(1, [0.0, 0.0], [520.0, 640.0], Lod::Live);
+    d.pump();
+    d.attach();
+}
+
+/// Runs the queued work and returns (Content µs, computations).
+fn timed(d: &mut StageDouble) -> (f64, u64) {
+    let (c0, r0) = (d.content_ns, d.c.w.rt.stats.runs);
+    d.pump();
+    ((d.content_ns - c0) as f64 / 1e3, d.c.w.rt.stats.runs - r0)
+}
+
+fn stats(mut v: Vec<f64>) -> (f64, f64) {
+    v.sort_by(|a, b| a.total_cmp(b));
+    (v[v.len() / 2], v[v.len() - 1] - v[0])
+}
+
+fn report(name: &str, v: Vec<f64>, runs: Option<u64>) {
+    let n = v.len();
+    let (m, s) = stats(v);
+    match runs {
+        Some(r) => println!("{name}: median {m:.1} µs, spread {s:.1} µs over {n} events; at most {r} computations"),
+        None => println!("{name}: median {m:.1} µs, spread {s:.1} µs over {n} events"),
+    }
+}
+
+fn click(d: &mut StageDouble, role: Role, name: &str) -> f64 {
+    let n = d.find(role, name).unwrap_or_else(|| panic!("no {name}"));
+    let r = d.node_rect(n).unwrap();
+    let c0 = d.content_ns;
+    d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]);
+    (d.content_ns - c0) as f64 / 1e3
+}
+
+fn record_view() {
+    // Building the card when the Record arrives (a fresh double each time).
+    let (mut build, mut build_runs) = (Vec::new(), 0);
+    for _ in 0..20 {
+        let (mut d, r) = setup();
+        open(&mut d, &r);
+        snapshot(&mut d, SUB, 1, vec![milk("# Shopping\n\nTwo litres of whole milk, and bread.\n\n- [ ] milk\n- [x] bread")]);
+        let (us, runs) = timed(&mut d);
+        build.push(us);
+        build_runs = build_runs.max(runs);
+    }
+    report("record view: the card built when its Record arrives", build, Some(build_runs));
+
+    let (mut d, r) = setup();
+    open(&mut d, &r);
+    snapshot(&mut d, SUB, 1, vec![milk("# Shopping\n\nTwo litres of whole milk, and bread.")]);
+    d.pump();
+    // A key in the title.
+    d.click(Role::TextInput, "Title").expect("the title takes a click");
+    let mut keys = Vec::new();
+    for k in 0..60 {
+        let ch = (b'a' + (k % 26) as u8) as char;
+        d.type_keys(&ch.to_string());
+        let c0 = d.content_ns;
+        d.pump();
+        keys.push((d.content_ns - c0) as f64 / 1e3);
+    }
+    report("record view: a key typed in the title", keys, None);
+    // A remote change of the title.
+    let (mut remote, mut remote_runs) = (Vec::new(), 0);
+    for k in 0..60u64 {
+        patch(&mut d, SUB, 1 + k, 1, R, "slug", text(&format!("milk-{k}")));
+        let (us, runs) = timed(&mut d);
+        remote.push(us);
+        remote_runs = remote_runs.max(runs);
+    }
+    report("record view: a remote change of the slug", remote, Some(remote_runs));
+    // A one-line property's edit and its receipt.
+    let (mut edit, mut edit_runs) = (Vec::new(), 0);
+    let quantity = d.find(Role::TextInput, "Quantity").unwrap();
+    for k in 0..60 {
+        d.w().set_field_text(quantity, &format!("-{}", k + 2));
+        let (us, runs) = timed(&mut d);
+        edit.push(us);
+        edit_runs = edit_runs.max(runs);
+        let id = mutations(&d).last().map(|m| m.0).unwrap();
+        receipt(&mut d, 1000 + k as u64, id, None);
+        d.pump();
+    }
+    report("record view: a one-line property edited (overlay and field write)", edit, Some(edit_runs));
+    // The accordion.
+    let (mut open_acc, mut close_acc) = (Vec::new(), Vec::new());
+    for _ in 0..20 {
+        open_acc.push(click(&mut d, Role::Button, "Show properties"));
+        close_acc.push(click(&mut d, Role::Button, "Hide properties"));
+    }
+    report("record view: the accordion opened (every property in its group)", open_acc, None);
+    report("record view: the accordion closed", close_acc, None);
+
+    // A long body: 2,000 blocks.
+    let mut long = String::new();
+    for k in 0..2_000 {
+        if k % 10 == 0 {
+            long.push_str(&format!("## Section {k}\n\n"));
+        } else {
+            long.push_str(&format!("Paragraph {k} of the long body, with *some* text.\n\n"));
+        }
+    }
+    let wait_blocks = |d: &mut StageDouble| {
+        // The cut lands from a worker in a later turn: pump until the list exists.
+        for _ in 0..400 {
+            d.pump();
+            if d.find(Role::Label, "Section 0").is_some() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        panic!("the long body's blocks never arrived");
+    };
+    let (mut cold, mut warm) = (Vec::new(), Vec::new());
+    for k in 0..5u32 {
+        let (mut d, r) = setup();
+        open(&mut d, &r);
+        snapshot(&mut d, SUB, 1, vec![milk(&long)]);
+        let c0 = d.content_ns;
+        wait_blocks(&mut d);
+        cold.push((d.content_ns - c0) as f64 / 1e3);
+        // The same body in a second view: its words are shaped already, as in a running program.
+        d.w().add_item(2 + k, "Record", r.builder(Kind::RecordView(ViewDef::new(R, SUB + 1))));
+        d.place(2 + k, [600.0, 0.0], [520.0, 640.0], Lod::Live);
+        d.pump();
+        snapshot(&mut d, SUB + 1, 1, vec![milk(&long)]);
+        let c0 = d.content_ns;
+        for _ in 0..400 {
+            d.pump();
+            if d.c.w.items.get(&(2 + k)).is_some_and(|i| i.is_live()) && d.c.w.lists.len() >= 2 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        warm.push((d.content_ns - c0) as f64 / 1e3);
+    }
+    // Under the stage double a job runs inline: the cut is part of the times above. In the
+    // program it runs on a worker; timed alone here so Content's own part can be read.
+    let mut cut = Vec::new();
+    for _ in 0..5 {
+        let t0 = std::time::Instant::now();
+        let blocks = lince_content::markdown::parse(&long);
+        cut.push(t0.elapsed().as_secs_f64() * 1e6);
+        assert!(blocks.len() >= 2_000);
+    }
+    report("record view: a body of 2,000 blocks opened in Pretty, cold word cache (Content time, the cut included)", cold, None);
+    report("record view: the same body opened in a second view, warm word cache (the cut included)", warm, None);
+    report("record view: the cut of that body into blocks alone (a worker's, in the program)", cut, None);
+    let (mut d, r) = setup();
+    open(&mut d, &r);
+    snapshot(&mut d, SUB, 1, vec![milk(&long)]);
+    wait_blocks(&mut d);
+    let _ = click(&mut d, Role::Tab, "Side by side");
+    wait_blocks(&mut d);
+    // The editor holds the whole body: press near its top, where it shows.
+    let ed = d.find(Role::TextInput, "Description").expect("the body's editor");
+    let rect = d.node_rect(ed).unwrap();
+    d.click_at([rect[0] + 20.0, rect[1] + 10.0]);
+    d.pump();
+    let mut body_keys = Vec::new();
+    for k in 0..40 {
+        let ch = (b'a' + (k % 26) as u8) as char;
+        d.type_keys(&ch.to_string());
+        let c0 = d.content_ns;
+        d.pump();
+        body_keys.push((d.content_ns - c0) as f64 / 1e3);
+    }
+    report("record view: a key typed in a 2,000-block body (Side by side; Content's own part)", body_keys, None);
+}
+
+fn main() {
+    record_view();
+}

@@ -92,3 +92,48 @@ between possible readings.
   measured virtual list 480 px tall (the editor's height when larger), so only blocks near the view
   are laid out. The body is cut into blocks only while the rendered body shows (DE14), on a worker
   above 4 KiB.
+- **RE-15 — The assignee picker** (RV39–RV43). A popup of the shared controls (`lince_controls::popup`,
+  `main`'s answer of 27 November: shared controls are a direct dependency): 320 × 340, 4 px under its
+  button and 8 px inside the output (the Stage's `place_popup`), closed by Escape, a press outside, its
+  button again or another popup, the keyboard back on its button. The button is a combo box named
+  "Assignees" whose value is the names ("Assignees ▾" while nobody is). People are a windowed query
+  (`RecordQuery::People`, at most 100 rows) owned by the popup's item, re-issued as the filter changes
+  (RV41 changed). A press or Enter (the first person) sends `RecordAction::Assign { record, person, on }`;
+  the row shows the new state at once from a pending map kept until the Record's `assignees` shows it or
+  the change is refused (the row then goes back and the reason shows under the list); one change per
+  person at a time. While the picker is open the property keeps its place, so unassigning the last
+  person does not close it under the user. **Contract:** the adapter adds each person's Record id to the
+  `assignees` rows (`[{"id", "head", ..}]`), since Content keys people by id. **Known:** a re-issued
+  people query shows "Loading people…" until its first answer (the result restarts from nothing);
+  keeping the older answer until the newer arrives needs two alternating subscriptions — later.
+- **RE-16 — How the long body's figures are read.** Under the stage double a job runs inline, so a
+  measured open of a 2,000-block body includes its cut into blocks, which runs on a worker in the
+  program; the example times the cut alone so Content's own part can be read (open minus cut). Each
+  view cuts its own copy; a per-Record cache of blocks shared by views would save the second cut
+  (later). An edit re-cuts the whole body on a worker (one job at a time, the newest text wins), and
+  only the blocks whose ids changed get new rows; an incremental cut of the edited block (`05ai` §3) is
+  Content's to offer (asked).
+
+## Measurements
+
+- **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in
+  `target/next-records/measure/20261127-114036/`; the stage double, Content's time only; fast profile, binary built 11:40 from HEAD
+  `4ab3e3d7` with this crate's uncommitted picker and example; the lock held, quiet by `wait-quiet.sh`;
+  load average 8.0–8.6 over 1 min (the owner's desktop and other workstreams' capped builds), package
+  74–84 °C; three runs, the median of each run's median, the runs' range in brackets):
+  - the card built when its Record arrives: **417 µs** [390–435], at most 54 computations (`05ai` §6:
+    the form's rows under 1 ms);
+  - a key typed in the title (its text session): **25.6 µs** [22.8–28.0] (`05ai` §6: about 30 µs);
+  - a remote change of a property: **12.1 µs** [10.4–19.0], 3 computations;
+  - a one-line property edited (an overlay and one field write): **6.8 µs** [6.0–10.3], 3 computations;
+  - the accordion opened (every property rebuilt into its group): **167 µs** [163–176]; closed **146 µs**;
+  - a body of 2,000 blocks opened in "Pretty": **2.93 ms** [2.37–3.33] with a cold word cache and
+    **2.10 ms** [2.08–2.18] in a second view (warm), each including the body's cut into blocks, which
+    the stage double runs inline (a worker's in the program): the cut alone **0.95 ms** [0.94–0.97]. So
+    Content's own part is about **1.15 ms** warm and **2.0 ms** cold — the form and about 36 block rows
+    (the list's 480 px and one viewport of overscan) built in one turn. **Over** `05ai` §6's steps of at
+    most 0.5 ms: open items are a smaller first window (the editor's 280 px would build about 21 rows),
+    a per-Record cache of blocks shared by views (RE-16), and building list rows in deferred units
+    (Content's list);
+  - a key typed in that body's editor ("Side by side"): **7.6 µs** [7.1–10.9] of Content's time; the
+    re-cut of the whole body runs on a worker (about 0.95 ms of its CPU per edit, one job at a time).

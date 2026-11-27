@@ -3,7 +3,8 @@
 //! the source view, information, inspection and the influence report. Each tool depends on
 //! `lince-content` only (`05x`); parts built by other tool crates (Boards' assertion editor,
 //! threads and date picker, Life's work timer and work logs) are hosted through builders the
-//! Program installs with `World::set_ext` ([`host::Hosted`], `DECISIONS.md` RE-4).
+//! Program installs with `World::set_ext` ([`host::Hosted`], `DECISIONS.md` RE-4); the shared
+//! controls (`lince-controls`) are composed directly.
 //!
 //! What each tool can do is its parity list (`PARITY.md`); how it does it follows the design: a
 //! tool is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
@@ -15,6 +16,8 @@
 //! | [`kit`] | the shared look and controls; keyed children |
 //! | [`date`] | civil dates as day counts |
 //! | [`queries`] | the queries the Record tools subscribe to: the typed contract with the Program |
+//! | [`actions`] | the actions they send that are not field writes: the typed contract with the Program |
+//! | [`assign`] | a Record's assignees and their picker (RV39–RV43) |
 //! | [`host`] | parts of other tool crates, installed by the Program |
 //! | [`description`] | a Record's body: Raw, Pretty, Side by side (DE) |
 //! | [`view`] | the full Record view (RV) |
@@ -23,6 +26,8 @@
 //! builder of its kind ([`Records::builder`]); it reads what to save with [`Records::settings`]
 //! and closes an item with [`Records::close`].
 
+pub mod actions;
+pub mod assign;
 pub mod date;
 pub mod description;
 pub mod host;

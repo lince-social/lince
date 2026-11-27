@@ -10,6 +10,8 @@ description = "The Record tools on the content core: the full Record view, exten
 
 [dependencies]
 lince-content = { path = "../content" }
+# The shared controls any tool composes (popups, the dropdown, the schedule editor; `main`, 27 November).
+lince-controls = { path = "../controls" }
 rustc-hash = "=2.1.3"
 # The Record query's JSON lists (assertions, assignees).
 serde_json.workspace = true

@@ -490,12 +490,14 @@ fn full(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovered: S
     // Filled, per property; a property keeps its place while its editor has the keyboard, so
     // emptying a field does not move it away while it is typed in.
     let editors: Rc<RefCell<FxHashMap<Prop, NodeIdx>>> = Rc::default();
+    // The assignee picker is open: the property keeps its place too.
+    let picking = w.signal(false);
     let mut filled_of: FxHashMap<Prop, Memo<bool>> = FxHashMap::default();
     for p in ALL {
         let ed = editors.clone();
         let m = w.memo(move |w| {
             let focus = w.focus_tracked();
-            filled(w, record, p) || focus.is_some_and(|f| ed.borrow().get(&p) == Some(&f))
+            filled(w, record, p) || focus.is_some_and(|f| ed.borrow().get(&p) == Some(&f)) || (p == Prop::Assignees && w.get(picking))
         });
         filled_of.insert(p, m);
     }
@@ -511,7 +513,7 @@ fn full(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovered: S
         let n = w.node(parent, NodeKind::Box, LayoutStyle { dir, ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE);
         let shown = shown_closed.clone();
         let ed = editors.clone();
-        kit::keyed(w, n, move |w| props.iter().copied().filter(|p| shown(w, *p)).collect(), move |w, parent, p| property(w, parent, record, p, rs, &ed));
+        kit::keyed(w, n, move |w| props.iter().copied().filter(|p| shown(w, *p)).collect(), move |w, parent, p| property(w, parent, record, p, rs, &ed, picking));
     };
     section(w, card, Dir::Row, &[Prop::Slug, Prop::Quantity]);
     section(w, card, Dir::Column, &[Prop::Assertions]);
@@ -537,7 +539,7 @@ fn full(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovered: S
                 let h = w.label(g, LayoutStyle::default(), kit::text(16.0, kit::INK), name);
                 w.semantics(h, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
                 for p in props {
-                    property(w, g, record, p, rs, &ed);
+                    property(w, g, record, p, rs, &ed, picking);
                 }
             }
         });
@@ -603,7 +605,7 @@ fn toolbar(w: &mut World, card: NodeIdx, rs: RecordState, hovered: Signal<bool>,
 
 /// One property under `parent`: its caption and its editor or part (RV29–RV48). The description
 /// is its own group ("Description").
-fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: RecordState, editors: &Rc<RefCell<FxHashMap<Prop, NodeIdx>>>) -> NodeIdx {
+fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: RecordState, editors: &Rc<RefCell<FxHashMap<Prop, NodeIdx>>>, picking: Signal<bool>) -> NodeIdx {
     if p == Prop::Description {
         return description_part(w, parent, record, rs);
     }
@@ -634,7 +636,7 @@ fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: Recor
         }
         Prop::Assignees => {
             caption(w, col, p);
-            assignees_label(w, col, record);
+            crate::assign::assignees(w, col, record, picking);
         }
         Prop::Slug | Prop::Quantity | Prop::Estimate | Prop::Start | Prop::Due => {
             caption(w, col, p);
@@ -674,23 +676,6 @@ pub fn assertion_line(v: &Value) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// The assigned people's names joined by ", ", or "Assignees" (RV39); the picker is
-/// [`crate::assign`].
-fn assignees_label(w: &mut World, parent: NodeIdx, record: RecordId) {
-    let Some(f) = w.schema.id("assignees") else { return };
-    kit::value_label(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "Assignees", move |w| {
-        let names = assignee_names(&w.cell(record, f));
-        Arc::from(if names.is_empty() { "Assignees ▾".to_string() } else { format!("{} ▾", names.join(", ")) })
-    });
-}
-
-/// The assigned people of an `assignees` cell (the Record query's JSON list of `{uid, head}`).
-pub fn assignee_names(v: &Value) -> Vec<String> {
-    let Value::Text(t) = v else { return Vec::new() };
-    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(t) else { return Vec::new() };
-    items.iter().map(|a| a.get("head").and_then(|h| h.as_str()).filter(|h| !h.trim().is_empty()).unwrap_or("Unnamed person").to_string()).collect()
 }
 
 // ── one-line properties ───────────────────────────────────────────────────────────────────────

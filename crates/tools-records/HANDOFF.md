@@ -14,7 +14,7 @@ Workstream `records` (from 27 November); coordinator `main`. Message content is 
 
 | Tool | Prefix | State |
 | --- | --- | --- |
-| The full Record view | RV | **core built and tested** (`src/view.rs`): its one live query, loading / missing / closed / invalid states with "Refresh Record", the title through its text session, the identity row, filled properties, the toolbar and the accordion in the product's four groups, title-only per Record (saved), one-line properties that save as they change (refusals in place), the three arrangements, the Record's actions as named events, "Delete this Record", hosted parts of Boards and Life (`src/host.rs`). Not yet: the assignee picker (RV40–RV43), extension columns, the application-window header, the Fiote variant |
+| The full Record view | RV | **core built and tested** (`src/view.rs`): its one live query, loading / missing / closed / invalid states with "Refresh Record", the title through its text session, the identity row, filled properties, the toolbar and the accordion in the product's four groups, title-only per Record (saved), one-line properties that save as they change (refusals in place), the three arrangements, the Record's actions as named events, "Delete this Record", hosted parts of Boards and Life (`src/host.rs`), the assignee picker (`src/assign.rs`, a popup of `lince-controls`). **Measured** (`DECISIONS.md` "Measurements"): card 417 µs, a title key 25.6 µs, a remote change 12.1 µs, a one-line edit 6.8 µs, a 2,000-block body about 1.15 ms of Content's time warm (over `05ai`'s 0.5 ms steps: open item). Not yet: extension columns, the application-window header, the Fiote variant |
 | Record extensions | RX | parity list; next |
 | Record creation and search | RC | parity list |
 | The relation Castle | RL | parity list (arrows and graph layout already in `components::protein`) |
@@ -23,7 +23,8 @@ Workstream `records` (from 27 November); coordinator `main`. Message content is 
 | The source view | SV | parity list |
 | Information, inspection, the influence report | IF, IN, IR | parity lists; edit-panel parts, to be hosted by Elements' panel through an extension (`main`, 27 November) |
 
-Tests: `tests/view.rs` (21 on the stage double, each naming its parity lines), `tests/null_stage.rs` (the
+Tests: `tests/view.rs` (21 on the stage double, each naming its parity lines), `tests/assign.rs` (5: the
+picker, popups placed as the Stage places them), `tests/null_stage.rs` (the
 Record view on the real Stage's null host: the keyboard through the Stage's focus and Tab into the title,
 an idle view composing nothing), unit tests (`queries`, `date`). Status per line: `PARITY.md`'s table.
 
@@ -54,7 +55,11 @@ an idle view composing nothing), unit tests (`queries`, `date`). Status per line
 
 - Queries: `queries::RecordQuery` (`to_query` writes a subscription's text; `queries::parse` reads it
   back for the adapter, `crates/next/src/adapter/records.rs`, not written yet): `record {id}` (one
-  Record, the fields of `view::QUERY_FIELDS`), `people matching: {text}`.
+  Record, the fields of `view::QUERY_FIELDS`), `people matching: {text}` (Records of kind person, by
+  title, windowed: `head`, `slug`).
+- Actions: `actions::RecordAction` (`json` / `parse`, one JSON object under `"records"`):
+  `Assign { record, person, on }` (the assignment meaning's assertion, added or retracted).
+- The `assignees` field: the adapter adds each person's Record id to its rows (`[{"id", "head", ..}]`).
 - Field writes the adapter must map: `slug`, `quantity`, `start_date`, `due_date` (already mapped),
   `estimate_min` (Life proposes it with its timer mappings), deletion (`Request::Delete`).
 - Fields beyond the Program's: `lince_tools_records::FIELDS` (`assignees`), numbered 63–79 in

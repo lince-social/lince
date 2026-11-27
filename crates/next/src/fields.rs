@@ -11,7 +11,7 @@ use crate::bus::FieldId;
 /// library's rows 18–62, Records 63–79, Life 80–99, the next tool crate from 100. Ids may have
 /// gaps: `id` finds a field by name and fields travel as lists of ids, so nothing assumes
 /// density. Each name and each id appears once.
-pub const FIELDS: [(FieldId, &str); 62] = [
+pub const FIELDS: [(FieldId, &str); 79] = [
     (1, "head"),
     (2, "body"),
     (3, "quantity"),
@@ -83,6 +83,24 @@ pub const FIELDS: [(FieldId, &str); 62] = [
     (60, "mentions"),
     (61, "delivery"),
     (62, "delivery_error"),
+    // Life (80–99): the work fields, shared with the Record view; a Time Castle's Schedule rows; Karma rules.
+    (80, "estimate_min"),
+    (81, "spent_seconds"),
+    (82, "running_since"),
+    (83, "work_logs"),
+    (84, "schedule_category"),
+    (85, "from_ms"),
+    (86, "until_ms"),
+    (87, "schedule_preview"),
+    (88, "queue_offset_ms"),
+    (89, "queue_duration_ms"),
+    (90, "intended_at_ms"),
+    (91, "origin_rule"),
+    (92, "schedule_status"),
+    (93, "rule_state"),
+    (94, "karma_condition"),
+    (95, "karma_threshold"),
+    (96, "karma_consequence"),
 ];
 
 pub const HEAD: FieldId = 1;
@@ -108,7 +126,7 @@ mod tests {
     /// The fields each tool crate the Program installs reads beyond the Record fields (its own
     /// `FIELDS`, by name: Content never hard-codes an id, `05x`). Every name must have an id in
     /// [`super::FIELDS`]; a tool crate wired into the Program adds its line here (P-69).
-    const TOOL_FIELDS: [(&str, &[&str]); 1] = [("lince-tools-boards", &lince_tools_boards::FIELDS)];
+    const TOOL_FIELDS: [(&str, &[&str]); 2] = [("lince-tools-boards", &lince_tools_boards::FIELDS), ("lince-tools-life", &lince_tools_life::FIELDS)];
 
     #[test]
     fn ids_and_names_agree() {

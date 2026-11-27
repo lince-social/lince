@@ -9648,6 +9648,7 @@ dependencies = [
  "lince-scene",
  "lince-stage",
  "lince-tools-boards",
+ "lince-tools-life",
  "lince-tools-workspace",
  "lince-utils",
  "lince-wire",

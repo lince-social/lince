@@ -1163,6 +1163,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // The boards (P-69): installed before any of their items is declared; what tools keep of
         // their own (a calendar's month, an assertion view's choice) saved as their settings.
         crate::boards::install(&mut c.w, first_shown);
+        // Life (P-69): the Time Castle and its stopwatch, with the time-zone database.
+        crate::life::install(&mut c.w);
         crate::drafts::keep(&mut c.w, saved_drafts, drafts_writer);
         crate::saving::install(&mut c.w, Some(adder.clone()));
         // The relation Area's workspace: declared now when it is shown, else at its first showing

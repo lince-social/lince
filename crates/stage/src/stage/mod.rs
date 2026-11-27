@@ -1762,6 +1762,8 @@ impl<H: Host> Stage<H> {
         }
         self.tables.roots.write(row, self.shell.placements.root(row));
         self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
+        // A row shown or hidden joins or leaves its workspace's tiles (shell's DS-85).
+        self.shell.tiling.touch(self.shell.placements.workspace[row as usize]);
         let bounds = self.row_text_bounds(row);
         self.damage_row(row, &bounds);
     }

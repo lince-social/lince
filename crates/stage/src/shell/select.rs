@@ -352,7 +352,7 @@ impl<H: Host> Stage<H> {
             command::UNDO => self.ask_undo(false),
             command::REDO => self.ask_undo(true),
             // Moving the selection to another workspace (DS-78) and the workspace commands (DS-54).
-            _ => return self.move_command(cmd) || self.workspace_command(cmd),
+            _ => return self.move_command(cmd) || self.workspace_command(cmd) || self.tiling_command(cmd),
         }
         true
     }

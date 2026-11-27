@@ -18,6 +18,7 @@ pub(crate) mod remove;
 pub(crate) mod saved;
 pub(crate) mod screen;
 pub(crate) mod select;
+pub(crate) mod tiling;
 pub(crate) mod traverse;
 pub mod undo;
 pub mod view;
@@ -172,6 +173,8 @@ pub struct Shell {
     pub(crate) moves: Vec<moves::WorkspaceMove>,
     /// Undos and redos the user asked for, waiting for the Program (DS-84).
     pub(crate) undo: Vec<undo::UndoRequest>,
+    /// Each workspace's arrangement: Free or tiled (DS-85).
+    pub(crate) tiling: tiling::Tiling,
 }
 
 impl Shell {
@@ -203,6 +206,7 @@ impl Shell {
         ws.members[w] |= 1u64 << (row & 63);
         ws.proxies.dirty = true;
         self.mark_placements_changed(workspace);
+        self.tiling.touch(workspace);
         Some(row)
     }
 
@@ -283,6 +287,8 @@ impl Shell {
         ws.proxies.dirty = true;
         self.placements.workspace[row as usize] = to;
         self.mark_placements_changed(to);
+        self.tiling.touch(from);
+        self.tiling.touch(to);
         true
     }
 
@@ -314,6 +320,7 @@ impl Shell {
             }
         }
         self.mark_placements_changed(wsi);
+        self.tiling.touch(wsi);
         self.placements.give_back(row);
     }
 

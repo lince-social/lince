@@ -10,7 +10,7 @@
 //! | Right, on an item | moves the item; the content's press is cancelled and focus cleared | the same |
 //! | Right, on background | pans | pans |
 //! | `Ctrl` + right | selects | selects |
-//! | A tiled item | not moved or resized by these gestures | the same |
+//! | A tiled item (DS-85) | moved by these gestures, it drops among the columns; resized, it sizes its column and tile — never itself | the same |
 //! | `Mod` + left / right drag on any element or window | moves it / resizes it, whatever is under the pointer | the same |
 
 use lince_wire::{Mods, button};

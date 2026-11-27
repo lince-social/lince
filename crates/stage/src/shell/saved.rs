@@ -222,6 +222,10 @@ impl<H: Host> Stage<H> {
 
     /// The scene operations of one placement's change, appended to `ops`.
     fn change_ops(&mut self, row: Row, resized: bool, ops: &mut Vec<SceneOp>) {
+        // Tiling never writes a member's own position or size (W3, L3; DS-85).
+        if self.tiled_member(row) {
+            return;
+        }
         if self.shell.placements.workspace.get(row as usize).is_some_and(|&w| self.is_screen_workspace(w)) {
             // A pinned element: its pin keeps its anchor and takes the new place, and that pin is
             // what is saved (J-23); its `pos` is left alone. A resize saves the natural size first.

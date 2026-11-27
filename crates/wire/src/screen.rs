@@ -156,6 +156,36 @@ pub mod command {
     /// Redo the newest undone change (`Ctrl+Shift+Z` and `Ctrl+Y` by default); any new change
     /// clears what can be redone.
     pub const REDO: u32 = 0x0001_000E;
+    /// The arrangement of the workspace the output with the pointer shows (`01` "Layouts", `05m`
+    /// §3; stage DS-85): Free (authored positions: turning tiling off puts every element back
+    /// where and as large as it was, with the camera it had), scrolling columns, one row, one
+    /// column, a grid. One undo step each.
+    pub const LAYOUT_FREE: u32 = 0x0001_0400;
+    pub const LAYOUT_COLUMNS: u32 = 0x0001_0401;
+    pub const LAYOUT_ROW: u32 = 0x0001_0402;
+    pub const LAYOUT_COLUMN: u32 = 0x0001_0403;
+    pub const LAYOUT_GRID: u32 = 0x0001_0404;
+    /// Free ↔ the tiled layout used last (scrolling columns at first).
+    pub const TOGGLE_TILING: u32 = 0x0001_0405;
+    /// The focused element's column takes the next (previous) width of the workspace's presets
+    /// (a third, a half, two thirds, full by default), round the list.
+    pub const COLUMN_WIDTH_NEXT: u32 = 0x0001_0406;
+    pub const COLUMN_WIDTH_PREVIOUS: u32 = 0x0001_0407;
+    /// Directional focus (`05m` §4): the neighbouring column or tile when tiled, the nearest
+    /// element in that direction on a free canvas; the camera follows.
+    pub const FOCUS_LEFT: u32 = 0x0001_0408;
+    pub const FOCUS_RIGHT: u32 = 0x0001_0409;
+    pub const FOCUS_UP: u32 = 0x0001_040A;
+    pub const FOCUS_DOWN: u32 = 0x0001_040B;
+    /// Directional move of the focused element: its column trades places with the neighbouring
+    /// one (left, right), its tile with the neighbouring tile (up, down); in a row, a column or a
+    /// grid, with its neighbour in their order.
+    pub const MOVE_LEFT: u32 = 0x0001_040C;
+    pub const MOVE_RIGHT: u32 = 0x0001_040D;
+    pub const MOVE_UP: u32 = 0x0001_040E;
+    pub const MOVE_DOWN: u32 = 0x0001_040F;
+    /// The Tiled view: the tiled workspace shown at half zoom, and back.
+    pub const TILED_VIEW: u32 = 0x0001_0410;
     /// `SELECT_WORKSPACE + k` shows the workspace at position `k` (from 0, below 256) of the user's
     /// order ("Select workspace k + 1", `Mod+1`…`Mod+9`); past the end, nothing.
     pub const SELECT_WORKSPACE: u32 = 0x0001_0100;

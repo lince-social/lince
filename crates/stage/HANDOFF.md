@@ -130,6 +130,7 @@ Presses and the wheel go to it whatever native content covers it, no `Leave` goe
 | Overview's drag between previews (`ShellRequest::PreviewDrag`, OV24–OV34): the press's grab taken over (a `Cancel` for Content), the follower pinned 12 px below and right of the pointer inside the dragging element, the live preview under the pointer and the pointer in the element's space reported once a turn when changed (`UiEvent::PreviewDrag`; a list scrolling under a still pointer changes it), `Escape` cancelling only the drag, a release over another workspace's preview queueing DS-78's move under `command::PREVIEW_MOVE`, abandoned by the session, a mode or canvas change, another element taking the keys, or the carried or dragging element going; one `PreviewDragEnded` per request | `shell/preview_drag.rs`, `stage/input.rs` (`Grab::PreviewDrag`, the release, `Escape`, `host_session`, `input_tick`), `shell/screen.rs` (`move_pin`), `lince_wire` (`PreviewAt`, the request and events) | built, tested (`tests/preview_drag_null.rs`); Content's `World::preview_drag` and Overview's side under main's one-off; the Program's refresh after a move is its own; DS-81 |
 | F5 effect diagnostics for the editor: `UiEvent::EffectChecked { effect, revision, diagnostics }` (`lince_wire::EffectDiagnostic`, `source_revision`), sent by `Stage::effect_checked` for each effect whose program's check lands, with the Program's `(effect, revision)` given to `show_effect` / `set_effect_source` / `show_effect_on_material` | `shell/effects.rs`; the hook in the 3D workstream's `stage/spatial/effect.rs` under main's one-off | built, tested (`tests/spatial_effect_null.rs`, unit); the Program's wiring queued; DS-83 |
 | A test's virtual clock installed as the null Stage thread's first act (`NullStageConfig::clock`): the host's vblank grid anchored to it, so stepped tests are exact under any load | `harness.rs` (shared), `tests/virtual_gpu_null.rs`, `tests/input_null.rs` | built, tested (90 of 90 beside eight burners; was 1 in 60); DS-82 |
+| Arrangement on the Stage (C2), first part: per workspace Free or tiled — scrolling columns (widths a third, a half, two thirds, full, a fraction or px; tiles by weight or px), a row, a column, a grid, the Tiled view at half zoom; members fill their slot or show at their natural size cut to it; their own geometry kept aside and given back with the camera when tiling ends; focus scrolls the strip (camera only, on the focus spring), a pan scrolls it sideways; new members after the focused column; a drop reorders columns, an edge drag sizes a column or tile; directional focus and move; each action saved as `SetWorkspace { Arrangement }`; `Stage::set_arrangement` at load and for an undo | `shell/tiling.rs`; hooks in `shell/mod.rs` (`touch`), `stage/input.rs` (`tiling_tick`, `set_focus`, `follow_target`, `user_camera`, the release), `shell/saved.rs` (`change_ops`), `shell/undo.rs`, `stage/mod.rs` (`set_hidden`, one line); `lince_wire::screen::command::LAYOUT_*` … `TILED_VIEW` | built, tested (`tests/tiling_null.rs`, unit); the Program's load call and bindings are its; DS-85 |
 | Undo's Stage side (the Program's P-71): `command::UNDO` / `REDO` (`Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` by default; chord letters case-free) end a move or resize in progress — its batch saved — then queue `UndoRequest` (`take_undo_requests`); `Stage::replay(&[SceneOp]) -> Replayed` by persistent id (a pid → row map), saving nothing: position, natural size about the centre, depth, orientation, pin, fill, visibility, layer, group, stacking and workspace, a member card made again; `shown` and `workspaces` for the Program's notice; `remove_unsaved` for an addition undone; Content forwards an unhandled undo chord (its HANDOFF) | `shell/undo.rs`, `shell/saved.rs`, `shell/select.rs` (`run_command`, `Groups::join`), `input/bindings.rs`, `shell/remove.rs`, `stage/cards.rs` (`unmake_member`), `lince_wire::screen::command`; content's `content.rs` (`forward_undo`) | built, tested (`tests/undo_null.rs`, unit, content `protocol`); the Program replays through it (its `undo.rs`); DS-84 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
@@ -167,7 +168,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   --test frames_null --test select_null --test program_input_null --test files_null \
   --test workspaces_null --test tab_null --test camera3d_null --test window_pins_null --test previews_null --test moves_null \
   --test spatial_camera_null --test spatial_pick_null --test hidden_poses_null --test held_null \
-  --test cursor_null --test preview_drag_null --test virtual_gpu_null --test undo_null
+  --test cursor_null --test preview_drag_null --test virtual_gpu_null --test undo_null --test tiling_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
@@ -189,7 +190,19 @@ measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored -
 
 **Round 11 (27 November, from 16915213), main's queue:** 1. ~~Undo's Stage side~~ (done, DS-84;
 the types agreed with the Program, which replays through `Stage::replay` and asks the journal on
-the Stage's lane). 2. C2, arrangement on the Stage (running). 3. Then: a 3D strip during a slide
+the Stage's lane). 2. C2, arrangement on the Stage: first part done (DS-85: scrolling columns and
+Free, row, column, grid, the Tiled view, directional focus and move, gestures, saving and loading);
+next, in order: (b) per-item states — floating, maximised, fullscreen, windowed fullscreen,
+minimised — saved as placement flags (ask the Program for each placement's whole `PlacementFlags`
+at load, `set_item_flags`, since a `Flags` op replaces them all); (d) compact groups as tabs (a tab
+strip above the tile; the other members hidden), scratch items, the most-recently-used switcher;
+(g) resize transactions for several windows (each shown at its last committed size until its new
+buffer or 150 ms; the window side is render's and the Compositor's); (h) Overview's slots beside an
+item (OV27: `PreviewAt` gains the item); (i) elements anchored to points inside another element
+(the Time Castle's cards, TC39–46); tiled in 3D (the strip on a wall, `02c` §6.2 B); the strip
+snapping to a column after a swipe; tiles sliding to new slots (only the camera springs today);
+then measure a tiling switch, a column scroll and a resize of many windows (on time at 60 Hz, never
+two late in a row, nothing at rest) and compare a column scroll against Niri nested. 3. Then: a 3D strip during a slide
 (agree render's compose lines), the nested host's touch, a touch press starting a preview drag, the
 other timed tests on `step_clock`.
 

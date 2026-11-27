@@ -2532,6 +2532,100 @@ differently from what it says; **interim** something that stands in until a late
     `bindings` (the default chords, case-free letters); `saved` (one id, one row); content
     `protocol` `an_undo_chord_no_element_uses_undoes_the_scenes_change`.
 
+- **DS-85 — Arrangement on the Stage (C2), first part: scrolling columns and Free, a row, a column
+  and a grid, the Tiled view, directional focus and move; written anew rather than moved** (main's
+  round-11 item 2; `01` "Layouts", "Focus" and the mode model, `02c` §6.1–6.2, `05m` §3–4, `05s`
+  C2). `shell::tiling` (`Strip`, `arrange`, `column_width`, `tile_heights`, `scroll_to`,
+  `next_width`, `Fit`); `Stage::set_arrangement`, `Stage::set_tile_fit`; `command::LAYOUT_FREE`,
+  `LAYOUT_COLUMNS`, `LAYOUT_ROW`, `LAYOUT_COLUMN`, `LAYOUT_GRID`, `TOGGLE_TILING`,
+  `COLUMN_WIDTH_NEXT`, `COLUMN_WIDTH_PREVIOUS`, `FOCUS_*`, `MOVE_*`, `TILED_VIEW`.
+  - **The old arrangement model is not moved** (`05q` said it "moves as it is"; 07 lets the Stage
+    depend on it if its model is right). `crates/host/src/layout/desktop*` is about 4,300 lines: two
+    parallel structures for one workspace (columns for scrolling columns, rows for the Tiled
+    mode), 16-byte ids in ordered sets and maps, serde and telemetry in the hot structure, a whole
+    re-solve producing vectors per change, and `lince-host`'s dependencies (i18n, utils, serde
+    JSON). Its data is not the scene's `Arrangement` (the Program's, from `02c` §6.1: columns of
+    tiles with weights or pixels, per-item states as placement flags), so keeping it would mean
+    translating three models — scene, old workspace, Stage rows — at every change. `02c`'s
+    algorithm is a few dozen lines of arithmetic over the scene's own shape, so the Stage keeps its
+    strip by rows in that shape. Taken from the product as rules: the width rule and its presets
+    (`05m` §3), a new member's column after the focused one at a half, the smallest scroll that
+    shows the focused column.
+  - **The strip.** A tiled workspace's members sit in slots laid out in strip pixels, one world
+    unit each, from an origin fixed when tiling starts: the world point at the work rectangle's
+    top-left under the camera the workspace had, so the strip starts where the user was looking.
+    The canvas camera maps strip x `strip_x` to the work rectangle's left edge and centres the
+    strip's height in it, at the strip's zoom (1; a half in the Tiled view). **Scrolling the strip
+    moves the camera only**: one view record per frame, nothing re-laid out, no member moved — as
+    cheap as a pan.
+  - **Slots** (`arrange`, O(tiles), arithmetic): with available = work width − 2·gap, a column of
+    fraction f is f·(available + gap) − gap wide (n columns of 1/n and their gaps fill it exactly:
+    1920 px with gap 8 gives 629.3, 948, 1,904 for a third, a half, full), pixels as given; tiles
+    share a column's height (less the gaps) by their pixel heights first, then by weight. Row,
+    Column and Grid flatten the same members in column order into equal slots (a grid of
+    ⌈√n⌉ columns), never scrolled; the columns are kept for scrolling columns. The gap is at most a
+    quarter of the work rectangle's smaller side. The work rectangle is the one tiling and
+    camera-follow share: the usable one, less the edit panel in edit mode.
+  - **A tile is the most a member may take; its own geometry is kept** (L3, R23, W3). The first time
+    a member takes a slot its position, size, scale and turn are kept aside; it shows unscaled and
+    unturned at the slot (`Fit::Fill`, the default: windows and containers) or at its own size cut
+    to the slot at the slot's top-left (`Fit::Natural`, `set_tile_fit`, for small Sands); a size
+    change configures it at once. Leaving the strip (hidden, moved away, pinned) or tiling ending
+    gives it all back; a removed member gives nothing back. Nothing a tiled member does saves its
+    own position or size (`change_ops` skips it); an undo's replayed position or natural size for
+    a tiled member updates what is kept and its slot.
+  - **Focus scrolls the strip.** Keyboard focus coming to a member (click, `Tab`, a command, the
+    Program) makes it the strip's focus, its column shown whole with the smallest scroll, and the
+    canvas slides there on the focus spring (`follow_target` aims at the strip for a tiled member,
+    so the slide tracks the strip when it changes). A camera the user moves over a tiled canvas
+    (`user_camera`: a pan, the wheel, a pinch) keeps the strip's zoom and height and scrolls
+    sideways inside the strip, which takes the new scroll.
+  - **Membership follows the workspace, once per turn, only where something changed**:
+    `add_placement`, `move_to_workspace`, `free_row` and `set_hidden` (one additive line in
+    `stage/mod.rs`) mark the workspace; `tiling_tick` (in `input_tick`) takes members that left,
+    hid or went out (giving the living ones their geometry back) and gives a shown element or
+    window of the canvas that is not a card, a graph body or pinned a new column after the focused
+    one — at tiling's start, in the order of the elements' x. An output whose work rectangle
+    changed (edit mode, bars, a mode change, a switch to another output) arranges again.
+  - **Gestures on a tiled member** (revising DS-29's "a tiled item is not moved or resized": `05m`
+    §3 has edge drags size the slot): a move, at its release, drops the member among the columns —
+    before the first column whose middle lies right of its centre, its own column moving with it
+    when it is alone, its tile becoming a column otherwise; over its own column it goes back. A
+    resize sets its column's width (a left or right edge) and its tile's height (a top or bottom
+    edge, in a column of several) in pixels; its own size stays. Tiled companions of either go back
+    to their slots. One saved action each.
+  - **Directional focus** (`05m` §4): in scrolling columns the neighbouring column's shown member
+    at the same tile, or the neighbouring tile; on a free canvas (and in a row, column or grid) the
+    nearest shown row in that direction (distance along it once, across it twice), one pass over
+    the workspace; the camera follows. **Directional move**: a column trades places with its
+    neighbour, a tile with the neighbouring tile; in a row, column or grid with the neighbour in the
+    flattened order (a grid's up and down by its column count).
+  - **Saved**: each user action on the arrangement — a mode, a width, the Tiled view, a drop, a
+    resize, a move — is one batch of `SetWorkspace { Arrangement }` (mode, gap, columns by
+    persistent id, zoom, the camera to restore, presets; the scroll and focus as of that action).
+    Members that come and go by themselves are not saved: at load the listed members take their
+    columns and the others new ones. **Reading:** no new scene operation is needed; the scroll is
+    saved through the workspace's camera, which the Program already saves (while tiled the canvas
+    camera is the strip's; the free camera is the arrangement's `saved_camera`). The Program calls
+    `set_arrangement` at load; an undo's `Arrangement` replays through it (the scroll the Stage has
+    stays).
+  - **Not yet** (C2's next parts): per-item states (floating, maximised, fullscreen, windowed
+    fullscreen, minimised; they need each placement's whole flags from the Program), compact groups
+    as tabs with their tab strip, scratch items, the most-recently-used switcher, resize
+    transactions for several windows (each shown at its last committed size until its new buffer),
+    Overview's slots beside an item (OV27), elements anchored inside another element; tiled in 3D
+    (the strip on a wall, `02c` §6.2 B); the strip snapping to a column after a swipe; tiles move
+    to new slots at once (only the camera springs).
+  - **Cost.** Nothing at rest; per turn, one map test (and per tiled workspace a flag and the work
+    rectangle); an arrangement is O(tiles) plus the configures of the members whose size changed.
+  - Tests: `tiling_null` (columns placed, configured and saved, the camera kept; focus scrolling the
+    strip; the wheel keeping the zoom; the next width with the strip following; Free giving every
+    element and the camera back; a new element after the focused column and a removed one closing
+    up; a drop reordering columns saving only the arrangement; directional focus and move; an edge
+    drag sizing a column; row, column, grid; the Tiled view; the toggle; a saved arrangement loaded
+    and an undo of it replayed); `tiling` unit tests (the width rule and the `05m` numbers, heights
+    by weight and pixels, the forced layouts, the smallest scroll, presets, a member taken out).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

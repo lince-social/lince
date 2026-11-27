@@ -426,7 +426,7 @@ impl<H: Host> Stage<H> {
     // ── switching ───────────────────────────────────────────────────────────────────────────
 
     /// The canvas views that show `ws` now (strips left out).
-    fn canvases_of(&self, ws: u8) -> Vec<u32> {
+    pub(crate) fn canvases_of(&self, ws: u8) -> Vec<u32> {
         self.shell.workspaces.get(ws as usize).map_or(Vec::new(), |w| w.shown_by.iter().copied().filter(|&v| !self.shell.views[v as usize].is_overlay() && !self.is_strip(v)).collect())
     }
 

@@ -162,6 +162,13 @@ impl<H: Host> Stage<H> {
             // A group's record: its members join and leave it by their own operations.
             SceneOp::AddGroup { .. } | SceneOp::RemoveGroup(_) | SceneOp::SetGroup(_) => Ok(()),
             SceneOp::AddPlacement(np) => self.replay_member(np, out),
+            // A workspace's arrangement (DS-85): its mode, columns and widths; the scroll stays.
+            SceneOp::SetWorkspace { pid, value: lince_scene::WorkspaceValue::Arrangement(a) } => {
+                let ws = self.saved.ws_of(*pid).ok_or(ReplaySkip::UnknownPid(*pid))?;
+                self.set_arrangement(ws, a);
+                out.touched((ws, self.output_of_workspace(ws).is_some()));
+                Ok(())
+            }
             _ => Err(ReplaySkip::NotOnStage),
         }
     }
@@ -269,7 +276,8 @@ impl<H: Host> Stage<H> {
     /// pinned to the screen is placed by its pin: the scene keeps its position for when it is let
     /// go, the Stage has nothing to show.
     fn replay_pos(&mut self, row: Row, p: [f64; 3]) {
-        if self.is_screen_workspace(self.shell.placements.workspace[row as usize]) {
+        // A tiled member's own position waits for tiling to end (DS-85).
+        if self.is_screen_workspace(self.shell.placements.workspace[row as usize]) || self.set_tile_authored(row, Some(p), None) {
             return;
         }
         self.replay_body(row, |s| {
@@ -285,6 +293,9 @@ impl<H: Host> Stage<H> {
     /// an undone resize — its position, then its size — lands where it was). An element pinned to
     /// the screen takes the size and is placed again by its pin.
     fn replay_natural(&mut self, row: Row, n: [f32; 2]) {
+        if self.set_tile_authored(row, None, Some(n)) {
+            return;
+        }
         let p = self.shell.placements.resolved[row as usize].pos;
         let pinned = self.is_screen_workspace(self.shell.placements.workspace[row as usize]);
         self.replay_body(row, |s| s.resize_row(row, n, [p[0], p[1]]));

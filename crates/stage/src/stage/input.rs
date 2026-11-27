@@ -2476,9 +2476,17 @@ impl<H: Host> Stage<H> {
                         changed.push((r, false));
                     }
                 }
+                // Tiled members write no position of their own (W3, DS-85): the dragged one goes
+                // where it was dropped among the columns, the others back to their slots.
+                let tiled: Vec<Row> = changed.iter().map(|c| c.0).filter(|&r| r != row && self.tiled_member(r)).collect();
+                changed.retain(|c| !self.tiled_member(c.0));
+                if self.tiled_member(row) {
+                    self.tile_dropped(row);
+                }
+                self.tiles_disturbed(&tiled);
                 self.placements_changed_by_user(&changed);
             }
-            Grab::Resize { row, size, pos, .. } => {
+            Grab::Resize { row, size, pos, edges, .. } => {
                 self.counters.gestures_ended += 1;
                 // Content hears the companions' sizes now, if it has not yet (DS-51).
                 self.flush_configures(true);
@@ -2507,6 +2515,13 @@ impl<H: Host> Stage<H> {
                     }
                     changed.push((r, true));
                 }
+                // A tiled member's resize sizes its column and tile, never itself (L3, DS-85).
+                let tiled: Vec<Row> = changed.iter().map(|c| c.0).filter(|&r| r != row && self.tiled_member(r)).collect();
+                changed.retain(|c| !self.tiled_member(c.0));
+                if self.tiled_member(row) {
+                    self.tile_resized(row, edges);
+                }
+                self.tiles_disturbed(&tiled);
                 self.placements_changed_by_user(&changed);
             }
             Grab::Select { row, view, .. } => {
@@ -2753,6 +2768,8 @@ impl<H: Host> Stage<H> {
         if let Some(s) = self.seat.slides.get_mut(view as usize) {
             *s = None;
         }
+        // A tiled canvas stays on its strip, which scrolls sideways (DS-85).
+        let (centre, zoom) = self.tile_constrain(view, centre).unwrap_or((centre, zoom));
         let now = now_ns();
         let v = &mut self.shell.views[view as usize];
         v.set_zoom(zoom, now);
@@ -2997,20 +3014,23 @@ impl<H: Host> Stage<H> {
             Target::Native(item) => Some(item),
             _ => None,
         };
-        if follow {
-            let row = match to {
-                Target::Native(item) => self.item_row(item),
-                Target::Program(w) => self.window_row(w),
-                Target::None => None,
-            };
-            if let Some(row) = row {
-                self.follow_row(row);
-            }
+        let row = match to {
+            Target::Native(item) => self.item_row(item),
+            Target::Program(w) => self.window_row(w),
+            Target::None => None,
+        };
+        // A tiled member's column scrolls into view and the camera follows it, asked or not
+        // (DS-85).
+        let tiled = row.is_some_and(|r| self.tile_focus(r));
+        if (follow || tiled)
+            && let Some(row) = row
+        {
+            self.follow_row(row);
         }
     }
 
     /// The views that show `row` slide to it.
-    fn follow_row(&mut self, row: Row) {
+    pub(crate) fn follow_row(&mut self, row: Row) {
         let ws = self.shell.placements.workspace[row as usize] as usize;
         let now = now_ns();
         let Some(w) = self.shell.workspaces.get(ws) else {
@@ -3056,6 +3076,10 @@ impl<H: Host> Stage<H> {
     /// it shows at the centre of the work rectangle. Recomputed every frame, so a zoom, the edit
     /// mode or a usable rectangle that changes moves the camera with it.
     fn follow_target(&self, v: u32, row: Row) -> [f64; 2] {
+        // A tiled member: the strip, scrolled to show its column (DS-85).
+        if let Some(c) = self.tile_follow_target(v, row) {
+            return c;
+        }
         let p = self.shell.placements.resolved[row as usize].pos;
         let off = self.follow_offset(v);
         [p[0] + off[0], p[1] + off[1]]
@@ -3224,6 +3248,8 @@ impl<H: Host> Stage<H> {
         self.slide_tick(now_ns());
         // Rows of elements removed or despawned in the transactions since go back (DS-60).
         self.recycle_rows();
+        // Tiled workspaces take their members again where something touched them (DS-85).
+        self.tiling_tick();
         // The streams of a workspace no view has shown for 2 s go back (DS-66).
         self.release_hidden(now_ns());
         self.report_zoom();

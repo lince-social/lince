@@ -95,6 +95,125 @@ benchmarks are ignored tests, run under the measuring lock:
   to every few hundred milliseconds or idle, with recovery from the edit journal.
 - D8 (remeasurement in an optimised build) is not done.
 
+## Approved by the owner on 27 November, waiting until the interface work is done
+
+Owner decision #42 (`05u-decisions-for-the-owner.md`), approved in full on 27 November: "I approve
+the backend fixes, those you said and any others you might find" — the five items below, plus
+others of the same kind (memory or idle threads the desktop does not need at rest). Round 5
+started on them and was stopped by `main` the same day, before any edit: the interface work comes
+first, until it is done. **Nothing was changed, built or measured.** What round 5 learned by
+reading the code, for whoever resumes:
+
+- **Baseline** (the Program's audit, `crates/next/HANDOFF.md` rounds 9–10, P-57 to P-64): about
+  215 MB resident at rest in the 1,000-card session; SQLite about 30–41 MB of C heap (the arenas
+  `sqlx-sqlite-worker` used first); the Cell runtime's arena about 7 MB of C; 55 threads at rest,
+  the backend's about 25: `iroh-blob-store` ×8, `fiote-recognition` ×4, `fiote-speech-0…3`,
+  `sqlx-sqlite-worker` ×4, `backend` ×3, `lince-edit-journal`, `blocking-1`, `async-io`.
+- **How to work** (the round's brief): measure before and after with
+  `crates/next/scripts/memory-audit.sh` (three runs, under the lock: resident at rest, the C heap
+  by thread with `memory-heaps.py`, threads at rest). The script takes the lock as `program`: run
+  a copy that takes it as `backend`, or ask `main`. Also measure the backend's own latency (a
+  keystroke journaled about 6 ms, the first read after an open about 9 ms, a query refresh), so
+  nothing gets slower. One small change per commit, with its figure. Each crate's tests before and
+  after. Never the owner's data or config.
+
+1. **SQLite** (`crates/store/src/database.rs`).
+   - The Cell has one pool: `connect_file` sets `max_connections(FILE_CONNECTIONS = 4)`, WAL,
+     `synchronous = FULL`, and otherwise sqlx 0.9.1's defaults: `min_connections` 0,
+     `idle_timeout` 10 minutes, `max_lifetime` 30 minutes, `test_before_acquire`, and a cache of
+     100 statements per connection. There is no `cache_size` pragma, so each connection gets
+     SQLite's default of −2000 (2 MB). SQLite is 3.54.1, bundled by libsqlite3-sys 0.40.0.
+     `.cargo/config.toml` sets `SQLITE_DEFAULT_MEMSTATUS=0`, so the global `sqlite3_memory_used`
+     that the audit reads stays at 0.
+   - Any connection both reads and writes (`write_tx` runs `BEGIN IMMEDIATE` on whichever
+     connection it gets), so there are no separate read connections. A "smaller cache on read
+     connections" first needs a choice of which connections read: for example a second,
+     read-only pool, or a smaller cache on every connection but one.
+   - The four `sqlx-sqlite-worker` threads at rest belong to this pool's four connections (one
+     worker thread each). The audit samples 10 s after start, long before sqlx's 10-minute
+     reaper runs.
+   - **Not measured yet:** the split per connection. `sqlite3_db_status` with
+     `SQLITE_DBSTATUS_CACHE_USED`, `SCHEMA_USED` and `STMT_USED` works with memstatus off. Reach
+     the handle through `PoolConnection` → `lock_handle().await` → `as_raw_handle()`
+     (sqlx-sqlite 0.9.1). Visit each idle connection once with `Pool::try_acquire` (synchronous)
+     and keep them all until every one is read. Dropping a `PoolConnection` spawns a task on
+     tokio, so run the whole visit on the Cell's runtime. lince-next already links
+     `libsqlite3_sys` (`memory.rs`'s `sqlite()`), but putting the figure in the audit needs a
+     line in the Program's `memory.rs`: a one-off through `main`.
+   - **A trap in "keep one connection open, close idle ones after about 30 s":** sqlx's reaper
+     runs every min(`idle_timeout`, `max_lifetime`). It closes *every* idle connection past the
+     timeout, then reopens up to `min_connections`. So `min_connections(1)` with
+     `idle_timeout(30 s)` would close and reopen the last connection about every 60 s, and each
+     reopened connection starts cold: no schema, no statements. Instead, set
+     `idle_timeout(None)` and `max_lifetime(None)`, which turns sqlx's reaper off, and give the
+     Store a trimmer of its own. `after_release` stamps the time. A task waiting on a `Notify`
+     wakes about 30 s after the last release and closes idle connections (`try_acquire`, then
+     `close()`) while `size() > 1`, so nothing wakes at rest. The idle queue is a FIFO
+     (`crossbeam` `ArrayQueue`), so the least recently used connections close first and the
+     warm one stays. The same FIFO rotates through the connections in use. In WAL mode, a
+     connection resets its cache when another connection has committed since its last read, so
+     four caches are often cold anyway.
+   - To release memory after bursts, call `sqlite3_db_release_memory` on each connection through
+     the same locked handle, or run `PRAGMA shrink_memory`, from the trimmer.
+2. **The speech engine** (`crates/fiote/src/communication/speech/`).
+   - Two pools are built eagerly at every Cell open, from `cell::speech::Host::open_with_credentials`
+     (`crates/cell/src/speech.rs:184`): `recognition::Recognizer::selected` builds
+     `fiote-recognition` (min(cores, 4) threads), and `local::Recognizer::with_threads` builds
+     `fiote-speech`, for the Phonon driver, which the measured session had selected.
+   - The pools are used only in `submit` and `run` (`pool.install`). Make each one a
+     `Mutex<Option<Arc<ThreadPool>>>` that is built on its first `install`. A `OnceLock` cannot
+     be dropped, so it does not fit. Drop the pools in `unload` and after an idle period, with
+     a one-shot timer after each use and no timer at rest.
+   - `unload()` exists on both and today runs only at shutdown and after a panic. Unloading the
+     model itself after idle (Phonon's container is about 177 MB) is a separate choice: the next
+     use would pay the cold load again. Record it as a decision.
+   - Tests: fiote's speech tests, and the Cell's `speech::` local and wake tests. The ignored
+     real-model test needs `LINCE_SPEECH_TEST_CACHE` and `LINCE_SPEECH_TEST_WAV`.
+3. **The blob store** (`crates/engine/src/blob_sync.rs`, `BlobSync::open`).
+   - iroh-blobs 0.105.0's `FsStore::load_with_opts` builds its own `new_multi_thread` tokio
+     runtime without a worker count, so it gets one worker per logical CPU (8 here), named
+     `iroh-blob-store-N`. Its `Options` have no thread setting.
+   - Ways forward:
+     - patch iroh-blobs to take a worker count (the root `[patch]` is the coordinator's);
+     - `TOKIO_WORKER_THREADS`, which tokio reads for every runtime built without a count: safe
+       only if set before any thread starts, and it changes those other runtimes too;
+     - open the store on first use. It serves peers' gets and the blob-copy worker, and
+       `initialize_blob_sync` sweeps tags at open, so this touches more code.
+   - Check transfer speed before and after (engine's `blob_sync` tests).
+4. **Machine-learning and network crates behind features.**
+   - ML is all in `fiote`: `tract-onnx`, `phonon-rs`, `candle-core`, `candle-nn`,
+     `candle-transformers` and `tokenizers`. They are used by
+     `communication/speech/{local,moonshine,wake/features}.rs` and
+     `communication/decision/{laya,nli,nli/modern,qwen}.rs`.
+   - Network crates:
+     - `engine`: `iroh`, `iroh-blobs`, `iroh-mdns-address-lookup`, `iroh-relay` with `server`,
+       and `reqwest`;
+     - `transport`: `rmcp` client and server, `axum` (already behind its `axum` feature),
+       `reqwest` and `iroh`;
+     - `fiote`: `openidconnect` and `reqwest`;
+     - `cell` turns on `transport`'s `mcp` and `terminal`.
+   - Features today: `cell` has `default = []` and `instinct`; `engine` has `instinct` and
+     `trust-test-hooks`; `fiote` has only `test-agent`.
+   - A speech/ML feature in `fiote`, on by default and forwarded through `cell`, would leave the
+     ML code out of a build that turns it off. The peer network (iroh) is the Cell's sync, so the
+     likely network candidates are only `iroh-relay`'s server, `rmcp`'s server and
+     `openidconnect`.
+   - Default features must keep the product's behaviour. Show which builds drop what by running
+     `crates/next/scripts/memory-code.py` on each binary.
+5. **The engine's command runner** (`crates/engine/src/commands/runner.rs`, `run_with_timeout`).
+   - Both arms of its `match` build a `tokio::process::Command`. The hook goes right after the
+     match, for example `engine::commands::set_child_env(fn(&mut std::process::Command))` kept in
+     a `OnceLock` and applied through `command.as_std_mut()`.
+   - lince-next sets the hook at start-up to `lince_stage::gpu::driver_env::remove_from` (DR-79).
+     That call goes under `main`'s one-off in `crates/next`, with a test like `tests/driver_env.rs`.
+6. **Others of the same kind**, still to measure:
+   - `backend` ×3, the Cell's runtime workers;
+   - `lince-edit-journal`, the journal's one writer thread (needed);
+   - `async-io`, the `async-io` crate's reactor thread, and `blocking-1`: which dependency
+     starts them is not found yet;
+   - bounded caches to check: the adapter's 32 joined documents and SQLite's 100 statements per
+     connection.
+
 ## Next steps, in order
 
 State at the hand-off (26 November, round 4): see "Round 4" below for what landed and how it was

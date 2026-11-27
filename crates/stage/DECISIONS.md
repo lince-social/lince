@@ -4990,3 +4990,29 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   - **Next:** two memory workers (the World's buffers on one, the ring and the layer on the other)
     would land a switch's memory about a period sooner (the worker's 5 jobs take 20–25 ms in a row);
     the flat images and order buffers through the worker; the session's first frame is render's.
+
+- **DW-27 — F5's effect pipeline and tile on the GPU, and U13 on this GPU** (the queue's item 2,
+  first part; `04c` C8; the World's W-76 check and W-77 tile program). `gpu/world/effect.rs`:
+  `EffectPipeline` makes a program's pipeline for an effect image in the `over` format
+  (premultiplied RGBA8): the tile program's two entry points translated with the Stage's naga and
+  options, 16 bytes of immediates (the image's size, the time) in a pipeline layout of its own, no
+  descriptor set, no blending (a tile replaces its pixels). `effect_tile` records one tile of a
+  slice: the whole image is the viewport, so a pixel's coordinates are the image's, and the tile is
+  the scissor and render area (`LOAD`: the other tiles' pixels stay), refused outside the image. The
+  slice submission is render's, agreed 26 November evening (a slice takes a frame slot and a serial:
+  `Stage::take_serial`, `FramePool::begin_slice`, `SliceEncoder::submit`, `FramePool::slice_done`);
+  until it lands `effect_tile` is called by tests only.
+  - **U13 measured** (26 November 21:10, the lock held, quiet, load 7.8, package 86–88 °C, the GPU
+    6 % busy with the desktop's clients, its clock requested at 350 MHz at rest; in-crate
+    `measure_u13` from a clean snapshot of 18c36368, `bins/stage-lib-dw27`, three runs of five, the
+    hang watcher armed; `target/next-world/measure/u13-1126/`): a program of 3,208 operations over
+    1024² px in sixteen 256² tiles takes U13 = **1.0–1.7 × 10⁻³ ns** an operation and pixel (medians
+    of the runs; single renders up to 2.7 × 10⁻³ while the clock rises). At that U13
+    `effect::tile_px` gives such a program the 256² cap, which takes 0.24–0.33 ms: a slice's 2 ms
+    holds about six such tiles at the clock these renders ran at. **Reading for the bound:** the
+    worst case must hold at the GPU's lowest clock, where DW-22 found frames up to 2.4× their cost at
+    the usual clock: until a calibration at 100 MHz exists, the scheduler takes U13 = 7 × 10⁻³ ns
+    (2.7 × 10⁻³ × 2.4, rounded up), so a 256² tile of a 4,096-operation program counts 1.9 ms.
+  - Tests: `an_effect_tile_writes_shade_premultiplied_and_keeps_the_rest` (a flat effect's tiles
+    write `shade` at each pixel's centre premultiplied; one tile keeps the rest) on lavapipe with
+    validation and GPU-assisted validation (0 messages), then the GPU under the hang watcher.

@@ -838,6 +838,7 @@ the per-content dispatch extracted from `hit_in_view` (53a69fa3); render's `proo
 | Two spatial views of one World: a window of ground holes each; shadow maps shared by plan, a view's own layer when plans differ, the map image grown once to four layers | `stage/spatial.rs`, `gpu/world.rs`; World `gpu.rs`, `shaders/world.wgsl` | built (a18f30c5); unit test, `world_gpu` two views on lavapipe and the GPU; DW-24 |
 | C9.6 before edit mode ends: a camera inside geometry moves to the first free candidate, or edit mode stays with the product's message (`spatial_may_leave_edit`, called first by shell's `set_edit_mode`, DS-80) | `stage/spatial/camera.rs`, `install.rs`; shell's `shell/screen.rs` (c531f380) | built (b10823b8, 56f4633f); `spatial_camera_null` (directly and through `StageCtl::EditMode`); DW-25 |
 | A World's GPU memory from a `world-memory` worker: its buffers with DW-20's reservation, holes and shadow maps, a view's layer images, growths, shadow growths, a cloud's buffers, order buffers and, first, the 16 MiB staging ring (render's `ring_buffer`/`pin_staging_with`, 70ac0fdd), mapped and given their pages there on an integrated GPU (DR-76); jobs sent at the turn's end, landed with its mail; compose's DR-24 deferral holds a spatial output until its World and layer have landed (≤ 100 ms, then made on the Stage thread); order buffers' sets follow growths and resized layers (`SplatDraw::rebind`); `LINCE_STAGE_WORLD_WORKER=off`, `LINCE_STAGE_WORLD_MAPPED=off/buffers` | `stage/spatial/memory.rs`, `stage/spatial.rs`, `flat.rs`, `gpu/world.rs`; render's `stage/compose.rs` (the deferral, agreed) | built (8afd70cc); null suites, `world_gpu` (the worker's jobs, no fallback) and `spatial_gpu` on lavapipe with GPU-assisted validation and on the GPU; measured below; DW-26 |
+| F5 on the GPU, first part: an effect program's pipeline (W-77's tile program, 16 bytes of immediates, no set, no blending) and one tile of a slice (the image the viewport, the tile the scissor); U13 measured | `gpu/world/effect.rs` | built (18c36368); in-crate GPU tests on lavapipe with GPU-AV and on the GPU; U13 below; the slices, rings, scheduler and modes wait for render's slice API (agreed); DW-27 |
 
 ### Building, testing, measuring
 
@@ -1034,10 +1035,16 @@ With the layer and shadow images device-only (`=buffers`) a switch's first frame
 submit again (late in 1 of 3): images stay mapped. The worker made 5 jobs and 99.7 MB a switch, the
 longest 14.3 ms; nothing was made on the Stage thread.
 
+U13 (DW-27; 21:10, the lock held, quiet, load 7.8, in-crate `measure_u13` from a clean snapshot of
+18c36368, three runs of five, `target/next-world/measure/u13-1126/`): 1.0–1.7 × 10⁻³ ns an operation
+and pixel (single renders up to 2.7 × 10⁻³); a 3,208-operation program's 256² tile 0.24–0.33 ms. The
+scheduler should take 7 × 10⁻³ ns until a calibration at the lowest clock (DW-22's 2.4×).
+
 ### Next steps, in order
 
-1. F5 effects (`04c` C8, `05g` §16): the program check (W-76) and the tile program (W-77,
-   `effect::program`: the engine's entry points, 16 bytes of immediates) are built. Next, on render's
+1. F5 effects (`04c` C8, `05g` §16): the program check (W-76), the tile program (W-77,
+   `effect::program`: the engine's entry points, 16 bytes of immediates), its pipeline and one
+   tile's recording (DW-27, `gpu/world/effect.rs`) and U13 (DW-27) are built. Next, on render's
    slice API (agreed 26 November evening: a slice takes a frame slot and a serial,
    `Stage::take_serial`, `FramePool::begin_slice`, `SliceEncoder::submit`, `FramePool::slice_done`;
    render writes it): the program's pipeline made on the memory worker; an effect view's ring of two

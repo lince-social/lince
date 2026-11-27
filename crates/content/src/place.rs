@@ -54,6 +54,7 @@ impl World {
         for i in items {
             self.release_item(i);
             self.items.remove(&i);
+            self.items_gen += 1;
         }
         if !keys.is_empty() {
             self.shell.push(ShellRequest::Despawn { owner, keys });

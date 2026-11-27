@@ -6,6 +6,12 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
+## Round 9 (2026-11-26, Content under main's one-off; Elements paused)
+
+`look::hover_visual(w, n, rest, hovered)` and `look::HOVER_TINT`: a hover highlight on Content's
+`World::on_hover` (C-119), the Stage telling only when the pointer enters and leaves. Overview's
+buttons use it (tools-workspace EL-53); any control here can.
+
 ## Round 8 (2026-11-26, Content under main's one-off; Elements paused)
 
 Nothing changed in this crate. The round's Elements work is in `crates/tools-workspace` (EL-51

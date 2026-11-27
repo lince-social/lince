@@ -138,11 +138,13 @@ pub struct StageDouble {
     last_vblank: u64,
     /// The Areas each owner last declared inside itself (`ShellRequest::Areas`).
     pub areas_of: FxHashMap<ItemId, Vec<crate::place::AreaDef>>,
+    /// The `HOVER` region under the pointer, as the Stage keeps it.
+    pub hovered: Option<(ItemId, NodeRef, u32)>,
 }
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), glyph_lists: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default() }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), glyph_lists: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default(), hovered: None }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -626,6 +628,25 @@ impl StageDouble {
     fn shown_map(&self, item: ItemId) -> Option<Arc<HitMap>> {
         let it = self.items.get(&item)?;
         it.hit.iter().rev().find(|(_, t)| *t <= self.flipped_turn).or(it.hit.first()).map(|(m, _)| m.clone())
+    }
+
+    /// The pointer moved to `p` (`None`: it left the output): as the Stage does, Content hears
+    /// when the `HOVER` region under it changes, once for the region left and once for the one
+    /// entered, and nothing for motion inside one.
+    pub fn hover(&mut self, p: Option<[f32; 2]>) {
+        let now = p.and_then(|p| self.hit(p)).filter(|h| h.4 & lince_wire::hit_flags::HOVER != 0).map(|(item, node, bind_gen, _, _)| (item, node, bind_gen));
+        let was = self.hovered;
+        if was.map(|h| (h.0, h.1)) == now.map(|h| (h.0, h.1)) {
+            return;
+        }
+        if let Some((item, node, bind_gen)) = was {
+            self.queue.push_back(UiEvent::Hover { item, node, bind_gen, on: false });
+        }
+        if let Some((item, node, bind_gen)) = now {
+            self.queue.push_back(UiEvent::Hover { item, node, bind_gen, on: true });
+        }
+        self.hovered = now;
+        self.pump();
     }
 
     /// Hit test at a device point for a press or hover: the topmost item, then its regions

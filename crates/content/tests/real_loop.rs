@@ -49,7 +49,9 @@ fn transactions_left_on_a_full_ring_go_out_without_another_wake() {
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(got > lince_wire::links::TXN_RING + 30, "what waited went out: {got} transactions");
+    // How many the ticks made depends on how many turns Content took for them (a late wake runs
+    // every due timer in one turn), but without the retry exactly the ring's 64 arrive.
+    assert!(got > lince_wire::links::TXN_RING, "what waited went out: {got} transactions");
     stage.ui_tx.send(UiEvent::Stop);
     content.join().expect("content's thread");
 }

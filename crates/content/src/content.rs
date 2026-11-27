@@ -331,6 +331,16 @@ impl Content {
                 };
                 self.w.shell_event(&crate::world::ShellEvent::Tooltip { item, node: n, bind_gen, on, by_keyboard, text, anchored });
             }
+            // The pointer entered or left a `HOVER` region: its handler, if the control is the one
+            // the Stage saw (a leave for a control rebuilt since is dropped).
+            UiEvent::Hover { item, node, bind_gen, on } => {
+                let n = node.0;
+                let live = self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen && self.w.rows.item[n as usize] == item;
+                if live && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.hover.clone()) {
+                    self.ran = true;
+                    h(&mut self.w, n, on);
+                }
+            }
             // A value control dragged by the Stage: its handler, if the control is the one the
             // Stage saw (C12.3).
             UiEvent::Value { item, node, bind_gen, fraction, phase } => {

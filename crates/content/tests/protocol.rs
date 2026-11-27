@@ -1729,3 +1729,74 @@ fn read_only_text_and_code_lines_reach_assistive_technology_as_runs() {
     let again: Vec<accesskit::NodeId> = updates.iter().flat_map(|u| u.nodes.iter()).filter(|(_, n)| n.role() == accesskit::Role::TextRun && n.value().is_some_and(|v| v.contains("quiet world") || v.starts_with("Hello"))).map(|(id, _)| *id).collect();
     assert!(!again.is_empty() && again.iter().all(|id| ids.contains(id)), "{again:?} within {ids:?}");
 }
+
+/// A control that shows the pointer over it (C-119): its region carries `HOVER` only while it
+/// has a hover handler; the handler hears the pointer enter and leave, once each, nothing for
+/// motion inside it, and a leave when the pointer moves straight onto another such control.
+#[test]
+fn a_hover_handler_hears_the_pointer_enter_and_leave_its_control() {
+    let mut d = double();
+    let heard: Rc<RefCell<Vec<(u32, bool)>>> = Rc::default();
+    let h2 = heard.clone();
+    d.w().add_item(1, "Buttons", Rc::new(move |w: &mut World, _, root| {
+        let row = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(10.0).gap(10.0), panel());
+        for k in 0..3u32 {
+            let b = w.node(row, NodeKind::Box, LayoutStyle::default().fixed(80.0, 30.0), panel());
+            w.on_click(b, Action::Fn(Rc::new(|_w: &mut World, _| {})));
+            if k < 2 {
+                let h3 = h2.clone();
+                w.on_hover(b, move |_w, _n, on| h3.borrow_mut().push((k, on)));
+            }
+        }
+    }));
+    d.place(1, [0.0, 0.0], [400.0, 60.0], Lod::Live);
+    d.pump();
+    let flags = |d: &StageDouble, p: [f32; 2]| d.hit(p).map(|h| h.4 & lince_wire::hit_flags::HOVER != 0);
+    assert_eq!(flags(&d, [50.0, 25.0]), Some(true));
+    assert_eq!(flags(&d, [230.0, 25.0]), Some(false), "a control with no hover handler asks for nothing");
+    d.hover(Some([30.0, 20.0]));
+    for x in [35.0, 40.0, 60.0, 80.0] {
+        d.hover(Some([x, 25.0]));
+    }
+    assert_eq!(*heard.borrow(), [(0, true)], "nothing for motion inside it");
+    // Straight onto the second, then onto the third (no handler), then off the item.
+    d.hover(Some([140.0, 25.0]));
+    d.hover(Some([230.0, 25.0]));
+    d.hover(None);
+    assert_eq!(*heard.borrow(), [(0, true), (0, false), (1, true), (1, false)]);
+}
+
+/// Items made after a client attached join the tree: the root names them again and their
+/// controls are there (an element made on demand, a card spawned); an item marked presentational
+/// is left out (an element drawn under another that says it all, C-119).
+#[test]
+fn items_made_after_attaching_join_the_tree_and_a_presentational_one_stays_out() {
+    let mut d = double();
+    let button = |name: &'static str| -> lince_content::world::Builder {
+        Rc::new(move |w: &mut World, _, root| {
+            let b = w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), name);
+            w.on_click(b, Action::Fn(Rc::new(|_w: &mut World, _| {})));
+            w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), ..Default::default() });
+        })
+    };
+    d.w().add_item(1, "First", button("One"));
+    d.place(1, [0.0, 0.0], [200.0, 60.0], Lod::Live);
+    d.pump();
+    d.attach();
+    d.pump();
+    let _ = d.c.take_access_updates();
+    d.w().add_item(2, "Second", button("Two"));
+    d.place(2, [0.0, 100.0], [200.0, 60.0], Lod::Live);
+    d.w().add_item(3, "Backdrop", button("Hidden"));
+    d.w().set_presentational(3, true);
+    d.place(3, [0.0, 200.0], [200.0, 60.0], Lod::Live);
+    d.pump();
+    let updates = d.c.take_access_updates();
+    let nodes: Vec<(accesskit::NodeId, &accesskit::Node)> = updates.iter().flat_map(|u| u.nodes.iter().map(|(id, n)| (*id, n))).collect();
+    let root = nodes.iter().rev().find(|(id, _)| id.0 == 1).map(|(_, n)| n.children().to_vec()).expect("the root, sent again");
+    let item = |i: u64| accesskit::NodeId(0x8000_0000_0000_0000 | i);
+    assert!(root.contains(&item(1)) && root.contains(&item(2)), "{root:?}");
+    assert!(!root.contains(&item(3)), "a presentational item is no group of the tree");
+    assert!(d.find(Role::Button, "Two").is_some(), "the new item's control is in the tree");
+    assert!(!nodes.iter().any(|(_, n)| n.label() == Some("Backdrop") || n.label() == Some("Hidden")));
+}

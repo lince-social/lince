@@ -31,6 +31,42 @@ pub struct ScrollGroups {
     followers: FxHashSet<NodeIdx>,
     /// Members whose offset is to be sent with their next update.
     pub(crate) sync: FxHashSet<NodeIdx>,
+    /// Groups scrolling by themselves toward an edge ([`World::edge_scroll`]).
+    edges: FxHashMap<u64, Edge>,
+}
+
+/// A group scrolling toward an edge while the pointer is in its band (OV33–OV34).
+#[derive(Clone, Copy, Debug)]
+struct Edge {
+    /// The member whose viewport sets the speed.
+    member: NodeIdx,
+    /// Pixels per second: negative toward the top.
+    speed: f32,
+    /// When the last step was taken.
+    last: u64,
+    timer: crate::world::TimerId,
+}
+
+/// Edge scrolling steps about once a display period (60 Hz), each by the time since the last.
+const EDGE_STEP_NS: u64 = 16_666_667;
+/// A stall longer than this moves the group no further than this would (OV34).
+const EDGE_MAX_DT: f32 = 0.1;
+
+/// How far into an edge band a point lies (OV33): the band is 10 % of the viewport's height, at
+/// most 32 px, at its top and at its bottom; from 0 at the band's inner edge to 1 at the edge,
+/// negative in the top band. `y` and `height` are the viewport's (its own space).
+pub fn edge_depth(y: f32, height: f32) -> f32 {
+    let band = (height * 0.1).min(32.0);
+    if band <= 0.0 || height <= 0.0 {
+        return 0.0;
+    }
+    if y < band {
+        -((band - y.max(0.0)) / band).min(1.0)
+    } else if y > height - band {
+        ((y.min(height) - (height - band)) / band).min(1.0)
+    } else {
+        0.0
+    }
 }
 
 impl ScrollGroups {
@@ -152,6 +188,57 @@ impl World {
             self.moved_owners.insert(m);
         }
         true
+    }
+
+    /// Scrolls group `group` by itself toward an edge, while the pointer is in its band during a
+    /// drag (OV33–OV34): `depth` from [`edge_depth`] (0 stops it), `speed` the full speed in member
+    /// `n`'s viewport heights per second (the setting "Edge scroll speed", 1.0 by default; 0 turns
+    /// it off). The speed is the same at any frame rate — each step moves by the time since the
+    /// last, at most 0.1 s, so a stall makes no jump — and it stops at either end. Content steps it
+    /// on its own timer about once a display period, only while it runs.
+    pub fn edge_scroll(&mut self, group: u64, n: NodeIdx, depth: f32, speed: f32) {
+        let px = depth.clamp(-1.0, 1.0) * speed.max(0.0) * self.rows.lbox[n as usize].h;
+        if px == 0.0 || self.scroll_groups.offset(group).is_none() {
+            if let Some(e) = self.scroll_groups.edges.remove(&group) {
+                self.cancel_timer(e.timer);
+            }
+            return;
+        }
+        match self.scroll_groups.edges.get_mut(&group) {
+            Some(e) => {
+                e.speed = px;
+                e.member = n;
+            }
+            None => {
+                let timer = self.after(EDGE_STEP_NS, move |w| w.edge_step(group));
+                self.scroll_groups.edges.insert(group, Edge { member: n, speed: px, last: lince_wire::now_ns(), timer });
+            }
+        }
+    }
+
+    /// Whether group `group` is scrolling by itself toward an edge.
+    pub fn edge_scrolling(&self, group: u64) -> bool {
+        self.scroll_groups.edges.contains_key(&group)
+    }
+
+    /// One step of a group's edge scrolling: by the time since the last step, at most 0.1 s; it
+    /// stops where the group can go no further.
+    fn edge_step(&mut self, group: u64) {
+        let Some(e) = self.scroll_groups.edges.get(&group).copied() else {
+            return;
+        };
+        let now = lince_wire::now_ns();
+        let dt = ((now.saturating_sub(e.last)) as f32 / 1e9).min(EDGE_MAX_DT);
+        let moved = self.rows.is_live(e.member) && self.scroll_group_by(group, [0.0, e.speed * dt]);
+        if !moved {
+            self.scroll_groups.edges.remove(&group);
+            return;
+        }
+        let timer = self.after(EDGE_STEP_NS, move |w| w.edge_step(group));
+        if let Some(e) = self.scroll_groups.edges.get_mut(&group) {
+            e.last = now;
+            e.timer = timer;
+        }
     }
 
     /// The wheel over a member of group `group`: `delta` logical px (the Stage's 24 px a line,

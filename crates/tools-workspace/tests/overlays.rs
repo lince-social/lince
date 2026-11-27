@@ -349,3 +349,108 @@ fn ov_live_previews_lie_under_the_buttons_and_both_lists_scroll_as_one() {
     rig.press(keysym::ESCAPE);
     assert!(!rig.shown(items.overview) && !rig.shown(bd));
 }
+
+/// The pointer over one of Overview's buttons highlights it (C-119's hover): an item button over
+/// its live preview takes a tint and the accent's border, a card's title a tint, and each goes
+/// back when the pointer leaves it; the Stage tells Content only when the pointer enters and
+/// leaves. The backdrop under Overview is no group of the accessibility tree: it has nothing to
+/// say, Overview says it all.
+#[test]
+fn ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_tree() {
+    use lince_controls::look::HOVER_TINT;
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    rig.w().set(m.workspaces, vec![WorkspaceRow { id: 1, number: Some(1), name: "Home".into(), active: true }]);
+    rig.w().set(m.overview_items, vec![
+        (1, OverviewItem { item: 10, name: "Notes".into(), rect: [0.0; 4], focused: false }),
+        (1, OverviewItem { item: 11, name: "Terminal".into(), rect: [0.0; 4], focused: false }),
+    ]);
+    rig.w().set(m.overview_spaces, vec![OverviewSpace { workspace: 1, stage: 11, content: None, boxes: vec![(10, [0.0, 0.0, 400.0, 300.0]), (11, [600.0, 0.0, 1000.0, 500.0])] }]);
+    let _ = rig.d.c.take_access_updates();
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    let (notes, terminal) = (rig.find(Role::Button, "Notes"), rig.find(Role::Button, "Terminal"));
+    let title = rig.find(Role::Button, "1 · Home · Current");
+    let fill = |rig: &mut Rig, n: u32| {
+        let w = rig.w();
+        let v = *w.styles.v(w.rows.vstyle[n as usize]);
+        (v.fill, v.border_colour)
+    };
+    let centre = |rig: &Rig, n: u32| {
+        let r = rig.d.node_rect(n).expect("laid out");
+        [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0]
+    };
+    assert_eq!(fill(&mut rig, notes).0, 0, "transparent over its preview");
+    let p = centre(&rig, notes);
+    rig.d.hover(Some(p));
+    assert_eq!(fill(&mut rig, notes), (HOVER_TINT, lince_controls::look::ACCENT));
+    // Straight onto the other: the first goes back.
+    let p = centre(&rig, terminal);
+    rig.d.hover(Some(p));
+    assert_eq!(fill(&mut rig, notes).0, 0);
+    assert_eq!(fill(&mut rig, terminal).0, HOVER_TINT);
+    let p = centre(&rig, title);
+    rig.d.hover(Some(p));
+    assert_eq!((fill(&mut rig, terminal).0, fill(&mut rig, title).0), (0, HOVER_TINT));
+    rig.d.hover(None);
+    assert_eq!(fill(&mut rig, title).0, 0);
+    // The accessibility tree has no node for the backdrop.
+    let updates = rig.d.c.take_access_updates();
+    let backdrop = updates.iter().flat_map(|u| u.nodes.iter()).any(|(_, n)| n.label() == Some(lince_tools_workspace::overview::BACKDROP));
+    assert!(!backdrop, "the backdrop is not a group of the tree");
+}
+
+/// Edge scrolling (OV33–OV34) on the lists' shared offset: a drag's pointer near the bottom of the
+/// list scrolls both lists by themselves, faster the nearer the edge, by the time that passed
+/// (not by the steps taken); leaving the band stops it, and the end stops it.
+#[test]
+fn ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves() {
+    use lince_content::scroll::edge_depth;
+    // The band: 10 % of the height, at most 32 px; linear from its inner edge to the edge.
+    assert_eq!(edge_depth(100.0, 400.0), 0.0);
+    assert_eq!(edge_depth(0.0, 400.0), -1.0);
+    assert!((edge_depth(384.0, 400.0) - 0.5).abs() < 1e-6, "16 px into a 32 px band");
+    assert!((edge_depth(395.0, 100.0) - 1.0).abs() < 1e-6 && edge_depth(85.0, 100.0) == 0.0, "10 px band of a 100 px list");
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    rig.w().set(m.workspaces, (1..=8u32).map(|k| WorkspaceRow { id: k, number: Some(k), name: format!("Space {k}").into(), active: k == 1 }).collect());
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    let group = 0x4F56_0000_0000_0000 | u64::from(items.overview);
+    let offset = |rig: &mut Rig| rig.w().scroll_group_offset(group).unwrap_or([0.0; 2])[1];
+    assert_eq!(offset(&mut rig), 0.0);
+    // Pointer 4 px from the bottom: about 7/8 of full speed (a viewport height a second).
+    let list_h = {
+        let title = rig.find(Role::Button, "1 · Space 1 · Current");
+        let w = rig.w();
+        let card = w.rows.parent[title as usize];
+        let list = w.rows.parent[card as usize];
+        w.rows.lbox[list as usize].h
+    };
+    ws.overview_edge(rig.w(), items.overview, Some(list_h - 4.0));
+    let t0 = std::time::Instant::now();
+    while t0.elapsed() < std::time::Duration::from_millis(200) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        rig.pump();
+    }
+    let moved = offset(&mut rig);
+    let expected = 0.875 * list_h * t0.elapsed().as_secs_f32();
+    assert!(moved > 0.4 * expected && moved < 1.3 * expected, "{moved} px against about {expected}");
+    // Out of the band: it stops.
+    ws.overview_edge(rig.w(), items.overview, Some(list_h / 2.0));
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    rig.pump();
+    let held = offset(&mut rig);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    rig.pump();
+    assert_eq!(offset(&mut rig), held, "stopped");
+    // Back at the edge until the end: it stops there by itself.
+    ws.overview_edge(rig.w(), items.overview, Some(list_h));
+    let t0 = std::time::Instant::now();
+    while rig.w().edge_scrolling(group) && t0.elapsed() < std::time::Duration::from_secs(10) {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        rig.pump();
+    }
+    assert!(!rig.w().edge_scrolling(group), "it stopped at the end");
+    assert!(offset(&mut rig) > held);
+}

@@ -749,6 +749,10 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.tooltip.is_some() {
                 flags |= hit_flags::TOOLTIP;
             }
+            // The Stage tells Content when the pointer enters and leaves it (`UiEvent::Hover`).
+            if h.hover.is_some() {
+                flags |= hit_flags::HOVER;
+            }
             // A value control: the Stage drags it and moves its thumb (`ValueTrack`).
             if let Some((spec, _)) = &h.value {
                 flags |= hit_flags::VALUE;

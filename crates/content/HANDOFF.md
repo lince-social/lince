@@ -61,6 +61,18 @@ library (`organ`); `Tools` installs them for the Program.
   text as laid out (width, faces), or the cell grid for a monospace line; Markdown blocks and the
   code view's lines are labels now. Nothing without a client (`TextStats::access_runs`).
 
+- **Content never parks with sends left on its side of a full ring** (C-118): a spilled
+  transaction (the Stage's ring holds 64) or command is flushed again within a millisecond, not at
+  the next unrelated wake. Test `real_loop`.
+- **Hover** (C-119; the Stage side under main's one-off in wire and shell's `stage/input.rs`):
+  `World::on_hover(n, f)`, `Handlers::hover`, `hit_flags::HOVER`, `UiEvent::Hover`, the double's
+  `hover`; `World::set_presentational(item, on)` leaves an item out of the accessibility tree; the
+  tree's root names items made after a client attached (a gap: they were unreachable).
+- **Edge scrolling of a scroll group** (C-120, OV33–OV34): `World::edge_scroll(group, n, depth,
+  speed)`, `scroll::edge_depth`, `World::edge_scrolling`; stepped on Content's timer, by elapsed
+  time (at most 0.1 s a step), stopping at the end. Overview's entry `Workspace::overview_edge`
+  waits for the Stage's drag between previews to drive it.
+
 Round 9 figures (the measuring lock; fast profile; the stage double; binaries from clean
 snapshots kept in `target/next-content/bins/` with their `.tree`; raw runs, ambient and summaries
 in `target/next-content/measure/twin-20261126-2158/`, `twin2-20261126-2203/`,
@@ -526,11 +538,12 @@ files (2 ignored).
 
 ## Next steps, in order (after round 9, 2026-11-26; the owner's priority: interface speed first)
 
-1. Overview's leftovers (round 9 queue item 3): edge scrolling during a drag (OV33) on the
-   shared scroll offset, the hover highlight on the Stage's hover signal (main approved: an
-   enter/leave event for a `HOVER` region, nothing per motion), the backdrop out of the
-   accessibility tree.
-2. The text tools (queue item 4).
+1. **The text tools: done.** The phrase comes from round 2's plan ("the text tools, the code
+   buffer and the terminal grid"): the text-based tools — the code editor, the terminal and
+   Markdown — all built in rounds 3–5 (main, round 9).
+2. Overview's edge scrolling is ready on Content's side (C-120); the Stage's drag between
+   previews (OV26–OV32) must report the pointer's height in the list while it drags and call
+   `Workspace::overview_edge` (or send an event the tools forward to it).
 3. Smaller, from C-116/C-117: release a composition's template when no item uses it (today one
    per distinct document a session shows); keep a label's Parley layout for its runs, so a
    document read with a screen reader attached does not lay out each entering block twice (about

@@ -580,6 +580,15 @@ impl Workspace {
         self.shared.overview(w, item).backdrop.get()
     }
 
+    /// The pointer of a drag over Overview `item` is at height `y` in its list's viewport (`None`:
+    /// it left the list, or the drag ended): near the top or bottom the list scrolls by itself,
+    /// both elements as one (OV33–OV34; Content's `World::edge_scroll`). What drives it is the
+    /// drag the Stage carries out (OV26–OV32, the Stage's), not built yet.
+    pub fn overview_edge(&self, w: &mut World, item: ItemId, y: Option<f32>) {
+        let st = self.shared.overview(w, item);
+        overview::edge(w, &st, y);
+    }
+
     /// Closes Overview `item` if it is open (the Stage's `CLOSE_OVERVIEW` command, stage DS-56).
     pub fn close_overview(&self, w: &mut World, item: ItemId) {
         let st = self.shared.overview(w, item);

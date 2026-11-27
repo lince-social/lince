@@ -100,6 +100,9 @@ pub struct Item {
     pub owner: Option<ItemId>,
     /// Where the item's body takes input.
     pub body: BodyHit,
+    /// Nothing in it is for assistive technology (a backdrop drawn under another element that
+    /// says it all): it is left out of the accessibility tree ([`World::set_presentational`]).
+    pub presentational: bool,
     /// Inner slots of the summary chunk (identity, label) and its clip.
     pub summary_slots: Option<(u32, u32, u32)>,
     /// The box size and corner rounding the summary's clip was made for (made again when either
@@ -139,6 +142,7 @@ impl Item {
             record: None,
             owner: None,
             body: BodyHit::Whole,
+            presentational: false,
             summary_slots: None,
             summary_clip: None,
             summary_dirty: false,
@@ -189,6 +193,9 @@ pub struct World {
     pub fields: FxHashMap<NodeIdx, FieldState>,
     pub store: Store,
     pub items: FxHashMap<ItemId, Item>,
+    /// Counts the items coming and going, and their presentational marks: the accessibility tree
+    /// sends its root again when it changed.
+    pub items_gen: u64,
     pub lists: FxHashMap<NodeIdx, ListState>,
     pub templates: Vec<Rc<Template>>,
     pub instances: Vec<Option<Instance>>,
@@ -503,6 +510,7 @@ impl World {
             fields: FxHashMap::default(),
             store: Store::default(),
             items: FxHashMap::default(),
+            items_gen: 0,
             lists: FxHashMap::default(),
             templates: Vec::new(),
             instances: Vec::new(),
@@ -608,6 +616,7 @@ impl World {
             }
         }
         self.items.insert(id, it);
+        self.items_gen += 1;
     }
 
     /// Shows item `id` with another builder (an editor that opened another file): built, its rows
@@ -685,6 +694,17 @@ impl World {
     /// The scope of what lives as long as `item` and not only while it has rows (C-50): its view
     /// state, the data binding of an Area whose cards are shown while its own box is not. Made
     /// on first use; disposed by [`World::remove_item`].
+    /// Leaves item `item` out of the accessibility tree (`on`), or puts it back: an element with
+    /// nothing to say — a backdrop drawn under another element that says it all.
+    pub fn set_presentational(&mut self, item: ItemId, on: bool) {
+        if let Some(it) = self.items.get_mut(&item)
+            && it.presentational != on
+        {
+            it.presentational = on;
+            self.items_gen += 1;
+        }
+    }
+
     pub fn kept_scope(&mut self, item: ItemId) -> ScopeId {
         if let Some(&s) = self.kept.get(&item)
             && self.rt.scope_alive(s)
@@ -716,6 +736,7 @@ impl World {
             self.unsubscribe(sub);
         }
         self.items.remove(&id);
+        self.items_gen += 1;
         self.early.remove(&id);
         self.immediate.remove(&id);
         self.items_dirty.remove(&id);

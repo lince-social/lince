@@ -1017,6 +1017,34 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `transactions_left_on_a_full_ring_go_out_without_another_wake` (64 of 120+ transactions arrive
   without the fix, every one with it).
 
+- **C-119 — Hover, presentational items, and items that join the tree after a client attached**
+  (queue item 3: Overview's hover highlight and its backdrop). **Hover** (the design main
+  approved): a control asks for the pointer entering and leaving it, nothing per motion —
+  `World::on_hover(n, f)` / `Handlers::hover`, published as `hit_flags::HOVER`; the Stage sends
+  `UiEvent::Hover` when the `HOVER` region under the pointer changes (main's one-off: the wire and
+  shell's `stage/input.rs`, on the hit test it already makes for the cursor, so a frame with no
+  such region costs nothing new). A leave for a control rebuilt since is dropped, as a press is
+  (C12.3). The stage double routes it (`StageDouble::hover`). **Presentational items:**
+  `World::set_presentational(item, on)` leaves an item out of the accessibility tree — a backdrop
+  drawn under another element that says it all. **Gap filled:** the tree's root named only the
+  items there when a client attached; an item made later (an element made on demand, a card
+  spawned) was sent but named by nothing, so a screen reader never reached it. The root is sent
+  again whenever items come or go (`World::items_gen`), with a new item's subtree. Tests
+  `protocol` `a_hover_handler_hears_the_pointer_enter_and_leave_its_control`,
+  `items_made_after_attaching_join_the_tree_and_a_presentational_one_stays_out`; stage
+  `elements_null` `a_hover_region_tells_content_when_the_pointer_enters_and_leaves_and_nothing_between`.
+- **C-120 — Edge scrolling of a scroll group** (OV33–OV34, queue item 3). `World::edge_scroll(group,
+  n, depth, speed)` scrolls a group by itself toward an edge while a drag's pointer is in a band at
+  the top or bottom of member `n`'s viewport (`scroll::edge_depth`: 10 % of its height, at most
+  32 px, linear from 0 at the band's inner edge to 1 at the edge); `speed` is in viewport heights
+  per second (OV34's setting, 100 % by default). **Reading:** the offset is Content's (C-113), so
+  Content steps it on its own timer (C-109) about once a display period while it scrolls, each
+  step by the time since the last, at most 0.1 s — the same speed at any frame rate, no jump after
+  a stall — and it stops where the group can go no further or when the pointer leaves the band.
+  Nothing runs otherwise. **Gap:** what drives it is the pointer of a drag over Overview, the
+  Stage's (OV26–OV32, not built); `Workspace::overview_edge(w, item, y)` is the entry it calls.
+  Test tools-workspace `overlays` `ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

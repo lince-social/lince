@@ -104,6 +104,16 @@ pub fn make_button(w: &mut World, n: NodeIdx, name: Option<Arc<str>>, f: impl Fn
     w.semantics(n, Semantics { role: Role::Button, name, ..Default::default() });
 }
 
+/// The tint a control takes while the pointer is over it.
+pub const HOVER_TINT: u32 = rgba(36, 82, 190, 36);
+
+/// A hover highlight: `n` looks `hovered` while the pointer is over it and `rest` otherwise. The
+/// Stage tells Content only when the pointer enters and leaves (`World::on_hover`, Content's
+/// C-119): nothing per motion.
+pub fn hover_visual(w: &mut World, n: NodeIdx, rest: Visual, hovered: Visual) {
+    w.on_hover(n, move |w, n, on| w.set_visual(n, if on { hovered } else { rest }));
+}
+
 /// A text button with a fixed label; its accessible name is the label.
 pub fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let n = w.label(parent, LayoutStyle::default().pad(4.0), text(BODY, ACCENT), s);

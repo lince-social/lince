@@ -444,6 +444,17 @@ between possible readings.
   workspace. Test `dialogs` `nr_a_program_not_responding_is_said_on_its_window_and_can_be_ended`
   (the rig places a window-pinned element at its window's top edge).
 
+- **EL-53 — Overview's hover highlight, its backdrop out of the accessibility tree, and its edge
+  scrolling's entry** (round 9, Content under main's one-off; Content's C-119, C-120). The item
+  buttons take a tint and the accent's border while the pointer is over them, the cards' titles a
+  tint (`look::hover_visual`, on Content's `World::on_hover`: the Stage says only when the pointer
+  enters and leaves). The backdrop is marked presentational (`World::set_presentational`), so the
+  tree has no empty "Overview backdrop" group: Overview, above it, says it all. A drag's pointer
+  near the top or bottom of the list scrolls both lists by themselves
+  (`Workspace::overview_edge`, `overview::EDGE_SPEED`), once the Stage's drag between previews
+  (OV26–OV32) calls it. Test `ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_tree`,
+  `ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves`.
+
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):

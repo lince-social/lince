@@ -90,6 +90,13 @@ impl World {
         }
     }
 
+    /// Runs `f` when the pointer enters (`true`) and leaves (`false`) `n` (a hover highlight):
+    /// its region asks the Stage for exactly those two moments, nothing per motion.
+    pub fn on_hover(&mut self, n: NodeIdx, f: impl Fn(&mut World, NodeIdx, bool) + 'static) {
+        self.rows.handlers.entry(n).or_default().hover = Some(std::rc::Rc::new(f));
+        self.hit_dirty.insert(self.rows.item[n as usize]);
+    }
+
     /// Whether `n` is `a` or lies inside it.
     fn inside(&self, mut n: NodeIdx, a: NodeIdx) -> bool {
         loop {

@@ -62,6 +62,9 @@ pub struct Access {
     swept_frees: u64,
     /// The last text run id given out.
     run_seq: u64,
+    /// `World::items_gen` when the root's children were last sent, and the items they named.
+    items_gen: u64,
+    tree_items: FxHashSet<ItemId>,
 }
 
 impl Access {
@@ -114,19 +117,34 @@ impl Access {
         let mut nodes: Vec<(NodeId, Node)> = Vec::new();
         if !self.built {
             self.built = true;
+            self.items_gen = w.items_gen;
+            let items = self.root_items(w);
             let mut root = Node::new(accesskit::Role::Window);
-            let mut items: Vec<ItemId> = w.items.keys().copied().collect();
-            items.sort_unstable();
             root.set_children(items.iter().map(|i| item_id(*i)).collect::<Vec<_>>());
             nodes.push((ROOT, root));
             for i in items {
                 self.item_subtree(w, i, &mut nodes);
             }
         } else {
+            // Items came or went since the root was sent (an element made on demand, a card
+            // spawned): the root names them again, and a new one's subtree goes with it.
+            if self.items_gen != w.items_gen {
+                self.items_gen = w.items_gen;
+                let old = std::mem::take(&mut self.tree_items);
+                let items = self.root_items(w);
+                let mut root = Node::new(accesskit::Role::Window);
+                root.set_children(items.iter().map(|i| item_id(*i)).collect::<Vec<_>>());
+                nodes.push((ROOT, root));
+                for i in items {
+                    if !old.contains(&i) {
+                        self.item_subtree(w, i, &mut nodes);
+                    }
+                }
+            }
             let mut seen: FxHashSet<NodeIdx> = FxHashSet::default();
             let mut items: FxHashSet<ItemId> = FxHashSet::default();
             for n in dirty {
-                if !w.rows.is_live(n) {
+                if !w.rows.is_live(n) || w.items.get(&w.rows.item[n as usize]).is_some_and(|i| i.presentational) {
                     continue;
                 }
                 let up = semantic_parent(w, n);
@@ -155,6 +173,15 @@ impl Access {
         if self.updates.len() > 64 {
             self.updates.drain(..self.updates.len() - 64);
         }
+    }
+
+    /// The items the root names, ascending: every item but the presentational ones (they are
+    /// remembered as the tree's).
+    fn root_items(&mut self, w: &World) -> Vec<ItemId> {
+        let mut items: Vec<ItemId> = w.items.values().filter(|i| !i.presentational).map(|i| i.id).collect();
+        items.sort_unstable();
+        self.tree_items = items.iter().copied().collect();
+        items
     }
 
     fn item_subtree(&mut self, w: &mut World, item: ItemId, out: &mut Vec<(NodeId, Node)>) {

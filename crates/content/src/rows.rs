@@ -151,6 +151,9 @@ pub struct ValueSpec {
 /// tabs included). `true` when it used the text.
 pub type TextHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, &str) -> bool>;
 
+/// The pointer entered (`true`) or left (`false`) the node's region (`hit_flags::HOVER`).
+pub type HoverHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, bool)>;
+
 /// Handlers of a node: what its hit region does.
 #[derive(Clone, Default)]
 pub struct Handlers {
@@ -193,6 +196,9 @@ pub struct Handlers {
     /// following a link (`World::set_navigates`): its region carries `hit_flags::NAVIGATE`, so it
     /// stays usable on any element while the tutorial's gate holds (TU26, stage DS-52).
     pub navigates: bool,
+    /// The pointer entering and leaving the region (`World::on_hover`): it carries
+    /// `hit_flags::HOVER`, and the Stage says when the hovered region changes, never per motion.
+    pub hover: Option<HoverHandler>,
 }
 
 impl std::fmt::Debug for Handlers {

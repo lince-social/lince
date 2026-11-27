@@ -6,6 +6,22 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
+## Made by Content under main's one-off, round 9 (2026-11-26, Elements paused)
+
+- **Overview's hover highlight** (EL-53; Content's C-119 on the Stage's new `HOVER` regions, main's
+  one-off): an item button takes `look::HOVER_TINT` and the accent's border while the pointer is
+  over it, a card's title the tint; the Stage tells Content only when the pointer enters and
+  leaves.
+- **The backdrop out of the accessibility tree** (EL-53): marked presentational at its
+  declaration (`World::set_presentational`); Content also names items made after a client
+  attached in the tree's root now (C-119), so Overview itself is reachable when opened later.
+- **Edge scrolling's entry** (EL-53, OV33–OV34; Content's C-120): `Workspace::overview_edge(w,
+  item, y)` with a drag's pointer height in the list's viewport scrolls both lists by themselves
+  near an edge (`overview::EDGE_SPEED`, 100 % of a viewport a second). **Waits for** the Stage's
+  drag between previews (OV26–OV32) to call it with the pointer's place.
+- Tests `overlays` `ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_tree`,
+  `ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves`.
+
 ## Made by Content under main's one-off, round 8 (2026-11-26, Elements paused)
 
 - **Overview's live previews** (EL-51; stage DS-76, DS-77; Content's C-113): Overview is two
@@ -427,11 +443,11 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    6); the last folders across restarts are done on this side (EL-49, round 7; the Program's
    arm and file follow its current items).
 4. **Overview's previews: done** (EL-51, round 8; the Program sets `Model::overview_spaces`
-   since 849ece69, its P-62). Left: dragging an item to another
-   workspace, edge scrolling (the Stage's, on a list whose offset is Content's: a Stage-animated
-   scroll would have to move both elements, so ask the Stage for a shared scroller or drive edge
-   scrolling from Content's group), file hover and four-finger gestures (the Stage's); the
-   settings section (OV43–OV48).
+   since 849ece69, its P-62). Round 9 (EL-53): the hover highlight, the backdrop out of the tree,
+   edge scrolling driven from Content's group (`Workspace::overview_edge`). Left: dragging an item
+   to another workspace (the Stage's, OV26–OV32; it calls `overview_edge` with the pointer's height
+   while it drags), file hover and four-finger gestures (the Stage's); the settings section
+   (OV43–OV48, with "Edge scroll speed").
 5. **The toolbar on narrow outputs** — done (EL-41 with the Stage's DS-46): what does not fit the
    width opens from "More controls".
 6. **The shortcut editor** (its virtual list is done, EL-24): the review against the file

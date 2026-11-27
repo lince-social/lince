@@ -119,11 +119,13 @@ pub struct OverviewState {
     stops: RefCell<Vec<Vec<NodeIdx>>>,
     /// Shown, between [`open`] and [`close`].
     open: Cell<bool>,
+    /// Overview's own list (the scroll node that takes the wheel for both elements).
+    list: Cell<Option<NodeIdx>>,
 }
 
 impl OverviewState {
     pub fn new() -> OverviewState {
-        OverviewState { item: Cell::new(0), workspace: Cell::new(0), backdrop: Cell::new(None), stops: RefCell::new(Vec::new()), open: Cell::new(false) }
+        OverviewState { item: Cell::new(0), workspace: Cell::new(0), backdrop: Cell::new(None), stops: RefCell::new(Vec::new()), open: Cell::new(false), list: Cell::new(None) }
     }
 
     /// Whether Overview is shown.
@@ -155,6 +157,8 @@ pub fn open(w: &mut World, st: &Rc<OverviewState>, model: &Rc<Model>, monitor: O
             let b = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
             let size = w.items.get(&item).map_or([CARD_W + 2.0 * PAD, 600.0], |it| it.size);
             w.declare(b, BACKDROP, backdrop(model.clone(), st.clone(), monitor), DeclareAt { workspace: st.workspace.get(), pose: Pose::flat(0.0, 0.0), size, layer: layer::PANEL });
+            // Nothing in it is for assistive technology: Overview, above it, says it all.
+            w.set_presentational(b, true);
             w.fill(b, Some(CoverRect::Output));
             st.backdrop.set(Some(b));
             b
@@ -169,6 +173,23 @@ pub fn open(w: &mut World, st: &Rc<OverviewState>, model: &Rc<Model>, monitor: O
     w.modal(item, true);
     w.build_item(bd);
     w.build_item(item);
+}
+
+/// The full speed of edge scrolling, in viewport heights per second (OV34's "Edge scroll speed",
+/// 100 % by default).
+pub const EDGE_SPEED: f32 = 1.0;
+
+/// A drag's pointer at height `y` in the list's viewport, or gone: near an edge the list scrolls
+/// by itself, both elements as one, faster the nearer the edge (OV33).
+pub fn edge(w: &mut World, st: &OverviewState, y: Option<f32>) {
+    let Some(list) = st.list.get().filter(|&n| w.rows.is_live(n)) else {
+        return;
+    };
+    let depth = match y {
+        Some(y) if st.open.get() => lince_content::scroll::edge_depth(y, w.rows.lbox[list as usize].h),
+        _ => 0.0,
+    };
+    w.edge_scroll(st.scroll_group(), list, depth, EDGE_SPEED);
 }
 
 /// Closes Overview, if it is open: the Stage hides it and its backdrop and gives the keyboard back
@@ -255,6 +276,7 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
     // follows it and takes no input (C-113).
     if controls {
         w.share_scroll(st.scroll_group(), list);
+        st.list.set(Some(list));
     } else {
         w.follow_scroll(st.scroll_group(), list);
     }
@@ -292,6 +314,7 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
                 mm.push(Op::OpenWorkspace { workspace: id, item: None });
                 close(w, &ss);
             });
+            look::hover_visual(w, tb, Visual::NONE, Visual { fill: look::HOVER_TINT, radius: 4.0, ..Visual::NONE });
             let mut card_stops = vec![tb];
             // The preview's box: the Stage draws the workspace under it (in the backdrop), the
             // items' buttons over it.
@@ -315,7 +338,10 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
             for (it, rect) in its {
                 // Transparent over the live preview, its border above it (OV17).
                 let fill = if live { 0 } else { look::SURFACE };
-                let b = w.node(preview, NodeKind::Box, LayoutStyle { free_pos: [rect[0], rect[1]], ..LayoutStyle::default().fixed(rect[2].max(12.0), rect[3].max(12.0)) }, Visual { fill, border: if it.focused { 2.0 } else { 1.0 }, border_colour: if it.focused { ACCENT } else { BORDER }, ..Visual::NONE });
+                let rest = Visual { fill, border: if it.focused { 2.0 } else { 1.0 }, border_colour: if it.focused { ACCENT } else { BORDER }, ..Visual::NONE };
+                let b = w.node(preview, NodeKind::Box, LayoutStyle { free_pos: [rect[0], rect[1]], ..LayoutStyle::default().fixed(rect[2].max(12.0), rect[3].max(12.0)) }, rest);
+                // Under the pointer: tinted over the preview, its border the accent's.
+                look::hover_visual(w, b, rest, Visual { fill: if live { look::HOVER_TINT } else { fill }, border: 2.0, border_colour: ACCENT, ..Visual::NONE });
                 if live {
                     // The preview shows the item; its name is the button's tooltip (OV15).
                     look::tip(w, b, &it.name, false);

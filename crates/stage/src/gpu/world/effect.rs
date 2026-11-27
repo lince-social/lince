@@ -437,7 +437,7 @@ mod tests {
         }
         u13.sort_by(f64::total_cmp);
         let u = u13[u13.len() / 2];
-        let px = tile_px(ops, EffectMode::Flat, TileCost { ns_per_op: u, ns_per_px: 0.0 });
+        let px = tile_px(ops, EffectMode::Flat, TileCost { ns_per_op: u, ns_per_px: 0.0, ns_per_tile: 0.0, ns_per_draw: 0.0 });
         let side = (px as f64).sqrt().floor().max(1.0) as u32;
         let mut tile_ns = Vec::new();
         for _ in 0..5 {

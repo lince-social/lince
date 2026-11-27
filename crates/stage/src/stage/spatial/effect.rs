@@ -73,20 +73,23 @@ fn effect_log() -> bool {
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_EFFECT_LOG").is_ok_and(|v| v == "1"))
 }
 
-/// What a tile's pixel costs at most on this device at its lowest clock (DW-27, DW-28): the
-/// calibration's, `LINCE_STAGE_EFFECT_COST=<ns an operation>,<ns a pixel>` for measurements, or
-/// the World's conservative stand-in.
+/// What a slice's parts cost at most on this device at its lowest clock (DW-27, DW-28): its
+/// calibration (`TileCost::INTEL_TGL_GT2`), `LINCE_STAGE_EFFECT_COST=<ns an operation>,<ns a
+/// pixel>,<ns a tile>,<ns an image>` for measurements, or the World's conservative stand-in.
 fn device_cost(gpu: Option<&Gpu>) -> TileCost {
-    if let Ok(v) = std::env::var("LINCE_STAGE_EFFECT_COST")
-        && let Some((a, b)) = v.split_once(',')
-        && let (Ok(ns_per_op), Ok(ns_per_px)) = (a.trim().parse::<f64>(), b.trim().parse::<f64>())
-        && ns_per_op > 0.0
-        && ns_per_px >= 0.0
-    {
-        return TileCost { ns_per_op, ns_per_px };
+    if let Ok(v) = std::env::var("LINCE_STAGE_EFFECT_COST") {
+        let f: Vec<f64> = v.split(',').filter_map(|x| x.trim().parse::<f64>().ok()).collect();
+        if let [ns_per_op, ns_per_px, ns_per_tile, ns_per_draw] = f[..]
+            && ns_per_op > 0.0
+            && [ns_per_px, ns_per_tile, ns_per_draw].iter().all(|&x| x >= 0.0)
+        {
+            return TileCost { ns_per_op, ns_per_px, ns_per_tile, ns_per_draw };
+        }
     }
-    let _ = gpu;
-    TileCost::UNCALIBRATED
+    match gpu.map(|g| g.shared.info.name.as_str()) {
+        Some(name) if name.contains("TGL GT2") => TileCost::INTEL_TGL_GT2,
+        _ => TileCost::UNCALIBRATED,
+    }
 }
 
 /// How often an effect view's image is drawn again (`04c` C8).
@@ -153,9 +156,11 @@ pub struct EffectsProbe {
     pub ring_ns_max: u64,
     /// This device runs no slices (a GPU without the frames' timeline).
     pub unavailable: bool,
-    /// What a pixel costs at most, as the bound takes it.
+    /// What a slice's parts cost at most, as the bound takes them (`TileCost`).
     pub ns_per_op: f64,
     pub ns_per_px: f64,
+    pub ns_per_tile: f64,
+    pub ns_per_draw: f64,
 }
 
 /// A program and its state (`04c` C8 `EffectProgram`).
@@ -250,6 +255,9 @@ struct InFlight {
     ticket: SliceTicket,
     est_ns: f64,
     worst_ns: f64,
+    /// The fixed parts of an image's draw and of a tile in it (`TileCost`).
+    draw_ns: f64,
+    tile_ns: f64,
     /// Per view: its id, the tiles it drew, their pixels and estimate, its program.
     draws: Vec<(u64, u32, u64, f64, u64)>,
     /// The pipelines it runs, kept until it completes.
@@ -355,6 +363,10 @@ struct Want {
     side: u32,
     worst_per_px: f64,
     est_per_px: f64,
+    /// A tile's own cost, and the image's in a slice (its start and finish, one rendering
+    /// instance), at worst (`TileCost`).
+    tile_ns: f64,
+    draw_ns: f64,
 }
 
 /// One slice's draws: per candidate, how many tiles from its next one, their pixels and estimate.
@@ -382,7 +394,8 @@ fn pack(wants: &[Want], worst_cap: f64, est_room: f64, first_free: bool) -> Pack
                 break;
             };
             let px = u64::from(tw) * u64::from(th);
-            let (worst, est) = (px as f64 * w.worst_per_px, px as f64 * w.est_per_px);
+            let fixed = w.tile_ns + if k == 0 { w.draw_ns } else { 0.0 };
+            let (worst, est) = (fixed + px as f64 * w.worst_per_px, fixed + px as f64 * w.est_per_px);
             if p.worst + worst > worst_cap {
                 p.worst_full = true;
                 break;
@@ -494,7 +507,7 @@ impl Effects {
     /// What a probe reports.
     pub(crate) fn probe(&self) -> EffectsProbe {
         let cost = self.cost.unwrap_or(TileCost::UNCALIBRATED);
-        EffectsProbe { views: self.views.len(), programs: self.programs.len(), unavailable: self.unavailable, ns_per_op: cost.ns_per_op, ns_per_px: cost.ns_per_px, ..self.stats }
+        EffectsProbe { views: self.views.len(), programs: self.programs.len(), unavailable: self.unavailable, ns_per_op: cost.ns_per_op, ns_per_px: cost.ns_per_px, ns_per_tile: cost.ns_per_tile, ns_per_draw: cost.ns_per_draw, ..self.stats }
     }
 }
 
@@ -1067,7 +1080,7 @@ impl<H: Host> Stage<H> {
                     (ring.size, side, tile_count(ring.size, side), 0, per_px, p.ns_per_px.unwrap_or(per_px))
                 }
             };
-            wants.push(Want { view: i, first, tiles, size, side, worst_per_px: per_px, est_per_px: est_px });
+            wants.push(Want { view: i, first, tiles, size, side, worst_per_px: per_px, est_per_px: est_px, tile_ns: cost.ns_per_tile, draw_ns: cost.ns_per_draw });
         }
         let packed = pack(&wants, worst_cap, est_room, first_free);
         if packed.draws.is_empty() {
@@ -1196,7 +1209,7 @@ impl<H: Host> Stage<H> {
         if effect_log() {
             eprintln!("effects: slice {serial} {}: {} tiles of {} views, worst {:.0} µs, estimate {:.0} µs, room {:.0} µs, budget {:.0} µs", if alone { "alone" } else { "after a frame" }, draws.iter().map(|d| d.1).sum::<u32>(), draws.len(), packed.worst * 1e-3, packed.est * 1e-3, room * 1e-3, est_room * 1e-3);
         }
-        e.in_flight = Some(InFlight { ticket, est_ns: packed.est, worst_ns: packed.worst, draws, _pipes: pipes });
+        e.in_flight = Some(InFlight { ticket, est_ns: packed.est, worst_ns: packed.worst, draw_ns: cost.ns_per_draw, tile_ns: cost.ns_per_tile, draws, _pipes: pipes });
         self.gpu_queue.submitted(now, packed.est.min(u32::MAX as f64) as u32);
         // A device that waits for a slice at its submission (lavapipe) has it done already.
         self.effect_poll(now);
@@ -1236,7 +1249,9 @@ impl<H: Host> Stage<H> {
             if px > 0
                 && let Some(p) = e.programs.iter_mut().find(|p| p.id == program)
             {
-                let m = gpu / px as f64;
+                // Beyond the fixed parts (at their worst): what its pixels took.
+                let fixed = f.draw_ns + f64::from(n) * f.tile_ns;
+                let m = (gpu - fixed).max(0.0) / px as f64;
                 p.ns_per_px = Some(match p.ns_per_px {
                     Some(old) if m < old => old * 0.7 + m * 0.3,
                     _ => m,
@@ -1338,7 +1353,22 @@ mod tests {
     use super::*;
 
     fn want(view: usize, size: [u32; 2], side: u32, per_px: f64, est_px: f64) -> Want {
-        Want { view, first: 0, tiles: tile_count(size, side), size, side, worst_per_px: per_px, est_per_px: est_px }
+        Want { view, first: 0, tiles: tile_count(size, side), size, side, worst_per_px: per_px, est_per_px: est_px, tile_ns: 0.0, draw_ns: 0.0 }
+    }
+
+    #[test]
+    fn an_images_fixed_cost_counts_once_a_slice_and_a_tiles_each_time() {
+        // 1 ns a pixel, 16 × 16 tiles of 256 px: 256 ns each, plus 3 µs a tile and 65 µs an image.
+        let w = Want { tile_ns: 3_000.0, draw_ns: 65_000.0, ..want(0, [64, 64], 16, 1.0, 1.0) };
+        let p = pack(&[w], SLICE_WORST_NS, f64::MAX, false);
+        assert_eq!(p.draws[0].1, 16);
+        assert!((p.worst - (65_000.0 + 16.0 * (3_000.0 + 256.0))).abs() < 1e-6, "{}", p.worst);
+        // Two images: each pays its start and finish.
+        let p = pack(&[w, Want { view: 1, ..w }], SLICE_WORST_NS, f64::MAX, false);
+        assert!((p.worst - 2.0 * (65_000.0 + 16.0 * 3_256.0)).abs() < 1e-6, "{}", p.worst);
+        // A room of 70 µs: the image's start and one tile, no more.
+        let p = pack(&[w], 70_000.0, f64::MAX, false);
+        assert_eq!(p.draws[0].1, 1);
     }
 
     #[test]

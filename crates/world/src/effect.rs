@@ -326,20 +326,29 @@ pub fn program(source: &str, mode: EffectMode) -> Result<Program, Vec<Diagnostic
     Ok(Program { wgsl: wrapped, ops_bound: checked.ops_bound, uses_time: checked.uses_time })
 }
 
-/// What one pixel of an effect tile costs at most on a device, at its lowest clock (`04c` C8):
-/// `ns_per_op` per evaluated expression (U13) and `ns_per_px` that every pixel pays whatever its
-/// program (rasterising it and writing it). From the device's calibration.
+/// What the parts of an effect slice cost at most on a device, at its lowest clock (`04c` C8; the
+/// Stage's DW-28): `ns_per_op` per evaluated expression and pixel (U13); `ns_per_px` that every
+/// pixel pays whatever its program (rasterising and writing it); `ns_per_tile` per tile (its
+/// scissor and draw); `ns_per_draw` per image a slice draws into (its start and finish and one
+/// rendering instance). From the device's calibration.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TileCost {
     pub ns_per_op: f64,
     pub ns_per_px: f64,
+    pub ns_per_tile: f64,
+    pub ns_per_draw: f64,
 }
 
 impl TileCost {
-    /// Until a device has been calibrated at its lowest clock (the Stage's DW-27): U13 = 7 × 10⁻³ ns
-    /// (the highest single render's 2.7 × 10⁻³ at this GPU's usual clock times DW-22's 2.4 at its
-    /// lowest, rounded up), and a pixel's write at 0.6 ns (a 16-pixel-a-clock back end at 100 MHz).
-    pub const UNCALIBRATED: TileCost = TileCost { ns_per_op: 7.0e-3, ns_per_px: 0.6 };
+    /// A device never calibrated: this GPU's figures at its lowest clock ([`TileCost::INTEL_TGL_GT2`])
+    /// half again, a small integrated GPU's worst being what is known.
+    pub const UNCALIBRATED: TileCost = TileCost { ns_per_op: 1.6e-2, ns_per_px: 1.3, ns_per_tile: 4_500.0, ns_per_draw: 100_000.0 };
+
+    /// Intel Iris Xe (TGL GT2) at its lowest clock, 100 MHz (the Stage's DW-28, 26 November: the
+    /// worst of three runs of renders after the GPU idled, rounded up): U13 1.05 × 10⁻² ns (measured
+    /// 6.9–10.2 × 10⁻³), a pixel 0.85 ns (0.80), a tile 3 µs (2.0–3.0), an image in a slice 65 µs
+    /// (59–62).
+    pub const INTEL_TGL_GT2: TileCost = TileCost { ns_per_op: 1.05e-2, ns_per_px: 0.85, ns_per_tile: 3_000.0, ns_per_draw: 65_000.0 };
 
     /// One pixel of a program of `ops_bound` in `mode` at most, ns.
     pub fn per_px(self, ops_bound: u32, mode: EffectMode) -> f64 {
@@ -348,15 +357,17 @@ impl TileCost {
 }
 
 /// A tile's largest area for a program of `ops_bound` in `mode`, px: as large as fits one slice's
-/// worst case (2 ms) at `cost`, at most 256 × 256, at least one pixel.
+/// worst case (2 ms) alone — the image's start and finish, the tile's own cost and its pixels — at
+/// `cost`, at most 256 × 256, at least one pixel.
 pub fn tile_px(ops_bound: u32, mode: EffectMode, cost: TileCost) -> u64 {
-    ((SLICE_WORST_NS / cost.per_px(ops_bound, mode)) as u64).clamp(1, TILE_MAX_PX)
+    let left = SLICE_WORST_NS - cost.ns_per_draw.max(0.0) - cost.ns_per_tile.max(0.0);
+    ((left.max(0.0) / cost.per_px(ops_bound, mode)) as u64).clamp(1, TILE_MAX_PX)
 }
 
-/// A tile's worst case, ns: its pixels × what a pixel costs at most (`04c` C8: the steps × the
-/// bound × U13, plus the pixel's own write).
+/// A tile's worst case, ns: its own cost and its pixels × what a pixel costs at most (`04c` C8: the
+/// steps × the bound × U13, plus the pixel's own write). A slice adds `ns_per_draw` per image.
 pub fn worst_ns(px: u64, ops_bound: u32, mode: EffectMode, cost: TileCost) -> f64 {
-    px as f64 * cost.per_px(ops_bound, mode)
+    cost.ns_per_tile.max(0.0) + px as f64 * cost.per_px(ops_bound, mode)
 }
 
 /// The side of the square tiles a program whose tiles may hold `tile_px` pixels is drawn in: the
@@ -490,16 +501,23 @@ fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {
 
     #[test]
     fn a_tile_fits_two_milliseconds_at_its_worst() {
-        let cost = TileCost { ns_per_op: 0.01, ns_per_px: 0.6 };
-        // A cheap flat effect: the largest tile.
-        assert_eq!(tile_px(16, EffectMode::Flat, cost), TILE_MAX_PX);
-        // The dearest volume: a tile whose worst case is at most 2 ms.
-        let px = tile_px(MAX_OPS, EffectMode::Volume { steps: 64 }, cost);
-        assert!(px < TILE_MAX_PX && px > 0);
-        assert!(worst_ns(px, MAX_OPS, EffectMode::Volume { steps: 64 }, cost) <= SLICE_WORST_NS);
-        assert!(worst_ns(px + 1, MAX_OPS, EffectMode::Volume { steps: 64 }, cost) > SLICE_WORST_NS * 0.999);
-        // Every pixel pays its write, whatever its program.
-        assert!(worst_ns(1000, 1, EffectMode::Flat, cost) >= 600.0);
+        for cost in [TileCost::INTEL_TGL_GT2, TileCost::UNCALIBRATED, TileCost { ns_per_op: 0.01, ns_per_px: 0.6, ns_per_tile: 0.0, ns_per_draw: 0.0 }] {
+            // A cheap flat effect: the largest tile.
+            assert_eq!(tile_px(16, EffectMode::Flat, cost), TILE_MAX_PX);
+            // The dearest flat program and the dearest volume: a tile whose slice alone, its image's
+            // start and finish counted, is at most 2 ms.
+            for mode in [EffectMode::Flat, EffectMode::Volume { steps: 64 }] {
+                let px = tile_px(MAX_OPS, mode, cost);
+                assert!(px < TILE_MAX_PX && px > 0);
+                assert!(cost.ns_per_draw + worst_ns(px, MAX_OPS, mode, cost) <= SLICE_WORST_NS);
+                assert!(cost.ns_per_draw + worst_ns(px + 1, MAX_OPS, mode, cost) > SLICE_WORST_NS * 0.999);
+            }
+            // Every pixel pays its write, whatever its program.
+            assert!(worst_ns(1000, 1, EffectMode::Flat, cost) >= 600.0);
+        }
+        // The program DW-27 measured (3,208 operations) gets a tile under 256² on this GPU now: its
+        // 256² tile took 2.14 ms at 100 MHz.
+        assert!(tile_px(3208, EffectMode::Flat, TileCost::INTEL_TGL_GT2) < TILE_MAX_PX);
     }
 
     #[test]

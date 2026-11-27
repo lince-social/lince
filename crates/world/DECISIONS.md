@@ -510,3 +510,13 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   until the Stage's calibration. `tile_side`, `tile_at`, `tile_count` cut an image into square tiles
   in rows (checked arithmetic; the last column and row narrower). Tests: a still program is known as
   such, time passed to a helper counts; tiles cover an image once; every pixel pays its write.
+
+- **W-79 — A slice's fixed parts in `TileCost`** (the Stage's DW-29). The worst case of a slice
+  is not only its pixels: each image it draws into pays its start, finish and one rendering
+  instance (`ns_per_draw`), each tile its scissor and draw (`ns_per_tile`). `tile_px` keeps a tile
+  whose slice alone — its image's fixed part, its own, its pixels — fits 2 ms; `worst_ns` counts a
+  tile's own part (the planner adds the image's once a slice). `TileCost::INTEL_TGL_GT2` is this
+  GPU's calibration at its lowest clock; `UNCALIBRATED` is it half again (a device never measured).
+  Tests: for both and a cost without fixed parts, the dearest flat program's and volume's tile fits
+  2 ms with its image's part and the next pixel would not; the program DW-27 measured gets a tile
+  under 256² here.

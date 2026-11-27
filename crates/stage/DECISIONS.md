@@ -5178,3 +5178,27 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     watcher (no hang).
   - **Gaps:** diagnostics reach the caller's statistics, not yet the Program's editor (a wire event,
     shell's); albedo and volume; a deform job; a calibration per device.
+
+- **DW-29 — An effect slice's parts calibrated at the GPU's lowest clock** (DW-27's next step;
+  the World's W-79). `gpu::world::effect::tests::measure_cost_at_the_lowest_clock`: rounds of four
+  renders, each after the GPU idled 400 ms, timed by timestamps around the image's start, tiles and
+  finish, the requested clock read before and the actual after — one 1-pixel tile (an image's fixed
+  part), 64 of them in one rendering instance (a tile's), a light program over 1024² (a pixel's), a
+  3,208-operation program's 256² tile (U13).
+  - **Measured** (26 November 22:07–22:09, the lock held, quiet after 93 s, three runs of six rounds;
+    `bins/stage-lib-dw28` from a clean snapshot of 043f6365; hang watcher armed: no hang;
+    `crates/world/scripts/measure-effects.sh`, results in `target/next-world/measure/effect-cal-1126/`).
+    Renders that started at 100 MHz, the GPU's floor: an image's fixed part 59–62 µs (18–38 µs at
+    350 MHz); 64 one-pixel tiles 182–189 µs, so a tile 2.0–3.0 µs; the light program over 1024²
+    927 µs, so a pixel 0.80 ns; the heavy tile 1,527–2,139 µs, so **U13 6.9–10.2 × 10⁻³ ns** (at
+    350 MHz 606–819 µs; at 1,250 MHz 245 µs, U13 1.1 × 10⁻³).
+  - **Reading.** DW-27's stand-in (U13 = 7 × 10⁻³ alone) let that 256² tile take 2.14 ms at 100 MHz:
+    past the 2 ms bound. The bound is now `ns_per_draw` per image a slice draws into + `ns_per_tile`
+    per tile + each pixel's `ns_per_px` + its program's operations × U13, all at the lowest clock,
+    rounded up: `TileCost::INTEL_TGL_GT2` = 65 µs, 3 µs, 0.85 ns, 1.05 × 10⁻² ns, chosen by the
+    device's name (`LINCE_STAGE_EFFECT_COST` for measurements); a device never measured takes it
+    half again. The heavy program's tile becomes 240² (1.99 ms at its worst). A slice's measured
+    time teaches its program's ns a pixel beyond those fixed parts.
+  - On the GPU after it (`world_gpu` `an_effect_on_a_card…`, the hang watcher armed): no slice past
+    its worst case (`over_worst` 0; before, all of them), the largest worst case 88 µs against 27 µs
+    measured.

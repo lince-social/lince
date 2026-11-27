@@ -466,6 +466,56 @@ something that stands in until a later round.
   which native drags carry data, and turning on the drag mode when one reaches a program
   window — is shell's and Content's to build on it.
 
+- **X-10 — X11 drag and drop through XDND, served here** (round 6; gap: Smithay's window manager
+  has no XDND). A drag of a Wayland program or of native content over an X11 window makes the
+  compositor the XDND source toward it (`xdnd.rs`), as wlroots' window manager does. A window of
+  the compositor's own (input-only, never mapped) owns `XdndSelection` and sends `XdndEnter`
+  (the drag's types as atoms named by their MIME types, with `UTF8_STRING` and `TEXT` added for
+  plain text; more than three in `XdndTypeList`), `XdndPosition` (the window's root position
+  plus the Stage's surface point; the action is copy when offered, then move, then ask, as
+  wlroots), `XdndLeave` and `XdndDrop` to the X11 window, or to its `XdndProxy`, when it lists
+  `XdndAware`. Its `XdndStatus` reaches the dragging program as a Wayland target's choice would
+  (`wl_data_source.target`, `action`), or the Stage as `CanvasDragTarget` for native content. A
+  release over a window that accepted drops there (`DragEnded` validated, `dnd_drop_performed`);
+  its `XdndFinished` becomes `dnd_finished`, or `cancelled` when it did not take it, or
+  `CanvasDragFinished` (a move removes what moved, G-06). A release over one that did not accept
+  leaves it and cancels. The program reads by converting `XdndSelection`. Its type list is
+  answered at once. A type is asked of the dragging program (`wl_data_source.send`) or of the
+  Stage's worker (`CanvasDragSend`) into a pipe, which the compositor reads in its event loop
+  without blocking (at most 64 MiB). It is written to the requestor's property, in 256 KiB
+  pieces through `INCR` when larger; for those, the requestor's event mask on the connection is
+  read and extended, never replaced. Timestamps are `CurrentTime`, so a conversion is never
+  refused for an old one. Everything runs on Smithay's window manager connection (V-01 item 7),
+  whose events the compositor sees first. Round trips: the atoms when Xwayland is ready, a
+  window's `XdndProxy` and `XdndAware` when a drag enters it, the types' atoms the first time
+  they are seen, and the requestor's event mask before an `INCR` transfer — never per motion.
+  **X11 programs as drag sources.** An X11 program that takes `XdndSelection` while a button is
+  held on its window (heard through XFixes) begins a drag. The compositor maps a proxy over the
+  whole X screen, above every window: input-only, override-redirect, `XdndAware`. The source's
+  XDND messages then come to the compositor wherever the pointer is, since its windows' places on
+  the canvas are not the X server's. At its `XdndEnter` (the types, through `XdndTypeList` when
+  many, named in one round trip; only MIME names, with plain UTF-8 text for `UTF8_STRING`) the
+  drag becomes the Stage's (`DragStarted`), and the Stage's drag mode names the real target, as
+  for a Wayland program's drag (G-04). Xwayland keeps the pointer on the source's window, which
+  needs its motion and its release to run its XDND machine, and it is nudged a pixel at each
+  motion of the drag, so the source keeps sending `XdndPosition` and keeps hearing the target's
+  choice. The target is one of three. A Wayland program gets offers of the X11 types (copy or
+  move); its acceptance and action reach the source as `XdndStatus`, at once and on every
+  position; its `receive` converts `XdndSelection` into its pipe, one conversion at a time,
+  reading `INCR` pieces and writing as the pipe takes them. The canvas takes it through
+  `set_canvas_drop`, the drop is `CanvasDrop`, and `read_canvas_drop` converts the same way. An
+  X11 window is entered as above, but `XdndSelection` stays the source's: the target reads from
+  it directly, and its status and finish are relayed to the source. The source hears the end as
+  `XdndFinished` (performed or not, with the action) when the target finishes. The proxy is
+  unmapped when the drag is over. The release the Stage routes drops at once, and the source's
+  own `XdndDrop` that follows needs nothing. A cancel (Escape, a lock) refuses the source from
+  then on, and it lets go at its release. Bounded as the other half is: a source that never
+  enters the proxy, a drop whose conversions make no progress, and a conversion never answered
+  all end after `PATIENCE` (5 s). The X server's own XDND between two X11 programs is not
+  relied on: it would need the X server's window places to match the canvas. Tests:
+  `an_x11_drag_drops_into_a_wayland_program`, `an_x11_drag_drops_on_the_canvas` and
+  `an_x11_drag_drops_into_another_x11_program` (real X11 programs, an x11rb source and target).
+
 ## Capture
 
 - **C-01 — Nothing is captured until allowed** (`05u` #14, `01b` R5, `04c` C7.5, `02d` K3).
@@ -606,6 +656,14 @@ something that stands in until a later round.
      deactivates only the active constraint. Upstreamable, the owner's call. Tests:
      `an_inactive_lock_hears_nothing_when_the_pointer_leaves` and the round-6 confinement test
      (both fail without it); the old `park` crate builds.
+  7. `xwayland/xwm/mod.rs` (round 6): two hooks for protocols the window manager lacks (XDND,
+     X-10). `X11Wm::connection()` gives its connection to the X server and the screen's root
+     window; `XwmHandler::xwm_event(&mut self, xwm, &Event) -> bool`, an empty default, sees
+     every X11 event first, and `true` takes it. The compositor serves XDND on the window
+     manager's connection rather than as a second X client: the events of its own windows and of
+     `XdndSelection` arrive on that connection, in order with the window manager's own. About
+     fifteen lines; upstreamable, the owner's call. The old `park` crate does not build the
+     `xwayland` feature.
 
 - **V-02 — A vendored wayland-backend whose flush visits only clients with queued output**
   (round 4, approved by `main` on 26 November; `crates/vendor/wayland-backend-patched/`, the

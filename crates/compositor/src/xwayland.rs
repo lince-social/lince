@@ -326,6 +326,10 @@ impl XwmHandler for State {
     }
 
     fn new_override_redirect_window(&mut self, _xwm: XwmId, window: X11Surface) {
+        // The compositor's own XDND windows are not programs' windows.
+        if self.xdnd_owns(window.window_id()) {
+            return;
+        }
         self.x11.insert(window.window_id(), X11Rec { window, surface: None, granted: false, announced: false });
     }
 
@@ -516,7 +520,12 @@ impl XwmHandler for State {
         }
     }
 
+    fn xwm_event(&mut self, _xwm: XwmId, event: &smithay::reexports::x11rb::protocol::Event) -> bool {
+        self.xdnd_event(event)
+    }
+
     fn disconnected(&mut self, _xwm: XwmId) {
+        self.xdnd_stop();
         self.xwm = None;
         self.emit(Event::XwaylandExited);
     }

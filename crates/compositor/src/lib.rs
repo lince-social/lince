@@ -32,6 +32,7 @@ mod tearing;
 mod timing;
 mod types;
 mod window;
+mod xdnd;
 mod xwayland;
 
 use std::io;
@@ -251,6 +252,7 @@ impl Compositor {
             (Some(socket), Some(client)) => match smithay::xwayland::X11Wm::start_wm(self.event_loop.handle(), socket, client) {
                 Ok(wm) => {
                     self.state.xwm = Some(wm);
+                    self.state.xdnd_start();
                     self.state.emit(Event::XwaylandReady { display });
                 }
                 Err(e) => {

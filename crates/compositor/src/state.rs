@@ -238,6 +238,8 @@ pub(crate) struct State {
     /// windows by X id and by surface, override-redirect windows placed as popups.
     pub xwayland_shell: smithay::wayland::xwayland_shell::XWaylandShellState,
     pub xwm: Option<smithay::xwayland::X11Wm>,
+    /// X11 drag and drop on the window manager's connection (`xdnd.rs`).
+    pub xdnd: Option<crate::xdnd::Xdnd>,
     pub xwayland_client: Option<(Client, ClientId)>,
     pub x11: HashMap<u32, crate::xwayland::X11Rec>,
     pub x11_by_surface: HashMap<SurfaceId, u32>,
@@ -432,6 +434,7 @@ impl State {
             foreign_toplevels,
             xwayland_shell,
             xwm: None,
+            xdnd: None,
             xwayland_client: None,
             x11: HashMap::new(),
             x11_by_surface: HashMap::new(),

@@ -415,6 +415,13 @@ pub trait XwmHandler {
 
     /// lince: A window's program answered a ping ([`X11Surface::ping`]) with `timestamp`.
     fn pong(&mut self, _xwm: XwmId, _window: X11Surface, _timestamp: u32) {}
+
+    /// lince: Every X11 event, before the window manager handles it; `true` takes it, and the
+    /// window manager does nothing with it. For protocols it lacks (XDND), served by the
+    /// compositor on [`X11Wm::connection`].
+    fn xwm_event(&mut self, _xwm: XwmId, _event: &Event) -> bool {
+        false
+    }
 }
 
 /// The runtime state of an reparenting XWayland window manager.
@@ -947,6 +954,12 @@ impl X11Wm {
         self.id
     }
 
+    /// lince: The window manager's connection to the X server, and the screen's root window: for
+    /// protocols it lacks (XDND), whose events reach [`XwmHandler::xwm_event`] first.
+    pub fn connection(&self) -> (&Arc<RustConnection>, X11Window) {
+        (&self.conn, self.screen.root)
+    }
+
     /// Raises a window in the internal X11 state
     ///
     /// Needs to be called to match raising of windows inside the compositor to keep the stacking order
@@ -1416,6 +1429,10 @@ where
     D: xwayland_shell::XWaylandShellHandler,
     D: 'static,
 {
+    // lince: the handler sees each event first and may take it (`XwmHandler::xwm_event`).
+    if state.xwm_event(xwm_id, &event) {
+        return Ok(());
+    }
     let xwm = state.xwm_state(xwm_id);
     let _guard = xwm.span.enter();
     let conn = xwm.conn.clone();

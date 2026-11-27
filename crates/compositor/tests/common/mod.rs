@@ -890,7 +890,14 @@ impl Dispatch<wl_data_source::WlDataSource, ()> for TestState {
         match event {
             E::Send { mime_type, fd } => {
                 state.source_sends.push(mime_type);
-                write_all(fd, &state.source_data);
+                // More than a pipe holds is written from a thread of its own, as a program in its
+                // own process would: the reader runs on this thread.
+                if state.source_data.len() > 32 * 1024 {
+                    let data = state.source_data.clone();
+                    std::thread::spawn(move || write_all(fd, &data));
+                } else {
+                    write_all(fd, &state.source_data);
+                }
             }
             E::Target { mime_type } => state.source_events.push(format!("target {mime_type:?}")),
             E::Action { dnd_action } => {

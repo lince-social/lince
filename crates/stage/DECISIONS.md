@@ -4767,6 +4767,47 @@ differently from what it says; **interim** something that stands in until a late
     the exact projected scale, about 4 and 0.36; none new during a 2.8 s flight), the spatial and
     3D null suites.
 
+- **DR-88 — Pictures' level of detail, completed: smaller versions after 5 s, JPEG through DCT
+  scaling, and a face's projected scale at rest** (main's round 12, item 5, agreed with main;
+  main's one-offs in Content's `image.rs`/`content.rs` and the 3D workstream's `spatial.rs`; `02d`
+  "Images": the decoded resolution follows demand, a power of two, JPEG at 1/2, 1/4 or 1/8, zooming
+  in upgrades it).
+  - **What was there.** Content already decodes a version at the device px a node covers (its box ×
+    `px_per_logical` × the Stage's `Demand.scale`), rounded up to a power of two and capped at the
+    source and `MAX_IMAGE_SIDE`, sends a sharper one at once when it is shown larger, and gives the
+    slot back when nothing shows it (the hand-off's "Content sends full resolution" was the proof's
+    stand-in Content, and is gone). No protocol change was needed.
+  - **What was missing, now built.** A version never got smaller: memory stayed at the largest
+    size ever shown. Now a picture shown smaller than its version for `DOWN_AFTER_NS` (5 s) gets a
+    smaller one in the same slot (its old version shown until it lands, as for a sharper one);
+    never sooner, so pans and zooms that pass by decode nothing again. A JPEG was decoded whole and
+    resampled: now one needed at half its size or less is decoded at 1/2, 1/4 or 1/8 by the
+    decoder's DCT scaling (`jpeg-decoder`, already in the lock; EXIF orientation applied) and
+    resampled from there; CMYK and 16-bit JPEGs, and versions above half the size, take the general
+    decoder (faster in full). A face in a spatial view sent `scale: 1.0` always, so its pictures
+    were decoded at their laid-out size however close or far the face was: now its demand carries
+    the projected logical px per logical px of its content, quantised to eighth octaves (1/8 to
+    8), sent at the camera's rest when it changed and never during a flight; level changes carry
+    the last one sent. Eighth octaves, not powers of two: Content's drag threshold (`drag.rs`)
+    converts distances with the same scale (within 4.5 %), while its decode rounds up to a power of
+    two itself, so finer scales cost no extra decode.
+  - **Larger pictures on the copy path:** not taken. With versions following the view, a large
+    source costs its host-written version (DR-81) only while it is shown that large.
+  - **Measured** (Content's `measure_picture_levels`, release, 27 November 12:16–12:20 under the
+    lock, quiet after 84 s; sixteen large sources — twelve 4,000 × 3,000 JPEGs, four 2,000 × 1,500
+    PNGs — as 200 × 150 cards; 3 runs, median [range]; `measure/lod88-1127/`): a JPEG's version for
+    its card **88.9 ms** [86.1–89.8] by DCT scaling against 198.9 ms [187.9–201.3] decoded whole and
+    resampled; the sixteen first versions 1,170 ms [1,170–1,198]; the Stage's picture memory 4.00 MiB
+    shown small, **19.75 MiB** with one zoomed in 8 times (its 2,048 px version in 372 ms), **4.00
+    MiB** again 5 s after it came back (before, 19.75 for good); 20 s of the cards panned and zoomed
+    between 1 and 1.5: 16 versions, one sharper version each and nothing back.
+  - Tests: Content's `a_picture_shown_smaller_gets_a_smaller_version_after_five_seconds_and_not_before`
+    (a virtual clock), `a_jpeg_shown_small_is_decoded_at_a_dct_scale_into_the_same_version`,
+    `a_press_on_an_item_shown_four_times_larger_drags_after_5_px_on_the_screen`, the whole Content
+    suite; the Stage's `spatial_demand_null` (at rest near and far the demand's scale within 5 % of
+    the exact projected scale, about 4 and 0.36; none new during a 2.8 s flight), the spatial and
+    3D null suites.
+
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`
   has (mapped, so pre-faulted there, DR-76); `FramePool::pin_staging_with(buffer, bindings)` swaps

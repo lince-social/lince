@@ -1979,3 +1979,45 @@ fn items_made_after_attaching_join_the_tree_and_a_presentational_one_stays_out()
     assert!(d.find(Role::Button, "Two").is_some(), "the new item's control is in the tree");
     assert!(!nodes.iter().any(|(_, n)| n.label() == Some("Backdrop") || n.label() == Some("Hidden")));
 }
+
+/// A press on an item shown at another scale travels in the item's own units: Content measures
+/// its 5 px in px on the screen through the item's demand scale (a face in a 3D view sends the
+/// scale it is shown at, render's round 12): at scale 4, 1.1 × 5/4 item units start the drag and
+/// 0.9 × do not.
+#[test]
+fn a_press_on_an_item_shown_four_times_larger_drags_after_5_px_on_the_screen() {
+    use lince_content::drag::DragOffer;
+    use lince_wire::ShellRequest;
+    let mut d = double();
+    let built = Rc::new(Cell::new(0));
+    let b2 = built.clone();
+    d.w().add_item(1, "Card", Rc::new(move |w: &mut World, _, root| {
+        let t = w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), "Buy milk");
+        let b = b2.clone();
+        w.drag_out(t, Rc::new(move |_: &mut World, _| {
+            b.set(b.get() + 1);
+            Some(DragOffer::text("Buy milk"))
+        }), None);
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 100.0], Lod::Live);
+    d.pump();
+    // Shown four times larger, as a near face in a 3D view says.
+    d.send(UiEvent::Demand { item: 1, level: Lod::Live, scale: 4.0, moving: false });
+    d.pump();
+    let (item, node, bind_gen, local, _) = d.hit([10.0, 10.0]).expect("the label's region");
+    let pointer = |d: &mut StageDouble, seq: u64, kind: PointerKind, at: [f32; 2]| {
+        d.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item, node, bind_gen, kind, local: at, mods: Mods(0), pen: None, time: 0 });
+    };
+    let travel = lince_content::drag::DRAG_TRAVEL / 4.0;
+    pointer(&mut d, 300, PointerKind::Press { button: button::LEFT, clicks: 1 }, local);
+    pointer(&mut d, 301, PointerKind::Motion, [local[0] + 0.9 * travel, local[1]]);
+    pointer(&mut d, 302, PointerKind::Release { button: button::LEFT }, local);
+    d.pump();
+    assert_eq!(built.get(), 0, "0.9 of 5 px on the screen: a click");
+    pointer(&mut d, 303, PointerKind::Press { button: button::LEFT, clicks: 1 }, local);
+    pointer(&mut d, 304, PointerKind::Motion, [local[0] + 0.5 * travel, local[1]]);
+    pointer(&mut d, 305, PointerKind::Motion, [local[0] + 1.1 * travel, local[1]]);
+    d.pump();
+    assert_eq!(built.get(), 1, "1.1 of 5 px on the screen: the drag begins");
+    assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::DragOut { item: 1, .. })), "{:?}", d.shell);
+}

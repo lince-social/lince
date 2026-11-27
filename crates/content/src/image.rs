@@ -57,6 +57,11 @@ pub const THUMB_LIVE_SCALE: f32 = 0.45;
 /// A summary's thumbnail has at most this many device pixels on its longer side.
 pub const THUMB_MAX_SIDE: u32 = 128;
 
+/// A picture shown smaller than its version for this long gets a smaller version, its memory
+/// given back (`02d` "Images"; render's round 12 under main's one-off). Never sooner, so a pan or a
+/// zoom that passes by decodes nothing again; a larger version is asked for at once, as before.
+pub const DOWN_AFTER_NS: u64 = 5_000_000_000;
+
 /// The pixel size of a thumbnail for a summary needing `target` device pixels: the picture
 /// fitted within it exactly (a summary does not grow with the zoom), at most the picture's own
 /// size and [`THUMB_MAX_SIDE`] on its longer side.
@@ -97,15 +102,21 @@ pub fn thumb_from(live: &Decoded, target: [u32; 2]) -> Option<Decoded> {
 
 /// As [`decode`], at [`thumb_size`] when `thumb`.
 fn decode_as(bytes: &[u8], target: [u32; 2], thumb: bool) -> Result<Decoded, Arc<str>> {
-    use image::ImageDecoder;
-    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| Arc::<str>::from(e.to_string()))?;
-    let mut dec = reader.into_decoder().map_err(|e| Arc::<str>::from(format!("not a picture Lince reads: {e}")))?;
-    let orientation = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
-    let mut img = image::DynamicImage::from_decoder(dec).map_err(|e| Arc::<str>::from(e.to_string()))?;
-    img.apply_orientation(orientation);
-    let natural = [img.width().max(1), img.height().max(1)];
+    let (img, natural) = match decode_jpeg_scaled(bytes, target, thumb) {
+        Some(scaled) => scaled,
+        None => {
+            use image::ImageDecoder;
+            let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| Arc::<str>::from(e.to_string()))?;
+            let mut dec = reader.into_decoder().map_err(|e| Arc::<str>::from(format!("not a picture Lince reads: {e}")))?;
+            let orientation = dec.orientation().unwrap_or(image::metadata::Orientation::NoTransforms);
+            let mut img = image::DynamicImage::from_decoder(dec).map_err(|e| Arc::<str>::from(e.to_string()))?;
+            img.apply_orientation(orientation);
+            let natural = [img.width().max(1), img.height().max(1)];
+            (img, natural)
+        }
+    };
     let size = if thumb { thumb_size(natural, target) } else { fit_size(natural, target) };
-    let rgba = if size == natural { img.into_rgba8() } else { img.resize_exact(size[0], size[1], image::imageops::FilterType::Triangle).into_rgba8() };
+    let rgba = if size == [img.width(), img.height()] { img.into_rgba8() } else { img.resize_exact(size[0], size[1], image::imageops::FilterType::Triangle).into_rgba8() };
     let mut px = rgba.into_raw();
     let mut sum = [0u64; 4];
     for p in px.as_chunks_mut::<4>().0 {
@@ -121,6 +132,40 @@ fn decode_as(bytes: &[u8], target: [u32; 2], thumb: bool) -> Result<Decoded, Arc
     let n = (px.len() / 4).max(1) as u64;
     let average = (sum[0] / n) as u32 | ((sum[1] / n) as u32) << 8 | ((sum[2] / n) as u32) << 16 | ((sum[3] / n) as u32) << 24;
     Ok(Decoded { natural, size, pixels: Arc::from(px), average })
+}
+
+/// A JPEG decoded at the smallest of 1/8, 1/4 and 1/2 of its size that still covers the version
+/// `target` asks for (02d "Images": the DCT does that part of the scaling, for a fraction of a full
+/// decode's work and memory), with its EXIF orientation applied, and the picture's own size after
+/// it. `None` for anything else, for a JPEG the version needs at more than half its size (the
+/// general decoder is faster at full size), or one this path does not take (CMYK, 16-bit): the
+/// general path decodes those (render's round 12 under main's one-off).
+fn decode_jpeg_scaled(bytes: &[u8], target: [u32; 2], thumb: bool) -> Option<(image::DynamicImage, [u32; 2])> {
+    use image::metadata::Orientation;
+    if !bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return None;
+    }
+    let mut dec = jpeg_decoder::Decoder::new(std::io::Cursor::new(bytes));
+    dec.read_info().ok()?;
+    let info = dec.info()?;
+    let orientation = dec.exif_data().and_then(Orientation::from_exif_chunk).unwrap_or(Orientation::NoTransforms);
+    let swap = matches!(orientation, Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH);
+    let (w, h) = (u32::from(info.width).max(1), u32::from(info.height).max(1));
+    let natural = if swap { [h, w] } else { [w, h] };
+    let size = if thumb { thumb_size(natural, target) } else { fit_size(natural, target) };
+    if size[0].saturating_mul(2) > natural[0] || size[1].saturating_mul(2) > natural[1] {
+        return None;
+    }
+    let want = if swap { [size[1], size[0]] } else { size };
+    let (sw, sh) = dec.scale(want[0].min(u32::from(u16::MAX)) as u16, want[1].min(u32::from(u16::MAX)) as u16).ok()?;
+    let pixels = dec.decode().ok()?;
+    let mut img = match dec.info()?.pixel_format {
+        jpeg_decoder::PixelFormat::RGB24 => image::DynamicImage::ImageRgb8(image::RgbImage::from_raw(u32::from(sw), u32::from(sh), pixels)?),
+        jpeg_decoder::PixelFormat::L8 => image::DynamicImage::ImageLuma8(image::GrayImage::from_raw(u32::from(sw), u32::from(sh), pixels)?),
+        jpeg_decoder::PixelFormat::L16 | jpeg_decoder::PixelFormat::CMYK32 => return None,
+    };
+    img.apply_orientation(orientation);
+    Some((img, natural))
 }
 
 /// The pixel size of a version: the picture fitted within `target`, rounded up to a power of
@@ -146,6 +191,9 @@ pub struct Entry {
     pub slot: Option<u32>,
     /// The version the slot holds (or is getting).
     pub sent: Option<[u32; 2]>,
+    /// Since when the views have needed a smaller version than the one sent (render's round 12
+    /// under main's one-off): after [`DOWN_AFTER_NS`] a smaller one takes its place.
+    pub smaller_since: Option<u64>,
     /// The largest pixel size a node asked for.
     pub want: [u32; 2],
     /// A decode in flight, for this size.
@@ -243,6 +291,9 @@ pub struct Images {
     inline_left: Vec<Done>,
     /// Bytes of the versions the Stage holds (with mips, about 4/3 of w·h·4).
     pub resident: u64,
+    /// When the earliest picture shown smaller than its version is due for a smaller one
+    /// ([`DOWN_AFTER_NS`]): Content's loop wakes then and looks again.
+    pub down_at: Option<u64>,
     /// The resident bytes Content keeps (256 MiB).
     pub budget: u64,
 }
@@ -255,7 +306,7 @@ impl std::fmt::Debug for Images {
 
 impl Default for Images {
     fn default() -> Self {
-        Images { entries: FxHashMap::default(), nodes: FxHashMap::default(), sources: FxHashMap::default(), summaries: FxHashMap::default(), fetching: FxHashMap::default(), stats: ImageStats::default(), ask: false, next: 1, free_slots: Vec::new(), next_slot: slots::SURFACE, decoder: Decoder::Inline { done: Vec::new() }, inline_left: Vec::new(), resident: 0, budget: 256 << 20 }
+        Images { entries: FxHashMap::default(), nodes: FxHashMap::default(), sources: FxHashMap::default(), summaries: FxHashMap::default(), fetching: FxHashMap::default(), stats: ImageStats::default(), ask: false, next: 1, free_slots: Vec::new(), next_slot: slots::SURFACE, decoder: Decoder::Inline { done: Vec::new() }, inline_left: Vec::new(), resident: 0, down_at: None, budget: 256 << 20 }
     }
 }
 
@@ -698,8 +749,13 @@ impl crate::world::World {
             *w = [w[0].max(px[0]), w[1].max(px[1])];
         }
         let mut asks = Vec::new();
+        let now = self.now_ns;
+        let mut down_at: Option<u64> = None;
         for (&key, e) in self.images.entries.iter_mut() {
-            let Some(&px) = want.get(&key) else { continue };
+            let Some(&px) = want.get(&key) else {
+                e.smaller_since = None;
+                continue;
+            };
             e.want = px;
             if e.pending.is_some() || e.error.is_some() || e.bytes.is_none() {
                 continue;
@@ -717,10 +773,25 @@ impl crate::world::World {
                 None => true,
                 Some(s) => need[0] > s[0] || need[1] > s[1],
             };
+            // Shown smaller than its version: a smaller one after DOWN_AFTER_NS at that size.
+            let long = e.sent.is_some_and(|s| need[0] < s[0] && need[1] < s[1]);
+            if long {
+                let since = *e.smaller_since.get_or_insert(now);
+                let due = since.saturating_add(DOWN_AFTER_NS);
+                if now >= due {
+                    e.smaller_since = None;
+                    asks.push((key, px));
+                } else {
+                    down_at = Some(down_at.map_or(due, |t| t.min(due)));
+                }
+            } else {
+                e.smaller_since = None;
+            }
             if short {
                 asks.push((key, px));
             }
         }
+        self.images.down_at = down_at;
         asks.sort_unstable_by_key(|a| a.0);
         // A summary picture's Live version brings the thumbnail its summary will need when the
         // item is let go, made from its pixels (C-111), unless one is at hand.
@@ -906,6 +977,39 @@ mod tests {
         let mut out = std::io::Cursor::new(Vec::new());
         img.write_to(&mut out, image::ImageFormat::Png).unwrap();
         out.into_inner()
+    }
+
+    fn jpeg(w: u32, h: u32) -> Vec<u8> {
+        let img = image::RgbImage::from_fn(w, h, |x, y| image::Rgb([(x * 255 / w) as u8, (y * 255 / h) as u8, 96]));
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Jpeg).unwrap();
+        out.into_inner()
+    }
+
+    /// A JPEG shown at a quarter of its size or less is decoded at a DCT scale (render's round 12
+    /// under main's one-off): the same version, within the codec's error, as the full decode
+    /// resampled; one needed at more than half its size takes the general decoder.
+    #[test]
+    fn a_jpeg_shown_small_is_decoded_at_a_dct_scale_into_the_same_version() {
+        let bytes = jpeg(1600, 1200);
+        let (img, natural) = decode_jpeg_scaled(&bytes, [200, 150], false).expect("the scaled path");
+        assert_eq!(natural, [1600, 1200]);
+        assert_eq!([img.width(), img.height()], [400, 300], "a quarter: the smallest scale covering 256 × 192");
+        let scaled = decode(&bytes, [200, 150]).expect("decoded");
+        assert_eq!((scaled.natural, scaled.size), ([1600, 1200], [256, 192]));
+        // The general path's version of the same picture.
+        let general = {
+            let mut img = image::load_from_memory(&bytes).unwrap();
+            img = img.resize_exact(256, 192, image::imageops::FilterType::Triangle);
+            img.into_rgba8().into_raw()
+        };
+        let worst = scaled.pixels.iter().zip(&general).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+        assert!(worst <= 12, "within the codec's error: {worst}");
+        assert!(decode_jpeg_scaled(&bytes, [900, 700], false).is_none(), "needed at more than half: the general decoder");
+        assert!(decode_jpeg_scaled(&png(64, 64, [1, 2, 3, 255]), [8, 8], false).is_none(), "not a JPEG");
+        // A summary's thumbnail takes the scaled path too.
+        let thumb = decode_thumb(&bytes, [120, 90]).expect("thumbnail");
+        assert_eq!(thumb.size, thumb_size([1600, 1200], [120, 90]));
     }
 
     #[test]

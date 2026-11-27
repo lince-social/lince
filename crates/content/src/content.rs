@@ -916,7 +916,11 @@ impl Content {
         // 5. Layout.
         self.layout();
         // Pictures shown larger than the version they have ask for a sharper one; pictures
-        // nothing shows give their slot back.
+        // nothing shows give their slot back; pictures shown smaller for 5 s get a smaller one
+        // (render's round 12 under main's one-off).
+        if self.w.images.down_at.is_some_and(|t| now >= t) {
+            self.w.images.ask = true;
+        }
         self.w.images_ask();
         rec.t_layout = now_ns();
         // 6–7. Encode and publish.
@@ -1044,7 +1048,7 @@ impl Content {
                 // a full ring go out once the other side has made room, and nothing wakes Content
                 // for that: it looks again a millisecond later (C-118).
                 let spilled = (ends.txn_tx.spilled() + ends.dyn_tx.spilled() > 0).then(|| now_ns() + 1_000_000);
-                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).chain(self.w.next_timer()).chain(spilled).min() {
+                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).chain(self.w.next_timer()).chain(spilled).chain(self.w.images.down_at).min() {
                     Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(t.saturating_sub(now_ns()).max(1_000_000))),
                     None => std::thread::park(),
                 }

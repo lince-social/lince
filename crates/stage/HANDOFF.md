@@ -913,6 +913,13 @@ in `spatial_faces` at the camera's rest when it changed, never during a flight; 
 the last one sent (before: `scale: 1.0` always). Content decodes a face's pictures and measures
 drags on it with it (render's DR-88). Test: `tests/spatial_demand_null.rs`.
 
+**Made in the 3D workstream's files by render under main's one-off (round 12, 27 November):**
+`stage/spatial.rs` — a face's `UiEvent::Demand` carries the scale it is shown at (the projected
+logical px per logical px of its content, in eighth octaves, 1/8 to 8: `Spatial::row_scale`), sent
+in `spatial_faces` at the camera's rest when it changed, never during a flight; level changes carry
+the last one sent (before: `scale: 1.0` always). Content decodes a face's pictures and measures
+drags on it with it (render's DR-88). Test: `tests/spatial_demand_null.rs`.
+
 **Made in the 3D workstream's files by Stage · shell under main's one-off (round 10, 27 November):**
 `stage/spatial/effect.rs` — `show_effect`, `set_effect_source` and `show_effect_on_material` take
 `report: Option<(effect, revision)>` (the Program's record and `source_revision` of the source);

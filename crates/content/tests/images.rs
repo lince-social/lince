@@ -8,7 +8,7 @@ use lince_content::rows::Role;
 use lince_content::style::{LayoutStyle, Visual};
 use lince_content::text::face_from_bytes;
 use lince_content::world::World;
-use lince_wire::{FontDb, Kind, Lod, UiEvent};
+use lince_wire::{FontDb, ItemId, Kind, Lod, UiEvent};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -59,6 +59,51 @@ fn a_picture_is_sent_at_the_size_it_is_shown_and_given_back_when_gone() {
     d.pump();
     assert!(d.images.is_empty(), "nothing shows it: dropped");
     assert_eq!(d.c.w.images.resident, 0);
+}
+
+/// A picture shown smaller than its version gets a smaller one in the same slot after 5 s at that
+/// size, its memory given back, and not before (a pan or a zoom passing by decodes nothing again);
+/// shown larger again, a sharper one comes at once (render's round 12 under main's one-off).
+#[test]
+fn a_picture_shown_smaller_gets_a_smaller_version_after_five_seconds_and_not_before() {
+    let clock = lince_wire::time::test_clock::VirtualClock::new();
+    lince_wire::time::test_clock::install(Some(clock.clone()));
+    let mut d = double();
+    let key = d.w().image_from_bytes(png(1600, 1200));
+    d.w().add_item(1, "Photo", Rc::new(move |w: &mut World, _, root| {
+        w.image(root, LayoutStyle::default().fixed(200.0, 150.0), Visual::NONE, key, ImageFit::Contain);
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.pump();
+    d.zoom = 3.0;
+    d.relevel();
+    d.pump();
+    d.pump();
+    let (&slot, (size, _)) = d.images.iter().next().unwrap();
+    assert_eq!(*size, [1024, 768]);
+    let big = d.c.w.images.resident;
+    // Shown at a third of that: nothing new for 4.9 s of the clock.
+    d.zoom = 1.0;
+    d.relevel();
+    for _ in 0..49 {
+        clock.advance(100_000_000);
+        d.pump();
+    }
+    assert_eq!(d.images[&slot].0, [1024, 768], "not before 5 s at the smaller size");
+    // Past 5 s: a smaller version in the same slot, the memory given back.
+    clock.advance(200_000_000);
+    d.pump();
+    d.pump();
+    assert_eq!(d.images[&slot].0, [256, 192], "smaller, same slot");
+    assert!(d.c.w.images.resident < big / 10, "{} of {big} bytes", d.c.w.images.resident);
+    // Shown larger again: sharper at once, as before.
+    d.zoom = 3.0;
+    d.relevel();
+    d.pump();
+    d.pump();
+    assert_eq!(d.images[&slot].0, [1024, 768], "sharper at once");
+    lince_wire::time::test_clock::install(None);
 }
 
 #[test]
@@ -234,4 +279,119 @@ fn a_picture_by_source_is_fetched_once_and_let_go_when_nothing_shows_it() {
     d.pump();
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::CancelFetch { id } if *id == far)), "cancelled");
     assert_eq!(d.c.w.images.stats.cancelled, 1);
+}
+
+/// The measurement of pictures' levels of detail (render's round 12 under main's one-off; run it
+/// under the measuring lock: `--release --ignored --nocapture measure_picture_levels`): sixteen
+/// large sources — twelve camera-sized JPEGs (4,000 × 3,000) and four PNGs (2,000 × 1,500) — shown
+/// as 200 × 150 cards: the time to their first versions and the bytes the Stage holds for them
+/// (the textures with their mips: its GPU memory for pictures); a JPEG's decode by DCT scaling
+/// against a full decode resampled; one card zoomed in eight times and out again (its sharper
+/// version at once, the smaller one back 5 s later); and the versions made while all cards pan
+/// and zoom between 1 and 1.5 for a while (no churn: one sharper version each, nothing back
+/// while they keep coming back within 5 s).
+#[test]
+#[ignore = "a measurement: run it under the measuring lock"]
+fn measure_picture_levels() {
+    use std::time::Instant;
+    let clock = lince_wire::time::test_clock::VirtualClock::new();
+    lince_wire::time::test_clock::install(Some(clock.clone()));
+    let jpeg = |w: u32, h: u32, seed: u32| -> Arc<[u8]> {
+        let img = image::RgbImage::from_fn(w, h, |x, y| {
+            let n = (x.wrapping_mul(2_654_435_761) ^ y.wrapping_mul(40_503) ^ seed).wrapping_mul(2_246_822_519) >> 27;
+            image::Rgb([((x * 255 / w) as u8).wrapping_add(n as u8), ((y * 255 / h) as u8).wrapping_add(n as u8), (seed * 37) as u8])
+        });
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85).encode_image(&img).unwrap();
+        Arc::from(out.into_inner())
+    };
+    let sources: Vec<Arc<[u8]>> = (0..16u32).map(|k| if k < 12 { jpeg(4000, 3000, k) } else { png(2000, 1500) }).collect();
+    // A JPEG's decode for a 200 × 150 card: by DCT scaling (now) against in full, resampled (before).
+    let mut scaled_ms = Vec::new();
+    let mut full_ms = Vec::new();
+    for s in &sources[..12] {
+        let t = Instant::now();
+        let v = lince_content::image::decode(s, [200, 150]).expect("decoded");
+        scaled_ms.push(t.elapsed().as_secs_f64() * 1e3);
+        assert_eq!(v.size, [256, 192]);
+        let t = Instant::now();
+        let img = image::load_from_memory(s).unwrap().resize_exact(256, 192, image::imageops::FilterType::Triangle);
+        full_ms.push(t.elapsed().as_secs_f64() * 1e3);
+        assert_eq!((img.width(), img.height()), (256, 192));
+    }
+    let median = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let mut d = double();
+    for (k, s) in sources.iter().enumerate() {
+        let key = d.w().image_from_bytes(s.clone());
+        d.w().add_item(k as ItemId + 1, "Photo", Rc::new(move |w: &mut World, _, root| {
+            w.image(root, LayoutStyle::default().fixed(200.0, 150.0), Visual::NONE, key, ImageFit::Fill);
+        }));
+    }
+    let t = Instant::now();
+    for k in 0..16 as ItemId {
+        d.place(k + 1, [(k % 4) as f32 * 220.0, (k / 4) as f32 * 170.0], [200.0, 150.0], Lod::Live);
+    }
+    while d.images.len() < 16 && t.elapsed().as_secs() < 120 {
+        d.pump();
+    }
+    let first_ms = t.elapsed().as_secs_f64() * 1e3;
+    let small = d.c.w.images.resident;
+    // Every version the Stage was sent, by (slot, size), counted as it changes.
+    let mut seen: std::collections::HashMap<u32, [u32; 2]> = d.images.iter().map(|(s, (z, _))| (*s, *z)).collect();
+    let mut versions = 0usize;
+    let count = |d: &StageDouble, seen: &mut std::collections::HashMap<u32, [u32; 2]>, versions: &mut usize| {
+        for (s, (z, _)) in &d.images {
+            if seen.insert(*s, *z) != Some(*z) {
+                *versions += 1;
+            }
+        }
+    };
+    // One card zoomed in eight times: its sharper version at once.
+    let t = Instant::now();
+    d.send(UiEvent::Demand { item: 1, level: Lod::Live, scale: 8.0, moving: false });
+    d.pump();
+    d.pump();
+    let zoom_ms = t.elapsed().as_secs_f64() * 1e3;
+    count(&d, &mut seen, &mut versions);
+    let zoomed = d.c.w.images.resident;
+    // And out again: the smaller version back 5 s later (the clock stepped).
+    d.send(UiEvent::Demand { item: 1, level: Lod::Live, scale: 1.0, moving: false });
+    for _ in 0..52 {
+        clock.advance(100_000_000);
+        d.pump();
+    }
+    count(&d, &mut seen, &mut versions);
+    let back = d.c.w.images.resident;
+    let after_zoom = versions;
+    // All cards panned and zoomed between 1 and 1.5 for 20 s of the clock, back within 5 s each time.
+    let t = Instant::now();
+    for step in 0..200u32 {
+        clock.advance(100_000_000);
+        let z = if (step / 20) % 2 == 0 { 1.0 } else { 1.5 };
+        for k in 0..16 as ItemId {
+            d.send(UiEvent::Demand { item: k + 1, level: Lod::Live, scale: z, moving: true });
+        }
+        d.pump();
+        count(&d, &mut seen, &mut versions);
+    }
+    let churn_ms = t.elapsed().as_secs_f64() * 1e3;
+    let during = versions - after_zoom;
+    println!(
+        "jpeg 4000x3000 for a 200x150 card: dct-scaled {:.1} ms, full decode resampled {:.1} ms (medians of 12); first versions of 16: {:.0} ms; resident MiB: shown small {:.2}, one zoomed 8x {:.2}, 5 s after it came back {:.2}; zoom in on one {:.1} ms; versions for the zoom in and out {}; versions during 20 s of pan and zoom between 1 and 1.5: {} ({:.0} ms)",
+        median(&mut scaled_ms),
+        median(&mut full_ms),
+        first_ms,
+        small as f64 / 1048576.0,
+        zoomed as f64 / 1048576.0,
+        back as f64 / 1048576.0,
+        zoom_ms,
+        after_zoom,
+        during,
+        churn_ms
+    );
+    assert_eq!(during, 16, "one sharper version each, nothing back within 5 s: {during}");
+    lince_wire::time::test_clock::install(None);
 }

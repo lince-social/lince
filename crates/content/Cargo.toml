@@ -18,6 +18,10 @@ swash = "=0.2.10"
 accesskit = "=0.24.1"
 # Pictures decoded on Content's workers (01 §7.5: PNG, JPEG, GIF, WebP).
 image = { workspace = true, features = ["gif", "webp"] }
+# JPEG decoded at 1/2, 1/4 or 1/8 of its size when that still covers the version a view needs
+# (02d "Images"; render's round 12 under main's one-off): image's own JPEG decoder has no DCT
+# scaling. The version already in the lock file, single-threaded on a decode worker.
+jpeg-decoder = { version = "=0.3.2", default-features = false }
 rustc-hash = "=2.1.3"
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 # Markdown bodies cut into blocks (05b §6).
@@ -31,6 +35,8 @@ proptest = "=1.11.0"
 ropey.workspace = true
 # The real Stage on its null host: Content and the Stage tested together without a GPU.
 lince-stage = { path = "../stage" }
+# A test's virtual clock (`lince_wire::time::test_clock`): timed rules tested without waiting.
+lince-wire = { path = "../wire", features = ["test-clock"] }
 
 [lints]
 workspace = true

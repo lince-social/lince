@@ -814,6 +814,10 @@ fn splat_log() -> bool {
 pub(crate) struct Spatial {
     pub(crate) worlds: Vec<WorldScene>,
     pub(crate) views: Vec<SpatialView>,
+    /// Per row, the scale its face's demand last carried, in eighth octaves (round(8·log2), 1/8 to
+    /// 8): the device px per logical px it is shown at, sent at the camera's rest when it changes
+    /// (render's round 12, main's one-off: Content decodes pictures and measures drags with it).
+    pub(crate) row_scale: Vec<i8>,
     worker: Option<SplatWorker>,
     /// Clouds shown in flat views (C9.5).
     pub(crate) flat: Vec<flat::FlatLayer>,
@@ -2096,7 +2100,7 @@ impl<H: Host> Stage<H> {
         let focal = cam.focal_px(target.height() as f32) as f64;
         let rows: Vec<Row> = self.shell.workspaces.get(workspace as usize).map(|w| w.z_list.clone()).unwrap_or_default();
         let pl = &self.shell.placements;
-        let mut vis: Vec<(f64, VisRow)> = Vec::with_capacity(rows.len());
+        let mut vis: Vec<(f64, VisRow, i8)> = Vec::with_capacity(rows.len());
         let (cpos, fwd) = (cam.pos, cam.forward());
         for &r in &rows {
             let i = r as usize;
@@ -2114,10 +2118,37 @@ impl<H: Host> Stage<H> {
             // Projected size in logical px of the box's smaller side, at its centre's depth.
             let side = 2.0 * (h[0].min(h[1]) * pl.resolved[i].scale) as f64 * focal / depth.max(1.0) / px_per_logical as f64;
             let lod = if side < 14.0 { Lod::Proxy } else if side < 60.0 { Lod::Summary } else { Lod::Live };
-            vis.push((depth, VisRow { row: r, lod, occluded: false }));
+            // The face's logical px per logical px of its content, in eighth octaves (steps of
+            // about 9 %, 1/8 to 8).
+            let scale = (side / (2.0 * h[0].min(h[1]).max(1e-3) as f64)).clamp(0.125, 8.0);
+            vis.push((depth, VisRow { row: r, lod, occluded: false }, (8.0 * scale.log2()).round() as i8));
         }
         vis.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let visible: Vec<VisRow> = vis.into_iter().map(|(_, v)| v).collect();
+        // At the camera's rest each face's demand carries the scale it is shown at, sent when it
+        // changed by an eighth of an octave; during a flight none is sent, so a picture is decoded
+        // once for where the camera stops, not at every step on the way, and a drag on a face
+        // measures its travel within 5 % (render's round 12, main's one-off).
+        if !self.spatial.moving(vi, crate::time::now_ns()) {
+            for &(_, v, q) in &vis {
+                let slot = v.row as usize;
+                if self.spatial.row_scale.len() <= slot {
+                    self.spatial.row_scale.resize(slot + 1, 0);
+                }
+                if self.spatial.row_scale[slot] != q
+                    && v.lod >= Lod::Summary
+                    && let ContentRef::Native(item) = self.shell.placements.content[slot]
+                {
+                    self.spatial.row_scale[slot] = q;
+                    if self.row_demand.len() <= slot {
+                        self.row_demand.resize(slot + 1, 0);
+                    }
+                    self.row_demand[slot] = v.lod as u8;
+                    self.links.ui_tx.send(UiEvent::Demand { item, level: v.lod, scale: (f32::from(q) / 8.0).exp2(), moving: false });
+                    self.counters.demand_events += 1;
+                }
+            }
+        }
+        let visible: Vec<VisRow> = vis.into_iter().map(|(_, v, _)| v).collect();
         let view = &mut self.shell.views[vi as usize];
         let changed = view.visible.len() != visible.len() || view.visible.iter().zip(&visible).any(|(a, b)| a.row != b.row || a.lod != b.lod);
         if !changed {
@@ -2134,7 +2165,9 @@ impl<H: Host> Stage<H> {
                 && let ContentRef::Native(item) = self.shell.placements.content[slot]
             {
                 self.row_demand[slot] = level as u8;
-                self.links.ui_tx.send(UiEvent::Demand { item, level, scale: 1.0, moving: false });
+                // The scale its last demand at rest carried (1 until one did).
+                let scale = self.spatial.row_scale.get(slot).map_or(1.0, |&q| (f32::from(q) / 8.0).exp2());
+                self.links.ui_tx.send(UiEvent::Demand { item, level, scale, moving: false });
                 self.counters.demand_events += 1;
             }
         }

@@ -13,6 +13,22 @@ Design sources: `04-tuned-architecture.md` §2, `04c` C4 step 11, C7, C10, C12.4
 [`DECISIONS.md`](DECISIONS.md) (H-01 … H-23) with the proposals for the Host trait (P-1 … P-11).
 The owner's check on the displays is [`TRY-ON-A-TTY.md`](TRY-ON-A-TTY.md).
 
+## Round of 27 November: park mode's GPU optimisations (Seat, with main's one-off)
+
+The owner's decision of 27 November (`05u` #37, #41): GPU optimisations in park mode, as long as
+they are almost free in GPU wear. What this round built:
+
+| Item | Where | State |
+| --- | --- | --- |
+| Opaque buffers with alpha on planes (H-25; Seat's queued item, render's DR-42) | `kms/commit.rs` `plane_blend`, `PlaneProps::blend_none`; `kms/formats.rs` `has_alpha`; `host/planes.rs` | built; 3 mock tests. The Stage still offers only XRGB/XBGR candidates: render's side is to offer ARGB/ABGR ones whose opaque region covers what is shown |
+| The GPU's clock floor, read only (H-26) | `floor.rs`; `gpu_floor` in `DrmHost`'s stats | built; 3 tests on fake sysfs trees and 1 host test. The floor itself is set by a unit bound to the park session (the park module's `gpu.efficientFloor`, or the owner's own NixOS file), never by the host or lince-next |
+| `lince-next window --host drm` (the Program's P-68, under main's one-off) | `crates/next` | wired; never run here. Built, mock tests and the nested and headless paths unchanged |
+| `CAP_SYS_NICE` at start, never passed on; children at the base nice (P-66, P-67) | `crates/next/src/caps.rs`, `launch.rs` | built; `tests/children.rs` |
+| The park module's `gpu.priority`, `gpu.efficientFloor`, `gpu.floorGroup` | `institute/packaging/linux/park-module.nix` | evaluated (nothing built or switched) |
+| The owner's TTY check of all of it | `scripts/try-on-a-tty.sh next [N] [--priority]`, `TRY-ON-A-TTY.md` "The whole interface" | written; for the owner |
+
+Tests: `cargo test -p lince-host-drm` 106 pass.
+
 ## State (25 November)
 
 **Built** (`src/`):
@@ -69,8 +85,9 @@ What the tests cover:
 nothing here may take DRM master while the desktop runs. The read-only probe ran (H-22,
 `DECISIONS.md` "Probe of the reference machine").
 
-**Not wired yet:** `lince-next --host drm`. The Program workstream calls `lince_host_drm::open`
-(below).
+**Wired (27 November):** `lince-next window --host drm` calls `lince_host_drm::open` on the
+raised Stage thread (the Program's P-68). Never run on this machine: the owner's TTY check
+(`TRY-ON-A-TTY.md`, "The whole interface") is its first run.
 
 ## How to build, test, run
 
@@ -174,10 +191,13 @@ November: the tests cover every row. P-11 is routed to Stage · render after H2.
 
 ## Next steps, in order
 
-1. The owner runs `TRY-ON-A-TTY.md`. Read the log: flip intervals, missed vblanks, stats. Fix
-   what it shows.
-2. The Program wires `lince-next --host drm` through `lince_host_drm::open`. Then the owner runs
-   it the same way: the whole interface on KMS, with GPU scan-out images.
+1. The owner runs `TRY-ON-A-TTY.md`: the check (`run`), then the whole interface (`next`, without
+   and with `--priority`). Read the logs and the run records: flip intervals, missed vblanks,
+   stats; the GPU queue's priority, the threads' and the launched programs' nice values and
+   capabilities; direct and overlay frames; the floor. Fix what they show.
+2. Stage · render's side of H-25: offer ARGB and ABGR program buffers whose opaque region covers
+   what is shown (DR-42); the host shows them with their alpha ignored. Then measure a windowed
+   Vulkan program (vkcube) on an overlay against composed.
 3. When Stage · render's side of P-6 lands (the clock arming `present_cursor`, the update with
    each frame), remove H-08's interim as its row says. Do the same for P-11's row when it lands.
 4. An integration test of the real GPU-less Stage (`Stage::new_null`) on `DrmHost`. The mock

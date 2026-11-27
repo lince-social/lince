@@ -12,6 +12,11 @@
 //!   where a plane accepts the format and modifier. A frame that composes the rest carries them
 //!   too.
 //!
+//! An opaque candidate is shown with its alpha ignored (the plane's `pixel blend mode` "None",
+//! H-25): a format with alpha (ARGB, as most Vulkan and EGL programs' buffers are, with an opaque
+//! region) goes on a plane only where the plane can ignore it, and shows as its opaque region
+//! says whatever its alpha channel holds. A translucent candidate is blended pre-multiplied.
+//!
 //! Each plan's shape (formats, modifiers, sizes, planes) is checked once with a `TEST_ONLY`
 //! commit and cached; frames with the same shape go straight out. A program buffer's
 //! framebuffer is made once (PRIME import + `ADDFB2`) and cached by the Stage's buffer id. A
@@ -25,7 +30,7 @@ use super::slot::{OverlayUse, Pending, SlotState};
 use super::{DrmHost, is_busy};
 use crate::kms::commit::{AtomicRequest, CommitFlags, PlaneProps};
 use crate::kms::device::import_dmabuf_fb;
-use crate::kms::formats::MOD_INVALID;
+use crate::kms::formats::{MOD_INVALID, has_alpha};
 use crate::kms::model::PlaneKind;
 use lince_stage::host::{CursorUpdate, OutputId};
 use lince_stage::surfaces::DmabufDesc;
@@ -112,6 +117,7 @@ impl DrmHost {
         for u in next {
             if let Some(pp) = self.plane_props(u.plane) {
                 req.plane_rect(&pp, crtc, u.fb, u.src, u.dst);
+                req.plane_blend(&pp, u.opaque);
             }
         }
         for u in committed.iter().filter(|u| !next.iter().any(|n| n.plane == u.plane)) {
@@ -184,16 +190,21 @@ impl DrmHost {
         let crtc = slot.asg.crtc;
         let ring_fb = slot.front.and_then(|f| slot.ring.get(f)).or(slot.ring.first()).map(|b| b.buf.fb);
 
-        // Direct scan-out: the bottom candidate covers the whole output 1:1, opaque.
+        // Direct scan-out: the bottom candidate covers the whole output 1:1, opaque (its alpha
+        // ignored where it has one).
         let mut rest = candidates;
         let mut direct_fb = None;
         let c = &candidates[0];
         let covers = c.dst == [0, 0, w as i32, h as i32] && c.src == [0, 0, w, h] && c.dmabuf.width == w && c.dmabuf.height == h;
-        if covers && c.opaque && self.plane_takes(primary, c.dmabuf.fourcc, c.dmabuf.modifier)
+        let shows_opaque = !has_alpha(c.dmabuf.fourcc) || props.primary.ignores_alpha();
+        if covers && c.opaque && shows_opaque && self.plane_takes(primary, c.dmabuf.fourcc, c.dmabuf.modifier)
             && let Some(f) = self.client_fb(c)
         {
             let key = vec![o as u64, 1, u64::from(f.fourcc), f.modifier, u64::from(w), u64::from(h), u64::from(c.dmabuf.planes.first().map_or(0, |p| p.stride))];
-            let ok = self.test_cached(key, |req| req.flip(&props, f.fb, None, None));
+            let ok = self.test_cached(key, |req| {
+                req.flip(&props, f.fb, None, None);
+                req.plane_blend(&props.primary, true);
+            });
             if ok {
                 plan.direct = Some(c.buffer);
                 direct_fb = Some(f.fb);
@@ -201,26 +212,29 @@ impl DrmHost {
             }
         }
 
-        // Overlays, in paint order onto planes in zpos order.
+        // Overlays, in paint order onto planes in zpos order; an opaque buffer with alpha only on
+        // a plane that can ignore it.
         let planes = self.overlay_planes(o);
+        let ignores_alpha: Vec<bool> = planes.iter().map(|&p| self.plane_props(p).is_some_and(|pp| pp.ignores_alpha())).collect();
         let mut uses: Vec<OverlayUse> = Vec::new();
         let mut next_plane = 0usize;
         for c in rest {
-            let Some(k) = (next_plane..planes.len()).find(|&k| self.plane_takes(planes[k], c.dmabuf.fourcc, c.dmabuf.modifier)) else {
+            let needs_none = c.opaque && has_alpha(c.dmabuf.fourcc);
+            let Some(k) = (next_plane..planes.len()).find(|&k| (!needs_none || ignores_alpha[k]) && self.plane_takes(planes[k], c.dmabuf.fourcc, c.dmabuf.modifier)) else {
                 continue;
             };
             let Some(f) = self.client_fb(c) else {
                 continue;
             };
             next_plane = k + 1;
-            uses.push(OverlayUse { plane: planes[k], buffer: c.buffer, fb: f.fb, src: c.src, dst: c.dst });
+            uses.push(OverlayUse { plane: planes[k], buffer: c.buffer, fb: f.fb, src: c.src, dst: c.dst, opaque: c.opaque });
         }
         // The largest set the kernel takes: drop from the top until the test passes.
         while !uses.is_empty() {
             let mut key = vec![o as u64, 2, u64::from(direct_fb.is_some())];
             for u in &uses {
                 let f = self.client_fbs.values().find(|f| f.fb == u.fb).copied();
-                key.extend([u64::from(u.plane), f.map_or(0, |f| u64::from(f.fourcc)), f.map_or(0, |f| f.modifier), u64::from(u.src[2]), u64::from(u.src[3]), u.dst[2] as u64, u.dst[3] as u64]);
+                key.extend([u64::from(u.plane), f.map_or(0, |f| u64::from(f.fourcc)), f.map_or(0, |f| f.modifier), u64::from(u.src[2]), u64::from(u.src[3]), u.dst[2] as u64, u.dst[3] as u64, u64::from(u.opaque)]);
             }
             let test_uses = uses.clone();
             let props_c = props.clone();
@@ -236,6 +250,7 @@ impl DrmHost {
                 for (u, pp) in test_uses.iter().zip(&overlay_props) {
                     if let Some(pp) = pp {
                         req.plane_rect(pp, crtc, u.fb, u.src, u.dst);
+                        req.plane_blend(pp, u.opaque);
                     }
                 }
             });
@@ -285,6 +300,9 @@ impl DrmHost {
         self.apply_cursor(o, &cursor);
         let mut req = AtomicRequest::new();
         req.flip(&self.slots[o].props, f.fb, None, None);
+        // The program's opaque buffer with its alpha ignored. The primary plane stays so for the
+        // ring's frames after: the Stage's frames are opaque (H-25).
+        req.plane_blend(&self.slots[o].props.primary, true);
         let next = self.slots[o].planes.next_overlays.clone();
         self.overlay_entries(o, &next, &mut req);
         let carries_cursor = self.slots[o].cursor.dirty();

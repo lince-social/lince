@@ -175,6 +175,8 @@ pub struct DrmHost {
     /// Plan shapes the kernel's test took or refused.
     plane_tests: HashMap<Vec<u64>, bool>,
     stats: HostStats,
+    /// The sysfs root the GPU's clock floor is read from (`/sys`; a test's own tree).
+    sys: PathBuf,
 }
 
 impl std::fmt::Debug for DrmHost {
@@ -246,6 +248,7 @@ impl DrmHost {
             plane_props: HashMap::new(),
             plane_tests: HashMap::new(),
             stats: HostStats::default(),
+            sys: PathBuf::from("/sys"),
         };
         host.register_sources()?;
         host.start()?;
@@ -1465,6 +1468,9 @@ impl Host for DrmHost {
             "host": self.stats,
             "input": self.seat.counts,
             "outputs": self.slots.iter().map(|s| serde_json::json!({ "name": s.name, "stats": s.stats })).collect::<Vec<_>>(),
+            // Whether the session's floor unit holds the GPU's lowest clock at its efficient one
+            // (`05u` #41), read when the report is made; never written here (H-26).
+            "gpu_floor": crate::floor::read(&self.sys, self.node).map(|f| f.record()),
         })
     }
 }

@@ -210,6 +210,40 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
   - `Host::vblank_time` reads the CRTC's last vblank without waiting (`WAIT_VBLANK` relative 0),
     only while the output presents. An idle clock re-phases with it before it arms.
 
+- **H-25 — An opaque buffer is shown with its alpha ignored** (Seat's queued item from
+  `08-handoff.md`, render's DR-42; 27 November). Most Vulkan and EGL programs draw into ARGB
+  buffers and declare an opaque region; their alpha channel may hold anything there. A plane
+  blends with its buffer's alpha by default (`pixel blend mode` "Pre-multiplied", or nothing,
+  which means the same), so until now only XRGB and XBGR buffers could skip composition. Now:
+  - every plane the plane step fills is told its mode: "None" for an opaque candidate, so the
+    hardware ignores the alpha as the opaque region says; "Pre-multiplied" for a translucent one,
+    which is right for Wayland's pre-multiplied buffers since everything below it is in the
+    primary plane's composed frame and nothing is composed above it;
+  - an opaque candidate with an alpha format (`A` in the fourcc's first or second character)
+    goes only onto a plane that has "None"; elsewhere it stays composed. The reference machine's
+    primary and overlay planes all have it (`fixtures/reference-laptop.json`);
+  - direct scan-out sets the primary plane to "None" with each direct frame. It stays so for the
+    ring's frames after: the Stage's frames are opaque, and the ring's default format has no alpha.
+    A mode set resets it to "Pre-multiplied" (C10), and the next direct frame sets it again;
+  - the mode is in each plan's kernel test, and opacity is in its cached shape.
+
+  Fewer windows composed means less GPU work, which also lowers wear. The Stage still offers only
+  XRGB and XBGR candidates (DR-42). Render's side is to offer ARGB and ABGR buffers whose
+  opaque region covers what is shown. Tests: `an_opaque_argb_window_rides_an_overlay_with_its_alpha_ignored_and_a_translucent_one_blends`,
+  `an_opaque_argb_window_stays_composed_where_no_plane_can_ignore_its_alpha`,
+  `a_full_screen_opaque_argb_window_is_scanned_out_with_its_alpha_ignored`.
+
+- **H-26 — The GPU's clock floor is reported, never set, by the host** (`05u` #41, the owner's
+  decision of 27 November, as the coordinator redesigned it). A user unit bound to the park
+  session's unit sets the floor and puts it back: the park module's
+  `programs.lince-park.gpu.efficientFloor`, or the owner's own. The host only reads it for the
+  run record. `DrmHost`'s stats carry `gpu_floor` for the card behind its KMS device node
+  (`/sys/dev/char/MAJ:MIN`): the driver, the lowest clock, the efficient clock and the highest
+  (i915: `gt_min_freq_mhz`, `gt_RP1_freq_mhz`, `gt_max_freq_mhz`; xe: `device/tile0/gt0/freq0/`
+  `min_freq`, `rpe_freq`, `max_freq`, the first GT, which renders), whether this user may write
+  the lowest (the udev permission), and `active`: lowest ≥ efficient. It is read when the Stage
+  makes its report, at the end of a run. `floor.rs` tests it against fake sysfs trees.
+
 ## Input and keys
 
 - **H-19 — Keymap and repeat from configuration, else the Stage's defaults; the LEDs follow the

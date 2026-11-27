@@ -37,6 +37,7 @@
 //! | [`host`] | [`DrmHost`]: outputs, rings and ages, commits and flips, pause and resume, hot-plug |
 //! | [`scanout`] | scan-out rings: on the Stage's GPU ([`GpuScanout`]) or in dumb buffers ([`DumbScanout`]) |
 //! | [`cursor`] | the cursor plane |
+//! | [`floor`] | the GPU's clock floor, read only (the session's unit sets it) |
 //! | [`input`] | libinput as data and the seat's rules; the pointer's layout across outputs |
 //! | [`session`] | libseat |
 //! | [`hotplug`] | udev: hot-plug notices and the primary GPU |
@@ -49,6 +50,7 @@
 
 pub mod config;
 pub mod cursor;
+pub mod floor;
 pub mod host;
 pub mod hotplug;
 pub mod input;

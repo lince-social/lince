@@ -61,6 +61,8 @@ pub struct OverlayUse {
     pub src: [u32; 4],
     /// Output device px it covers: x, y, w, h.
     pub dst: [i32; 4],
+    /// Opaque wherever shown: the plane ignores the buffer's alpha (H-25).
+    pub opaque: bool,
 }
 
 /// What the planes show besides the primary plane's own ring buffer (the plane step).

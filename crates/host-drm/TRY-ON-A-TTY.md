@@ -17,9 +17,8 @@ compositor controls.
 - each output's flip timing;
 - the pointer on the cursor plane, keys, Ctrl+Alt+F switching away and back, and hot-plug.
 
-The real interface (`lince-next --host drm`, with the Stage rendering on the GPU into scan-out
-images) needs the Program to wire the host's entry point. When it does, the same steps apply,
-with that command in step 3.
+The whole interface on the displays (`lince-next window --host drm`, with the Stage rendering on
+the GPU into scan-out images) is the second check, below: [The whole interface](#the-whole-interface-lince-next---host-drm).
 
 ## 1. Build, from the desktop
 
@@ -99,3 +98,104 @@ Environment variables, read by `drm-check` and by the host in general:
 - `LINCE_DRM_RING=3` uses three scan-out buffers per output instead of two.
 
 The full list is in `src/config.rs` (`DrmConfig::from_lookup`).
+
+## The whole interface: `lince-next --host drm`
+
+This is lince-next as the desktop: the canvas, programs' windows (Wayland and X11), on both
+displays, from a free virtual terminal. It also checks three things that only work on the displays:
+- **GPU priority** (`05u` #37): the interface's GPU queue goes first, and its frame thread
+  runs above other programs. This needs the `CAP_SYS_NICE` grant.
+- **The GPU's efficient clock floor** (`05u` #41): while a Park session runs, its lowest clock is
+  raised to the GPU's efficient one (350 MHz on this Iris Xe), and put back after.
+- **Programs' windows on planes**: a full-screen opaque window is scanned out directly, and
+  others ride overlay planes, with nothing composed.
+
+### 1. Build, from the desktop
+
+```
+cd ~/git/lince-social/lince
+nix develop .#interface -c crates/next/scripts/build-measure.sh build --profile fast
+```
+
+The binary is `target/next-backend/fast/lince-next`. It keeps its data in its own directory
+(`~/.local/share/lince-next/dev`), never in your Lince data. On a fresh directory, run
+`target/next-backend/fast/lince-next fixtures` once first (inside `nix develop .#interface`).
+
+### 2. Run it on a free virtual terminal
+
+As in step 2 above, press **Ctrl+Alt+F3** and log in. Then either:
+
+```
+cd ~/git/lince-social/lince
+crates/host-drm/scripts/try-on-a-tty.sh next 60                   # without a grant
+crates/host-drm/scripts/try-on-a-tty.sh next 60 --priority        # with CAP_SYS_NICE
+```
+
+`--priority` gives the program `CAP_SYS_NICE` the way the park module's wrapper does (permitted,
+effective, inheritable and ambient). sudo asks for your password once. To open programs, add them
+after `--`, for example `next 60 -- --program foot --program vkcube`.
+
+The record's `priorities.threads` lists every thread's nice value by name; `host.outputs` and
+`host.gpu_floor` are the host's own (`jq .priorities,.host target/next-seat/next-drm-….json`).
+
+The program ends by itself after the time given. Ctrl+Alt+F7 always goes back to the desktop.
+The GPU hang watcher runs with it and stops it at the first GPU hang (exit status 99).
+
+### 3. What to look for
+
+The script prints a summary of the run record (`target/next-seat/next-drm-….json`):
+
+| Line | With `--priority` | Without |
+| --- | --- | --- |
+| `GPU queue priority` | `realtime` or `high` | `medium` |
+| `threads raised` | `True`; stage `{'-10': 1}`, content `{'-5': 1}` | `False`; stage and content at the base nice |
+| `workers` (upload, images, splats, … the Stage started) | at nice 0: below the frame thread, as `05n` §7 ranks them | at the base nice |
+| `CAP_SYS_NICE at start` | `True`; `passed on: False`; `threads at the clear: 1` | `False` |
+| each `launched …` line (Xwayland, your programs) | `nice` = the base nice, `holds no capability: True` | the same |
+| each `output` line | `direct scan-out` above 0 while a full-screen opaque window shows; `with overlays` above 0 while an opaque window rides a plane | the same |
+| `GPU floor` | see below | the same |
+
+The base nice is the nice value you started it at, 0 from a login shell.
+
+For the planes: since the Stage offers only XRGB and XBGR buffers so far, a Vulkan or EGL
+window with an ARGB buffer (vkcube, most games) stays composed until the Stage's side lands. The
+host already takes such buffers with their alpha ignored (`DECISIONS.md` H-25).
+
+### 4. The GPU floor, in a Park session
+
+The floor follows the Park session (the display manager's "Lince (Park)" entry), not this check,
+so `lince-next --host drm` from a terminal only reports it: `GPU floor: {… 'active': False}`
+unless a Park session's service raised it. To see the floor work:
+- before: `cat /sys/class/drm/card1/gt_min_freq_mhz` shows `100`;
+- log into the Park session, and from its terminal run the same `cat`: `350`, and
+  `journalctl --user -u lince-park-gpu-floor` shows the change from 100 to 350 MHz;
+- log out and run the same `cat` again: `100`, and the journal shows it put back.
+
+In the record, `writable: True` means your user may set the floor (the udev permission). The
+floor never changes the highest clock, and the idle GPU still sleeps fully, so wear is unchanged.
+
+### On NixOS: the park module's options
+
+Once the new interface is the Park session, priority for it is these lines:
+
+```nix
+programs.lince-park.enable = true;
+programs.lince-park.package = <the new interface's park package>;  # declares lincePark.clearsInheritedCapabilities = true
+programs.lince-park.gpu.priority = true;        # CAP_SYS_NICE for the session's program
+```
+
+and the floor, for a machine without your own floor file:
+
+```nix
+programs.lince-park.gpu.efficientFloor = true;  # the floor while the session runs
+programs.lince-park.gpu.floorGroup = "video";   # who may set it (the session's users must be members)
+```
+
+`gpu.priority` can be on before that: today's `lince-park` does not clear inherited capabilities,
+so the session drops the capability before it starts (harmless, no effect). After a rebuild,
+`getcap /run/wrappers/bin/lince-park-session` shows `cap_setpcap,cap_sys_nice=ep` (the wrapper
+also needs `cap_setpcap` to hand the capability on through the ambient set).
+
+`gpu.efficientFloor` works for whichever program the session runs. Your own
+`lince-park-gpu-floor.nix` already does the same, with a unit of the same name, so keep one of the
+two. Enabling both fails at evaluation, on the unit's two definitions.

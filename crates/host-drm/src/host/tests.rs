@@ -794,3 +794,93 @@ fn leds_vblank_time_and_terminal_switches_reach_their_devices() {
     r.poll(now_ns());
     assert_eq!(r.host.vblank_time(0), None, "not while the displays belong to another session");
 }
+
+// ── opaque buffers with alpha on planes (H-25) and the GPU's clock floor (H-26) ────────────────
+
+/// The laptop with primary and overlay planes that take ARGB8888 too and, when `blend`, overlay
+/// planes with `pixel blend mode` (the reference machine's have it: `fixtures/reference-laptop.json`;
+/// the mock's primary planes always do).
+fn laptop_argb(blend: bool) -> KmsSnapshot {
+    use crate::kms::formats::{ARGB8888, FormatModifiers};
+    let mut snap = laptop();
+    for p in snap.planes.iter_mut().filter(|p| p.kind != crate::kms::model::PlaneKind::Cursor) {
+        let modifiers = p.in_formats[0].modifiers.clone();
+        p.formats.push(ARGB8888);
+        p.in_formats.push(FormatModifiers { fourcc: ARGB8888, modifiers });
+        if blend && p.kind == crate::kms::model::PlaneKind::Overlay {
+            p.props.0.push(prop("pixel blend mode", 0));
+        }
+    }
+    snap
+}
+
+const BLEND_NONE: u64 = 2;
+const BLEND_PREMULTIPLIED: u64 = 0;
+
+#[test]
+fn an_opaque_argb_window_rides_an_overlay_with_its_alpha_ignored_and_a_translucent_one_blends() {
+    use crate::kms::formats::{ARGB8888, XRGB8888};
+    let mut r = rig_with(laptop_argb(true), DrmConfig::default(), |_| {});
+    let (game, glass, video) = (dmabuf(640, 360, ARGB8888, I915_Y_TILED), dmabuf(320, 240, ARGB8888, I915_Y_TILED), dmabuf(320, 240, XRGB8888, I915_Y_TILED));
+    fn at(buffer: u64, d: &lince_stage::surfaces::DmabufDesc, x: i32, opaque: bool) -> PlaneCandidate<'_> {
+        PlaneCandidate { buffer, dmabuf: d, src: [0, 0, d.width, d.height], dst: [x, 100, d.width as i32, d.height as i32], opaque }
+    }
+    // A Vulkan program's ARGB buffer with an opaque region: on the lowest overlay, alpha ignored.
+    assert_eq!(r.host.plan_planes(0, &[at(1, &game, 10, true)]).overlays, vec![(1, 35)]);
+    r.frame(0, 1, true, &full(), CursorUpdate::Unchanged);
+    let (req, _) = r.dev.last_commit();
+    assert_eq!(req.get(35, P("pixel blend mode")), Some(BLEND_NONE), "the opaque region holds whatever its alpha says");
+    r.dev.flip(r.crtc(0), 2_000_016_000);
+    r.poll(now_ns());
+    // The tests the kernel saw carried the same blend mode.
+    let tests: Vec<_> = r.dev.commits.lock().expect("lock").iter().filter(|(_, f)| f.test_only).map(|(q, _)| q.get(35, P("pixel blend mode"))).collect();
+    assert!(tests.contains(&Some(BLEND_NONE)), "{tests:?}");
+    // A translucent one (premultiplied, as Wayland's buffers are) is blended; an XRGB one is
+    // opaque whatever the mode.
+    let plan = r.host.plan_planes(0, &[at(2, &glass, 10, false), at(3, &video, 700, true)]);
+    assert_eq!(plan.overlays, vec![(2, 35), (3, 36)]);
+    r.frame(0, 2, true, &full(), CursorUpdate::Unchanged);
+    let (req, _) = r.dev.last_commit();
+    assert_eq!((req.get(35, P("pixel blend mode")), req.get(36, P("pixel blend mode"))), (Some(BLEND_PREMULTIPLIED), Some(BLEND_NONE)));
+}
+
+#[test]
+fn an_opaque_argb_window_stays_composed_where_no_plane_can_ignore_its_alpha() {
+    use crate::kms::formats::{ARGB8888, XRGB8888};
+    let mut r = rig_with(laptop_argb(false), DrmConfig::default(), |_| {});
+    let (game, video) = (dmabuf(640, 360, ARGB8888, I915_Y_TILED), dmabuf(640, 360, XRGB8888, I915_Y_TILED));
+    fn at(buffer: u64, d: &lince_stage::surfaces::DmabufDesc) -> PlaneCandidate<'_> {
+        PlaneCandidate { buffer, dmabuf: d, src: [0, 0, 640, 360], dst: [10, 100, 640, 360], opaque: true }
+    }
+    assert_eq!(r.host.plan_planes(0, &[at(1, &game)]).overlays, vec![], "its alpha would blend: composed");
+    assert_eq!(r.host.plan_planes(0, &[at(2, &video)]).overlays, vec![(2, 35)], "no alpha to ignore");
+    r.frame(0, 1, true, &full(), CursorUpdate::Unchanged);
+    assert_eq!(r.dev.last_commit().0.get(35, P("pixel blend mode")), None, "a plane without the property is not told one");
+}
+
+#[test]
+fn a_full_screen_opaque_argb_window_is_scanned_out_with_its_alpha_ignored() {
+    use crate::kms::formats::ARGB8888;
+    let mut r = rig_with(laptop_argb(false), DrmConfig::default(), |_| {});
+    let b = dmabuf(1366, 768, ARGB8888, I915_Y_TILED);
+    assert_eq!(r.host.plan_planes(0, &[full_screen(7, &b)]).direct, Some(7));
+    assert!(r.host.present_direct(0, 1, CursorUpdate::Unchanged));
+    let (req, _) = r.dev.last_commit();
+    assert_eq!(req.get(r.primary(0), P("pixel blend mode")), Some(BLEND_NONE));
+    assert_eq!(r.host.plan_planes(0, &[PlaneCandidate { opaque: false, ..full_screen(8, &b) }]).direct, None, "translucent: composed");
+}
+
+#[test]
+fn the_report_says_whether_the_gpu_floor_holds_on_the_card_it_drives_and_never_writes_it() {
+    let Rig { mut host, .. } = rig();
+    let (root, card) = crate::floor::fake_sysfs("i915", &[("gt_min_freq_mhz", "350"), ("gt_RP1_freq_mhz", "350"), ("gt_max_freq_mhz", "1300")]);
+    host.sys = root.clone();
+    let floor = lince_stage::host::Host::stats(&host)["gpu_floor"].clone();
+    assert_eq!((floor["card"].as_str(), floor["min_mhz"].as_u64(), floor["efficient_mhz"].as_u64(), floor["active"].as_bool()), (Some("card1"), Some(350), Some(350), Some(true)), "the device node's card (226:1): {floor}");
+    std::fs::write(card.join("gt_min_freq_mhz"), "100").expect("the floor put back");
+    assert_eq!(lince_stage::host::Host::stats(&host)["gpu_floor"]["active"], false);
+    assert_eq!(std::fs::read_to_string(card.join("gt_min_freq_mhz")).expect("read"), "100", "read, never written");
+    host.sys = root.join("nowhere");
+    assert!(lince_stage::host::Host::stats(&host)["gpu_floor"].is_null(), "no card: nothing reported");
+    let _ = std::fs::remove_dir_all(&root);
+}

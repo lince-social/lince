@@ -17,6 +17,13 @@ pub const XBGR2101010: u32 = fourcc(b'X', b'B', b'3', b'0');
 pub const ABGR16161616F: u32 = fourcc(b'A', b'B', b'4', b'H');
 pub const RGB565: u32 = fourcc(b'R', b'G', b'1', b'6');
 
+/// Whether a format carries alpha: `A` in its first or second character (`AR24`, `AB30`, `RA24`,
+/// `AYUV`); the `X` formats and YUV planes do not.
+pub fn has_alpha(fourcc: u32) -> bool {
+    let [a, b, ..] = fourcc.to_le_bytes();
+    a == b'A' || b == b'A'
+}
+
 /// The buffer has no explicit modifier (the driver's implicit layout).
 pub const MOD_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
 pub const MOD_LINEAR: u64 = 0;

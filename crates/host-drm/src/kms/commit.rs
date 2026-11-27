@@ -100,6 +100,8 @@ pub struct PlaneProps {
     pub alpha: Option<u32>,
     /// `pixel blend mode` and the value of "Pre-multiplied".
     pub blend: Option<(u32, u64)>,
+    /// The value of "None" of `pixel blend mode`: the plane ignores its buffer's alpha (H-25).
+    pub blend_none: Option<u64>,
 }
 
 impl PlaneProps {
@@ -116,7 +118,13 @@ impl PlaneProps {
             rotation: p.props.id("rotation").zip(p.props.enum_value("rotation", "rotate-0")),
             alpha: p.props.id("alpha"),
             blend: p.props.id("pixel blend mode").zip(p.props.enum_value("pixel blend mode", "Pre-multiplied")),
+            blend_none: p.props.enum_value("pixel blend mode", "None"),
         })
+    }
+
+    /// The plane can show a buffer with its alpha channel ignored (`pixel blend mode` "None").
+    pub fn ignores_alpha(&self) -> bool {
+        self.blend.is_some() && self.blend_none.is_some()
     }
 }
 
@@ -271,6 +279,19 @@ impl AtomicRequest {
         }
         for (prop, v) in plane.crtc_rect.iter().zip([signed(dst[0]), signed(dst[1]), dst[2].max(0) as u64, dst[3].max(0) as u64]) {
             self.set(plane.id, *prop, v);
+        }
+    }
+
+    /// How a plane mixes the buffer it shows with what lies below (H-25): an opaque buffer's alpha
+    /// is ignored ("None": an ARGB buffer with an opaque region shows as XRGB would, whatever its
+    /// alpha holds), a translucent one is blended pre-multiplied (Wayland's buffers are). Nothing
+    /// on a plane without the property, which blends pre-multiplied.
+    pub fn plane_blend(&mut self, plane: &PlaneProps, opaque: bool) {
+        if let Some((prop, premultiplied)) = plane.blend {
+            self.set(plane.id, prop, match (opaque, plane.blend_none) {
+                (true, Some(none)) => none,
+                _ => premultiplied,
+            });
         }
     }
 

@@ -45,6 +45,11 @@ pub fn prop_id(name: &str) -> u32 {
     500 + NAMES.iter().position(|n| *n == name).expect("known property") as u32
 }
 
+/// A property as the kernel reports it, for tests that add one to a snapshot.
+pub fn prop(name: &str, value: u64) -> Prop {
+    p(name, value)
+}
+
 fn p(name: &str, value: u64) -> Prop {
     let kind = match name {
         "link-status" => PropKind::Enum(vec![("Good".into(), 0), ("Bad".into(), 1)]),

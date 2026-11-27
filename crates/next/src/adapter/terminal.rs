@@ -61,12 +61,23 @@ pub struct Program {
 
 impl Program {
     fn command(&self) -> PtyCommand {
+        self.command_without(&crate::launch::driver_vars())
+    }
+
+    /// The program's command, with the variables `drop` removed from what it inherits before the
+    /// session's own are set (the Stage's GPU driver settings: render's DR-79, main's one-off for
+    /// the Program).
+    fn command_without(&self, drop: &[std::ffi::OsString]) -> PtyCommand {
         let mut command = match &self.command {
             Some(line) => PtyCommand::shell_command(line, self.cols, self.rows),
             None => PtyCommand::shell(self.cols, self.rows),
         };
         if let Some(cwd) = &self.cwd {
             command.cwd = Some(cwd.clone());
+        }
+        // Removed first, so a variable the session sets itself still wins.
+        for name in drop {
+            command.env.push((name.clone(), None));
         }
         for (name, value) in &self.env {
             command.set_env(name, value);
@@ -321,6 +332,31 @@ mod tests {
         assert_eq!(ended(start(session.io(), program).expect("start")), Some(0));
         let expected = format!("x1 in {}", dir.path().display());
         assert!(shows(&session, &expected), "{:?}", screen(&session));
+    }
+
+    /// The Stage's GPU driver settings never reach a session's program (render's DR-79, main's
+    /// one-off): a variable dropped is unset for the program although this process has it
+    /// (`HOME` stands in for `ANV_DEBUG`, which a test binary cannot set while its threads run),
+    /// and one the session sets itself still wins.
+    #[test]
+    fn the_stages_driver_variables_stay_out_of_a_sessions_program() {
+        use transport::terminal::pty::Pty;
+        assert!(std::env::var_os("HOME").is_some(), "the test process has HOME");
+        let output = |program: &Program| -> String {
+            let pty = Pty::spawn(&program.command_without(&["HOME".into()])).expect("a program on a pseudo-terminal");
+            assert_eq!(pty.wait_exit(Duration::from_secs(10)).expect("waited"), Some(0));
+            let (mut out, mut buf) = (Vec::new(), [0u8; 4096]);
+            while let Ok(n @ 1..) = pty.read(&mut buf) {
+                out.extend_from_slice(&buf[..n]);
+            }
+            String::from_utf8_lossy(&out).into_owned()
+        };
+        let seen = output(&sh("echo \"home:${HOME-unset}\"", 80, 4));
+        assert!(seen.contains("home:unset"), "{seen:?}");
+        let mut own = sh("echo \"home:${HOME-unset}\"", 80, 4);
+        own.env = vec![("HOME".into(), "/session".into())];
+        let seen = output(&own);
+        assert!(seen.contains("home:/session"), "{seen:?}");
     }
 
     #[test]

@@ -866,6 +866,9 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
 
 /// How long the scripts wait for the layout to come to rest.
 const REST_CAP: Duration = Duration::from_secs(40);
+/// `--switch`'s rest sample comes at least this long after the run's start: after the start-up
+/// trim (P-58), so it shows the program at rest, not the start-up's garbage.
+const REST_AFTER_START_NS: u64 = 10_000_000_000;
 
 /// Runs the first window and returns its record.
 pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Value> {
@@ -1339,24 +1342,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     if let Some(socket) = &started.socket {
         eprintln!("lince-next: programs connect to WAYLAND_DISPLAY={socket}{}", started.x_display.map_or_else(String::new, |d| format!(" (X11: DISPLAY=:{d})")));
         for cmd in &opts.programs {
-            let mut command = std::process::Command::new("sh");
-            // X11 programs reach Xwayland when it runs; otherwise they find no X server.
-            match started.x_display {
-                Some(d) => command.env("DISPLAY", format!(":{d}")),
-                None => command.env_remove("DISPLAY"),
-            };
-            // Programs link against their own libraries, not the development shell's.
-            let child = command
-                .arg("-c")
-                .arg(cmd)
-                .env_remove("LD_LIBRARY_PATH")
-                .env("WAYLAND_DISPLAY", socket)
-                .env("GDK_BACKEND", "wayland")
-                .env("QT_QPA_PLATFORM", "wayland")
-                .env("SDL_VIDEODRIVER", "wayland")
-                .stdin(std::process::Stdio::null())
-                .spawn()?;
-            children.push(child);
+            // Without the Stage's driver settings (render's DR-79).
+            children.push(crate::launch::program(cmd, socket, started.x_display).spawn()?);
         }
     }
 
@@ -1818,6 +1805,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             thread::sleep(Duration::from_secs(4));
         }
         thread::sleep(Duration::from_millis(500));
+        // At rest means after the start-up trim (P-58: 8 s after Content starts, once its pokes
+        // have stopped for 250 ms), so the sample is the program's state at rest, not the
+        // start-up's garbage; a `--no-trim` run waits as long.
+        thread::sleep(Duration::from_nanos((t_start_ns + REST_AFTER_START_NS).saturating_sub(now())));
         audits.push(("rest", crate::memory::audit(content_poster.as_ref())));
         audits.push(("rest_code", crate::memory::code_residency()));
         for (name, to) in [("switch-away", empty), ("switch-back", started.canvas)] {
@@ -2038,6 +2029,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         "glyphs_when_shown": glyphs_base,
         "camera": { "centre": centre, "zoom": zoom, "script_centre": script_camera },
         "output": report.outputs.first().map(|o| format!("{o:?}")),
+        // The GPU driver's settings in effect (render's DR-79: `ANV_DEBUG`, the Stage's
+        // `no-slab` unless the environment gave a value).
+        "driver_env": lince_stage::gpu::driver_env::in_effect().into_iter().map(|(k, v)| (k.to_string(), serde_json::json!(v))).collect::<serde_json::Map<_, _>>(),
         "frames_total": report.frame_totals.first(),
         "phases": phases.iter().map(|p| phase_record(frames, &report.overruns, p, period_ns)).collect::<Vec<_>>(),
         // Phases whose frames the host compositor did not show: the run is void and is run again.

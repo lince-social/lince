@@ -10,7 +10,9 @@
 #   program   the same with one program window (vkcube, the game stand-in) on the canvas
 #
 # Variants: each argument after the output directory is `<label>=<binary>` with optional window
-# options after a comma, for example `notrim=target/next-runs/bin/lince-next-fast-r11,--no-trim`.
+# options after a comma, for example `notrim=target/next-runs/bin/lince-next-fast-r11,--no-trim`;
+# an option `NAME=VALUE` (an upper-case name) is set in that run's environment instead, for example
+# `slab=<binary>,ANV_DEBUG=` (an empty `ANV_DEBUG`: the driver's defaults, render's DR-79 off).
 # $RUNS runs of each (default 3), sessions and variants interleaved in each round, all in one hold
 # of the measuring lock (07 §4: at most 20 minutes; split the variants over two calls if longer).
 # Every run goes under the GPU hang watcher (window.sh); a hang stops the batch (exit 99).
@@ -60,8 +62,13 @@ for rep in $(seq 1 "${RUNS:-3}"); do
       bin=${rest%%,*}
       opts=()
       [ "$rest" != "$bin" ] && IFS=, read -r -a opts <<< "${rest#*,}"
+      envs=()
+      args=()
+      for o in "${opts[@]}"; do
+        if [[ $o =~ ^[A-Z_][A-Z0-9_]*= ]]; then envs+=("$o"); else args+=("$o"); fi
+      done
       name=$session-$label-$rep
-      "$scripts/window.sh" "$bin" "$out/$name.json" -- "${extra[@]}" "${opts[@]}"
+      env "${envs[@]}" "$scripts/window.sh" "$bin" "$out/$name.json" -- "${extra[@]}" "${args[@]}"
       code=$?
       restore_scene
       if [ "$code" = 99 ]; then

@@ -1221,3 +1221,58 @@ requirement needs it).
   metadata). The C heap (72 MiB in use in that build) stays glibc's either way. With the trim 8 s
   after start, glibc's rest figure drops by the 17–24 MiB a start-up trim returns, below
   jemalloc's; so glibc with the trim stays.
+
+- **P-62 — Overview's live previews: the Program's `overview_spaces`** (Elements' EL-51, Content's
+  ask; round 10, item 1). When Overview opens, the Stage-thread job that lists each held
+  workspace's saved placements (`overview::held`, P-46) also reads, in the same pass, the world
+  rectangle every shown row of the workspace covers — each row of its stacking order neither
+  hidden nor removed, saved or not, a program's window too: the rectangle the Stage itself fits
+  into a preview (its `workspace_content`, DS-76) — so the item buttons Overview places with its
+  `fit` lie over the items the preview draws. `overview::Held` is a struct (stage, boxes,
+  content). On the Content thread `set_overview` sets `Model::overview_spaces` (`OverviewSpace {
+  workspace: the panel's row, stage, content, boxes }`) in the same turn as `overview_items`, one
+  for each held workspace with a panel row (an empty one too: it gets its live preview and no
+  buttons). A bound that is not finite gives `content: None`, so the boxes' union stands in (the
+  Stage's own preview is broken then anyway). Not handled: rows that move between Overview's
+  opening and the preview's first fit (the Stage fits when the preview first shows, a turn or two
+  later). Checks: on the null Stage, two saved cards, an unsaved row inside the content and not a
+  box, a hidden saved row in neither, and an empty workspace with neither.
+
+- **P-63 — The Stage's driver settings, and programs launched without them** (render's DR-79,
+  c2115cee, in the shape `main` gave). `main` calls `lince_stage::gpu::driver_env::set_for_process()`
+  first, while the process has one thread (it refuses otherwise; lince-next then says so on
+  stderr and runs with the driver's defaults): `ANV_DEBUG=no-slab` unless the environment has the
+  variable (the owner's value wins, even empty). Every program lince-next launches drops it: the
+  window's `--program` children through `launch::program` (the spawner, moved out of `window.rs`
+  into a file with no other dependency on the crate), and the start-up restart (P-51), so the
+  restarted process sets the variable itself and knows it as its own — inherited instead, it would
+  be taken for the user's and passed on to every program. The run record keeps the settings in
+  effect (`driver_env`). Terminal sessions too, under `main`'s one-off in the Backend's
+  `adapter::terminal`: `Program::command` puts each name `launch::driver_vars` gives (render's
+  `driver_env::names()`, the variables the Stage set) into the `PtyCommand`'s environment as
+  removed, before the session's own variables. Not covered: the
+  engine's command runner (the owner's backend: a proposal) and Xwayland (the Compositor's
+  vendored smithay; it renders through the GL driver, which does not read `ANV_DEBUG`). Checks:
+  `tests/driver_env.rs`, a test binary with its own one-threaded `main` (`harness = false`): the
+  variable set for the process and named by `launch::driver_vars`, absent from a program launched
+  through `launch::program`; a value the user set kept and inherited. A terminal session's shell
+  sees a dropped variable unset and its own value win (`adapter::terminal`'s unit test, with
+  `HOME` standing in: a test binary with threads cannot set its environment).
+
+- **P-64 — The memory audit: at rest after the start-up trim, and the C heap by thread** (round
+  10, items 2 and 3). `window --switch` takes its rest sample 10 s after the run's start at the
+  earliest, after P-58's start-up trim (8 s after Content starts, once its pokes have stopped for
+  250 ms): round 9's came at 3–4 s, before it, so its rest figures held the start-up's garbage. The
+  heap-audit build records every (glibc heap, thread name) pair a Rust block was made in, in the
+  order first seen, with the live bytes of that pair's blocks — two more header bytes name a
+  block's pair, and a block `realloc` moves to another heap moves its bytes — the heap read from
+  glibc's chunk header (the size word before every block: 0x2 mapped on its own, 0x4 a thread
+  arena's, whose heap starts on a 64 MiB boundary; else the main heap). It replaces round 9's
+  latest arena per thread name, which named one arena for a name shared by several threads (of
+  the four `sqlx-sqlite-worker`s, the last). `scripts/memory-heaps.py` joins each heap's resident
+  memory (the audit's `arenas_kib`, the main heap's group) with its pairs: resident less the Rust
+  bytes is the C allocations and free memory of the threads that used that heap (an arena left
+  at a thread's exit goes to the next new thread, so a heap can name several); a heap that no
+  Rust block names belongs to threads that make none (Mesa's queue threads); blocks mapped on
+  their own are glibc's `mapped_blocks` less the Rust ones. `memory-audit.sh` takes a variant's
+  `NAME=VALUE` options as that run's environment (`slab=<bin>,ANV_DEBUG=`: DR-79 off).

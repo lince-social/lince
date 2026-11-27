@@ -29,6 +29,7 @@
 //! | [`lesson`] | The lesson engine: the handbook's lessons on the practice workspace |
 //! | [`memory`] | The memory audit, and freed memory given back after a burst of releases |
 //! | [`heap_audit`] | The live heap by allocating thread (`--features heap-audit`) |
+//! | [`launch`] | Programs launched onto the Stage's socket, without the Stage's driver settings |
 
 // Unsafe code only for FFI (07 §3): glibc's allocator in `memory` (the trim) and the audit's
 // counting allocator in `heap_audit`, each allowed where it is, with its SAFETY comment.
@@ -53,6 +54,7 @@ mod folders;
 mod grants;
 mod headless;
 mod heap_audit;
+mod launch;
 mod lesson;
 mod licences;
 mod memory;
@@ -111,6 +113,12 @@ fn fail(message: impl std::fmt::Display) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    // The Stage's GPU driver settings (render's DR-79: Intel's driver without its slab
+    // allocator), written into the environment while the process has one thread; programs
+    // launched from here never inherit them (`launch`, and the restart below).
+    if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
+        eprintln!("lince: the Stage's driver settings were not set: {e:?}");
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let config = match config::parse(args.clone()) {
         Ok(config) => config,
@@ -136,6 +144,9 @@ fn main() -> ExitCode {
         let content = content_source(owner.as_deref());
         let mut command = std::process::Command::new(exe);
         command.args(&args).env("LINCE_DISCOVERY_INTERNET", "0").env("LINCE_CONTENT", content);
+        // The restarted process sets the driver settings itself (they are then its own, kept out
+        // of the programs it launches); a value the user set is inherited as usual.
+        lince_stage::gpu::driver_env::remove_from(&mut command);
         // jemalloc reads its options once, from the environment, when the first allocation
         // starts it (P-58): unless they are given, freed memory goes back one second after it
         // was freed, by one background thread, without the lazy state that keeps pages resident.

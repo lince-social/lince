@@ -9,6 +9,13 @@ description = "Lince next: the new interface, built directly on the new core."
 name = "lince-next"
 path = "src/main.rs"
 
+# Render's DR-79: the driver settings set in a one-threaded process and kept out of launched
+# programs; its own `main`, since `set_for_process` refuses while libtest's threads run.
+[[test]]
+name = "driver_env"
+path = "tests/driver_env.rs"
+harness = false
+
 [dependencies]
 # The saved scene and its journal.
 lince-scene = { path = "../scene" }

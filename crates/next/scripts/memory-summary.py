@@ -80,6 +80,7 @@ def main():
             "heap_free_hidden": at("hidden_3s", ["heap_kib", "free_in_arenas"]),
             "heap_free_end_trimmed": at("trimmed_at_end", ["heap_kib", "free_in_arenas"]),
             "gpu_drm_rest": at("rest", ["gpu", "drm_total_kib"]),
+            "gpu_drm_resident_rest": at("rest", ["gpu", "drm_resident_kib"]),
             "gpu_stage_rest": at("rest", ["gpu", "stage_kib"]),
         }
         groups = defaultdict(list)
@@ -112,7 +113,9 @@ def main():
         print(f"\n{key} ({len(rs)} runs)")
         print(f"  RSS MiB: rest {fmt(row['rss_rest'])} | hidden 3 s {fmt(row['rss_hidden_3s'])} | 4 s {fmt(row['rss_hidden_4s'])} | back 3 s {fmt(row['rss_back_3s'])} | trimmed at end {fmt(row['rss_end_trimmed'])}")
         print(f"  at rest: anon {fmt(row['anon_rest'])}, file {fmt(row['file_rest'])}; heap in use {fmt(row['heap_in_use_rest'])}, free in arenas {fmt(row['heap_free_rest'])} (hidden: {fmt(row['heap_in_use_hidden'])} / {fmt(row['heap_free_hidden'])}; end trimmed free {fmt(row['heap_free_end_trimmed'])})")
-        print(f"  GPU at rest: DRM total {fmt(row['gpu_drm_rest'])}, the Stage's ledger {fmt(row['gpu_stage_rest'])}")
+        print(f"  GPU at rest: DRM total {fmt(row['gpu_drm_rest'])}, resident {fmt(row['gpu_drm_resident_rest'])}, the Stage's ledger {fmt(row['gpu_stage_rest'])} (the rest is the driver's own and the programs')")
+        envs = sorted({json.dumps(r.get("driver_env")) for r in rs})
+        print(f"  driver settings: {', '.join(envs)}")
         print("  resident by mapping at rest (MiB): " + ", ".join(f"{g} {fmt(v)}" for g, v in row["groups_rest"].items() if v and v[0] >= 256))
         if row["rust_heap_rest"]:
             print("  live Rust heap by thread at rest (MiB): " + ", ".join(f"{t} {fmt(v)}" for t, v in row["rust_heap_rest"].items() if v and v[0] >= 256))

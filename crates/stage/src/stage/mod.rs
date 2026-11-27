@@ -325,6 +325,16 @@ pub struct StageCounters {
     pub woken_by_buffer_ready: u64,
     pub woken_by_programs: u64,
     pub woken_by_rings: u64,
+    /// Turns woken by each of the host's sources, in its `sources()` order (the nested host: the
+    /// parent connection, its latch timeout, the present threads' wake), and the turns woken by the
+    /// host that brought no host event (the nested host: what the parent sent was for another
+    /// queue, the WSI's) — render's round 12, the wake-ups per program frame.
+    pub woken_by_host_source: [u64; 4],
+    pub host_turns_empty: u64,
+    /// Turns woken by the rings' shared wake, by which ring held mail as the turn began: control,
+    /// Content's transactions, Dynamics, rasters, the surfaces' workers (uploads, pictures,
+    /// captures), the spatial workers (render's round 12).
+    pub woken_rings_with: [u64; 6],
     /// Frames submitted through the fast path's recorded command buffers (render's DR-58):
     /// replayed as recorded, and recorded for it.
     pub fast_replays: u64,
@@ -1123,6 +1133,16 @@ impl<H: Host> Stage<H> {
                 c.woken_by_buffer_ready += u64::from(n_ready > 0);
                 c.woken_by_programs += u64::from(ext_ready);
                 c.woken_by_rings += u64::from(rings);
+                for (k, n) in c.woken_by_host_source.iter_mut().enumerate() {
+                    *n += u64::from(host_bits & (1 << k) != 0);
+                }
+                if rings {
+                    let l = &self.links;
+                    let with = [!l.ctl_rx.is_empty(), !l.txn_rx.is_empty(), !l.dyn_evt.is_empty(), !l.raster_rx.is_empty(), self.surfaces.has_mail(), self.spatial.has_mail()];
+                    for (n, w) in self.counters.woken_rings_with.iter_mut().zip(with) {
+                        *n += u64::from(w);
+                    }
+                }
             }
             // 0. Completed frames: frees what they held and corrects the GPU queue model. With no
             // GPU, simulated frames complete by the thread's clock; under a test's virtual clock,
@@ -1259,6 +1279,7 @@ impl<H: Host> Stage<H> {
         self.host_events.clear();
         let mut events = std::mem::take(&mut self.host_events);
         self.host.poll(now, &mut events);
+        self.counters.host_turns_empty += u64::from(events.is_empty());
         for ev in &events {
             // Every event, the session's included (stage::input, DS-20).
             self.host_event(*ev);

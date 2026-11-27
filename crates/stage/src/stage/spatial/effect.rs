@@ -73,6 +73,14 @@ fn effect_log() -> bool {
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_EFFECT_LOG").is_ok_and(|v| v == "1"))
 }
 
+/// Whether a slice must fit the room before every output's next frame (`LINCE_STAGE_EFFECT_ROOM=off`:
+/// only its 2 ms bound, for a device too slow for its own frames — lavapipe, so that every path
+/// still runs under validation — and for before-and-after runs).
+fn room_rule() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_EFFECT_ROOM").map_or(true, |v| v != "off"))
+}
+
 /// What a slice's parts cost at most on this device at its lowest clock (DW-27, DW-28): its
 /// calibration (`TileCost::INTEL_TGL_GT2`), `LINCE_STAGE_EFFECT_COST=<ns an operation>,<ns a
 /// pixel>,<ns a tile>,<ns an image>` for measurements, or the World's conservative stand-in.
@@ -1039,7 +1047,7 @@ impl<H: Host> Stage<H> {
         let period = self.effects_period();
         self.spatial.effects.budget.refill(now, period);
         let (est_room, first_free) = self.spatial.effects.budget.room(period);
-        let room = self.effect_room(now);
+        let room = if room_rule() { self.effect_room(now) } else { f64::MAX };
         let worst_cap = SLICE_WORST_NS.min(room);
         // The candidates, by visible area × time since their last image (`04c` C8).
         let mut order: Vec<(f64, usize)> = Vec::new();

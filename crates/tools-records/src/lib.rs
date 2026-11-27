@@ -118,6 +118,11 @@ impl Records {
     /// ([`World::remove_item`]), and so does the state its tool kept for it.
     pub fn close(&self, w: &mut World, item: ItemId) {
         w.remove_item(item);
+        self.forget(w, item);
+    }
+
+    /// An item the Program removed itself: the state these tools kept for it goes.
+    pub fn forget(&self, w: &mut World, item: ItemId) {
         self.shared.views.forget(w, item);
         self.shared.extensions.forget(w, item);
         self.shared.ext_defs.borrow_mut().remove(&item);

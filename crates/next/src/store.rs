@@ -47,14 +47,17 @@ pub struct Entry {
 
 /// The kinds the Program builds on the new core and adds from the store. Sizes: a composition
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
-/// (C72, A45, O1; P-69).
-pub const KINDS: [Entry; 8] = [
+/// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
+/// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
+pub const KINDS: [Entry; 10] = [
     Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
     Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
     Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
     Entry { kind: crate::boards::CALENDAR, name: "Calendar", description: "Browse dates and plan Records.", size: [840.0, 680.0], group: StoreGroup::Castles },
     Entry { kind: crate::boards::ASSERTIONS, name: "Assertion Castle", description: "Order Protein records by an assertion quantity, then renumber them from 1.", size: [900.0, 680.0], group: StoreGroup::Castles },
     Entry { kind: crate::boards::ONTOLOGY, name: "Ontology", description: "Manage Linguas, concepts, hierarchy and Record assertions.", size: [520.0, 540.0], group: StoreGroup::Castles },
+    Entry { kind: "todo", name: "Todo", description: "A live task queue with completion, undo, and saved Proteins.", size: [520.0, 540.0], group: StoreGroup::Sands },
+    Entry { kind: "kanban", name: "Kanban", description: "Tasks in seven columns: a card dropped in a column takes its quantity and concept.", size: [4_760.0, 720.0], group: StoreGroup::Castles },
     Entry { kind: crate::life::TIME_CASTLE, name: "Time Castle", description: "A quiet clock for upcoming work. Unfold the timeline or open its scheduling and stopwatch controls.", size: [420.0, 420.0], group: StoreGroup::Sands },
     Entry { kind: crate::records::EXTENSIONS, name: "Extension Editor", description: "Schemas, fields and state labels", size: [660.0, 640.0], group: StoreGroup::Castles },
 ];
@@ -250,6 +253,8 @@ fn tool_kind(w: &mut World, kind: &str, settings: &[(Text, Value)]) -> Option<Ki
         "composition" => Kind::Composition(CompositionDef { body: Arc::from(text_setting(settings, COMPOSITION_BODY).map_or_else(|| starter_composition().to_string(), str::to_string)) }),
         "castles" => Kind::Castles,
         "organ" => Kind::Organ(OrganDef { sub: w.own_sub() }),
+        "todo" => Kind::Todo(crate::tool_settings::todo_def(settings, w.own_sub())),
+        "kanban" => Kind::Kanban(crate::tool_settings::kanban_def(settings, w.own_sub())),
         _ => return None,
     })
 }
@@ -276,6 +281,18 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 let def = editor::EditorDef { doc: Arc::from(source), text: Arc::from(""), syntax, tab: 4, face: w.mono_face, size: EDITOR_SIZE };
                 let doc = p.tools.docs.open_file(w, &def, Arc::from(source));
                 w.add_item(item, &title, editor::editor(doc, def.face, def.size));
+                // The file the user picks there later is saved in its place (C-108, P-75).
+                let (docs, kept) = (p.tools.docs.clone(), Arc::<str>::from(source));
+                crate::saving::watch(
+                    w,
+                    item,
+                    n.placement.pid,
+                    &n.settings,
+                    Rc::new(move |_: &mut World, item| match docs.picked(item) {
+                        Some(def) => crate::tool_settings::settings_of(&Kind::Editor(def), EDITOR_SOURCE),
+                        None => vec![(Text::from(EDITOR_SOURCE), Value::Text(Text::from(&*kept)))],
+                    }),
+                );
             }
         }
         Content::Native { kind } => {
@@ -287,7 +304,13 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 // A tool crate's elements and tools (P-69), their view state watched for saving.
                 (t.declare)(w, item, kind, &title, &n.settings, n.placement.pid, at)
             } else if let Some(k) = tool_kind(w, kind, &n.settings) {
+                // A Todo's settings and a Kanban's query are saved as they change (P-75).
+                let watched = matches!(k, Kind::Todo(_) | Kind::Kanban(_));
                 p.tools.declare(w, item, &title, k);
+                if watched {
+                    let tools = p.tools.clone();
+                    crate::saving::watch(w, item, n.placement.pid, &n.settings, Rc::new(move |w: &mut World, item| tools.settings(w, item).map_or_else(Vec::new, |k| crate::tool_settings::settings_of(&k, EDITOR_SOURCE))));
+                }
                 true
             } else {
                 false

@@ -1527,3 +1527,14 @@ requirement needs it).
     defaults, each line a set. It is pinned at the top right like the notifications panel, 500 ×
     640, in the panels' layer, under the notifications panel, and draws nothing while closed;
     the threads' call bars open it (`open-call`).
+
+- **P-75 — Todo and Kanban in the store; the built-in tools' own settings saved** (round 11, queue
+  item 4; `05ah` #34, C-108; the saver of P-69). `tool_settings.rs`, `store.rs`.
+  - The store adds the Todo (520 × 540, Sands, as the product's) and the Kanban (4,760 × 720, the
+    design's board, `05e` §12).
+  - Saved as they change, and restored when the item is declared again:
+    - a Todo's settings: `todo.protein`, `todo.show-ids`, `todo.new-task`;
+    - a Kanban's query (`kanban.query`). A new board's query is plain Records with the concept
+      "task", by due date, written as a Protein the adapter reads;
+    - an editor's picked file (`editor.source`, through its kept grant).
+  - A setting that does not fit the tool's bound reads as a new item's.

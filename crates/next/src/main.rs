@@ -71,6 +71,7 @@ mod records;
 mod saving;
 mod spaces;
 mod store;
+mod tool_settings;
 mod tools;
 mod trash;
 mod window;

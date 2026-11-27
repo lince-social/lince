@@ -1003,6 +1003,20 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   arithmetic for a code line. Test `protocol`
   `read_only_text_and_code_lines_reach_assistive_technology_as_runs`.
 
+- **C-118 — Content never parks with sends left on its side of a full ring** (main's question
+  about a stall of 60 s in a pictures run, which turned out to be the proof's stand-in; found by
+  reading Content's park and wake path). The park itself is sound: Content arms its wake,
+  re-checks every ring and its pending work, then parks; a producer swaps the armed flag and
+  unparks, and an unpark before the park leaves a token. But a send into a full ring (the Stage's
+  transaction ring holds 64, Dynamics' command ring its own) spills on Content's side and is
+  retried only at the top of Content's loop, after a wake, and nothing wakes Content when the
+  other side makes room: with nothing else to do it parked indefinitely, its transactions unsent.
+  **Fix:** while anything is spilled (`Sender::spilled`), Content parks for at most a millisecond
+  and flushes again; otherwise nothing changes. The Stage's own spill of the UI ring has the same
+  shape (render's, told to main). Test `real_loop`
+  `transactions_left_on_a_full_ring_go_out_without_another_wake` (64 of 120+ transactions arrive
+  without the fix, every one with it).
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

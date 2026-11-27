@@ -1006,8 +1006,11 @@ impl Content {
                 ends.heartbeat.end();
                 // A pending release (`02b` §4.2: 2 s after Live demand ends), a build's promotion
                 // dwell and the tools' timers (C-109) are what Content waits for; with none, it
-                // parks until something arrives.
-                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).chain(self.w.next_timer()).min() {
+                // parks until something arrives. Transactions or commands left on Content's side of
+                // a full ring go out once the other side has made room, and nothing wakes Content
+                // for that: it looks again a millisecond later (C-118).
+                let spilled = (ends.txn_tx.spilled() + ends.dyn_tx.spilled() > 0).then(|| now_ns() + 1_000_000);
+                match self.releasing.iter().filter_map(|i| self.w.items.get(i)?.release_at).chain(self.next_due()).chain(self.w.next_timer()).chain(spilled).min() {
                     Some(t) => std::thread::park_timeout(std::time::Duration::from_nanos(t.saturating_sub(now_ns()).max(1_000_000))),
                     None => std::thread::park(),
                 }

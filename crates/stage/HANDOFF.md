@@ -1045,9 +1045,12 @@ scheduler should take 7 × 10⁻³ ns until a calibration at the lowest clock (D
 1. F5 effects (`04c` C8, `05g` §16): the program check (W-76), the tile program (W-77,
    `effect::program`: the engine's entry points, 16 bytes of immediates), its pipeline and one
    tile's recording (DW-27, `gpu/world/effect.rs`) and U13 (DW-27) are built. Next, on render's
-   slice API (agreed 26 November evening: a slice takes a frame slot and a serial,
-   `Stage::take_serial`, `FramePool::begin_slice`, `SliceEncoder::submit`, `FramePool::slice_done`;
-   render writes it): the program's pipeline made on the memory worker; an effect view's ring of two
+   slice API (render's DR-80, b788c274: a slice takes a frame slot and a serial —
+   `Stage::take_serial()`, `FramePool::begin_slice(serial) -> SliceEncoder` with `device`, `gpu`,
+   `cb`, `serial`, `staging`, `submit() -> SliceTicket { serial, slot }`, and
+   `FramePool::slice_done(ticket) -> Option<u32>` (GPU ns, answers once); keep one slice in flight
+   and call `gpu_queue.submitted`/`completed` around it on this side): the program's pipeline made on
+   the memory worker; an effect view's ring of two
    images (from the worker); the scheduler (25 % of the period for all, slices ≤ 2 ms worst case from
    `effect::tile_px`, one in flight, est from measured ns per px); `effect_slice_after_frame(o, t)`
    in compose right after `host.present(...)` (send render the exact line), `gpu_queue.submitted`

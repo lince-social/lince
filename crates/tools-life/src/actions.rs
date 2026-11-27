@@ -1,0 +1,178 @@
+//! The actions the Life tools send that are not field writes (`World::action`): the contract with
+//! the Program's adapter, typed (as tools-boards' `outbox`). A tool sends [`LifeAction::json`]
+//! on a Record; the adapter reads it with [`LifeAction::parse`] and makes the backend's change,
+//! journaled like a field edit, answered by a receipt.
+
+use std::sync::Arc;
+
+/// An action of the Life tools, on the Record it is sent with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LifeAction {
+    /// Start (`running`) a new interval of the Record's work timer at the backend's now, or end
+    /// every running interval (WT12): the backend's `Mutation::Timer`.
+    Timer { running: bool },
+    /// Set work log `id` ("work.log:…", at most 160 bytes) to `start` – `end` (RFC 3339; no end:
+    /// running), creating it if new (WT16–WT18): the backend's `Mutation::WorkLog`.
+    WorkLog { id: Arc<str>, start: Arc<str>, end: Option<Arc<str>> },
+    /// Delete work log `id` (WT19): `Mutation::WorkLog` with no value.
+    DeleteWorkLog { id: Arc<str> },
+}
+
+fn quoted(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() + 2);
+    o.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+impl LifeAction {
+    /// The action's JSON, as `World::action` sends it.
+    pub fn json(&self) -> String {
+        match self {
+            LifeAction::Timer { running } => format!(r#"{{"life":"timer","running":{running}}}"#),
+            LifeAction::WorkLog { id, start, end } => {
+                let end = end.as_deref().map_or_else(|| "null".to_string(), quoted);
+                format!(r#"{{"life":"work-log","id":{},"start":{},"end":{end}}}"#, quoted(id), quoted(start))
+            }
+            LifeAction::DeleteWorkLog { id } => format!(r#"{{"life":"work-log","id":{},"delete":true}}"#, quoted(id)),
+        }
+    }
+
+    /// The Life action an action's JSON names, if it is one (the adapter's side).
+    pub fn parse(json: &str) -> Option<LifeAction> {
+        let v: Fields = Fields::read(json)?;
+        match v.get("life")? {
+            Val::Str(k) if k == "timer" => match v.get("running")? {
+                Val::Bool(running) => Some(LifeAction::Timer { running: *running }),
+                _ => None,
+            },
+            Val::Str(k) if k == "work-log" => {
+                let Val::Str(id) = v.get("id")? else { return None };
+                if matches!(v.get("delete"), Some(Val::Bool(true))) {
+                    return Some(LifeAction::DeleteWorkLog { id: id.as_str().into() });
+                }
+                let Val::Str(start) = v.get("start")? else { return None };
+                let end = match v.get("end") {
+                    Some(Val::Str(e)) => Some(Arc::from(e.as_str())),
+                    Some(Val::Null) | None => None,
+                    _ => return None,
+                };
+                Some(LifeAction::WorkLog { id: id.as_str().into(), start: start.as_str().into(), end })
+            }
+            _ => None,
+        }
+    }
+}
+
+/// A flat JSON object of strings, booleans and nulls: all these actions need (the crate has no
+/// JSON library; the adapter checks the full JSON with its own).
+#[derive(Debug, PartialEq)]
+enum Val {
+    Str(String),
+    Bool(bool),
+    Null,
+}
+
+struct Fields(Vec<(String, Val)>);
+
+impl Fields {
+    fn get(&self, k: &str) -> Option<&Val> {
+        self.0.iter().find(|(n, _)| n == k).map(|(_, v)| v)
+    }
+
+    fn read(s: &str) -> Option<Fields> {
+        let mut c = s.trim().chars().peekable();
+        let skip = |c: &mut std::iter::Peekable<std::str::Chars<'_>>| {
+            while c.peek().is_some_and(|x| x.is_whitespace()) {
+                c.next();
+            }
+        };
+        let string = |c: &mut std::iter::Peekable<std::str::Chars<'_>>| -> Option<String> {
+            if c.next()? != '"' {
+                return None;
+            }
+            let mut o = String::new();
+            loop {
+                match c.next()? {
+                    '"' => return Some(o),
+                    '\\' => match c.next()? {
+                        'n' => o.push('\n'),
+                        't' => o.push('\t'),
+                        'u' => {
+                            let h: String = (0..4).filter_map(|_| c.next()).collect();
+                            o.push(char::from_u32(u32::from_str_radix(&h, 16).ok()?)?);
+                        }
+                        x => o.push(x),
+                    },
+                    x => o.push(x),
+                }
+            }
+        };
+        if c.next()? != '{' {
+            return None;
+        }
+        let mut out = Vec::new();
+        loop {
+            skip(&mut c);
+            if c.peek() == Some(&'}') {
+                break;
+            }
+            let k = string(&mut c)?;
+            skip(&mut c);
+            if c.next()? != ':' {
+                return None;
+            }
+            skip(&mut c);
+            let v = match c.peek()? {
+                '"' => Val::Str(string(&mut c)?),
+                _ => {
+                    let w: String = std::iter::from_fn(|| c.next_if(|x| x.is_ascii_alphabetic())).collect();
+                    match w.as_str() {
+                        "true" => Val::Bool(true),
+                        "false" => Val::Bool(false),
+                        "null" => Val::Null,
+                        _ => return None,
+                    }
+                }
+            };
+            out.push((k, v));
+            skip(&mut c);
+            match c.next()? {
+                ',' => continue,
+                '}' => break,
+                _ => return None,
+            }
+        }
+        Some(Fields(out))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_action_round_trips() {
+        let all = [
+            LifeAction::Timer { running: true },
+            LifeAction::Timer { running: false },
+            LifeAction::WorkLog { id: "work.log:a\"b".into(), start: "2026-11-27T10:00:00-03:00".into(), end: None },
+            LifeAction::WorkLog { id: "work.log:1".into(), start: "2026-11-27T10:00:00Z".into(), end: Some("2026-11-27T11:00:00Z".into()) },
+            LifeAction::DeleteWorkLog { id: "work.log:1".into() },
+        ];
+        for a in all {
+            assert_eq!(LifeAction::parse(&a.json()), Some(a.clone()), "{}", a.json());
+        }
+        assert_eq!(LifeAction::parse(r#"{"action":"assert"}"#), None);
+        assert_eq!(LifeAction::parse("not json"), None);
+    }
+}

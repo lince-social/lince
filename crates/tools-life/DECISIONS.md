@@ -44,3 +44,64 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   holds that timer (`lince_wire::screen::TOOLTIP_NS`, stage `shell/screen.rs`, tools-workspace TT12–TT13), so
   TL1–TL6 hold without any code here and Content is not woken; TL7 (the Laboratory pausing deadlines) is the
   Laboratory's; nothing in the product sets another duration (TL8–TL9).
+
+## The Time Castle
+
+- **LF-6 — Three layers, three moments** (reading of `05ab` §3 and §6; TC13–TC16 changed). The face is owner
+  nodes that change at their own rates: the disc with its two circles (only on a size, mode or aperture
+  change); the dial's layer — the ticks and the bands wholly ahead (when the schedule changes, when an entry's
+  start or end passes or comes within the aperture, when a major tick passes, and on a turning face when the
+  rim has moved half a pixel, `Geometry::face_every_ms`); the seam — the hand and the band ends at it (when the
+  hand's tip has moved half a pixel, `Geometry::hand_every_ms`: about 1.4 s at 420 px with a one-hour
+  aperture); and text: the digits (a memo, so "HH:MM" re-encodes once a minute) and each visible upcoming
+  row's countdown (its own chunk, once a second). The three moments are memos over the shared second (LF-3):
+  a tick re-runs them (a few comparisons) and the countdowns, nothing else (asserted: at most 8 computations,
+  no stroke re-encoded). "One timer for the next boundary" (`05ab` §3) is realised as a binary search of the
+  sorted boundaries on the tick the countdowns need anyway.
+- **LF-7 — The coiled face is one turn: a dial, not a helix** (reading, from the inventory: the horizon always
+  equals the aperture, TC71). The product drew a 3D helix seen from above; with one turn it is a circle, so
+  the face is flat: bands are arcs in lanes outside the rim (TC32–TC33), a band covering the whole aperture
+  closes the circle at the hand. Curves are strokes sampled every 3° and mitred (`draw`, joints closed at any
+  zoom); range bands have square ends (round caps would be render's shader item); the skull is a stroke
+  drawing and "memento mori" a straight label above it (no glyphs on an arc on the core).
+- **LF-8 — A band keeps its lane** (TC33 changed). The product moved a band between lanes as overlaps began
+  and ended, with a blend; here a range takes the lowest lane free at its start and keeps it to its end, and
+  points take lanes after the ranges running at their time. Stable lanes need no per-frame blend and keep a
+  band where the eye left it.
+- **LF-9 — Not built in round 1, each waiting on another part** (gap). Floating and hover cards (TC39–TC46):
+  cards attached to points of the face need a Stage arrangement (Content sends no positions; queued for the
+  shell's arrangement work, `main`); the settings are kept and saved. Sound cues (TC82–TC87): the core has no
+  audio yet (the media core); the settings are kept and saved, "Test sound" and "Next voice" say so. Band
+  animations (fall-in, fade, unwinding in 0.3 s, TC2, TC37): what moves at the frame rate is the Stage's;
+  bands appear and leave at once, as the product does with "Card physics: off". "Try another date",
+  "Open originating rule", "Theme and tokens" and "Schedule source" are named events
+  (`castle::{OPEN_WHAT_IF, OPEN_RULE, CUSTOMISE_ITEM, EDIT_SCHEDULE_SOURCE}`, TC60–TC62, TC68, TC78, TC88
+  changed); the Program answers the source editor with `Life::set_castle_source`.
+- **LF-10 — "Record selected" carries the Record** (reading of PORTING §6). The product's payload held the
+  Record, its Cell, the occurrence and the zone; on the core an event carries plain values that compositions
+  read, so it is the selected entry's Record (`u64`). The listening Protein Area (TC60–TC62) is components'
+  (main's one-off granted for `components/src/protein.rs` when Life gets there).
+- **LF-11 — The window slides by re-issuing the query, and the face keeps its entries meanwhile** (TC29
+  changed, interim). Content's store empties a subscription that is issued again until its new snapshot; the
+  castle keeps the last entries while the subscription loads, so the face never flashes empty. A store-level
+  "re-issue keeping the rows" would make this unnecessary.
+- **LF-12 — Completion is a quantity write shown at once** (TC54 changed). Space writes the entry's Record's
+  quantity 0 (the adapter maps it to `Mutation::Quantity`); the Record's entries are hidden at once and come
+  back with the refusal's reason; once accepted they stay hidden 5 s more, until the answer without them.
+- **LF-13 — The castle's status is spoken where it is not shown** (main's accessibility condition). The face is
+  drawn, so its bands are described in the dial layer's accessible name ("2 scheduled; Stand-up 09:50 –
+  10:05; Review 10:20 – 10:30", at most 20, re-said only when the bands change, never per second); the upcoming
+  rows are list items with their texts; the status (refusals, the simulation's state) is a polite live label
+  even while the controls are closed.
+
+## The work timer
+
+- **LF-14 — The work timer is hosted, never depended on** (agreed with Records). It shows in the castle's
+  "Stopwatch" tab, and as the Record view's "Work timer" row and work-log list: `Life::work_timer_row` and
+  `Life::work_logs_row` give the Program closures it puts in the Record tools' `Hosted` slot; neither crate
+  names the other. Its fields (`estimate_min`, `spent_seconds`, `running_since`, `work_logs`) are Life's, in the
+  Program's catalogue range 80–99.
+- **LF-15 — Start, Pause and log edits are typed actions** (WT12, WT18 changed). `LifeAction::Timer` and
+  `WorkLog`/`DeleteWorkLog` go through `World::action` and the adapter's `life.rs` to `Mutation::Timer` and
+  `Mutation::WorkLog`; the button shows the new state at once and returns on a refusal; edits of an interval
+  save on Enter or on leaving its field. Standalone intervals follow the backend's rules locally (WT9).

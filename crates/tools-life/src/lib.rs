@@ -14,21 +14,55 @@
 //! | [`civil`] | civil time without a zone database; the countdown text |
 //! | [`draw`] | curves as strokes, joints closed at any zoom |
 //! | [`castle`] | the Time Castle: its face, schedule, countdowns, work timer and time limits |
+//! | [`queries`], [`actions`] | the typed contract with the Program's adapter |
 //!
 //! The Program installs the tools once ([`Life::install`]).
 
+pub mod actions;
 pub mod castle;
 pub mod civil;
 pub mod clock;
 pub mod draw;
+pub mod queries;
 
 /// Fields the tools read beyond the Program's Record fields, by name: the Program's catalogue must
-/// name them (`05x`: Content never hard-codes an id).
-pub const FIELDS: [&str; 0] = [];
+/// name them (`05x`: Content never hard-codes an id). Life's range there is 80–99, in this order:
+/// the work fields (shared with the Record view), then the Time Castle's Schedule rows.
+pub const FIELDS: [&str; 13] = [
+    "estimate_min",
+    "spent_seconds",
+    "running_since",
+    "work_logs",
+    "schedule_category",
+    "from_ms",
+    "until_ms",
+    "schedule_preview",
+    "queue_offset_ms",
+    "queue_duration_ms",
+    "intended_at_ms",
+    "origin_rule",
+    "schedule_status",
+];
 
+use lince_content::bus::RecordId;
 use lince_content::reactive::{RtExt, ScopeId};
-use lince_content::world::World;
+use lince_content::rows::NodeIdx;
+use lince_content::vocab::ItemId;
+use lince_content::world::{Builder, World};
+use lince_controls::schedule::{UtcOnly, Zones};
+use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+
+/// What a native item of the Life tools is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    /// The Time Castle (TC1–TC106), with its stopwatch (WT).
+    TimeCastle(castle::CastleDef),
+}
+
+/// A row a host builds for a Record (the Record view's work timer and work log).
+pub type RecordRow = Rc<dyn Fn(&mut World, NodeIdx, RecordId)>;
 
 /// What the tools share apart from any item's rows.
 struct Shared {
@@ -36,6 +70,9 @@ struct Shared {
     #[expect(dead_code, reason = "the tools' kept state is made under it as they land")]
     scope: ScopeId,
     clock: Rc<clock::Clock>,
+    /// The Program's time-zone database (`UtcOnly` until it gives one).
+    zones: Rc<RefCell<Rc<dyn Zones>>>,
+    castles: Rc<castle::Store>,
 }
 
 /// The installed tools and the state they keep apart from their rows.
@@ -51,16 +88,63 @@ impl std::fmt::Debug for Life {
 }
 
 impl Life {
-    /// Installs the tools into Content's state.
+    /// Installs the tools into Content's state. The Program's field catalogue (`World::schema`)
+    /// should name [`FIELDS`] before the first tool is built.
     pub fn install(w: &mut World) -> Life {
         let root = w.rt.root();
         let scope = w.new_scope_in(root);
         let clock = w.within(scope, clock::Clock::new);
-        Life { shared: Rc::new(Shared { scope, clock }) }
+        let zones: Rc<RefCell<Rc<dyn Zones>>> = Rc::new(RefCell::new(Rc::new(UtcOnly)));
+        Life { shared: Rc::new(Shared { scope, clock, zones, castles: Rc::new(castle::Store::default()) }) }
     }
 
     /// The shared second (a test replaces its wall clock with [`clock::Clock::set_source`]).
     pub fn clock(&self) -> Rc<clock::Clock> {
         self.shared.clock.clone()
+    }
+
+    /// The Program's time-zone database (the backend's `nucleus::schedule`), for clocks built from
+    /// now on; without one only UTC is known.
+    pub fn set_zones(&self, zones: Rc<dyn Zones>) {
+        *self.shared.zones.borrow_mut() = zones;
+    }
+
+    /// The builder of an item of `kind`.
+    pub fn builder(&self, kind: Kind) -> Builder {
+        match kind {
+            Kind::TimeCastle(def) => castle::castle(self.shared.castles.clone(), self.shared.clock.clone(), self.shared.zones.clone(), def),
+        }
+    }
+
+    /// A Time Castle's settings to save with the workspace (TC94).
+    pub fn castle_settings(&self, w: &World, item: ItemId) -> Option<castle::CastleDef> {
+        self.shared.castles.settings(w, item)
+    }
+
+    /// The schedule source the Program's editor saved for a Time Castle (TC90), after its
+    /// `castle::EDIT_SCHEDULE_SOURCE` event: the Protein's filters and its name.
+    pub fn set_castle_source(&self, w: &mut World, item: ItemId, source: Arc<str>, name: Arc<str>) {
+        self.shared.castles.set_source(w, item, source, name);
+    }
+
+    /// An item was closed: its kept state goes (TC101). The Program then removes the item.
+    pub fn close(&self, w: &mut World, item: ItemId) {
+        self.shared.castles.forget(w, item);
+    }
+
+    /// The Record view's "Work timer" row (WT3), for the Record tools' host slot.
+    pub fn work_timer_row(&self) -> RecordRow {
+        let clock = self.shared.clock.clone();
+        Rc::new(move |w: &mut World, parent, record| {
+            castle::timer::field(&clock, w, parent, record);
+        })
+    }
+
+    /// The Record view's work-log list (WT16–WT21), for the Record tools' host slot.
+    pub fn work_logs_row(&self) -> RecordRow {
+        let clock = self.shared.clock.clone();
+        Rc::new(move |w: &mut World, parent, record| {
+            castle::timer::logs(&clock, w, parent, record);
+        })
     }
 }

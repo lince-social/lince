@@ -15,7 +15,9 @@ in `DECISIONS.md` (LF-1 onwards). Demeter is not here: the owner is changing it 
 | Curves as strokes | `src/draw.rs` | built, tested: polylines mitred so joints stay closed at any zoom |
 | The Time Castle's face geometry | `src/castle/geometry.rs` | built, tested: the coiled spiral and the straight timeline, the cursor's phase, the redraw rate |
 | The Time Castle's entries | `src/castle/entries.rs` | built, tested: rows to entries, lanes, the upcoming order, time labels |
-| The Time Castle (rows, data, controls), the work timer | — | building next |
+| The Time Castle | `src/castle/{mod,face,geometry,entries,panel}.rs` | built, tested on the stage double (7 protocol tests) and the real Stage's null host (`tests/null_stage.rs`); not yet measured. Its parity status is `PARITY.md`'s; not built: cards, cues, animations, the straight face's peek (LF-9) |
+| The work timer | `src/castle/timer.rs` | standalone built and tested; bound to a Record built, waiting for the adapter's `work log` query and actions; hosted rows for the Record view (`Life::work_timer_row`, `work_logs_row`, LF-14) |
+| The typed contract | `src/queries.rs`, `src/actions.rs` | `LifeQuery::{Schedule, WorkLog}`, `LifeAction::{Timer, WorkLog, DeleteWorkLog}`, round-trip tested; the adapter (`crates/next/src/adapter/life.rs`) is next |
 | Karma, Frequency, Trust, instinct | — | not started (order in `PARITY.md`'s status) |
 
 Made for this crate under main's one-off: `World::set_strokes` in `crates/content` (`2cd14860`).
@@ -31,8 +33,15 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
 ## API
 
 - `Life::install(&mut World)`; `Life::clock()` (the shared second; `Clock::set_source` replaces
-  the wall clock).
-- The Program's field catalogue must name `lince_tools_life::FIELDS`.
+  the wall clock); `Life::set_zones(Rc<dyn lince_controls::schedule::Zones>)` (the Program's zone
+  database, as for the schedule editor).
+- `Life::builder(Kind::TimeCastle(CastleDef::new(sub, timer_sub, device_zone)))`; settings to save:
+  `Life::castle_settings(w, item)`; `Life::close(w, item)` when it is closed;
+  `Life::set_castle_source(w, item, filters, name)` after the `edit-schedule-source` event.
+- Events (in the clock's scope): `Record selected` (the Record, `u64`), `open-what-if` (`u64`),
+  `open-rule` (`Arc<str>`), `customise-item` and `edit-schedule-source` (`ItemId`).
+- Hosted rows for the Record view: `Life::work_timer_row()`, `Life::work_logs_row()`.
+- The Program's field catalogue must name `lince_tools_life::FIELDS` (Life's range 80–99).
 
 ## Next steps
 

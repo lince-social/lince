@@ -1,34 +1,47 @@
-//! Where an instant sits on the Time Castle's face (`05ab` §1–§3): on a coiled face, a flat
-//! spiral whose first turn runs along the rim and each later turn one pitch further in; on a
-//! straight face, a timeline across the face. Pure arithmetic over the face's size, the moment the
-//! face was drawn for, and the settings; the face is drawn from these points as strokes and boxes.
+//! Where an instant sits on the Time Castle's face (TC3–TC6, TC10, TC32–TC33): on a coiled face, a
+//! dial whose one turn covers the aperture (the horizon always equals it, TC71), bands in lanes
+//! outside its rim; on a straight face, a timeline across the face, bands in lanes below it. Pure
+//! arithmetic over the face's size, the moment the face is drawn for, and the settings.
 //!
 //! Angles start at twelve o'clock and run clockwise. With the moving cursor, "now" sits at the
-//! angle its local time takes within the aperture (with a one-hour aperture the cursor moves like
-//! a minute hand), so an instant keeps its angle as time passes and only moves one turn out per
-//! aperture; with the fixed cursor, "now" stays at twelve o'clock and the face turns under it.
+//! angle its local time takes within the aperture (with a one-hour aperture the cursor moves like a
+//! minute hand), so an instant keeps its angle as time passes; with the fixed cursor, "now" stays
+//! at twelve o'clock and the face turns under it (TC4).
 
 use crate::civil::SECOND;
 use std::f64::consts::TAU;
 
-/// The face's shape.
+/// The face's shape (TC2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
-    /// A spiral: one turn per aperture.
+    /// A dial: one turn per aperture.
     #[default]
     Coiled,
-    /// A timeline: the whole horizon across the face.
+    /// A timeline over the same span.
     Straight,
 }
 
-/// Where "now" is drawn.
+/// Where "now" is drawn (TC4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cursor {
     /// The cursor moves; the face stands still.
     #[default]
     Moving,
-    /// The cursor stays at the top; the face moves under it.
+    /// The cursor stays at the top; the face turns under it.
     Fixed,
+}
+
+/// The angle of "now" for the cursor: the local time within the aperture, or zero when fixed.
+pub fn phase(cursor: Cursor, now_ms: i64, offset_ms: i64, aperture_ms: i64) -> f64 {
+    match cursor {
+        Cursor::Fixed => 0.0,
+        Cursor::Moving => local_phase(now_ms, offset_ms, aperture_ms),
+    }
+}
+
+/// The local time of `at` within the aperture, as an angle.
+pub fn local_phase(at: i64, offset_ms: i64, aperture_ms: i64) -> f64 {
+    TAU * (at + offset_ms).rem_euclid(aperture_ms.max(1)) as f64 / aperture_ms.max(1) as f64
 }
 
 /// The face's geometry at one moment.
@@ -39,20 +52,10 @@ pub struct Geometry {
     pub size: [f32; 2],
     /// The moment drawn as "now", ms since the Unix epoch.
     pub now_ms: i64,
-    /// The time one turn covers, ms.
+    /// The time one turn (or the timeline) covers, ms.
     pub aperture_ms: i64,
-    /// How far ahead the face reaches, ms.
-    pub horizon_ms: i64,
     /// The angle of "now", radians from twelve o'clock (zero with the fixed cursor).
     pub phase: f64,
-}
-
-/// The angle of "now" for the cursor: the local time within the aperture, or zero when fixed.
-pub fn phase(cursor: Cursor, now_ms: i64, offset_ms: i64, aperture_ms: i64) -> f64 {
-    match cursor {
-        Cursor::Fixed => 0.0,
-        Cursor::Moving => TAU * (now_ms + offset_ms).rem_euclid(aperture_ms.max(1)) as f64 / aperture_ms.max(1) as f64,
-    }
 }
 
 impl Geometry {
@@ -61,61 +64,48 @@ impl Geometry {
         [self.size[0] * 0.5, self.size[1] * 0.5]
     }
 
-    /// The radius of the first turn: 40 % of the face's shorter side.
+    /// The track's radius: 40 % of the face's shorter side (TC3).
     pub fn radius(&self) -> f32 {
         self.size[0].min(self.size[1]).max(1.0) * 0.40
     }
 
-    /// Turns the horizon covers (at least one).
-    pub fn turns(&self) -> f64 {
-        (self.horizon_ms as f64 / self.aperture_ms.max(1) as f64).max(1.0)
-    }
-
-    /// The distance between two turns: the turns share the space from the rim to a fifth of the
-    /// radius, and a turn is never more than 45 % of the radius from the next.
-    pub fn pitch(&self) -> f32 {
-        let r = self.radius();
-        ((r * 0.8) / self.turns() as f32).min(r * 0.45)
-    }
-
-    /// The straight timeline's ends and height: 90 % of the width, centred, at 55 % of the height.
+    /// The straight timeline's ends: 90 % of the width, centred, through the middle (TC10).
     pub fn track(&self) -> ([f32; 2], [f32; 2]) {
-        let y = self.size[1] * 0.55;
+        let y = self.size[1] * 0.5;
         ([self.size[0] * 0.05, y], [self.size[0] * 0.95, y])
     }
 
-    /// Turns from now to `at` (none before now).
-    fn elapsed_turns(&self, at: i64) -> f64 {
-        at.saturating_sub(self.now_ms).max(0) as f64 / self.aperture_ms.max(1) as f64
+    /// The fraction of the aperture from now to `at`, within [0, 1].
+    fn fraction(&self, at: i64) -> f64 {
+        (at.saturating_sub(self.now_ms).max(0) as f64 / self.aperture_ms.max(1) as f64).min(1.0)
     }
 
-    /// The point of instant `at`, `offset` px from the track (inwards on a spiral, upwards on a
-    /// timeline: where the lanes of overlapping bands stack).
+    /// The angle of instant `at`, radians from twelve o'clock.
+    pub fn angle(&self, at: i64) -> f64 {
+        self.phase + TAU * self.fraction(at)
+    }
+
+    /// The point of instant `at`, `offset` px off the track: outwards on a dial, downwards on a
+    /// timeline (where the lanes of bands stack, TC32–TC33).
     pub fn point(&self, at: i64, offset: f32) -> [f32; 2] {
         match self.mode {
-            Mode::Coiled => {
-                let turns = self.elapsed_turns(at);
-                let angle = self.phase + TAU * turns;
-                let r = (self.radius() - self.pitch() * turns as f32 - offset).max(0.0);
-                let c = self.centre();
-                [c[0] + r * angle.sin() as f32, c[1] - r * angle.cos() as f32]
-            }
+            Mode::Coiled => self.polar(self.angle(at), self.radius() + offset),
             Mode::Straight => {
                 let (a, b) = self.track();
-                let f = at.saturating_sub(self.now_ms).max(0) as f64 / self.horizon_ms.max(1) as f64;
-                [a[0] + (b[0] - a[0]) * f as f32, a[1] - offset]
+                [a[0] + (b[0] - a[0]) * self.fraction(at) as f32, a[1] + offset]
             }
         }
     }
 
-    /// The angle of instant `at` on a coiled face, radians from twelve o'clock.
-    pub fn angle(&self, at: i64) -> f64 {
-        self.phase + TAU * self.elapsed_turns(at)
+    /// The point at `angle` and radius `r` from the centre.
+    pub fn polar(&self, angle: f64, r: f32) -> [f32; 2] {
+        let c = self.centre();
+        [c[0] + r * angle.sin() as f32, c[1] - r * angle.cos() as f32]
     }
 
     /// Points along the track from `from` to `until`, `offset` px off it, close enough that a
     /// polyline through them turns at most `crate::draw::MAX_TURN` at a joint (a timeline: its two
-    /// ends). An instant (no `until`, or an empty span) is one point.
+    /// ends). An instant (an empty span) is one point.
     pub fn samples(&self, from: i64, until: i64, offset: f32, out: &mut Vec<[f32; 2]>) {
         let from = from.max(self.now_ms);
         if until <= from {
@@ -128,8 +118,8 @@ impl Geometry {
                 out.push(self.point(until, offset));
             }
             Mode::Coiled => {
-                let span = (until - from) as f64 / self.aperture_ms.max(1) as f64 * TAU;
-                let n = ((span / f64::from(crate::draw::MAX_TURN)).ceil() as usize).clamp(1, 4096);
+                let span = (self.fraction(until) - self.fraction(from)) * TAU;
+                let n = ((span / f64::from(crate::draw::MAX_TURN)).ceil() as usize).clamp(1, 512);
                 for i in 0..=n {
                     let at = from + ((until - from) as f64 * i as f64 / n as f64).round() as i64;
                     out.push(self.point(at, offset));
@@ -138,21 +128,39 @@ impl Geometry {
         }
     }
 
-    /// How long until the face drawn for `now_ms` is half a pixel off where it should be, ms (the
-    /// rate at which the face is redrawn as time passes, `05ab` §3): with the fixed cursor the rim
-    /// turns past the cursor; with the moving cursor a coil moves a pitch out per aperture; a
-    /// timeline slides its width per horizon. At least a second.
-    pub fn redraw_every_ms(&self) -> i64 {
-        let px_per_ms = match (self.mode, self.phase == 0.0) {
-            (Mode::Straight, _) => (self.size[0] * 0.9) as f64 / self.horizon_ms.max(1) as f64,
-            (Mode::Coiled, true) => TAU * f64::from(self.radius()) / self.aperture_ms.max(1) as f64,
-            (Mode::Coiled, false) => f64::from(self.pitch()) / self.aperture_ms.max(1) as f64,
-        };
-        if px_per_ms <= 0.0 {
-            return i64::MAX;
+    /// How far the face's rim moves per ms as time passes: the dial with the fixed cursor turns its
+    /// circumference per aperture, a timeline slides its width per aperture; a moving cursor's dial
+    /// stands still (only its hand moves, [`Geometry::hand_every_ms`]).
+    fn rim_px_per_ms(&self, cursor: Cursor) -> f64 {
+        match (self.mode, cursor) {
+            (Mode::Straight, _) => (self.size[0] * 0.9) as f64 / self.aperture_ms.max(1) as f64,
+            (Mode::Coiled, Cursor::Fixed) => TAU * f64::from(self.radius()) / self.aperture_ms.max(1) as f64,
+            (Mode::Coiled, Cursor::Moving) => 0.0,
         }
-        ((0.5 / px_per_ms) as i64).max(SECOND)
     }
+
+    /// How often the face is redrawn as time passes, ms: when its rim has moved half a pixel
+    /// (`05ab` §3), at least a second apart; `i64::MAX` for a face that stands still.
+    pub fn face_every_ms(&self, cursor: Cursor) -> i64 {
+        every(self.rim_px_per_ms(cursor))
+    }
+
+    /// How often the hand (and the band ends at it) is redrawn, ms: when its tip at the rim has
+    /// moved half a pixel, at least a second apart; a timeline's now is its left end and never
+    /// moves; the fixed cursor never moves.
+    pub fn hand_every_ms(&self, cursor: Cursor) -> i64 {
+        match (self.mode, cursor) {
+            (Mode::Coiled, Cursor::Moving) => every(TAU * f64::from(self.radius()) / self.aperture_ms.max(1) as f64),
+            _ => i64::MAX,
+        }
+    }
+}
+
+fn every(px_per_ms: f64) -> i64 {
+    if px_per_ms <= 0.0 {
+        return i64::MAX;
+    }
+    ((0.5 / px_per_ms) as i64).max(SECOND)
 }
 
 #[cfg(test)]
@@ -161,7 +169,7 @@ mod tests {
     use crate::civil::{HOUR, MINUTE};
 
     fn geo(mode: Mode, cursor: Cursor, now: i64) -> Geometry {
-        Geometry { mode, size: [500.0, 500.0], now_ms: now, aperture_ms: HOUR, horizon_ms: 2 * HOUR, phase: phase(cursor, now, 0, HOUR) }
+        Geometry { mode, size: [500.0, 500.0], now_ms: now, aperture_ms: HOUR, phase: phase(cursor, now, 0, HOUR) }
     }
 
     fn close(a: [f32; 2], b: [f32; 2]) -> bool {
@@ -170,36 +178,38 @@ mod tests {
 
     #[test]
     fn the_moving_cursor_sits_where_the_local_time_falls_in_the_aperture() {
-        // 10:15 with a one-hour aperture: a quarter turn, at three o'clock on the rim.
+        // 10:15 with a one-hour aperture: a quarter turn, at three o'clock on the track.
         let now = 1_795_773_600_000 + 15 * MINUTE;
         let g = geo(Mode::Coiled, Cursor::Moving, now);
         assert!(close(g.point(now, 0.0), [250.0 + 200.0, 250.0]), "{:?}", g.point(now, 0.0));
-        // Half an hour later: half a turn on, a quarter pitch in.
-        let later = g.point(now + 30 * MINUTE, 0.0);
-        let r = 200.0 - g.pitch() * 0.5;
-        assert!(close(later, [250.0 - r, 250.0]), "{later:?}");
-        // An instant keeps its angle as time passes: drawn a minute later, 10:45 is still at nine.
+        // Half an hour later, 10 px out: at nine o'clock.
+        assert!(close(g.point(now + 30 * MINUTE, 10.0), [250.0 - 210.0, 250.0]));
+        // An instant keeps its angle as time passes.
         let g2 = geo(Mode::Coiled, Cursor::Moving, now + MINUTE);
         assert!((g2.angle(now + 30 * MINUTE).rem_euclid(TAU) - g.angle(now + 30 * MINUTE).rem_euclid(TAU)).abs() < 1e-9);
+        assert_eq!(g.face_every_ms(Cursor::Moving), i64::MAX, "a moving cursor's dial stands still");
+        assert!((1_400..=1_450).contains(&g.hand_every_ms(Cursor::Moving)), "a 200 px hand moves half a pixel in about 1.43 s: {}", g.hand_every_ms(Cursor::Moving));
     }
 
     #[test]
-    fn the_fixed_cursor_stays_at_the_top() {
+    fn the_fixed_cursor_stays_at_the_top_and_the_face_turns() {
         let now = 1_795_773_600_000 + 15 * MINUTE;
         let g = geo(Mode::Coiled, Cursor::Fixed, now);
         assert!(close(g.point(now, 0.0), [250.0, 50.0]));
-        assert!(g.redraw_every_ms() < geo(Mode::Coiled, Cursor::Moving, now).redraw_every_ms(), "a turning face is redrawn more often than a moving cursor's");
+        assert_eq!(g.hand_every_ms(Cursor::Fixed), i64::MAX);
+        let every = g.face_every_ms(Cursor::Fixed);
+        assert!((1_400..=1_450).contains(&every), "the rim moves half a pixel in about 1.43 s: {every}");
     }
 
     #[test]
-    fn a_timeline_runs_across_ninety_percent_of_the_width() {
+    fn a_timeline_runs_across_ninety_percent_of_the_width_through_the_middle() {
         let now = 1_795_773_600_000;
         let g = geo(Mode::Straight, Cursor::Moving, now);
-        assert!(close(g.point(now, 0.0), [25.0, 275.0]));
-        assert!(close(g.point(now + 2 * HOUR, 0.0), [475.0, 275.0]));
-        assert!(close(g.point(now + HOUR, 10.0), [250.0, 265.0]));
-        // Before now: at now.
-        assert!(close(g.point(now - HOUR, 0.0), [25.0, 275.0]));
+        assert!(close(g.point(now, 0.0), [25.0, 250.0]));
+        assert!(close(g.point(now + HOUR, 0.0), [475.0, 250.0]));
+        assert!(close(g.point(now + HOUR / 2, 10.0), [250.0, 260.0]));
+        assert!(close(g.point(now - HOUR, 0.0), [25.0, 250.0]), "before now: at now");
+        assert!(close(g.point(now + 2 * HOUR, 0.0), [475.0, 250.0]), "after the aperture: at its end");
     }
 
     #[test]

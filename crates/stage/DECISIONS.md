@@ -4876,3 +4876,69 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   inside a wall moves clear behind itself; inside a solid block nothing is free, the camera stays,
   the message once) and `edit_mode_off_tests_the_camera_first` (through `StageCtl::EditMode`: normal
   mode follows the move clear; inside the block edit mode stays, the message and no mode change).
+
+- **DW-26 — A World's GPU memory is made on a worker, and a spatial output composes once it has
+  landed** (the queue's item 1; render's DR-76 and its `ring_buffer`/`pin_staging_with`, 70ac0fdd;
+  compose's deferral agreed with render).
+  - **Found.** A 3D workspace's first frame spent 10–11 ms in submit and 3.2–3.5 ms in build (the
+    heavy room, round 6): on i915 the first submission that names a new buffer object allocates and
+    clears all its pages, and ANV names every allocation in every submission. The heavy room's
+    first frame named about 66 MB of fresh memory (the World's buffers with DW-20's reservation
+    for every tile its field reaches, its shadow maps, the view's layer images) and the 16 MiB
+    staging ring, which DR-76 pre-faulted on the Stage thread inside that frame; a model's growth
+    (5.5 MB of indices) cost 3.6–4 ms of submit in its frame.
+  - **Rule.** A `world-memory` worker (`stage/spatial/memory.rs`) makes every large allocation of
+    the worlds: a World's four buffers, its holes buffer and shadow maps; a spatial view's layer
+    images; a growth (DW-12, DW-20); a shadow-map growth (DW-24); a cloud's buffers; each view's
+    order buffer per cloud; and the staging ring at its 3D size, first. On an integrated GPU (or a
+    CPU device) buffers are `DeviceMapped` (render's `Buffer::new` pre-faults them where they are
+    made) and images take a host-visible device-local type, mapped, pre-faulted and unmapped; a
+    discrete GPU keeps device-only memory. The Stage queues a job with a ticket held by whoever
+    waits for it; the turn's end (`spatial_turn`) sends the queue, after any frame the turn
+    submitted, so a page is not being given while that frame's submission names its object; the
+    result lands with the turn's mail: samplers, descriptor sets and texture slots made on the Stage
+    thread (tens of µs), the ring swapped in before any set names it. A result whose asker went (a
+    World replaced, a view gone flat or resized again) is dropped: no frame named it.
+  - **The first frame waits instead of carrying it.** `set_spatial` asks for the World's buffers and
+    the view's layer at once. Compose's DR-24 deferral (render's edit, the late pipelines polled
+    first for every output) holds an output with a spatial view while those are on their way:
+    the frame comes at most a period later, whole. The wait counts only while an output is held
+    back; after `WAIT_MAX_NS` (100 ms) the frame makes what is missing on the Stage thread, as
+    before; a failed job is not waited for (asked again a second later).
+  - **Growths.** The old buffers keep drawing and what does not fit waits (DW-12); no frame is asked
+    for while a growth is on the worker (`wants_frame`); the landing damages the World's views.
+    Order buffers whose sets named outgrown buffers or a resized layer's depth get new sets over the
+    same order buffers (`SplatDraw::rebind`) instead of new memory.
+  - **Before and after:** `LINCE_STAGE_WORLD_WORKER=off` makes every job on the Stage thread where it
+    is asked, inside the frame, and holds no output back; `LINCE_STAGE_WORLD_MAPPED=off` keeps
+    device-only memory, `=buffers` maps buffers alone.
+  - **Gaps left:** a flat view's cached splat images and their order buffers are still made on the
+    Stage thread, device-only, their pages given in their first refresh frame's submit; a
+    submission of another output while the worker gives a new object its pages waits for that
+    object (several outputs only); persistently mapped buffers count in the process's resident
+    memory (render's note: VmRSS rises by the World's buffer sizes, GPU memory stays the same).
+  - **Measured** (26 November 20:52–21:01, quiet but for two capped rustc builds in the idle slice,
+    load 6.7 → 4.0, package 73–76 °C; one binary each from a clean snapshot of 8afd70cc,
+    `bins/world-gpu-dw26` and `bins/stage-proof-dw26`, the variants by environment, three runs each,
+    interleaved, the hang watcher armed: no hang; `crates/world/scripts/measure-memory.sh`,
+    `summarize-memory.py`; results in `target/next-world/measure/dw26-1126/`). "Before" is
+    `LINCE_STAGE_WORLD_WORKER=off LINCE_STAGE_WORLD_MAPPED=off`:
+
+    | | Before | After | Images device-only |
+    | --- | --- | --- | --- |
+    | A switch into the heavy room's World (`measure_a_switch_into_a_3d_workspace`): its first 3D frame | late 3/3; compose CPU 15.2 ms [14.0–19.1] (submit 10.2 [9.7–10.6], build 4.2 [3.4–8.1]); GPU 10.5 ms | **on time 3/3; compose CPU 2.78 ms [2.59–3.25] (submit 0.82 [0.79–0.88], build 0.23); GPU 4.82 ms [4.69–5.18]** | late 1/3; submit 3.74 ms [3.70–4.14] |
+    | its presentation after the switch | 46.8 ms [34.8–66.1] | 46.7 ms [45.8–52.2]; the output held back 1 [1–2] period | 45.5 ms |
+    | late frames in the 4 s after (longest run) | 4 [4–5] (1) | 2 [1–3] (1): GPU spikes at the lowest clock | 6 [3–7] (1 [1–2]) |
+    | The heavy room at the session's start: its first frame | late 3/3; compose CPU 15.2 ms (submit 10.4 [10.2–12.0]); GPU 11.2 ms | late 1/3; compose CPU 4.74 ms [4.70–5.24] (submit 3.11 [2.90–3.75]: the session's own targets, atlas and rings, DR-76's "not covered"); GPU 5.1 ms [4.5–10.7] | submit 7.33 ms |
+    | The worker | — | 5 jobs and 99.7 MB a switch, the longest 14.3 ms [12.7–15.5]; nothing made on the Stage thread, nothing stale | |
+
+    H2 with the World's memory mapped / device-only (40 s paced ×3 and 8 s back to back ×3,
+    interleaved, 20:55–21:01): paced 99.79 % [99.75–99.83] / 99.71 % [99.67–99.92] on time, late 2 /
+    3, longest run 1 / 1, GPU p99 10.18 / 10.08 ms; back to back (always tier 4: the GPU's own cost)
+    world passes 2.28 ms [2.12–2.33] / 2.19 [2.06–2.20], output pass 1.09 / 1.07, GPU p50 3.19 /
+    3.21 ms. Mapped memory may cost the world passes about 0.1 ms (4 %) at tier 4, inside the runs'
+    spread; GPU memory 172.1 / 174.1 MiB, resident 395 / 389 MiB. Images device-only put 3.7 ms of
+    submit back into the switch's first frame: both buffers and images stay mapped.
+  - **Next:** two memory workers (the World's buffers on one, the ring and the layer on the other)
+    would land a switch's memory about a period sooner (the worker's 5 jobs take 20–25 ms in a row);
+    the flat images and order buffers through the worker; the session's first frame is render's.

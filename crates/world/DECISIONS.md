@@ -480,3 +480,19 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   flat effect and its bound, a loop refused at its line, the subset and signatures, a program past
   the bound (2^13 calls), a callee declared after its caller, `deform` in the bound, a tile within
   2 ms at its worst.
+
+## Round 7 (26 November): the 3D workstream
+
+- **W-77 — F5's tile program: the engine's entry points around a checked `shade`** (`04c` C8 "Where
+  effect images are used"; the Stage's slices run it, next). `effect::program(source, mode)` checks
+  the user's functions (W-76) and appends the engine's part (`TILE_WGSL`): a triangle over the whole
+  effect image (the Stage's scissor keeps one tile's pixels, so a tile shades exactly its pixels),
+  and a fragment entry that calls `shade` at the pixel's centre in the image's 0–1 coordinates,
+  replaces a NaN component by 0, clamps to 0–1 and writes the colour premultiplied (the effect image
+  is drawn premultiplied over, as a Surface prim or a material's colour). The tile's inputs are 16
+  bytes of immediates (`EffectTileGpu`: the image's size and the time; `LinceTile` its WGSL twin,
+  reflected by test), so a flat or albedo program needs no descriptor set. The whole is validated
+  with immediates, the Stage's capability; the user's lines keep their numbers (the engine's come
+  after them), and a name of the engine's (`lince_`, `Lince`) is reported as such. **Gap:** volume
+  programs are refused until the engine's march exists (it needs the world layer's depth and the
+  camera: a set, not only immediates); `deform` is checked but not run (no deform job yet).

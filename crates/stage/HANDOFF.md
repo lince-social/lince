@@ -837,6 +837,7 @@ the per-content dispatch extracted from `hit_in_view` (53a69fa3); render's `proo
 | A records World's clouds in the flat views of its workspace, at their placements' rows (a sync each flat compose; a World only flat views show keeps buffers sized to what it holds) | `stage/spatial/flat.rs`, `install.rs`; World `records.rs` | built (a18f30c5); `spatial_records_null`, `world_gpu` on lavapipe and the GPU; DW-23 |
 | Two spatial views of one World: a window of ground holes each; shadow maps shared by plan, a view's own layer when plans differ, the map image grown once to four layers | `stage/spatial.rs`, `gpu/world.rs`; World `gpu.rs`, `shaders/world.wgsl` | built (a18f30c5); unit test, `world_gpu` two views on lavapipe and the GPU; DW-24 |
 | C9.6 before edit mode ends: a camera inside geometry moves to the first free candidate, or edit mode stays with the product's message (`spatial_may_leave_edit`, called first by shell's `set_edit_mode`, DS-80) | `stage/spatial/camera.rs`, `install.rs`; shell's `shell/screen.rs` (c531f380) | built (b10823b8, 56f4633f); `spatial_camera_null` (directly and through `StageCtl::EditMode`); DW-25 |
+| A World's GPU memory from a `world-memory` worker: its buffers with DW-20's reservation, holes and shadow maps, a view's layer images, growths, shadow growths, a cloud's buffers, order buffers and, first, the 16 MiB staging ring (render's `ring_buffer`/`pin_staging_with`, 70ac0fdd), mapped and given their pages there on an integrated GPU (DR-76); jobs sent at the turn's end, landed with its mail; compose's DR-24 deferral holds a spatial output until its World and layer have landed (≤ 100 ms, then made on the Stage thread); order buffers' sets follow growths and resized layers (`SplatDraw::rebind`); `LINCE_STAGE_WORLD_WORKER=off`, `LINCE_STAGE_WORLD_MAPPED=off/buffers` | `stage/spatial/memory.rs`, `stage/spatial.rs`, `flat.rs`, `gpu/world.rs`; render's `stage/compose.rs` (the deferral, agreed) | built (8afd70cc); null suites, `world_gpu` (the worker's jobs, no fallback) and `spatial_gpu` on lavapipe with GPU-assisted validation and on the GPU; measured below; DW-26 |
 
 ### Building, testing, measuring
 
@@ -859,7 +860,12 @@ H2 under the lock: `bash crates/world/scripts/measure-h2.sh <out dir> "<name>:<e
 `python3 crates/stage/scripts/summarize.py <out dir>`. A variant `flat-splats@<name>:<env>` runs
 the flat scenario in the same hold; `REPS`, `B2B=0`, `SECONDS_PACED`, `SECONDS_FLAT`; `BURNER=1`
 loads the capped build slice like a build during the hold. Switches: `LINCE_STAGE_LATE_FLIP=off`
-(DW-7), `LINCE_STAGE_LATE_HOLD=off` (DW-8).
+(DW-7), `LINCE_STAGE_LATE_HOLD=off` (DW-8). A 3D workspace's first frame (DW-26):
+`BIN=target/next-world/bins/world-gpu-<rev> bash crates/world/scripts/measure-memory.sh <out>
+"before:LINCE_STAGE_WORLD_WORKER=off LINCE_STAGE_WORLD_MAPPED=off" "after:"` (a switch into the
+heavy room and the heavy room at the session's start, interleaved; `TESTS`, `REPS`), summarised by
+`python3 crates/world/scripts/summarize-memory.py <out>`; `LINCE_STAGE_WORLD_LOG=1` reports each
+memory job asked and landed with its time on the worker and on the Stage thread.
 
 ### Figures
 
@@ -1010,22 +1016,47 @@ frame records); results in `target/next-world/measure/`:
 | The heavy room on the GPU, DW-22 off / on (one binary) | late 4 [1–4] / 3 [1–4] a load, the first frame in every run (fresh memory, compose 14.6–16.6 ms); GPU p99 14.7 / 14.2 ms, max 15.9 / 15.3 ms | 6c0063ff, 5 runs each interleaved, same hold |
 | Two views of one World far apart, two suns, both cameras moving | 0 shadow maps drawn in 2 s (before DW-24 each view redrew the other's every frame); the maps grew to 4 layers once | `world_gpu`, lavapipe and the GPU |
 
+**Round 7 (the 3D workstream's seventh agent, 26 November late evening).** DW-26, before
+(`LINCE_STAGE_WORLD_WORKER=off LINCE_STAGE_WORLD_MAPPED=off`) and after in one binary from a clean
+snapshot of 8afd70cc, three runs each interleaved, 20:52–21:01, quiet (two capped rustc builds),
+load 6.7 → 4.0, package 73–76 °C, hang watcher armed (no hang); `crates/world/scripts/measure-memory.sh`
+and `summarize-memory.py`; results in `target/next-world/measure/dw26-1126/`:
+
+| | Before | After |
+| --- | --- | --- |
+| A switch from a flat workspace into the heavy room's World (`world_gpu` `measure_a_switch_into_a_3d_workspace`): the first 3D frame | late 3/3; compose CPU 15.2 ms [14.0–19.1] (submit 10.2, build 4.2); GPU 10.5 ms | **on time 3/3; compose CPU 2.78 ms [2.59–3.25] (submit 0.82, build 0.23); GPU 4.82 ms** |
+| its presentation after the switch | 46.8 ms [34.8–66.1] | 46.7 ms [45.8–52.2] (held back 1 [1–2] period) |
+| late frames in the 4 s after (longest run) | 4 [4–5] (1) | 2 [1–3] (1), GPU spikes at the lowest clock |
+| The heavy room at the session's start: its first frame | late 3/3; compose CPU 15.2 ms, submit 10.4 ms | late 1/3; compose CPU 4.74 ms, submit 3.11 ms: the session's own targets, atlas and rings (render's) |
+| H2, the World's memory mapped / device-only (40 s paced, 8 s back to back, ×3) | | 99.79 % / 99.71 % on time, late 2 / 3, run 1 / 1; back to back (tier 4) world passes 2.28 / 2.19 ms, GPU p50 3.19 / 3.21 ms |
+
+With the layer and shadow images device-only (`=buffers`) a switch's first frame takes 3.7 ms of
+submit again (late in 1 of 3): images stay mapped. The worker made 5 jobs and 99.7 MB a switch, the
+longest 14.3 ms; nothing was made on the Stage thread.
+
 ### Next steps, in order
 
-1. A 3D workspace's first frame: its fresh GPU memory (11.5–15 ms of submit in the heavy room: the
-   world's buffers with the terrain's reservation, the layer images, the shadow maps). Render's
-   DR-76 pre-faults mapped allocations where they are made: allocate the world's buffers
-   `DeviceMapped` on an integrated GPU and the layer and shadow images with a host-visible type
-   there, on a worker, handing them to the Stage by mail (the world drawn a frame or two later
-   instead of one late frame); the model's index growth (5.5 MB, 3.6–4 ms of submit) the same way.
-2. F5 effects (`04c` C8, `05g` §16): the program check is built (`lince_world::effect`, W-76);
-   next the effect views' rings, the slices (≤ 2 ms worst case from `effect::tile_px`, a quarter of
-   the period for all, one in flight, their own submission after a frame's — render's submission
-   path, agreed first), U13 from the calibration, and the three modes (flat as a Surface prim,
-   albedo as a material's colour and glow in the world pass, volume marched in the `over` pass).
-3. Picking's gaps (DW-19): DS-54's held poses in 3D, edit mode's resize handles, a slab seen
+1. F5 effects (`04c` C8, `05g` §16): the program check (W-76) and the tile program (W-77,
+   `effect::program`: the engine's entry points, 16 bytes of immediates) are built. Next, on render's
+   slice API (agreed 26 November evening: a slice takes a frame slot and a serial,
+   `Stage::take_serial`, `FramePool::begin_slice`, `SliceEncoder::submit`, `FramePool::slice_done`;
+   render writes it): the program's pipeline made on the memory worker; an effect view's ring of two
+   images (from the worker); the scheduler (25 % of the period for all, slices ≤ 2 ms worst case from
+   `effect::tile_px`, one in flight, est from measured ns per px); `effect_slice_after_frame(o, t)`
+   in compose right after `host.present(...)` (send render the exact line), `gpu_queue.submitted`
+   and `completed` around it; the flat mode as a Stage Surface prim at the item's row (DW-11's
+   mechanism, the record switched between the two images); U13 calibrated from a known program's
+   tiles at the GPU's lowest clock; then albedo (a world material's texture slot) and volume (the
+   march in the slice against the layer's depth, the quad in `over`).
+2. Picking's gaps (DW-19): DS-54's held poses in 3D, edit mode's resize handles, a slab seen
    edge-on.
-4. The late frames that stay are the GPU's lowest clock (owner decision `05u` #41, the 350 MHz
+3. From DW-26: two memory workers (the World's buffers on one, the ring and layer on the other) to
+   land a switch's memory a period sooner; flat splat images and their order buffers through the
+   worker; a quiet 3D session's staging need computed from what is pending, so the ring could follow
+   it rather than stay pinned (render's preference).
+4. The staging ring's upload cost (about 0.2 ms per MB on the Stage thread, at most 4 MiB a frame);
+   releasing a hidden 3D workspace's World after a quiet period.
+5. The late frames that stay are the GPU's lowest clock (owner decision `05u` #41, the 350 MHz
    floor, removes them); the clock's power law and cap are this GPU's (a calibration per device,
    DW-21, DW-22).
 
@@ -1036,8 +1067,12 @@ frame records); results in `target/next-world/measure/`:
 - Several clouds in one view are drawn far to near by cloud, not merged per splat (DW-1).
 - A flat view's refresh frames are full-damage frames (DW-3).
 - A rotated flat camera shows no cached image (DW-3).
-- A 3D workspace's first frame binds its fresh GPU memory in its submit (11.5–15 ms with the heavy
-  room's terrain sized at once, DW-20): next step 1.
+- A flat view's cached splat images and their order buffers are still made on the Stage thread,
+  device-only: their pages come in their first refresh frame's submit (DW-26's gap).
+- A submission of another output while the memory worker gives a new object its pages waits for
+  that object (several outputs only, DW-26).
+- The World's buffers stay mapped (DW-26): a 3D session's resident memory counts them where the
+  measure counts shmem pages; its GPU memory does not grow.
 - Leaving edit mode is refused with command 0 (`UiEvent::CommandRefused`): the screen table has
   no id for it (DW-25).
 - The camera's fly keys go to a focused card that has the keyboard (DS-68): a follow started by Tab

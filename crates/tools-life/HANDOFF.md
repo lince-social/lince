@@ -28,6 +28,9 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
 - Build and test only through the guard: `crates/tools-life/scripts/cargo.sh test -p lince-tools-life`
   (dev shell, `target/next-life`, two jobs, the shared measuring-lock guard; `ENGINE=1` adds the
   engine's compiler wrapper for `lince-next`).
+- A commit's own tree is checked in one snapshot directory with `target/next-life-snap` only (07 §4: a
+  snapshot never shares a target directory with the shared tree), `cargo check` of the packages the
+  commit touches; delete `target/next-life-snap` when a round ends.
 - Tests on the stage double use `tests/common/mod.rs`: the field catalogue, a fake wall clock
   (`FakeClock`, `pass` moves it and runs Content's timers), snapshot and patch helpers;
   `tests/null_stage.rs` drives the real Stage's null host (a real press; frames only when the
@@ -51,28 +54,26 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
 - Hosted rows for the Record view: `Life::work_timer_row()`, `Life::work_logs_row()`.
 - The Program's field catalogue must name `lince_tools_life::FIELDS` (Life's range 80–99).
 
-## The Program side (`crates/next`)
+## The Program side (`crates/next`), committed
 
-- `crates/next/src/life.rs` (Life's): P-69's seam — `TIME_CASTLE` ("life.time-castle"), `install` (Life
-  with `ZonesDb`, a chrono-tz database that the schedule editor could share), `declare` (the castle's
-  settings read with defaults for anything unreadable, watched for saving through `saving::watch`),
-  `forget`, `seed_ops` (no default elements: the marker only), `starting_settings` (the device's zone,
-  `TZ` or `/etc/localtime`), and the settings round trip (tested).
-- `crates/next/src/adapter/life.rs` (Life's): P-73's `computed::Query` for `LifeQuery::{Schedule,
-  WorkLog, KarmaRules}` (Schedule rows given Life's names; the work-log lookup by uid or slug; the Karma
-  rules with their three fields by kind), `mutation` for the stopwatch's `Timer`/`WorkLog`, and
-  `engine_action` for `SaveRule`/`PauseRule`/`DeleteRule`. **Uncommitted, undeclared**: it needs P-73
-  (`adapter/computed.rs`) committed; then its `mod life;` line, the `Subscribe` arm
-  (`computed_subscribe(sub, Arc::new(life::Computed(q)), &demand)`), the `Action` arm (engine action, else
-  journaled mutation on the Record) and the `estimate_min` write in `mutation()` (lines in `main`'s
-  message of 27 November).
-- The wiring lines (Cargo.toml, `mod life;`, store `KINDS`/`TOOLS`, `window.rs` install, fields 80–96
-  and `TOOL_FIELDS`) are exact edits in the Program's files, committed through a private index.
+- `4373c9ac` (P-69's seam): `crates/next/src/life.rs` — `TIME_CASTLE` ("life.time-castle"), `install`
+  (Life with `ZonesDb`, a chrono-tz database the schedule editor could share), `declare` (settings read
+  with defaults for anything unreadable, watched through `saving::watch`), `forget`, `seed_ops` (no
+  default elements), `starting_settings` (the device's zone from `TZ` or `/etc/localtime`); store `KINDS`
+  ("Time Castle", 420 × 420, Sands) and `TOOLS`; `window.rs` installs Life after the boards; fields
+  80–96 and Life's `TOOL_FIELDS` line.
+- `a79f0bf0` (P-73's plug-ins): `crates/next/src/adapter/life.rs` — `Computed(LifeQuery)` for the
+  schedule (Schedule rows given Life's names, the forecast's status as a row), a stopwatch's Record and
+  the Karma rules; `mutation` (the stopwatch's Timer/WorkLog, journaled) and `engine_action` (Karma's
+  SaveRule/PauseRule/DeleteRule); `adapter/mod.rs`'s `mod life;`, Subscribe and Action arms and the
+  `estimate_min` write; `crates/tool-hosts`' `WorkTimer` and `WorkLogs` (agreed with Records), installed
+  in `life::install`.
+- Not yet: the Karma Castle's store entry and `declare` arm (kind "life.karma", its filter saved, K26).
 
 ## Next steps (in order)
 
-1. After P-73: commit `adapter/life.rs` and its arms; then the Karma Castle's store entry and its
-   `declare` arm in `crates/next/src/life.rs` (kind "life.karma", the filter saved, K26).
+1. The Karma Castle's store entry and its `declare` arm in `crates/next/src/life.rs` (kind "life.karma",
+   980 × 620, its filter saved, K26), through exact edits of `store::KINDS`.
 2. The Protein Area's "Record selected" listener (TC60–TC62), under `main`'s one-off in
    `crates/components/src/protein.rs`, with a test and a note in `crates/content/HANDOFF.md`. It needs two
    parts: the Area's `listen_record_selection` setting and its listener (the payload is the Record's
@@ -82,7 +83,8 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
 3. The Time Castle's remaining lines: the straight face's peek (TC63), the button's tint (TC67); cards
    (TC39–TC46) when the Stage can anchor spawned cards to points of the face; cues (TC82–TC87) when the core
    has audio; a Stage-rotated face for the fixed cursor (LF-6).
-4. Karma beyond the table (K34–K144): ask `main` for receipts carrying data and cancellable jobs (the exact
-   API: a reply payload on `World::receipt`, progress, a Stop that cancels quickly), and for live sources
-   (Records with numeric extensions, Frequencies, Transfers, the execution state).
+4. Karma beyond the table (K34–K144): Content's C-122 (round 10) gives runs with progress, a quick Stop
+   and replies carrying data (`World::run`, `run_state`, `stop`, `forget_run`, `Accepted.reply`), agreed
+   with Content on 27 November; the previews, simulation and readings go on it. Live sources still to ask
+   for: Records with numeric extensions, Frequencies, Transfers, the execution state.
 5. Frequency (F1–F62), Trust (TR1–TR143), instinct's reader, import and habit helper (I1–I62).

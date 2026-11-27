@@ -152,3 +152,12 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   condition 270, threshold 90, consequence 210 px) and a cell cuts what does not fit; "Pause rule" or "Resume
   rule" and "Delete {label}" are always shown beside a row, so the keyboard and a screen reader reach them
   (X3), not only on hover.
+
+## Commit checks under 07 §4's snapshot rule (27 November, evening)
+
+- After Records found that a snapshot and the shared tree built into one target directory share each
+  workspace crate's artifact, `target/next-life` was cleared of the workspace crates' units
+  (`tools/forget-workspace-artifacts.sh`), every Life commit was checked again on its own tree in one
+  snapshot directory with `target/next-life-snap` (`cargo check` of the packages it touches:
+  `lince-tools-life` for 92db653f, 12542a47 and 88857051; `lince-next` with the wrapper for 4373c9ac and
+  a79f0bf0), and the crate's 40 tests were run again in the shared tree with fresh artifacts: all pass.

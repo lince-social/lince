@@ -23,6 +23,8 @@ use crate::saving::Settings;
 
 /// The saved scene's kind of a Time Castle (`Content::Native`).
 pub const TIME_CASTLE: &str = "life.time-castle";
+/// The saved scene's kind of a Karma Castle (K1).
+pub const KARMA: &str = "life.karma";
 /// The workspace setting that says Life has seen it (it has no default elements).
 pub const SEEDED: &str = "life.seeded";
 
@@ -44,13 +46,15 @@ pub mod key {
     pub const TIMER_REF: &str = "castle.timer.reference";
     /// The standalone intervals, as JSON (`[{"id","start","end"}]`, at most 65,536 bytes, TC99).
     pub const TIMER_LOGS: &str = "castle.timer.logs";
+    /// A Karma Castle's filter (K26).
+    pub const KARMA_FILTER: &str = "karma.filter";
 }
 
 /// The longest standalone log kept (TC99).
 const MAX_TIMER_BYTES: usize = 65_536;
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == TIME_CASTLE
+    kind == TIME_CASTLE || kind == KARMA
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -183,6 +187,15 @@ pub fn castle_settings(d: &CastleDef) -> Settings {
 /// settings, its settings watched for saving; false for another kind (or before Life is installed).
 pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
     let Some(l) = w.ext::<Installed>() else { return false };
+    if kind == KARMA {
+        // K26: the filter is saved; one over 256 characters comes back empty.
+        let filter = text(settings, key::KARMA_FILTER).filter(|f| f.chars().count() <= lince_tools_life::karma::MAX_FILTER_CHARS).unwrap_or("");
+        let def = lince_tools_life::karma::KarmaDef { sub: w.own_sub(), filter: Arc::from(filter) };
+        let life = l.life.clone();
+        crate::saving::watch(w, item, pid, settings, Rc::new(move |w: &mut World, item| life.karma_settings(w, item).map(|d| vec![(Text::from(key::KARMA_FILTER), Value::Text(Text::from(&*d.filter)))]).unwrap_or_default()));
+        w.add_item(item, title, l.life.builder(Kind::Karma(def)));
+        return true;
+    }
     if kind != TIME_CASTLE {
         return false;
     }

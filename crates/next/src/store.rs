@@ -49,7 +49,7 @@ pub struct Entry {
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
 /// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
 /// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
-pub const KINDS: [Entry; 10] = [
+pub const KINDS: [Entry; 11] = [
     Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
     Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
     Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
@@ -59,6 +59,7 @@ pub const KINDS: [Entry; 10] = [
     Entry { kind: "todo", name: "Todo", description: "A live task queue with completion, undo, and saved Proteins.", size: [520.0, 540.0], group: StoreGroup::Sands },
     Entry { kind: "kanban", name: "Kanban", description: "Tasks in seven columns: a card dropped in a column takes its quantity and concept.", size: [4_760.0, 720.0], group: StoreGroup::Castles },
     Entry { kind: crate::life::TIME_CASTLE, name: "Time Castle", description: "A quiet clock for upcoming work. Unfold the timeline or open its scheduling and stopwatch controls.", size: [420.0, 420.0], group: StoreGroup::Sands },
+    Entry { kind: crate::life::KARMA, name: "Karma Castle", description: "Condition, threshold, consequence. Reuse fields and watch live readings.", size: [980.0, 620.0], group: StoreGroup::Castles },
     Entry { kind: crate::records::EXTENSIONS, name: "Extension Editor", description: "Schemas, fields and state labels", size: [660.0, 640.0], group: StoreGroup::Castles },
 ];
 

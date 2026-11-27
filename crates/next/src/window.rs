@@ -803,10 +803,11 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     // The default elements (P-31): pinned or filling, layered and shown by their rule from the
     // first frame, with their persistent ids so that their moves are saved.
     let elements = crate::elements::place(&mut stage, ws, &s.elements);
-    // What was added at runtime before, where it was saved (P-36).
-    let restored = crate::adding::place(&mut stage, ws, [0.0, 0.0], &s.restored);
-    // Saved groups come back as groups (DS-50), once their members are placed.
     placed.extend(elements.iter().map(|e| (e.pid, e.item)));
+    // What was added at runtime before, where it was saved (P-36); the boards' notification
+    // elements too, the bell revealed by the corner mark (P-69).
+    let restored = crate::adding::place_with(&mut stage, ws, [0.0, 0.0], &s.restored, false, &placed);
+    // Saved groups come back as groups (DS-50), once their members are placed.
     placed.extend(s.restored.iter().zip(&restored).filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))));
     crate::adding::regroup(&mut stage, &s.groups, &placed);
     // The shortcut editor's bindings for the commands the Stage carries out (P-41).
@@ -909,6 +910,15 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             seeded_others.push(op);
         }
     }
+    // The tool crates' default elements (the boards' notification elements, P-69), once, in every
+    // workspace seeded before they were wired (a new workspace gets them with its other defaults).
+    let every: Vec<Pid> = scene.workspaces_in_order().into_iter().map(|w| w.pid).collect();
+    for ws in every {
+        for op in crate::store::seed_tools(&scene, ws) {
+            scene.apply(&op).map_err(|e| io::Error::other(format!("seeding the tools' default elements: {e}")))?;
+            seeded_others.push(op);
+        }
+    }
     // The other workspaces as the Stage places them: those in the trash held until restored.
     let (others, held, order) = crate::spaces::loads(&scene, workspace, &crate::world3d::assets_dir(&config.data_dir));
     let shown_cameras = scene.workspaces.get(&workspace).map(|w| w.cameras).unwrap_or_default();
@@ -920,6 +930,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The picker's last folders (P-59): read here, off the Content thread.
     let folders_file = config.data_dir.join(crate::folders::KEPT_FILE);
     feed.folders = crate::folders::Kept::read(&folders_file);
+    // The threads' drafts (P-72), likewise; written by a lowered writer of their own.
+    let drafts_file = config.data_dir.join(crate::drafts::FILE);
+    let saved_drafts = crate::drafts::read(&drafts_file);
     let stage_chords = crate::commands::rebind(&crate::commands::stage_bindings(&feed.table, &Default::default()), &crate::commands::stage_bindings(&feed.table, &feed.bindings));
     let members: Vec<SavedMember> = scene
         .members_of(rel.area)
@@ -940,6 +953,12 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let plan = opts.priorities.then(crate::priority::Plan::probe);
     // ... and kept by a writer of their own (file work never competes with the frontend, `05n` §7).
     feed.folders_writer = crate::folders::KeptWriter::spawn(folders_file, Box::new(move || {
+        if let Some(plan) = plan {
+            let _ = plan.apply(crate::priority::Class::Lowered);
+        }
+    }))
+    .ok();
+    let drafts_writer = crate::drafts::Writer::spawn(drafts_file, Box::new(move || {
         if let Some(plan) = plan {
             let _ = plan.apply(crate::priority::Class::Lowered);
         }
@@ -1136,20 +1155,37 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
         let mut c = Content::new(grants, fonts)?;
         let _ = poster_tx.send(c.w.poster());
+        // What the Stage thread tells Content of its own accord (Overview after a move, DS-81).
+        adder.content(c.w.poster());
         c.w.mono_face = MONO_FACE;
         let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
         c.w.schema = FieldCatalogue::new(&catalogue);
+        // The boards (P-69): installed before any of their items is declared; what tools keep of
+        // their own (a calendar's month, an assertion view's choice) saved as their settings.
+        crate::boards::install(&mut c.w, first_shown);
+        crate::drafts::keep(&mut c.w, saved_drafts, drafts_writer);
+        crate::saving::install(&mut c.w, Some(adder.clone()));
         // The relation Area's workspace: declared now when it is shown, else at its first showing
         // (P-44, P-45), its Area through a declaration that waits.
         let workspace_tools = crate::elements::declare(&mut c.w, if start_shown { &placed_elements } else { &[] }, canvas);
         let model = workspace_tools.model();
         let tools = if start_shown {
+            if let Some(item) = area_item {
+                crate::boards::note_area(&mut c.w, canvas, item, &area_title, &def.query);
+            }
             crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[])
         } else {
             let tools = lince_components::Tools::install(&mut c.w);
             if let Some(item) = area_item {
                 let (t, d, title) = (tools.clone(), def.clone(), area_title.clone());
-                crate::spaces::later(&mut c.w, canvas, Box::new(move |w: &mut lince_content::world::World| t.declare(w, item, &title, lince_components::Kind::ProteinArea(d))));
+                crate::spaces::later(
+                    &mut c.w,
+                    canvas,
+                    Box::new(move |w: &mut lince_content::world::World| {
+                        crate::boards::note_area(w, canvas, item, &title, &d.query);
+                        t.declare(w, item, &title, lince_components::Kind::ProteinArea(d));
+                    }),
+                );
             }
             tools
         };

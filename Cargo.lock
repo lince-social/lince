@@ -9227,6 +9227,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "image 0.25.10",
+ "jpeg-decoder",
  "lince-stage",
  "lince-wire",
  "parley",
@@ -9632,6 +9633,7 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "accesskit_unix 0.22.1",
+ "chrono",
  "engine",
  "libc",
  "libsqlite3-sys",

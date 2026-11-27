@@ -17,7 +17,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::core::{Cleanup, Config, JournalCore, Nanos, SnapshotJob, Stats, SyncTask};
 use lince_scene::Scene;
+use lince_scene::model::Text;
 use lince_scene::op::{ApplyError, Batch, UndoGroup};
+use lince_scene::undo::Undone;
 use crate::recover::Recovered;
 use crate::storage::{DirStorage, Storage};
 
@@ -43,6 +45,9 @@ enum Msg {
     Snapshot,
     /// A copy of the saved scene, answered once the batches drained with it are applied.
     Read(mpsc::Sender<Scene>),
+    /// Undo (or redo) the newest user action, in queue order: after every batch this sender
+    /// pushed before.
+    Undo { redo: bool, reply: mpsc::Sender<Option<Undone>> },
 }
 
 /// Something the owner of the journal should know.
@@ -74,6 +79,25 @@ pub enum FlushError {
 struct Shared {
     stop: AtomicBool,
     failed: AtomicBool,
+    /// What an undo and a redo would do now, by their actions' labels (P-71).
+    labels: std::sync::Mutex<(Option<Text>, Option<Text>)>,
+}
+
+/// What an undo and a redo would do now, for an Undo command's name ("Undo move of 'Kanban'").
+#[derive(Clone)]
+pub struct UndoLabels(Arc<Shared>);
+
+impl std::fmt::Debug for UndoLabels {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("UndoLabels").field(&self.get()).finish()
+    }
+}
+
+impl UndoLabels {
+    /// The labels of the newest undoable and the newest redoable action.
+    pub fn get(&self) -> (Option<Text>, Option<Text>) {
+        self.0.labels.lock().map(|l| l.clone()).unwrap_or_default()
+    }
 }
 
 /// One thread's way into the journal. Never blocks.
@@ -186,6 +210,16 @@ impl Sender {
         self.send(Msg::Read(tx));
         rx
     }
+
+    /// Undoes the newest user action (`redo`: redoes the newest undone one) once the journal has
+    /// applied everything this sender pushed before. The answer comes on the receiver: what was
+    /// applied (journaled as one unit of the action's group) and what changed since and was left
+    /// alone, or `None` when there was nothing to undo (P-71).
+    pub fn undo(&mut self, redo: bool) -> mpsc::Receiver<Option<Undone>> {
+        let (tx, rx) = mpsc::channel();
+        self.send(Msg::Undo { redo, reply: tx });
+        rx
+    }
 }
 
 impl lince_scene::BatchSink for Sender {
@@ -197,6 +231,9 @@ impl lince_scene::BatchSink for Sender {
     }
     fn read_scene(&mut self) -> Option<mpsc::Receiver<Scene>> {
         Some(Sender::read_scene(self))
+    }
+    fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<Undone>>> {
+        Some(Sender::undo(self, redo))
     }
 }
 
@@ -236,7 +273,7 @@ impl Journal {
     pub fn open_with<S: Storage>(storage: S, options: Options) -> io::Result<(Journal, Recovered, Vec<Sender>)> {
         let epoch = Instant::now();
         let (core, recovered) = JournalCore::open(storage, options.config.clone(), 0)?;
-        let shared = Arc::new(Shared { stop: AtomicBool::new(false), failed: AtomicBool::new(false) });
+        let shared = Arc::new(Shared { stop: AtomicBool::new(false), failed: AtomicBool::new(false), labels: std::sync::Mutex::new((None, None)) });
         let (event_tx, events) = rtrb::RingBuffer::new(1_024);
         let mut lanes = Vec::new();
         let mut halves = Vec::new();
@@ -261,6 +298,11 @@ impl Journal {
     /// The next event, if any.
     pub fn poll_event(&mut self) -> Option<Event> {
         self.events.pop().ok()
+    }
+
+    /// What an undo and a redo would do now, kept current by the journal's thread.
+    pub fn undo_labels(&self) -> UndoLabels {
+        UndoLabels(Arc::clone(&self.shared))
     }
 
     /// Whether a write or sync has failed since the start.
@@ -412,10 +454,19 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
         let (t, wall) = (now(), wall_ms());
         let mut flushes = Vec::new();
         let mut reads = Vec::new();
+        // The labels change with each user action and each undo, before anyone hears of it.
+        let relabel = |core: &JournalCore<S>| {
+            if let Ok(mut labels) = shared.labels.lock() {
+                *labels = core.undo_labels();
+            }
+        };
         for (lane, msg) in drained.drain(..) {
             match msg {
                 Msg::Batch(batch) => {
                     let (pushed, result) = core.push(t, wall, &batch);
+                    if batch.group != 0 && pushed.written > 0 {
+                        relabel(&core);
+                    }
                     for (_, error) in pushed.rejected {
                         emit(&mut events, Event::Rejected { group: batch.group, error });
                     }
@@ -426,6 +477,14 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
                 Msg::Flush { token, waiter } => flushes.push((lane, token, waiter)),
                 Msg::Snapshot => want_snapshot = true,
                 Msg::Read(tx) => reads.push(tx),
+                Msg::Undo { redo, reply } => {
+                    let (undone, result) = core.undo(t, wall, redo);
+                    relabel(&core);
+                    let _ = reply.send(undone);
+                    if let Err(e) = result {
+                        fail(&mut events, &e);
+                    }
+                }
             }
         }
         // Reads see every batch drained with them, whichever queue it came by.

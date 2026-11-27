@@ -68,6 +68,9 @@ pub struct Saved {
     pub corner: Option<Pid>,
     pub toolbar: Option<Pid>,
     pub always: bool,
+    /// Its notification bell (P-69): revealed with the toolbar, so "Always show controls" sets its
+    /// rule too.
+    pub bell: Option<Pid>,
     /// Its Stage workspace once the Stage holds it, and the items of its corner mark and toolbar
     /// there (P-44).
     pub stage: Option<u8>,
@@ -92,6 +95,7 @@ impl Saved {
             corner: pid_of(lince_tools_workspace::Kind::CornerMark).map(|(p, _)| p),
             toolbar: toolbar.map(|(p, _)| p),
             always: toolbar.is_some_and(|(_, v)| v == Visibility::Always),
+            bell: crate::boards::bell_pid(scene, ws.pid),
             stage: None,
             items: Items::default(),
         }
@@ -379,14 +383,15 @@ impl Feed {
             Setting::AlwaysControls(b) => {
                 let active = self.active;
                 let w = self.workspaces.iter_mut().find(|w| w.pid == active)?;
-                let (toolbar, corner) = (w.toolbar?, w.corner);
+                let (toolbar, corner, bell) = (w.toolbar?, w.corner, w.bell);
                 let visibility = match (b, corner) {
                     (true, _) | (false, None) => Visibility::Always,
                     (false, Some(trigger)) => Visibility::Reveal { trigger, hide_ms: REVEAL_MS },
                 };
                 w.always = b;
                 st.always_controls = b;
-                vec![SceneOp::SetPlacement { pid: toolbar, value: PlacementValue::Visibility(visibility) }]
+                // The bell shows with the toolbar (N1, P-69).
+                [Some(toolbar), bell].into_iter().flatten().map(|pid| SceneOp::SetPlacement { pid, value: PlacementValue::Visibility(visibility) }).collect()
             }
             Setting::Physics(b) => {
                 if let Some(w) = self.shown_mut() {
@@ -598,6 +603,8 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
     if output != 0 {
         return;
     }
+    // A calendar links the Protein Areas of the workspace shown (C54, P-69).
+    crate::boards::shown(w, ws);
     let left = sh.feed.borrow_mut().show(ws);
     if let Some(left) = left {
         adder.save_camera(left);
@@ -635,6 +642,12 @@ fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
     let m = sh.tools.model();
     w.set(m.overview_spaces, spaces);
     w.set(m.overview_items, items);
+}
+
+/// Overview's items and live previews again after a move the Stage carried out (stage DS-81): the
+/// moved item's button shows in its new card.
+pub fn refresh_overview(w: &mut World, held: Vec<crate::overview::Held>) {
+    set_overview(w, held);
 }
 
 /// A workspace the Stage placed for the panel (created, or back from the trash): the feed learns
@@ -749,10 +762,12 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
                     // batch does).
                     Op::Set(Setting::AlwaysControls(b)) => {
                         let items = shared.feed.borrow().items();
-                        if let Some(bar) = items.toolbar {
+                        // The bell shows with the toolbar (N1, P-69).
+                        let bell = shared.feed.borrow().shown().and_then(|s| s.stage).and_then(|s| crate::boards::bell_of(w, s));
+                        for shown in [items.toolbar, bell].into_iter().flatten() {
                             match (b, items.corner) {
-                                (false, Some(corner)) => w.reveal(bar, corner, REVEAL_MS),
-                                _ => w.set_visible(bar, lince_wire::screen::Visible::Always),
+                                (false, Some(corner)) => w.reveal(shown, corner, REVEAL_MS),
+                                _ => w.set_visible(shown, lince_wire::screen::Visible::Always),
                             }
                         }
                         adder.save(ops);
@@ -1208,6 +1223,132 @@ mod tests {
         content.join().expect("content stops");
         let _ = canvas;
         let _ = daily_ws;
+    }
+
+    /// Stage DS-81 with P-61: a move the Stage queued (Overview's drag between previews asks the
+    /// same way, under `PREVIEW_MOVE`) is checked against the journal's copy of the saved scene,
+    /// saved as one batch and carried out; then Content has Overview's items again, the moved item
+    /// in its new workspace's card and no longer in its old one's (OV29).
+    #[test]
+    fn a_carried_out_move_refreshes_overviews_items() {
+        use crate::adding::{Ext, SharedSink};
+        use crate::spaces::Load;
+        use lince_scene::{Batch, BatchSink, Cameras, NewPlacement, ZAt};
+        use lince_stage::stage::proto::StageCtl;
+        use std::collections::HashMap;
+        use std::sync::mpsc;
+        use std::time::{Duration, Instant};
+        const PATIENCE: Duration = Duration::from_secs(30);
+        /// The batches for the test thread, and the saved scene as the journal copies it.
+        struct Journalish {
+            tx: mpsc::Sender<Batch>,
+            scene: Scene,
+        }
+        impl BatchSink for Journalish {
+            fn push(&mut self, batch: Batch) {
+                let _ = self.tx.send(batch);
+            }
+            fn pump(&mut self) -> bool {
+                true
+            }
+            fn read_scene(&mut self) -> Option<mpsc::Receiver<Scene>> {
+                let (t, r) = mpsc::channel();
+                let _ = t.send(self.scene.clone());
+                Some(r)
+            }
+        }
+        // Graph (shown) with a composition saved at (200, 100), and Daily, both with their
+        // default elements.
+        let (mut scene, a, b) = scene();
+        for op in crate::elements::seed(&scene, b).expect("seeded") {
+            scene.apply(&op).expect("Daily's defaults");
+        }
+        let mut p = crate::adding::new_placement(lince_scene::Content::Native { kind: Text::from("composition") }, [200.0, 100.0], [300.0, 200.0], "Notes");
+        p.workspace = a;
+        let moved = p.pid;
+        scene.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() }))).expect("the composition");
+        let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
+        let (stage_ends, content_ends, _dynamics) = lince_wire::channels().expect("rings");
+        let cfg = lince_stage::harness::NullStageConfig { fonts: Some(fonts.clone()), ..Default::default() };
+        let (tx, batches) = mpsc::channel();
+        let graph_elements = crate::elements::saved(&scene, a);
+        let graph_restored = crate::store::restorable(&scene, a, Pid::NIL);
+        let restoring = graph_restored.clone();
+        let daily_load = Load::of(&scene, b, Pid::NIL);
+        let journal = scene.clone();
+        let (mut stage, grants, (adder, canvas, graph_placed, ids, daily_placed)) = lince_stage::harness::spawn_null_with(cfg, stage_ends, move |s| {
+            let canvas = s.add_workspace();
+            let v = s.add_view(0, canvas);
+            s.set_camera(v, [0.0, 0.0], 1.0);
+            s.set_workspace_pid(canvas, a);
+            let sink = SharedSink::new(Box::new(Journalish { tx, scene: journal }));
+            s.set_batch_sink(Box::new(sink.clone()));
+            let graph_placed = crate::elements::place(s, canvas, &graph_elements);
+            let known: HashMap<Pid, ItemId> = graph_placed.iter().map(|e| (e.pid, e.item)).collect();
+            let ids = crate::adding::place_with(s, canvas, [0.0, 0.0], &restoring, false, &known);
+            let daily_placed = crate::spaces::place(s, &daily_load);
+            let (mut ext, adder) = Ext::new(None, canvas, a, Some(sink)).expect("the extension");
+            ext.spaces_mut().placed(a, canvas, Cameras::default());
+            ext.spaces_mut().placed(b, daily_placed.stage, daily_load.cameras);
+            ext.spaces_mut().set_order(s, &[a, b]);
+            ((adder, canvas, graph_placed, ids, daily_placed), ext)
+        })
+        .expect("the null host starts");
+        let item = graph_restored.iter().zip(&ids).find(|(n, _)| n.placement.pid == moved).and_then(|(_, i)| *i).expect("the composition placed");
+        let daily = daily_placed.stage;
+        let (go_tx, go_rx) = mpsc::channel::<Box<dyn FnOnce(&mut World) + Send>>();
+        let content_scene = scene.clone();
+        let content = std::thread::spawn(move || {
+            let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
+            adder.content(c.w.poster());
+            let tools = lince_components::Tools::install(&mut c.w);
+            let ws_tools = crate::elements::declare(&mut c.w, &graph_placed, canvas);
+            c.w.set_ext(Rc::new(crate::store::Placing { tools, workspace: ws_tools.clone(), canvas: std::cell::Cell::new(canvas), adder: Some(adder.clone()), view: 0, sands: Default::default() }));
+            let mut f = Feed::from_scene(&content_scene, a, crate::commands::table(), PathBuf::from("/nonexistent/interface.lingua"));
+            f.placed(a, canvas, Items::of(&graph_placed));
+            f.placed(b, daily_placed.stage, daily_placed.items());
+            crate::spaces::hold(&mut c.w, daily_placed);
+            let _rest = install(&mut c.w, &ws_tools, f, adder);
+            let poster = c.w.poster();
+            std::thread::spawn(move || {
+                while let Ok(f) = go_rx.recv() {
+                    poster.post(f);
+                }
+            });
+            c.run(content_ends, None);
+        });
+        // Overview's previews as Content has them: each Stage workspace and the items in its card.
+        let previews = |go: &mpsc::Sender<Box<dyn FnOnce(&mut World) + Send>>| -> Vec<(u8, Vec<ItemId>)> {
+            let (rtx, rrx) = mpsc::channel();
+            go.send(Box::new(move |w: &mut World| {
+                let m = w.ext::<Shared>().expect("the model").tools.model();
+                let v = w.peek(m.overview_spaces).unwrap_or_default().into_iter().map(|s| (s.stage, s.boxes.iter().map(|(i, _)| *i).collect())).collect();
+                let _ = rtx.send(v);
+            }))
+            .expect("posted");
+            rrx.recv_timeout(PATIENCE).expect("Content answers")
+        };
+        assert!(stage.settle(Duration::from_millis(50), PATIENCE), "the start rests");
+        assert!(previews(&go_tx).is_empty(), "Overview was never opened");
+        // The composition with the keyboard, then "Move item to workspace 2".
+        stage.send(StageCtl::Focus { item });
+        go_tx.send(Box::new(|w: &mut World| w.stage_command(lince_wire::screen::command::move_to_workspace(1)))).expect("posted");
+        let batch = batches.recv_timeout(PATIENCE).expect("the move is saved");
+        assert_eq!(batch.ops, [SceneOp::Stack { pid: moved, workspace: b, at: ZAt::Top }]);
+        assert_ne!(batch.group & (1 << 63), 0, "the Program's undo range");
+        let deadline = Instant::now() + PATIENCE;
+        let now = loop {
+            let now = previews(&go_tx);
+            if now.iter().any(|(s, items)| *s == daily && items.contains(&item)) {
+                break now;
+            }
+            assert!(Instant::now() < deadline, "Overview's items show the composition in Daily's card: {now:?}");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(!now.iter().any(|(s, items)| *s == canvas && items.contains(&item)), "and no longer in Graph's: {now:?}");
+        drop(go_tx);
+        stage.stop().expect("a clean stop");
+        content.join().expect("content stops");
     }
 
     /// An output's record (P-45): the workspace it shows goes first in the history it keeps, at

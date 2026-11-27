@@ -112,6 +112,67 @@ fn a_read_sees_what_was_pushed_before_it_on_any_queue() {
     journal.close();
 }
 
+/// A workspace and a titled card, saved as no user action (group 0).
+fn canvas_with_card(card: Pid) -> Batch {
+    use lince_scene::model::{Content, Placement, Workspace, WorldPos};
+    use lince_scene::op::{NewPlacement, NewWorkspace, ZAt};
+    let ws = Pid(1);
+    let mut p = Placement::new(card, ws, Content::Native { kind: "kanban".into() }, WorldPos::ORIGIN, [320.0, 96.0]);
+    p.summary.title = "Kanban".into();
+    Batch {
+        group: 0,
+        ops: vec![
+            SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: Workspace::new(ws, "Canvas", 0), settings: vec![] })),
+            SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: vec![] })),
+        ],
+    }
+}
+
+fn moved(card: Pid, x: f64, group: u64) -> Batch {
+    use lince_scene::model::WorldPos;
+    use lince_scene::op::PlacementValue;
+    Batch { group, ops: vec![SceneOp::SetPlacement { pid: card, value: PlacementValue::Pos(WorldPos::from_units([x, 0.0, 0.0])) }] }
+}
+
+fn x_of(scene: &Scene, card: Pid) -> f64 {
+    scene.placements[&card].pos.to_units()[0]
+}
+
+/// P-71: a user action undone, journaled, redone and undone again, each answered in queue order
+/// (right after the batch, with no wait between); the labels follow; a new action clears the
+/// redo; group 0 is never undone; what was undone is what recovery finds.
+#[test]
+fn an_action_is_undone_redone_and_journaled() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let (journal, _, mut senders) = Journal::open(dir.path(), quick()).expect("open");
+    let labels = journal.undo_labels();
+    let card = Pid(100);
+    let tx = &mut senders[0];
+    tx.push(canvas_with_card(card));
+    let wait = Duration::from_secs(5);
+    assert_eq!(tx.undo(false).recv_timeout(wait).expect("an answer"), None, "group 0 is never undone");
+    tx.push(moved(card, 100.0, 10));
+    let undone = tx.undo(false).recv_timeout(wait).expect("an answer").expect("the move is undone");
+    assert_eq!(undone.label.as_deref(), Some("move of 'Kanban'"));
+    assert_eq!(undone.applied, moved(card, 0.0, 10).ops, "the card back at the origin");
+    assert!(undone.conflicts.is_empty());
+    assert_eq!(x_of(&tx.read_scene().recv_timeout(wait).expect("the scene"), card), 0.0);
+    assert_eq!(labels.get(), (None, Some("move of 'Kanban'".into())));
+    let redone = tx.undo(true).recv_timeout(wait).expect("an answer").expect("the move is redone");
+    assert_eq!(redone.applied, moved(card, 100.0, 10).ops);
+    assert_eq!(labels.get(), (Some("move of 'Kanban'".into()), None));
+    tx.undo(false).recv_timeout(wait).expect("an answer").expect("undone again");
+    // A new action: nothing to redo any more.
+    tx.push(moved(card, 50.0, 11));
+    assert_eq!(tx.undo(true).recv_timeout(wait).expect("an answer"), None, "a new action clears the redo");
+    assert_eq!(labels.get(), (Some("move of 'Kanban'".into()), None));
+    let live = tx.read_scene().recv_timeout(wait).expect("the scene");
+    assert_eq!(x_of(&live, card), 50.0);
+    drop(senders);
+    journal.close();
+    assert_eq!(recover_dir(dir.path()).scene, live, "the undone and redone batches were journaled");
+}
+
 #[test]
 fn a_flush_is_acknowledged() {
     let dir = tempfile::tempdir().expect("temp dir");

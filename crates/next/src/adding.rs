@@ -122,6 +122,9 @@ enum Job {
     /// A move to another workspace the user asked for (stage DS-78), checked against the saved
     /// scene off this thread (J-25): carried out and saved, or refused with the reason.
     Moved { m: lince_stage::shell::moves::WorkspaceMove, verdict: Result<(), String> },
+    /// Content's poster, for what this thread tells Content of its own accord: Overview's items
+    /// after a move was carried out (stage DS-81).
+    Content(Poster),
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -213,6 +216,11 @@ impl Adder {
     pub fn spatial(&self, workspace: Pid, spatial: bool, done: Option<(Poster, SpatialDone)>) -> bool {
         self.job(Job::Spatial { workspace, spatial, done })
     }
+
+    /// Gives the Stage thread Content's poster, for what it tells Content of its own accord.
+    pub fn content(&self, poster: Poster) -> bool {
+        self.job(Job::Content(poster))
+    }
 }
 
 /// The journal's sender as the Stage's sink and the extension's, both on the Stage thread: one
@@ -292,6 +300,8 @@ pub struct Ext {
     assets: std::path::PathBuf,
     /// Its own queue, for the threads that check a move against the saved scene (P-61).
     me: Adder,
+    /// Content's poster, once Content runs.
+    content: Option<Poster>,
 }
 
 impl Ext {
@@ -307,6 +317,7 @@ impl Ext {
         let scene = to.and_then(|_| self.sink.as_mut().and_then(BatchSink::read_scene));
         let (Some(to), Some(scene)) = (to, scene) else {
             stage.carry_out_workspace_move(&m);
+            self.moved(stage);
             return;
         };
         let me = self.me.clone();
@@ -330,7 +341,19 @@ impl Ext {
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder { tx, wake: Arc::new(write) };
-        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone() }, adder))
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None }, adder))
+    }
+
+    /// A move was carried out: Overview's items and live previews from what each saved workspace
+    /// shows now, for Content (stage DS-81: the moved item's button shows in its new card, and
+    /// Overview focuses it, OV29). One pass over the placement table; moves are rare, so every
+    /// carried-out move refreshes them — while Overview is closed nothing shows them, and opening
+    /// it asks again.
+    fn moved<H: Host>(&self, stage: &Stage<H>) {
+        if let Some(p) = &self.content {
+            let held = crate::overview::held(stage, &self.spaces.stages());
+            p.post(move |w: &mut World| crate::workspace::refresh_overview(w, held));
+        }
     }
 
     /// The saved workspaces the Stage holds, to register the others placed at start.
@@ -441,8 +464,10 @@ impl Ext {
                             sink.push(Batch { group, ops: move_ops(&m, to) });
                         }
                         stage.carry_out_workspace_move(&m);
+                        self.moved(stage);
                     }
                 },
+                Job::Content(poster) => self.content = Some(poster),
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {
                         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
@@ -548,6 +573,13 @@ pub fn place<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], items:
 /// [`place`]; in a `spatial` workspace each item that is not pinned stands at its 3D pose (its
 /// elevation and orientation) with its slab's depth (`half_ext[2] = depth / 2`, P-47).
 pub fn place_in<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], items: &[NewItem], spatial: bool) -> Vec<Option<ItemId>> {
+    place_with(stage, canvas, centre, items, spatial, &HashMap::new())
+}
+
+/// [`place_in`], with the items placed before it (`placed`: the workspace's default elements, by
+/// persistent id): a reveal may name one of them as its trigger (the bell, revealed by the corner
+/// mark, P-69).
+pub fn place_with<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], items: &[NewItem], spatial: bool, placed: &HashMap<Pid, ItemId>) -> Vec<Option<ItemId>> {
     let ids: Vec<Option<ItemId>> = items
         .iter()
         .map(|n| {
@@ -583,7 +615,7 @@ pub fn place_in<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], ite
             Visibility::Always => {}
             Visibility::EditMode => stage.set_visible(item, Visible::EditMode),
             Visibility::OnDemand => stage.set_visible(item, Visible::Shown(false)),
-            Visibility::Reveal { trigger, hide_ms } => match by_pid.get(&trigger) {
+            Visibility::Reveal { trigger, hide_ms } => match by_pid.get(&trigger).or_else(|| placed.get(&trigger)) {
                 Some(&t) => stage.set_reveal(item, t, hide_ms),
                 None => stage.set_visible(item, Visible::Always),
             },

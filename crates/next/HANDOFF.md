@@ -19,7 +19,7 @@ November; its section is below), `crates/journal`, `crates/scene`.
 > never load the handbook: they give the engine a handbook of their own. The same holds for any
 > crate that resolves Lince's default directories (P-01: the data directory).
 
-## State (27 November, round 10)
+## State (27 November, round 11)
 
 | Part | Built | Tested | Measured |
 | --- | --- | --- | --- |
@@ -54,6 +54,12 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Moving the selection to another workspace (`adding.rs`, `commands.rs`, J-25, P-61) | yes (round 9): `Scene::can_move`; `item.move-to-workspace-1…9` (Mod+Shift+N) → the Stage's DS-78 queue → checked on a `workspace-move` thread against the journal's copy → refused or saved (one batch) and carried out | scene tests; the ops and refusals (unit); the Stage's side in shell's `moves_null` | — |
 | Picker's last folders (`folders.rs`, P-59) and `view.spatial`/`view.flat` (P-60) | yes (round 9) | unit tests (the list, the writer, a damaged file; the table) | — |
 | Park mode's start-up (Seat's one-off, 27 November): `CAP_SYS_NICE` (`src/caps.rs`, P-66), programs at the base nice (`launch::at_base`, P-67), `window --host drm` (P-68) | yes: the capability's ambient and inheritable sets cleared on the main thread right after the re-exec, before any thread, the permitted and effective sets kept for the queue's ladder and P-28's raise; Xwayland and `--program` children started at the process's base nice; raised threads marked `SCHED_RESET_ON_FORK`, so the Stage's workers start at nice 0; the displays themselves through `lince_host_drm::open` on the raised Stage thread; the run record's `priorities` gains `queue_priority`, `capabilities` and `children` (name, nice, capability sets), and the record gains `host` (on the displays: direct and overlay frames, the GPU floor read only) | `tests/children.rs` (harness = false: in a user namespace the NixOS wrapper's state leaks into a launched program without the clear and not after it, from the main thread and a later thread; a program started from a thread below the base starts at the base); `caps::tests`; `config::tests` (`--host`) | never run on the displays here; the owner's TTY check: `crates/host-drm/TRY-ON-A-TTY.md` "The whole interface" |
+| The boards (`src/boards.rs`, P-69, round 11) | yes: `lince_tools_boards` installed in Content (one notice log for every bell, panel and toast stack); the bell, the panel and the toasts seeded once per workspace as ordinary pinned elements (the bell revealed by the corner mark after the toolbar's controls, following "Always show controls"); the calendar, the assertion view and the ontology in the store, saved with their view state; today at start and local midnight; the shown workspace's Protein Areas for calendars; N6/N17's events between the boards and the workspace tools; Boards' round-3 field ids 55–62 | unit (seeds, settings round trips, today); the null Stage: the elements pinned, the bell revealed by the corner and opening the panel, a notice toasting; a calendar added, its settings and a month's change saved, restored on that month | — |
+| Saved view state (`src/saving.rs`, P-69) | yes: any tool's settings read at the end of each Content turn that ran tool code and saved, what changed only, as a batch of group 0 | unit (the diff); the calendar's null-Stage test | — |
+| The tool crates' table (`store::TOOLS`, P-69) | yes: one line per tool crate (its kinds, defaults, declaration, forgetting, starting settings, seed marker and ops), the pattern Records and Life follow; every tool crate's `FIELDS` checked against `fields::FIELDS` | `fields::every_tool_field_has_an_id` | — |
+| The threads' drafts (`src/drafts.rs`, P-72, round 11) | yes: Boards' drafts saved to `<data>/thread-drafts.json` (owner-only, atomic, a lowered writer, at most every 250 ms) and restored at start, refusals as notices; an unreadable file kept and nothing saved that run | unit (round trip, the file, a burst saved once, a bad file kept) | — |
+| Undo receipts (`crates/journal`, `crates/scene`, P-71, round 11) | yes: the journal thread keeps labelled receipts of every user action beside its scene, `Sender::undo(redo)` in queue order, redo cleared by a new action; the Program's replay not yet | scene and journal tests | — |
+| Overview after a move (P-70, round 11) | yes: after every carried-out move the Stage thread posts Overview's items and previews to Content (`Adder::content`, `Ext::moved`) | the null Stage: a checked move saved and Overview's items following it (`a_carried_out_move_refreshes_overviews_items`) | — |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
 
 Figures under the lock, g1 (25 November; `target/next-runs/g1`; lince-next @f1c46a03, the
@@ -436,6 +442,13 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 
 ## Uncommitted or half-done
 
+- Round 11 (in progress): the boards wiring (P-69), the saved view state and the tool crates'
+  table, Overview after a move (P-70), Boards' round-3 field ids and uid lists, render's run
+  record line (2ee940db), the threads' drafts (P-72), the journal's undo receipts (P-71, undo's
+  part 2). Undo's part 3 (the Program's replay) is next after F5 and the tool hosts; F5's wiring
+  is approved with the adapter's effects query as `main`'s one-off (`adapter/effects.rs`,
+  `effects.rs` and `tool_settings.rs` are written and not yet declared: they are wired with their
+  commits).
 - Round 10: committed — 849ece69 (P-62, `overview_spaces`), 6b139576 (P-63 DR-79 and the
   terminal one-off, P-64 the audit's rest sample and heap pairs), and the round's last commit (P-65
   `set_on_created`, the figures, this hand-off). Measured: the trim, DR-79 and the C heap split
@@ -575,6 +588,29 @@ owner's desktop runs at 0.
 - **Custom Castles** (P-37, `castles.rs`): `drain` (Content's outbox at turn end), `Worker`
   (`Job::Save`, `Add`, `Delete`, `Refresh`), `capture`, `encode`/`decode`, `instantiate`, `Library`
   (the directory and its limits), `journal_reader` (the journal's `Sender::read_scene`).
+- **A tool crate in the Program** (P-69; the boards first, Records and Life the same way):
+  - `store::TOOLS`, one `ToolKinds` line: `is_kind` (the saved scene's native kinds it builds),
+    `is_default` (which of them are default elements, restored with the additions), `declare`
+    (World, item, kind, title, settings, persistent id, Stage workspace → its builder and its
+    view state watched), `forget` (items removed), `starting` (a new store item's settings),
+    `seeded` (the workspace setting that marks its defaults seeded) and `seed_ops` (a workspace's
+    defaults with that marker; the corner mark can reveal them).
+  - Its store entries in `store::KINDS` (kind, name, description, size, group); its fields in
+    `fields::FIELDS` (ids assigned there, each name once) and its `FIELDS` line in the test table
+    of `fields::tests` (`every_tool_field_has_an_id`); its installation in `window::run`'s Content
+    set-up (beside `boards::install`).
+  - What its items keep of their own: `saving::watch(w, item, pid, saved settings, reader)`; the
+    reader gives the item's settings in a fixed key order, and what changed is saved at the end of
+    each Content turn as a batch of group 0.
+  - A tool hosted in another tool's view (Boards' assertion editor in Records' Record view) is a
+    builder the Program registers with `World::set_ext`, so the hosting crate does not depend on
+    the hosted one.
+- **The boards** (P-69, `boards.rs`): `install(w, shown)` (returns `Installed`: the `Boards`, the
+  notice subscription), `declare`, `seed_ops`, `bell_pid`, `bell_of`, `note_area`, `shown`,
+  `forget`; the settings of each kind (`calendar_def`/`calendar_settings`,
+  `view_def`/`view_settings`, `key::*`); `local_today`.
+- **Overview after a move** (P-70): `Adder::content(poster)` once Content runs; the extension posts
+  `workspace::refresh_overview` after every carried-out move.
 
 ## Open questions and known issues
 
@@ -606,11 +642,9 @@ owner's desktop runs at 0.
   Content once (`UiEvent::EffectChecked`, the device's own refusals included) and the code editor
   showing that text marks the lines, when its document key is
   `lince_components::editor::effect_doc(record id)`. `None` keeps today's behaviour.
-- **Overview's drag between previews** (stage DS-81): a release over another workspace's preview
-  queues a `WorkspaceMove { command: command::PREVIEW_MOVE, .. }` in `take_workspace_moves` — check
-  it with `Scene::can_move` and carry it out (or `refuse_command(PREVIEW_MOVE, reason)`) as for
-  `move_to_workspace`; after carrying one out while Overview is open, refresh `set_overview` so the
-  moved item's button shows in its new card (Overview then focuses it, OV29).
+- **Overview's drag between previews** (stage DS-81): done in round 11 (P-70). The queued
+  `PREVIEW_MOVE` goes through the same check as `move_to_workspace`; every carried-out move
+  refreshes Overview's items.
 - **The field's move into a program, end to end** (`programs::tests::end_to_end::a_fields_text_moved_into_a_program_leaves_the_field`):
   passes and is no longer ignored. Its program never asked for a `wl_data_device`, so the drag had
   no device to enter it through; the test now makes one, as the granted-file test does.
@@ -632,22 +666,28 @@ owner's desktop runs at 0.
    command runner (`crates/engine/src/commands/runner.rs` spawns with `tokio::process::Command`:
    one line, `lince_stage`-free, for example a hook lince-next sets at start that removes
    `driver_env::names()` through `command.as_std_mut()`).
-3. **The 3D workstream's user effects (F5): the Program's wiring** (`main`, 26 November; the API and
-   rules in `crates/stage/HANDOFF.md`'s 3D section, DW-28 to DW-31): effect records (the backend's
-   `nucleus::shader_effect`) to `Stage::show_effect` / `set_effect_source` / `hide_effect`;
-   `show_effect_on_material` for a material's albedo; the program checker's diagnostics with line
-   and column back to the editor (needs a wire event from shell: queue it for shell's next round).
-4. **Overview after a move between previews** (shell's drag between previews, in progress): the
-   release queues DS-78's `WorkspaceMove` with `command: PREVIEW_MOVE` (0x0001_000C), handled
-   exactly as today (`can_move`, then the batch and `carry_out_workspace_move`, or
-   `refuse_command`); after `carry_out_workspace_move`, refresh `set_overview` while Overview is
-   open (or after every carried-out move: they are rare and the refresh is one Stage-thread pass),
-   so the moved item's button shows in its new card. Shell says when it lands.
-5. **Undo of a workspace move** (P-61): blocked on undo itself — lince-next has no undo yet (no
-   undo command in the table, the scene's `UndoHistory` unused by the journal and the Stage). It
-   needs the path designed first (the Stage's command → the journal's inverse batch, checked → the
-   inverse replayed onto the Stage: positions, stacking, workspace membership through
-   `carry_out_workspace_move` with to = the old workspace).
+3. **F5 effects from their records** (round 11's queue item 3; `main` approved the plan): an
+   adapter query of the Records with a `lince.wgsl` extension (`adapter/effects.rs`, `main`'s
+   one-off; recomputed only for batches that touch such an extension or a member's quantity), the
+   items showing those Records given their effect on the canvas views (`show_effect` with
+   `report: Some((record, source_revision))`, matched in a Content effect, never per frame), the
+   `edit-effect` event opening the source in a code editor (`effect_doc(record)`, live preview as
+   the candidate source), saving through the engine's `SetExtension` if the adapter can carry it,
+   and the albedo rule (a placement naming a material in a spatial workspace).
+4. (Done in round 11: Overview after a move between previews, P-70.)
+5. **Undo** (designed and approved by `main` in round 11): the journal thread keeps the receipts
+   beside its scene copy (`UndoHistory`, ≤ 16 receipts, ≤ 16 MiB, group 0 never undone, each
+   receipt labelled, "Undo move of 'Kanban'"), `Sender::undo(redo)` ordered like `read_scene`; the
+   extension asks it on a thread of its own and replays the applied inverse: the Stage's ops
+   through shell's coming `Stage::replay` (a stand-in until then), additions and removals through
+   the additions' path and `World::remove` (never a Record), a workspace move undone through
+   `carry_out_workspace_move`. Conditions: per feature (a focused element with its own undo keeps
+   Ctrl+Z; only an unhandled one reaches the Stage's UNDO); never destroy user data (an undone
+   workspace creation is a conflict unless the workspace holds only what the group made); an undo
+   touching no shown workspace applies and shows a notice with Show; redo cleared by any new user
+   action; in memory for the run. Shell's part (UNDO/REDO, the request queue, `Stage::replay`, a
+   removal that saves nothing, Content forwarding the unhandled keys) goes to the next shell
+   agent.
 6. **Saving `Tools::settings`** (queue item 7): at the end of each Content turn compare each saved
    tool item's `Tools::settings` with what was saved and save the change as settings of its
    placement (`EDITOR_SOURCE` for an editor's picked file, through its kept grant; a Kanban's

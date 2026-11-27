@@ -18,7 +18,7 @@ use lince_components::{Kind, Tools};
 use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
-use lince_scene::{Content, Pid, Scene, Text, Value};
+use lince_scene::{Content, Pid, Scene, SceneOp, Text, Value};
 use std::collections::BTreeSet;
 use lince_tools_workspace::Workspace;
 use lince_tools_workspace::model::{PlacedItem, StoreGroup, StoreKind};
@@ -46,12 +46,60 @@ pub struct Entry {
 }
 
 /// The kinds the Program builds on the new core and adds from the store. Sizes: a composition
-/// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70).
-pub const KINDS: [Entry; 3] = [
+/// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
+/// (C72, A45, O1; P-69).
+pub const KINDS: [Entry; 6] = [
     Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
     Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
     Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
+    Entry { kind: crate::boards::CALENDAR, name: "Calendar", description: "Browse dates and plan Records.", size: [840.0, 680.0], group: StoreGroup::Castles },
+    Entry { kind: crate::boards::ASSERTIONS, name: "Assertion Castle", description: "Order Protein records by an assertion quantity, then renumber them from 1.", size: [900.0, 680.0], group: StoreGroup::Castles },
+    Entry { kind: crate::boards::ONTOLOGY, name: "Ontology", description: "Manage Linguas, concepts, hierarchy and Record assertions.", size: [520.0, 540.0], group: StoreGroup::Castles },
 ];
+
+/// A tool crate wired into the Program (P-69): the saved scene's native kinds it builds, which of
+/// them are its default elements — seeded into every workspace once (a new one's with its other
+/// defaults, an earlier one's at start; P-31's rule, so a removed one stays removed) and restored
+/// through the additions' path like the store's kinds — and how an item of one is declared: its
+/// builder from its kind and settings, its view state watched for saving (`saving`). Its store
+/// entries go in [`KINDS`], its fields in `fields::FIELDS`; it is installed in Content in
+/// `window::run`. A tool crate adds one line to [`TOOLS`].
+pub struct ToolKinds {
+    pub is_kind: fn(&str) -> bool,
+    pub is_default: fn(&str) -> bool,
+    /// (World, item, kind, title, settings, persistent id, Stage workspace) → declared.
+    pub declare: fn(&mut World, ItemId, &str, &str, &[(Text, Value)], Pid, u8) -> bool,
+    /// Items removed: what it kept for them goes.
+    pub forget: fn(&mut World, &[ItemId]),
+    /// The settings a new item of one of its store kinds starts with.
+    pub starting: fn(&str) -> Vec<(Text, Value)>,
+    /// The workspace setting that says its default elements were seeded.
+    pub seeded: &'static str,
+    /// A workspace's default elements of this tool, with the setting that says so; the
+    /// workspace's corner mark, when it has one, can reveal them.
+    pub seed_ops: fn(Pid, Option<Pid>) -> Vec<SceneOp>,
+}
+
+/// The tool crates wired into the Program.
+pub const TOOLS: [ToolKinds; 1] = [ToolKinds {
+    is_kind: crate::boards::is_kind,
+    is_default: crate::boards::is_default,
+    declare: crate::boards::declare,
+    forget: crate::boards::forget,
+    starting: crate::boards::starting_settings,
+    seeded: crate::boards::SEEDED,
+    seed_ops: crate::boards::seed_ops,
+}];
+
+/// The ops that give saved workspace `workspace` the default elements of every tool crate that has
+/// not given it them yet (none for a workspace the scene does not hold).
+pub fn seed_tools(scene: &Scene, workspace: Pid) -> Vec<SceneOp> {
+    if !scene.workspaces.contains_key(&workspace) {
+        return Vec::new();
+    }
+    let corner = crate::elements::saved(scene, workspace).into_iter().find(|e| e.kind == lince_tools_workspace::Kind::CornerMark).map(|e| e.pid);
+    TOOLS.iter().filter(|t| !scene.settings.contains_key(&(workspace, Text::from(t.seeded)))).flat_map(|t| (t.seed_ops)(workspace, corner)).collect()
+}
 
 /// The store's catalogue as the edit panel lists it.
 pub fn catalogue() -> Vec<StoreKind> {
@@ -82,7 +130,7 @@ pub fn starter_composition() -> Arc<str> {
 fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
     match kind {
         "composition" => vec![(Text::from(COMPOSITION_BODY), Value::Text(Text::from(&*starter_composition())))],
-        _ => Vec::new(),
+        k => TOOLS.iter().find(|t| (t.is_kind)(k)).map_or_else(Vec::new, |t| (t.starting)(k)),
     }
 }
 
@@ -142,8 +190,12 @@ pub fn set_placed(w: &mut World) {
     w.set(m.placed, placed);
 }
 
-/// Items removed: they leave the Sands.
+/// Items removed: they leave the Sands, the tool crates' records and the saved view state's watch.
 pub fn forget(w: &mut World, items: &[ItemId]) {
+    for t in &TOOLS {
+        (t.forget)(w, items);
+    }
+    crate::saving::forget(w, items);
     let Some(p) = w.ext::<Placing>() else { return };
     let before = p.sands.borrow().len();
     p.sands.borrow_mut().retain(|s| !items.contains(&s.item));
@@ -199,22 +251,31 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             }
         }
         Content::Native { kind } => {
-            if let Some(k) = crate::elements::kind_of(kind) {
+            let at = ws.unwrap_or(p.canvas.get());
+            let declared = if let Some(k) = crate::elements::kind_of(kind) {
                 p.workspace.declare(w, item, k, &title, p.canvas.get());
+                false
+            } else if let Some(t) = TOOLS.iter().find(|t| (t.is_kind)(kind)) {
+                // A tool crate's elements and tools (P-69), their view state watched for saving.
+                (t.declare)(w, item, kind, &title, &n.settings, n.placement.pid, at)
             } else if let Some(k) = tool_kind(w, kind, &n.settings) {
                 p.tools.declare(w, item, &title, k);
-                if let Some(entry) = KINDS.iter().find(|e| e.kind == &**kind) {
-                    let ws = ws.unwrap_or(p.canvas.get());
-                    p.sands.borrow_mut().push(Sand { ws, item, entry: *entry, size: n.placement.natural });
-                    if ws == p.canvas.get() {
-                        set_placed(w);
-                    }
+                true
+            } else {
+                false
+            };
+            if declared && let Some(entry) = KINDS.iter().find(|e| e.kind == &**kind) {
+                p.sands.borrow_mut().push(Sand { ws: at, item, entry: *entry, size: n.placement.natural });
+                if at == p.canvas.get() {
+                    set_placed(w);
                 }
             }
         }
         Content::Area => {
             let sub = w.own_sub();
             if let Some(def) = crate::tools::protein_def_of(&title, |key| n.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), sub, crate::fixtures::CARD) {
+                // A calendar of its workspace can link it (C54).
+                crate::boards::note_area(w, ws.unwrap_or(p.canvas.get()), item, &title, &def.query);
                 p.tools.declare(w, item, &title, Kind::ProteinArea(def));
             }
         }
@@ -252,9 +313,9 @@ pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {
 }
 
 /// The placements of workspace `ws` restored through the additions' path (P-36), bottom to top:
-/// native items of the kinds the store adds, Protein Areas other than `skip` (the relation Area,
-/// placed its own way with the default elements) and those Areas' saved members. Positions are
-/// where they were saved: place them from the origin.
+/// native items of the kinds the store adds, the boards' notification elements (P-69), Protein
+/// Areas other than `skip` (the relation Area, placed its own way with the default elements) and
+/// those Areas' saved members. Positions are where they were saved: place them from the origin.
 pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
     let Some(w) = scene.workspaces.get(&ws) else { return Vec::new() };
     let protein = |pid: Pid| pid != skip && matches!(scene.settings.get(&(pid, Text::from("area.protein"))), Some(Value::Text(_)));
@@ -263,7 +324,7 @@ pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
         .iter()
         .filter_map(|pid| scene.placements.get(pid))
         .filter(|p| match &p.content {
-            Content::Native { kind } => KINDS.iter().any(|e| e.kind == &**kind) || (&**kind == "editor" && scene.settings.contains_key(&(p.pid, Text::from(EDITOR_SOURCE)))),
+            Content::Native { kind } => KINDS.iter().any(|e| e.kind == &**kind) || TOOLS.iter().any(|t| (t.is_default)(kind)) || (&**kind == "editor" && scene.settings.contains_key(&(p.pid, Text::from(EDITOR_SOURCE)))),
             Content::Area => areas.contains(&p.pid),
             Content::Member { owner, .. } => areas.contains(owner),
             _ => false,

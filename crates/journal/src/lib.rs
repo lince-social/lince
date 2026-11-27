@@ -38,5 +38,5 @@ pub(crate) mod testkit;
 pub use crate::core::{Cleanup, Config, JournalCore, Nanos, SnapshotJob, Stats, SyncTask};
 pub use lince_scene as scene;
 pub use recover::{Recovered, recover};
-pub use service::{Event, FlushError, FlushToken, Journal, Options, Sender};
+pub use service::{Event, FlushError, FlushToken, Journal, Options, Sender, UndoLabels};
 pub use storage::{DirStorage, Storage};

@@ -1361,3 +1361,114 @@ requirement needs it).
   sets it (`05u` #41). Never run here: the owner's live desktop owns the displays. It is checked
   by building, by host-drm's mock tests and by the nested and headless paths unchanged. The
   owner's TTY check is `crates/host-drm/scripts/try-on-a-tty.sh next [--priority]`.
+
+- **P-69 — The boards in the program: installed, their notification elements as defaults, their
+  tools from the store with their view state saved** (`main`'s round 11, item 1; Boards' API and
+  contracts; `05u` #38; parity N, C, A, O). `boards.rs`, `saving.rs`, `store.rs`.
+  - **Installed** in Content right after the field catalogue (`boards::install`), with one notice
+    log subscription for every bell, panel and toast stack: each workspace has its own three (N33)
+    and they share the log, so a toast shows in each and closing one closes every copy.
+  - **The notification elements are defaults**, ordinary pinned placements seeded once per
+    workspace (P-31's rule, marker `notifications.seeded`, so a removed one stays removed): a new
+    workspace gets them with its other defaults (`elements::seed_ops`), an earlier one at start
+    (`store::seed_tools`). The bell (48 × 48, the corner layer) is revealed by the corner mark
+    with the toolbar's 1 s delay, after the toolbar's controls (offset [676, −4], its button level
+    with the toolbar's), and "Always show controls" shows it too. The panel (420 × 640) sits 16 px
+    from the right and 12 px from the top in the menu layer (N7: above the toolbar and the edit
+    panel), shown always: closed, it draws nothing and takes no input. The toasts (376 × 480) sit
+    16 px from the left and 64 px from the bottom, above the corner controls and under the edit
+    panel (N29).
+    - Gap (N1): the bell's parity place is inside the toolbar, before the Edit toggle. The toolbar
+      is Elements' element and hosts no other tool's control, so the bell is its own element beside
+      it, which the user moves or removes like any element.
+    - Gap (N7): a pinned element has a fixed size, so the panel's height no longer follows the
+      output's (its bottom 8 px above the bell). 640 fits a 768 px output under the 12 px margin,
+      and the user resizes it.
+    - Known issue: the Stage keeps a revealed element shown while the pointer is on it or its
+      trigger, so with the pointer on the toolbar the bell hides after 1 s while the toolbar stays.
+      Asked of shell through `main`: elements revealed by one trigger keep each other shown.
+  - **Restored through the additions' path**: `store::restorable` takes the tools' default kinds
+    and `adding::place_with` resolves a reveal's trigger among the elements placed before it (the
+    corner mark); `store::declare_in` declares them.
+  - **The store adds three tools** (the Castles group): the calendar, 840 × 680 (C72); the
+    assertion view, 900 × 680 (A45); the ontology, 520 × 540 (O1). A new assertion view's Protein
+    is "Assertion list" (A6) written as a query the adapter reads, every Record, at most 100:
+    `{"source":"record","limit":100}`. Boards' `DEFAULT_QUERY` is a name, not a query.
+  - **View state saved as placement settings** (`saving.rs`, for any tool). At the end of each
+    Content turn in which tool code ran, each watched item's reader gives its settings, and what
+    changed goes out as `SceneOp::Setting`s in one batch of group 0: no undo step, as a camera.
+    Nothing runs at rest; a turn pays a few peeks and comparisons per watched item.
+    - The calendar (C74): `calendar.year`, `.month`, `.start`, `.end`, `.setting-end`, `.area`
+      (name, query) and `.zone`.
+    - The assertion view (A41): `assertions.query` and `assertions.chosen` (concept id, name).
+    - A setting that does not read restores as a new item's (C75, A42).
+  - **Today**: `Boards::set_today` with the local date (chrono, as the backend's crates read local
+    time) at install, then at the next local midnight through one Content timer at most an hour
+    away. Content's clock is monotonic and stops while the machine sleeps, so a midnight slept
+    through is seen within an hour of waking.
+  - **The Areas a calendar links** (C54): the Protein Areas declared in the workspace the first
+    output shows (`boards::note_area` at their declaration, `boards::shown` at each switch).
+  - **Events between tools** (`05ac` §4, Lince's essence). Opening edit mode emits
+    `edit-mode-opened` and the panel closes (N6). `notifications-opened` turns edit mode off (N6).
+    `open-information` opens edit mode at the edit panel's Information page (N17). Not wired yet:
+    `open-record` (Records' Record view, as it lands), `edit-query` (no Protein editor yet),
+    `Date selected` (a date field's picker).
+  - **The pattern for every tool crate** (`main`, round 11), mirrored by Records and Life:
+    - one line in `store::TOOLS`: the kinds it builds, which are its defaults, how one is
+      declared, and its seed marker and ops;
+    - its store entries in `store::KINDS`;
+    - its fields in `fields::FIELDS`, checked with every tool crate's `FIELDS` by
+      `every_tool_field_has_an_id`;
+    - its view state through `saving::watch`;
+    - its installation in `window::run`'s Content set-up.
+
+- **P-70 — Overview's items again after a carried-out move** (shell's DS-81, OV29). After every
+  move it carries out (checked or not, from the command or from a drag between previews), the
+  Stage thread gives Content Overview's items and live previews again: `Ext::moved` makes one pass
+  over the placement table (`overview::held`) and posts the result through Content's poster, which
+  Content hands the extension at start (`Adder::content`). Moves are rare. While Overview is
+  closed nothing shows the result and its next opening asks again, so no open state is tracked
+  (the workspace tools do not expose it). `PREVIEW_MOVE` needed nothing else: the extension
+  already checks every queued move with `Scene::can_move` and refuses it under its own command.
+
+- **P-71 — Undo receipts beside the journal's scene** (`main` approved the design, round 11; `02f`
+  §15; the scene's `UndoHistory`). A deviation from `02f` §15's "the Stage keeps ≤ 16
+  UndoReceipts": the Stage holds no copy of the saved scene, and an inverse needs the old state of
+  every op (a removed placement's whole content, its Area record and settings; a setting's old
+  value), which only the journal's copy has.
+  - The journal thread records the guarded inverse of every applied op of a batch whose group is
+    not 0, one receipt per group (at most 16 receipts and 16 MiB). Group 0 is never undone:
+    cameras, outputs' records, view state, the purge, seeds.
+  - Each receipt carries a label named from the scene before the batch applied (`undo::label`):
+    the heaviest change names it, so "removal of 'Kanban'", "move of 3 items", "move of 'Notes' to
+    'Daily'", "resize of …", "change of workspace '…'".
+  - `Sender::undo(redo)` is answered in queue order, after every batch its sender pushed before,
+    so a just-saved drag is undone at once. It applies each inverse whose expected state still
+    holds, newest first, and reports the rest as conflicts left alone (R20). It journals what
+    applied as one unit of the action's group and records those ops' own inverses as the redo
+    receipt (`UndoHistory::undo_into`).
+  - Any new user action (a batch of a group other than 0) clears the redo history. The history
+    lives in memory for the run.
+  - The newest labels are kept for the palette (`Journal::undo_labels`), updated before an answer
+    leaves.
+  - Not yet (the Program's side, part 3, against a stand-in until shell's `Stage::replay`): the
+    command, the replay onto the Stage and Content, and `main`'s conditions (per feature, never
+    destroying user data, a notice with Show for an undo off screen).
+  - Tests: scene `an_action_is_named_by_its_heaviest_change` and
+    `an_undone_action_is_redone_and_undone_again_with_its_label`; journal
+    `an_action_is_undone_redone_and_journaled` (ordering, labels, redo cleared, group 0, recovery).
+
+- **P-72 — The threads' drafts kept beside the workspace** (Boards' T84, T85; `main` agreed the
+  plan, round 11). `drafts.rs`; `Boards::drafts()`.
+  - **The file**: `<data>/thread-drafts.json` (never the owner's Lince data: runs use the dev data
+    directory and tests a temporary one), version 1, one entry per thread (its text, mentions as
+    byte ranges and Records, attached parts as the backend's `MessagePart` JSON).
+  - **Saving**: whenever the drafts' revision moves, at most every 250 ms, through one Content
+    timer, so a burst of typing copies the drafts once and never per keystroke. A lowered writer
+    thread writes the newest list beside the file, owner-only, then renames it over the file and
+    syncs the directory.
+  - **Restoring** at start (the file read before Content starts, off its thread): Boards' `restore`
+    refuses a draft over its limits, and each refusal becomes a notice.
+  - **A file that does not read** (not a regular file, over 16 MiB, invalid) is kept untouched,
+    and nothing is saved that run; the notice says so, as the notice log does with its own history
+    (N42).

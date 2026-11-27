@@ -71,12 +71,18 @@ pub fn seed(scene: &Scene, workspace: Pid) -> Option<Vec<SceneOp>> {
     if !scene.workspaces.contains_key(&workspace) || scene.settings.contains_key(&(workspace, Text::from(SEEDED))) {
         return None;
     }
-    Some(seed_ops(workspace))
+    Some(seed_ops_with(workspace, |t| !scene.settings.contains_key(&(workspace, Text::from(t.seeded)))))
 }
 
 /// The ops of [`seed`] for `workspace`, unchecked: for a workspace being created, which the saved
-/// scene does not hold yet (they follow its `AddWorkspace` in the same batch).
+/// scene does not hold yet (they follow its `AddWorkspace` in the same batch). The tool crates'
+/// default elements come with them (the boards' notification elements, P-69).
 pub fn seed_ops(workspace: Pid) -> Vec<SceneOp> {
+    seed_ops_with(workspace, |_| true)
+}
+
+/// [`seed_ops`], with the default elements of each tool crate `tool` takes.
+fn seed_ops_with(workspace: Pid, tool: impl Fn(&crate::store::ToolKinds) -> bool) -> Vec<SceneOp> {
     let defaults = Workspace::defaults();
     let pids: Vec<Pid> = defaults.iter().map(|_| Pid::generate()).collect();
     let pid_of = |kind: Kind| defaults.iter().position(|d| d.kind == kind).map(|i| pids[i]);
@@ -105,6 +111,9 @@ pub fn seed_ops(workspace: Pid) -> Vec<SceneOp> {
         ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() })));
     }
     ops.push(SceneOp::Setting { pid: workspace, key: Text::from(SEEDED), value: Some(Value::Bool(true)) });
+    for t in crate::store::TOOLS.iter().filter(|t| tool(t)) {
+        ops.extend((t.seed_ops)(workspace, pid_of(Kind::CornerMark)));
+    }
     ops
 }
 

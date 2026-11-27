@@ -349,6 +349,13 @@ pub trait BatchSink: Send {
     fn read_scene(&mut self) -> Option<std::sync::mpsc::Receiver<Scene>> {
         None
     }
+    /// Undoes the newest user action this store keeps a receipt of (`redo`: redoes the newest
+    /// undone one) once it has what this sink handed over; the answer comes on the receiver.
+    /// `None` for a sink that keeps no history.
+    fn undo(&mut self, redo: bool) -> Option<std::sync::mpsc::Receiver<Option<crate::undo::Undone>>> {
+        let _ = redo;
+        None
+    }
 }
 
 /// A sink that keeps what it is given, for tests and for running without a journal.

@@ -17,8 +17,9 @@ use crate::frame;
 use crate::recover::{Recovered, recover};
 use crate::snapshot;
 use crate::storage::{Fsync, Storage};
-use lince_scene::model::Scene;
+use lince_scene::model::{Scene, Text};
 use lince_scene::op::{ApplyError, Batch};
+use lince_scene::undo::{UndoHistory, Undone};
 
 /// Monotonic time in nanoseconds, from an epoch the caller chooses.
 pub type Nanos = u64;
@@ -148,6 +149,11 @@ pub struct JournalCore<S: Storage> {
     recent_at: usize,
     config: Config,
     stats: Stats,
+    /// The inverses of the last user actions (batches of a group other than 0), and of the
+    /// actions undone since the last new one (P-71: the receipts live beside the saved scene's
+    /// copy, which alone knows every op's old state).
+    undo: UndoHistory,
+    redo: UndoHistory,
 }
 
 impl<S: Storage> std::fmt::Debug for JournalCore<S> {
@@ -205,6 +211,8 @@ impl<S: Storage> JournalCore<S> {
             recent_at: 0,
             config,
             stats: Stats::default(),
+            undo: UndoHistory::new(),
+            redo: UndoHistory::new(),
         };
         Ok((core, recovered))
     }
@@ -257,19 +265,25 @@ impl<S: Storage> JournalCore<S> {
         self.see(now);
         let mut out = Pushed::default();
         let mut applied = Vec::with_capacity(batch.ops.len());
+        // A user action is named from the scene as it stands before it (a removal's title is gone
+        // after it).
+        let label = (batch.group != 0).then(|| lince_scene::undo::label(&self.shadow, &batch.ops));
         for (i, op) in batch.ops.iter().enumerate() {
             match self.shadow.apply(op) {
-                Ok(_) => applied.push(i),
+                Ok(inverse) => {
+                    applied.push(i);
+                    self.undo.record(batch.group, inverse);
+                }
                 Err(e) => out.rejected.push((i, e)),
             }
         }
         self.stats.rejected += out.rejected.len() as u64;
-        for (k, &i) in applied.iter().enumerate() {
-            let start = frame::begin(&mut self.unwritten);
-            put_entry(&mut Writer { buf: &mut self.unwritten }, self.next_seq, wall_ms, batch.group, k + 1 == applied.len(), &batch.ops[i]);
-            frame::end(&mut self.unwritten, start);
-            self.next_seq += 1;
+        if !applied.is_empty() && batch.group != 0 {
+            // A new user action: what was undone can no longer be redone.
+            self.undo.label(batch.group, label);
+            self.redo.clear();
         }
+        self.write_entries(wall_ms, batch.group, applied.iter().map(|&i| &batch.ops[i]));
         out.written = applied.len();
         if out.written > 0 {
             self.stats.batches += 1;
@@ -278,6 +292,42 @@ impl<S: Storage> JournalCore<S> {
         }
         let result = if self.retry_at.is_some() { Ok(()) } else { self.write_out() };
         (out, result)
+    }
+
+    /// Frames `ops` as entries of `group`, the last one closing the unit.
+    fn write_entries<'a>(&mut self, wall_ms: u64, group: u64, ops: impl ExactSizeIterator<Item = &'a lince_scene::op::SceneOp>) {
+        let n = ops.len();
+        for (k, op) in ops.enumerate() {
+            let start = frame::begin(&mut self.unwritten);
+            put_entry(&mut Writer { buf: &mut self.unwritten }, self.next_seq, wall_ms, group, k + 1 == n, op);
+            frame::end(&mut self.unwritten, start);
+            self.next_seq += 1;
+        }
+    }
+
+    /// Undoes the newest user action (`redo`: redoes the newest undone one): applies the
+    /// inverses whose expected state still holds, newest first, records their own inverses on
+    /// the other side, and appends what applied as one unit of the action's group. `None` when
+    /// there is nothing to undo; what changed since is reported as conflicts and left alone (R20).
+    pub fn undo(&mut self, now: Nanos, wall_ms: u64, redo: bool) -> (Option<Undone>, io::Result<()>) {
+        self.see(now);
+        let (from, to) = if redo { (&mut self.redo, &mut self.undo) } else { (&mut self.undo, &mut self.redo) };
+        let Some(undone) = from.undo_into(&mut self.shadow, to) else {
+            return (None, Ok(()));
+        };
+        self.write_entries(wall_ms, undone.group, undone.applied.iter());
+        if !undone.applied.is_empty() {
+            self.stats.batches += 1;
+            self.stats.entries += undone.applied.len() as u64;
+            self.dirty_since.get_or_insert(now);
+        }
+        let result = if self.retry_at.is_some() { Ok(()) } else { self.write_out() };
+        (Some(undone), result)
+    }
+
+    /// What an undo and a redo would do now, by their actions' labels.
+    pub fn undo_labels(&self) -> (Option<Text>, Option<Text>) {
+        (self.undo.newest_label().cloned(), self.redo.newest_label().cloned())
     }
 
     fn write_out(&mut self) -> io::Result<()> {

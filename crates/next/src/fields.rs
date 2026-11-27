@@ -6,8 +6,12 @@
 
 use crate::bus::FieldId;
 
-/// Every known field: its id and the name today's rows use.
-pub const FIELDS: [(FieldId, &str); 54] = [
+/// Every known field: its id and the name today's rows use. Ids are ranges by owner, so tool
+/// crates never collide (`main`, round 11): the Record fields 1–17, the boards' and the Organ
+/// library's rows 18–62, Records 63–79, Life 80–99, the next tool crate from 100. Ids may have
+/// gaps: `id` finds a field by name and fields travel as lists of ids, so nothing assumes
+/// density. Each name and each id appears once.
+pub const FIELDS: [(FieldId, &str); 62] = [
     (1, "head"),
     (2, "body"),
     (3, "quantity"),
@@ -70,6 +74,15 @@ pub const FIELDS: [(FieldId, &str); 54] = [
     (52, "credits"),
     (53, "permissions"),
     (54, "payload"),
+    // Threads and messages, Boards' round 3: a thread's privacy; a message's content parts, agent plan, tool call, transcript thread, the Records it links to, private delivery.
+    (55, "privacy"),
+    (56, "parts"),
+    (57, "plan"),
+    (58, "tool"),
+    (59, "transcript"),
+    (60, "mentions"),
+    (61, "delivery"),
+    (62, "delivery_error"),
 ];
 
 pub const HEAD: FieldId = 1;
@@ -92,6 +105,11 @@ pub fn name(id: FieldId) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    /// The fields each tool crate the Program installs reads beyond the Record fields (its own
+    /// `FIELDS`, by name: Content never hard-codes an id, `05x`). Every name must have an id in
+    /// [`super::FIELDS`]; a tool crate wired into the Program adds its line here (P-69).
+    const TOOL_FIELDS: [(&str, &[&str]); 1] = [("lince-tools-boards", &lince_tools_boards::FIELDS)];
+
     #[test]
     fn ids_and_names_agree() {
         for (id, name) in super::FIELDS {
@@ -102,20 +120,23 @@ mod tests {
     }
 
     #[test]
-    fn every_board_field_has_an_id() {
-        for name in lince_tools_boards::FIELDS {
-            assert!(super::id(name).is_some(), "{name}");
+    fn every_tool_field_has_an_id() {
+        for (tool, names) in TOOL_FIELDS {
+            for name in names {
+                assert!(super::id(name).is_some(), "{tool}: {name}");
+            }
         }
     }
 
     #[test]
-    fn names_are_unique_and_ids_dense() {
+    fn names_and_ids_are_unique_and_ids_ascend() {
         let mut names: Vec<&str> = super::FIELDS.iter().map(|(_, n)| *n).collect();
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), super::FIELDS.len(), "every name once");
-        for (i, (id, _)) in super::FIELDS.iter().enumerate() {
-            assert_eq!(*id as usize, i + 1, "ids run 1, 2, 3… without gaps");
+        for pair in super::FIELDS.windows(2) {
+            assert!(pair[0].0 < pair[1].0, "ids ascend, so none repeats: {:?} then {:?}", pair[0], pair[1]);
         }
+        assert!(super::FIELDS.first().is_some_and(|(id, _)| *id >= 1), "0 is no field");
     }
 }

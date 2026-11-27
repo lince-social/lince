@@ -80,8 +80,9 @@ pub fn date(days: i32) -> String {
 
 /// The calendar's `source_record`: the Record a forecast came from, as Content's id.
 static SOURCE_RECORD: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("source_record"));
-/// The ontology's lists of Records as Content's ids: a concept's `parents` and `linguas`.
-static ID_LISTS: LazyLock<[Option<FieldId>; 2]> = LazyLock::new(|| [fields::id("parents"), fields::id("linguas")]);
+/// Lists of Records as Content's ids: a concept's `parents` and `linguas`, a message's
+/// `transcript` and `mentions` (Boards' round 3).
+static ID_LISTS: LazyLock<[Option<FieldId>; 4]> = LazyLock::new(|| [fields::id("parents"), fields::id("linguas"), fields::id("transcript"), fields::id("mentions")]);
 
 /// A JSON value of `field` as Content's value. Dates become day counts; a quantity given as text
 /// (an exact decimal) a number; links the Record ids of their other ends, once each; a source

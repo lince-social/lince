@@ -74,6 +74,9 @@ lingua = { workspace = true }
 xcursor = "=0.3.11"
 # The lesson engine (P-50): the handbook's practice declaration and the reviewed runner.
 lince-practice = { workspace = true }
+# The local date and the next local midnight for the boards' calendars (P-69), as the backend's
+# crates read local time.
+chrono = { workspace = true }
 # The memory audit's comparison (P-58): the Rust heap on jemalloc, which gives freed memory back by
 # itself after a decay, with a background purge (`--features jemalloc`; its statistics through the
 # sys crate's `mallctl`).

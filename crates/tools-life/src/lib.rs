@@ -49,7 +49,9 @@ use lince_content::reactive::{RtExt, ScopeId};
 use lince_content::rows::NodeIdx;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
-use lince_controls::schedule::{UtcOnly, Zones};
+use lince_controls::schedule::UtcOnly;
+/// The time-zone database the Program gives the tools (`Life::set_zones`), as the schedule editor's.
+pub use lince_controls::schedule::Zones;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;

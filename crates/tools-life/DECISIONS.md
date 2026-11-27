@@ -105,3 +105,28 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `WorkLog`/`DeleteWorkLog` go through `World::action` and the adapter's `life.rs` to `Mutation::Timer` and
   `Mutation::WorkLog`; the button shows the new state at once and returns on a refusal; edits of an interval
   save on Enter or on leaving its field. Standalone intervals follow the backend's rules locally (WT9).
+
+## Measurements (27 November, `05ah` step 6)
+
+`examples/measure` on the stage double, Content's time only: a 420 × 420 clock with 40 entries over its window
+(12 within the aperture, several overlapping), the `fast` profile, three runs under the lock
+(`scripts/measure.sh`, quiet by `wait-quiet.sh`, but the desktop's load average 10.7–13.9, package 77–82 °C,
+GPU 14 % busy; binary built from `2c442687` with other workstreams' uncommitted changes recorded beside it).
+Results in `target/next-life/measure/20261127-114756/`. Median of the three runs' medians (their range); the
+most computations one event ran.
+
+| Event | Content time | Computations |
+| --- | --- | --- |
+| A tick, moving cursor: the visible countdowns (the seam's redraw every ~1.7 s in the tail) | 40.9 µs (36.4–47.0); p90 50–59 µs | ≤ 12 |
+| A tick, fixed cursor: the face turning every ~1.7 s at this size, so most ticks redraw ticks and bands | 147 µs (146–162); p90 184–293 µs | ≤ 14 |
+| One entry's time changing (its band moves) | 161 µs (156–162) | ≤ 7 |
+| The schedule's answer arriving whole (40 entries, each moved) | 317 µs (286–320) | ≤ 27 |
+| A press near a band: the selection and "Record selected" | 3.4 µs (2.2–3.8) | ≤ 8 |
+| Opening the controls (the Clock tab built) | 171 µs (169–233) | ≤ 21 |
+
+Readings: a ticking clock costs its countdowns' text, about 41 µs a second (0.004 % of a core), and nothing
+when it is not shown (asserted; on the real Stage a second that does not change composes no frame). A turning
+face (fixed cursor) costs about 0.15 ms a second, from redrawing its ticks and bands when the rim has moved half
+a pixel; an owner node rotated by the Stage would leave only the countdowns (the later item of LF-6). One
+entry's change re-reads all 40 entries and redraws the dial's layer (161 µs): the design asks for one band's
+strokes; per-entry memos and a layer per band are the next step if schedules grow.

@@ -15,7 +15,7 @@ in `DECISIONS.md` (LF-1 onwards). Demeter is not here: the owner is changing it 
 | Curves as strokes | `src/draw.rs` | built, tested: polylines mitred so joints stay closed at any zoom |
 | The Time Castle's face geometry | `src/castle/geometry.rs` | built, tested: the coiled spiral and the straight timeline, the cursor's phase, the redraw rate |
 | The Time Castle's entries | `src/castle/entries.rs` | built, tested: rows to entries, lanes, the upcoming order, time labels |
-| The Time Castle | `src/castle/{mod,face,geometry,entries,panel}.rs` | built, tested on the stage double (7 protocol tests) and the real Stage's null host (`tests/null_stage.rs`); not yet measured. Its parity status is `PARITY.md`'s; not built: cards, cues, animations, the straight face's peek (LF-9) |
+| The Time Castle | `src/castle/{mod,face,geometry,entries,panel}.rs` | built, tested on the stage double (7 protocol tests) and the real Stage's null host (`tests/null_stage.rs`); measured (a tick about 41 µs, `DECISIONS.md`). Its parity status is `PARITY.md`'s; not built: cards, cues, animations, the straight face's peek (LF-9) |
 | The work timer | `src/castle/timer.rs` | standalone built and tested; bound to a Record built, waiting for the adapter's `work log` query and actions; hosted rows for the Record view (`Life::work_timer_row`, `work_logs_row`, LF-14) |
 | The typed contract | `src/queries.rs`, `src/actions.rs` | `LifeQuery::{Schedule, WorkLog}`, `LifeAction::{Timer, WorkLog, DeleteWorkLog}`, round-trip tested; the adapter (`crates/next/src/adapter/life.rs`) is next |
 | Karma, Frequency, Trust, instinct | — | not started (order in `PARITY.md`'s status) |
@@ -28,7 +28,14 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
   (dev shell, `target/next-life`, two jobs, the shared measuring-lock guard; `ENGINE=1` adds the
   engine's compiler wrapper for `lince-next`).
 - Tests on the stage double use `tests/common/mod.rs`: the field catalogue, a fake wall clock
-  (`FakeClock`, `pass` moves it and runs Content's timers), snapshot and patch helpers.
+  (`FakeClock`, `pass` moves it and runs Content's timers), snapshot and patch helpers;
+  `tests/null_stage.rs` drives the real Stage's null host (a real press; frames only when the
+  second's text changes).
+- Measure: `crates/tools-life/scripts/cargo.sh build -p lince-tools-life --profile fast --example
+  measure`, record the tree beside the binary (`git rev-parse HEAD; git status --porcelain; git diff |
+  sha256sum` into `target/next-life/fast/examples/measure.tree`), then `crates/tools-life/scripts/measure.sh`
+  (takes the lock with `take-lock.sh`, waits for quiet, three runs with the ambient conditions,
+  releases). Figures in `DECISIONS.md`, "Measurements".
 
 ## API
 

@@ -20,6 +20,27 @@ are render's: any edit there is exact and agreed with render through `main` firs
 state of package F is also recorded in `crates/stage/HANDOFF.md` (render's section) and the Stage's
 `DECISIONS.md` (DR-12…DR-15, DR-21…DR-23, DR-43, and the 3D workstream's `DW-n`).
 
+## Made by Dynamics under main's one-off (27 November, while the 3D workstream is paused)
+
+- **A model's physics level follows its instance's scale** (DW-16 as meant: the coarsest level
+  within 2 world units). `ModelAsset::from_parts` chose the level at a fixed `PHYSICS_ERROR_M` =
+  0.02 mesh units, right only for meshes in metres placed at 100 units a metre: the H2 fixture's
+  models, built in world units at scale 1, gave physics their finest level (298,394 triangles; in
+  Dynamics' H2 room about 180,000 card-triangle tests a step at the worst steps, and every fast card
+  swept against them). Now `MeshData::physics_level(scale)` takes the coarsest level whose error ×
+  scale ≤ `mesh::PHYSICS_ERROR` (2 units), `MeshData::level_arcs(k)` builds a level's arcs
+  (`collision_arcs` is unchanged), and `ModelMesh::collision_for(scale)` gives the arcs for an
+  instance's scale, made once per level and shared by the asset's clones (`ModelMesh::collision`
+  stays the records' default scale's level, made at import: DW-15). `WorldSync::model_collision`
+  gives each entered mesh the level its largest instance scale asks for (spec scale × Area scale;
+  its instances share the mesh). Tests: `model::a_models_physics_level_is_chosen_in_world_units_
+  after_its_instances_scale` (one sphere in world units at scale 1, one in metres at scale 100: the
+  same level), `records::a_models_collision_follows_its_largest_instance_scale`.
+- Left for the 3D workstream: the Stage's `StaticSet::seed_mesh` keeps the first arcs seeded per
+  mesh, so a later, larger instance scale takes its finer level only once the mesh leaves and comes
+  back; the H2 proof's statics (no records) are built from the finest level by the sync itself —
+  seeding them with `collision_for(1.0)` would give them DW-16's level.
+
 ## State
 
 | Area | Where | State |

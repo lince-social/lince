@@ -44,8 +44,23 @@ pub struct ModelMesh {
     /// Its bounds, computed at import so that a landing does not walk its vertices.
     pub bounds: Sphere,
     pub material: usize,
-    /// Its static collider's arcs, made at import (`MeshData::collision_arcs`, the Stage's DW-15).
+    /// Its static collider's arcs, made at import (`MeshData::collision_arcs`, the Stage's DW-15),
+    /// at the level an instance of the records' default scale asks for (100 units a metre, W-51);
+    /// another scale's level: [`ModelMesh::collision_for`].
     pub collision: Option<crate::mesh::CollisionArcs>,
+    /// Each level's arcs, made the first time an instance's scale asks for that level, then shared
+    /// by the asset's clones (the default scale's level holds `collision` from import).
+    physics: Arc<[std::sync::OnceLock<Option<crate::mesh::CollisionArcs>>]>,
+}
+
+impl ModelMesh {
+    /// Its static collider's arcs under an instance of scale `scale`: the level whose error, times
+    /// the scale, stays within [`crate::mesh::PHYSICS_ERROR`] world units (DW-16;
+    /// `MeshData::physics_level`), made once per level (main's one-off for World, 27 November).
+    pub fn collision_for(&self, scale: f32) -> Option<crate::mesh::CollisionArcs> {
+        let k = self.data.physics_level(scale);
+        self.physics.get(k)?.get_or_init(|| self.data.level_arcs(k)).clone()
+    }
 }
 
 /// An imported model, ready to enter the arena.
@@ -97,9 +112,14 @@ impl ModelAsset {
                 all.extend_from_slice(&l.indices);
             }
             let data = MeshData { vertices, indices: all, levels };
-            let collision = data.collision_arcs(crate::mesh::PHYSICS_ERROR_M);
+            let k = data.physics_level(lince_scene::InstanceSpec::default().scale);
+            let collision = data.level_arcs(k);
+            let physics: Arc<[std::sync::OnceLock<Option<crate::mesh::CollisionArcs>>]> = (0..data.levels.len()).map(|_| std::sync::OnceLock::new()).collect();
+            if let Some(level) = physics.get(k) {
+                let _ = level.set(collision.clone());
+            }
             let bounds = Sphere::around(positions.iter().copied());
-            meshes.push(ModelMesh { data: Arc::new(data), bounds, material, collision });
+            meshes.push(ModelMesh { data: Arc::new(data), bounds, material, collision, physics });
         }
         let triangles = tris.len() as u32;
         ModelAsset { meshes, materials, bounds: Sphere::around(points.into_iter()), collider: Arc::new(TriBvh::build(tris)), triangles }
@@ -419,5 +439,37 @@ mod tests {
         assert!(mesh.levels[1].error > 0.0 && mesh.levels[1].index_count < mesh.levels[0].index_count);
         assert!((world.columns.radius[inst.objects[0].0 as usize] - 100.0).abs() < 1.0, "the pose scales the bounds");
         assert!(asset.collider.nearest(Vec3::new(2.0, 0.0, 0.0), 5.0).unwrap().distance > 0.9);
+    }
+
+    /// DW-16 (main's one-off for World, 27 November): physics takes the coarsest level within 2
+    /// world units after the instance's scale. The same sphere built in world units (radius 100,
+    /// placed at scale 1, as the H2 fixture's models) and in metres (radius 1, at the records' 100
+    /// units a metre) is 200 units across either way, and physics takes the same level of both — a
+    /// fixed 0.02 mesh units gave the first its finest level.
+    #[test]
+    fn a_models_physics_level_is_chosen_in_world_units_after_its_instances_scale() {
+        let model = |radius: f32| {
+            let (p, idx) = crate::simplify::tests::sphere(30, 60, radius);
+            let n = crate::mesh::smooth_normals(&p, &idx);
+            let verts: Vec<Vertex> = p.iter().zip(&n).map(|(p, n)| crate::mesh::vertex(*p, *n, [0.0; 2], [1.0; 4])).collect();
+            ModelAsset::from_parts(vec![(verts, idx, 0)], vec![Material::lit([0.7, 0.6, 0.5], 0.4)])
+        };
+        let (units, metres) = (model(100.0), model(1.0));
+        let (u, m) = (&units.meshes[0], &metres.meshes[0]);
+        let triangles = |arcs: Option<crate::mesh::CollisionArcs>| arcs.map_or(0, |a| a.1.len());
+        let k = u.data.physics_level(1.0);
+        assert_eq!(k, m.data.physics_level(100.0), "the same size in the world, the same level");
+        assert!(k > 0, "coarser than the finest");
+        let levels = &u.data.levels;
+        assert!(levels[k].error <= crate::mesh::PHYSICS_ERROR && levels.get(k + 1).is_none_or(|l| l.error > crate::mesh::PHYSICS_ERROR), "the coarsest within 2 units: {:?}", levels.iter().map(|l| l.error).collect::<Vec<_>>());
+        assert_eq!(triangles(u.collision_for(1.0)), triangles(m.collision_for(100.0)));
+        assert_eq!(triangles(u.collision_for(1.0)), u.data.triangles(k) as usize);
+        // Import made the records' default scale's level: right for the model in metres; the old
+        // fixed 0.02 mesh units, for the model in world units at scale 1, was its finest level.
+        assert_eq!(triangles(m.collision.clone()), triangles(m.collision_for(100.0)));
+        assert_eq!(triangles(u.data.collision_arcs(crate::mesh::PHYSICS_ERROR_M)), u.data.triangles(0) as usize);
+        // A larger scale asks for a finer level; a scale that is no positive number, the finest.
+        assert!(u.data.physics_level(100.0) < k);
+        assert_eq!((u.data.physics_level(0.0), u.data.physics_level(f32::NAN)), (0, 0));
     }
 }

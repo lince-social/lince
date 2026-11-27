@@ -690,10 +690,28 @@ impl WorldSync {
         self.entered.len()
     }
 
-    /// Each entered model mesh's arena id and its collider's arcs, made at import (the Stage seeds
-    /// its static colliders from them, DW-15).
-    pub fn model_collision(&self) -> impl Iterator<Item = (MeshId, &crate::mesh::CollisionArcs)> + '_ {
-        self.entered.values().flat_map(|(asset, entered)| entered.meshes.iter().zip(&asset.meshes).filter_map(|(&id, m)| m.collision.as_ref().map(|c| (id, c))))
+    /// Each entered model mesh's arena id and its collider's arcs (the Stage seeds its static
+    /// colliders from them, DW-15), at the level the largest scale among the model's instances asks
+    /// for (DW-16: within 2 world units; the instances share the mesh): the default scale's level
+    /// was made at import, another is made once (main's one-off for World, 27 November).
+    pub fn model_collision(&self) -> impl Iterator<Item = (MeshId, crate::mesh::CollisionArcs)> + '_ {
+        self.entered.iter().flat_map(move |(id, (asset, entered))| {
+            let scale = self.largest_scale(id);
+            entered.meshes.iter().zip(&asset.meshes).filter_map(move |(&mesh, m)| m.collision_for(scale).map(|c| (mesh, c)))
+        })
+    }
+
+    /// The largest scale among the instances of model `id` held here: an instance spec's units a
+    /// metre times its Area's scale (`instance_pose`); the default spec's without one.
+    fn largest_scale(&self, id: &str) -> f32 {
+        self.held
+            .values()
+            .filter_map(|h| match (&h.record, source_of(&h.content)) {
+                (Spatial::Instance(spec), Some((source, AssetKind::Model))) if source == id => Some(spec.scale * h.at.area_scale),
+                _ => None,
+            })
+            .reduce(f32::max)
+            .unwrap_or(InstanceSpec::default().scale)
     }
 }
 
@@ -836,6 +854,34 @@ mod tests {
         assert_eq!(world.objects().count(), before + 1);
         // Its BVH is in the colliders, under its pose.
         assert_eq!(sync.colliders(&world, &meshes, 7).version, 7);
+    }
+
+    /// DW-16 (main's one-off for World, 27 November): physics takes the level of a model's meshes
+    /// that its largest instance asks for — within 2 world units after the instance's scale; its
+    /// instances share the mesh.
+    #[test]
+    fn a_models_collision_follows_its_largest_instance_scale() {
+        let mut world = World::new();
+        let mut meshes = Meshes::default();
+        let (mut sync, _) = WorldSync::install(&records(), &mut world, &mut meshes, resolve);
+        sync.take_wanted();
+        let (p, idx) = crate::simplify::tests::sphere(30, 60, 1.0);
+        let n = crate::mesh::smooth_normals(&p, &idx);
+        let verts = p.iter().zip(&n).map(|(p, n)| crate::mesh::vertex(*p, *n, [0.0; 2], [1.0; 4])).collect();
+        let sphere = Arc::new(ModelAsset::from_parts(vec![(verts, idx, 0)], vec![Material::lit([0.5, 0.5, 0.5], 0.5)]));
+        let data = sphere.meshes[0].data.clone();
+        let for_scale = |scale: f32| data.triangles(data.physics_level(scale)) as usize;
+        let seeded = |sync: &WorldSync| sync.model_collision().map(|(_, arcs)| arcs.1.len()).collect::<Vec<_>>();
+        sync.model_ready(ASSET, sphere.clone(), &mut world, &mut meshes);
+        assert_eq!(seeded(&sync), vec![for_scale(50.0)], "placement 40: 50 units a metre");
+        // A second placement at 100 units a metre in an Area of scale 4: both take its finer level.
+        let second = RecordChange::Spatial { placement: pid(41), content: Content::Model { source: ASSET.into() }, record: Some(Spatial::Instance(InstanceSpec { scale: 100.0, budget: None })) };
+        sync.apply(&second, &mut world, &mut meshes, 0, |_| Some(Placed { area_scale: 4.0, ..at(-500.0, 0.0, 0.0) }));
+        assert!(for_scale(400.0) > for_scale(50.0), "a finer level at 400 units a metre");
+        assert_eq!(seeded(&sync), vec![for_scale(400.0)]);
+        // It goes: the first's level again.
+        sync.apply(&RecordChange::Spatial { placement: pid(41), content: Content::Model { source: ASSET.into() }, record: None }, &mut world, &mut meshes, 1, resolve);
+        assert_eq!(seeded(&sync), vec![for_scale(50.0)]);
     }
 
     /// W-68: the last instance of a model takes the model out of the World — its meshes once the

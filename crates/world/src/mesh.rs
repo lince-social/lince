@@ -133,7 +133,23 @@ impl MeshData {
     /// Stage's statics build them from the arena. A coarser level keeps only the vertices it uses.
     /// `None` without a triangle.
     pub fn collision_arcs(&self, max_error: f32) -> Option<CollisionArcs> {
-        let k = self.levels.iter().rposition(|l| l.error <= max_error).unwrap_or(0);
+        self.level_arcs(self.levels.iter().rposition(|l| l.error <= max_error).unwrap_or(0))
+    }
+
+    /// The level physics takes of this mesh under an instance of scale `scale` (DW-16): the
+    /// coarsest whose error, in mesh units, times the scale is at most [`PHYSICS_ERROR`] world
+    /// units; the finest when none is, or when the scale is not a positive number (main's one-off
+    /// for World, 27 November: a fixed 0.02 mesh units gave a model built in world units at scale 1
+    /// its finest level).
+    pub fn physics_level(&self, scale: f32) -> usize {
+        if !(scale.is_finite() && scale > 0.0) {
+            return 0;
+        }
+        self.levels.iter().rposition(|l| l.error * scale <= PHYSICS_ERROR).unwrap_or(0)
+    }
+
+    /// As [`MeshData::collision_arcs`], for level `k`; `None` for a level the mesh does not have.
+    pub fn level_arcs(&self, k: usize) -> Option<CollisionArcs> {
         let l = self.levels.get(k)?;
         let idx = self.indices.get(l.indices.0 as usize..l.indices.0 as usize + l.indices.1 as usize)?;
         let n = self.vertices.len() as u64;
@@ -169,8 +185,13 @@ impl MeshData {
 }
 
 /// The error a model mesh's physics level may have, metres: 2 units at the product's 100 units a
-/// metre (W-51; the Stage's DW-16, agreed with Dynamics).
+/// metre (W-51; the Stage's DW-16, agreed with Dynamics). A level's error is in its mesh's units:
+/// [`MeshData::physics_level`] takes the instance's scale into account instead.
 pub const PHYSICS_ERROR_M: f32 = 0.02;
+
+/// The error a model mesh's physics level may have, world units (DW-16): a card's contacts tell
+/// nothing finer.
+pub const PHYSICS_ERROR: f32 = 2.0;
 
 /// A mesh's vertices' positions and its triangles, shared (`MeshData::collision_arcs`).
 pub type CollisionArcs = (Arc<[[f32; 3]]>, Arc<[[u32; 3]]>);

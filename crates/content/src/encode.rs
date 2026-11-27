@@ -389,6 +389,16 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             out.push(p, Rect::from_xywh(p.a[0], p.a[1], p.a[2], p.a[3]));
         }
     }
+    // Strokes over the box (`World::set_strokes`): one `Line` prim each, its width in the style.
+    if own_box && let Some(strokes) = w.strokes.get(&n).cloned() {
+        for s in strokes.iter() {
+            let style = w.styles.gpu_style(lince_wire::Style { params: [s.width, 0.0], ..Default::default() });
+            let (a, b) = ([pos[0] + s.a[0], pos[1] + s.a[1]], [pos[0] + s.b[0], pos[1] + s.b[1]]);
+            let g = s.width * 0.5 + 1.0;
+            let r = Rect::from_xywh(a[0].min(b[0]) - g, a[1].min(b[1]) - g, (a[0] - b[0]).abs() + 2.0 * g, (a[1] - b[1]).abs() + 2.0 * g);
+            out.push(Prim::line(a, b, s.colour, 0, style, slot, clip), r);
+        }
+    }
     // The focus ring around a control the keyboard focused (`05d` §14), outside its box.
     if own_box && w.focus_by_keyboard && w.focus.is_some_and(|f| f.1 == n) {
         let ring = Visual { radius: v.radius + w.focus_ring.border, ..w.focus_ring };

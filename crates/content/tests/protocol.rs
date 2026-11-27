@@ -736,6 +736,42 @@ fn the_focus_ring_follows_the_keyboard_and_pickers_are_painted() {
     assert_eq!(hsv, vec![0xFF00_0000 | (65535.0f32 / 3.0).round() as u32], "opaque, a third of a turn");
 }
 
+/// Strokes over a node (`World::set_strokes`, a dial's track and hand): one `Line` prim each in
+/// the node's space, with its width; replacing them repaints, an empty list removes them, and
+/// nothing else in the item is re-encoded by a change of strokes alone.
+#[test]
+fn strokes_are_drawn_as_lines_over_their_node() {
+    use lince_content::world::Stroke;
+    let mut d = double();
+    let face = Rc::new(Cell::new(0));
+    let f2 = face.clone();
+    d.w().add_item(1, "Dial", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().pad(10.0), panel());
+        let n = w.node(col, NodeKind::Box, LayoutStyle::default().fixed(100.0, 100.0), Visual::NONE);
+        f2.set(n);
+    }));
+    d.place(1, [0.0, 0.0], [200.0, 200.0], Lod::Live);
+    d.pump();
+    let lines = |d: &StageDouble| d.prims(1).iter().filter(|(p, _)| p.kind_bits() == lince_wire::Kind::Line as u32).map(|(p, _)| p.a).collect::<Vec<_>>();
+    assert!(lines(&d).is_empty());
+    let hand = Stroke { a: [50.0, 50.0], b: [50.0, 10.0], width: 3.0, colour: rgba(20, 20, 20, 255) };
+    let tick = Stroke { a: [50.0, 0.0], b: [50.0, 4.0], width: 1.0, colour: rgba(20, 20, 20, 255) };
+    d.w().set_strokes(face.get(), Rc::from(vec![hand, tick]));
+    d.pump();
+    // In the node's space: the node sits at the column's padding.
+    assert_eq!(lines(&d), vec![[60.0, 60.0, 60.0, 20.0], [60.0, 10.0, 60.0, 14.0]]);
+    let widths: Vec<u32> = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == lince_wire::Kind::Line as u32).map(|(p, _)| p.style_id().0).collect();
+    assert_ne!(widths[0], widths[1], "two widths, two styles");
+    // The hand moves: one stroke replaced.
+    let moved = Stroke { b: [90.0, 50.0], ..hand };
+    d.w().set_strokes(face.get(), Rc::from(vec![moved, tick]));
+    d.pump();
+    assert_eq!(lines(&d)[0], [60.0, 60.0, 100.0, 60.0]);
+    d.w().set_strokes(face.get(), Rc::from(Vec::new()));
+    d.pump();
+    assert!(lines(&d).is_empty(), "an empty list removes them");
+}
+
 /// The promotion dwell (C-61) is for cards that sweep through a view in motion (`Demand::moving`).
 /// A card shown while the view is still, and an element shown by request, are built as soon as
 /// they are asked for: one Content declared, pinned to the screen or opened as a popup, or one a

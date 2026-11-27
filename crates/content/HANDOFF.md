@@ -7,6 +7,21 @@ and `crates/components` (the built-in tools on it). Decisions are in
 [`../components/PORTING.md`](../components/PORTING.md). The design is the clean-room reference
 in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`–`04d`, `05*`).
 
+## Made by Life under main's one-off (27 November; Content paused)
+
+- **Strokes over a node:** `World::set_strokes(node, Rc<[Stroke]>)` with `world::Stroke { a, b,
+  width, colour }` — straight segments in the node's own box space, drawn after its fill (and its
+  picture) and before its children, one `Kind::Line` prim each with its width in an interned GPU
+  style (`params[0]`), square ends. A side table like `paints`, released with the node in
+  `release_node`; replacing the strokes repaints the node's boundary chunk only, an empty list
+  removes them. Strokes take no input: a tool's press handler works out what is under its point.
+  For the Time Castle's dial (`05ab` §1 "a custom drawing node"): the spiral track, bands, rim
+  ticks and the hand; the hand lives in its own owner node, so its once-a-second step re-encodes
+  one prim. Test: `tests/protocol.rs::strokes_are_drawn_as_lines_over_their_node`.
+- **Later (wire, the Stage):** a hand moved by the Stage itself at the rate its tip visibly moves
+  (`05ab` §3, `05g` §8) instead of Content's once-a-second step; round caps or joins for wide
+  curved strokes would be render's shader item.
+
 ## What it is
 
 Two interaction threads (`04`): the Stage (input, placements, scene, clocks, GPU) and Content

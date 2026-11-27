@@ -281,6 +281,8 @@ pub struct World {
     next_handler: u64,
     /// Paints other than a solid fill, by node ([`World::set_paint`]).
     pub paints: FxHashMap<NodeIdx, Paint>,
+    /// Straight strokes drawn over a node's box, by node ([`World::set_strokes`]).
+    pub strokes: FxHashMap<NodeIdx, Rc<[Stroke]>>,
     /// Item ids the Stage granted Content (`UiEvent::ItemBlock`), oldest first: (first, count,
     /// next unused), for the elements it declares itself.
     pub item_blocks: std::collections::VecDeque<(ItemId, u32, u32)>,
@@ -417,6 +419,16 @@ pub enum Paint {
     PickerHue,
 }
 
+/// A straight stroke from `a` to `b` in a node's box space, `width` logical px wide, in
+/// `colour` (premultiplied literal, as `style::rgba` makes). Its ends are square.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stroke {
+    pub a: [f32; 2],
+    pub b: [f32; 2],
+    pub width: f32,
+    pub colour: u32,
+}
+
 /// Named user operations (`05ah` #35: "completing and undoing are operations the tutorial can
 /// ask for or forbid"). A tool checks [`World::operation_allowed`] before it acts and reports
 /// what it did with [`World::report_operation`]; the Program's tutorial sets `forbidden` and
@@ -472,6 +484,7 @@ impl Host for World {
         }
         self.fields.remove(&n);
         self.paints.remove(&n);
+        self.strokes.remove(&n);
         self.image_node_released(n);
         self.scroll_sticks.remove(&n);
         self.line_marks.remove(&n);
@@ -564,6 +577,7 @@ impl World {
             shell_listeners: Vec::new(),
             next_handler: 1,
             paints: FxHashMap::default(),
+            strokes: FxHashMap::default(),
             item_blocks: std::collections::VecDeque::new(),
             images: crate::image::Images::default(),
             items_dirty: FxHashSet::default(),
@@ -1603,6 +1617,23 @@ impl World {
     /// hue strip); `Paint::Solid` goes back to the fill.
     pub fn set_paint(&mut self, n: NodeIdx, p: Paint) {
         let changed = if p == Paint::Solid { self.paints.remove(&n).is_some() } else { self.paints.insert(n, p) != Some(p) };
+        if changed && self.rows.is_live(n) {
+            self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        }
+    }
+
+    /// Draws `strokes` over node `n`'s box, after its fill and before its children: straight
+    /// segments in the node's own box space (a dial's track, its bands and ticks, a clock's hand;
+    /// `05ab` §1 "a custom drawing node"). Replacing them repaints the chunk that draws the node;
+    /// an empty list removes them. Strokes take no input: a press handler finds what is under its
+    /// point.
+    pub fn set_strokes(&mut self, n: NodeIdx, strokes: Rc<[Stroke]>) {
+        let changed = if strokes.is_empty() {
+            self.strokes.remove(&n).is_some()
+        } else {
+            self.strokes.insert(n, strokes);
+            true
+        };
         if changed && self.rows.is_live(n) {
             self.paint_dirty.insert(self.rows.boundary[n as usize]);
         }

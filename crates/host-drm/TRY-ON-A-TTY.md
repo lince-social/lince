@@ -157,9 +157,13 @@ The script prints a summary of the run record (`target/next-seat/next-drm-….js
 
 The base nice is the nice value you started it at, 0 from a login shell.
 
-For the planes: since the Stage offers only XRGB and XBGR buffers so far, a Vulkan or EGL
-window with an ARGB buffer (vkcube, most games) stays composed until the Stage's side lands. The
-host already takes such buffers with their alpha ignored (`DECISIONS.md` H-25).
+For the planes: a window is an overlay candidate when its program declares its content as video
+or game (`wp_content_type_v1`; render's DR-42), in an XRGB or XBGR buffer, or an ARGB or ABGR
+buffer whose opaque region covers the window (DR-84; the host takes those with their alpha
+ignored, `DECISIONS.md` H-25). A program that declares nothing (vkcube, Firefox's video, most
+games) stays composed while windowed and is scanned out directly when full screen. To see an
+overlay, run a program that declares video, such as mpv, in a window: its output line's
+`with overlays` rises above 0, and the Stage's `overlay_frames` rises with the program's frames.
 
 ### 4. The GPU floor, in a Park session
 

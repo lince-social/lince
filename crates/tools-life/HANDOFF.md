@@ -72,19 +72,26 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
 
 ## Next steps (in order)
 
-1. Run both castles in lince-next on a real Cell (the schedule's rows and the rules' actions end to
+1. **Karma's previews on Content's runs** (`main`'s order of 27 November, evening): C-122 has landed
+   (`b946a72a`, restored by `0a03a1f1`: `World::run`, `run_state`, `stop`, `forget_run`, `on_run_end`,
+   `Progress`, `Reply`, `Accepted.reply`); the Program is building the adapter's side
+   (`crates/next/src/adapter/runs.rs`). Read K70–K102 in `PARITY.md` (the simulation panel, its proposal
+   preview, `PreviewKarmaProposal` in the appendix), build the Simulation panel against the stage double
+   first (a run per preview, `forget_run` superseding an older one, Stop immediate, the report as a typed
+   `Reply`), then the hover readings (K48) the same way.
+2. Run both castles in lince-next on a real Cell (the schedule's rows and the rules' actions end to
    end) and measure them there.
-2. The Protein Area's "Record selected" listener (TC60–TC62), under `main`'s one-off in
+3. The Protein Area's "Record selected" listener (TC60–TC62), under `main`'s one-off in
    `crates/components/src/protein.rs`, with a test and a note in `crates/content/HANDOFF.md`. It needs two
    parts: the Area's `listen_record_selection` setting and its listener (the payload is the Record's
    `u64`), and a query by Record id the adapter resolves to the uid through its interner (Content never
    knows uids): for example `record {id}` answered as `{"source":"record","where":[{"uid_eq":…}]}` with the
    Area's fields; the unsaved-edits refusal (TC61) reads Content's text sessions.
-3. The Time Castle's remaining lines: the straight face's peek (TC63), the button's tint (TC67); cards
+4. The Time Castle's remaining lines: the straight face's peek (TC63), the button's tint (TC67); cards
    (TC39–TC46) when the Stage can anchor spawned cards to points of the face; cues (TC82–TC87) when the core
    has audio; a Stage-rotated face for the fixed cursor (LF-6).
-4. Karma beyond the table (K34–K144): Content's C-122 (round 10) gives runs with progress, a quick Stop
+5. Karma beyond the table (K34–K144): Content's C-122 (round 10) gives runs with progress, a quick Stop
    and replies carrying data (`World::run`, `run_state`, `stop`, `forget_run`, `Accepted.reply`), agreed
    with Content on 27 November; the previews, simulation and readings go on it. Live sources still to ask
    for: Records with numeric extensions, Frequencies, Transfers, the execution state.
-5. Frequency (F1–F62), Trust (TR1–TR143), instinct's reader, import and habit helper (I1–I62).
+6. Frequency (F1–F62), Trust (TR1–TR143), instinct's reader, import and habit helper (I1–I62).

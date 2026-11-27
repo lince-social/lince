@@ -270,6 +270,9 @@ pub(crate) struct Seat {
     pub grab: Grab,
     /// The native region under the pointer that wants motion: (item, node).
     pub hover: Option<(ItemId, NodeRef)>,
+    /// The `HOVER` region under the pointer: (item, node, binding generation). Content hears when
+    /// it changes (`UiEvent::Hover`), never per motion (main's one-off for Content).
+    pub hover_region: Option<(ItemId, NodeRef, u32)>,
     pub cursor: CursorShape,
     /// A started wheel zoom keeps the canvas: (view, until).
     pub wheel_keep: Option<(u32, Ns)>,
@@ -509,6 +512,7 @@ impl Default for Seat {
             pos: [0.0, 0.0],
             grab: Grab::None,
             hover: None,
+            hover_region: None,
             cursor: CursorShape::Default,
             wheel_keep: None,
             slides: Vec::new(),
@@ -1423,6 +1427,23 @@ impl<H: Host> Stage<H> {
         self.sync_host_cursor();
     }
 
+    /// The pointer is over `now` (a `HOVER` region) or over none: when that changes, Content
+    /// hears the region left and the region entered, once each (a hover highlight). Nothing is
+    /// sent for motion inside a region; the region comes from the hit test made for the cursor.
+    fn hover_region(&mut self, now: Option<(ItemId, NodeRef, u32)>) {
+        let was = self.seat.hover_region;
+        if was.map(|(i, n, _)| (i, n)) == now.map(|(i, n, _)| (i, n)) {
+            return;
+        }
+        if let Some((item, node, bind_gen)) = was {
+            self.send_ui(UiEvent::Hover { item, node, bind_gen, on: false });
+        }
+        if let Some((item, node, bind_gen)) = now {
+            self.send_ui(UiEvent::Hover { item, node, bind_gen, on: true });
+        }
+        self.seat.hover_region = now;
+    }
+
     /// The pointer left every output (`PointerCtl::Leave`): native hover ends, the window that
     /// had the pointer gets `Leave`. A grab keeps everything until its release.
     fn pointer_left(&mut self, t_dev: Ns) {
@@ -1437,6 +1458,7 @@ impl<H: Host> Stage<H> {
         }
         self.reveal_hover(None, now_ns());
         self.tooltip_hover(None);
+        self.hover_region(None);
         // A window that holds a lock keeps the pointer (DS-73): it ends with the keyboard or its
         // program, not with the host's pointer.
         if self.seat.pointer_focus.is_some_and(|w| self.holds_lock(w)) {
@@ -2182,6 +2204,11 @@ impl<H: Host> Stage<H> {
                     _ => None,
                 };
                 self.tooltip_hover(tip);
+                let hovered = match hit {
+                    Some(Hit::Item { item, region: Some((node, bind_gen, flags, ..)), .. }) if flags & hit_flags::HOVER != 0 => Some((item, node, bind_gen)),
+                    _ => None,
+                };
+                self.hover_region(hovered);
                 let (hover, cursor) = match hit {
                     Some(Hit::Item { item, region: Some((node, _, flags, _, cursor, _)), .. }) => ((flags & hit_flags::WANTS_MOTION != 0).then_some((item, node)), cursor),
                     _ => (None, CursorShape::Default),

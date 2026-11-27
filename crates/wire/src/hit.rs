@@ -60,6 +60,12 @@ pub mod hit_flags {
     /// tabs, following a link (`Handlers::navigates`): it stays usable on any element while the
     /// tutorial gates the rest (`ShellRequest::Gate`, TU26; stage DS-52).
     pub const NAVIGATE: u32 = 32768;
+    /// A control that shows the pointer over it (a hover highlight): Content gets
+    /// `UiEvent::Hover` when the pointer enters the region and when it leaves it, and nothing for
+    /// the motion in between. The Stage finds it with the hit test it already makes for the
+    /// cursor, so a frame without `HOVER` regions costs nothing more (main's one-off for Content,
+    /// 26 November).
+    pub const HOVER: u32 = 65536;
 }
 
 /// How a [`hit_flags::VALUE`] region's value follows the pointer, published in the region's hit

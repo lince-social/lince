@@ -766,3 +766,62 @@ fn content_dragged_out_onto_a_program_window_is_the_programs_drop_and_a_refused_
     assert!(!stage.status.program_input.lock().expect("input").iter().any(|i| matches!(i.ev, ProgramEv::DragMotion { .. })), "no drag after the refusal");
     stage.stop().expect("clean stop");
 }
+
+/// A `HOVER` region (main's one-off for Content's hover highlight): Content hears the pointer
+/// enter it and leave it, once each — nothing for motion inside it, nothing for motion over the
+/// item's other regions — and a leave when the pointer leaves the output.
+#[test]
+fn a_hover_region_tells_content_when_the_pointer_enters_and_leaves_and_nothing_between() {
+    let (mut stage, mut content, [card, _toolbar, _tip]) = start();
+    // The card (device 300–500, 190–290): a body, and two buttons that show the pointer, at item
+    // (20, 20) and (100, 20), 40 × 20 each (on screen 320–360 and 400–440, 210–230; the toolbar
+    // lies over the card from y 220).
+    send(&mut content, 2, |t| {
+        let map = HitMap::new(vec![
+            HitRegion::rect([0.0, 0.0, 200.0, 100.0], NodeRef(1), 1, hit_flags::DRAG, CursorShape::Default),
+            HitRegion::rect([20.0, 20.0, 40.0, 20.0], NodeRef(9), 3, hit_flags::CLICK | hit_flags::HOVER, CursorShape::Pointer),
+            HitRegion::rect([100.0, 20.0, 40.0, 20.0], NodeRef(10), 4, hit_flags::CLICK | hit_flags::HOVER, CursorShape::Pointer),
+        ]);
+        t.items.push(ItemUpdate { item: card, hit: Some(Arc::new(map)), ..Default::default() });
+    });
+    wait("the map reached the screen", || {
+        stage.send(StageCtl::Redraw { output: 0 });
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::HitProbe { item: card, reply: tx });
+        rx.recv_timeout(PATIENCE).expect("probe").flipped_turn.iter().all(|&t| t >= 2)
+    });
+    let mut evs = Vec::new();
+    let mut hovers = |content: &mut ContentEnds, want: usize| {
+        wait("hover events", || {
+            while let Some(e) = content.ui_rx.recv() {
+                evs.push(e);
+            }
+            evs.iter().filter(|e| matches!(e, UiEvent::Hover { .. })).count() >= want
+        });
+        evs.iter().filter_map(|e| match e {
+            UiEvent::Hover { item, node, bind_gen, on } => Some((*item, node.0, *bind_gen, *on)),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    let motion = |stage: &mut StageHandle, pos: [f64; 2]| stage.send(StageCtl::Pointer { output: 0, pos, kind: PointerCtl::Motion });
+    motion(&mut stage, [340.0, 213.0]);
+    assert_eq!(hovers(&mut content, 1), vec![(card, 9, 3, true)]);
+    // Motion inside it, then over the card's body: one leave, nothing for the motion.
+    for x in [342.0, 345.0, 350.0, 355.0] {
+        motion(&mut stage, [x, 214.0]);
+    }
+    motion(&mut stage, [380.0, 250.0]);
+    assert_eq!(hovers(&mut content, 2), vec![(card, 9, 3, true), (card, 9, 3, false)]);
+    // Straight from the body into the second button, then over it, then off the card.
+    motion(&mut stage, [420.0, 213.0]);
+    motion(&mut stage, [425.0, 214.0]);
+    motion(&mut stage, [600.0, 400.0]);
+    assert_eq!(hovers(&mut content, 4)[2..], [(card, 10, 4, true), (card, 10, 4, false)]);
+    // Back over it, and the pointer leaves the output: Content hears the leave.
+    motion(&mut stage, [420.0, 213.0]);
+    stage.send(StageCtl::Pointer { output: 0, pos: [420.0, 213.0], kind: PointerCtl::Leave });
+    let all = hovers(&mut content, 6);
+    assert_eq!(all[4..], [(card, 10, 4, true), (card, 10, 4, false)]);
+    assert_eq!(all.len(), 6, "{all:?}");
+    stage.stop().expect("clean stop");
+}

@@ -189,6 +189,9 @@ pub enum UiEvent {
     PopupDismissed { popup: ItemId },
     /// A `TOOLTIP` region was dwelt on or reached by keyboard (`on`), or left.
     Tooltip { item: ItemId, node: NodeRef, bind_gen: u32, on: bool, by_keyboard: bool },
+    /// The pointer entered (`on`) or left a `HOVER` region; sent once each, when the hovered
+    /// `HOVER` region changes (a press, a drag or a scroll under a still pointer changes nothing).
+    Hover { item: ItemId, node: NodeRef, bind_gen: u32, on: bool },
     /// Delete these items: the selection the Stage gathered when the user pressed `Delete` (the
     /// binding of `screen::command::DELETE_SELECTION`) or the command ran. The delete dialog asks;
     /// what the user confirms comes back as `ShellRequest::Remove` (stage DS-35, DS-36).

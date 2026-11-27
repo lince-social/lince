@@ -40,6 +40,17 @@ hooks, the Stage's deadline, `StageCounters::watchdog_wakes`. Round 11, under ma
 stepped one frame period at a time through `StageHandle::step_clock` (render's DR-78; 20 of 20
 beside ten idle-priority burners).
 
+**Made in shell's files by Content under main's one-off (round 9, 26 November; the hover design
+main approved):** `hit_flags::HOVER` in `wire/src/hit.rs` and `UiEvent::Hover { item, node,
+bind_gen, on }` in `wire/src/event.rs`; in `stage/input.rs`, `Seat::hover_region` and
+`Stage::hover_region`, called from the motion hit test `Grab::None` already makes for the cursor
+(beside the tooltip's) and from `pointer_left`: when the `HOVER` region under the pointer changes,
+Content gets one `Hover` for the region left and one for the region entered; nothing per motion,
+nothing during a grab, nothing more for a frame without `HOVER` regions. Test `elements_null`
+`a_hover_region_tells_content_when_the_pointer_enters_and_leaves_and_nothing_between`; the input,
+select and elements null suites passed before (16, 12, 13) and after (16, 12, 14). Content's side
+is `Handlers::hover` / `World::on_hover` (its C-119).
+
 ### What is built
 
 **The Compositor's one-off edit (round 5, granted by `main` while shell is paused; DS-73):** in

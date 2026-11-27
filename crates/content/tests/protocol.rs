@@ -29,6 +29,33 @@ fn panel() -> Visual {
     Visual { fill: rgba(250, 250, 252, 255), ..Visual::NONE }
 }
 
+/// A row freed and its slot used again in the same turn, by a row without semantics, is another
+/// row: the freed row's name leaves the test protocol's index (found by Boards, 27 November; the
+/// sweep looked only for rows that were not live).
+#[test]
+fn a_freed_rows_name_leaves_the_index_when_its_slot_is_used_again() {
+    let mut d = double();
+    let shown = d.w().signal(true);
+    d.w().add_item(1, "Swap", Rc::new(move |w: &mut World, _, root| {
+        w.effect(move |w| {
+            if w.get(shown) {
+                let b = w.label(root, LayoutStyle::default(), ink(14.0), "Gone soon");
+                w.semantics(b, Semantics { role: Role::Button, name: Some("Gone soon".into()), ..Default::default() });
+            } else {
+                w.node(root, NodeKind::Box, LayoutStyle::default().fixed(20.0, 20.0), panel());
+            }
+        });
+    }));
+    d.place(1, [0.0, 0.0], [200.0, 80.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let before = d.find(Role::Button, "Gone soon").expect("named");
+    d.w().set(shown, false);
+    d.pump();
+    assert!(d.c.w.rows.is_live(before), "the slot holds the new row (the case under test)");
+    assert_eq!(d.find(Role::Button, "Gone soon"), None, "the freed row's name left the index");
+}
+
 /// A tool's timer runs once, in a turn, when it is due; a cancelled one never runs; what it
 /// changes goes out like any handler's change (C-109).
 #[test]

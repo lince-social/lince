@@ -116,9 +116,6 @@ fn a_sent_message_shows_at_once_and_a_refusal_returns_its_text() {
     common::receipt(&mut d, 900, second[0].0, None);
     ops(&mut d, MESSAGES, 1, 2, 4, vec![ListOp::Insert { at: 0, key: 304, row: Some(Box::new(message(304, "You", "Another", "finished"))) }]);
     d.pump();
-    // Content's name index keeps a freed row's name when its slot is reused in the same turn
-    // (reported to `main`): attach again before reading absences and counts.
-    d.attach();
     d.wait(Wait::Absent(Role::Label, "Sending…".into()), 3).unwrap();
     assert_eq!(count(&d, Role::Label, "Another"), 1);
     // T36: Shift+Enter breaks the line; Ctrl+Enter sends nothing.
@@ -162,7 +159,6 @@ fn deleting_a_thread_or_a_message_is_shown_at_once() {
     d.click(Role::Button, "Delete message").unwrap();
     d.wait(Wait::Visible(Role::Label, "Delete this message Record?".into()), 3).unwrap();
     d.click(Role::Button, "Delete Record").unwrap();
-    d.attach();
     assert_eq!(count(&d, Role::Button, "Delete message"), 2);
 }
 

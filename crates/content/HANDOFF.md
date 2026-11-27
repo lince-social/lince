@@ -7,6 +7,17 @@ and `crates/components` (the built-in tools on it). Decisions are in
 [`../components/PORTING.md`](../components/PORTING.md). The design is the clean-room reference
 in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`–`04d`, `05*`).
 
+## Made by Boards under main's one-off (27 November; Content paused)
+
+- **The test protocol's name index forgets a row whose slot was used again** (`src/access.rs`): a row
+  freed and its slot taken by a new row in the same turn stayed in the (role, name) index under its old
+  name when the new row had no semantics (the sweep looked only for rows that were not live), so `find`,
+  `Wait::Absent` and counts saw a row that was gone. Each named entry now keeps the row's version
+  (`Rows::ver`, bumped when a row is freed) and the sweep unindexes entries whose version moved; the
+  AccessKit id map (`by_id`) keeps the version too, so an assistive technology's action aimed at a gone
+  row no longer reaches the row that took its slot. Test:
+  `tests/protocol.rs::a_freed_rows_name_leaves_the_index_when_its_slot_is_used_again`.
+
 ## Made by Life under main's one-off (27 November; Content paused)
 
 - **Strokes over a node:** `World::set_strokes(node, Rc<[Stroke]>)` with `world::Stroke { a, b,

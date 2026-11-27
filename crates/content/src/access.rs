@@ -50,14 +50,17 @@ pub struct Access {
     pub test: bool,
     index: FxHashMap<(Role, Arc<str>), SmallVec<[NodeIdx; 2]>>,
     named: FxHashMap<NodeIdx, (Role, Arc<str>)>,
+    /// The version (`Rows::ver`) of each named row when it was named: a row freed and its slot
+    /// used again in the same turn is live but another row, and leaves the index.
+    named_ver: FxHashMap<NodeIdx, u32>,
     /// Updates for the adapter (its own thread), oldest first.
     pub updates: Vec<TreeUpdate>,
     built: bool,
     pub nodes_sent: u64,
     /// Values of nodes with a value (fields), for `Wait::Value`.
     pub values: FxHashMap<NodeIdx, Arc<str>>,
-    /// AccessKit node id → row, for actions from assistive technology.
-    by_id: FxHashMap<u64, NodeIdx>,
+    /// AccessKit node id → row and its version, for actions from assistive technology.
+    by_id: FxHashMap<u64, (NodeIdx, u32)>,
     /// `Rows::frees` when gone rows were last swept.
     swept_frees: u64,
     /// The last text run id given out.
@@ -84,13 +87,13 @@ impl Access {
 
     /// The row an AccessKit node id stands for (a placement's id stands for its item's root).
     pub fn resolve(&self, id: NodeId) -> Option<NodeIdx> {
-        self.by_id.get(&id.0).copied()
+        self.by_id.get(&id.0).map(|e| e.0)
     }
 
     /// The id a row is known by in the tree, if it is in it (tests, and whatever speaks for an
     /// assistive technology).
     pub fn id_of(&self, n: NodeIdx) -> Option<NodeId> {
-        self.by_id.iter().find(|(_, v)| **v == n).map(|(k, _)| NodeId(*k))
+        self.by_id.iter().find(|(_, v)| v.0 == n).map(|(k, _)| NodeId(*k))
     }
 
     /// The role and name a row is known by.
@@ -105,13 +108,15 @@ impl Access {
         // costs what changed, not the size of the tree).
         if w.rows.frees != self.swept_frees {
             self.swept_frees = w.rows.frees;
-            let gone: Vec<NodeIdx> = self.named.keys().copied().filter(|n| !w.rows.is_live(*n)).collect();
+            // A slot freed and used again since is live, but holds another row: its version moved.
+            let current = |n: NodeIdx, ver: Option<u32>| w.rows.is_live(n) && ver == w.rows.ver.get(n as usize).copied();
+            let gone: Vec<NodeIdx> = self.named.keys().copied().filter(|n| !current(*n, self.named_ver.get(n).copied())).collect();
             for n in gone {
                 self.unindex(n);
                 self.values.remove(&n);
             }
             if !self.by_id.is_empty() {
-                self.by_id.retain(|_, n| w.rows.is_live(*n));
+                self.by_id.retain(|_, (n, v)| current(*n, Some(*v)));
             }
         }
         let mut nodes: Vec<(NodeId, Node)> = Vec::new();
@@ -222,8 +227,9 @@ impl Access {
                     NodeId(RUN_BASE | *seq)
                 }, origin);
             }
+            let ver = w.rows.ver[n as usize];
             for (run, _) in &update.nodes {
-                self.by_id.insert(run.0, n);
+                self.by_id.insert(run.0, (n, ver));
             }
             out.extend(update.nodes);
         }
@@ -258,8 +264,9 @@ impl Access {
             Some(m) => w.text.mono_access_runs(&text, &style, m, &mut update, node, next, origin),
             None => w.text.access_runs(&text, &style, wrap, faces.as_deref().unwrap_or(&[]), &mut update, node, next, origin),
         }
+        let ver = w.rows.ver[n as usize];
         for (run, _) in &update.nodes {
-            self.by_id.insert(run.0, n);
+            self.by_id.insert(run.0, (n, ver));
         }
         out.extend(update.nodes);
     }
@@ -267,7 +274,7 @@ impl Access {
     /// The placement node: named from the stored title, so a dormant item is present too.
     fn item_node(&mut self, w: &World, item: ItemId, root: NodeIdx) -> Node {
         if root != NIL {
-            self.by_id.insert(item_id(item).0, root);
+            self.by_id.insert(item_id(item).0, (root, w.rows.ver[root as usize]));
         }
         let mut node = Node::new(accesskit::Role::Group);
         if let Some(it) = w.items.get(&item) {
@@ -281,7 +288,7 @@ impl Access {
     }
 
     fn node(&mut self, w: &World, n: NodeIdx) -> Node {
-        self.by_id.insert(node_id(w, n).0, n);
+        self.by_id.insert(node_id(w, n).0, (n, w.rows.ver[n as usize]));
         let sem = w.rows.semantics.get(&n).cloned().unwrap_or_default();
         let mut node = Node::new(ak_role(sem.role));
         let name: Option<Arc<str>> = match sem.role {
@@ -355,12 +362,14 @@ impl Access {
             if let Some(nm) = name {
                 self.index.entry((sem.role, nm.clone())).or_default().push(n);
                 self.named.insert(n, (sem.role, nm));
+                self.named_ver.insert(n, w.rows.ver[n as usize]);
             }
         }
         node
     }
 
     fn unindex(&mut self, n: NodeIdx) {
+        self.named_ver.remove(&n);
         if let Some(k) = self.named.remove(&n)
             && let Some(v) = self.index.get_mut(&k)
         {

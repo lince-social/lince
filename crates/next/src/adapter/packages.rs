@@ -120,6 +120,20 @@ pub fn command(query: &Resolved) -> Command {
     }
 }
 
+/// Sand packages as a computed subscription (`super::computed`). A contact's catalogue or
+/// package is fetched once per subscription: nothing here tells when the contact changes it, so
+/// only this Organ's own follows its data.
+impl super::computed::Query for Resolved {
+    fn concerns(&self, event: &super::computed::Event<'_>, _rows: Option<&[serde_json::Value]>) -> bool {
+        let (Resolved::List { organ, .. } | Resolved::Inspect { organ, .. }) = self;
+        organ.is_none() && event.data()
+    }
+
+    fn rows<'a>(&'a self, engine: &'a engine::Engine) -> super::computed::Rows<'a> {
+        Box::pin(rows(engine, self))
+    }
+}
+
 /// The rows of a resolved query, each with its `uid` and the catalogue's field names.
 pub async fn rows(engine: &engine::Engine, query: &Resolved) -> Result<Vec<J>, String> {
     let action = engine::actions::Action::SandPackage { request: command(query) };

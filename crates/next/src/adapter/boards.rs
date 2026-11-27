@@ -13,76 +13,44 @@
 use std::collections::HashMap;
 
 use lince_tools_boards::queries::{BoardQuery, Complete};
-use nucleus::rows::{Feed, ResultSet};
 use serde_json::{Value as J, json};
+
+use super::computed::{Event, Rows};
 
 /// At most this many completions (E25).
 const COMPLETIONS: usize = 12;
 
-/// What a computed subscription answers.
+/// One of Boards' typed queries as a computed subscription (`super::computed`), with the Record
+/// it is about, as a uid (assertions, threads, messages).
 #[derive(Clone, Debug, PartialEq)]
-pub enum Query {
-    /// One of Boards' typed queries.
-    Board(BoardQuery),
-    /// Sand packages, for the Organ's component library (`super::packages`).
-    Packages(super::packages::Resolved),
-}
-
-/// A subscription to one of Boards' queries, or another result the adapter computes.
 pub struct Board {
-    pub query: Query,
-    /// The Record the query is about, as a uid (assertions, threads, messages).
+    pub query: BoardQuery,
     pub target: Option<String>,
-    pub feed: Feed,
-    /// The newest result.
-    pub result: Option<ResultSet>,
-    /// Results computed so far: the epoch of the next result set.
-    pub epoch: u64,
-    /// A computation is under way; `again` when a change arrived meanwhile.
-    pub running: bool,
-    pub again: bool,
 }
 
-impl Board {
-    pub fn new(query: Query, target: Option<String>, feed: Feed) -> Board {
-        Board { query, target, feed, result: None, epoch: 0, running: false, again: false }
+impl super::computed::Query for Board {
+    /// The notice log follows its own changes; a month of an Area follows facts and the forecast;
+    /// every other board, facts.
+    fn concerns(&self, event: &Event<'_>, _rows: Option<&[J]>) -> bool {
+        match &self.query {
+            BoardQuery::Notices => matches!(event, Event::Notices),
+            BoardQuery::Calendar { .. } => event.data() || event.projection(),
+            _ => event.data(),
+        }
     }
-}
 
-/// A change from the Cell, as far as Boards' queries care.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Event {
-    /// Facts were committed, or everything may have changed (a refresh).
-    Data,
-    /// The forecast changed.
-    Projection,
-    /// The notice log changed.
-    Notices,
+    fn rows<'a>(&'a self, engine: &'a engine::Engine) -> Rows<'a> {
+        Box::pin(board_rows(engine, &self.query, self.target.as_deref()))
+    }
+
+    fn reads_notices(&self) -> bool {
+        matches!(self.query, BoardQuery::Notices)
+    }
 }
 
 /// Whether the query is one the adapter answers (the ontology's queries are not yet).
 pub fn answered(query: &BoardQuery) -> bool {
     matches!(query, BoardQuery::Notices | BoardQuery::Assertions { .. } | BoardQuery::Complete { .. } | BoardQuery::Calendar { .. } | BoardQuery::Threads { .. } | BoardQuery::Messages { .. } | BoardQuery::Linguas | BoardQuery::Concepts)
-}
-
-/// Whether a change may change the query's result. A contact's catalogue or package is fetched
-/// once per subscription: nothing here tells when the contact changes it.
-pub fn concerns(query: &Query, event: Event) -> bool {
-    use super::packages::Resolved;
-    match (query, event) {
-        (Query::Board(BoardQuery::Notices), e) => e == Event::Notices,
-        (Query::Board(BoardQuery::Calendar { .. }), e) => e != Event::Notices,
-        (Query::Board(_), e) => e == Event::Data,
-        (Query::Packages(Resolved::List { organ, .. } | Resolved::Inspect { organ, .. }), e) => organ.is_none() && e == Event::Data,
-    }
-}
-
-/// The query's rows, each with its `uid` (its identity) and the catalogue's field names.
-pub async fn rows(engine: &engine::Engine, query: &Query, target: Option<&str>) -> Result<Vec<J>, String> {
-    match query {
-        Query::Board(query) => board_rows(engine, query, target).await,
-        Query::Packages(query) => super::packages::rows(engine, query).await,
-    }
 }
 
 /// A board query's rows, with Boards' field names.
@@ -339,19 +307,25 @@ mod tests {
 
     #[test]
     fn which_changes_concern_which_query() {
+        use super::super::computed::Query as _;
         use super::super::packages::Resolved;
-        let board = |q: BoardQuery| Query::Board(q);
-        assert!(concerns(&board(BoardQuery::Notices), Event::Notices));
-        assert!(!concerns(&board(BoardQuery::Notices), Event::Data));
-        assert!(concerns(&board(BoardQuery::Threads { record: 1 }), Event::Data));
-        assert!(!concerns(&board(BoardQuery::Threads { record: 1 }), Event::Projection));
+        use transport::SyncEvent;
+        let board = |q: BoardQuery| Board { query: q, target: None };
+        let (data, projection, ephemeral) = (SyncEvent::Refresh, SyncEvent::Projection, SyncEvent::Ephemeral);
+        let (data, projection, ephemeral) = (Event::Sync(&data), Event::Sync(&projection), Event::Sync(&ephemeral));
+        assert!(board(BoardQuery::Notices).concerns(&Event::Notices, None));
+        assert!(!board(BoardQuery::Notices).concerns(&data, None));
+        assert!(board(BoardQuery::Notices).reads_notices() && !board(BoardQuery::Linguas).reads_notices());
+        assert!(board(BoardQuery::Threads { record: 1 }).concerns(&data, None));
+        assert!(!board(BoardQuery::Threads { record: 1 }).concerns(&projection, None));
+        assert!(!board(BoardQuery::Threads { record: 1 }).concerns(&ephemeral, None), "no data changed");
         let month = board(BoardQuery::Calendar { from: 0, until: 31, zone: "UTC".into(), area: "{}".into() });
-        assert!(concerns(&month, Event::Projection) && concerns(&month, Event::Data) && !concerns(&month, Event::Notices));
+        assert!(month.concerns(&projection, None) && month.concerns(&data, None) && !month.concerns(&Event::Notices, None));
         assert!(answered(&BoardQuery::Linguas) && answered(&BoardQuery::Concepts));
         assert!(!answered(&BoardQuery::History { record: 1 }));
         // This Organ's library follows its data; a contact's catalogue is fetched once.
-        assert!(concerns(&Query::Packages(Resolved::List { organ: None, offset: 0 }), Event::Data));
-        assert!(!concerns(&Query::Packages(Resolved::List { organ: Some("r-contact".into()), offset: 0 }), Event::Data));
+        assert!(Resolved::List { organ: None, offset: 0 }.concerns(&data, None));
+        assert!(!Resolved::List { organ: Some("r-contact".into()), offset: 0 }.concerns(&data, None));
     }
 
     /// The fields of the rows this module makes, beside `uid`: each must be in the Program's

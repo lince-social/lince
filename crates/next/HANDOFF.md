@@ -605,6 +605,18 @@ owner's desktop runs at 0.
   - A tool hosted in another tool's view (Boards' assertion editor in Records' Record view) is a
     builder the Program registers with `World::set_ext`, so the hosting crate does not depend on
     the hosted one.
+- **A tool's adapter queries** (P-73, `adapter/computed.rs`; Boards' `boards::Board`, Sand
+  packages' `packages::Resolved`, the effects' `effects::Effects` first, Records' and Life's
+  next): a type implementing `computed::Query` in the tool's adapter file —
+  `concerns(&Event, Option<&[rows]>)` (`Event::Sync(&SyncEvent)` with `data()` and
+  `projection()`, or `Event::Notices`; the newest rows for a rule on the result's members, D4),
+  `rows(engine)` (a boxed future of the rows, each with `uid` and the catalogue's field names,
+  computed on the Cell's runtime), `reads_notices()` — and one branch in `Adapter::request`'s
+  `Subscribe` arm that parses the tool's query text and calls `computed_subscribe(sub,
+  Arc::new(query), &demand)`. A query about one Record resolves its uid first
+  (`lock(&self.interner).uid(id)`). Field writes go through the adapter's `mutation`/`edit` path,
+  typed actions through the `Request::Action` arm (a parse branch and an `async fn` in the tool's
+  adapter file, as an `impl super::Adapter` block).
 - **The boards** (P-69, `boards.rs`): `install(w, shown)` (returns `Installed`: the `Boards`, the
   notice subscription), `declare`, `seed_ops`, `bell_pid`, `bell_of`, `note_area`, `shown`,
   `forget`; the settings of each kind (`calendar_def`/`calendar_settings`,
@@ -722,6 +734,13 @@ named by `crate::launch::driver_vars`) from the session's environment (`PtyComma
 with `None`), before the session's own variables, so a terminal's programs keep the driver as the
 user configured it and a variable the session sets still wins (`Program::command_without`).
 Test: `the_stages_driver_variables_stay_out_of_a_sessions_program` (P-63).
+
+**Made by the Program under main's one-off (round 11, P-73):** the computed subscriptions factored
+into `computed.rs` (a `computed::Query` plug-in per tool: Boards' `boards::Board`, Sand packages'
+`packages::Resolved`, the effects' `effects::Effects`; Records and Life plug in the same way), and
+`effects.rs`, the Records with a shader effect (recomputed only for batches that touch a
+`lince.wgsl` extension or a member's quantity, D4). Boards' query computations and actions are
+unchanged.
 
 ### What it is
 

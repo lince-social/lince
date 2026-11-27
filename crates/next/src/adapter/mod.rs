@@ -11,6 +11,8 @@
 
 mod actions;
 pub mod boards;
+pub mod computed;
+pub mod effects;
 #[cfg(test)]
 mod live_tests;
 mod packages;
@@ -229,9 +231,10 @@ struct Adapter {
     fetching: Arc<tokio::sync::Semaphore>,
     /// Saves of whole files on their way; their answers arrive on the run loop's channel.
     saved: UnboundedSender<Saved>,
-    /// Subscriptions to Boards' queries, whose results the adapter computes.
-    boards: HashMap<SubId, boards::Board>,
-    computed: UnboundedSender<Computed>,
+    /// Subscriptions whose results the adapter computes (`computed`: Boards' queries, Sand
+    /// packages, the Records with an effect).
+    computed: HashMap<SubId, computed::Sub>,
+    computed_tx: UnboundedSender<Computed>,
     /// Listening to the notice log while a board shows it; changes arrive on `notices_changed`.
     notices: Option<utils::diagnostics::Subscription>,
     notices_changed: UnboundedSender<()>,
@@ -466,9 +469,7 @@ impl Adapter {
             *e = (*e).max(rev);
         }
         for (sub, rev) in newest {
-            if let Some(board) = self.boards.get_mut(&sub) {
-                board.feed.acknowledge(rev);
-                self.board_offer(sub);
+            if self.computed_ack(sub, rev) {
                 continue;
             }
             if !self.subs.contains_key(&sub) || self.acked.get(&sub).is_some_and(|a| *a >= rev) {
@@ -484,6 +485,11 @@ impl Adapter {
     async fn request(&mut self, session: &mut transport::Session, req: Request) {
         match req {
             Request::Subscribe { sub, query, demand } => {
+                // The Records with a shader effect (F5, the Program's).
+                if effects::parse(&query) {
+                    self.computed_subscribe(sub, Arc::new(effects::Effects), &demand);
+                    return;
+                }
                 if let Some(board) = lince_tools_boards::queries::parse(&query) {
                     self.board_subscribe(sub, board, &demand);
                     return;
@@ -512,9 +518,7 @@ impl Adapter {
                 self.server(session, replies).await;
             }
             Request::SetDemand { sub, demand } => {
-                if let Some(board) = self.boards.get_mut(&sub) {
-                    board.feed.set_demand(translate::demand(&demand));
-                    self.board_offer(sub);
+                if self.computed_demand(sub, &demand) {
                 } else if self.subs.contains_key(&sub) {
                     let replies = session.handle(ClientMessage::Demand { id: sub.to_string(), demand: translate::demand(&demand) }).await;
                     self.server(session, replies).await;
@@ -522,19 +526,13 @@ impl Adapter {
             }
             Request::Unsubscribe { sub } => {
                 self.acked.remove(&sub);
-                if self.boards.remove(&sub).is_some() {
-                    self.subs.remove(&sub);
-                    if !self.boards.values().any(|b| matches!(b.query, boards::Query::Board(lince_tools_boards::queries::BoardQuery::Notices))) {
-                        self.notices = None;
-                    }
+                if self.computed_unsubscribe(sub) {
                 } else if self.subs.remove(&sub).is_some() {
                     let _ = session.handle(ClientMessage::Unsubscribe { id: sub.to_string() }).await;
                 }
             }
             Request::Resync { sub } => {
-                if let Some(board) = self.boards.get_mut(&sub) {
-                    board.feed.resync();
-                    self.board_offer(sub);
+                if self.computed_resync(sub) {
                 } else if self.subs.contains_key(&sub) {
                     let replies = session.handle(ClientMessage::Resync { id: sub.to_string() }).await;
                     self.server(session, replies).await;
@@ -1046,16 +1044,7 @@ impl Adapter {
             BoardQuery::Messages { thread } => lock(&self.interner).uid(*thread).map(|u| u.to_string()),
             _ => None,
         };
-        if matches!(query, BoardQuery::Notices) && self.notices.is_none() {
-            let changed = self.notices_changed.clone();
-            self.notices = Some(utils::diagnostics::Diagnostics::global().subscribe(move || {
-                let _ = changed.send(());
-            }));
-        }
-        self.subs.insert(sub, b::Mirror::new());
-        self.acked.remove(&sub);
-        self.boards.insert(sub, boards::Board::new(boards::Query::Board(query), target, b::Feed::new(translate::demand(demand))));
-        self.board_compute(sub);
+        self.computed_subscribe(sub, Arc::new(boards::Board { query, target }), demand);
     }
 
     /// A subscription to Sand packages (`packages`): computed and fed like a board's.
@@ -1069,82 +1058,12 @@ impl Adapter {
             self.emit(Body::Closed { sub, reason: Arc::from("unknown package: list the catalogue first") });
             return;
         };
-        self.subs.insert(sub, b::Mirror::new());
-        self.acked.remove(&sub);
-        self.boards.insert(sub, boards::Board::new(boards::Query::Packages(resolved), None, b::Feed::new(translate::demand(demand))));
-        self.board_compute(sub);
+        self.computed_subscribe(sub, Arc::new(resolved), demand);
     }
 
     /// Where a package row was listed and its identity, from the row's id.
     fn package_place(&self, package: RecordId) -> Option<(Option<String>, nucleus::sand_package::Identity)> {
         lock(&self.interner).uid(package).and_then(|uid| packages::place(uid))
-    }
-
-    /// Computes a board's result on the Cell's runtime; one computation at a time per board.
-    fn board_compute(&mut self, sub: SubId) {
-        let Some(board) = self.boards.get_mut(&sub) else { return };
-        if board.running {
-            board.again = true;
-            return;
-        }
-        board.running = true;
-        board.epoch += 1;
-        let (engine, query, target, epoch) = (Arc::clone(&self.runtime.engine), board.query.clone(), board.target.clone(), board.epoch);
-        let answers = self.computed.clone();
-        tokio::spawn(async move {
-            let rows = boards::rows(&engine, &query, target.as_deref()).await;
-            let _ = answers.send((sub, epoch, rows));
-        });
-    }
-
-    /// A board's computed result: offered to its feed, or the subscription closed with why.
-    fn board_computed(&mut self, (sub, epoch, rows): Computed) {
-        let Some(board) = self.boards.get_mut(&sub) else { return };
-        board.running = false;
-        match rows {
-            Ok(rows) => {
-                board.result = Some(b::ResultSet::new(Arc::new(rows), epoch));
-                self.board_offer(sub);
-                if self.boards.get_mut(&sub).is_some_and(|b| std::mem::take(&mut b.again)) {
-                    self.board_compute(sub);
-                }
-            }
-            Err(reason) => {
-                self.boards.remove(&sub);
-                self.subs.remove(&sub);
-                count(&self.stats.closed, 1);
-                self.emit(Body::Closed { sub, reason: Arc::from(reason) });
-            }
-        }
-    }
-
-    /// Sends what a board's feed has for Content now: a snapshot, a delta, or nothing.
-    fn board_offer(&mut self, sub: SubId) {
-        let Some(board) = self.boards.get_mut(&sub) else { return };
-        let Some(result) = board.result.as_ref() else { return };
-        let Some(out) = board.feed.offer(result) else { return };
-        let id = sub.to_string();
-        match out {
-            b::Output::Snapshot(snapshot) => self.row_snapshot(&id, &snapshot),
-            b::Output::Delta(delta) => {
-                if self.row_delta(&id, &delta).is_some() {
-                    // The adapter's replica did not follow its own feed: start again whole.
-                    count(&self.stats.gaps, 1);
-                    if let Some(board) = self.boards.get_mut(&sub) {
-                        board.feed.resync();
-                    }
-                    self.board_offer(sub);
-                }
-            }
-        }
-    }
-
-    /// A change from the Cell: the boards it may concern compute their results again.
-    fn board_event(&mut self, event: boards::Event) {
-        let due: Vec<SubId> = self.boards.iter().filter(|(_, b)| boards::concerns(&b.query, event)).map(|(sub, _)| *sub).collect();
-        for sub in due {
-            self.board_compute(sub);
-        }
     }
 
     /// Reads a resource's bytes on the Cell's runtime, at most [`FETCHES`] at once; the answer
@@ -1220,8 +1139,8 @@ pub fn start(handle: &tokio::runtime::Handle, runtime: cell::CellRuntime, out: B
         fetched,
         fetching: Arc::new(tokio::sync::Semaphore::new(FETCHES)),
         saved,
-        boards: HashMap::new(),
-        computed,
+        computed: HashMap::new(),
+        computed_tx: computed,
         notices: None,
         notices_changed,
         stamp: 0,
@@ -1280,27 +1199,25 @@ async fn run(mut adapter: Adapter, channels: Channels) {
             }
             result = computed.recv() => {
                 if let Some(result) = result {
-                    adapter.board_computed(result);
+                    adapter.computed_done(result);
                 }
             }
             changed = notices.recv() => {
                 if changed.is_some() {
                     // Several changes at once are one computation.
                     while notices.try_recv().is_ok() {}
-                    adapter.board_event(boards::Event::Notices);
+                    adapter.computed_event(computed::Event::Notices);
                 }
             }
             event = events.next(false) => match event {
                 Some(event) => {
-                    let board = match &event {
-                        transport::SyncEvent::Fact(_) | transport::SyncEvent::Facts(_) | transport::SyncEvent::Refresh => Some(boards::Event::Data),
-                        transport::SyncEvent::Projection => Some(boards::Event::Projection),
-                        _ => None,
-                    };
+                    // Which computed results the change concerns, decided while the event is ours
+                    // (the session takes it); computed again once it has been handled.
+                    let due = adapter.computed_due(computed::Event::Sync(&event));
                     let msgs = session.on_sync_event(event).await;
                     adapter.server(&mut session, msgs).await;
-                    if let Some(board) = board {
-                        adapter.board_event(board);
+                    for sub in due {
+                        adapter.computed_compute(sub);
                     }
                 }
                 None => break,

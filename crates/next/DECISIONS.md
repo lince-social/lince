@@ -1472,3 +1472,35 @@ requirement needs it).
   - **A file that does not read** (not a regular file, over 16 MiB, invalid) is kept untouched,
     and nothing is saved that run; the notice says so, as the notice log does with its own history
     (N42).
+
+- **P-73 — F5's effect records from the adapter, and the adapter's computed subscriptions as
+  plug-ins** (`main` approved the plan and the one-off in the adapter, round 11; the 3D
+  workstream's DW-28 to DW-31, stage DS-83).
+  - **The data.** No Protein predicate selects Records that have an extension, and including the
+    extension in every Area's query would cost every card a join. So the adapter answers a query of
+    its own, `{"effects":"lince.wgsl"}` (`adapter/effects.rs`): every live Record with a
+    `lince.wgsl` extension, a row each with `uid`, `extension` (the JSON text) and `quantity`.
+  - **Its cost.** One computation is an index range over the extension table
+    (`record_extension_namespace` is on (namespace, record_uid)): as many rows as there are
+    effects, plus their quantities in one query. It is computed again only for a sync event that
+    can change it, the dependency index's rule (D4):
+    - a fact whose payload names the `lince.wgsl` extension (set, changed, cleared);
+    - a quantity change or a deletion of a Record already in the result;
+    - a refresh after missed facts.
+
+    Any other batch costs a look at its facts.
+  - **The machinery factored out** (`main`'s request: Records and Life add their own queries).
+    `adapter/computed.rs` holds what Boards' queries, Sand packages and the effects shared: a
+    feed per subscription, one computation at a time (again once if a change came meanwhile),
+    acknowledgements, demand, resynchronisation, unsubscription, the notice log listened to while
+    a subscription shows it, a failure closing the subscription with why.
+    - Each tool plugs in a type implementing `computed::Query`: `concerns(event, rows)`, with the
+      newest rows for a rule on the result's members; `rows(engine)`; `reads_notices()`.
+    - The tool adds one parse branch in `Adapter::request`'s `Subscribe` arm calling
+      `computed_subscribe`.
+    - Boards' `concerns` rules are unchanged: the notice log follows its log, a month follows
+      facts and the forecast, the rest follow facts. A sync event that changes no data (the
+      ephemeral tick, presence) concerns none.
+    - Which subscriptions an event concerns is decided before the session takes the event and
+      computed once it has handled it.
+  - The Content side (items given their effects, the editor, the albedo rule) follows.

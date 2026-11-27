@@ -384,6 +384,7 @@ impl Content {
             UiEvent::DragOutFinished { item, action } => self.w.drag_out_finished(item, action),
             UiEvent::PreviewDrag { item, over, at } => self.w.preview_drag_over(item, over, at),
             UiEvent::PreviewDragEnded { item, carry, moved } => self.w.preview_drag_ended(item, carry, moved),
+            UiEvent::EffectChecked { effect, revision, diagnostics } => self.w.shell_event(&crate::world::ShellEvent::EffectChecked { effect, revision, diagnostics }),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }

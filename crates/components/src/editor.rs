@@ -354,6 +354,23 @@ pub struct Doc {
     disk: Option<u64>,
     saving: Option<(lince_content::bus::MutationId, u64)>,
     status: Option<lince_content::reactive::Signal<Option<Arc<str>>>>,
+    /// The lines (from 0) the last check of an effect's program found something on, with what
+    /// (stage DS-83): drawn in the error colour while the text is the one checked.
+    findings: Vec<(u32, Arc<str>)>,
+}
+
+/// The colour of a line the check of an effect's program found something on (stage DS-83).
+pub const FINDING: u32 = rgba(196, 40, 40, 255);
+
+/// The document key of the source of effect `effect` (its record): an editor showing it hears the
+/// check of each text it shows (`ShellEvent::EffectChecked`, stage DS-83).
+pub fn effect_doc(effect: u64) -> Arc<str> {
+    Arc::from(format!("effect:{effect}"))
+}
+
+/// The effect a document key names, if it is an effect's source.
+fn effect_of(doc: &str) -> Option<u64> {
+    doc.strip_prefix("effect:").and_then(|s| s.parse().ok())
 }
 
 /// The most undo steps a document keeps.
@@ -388,6 +405,7 @@ impl Doc {
             disk: None,
             saving: None,
             status: None,
+            findings: Vec::new(),
         }))
     }
 
@@ -673,6 +691,11 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
             if want {
                 want_colours(w, &d2, i as usize);
             }
+            // A line the effect's check found something on, in the error colour (stage DS-83).
+            if d2.borrow().findings.iter().any(|f| f.0 == i) {
+                let all: Spans = Arc::from(vec![(0..text.len(), FINDING)]);
+                return (text, Some(all));
+            }
             (text, spans)
         });
         let d3 = doc.clone();
@@ -694,6 +717,14 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
         let view = w.code_view(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(250, 250, 248, 255), ..Visual::NONE }, def, line);
         let find = Finder::new(w);
         find_bar(w, &doc, item, view, bar, find);
+        // An effect's source says what its check found on that line (stage DS-83).
+        let effect = files.as_ref().and_then(|(def, _)| effect_of(&def.doc));
+        if effect.is_some() && doc.borrow().status.is_none() {
+            // In the runtime's root scope, as a file's: the document outlives its editors.
+            let scope = w.rt().root();
+            let s = w.within(scope, |w| w.signal(None));
+            doc.borrow_mut().status = Some(s);
+        }
         // Where the file stands (opening, saving, saved, or why not): a line under the text while
         // there is something to say, so the text never moves for it.
         let status = doc.borrow().status;
@@ -714,6 +745,19 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
             d.views.push(View { item, node: view, caret });
         }
         show_marks(w, &doc, item);
+        // The check of the effect whose source this is: its findings marked while the text is
+        // the one checked; a report for an older text is dropped (stage DS-83).
+        if let Some(effect) = effect {
+            let dc = doc.clone();
+            w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {
+                if let ShellEvent::EffectChecked { effect: e, revision, diagnostics } = ev
+                    && *e == effect
+                    && lince_content::vocab::source_revision(&dc.borrow().text()) == *revision
+                {
+                    mark_findings(w, &dc, diagnostics);
+                }
+            }));
+        }
         let h = w.rows.handlers.entry(view).or_default();
         h.focusable = true;
         let dk = doc.clone();
@@ -1080,6 +1124,39 @@ fn edit(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, range: Range<usize>
 }
 
 /// Draws a view's caret and selection.
+/// Marks the lines the check of an effect's program found something on (stage DS-83): those lines
+/// and the ones marked before are drawn again, and the line under the text says the first finding
+/// (and how many more), or nothing when it passed.
+fn mark_findings(w: &mut World, doc: &Rc<RefCell<Doc>>, found: &[lince_content::vocab::EffectDiagnostic]) {
+    let (views, count, lines, status, said) = {
+        let mut d = doc.borrow_mut();
+        let old: Vec<u32> = d.findings.iter().map(|f| f.0).collect();
+        d.findings = found.iter().filter_map(|f| f.line.map(|l| (l.saturating_sub(1), Arc::from(&*f.message)))).collect();
+        let mut lines: Vec<u32> = old.into_iter().chain(d.findings.iter().map(|f| f.0)).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        let said: Option<Arc<str>> = found.first().map(|f| {
+            let at = match (f.line, f.column) {
+                (Some(l), Some(c)) => format!("Line {l}, column {c}: "),
+                (Some(l), None) => format!("Line {l}: "),
+                _ => String::new(),
+            };
+            let more = if found.len() > 1 { format!(" ({} more)", found.len() - 1) } else { String::new() };
+            Arc::from(format!("{at}{}{more}", f.message))
+        });
+        let views: Vec<NodeIdx> = d.views.iter().map(|v| v.node).filter(|n| *n != NIL).collect();
+        (views, d.rope.len_lines() as u32, lines, d.status, said)
+    };
+    for v in views {
+        for r in runs(&lines) {
+            w.code_edit(v, r.start, r.len() as u32, r.len() as u32, count);
+        }
+    }
+    if let Some(s) = status {
+        w.set(s, said);
+    }
+}
+
 fn show_marks(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId) {
     let marks = {
         let d = doc.borrow();

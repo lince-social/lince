@@ -66,6 +66,7 @@
 pub mod cards;
 pub mod dynamics;
 pub mod drag;
+pub mod effects;
 pub mod event;
 pub mod files;
 pub mod fonts;
@@ -88,6 +89,7 @@ pub use dynamics::{
 };
 pub use event::{AccessAction, FreeMsg, ImeEvent, ItemId, Keysym, Lod, Mods, PenSample, PointerKind, PointerSource, UiEvent, ValuePhase, WindowId, button};
 pub use drag::{DragActions, DragBytes, DragData, DropAction, DropAt, PreviewAt};
+pub use effects::{EffectDiagnostic, source_revision};
 pub use files::{FileGrant, FileMode, FileScope};
 pub use fonts::{Face, FontDb};
 pub use geom::Rect;

@@ -53,6 +53,7 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Trim after start-up and releases (`src/memory.rs`, P-58) | yes (round 9): a lowered `trim` thread, `malloc_trim(0)` 8 s after start and after ≥ 16 Content releases (checked 2.3 s after a switch); `--no-trim` | unit test (one trim per burst) | round 9 (below) |
 | Moving the selection to another workspace (`adding.rs`, `commands.rs`, J-25, P-61) | yes (round 9): `Scene::can_move`; `item.move-to-workspace-1…9` (Mod+Shift+N) → the Stage's DS-78 queue → checked on a `workspace-move` thread against the journal's copy → refused or saved (one batch) and carried out | scene tests; the ops and refusals (unit); the Stage's side in shell's `moves_null` | — |
 | Picker's last folders (`folders.rs`, P-59) and `view.spatial`/`view.flat` (P-60) | yes (round 9) | unit tests (the list, the writer, a damaged file; the table) | — |
+| Park mode's start-up (Seat's one-off, 27 November): `CAP_SYS_NICE` (`src/caps.rs`, P-66), programs at the base nice (`launch::at_base`, P-67), `window --host drm` (P-68) | yes: the capability's ambient and inheritable sets cleared on the main thread right after the re-exec, before any thread, the permitted and effective sets kept for the queue's ladder and P-28's raise; Xwayland and `--program` children started at the process's base nice; the displays themselves through `lince_host_drm::open` on the raised Stage thread; the run record's `priorities` gains `queue_priority`, `capabilities` and `children` (name, nice, capability sets), and the record gains `host` (on the displays: direct and overlay frames, the GPU floor read only) | `tests/children.rs` (harness = false: in a user namespace the NixOS wrapper's state leaks into a launched program without the clear and not after it, from the main thread and a later thread; a program started from a thread below the base starts at the base); `caps::tests`; `config::tests` (`--host`) | never run on the displays here; the owner's TTY check: `crates/host-drm/TRY-ON-A-TTY.md` "The whole interface" |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
 
 Figures under the lock, g1 (25 November; `target/next-runs/g1`; lince-next @f1c46a03, the
@@ -597,6 +598,23 @@ owner's desktop runs at 0.
   when its focus is not in a text field. The elements check falls back to that command and says
   which path opened the dialog.
 
+## From Stage · shell, round 10 (27 November; main queues the wiring)
+
+- **F5 effect diagnostics for the code editor** (stage DS-83): `Stage::show_effect`,
+  `set_effect_source` and `show_effect_on_material` take `report: Option<(effect, revision)>` — pass
+  `Some((the effect record's id, lince_wire::source_revision(&source)))`. Each check is reported to
+  Content once (`UiEvent::EffectChecked`, the device's own refusals included) and the code editor
+  showing that text marks the lines, when its document key is
+  `lince_components::editor::effect_doc(record id)`. `None` keeps today's behaviour.
+- **Overview's drag between previews** (stage DS-81): a release over another workspace's preview
+  queues a `WorkspaceMove { command: command::PREVIEW_MOVE, .. }` in `take_workspace_moves` — check
+  it with `Scene::can_move` and carry it out (or `refuse_command(PREVIEW_MOVE, reason)`) as for
+  `move_to_workspace`; after carrying one out while Overview is open, refresh `set_overview` so the
+  moved item's button shows in its new card (Overview then focuses it, OV29).
+- **The field's move into a program, end to end** (`programs::tests::end_to_end::a_fields_text_moved_into_a_program_leaves_the_field`):
+  passes and is no longer ignored. Its program never asked for a `wl_data_device`, so the drag had
+  no device to enter it through; the test now makes one, as the granted-file test does.
+
 ## Next steps, in order
 
 1. **The product's code size (round 10, queue item 4), as a ThinLTO proxy** (`main`: never a
@@ -641,9 +659,12 @@ owner's desktop runs at 0.
    operation-to-control table (TU13–TU15), sample objects (TU5), Perform through the features
    (TU17–TU19), the sample Cell (TU4), recalling foundations (TU8); the start's cost on a fast build.
 9. The park-mode table again when `main` asks; the debug half again on a later build.
-10. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); store kinds that
-   need more than a kind (P-33, `05u` #40); the World's rest (P-47, P-55); purging a workspace whose
-   retention ends while the program runs (P-45).
+10. Later: the Stage's own worker threads under the grant (P-67's "not covered": they inherit the
+   Stage's −10, above Content; `SCHED_RESET_ON_FORK` on the raised threads, proposed to `main`);
+   a package of the new core for the park session, with `lincePark.clearsInheritedCapabilities =
+   true` so the park module's `gpu.priority` gives it the capability (`institute/packaging/linux/park-module.nix`);
+   store kinds that need more than a kind (P-33, `05u` #40); the World's rest (P-47, P-55); purging
+   a workspace whose retention ends while the program runs (P-45).
 
 ## The backend adapter (`src/adapter/**`)
 

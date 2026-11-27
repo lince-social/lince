@@ -64,7 +64,7 @@ pub fn run(opts: &Options) -> Result<Value, String> {
     let effect = super::flat_splats::effect_source(std::env::var("LINCE_PROOF_EFFECT_OPS").ok().and_then(|v| v.parse().ok()).unwrap_or(200));
     let (mut stage, _grants, (built, effects)) = spawn_headless(vec![out], crate::stage::StageConfig { unpaced: opts.unpaced, ..Default::default() }, stage_ends, move |s| {
         let b = crate::proof::h2::build(s, 0, &scene_opts);
-        let effects: Vec<_> = b.faces.iter().take(n_effects).filter_map(|&f| s.show_effect(b.view, f, &effect, crate::stage::spatial::Cadence::EveryFrame)).collect();
+        let effects: Vec<_> = b.faces.iter().take(n_effects).filter_map(|&f| s.show_effect(b.view, f, &effect, crate::stage::spatial::Cadence::EveryFrame, None)).collect();
         // The flat camera, which today's hit test still reads for a spatial view, far from every
         // item: a press on the view is its background, i.e. a look (until picking in 3D).
         s.set_camera(b.view, [1.0e7, 1.0e7], 1.0);

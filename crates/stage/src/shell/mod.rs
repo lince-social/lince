@@ -6,6 +6,7 @@
 
 pub mod arrange;
 pub(crate) mod declare;
+pub(crate) mod effects;
 pub mod files;
 pub(crate) mod frames;
 pub mod moves;

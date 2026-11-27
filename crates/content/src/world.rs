@@ -401,6 +401,10 @@ pub enum ShellEvent {
     /// of `data` onto the element under the release (`at.over_item`), or onto the canvas at
     /// `at.world`.
     Dropped { from: ItemId, at: lince_wire::DropAt, data: Vec<lince_wire::DragData> },
+    /// The check of effect `effect`'s program finished for the source whose
+    /// `lince_wire::source_revision` is `revision` (F5; stage DS-83): no findings, it passed; else
+    /// each with its line and column. The code editor showing that text marks the lines.
+    EffectChecked { effect: u64, revision: u64, diagnostics: Vec<lince_wire::EffectDiagnostic> },
 }
 
 /// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).

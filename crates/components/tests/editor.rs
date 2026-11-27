@@ -371,3 +371,49 @@ fn ctrl_o_opens_the_file_the_user_picks() {
     assert_eq!(tools2.docs.doc(source).expect("the file's document").borrow().text(), "fn main() {}\n");
     assert!(tools2.settings(&d2.c.w, 1).is_some(), "and saves it again");
 }
+
+/// An effect's source in the editor (stage DS-83): the check of the text it shows marks the lines
+/// with findings in the error colour and says the first under the text; a report for another text
+/// (an older revision) is dropped; a check that passed clears them.
+#[test]
+fn an_effects_check_marks_the_lines_of_the_text_it_checked() {
+    use lince_components::editor::{effect_doc, FINDING};
+    use lince_content::rows::Role;
+    use lince_wire::{source_revision, EffectDiagnostic};
+    let mut d = double();
+    let tools = Tools::install(d.w());
+    let text = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    loop { }\n    return vec4<f32>(1.0);\n}\n";
+    let def = EditorDef { doc: effect_doc(5), text: text.into(), syntax: Syntax::Plain, tab: 4, face: 0, size: 14.0 };
+    d.w().add_item(1, "Code editor", tools.builder(Tool::Editor(def)));
+    d.place(1, [0.0, 0.0], [760.0, 600.0], Lod::Live);
+    d.pump();
+    d.pump();
+    let view = *d.c.w.code_views.keys().find(|v| d.c.w.rows.item[**v as usize] == 1).expect("a code view");
+    // The status line is found through the accessibility tree.
+    d.attach();
+    let finding = |d: &mut StageDouble, i: u32| {
+        let line = d.c.w.code_line_fn(view).expect("the view's lines");
+        let (_, spans) = line(&mut d.c.w, i);
+        spans.is_some_and(|s| s.iter().any(|(_, c)| *c == FINDING))
+    };
+    let status = |d: &mut StageDouble| d.find(Role::Label, "file status").and_then(|n| d.c.w.text_of(n)).map(|t| t.to_string());
+    assert!(!finding(&mut d, 1));
+    let found = vec![EffectDiagnostic { line: Some(2), column: Some(5), message: "A loop is not allowed in an effect.".into() }];
+    // For another text: dropped.
+    d.send(UiEvent::EffectChecked { effect: 5, revision: source_revision("an older text"), diagnostics: found.clone() });
+    d.send(UiEvent::EffectChecked { effect: 6, revision: source_revision(text), diagnostics: found.clone() });
+    d.pump();
+    assert!(!finding(&mut d, 1), "another text's or another effect's report changes nothing");
+    // For this text: line 2 marked, the finding said.
+    d.send(UiEvent::EffectChecked { effect: 5, revision: source_revision(text), diagnostics: found });
+    d.pump();
+    d.pump();
+    assert!(finding(&mut d, 1) && !finding(&mut d, 0), "the line with the finding, and only it");
+    assert_eq!(status(&mut d).as_deref(), Some("Line 2, column 5: A loop is not allowed in an effect."));
+    // Passed: the marks and the line go.
+    d.send(UiEvent::EffectChecked { effect: 5, revision: source_revision(text), diagnostics: Vec::new() });
+    d.pump();
+    d.pump();
+    assert!(!finding(&mut d, 1));
+    assert_eq!(status(&mut d), None);
+}

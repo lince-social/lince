@@ -124,6 +124,7 @@ Presses and the wheel go to it whatever native content covers it, no `Leave` goe
 | A virtual clock for tests (`lince_wire::time::test_clock`, feature `test-clock`, dev-dependency only): `now_ns` per thread, kernel timers as far ahead (`timer_ns`) in the frame clock, the null host and the watchdog; the null host flips in the turn its virtual vblank comes (`Host::wants_poll`) | `lince_wire::time`, `host/null.rs`, `host/mod.rs`, `watchdog.rs`, `stage/mod.rs` (`set_timer`, `host_wants_poll`) | built, unit-tested; not yet exact for the null Stage's frames (render's simulated fence waits real time): DS-79 |
 | `set_edit_mode(false)` asks the 3D workstream's C9.6 check first | `shell/screen.rs` | built; DS-80 |
 | Overview's drag between previews (`ShellRequest::PreviewDrag`, OV24–OV34): the press's grab taken over (a `Cancel` for Content), the follower pinned 12 px below and right of the pointer inside the dragging element, the live preview under the pointer and the pointer in the element's space reported once a turn when changed (`UiEvent::PreviewDrag`; a list scrolling under a still pointer changes it), `Escape` cancelling only the drag, a release over another workspace's preview queueing DS-78's move under `command::PREVIEW_MOVE`, abandoned by the session, a mode or canvas change, another element taking the keys, or the carried or dragging element going; one `PreviewDragEnded` per request | `shell/preview_drag.rs`, `stage/input.rs` (`Grab::PreviewDrag`, the release, `Escape`, `host_session`, `input_tick`), `shell/screen.rs` (`move_pin`), `lince_wire` (`PreviewAt`, the request and events) | built, tested (`tests/preview_drag_null.rs`); Content's `World::preview_drag` and Overview's side under main's one-off; the Program's refresh after a move is its own; DS-81 |
+| F5 effect diagnostics for the editor: `UiEvent::EffectChecked { effect, revision, diagnostics }` (`lince_wire::EffectDiagnostic`, `source_revision`), sent by `Stage::effect_checked` for each effect whose program's check lands, with the Program's `(effect, revision)` given to `show_effect` / `set_effect_source` / `show_effect_on_material` | `shell/effects.rs`; the hook in the 3D workstream's `stage/spatial/effect.rs` under main's one-off | built, tested (`tests/spatial_effect_null.rs`, unit); the Program's wiring queued; DS-83 |
 | A test's virtual clock installed as the null Stage thread's first act (`NullStageConfig::clock`): the host's vblank grid anchored to it, so stepped tests are exact under any load | `harness.rs` (shared), `tests/virtual_gpu_null.rs`, `tests/input_null.rs` | built, tested (90 of 90 beside eight burners; was 1 in 60); DS-82 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
@@ -173,15 +174,19 @@ measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored -
 
 **Round 10 (27 November, from 536f6d42), main's queue:** 1. ~~Overview's drag between previews~~
 (done, DS-81, with Content's `World::preview_drag` and Overview's side under main's one-off; the
-Program refreshes Overview's items after a move, told by main). 1b. The Compositor's report:
-Content's C-114 (a field's selection dragged into a program) never starts through the real Stage
-(`next`'s `a_fields_text_moved_into_a_program_leaves_the_field`, `#[ignore]`d) — main's add-on, with
-a one-off for Content's side; drop the `ignore` once it passes. 2. A wire event for F5 effect
-diagnostics (the 3D workstream's W-76 checker's errors with line and column, for Content's code
-editor); tell main the shape for the Program's wiring. 3. ~~Render's virtual-clock stepped test,
-1 in 30 in parallel~~ (fixed, DS-82). 4. `planes_null`'s 2 s waits on the virtual clock. 5. A 3D
-strip during a slide (a compose hook: send main the exact lines, render is paused); the nested
-host's touch against Niri if touch can be simulated without grabbing devices.
+Program refreshes Overview's items after a move, told by main). 1b. ~~The Compositor's report:
+C-114 never started through the real Stage~~ (done, 7c3eb1b5: the glue's end-to-end test had made
+no `wl_data_device` for its program, so the drag could not enter it; the Stage, Content, the glue
+and the Compositor were right; the test passes and is no longer ignored). 2. ~~A wire event for F5
+effect diagnostics~~ (done, DS-83, with the 3D workstream's report keys and Content's editor marks
+under main's one-off; the Program's wiring queued by main, its HANDOFF has the shape). 3. ~~Render's
+virtual-clock stepped test, 1 in 30 in parallel~~ (fixed, DS-82). **Left for the next shell agent,
+in order:** 4. `planes_null`'s 2 s waits on the virtual clock: its `PlaneHost` wraps the null host,
+so once the test passes `NullStageConfig`'s way of installing the clock first (DS-82: it builds its
+own Stage thread, so install the clock there before `NullHost::new`) its waits can step with
+`StageCtl::StepClock` as `virtual_gpu_null` does. 5. A 3D strip during a slide (a compose hook: send
+main the exact lines, render is paused; DS-63's reading weighs two heavy frames per switch against
+it); the nested host's touch against Niri if touch can be simulated without grabbing devices.
 
 **Round 9 (26 November evening, from c2caf5de), main's queue:** 1. ~~`PinToWindow`~~ (done,
 DS-74; Elements makes the not-responding notice on its window with it). 1b. ~~The `CAMERA_*` keys
@@ -879,6 +884,15 @@ path), and a snapshot build of the same commit writes the same path.
   runs).
 
 ## The 3D workstream (`world`, from 26 November)
+
+**Made in the 3D workstream's files by Stage · shell under main's one-off (round 10, 27 November):**
+`stage/spatial/effect.rs` — `show_effect`, `set_effect_source` and `show_effect_on_material` take
+`report: Option<(effect, revision)>` (the Program's record and `source_revision` of the source);
+`EffectView::report`; `ProgramState::Failed(findings)`; `effect_reports(program)` after a check lands
+and after a show or an edit, sending `UiEvent::EffectChecked` through shell's `Stage::effect_checked`
+(DS-83). Callers updated with `None`: `spatial/install.rs`, render's `proof/flat_splats.rs` and
+`proof/h2_fly.rs`, `tests/world_gpu.rs`, `tests/spatial_effect_null.rs` (and a test there,
+`content_hears_the_check_of_each_effect_the_program_named`).
 
 **Paths:** `src/stage/spatial.rs` and `src/stage/spatial/` (`camera.rs` the controller, `pick.rs`
 picking, `install.rs` records Worlds, `flat.rs` flat clouds, `memory.rs` the memory worker,

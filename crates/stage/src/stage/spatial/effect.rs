@@ -191,7 +191,8 @@ enum ProgramState {
     Checking,
     /// `pipe`: `None` on the null host (checked only).
     Ready { pipe: Option<Arc<EffectPipeline>>, ops_bound: u32, uses_time: bool },
-    Failed,
+    /// With its findings, for an effect shown with it later (shell's DS-83).
+    Failed(Vec<Diagnostic>),
 }
 
 /// The image under way: started by the first slice that drew a tile of it.
@@ -223,6 +224,9 @@ pub(crate) struct EffectView {
     /// The last program that reached Ready (what is shown), and an edited one being checked (R33).
     program: Option<u64>,
     candidate: Option<u64>,
+    /// The Program's (effect, revision) for the program last given, until its check is reported
+    /// to Content (`UiEvent::EffectChecked`, shell's DS-83).
+    report: Option<(u64, u64)>,
     cadence: Cadence,
     started: Ns,
     ring: Option<EffectRing>,
@@ -567,13 +571,15 @@ impl<H: Host> Stage<H> {
     /// pipeline on the effects worker; its image covers the item's box and replaces what the item
     /// draws there once the first image is ready (a Surface prim at the item's row, in a flat view
     /// and on a face in 3D). Its statistics (and diagnostics); `None` for an unknown view or item.
-    /// Showing it again changes its program as [`Stage::set_effect_source`] does.
-    pub fn show_effect(&mut self, view: u32, item: ItemId, source: &str, cadence: Cadence) -> Option<Arc<EffectStats>> {
+    /// Showing it again changes its program as [`Stage::set_effect_source`] does. With `report`,
+    /// the Program's (effect, revision): Content hears the check's findings for it
+    /// (`UiEvent::EffectChecked`, shell's DS-83).
+    pub fn show_effect(&mut self, view: u32, item: ItemId, source: &str, cadence: Cadence, report: Option<(u64, u64)>) -> Option<Arc<EffectStats>> {
         let row = self.item_row(item)?;
         self.shell.views.get(view as usize)?;
         if let Some(i) = self.spatial.effects.views.iter().position(|e| e.view == view && e.item == item) {
             self.spatial.effects.views[i].cadence = cadence;
-            self.set_effect_source(view, item, source);
+            self.set_effect_source(view, item, source, report);
             return Some(self.spatial.effects.views[i].stats.clone());
         }
         let now = now_ns();
@@ -591,6 +597,7 @@ impl<H: Host> Stage<H> {
             spatial,
             program: None,
             candidate: Some(program),
+            report,
             cadence,
             started: now,
             ring: None,
@@ -619,6 +626,7 @@ impl<H: Host> Stage<H> {
         });
         // A program already checked lands now; the view's first compose asks for its ring.
         self.effect_programs_landed();
+        self.effect_reports(program);
         if let Some(o) = self.shell.views.get(view as usize).map(|v| v.output as usize) {
             self.outputs[o].damage.add_full();
             self.outputs[o].dirty = true;
@@ -628,8 +636,9 @@ impl<H: Host> Stage<H> {
 
     /// An edited program for the effect on `item` in `view` (R33): checked on the worker while the
     /// shown one keeps running; it replaces it once Ready, and a failed one leaves it (its
-    /// diagnostics in the statistics). Whether the effect exists.
-    pub fn set_effect_source(&mut self, view: u32, item: ItemId, source: &str) -> bool {
+    /// diagnostics in the statistics; with `report`, Content hears them, shell's DS-83). Whether
+    /// the effect exists.
+    pub fn set_effect_source(&mut self, view: u32, item: ItemId, source: &str, report: Option<(u64, u64)>) -> bool {
         let e = &mut self.spatial.effects;
         let Some(i) = e.views.iter().position(|v| v.view == view && v.item == item) else {
             return false;
@@ -641,9 +650,26 @@ impl<H: Host> Stage<H> {
         } else {
             v.candidate = Some(program);
         }
+        v.report = report.or(v.report);
         e.drop_unused_programs();
         self.effect_programs_landed();
+        self.effect_reports(program);
         true
+    }
+
+    /// Content hears the check of `program` for each effect shown with it whose report waits
+    /// (shell's DS-83): no findings once Ready, its findings once Failed; nothing while checking.
+    fn effect_reports(&mut self, program: u64) {
+        let e = &mut self.spatial.effects;
+        let found = match e.program(program).map(|p| &p.state) {
+            Some(ProgramState::Ready { .. }) => Vec::new(),
+            Some(ProgramState::Failed(d)) => d.clone(),
+            _ => return,
+        };
+        let due: Vec<(u64, u64)> = e.views.iter_mut().filter(|v| v.candidate.or(v.program) == Some(program)).filter_map(|v| v.report.take()).collect();
+        for (effect, revision) in due {
+            self.effect_checked(effect, revision, &found);
+        }
     }
 
     /// Removes the effect on `item` in `view`: its prim, slot and images retire past the frames and
@@ -698,7 +724,7 @@ impl<H: Host> Stage<H> {
     /// `shade` is evaluated in the meshes' texture space into a ring of two 512² images (times the
     /// resolution step), which the world pass samples as the material's base colour with the
     /// engine's lighting. Its statistics; `None` for an unknown world or material.
-    pub fn show_effect_on_material(&mut self, world: usize, material: u16, source: &str, cadence: Cadence) -> Option<Arc<EffectStats>> {
+    pub fn show_effect_on_material(&mut self, world: usize, material: u16, source: &str, cadence: Cadence, report: Option<(u64, u64)>) -> Option<Arc<EffectStats>> {
         self.spatial.worlds.get(world)?.world.material(material)?;
         if let Some(i) = self.spatial.effects.views.iter().position(|e| e.material == Some((world, material))) {
             let e = &mut self.spatial.effects;
@@ -706,8 +732,10 @@ impl<H: Host> Stage<H> {
             let program = e.program_for(source);
             let v = &mut e.views[i];
             v.candidate = (v.program != Some(program)).then_some(program);
+            v.report = report.or(v.report);
             e.drop_unused_programs();
             self.effect_programs_landed();
+            self.effect_reports(program);
             return Some(self.spatial.effects.views[i].stats.clone());
         }
         let now = now_ns();
@@ -723,6 +751,7 @@ impl<H: Host> Stage<H> {
             spatial: true,
             program: None,
             candidate: Some(program),
+            report,
             cadence,
             started: now,
             ring: None,
@@ -750,6 +779,7 @@ impl<H: Host> Stage<H> {
             slots: None,
         });
         self.effect_programs_landed();
+        self.effect_reports(program);
         self.damage_world(world);
         Some(stats)
     }
@@ -858,7 +888,7 @@ impl<H: Host> Stage<H> {
                     match result {
                         Ok((pipe, ops_bound, uses_time)) => p.state = ProgramState::Ready { pipe: pipe.map(Arc::new), ops_bound, uses_time },
                         Err(diagnostics) => {
-                            p.state = ProgramState::Failed;
+                            p.state = ProgramState::Failed(diagnostics.clone());
                             for v in e.views.iter().filter(|v| v.candidate == Some(program)) {
                                 if let Ok(mut d) = v.stats.diagnostics.lock() {
                                     d.clone_from(&diagnostics);
@@ -872,6 +902,8 @@ impl<H: Host> Stage<H> {
                             }
                         }
                     }
+                    // Content hears it for each effect the Program shown with it (shell's DS-83).
+                    self.effect_reports(program);
                 }
                 Done::Ring { ticket, made, ns } => {
                     let e = &mut self.spatial.effects;

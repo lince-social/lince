@@ -1028,7 +1028,7 @@ fn an_effect_on_a_card_draws_its_image_and_rests_unless_it_moves() {
         // A grey card of 200 × 100 units at the view's centre, zoom 1: x 140–340, y 85–185 px.
         let item = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF80_8080, Authority::Authored).expect("card");
         s.set_camera(view, [0.0, 0.0], 1.0);
-        let stats = s.show_effect(view, item, still, Cadence::EveryFrame).expect("shown");
+        let stats = s.show_effect(view, item, still, Cadence::EveryFrame, None).expect("shown");
         (view, item, stats)
     });
     let (mut stage, _grants, (view, item, stats)) = match started {
@@ -1092,7 +1092,7 @@ fn an_albedo_effect_colours_a_world_material() {
         let view = s.add_view(0, ws);
         let w = s.add_world(world, meshes);
         s.set_spatial(view, w, cam);
-        (w, s.show_effect_on_material(w, mat, source, Cadence::Frozen))
+        (w, s.show_effect_on_material(w, mat, source, Cadence::Frozen, None))
     });
     let (mut stage, _grants, (_w, stats)) = match started {
         Ok(v) => v,

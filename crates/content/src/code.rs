@@ -98,6 +98,11 @@ pub struct CodeStats {
 }
 
 impl World {
+    /// How code view `view` reads its lines (tests: what a tool would draw on a line).
+    pub fn code_line_fn(&self, view: NodeIdx) -> Option<LineFn> {
+        self.code_views.get(&view).map(|c| c.line.clone())
+    }
+
     /// A code view under `parent`: `def.count` lines, each read through `line` when it comes into
     /// view and laid out on a grid of cells in `def.style` (a monospace face). Returns the view, a
     /// list node: a tool edits through it by giving it focus, a key handler and a text handler

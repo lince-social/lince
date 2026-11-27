@@ -561,13 +561,13 @@ impl<H: Host> Stage<H> {
                 let _ = reply.send(self.spatial.view(view).map(|s| s.governor.terms.clone()).unwrap_or_default());
             }
             WorldCtl::ShowEffect { view, item, source, cadence, reply } => {
-                let stats = self.show_effect(view, item, &source, cadence);
+                let stats = self.show_effect(view, item, &source, cadence, None);
                 if let Some(r) = reply {
                     let _ = r.send(stats);
                 }
             }
             WorldCtl::EffectSource { view, item, source } => {
-                self.set_effect_source(view, item, &source);
+                self.set_effect_source(view, item, &source, None);
             }
             WorldCtl::HideEffect { view, item } => {
                 self.hide_effect(view, item);

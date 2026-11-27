@@ -183,7 +183,7 @@ fn run_effects(opts: &Options) -> Result<Value, String> {
         for k in 0..n {
             let (col, row) = ((k % 3) as f64, (k / 3) as f64);
             if let Some(item) = s.add_item(ws, Pose::flat(-600.0 + col * 600.0, -300.0 + row * 340.0), [240.0, 135.0, 0.0], 0xFF40_4040, Authority::Authored) {
-                stats.extend(s.show_effect(view, item, &source, Cadence::EveryFrame));
+                stats.extend(s.show_effect(view, item, &source, Cadence::EveryFrame, None));
             }
         }
         s.set_camera(view, [0.0, 0.0], 1.0);

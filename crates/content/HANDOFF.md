@@ -57,6 +57,18 @@ library (`organ`); `Tools` installs them for the Program.
   `Handlers::preview_drag`, `preview_hear` (`rows.rs`). Test `protocol`
   `a_press_that_travels_5_px_drags_an_element_onto_previews`. Overview's use is in
   `tools-workspace` (its HANDOFF).
+- **F5 effect diagnostics** (stage DS-83): `UiEvent::EffectChecked` → `ShellEvent::EffectChecked {
+  effect, revision, diagnostics }` (`content.rs`, `world.rs`); `vocab::{EffectDiagnostic,
+  source_revision, PreviewAt}`; `World::code_line_fn` (tests read what a line draws). The code
+  editor (`components/src/editor.rs`): an effect's source is the document `effect_doc(effect)`
+  (`effect:<id>`); a report whose revision is the `source_revision` of the text shown marks each
+  line with a finding in `FINDING` red and says the first under the text, an older text's report is
+  dropped, a passing check clears them. Test components `editor`
+  `an_effects_check_marks_the_lines_of_the_text_it_checked`.
+- **A field's selection dragged out through the real Stage** (C-114, the Compositor's report): test
+  `null_stage` `a_fields_selection_is_dragged_out_through_the_real_stage` — Content and the Stage
+  start the drag (`ProgramEv::CanvasDrag`). The end-to-end test failed because its program had
+  no `wl_data_device` (the glue's test, fixed under main's one-off; it passes now).
 
 ## Round 9 (2026-11-26): what was added
 

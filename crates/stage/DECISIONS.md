@@ -2423,6 +2423,36 @@ differently from what it says; **interim** something that stands in until a late
   - Test: `virtual_gpu_null` checks the grid itself: the first frame's target vblank lies a whole
     number of periods after the clock's start.
 
+- **DS-83 — Effect diagnostics reach the editor: the Program names the effect and the source, the
+  Stage reports each check** (main's round-10 item 2; the 3D workstream's W-76 checker; main chose
+  the event-driven shape). `lince_wire::EffectDiagnostic`, `lince_wire::source_revision`,
+  `UiEvent::EffectChecked { effect, revision, diagnostics }`, `Stage::effect_checked`
+  (`shell::effects`); the report keys in the 3D workstream's `spatial/effect.rs` under main's
+  one-off.
+  - **Shape.** `show_effect`, `set_effect_source` and `show_effect_on_material` take `report:
+    Option<(effect, revision)>`: the Program's effect (its `nucleus::shader_effect` record) and the
+    revision of the source it gives, `source_revision(text)` — a 64-bit FNV-1a hash of the text, so
+    an editor showing that text recognises it with no counter shared between threads. **Reading:**
+    the wire names it a revision; a hash is the revision that needs no coordination.
+  - **When.** When the effects worker's check of a program lands (`Done::Compiled`, the device's
+    own refusals included: a pipeline it cannot make, a program too dear for one slice), each effect
+    whose candidate or shown program it is and whose report waits hears it once — no findings for a
+    program that passed, its findings for one that failed. A program already checked (the same text
+    again, or a second effect with that text) reports at once: a failed program keeps its findings
+    (`ProgramState::Failed(findings)`).
+  - **Content.** `ShellEvent::EffectChecked` for the tools; the code editor showing an effect's
+    source (document key `effect_doc(effect)`, `effect:<id>`) marks each line with a finding in
+    `FINDING` red and says the first under the text ("Line 2, column 5: …", "(n more)") — only when
+    the report's revision is its own text's; a passing check clears them.
+  - **Cost.** Nothing while no check lands; one event per check per waiting effect; the editor
+    hashes its text once per report.
+  - **The Program's wiring** (queued by main; its HANDOFF has it): `Some((record id,
+    source_revision(&source)))` to the three calls; editors of an effect's source opened with
+    `effect_doc(record id)`.
+  - Tests: `spatial_effect_null` `content_hears_the_check_of_each_effect_the_program_named`;
+    components `editor` `an_effects_check_marks_the_lines_of_the_text_it_checked`; the wire's
+    revision test; `shell::effects`' conversion test.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

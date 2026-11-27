@@ -269,6 +269,14 @@ pub enum UiEvent {
     /// element took the keyboard, `carry` or `item` went or hid), or not honoured (no press held).
     /// The follower is hidden (stage DS-81).
     PreviewDragEnded { item: ItemId, carry: ItemId, moved: Option<crate::drag::PreviewAt> },
+    /// The check of an effect's program finished (F5, `04c` C8; the 3D workstream's W-76; stage
+    /// DS-83): `effect` is the effect as the Program names it (its record) and `revision` the
+    /// source checked, as `effects::source_revision` names it (a hash of the text, so an editor
+    /// showing that text recognises it). No `diagnostics`: the program passed and runs once its first
+    /// image is ready. Otherwise every finding, each with its line and column where known; a program
+    /// shown before keeps running. Content hands it to the tools: the code editor showing that
+    /// revision of the effect's source marks the lines, and drops a report for an older revision.
+    EffectChecked { effect: u64, revision: u64, diagnostics: Vec<crate::effects::EffectDiagnostic> },
 }
 
 /// Where a value drag is (`UiEvent::Value`).

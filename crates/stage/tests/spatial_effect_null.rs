@@ -37,7 +37,7 @@ fn a_program_is_checked_off_the_stage_thread_and_a_failed_edit_leaves_the_shown_
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
         let item = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF80_8080, Authority::Authored).expect("card");
-        let stats = s.show_effect(v, item, moving, Cadence::EveryFrame).expect("shown");
+        let stats = s.show_effect(v, item, moving, Cadence::EveryFrame, None).expect("shown");
         (item, stats)
     })
     .expect("stage");
@@ -68,5 +68,46 @@ fn a_program_is_checked_off_the_stage_thread_and_a_failed_edit_leaves_the_shown_
         std::thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(effects(&mut stage).programs, 0);
+    stage.stop().expect("stops");
+}
+
+/// The Program's (effect, revision) given with a program (shell's DS-83): Content hears each check
+/// — a failed one with its findings at their lines, a passing one with none — once per effect
+/// shown, two effects sharing one program each hearing it.
+#[test]
+fn content_hears_the_check_of_each_effect_the_program_named() {
+    use lince_wire::UiEvent;
+    let (ends, mut content, dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(dynamics);
+    let looped = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    var s = 0.0;\n    loop { s += 1.0; if s > 3.0 { break; } }\n    return vec4<f32>(s);\n}\n";
+    let still = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv, 0.0, 1.0); }";
+    let (stage, _grants, ()) = spawn_null(NullStageConfig::default(), ends, move |s| {
+        let ws = s.add_workspace();
+        let v = s.add_view(0, ws);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let card = |s: &mut lince_stage::stage::Stage<_>, x: f64| s.add_item(ws, Pose::flat(x, 0.0), [100.0, 50.0, 0.0], 0xFF80_8080, Authority::Authored).expect("card");
+        let (a, b, c) = (card(s, 0.0), card(s, 300.0), card(s, 600.0));
+        s.show_effect(v, a, looped, Cadence::EveryFrame, Some((7, 70))).expect("shown");
+        s.show_effect(v, b, still, Cadence::EveryFrame, Some((8, 80))).expect("shown");
+        s.show_effect(v, c, looped, Cadence::EveryFrame, Some((9, 90))).expect("shown");
+    })
+    .expect("stage");
+    let mut heard: Vec<(u64, u64, Vec<lince_wire::EffectDiagnostic>)> = Vec::new();
+    let t0 = Instant::now();
+    while heard.len() < 3 {
+        assert!(t0.elapsed() < PATIENCE, "three checks heard: {heard:?}");
+        while let Some(e) = content.ui_rx.recv() {
+            if let UiEvent::EffectChecked { effect, revision, diagnostics } = e {
+                heard.push((effect, revision, diagnostics));
+            }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    heard.sort_by_key(|h| h.0);
+    assert_eq!((heard[0].0, heard[0].1, heard[2].0, heard[2].1), (7, 70, 9, 90));
+    for h in [&heard[0], &heard[2]] {
+        assert!(h.2.iter().any(|d| d.line == Some(3) && d.message.contains("loop")), "{h:?}");
+    }
+    assert_eq!(heard[1], (8, 80, Vec::new()), "the program that passed has nothing to say");
     stage.stop().expect("stops");
 }

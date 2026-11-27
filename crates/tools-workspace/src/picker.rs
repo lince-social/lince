@@ -94,6 +94,7 @@ pub fn heading(name: &str, mode: FileMode, scope: FileScope) -> String {
     let verb = match mode {
         FileMode::Read => "read",
         FileMode::ReadWrite => "read and write",
+        FileMode::Create => "create",
     };
     let what = match scope {
         FileScope::File => "a file",
@@ -114,7 +115,7 @@ pub fn explanation(name: &str, scope: FileScope) -> String {
 pub fn confirm_caption(mode: FileMode) -> &'static str {
     match mode {
         FileMode::Read => "Open",
-        FileMode::ReadWrite => "Save",
+        FileMode::ReadWrite | FileMode::Create => "Save",
     }
 }
 

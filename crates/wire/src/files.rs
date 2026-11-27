@@ -21,6 +21,11 @@
 pub enum FileMode {
     Read,
     ReadWrite,
+    /// Create one new file: the picker returns a folder and a new name, and the grant covers that
+    /// one name, which must not exist yet. Its first save creates the file exclusively (it fails
+    /// if a file appeared there meanwhile); from then on it is read-write for that file. Reading
+    /// it before answers "not found". No path ever reaches Content.
+    Create,
 }
 
 /// What a grant covers.

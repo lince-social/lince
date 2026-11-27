@@ -287,3 +287,100 @@ async fn the_engine_opens_and_saves_through_grants_for_the_local_interface_only(
     assert_eq!(&*engine.fetch_bytes(None, &source, 1024).await.unwrap(), b"b");
     assert!(matches!(engine.save_file(None, "https://example.com/a", Arc::from(&b"x"[..]), None).await, SaveOutcome::Refused(_)));
 }
+
+/// A create-only grant (`Mode::Create`, the picker's name field): its one new file is made by its
+/// first save, exclusively; reading it before answers not found; then it is read-write for that
+/// file, and the Program hears it.
+#[test]
+fn a_create_grant_makes_its_one_file_by_its_first_save() {
+    let (dir, grants) = setup();
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let h2 = heard.clone();
+    grants.set_on_created(move |token| h2.lock().unwrap().push(token));
+    let path = dir.path().join("notes.md");
+    let token = grants.mint(&path, Mode::Create, Scope::File, Origin::Picked, false).unwrap();
+    let source = token.source("");
+    let err = grants.read_blocking(&source, FILE_LIMIT).unwrap_err().to_string();
+    assert!(err.contains(NOT_FOUND), "{err}");
+    assert!(!path.exists(), "nothing made before its save");
+    assert!(matches!(grants.save_blocking(&source, b"a draft", Some(1)), SaveOutcome::Refused(_)), "it opened nothing");
+    let SaveOutcome::Accepted { hash } = grants.save_blocking(&source, b"a draft", None) else { panic!("made") };
+    assert_eq!(std::fs::read(&path).unwrap(), b"a draft");
+    assert_eq!(grants.grant(token).map(|g| g.mode), Some(Mode::ReadWrite), "read-write for its file now");
+    assert_eq!(*heard.lock().unwrap(), [token], "the Program hears it once");
+    assert_eq!(&*grants.read_blocking(&source, FILE_LIMIT).unwrap(), b"a draft");
+    assert!(matches!(grants.save_blocking(&source, b"the next draft", Some(hash)), SaveOutcome::Accepted { .. }));
+    assert_eq!(heard.lock().unwrap().len(), 1);
+    assert!(hidden(dir.path()).is_empty(), "no temporary file left");
+}
+
+/// The exclusive create fails if a file appeared at the name since the grant was made, and leaves
+/// that file as it is; a link that appeared there is not followed.
+#[test]
+fn the_exclusive_create_fails_if_the_file_appeared_meanwhile() {
+    let (dir, grants) = setup();
+    let path = dir.path().join("report.txt");
+    let token = grants.mint(&path, Mode::Create, Scope::File, Origin::Picked, false).unwrap();
+    std::fs::write(&path, b"someone else's").unwrap();
+    assert!(matches!(grants.save_blocking(&token.source(""), b"mine", None), SaveOutcome::Changed(_)));
+    assert_eq!(std::fs::read(&path).unwrap(), b"someone else's");
+    assert_eq!(grants.grant(token).map(|g| g.mode), Some(Mode::Create), "still to create");
+    #[cfg(unix)]
+    {
+        let outside = dir.path().join("outside.txt");
+        let linked = dir.path().join("linked.txt");
+        let token = grants.mint(&linked, Mode::Create, Scope::File, Origin::Picked, false).unwrap();
+        symlink(&outside, &linked).unwrap();
+        assert!(matches!(grants.save_blocking(&token.source(""), b"mine", None), SaveOutcome::Changed(_)));
+        assert!(!outside.exists(), "the link was not followed");
+    }
+}
+
+/// A create-only grant makes nothing but its one name: no `.` or `..`, no name that tidying the
+/// path would change, nothing where something (a link included) already is, and no path inside it.
+#[test]
+fn a_create_grant_makes_nothing_but_its_one_name() {
+    let (dir, grants) = setup();
+    let d = dir.path().display().to_string();
+    for bad in [format!("{d}/.."), format!("{d}/."), format!("{d}/"), format!("{d}/new.txt/.")] {
+        assert!(grants.mint(Path::new(&bad), Mode::Create, Scope::File, Origin::Picked, false).is_err(), "{bad}");
+    }
+    assert!(grants.mint(&dir.path().join("missing/new.txt"), Mode::Create, Scope::File, Origin::Picked, false).is_err(), "its folder must exist");
+    assert!(grants.mint(&dir.path().join("new.txt"), Mode::Create, Scope::Folder, Origin::Picked, false).is_err(), "one file");
+    std::fs::write(dir.path().join("taken.txt"), b"x").unwrap();
+    assert!(grants.mint(&dir.path().join("taken.txt"), Mode::Create, Scope::File, Origin::Picked, false).is_err());
+    #[cfg(unix)]
+    {
+        symlink(dir.path().join("nowhere"), dir.path().join("dangling")).unwrap();
+        assert!(grants.mint(&dir.path().join("dangling"), Mode::Create, Scope::File, Origin::Picked, false).is_err(), "not even a dangling link");
+    }
+    let token = grants.mint(&dir.path().join("one.txt"), Mode::Create, Scope::File, Origin::Picked, false).unwrap();
+    assert!(matches!(grants.save_blocking(&token.source("other.txt"), b"x", None), SaveOutcome::Refused(_)));
+    assert!(matches!(grants.save_blocking(&token.source("../escape.txt"), b"x", None), SaveOutcome::Refused(_)));
+    assert!(!dir.path().join("other.txt").exists() && !dir.path().join("one.txt").exists());
+}
+
+/// Kept create-only grants across a restart: still to create, one restores as it was; once its
+/// save made the file, it restores as read-write (the record the Program keeps when it hears the
+/// creation), while a record still saying "create" is refused, its name no longer free.
+#[test]
+fn kept_create_grants_restore_across_a_restart() {
+    let (dir, grants) = setup();
+    let path = dir.path().join("kept.md");
+    let token = grants.mint(&path, Mode::Create, Scope::File, Origin::Picked, true).unwrap();
+    let canonical = grants.grant(token).unwrap().path;
+    // A restart before the first save.
+    let after = FileGrants::with_data_folder(dir.path().join("data/files"));
+    after.restore(token, &canonical, Mode::Create, Scope::File, Origin::Picked).unwrap();
+    assert!(after.read_blocking(&token.source(""), FILE_LIMIT).unwrap_err().to_string().contains(NOT_FOUND));
+    let heard = Arc::new(Mutex::new(None));
+    let h2 = heard.clone();
+    after.set_on_created(move |t| *h2.lock().unwrap() = Some(t));
+    assert!(matches!(after.save_blocking(&token.source(""), b"made", None), SaveOutcome::Accepted { .. }));
+    assert_eq!(*heard.lock().unwrap(), Some(token));
+    // A restart after it: read-write restores with the file; "create" no longer can.
+    let again = FileGrants::with_data_folder(dir.path().join("data/files"));
+    assert!(again.restore(token, &canonical, Mode::Create, Scope::File, Origin::Picked).is_err());
+    again.restore(token, &canonical, Mode::ReadWrite, Scope::File, Origin::Picked).unwrap();
+    assert_eq!(&*again.read_blocking(&token.source(""), FILE_LIMIT).unwrap(), b"made");
+}

@@ -74,6 +74,7 @@ pub fn mint(grants: &FileGrants, g: &FileGesture) -> Result<Vec<(GrantToken, Fil
     let engine_mode = match mode {
         FileMode::Read => Mode::Read,
         FileMode::ReadWrite => Mode::ReadWrite,
+        FileMode::Create => Mode::Create,
     };
     if g.paths.is_empty() {
         return Err("Nothing was chosen".into());
@@ -136,7 +137,7 @@ pub fn encode(kept: &[Kept]) -> Vec<u8> {
                 "token": k.token.to_string(),
                 "requester": format!("{:032x}", k.requester.0),
                 "path": hex(k.path.as_os_str().as_bytes()),
-                "mode": match k.mode { Mode::Read => "read", Mode::ReadWrite => "read-write" },
+                "mode": match k.mode { Mode::Read => "read", Mode::ReadWrite => "read-write", Mode::Create => "create" },
                 "scope": match k.scope { Scope::File => "file", Scope::Folder => "folder" },
                 "origin": match k.origin { Origin::Picked => "picked", Origin::Dropped => "dropped" },
             })
@@ -160,6 +161,7 @@ pub fn decode(bytes: &[u8]) -> Vec<Kept> {
                 mode: match field("mode")? {
                     "read" => Mode::Read,
                     "read-write" => Mode::ReadWrite,
+                    "create" => Mode::Create,
                     _ => return None,
                 },
                 scope: match field("scope")? {

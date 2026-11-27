@@ -1045,6 +1045,25 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   Stage's (OV26–OV32, not built); `Workspace::overview_edge(w, item, y)` is the entry it calls.
   Test tools-workspace `overlays` `ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves`.
 
+- **C-121 — A create-only file grant, for the picker's name field** (queue item 5; main approved
+  the shape and gave a one-off for the wire's `files`, the engine's `file_grants` and three match
+  arms in the Program's `grants.rs`). `FileMode::Create` (wire) / `Mode::Create` (engine): the
+  picker, asked with `mode = Create`, returns the folder shown and a typed name as one path; the
+  Program mints a grant for `folder/name` only if nothing is there (not even a link) and the name
+  is one of its own (not empty, `.` or `..`; checked on the path's bytes before any tidying). A
+  `Fetch` before the first save answers "The file was not found"; the first `SaveFile` (with no
+  `expect`) creates the file exclusively (`O_CREAT | O_EXCL`: a file or a link that appeared at
+  the name meanwhile is refused and left untouched, a link never followed), writes and flushes
+  it; the grant is then read-write for that one file. **Gap filled (main's case):** the Program
+  keeps grants across restarts by the mode they were minted with; a kept "create" record whose
+  file now exists must not be refused at the next start, so the engine tells whoever listens
+  when a create-only grant made its file (`FileGrants::set_on_created`) — the Program's grants
+  thread is to keep that record read-write (told to the Program); `restore` takes "create" only
+  while the name is still free and "read-write" once the file is there. No path ever reaches
+  Content. Tests in `engine` `file_grants::tests`: `a_create_grant_makes_its_one_file_by_its_first_save`,
+  `the_exclusive_create_fails_if_the_file_appeared_meanwhile`,
+  `a_create_grant_makes_nothing_but_its_one_name`, `kept_create_grants_restore_across_a_restart`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

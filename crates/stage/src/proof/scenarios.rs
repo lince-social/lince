@@ -171,6 +171,45 @@ fn all_idle(s: &StageStatus, outputs: usize) -> bool {
 pub fn bring_up(rig: &Rig) -> Result<f64, String> {
     let t0 = std::time::Instant::now();
     let outputs = rig.info.outputs.len();
+    // `LINCE_PROOF_TRACE_BRING_UP=1`: what changed during bring-up, each millisecond, on standard
+    // error (frames composed, pictures prepared and landed, summaries against demanded, text quiet,
+    // the outputs idle): where its time goes.
+    let trace = std::env::var_os("LINCE_PROOF_TRACE_BRING_UP").map(|_| {
+        let (status, stop) = (rig.status.clone(), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let stop2 = stop.clone();
+        let join = std::thread::spawn(move || {
+            let mut last = String::new();
+            while !stop2.load(Ordering::Relaxed) {
+                let s = &status;
+                let now = format!(
+                    "frames {} prepared {} landed {} summaries {}/{} quiet {} idle {}",
+                    (0..outputs).map(|o| s.frames[o].load(Ordering::Relaxed)).sum::<u64>(),
+                    s.images_prepared.load(Ordering::Relaxed),
+                    s.images_landed.load(Ordering::Relaxed),
+                    s.summaries.load(Ordering::Relaxed),
+                    s.demanded.load(Ordering::Relaxed),
+                    s.text_quiet.load(Ordering::Relaxed),
+                    all_idle(s, outputs)
+                );
+                if now != last {
+                    eprintln!("bring-up {:8.1} ms: {now}", t0.elapsed().as_secs_f64() * 1e3);
+                    last = now;
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        });
+        (stop, join)
+    });
+    let result = bring_up_inner(rig, t0, outputs);
+    if let Some((stop, join)) = trace {
+        stop.store(true, Ordering::Relaxed);
+        let _ = join.join();
+        eprintln!("bring-up done {:8.1} ms", t0.elapsed().as_secs_f64() * 1e3);
+    }
+    result
+}
+
+fn bring_up_inner(rig: &Rig, t0: std::time::Instant, outputs: usize) -> Result<f64, String> {
     // A scene with no cards (the grid alone, a measurement of its cost) has nothing to wait for;
     // one whose cards are all proxies (far out) demands no summary: past a second with nothing
     // demanded and every output idle, there is nothing to wait for either.
@@ -183,8 +222,23 @@ pub fn bring_up(rig: &Rig) -> Result<f64, String> {
     if !rig.wait_until(Duration::from_secs(60), arrived) {
         return Err(format!("content did not arrive: {} summaries for {} demanded", rig.status.summaries.load(Ordering::Relaxed), rig.status.demanded.load(Ordering::Relaxed)));
     }
+    // The first look complete: every summary arrived and the outputs idle for the first time (no
+    // picture still landing). `settle` then wants 0.4 s windows without a frame, so the bring-up's
+    // whole time moves in steps of 0.4 s (render's round 11: a timer frame just after the first
+    // idle added one step).
+    if rig.wait_until(Duration::from_secs(20), |s| all_idle(s, outputs)) {
+        BRING_UP_SHOWN_NS.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    }
     settle(rig, outputs)?;
     Ok(t0.elapsed().as_secs_f64() * 1e3)
+}
+
+/// When the last bring-up first showed everything it asked for (`bring_up_inner`), ns from its start.
+static BRING_UP_SHOWN_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The last bring-up's first look complete, ms (`bring_up_shown_ms` in the result).
+fn bring_up_shown_ms() -> f64 {
+    BRING_UP_SHOWN_NS.load(Ordering::Relaxed) as f64 / 1e6
 }
 
 /// Waits until the late Prep step has made every pipeline (DR-24), so a measurement sees the
@@ -762,7 +816,7 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
             "threads": threads,
             "other_threads_of_the_process": others,
             "resources": resources,
-            "bring_up_ms": round(bring_up_ms, 1),
+            "bring_up_ms": round(bring_up_ms, 1), "bring_up_shown_ms": round(bring_up_shown_ms(), 1),
         }),
     );
     m.insert("criteria".into(), json!({ "idle_zero_wakeups": { "pass": wakeups == 0, "measured_wakeups": wakeups }, "idle_no_frames": { "pass": frames.iter().all(|&f| f == 0) && b.submissions == a.submissions } }));
@@ -852,7 +906,7 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
             "body_lines": opts.body_lines,
             "live_text": opts.live_text,
             "pictures": opts.pictures.map(|(n, side)| json!({ "distinct": n, "side_px": side, "landed": pictures_ms.map(|v| v.1), "last_landed_after_bring_up_ms": pictures_ms.map(|v| round(v.0, 1)), "costs": picture_costs })),
-            "bring_up_ms": round(bring_up_ms, 1),
+            "bring_up_ms": round(bring_up_ms, 1), "bring_up_shown_ms": round(bring_up_shown_ms(), 1),
             "producer": match opts.producer {
                 Some(slow) => json!({ "windows": producers, "slow": slow, "frames_committed": p1.0 - p0.0, "frames_skipped_no_free_buffer": p1.1 - p0.1, "size": [PRODUCER_W, PRODUCER_H], "extra_clears": if slow { PRODUCER_SLOW_CLEARS } else { 0 } }),
                 None => Value::Null,
@@ -1209,7 +1263,7 @@ pub fn typing(opts: &Options) -> Result<Value, String> {
             "resources": resources,
             "input_latency": latency_fields(&traced, a.t, b.t),
             "could_not_observe": not_observed,
-            "bring_up_ms": round(bring_up_ms, 1),
+            "bring_up_ms": round(bring_up_ms, 1), "bring_up_shown_ms": round(bring_up_shown_ms(), 1),
         }),
     );
     m.insert(
@@ -1294,7 +1348,7 @@ pub fn press(opts: &Options) -> Result<Value, String> {
             "resources": resources,
             "input_latency": latency,
             "could_not_observe": not_observed,
-            "bring_up_ms": round(bring_up_ms, 1),
+            "bring_up_ms": round(bring_up_ms, 1), "bring_up_shown_ms": round(bring_up_shown_ms(), 1),
         }),
     );
     m.insert(
@@ -1383,7 +1437,7 @@ pub fn zoom(opts: &Options) -> Result<Value, String> {
             "threads": threads,
             "resources": resources,
             "input_latency": latency_fields(&traced, a.t, b.t),
-            "bring_up_ms": round(bring_up_ms, 1),
+            "bring_up_ms": round(bring_up_ms, 1), "bring_up_shown_ms": round(bring_up_shown_ms(), 1),
             "notes": "Wheel steps of ×1.2 about the pointer at the view's centre, 80 ms apart; the window counts frames while zooming and while resting.",
         }),
     );
@@ -1436,7 +1490,7 @@ pub fn startup(opts: &Options) -> Result<Value, String> {
             "rig_started_ms": round(started_ms, 1),
             "first_frame_flipped_ms": if flipped { Value::from(round(first_frame_ms, 1)) } else { Value::Null },
             "every_summary_shown_ms": round(all_summaries_ms, 1),
-            "bring_up_ms": round(bring_up_ms, 1),
+            "bring_up_ms": round(bring_up_ms, 1), "bring_up_shown_ms": round(bring_up_shown_ms(), 1),
             "mesa_shader_cache_disabled": std::env::var("MESA_SHADER_CACHE_DISABLE").map(|v| v == "true" || v == "1").unwrap_or(false),
         }),
     );
@@ -1744,7 +1798,7 @@ pub fn program(opts: &Options) -> Result<Value, String> {
             "other_threads_of_the_process": others,
             "resources": resources,
             "settled_afterwards": settled,
-            "bring_up_ms": round(bring_up_ms, 1),
+            "bring_up_ms": round(bring_up_ms, 1), "bring_up_shown_ms": round(bring_up_shown_ms(), 1),
             "notes": "The programs render on their own Vulkan devices, commit with sync files, and draw their next frame when the last one's frame callback arrives. Headless: no display planes, so a fullscreen program is composed.",
         }),
     );

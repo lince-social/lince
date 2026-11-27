@@ -756,18 +756,16 @@ pools), the World's ring on a worker (70ac0fdd), F5's slices (DR-80), host-writt
    main and `remove_from`/`names()` in its spawners (DR-79); `cache_file::set_cache_dir` (DR-74,
    done by the Program in 41ce7d86). Then lince-next's start-up and a terminal-and-editor session's
    memory (`LINCE_STAGE_MEMORY_REPORT`, `scripts/memory.py`).
-3. **DR-81's open point:** the 200-picture scenario's `bring_up_ms` is 0.27 s longer host-written;
-   trace the bring-up's Stage, worker and Content threads (likely the pictures landing during
-   Content's bring-up instead of after it). Also: pictures' level-of-detail protocol (C7: Content
-   sends full resolution), and whether larger pictures should take the copy path (a 1024 px picture
-   costs the worker 2.3 ms more and 0.1 MiB more memory written from the host).
-4. **Kind icons for dormant stand-ins** (DR-63's leftover, not built; main's item 4): the scene keeps
-   `Summary.icon` (u16, 0 = none) per placement, but nothing produces one yet and the design names
-   no icon set; the hand-over is through the wire (`SpawnRow`, `ShellRequest::SetSummary`) and
-   shell's `cards.rs`/`placements.rs` (one-offs through main), then `stage/titles.rs` draws it. A
-   proposal before building: the icon a BMP scalar drawn from the label faces' fallback chain
-   (NotoSansSymbols2 is in the fonts). Also from DR-63: a gesture resize does not re-encode the
-   proxy stream (`selected_resized` in shell's `select.rs`).
+3. **Pictures, what is left:** a level-of-detail protocol (C7: Content sends full resolution), and
+   whether larger pictures should take the copy path (a 1024 px picture costs the worker 2.3 ms more
+   and 0.1 MiB more memory written from the host). DR-81's bring-up question is answered (the
+   proof's settle windows; the first look comes 2.3 times sooner, `bring_up_shown_ms`).
+4. **Kind icons for dormant stand-ins: deferred** (main, round 11): nothing produces
+   `Summary.icon` and the design names no icon set; titles already show. An icon set is a design
+   question for the owner. Should it come: the hand-over is through the wire (`SpawnRow`,
+   `ShellRequest::SetSummary`) and shell's `cards.rs`/`placements.rs`, then `stage/titles.rs` draws
+   it. Also from DR-63: a gesture resize does not re-encode the proxy stream (`selected_resized` in
+   shell's `select.rs`).
 5. **Live text at zoom 1.5** (main's item 5): `livetext` at zoom 1.5 against 1 (DR-75 made it
    possible).
 6. **`planes_null`'s 2 s waits** failed once under a load of about 10 (the 3D agent's report,

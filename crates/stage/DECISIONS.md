@@ -4340,10 +4340,15 @@ differently from what it says; **interim** something that stands in until a late
     (+2.4 MiB for 24). The worker's tiling costs 0.04 ms more a 256 px picture and 2.3 ms more a
     1024 px one (5.3 MiB at about 2.3 GB/s), off the Stage thread; it is never the bottleneck
     (every picture lands 6–13 times sooner). ANV maps the image's buffer object for each copy (one
-    `MMAP_OFFSET` a picture). Open: the 200-picture scenario's `bring_up_ms` (every summary shown
-    and settled) is 0.27 s longer host-written (906 against 640 ms) and the 24 × 1024 one's 0.3 s
-    shorter; most likely the pictures now land during Content's bring-up instead of after it
-    (frames on time and every per-frame figure are as above) — to trace.
+    `MMAP_OFFSET` a picture). The 200-picture scenario's `bring_up_ms` read 0.27 s longer
+    host-written; traced (`LINCE_PROOF_TRACE_BRING_UP=1`), it is the proof's `settle`, which wants
+    0.4 s windows without a frame: host-written, everything is shown and the outputs idle at about
+    120 ms, and a timer frame some 30 ms later starts one more window. The proof now reports the
+    first look complete — every summary arrived, the outputs idle for the first time, no picture
+    still landing — as `bring_up_shown_ms` (`measure.sh shown81`, 26 November 22:17–22:20 under the
+    lock, three runs each, median [range]): 200 × 256 px, copy path 252 ms [234–257] against
+    **108** [91–109] host-written; 24 × 1024 px, 591 [588–592] against **255** [241–257]. The first
+    look comes 2.3 times sooner; nothing to give priority to.
   - Tests: `images_gpu` (pixels at 1:1, a picture four times denser drawn from its third level in
     linear light, dropping) on lavapipe with validation and GPU-assisted validation through both
     paths (host-written: no upload buffer made; the switch off: one), then on the GPU under the

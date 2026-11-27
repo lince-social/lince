@@ -252,6 +252,16 @@ for rep in 1 2 3; do
         wrun "p81-host-$tag-$rep" images --seconds 10 --one-output --pictures "$scen"
       done
       ;;
+    shown81)
+      # When the first look is complete — every summary arrived and the outputs idle for the first
+      # time, no picture still landing (`bring_up_shown_ms`) — host-written pictures (DR-81) against
+      # the copy path, one binary; `bring_up_ms` adds the settle's 0.4 s windows.
+      for scen in "200:256" "24:1024"; do
+        tag=${scen/:/x}
+        LINCE_STAGE_HOST_COPY=off wrun "sh-copy-$tag-$rep" images --seconds 2 --one-output --pictures "$scen"
+        wrun "sh-host-$tag-$rep" images --seconds 2 --one-output --pictures "$scen"
+      done
+      ;;
     images)
       # suite-mix's pictures rows alone (200 distinct pictures of 256 px at zoom 0.42).
       wrun "s-images-$rep" images --seconds 15

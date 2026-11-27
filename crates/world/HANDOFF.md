@@ -46,6 +46,8 @@ state of package F is also recorded in `crates/stage/HANDOFF.md` (render's secti
 | What the Stage reads for flat views and two views: `WorldSync::cloud_placements`; a window of ground holes per spatial view (`gpu::HOLE_SLOTS`, the view block's `holes.z` its slot) | `records.rs`, `gpu.rs`, `shaders/world.wgsl` | built, tested (W-75; the Stage's DW-23, DW-24) |
 | F5's check before a user's shader may run: naga parse and validation, the subset, `shade`/`deform` signatures, the expression bound ≤ 4,096, diagnostics with lines; a tile's area for a 2 ms worst case | `effect.rs` | built, tested (W-76); the Stage's slices next |
 | F5's tile program: the engine's entry points around a checked `shade` (a full-image triangle, the scissor keeping a tile; `shade` at the pixel's centre, NaN to 0, clamped, premultiplied), the tile's inputs as 16 bytes of immediates (`EffectTileGpu` / `LinceTile`), the engine's names reported | `effect.rs`, `tests/shaders.rs` | built, tested, translated to SPIR-V with the Stage's options (W-77, 2ee5b8ff); volume refused until its march exists |
+| What the Stage's slices read of a program: `effect::Program` (WGSL, bound, `uses_time` from the validator's reference count of `shade`'s `t`: a still program is drawn once); tiles in rows (`tile_side`, `tile_at`, `tile_count`) | `effect.rs` | built, tested (W-78, 043f6365); the Stage's F5 (DW-28) runs it |
+| A slice's worst case: `TileCost` — U13 per operation and pixel, a pixel's own cost, a tile's, an image's in a slice — at a device's lowest clock; `INTEL_TGL_GT2` calibrated (65 µs, 3 µs, 0.85 ns, 1.05 × 10⁻² ns), `UNCALIBRATED` half again; `tile_px` keeps a lone tile's slice within 2 ms | `effect.rs` | built, tested (W-79, e6b5b6a6); calibrated by the Stage's DW-29 |
 
 On the Stage (render's round 3, the 3D workstream's from 26 November): the opaque pass and the
 ground into the world layer, WorldBlit, faces in 3D through the spatial ubershader, the spatial
@@ -119,18 +121,19 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 - **The Program** will save the typed scene fields (materials, lights, terrain effects, model and
   splat scale) in `crates/scene`; their field lists come from here (next steps).
 
-## Next steps, in order (the 3D workstream's queue, 26 November late evening)
+## Next steps, in order (the 3D workstream's queue, round 8, 26 November night)
 
 The Stage-side queue is in `crates/stage/HANDOFF.md` (3D section, "Next steps"). For this crate:
-F5's next parts on the Stage (effect views, rings, slices on render's agreed slice API, the modes;
-`effect` gives the check, the tile program and the tile sizes, W-76, W-77); the volume program (the
-engine's march: the camera and the world layer's depth as a set beside the immediates) and a deform
-job; U13 calibrated on this GPU (a known program's tiles at the lowest clock) for `tile_px`; the inputs
-`shade` takes beyond `uv`/`p` and `t`, to be settled with the Program's effect records; a tree over
-the faces too if a pick through very dense rooms matters (1,000 faces in view: 41 µs with W-73's box
-tree, mostly the faces' plane tests). Done in round 7: W-77 (F5's tile program); on the Stage, DW-26
-(a World's GPU memory from a worker: a switch's first 3D frame on time, its submit 10.2 → 0.82 ms).
-Round 6: W-74, W-75, W-76.
+F5's albedo and volume programs (albedo: the tile program as for flat, drawn into a ring a world
+material samples — the Stage's part; volume: the engine's march, the camera and the world layer's
+depth as a set beside the immediates, the quad in `over`) and a deform job; `TileCost` for other
+devices (the Stage's calibration test, `measure_cost_at_the_lowest_clock`, on each); the inputs
+`shade` takes beyond `uv`/`p` and `t`, to be settled with the Program's effect records (the
+backend's `nucleus::shader_effect` already has numeric bindings); a tree over the faces too if a
+pick through very dense rooms matters (1,000 faces in view: 41 µs with W-73's box tree, mostly the
+faces' plane tests). Done in round 8: W-78 (what a slice reads of a program), W-79 (a slice's fixed
+parts, this GPU's calibration); on the Stage, DW-28 (F5 end to end) and DW-29 (the calibration).
+Round 7: W-77. Round 6: W-74, W-75, W-76.
 
 ## Known issues
 

@@ -520,3 +520,14 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   Tests: for both and a cost without fixed parts, the dearest flat program's and volume's tile fits
   2 ms with its image's part and the next pixel would not; the program DW-27 measured gets a tile
   under 256² here.
+
+- **W-80 — Balanced tiles, a tile's least pixels, and whether a program fits** (the Stage's DW-30).
+  `tile_grid` shares an image evenly among as many columns and rows as the tile side needs (a
+  480 × 270 image by 243² tiles: four of 240 × 135, not 243² with 237 × 27 strips); `tile_at` and
+  `tile_count` follow it (every pixel in one tile, none wider than its side: tested over sizes and
+  sides). `TileCost::min_px` counts a tile as at least that many pixels — fewer leave the GPU's
+  units idle and take about as long (8,192 on this GPU: 96 units × 7 threads × 8 lanes in flight;
+  16,384 never calibrated). `fits` says whether a program's smallest slice — an image's fixed part
+  and one tile of `min_px` — stays within 2 ms: every flat or albedo program within the bound does on
+  the devices known; the dearest volume (64 steps × 4,096 operations) would not, so a volume's own
+  bound waits for its march.

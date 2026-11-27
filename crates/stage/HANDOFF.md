@@ -862,7 +862,8 @@ path), and a snapshot build of the same commit writes the same path.
 ## The 3D workstream (`world`, from 26 November)
 
 **Paths:** `src/stage/spatial.rs` and `src/stage/spatial/` (`camera.rs` the controller, `pick.rs`
-picking, `install.rs` records Worlds, `flat.rs` flat clouds), `src/gpu/world.rs` and `src/gpu/world/`,
+picking, `install.rs` records Worlds, `flat.rs` flat clouds, `memory.rs` the memory worker,
+`effect.rs` F5's effects), `src/gpu/world.rs` and `src/gpu/world/` (`effect.rs` F5's GPU side),
 `src/proof/flat_splats.rs`, `src/proof/h2_fly.rs`, `tests/world_gpu.rs`, `tests/spatial_*`, and the
 world's shaders (`crates/world/shaders`). The rest of the Stage's GPU code is render's; edits there are exact and
 agreed through main (`07` §2). Decisions DW-1… in [`DECISIONS.md`](DECISIONS.md); the World crate's
@@ -876,7 +877,10 @@ fixture's cloud (`add_splats`); `proof/scenarios.rs` `h2` builds the design's 1.
 **Round 5 (main's one-offs):** shell's `stage/input.rs` — `follow_row` gives a spatial view to the
 controller's dock (2e992506), `hit_with` sends a spatial view to the 3D pick and `hit_content` is
 the per-content dispatch extracted from `hit_in_view` (53a69fa3); render's `proof/mod.rs` and
-`proof/scenarios.rs` — the `h2-fly` module line and dispatch arm (2e992506).
+`proof/scenarios.rs` — the `h2-fly` module line and dispatch arm (2e992506). **Round 8 (render's
+OK):** `stage/compose.rs` — `self.effect_slice_after_frame(o, t_committed);` right after the frame's
+fence is registered (043f6365); render's `gpu/frame.rs` lets a CPU device begin a slice, waited for at
+its submission (851069f9, for lavapipe).
 
 ### What is built
 
@@ -908,7 +912,9 @@ the per-content dispatch extracted from `hit_in_view` (53a69fa3); render's `proo
 | Two spatial views of one World: a window of ground holes each; shadow maps shared by plan, a view's own layer when plans differ, the map image grown once to four layers | `stage/spatial.rs`, `gpu/world.rs`; World `gpu.rs`, `shaders/world.wgsl` | built (a18f30c5); unit test, `world_gpu` two views on lavapipe and the GPU; DW-24 |
 | C9.6 before edit mode ends: a camera inside geometry moves to the first free candidate, or edit mode stays with the product's message (`spatial_may_leave_edit`, called first by shell's `set_edit_mode`, DS-80) | `stage/spatial/camera.rs`, `install.rs`; shell's `shell/screen.rs` (c531f380) | built (b10823b8, 56f4633f); `spatial_camera_null` (directly and through `StageCtl::EditMode`); DW-25 |
 | A World's GPU memory from a `world-memory` worker: its buffers with DW-20's reservation, holes and shadow maps, a view's layer images, growths, shadow growths, a cloud's buffers, order buffers and, first, the 16 MiB staging ring (render's `ring_buffer`/`pin_staging_with`, 70ac0fdd), mapped and given their pages there on an integrated GPU (DR-76); jobs sent at the turn's end, landed with its mail; compose's DR-24 deferral holds a spatial output until its World and layer have landed (≤ 100 ms, then made on the Stage thread); order buffers' sets follow growths and resized layers (`SplatDraw::rebind`); `LINCE_STAGE_WORLD_WORKER=off`, `LINCE_STAGE_WORLD_MAPPED=off/buffers` | `stage/spatial/memory.rs`, `stage/spatial.rs`, `flat.rs`, `gpu/world.rs`; render's `stage/compose.rs` (the deferral, agreed) | built (8afd70cc); null suites, `world_gpu` (the worker's jobs, no fallback) and `spatial_gpu` on lavapipe with GPU-assisted validation and on the GPU; measured below; DW-26 |
-| F5 on the GPU, first part: an effect program's pipeline (W-77's tile program, 16 bytes of immediates, no set, no blending) and one tile of a slice (the image the viewport, the tile the scissor); U13 measured | `gpu/world/effect.rs` | built (18c36368); in-crate GPU tests on lavapipe with GPU-AV and on the GPU; U13 below; the slices, rings, scheduler and modes wait for render's slice API (agreed); DW-27 |
+| F5 on the GPU, first part: an effect program's pipeline (W-77's tile program, 16 bytes of immediates, no set, no blending) and one tile of a slice (the image the viewport, the tile the scissor); U13 measured | `gpu/world/effect.rs` | built (18c36368); in-crate GPU tests on lavapipe with GPU-AV and on the GPU; U13 below; DW-27 |
+| F5 end to end on render's DR-80 slices: `Stage::show_effect` / `set_effect_source` / `hide_effect` / `effects_probe` (+ `WorldCtl`), programs checked and pipelined on a `world-effects` worker (R33 candidates, shared by text), two-image rings from it, the scheduler (one slice in flight; worst case ≤ 2 ms and within the room before every output's next frame; estimate within 25 % of the period; after a frame — render's agreed compose line — or alone when no latch is within 3 ms; wakes when held back; one image per frame shown; a still program drawn once), the flat mode as a Surface prim at the item's row (flat views and faces in 3D), C8's resolution and rate steps | `stage/spatial/effect.rs`, `gpu/world/effect.rs`, `flat.rs` (`flat_prims`), `install.rs`; render's `compose.rs` (one line, agreed) | built (043f6365, a8991710); units, `spatial_effect_null`, `world_gpu` `an_effect_on_a_card…`, the proof's effect scenarios on lavapipe with validation and GPU-AV (only naga's 10684; `LINCE_STAGE_EFFECT_ROOM=off` there, its own frames being too slow), then the GPU under the hang watcher; measured below; DW-28 |
+| An effect slice's parts calibrated at the GPU's lowest clock (`measure_cost_at_the_lowest_clock`): `TileCost::INTEL_TGL_GT2` by the device's name — 65 µs an image in a slice, 3 µs a tile, 0.85 ns a pixel, U13 1.05 × 10⁻² ns | `gpu/world/effect.rs`, `stage/spatial/effect.rs`; World `effect.rs` (W-79) | built (e6b5b6a6); measured below; DW-29 |
 
 ### Building, testing, measuring
 
@@ -937,6 +943,16 @@ loads the capped build slice like a build during the hold. Switches: `LINCE_STAG
 heavy room and the heavy room at the session's start, interleaved; `TESTS`, `REPS`), summarised by
 `python3 crates/world/scripts/summarize-memory.py <out>`; `LINCE_STAGE_WORLD_LOG=1` reports each
 memory job asked and landed with its time on the worker and on the Stage thread.
+F5 (DW-28, DW-29): `crates/world/scripts/measure-effects.sh <out> [variant…]` takes the lock, runs
+the calibration (`CAL` runs of `LIB`, default `bins/stage-lib-dw28`:
+`measure_cost_at_the_lowest_clock`) and then measure-h2.sh's variants in the same hold, e.g.
+`"h2-fly@fly4:LINCE_PROOF_EFFECTS=4"` (H2 flown with an effect on four faces, `LINCE_PROOF_EFFECT_OPS`
+operations a pixel, 200 by default) and `"flat-splats@flatfx:LINCE_PROOF_SCENE=effects"` (four
+480 × 270 cards with effects in the flat view, still then panned); summarised by
+`python3 crates/world/scripts/summarize-effects.py <out>`. Switches: `LINCE_STAGE_EFFECT_LOG=1`
+(each slice: tiles, worst case, estimate, room, budget, its GPU time), `LINCE_STAGE_EFFECT_COST=<ns
+an op>,<ns a px>,<ns a tile>,<ns an image>`, `LINCE_STAGE_EFFECT_ROOM=off` (only the 2 ms bound:
+lavapipe, whose own frames take longer than a period, and before-and-after runs).
 
 ### Figures
 
@@ -1110,24 +1126,39 @@ U13 (DW-27; 21:10, the lock held, quiet, load 7.8, in-crate `measure_u13` from a
 and pixel (single renders up to 2.7 × 10⁻³); a 3,208-operation program's 256² tile 0.24–0.33 ms. The
 scheduler should take 7 × 10⁻³ ns until a calibration at the lowest clock (DW-22's 2.4×).
 
+**Round 8 (the 3D workstream's eighth agent, 26 November night).** F5 end to end (DW-28), its
+cost calibrated at the lowest clock (DW-29) and measured. Binaries from clean snapshots, every GPU
+path on lavapipe with validation and GPU-assisted validation first, every GPU run with the hang
+watcher (no hang); results in `target/next-world/measure/`:
+
+| | Figure | Conditions |
+| --- | --- | --- |
+| A slice's parts at 100 MHz (the GPU's floor) | an image's fixed part 59–62 µs, a tile 2.0–3.0 µs, a pixel 0.80 ns, U13 6.9–10.2 × 10⁻³ ns (at 1,250 MHz U13 1.1 × 10⁻³) | `measure_cost_at_the_lowest_clock`, 043f6365, 3 runs, 22:07–22:09, quiet, `effect-cal-1126/` |
+| H2 flown by input (`h2-fly`, 30 s), no effect / an effect on 4 faces of 314 operations / of 3,014 | on time 99.67 % [99.33–99.83] / 99.67 % [99.56–99.78] / 99.67 % [99.56–99.78]; late 3 / 3 / 3; longest run of misses 1 / 1 / 1 (2 once in each); GPU p99 10.50 / 10.55 / 10.32 ms | a8991710 (`bins/stage-proof-dw29b`), 3 runs each interleaved, 22:32–22:43, quiet (capped rustc in the idle slice), load 3.8 → 2.5, package 76 °C, `effects-1126/` |
+| … the effects in it (314 / 3,014 operations) | a slice 0.13 / 0.27 ms on the GPU, the largest 0.61 / 1.24 ms against worst cases of at most 1.12 / 1.99 ms, none past its worst case; 4.0 / 29.4 ms of GPU a second (0.4 / 2.9 %); 27 images a second each (the faces in view about half the flight) | same |
+| Four 480 × 270 cards with effects of 314 operations in the flat view, still / panned at 500 px/s (10 s) | on time 99.67 % / 99.67 %, late 1 / 1, longest run 1; each effect 59.9 images a second; a slice 0.20–0.23 ms, the largest 1.00 ms against 1.84 ms; 25–28 ms of GPU a second | same |
+| … of 3,014 operations | late 3 / 1, longest run 1 [1–2] / 1 (frames only when an image swaps: 94 % of the vblanks still); 30 images a second each, the budget holding them back; a slice 0.34 ms, the largest 1.40 ms against 1.99 ms; 128 ms of GPU a second (13 %); **116 [55–133] small slices past their worst case** (thin edge tiles: balanced tiles and a tile's least pixels since) | same |
+
 ### Next steps, in order
 
-1. F5 effects (`04c` C8, `05g` §16): the program check (W-76), the tile program (W-77,
-   `effect::program`: the engine's entry points, 16 bytes of immediates), its pipeline and one
-   tile's recording (DW-27, `gpu/world/effect.rs`) and U13 (DW-27) are built. Next, on render's
-   slice API (render's DR-80, b788c274: a slice takes a frame slot and a serial —
-   `Stage::take_serial()`, `FramePool::begin_slice(serial) -> SliceEncoder` with `device`, `gpu`,
-   `cb`, `serial`, `staging`, `submit() -> SliceTicket { serial, slot }`, and
-   `FramePool::slice_done(ticket) -> Option<u32>` (GPU ns, answers once); keep one slice in flight
-   and call `gpu_queue.submitted`/`completed` around it on this side): the program's pipeline made on
-   the memory worker; an effect view's ring of two
-   images (from the worker); the scheduler (25 % of the period for all, slices ≤ 2 ms worst case from
-   `effect::tile_px`, one in flight, est from measured ns per px); `effect_slice_after_frame(o, t)`
-   in compose right after `host.present(...)` (send render the exact line), `gpu_queue.submitted`
-   and `completed` around it; the flat mode as a Stage Surface prim at the item's row (DW-11's
-   mechanism, the record switched between the two images); U13 calibrated from a known program's
-   tiles at the GPU's lowest clock; then albedo (a world material's texture slot) and volume (the
-   march in the slice against the layer's depth, the quad in `over`).
+1. F5's next parts (`04c` C8, `05g` §16). Built: the check and the tile program (W-76…W-80), the
+   flat mode end to end on render's DR-80 slices with the scheduler (DW-28), the cost calibrated at
+   the lowest clock (DW-29, DW-30), measured in H2 and in a flat view (above). Next:
+   - **albedo**: an effect view on a world material. The ring's two images named in two of the
+     World's 64 texture slots (binding 7 of the world set, all the empty view today): the sets made
+     again with the slots filled when a ring lands (`world_sets` from `SetInputs`, the old sets
+     retired past their frames as `SplatDraw::rebind` does); the material's `texture` and
+     `MF_TEXTURED` switched between the two slots at each swap (a table write the next frame
+     uploads; the layer redraws, as any material change); demand from the spatial views showing the
+     World; a fixed size (512² × the resolution step); "shown" set by those views' composes;
+   - **volume**: the engine's march in the slice against the world layer's depth (a set beside the
+     immediates), the quad in `over`; its steps × operations bounded so that `min_px` pixels fit
+     2 ms (`effect::fits` refuses today's dearest volume);
+   - the Program's wiring: its effect records (the backend's `nucleus::shader_effect` has the
+     product's model, with numeric bindings for `shade`'s inputs) → `show_effect`; the diagnostics
+     to the editor (a wire event: shell's);
+   - `TileCost` on other devices (`measure_cost_at_the_lowest_clock` on each), or learnt at run time
+     from slices that started at the lowest clock.
 2. Picking's gaps (DW-19): DS-54's held poses in 3D, edit mode's resize handles, a slab seen
    edge-on.
 3. From DW-26: two memory workers (the World's buffers on one, the ring and layer on the other) to
@@ -1142,6 +1173,10 @@ scheduler should take 7 × 10⁻³ ns until a calibration at the lowest clock (D
 
 ### Known issues
 
+- F5: an effect's diagnostics reach `EffectStats`, not the editor yet; albedo and volume are not
+  built (`effect::program` refuses volume); on a GPU without the frames' timeline no slice runs
+  (`EffectsProbe::unavailable`, the effect never shows); lavapipe needs `LINCE_STAGE_EFFECT_ROOM=off`
+  (its own frames take longer than a period, so the never-delay rule holds every slice back).
 - A third spatial view whose shadow plans differ from two others' shares a layer and redraws it
   (DW-24).
 - Several clouds in one view are drawn far to near by cloud, not merged per splat (DW-1).

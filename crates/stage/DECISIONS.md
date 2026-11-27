@@ -5245,3 +5245,37 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   - On the GPU after it (`world_gpu` `an_effect_on_a_card…`, the hang watcher armed): no slice past
     its worst case (`over_worst` 0; before, all of them), the largest worst case 88 µs against 27 µs
     measured.
+
+- **DW-30 — F5 measured in H2 and in a flat view; balanced tiles** (DW-28, DW-29; the World's
+  W-80). The proof's effect scenarios: `h2-fly` with `LINCE_PROOF_EFFECTS=<n>` (an effect on n of
+  H2's faces, `LINCE_PROOF_EFFECT_OPS` operations a pixel) and `flat-splats` with
+  `LINCE_PROOF_SCENE=effects` (four 480 × 270 cards with effects, the view still then panned);
+  `crates/world/scripts/measure-effects.sh` and `summarize-effects.py`. Every run with the hang
+  watcher: no hang.
+  - **Measured** (26 November 22:32–22:43, three runs each interleaved, quiet: capped rustc in the
+    idle slice, load 3.8 → 2.5, package 76 °C, GPU 8 % busy with the desktop; `bins/stage-proof-dw29b`
+    from a clean snapshot of 0624465b; `target/next-world/measure/effects-1126/`): H2 flown by input
+    for 30 s with no effect / an effect on 4 faces of 314 operations / of 3,014: on time 99.67 %
+    [99.33–99.83] / [99.56–99.78] / [99.56–99.78], late 3 / 3 / 3, longest run of misses 1 (2 once
+    in each), GPU p99 10.50 / 10.55 / 10.32 ms — effects cost H2 no frame; their slices 0.13 / 0.27 ms
+    on the GPU, the largest 0.61 / 1.24 ms against worst cases of at most 1.12 / 1.99 ms, none past
+    its worst case; 0.4 / 2.9 % of the GPU; 27 images a second each (the faces in view about half the
+    flight). Four cards of 314 operations in the flat view: on time 99.67 % still and panned, late 1,
+    longest run 1, each 59.9 images a second, a slice 0.20–0.23 ms (largest 1.00 against 1.84 ms).
+  - **Found:** with 3,014 operations, 116 [55–133] small slices took longer than their worst case
+    in 10 s: 243² tiles left 237 × 27 edge strips, which keep most of the GPU's units idle and take
+    about as long as a full tile. **Rule:** balanced tiles and a tile counted as at least `min_px`
+    pixels (W-80); `effect::fits` refuses a program whose smallest slice could not fit; a slice held
+    back for room retries 4 ms later, doubling to 64 ms (no busy wake while a heavy view yields).
+  - **After** (23:09–23:12, three runs each, quiet, load 10 → 4.4 from builds before the hold,
+    package 79–80 °C; `bins/stage-proof-dw30` from a clean snapshot of c56f8c9e;
+    `target/next-world/measure/effects-dw30-1126/`): the 3,014-operation cards — **none past its worst
+    case** (116 before), on time 99.00 % [98.67–99.33] still and 99.17 % panned, late 3 / 2, longest
+    run 1; 42–44 images a second each (30 before), a slice 0.29–0.32 ms, the largest 0.99 ms against
+    1.12 ms; 21 % of the GPU, the budget holding the rest back. The 314-operation cards unchanged:
+    99.33 % still, 99.67 % panned, 59.8 images a second each.
+  - **Reading.** The worst case at the lowest clock makes a dear program's slices small (one
+    240 × 135 tile, 1.12 ms at worst, 0.3 ms as it runs): 4 slices an image, 670 a second for four
+    such cards, each its own submission and wake. A worst case scaled by the clock a slice starts at
+    (DW-22's reading) would allow larger slices, but the bound would then hold only while the clock
+    holds: not taken.

@@ -11,7 +11,7 @@ use lince_content::rows::Role;
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::Lod;
 use lince_content::world::World;
-use lince_tools_records::host::Hosted;
+use lince_tools_records::host::{AssertionEditor, DatePicker, Threads, WorkLogs, WorkTimer};
 use lince_tools_records::view::{Arrangement, ViewDef};
 use lince_tools_records::{Kind, Records};
 use std::cell::RefCell;
@@ -120,8 +120,9 @@ fn title_only_shows_only_the_title_and_each_record_keeps_its_choice() {
     snapshot(&mut d, SUB + 2, 1, vec![row(8, &[("head", text("Call the plumber")), ("slug", text("plumber"))])]);
     d.pump();
     assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("plumber"), "only the other Record shows its slug");
-    // The pointer over the card brings its controls back; "Show filled properties" restores it.
-    let title = d.find(Role::TextInput, "Title").unwrap();
+    // The pointer over the first card brings its controls back; "Show filled properties" restores
+    // it. (Three cards each have a Title: the first card's, by its item.)
+    let title = d.c.w.rows.semantics.iter().find(|(n, s)| s.role == Role::TextInput && s.name.as_deref() == Some("Title") && d.c.w.rows.item[**n as usize] == 1).map(|(n, _)| *n).unwrap();
     let rect = d.node_rect(title).unwrap();
     d.hover(Some([rect[0] + 4.0, rect[1] + 4.0]));
     d.pump();
@@ -306,23 +307,34 @@ fn an_edit_of_the_body_rebuilds_only_the_blocks_it_changed() {
 
 #[test]
 fn parts_of_other_tools_show_where_the_program_installed_them() {
-    // RV38, RV46, RV47, DECISIONS RE-4
+    // RV37, RV38, RV46, RV47, DECISIONS RE-4: each part through its key (`lince-tool-hosts`)
     let (mut d, r) = setup();
-    let part = |name: &'static str| -> lince_tools_records::host::HostFn {
-        Rc::new(move |w: &mut World, parent, _record| {
-            let n = w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), lince_tools_records::kit::text(12.0, 0), name);
-            w.semantics(n, lince_content::rows::Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
-        })
-    };
-    d.w().set_ext(Rc::new(Hosted { assertions: Some(part("Hosted assertions")), threads: Some(part("Hosted threads")), work_timer: Some(part("Hosted timer")), work_logs: Some(part("Hosted logs")) }));
+    fn mark(w: &mut World, parent: lince_content::rows::NodeIdx, name: &str) {
+        let n = w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), lince_tools_records::kit::text(12.0, 0), name);
+        w.semantics(n, lince_content::rows::Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+    }
+    type Part = Rc<dyn Fn(&mut World, lince_content::rows::NodeIdx, u64)>;
+    let part = |name: &'static str| -> Part { Rc::new(move |w: &mut World, parent, _record| mark(w, parent, name)) };
+    let editable: Rc<RefCell<Vec<bool>>> = Rc::default();
+    let e2 = editable.clone();
+    d.w().set_ext(Rc::new(AssertionEditor(Rc::new(move |w: &mut World, parent, _record, edit| {
+        e2.borrow_mut().push(edit);
+        mark(w, parent, "Hosted assertions");
+    }))));
+    d.w().set_ext(Rc::new(DatePicker(Rc::new(|w: &mut World, parent, _record, due| mark(w, parent, if due { "Due picker" } else { "Start picker" })))));
+    d.w().set_ext(Rc::new(Threads(part("Hosted threads"))));
+    d.w().set_ext(Rc::new(WorkTimer(part("Hosted timer"))));
+    d.w().set_ext(Rc::new(WorkLogs(part("Hosted logs"))));
     open(&mut d, &r, 1, ViewDef::new(R, SUB));
     let assertions = r#"[{"uid":"a1","predicate":"needs","object":"r_dairy","resolved_object":"Dairy"}]"#;
     let logs = r#"[{"id":"work.log:1","start":"2026-11-27T09:00:00-03:00","end":null}]"#;
-    snapshot(&mut d, SUB, 1, vec![row(R, &[("head", text("Buy milk")), ("assertions", text(assertions)), ("work_logs", text(logs))])]);
+    snapshot(&mut d, SUB, 1, vec![row(R, &[("head", text("Buy milk")), ("assertions", text(assertions)), ("work_logs", text(logs)), ("start_date", Value::Date(20_785))])]);
     d.pump();
-    for name in ["Hosted assertions", "Hosted threads", "Hosted timer", "Hosted logs"] {
+    // Start and due count as one property (RE-8): a start date shows both, each with its picker.
+    for name in ["Hosted assertions", "Hosted threads", "Hosted timer", "Hosted logs", "Start picker", "Due picker"] {
         assert!(d.find(Role::Label, name).is_some(), "{name}");
     }
+    assert_eq!(*editable.borrow(), [true], "the full view's assertions are editable");
     // Without Boards' editor, the assertions read as a line.
     let (mut d, r) = setup();
     open(&mut d, &r, 1, ViewDef::new(R, SUB));

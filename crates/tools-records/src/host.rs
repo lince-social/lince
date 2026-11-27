@@ -1,41 +1,39 @@
-//! Parts of other tool crates a Record tool shows, installed by the Program with
-//! `World::set_ext(Rc::new(Hosted { .. }))` (DECISIONS RE-4): this crate never depends on the crate
-//! that builds them. A part the Program did not install is not shown.
+//! Parts of other tool crates a Record tool shows (DECISIONS RE-4, RE-6). Each is a key of
+//! `lince-tool-hosts` (P-74) the Program installs with `World::set_ext`, adapting the providing
+//! crate's own function, so this crate never depends on the provider: Boards' assertion editor
+//! (saved and draft modes), date picker and threads; Life's work timer and work-log editor. A part
+//! the Program did not install is not shown.
 
-use lince_content::bus::RecordId;
-use lince_content::rows::NodeIdx;
 use lince_content::world::World;
-use std::rc::Rc;
 
-/// Builds a part for one Record under `parent`, in the caller's scope (it goes with the caller's
-/// rows).
-pub type HostFn = Rc<dyn Fn(&mut World, NodeIdx, RecordId)>;
+pub use lince_tool_hosts::{AssertionDraft, AssertionDraftHandle, AssertionEditor, DatePicker, Threads, WorkLogs, WorkTimer};
 
-/// The parts of other tool crates the Record tools host.
-#[derive(Clone, Default)]
-pub struct Hosted {
-    /// Boards' assertion editor of a Record, saved mode (RV38: E1–E48).
-    pub assertions: Option<HostFn>,
-    /// Boards' threads of a Record (RV47: T1–T91).
-    pub threads: Option<HostFn>,
-    /// Life's work timer of a Record: its total, Start or Pause, its status (RV46).
-    pub work_timer: Option<HostFn>,
-    /// Life's work-log editor of a Record: the intervals and a new one (RV44–RV45).
-    pub work_logs: Option<HostFn>,
+/// Boards' assertion editor in saved mode, if installed (RV38).
+pub fn assertion_editor(w: &World) -> Option<AssertionEditor> {
+    w.ext::<AssertionEditor>().map(|k| (*k).clone())
 }
 
-impl std::fmt::Debug for Hosted {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Hosted")
-            .field("assertions", &self.assertions.is_some())
-            .field("threads", &self.threads.is_some())
-            .field("work_timer", &self.work_timer.is_some())
-            .field("work_logs", &self.work_logs.is_some())
-            .finish()
-    }
+/// Boards' assertion editor in draft mode, if installed (RC9, RC52).
+pub fn assertion_draft(w: &World) -> Option<AssertionDraft> {
+    w.ext::<AssertionDraft>().map(|k| (*k).clone())
 }
 
-/// The installed parts, if the Program installed any.
-pub fn hosted(w: &World) -> Option<Rc<Hosted>> {
-    w.ext::<Hosted>()
+/// Boards' date picker of a Record's date field, if installed (RV37).
+pub fn date_picker(w: &World) -> Option<DatePicker> {
+    w.ext::<DatePicker>().map(|k| (*k).clone())
+}
+
+/// Boards' threads of a Record, if installed (RV47).
+pub fn threads(w: &World) -> Option<Threads> {
+    w.ext::<Threads>().map(|k| (*k).clone())
+}
+
+/// Life's work timer of a Record, if installed (RV46).
+pub fn work_timer(w: &World) -> Option<WorkTimer> {
+    w.ext::<WorkTimer>().map(|k| (*k).clone())
+}
+
+/// Life's work-log editor of a Record, if installed (RV44–RV45).
+pub fn work_logs(w: &World) -> Option<WorkLogs> {
+    w.ext::<WorkLogs>().map(|k| (*k).clone())
 }

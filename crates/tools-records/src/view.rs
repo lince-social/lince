@@ -14,8 +14,8 @@
 //! groups (all of them while open), the description, the Record's actions, its threads. Whether
 //! the card shows only its title and whether its accordion is open are kept per Record, apart from
 //! the rows, and saved (RV27, RV82). Parts built by other tool crates — Boards' assertion editor
-//! and threads, Life's work timer and work-log editor — are hosted through
-//! [`crate::host::Hosted`]; a part the Program did not install is not shown.
+//! threads and date picker, Life's work timer and work-log editor — are hosted through the keys
+//! the Program installs ([`crate::host`]); a part the Program did not install is not shown.
 
 use crate::date;
 use crate::description::{self, DescDef, Mode};
@@ -290,11 +290,10 @@ fn filled(w: &mut World, record: RecordId, p: Prop) -> bool {
 /// Whether the view can show a property at all: its field is in the catalogue, or its part is
 /// hosted.
 fn available(w: &World, p: Prop) -> bool {
-    let hosted = host::hosted(w);
     match p {
-        Prop::WorkTimer => hosted.is_some_and(|h| h.work_timer.is_some()),
-        Prop::WorkLogs => hosted.is_some_and(|h| h.work_logs.is_some()),
-        Prop::Threads => hosted.is_some_and(|h| h.threads.is_some()),
+        Prop::WorkTimer => host::work_timer(w).is_some(),
+        Prop::WorkLogs => host::work_logs(w).is_some(),
+        Prop::Threads => host::threads(w).is_some(),
         p => w.schema.id(p.field()).is_some(),
     }
 }
@@ -452,8 +451,8 @@ fn sections(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovere
         }
         Arrangement::Call => {
             // The controls of a call are Boards' (M3); calls are not on the new core yet.
-            if let Some(f) = host::hosted(w).and_then(|h| h.threads.clone()) {
-                f(w, card, record);
+            if let Some(t) = host::threads(w) {
+                (t.0)(w, card, record);
             }
             kit::label(w, card, 12.0, kit::MUTED, "Calls are not available here yet");
         }
@@ -611,34 +610,43 @@ fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: Recor
     }
     let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     w.semantics(col, Semantics { role: Role::Group, name: Some(p.label().into()), ..Default::default() });
-    let hosted = host::hosted(w);
     match p {
         Prop::Description => {}
-        Prop::Assertions => match hosted.and_then(|h| h.assertions.clone()) {
-            Some(f) => f(w, col, record),
+        Prop::Assertions => match host::assertion_editor(w) {
+            Some(e) => (e.0)(w, col, record, true),
             None => assertions_text(w, col, record),
         },
         Prop::Threads => {
-            if let Some(f) = hosted.and_then(|h| h.threads.clone()) {
-                f(w, col, record);
+            if let Some(t) = host::threads(w) {
+                (t.0)(w, col, record);
             }
         }
         Prop::WorkTimer => {
-            if let Some(f) = hosted.and_then(|h| h.work_timer.clone()) {
-                f(w, col, record);
+            if let Some(t) = host::work_timer(w) {
+                (t.0)(w, col, record);
             }
         }
         Prop::WorkLogs => {
             caption(w, col, p);
-            if let Some(f) = hosted.and_then(|h| h.work_logs.clone()) {
-                f(w, col, record);
+            if let Some(l) = host::work_logs(w) {
+                (l.0)(w, col, record);
             }
         }
         Prop::Assignees => {
             caption(w, col, p);
             crate::assign::assignees(w, col, record, picking);
         }
-        Prop::Slug | Prop::Quantity | Prop::Estimate | Prop::Start | Prop::Due => {
+        Prop::Start | Prop::Due => {
+            // The caption, then Boards' date picker ("▦") when the Program installed it (RV37).
+            let head = kit::row(w, col, 6.0);
+            caption(w, head, p);
+            if let Some(d) = host::date_picker(w) {
+                (d.0)(w, head, record, p == Prop::Due);
+            }
+            let input = scalar(w, col, record, p);
+            editors.borrow_mut().insert(p, input);
+        }
+        Prop::Slug | Prop::Quantity | Prop::Estimate => {
             caption(w, col, p);
             let input = scalar(w, col, record, p);
             editors.borrow_mut().insert(p, input);

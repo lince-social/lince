@@ -420,7 +420,17 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
             let k = kind.map(|f| w.cell(record, f).display()).unwrap_or_default();
             format!("{s} · {k} · #{record}").into()
         });
-        w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, MUTED), move |w| asserts.map(|f| w.cell(record, f).display()).unwrap_or_default());
+        // The assertions: the assertion editor where the Program installed it (Boards' editor,
+        // `lince_tool_hosts::AssertionEditor`, P-74), else their text.
+        match w.ext::<lince_tool_hosts::AssertionEditor>() {
+            Some(editor) => {
+                let slot = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+                (editor.0)(w, slot, record, true);
+            }
+            None => {
+                w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, MUTED), move |w| asserts.map(|f| w.cell(record, f).display()).unwrap_or_default());
+            }
+        }
         // Filled properties.
         let filled = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
         for (_, props) in GROUPS {

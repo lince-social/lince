@@ -9198,6 +9198,7 @@ dependencies = [
  "lince-content",
  "lince-dynamics",
  "lince-stage",
+ "lince-tool-hosts",
  "lince-tools-boards",
  "lince-wire",
  "ropey",
@@ -9647,6 +9648,7 @@ dependencies = [
  "lince-practice",
  "lince-scene",
  "lince-stage",
+ "lince-tool-hosts",
  "lince-tools-boards",
  "lince-tools-life",
  "lince-tools-records",
@@ -9891,6 +9893,13 @@ dependencies = [
  "wayland-protocols",
  "winit",
  "xkbcommon",
+]
+
+[[package]]
+name = "lince-tool-hosts"
+version = "0.1.0"
+dependencies = [
+ "lince-content",
 ]
 
 [[package]]

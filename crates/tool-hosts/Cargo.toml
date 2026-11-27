@@ -1,0 +1,16 @@
+[package]
+name = "lince-tool-hosts"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The shapes of tools hosted inside other tools' views: keys and handle traits, no logic."
+
+# Hosts (components, tools-records, tools-life) depend on this crate and look a part up with
+# `World::ext`; the tools that provide a part do not: the Program adapts them into these shapes
+# when it installs them. Content only, as every tool (`05x`).
+
+[dependencies]
+lince-content = { path = "../content" }
+
+[lints]
+workspace = true

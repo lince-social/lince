@@ -92,6 +92,34 @@ fn the_record_card_keeps_its_accordion_per_record() {
     assert!(d.find(Role::Label, "Planning").is_some(), "rebuilt open");
 }
 
+/// The Record card shows the assertion editor the Program installed (`lince_tool_hosts`, P-74) in
+/// place of the assertions' text, editable, for its Record; with none installed, the text.
+#[test]
+fn the_record_card_hosts_the_assertion_editor_the_program_installed() {
+    use lince_content::rows::{NodeKind, Semantics};
+    use lince_content::style::{LayoutStyle, Visual};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let (mut d, tools) = setup();
+    let built: Rc<RefCell<Vec<(u64, bool)>>> = Rc::default();
+    let b = built.clone();
+    d.w().set_ext(Rc::new(lince_tool_hosts::AssertionEditor(Rc::new(move |w: &mut lince_content::world::World, parent, record, editable| {
+        b.borrow_mut().push((record, editable));
+        let n = w.node(parent, NodeKind::Box, LayoutStyle::default().fixed(100.0, 20.0), Visual::NONE);
+        w.semantics(n, Semantics { role: Role::Group, name: Some("hosted assertions".into()), ..Default::default() });
+    }))));
+    d.w().store_patch(&Patch { record: 1, rev: 1, field: 1, value: Value::Text("Buy milk".into()) });
+    d.w().store_patch(&Patch { record: 1, rev: 1, field: 15, value: Value::Text("#shopping".into()) });
+    d.w().add_item(1, "Buy milk", tools.builder(Kind::RecordCard));
+    d.w().items.get_mut(&1).unwrap().record = Some(1);
+    d.place(1, [0.0, 0.0], [380.0, 400.0], Lod::Live);
+    d.pump();
+    d.attach();
+    assert!(d.find(Role::Group, "hosted assertions").is_some(), "the hosted editor");
+    assert_eq!(*built.borrow(), [(1, true)], "for the card's Record, editable");
+    assert!(d.find(Role::Label, "#shopping").is_none(), "in place of the text");
+}
+
 // Grid and Groups placements run through the real Stage (`tests/null_stage.rs`); the double
 // keeps what the Stage does not build yet: Graph arrangements and Areas inside items.
 

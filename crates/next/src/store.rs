@@ -83,7 +83,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 3] = [ToolKinds {
+pub const TOOLS: [ToolKinds; 4] = [ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -91,6 +91,16 @@ pub const TOOLS: [ToolKinds; 3] = [ToolKinds {
     starting: crate::boards::starting_settings,
     seeded: crate::boards::SEEDED,
     seed_ops: crate::boards::seed_ops,
+}, ToolKinds {
+    // The boards' call window (B-51): a set added after the notification elements, so seeded by
+    // its own setting into the workspaces that already have them.
+    is_kind: crate::boards::is_call,
+    is_default: crate::boards::is_call,
+    declare: crate::boards::declare,
+    forget: crate::boards::forget,
+    starting: crate::boards::starting_settings,
+    seeded: crate::boards::CALL_SEEDED,
+    seed_ops: crate::boards::call_ops,
 }, ToolKinds {
     is_kind: crate::life::is_kind,
     is_default: crate::life::is_default,

@@ -1504,3 +1504,26 @@ requirement needs it).
     - Which subscriptions an event concerns is decided before the session takes the event and
       computed once it has handled it.
   - The Content side (items given their effects, the editor, the albedo rule) follows.
+
+- **P-74 — Tools hosted in other tools' views: `lince-tool-hosts`, a contracts crate**
+  (`main`'s design, round 11; Boards' B-45 and B-52).
+  - **The crate.** `crates/tool-hosts` holds only keys (newtypes around the call) and handle traits,
+    no logic, and depends on `lince-content` only. The hosts (components, tools-records,
+    tools-life) depend on it and look a part up with `World::ext::<Key>()`. The providers
+    (tools-boards, tools-life) do not: the Program adapts their own functions into the shapes when
+    it installs them (`boards::install_hosts`).
+  - **Its first keys**, all installed from Boards' functions:
+    - `AssertionEditor` (saved mode: the Record card, the full Record view);
+    - `AssertionDraft`, with `AssertionDraftHandle`'s take_json, set_disabled, clear and entries,
+      each entry as plain JSON (a creation form);
+    - `DatePicker` (a Record's start or due date).
+  - **Adding a part** is three small edits: a key in the crate, an install line in the Program, a
+    lookup in the host. Tool workstreams add keys through `main`.
+  - **The Record card** shows the hosted editor, editable, in place of the assertions' text when it
+    is installed, and the text without it (components' `card.rs`, main's one-off).
+  - **The call window** (Boards' B-51) is a default element with its own marker
+    (`communication.seeded`), so the workspaces that already had the notification elements get it
+    once. It is a second boards line in `store::TOOLS`: one tool can bring several sets of
+    defaults, each line a set. It is pinned at the top right like the notifications panel, 500 ×
+    640, in the panels' layer, under the notifications panel, and draws nothing while closed;
+    the threads' call bars open it (`open-call`).

@@ -52,6 +52,9 @@ lince-components = { path = "../components" }
 lince-tools-workspace = { path = "../tools-workspace" }
 # The boards, and the typed contract of their queries and actions the adapter answers.
 lince-tools-boards = { path = "../tools-boards" }
+# The shapes of tools hosted in other tools' views (P-74): the Program adapts the providers into
+# them and installs them with `World::set_ext`.
+lince-tool-hosts = { path = "../tool-hosts" }
 # The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
 # and actions the adapter answers.
 lince-tools-life = { path = "../tools-life" }

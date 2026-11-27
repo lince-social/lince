@@ -44,9 +44,12 @@ pub const TOASTS: &str = "boards.notification-toasts";
 pub const CALENDAR: &str = "boards.calendar";
 pub const ASSERTIONS: &str = "boards.assertions";
 pub const ONTOLOGY: &str = "boards.ontology";
+/// The call window (Boards' B-51): opened by the threads' call bars (`open-call`).
+pub const CALL: &str = "boards.call-window";
 
-/// The workspace setting that says its notification elements were seeded.
+/// The workspace settings that say its notification elements, and its call window, were seeded.
 pub const SEEDED: &str = "notifications.seeded";
+pub const CALL_SEEDED: &str = "communication.seeded";
 
 /// The bell's box: its 40 px button and the badge on its top-right corner (N3).
 pub const BELL_SIZE: [f32; 2] = [48.0, 48.0];
@@ -60,6 +63,10 @@ pub const TOASTS_SIZE: [f32; 2] = [notifications::TOAST_WIDTH, 480.0];
 pub const PANEL_LAYER: u8 = lince_wire::screen::layer::MENU;
 /// The toasts above the corner controls and under the edit panel (N29).
 pub const TOASTS_LAYER: u8 = lince_wire::screen::layer::CORNER + 1;
+/// The call window: 500 px wide (B-51), as high as the notifications panel; it draws nothing while
+/// closed. In the panels' layer, under the notifications panel when both are open.
+pub const CALL_SIZE: [f32; 2] = [500.0, 640.0];
+pub const CALL_LAYER: u8 = lince_wire::screen::layer::PANEL;
 /// The bell's hide delay after the pointer leaves, the toolbar's (CC).
 const HIDE_MS: u32 = 1_000;
 
@@ -86,9 +93,25 @@ pub fn is_default(kind: &str) -> bool {
     matches!(kind, BELL | PANEL | TOASTS)
 }
 
-/// Whether `kind` is a kind of the boards the Program builds.
+/// Whether `kind` is the call window.
+pub fn is_call(kind: &str) -> bool {
+    kind == CALL
+}
+
+/// Whether `kind` is a kind of the boards the Program builds (the call window included).
 pub fn is_kind(kind: &str) -> bool {
-    is_default(kind) || matches!(kind, CALENDAR | ASSERTIONS | ONTOLOGY)
+    is_default(kind) || matches!(kind, CALL | CALENDAR | ASSERTIONS | ONTOLOGY)
+}
+
+/// A default element of workspace `workspace`: pinned, layered, shown by its rule.
+fn element(workspace: Pid, kind: &str, title: &str, pin: Pin, natural: [f32; 2], layer: u8, visibility: Visibility) -> SceneOp {
+    let mut p = Placement::new(Pid::generate(), workspace, Content::Native { kind: Text::from(kind) }, WorldPos::ORIGIN, natural);
+    p.pin = Some(pin);
+    p.layer = layer;
+    p.visibility = visibility;
+    // Transparent until Content builds it, as every element.
+    p.summary = Summary { title: Text::from(title), colour: 0, accent: 0, icon: 0 };
+    SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() }))
 }
 
 /// The ops that give workspace `workspace` its notification elements, with the marker that says
@@ -96,22 +119,19 @@ pub fn is_kind(kind: &str) -> bool {
 /// the toasts shown always — closed, the panel draws nothing and takes no input, and the toasts
 /// take input only on a toast.
 pub fn seed_ops(workspace: Pid, corner: Option<Pid>) -> Vec<SceneOp> {
-    let element = |kind: &str, title: &str, pin: Pin, natural: [f32; 2], layer: u8, visibility: Visibility| {
-        let mut p = Placement::new(Pid::generate(), workspace, Content::Native { kind: Text::from(kind) }, WorldPos::ORIGIN, natural);
-        p.pin = Some(pin);
-        p.layer = layer;
-        p.visibility = visibility;
-        // Transparent until Content builds it, as every element.
-        p.summary = Summary { title: Text::from(title), colour: 0, accent: 0, icon: 0 };
-        SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() }))
-    };
     let bell = corner.map_or(Visibility::Always, |trigger| Visibility::Reveal { trigger, hide_ms: HIDE_MS });
     vec![
-        element(BELL, "Notifications", bell_pin(), BELL_SIZE, lince_wire::screen::layer::CORNER, bell),
-        element(PANEL, "Notifications panel", panel_pin(), PANEL_SIZE, PANEL_LAYER, Visibility::Always),
-        element(TOASTS, "Notification toasts", toasts_pin(), TOASTS_SIZE, TOASTS_LAYER, Visibility::Always),
+        element(workspace, BELL, "Notifications", bell_pin(), BELL_SIZE, lince_wire::screen::layer::CORNER, bell),
+        element(workspace, PANEL, "Notifications panel", panel_pin(), PANEL_SIZE, PANEL_LAYER, Visibility::Always),
+        element(workspace, TOASTS, "Notification toasts", toasts_pin(), TOASTS_SIZE, TOASTS_LAYER, Visibility::Always),
         SceneOp::Setting { pid: workspace, key: Text::from(SEEDED), value: Some(Value::Bool(true)) },
     ]
+}
+
+/// The ops that give workspace `workspace` its call window, with its marker: shown always (closed,
+/// it draws nothing and takes no input), pinned at the top right like the notifications panel.
+pub fn call_ops(workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
+    vec![element(workspace, CALL, "Call", panel_pin(), CALL_SIZE, CALL_LAYER, Visibility::Always), SceneOp::Setting { pid: workspace, key: Text::from(CALL_SEEDED), value: Some(Value::Bool(true)) }]
 }
 
 /// The persistent id of workspace `workspace`'s bell, if it has one.
@@ -307,6 +327,7 @@ pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     let notices = w.own_sub();
     let installed = Rc::new(Installed { boards: boards.clone(), notices, bells: RefCell::new(Vec::new()), areas: RefCell::new(Vec::new()), shown: Cell::new(shown) });
     w.set_ext(installed.clone());
+    install_hosts(w, &boards);
     keep_today(w, boards);
     // N6: opening edit mode closes the panel (the boards hear `edit-mode-opened`) ...
     let root = w.rt.root();
@@ -335,6 +356,38 @@ pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     installed
 }
 
+/// The assertion editor for the tools that host it (`lince_tool_hosts`, P-74): Boards' own
+/// functions in the hosts' shapes — the saved-mode editor of a Record (the Record card, the full
+/// Record view) and the draft-mode editor of a creation form, whose entries the host reads as
+/// plain JSON.
+fn install_hosts(w: &mut World, boards: &Boards) {
+    use lince_tool_hosts::{AssertionDraft, AssertionDraftHandle, AssertionEditor};
+    use lince_tools_boards::assertions::editor;
+    struct Draft(Rc<editor::Draft>);
+    impl AssertionDraftHandle for Draft {
+        fn take_json(&self, w: &mut World) -> Result<Vec<String>, Arc<str>> {
+            self.0.take_json(w)
+        }
+        fn set_disabled(&self, w: &mut World, on: bool) {
+            self.0.set_disabled(w, on);
+        }
+        fn clear(&self, w: &mut World) {
+            self.0.clear(w);
+        }
+        fn entries(&self, w: &mut World) -> Vec<String> {
+            self.0.entries(w).iter().map(editor::entry_json).collect()
+        }
+    }
+    let outbox = boards.outbox();
+    w.set_ext(Rc::new(AssertionEditor(Rc::new(move |w: &mut World, parent, record, editable| editor::hosted(w, parent, record, editable, outbox.clone())))));
+    w.set_ext(Rc::new(AssertionDraft(Rc::new(|w: &mut World, parent| -> Rc<dyn AssertionDraftHandle> { Rc::new(Draft(editor::draft(w, parent))) }))));
+    // The date picker of a Record's date fields (B-52).
+    w.set_ext(Rc::new(lince_tool_hosts::DatePicker(Rc::new(|w: &mut World, parent, record, due| {
+        use lince_tools_boards::date_picker::{DateEnd, date_button};
+        date_button(w, parent, record, if due { DateEnd::Due } else { DateEnd::Start });
+    }))));
+}
+
 /// Declares item `item` of a boards' kind, the placement `pid` with `settings`, in Stage
 /// workspace `ws`: its builder from its kind and settings, its view state watched for saving;
 /// false for another kind (or before the boards are installed).
@@ -348,6 +401,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         }
         PANEL => Kind::NotificationPanel(notices),
         TOASTS => Kind::NotificationToasts(notices),
+        CALL => Kind::CallWindow(lince_tools_boards::communication::CallDef),
         CALENDAR => {
             let def = calendar_def(settings, w.own_sub());
             let (boards, d) = (b.boards.clone(), def.clone());
@@ -463,6 +517,8 @@ mod tests {
         let toasts = native(&s, ws, TOASTS);
         assert_eq!((toasts.pin, toasts.natural, toasts.layer, toasts.visibility), (Some(toasts_pin()), [376.0, 480.0], TOASTS_LAYER, Visibility::Always));
         assert!(TOASTS_LAYER < lince_wire::screen::layer::PANEL && PANEL_LAYER > lince_wire::screen::layer::PANEL, "N29, N7");
+        let call = native(&s, ws, CALL);
+        assert_eq!((call.pin, call.natural, call.layer, call.visibility), (Some(panel_pin()), [500.0, 640.0], CALL_LAYER, Visibility::Always), "B-51");
         assert!(crate::store::seed_tools(&s, ws).is_empty(), "seeded once");
     }
 
@@ -473,8 +529,9 @@ mod tests {
     fn an_earlier_workspace_is_seeded_once_and_a_removed_bell_stays_removed() {
         let (mut s, ws) = scene_with_workspace();
         let mut ops = crate::elements::seed_ops(ws);
-        // The defaults as seeded before the boards: without the notification elements.
-        ops.retain(|op| !matches!(op, SceneOp::AddPlacement(np) if matches!(&np.placement.content, Content::Native { kind } if is_default(kind))) && !matches!(op, SceneOp::Setting { key, .. } if &**key == SEEDED));
+        // The defaults as seeded before the boards: without the notification elements and the call
+        // window.
+        ops.retain(|op| !matches!(op, SceneOp::AddPlacement(np) if matches!(&np.placement.content, Content::Native { kind } if is_default(kind) || is_call(kind))) && !matches!(op, SceneOp::Setting { key, .. } if &**key == SEEDED || &**key == CALL_SEEDED));
         apply(&mut s, &ops);
         let corner = crate::elements::saved(&s, ws)[0].pid;
         let seeded = crate::store::seed_tools(&s, ws);
@@ -485,6 +542,14 @@ mod tests {
         let bell = native(&s, ws, BELL).pid;
         apply(&mut s, &[SceneOp::RemovePlacement(bell)]);
         assert!(crate::store::seed_tools(&s, ws).is_empty(), "a removed bell stays removed");
+        // A workspace seeded with the notification elements before the call window came gets the
+        // call window alone, once.
+        let call = native(&s, ws, CALL).pid;
+        apply(&mut s, &[SceneOp::RemovePlacement(call), SceneOp::Setting { pid: ws, key: Text::from(CALL_SEEDED), value: None }]);
+        let more = crate::store::seed_tools(&s, ws);
+        assert_eq!(more.iter().filter(|op| matches!(op, SceneOp::AddPlacement(_))).count(), 1, "the call window only");
+        apply(&mut s, &more);
+        assert!(crate::store::seed_tools(&s, ws).is_empty());
         assert_eq!(bell_pid(&s, ws), None);
         // No corner mark: the bell shows always.
         let (mut s, ws) = scene_with_workspace();
@@ -808,6 +873,41 @@ mod tests {
             assert_eq!(def.month, Some((next_year as i32, next_month as u32)), "on the month it was left");
             assert_eq!(&*def.zone, "UTC");
         }
+    }
+
+    /// P-74: the hosts find the assertion editor in both shapes once the boards are installed; the
+    /// draft hands its (empty) entries over as JSON.
+    #[test]
+    fn the_assertion_editor_is_installed_for_its_hosts() {
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_content::rows::NodeKind;
+        use lince_content::style::{LayoutStyle, Visual};
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
+        let mut d = StageDouble::new(c, block, [800.0, 480.0]);
+        let catalogue: Vec<(&str, u32)> = crate::fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
+        d.w().schema = lince_content::bus::FieldCatalogue::new(&catalogue);
+        assert!(d.w().ext::<lince_tool_hosts::AssertionEditor>().is_none());
+        install(d.w(), 0);
+        let editor = d.w().ext::<lince_tool_hosts::AssertionEditor>().expect("the saved-mode editor");
+        assert!(d.w().ext::<lince_tool_hosts::DatePicker>().is_some(), "the date picker");
+        let draft = d.w().ext::<lince_tool_hosts::AssertionDraft>().expect("the draft-mode editor");
+        // Built under items of their own, as a host builds them.
+        d.w().add_item(1, "Card", Rc::new(move |w: &mut World, _, root| (editor.0)(w, root, 42, true)));
+        let handle: Rc<std::cell::RefCell<Option<Rc<dyn lince_tool_hosts::AssertionDraftHandle>>>> = Rc::default();
+        let h = handle.clone();
+        d.w().add_item(2, "Form", Rc::new(move |w: &mut World, _, root| {
+            let slot = w.node(root, NodeKind::Box, LayoutStyle::column(), Visual::NONE);
+            *h.borrow_mut() = Some((draft.0)(w, slot));
+        }));
+        d.place(1, [0.0, 0.0], [400.0, 300.0], lince_content::vocab::Lod::Live);
+        d.place(2, [0.0, 400.0], [400.0, 300.0], lince_content::vocab::Lod::Live);
+        d.pump();
+        let handle = handle.borrow().clone().expect("the form built its draft");
+        assert_eq!(handle.take_json(d.w()), Ok(Vec::new()), "nothing typed, nothing to take");
+        assert!(handle.entries(d.w()).is_empty());
+        handle.set_disabled(d.w(), true);
+        handle.clear(d.w());
+        d.pump();
     }
 
     #[test]

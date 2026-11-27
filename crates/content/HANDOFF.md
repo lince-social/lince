@@ -69,6 +69,15 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`�
   (`05ab` §3, `05g` §8) instead of Content's once-a-second step; round caps or joins for wide
   curved strokes would be render's shader item.
 
+## Made by the Program under main's one-off (27 November; Content paused)
+
+- **The Record card hosts the assertion editor** (lince-next P-74): `card.rs`'s Record card looks up
+  `lince_tool_hosts::AssertionEditor` with `World::ext` and, when the Program installed it (Boards'
+  saved-mode editor), builds it in place of the assertions' text, editable, for the card's Record;
+  without it the text shows as before. `lince-components` depends on the new contracts crate
+  `lince-tool-hosts` (keys and handle traits only, on `lince-content`), never on tools-boards. Test:
+  `tests/tools.rs` `the_record_card_hosts_the_assertion_editor_the_program_installed`.
+
 ## What it is
 
 Two interaction threads (`04`): the Stage (input, placements, scene, clocks, GPU) and Content

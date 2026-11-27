@@ -51,6 +51,11 @@ pub enum BoardQuery {
     /// A Record's saved content versions, newest first (O65): `head`, `body`, `amount`,
     /// `revision`, `created_at`.
     History { record: RecordId },
+    /// At most 12 Records to mention for `text` (T57), ranked by the backend: the exact short name
+    /// first, then those starting with the text, then by title and id, matching the short name,
+    /// the title or the id case-insensitively; empty text lists Records without a short name
+    /// first. Rows: `slug`, `head`.
+    Mentions { text: Arc<str> },
 }
 
 impl BoardQuery {
@@ -70,6 +75,7 @@ impl BoardQuery {
             BoardQuery::Terms { concept } => format!("terms of concept {concept}").into(),
             BoardQuery::Definitions { concept } => format!("definitions of concept {concept}").into(),
             BoardQuery::History { record } => format!("history of record {record}").into(),
+            BoardQuery::Mentions { text } => format!("mention records: {text}").into(),
         }
     }
 }
@@ -98,6 +104,9 @@ pub fn parse(q: &str) -> Option<BoardQuery> {
     }
     if let Some(t) = q.strip_prefix("complete concepts: ") {
         return Some(BoardQuery::Complete { kind: Complete::Concepts, text: t.into() });
+    }
+    if let Some(t) = q.strip_prefix("mention records: ") {
+        return Some(BoardQuery::Mentions { text: t.into() });
     }
     if let Some(t) = q.strip_prefix("complete records: ") {
         return Some(BoardQuery::Complete { kind: Complete::Records, text: t.into() });
@@ -135,6 +144,8 @@ mod tests {
             BoardQuery::Terms { concept: 5 },
             BoardQuery::Definitions { concept: 5 },
             BoardQuery::History { record: 9 },
+            BoardQuery::Mentions { text: "an".into() },
+            BoardQuery::Mentions { text: "".into() },
         ];
         for q in all {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());

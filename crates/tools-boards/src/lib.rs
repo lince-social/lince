@@ -26,7 +26,6 @@
 pub mod assertions;
 pub mod calendar;
 pub mod date;
-pub(crate) mod json;
 pub mod kit;
 pub mod notifications;
 pub mod ontology;
@@ -76,6 +75,7 @@ struct Shared {
     env: Rc<calendar::Env>,
     calendars: lince_content::view_state::PerItem<calendar::State>,
     ontologies: lince_content::view_state::PerItem<ontology::State>,
+    drafts: Rc<threads::drafts::Drafts>,
 }
 
 /// The installed boards and the view state they keep apart from their rows.
@@ -100,7 +100,15 @@ impl Boards {
         // Today as a day count: the Program sets the local date (`set_today`); until then UTC's.
         let utc = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_secs() / 86_400) as i32);
         let env = w.within(scope, |w| Rc::new(calendar::Env { today: w.signal(utc), areas: w.signal(Vec::new()) }));
-        Boards { shared: Rc::new(Shared { scope, notices: RefCell::new(FxHashMap::default()), views: RefCell::new(FxHashMap::default()), outbox, env, calendars: Default::default(), ontologies: Default::default() }) }
+        let drafts = Rc::new(threads::drafts::Drafts::new(w, scope));
+        Boards { shared: Rc::new(Shared { scope, notices: RefCell::new(FxHashMap::default()), views: RefCell::new(FxHashMap::default()), outbox, env, calendars: Default::default(), ontologies: Default::default(), drafts }) }
+    }
+
+    /// Every thread's unsent message (T84): the Program saves [`threads::drafts::Drafts::saved`]
+    /// beside the workspace when [`threads::drafts::Drafts::revision`] moves, and gives them back
+    /// at start with [`threads::drafts::Drafts::restore`].
+    pub fn drafts(&self) -> Rc<threads::drafts::Drafts> {
+        self.shared.drafts.clone()
     }
 
     /// The notice log of subscription `sub`, opened on first use; the bell, the panel and the
@@ -175,8 +183,8 @@ impl Boards {
                 let st = b.calendar(w, item, &d);
                 calendar::calendar(w, root, &d, st, b.shared.env.clone());
             }),
-            Kind::Threads(d) => Rc::new(move |w: &mut World, _item, root| {
-                threads::threads(w, root, d, b.outbox());
+            Kind::Threads(d) => Rc::new(move |w: &mut World, item, root| {
+                threads::threads(w, item, root, d, b.outbox(), b.drafts());
             }),
             Kind::Ontology(d) => Rc::new(move |w: &mut World, item, root| {
                 let st = b.shared.ontologies.get_or_make(w, item, ontology::State::new);

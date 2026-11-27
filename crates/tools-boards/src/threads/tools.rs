@@ -1,0 +1,431 @@
+//! The message tools (T45–T55, T63–T68): "+" opens a panel above the composer, built only while
+//! open, closed by "+", by Escape in the composer (the keyboard goes to "+") or when the keyboard
+//! leaves the composer and the panel. It attaches files through the interface's picker, adds
+//! references, a step list and a question to the draft, lists the attached items, offers the
+//! commands and the literal-text switch. A private conversation offers attaching only (T54).
+//!
+//! Not here (DECISIONS B-35): pasting an image (Content has no clipboard images), referencing a
+//! local file (the picker never names a path, `05u` #40), dictation (no speech on the core) and
+//! an agent's own commands (the Fiote's catalogue is not a query yet).
+
+use super::composer::save;
+use super::parts::{self, Part};
+use super::{Pick, St};
+use crate::kit;
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::world::{FieldBinding, ShellEvent, World};
+use lince_content::vocab::{FileMode, FileScope};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// The built-in commands (T63): (name, target, description, inserted).
+const COMMANDS: [(&str, &str, &str, &str); 2] = [("login", "Lince", "Open Fiote account setup", "/login"), ("lock", "Lince", "Lock Fiote credentials", "/lock")];
+const FIELD_TYPES: [&str; 5] = ["Text", "Number", "Yes / no", "One choice", "Several choices"];
+/// Fields a question holds (T68).
+const MAX_QUESTION_FIELDS: usize = 32;
+
+/// The question being written (T68): its fields as (label, type, choices, required).
+#[derive(Clone, Default, PartialEq)]
+struct QuestionDraft {
+    fields: Vec<(String, String, Vec<String>, bool)>,
+}
+
+/// The panel under `col`, shown while the composer's tools are open.
+pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
+    let slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    let commands = w.signal(false);
+    let question_open = w.signal(false);
+    let kind = w.signal(0usize);
+    let question = w.signal(QuestionDraft::default());
+    let s = st.clone();
+    w.effect(move |w| {
+        if !w.get(s.composer.tools) {
+            return;
+        }
+        let private = w.read(s.private);
+        let p = w.node(slot, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 300.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(6.0).scroll_y() }, Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None });
+        w.semantics(p, Semantics { role: Role::Group, name: Some("Message tools".into()), ..Default::default() });
+        let r = kit::row(w, p, 8.0);
+        let s2 = s.clone();
+        kit::button(w, r, "Attach files", move |w| attach(w, &s2));
+        if !private {
+            reference(w, p, &s);
+            step_list(w, p, &s);
+            question_form(w, p, &s, question_open, kind, question);
+        }
+        attached(w, p, &s);
+        if !private {
+            command_list(w, p, &s, commands);
+            let s3 = s.clone();
+            kit::bound_button(w, p, "Literal text", move |w| if w.get(s3.composer.literal) { Arc::from("Literal text: on") } else { Arc::from("Literal text: off") }, {
+                let s4 = s.clone();
+                move |w| {
+                    let on = w.peek(s4.composer.literal).unwrap_or(false);
+                    w.set(s4.composer.literal, !on);
+                }
+            });
+        }
+    });
+    // The panel closes when the keyboard leaves the composer and the panel (T45).
+    let s = st.clone();
+    w.effect(move |w| {
+        let Some(focus) = w.focus_tracked() else { return };
+        if !w.untrack(|w| w.peek(s.composer.tools).unwrap_or(false)) {
+            return;
+        }
+        let inside = |w: &World, mut n: NodeIdx| loop {
+            if n == slot || n == s.composer.field.get() || n == s.composer.tools_button.get() {
+                return true;
+            }
+            match w.rows.parent.get(n as usize).copied() {
+                Some(p) if p != n && p != lince_content::rows::NIL => n = p,
+                _ => return false,
+            }
+        };
+        if w.rows.is_live(focus) && !inside(w, focus) {
+            w.untrack(|w| w.set(s.composer.tools, false));
+        }
+    });
+    files(w, st);
+}
+
+/// "Attach files" (T47): the interface's picker; the granted files are read, then attached. A
+/// picker that cannot open is refused in the next turn (`FileRefused`), shown in the status line.
+fn attach(w: &mut World, st: &Rc<St>) {
+    *st.pick.borrow_mut() = Some(Pick::Attach);
+    w.pick_file(st.item, FileMode::Read, FileScope::File, false);
+}
+
+/// What the picker granted the section: files to attach, read and attached at most 4 MiB in all
+/// (T47), or the new file an attachment is saved to (T72); a refusal shows where it was asked.
+fn files(w: &mut World, st: &Rc<St>) {
+    let s = st.clone();
+    w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
+        ShellEvent::FileGranted { item, grants } if *item == s.item => match s.pick.borrow_mut().take() {
+            Some(Pick::Attach) => {
+                let mut loading = w.peek(s.composer.loading).unwrap_or_default();
+                for g in grants {
+                    let id = w.fetch(&g.source, parts::MAX_BYTES as u64 + 1);
+                    loading.push((id, Arc::from(&*g.name)));
+                }
+                w.set(s.composer.loading, loading);
+            }
+            Some(Pick::Save { fetch, status }) => {
+                if let Some(g) = grants.first() {
+                    super::message::write_attachment(w, fetch, &g.source, status);
+                }
+            }
+            None => {}
+        },
+        ShellEvent::FileRefused { item, reason } if *item == s.item => {
+            let cancelled = &**reason == lince_content::files::CANCELLED;
+            match s.pick.borrow_mut().take() {
+                Some(Pick::Attach) if !cancelled => w.set(s.composer.note, Arc::from(&**reason)),
+                Some(Pick::Save { fetch, status }) => {
+                    w.cancel_fetch(fetch);
+                    w.set(status, if cancelled { Arc::from("Save dialog closed.") } else { Arc::from(&**reason) });
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }));
+    let s = st.clone();
+    w.effect(move |w| {
+        let loading = w.get(s.composer.loading);
+        if loading.is_empty() {
+            return;
+        }
+        let mut still = Vec::new();
+        let mut got: Vec<(Arc<str>, Arc<[u8]>)> = Vec::new();
+        let mut failed: Option<Arc<str>> = None;
+        for (id, name) in loading.iter().cloned() {
+            match w.fetched(id) {
+                None => still.push((id, name)),
+                Some(Ok(bytes)) => got.push((name, bytes)),
+                Some(Err(e)) => failed = Some(e),
+            }
+        }
+        if still.len() == loading.len() {
+            return;
+        }
+        w.untrack(|w| {
+            for (id, _) in loading.iter().filter(|x| !still.iter().any(|y| y.0 == x.0)) {
+                w.cancel_fetch(*id);
+            }
+            let mut ps = w.peek(s.composer.parts).unwrap_or_default();
+            let used: usize = ps.iter().filter_map(|p| if let Part::Attachment { size, .. } = p { Some(*size) } else { None }).sum();
+            let mut total = used;
+            for (name, bytes) in got {
+                if !parts::valid_file_name(&name) {
+                    failed = Some(Arc::from("Choose a filename without a directory or control characters."));
+                    continue;
+                }
+                if total + bytes.len() > parts::MAX_BYTES {
+                    failed = Some(Arc::from("Choose files totaling at most 4 MiB per message."));
+                    continue;
+                }
+                total += bytes.len();
+                ps.push(Part::Attachment { media_type: Arc::from(parts::media_type(&name)), size: bytes.len(), bytes: Some(bytes), name });
+            }
+            w.set(s.composer.parts, ps);
+            w.set(s.composer.loading, still);
+            if let Some(m) = failed {
+                w.set(s.composer.note, m);
+            }
+            save(w, &s);
+        });
+    });
+}
+
+/// Adds `part` to the draft's attached items.
+fn add(w: &mut World, st: &Rc<St>, part: Part) -> bool {
+    let mut ps = w.peek(st.composer.parts).unwrap_or_default();
+    ps.push(part);
+    if let Err(m) = parts::check(&ps) {
+        w.set(st.composer.note, Arc::from(m));
+        return false;
+    }
+    w.set(st.composer.parts, ps);
+    w.set(st.composer.note, Arc::from(""));
+    save(w, st);
+    true
+}
+
+fn input(w: &mut World, parent: NodeIdx, name: &str, max: usize, multiline: bool) -> NodeIdx {
+    let f = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::field_visual(), kit::text(13.0, kit::INK), FieldBinding::Local, multiline);
+    w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = max;
+    }
+    f
+}
+
+/// "Resource URL or Record UID" and "Add reference" (T51).
+fn reference(w: &mut World, p: NodeIdx, st: &Rc<St>) {
+    let r = kit::row(w, p, 6.0);
+    let f = input(w, r, "Resource URL or Record UID", 8192, false);
+    let s = st.clone();
+    let go = move |w: &mut World| match parts::reference_from(&kit::field_text(w, f)) {
+        Ok(part) => {
+            if add(w, &s, part) {
+                kit::set_field_text(w, f, "");
+            }
+        }
+        Err(m) => w.set(s.composer.note, Arc::from(m)),
+    };
+    let go = Rc::new(go);
+    let g = go.clone();
+    kit::on_submit(w, f, move |w| g(w));
+    kit::button(w, r, "Add reference", move |w| go(w));
+}
+
+/// "Step list · one step per line" and "Add step list" (T66).
+fn step_list(w: &mut World, p: NodeIdx, st: &Rc<St>) {
+    let f = input(w, p, "Step list · one step per line", parts::STEP_FIELD_MAX, true);
+    let s = st.clone();
+    kit::button(w, p, "Add step list", move |w| {
+        let text = w.field_text(f).unwrap_or("").to_string();
+        match parts::steps_from(&text) {
+            Ok(steps) => {
+                if add(w, &s, Part::Steps(steps)) {
+                    kit::set_field_text(w, f, "");
+                }
+            }
+            Err(m) => w.set(s.composer.note, Arc::from(m)),
+        }
+    });
+}
+
+/// "Question form" (T68): a question, who answers, its fields, "Add question to draft".
+fn question_form(w: &mut World, p: NodeIdx, st: &Rc<St>, open: Signal<bool>, kind: Signal<usize>, draft: Signal<QuestionDraft>) {
+    let b = kit::button(w, p, "Question form", move |w| {
+        let o = w.peek(open).unwrap_or(false);
+        w.set(open, !o);
+    });
+    let s = st.clone();
+    let slot = w.node(p, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    w.effect(move |w| {
+        let is_open = w.get(open);
+        w.semantics(b, Semantics { role: Role::Button, name: Some("Question form".into()), expanded: Some(is_open), ..Default::default() });
+        if !is_open {
+            return;
+        }
+        let prompt = input(w, slot, "Question", 8192, true);
+        let who = input(w, slot, "Who should answer? Use their Record's short name or identifier; me means yourself", 256, false);
+        kit::set_field_text(w, who, "me");
+        let label = input(w, slot, "Field label", 256, false);
+        let choices = input(w, slot, "Choice options · one per line, only for choice fields", 8192, true);
+        let types = kit::row(w, slot, 4.0);
+        w.semantics(types, Semantics { role: Role::Group, name: Some("Field type".into()), ..Default::default() });
+        kit::label(w, types, 12.0, kit::MUTED, "Field type");
+        let k = w.untrack(|w| w.peek(kind).unwrap_or(0));
+        for (i, t) in FIELD_TYPES.iter().enumerate() {
+            let tb = kit::button(w, types, t, move |w| w.set(kind, i));
+            w.semantics(tb, Semantics { role: Role::Button, name: Some((*t).into()), selected: Some(i == k), ..Default::default() });
+            if i == k {
+                w.set_visual(tb, Visual { fill: kit::SELECTED, radius: 4.0, ..Visual::NONE });
+            }
+        }
+        let s2 = s.clone();
+        kit::button(w, slot, "Add required field", move |w| {
+            let mut d = w.peek(draft).unwrap_or_default();
+            if d.fields.len() >= MAX_QUESTION_FIELDS {
+                w.set(s2.composer.note, Arc::from("A question can hold at most 32 fields."));
+                return;
+            }
+            let t = FIELD_TYPES[w.peek(kind).unwrap_or(0).min(FIELD_TYPES.len() - 1)];
+            let cs: Vec<String> = w.field_text(choices).unwrap_or("").lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect();
+            d.fields.push((kit::field_text(w, label), t.to_string(), cs, true));
+            w.set(draft, d);
+            kit::set_field_text(w, label, "");
+            kit::set_field_text(w, choices, "");
+        });
+        let list = w.node(slot, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+        w.effect(move |w| {
+            let d = w.get(draft);
+            for (i, (l, t, _, _)) in d.fields.iter().enumerate() {
+                let r = kit::row(w, list, 6.0);
+                kit::label(w, r, 13.0, kit::INK, &format!("{} · {t}", if l.is_empty() { "Field" } else { l }));
+                let rm = kit::button(w, r, "Remove field", move |w| {
+                    let mut d = w.peek(draft).unwrap_or_default();
+                    if i < d.fields.len() {
+                        d.fields.remove(i);
+                        w.set(draft, d);
+                    }
+                });
+                w.semantics(rm, Semantics { role: Role::Button, name: Some(format!("Remove field {}", i + 1).into()), ..Default::default() });
+            }
+        });
+        kit::label(w, slot, 12.0, kit::MUTED, "Answers will be shared in this thread.");
+        let s3 = s.clone();
+        kit::button(w, slot, "Add question to draft", move |w| {
+            let d = w.peek(draft).unwrap_or_default();
+            let text = w.field_text(prompt).unwrap_or("").to_string();
+            match parts::question(&text, &kit::field_text(w, who), &d.fields) {
+                Ok(q) => {
+                    if add(w, &s3, q) {
+                        w.set(draft, QuestionDraft::default());
+                        w.set(open, false);
+                    }
+                }
+                Err(m) => w.set(s3.composer.note, Arc::from(m)),
+            }
+        });
+    });
+}
+
+/// The attached items (T53), each with "Remove"; a text or JSON attachment can become text.
+fn attached(w: &mut World, p: NodeIdx, st: &Rc<St>) {
+    let list = w.node(p, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    w.semantics(list, Semantics { role: Role::List, name: Some("Attached items".into()), ..Default::default() });
+    let s = st.clone();
+    w.effect(move |w| {
+        let ps = w.get(s.composer.parts);
+        for (i, part) in ps.into_iter().enumerate() {
+            let r = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).pad(2.0), Visual { fill: kit::PANEL, radius: 4.0, ..Visual::NONE });
+            w.semantics(r, Semantics { role: Role::ListItem, ..Default::default() });
+            let l = w.label(r, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), &part.item_label());
+            w.semantics(l, Semantics { role: Role::Label, ..Default::default() });
+            if let Part::Attachment { media_type, .. } = &part
+                && parts::is_text(media_type)
+            {
+                let s2 = s.clone();
+                kit::button(w, r, "Convert this attachment to text", move |w| convert(w, &s2, i));
+            }
+            let s3 = s.clone();
+            let rm = kit::button(w, r, "Remove", move |w| {
+                let mut ps = w.peek(s3.composer.parts).unwrap_or_default();
+                if i < ps.len() {
+                    ps.remove(i);
+                    w.set(s3.composer.parts, ps);
+                    save(w, &s3);
+                }
+            });
+            w.semantics(rm, Semantics { role: Role::Button, name: Some(format!("Remove {}", i + 1).into()), ..Default::default() });
+        }
+    });
+}
+
+/// "Convert this attachment to text" (T53): "File snapshot: {name}\n{text}".
+fn convert(w: &mut World, st: &Rc<St>, i: usize) {
+    let mut ps = w.peek(st.composer.parts).unwrap_or_default();
+    let refusal = match ps.get(i) {
+        Some(Part::Attachment { name, media_type, bytes: Some(b), .. }) if parts::is_text(media_type) => match std::str::from_utf8(b) {
+            Ok(t) => {
+                ps[i] = Part::Text(Arc::from(format!("File snapshot: {name}\n{t}")));
+                None
+            }
+            Err(_) => Some("This attachment is not UTF-8 text."),
+        },
+        Some(Part::Attachment { .. }) => Some("Only text attachments can be converted."),
+        _ => Some("Choose a text attachment."),
+    };
+    match refusal {
+        Some(m) => w.set(st.composer.note, Arc::from(m)),
+        None => {
+            if parts::check(&ps).is_err() {
+                w.set(st.composer.note, Arc::from("A text part exceeds 64 KiB."));
+                return;
+            }
+            w.set(st.composer.parts, ps);
+            save(w, st);
+        }
+    }
+}
+
+/// "Commands" (T63, T64): a search and the commands; choosing one puts it in front of the text
+/// (replacing a leading "/word") and turns literal text off.
+fn command_list(w: &mut World, p: NodeIdx, st: &Rc<St>, open: Signal<bool>) {
+    let b = kit::button(w, p, "Commands", move |w| {
+        let o = w.peek(open).unwrap_or(false);
+        w.set(open, !o);
+    });
+    let slot = w.node(p, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        let is_open = w.get(open);
+        w.semantics(b, Semantics { role: Role::Button, name: Some("Commands".into()), expanded: Some(is_open), ..Default::default() });
+        if !is_open {
+            return;
+        }
+        let search = input(w, slot, "Search commands · Tab or Enter inserts the first match", 256, false);
+        kit::label(w, slot, 12.0, kit::MUTED, "Selection only fills the draft. Sending an agent command can use tokens or tools.");
+        let list = w.node(slot, NodeKind::Box, LayoutStyle { max: [f32::INFINITY, 220.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0).clip() }, Visual::NONE);
+        let first: Rc<RefCell<Option<&'static str>>> = Rc::default();
+        let s2 = s.clone();
+        let f2 = first.clone();
+        w.effect(move |w| {
+            let typed = w.field_value(search).map(|(t, _)| t.to_lowercase()).unwrap_or_default();
+            let matching: Vec<_> = COMMANDS.iter().filter(|(n, t, d, _)| typed.is_empty() || n.contains(typed.as_str()) || t.to_lowercase().contains(typed.as_str()) || d.to_lowercase().contains(typed.as_str())).collect();
+            *f2.borrow_mut() = matching.first().map(|c| c.3);
+            for (name, target, description, insert) in matching {
+                let s3 = s2.clone();
+                let c = kit::button(w, list, &format!("{name} · {target}"), move |w| choose(w, &s3, insert, open));
+                w.rows.handlers.entry(c).or_default().tooltip = Some(Arc::from(*description));
+            }
+        });
+        let s4 = s.clone();
+        kit::on_submit(w, search, move |w| {
+            if let Some(c) = *first.borrow() {
+                choose(w, &s4, c, open);
+            }
+        });
+    });
+}
+
+fn choose(w: &mut World, st: &Rc<St>, command: &str, open: Signal<bool>) {
+    let field = st.composer.field.get();
+    let text = w.field_text(field).unwrap_or("").to_string();
+    let rest = match text.strip_prefix('/') {
+        Some(r) => r.split_once(char::is_whitespace).map_or("", |(_, rest)| rest).trim_start().to_string(),
+        None => text.clone(),
+    };
+    kit::set_field_text(w, field, &format!("{command} {rest}"));
+    w.set(st.composer.literal, false);
+    w.set(open, false);
+    w.set_focus(Some(field));
+}

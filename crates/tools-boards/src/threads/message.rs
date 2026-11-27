@@ -1,0 +1,605 @@
+//! One message of the list (T11–T22, T13–T15, T67, T69–T75, T81, T82): the author when it changes
+//! from the message above, the body as Markdown with its Record links, an agent's plan, the
+//! content parts, a tool call with its transcript, "Edit" and "Delete", and its state.
+//!
+//! What a row shows is split by what it reads, so a change costs its part only: a streamed
+//! reply's body re-parses and rebuilds only the blocks that changed (keyed by block id, `05aa` A:
+//! "the last, still-open block of the reply is re-parsed"); parts, plan and tool call each follow
+//! their own field.
+
+use super::mentions;
+use super::parts::{self, Part};
+use super::{unsubscribe, Row, St, TRANSCRIPT};
+use crate::kit;
+use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
+use lince_content::markdown::{self, Block, MdLook};
+use lince_content::reactive::{Memo, RtExt, Signal};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::vocab::{FileMode, FileScope};
+use lince_content::world::{FieldBinding, World};
+use serde_json::Value as J;
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+const UNREADABLE: &str = "Message contents are unavailable or use an unsupported format.";
+/// Characters of a text attachment shown (T72).
+const TEXT_PREVIEW: usize = 16_384;
+/// The widest picture preview (T72).
+const IMAGE_WIDTH: f32 = 480.0;
+
+/// How message bodies look.
+fn look(w: &World) -> MdLook {
+    MdLook {
+        body: kit::text(15.0, kit::INK),
+        mono: TextStyle { face: w.mono_face, size: 13.0, line_height: 1.35, colour: kit::INK },
+        strong: rgba(8, 9, 12, 255),
+        emphasis: rgba(70, 76, 92, 255),
+        link: kit::ACCENT,
+        code: rgba(170, 64, 40, 255),
+        muted: kit::MUTED,
+        code_fill: rgba(240, 241, 245, 255),
+        rule: rgba(214, 217, 224, 255),
+    }
+}
+
+/// A row of the message list, bound to `index`.
+pub(super) fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, rows: Memo<Vec<Row>>, st: &Rc<St>) -> NodeIdx {
+    let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0), Visual::NONE);
+    w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
+    // A row in view beyond the newest messages asked for in full asks for the next page (T23
+    // changed): rows come into view by being built or rebound.
+    let s = st.clone();
+    w.effect(move |w| {
+        let all = w.read(rows);
+        let i = w.get(index) as usize;
+        let confirmed = all.iter().filter(|x| matches!(x, Row::Message(_))).count();
+        if matches!(all.get(i), Some(Row::Message(_))) && i < confirmed {
+            let from_newest = (confirmed - 1 - i) as u32;
+            let window = w.untrack(|w| w.peek(s.window).unwrap_or(super::PAGE));
+            if from_newest >= window {
+                w.set(s.window, (from_newest / super::PAGE + 1) * super::PAGE);
+            }
+        }
+    });
+    // What the row shows, and the message above it (for the author, T12).
+    let at = w.memo(move |w| {
+        let all = w.read(rows);
+        let i = w.get(index) as usize;
+        (all.get(i).copied(), i.checked_sub(1).and_then(|j| all.get(j).copied()))
+    });
+    let s = st.clone();
+    w.effect(move |w| match w.read(at) {
+        (Some(Row::Message(r)), above) => message(w, row, r, above, &s),
+        (Some(Row::Sending(id)), _) => sending(w, row, id, &s),
+        _ => {}
+    });
+    row
+}
+
+/// A message sent and not yet confirmed (T37 changed): its text, its attached items, "Sending…".
+fn sending(w: &mut World, row: NodeIdx, id: u64, st: &Rc<St>) {
+    let Some(x) = w.get(st.sending).into_iter().find(|x| x.id == id) else { return };
+    let body = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(15.0, kit::INK), &x.draft.text);
+    w.semantics(body, Semantics { role: Role::Label, ..Default::default() });
+    for p in &x.draft.parts {
+        kit::label(w, row, 13.0, kit::MUTED, &p.item_label());
+    }
+    kit::label(w, row, 12.0, kit::MUTED, "Sending…");
+}
+
+/// A confirmed message.
+fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc<St>) {
+    let f = st.f;
+    let private = w.read(st.private);
+    // T11, T12, T81: the author on the first of consecutive messages by one author.
+    let name = st.text(w, r, f.author);
+    let above_name = match above {
+        Some(Row::Message(p)) => Some(st.text(w, p, f.author)),
+        _ => None,
+    };
+    if above_name.as_deref() != Some(&*name) {
+        let who = kit::row(w, row, 8.0);
+        w.node(who, NodeKind::Box, LayoutStyle::default().fixed(20.0, 20.0), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::BORDER, ..Visual::NONE });
+        let shown: Arc<str> = if !name.is_empty() {
+            name
+        } else if private {
+            Arc::from("Anonymous participant")
+        } else {
+            Arc::from("Unknown author")
+        };
+        kit::label(w, who, 14.0, kit::INK, &shown);
+    }
+    let note = w.signal(Arc::<str>::from(""));
+    body(w, row, r, st);
+    links(w, row, r, st);
+    plan(w, row, r, st);
+    content(w, row, r, st, note);
+    tool(w, row, r, st);
+    // T16, T21: "Edit" (not for private messages) and "Delete" with its question.
+    let bar = kit::row(w, row, 8.0);
+    if !private {
+        let s = st.clone();
+        let e = kit::button(w, bar, "Edit", move |w| {
+            let cur = w.peek(s.editing).flatten();
+            w.set(s.editing, if cur == Some(r) { None } else { Some(r) });
+        });
+        w.semantics(e, Semantics { role: Role::Button, name: Some("Edit message".into()), ..Default::default() });
+    }
+    let s = st.clone();
+    let d = kit::button(w, bar, "Delete", move |w| w.set(s.confirm_message, Some(r)));
+    w.semantics(d, Semantics { role: Role::Button, name: Some("Delete message".into()), ..Default::default() });
+    let ask = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        if w.get(s.confirm_message) != Some(r) {
+            return;
+        }
+        let question = if private { "Delete this retained Message on your devices? This cannot erase the other person's copy." } else { "Delete this message Record?" };
+        kit::label(w, ask, 13.0, kit::INK, question);
+        let c = kit::row(w, ask, 8.0);
+        let s2 = s.clone();
+        kit::button(w, c, "Delete Record", move |w| {
+            let mut d = w.peek(s2.deleted).unwrap_or_default();
+            d.push(r);
+            w.set(s2.deleted, d);
+            w.set(s2.confirm_message, None);
+            w.delete_record(r);
+        });
+        let s3 = s.clone();
+        kit::button(w, c, "Cancel", move |w| w.set(s3.confirm_message, None));
+    });
+    // Its state: interrupted (T17 changed), a private message's delivery (T82), its own notes.
+    let s = st.clone();
+    let state_line = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    w.effect(move |w| {
+        if &*s.text(w, r, s.f.state) == "interrupted" {
+            kit::label(w, state_line, 12.0, kit::MUTED, "Interrupted");
+        }
+        let delivery = s.text(w, r, s.f.delivery);
+        if private && !delivery.is_empty() {
+            let open = w.signal(false);
+            let b = kit::button(w, state_line, "Review private delivery", move |w| {
+                let o = w.peek(open).unwrap_or(false);
+                w.set(open, !o);
+            });
+            let error = s.text(w, r, s.f.delivery_error);
+            let details = w.node(state_line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+            w.effect(move |w| {
+                let o = w.get(open);
+                w.semantics(b, Semantics { role: Role::Button, name: Some("Review private delivery".into()), expanded: Some(o), ..Default::default() });
+                if o {
+                    kit::label(w, details, 12.0, kit::MUTED, &delivery);
+                    if !error.is_empty() {
+                        kit::label(w, details, 12.0, kit::DANGER, &error);
+                    }
+                }
+            });
+        }
+        let n = w.get(note);
+        if !n.is_empty() {
+            let l = kit::label(w, state_line, 12.0, kit::MUTED, &n);
+            w.semantics(l, Semantics { role: Role::Label, name: Some("Message note".into()), value: Some(n), live: Some(Live::Polite), ..Default::default() });
+        }
+    });
+}
+
+/// The body (T13, T18–T20): Markdown, its blocks keyed by id; an editor holding the keyboard
+/// while "Edit" is on, with its save state.
+fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
+    let slot = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(0.0), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        let editing = w.get(s.editing) == Some(r);
+        let Some(b) = s.f.body else { return };
+        if editing {
+            let f = w.field(slot, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::field_visual(), kit::text(15.0, kit::INK), FieldBinding::Cell { record: r, field: b }, true);
+            w.semantics(f, Semantics { role: Role::TextInput, name: Some("Message text".into()), ..Default::default() });
+            if let Some(fs) = w.fields.get_mut(&f) {
+                fs.field.max_chars = super::MESSAGE_MAX;
+            }
+            w.set_focus(Some(f));
+            // T19: the save state; "Saved" hides the line.
+            let save = w.bound_label(slot, LayoutStyle::default(), kit::text(12.0, kit::MUTED), move |w| {
+                let status = w.save_status_tracked(r, b);
+                let l = status.label();
+                if l == "Saved" { Arc::from("") } else { Arc::from(l) }
+            });
+            w.semantics(save, Semantics { role: Role::Label, name: Some("Message save state".into()), live: Some(Live::Polite), ..Default::default() });
+            return;
+        }
+        let look = look(w);
+        let blocks: Signal<Arc<[Block]>> = w.signal(Arc::from([]));
+        let job: Rc<Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
+        w.effect(move |w| {
+            let t = w.cell(r, b).display();
+            if let Some(j) = job.take() {
+                w.cancel_job(j);
+            }
+            if t.len() <= markdown::INLINE_PARSE_BYTES {
+                let parsed = Arc::<[Block]>::from(markdown::parse(&t));
+                if w.peek(blocks).as_deref() != Some(&*parsed) {
+                    w.set(blocks, parsed);
+                }
+            } else {
+                let j2 = job.clone();
+                let id = w.job(move || Arc::<[Block]>::from(markdown::parse(&t)), move |w: &mut World, parsed: Arc<[Block]>| {
+                    j2.set(None);
+                    w.set(blocks, parsed);
+                });
+                job.set(Some(id));
+            }
+        });
+        let col = w.node(slot, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+        kit::keyed(
+            w,
+            col,
+            move |w| w.with(blocks, |b| b.iter().map(|x| x.id).collect::<Vec<u64>>()),
+            move |w, parent, id| {
+                let block = w.peek(blocks).and_then(|b| b.iter().find(|x| x.id == id).cloned());
+                match block {
+                    Some(b) => w.md_block(parent, &b, &look, None),
+                    None => w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE),
+                }
+            },
+        );
+    });
+}
+
+/// The Records the body links to, as "Open {text}" (T13, T61): the `mentions` field names them
+/// in the order of the body's `record:` links.
+fn links(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
+    let slot = w.node(row, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        let ids = s.ids(w, r, s.f.mentions);
+        if ids.is_empty() {
+            return;
+        }
+        let body = w.untrack(|w| s.text(w, r, s.f.body));
+        for (label, id) in mentions::linked_labels(&body).into_iter().zip(ids) {
+            let s2 = s.clone();
+            let b = kit::button(w, slot, &label, move |w| s2.open(w, id));
+            w.semantics(b, Semantics { role: Role::Button, name: Some(format!("Open {label}").into()), ..Default::default() });
+        }
+    });
+}
+
+/// An agent's plan (T14): "Agent plan · {state} · read-only", then "[Pending] Draft (Medium)".
+fn plan(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
+    let slot = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        let text = s.text(w, r, s.f.plan);
+        if text.trim().is_empty() {
+            return;
+        }
+        let Ok(v) = serde_json::from_str::<J>(&text) else { return };
+        if v.is_null() {
+            return;
+        }
+        kit::label(w, slot, 14.0, kit::INK, &format!("Agent plan · {} · read-only", v["state"].as_str().unwrap_or("unknown")));
+        if let Some(steps) = v["steps"].as_array() {
+            let lines: Vec<String> = steps.iter().map(|x| format!("[{}] {} ({})", label_of(x["status"].as_str().unwrap_or("")), x["content"].as_str().unwrap_or(""), capital(x["priority"].as_str().unwrap_or("medium")))).collect();
+            if !lines.is_empty() {
+                kit::label(w, slot, 13.0, kit::MUTED, &lines.join("\n"));
+            }
+        }
+    });
+}
+
+fn label_of(status: &str) -> &'static str {
+    match status {
+        "in_progress" => "InProgress",
+        "completed" => "Completed",
+        _ => "Pending",
+    }
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
+}
+
+/// The content parts (T15, T67, T69–T72).
+fn content(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>, note: Signal<Arc<str>>) {
+    let slot = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        let Some(pf) = s.f.parts else { return };
+        let field = w.cell(r, pf).display();
+        if field.trim().is_empty() {
+            return;
+        }
+        let Some(list) = parts::parse_stored(&field) else {
+            kit::label(w, slot, 13.0, kit::MUTED, UNREADABLE);
+            return;
+        };
+        // The k-th Record reference opens the Record the `mentions` field names after the body's links.
+        let ids = s.ids(w, r, s.f.mentions);
+        let body_links = w.untrack(|w| mentions::linked_labels(&s.text(w, r, s.f.body)).len());
+        let mut refs = ids.into_iter().skip(body_links);
+        for (i, part) in list.into_iter().enumerate() {
+            match part {
+                Part::Text(t) => {
+                    let l = w.label(slot, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), &t);
+                    w.semantics(l, Semantics { role: Role::Label, ..Default::default() });
+                }
+                Part::Reference { name, uri } => {
+                    kit::label(w, slot, 13.0, kit::INK, &format!("{name}\nReference: {uri}"));
+                    if uri.starts_with("record:")
+                        && let Some(id) = refs.next()
+                    {
+                        let s2 = s.clone();
+                        let b = kit::button(w, slot, "Open Record", move |w| s2.open(w, id));
+                        w.semantics(b, Semantics { role: Role::Button, name: Some(format!("Open Record {name}").into()), ..Default::default() });
+                    }
+                }
+                Part::Attachment { name, media_type, size, .. } => attachment(w, slot, r, i, name, media_type, size, &s),
+                Part::Steps(steps) => {
+                    kit::label(w, slot, 13.0, kit::MUTED, "Step list · author can change status");
+                    for (k, step) in steps.into_iter().enumerate() {
+                        let line = kit::row(w, slot, 6.0);
+                        kit::label(w, line, 13.0, kit::INK, &format!("{} · {} · {}", step.content, step.state.label(), capital(&step.priority)));
+                        let s2 = s.clone();
+                        let b = kit::button(w, line, "Change status", move |w| change_step(w, &s2, r, pf, i, k, step.state.next(), note));
+                        w.semantics(b, Semantics { role: Role::Button, name: Some(format!("Change status of {}", step.content).into()), ..Default::default() });
+                    }
+                }
+                Part::Question(q) => question(w, slot, r, pf, i, &q, note),
+            }
+        }
+    });
+}
+
+/// "Change status" (T67 changed): the new state shows at once; a refusal reverts it, with its
+/// reason in the message's note.
+#[allow(clippy::too_many_arguments, reason = "the part's place and where its refusal shows")]
+fn change_step(w: &mut World, _st: &Rc<St>, r: RecordId, pf: FieldId, part: usize, step: usize, state: parts::StepState, note: Signal<Arc<str>>) {
+    let field = w.store.peek(r, pf).display();
+    let Some(next) = parts::with_step_state(&field, part, step, state) else {
+        w.set(note, Arc::from("This message part is no longer available."));
+        return;
+    };
+    let id = w.mutate(r, pf, Value::Text(Arc::from(next)));
+    w.set(note, Arc::from(""));
+    w.on_receipt(id, move |w, result| {
+        if let Err(e) = result {
+            w.set(note, e);
+        }
+    });
+}
+
+/// A question (T69): its prompt, "For {responder} · {state}", and while it waits the form with
+/// "Submit answers", "Decline" and "Cancel question" (shown at once, reverted on refusal).
+fn question(w: &mut World, slot: NodeIdx, r: RecordId, pf: FieldId, part: usize, q: &J, note: Signal<Arc<str>>) {
+    let prompt = q["prompt"].as_str().unwrap_or("");
+    let state = q["state"].as_str().unwrap_or("pending");
+    kit::label(w, slot, 14.0, kit::INK, prompt);
+    kit::label(w, slot, 12.0, kit::MUTED, &format!("For {} · {state}", q["responder"].as_str().unwrap_or("")));
+    if state != "pending" {
+        return;
+    }
+    let now_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    if q["expires_ms"].as_u64().is_some_and(|e| e <= now_ms) {
+        kit::label(w, slot, 12.0, kit::MUTED, "This request expired. Ask for a new question.");
+        return;
+    }
+    let form = match lince_controls::question::question_form(w, slot, &q["schema"].to_string(), None) {
+        Ok(f) => f,
+        Err(e) => {
+            kit::label(w, slot, 12.0, kit::DANGER, &e);
+            return;
+        }
+    };
+    kit::label(w, slot, 12.0, kit::MUTED, "Review your answers before submitting. They are shared with this thread.");
+    let bar = kit::row(w, slot, 8.0);
+    for (label, to) in [("Submit answers", "answered"), ("Decline", "declined"), ("Cancel question", "cancelled")] {
+        let form = form.clone();
+        kit::button(w, bar, label, move |w| {
+            let answers = if to == "answered" {
+                match form.answers(w) {
+                    Ok(a) => serde_json::from_str::<J>(&a).ok(),
+                    Err(e) => {
+                        w.set(note, Arc::from(e));
+                        return;
+                    }
+                }
+            } else {
+                None
+            };
+            let field = w.store.peek(r, pf).display();
+            let Some(next) = parts::with_question_state(&field, part, to, answers) else {
+                w.set(note, Arc::from("This question is no longer available."));
+                return;
+            };
+            let id = w.mutate(r, pf, Value::Text(Arc::from(next)));
+            w.set(note, Arc::from(""));
+            w.on_receipt(id, move |w, result| {
+                if let Err(e) = result {
+                    w.set(note, e);
+                }
+            });
+        });
+    }
+}
+
+/// The source the Program's adapter reads part `index` of message `r` from (T71).
+pub fn attachment_source(r: RecordId, index: usize) -> String {
+    format!("message-attachment:{r}:{index}")
+}
+
+/// An attachment (T70–T72): "{name} · {media type} · {bytes} bytes" with "Preview / play" and
+/// "Save attachment"; the preview reads its bytes by demand and lets them go when closed.
+#[allow(clippy::too_many_arguments, reason = "the part's fields")]
+fn attachment(w: &mut World, slot: NodeIdx, r: RecordId, index: usize, name: Arc<str>, media_type: Arc<str>, size: usize, st: &Rc<St>) {
+    if size > parts::MAX_BYTES {
+        return;
+    }
+    let card = w.node(slot, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0), Visual { fill: kit::PANEL, border: 1.0, border_colour: kit::BORDER, radius: 4.0, shadow: None });
+    kit::label(w, card, 13.0, kit::INK, &format!("{name} · {media_type} · {size} bytes"));
+    let open = w.signal(false);
+    let bar = kit::row(w, card, 8.0);
+    kit::button(w, bar, "Preview / play", move |w| w.set(open, true));
+    let saving = w.signal(Arc::<str>::from(""));
+    let s = st.clone();
+    kit::button(w, bar, "Save attachment", move |w| save_attachment(w, &s, r, index, saving));
+    kit::button(w, bar, "Close preview / stop", move |w| w.set(open, false));
+    let state = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::MUTED), move |w| w.get(saving));
+    w.semantics(state, Semantics { role: Role::Label, name: Some("Attachment status".into()), live: Some(Live::Polite), ..Default::default() });
+    let view = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    w.effect(move |w| {
+        if !w.get(open) {
+            return;
+        }
+        let playable = media_type.starts_with("image/") || parts::is_text(&media_type);
+        if !playable {
+            let m = if media_type.starts_with("audio/") || media_type.starts_with("video/") { "Playback is not available on this interface yet. Save this attachment to open it in an application that supports its format." } else { "Save this attachment to open it in an application that supports its format." };
+            kit::label(w, view, 12.0, kit::MUTED, m);
+            return;
+        }
+        let id = w.fetch(&attachment_source(r, index), parts::MAX_BYTES as u64);
+        w.on_cleanup(move |w| w.cancel_fetch(id));
+        let media_type = media_type.clone();
+        let name = name.clone();
+        w.effect(move |w| match w.fetched(id) {
+            None => {
+                kit::label(w, view, 12.0, kit::MUTED, "Loading attachment…");
+            }
+            Some(Err(e)) => {
+                kit::label(w, view, 12.0, kit::DANGER, &e);
+            }
+            Some(Ok(bytes)) if media_type.starts_with("image/") => {
+                let key = w.image_from_bytes(bytes);
+                let img = w.image(view, LayoutStyle::default().w(Sizing::Fill(1.0)).max_w(IMAGE_WIDTH).h(Sizing::Fit), Visual::NONE, key, lince_content::image::ImageFit::Contain);
+                w.semantics(img, Semantics { role: Role::Image, name: Some(name.clone()), ..Default::default() });
+            }
+            Some(Ok(bytes)) => {
+                let text = String::from_utf8_lossy(&bytes);
+                let shown: String = text.chars().take(TEXT_PREVIEW).collect();
+                let l = w.label(view, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), &shown);
+                w.semantics(l, Semantics { role: Role::Label, name: Some("Attachment text".into()), ..Default::default() });
+            }
+        });
+    });
+}
+
+/// "Save attachment" (T72): its bytes are read while the interface's picker asks for a new
+/// file; the section's picker handler writes them there ([`write_attachment`]).
+fn save_attachment(w: &mut World, st: &Rc<St>, r: RecordId, index: usize, status: Signal<Arc<str>>) {
+    let fetch = w.fetch(&attachment_source(r, index), parts::MAX_BYTES as u64);
+    w.set(status, Arc::from("Loading attachment…"));
+    if let Some(super::Pick::Save { fetch: old, .. }) = st.pick.borrow_mut().replace(super::Pick::Save { fetch, status }) {
+        w.cancel_fetch(old);
+    }
+    w.pick_file(st.item, FileMode::Create, FileScope::File, false);
+}
+
+/// Writes an attachment's fetched bytes to the granted file `target` (T72).
+pub(super) fn write_attachment(w: &mut World, fetch: u64, target: &str, status: Signal<Arc<str>>) {
+    match w.untrack(|w| w.fetched(fetch)) {
+        Some(Ok(bytes)) => {
+            let id = w.save_file(target, bytes, None);
+            w.set(status, Arc::from("Saving attachment…"));
+            w.on_saved(id, move |w, outcome| {
+                let m = match outcome {
+                    lince_content::bus::SaveOutcome::Accepted { .. } => Arc::from("Attachment saved"),
+                    lince_content::bus::SaveOutcome::Changed(m) | lince_content::bus::SaveOutcome::Refused(m) | lince_content::bus::SaveOutcome::Failed(m) => m,
+                };
+                w.set(status, m);
+            });
+        }
+        Some(Err(e)) => w.set(status, e),
+        None => w.set(status, Arc::from("The attachment is unavailable or still syncing.")),
+    }
+    w.cancel_fetch(fetch);
+}
+
+/// A tool call (T73–T75): its status (default "working") and preview, and its transcript shown
+/// or hidden; open, the latest 256 entries arrive as row changes.
+fn tool(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
+    let slot = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        let text = s.text(w, r, s.f.tool);
+        let Some(thread) = s.ids(w, r, s.f.transcript).first().copied() else { return };
+        let v: J = serde_json::from_str(&text).unwrap_or(J::Null);
+        kit::label(w, slot, 13.0, kit::INK, &format!("{}\n{}", v["status"].as_str().unwrap_or("working"), v["preview"].as_str().unwrap_or("")));
+        let caption = if v["has_diff"] == J::Bool(true) { "Show / hide tool output and diff" } else { "Show / hide tool transcript" };
+        let s2 = s.clone();
+        let toggle = kit::button(w, slot, caption, move |w| toggle_transcript(w, &s2, r, thread));
+        let body = w.node(slot, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 260.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0).scroll_y() }, Visual::NONE);
+        let s3 = s.clone();
+        w.effect(move |w| {
+            let open = w.get(s3.transcripts).into_iter().find(|x| x.0 == r);
+            w.semantics(toggle, Semantics { role: Role::Button, name: Some(caption.into()), expanded: Some(open.is_some()), ..Default::default() });
+            let Some((_, thread, sub)) = open else { return };
+            transcript(w, body, thread, sub, &s3);
+        });
+    });
+}
+
+fn toggle_transcript(w: &mut World, st: &Rc<St>, r: RecordId, thread: RecordId) {
+    let mut open = w.peek(st.transcripts).unwrap_or_default();
+    if let Some(i) = open.iter().position(|x| x.0 == r) {
+        let (_, _, sub) = open.remove(i);
+        unsubscribe(w, sub);
+    } else {
+        let sub: SubId = w.own_sub();
+        let fields: Vec<FieldId> = st.f.body.into_iter().collect();
+        w.subscribe(sub, super::messages_query(thread), SubDemand { live: true, window: 0..TRANSCRIPT, fields: fields.into(), keys_only: false });
+        open.push((r, thread, sub));
+    }
+    w.set(st.transcripts, open);
+}
+
+/// An open transcript (T74, T75): "Loading transcript…", the latest 256 entries oldest first,
+/// "No output received yet." or "Transcript deleted or unavailable."; "Delete transcript thread".
+fn transcript(w: &mut World, body: NodeIdx, thread: RecordId, sub: SubId, st: &Rc<St>) {
+    let s = st.clone();
+    let status = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    w.effect(move |w| {
+        let keys = w.sub_keys(sub);
+        let Some(state) = w.store.subs.get(&sub) else {
+            kit::label(w, status, 12.0, kit::MUTED, "Transcript deleted or unavailable.");
+            return;
+        };
+        let m = if state.closed.is_some() {
+            "Transcript deleted or unavailable."
+        } else if state.rev == 0 {
+            "Loading transcript…"
+        } else if keys.is_empty() {
+            "No output received yet."
+        } else if state.total > TRANSCRIPT {
+            "Showing the latest 256 transcript entries. Older entries remain in the thread."
+        } else {
+            ""
+        };
+        if !m.is_empty() {
+            let l = kit::label(w, status, 12.0, kit::MUTED, m);
+            w.semantics(l, Semantics { role: Role::Label, name: Some("Transcript status".into()), value: Some(m.into()), live: Some(Live::Polite), ..Default::default() });
+        }
+    });
+    let entries = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    let s2 = s.clone();
+    kit::keyed(
+        w,
+        entries,
+        move |w| {
+            let mut keys = w.sub_keys(sub);
+            keys.truncate(TRANSCRIPT as usize);
+            keys.reverse();
+            keys
+        },
+        move |w, parent, key| {
+            let rec = w.store.subs.get(&sub).and_then(|x| x.records.get(&key).copied()).unwrap_or(key);
+            let s3 = s2.clone();
+            let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::INK), move |w| s3.text(w, rec, s3.f.body));
+            w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
+            n
+        },
+    );
+    let s4 = s.clone();
+    kit::button(w, body, "Delete transcript thread", move |w| w.set(s4.confirm, Some(thread)));
+}

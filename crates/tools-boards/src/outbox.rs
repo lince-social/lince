@@ -7,6 +7,7 @@
 use lince_content::bus::{MutationId, RecordId};
 use lince_content::store::ReceiptState;
 use lince_content::world::World;
+use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::sync::Arc;
 
@@ -38,6 +39,12 @@ pub enum Action {
     AddTerm { concept: RecordId, name: Arc<str>, language: Arc<str>, preferred: bool, personal: bool },
     /// A new definition version of `concept` (`Command::ReviseDefinition`, O57).
     ReviseDefinition { concept: RecordId, definition: Arc<str> },
+    /// A finished message in `thread` with what plain [`Action::CreateMessage`] cannot carry
+    /// (T37, T46–T66): its mentions as byte ranges of `body` and their Records (the adapter writes
+    /// them as `[text](record:uid)`, `threads::mentions::encode`), its content parts as the
+    /// backend's `MessagePart` JSON, and literal text (the body sent as a plain text part, never a
+    /// command, T65).
+    PostMessage { thread: RecordId, body: Arc<str>, mentions: Vec<(u32, u32, RecordId)>, parts: Vec<Value>, literal: bool },
 }
 
 /// How the backend answered an action.
@@ -48,26 +55,8 @@ pub enum Outcome {
     Refused(Arc<str>),
 }
 
-fn quote(s: &str) -> String {
-    let mut q = String::with_capacity(s.len() + 2);
-    q.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => q.push_str("\\\""),
-            '\\' => q.push_str("\\\\"),
-            '\n' => q.push_str("\\n"),
-            '\r' => q.push_str("\\r"),
-            '\t' => q.push_str("\\t"),
-            c if (c as u32) < 0x20 => q.push_str(&format!("\\u{:04x}", c as u32)),
-            c => q.push(c),
-        }
-    }
-    q.push('"');
-    q
-}
-
-fn opt(s: &Option<Arc<str>>) -> String {
-    s.as_deref().map_or_else(|| "null".to_string(), quote)
+fn opt(s: &Option<Arc<str>>) -> Value {
+    s.as_deref().map_or(Value::Null, Value::from)
 }
 
 impl Action {
@@ -75,7 +64,7 @@ impl Action {
     pub fn record(&self) -> Option<RecordId> {
         match self {
             Action::Assert { record, .. } | Action::Retract { record, .. } | Action::Number { record, .. } | Action::CreateThread { record, .. } => Some(*record),
-            Action::CreateMessage { thread, .. } | Action::Stop { thread } => Some(*thread),
+            Action::CreateMessage { thread, .. } | Action::Stop { thread } | Action::PostMessage { thread, .. } => Some(*thread),
             Action::CreateLingua { .. } => None,
             Action::CreateConcept { lingua, .. } => Some(*lingua),
             Action::SetIdentity { record, .. } => Some(*record),
@@ -86,44 +75,40 @@ impl Action {
     /// The action as the Program reads it: `{"<name>": {...}}`, Records as Content's ids (the
     /// Program maps them to uids).
     pub fn json(&self) -> String {
-        match self {
-            Action::Assert { record, concept, pinned, target, address, amount, unit } => format!(
-                r#"{{"assert":{{"record":{record},"concept":{},"pinned":{},"target":{},"address":{},"amount":{},"unit":{}}}}}"#,
-                quote(concept),
-                opt(pinned),
-                opt(target),
-                opt(address),
-                opt(amount),
-                opt(unit)
-            ),
-            Action::Retract { record, assertion } => format!(r#"{{"retract":{{"record":{record},"assertion":{assertion}}}}}"#),
-            Action::Number { record, concept, position } => format!(r#"{{"number":{{"record":{record},"concept":{},"position":{position}}}}}"#, quote(concept)),
-            Action::CreateThread { record, title } => format!(r#"{{"create_thread":{{"record":{record},"title":{}}}}}"#, quote(title)),
-            Action::CreateMessage { thread, body } => format!(r#"{{"create_message":{{"thread":{thread},"body":{}}}}}"#, quote(body)),
-            Action::Stop { thread } => format!(r#"{{"stop":{{"thread":{thread}}}}}"#),
-            Action::CreateLingua { name } => format!(r#"{{"create_lingua":{{"name":{}}}}}"#, quote(name)),
-            Action::CreateConcept { lingua, name } => format!(r#"{{"create_concept":{{"lingua":{lingua},"name":{}}}}}"#, quote(name)),
-            Action::SetIdentity { record, concept } => format!(r#"{{"set_identity":{{"record":{record},"concept":{concept}}}}}"#),
-            Action::AddTerm { concept, name, language, preferred, personal } => format!(r#"{{"add_term":{{"concept":{concept},"name":{},"language":{},"preferred":{preferred},"personal":{personal}}}}}"#, quote(name), quote(language)),
-            Action::ReviseDefinition { concept, definition } => format!(r#"{{"revise_definition":{{"concept":{concept},"definition":{}}}}}"#, quote(definition)),
-        }
+        let v = match self {
+            Action::Assert { record, concept, pinned, target, address, amount, unit } => json!({ "assert": { "record": record, "concept": &**concept, "pinned": opt(pinned), "target": opt(target), "address": opt(address), "amount": opt(amount), "unit": opt(unit) } }),
+            Action::Retract { record, assertion } => json!({ "retract": { "record": record, "assertion": assertion } }),
+            Action::Number { record, concept, position } => json!({ "number": { "record": record, "concept": &**concept, "position": position } }),
+            Action::CreateThread { record, title } => json!({ "create_thread": { "record": record, "title": &**title } }),
+            Action::CreateMessage { thread, body } => json!({ "create_message": { "thread": thread, "body": &**body } }),
+            Action::Stop { thread } => json!({ "stop": { "thread": thread } }),
+            Action::CreateLingua { name } => json!({ "create_lingua": { "name": &**name } }),
+            Action::CreateConcept { lingua, name } => json!({ "create_concept": { "lingua": lingua, "name": &**name } }),
+            Action::SetIdentity { record, concept } => json!({ "set_identity": { "record": record, "concept": concept } }),
+            Action::AddTerm { concept, name, language, preferred, personal } => json!({ "add_term": { "concept": concept, "name": &**name, "language": &**language, "preferred": preferred, "personal": personal } }),
+            Action::ReviseDefinition { concept, definition } => json!({ "revise_definition": { "concept": concept, "definition": &**definition } }),
+            Action::PostMessage { thread, body, mentions, parts, literal } => json!({ "post_message": { "thread": thread, "body": &**body, "mentions": mentions.iter().map(|(a, b, r)| json!([a, b, r])).collect::<Vec<_>>(), "parts": parts, "literal": literal } }),
+        };
+        v.to_string()
     }
-}
 
-impl Action {
     /// The typed action of a `Request::Action`'s JSON, as [`Action::json`] writes it: the
     /// Program's adapter parses with this before mapping to the engine's actions.
     pub fn parse(s: &str) -> Option<Action> {
-        let j = crate::json::parse(s)?;
-        let crate::json::J::Obj(top) = &j else { return None };
-        let [(tag, a)] = top.as_slice() else { return None };
-        let text = |k: &str| a.get(k).and_then(|v| v.str()).map(Arc::from);
+        let v: Value = serde_json::from_str(s).ok()?;
+        let top = v.as_object()?;
+        if top.len() != 1 {
+            return None;
+        }
+        let (tag, a) = top.iter().next()?;
+        let text = |k: &str| a.get(k).and_then(Value::as_str).map(Arc::from);
         let opt = |k: &str| match a.get(k) {
-            Some(crate::json::J::Null) => Some(None),
-            Some(v) => v.str().map(|s| Some(Arc::from(s))),
-            None => None,
+            Some(Value::Null) => Some(None),
+            Some(Value::String(s)) => Some(Some(Arc::from(s.as_str()))),
+            _ => None,
         };
-        let id = |k: &str| a.get(k).and_then(|v| v.u64());
+        let id = |k: &str| a.get(k).and_then(Value::as_u64);
+        let flag = |k: &str| a.get(k).and_then(Value::as_bool).unwrap_or(false);
         Some(match tag.as_str() {
             "assert" => Action::Assert { record: id("record")?, concept: text("concept")?, pinned: opt("pinned")?, target: opt("target")?, address: opt("address")?, amount: opt("amount")?, unit: opt("unit")? },
             "retract" => Action::Retract { record: id("record")?, assertion: id("assertion")? },
@@ -134,8 +119,20 @@ impl Action {
             "create_lingua" => Action::CreateLingua { name: text("name")? },
             "create_concept" => Action::CreateConcept { lingua: id("lingua")?, name: text("name")? },
             "set_identity" => Action::SetIdentity { record: id("record")?, concept: id("concept")? },
-            "add_term" => Action::AddTerm { concept: id("concept")?, name: text("name")?, language: text("language")?, preferred: matches!(a.get("preferred"), Some(crate::json::J::Bool(true))), personal: matches!(a.get("personal"), Some(crate::json::J::Bool(true))) },
+            "add_term" => Action::AddTerm { concept: id("concept")?, name: text("name")?, language: text("language")?, preferred: flag("preferred"), personal: flag("personal") },
             "revise_definition" => Action::ReviseDefinition { concept: id("concept")?, definition: text("definition")? },
+            "post_message" => {
+                let mentions = a
+                    .get("mentions")?
+                    .as_array()?
+                    .iter()
+                    .map(|m| {
+                        let m = m.as_array()?;
+                        Some((u32::try_from(m.first()?.as_u64()?).ok()?, u32::try_from(m.get(1)?.as_u64()?).ok()?, m.get(2)?.as_u64()?))
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                Action::PostMessage { thread: id("thread")?, body: text("body")?, mentions, parts: a.get("parts")?.as_array()?.clone(), literal: flag("literal") }
+            }
             _ => return None,
         })
     }
@@ -206,6 +203,7 @@ mod tests {
             Action::SetIdentity { record: 9, concept: 5 },
             Action::AddTerm { concept: 5, name: "onde".into(), language: "pt-br".into(), preferred: true, personal: false },
             Action::ReviseDefinition { concept: 5, definition: "A place.".into() },
+            Action::PostMessage { thread: 201, body: "Hi @ana".into(), mentions: vec![(3, 7, 9)], parts: vec![json!({ "kind": "text", "text": "x" })], literal: false },
         ];
         for a in all {
             assert_eq!(Action::parse(&a.json()), Some(a.clone()), "{}", a.json());

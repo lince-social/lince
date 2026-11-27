@@ -5,6 +5,25 @@ threads and the ontology, built on `lince-content` only (`05x`). What each tool 
 (`PARITY.md`, 526 lines; status table at its end); how it does it, and every departure from the design, is
 in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
 
+## Round 3 (27 November, running): what changed so far
+
+- **Threads without media are built** (`src/threads/`, DECISIONS B-33–B-42): mentions (a search query, links
+  that follow edits, sent as byte ranges the adapter writes as `[text](record:uid)`), private conversations,
+  per-thread drafts, Enter sends and Shift+Enter breaks the line, the message tools (references, step list,
+  question authoring, attached items, files through the interface's picker, commands, literal text), and a
+  message's display: Markdown bodies keyed by block, Record links, the agent plan, content parts (text,
+  references, step lists, questions through `lince_controls::question`, attachment cards with picture or text
+  preview and saving), tool calls with their transcripts. Tests: `tests/threads.rs` (12).
+- **Message content is the boards'** (`main`, B-33): Records does not build it.
+- **Drafts for the Program to save:** `Boards::drafts()` → `Drafts::saved()` (plain `SavedDraft`s by thread)
+  when `Drafts::revision` moves; `Drafts::restore(w, saved)` at start returns the refusals for notices.
+- **New fields** (in the tests' catalogue; `main` passes the lines to the Program, then they join `FIELDS`):
+  `privacy`, `parts`, `plan`, `tool`, `transcript` and `mentions` (Record ids), `delivery`, `delivery_error`.
+- **New contract items:** `BoardQuery::Mentions { text }` (rows `slug`, `head`), `Action::PostMessage`
+  (mentions, parts as `MessagePart` JSON, literal), writes of a message's `parts`, the fetch source
+  `message-attachment:{record}:{index}`. The adapter does not answer them yet (next: `adapter/boards.rs`).
+- Dependencies added: `lince-controls` (popups, the question form), `serde_json` (content parts).
+
 ## Made by Content under main's one-off (26 November, round 8; Boards paused)
 
 - **The notifications panel keeps `Tab` within itself** (N9): since stage DS-58 (round 5), `Tab`

@@ -1069,3 +1069,11 @@ backend (DECISIONS B-07).
 | T | T4–T7, T11, T12, T18, T21, T22 changed, T23 changed, T26 changed, T27, T29, T32, T33 changed, T34, T35, T37 changed, T41 changed, T43, T76 changed | T8, T9, T25, T28 (B-25), T38, T40 | T1–T3, T10, T13–T17, T19, T20, T24, T30, T31, T36, T39, T42, T44–T75, T77–T91 (B-27) | — |
 | M | — | — | M1–M59: not built this round | M2, M3, M51–M54, M57 |
 | O | O2, O3, O13, O17, O19, O21–O26, O37–O45 (O45 changed), O46–O49, O55, O57, O59, O60, O65, O79 changed (round 2) | O14 changed, O18, O38, O47 changed, O50, O54, O61, O62, O72 changed, O78 changed | O27–O36 (publishing, packages), O51 context fields, O58, O63, O64, O66–O71 (knowledge sources) | O1, O5–O11, O80, O81, O83 |
+
+## Status after round 3 (27 November, running)
+
+Rows changed since round 1; the rest of the round-1 table stands.
+
+| Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Shell, Program or backend |
+| --- | --- | --- | --- | --- |
+| T | T4–T7, T11, T12, T16, T18, T21–T23 (changed), T26, T27, T29, T30, T32–T34, T35 (limits), T36, T37 changed, T38–T41, T43 (Stop), T45, T46 (except dictation), T51, T53, T54, T56–T60, T61 (as links under the field, B-34), T62, T63 (built-in commands), T64–T66, T67 changed, T68, T69 changed (decline), T70–T72 (text preview), T73–T75, T76 changed, T80–T82, T84, T85 (text limit), T88 (tabs), T91 (the operation) | T3, T8, T9, T13 (Markdown; Mermaid as code), T14, T15, T17 changed, T19, T20, T24, T25, T28, T31 (named events can ask), T44, T47, T48, T50 (drops on the field: the Stage's drop), T52, T55 (refused: no speech), T69 (submit, expiry), T72 (pictures), T83, T86 (call bar: section M), T87, T89, T90 | T49 (clipboard images), T55 (dictation), T63 (an agent's own commands: the Fiote's catalogue), T72 (audio and video playback), T76–T79 (the Fiote's session details and conversation pane: the Fiote tool) | T42 ("/login" opens the Fiote's setup), T51 "Reference local file" (changed: the picker names no path, `05u` #40) |

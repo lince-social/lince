@@ -6,11 +6,14 @@ publish = false
 description = "Lists and boards on the content core: calendar, threads, communication, notifications, assertions, ontology."
 
 # `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
-# binding or the backend.
+# binding or the backend. `lince-controls` gives the shared controls (popups, the question form);
+# `serde_json` reads and writes message content parts and question forms (`nucleus::message`).
 
 [dependencies]
 lince-content = { path = "../content" }
+lince-controls = { path = "../controls" }
 rustc-hash = "=2.1.3"
+serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 
 [dev-dependencies]
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }

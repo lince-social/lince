@@ -160,6 +160,52 @@ workstream delivers; **reading**: a choice between possible readings.
   cell's entries are set only when they change. A date change costs that Record (89.5 µs at 200 Records, was
   0.83–0.93 ms); a new month re-runs every row's computation once.
 
+## Round 3 (27 November): threads without media
+
+- **B-33 — Message content is the boards'** (`main`, 27 November). 07 §2 gave the old `message_content*` to
+  Records; since messages live in threads, the boards build all of it: a message's parts and their display,
+  attachments, and the composer's drafts. Records does not build it.
+- **B-34 — Mentions taken in the composer are links under the field** (deviation, interim). Content's fields
+  carry no styled ranges, so the field shows "@name" as plain text and each taken mention is a button
+  "Open @name" under it (Tab reaches it; T61's underline waits for styled ranges in fields, a need for Content).
+  The links follow edits: kept before the change, moved after it, dropped when their own text changes or a
+  word character is typed right after them (`threads::mentions::reconcile`).
+- **B-35 — Message tools not built** (remaining, each blocked elsewhere): pasting an image (Content has no
+  clipboard images), dictation (no speech on the core), an agent's own commands (the Fiote's catalogue is not a
+  query yet; the built-in "login" and "lock" are listed). **Changed:** "Reference local file" is not offered:
+  the interface's picker never names a path (`05u` #40), so a `file:///` reference cannot be made; a reference
+  is a URL or a Record.
+- **B-36 — Content never sees a uid** (reading). The composer sends its text, the byte ranges of its mentions
+  and their Records (`outbox::Action::PostMessage`); the Program's adapter writes the body with
+  `threads::mentions::encode` (`[text](record:uid)`, escaped). A message row names the Records it links to in
+  `mentions` (Record ids, interned by the adapter: the body's `record:` links in order, then the parts' Record
+  references), and the row pairs them with the labels it reads from the body (`mentions::linked_labels`).
+- **B-37 — A step's status and a question's answer are field writes** (reading of `05f` §8; T67, T69 changed).
+  A message row carries its parts as the backend stores them (`parts`, a JSON array of `StoredPart`); "Change
+  status", "Submit answers", "Decline" and "Cancel question" write the whole field with `World::mutate`: shown
+  at once, reverted with the reason on refusal (the reason shows under the message). The adapter maps a write
+  of `parts` to the message's content extension (`SetExtension lince.message-content`).
+- **B-38 — Drafts live in `Boards`, outside every item** (reading of `05aa` A "the composer … with a local
+  draft"; T30, T84, T85). Every change of the composer is kept at once for the shown thread; switching threads
+  swaps drafts; a section released and built again finds its draft; sending clears it. The Program saves
+  `Drafts::saved()` (plain data, by thread id: ids are stable across runs) when `Drafts::revision` moves and
+  restores them at start (`Drafts::restore` returns the refusals for its notices). Limits as the product's: 128
+  drafts, 64 KiB of text.
+- **B-39 — Attachments go through the interface's picker and Content's fetch** (`05u` #40). "Attach files"
+  asks the picker; granted files are read (`World::fetch`, 4 MiB in all) and attached; sending waits for them
+  (T39). A stored attachment's preview and "Save attachment" read `message-attachment:{record}:{index}`, a
+  source the adapter answers with the engine's `ReadMessageAttachment`; saving asks the picker for a new file
+  (`FileMode::Create`). Pictures and text preview; audio and video playback wait for media on the core.
+- **B-40 — A message row is split by what it reads** (`05aa` A). The author and the row's frame follow the row
+  at its index; the body, the links, the plan, the parts and the tool call each follow their own field. A
+  streamed body is parsed into Markdown blocks and the blocks are keyed by id (`kit::keyed`), so a growing reply
+  rebuilds its last block only.
+- **B-41 — A transcript is a query of its thread's newest 256 messages** (T74 changed), opened while shown on a
+  subscription of Content's own range (`World::own_sub`) and ended when hidden or with the section; its entries
+  are keyed by row, so a new entry builds one row.
+- **B-42 — Tabs are a tab list** (T88; B-25 kept for renaming). Each tab is `Role::Tab` with its selected state
+  inside a `Role::TabList`.
+
 ## Needs sent to `main` (with the local stand-in used meanwhile)
 
 Recorded as they are sent; each names the capability, its owner and the stand-in.

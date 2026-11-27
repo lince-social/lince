@@ -158,7 +158,8 @@ impl ApplicationHandler for App {
         if !self.windows.is_empty() || self.error.is_some() {
             return;
         }
-        el.set_control_flow(ControlFlow::Wait);
+        // No control flow set here: the host sets it before each pump (render's round 12; left as
+        // Wait, a pump with no timeout would block until an event).
         let monitors: Vec<_> = el.available_monitors().collect();
         for i in 0..self.opts.outputs {
             let (w, h) = if i == 0 { self.opts.size } else { self.opts.other_size };
@@ -318,7 +319,11 @@ impl NestedHost {
         // The first pumps create the windows (window creation waits for the initial configure).
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
         while app.windows.len() < opts.outputs.max(1) && app.error.is_none() && std::time::Instant::now() < deadline {
-            let _ = event_loop.pump_app_events(Some(Duration::from_millis(20)), &mut app);
+            // No timeout argument: winit then starts no "pump_events mon" thread, which took a read
+            // intention on the parent connection after every pump (render's round 12). The 20 ms
+            // wait is the control flow's.
+            event_loop.set_control_flow(ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(20)));
+            let _ = event_loop.pump_app_events(None, &mut app);
         }
         if let Some(e) = app.error.take() {
             return Err(platform(e));
@@ -328,8 +333,12 @@ impl NestedHost {
         }
         // Let the compositor settle fullscreen and size requests.
         for _ in 0..10 {
-            let _ = event_loop.pump_app_events(Some(Duration::from_millis(20)), &mut app);
+            event_loop.set_control_flow(ControlFlow::WaitUntil(std::time::Instant::now() + Duration::from_millis(20)));
+            let _ = event_loop.pump_app_events(None, &mut app);
         }
+        // From now on a pump never waits: the Stage reads the parent connection and pumps the
+        // toolkit after each read (DR-59).
+        event_loop.set_control_flow(ControlFlow::Poll);
         app.events.clear();
 
         let wake = Wake::eventfd().map_err(platform)?;
@@ -674,7 +683,9 @@ impl Host for NestedHost {
         self.parent.tap_events += self.tap.dispatch(&mut self.wl_events) as u64;
         // The window toolkit: window events and host-window input (its queue was filled by the
         // same read; the pump dispatches it and flushes the connection).
-        let _ = self.event_loop.pump_app_events(Some(Duration::ZERO), &mut self.app);
+        // `None` with the Poll flow set at start: the same zero-wait pump, without winit's notifier
+        // thread (render's round 12).
+        let _ = self.event_loop.pump_app_events(None, &mut self.app);
         for ev in self.app.events.drain(..) {
             match ev {
                 AppEvent::Close => events.push(HostEvent::Close),

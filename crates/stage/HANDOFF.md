@@ -38,7 +38,11 @@ the watchdog polling them and its eventfd with timed waits; `stage/mod.rs` `run_
 hooks, the Stage's deadline, `StageCounters::watchdog_wakes`. Round 11, under main's one-off:
 `tests/input_null.rs`'s `focus_with_follow_slides_the_camera_to_the_item` on the virtual clock,
 stepped one frame period at a time through `StageHandle::step_clock` (render's DR-78; 20 of 20
-beside ten idle-priority burners).
+beside ten idle-priority burners). Round 12 (27 November), under main's one-off: `host/nested.rs`
+pumps the window toolkit with no timeout (`WaitUntil(now + 20 ms)` for the start-up pumps, `Poll`
+after them; `App::resumed` sets no flow), so winit starts no "pump_events mon" thread taking a read
+intention on the parent connection after every pump — lince-next's wake-ups with Firefox inside
+646 → 408 a second, the Stage's 6.9 → 5.8 per program frame (render's DR-87).
 
 **Made in shell's files by Content under main's one-off (round 9, 26 November; the hover design
 main approved):** `hit_flags::HOVER` in `wire/src/hit.rs` and `UiEvent::Hover { item, node,

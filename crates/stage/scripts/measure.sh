@@ -29,6 +29,12 @@
 #                                             | programs-fast (the program-only frame, FAST_OLD_BIN
 #                                               before; with a callback-only commit after each
 #                                               buffer, headless and nested)
+#                                             | programs-next (round 12: lince-next with mpv and with
+#                                               Firefox playing the 1080p60 video inside, NEXT_OLD_BIN
+#                                               before and NEXT_BIN after, interleaved, each with its
+#                                               own data directory NEXT_DATA; the proof's nested
+#                                               program with a callback-only commit, WAKE_OLD_BIN
+#                                               before; wake-ups per program frame by cause)
 #                                             | programs-wakes (DR-59: wake-ups by cause per program
 #                                               frame, nested and headless, WAKE_OLD_BIN before; the
 #                                               30 s stall check with parent events at 500 Hz)
@@ -444,6 +450,61 @@ for rep in 1 2 3; do
       bin=$new wrun_nested "pe-new-nested-$rep" "${pe[@]}" --program-callback-commit
       bin=$new LINCE_STAGE_FENCE_WATCH=sync-file wrun_nested "pe-file-nested-$rep" "${pe[@]}" --program-callback-commit
       ;;
+    programs-next)
+      # Round 12, the wake-ups per program frame inside lince-next (its gap against Niri): lince-next
+      # through the Program's window.sh (the hang watcher armed, the window kept visible), a
+      # program inside it — mpv playing the 1080p60 video, then Firefox playing it windowed —
+      # NEXT_OLD_BIN before and NEXT_BIN after, interleaved; the record carries every Stage
+      # counter (2ee940db) and the CPU and wake-ups of every thread. Then the proof's nested
+      # program with a callback-only commit after each buffer (Firefox's pattern), WAKE_OLD_BIN
+      # before. Summarised by next-wakes.py.
+      nold=${NEXT_OLD_BIN:?NEXT_OLD_BIN: lince-next before}; nnew=${NEXT_BIN:?NEXT_BIN: lince-next after}
+      ndata=${NEXT_DATA:?NEXT_DATA: lince-next data directory, never that of the Program}
+      nscripts=$root/crates/next/scripts; media=$root/target/next-runs/media; play=${PLAY_SECONDS:-20}
+      if [ -z "${mpv_bin:-}" ]; then
+        mpv_bin=$(nix build --no-link --print-out-paths nixpkgs#mpv 2>/dev/null)/bin/mpv
+        port=$((20000 + RANDOM % 20000))
+        python3 -I "$nscripts/quality-server.py" "$media" "$port" "$out/quality.jsonl" & qserver=$!
+        trap '"$tools/release-lock.sh" render; kill $qserver 2>/dev/null' EXIT INT TERM
+        sleep 0.5
+      fi
+      mpv_cmd="$mpv_bin --no-config --audio=no --vo=gpu-next --hwdec=auto-safe --length=$play --scripts=$nscripts/mpv-stats.lua --script-opts=mpvstats-at=$((play - 1)),mpvstats-from=3 --msg-level=all=warn $media/video.mp4"
+      ff_profile() {  # a fresh Firefox profile, never the owner's: no first-run pages, no network services
+        local p; p=$(mktemp -d "$out/ff-profile.XXXXXX")
+        printf '%s\n' 'user_pref("browser.shell.checkDefaultBrowser", false);' 'user_pref("browser.startup.homepage_override.mstone", "ignore");' \
+          'user_pref("browser.aboutwelcome.enabled", false);' 'user_pref("datareporting.policy.dataSubmissionEnabled", false);' \
+          'user_pref("datareporting.healthreport.uploadEnabled", false);' 'user_pref("toolkit.telemetry.enabled", false);' \
+          'user_pref("app.update.enabled", false);' 'user_pref("app.normandy.enabled", false);' \
+          'user_pref("browser.safebrowsing.malware.enabled", false);' 'user_pref("browser.safebrowsing.phishing.enabled", false);' \
+          'user_pref("extensions.update.enabled", false);' 'user_pref("network.captive-portal-service.enabled", false);' \
+          'user_pref("network.connectivity-service.enabled", false);' 'user_pref("services.settings.server", "http://127.0.0.1:1/");' \
+          'user_pref("browser.newtabpage.enabled", false);' 'user_pref("media.autoplay.default", 0);' > "$p/user.js"
+        echo "$p"
+      }
+      for which in old new; do
+        case $which in old) nb=$nold ;; new) nb=$nnew ;; esac
+        name=next-mpv-$which-$rep
+        if [ $(( $(date +%s) - held_at )) -lt "$hold_budget" ]; then
+          watch_start
+          LINCE_NEXT_DATA=$ndata "$nscripts/window.sh" "$nb" "$out/$name.json" -- --no-script --compositor --seconds $((play + 6)) --program "$mpv_cmd"
+          echo "$name: exit $? ($(date +%T))"; watch_stop
+        fi
+        name=next-firefox-$which-$rep
+        if [ $(( $(date +%s) - held_at )) -lt "$hold_budget" ]; then
+          pf=$(ff_profile)
+          watch_start
+          LINCE_NEXT_DATA=$ndata "$nscripts/window.sh" "$nb" "$out/$name.json" -- --no-script --compositor --seconds $((play + 10)) \
+            --program "MOZ_ENABLE_WAYLAND=1 firefox --profile $pf --no-remote --new-instance 'http://127.0.0.1:$port/video.html?fullscreen=0&run=$name'"
+          echo "$name: exit $? ($(date +%T))"; watch_stop
+          pkill -f -- "$pf" 2>/dev/null; rm -rf "$pf"
+        fi
+      done
+      if [ -n "${WAKE_OLD_BIN:-}" ]; then
+        pw=(program --seconds 10 --one-output --program-callback-commit --lean)
+        bin=$WAKE_OLD_BIN wrun_nested "pw-old-$rep" "${pw[@]}"
+        wrun_nested "pw-new-$rep" "${pw[@]}"
+      fi
+      ;;
     programs-held)
       # A program buffer not ready at its commit is looked at again by the next latch (render's
       # DR-61), HELD_OLD_BIN before: wake-ups by cause per program frame (wakes.py) and the Stage
@@ -585,6 +646,8 @@ done
 done
 python3 "$scripts/ambient.py" > "$out/$tag-ambient-end.json"
 { echo "busy at end:"; busy_now; } >> "$out/$tag-busy.txt"
+# programs-next's page server.
+[ -n "${qserver:-}" ] && kill "$qserver" 2>/dev/null
 trap - EXIT INT TERM
 "$tools/release-lock.sh" render
 echo "lock released $(date +%T) after $(( $(date +%s) - start ))s of measuring"

@@ -4601,6 +4601,52 @@ differently from what it says; **interim** something that stands in until a late
     and burst drawing never offered; turning translucent leaves the plane in the frame that redraws
     it; a window with two empty subsurfaces offered until one shows something.
 
+- **DR-87 — The nested host pumps its window toolkit without a timeout, so winit starts no
+  notifier thread on the parent connection** (main's one-off in shell's `host/nested.rs`; main's
+  round 12, item 2: the Stage's wake-ups per program frame, lince-next's gap against Niri).
+  - **What woke.** winit 0.30's `pump_app_events(Some(timeout))` starts a thread of its own,
+    "pump_events mon" (`wayland/event_loop/mod.rs`, `PumpEventNotifier`): after every pump it takes
+    a read intention on the parent connection, polls its socket, reads without dispatching, pings
+    winit's loop and waits on a condition variable for the next pump — about two wake-ups per
+    parent event (lince-next's round-8 records: 146 a second with mpv, 178 with Firefox; DR-59's
+    count of the readers left it out). And while it holds its intention, the Stage's own read (DR-59)
+    is not the last reader: libwayland's `read_events` makes it wait until the notifier reads too,
+    a voluntary switch inside the Stage's turn, about one per program frame.
+  - **Now.** Every pump passes no timeout, so winit never starts the notifier; the wait is the
+    control flow's: `WaitUntil(now + 20 ms)` for the start-up pumps (the same waits as before), `Poll`
+    after them (the same zero-wait `loop_dispatch` per pump as `Some(0)` gave). `resumed` sets no
+    flow any more (with no timeout a `Wait` flow would block until an event). The Stage stays the
+    connection's one reader and pumps the toolkit after each read, as DR-59 has it.
+  - **Measured** (`measure.sh programs-next`, 27 November 11:58–12:07 under the lock, quiet (only
+    capped compiles), load 6.4–7.3, CPU mean 2.1 GHz, GPU busy 7 % at the start; lince-next built as
+    the Program's `build-measure.sh` does, `bins/lince-next-r12a` (a clean snapshot of a235d138)
+    against `-r12b` (the same with this change); one window of 1920 × 1052 in Niri at 60 Hz, the
+    program inside playing the 1080p60 video for 20 s; 3 runs each, interleaved, median [range];
+    `measure/next12-1127/`, `next-wakes.py`):
+
+    | | Firefox windowed, before → after | mpv, before → after |
+    | --- | --- | --- |
+    | lince-next's wake-ups a second | 646.2 [644.3–646.4] → **407.7** [407.1–409.8] (−37 %) | 425.0 [422.8–426.7] → **246.6** [245.9–247.4] (−42 %) |
+    | of them the Stage thread's | 414.4 [409.9–414.7] → **345.1** [344.6–347.3] | 256.6 [255.2–259.6] → **201.7** [200.6–202.6] |
+    | the Stage's per program frame | 6.91 → **5.75** | 4.28 → **3.36** |
+    | winit's "pump_events mon" | 169.3 → **0** | 122.0 → **0** |
+    | lince-next's CPU ms a second | 69.6 [66.6–69.9] → **62.7** [62.2–65.6] | 44.0 [41.6–44.4] → **40.1** [39.4–41.8] |
+    | the Stage's turns woken per program buffer | 5.96 → 6.02 | 5.10 → 5.04 |
+
+    The Stage's turns did not change: what went was the notifier's own wake-ups and the Stage's
+    switches inside its turns (the wait in `read_events`), so its voluntary switches now equal its
+    turns. What wakes the Stage per Firefox frame now: the latch's timer 1.0, the parent connection
+    2.0 (the frame callback and the presentation feedback come in two reads), the frame's fence
+    1.0, the program 2.0 (its buffer commit and its callback-only commit), the rings 0.06; mpv's one
+    flush of its commits makes the program 1.0. Each is a frame's own event; on the KMS host the
+    parent's two become one flip. Niri natively costs Firefox's frames 326 wake-ups a second
+    (lince-next HANDOFF, round 8): lince-next inside is now 1.25 times that (it was 1.98 times). The
+    proof's nested program with a callback-only commit (`pw-*`): the Stage's voluntary switches 3,472
+    [3,395–3,500] → 2,832 [2,828–2,835] in 10 s, the notifier's 1,744 → none.
+  - Tests: the nested host's unit tests, `host_null`, `input_null`, and every nested run above
+    (the window opens, takes its size and its frames, and plays; closing still ends it through
+    `CloseRequested`, which `PumpStatus` never carried).
+
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`
   has (mapped, so pre-faulted there, DR-76); `FramePool::pin_staging_with(buffer, bindings)` swaps

@@ -20,6 +20,7 @@ use lince_world::gpu::{DrawIndexed, HOLE_SLOTS, HOLE_WORDS, MAX_SHADOWS, MAX_WOR
 use lince_world::shaders::{Binding, BindingKind, Blend, Compare, Cull, PassDesc, Topology};
 use std::sync::Arc;
 
+pub mod effect;
 pub mod flat;
 
 /// Formats of the world layer (`lince_world::shaders::formats`).

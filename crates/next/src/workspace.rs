@@ -610,26 +610,30 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
     }
 }
 
-/// Overview's items (P-46) from what each saved workspace the Stage holds shows: by the panel's
-/// workspace row, each saved placement named by its title, its box fitted into the preview, the
-/// item with the keyboard focus marked.
+/// Overview's items (P-46) and live previews (EL-51, P-62) from what each saved workspace the
+/// Stage holds shows: by the panel's workspace row, each saved placement named by its title, its
+/// box fitted into the preview, the item with the keyboard focus marked; and each workspace's
+/// Stage workspace, the rectangle the Stage fits into its preview and the boxes, so the item
+/// buttons lie over the items the preview draws. Both are set in the same turn.
 fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
-    use lince_tools_workspace::overview::{OverviewItem, PREVIEW_H, item_name};
+    use lince_tools_workspace::overview::{OverviewItem, OverviewSpace, PREVIEW_H, item_name};
     let Some(sh) = w.ext::<Shared>() else { return };
     let focus = w.focus.map(|(item, _)| item);
-    let mut items = Vec::new();
+    let (mut items, mut spaces) = (Vec::new(), Vec::new());
     {
         let f = sh.feed.borrow();
-        for (stage, shown) in held {
-            let Some(row) = f.workspaces.iter().position(|x| x.stage == Some(stage) && x.trashed.is_none()) else { continue };
-            let boxes: Vec<[f64; 4]> = shown.iter().map(|(_, b)| *b).collect();
-            for ((item, _), rect) in shown.iter().zip(crate::overview::fit(&boxes, f64::from(PREVIEW_H))) {
+        for h in held {
+            let Some(row) = f.workspaces.iter().position(|x| x.stage == Some(h.stage) && x.trashed.is_none()) else { continue };
+            let boxes: Vec<[f64; 4]> = h.boxes.iter().map(|(_, b)| *b).collect();
+            for ((item, _), rect) in h.boxes.iter().zip(crate::overview::fit(&boxes, f64::from(PREVIEW_H))) {
                 let name = item_name(w.items.get(item).map_or("", |i| &i.title));
                 items.push((row as u32, OverviewItem { item: *item, name, rect, focused: focus == Some(*item) }));
             }
+            spaces.push(OverviewSpace { workspace: row as u32, stage: h.stage, content: h.content, boxes: h.boxes });
         }
     }
     let m = sh.tools.model();
+    w.set(m.overview_spaces, spaces);
     w.set(m.overview_items, items);
 }
 

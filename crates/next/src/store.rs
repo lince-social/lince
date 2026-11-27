@@ -48,7 +48,7 @@ pub struct Entry {
 /// The kinds the Program builds on the new core and adds from the store. Sizes: a composition
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
 /// (C72, A45, O1; P-69).
-pub const KINDS: [Entry; 7] = [
+pub const KINDS: [Entry; 8] = [
     Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
     Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
     Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
@@ -56,6 +56,7 @@ pub const KINDS: [Entry; 7] = [
     Entry { kind: crate::boards::ASSERTIONS, name: "Assertion Castle", description: "Order Protein records by an assertion quantity, then renumber them from 1.", size: [900.0, 680.0], group: StoreGroup::Castles },
     Entry { kind: crate::boards::ONTOLOGY, name: "Ontology", description: "Manage Linguas, concepts, hierarchy and Record assertions.", size: [520.0, 540.0], group: StoreGroup::Castles },
     Entry { kind: crate::life::TIME_CASTLE, name: "Time Castle", description: "A quiet clock for upcoming work. Unfold the timeline or open its scheduling and stopwatch controls.", size: [420.0, 420.0], group: StoreGroup::Sands },
+    Entry { kind: crate::records::EXTENSIONS, name: "Extension Editor", description: "Schemas, fields and state labels", size: [660.0, 640.0], group: StoreGroup::Castles },
 ];
 
 /// A tool crate wired into the Program (P-69): the saved scene's native kinds it builds, which of
@@ -82,7 +83,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 2] = [ToolKinds {
+pub const TOOLS: [ToolKinds; 3] = [ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -98,6 +99,14 @@ pub const TOOLS: [ToolKinds; 2] = [ToolKinds {
     starting: crate::life::starting_settings,
     seeded: crate::life::SEEDED,
     seed_ops: crate::life::seed_ops,
+}, ToolKinds {
+    is_kind: crate::records::is_kind,
+    is_default: crate::records::is_default,
+    declare: crate::records::declare,
+    forget: crate::records::forget,
+    starting: crate::records::starting_settings,
+    seeded: crate::records::SEEDED,
+    seed_ops: crate::records::seed_ops,
 }];
 
 /// The ops that give saved workspace `workspace` the default elements of every tool crate that has

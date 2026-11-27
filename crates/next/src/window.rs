@@ -1147,6 +1147,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         false => None,
     };
     let content_trimmer = trimmer.clone();
+    // The Record tools save their Records by uid, through the adapter's map (`records`).
+    let content_uids = Arc::clone(&interner);
     // Content's poster, for the scripted runs that use a tool's own path (the palette's command).
     let (poster_tx, poster_rx) = mpsc::channel::<lince_content::jobs::Poster>();
     let content_join = thread::Builder::new().name("content".into()).spawn(move || -> Result<u64, String> {
@@ -1165,6 +1167,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::boards::install(&mut c.w, first_shown);
         // Life (P-69): the Time Castle and its stopwatch, with the time-zone database.
         crate::life::install(&mut c.w);
+        // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
+        // emits "open-record" or "edit-extensions"; the Extension Editor from the store too.
+        crate::records::install(&mut c.w, content_uids);
         crate::drafts::keep(&mut c.w, saved_drafts, drafts_writer);
         crate::saving::install(&mut c.w, Some(adder.clone()));
         // The relation Area's workspace: declared now when it is shown, else at its first showing

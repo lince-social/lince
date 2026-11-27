@@ -55,6 +55,9 @@ lince-tools-boards = { path = "../tools-boards" }
 # The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
 # and actions the adapter answers.
 lince-tools-life = { path = "../tools-life" }
+# The Record tools (a Record's full view, the Extension Editor), and the typed contract of their
+# queries and actions the adapter answers.
+lince-tools-records = { path = "../tools-records" }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.
 lince-compositor = { path = "../compositor" }
 # The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.

@@ -18,7 +18,7 @@ in `DECISIONS.md` (LF-1 onwards). Demeter is not here: the owner is changing it 
 | The Time Castle | `src/castle/{mod,face,geometry,entries,panel}.rs` | built, tested on the stage double (7 protocol tests) and the real Stage's null host (`tests/null_stage.rs`); measured (a tick about 41 µs, `DECISIONS.md`). Its parity status is `PARITY.md`'s; not built: cards, cues, animations, the straight face's peek (LF-9) |
 | The work timer | `src/castle/timer.rs` | standalone built and tested; bound to a Record built, waiting for the adapter's `work log` query and actions; hosted rows for the Record view (`Life::work_timer_row`, `work_logs_row`, LF-14) |
 | The typed contract | `src/queries.rs`, `src/actions.rs` | `LifeQuery::{Schedule, WorkLog}`, `LifeAction::{Timer, WorkLog, DeleteWorkLog}`, round-trip tested; the adapter (`crates/next/src/adapter/life.rs`) is next |
-| The Karma Castle | `src/karma.rs` | round 1: the rule table (one live query; create, edit several, save, pause, resume, delete; selection, filter; checks before saving), tested on the stage double (`tests/karma.rs`); suggestions, readings and the panels wait on the backend (LF-16); not yet wired into the Program (its adapter arm comes with P-73) |
+| The Karma Castle | `src/karma.rs` | round 1: the rule table (one live query; create, edit several, save, pause, resume, delete; selection, filter; checks before saving), tested on the stage double (`tests/karma.rs`), wired into lince-next (`a79f0bf0`, `fe98babc`); suggestions, readings and the panels wait on live sources and on Content's runs (LF-16) |
 | Frequency, Trust, instinct | — | not started (order in `PARITY.md`'s status) |
 
 Made for this crate under main's one-off: `World::set_strokes` in `crates/content` (`2cd14860`).
@@ -68,12 +68,12 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
   SaveRule/PauseRule/DeleteRule); `adapter/mod.rs`'s `mod life;`, Subscribe and Action arms and the
   `estimate_min` write; `crates/tool-hosts`' `WorkTimer` and `WorkLogs` (agreed with Records), installed
   in `life::install`.
-- Not yet: the Karma Castle's store entry and `declare` arm (kind "life.karma", its filter saved, K26).
+- `fe98babc`: the Karma Castle's kind "life.karma" (its filter saved, K26) and store entry (980 × 620).
 
 ## Next steps (in order)
 
-1. The Karma Castle's store entry and its `declare` arm in `crates/next/src/life.rs` (kind "life.karma",
-   980 × 620, its filter saved, K26), through exact edits of `store::KINDS`.
+1. Run both castles in lince-next on a real Cell (the schedule's rows and the rules' actions end to
+   end) and measure them there.
 2. The Protein Area's "Record selected" listener (TC60–TC62), under `main`'s one-off in
    `crates/components/src/protein.rs`, with a test and a note in `crates/content/HANDOFF.md`. It needs two
    parts: the Area's `listen_record_selection` setting and its listener (the payload is the Record's

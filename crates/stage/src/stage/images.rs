@@ -76,6 +76,9 @@ enum PendState {
     Preparing,
     /// In the array; frames copy it band by band from `mem`. `level`, `row`: the next band.
     Ready { tex: Tex, mem: UploadMem, level: u32, row: u32, started: bool },
+    /// In the array, written whole by the worker (render's DR-81): the next frame shows it, with
+    /// no band.
+    Written { tex: Tex },
 }
 
 #[derive(Debug)]
@@ -84,6 +87,8 @@ struct Pending {
     size: [u32; 2],
     levels: u32,
     state: PendState,
+    /// When the request arrived: its landing time is measured from here.
+    asked_at: crate::time::Ns,
 }
 
 #[derive(Debug, Default)]
@@ -111,11 +116,18 @@ struct Job {
     pixels: Arc<[u8]>,
 }
 
-/// What the worker made of a job.
+/// What the worker made of a job: bands for frames to copy, or a texture it wrote whole.
+enum Prepared {
+    Bands(UploadMem, Option<ImageTexture>),
+    Written(ImageTexture),
+}
+
+/// What the worker made of a job, and the CPU it spent on it.
 struct Done {
     slot: u32,
     id: u64,
-    result: Result<(UploadMem, Option<ImageTexture>), String>,
+    result: Result<Prepared, String>,
+    cpu_ns: u64,
 }
 
 /// The image worker thread and its rings.
@@ -188,7 +200,7 @@ impl Images {
         let mut plan = FramePlan::default();
         let mut left = budget;
         let mut bytes = 0u64;
-        self.queue.retain(|s| self.slots.get(s).and_then(|s| s.pending.as_ref()).is_some_and(|p| matches!(p.state, PendState::Ready { .. })));
+        self.queue.retain(|s| self.slots.get(s).and_then(|s| s.pending.as_ref()).is_some_and(|p| matches!(p.state, PendState::Ready { .. } | PendState::Written { .. })));
         for &slot in &self.queue {
             if left == 0 {
                 break;
@@ -196,6 +208,12 @@ impl Images {
             let Some(p) = self.slots.get(&slot).and_then(|s| s.pending.as_ref()) else {
                 continue;
             };
+            if let PendState::Written { tex } = p.state {
+                // Written whole by the worker (DR-81): this frame shows it; nothing to copy.
+                plan.steps.push((slot, p.id, tex.levels, 0, true));
+                landed.push((slot, tex));
+                continue;
+            }
             let PendState::Ready { tex, ref mem, mut level, mut row, started } = p.state else {
                 continue;
             };
@@ -319,8 +337,10 @@ fn worker_main(gpu: Option<crate::gpu::Gpu>, wake: Arc<Wake>, mut rx: Receiver<J
             continue;
         };
         wake.disarm();
+        let cpu0 = crate::time::thread_cpu_ns();
         let result = prepare(gpu.as_ref(), &job);
-        tx.send(Done { slot: job.slot, id: job.id, result });
+        let cpu_ns = crate::time::thread_cpu_ns().saturating_sub(cpu0);
+        tx.send(Done { slot: job.slot, id: job.id, result, cpu_ns });
         tx.flush();
         // The Stage drains its ring every turn; while it is behind, keep what did not fit.
         while tx.spilled() > 0 && !rx.is_abandoned() {
@@ -330,10 +350,30 @@ fn worker_main(gpu: Option<crate::gpu::Gpu>, wake: Arc<Wake>, mut rx: Receiver<J
     }
 }
 
-/// Allocates and fills one picture's upload buffer and texture.
-fn prepare(gpu: Option<&crate::gpu::Gpu>, job: &Job) -> Result<(UploadMem, Option<ImageTexture>), String> {
+/// Whether pictures are written by the worker through the driver's host image copy (render's
+/// DR-81), where the device has it. `LINCE_STAGE_HOST_COPY=off` keeps the copy path (before-and-
+/// after runs, tests of both paths).
+fn host_copy_wanted() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LINCE_STAGE_HOST_COPY").map_or(true, |v| v != "off" && v != "0"))
+}
+
+/// Prepares one picture: written whole into its texture where the device writes images from the
+/// host (DR-81), else its upload buffer filled for frames to copy and its texture made.
+fn prepare(gpu: Option<&crate::gpu::Gpu>, job: &Job) -> Result<Prepared, String> {
     let [w, h] = job.size;
     let len = image_bytes(w, h, job.levels) as usize;
+    if let Some(gpu) = gpu
+        && gpu.info().host_image_copy
+        && host_copy_wanted()
+    {
+        let mut data = vec![0u8; len];
+        build_levels(&job.pixels, w, h, job.levels, &mut data);
+        // Refused (no host-visible memory of the image's type, the driver's error): the copy path.
+        if let Ok(tex) = ImageTexture::written(gpu, w, h, job.levels, &data) {
+            return Ok(Prepared::Written(tex));
+        }
+    }
     let (mut mem, tex) = match gpu {
         Some(gpu) => {
             let tex = ImageTexture::new(gpu, w, h, job.levels).map_err(|e| e.to_string())?;
@@ -343,7 +383,7 @@ fn prepare(gpu: Option<&crate::gpu::Gpu>, job: &Job) -> Result<(UploadMem, Optio
         None => (UploadMem::Plain(vec![0; len]), None),
     };
     build_levels(&job.pixels, w, h, job.levels, &mut mem.bytes_mut()[..len]);
-    Ok((mem, tex))
+    Ok(Prepared::Bands(mem, tex))
 }
 
 // ── mips in linear light ───────────────────────────────────────────────────────────────────
@@ -455,7 +495,7 @@ impl<H: Host> Stage<H> {
         let images = self.images();
         images.next_id += 1;
         let id = images.next_id;
-        images.slots.entry(slot).or_default().pending = Some(Pending { id, size: [width, height], levels, state: PendState::Preparing });
+        images.slots.entry(slot).or_default().pending = Some(Pending { id, size: [width, height], levels, state: PendState::Preparing, asked_at: crate::time::now_ns() });
         self.ensure_image_worker();
         if let Some(w) = self.surfaces.images.worker.as_mut() {
             w.tx.send(Job { slot, id, size: [width, height], levels, pixels });
@@ -547,13 +587,16 @@ impl<H: Host> Stage<H> {
         if done.is_empty() {
             return false;
         }
-        for Done { slot, id, result } in done {
+        for Done { slot, id, result, cpu_ns } in done {
+            self.status.images_worker_cpu_ns.fetch_add(cpu_ns, Ordering::Relaxed);
+            self.status.images_prepared.fetch_add(1, Ordering::Relaxed);
             let current = self.surfaces.images.slots.get(&slot).and_then(|s| s.pending.as_ref()).is_some_and(|p| p.id == id && matches!(p.state, PendState::Preparing));
             if !current {
                 continue; // replaced or dropped meanwhile: the texture and buffer go with `result`
             }
-            let (mem, image) = match result {
-                Ok(v) => v,
+            let (prepared, image) = match result {
+                Ok(Prepared::Bands(mem, image)) => (Some(mem), image),
+                Ok(Prepared::Written(image)) => (None, Some(image)),
                 Err(_) => {
                     self.image_failed(slot);
                     continue;
@@ -568,7 +611,10 @@ impl<H: Host> Stage<H> {
                 continue;
             };
             let tex = Tex { tex: index, size: p.size, levels: p.levels };
-            p.state = PendState::Ready { tex, mem, level: 0, row: 0, started: false };
+            p.state = match prepared {
+                Some(mem) => PendState::Ready { tex, mem, level: 0, row: 0, started: false },
+                None => PendState::Written { tex },
+            };
             images.bytes += tex.bytes();
             images.queue.push_back(slot);
         }
@@ -598,12 +644,19 @@ impl<H: Host> Stage<H> {
                 }
                 continue;
             }
-            let Some(Pending { state: PendState::Ready { tex, mem, .. }, .. }) = s.pending.take() else {
-                continue;
+            let (tex, mem, asked_at) = match s.pending.take() {
+                Some(Pending { state: PendState::Ready { tex, mem, .. }, asked_at, .. }) => (tex, Some(mem), asked_at),
+                Some(Pending { state: PendState::Written { tex }, asked_at, .. }) => (tex, None, asked_at),
+                _ => continue,
             };
             let old = s.shown.replace(tex);
-            self.surfaces.images.retire.push_back((serial, mem));
+            if let Some(mem) = mem {
+                self.surfaces.images.retire.push_back((serial, mem));
+            }
             self.status.images_landed.fetch_add(1, Ordering::Relaxed);
+            let waited = crate::time::now_ns().saturating_sub(asked_at);
+            self.status.images_landing_ns_total.fetch_add(waited, Ordering::Relaxed);
+            self.status.images_landing_ns_max.fetch_max(waited, Ordering::Relaxed);
             if let Some(old) = old {
                 self.gfx.drop_texture(old.tex);
                 self.surfaces.images.bytes -= old.bytes();
@@ -713,7 +766,7 @@ mod tests {
         let mut images = Images::default();
         let tex = Tex { tex: 7, size: [256, 256], levels: full_levels(256, 256) };
         let total = tex.bytes();
-        images.slots.insert(slots::SURFACE, Slot { shown: None, pending: Some(Pending { id: 1, size: tex.size, levels: tex.levels, state: PendState::Ready { tex, mem: UploadMem::Plain(vec![0; total as usize]), level: 0, row: 0, started: false } }) });
+        images.slots.insert(slots::SURFACE, Slot { shown: None, pending: Some(Pending { id: 1, size: tex.size, levels: tex.levels, state: PendState::Ready { tex, mem: UploadMem::Plain(vec![0; total as usize]), level: 0, row: 0, started: false }, asked_at: 0 }) });
         images.queue.push_back(slots::SURFACE);
         let mut recorded = 0u64;
         let mut frames = 0;

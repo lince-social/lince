@@ -192,6 +192,12 @@ pub struct StageStatus {
     pub images_failed: AtomicU64,
     /// Pictures that landed: their slot's record names their texture.
     pub images_landed: AtomicU64,
+    /// Pictures the image worker prepared, and the CPU it spent on them (render's DR-81).
+    pub images_prepared: AtomicU64,
+    pub images_worker_cpu_ns: AtomicU64,
+    /// From each landed picture's request to the frame that shows it: the sum and the longest.
+    pub images_landing_ns_total: AtomicU64,
+    pub images_landing_ns_max: AtomicU64,
     /// Capture events of a Stage with no protocol front end.
     pub capture_events: std::sync::Mutex<Vec<crate::surfaces::CaptureEvent>>,
     /// A thread to unpark whenever `dyn_awake` changes value (a program's rest watch), so it

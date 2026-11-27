@@ -4249,6 +4249,9 @@ differently from what it says; **interim** something that stands in until a late
     whether pictures can do without it).
   - Tests: `driver_env`'s unit test (nothing set while another thread runs; a program launched with
     the variable in its environment does not see it, another of the user's variables kept).
+  - **Spawners without a `Command`** (main's addition, for the Program: a terminal's `PtyCommand`
+    takes `(name, None)` pairs, the engine's command runner its own environment):
+    `driver_env::names()` lists only what the Stage set, none of the user's.
 
 - **DR-80 — An effect slice is a submission of its own in the frames' sequence** (`04c` C8, the 3D
   workstream's F5; agreed with the 3D agent, main's reorder of round 11).
@@ -4283,6 +4286,69 @@ differently from what it says; **interim** something that stands in until a late
     test's slices are waited for at their submission, a path `begin_slice` refuses outside tests;
     0 messages, 84 µs), then on the GPU on the frames' timeline under the hang watcher with the
     Khronos layer (0 messages, a 64 KiB fill 26 µs) and without.
+
+- **DR-81 — Pictures are written by the image worker through the driver's host image copy, with
+  none of its compression** (`gpu/device.rs`, `gpu/memory.rs`, `gpu/textures.rs`,
+  `stage/images.rs`; main's round 11, items 3c and the pictures' private buffer objects; approved
+  by main with the conditions below). A deviation from DR-3 where the device allows it.
+  - **What was found** (the ignored `gpu::ledger::tests::pictures_by_creation`, 64 pictures of
+    256 px with their mips each, on ANV): as the Stage made them (optimal tiling,
+    `SAMPLED | TRANSFER_DST`, `R8G8B8A8_SRGB`) a picture has 64 KiB alignment, 394,752 bytes and a
+    private 4 KiB buffer object of the driver's (`anv_image_init`): the driver's compression, CCS.
+    Mutable formats (SRGB with UNORM or with R32_UINT views) and storage usage change none of it;
+    with `INTEL_DEBUG=noccs` all three go (4 KiB alignment, 393,216 bytes, no private buffer).
+    `VK_EXT_image_compression_control` is not exposed; `VK_EXT_host_image_copy` is, and a
+    host-transfer image carries no CCS.
+  - **What CCS costs** (`measure.sh ccs`, 26 November 21:16–21:20 under the lock, quiet;
+    `INTEL_DEBUG=noccs` process-wide against the default, no slab both; `measure/ccs78-1126/`): with
+    200 pictures, the Stage's GPU memory 103.5 → 87.5 MiB, submit 0.250 → 0.108 ms (the private
+    buffers gone from every execbuffer's list), compose CPU p50 0.361 → 0.197 ms, GPU p50 1.706 →
+    1.561 ms; H1 (no pictures) unchanged, so the target's own CCS does not matter here.
+  - **Now.** Where the device writes images from the host (`DeviceInfo::host_image_copy`: the
+    extension and its feature, host transfers of the pictures' format in optimal tiling, and the
+    layout they are sampled in among the copy destinations), the device enables it, and the image
+    worker makes each picture with `SAMPLED | HOST_TRANSFER` in host-visible memory, builds its
+    levels into a scratch buffer, moves it to `SHADER_READ_ONLY_OPTIMAL` and writes every level
+    (`vkTransitionImageLayoutEXT`, `vkCopyMemoryToImageEXT`), and sends it whole
+    (`Prepared::Written`). The Stage places it and the next frame shows it (`PendState::Written`:
+    no band, no copy command, no barrier, no upload buffer; that frame's submission makes the host
+    writes visible). A fresh image every time: nothing the GPU may read is ever written (a
+    replacement is a new picture; the old one goes after its last frame, as before).
+  - **The copy path stays** wherever host image copy is missing, the image refuses it or no
+    host-visible memory of its type exists (discrete GPUs, other drivers): DR-1–DR-4 unchanged.
+    `LINCE_STAGE_HOST_COPY=off` forces it (before-and-after runs, tests of both paths).
+  - **Measured** (`measure.sh pictures81`, 26 November 21:38–21:47 under the lock, quiet; the new
+    binary `bins/stage-proof-dr81pre` (a clean snapshot of 851069f9 with this change) host-written
+    and with the switch off, against DR-79's (`stage-proof-dr78` given no slab); one output at
+    60 Hz; three runs each, median [range]; `measure/pic81-1126/`):
+
+    | | DR-79 | copy path (switch off) | host-written |
+    | --- | --- | --- | --- |
+    | 200 × 256 px: the Stage's GPU memory MiB | 103.5 | 103.5 | **93.5** |
+    | 200 × 256 px: a picture's request to the frame showing it, mean / max ms | — | 92 / 155 | **15 / 34** |
+    | 200 × 256 px: the worker's CPU a picture, ms | — | 0.369 | 0.413 |
+    | 200 × 256 px: compose CPU p50 / p99, submit ms | 0.307 / 0.672, 0.225 | 0.335 / 0.675, 0.238 | **0.201 / 0.504, 0.115** |
+    | 200 × 256 px: GPU p50 / p95 ms; on time | 1.630 / 4.77; 99.3 % | 1.614 / 4.77; 99.7 % | **1.565 / 4.49**; 99.3 % |
+    | 24 × 1024 px: the Stage's GPU memory MiB | 168.1 | 168.1 | 170.5 |
+    | 24 × 1024 px: request to showing, mean / max ms | — | 197 / 348 | **15.5 / 33** |
+    | 24 × 1024 px: the worker's CPU a picture, ms | — | 3.69 | 5.97 |
+    | 24 × 1024 px: compose CPU p50, submit ms; on time | 0.220, 0.142; 99.3 % | 0.223, 0.139; 99.3 % | **0.208, 0.122**; 99.5 % |
+
+    Memory, by owner: a host-written 256 px picture takes 416 KiB against CCS's 385.5, but without
+    the 64 KiB alignment the image blocks' free space falls from 17.8 to 5.0 MiB and the upload
+    blocks' 2 MiB go, so 200 pictures take 10 MiB less; a 1024 px one takes 6.13 MiB against 6.02
+    (+2.4 MiB for 24). The worker's tiling costs 0.04 ms more a 256 px picture and 2.3 ms more a
+    1024 px one (5.3 MiB at about 2.3 GB/s), off the Stage thread; it is never the bottleneck
+    (every picture lands 6–13 times sooner). ANV maps the image's buffer object for each copy (one
+    `MMAP_OFFSET` a picture). Open: the 200-picture scenario's `bring_up_ms` (every summary shown
+    and settled) is 0.27 s longer host-written (906 against 640 ms) and the 24 × 1024 one's 0.3 s
+    shorter; most likely the pictures now land during Content's bring-up instead of after it
+    (frames on time and every per-frame figure are as above) — to trace.
+  - Tests: `images_gpu` (pixels at 1:1, a picture four times denser drawn from its third level in
+    linear light, dropping) on lavapipe with validation and GPU-assisted validation through both
+    paths (host-written: no upload buffer made; the switch off: one), then on the GPU under the
+    hang watcher through both and with the Khronos layer (only naga's 10684); `images_null`; the
+    ignored `pictures_by_creation`.
 
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`

@@ -135,6 +135,13 @@ fn pictures_draw_nothing_until_they_land_then_their_pixels_and_their_mips() {
     // The picture, 1:1: exactly its pixels, from the frame that lands it on.
     content.push(Txn { shell: vec![ShellRequest::Image { slot: SLOT, width: BOX[0], height: BOX[1], pixels: halves(BOX[0], BOX[1]) }], ..Default::default() });
     assert!(stage.wait_until(Duration::from_secs(10), |s| s.images_landed.load(Ordering::Relaxed) == 1), "lands");
+    // Which path wrote it (render's DR-81): a picture the worker writes from the host makes no
+    // upload buffer; `LINCE_STAGE_HOST_COPY=off` keeps the copy path, which does.
+    let uploads = lince_stage::gpu::ledger::snapshot().iter().find(|u| u.owner == lince_stage::gpu::ledger::Owner::PictureUploads).map_or(0, |u| u.allocations);
+    println!("upload buffers made for the first picture: {uploads}");
+    if std::env::var("LINCE_STAGE_HOST_COPY").is_ok_and(|v| v == "off") {
+        assert!(uploads > 0, "the copy path, forced");
+    }
     let img = settled_snapshot(&mut stage);
     for (x, y, want) in [(X0 + 2, Y0 + 2, [255, 0, 0, 255]), (X0 + 99, Y0 + 60, [255, 0, 0, 255]), (X0 + 100, Y0 + 60, [0, 0, 255, 255]), (X0 + BOX[0] - 1, Y0 + BOX[1] - 1, [0, 0, 255, 255])] {
         assert!(near(px(&img, x, y), want, 1), "({x}, {y}): {:?}, want {want:?}", px(&img, x, y));

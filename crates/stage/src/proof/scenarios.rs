@@ -781,6 +781,18 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
         Some((n, _)) => Some(pictures_landed(&rig, n)?),
         None => None,
     };
+    // The pictures' figures as they landed (render's DR-81): the worker's CPU per picture and each
+    // picture's time from its request to the frame that shows it.
+    let picture_costs = {
+        let st = &rig.status;
+        let (prepared, landed) = (st.images_prepared.load(Ordering::Relaxed), st.images_landed.load(Ordering::Relaxed));
+        json!({
+            "host_written": rig.info.device.host_image_copy && std::env::var("LINCE_STAGE_HOST_COPY").map_or(true, |v| v != "off" && v != "0"),
+            "worker_cpu_ms_per_picture": round(st.images_worker_cpu_ns.load(Ordering::Relaxed) as f64 / prepared.max(1) as f64 / 1e6, 4),
+            "landing_ms_mean": round(st.images_landing_ns_total.load(Ordering::Relaxed) as f64 / landed.max(1) as f64 / 1e6, 2),
+            "landing_ms_max": round(st.images_landing_ns_max.load(Ordering::Relaxed) as f64 / 1e6, 2),
+        })
+    };
     wait_shown(&mut rig)?;
     let period = rig.info.outputs[0].period_ns;
     let outputs = rig.info.outputs.len();
@@ -839,7 +851,7 @@ fn run_window(scenario: &str, opts: &Options, default_seconds: f64, start: impl 
             "text_mode": format!("{:?}", opts.text_mode),
             "body_lines": opts.body_lines,
             "live_text": opts.live_text,
-            "pictures": opts.pictures.map(|(n, side)| json!({ "distinct": n, "side_px": side, "landed": pictures_ms.map(|v| v.1), "last_landed_after_bring_up_ms": pictures_ms.map(|v| round(v.0, 1)) })),
+            "pictures": opts.pictures.map(|(n, side)| json!({ "distinct": n, "side_px": side, "landed": pictures_ms.map(|v| v.1), "last_landed_after_bring_up_ms": pictures_ms.map(|v| round(v.0, 1)), "costs": picture_costs })),
             "bring_up_ms": round(bring_up_ms, 1),
             "producer": match opts.producer {
                 Some(slow) => json!({ "windows": producers, "slow": slow, "frames_committed": p1.0 - p0.0, "frames_skipped_no_free_buffer": p1.1 - p0.1, "size": [PRODUCER_W, PRODUCER_H], "extra_clears": if slow { PRODUCER_SLOW_CLEARS } else { 0 } }),

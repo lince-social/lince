@@ -228,6 +228,30 @@ for rep in 1 2 3; do
         ANV_DEBUG=$e wrun "sl-$v-images-$rep" images --seconds 8 --one-output
       done
       ;;
+    ccs)
+      # Images without the driver's compression (`INTEL_DEBUG=noccs`, process-wide: the target too)
+      # against with it, one binary, interleaved, without ANV's slabs (DR-79) both: what CCS costs
+      # the pictures (64 KiB alignment, a private 4 KiB buffer object each) and what it saves the GPU
+      # when they are drawn. H1 (no pictures: the target's share) and the pictures, paced.
+      for v in ccs noccs; do
+        e=""; [ "$v" = noccs ] && e=noccs
+        INTEL_DEBUG=$e ANV_DEBUG=no-slab wrun "cc-$v-h1-$rep" h1-synthetic --seconds 10 --one-output
+        INTEL_DEBUG=$e ANV_DEBUG=no-slab wrun "cc-$v-images-$rep" images --seconds 10 --one-output
+      done
+      ;;
+    pictures81)
+      # Pictures written by the image worker from the host (render's DR-81) against the copy path
+      # (LINCE_STAGE_HOST_COPY=off, one binary) and DR-79's binary (P81_OLD_BIN, given no slab as
+      # DR-79 asks): memory, landing time, the worker's CPU per picture, frames. 200 pictures of
+      # 256 px, then 24 of 1024 px (5.3 MiB each with their mips: the worker's tiling at size).
+      old=${P81_OLD_BIN:?P81_OLD_BIN: the binary of DR-79}
+      for scen in "200:256" "24:1024"; do
+        tag=${scen/:/x}
+        ANV_DEBUG=no-slab bin=$old wrun "p81-old-$tag-$rep" images --seconds 10 --one-output --pictures "$scen"
+        LINCE_STAGE_HOST_COPY=off wrun "p81-copy-$tag-$rep" images --seconds 10 --one-output --pictures "$scen"
+        wrun "p81-host-$tag-$rep" images --seconds 10 --one-output --pictures "$scen"
+      done
+      ;;
     images)
       # suite-mix's pictures rows alone (200 distinct pictures of 256 px at zoom 0.42).
       wrun "s-images-$rep" images --seconds 15

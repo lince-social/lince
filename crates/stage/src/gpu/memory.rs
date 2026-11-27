@@ -249,9 +249,13 @@ impl Image {
             // host-visible: mapped once, their pages taken where they are allocated (DR-76) —
             // pictures on the image worker, not in the frame that first draws them.
             let shared_image = req.size <= super::heap::SHARED_MAX && req.size >= super::heap::SHARED_MIN_IMAGE;
-            let visible = (shared_image && shared.info.device_type == "INTEGRATED_GPU").then(|| find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceMapped).ok()).flatten();
+            // An image the host writes (render's DR-81) is in host-visible memory whatever its
+            // size; none of that type: refused, and its picture takes the copy path.
+            let host_written = usage.contains(vk::ImageUsageFlags::HOST_TRANSFER_EXT);
+            let visible = (host_written || (shared_image && shared.info.device_type == "INTEGRATED_GPU")).then(|| find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceMapped).ok()).flatten();
             let (ty, mapped) = match visible {
                 Some(ty) => (ty, true),
+                None if host_written => return Err(GpuError::Missing("host-visible memory for an image the host writes".into())),
                 None => (find_memory_type(&shared, req.memory_type_bits, MemoryKind::DeviceOnly)?, false),
             };
             let (backing, memory, offset, _) = Backing::bound(&shared, ty, true, mapped, owner, &req)?;

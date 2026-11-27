@@ -21,7 +21,7 @@
 use super::device::DeviceShared;
 use super::ledger::{Counted, Owner};
 use super::memory::{Backing, Buffer, Image, MemoryKind};
-use super::{Gpu, GpuError, GpuResult};
+use super::{Gpu, GpuError, GpuResult, VkCtx};
 use crate::surfaces::{DmabufDesc, DmabufFormats, ImportError, drm_format};
 use ash::vk;
 use std::collections::BTreeMap;
@@ -68,6 +68,45 @@ impl ImageTexture {
     /// An sRGB image of `levels` mip levels, written only by copies.
     pub fn new(gpu: &Gpu, width: u32, height: u32, levels: u32) -> GpuResult<ImageTexture> {
         let image = Image::with_levels(gpu, width.max(1), height.max(1), levels, IMAGE_FORMAT, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST, Owner::Pictures)?;
+        Ok(ImageTexture { image })
+    }
+
+    /// A picture the image worker writes itself (render's DR-81): every mip level from `data`
+    /// (tightly packed, level after level, as `build_levels` lays them out), through the driver's
+    /// host image copy, into an image in the layout frames sample. No upload buffer, no copy
+    /// command and no barrier in any frame: the next submission makes the writes visible. A
+    /// host-written image carries none of the driver's compression (on ANV: 4 KiB alignment
+    /// instead of 64 KiB, and no private buffer object per image). Called on a fresh image only:
+    /// nothing reads it yet.
+    pub fn written(gpu: &Gpu, width: u32, height: u32, levels: u32, data: &[u8]) -> GpuResult<ImageTexture> {
+        let Some(hc) = gpu.shared.host_copy.as_ref() else {
+            return Err(GpuError::Missing("host image copy".into()));
+        };
+        let levels = levels.max(1);
+        let need: usize = (0..levels).map(|l| level_size(width, height, l)).map(|[w, h]| w as usize * h as usize * 4).sum();
+        if data.len() < need {
+            return Err(GpuError::Platform(format!("picture data {} bytes, its levels need {need}", data.len())));
+        }
+        let image = Image::with_levels(gpu, width.max(1), height.max(1), levels, IMAGE_FORMAT, vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::HOST_TRANSFER_EXT, Owner::Pictures)?;
+        let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: levels, base_array_layer: 0, layer_count: 1 };
+        let transition = [vk::HostImageLayoutTransitionInfoEXT::default().image(image.handle).old_layout(vk::ImageLayout::UNDEFINED).new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL).subresource_range(range)];
+        // SAFETY: the image is fresh, made with HOST_TRANSFER usage and bound to memory; nothing
+        // else uses it (it is not in the texture array yet); its layout is in the device's copy
+        // destinations (checked at device selection).
+        unsafe { hc.transition_image_layout(&transition) }.ctx("vkTransitionImageLayoutEXT")?;
+        let mut regions = Vec::with_capacity(levels as usize);
+        let mut at = 0usize;
+        for l in 0..levels {
+            let [w, h] = level_size(width, height, l);
+            let n = w as usize * h as usize * 4;
+            let layers = vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: l, base_array_layer: 0, layer_count: 1 };
+            regions.push(vk::MemoryToImageCopyEXT::default().host_pointer(data[at..at + n].as_ptr().cast()).image_subresource(layers).image_extent(vk::Extent3D { width: w, height: h, depth: 1 }));
+            at += n;
+        }
+        let info = vk::CopyMemoryToImageInfoEXT::default().dst_image(image.handle).dst_image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL).regions(&regions);
+        // SAFETY: as above; each region's host pointer covers its level's tightly packed texels
+        // inside `data` (its length checked above), which outlives the call.
+        unsafe { hc.copy_memory_to_image(&info) }.ctx("vkCopyMemoryToImageEXT")?;
         Ok(ImageTexture { image })
     }
 

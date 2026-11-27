@@ -63,6 +63,9 @@ pub struct DeviceInfo {
     /// The driver's pipeline cache UUID: with the vendor, device and driver version, what the
     /// persisted pipeline cache is keyed by (render's DR-74).
     pub pipeline_cache_uuid: [u8; 16],
+    /// The device writes images from the host (`VK_EXT_host_image_copy`) in the pictures' format
+    /// and the layout they are sampled in: the image worker writes pictures itself (render's DR-81).
+    pub host_image_copy: bool,
 }
 
 impl DeviceInfo {
@@ -97,6 +100,7 @@ impl DeviceInfo {
             queue_priority: "none".into(),
             driver_loading: "none".into(),
             pipeline_cache_uuid: [0; 16],
+            host_image_copy: false,
         }
     }
 }
@@ -116,6 +120,8 @@ pub struct DeviceShared {
     pub(crate) fence_fd: ash::khr::external_fence_fd::Device,
     /// Present when `info.timeline_export` (render's DR-60).
     pub(crate) semaphore_fd: Option<ash::khr::external_semaphore_fd::Device>,
+    /// Present when `info.host_image_copy` (render's DR-81).
+    pub(crate) host_copy: Option<ash::ext::host_image_copy::Device>,
     pub(crate) surface_ext: Option<ash::khr::surface::Instance>,
     pub(crate) wayland_ext: Option<ash::khr::wayland_surface::Instance>,
     pub(crate) swapchain_ext: Option<ash::khr::swapchain::Device>,
@@ -283,6 +289,9 @@ impl Gpu {
         if picked.info.timeline_export {
             dev_exts.push(ash::khr::external_semaphore_fd::NAME.as_ptr());
         }
+        if picked.info.host_image_copy {
+            dev_exts.push(ash::ext::host_image_copy::NAME.as_ptr());
+        }
         if cfg.wsi {
             dev_exts.push(ash::khr::swapchain::NAME.as_ptr());
             if picked.incremental_present {
@@ -325,7 +334,11 @@ impl Gpu {
             let qci = [if p.is_some() { base.push_next(&mut gp) } else { base }];
             let mut f12c = f12;
             let mut f13c = f13;
+            let mut hic = vk::PhysicalDeviceHostImageCopyFeaturesEXT::default().host_image_copy(true);
             let mut f2c = vk::PhysicalDeviceFeatures2::default().features(f10).push_next(&mut f12c).push_next(&mut f13c);
+            if picked.info.host_image_copy {
+                f2c = f2c.push_next(&mut hic);
+            }
             let dev_info = vk::DeviceCreateInfo::default().queue_create_infos(&qci).enabled_extension_names(&exts).push_next(&mut f2c);
             // SAFETY: the create info chain lives until the call returns; `picked.pdev` came
             // from this instance.
@@ -355,6 +368,7 @@ impl Gpu {
 
         let fence_fd = ash::khr::external_fence_fd::Device::new(&instance, &device);
         let semaphore_fd = picked.info.timeline_export.then(|| ash::khr::external_semaphore_fd::Device::new(&instance, &device));
+        let host_copy = picked.info.host_image_copy.then(|| ash::ext::host_image_copy::Device::new(&instance, &device));
         let (surface_ext, wayland_ext, swapchain_ext) = if cfg.wsi {
             (
                 Some(ash::khr::surface::Instance::new(&entry, &instance)),
@@ -385,6 +399,7 @@ impl Gpu {
                 mem_props,
                 fence_fd,
                 semaphore_fd,
+                host_copy,
                 surface_ext,
                 wayland_ext,
                 swapchain_ext,
@@ -516,6 +531,38 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         sem_props.external_semaphore_features.contains(vk::ExternalSemaphoreFeatureFlags::EXPORTABLE)
     };
 
+    // Pictures written from the host (render's DR-81): the extension and its feature, the pictures'
+    // format with host transfers in optimal tiling, and the layout they are sampled in among those
+    // a host copy may write.
+    let host_image_copy = has(ash::ext::host_image_copy::NAME) && {
+        let mut hic = vk::PhysicalDeviceHostImageCopyFeaturesEXT::default();
+        let mut f = vk::PhysicalDeviceFeatures2::default().push_next(&mut hic);
+        // SAFETY: see above.
+        unsafe { instance.get_physical_device_features2(pdev, &mut f) };
+        hic.host_image_copy == vk::TRUE
+    } && {
+        let mut p3 = vk::FormatProperties3::default();
+        let mut p2 = vk::FormatProperties2::default().push_next(&mut p3);
+        // SAFETY: see above.
+        unsafe { instance.get_physical_device_format_properties2(pdev, super::textures::IMAGE_FORMAT, &mut p2) };
+        p3.optimal_tiling_features.contains(vk::FormatFeatureFlags2::HOST_IMAGE_TRANSFER_EXT | vk::FormatFeatureFlags2::SAMPLED_IMAGE)
+    } && {
+        let mut count = vk::PhysicalDeviceHostImageCopyPropertiesEXT::default();
+        {
+            let mut p2 = vk::PhysicalDeviceProperties2::default().push_next(&mut count);
+            // SAFETY: see above.
+            unsafe { instance.get_physical_device_properties2(pdev, &mut p2) };
+        }
+        let mut layouts = vec![vk::ImageLayout::UNDEFINED; count.copy_dst_layout_count as usize];
+        let mut props = vk::PhysicalDeviceHostImageCopyPropertiesEXT::default().copy_dst_layouts(&mut layouts);
+        {
+            let mut p2 = vk::PhysicalDeviceProperties2::default().push_next(&mut props);
+            // SAFETY: see above; the layouts array has the count the driver gave.
+            unsafe { instance.get_physical_device_properties2(pdev, &mut p2) };
+        }
+        layouts.contains(&vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+    };
+
     // SAFETY: see above.
     let families = unsafe { instance.get_physical_device_queue_family_properties(pdev) };
     let family = families.iter().enumerate().find(|(_, f)| f.queue_flags.contains(vk::QueueFlags::GRAPHICS) && f.timestamp_valid_bits > 0);
@@ -566,6 +613,7 @@ fn check_device(instance: &ash::Instance, pdev: vk::PhysicalDevice, cfg: DeviceC
         queue_priority: if priority_ext_khr { "khr".into() } else { "default".into() },
         driver_loading: String::new(),
         pipeline_cache_uuid: props.pipeline_cache_uuid,
+        host_image_copy,
     };
     Ok((rank, Picked { pdev, queue_family: queue_family as u32, incremental_present, info }))
 }

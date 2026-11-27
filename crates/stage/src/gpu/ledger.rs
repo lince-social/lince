@@ -387,4 +387,80 @@ mod tests {
             step("  dropped");
         }
     }
+
+    /// How the driver lays out and backs a picture (render's round 11): a 256 px picture with its
+    /// mips as the Stage makes it, and the variants that may leave out its compression (CCS) — the
+    /// memory requirements (size, alignment) and the driver's own memory per picture (its private
+    /// buffer object per image), over 64 pictures each. A measurement on the real GPU, with the
+    /// hang watcher: `--ignored --nocapture pictures_by_creation`.
+    #[test]
+    #[ignore = "a measurement on the real GPU"]
+    fn pictures_by_creation() {
+        use ash::vk;
+        use crate::gpu::{DeviceConfig, Gpu};
+        let gpu = Gpu::new(DeviceConfig::default()).expect("a device");
+        let shared = gpu.shared.clone();
+        // SAFETY: the physical device belongs to this instance.
+        let exts = unsafe { shared.instance.enumerate_device_extension_properties(shared.pdev) }.unwrap_or_default();
+        for want in ["VK_EXT_image_compression_control", "VK_EXT_host_image_copy", "VK_EXT_image_drm_format_modifier"] {
+            let has = exts.iter().any(|e| e.extension_name_as_c_str().is_ok_and(|n| n.to_bytes() == want.as_bytes()));
+            println!("{want}: {has}");
+        }
+        let kernel = || crate::proof::procfs::drm_clients().iter().map(|c| c.total_kib * 1024).sum::<u64>();
+        let levels = 9;
+        let srgb_unorm = [vk::Format::R8G8B8A8_SRGB, vk::Format::R8G8B8A8_UNORM];
+        let srgb_uint = [vk::Format::R8G8B8A8_SRGB, vk::Format::R32_UINT];
+        let variants: [(&str, vk::ImageUsageFlags, vk::ImageCreateFlags, &[vk::Format]); 4] = [
+            ("as the Stage makes it", vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST, vk::ImageCreateFlags::empty(), &[]),
+            ("mutable, SRGB and UNORM views", vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST, vk::ImageCreateFlags::MUTABLE_FORMAT, &srgb_unorm),
+            ("mutable, SRGB and R32_UINT views", vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST, vk::ImageCreateFlags::MUTABLE_FORMAT, &srgb_uint),
+            ("with storage usage", vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::STORAGE, vk::ImageCreateFlags::MUTABLE_FORMAT, &srgb_unorm),
+        ];
+        for (name, usage, flags, formats) in variants {
+            let before = kernel();
+            let mut images = Vec::new();
+            let mut req = vk::MemoryRequirements::default();
+            for _ in 0..64 {
+                let mut list = vk::ImageFormatListCreateInfo::default().view_formats(formats);
+                let mut info = vk::ImageCreateInfo::default()
+                    .image_type(vk::ImageType::TYPE_2D)
+                    .format(vk::Format::R8G8B8A8_SRGB)
+                    .extent(vk::Extent3D { width: 256, height: 256, depth: 1 })
+                    .mip_levels(levels)
+                    .array_layers(1)
+                    .samples(vk::SampleCountFlags::TYPE_1)
+                    .tiling(vk::ImageTiling::OPTIMAL)
+                    .usage(usage)
+                    .flags(flags)
+                    .sharing_mode(vk::SharingMode::EXCLUSIVE)
+                    .initial_layout(vk::ImageLayout::UNDEFINED);
+                if !formats.is_empty() {
+                    info = info.push_next(&mut list);
+                }
+                // SAFETY: valid create info on a live device; destroyed below.
+                match unsafe { shared.device.create_image(&info, None) } {
+                    Ok(image) => {
+                        // SAFETY: a live image of this device.
+                        req = unsafe { shared.device.get_image_memory_requirements(image) };
+                        images.push(image);
+                    }
+                    Err(e) => {
+                        println!("{name}: not made: {e:?}");
+                        break;
+                    }
+                }
+            }
+            let after = kernel();
+            println!(
+                "{name:36} size {:7} B, alignment {:6} B; the driver's memory {:+.1} KiB a picture without memory bound",
+                req.size,
+                req.alignment,
+                (after as f64 - before as f64) / 1024.0 / images.len().max(1) as f64
+            );
+            for image in images {
+                // SAFETY: never bound nor used.
+                unsafe { shared.device.destroy_image(image, None) };
+            }
+        }
+    }
 }

@@ -299,8 +299,8 @@ pub struct FramePool {
     watch: Option<super::fence::FenceWatch>,
     /// Whether a frame's sync file gets its vblank as a deadline (DR-25).
     deadlines: bool,
-    /// The newest slice waited for at its submission, on a device without the timeline (tests on
-    /// lavapipe only: `begin_slice` refuses there).
+    /// The newest slice waited for at its submission, on a CPU device without the timeline
+    /// (lavapipe: `begin_slice` refuses on a GPU without it).
     waited_through: u64,
 }
 
@@ -570,23 +570,13 @@ impl FramePool {
     /// its own in the frames' sequence, at `serial` (the Stage's next serial, `Stage::take_serial`),
     /// in a free frame slot. Its command buffer is begun with its first timestamp; the caller
     /// records its work and submits it ([`SliceEncoder::submit`]). It signals the frames' timeline
-    /// at its serial, so it needs the timeline (DR-60): `Missing` without one, `Exhausted` with no
-    /// free slot.
+    /// at its serial, so it needs the timeline (DR-60): `Missing` without one on a GPU,
+    /// `Exhausted` with no free slot. A CPU device (lavapipe) without the timeline may begin one,
+    /// waited for at its submission, so every slice path runs there under validation first.
     pub fn begin_slice(&mut self, serial: u64) -> GpuResult<SliceEncoder<'_>> {
-        if self.watch.is_none() {
+        if self.watch.is_none() && self.shared.info.device_type != "CPU" {
             return Err(GpuError::Missing("the frames' timeline for an effect slice".into()));
         }
-        self.begin_slice_in(serial)
-    }
-
-    /// [`FramePool::begin_slice`] on a device without the timeline: the slice is waited for at its
-    /// submission. Tests on lavapipe only.
-    #[cfg(test)]
-    fn begin_slice_waited(&mut self, serial: u64) -> GpuResult<SliceEncoder<'_>> {
-        self.begin_slice_in(serial)
-    }
-
-    fn begin_slice_in(&mut self, serial: u64) -> GpuResult<SliceEncoder<'_>> {
         if serial <= self.last_submitted {
             return Err(GpuError::Platform(format!("slice serial {serial} not above {}", self.last_submitted)));
         }
@@ -702,7 +692,7 @@ impl SliceEncoder<'_> {
             let queue = self.pool.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
             // SAFETY: the queue lock is held; the command buffer is complete; the timeline's value
             // is this slice's serial, above every serial submitted before (`begin_slice`); without
-            // a timeline (tests) the slot's fence is unsignalled and unused (its slot was free).
+            // a timeline (lavapipe) the slot's fence is unsignalled and unused (its slot was free).
             unsafe { dev.queue_submit2(*queue, &[submit], if timeline.is_some() { vk::Fence::null() } else { fence }) }.ctx("vkQueueSubmit2")?;
         }
         self.submitted = true;
@@ -2021,7 +2011,7 @@ mod tests {
         let out = Buffer::with_owner(&gpu, 64 << 10, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead, Owner::Other).expect("buffer");
         let dev = gpu.shared.device.clone();
         fn begin(pool: &mut FramePool, serial: u64) -> GpuResult<SliceEncoder<'_>> {
-            if pool.watch.is_some() { pool.begin_slice(serial) } else { pool.begin_slice_waited(serial) }
+            pool.begin_slice(serial)
         }
         let wait = |pool: &mut FramePool, serial: u64| {
             let t0 = std::time::Instant::now();

@@ -759,12 +759,13 @@ pools), the World's ring on a worker (70ac0fdd), F5's slices (DR-80), host-writt
 
 1. ~~The spatial, world and capture pipelines made on first use~~ (done, DR-82: −2.2 MiB of the
    driver's memory in every 2D session, the late step 35 → 20 ms). **The virtual clock's stepped
-   test flakes about once in 30 runs** (`virtual_gpu_null::stepped_a_period_at_a_time…`, its two
-   tests in parallel): frames stop early (45 or 58 of 59–62), so something a real-time turn does
-   between steps still changes the outcome; the failing table is in
+   test flakes about once in 30 runs with its binary's two tests in parallel, never in 30 run one
+   at a time** (`virtual_gpu_null::stepped_a_period_at_a_time…`): frames stop early (45 or 58 of
+   59–62) after a normal flip, so under CPU contention something a real-time turn does between
+   steps still changes the outcome; the failing table is in
    `target/next-render/measure/vclock-flake-1126/stepped-fail.log`. Find it before more tests move
-   to the virtual clock (suspects: raster results landing in a turn at a frozen time, a turn that
-   composes without damage and leaves the clock idle).
+   to the virtual clock (suspects: a compose that finds no damage for a target already drawn and
+   leaves the clock idle with the sweep still on; a turn's step at a stale time).
 2. **The Program's lines**, routed by main: `driver_env::set_for_process()` first in lince-next's
    main and `remove_from`/`names()` in its spawners (DR-79); `cache_file::set_cache_dir` (DR-74,
    done by the Program in 41ce7d86). Then lince-next's start-up and a terminal-and-editor session's
@@ -779,8 +780,11 @@ pools), the World's ring on a worker (70ac0fdd), F5's slices (DR-80), host-writt
    `ShellRequest::SetSummary`) and shell's `cards.rs`/`placements.rs`, then `stage/titles.rs` draws
    it. Also from DR-63: a gesture resize does not re-encode the proxy stream (`selected_resized` in
    shell's `select.rs`).
-5. **Live text at zoom 1.5** (main's item 5): `livetext` at zoom 1.5 against 1 (DR-75 made it
-   possible).
+5. ~~Live text at zoom 1.5~~ (measured, `measure.sh livetext15`, 26 November 23:04–23:07 under the
+   lock, quiet, `bins/stage-proof-dr82pre`, three runs each, median: zoom 1.5 against 1, on time
+   99.72 % against 99.44 %, late 1 against 2, longest late run 1 both, GPU p50 1.435 against
+   1.737 ms (fewer cards on screen), compose p50 0.246 against 0.243 ms; back to back 348 against
+   321 frames a second). Live text at 1.5 is exact (DR-75) and costs nothing more.
 6. **`planes_null`'s 2 s waits** failed once under a load of about 10 (the 3D agent's report,
    `a_video_window_goes_on_an_overlay_plane_and_its_next_frames_go_out_alone`, line 483): convert its
    timed waits to the virtual clock (DR-78), as `virtual_gpu_null` does.

@@ -252,6 +252,15 @@ for rep in 1 2 3; do
         wrun "p81-host-$tag-$rep" images --seconds 10 --one-output --pictures "$scen"
       done
       ;;
+    livetext15)
+      # Live text panned at zoom 1.5 against zoom 1 (main's round 11, item 5; DR-75 made the proof's
+      # Live text real Live chunks, exact at any zoom): paced at 60 Hz, then back to back.
+      lt=(pan --one-output --body-lines 6 --live-text --pointer 500)
+      wrun "lt15-z1-$rep" "${lt[@]}" --zoom 1 --seconds 12
+      wrun "lt15-z15-$rep" "${lt[@]}" --zoom 1.5 --seconds 12
+      wrun "lt15-z1-b2b-$rep" "${lt[@]}" --zoom 1 --seconds 6 --unpaced
+      wrun "lt15-z15-b2b-$rep" "${lt[@]}" --zoom 1.5 --seconds 6 --unpaced
+      ;;
     shown81)
       # When the first look is complete — every summary arrived and the outputs idle for the first
       # time, no picture still landing (`bring_up_shown_ms`) — host-written pictures (DR-81) against

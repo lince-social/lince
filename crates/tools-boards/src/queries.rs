@@ -134,6 +134,16 @@ pub enum BoardQuery {
     /// true when its results are complete), then a `result` row per result (`name` its title,
     /// `source`, `concept_id` the item's id at its source).
     KnowledgeSearch { text: Arc<str>, sources: Vec<Arc<str>> },
+    /// A thread's calls (M5–M7): a `live` row per participant of its live call (`name`, `source` the
+    /// Organ), then a `finished` row per finished call, newest first (`name` who started it,
+    /// `created_at` when, `amount` its duration in seconds). Presence arrives as row changes.
+    Calls { thread: RecordId },
+    /// Who can take part in a thread's calls and groups (M15, M18, M46–M49): a `person` row per Person
+    /// to call as (`name`; `personal` true when admitted; a write of `personal` admits or revokes), a
+    /// `member` row per group member (`name`, `visibility` "accepted", "invited" or "removed"; a write
+    /// of `visibility` "removed" removes it), an `organ` row per contact that can be invited (`name`;
+    /// `preferred` true when in the thread now).
+    CallMembership { thread: RecordId },
     /// At most 12 Records to mention for `text` (T57), ranked by the backend: the exact short name
     /// first, then those starting with the text, then by title and id, matching the short name,
     /// the title or the id case-insensitively; empty text lists Records without a short name
@@ -160,6 +170,8 @@ impl BoardQuery {
             BoardQuery::History { record } => format!("history of record {record}").into(),
             BoardQuery::Mentions { text } => format!("mention records: {text}").into(),
             BoardQuery::Publications { lingua } => format!("publications of lingua {lingua}").into(),
+            BoardQuery::Calls { thread } => format!("calls of thread {thread}").into(),
+            BoardQuery::CallMembership { thread } => format!("call membership of thread {thread}").into(),
             BoardQuery::Inspect(i) => format!("inspect {}", i.json()).into(),
             BoardQuery::HeadSearch { text } => format!("records with head: {text}").into(),
             BoardQuery::KnowledgeSources => "knowledge sources".into(),
@@ -195,6 +207,12 @@ pub fn parse(q: &str) -> Option<BoardQuery> {
     }
     if let Some(concept) = id_after("definitions of concept ") {
         return Some(BoardQuery::Definitions { concept });
+    }
+    if let Some(thread) = id_after("calls of thread ") {
+        return Some(BoardQuery::Calls { thread });
+    }
+    if let Some(thread) = id_after("call membership of thread ") {
+        return Some(BoardQuery::CallMembership { thread });
     }
     if let Some(lingua) = id_after("publications of lingua ") {
         return Some(BoardQuery::Publications { lingua });
@@ -250,6 +268,8 @@ mod tests {
             BoardQuery::Mentions { text: "an".into() },
             BoardQuery::Mentions { text: "".into() },
             BoardQuery::Publications { lingua: 3 },
+            BoardQuery::Calls { thread: 201 },
+            BoardQuery::CallMembership { thread: 201 },
             BoardQuery::Inspect(Inspect::Publication { publication: 30 }),
             BoardQuery::Inspect(Inspect::Package { package: "{\"format\":1}\n spaced".into() }),
             BoardQuery::Inspect(Inspect::Export { lingua: 3 }),

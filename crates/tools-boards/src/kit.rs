@@ -132,6 +132,13 @@ pub fn on_submit(w: &mut World, f: NodeIdx, action: impl Fn(&mut World) + 'stati
     }
 }
 
+/// The rows of subscription `sub`, as Records, tracked.
+pub fn sub_rows(w: &mut World, sub: lince_content::bus::SubId) -> Vec<lince_content::bus::RecordId> {
+    let keys = w.sub_keys(sub);
+    let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
+    keys.into_iter().map(|k| recs.get(&k).copied().unwrap_or(k)).collect()
+}
+
 /// A signal created outside every item's scope: view state that survives the item being
 /// released and rebuilt (PORTING §5).
 pub fn kept<T: 'static>(w: &mut World, scope: ScopeId, v: T) -> Signal<T> {

@@ -377,6 +377,14 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         });
         w.semantics(save, Semantics { role: Role::Label, name: Some("Title save state".into()), ..Default::default() });
     });
+    // T86, M1: each page has the call bar.
+    let bar = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        if let Some(t) = w.get(s.shown) {
+            crate::communication::call_bar(w, bar, t);
+        }
+    });
     messages(w, col, st);
     composer::composer(w, col, st);
 }

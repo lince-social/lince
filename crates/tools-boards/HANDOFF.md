@@ -42,6 +42,10 @@ in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
   meanings, and a reduced Knowledge sources tab (six tabs). New contract items: `BoardQuery::{Publications,
   Inspect(..), HeadSearch, KnowledgeSources, KnowledgeSearch}` and fifteen `Action`s (see `outbox.rs`); the
   adapter answers none yet.
+- **Communication without media** (B-51, `src/communication.rs`): the call bar on each thread page and
+  `Kind::CallWindow(CallDef)`, one element the Program declares pinned top-right (500 px wide); queries
+  `Calls { thread }` and `CallMembership { thread }`, action `InviteGroup`, membership writes of `personal`
+  (admission) and `visibility` ("removed"). The media parts wait for the media core.
 
 ## Made by Content under main's one-off (26 November, round 8; Boards paused)
 

@@ -19,12 +19,14 @@
 //! | [`threads`] | a Record's conversations: tabs, messages, the composer |
 //! | [`queries`] | the queries the boards subscribe to: the typed contract with the Program |
 //! | [`ontology`] | Vocabularies, concepts and their tree, assertions, terms, Record history |
+//! | [`communication`] | the call bar and the call window, without media |
 //!
 //! The Program installs the boards once ([`Boards::install`]) and gives each native item the
 //! builder of its kind ([`Boards::builder`]).
 
 pub mod assertions;
 pub mod calendar;
+pub mod communication;
 pub mod date;
 pub mod kit;
 pub mod notifications;
@@ -64,6 +66,8 @@ pub enum Kind {
     Threads(threads::ThreadsDef),
     /// The ontology (O1–O83).
     Ontology(ontology::OntologyDef),
+    /// The call window, one for the interface (M9–M20, M46–M50; media parts wait for the core).
+    CallWindow(communication::CallDef),
 }
 
 struct Shared {
@@ -76,6 +80,7 @@ struct Shared {
     calendars: lince_content::view_state::PerItem<calendar::State>,
     ontologies: lince_content::view_state::PerItem<ontology::State>,
     drafts: Rc<threads::drafts::Drafts>,
+    calls: Rc<communication::CallState>,
 }
 
 /// The installed boards and the view state they keep apart from their rows.
@@ -101,7 +106,8 @@ impl Boards {
         let utc = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_secs() / 86_400) as i32);
         let env = w.within(scope, |w| Rc::new(calendar::Env { today: w.signal(utc), areas: w.signal(Vec::new()) }));
         let drafts = Rc::new(threads::drafts::Drafts::new(w, scope));
-        Boards { shared: Rc::new(Shared { scope, notices: RefCell::new(FxHashMap::default()), views: RefCell::new(FxHashMap::default()), outbox, env, calendars: Default::default(), ontologies: Default::default(), drafts }) }
+        let calls = Rc::new(communication::CallState::new(w, scope));
+        Boards { shared: Rc::new(Shared { scope, notices: RefCell::new(FxHashMap::default()), views: RefCell::new(FxHashMap::default()), outbox, env, calendars: Default::default(), ontologies: Default::default(), drafts, calls }) }
     }
 
     /// Every thread's unsent message (T84): the Program saves [`threads::drafts::Drafts::saved`]
@@ -185,6 +191,9 @@ impl Boards {
             }),
             Kind::Threads(d) => Rc::new(move |w: &mut World, item, root| {
                 threads::threads(w, item, root, d, b.outbox(), b.drafts());
+            }),
+            Kind::CallWindow(_) => Rc::new(move |w: &mut World, item, root| {
+                communication::call_window(w, item, root, b.shared.calls.clone(), b.outbox());
             }),
             Kind::Ontology(d) => Rc::new(move |w: &mut World, item, root| {
                 let st = b.shared.ontologies.get_or_make(w, item, ontology::State::new);

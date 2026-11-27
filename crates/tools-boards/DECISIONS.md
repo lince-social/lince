@@ -259,6 +259,21 @@ workstream delivers; **reading**: a choice between possible readings.
   after its second inspection; `threads::unsubscribe` now notifies the ended subscription's signal, so readers
   track the one the next subscription uses.
 
+## Round 3: communication without media
+
+- **B-51 — Communication is built to the media line** (remaining in part; M1–M59). Built: the call bar on every
+  thread page (its buttons, the live call's participants and the finished calls, from one live query: presence
+  pushed as rows, a hidden bar asks for nothing, M7 changed), and the call window as one ordinary element (`05u`
+  #38) that a bar opens with the named event `open-call` (payload `CallRequest { thread, intent }`): the status
+  line (polite, M17 changed), the Persons to call as, and the group section — Organs for a new group (at most 5,
+  the thread's current ones first), "Create group invitation" (an action; its receipt's outcome in the status),
+  the members with "Remove from group", per Person "Admit {name}" / "Revoke admission for {name}", the last two
+  writes of membership rows shown at once and reverted with the reason (M46, M48–M50 changed). A bar's request
+  while the window is open for another thread says so (M8 changed). Not built, waiting for the media core
+  (surfaces and audio): joining with sources, tiles, devices, screen sharing, leaving and ending (M21–M45),
+  automatic calls (M51–M54), the credits list (M58); the call buttons say "Calls need the media core, which this
+  interface does not have yet." Membership and calls are live queries (`Calls`, `CallMembership`).
+
 ## Needs sent to `main` (with the local stand-in used meanwhile)
 
 Recorded as they are sent; each names the capability, its owner and the stand-in.

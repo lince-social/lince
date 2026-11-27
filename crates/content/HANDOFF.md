@@ -45,6 +45,19 @@ the Protein Area (`protein`), the Todo (`todo`), the Kanban (`kanban`), the code
 (`composition`, each in an isolating Area of its own), custom Castles (`castles`), the Organ
 library (`organ`); `Tools` installs them for the Program.
 
+## Made by Stage · shell under main's one-off (round 10, 2026-11-27, Content paused)
+
+- **A drag onto a live preview** (stage DS-81; Overview's OV24–OV32): `World::preview_drag(node,
+  start, hear)` in `drag.rs` — the drag-out's 5 px rule shared (`drag_press`, `drag_motion`); past
+  it `start` (`PreviewDragFn` → `PreviewDragStart { carry, follower }`) is called once, so a
+  follower can be made on demand, and `ShellRequest::PreviewDrag` goes to the Stage; the control
+  hears `PreviewDragEvent::Over { over, at }` (the live preview under the pointer, the pointer in
+  the item's space) and `Ended { carry, moved }` once, from `UiEvent::PreviewDrag` and
+  `PreviewDragEnded` (`content.rs`); the region carries `hit_flags::DRAG` (`encode.rs`);
+  `Handlers::preview_drag`, `preview_hear` (`rows.rs`). Test `protocol`
+  `a_press_that_travels_5_px_drags_an_element_onto_previews`. Overview's use is in
+  `tools-workspace` (its HANDOFF).
+
 ## Round 9 (2026-11-26): what was added
 
 - **User compositions on the template path** (C-116, queue item 1; 049434c3, aa0fd996): a
@@ -548,16 +561,15 @@ files (2 ignored).
 1. **The text tools: done.** The phrase comes from round 2's plan ("the text tools, the code
    buffer and the terminal grid"): the text-based tools — the code editor, the terminal and
    Markdown — all built in rounds 3–5 (main, round 9).
-2. Overview's edge scrolling is ready on Content's side (C-120); the Stage's drag between
-   previews (OV26–OV32) must report the pointer's height in the list while it drags and call
-   `Workspace::overview_edge` (or send an event the tools forward to it).
+2. ~~Overview's edge scrolling driven by the Stage's drag between previews~~ (done in round 10 by
+   shell under main's one-off: stage DS-81, `World::preview_drag`, above).
 3. Smaller, from C-116/C-117: release a composition's template when no item uses it (today one
    per distinct document a session shows); keep a label's Parley layout for its runs, so a
    document read with a screen reader attached does not lay out each entering block twice (about
    0.35 ms more per 240 px step with a client).
 4. The picker's name field: **done** in round 9 (C-121, tools-workspace EL-54). The Program
-   registers `FileGrants::set_on_created` to keep a created file's grant read-write across
-   restarts (told to it).
+   registers `FileGrants::set_on_created` and keeps a created file's grant read-write across
+   restarts (48c1d167, its P-65).
 4. Overview (its previews are live: the Program sets `Model::overview_spaces` since 849ece69); edge
    scrolling while dragging an item (OV33) on the Content-owned group offset — a Stage animation
    would need a Stage scroller shared by two elements, else Content steps the group once a frame

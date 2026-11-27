@@ -54,6 +54,7 @@ members = [
     "crates/tools-boards",
     "crates/controls",
     "crates/tools-workspace",
+    "crates/tools-records",
     "crates/host-drm",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",

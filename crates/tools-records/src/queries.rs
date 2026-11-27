@@ -1,0 +1,61 @@
+//! The queries the Record tools subscribe to: the contract with the Program's adapter, typed, with
+//! one source of truth. A tool subscribes with [`RecordQuery::to_query`]; the adapter reads a
+//! subscription's query with [`parse`] and translates it into a backend watch
+//! (`crates/next/src/adapter/records.rs`).
+
+use lince_content::bus::RecordId;
+use std::sync::Arc;
+
+/// People offered by an assignee picker (RV41): at most this many rows.
+pub const PEOPLE: u32 = 100;
+
+/// A query of the Record tools.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RecordQuery {
+    /// One Record in full, live (RV8): its properties (`head`, `body`, `slug`, `quantity`,
+    /// `assertions`, `kind`), its work data (`start_date`, `due_date`, `estimate_min`,
+    /// `spent_seconds`, `running_since`, `work_logs`) and its `assignees`, as the subscription's
+    /// fields ask. One row, or none while the Record is unavailable (RV13).
+    Record { record: RecordId },
+    /// People — Records of kind person — whose title or slug contains `text`, ignoring case, by
+    /// title, windowed (RV41 changed): `head`, `slug`.
+    People { text: Arc<str> },
+}
+
+impl RecordQuery {
+    /// The query text a subscription carries.
+    pub fn to_query(&self) -> Arc<str> {
+        match self {
+            RecordQuery::Record { record } => format!("record {record}").into(),
+            RecordQuery::People { text } => format!("people matching: {text}").into(),
+        }
+    }
+}
+
+/// The Record query a subscription's text names, if it is one.
+pub fn parse(q: &str) -> Option<RecordQuery> {
+    if let Some(r) = q.strip_prefix("record ") {
+        return r.parse().ok().map(|record| RecordQuery::Record { record });
+    }
+    if let Some(t) = q.strip_prefix("people matching: ") {
+        return Some(RecordQuery::People { text: t.into() });
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_query_round_trips() {
+        let all = [RecordQuery::Record { record: 7 }, RecordQuery::Record { record: u64::MAX }, RecordQuery::People { text: "".into() }, RecordQuery::People { text: "ana: maria".into() }];
+        for q in all {
+            assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());
+        }
+        assert_eq!(&*RecordQuery::Record { record: 7 }.to_query(), "record 7");
+        assert_eq!(parse("record seven"), None);
+        assert_eq!(parse(r#"{"source":"record"}"#), None, "a Protein is not a Record query");
+        assert_eq!(parse("notices"), None, "a board query is not a Record query");
+    }
+}

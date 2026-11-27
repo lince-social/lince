@@ -76,6 +76,38 @@ impl WlPointerHandle {
         self.known_pointers.lock().unwrap().push(pointer.downgrade());
     }
 
+    // lince: a `wl_pointer` made while its program already has the pointer hears `enter` at once,
+    // at the pointer's point and with the serial of the enter its program's other pointers heard
+    // (the one `set_cursor` must name), then `frame`, as wlroots does. Smithay sent nothing, so a
+    // program that made its pointer late heard no event until the pointer left its surface and
+    // came back.
+    pub(super) fn enter_new_pointer<D>(&self, handle: &PointerHandle<D>, pointer: &WlPointer)
+    where
+        D: SeatHandler + 'static,
+        <D as SeatHandler>::PointerFocus: WaylandFocus,
+    {
+        let Some(serial) = *self.last_enter.lock().unwrap() else {
+            return;
+        };
+        let Some((focus, origin)) = handle.inner.lock().unwrap().focus.clone() else {
+            return;
+        };
+        let Some(surface) = focus.wl_surface() else {
+            return;
+        };
+        if !surface.id().same_client_as(&pointer.id()) {
+            return;
+        }
+        let Some(data) = pointer.data::<PointerUserData<D>>() else {
+            return;
+        };
+        let location = (handle.current_location() - origin).to_client(data.client_scale.load(Ordering::Acquire));
+        pointer.enter(serial.into(), &surface, location.x, location.y);
+        if pointer.version() >= 5 {
+            pointer.frame();
+        }
+    }
+
     fn enter<D: SeatHandler + 'static>(&self, surface: &WlSurface, event: &MotionEvent) {
         *self.last_enter.lock().unwrap() = Some(event.serial);
 

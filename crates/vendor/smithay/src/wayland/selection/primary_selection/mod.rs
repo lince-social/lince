@@ -313,6 +313,8 @@ mod handlers {
         input::{Seat, SeatHandler},
         wayland::selection::{device::SelectionDevice, seat_data::SeatData},
     };
+    // lince: for the selection a device made late is given.
+    use crate::wayland::selection::SelectionTarget;
 
     use super::{
         device::PrimaryDeviceUserData, source::PrimarySourceUserData, PrimaryDeviceManagerGlobalData,
@@ -359,7 +361,7 @@ mod handlers {
             _resource: &PrimaryDeviceManager,
             request: primary_device_manager::Request,
             _data: &(),
-            _dhandle: &DisplayHandle,
+            dhandle: &DisplayHandle,
             data_init: &mut wayland_server::DataInit<'_, D>,
         ) {
             match request {
@@ -381,7 +383,12 @@ mod handlers {
                                 .get::<RefCell<SeatData<D::SelectionUserData>>>()
                                 .unwrap();
 
-                            seat_data.borrow_mut().add_device(device);
+                            let mut seat_data = seat_data.borrow_mut();
+                            seat_data.add_device(device.clone());
+                            // lince: a device made while its program has the focus gets the
+                            // current selection at once, as wlroots does (and as the data-control
+                            // devices here do); `send_selection` skips a device of another client.
+                            seat_data.send_selection::<D>(dhandle, SelectionTarget::Primary, Some(&device), false);
                         }
                         None => {
                             error!(

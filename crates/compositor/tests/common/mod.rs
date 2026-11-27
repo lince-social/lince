@@ -155,6 +155,9 @@ pub struct TestState {
     pub kb_mods: Vec<[u32; 4]>,
     pub keys: Vec<(u32, u32, u32)>,
     pub ptr_enter: Vec<(ObjectId, f64, f64, u32)>,
+    /// The `wl_pointer` each enter of `ptr_enter` reached, and the frames pointers heard.
+    pub ptr_enter_on: Vec<ObjectId>,
+    pub ptr_frames: u32,
     pub ptr_leave: u32,
     pub ptr_motion: Vec<(f64, f64)>,
     pub buttons: Vec<(u32, u32, u32)>,
@@ -590,11 +593,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for TestState {
 }
 
 impl Dispatch<wl_pointer::WlPointer, ()> for TestState {
-    fn event(state: &mut Self, _: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(state: &mut Self, ptr: &wl_pointer::WlPointer, event: wl_pointer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
         match event {
             wl_pointer::Event::Enter { serial, surface, surface_x, surface_y } => {
-                state.ptr_enter.push((surface.id(), surface_x, surface_y, serial))
+                state.ptr_enter.push((surface.id(), surface_x, surface_y, serial));
+                state.ptr_enter_on.push(ptr.id());
             }
+            wl_pointer::Event::Frame => state.ptr_frames += 1,
             wl_pointer::Event::Leave { .. } => state.ptr_leave += 1,
             wl_pointer::Event::Motion { surface_x, surface_y, .. } => state.ptr_motion.push((surface_x, surface_y)),
             wl_pointer::Event::Button { serial, button, state: s, .. } => {

@@ -266,6 +266,9 @@ where
     D: SeatHandler,
     D: CompositorHandler,
     <D as SeatHandler>::KeyboardFocus: WaylandFocus,
+    // lince: for the enter of a pointer made late (every user of `delegate_seat!` meets it
+    // already: the `wl_pointer` dispatch asks the same).
+    <D as SeatHandler>::PointerFocus: WaylandFocus,
     D: 'static,
 {
     fn request(
@@ -291,7 +294,12 @@ where
                 );
 
                 if let Some(ref ptr_handle) = inner.pointer {
-                    ptr_handle.wl_pointer.new_pointer(pointer);
+                    // lince: the seat's lock is let go first, so the pointer's own lock is never
+                    // taken under it (Smithay takes them the other way round in its grabs).
+                    let ptr_handle = ptr_handle.clone();
+                    drop(inner);
+                    ptr_handle.wl_pointer.new_pointer(pointer.clone());
+                    ptr_handle.wl_pointer.enter_new_pointer(&ptr_handle, &pointer);
                 } else {
                     // we should send a protocol error... but the protocol does not allow
                     // us, so this pointer will just remain inactive ¯\_(ツ)_/¯

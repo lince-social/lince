@@ -1147,6 +1147,15 @@ impl<D: SeatHandler + 'static> KeyboardHandle<D> {
         modifiers_changed
     }
 
+    /// lince: Sets the modifier state as given, its serialized masks included (latched
+    /// modifiers and the layout group too, which [`KeyboardHandle::set_modifier_state`] rebuilds
+    /// from the flags and loses), without touching this keyboard's xkb state: for a compositor
+    /// whose own xkb state interprets the keys it delivers with [`KeyboardHandle::input_forward`].
+    /// A `wl_keyboard` made later is told these modifiers after its `enter`.
+    pub fn set_forwarded_modifier_state(&self, mods_state: ModifiersState) {
+        self.arc.internal.lock().unwrap().mods_state = mods_state;
+    }
+
     /// Get the current led state
     pub fn led_state(&self) -> LedState {
         self.arc.internal.lock().unwrap().led_state

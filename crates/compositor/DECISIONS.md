@@ -360,8 +360,9 @@ something that stands in until a later round.
   constraint activate. A native compositor sends no motion for a click. Programs that hide their
   controls on motion (video players) or that read every motion as the user's hand saw one per
   click and per scroll step. A motion the caller routes (`pointer_motion`) is always sent, moved
-  or not: a program that makes its `wl_pointer` while its surface already has the pointer hears
-  nothing else (Smithay sends no `enter` to a new pointer object, as wlroots does; known issue).
+  or not: before round 6, a program that made its `wl_pointer` while its surface already had the
+  pointer heard nothing else (Smithay sent no `enter` to a new pointer object; wlroots does — now
+  V-01 item 5).
   **Not covered:** a confinement activated within a batch. Motion later in that batch, routed
   before the caller clamps, can still fall outside the region. The Stage clamps from its next
   turn, and motion waiting there (shell's DS-45). A whole-surface confinement, what games
@@ -549,6 +550,39 @@ something that stands in until a later round.
   4. `xwayland/xwm/{surface,mod}.rs` (round 4): `_NET_WM_PING` — `WMProtocol::Ping` read from
      `WM_PROTOCOLS`, `X11Surface::ping(timestamp)`, and the answer (sent back to the root window,
      naming the client window) as `XwmHandler::pong`, a new method with an empty default.
+  5. `wayland/seat/{mod,pointer}.rs`, `input/keyboard/mod.rs`,
+     `wayland/selection/primary_selection/mod.rs` (round 6, approved by `main`): objects a
+     program makes after it already has the pointer or the keyboard hear the seat's state at
+     once, as wlroots tells them.
+     - A `wl_pointer` made while its program has the pointer gets `enter`, at the pointer's
+       surface-local point, and `frame`. Smithay sent nothing, so a program that made its
+       pointer late heard no event until the pointer left its surface and came back. The serial
+       is the one its program's other pointers heard at their enter, which Smithay checks
+       `set_cursor` and cursor shapes against. wlroots (`seat_client_create_pointer`) sends
+       `enter` to the new pointer only, with a fresh serial (its `set_cursor` takes any recent
+       serial of the client), at the seat's stored point, then `frame`.
+     - `KeyboardHandle::set_forwarded_modifier_state` sets the modifier state as given, its
+       serialized masks included (latched modifiers and the layout group, which
+       `set_modifier_state` rebuilds from the flags and loses), without touching Smithay's xkb
+       state. The compositor keeps it equal to the Stage's masks (I-09), so a `wl_keyboard` made
+       late is told them after the `enter` Smithay already sends. Before, it was told Smithay's
+       untouched state, all zero: Caps Lock, Num Lock and the layout were wrong until the next
+       change. wlroots (`seat_client_create_keyboard`) sends the keymap and repeat info, then,
+       to the focused client, `enter` with the pressed keys and the keyboard's current
+       modifiers.
+     - A primary-selection device made while its program has the keyboard gets the current
+       selection at once, as Smithay's data-control devices already did. The compositor's own
+       `wl_data_device` has done the same since round 1 (X-02). wlroots
+       (`device_manager_handle_get_device`) sends a new device of the focused client the
+       selection, or none.
+     The `wl_seat` dispatch now also asks `PointerFocus: WaylandFocus`, which every user of
+     `delegate_seat!` meets already, since the `wl_pointer` dispatch asks the same. The old
+     `park` crate builds (`--features server`, its own `delegate_seat!`). Upstreamable, the
+     owner's call as for V-02. Tests: `tests/late.rs`, one per case, each failing without its
+     part (a late pointer: one enter at the point, its serial sets the cursor, a second late
+     pointer, no enter for a program without the pointer; a late keyboard: the Stage's
+     keymap, enter, exactly the masks, the text input's enter; late selection devices: both
+     selections, nothing for a program without the keyboard, the offer reads).
 
 - **V-02 — A vendored wayland-backend whose flush visits only clients with queued output**
   (round 4, approved by `main` on 26 November; `crates/vendor/wayland-backend-patched/`, the

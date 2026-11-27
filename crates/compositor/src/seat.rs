@@ -186,6 +186,12 @@ impl State {
         };
         let changed = self.stage_mods.map(|m| m.serialized) != Some(mods.serialized);
         self.stage_mods = Some(mods);
+        // The seat's own record too: a keyboard a program makes later is told it after its
+        // `enter` (V-01 item 5), and would otherwise hear the seat's untouched xkb state — Num
+        // Lock, Caps Lock and the layout wrong until the next change.
+        if let Some(kb) = self.seat.get_keyboard() {
+            kb.set_forwarded_modifier_state(mods);
+        }
         changed
     }
 

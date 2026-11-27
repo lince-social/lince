@@ -71,11 +71,18 @@ pub fn set_for_process() -> Result<(), NotSet> {
     Ok(())
 }
 
+/// The variables the Stage set in this process ([`set_for_process`]); none of the user's. Every
+/// spawner removes them from the environment of what it launches, however it describes that
+/// environment (a terminal's `PtyCommand` takes `(name, None)` pairs).
+pub fn names() -> &'static [&'static str] {
+    SET.get().map(Vec::as_slice).unwrap_or_default()
+}
+
 /// Takes the Stage's own driver settings out of a program's environment, so a program launched
 /// from the Stage's process runs with the driver as the user configured it. A setting the user
 /// made is inherited as usual.
 pub fn remove_from(cmd: &mut std::process::Command) {
-    for name in SET.get().map(Vec::as_slice).unwrap_or_default() {
+    for name in names() {
         cmd.env_remove(name);
     }
 }
@@ -100,6 +107,7 @@ mod tests {
         // (here given to the command, as inheritance would), is taken out of that program's
         // environment; another of the user's variables is kept.
         let _ = SET.set(vec!["ANV_DEBUG"]);
+        assert_eq!(names(), ["ANV_DEBUG"], "what the Stage set, for spawners without a `Command`");
         let mut cmd = std::process::Command::new("/bin/sh");
         cmd.args(["-c", "echo ${ANV_DEBUG-unset} ${OTHER-unset}"]).env("ANV_DEBUG", "no-slab").env("OTHER", "kept");
         remove_from(&mut cmd);

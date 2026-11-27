@@ -1660,3 +1660,72 @@ fn a_templates_logic_computes_hears_and_clicks_for_each_instance() {
     d.pump();
     assert_eq!(counts(&d), vec![Some("Count 3".to_string()), Some("Count 11".to_string()), None]);
 }
+
+/// Read-only text reaches assistive technology as text runs (C-110): a label's characters with
+/// their positions and where its words start, a Markdown paragraph in its faces, a code line on
+/// its cells; nothing of it is computed while no client is attached, and a label sent again after
+/// a change keeps its runs' ids.
+#[test]
+fn read_only_text_and_code_lines_reach_assistive_technology_as_runs() {
+    use lince_content::code::{CodeDef, LineFn};
+    use lince_content::markdown::{parse, MdLook};
+    let mut d = double();
+    let label = Rc::new(Cell::new(0));
+    let (l2, said) = (label.clone(), Rc::new(RefCell::new(Arc::<str>::from("Hello brave world"))));
+    let s2 = said.clone();
+    d.w().add_item(1, "Reading", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(8.0), panel());
+        let s3 = s2.clone();
+        let t = w.bound_label(col, LayoutStyle::default(), ink(14.0), move |_w| s3.borrow().clone());
+        w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+        l2.set(t);
+        let blocks = parse("A *quiet* paragraph.");
+        let look = MdLook { body: ink(14.0), mono: ink(13.0), strong: rgba(0, 0, 0, 255), emphasis: rgba(80, 80, 96, 255), link: rgba(70, 120, 230, 255), code: rgba(170, 64, 40, 255), muted: rgba(96, 102, 116, 255), code_fill: rgba(240, 241, 245, 255), rule: rgba(214, 217, 224, 255) };
+        w.markdown(col, LayoutStyle::default().w(Sizing::Fill(1.0)), &blocks, &look, None);
+        let line: LineFn = Rc::new(|_w: &mut World, i: u32| (Arc::from(if i == 0 { "let x_1 = f(2);" } else { "\tdone" }), None));
+        w.code_view(col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(80.0)), Visual::NONE, CodeDef { count: 2, style: ink(14.0), tab: 4, on_press: None }, line);
+    }));
+    d.place(1, [0.0, 0.0], [500.0, 300.0], Lod::Live);
+    d.pump();
+    assert_eq!(d.w().text.stats.access_runs, 0, "nothing for assistive technology without a client");
+    d.attach();
+    d.pump();
+    let updates = d.c.take_access_updates();
+    let nodes: Vec<(accesskit::NodeId, &accesskit::Node)> = updates.iter().flat_map(|u| u.nodes.iter().map(|(id, n)| (*id, n))).collect();
+    let runs_of = |text: &str| -> Vec<(accesskit::NodeId, accesskit::Node)> {
+        let (_, node) = nodes.iter().rev().find(|(_, n)| n.role() == accesskit::Role::Label && n.label() == Some(text)).copied().unwrap_or_else(|| panic!("the label {text}"));
+        node.children().iter().filter_map(|c| nodes.iter().rev().find(|(id, _)| id == c).map(|(id, n)| (*id, (*n).clone()))).filter(|(_, n)| n.role() == accesskit::Role::TextRun).collect()
+    };
+    // The label: its characters, their places from left to right, its three words.
+    let runs = runs_of("Hello brave world");
+    assert_eq!(runs.iter().filter_map(|(_, r)| r.value()).collect::<String>(), "Hello brave world");
+    let first = &runs[0].1;
+    assert_eq!(first.character_lengths().len(), first.value().unwrap().chars().count(), "one length per character");
+    let xs = first.character_positions().expect("positions");
+    assert!(xs.windows(2).all(|p| p[1] >= p[0]), "left to right: {xs:?}");
+    let starts: Vec<u8> = runs.iter().flat_map(|(_, r)| r.word_starts().iter().copied()).collect();
+    assert!(starts.starts_with(&[0]) && starts.len() >= 3, "where the words start: {starts:?}");
+    let ids: Vec<accesskit::NodeId> = runs.iter().map(|(id, _)| *id).collect();
+    // The Markdown paragraph, its emphasis in its face: its whole text in runs.
+    assert_eq!(runs_of("A quiet paragraph.").iter().filter_map(|(_, r)| r.value()).collect::<String>(), "A quiet paragraph.");
+    // A code line: a character a cell, a tab to the next stop, words of letters, digits and `_`.
+    let code = runs_of("let x_1 = f(2);");
+    let (_, c) = &code[0];
+    assert_eq!(c.value(), Some("let x_1 = f(2);"));
+    let xs = c.character_positions().unwrap();
+    let cw = xs[1] - xs[0];
+    assert!(cw > 0.0 && xs.iter().enumerate().all(|(i, x)| (x - i as f32 * cw).abs() < 0.01), "on the cells: {xs:?}");
+    assert_eq!(c.word_starts(), &[0, 4, 10, 12], "let, x_1, f, 2");
+    let tab = runs_of("\tdone");
+    let txs = tab[0].1.character_positions().unwrap();
+    assert!((txs[1] - 4.0 * cw).abs() < 0.01, "the tab runs to column 4: {txs:?}");
+    assert!(d.w().text.stats.access_runs >= 4);
+    // The label changes: sent again with the same run ids.
+    *said.borrow_mut() = Arc::from("Hello quiet world");
+    let n = label.get();
+    d.w().set_text(n, Arc::from("Hello quiet world"));
+    d.pump();
+    let updates = d.c.take_access_updates();
+    let again: Vec<accesskit::NodeId> = updates.iter().flat_map(|u| u.nodes.iter()).filter(|(_, n)| n.role() == accesskit::Role::TextRun && n.value().is_some_and(|v| v.contains("quiet world") || v.starts_with("Hello"))).map(|(id, _)| *id).collect();
+    assert!(!again.is_empty() && again.iter().all(|id| ids.contains(id)), "{again:?} within {ids:?}");
+}

@@ -172,12 +172,16 @@ impl Access {
         }
     }
 
-    /// Row `n`'s node, and a text field's text runs with it (C-110): a screen reader reads its
-    /// characters, words and lines and follows its caret. A secret field shows nothing of its text.
+    /// Row `n`'s node, and a text's runs with it (C-110): a screen reader reads a field's or a
+    /// label's characters, words and lines, and follows a field's caret. A secret field shows
+    /// nothing of its text.
     fn push_node(&mut self, w: &mut World, n: NodeIdx, out: &mut Vec<(NodeId, Node)>) {
         let id = node_id(w, n);
         let mut node = self.node(w, n);
-        if w.rows.semantics.get(&n).is_some_and(|s| s.role == Role::TextInput && !s.secret) && w.fields.contains_key(&n) {
+        let role = w.rows.semantics.get(&n).map(|s| (s.role, s.secret));
+        if role == Some((Role::Label, false)) {
+            self.push_label_runs(w, n, id, &mut node, out);
+        } else if role == Some((Role::TextInput, false)) && w.fields.contains_key(&n) {
             let root = w.rows.root_of(n);
             let p = w.pos_in(n, root);
             let l = *w.styles.l(w.rows.lstyle[n as usize]);
@@ -197,6 +201,40 @@ impl Access {
             out.extend(update.nodes);
         }
         out.push((id, node));
+    }
+
+    /// A read-only text's runs (C-110): a label's text as it is laid out — a paragraph, a
+    /// Markdown block, a code line on its cells — as `TextRun` children of its node. Their ids
+    /// follow from the label's and their place, so a label sent again keeps them.
+    fn push_label_runs(&mut self, w: &mut World, n: NodeIdx, id: NodeId, node: &mut Node, out: &mut Vec<(NodeId, Node)>) {
+        let Some(td) = w.rows.text.get(&n) else {
+            return;
+        };
+        let Some(wrap) = td.layout.as_ref().map(|l| l.wrap) else {
+            return;
+        };
+        if td.text.is_empty() {
+            return;
+        }
+        let (text, style, faces, mono) = (td.text.clone(), *w.styles.t(td.style), td.faces.clone(), td.mono);
+        let root = w.rows.root_of(n);
+        let p = w.pos_in(n, root);
+        let l = *w.styles.l(w.rows.lstyle[n as usize]);
+        let origin = [p[0] + l.padding[0], p[1] + l.padding[1]];
+        let mut update = TreeUpdate { nodes: Vec::new(), tree: None, tree_id: TreeId::ROOT, focus: ROOT };
+        let mut k = 0u64;
+        let next = || {
+            k += 1;
+            NodeId(run_id(id, k))
+        };
+        match mono {
+            Some(m) => w.text.mono_access_runs(&text, &style, m, &mut update, node, next, origin),
+            None => w.text.access_runs(&text, &style, wrap, faces.as_deref().unwrap_or(&[]), &mut update, node, next, origin),
+        }
+        for (run, _) in &update.nodes {
+            self.by_id.insert(run.0, n);
+        }
+        out.extend(update.nodes);
     }
 
     /// The placement node: named from the stored title, so a dormant item is present too.
@@ -337,6 +375,15 @@ fn semantic_parent(w: &World, n: NodeIdx) -> Option<NodeIdx> {
         p = w.rows.parent[p as usize];
     }
     None
+}
+
+/// The id of a label's `k`-th text run: Content's run space (the top two bits), from the label's
+/// id and the run's place.
+fn run_id(label: NodeId, k: u64) -> u64 {
+    let mut h = FxHasher::default();
+    label.0.hash(&mut h);
+    k.hash(&mut h);
+    RUN_BASE | (h.finish() & !RUN_BASE)
 }
 
 fn item_id(item: ItemId) -> NodeId {

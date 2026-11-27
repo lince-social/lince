@@ -542,6 +542,8 @@ impl World {
             BlockKind::Paragraph | BlockKind::Html => {
                 let t = self.rich_label(row, fill, look.body, b.text.clone(), colours(b, look));
                 self.set_text_faces(t, faces(b, false));
+                // Read by a screen reader as text, by character and word (C-110).
+                self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
             }
             BlockKind::Heading(n) => {
                 let style = TextStyle { size: (look.body.size * heading_scale(*n)).round(), colour: look.strong, ..look.body };
@@ -552,7 +554,8 @@ impl World {
             BlockKind::Code { .. } => {
                 let frame = self.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(look.body.size * 0.5).clip(), Visual { fill: look.code_fill, radius: 4.0, ..Visual::NONE });
                 for line in b.text.split('\n') {
-                    self.mono_label(frame, LayoutStyle::default(), look.mono, line);
+                    let t = self.mono_label(frame, LayoutStyle::default(), look.mono, line);
+                    self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
                 }
             }
             BlockKind::Item { number, task } => {
@@ -579,6 +582,7 @@ impl World {
                 };
                 let t = self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
                 self.set_text_faces(t, faces(b, false));
+                self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
             }
             BlockKind::Rule => {
                 self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: look.rule, ..Visual::NONE });
@@ -588,6 +592,7 @@ impl World {
                 for r in cells.iter() {
                     let t: Arc<str> = Arc::from(b.text.get(r.start as usize..r.end as usize).unwrap_or(""));
                     let n = self.label(row, fill, style, &t);
+                    self.semantics(n, Semantics { role: Role::Label, ..Default::default() });
                     if *head && !t.is_empty() {
                         self.set_text_faces(n, Some(Arc::from([(0..t.len(), crate::text::face_bits::BOLD)])));
                     }

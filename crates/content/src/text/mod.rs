@@ -366,6 +366,10 @@ pub fn mono_next(c: char, col: u32, tab: u32) -> u32 {
     }
 }
 
+/// The most characters of one line given to assistive technology (C-110): a longer line (a
+/// minified file's) is cut there.
+pub const MAX_ACCESS_CHARS: usize = 4096;
+
 /// The column of byte `b` of a monospace line (tabs every `tab` columns, wide characters two
 /// cells): where a caret at `b` stands. Wide characters are known by the East Asian ranges.
 pub fn mono_col(text: &str, b: usize, tab: u8) -> u32 {
@@ -460,6 +464,9 @@ pub struct TextStats {
     pub labels: u64,
     pub paragraphs: u64,
     pub glyphs_defined: u64,
+    /// Read-only texts whose characters were given to assistive technology (C-110): 0 while no
+    /// client is attached.
+    pub access_runs: u64,
 }
 
 /// The text system of the Content thread.
@@ -945,6 +952,92 @@ impl TextSys {
     /// family's face of that weight and slant.
     pub fn paragraph_styled(&mut self, text: &str, style: &TextStyle, wrap: f32, spans: &[(std::ops::Range<usize>, u32)], faces: &[(std::ops::Range<usize>, u8)]) -> TextLayout {
         self.stats.paragraphs += 1;
+        self.parley_into_scratch(text, style, spans, faces);
+        let widths = self.scratch.calculate_content_widths();
+        self.scratch.break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
+        let mut out = extract(&self.scratch, &self.blobs, style.face, style.colour);
+        out.max_content = widths.max;
+        out.min_content = widths.min;
+        out.wrap = wrap;
+        out
+    }
+
+    /// The characters of a read-only text for assistive technology (C-110): Parley lays it out
+    /// as it is shown — its style and faces, broken at the width it was — and each span of one
+    /// style becomes a `TextRun` child of `parent` with every character's length, position and
+    /// width and where its words start, placed from `origin` (the text box's top-left in the
+    /// item's space). Called only while a client is attached (`02f` X2).
+    #[allow(clippy::too_many_arguments, reason = "the text as it is laid out, and where its runs go")]
+    pub fn access_runs(&mut self, text: &str, style: &TextStyle, wrap: f32, faces: &[(std::ops::Range<usize>, u8)], update: &mut accesskit::TreeUpdate, parent: &mut accesskit::Node, next_id: impl FnMut() -> accesskit::NodeId, origin: [f32; 2]) {
+        self.stats.access_runs += 1;
+        self.parley_into_scratch(text, style, &[], faces);
+        self.scratch.break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
+        let mut acc = parley::LayoutAccessibility::default();
+        acc.build_nodes(text, &self.scratch, update, parent, next_id, f64::from(origin[0]), f64::from(origin[1]), |_, _| {});
+    }
+
+    /// The characters of a monospace line for assistive technology (C-110), where
+    /// [`TextSys::mono_line`] puts them on the cell grid — a character one cell, a wide one two, a
+    /// tab to the next stop, a combining mark on the cell before it — as `TextRun` children of
+    /// `parent` of at most 255 characters each, from `origin` (the line box's top-left), the
+    /// window's first column at x 0. A word starts at a letter, digit or `_` after anything else.
+    /// At most [`MAX_ACCESS_CHARS`] characters of a line are given.
+    #[allow(clippy::too_many_arguments, reason = "the line as it is laid out, and where its runs go")]
+    pub fn mono_access_runs(&mut self, text: &str, style: &TextStyle, mono: Mono, update: &mut accesskit::TreeUpdate, parent: &mut accesskit::Node, mut next_id: impl FnMut() -> accesskit::NodeId, origin: [f32; 2]) {
+        self.stats.access_runs += 1;
+        let k = style.size / REF_SIZE;
+        let cw = self.word(style.face, "0").advance * k;
+        let line_h = style.size * style.line_height;
+        let tab = mono.tab.max(1) as u32;
+        let w0 = mono.window.0 as f32;
+        // (byte, length, x, width, a word starts here), one per character.
+        let mut chars: Vec<(usize, u8, f32, f32, bool)> = Vec::with_capacity(text.len().min(MAX_ACCESS_CHARS));
+        let (mut col, mut last_col, mut in_word) = (0u32, 0u32, false);
+        for (b, c) in text.char_indices().take(MAX_ACCESS_CHARS) {
+            let next = mono_next(c, col, tab);
+            let (at, span) = if next == col { (last_col, 0) } else { (col, next - col) };
+            let word = c.is_alphanumeric() || c == '_';
+            chars.push((b, c.len_utf8() as u8, (at as f32 - w0) * cw, span as f32 * cw, word && !in_word));
+            in_word = word;
+            if next > col {
+                last_col = col;
+                col = next;
+            }
+        }
+        let mut prev: Option<accesskit::NodeId> = None;
+        let mut runs: Vec<(accesskit::NodeId, accesskit::Node)> = Vec::new();
+        for chunk in chars.chunks(255) {
+            let (Some(first), Some(last)) = (chunk.first(), chunk.last()) else {
+                continue;
+            };
+            let id = next_id();
+            let mut node = accesskit::Node::new(accesskit::Role::TextRun);
+            let x0 = first.2;
+            node.set_bounds(accesskit::Rect { x0: f64::from(origin[0] + x0), y0: f64::from(origin[1]), x1: f64::from(origin[0] + (last.2 + last.3).max(x0)), y1: f64::from(origin[1] + line_h) });
+            node.set_text_direction(accesskit::TextDirection::LeftToRight);
+            node.set_value(&text[first.0..last.0 + last.1 as usize]);
+            node.set_character_lengths(chunk.iter().map(|c| c.1).collect::<Vec<u8>>());
+            node.set_character_positions(chunk.iter().map(|c| c.2 - x0).collect::<Vec<f32>>());
+            node.set_character_widths(chunk.iter().map(|c| c.3).collect::<Vec<f32>>());
+            node.set_word_starts(chunk.iter().enumerate().filter(|(_, c)| c.4).map(|(i, _)| i as u8).collect::<Vec<u8>>());
+            if let Some(p) = prev {
+                node.set_previous_on_line(p);
+                if let Some((_, pn)) = runs.last_mut() {
+                    pn.set_next_on_line(id);
+                }
+            }
+            prev = Some(id);
+            runs.push((id, node));
+        }
+        for (id, node) in runs {
+            parent.push_child(id);
+            update.nodes.push((id, node));
+        }
+    }
+
+    /// Builds `text` with Parley into the scratch layout, unbroken: the family of `style.face`,
+    /// its size, line height and colour, `spans`' colours and `faces`' weights and slants.
+    fn parley_into_scratch(&mut self, text: &str, style: &TextStyle, spans: &[(std::ops::Range<usize>, u32)], faces: &[(std::ops::Range<usize>, u8)]) {
         let fam = self.families.get(style.face as usize).cloned().unwrap_or_default();
         let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::named(&fam)));
@@ -963,13 +1056,6 @@ impl TextSys {
             }
         }
         b.build_into(&mut self.scratch, text);
-        let widths = self.scratch.calculate_content_widths();
-        self.scratch.break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
-        let mut out = extract(&self.scratch, &self.blobs, style.face, style.colour);
-        out.max_content = widths.max;
-        out.min_content = widths.min;
-        out.wrap = wrap;
-        out
     }
 
     // ── GPU glyph tables ─────────────────────────────────────────────────────────────────────

@@ -849,6 +849,50 @@ fn composition_twin() -> String {
     format!("the Day counter as a built-in and as a composition:\n    {}", out.join("\n    "))
 }
 
+/// Read-only text for assistive technology (C-117): a Markdown document of 2,000 blocks and a
+/// code view of 100,000 lines on the screen; Content time to attach a client (the whole tree,
+/// every label's runs), then the document read upward and the code view scrolled, a wheel step
+/// at a time, with and without a client, and how many texts were given runs.
+fn access_text() -> String {
+    use lince_content::code::{CodeDef, LineFn};
+    use lince_content::markdown::{parse, Block};
+    let blocks: Arc<[Block]> = Arc::from(parse(&md_body(2_000, 0)));
+    let mut out = Vec::new();
+    for attach in [false, true] {
+        let mut d = double([1920.0, 1080.0]);
+        let b0 = blocks.clone();
+        d.w().add_item(1, "Document", Rc::new(move |w: &mut World, _, root| {
+            let s = w.signal(b0.clone());
+            let look = lince_components::card::md_look(w);
+            w.markdown_list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, s, look, None);
+        }));
+        d.w().add_item(2, "Code", Rc::new(|w: &mut World, _, root| {
+            let line: LineFn = Rc::new(|_w: &mut World, i: u32| (Arc::from(format!("    let value_{i} = compute({i}, \"text\"); // the line's comment")), None));
+            w.code_view(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, CodeDef { count: 100_000, style: ink(13.0), tab: 4, on_press: None }, line);
+        }));
+        d.place(1, [0.0, 0.0], [640.0, 1000.0], Lod::Live);
+        d.place(2, [700.0, 0.0], [800.0, 1000.0], Lod::Live);
+        d.pump();
+        let (attach_us, _) = if attach { timed(&mut d, |d| d.attach()) } else { (0.0, 0) };
+        let runs0 = d.c.w.text.stats.access_runs;
+        let mut doc = Vec::new();
+        let mut code = Vec::new();
+        for _ in 0..150 {
+            doc.push(timed(&mut d, |d| {
+                d.wheel([300.0, 500.0], 240.0);
+            }).0);
+            code.push(timed(&mut d, |d| {
+                d.wheel([1000.0, 500.0], 24.0);
+            }).0);
+        }
+        let ((dm, dp, _), (cm, cp, _)) = (spread(doc), spread(code));
+        let label = if attach { "with a client" } else { "without a client" };
+        let attached = if attach { format!("attaching {attach_us:.0} µs ({runs0} texts given runs); ") } else { String::new() };
+        out.push(format!("{label}: {attached}the document read, a wheel step of 240 px median {dm:.1} µs (p95 {dp:.1}), the code view a step of 24 px median {cm:.1} µs (p95 {cp:.1}); {} texts given runs while scrolling", d.c.w.text.stats.access_runs - runs0));
+    }
+    format!("read-only text for assistive technology:\n    {}", out.join("\n    "))
+}
+
 /// 200 pictures by source (`World::image_source`) in one item, their bytes answered all at once
 /// as the adapter would: Content time per landed picture, from the answer to the decoded version
 /// sent to the Stage, with decoding on Content's two workers as in the real loop.
@@ -1073,7 +1117,7 @@ type Scenario = (&'static str, fn() -> String);
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 19] = [
+    let scenarios: [Scenario; 20] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
@@ -1088,6 +1132,7 @@ fn main() {
         ("composition_events", composition_events),
         ("composition_against_builtin", composition_against_builtin),
         ("composition_twin", composition_twin),
+        ("access_text", access_text),
         ("pictures_landing", pictures_landing),
         ("markdown_document", markdown_document),
         ("markdown_cards", markdown_cards),

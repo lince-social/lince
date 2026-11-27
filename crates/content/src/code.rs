@@ -10,7 +10,7 @@
 
 use crate::list::{ListDef, RowBuilder};
 use crate::reactive::{RtExt, Signal};
-use crate::rows::{dirty, NodeIdx, NodeKind, TextData, TextSource};
+use crate::rows::{dirty, NodeIdx, NodeKind, Role, Semantics, TextData, TextSource};
 use crate::style::{LayoutStyle, Sizing, TextStyle, TextStyleId, Visual};
 use crate::text::{Mono, Spans};
 use crate::world::World;
@@ -111,6 +111,8 @@ impl World {
             let text = w.node(row, NodeKind::Text, LayoutStyle::default(), Visual::NONE);
             let mono = w.code_views.get(&list).map_or(mono, |c| c.mono);
             w.rows.text.insert(text, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: Some(mono) });
+            // A line a screen reader reads by character and word (C-110).
+            w.rows.semantics.insert(text, Semantics { role: Role::Label, ..Default::default() });
             let tick = w.signal(0u32);
             if let Some(c) = w.code_views.get_mut(&list) {
                 c.rows.insert(row, (text, tick));

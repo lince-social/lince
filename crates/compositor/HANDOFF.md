@@ -169,9 +169,12 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   and the window manager's two hooks for protocols it lacks (`X11Wm::connection`,
   `XwmHandler::xwm_event`). Each is marked `// lince:` and listed with what wlroots does in
   DECISIONS V-01.
-- **The field's move through the real Stage** (queue item 3): routed by `main` to shell's agent
-  (it works in drag and holds a Content one-off), which drops the `#[ignore]` of
-  `a_fields_text_moved_into_a_program_leaves_the_field` once it passes (§7 "Round 6").
+- **The field's move through the real Stage** (queue item 3): **passes since shell's round 10**
+  (main's one-off): the test's program never asked for a `wl_data_device`, so the drag had no device
+  to enter it through — the Stage, Content (C-114), the glue and the Compositor were right all
+  along (content's `null_stage` `a_fields_selection_is_dragged_out_through_the_real_stage` proves
+  the Stage-and-Content half). The test now makes its data device, as the granted-file test does,
+  and is no longer ignored (3 of 3).
 - **A flaky glue test under load:** round 5's `a_granted_file_dragged_out_of_a_card_drops_into_a_program`
   failed once at "the drag entered the program" in a parallel `programs::` run at load 19
   (26 Nov 23:55), and passes alone and beside the move test. Its motion loop waits 30 s; under
@@ -236,11 +239,8 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 Round 6's queue is done but for item 3's end-to-end test through the real Stage and item 5
 (§7 "Round 6"). Round 5's list was done before it.
 
-1. **The field's move, end to end** (queue item 3's open half, for Content and shell through
-   `main`): find why a press on a field's selection does not become a drag out through the
-   real Stage (the Stage's gesture for a press on a field region, its hit flags — Content sets
-   `DRAG` only for `drag`/`drag_out` handlers — or the click count of the press that follows the
-   focusing click), then drop the `#[ignore]` of `a_fields_text_moved_into_a_program_leaves_the_field`.
+1. ~~**The field's move, end to end**~~ (done in shell's round 10: the test's program had no data
+   device; it passes now, not ignored).
 2. **Recheck game input nested after changes**: `crates/compositor/scripts/next-build.sh build`,
    freeze the binary with its tree, then `nix develop .#interface -c
    crates/compositor/scripts/lock-check-all.sh <out> <lince-next>` (every variant through
@@ -310,11 +310,9 @@ Round 6's queue is done but for item 3's end-to-end test through the real Stage 
   should drag it out (Content's C-114 offers it as a move), the program accept it as a move,
   read it and finish, and Content, hearing `DragOutFinished` with `Move`, empty the field (its
   glyphs leave the screen; the field's text, handed back when the Stage stops, must be empty).
-  **It fails at the first step through the real Stage: the program is never entered**, so the
-  press on the field's selection never becomes a drag out (C-114 was tested on Content's stage
-  double only). The same drag with Content played by the test — round 5's granted-file test —
-  passes alone (it failed once in a loaded parallel run). The test is committed `#[ignore]` with
-  that reason, for Content and shell (§6b item 1). The Compositor's half of a move is covered:
+  It failed at the first step until shell's round 10 found why: the test's program had made no
+  `wl_data_device`, so nothing could tell it a drag entered (the granted-file test makes one). It
+  passes now (3 of 3), not ignored. The Compositor's half of a move is covered:
   `native_content_dragged_into_a_program` (X-09) and the glue's G-06 (a move's
   `CanvasDragFinished`). `open_window_full` gives the Stage the test's font database and hands
   back the Stage's grants for the Content a test runs.

@@ -2401,7 +2401,6 @@ mod tests {
         /// the field. The real Stage on its null host, the Program's extension with the
         /// Compositor, real Content and a real Wayland program.
         #[test]
-        #[ignore = "through the real Stage the press on the field's selection never becomes a drag into the program (Content's C-114 runs on the stage double); the Compositor's HANDOFF §6b"]
         fn a_fields_text_moved_into_a_program_leaves_the_field() {
             use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
             use lince_content::world::{FieldBinding, World};
@@ -2410,8 +2409,11 @@ mod tests {
             use std::rc::Rc;
             const TEXT: &str = "text/plain;charset=utf-8";
             let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
-            let Some((Opened { mut stage, mut queue, mut p, _keep, .. }, Some(d))) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts))) else { return };
+            let Some((Opened { mut stage, mut queue, mut p, qh, _keep, .. }, Some(d))) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts))) else { return };
             let Dropping { item, content: ends, grants, _data, .. } = d;
+            // The program's data device: a drag can only enter a program that has one.
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            let _device = ddm.get_data_device(&seat, &qh, ());
             // Content: the element (pixels 45..145 × 310..410) holds a field, 30 px high at its
             // top, with "Buy milk"; it hands back the field's text when the Stage stops.
             let content = std::thread::spawn(move || {

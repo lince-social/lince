@@ -299,6 +299,61 @@ fn content_is_dragged_out_through_the_real_stage() {
     content.join().unwrap();
 }
 
+/// A field's selected text dragged out through the real Stage (C-114; the Compositor's end-to-end
+/// report): a click on the field takes the keyboard, Ctrl+A selects its text, and a press on the
+/// selection that travels becomes a drag of the text as a move, which the Stage starts for the
+/// programs (`ProgramEv::CanvasDrag`).
+#[test]
+fn a_fields_selection_is_dragged_out_through_the_real_stage() {
+    use lince_stage::stage::PointerCtl;
+    use lince_stage::stage::input::ProgramEv;
+    use lince_wire::Mods;
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, _dyn) = lince_wire::channels().unwrap();
+    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    // One item of 300 × 100 at the output's centre: device (250, 190) to (550, 290); its field is
+    // the top 30 px.
+    let (mut stage, grants, card) = spawn_null(cfg, stage_ends, |stage| {
+        let ws = stage.add_workspace();
+        let view = stage.add_view(0, ws);
+        stage.set_camera(view, [400.0, 240.0], 1.0);
+        stage.add_item(ws, Pose::flat(400.0, 240.0), [150.0, 50.0, 0.0], rgba(40, 44, 60, 255), Authority::Authored).unwrap()
+    })
+    .expect("the null host starts");
+    let content = std::thread::spawn(move || {
+        let mut c = Content::new(grants, fonts).expect("content");
+        let ink = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(24, 26, 32, 255) };
+        c.w.add_item(card, "Note", Rc::new(move |w: &mut World, _, root| {
+            let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(30.0)), Visual::NONE, ink, FieldBinding::Local, false);
+            w.set_field_text(f, "Buy milk");
+        }));
+        c.run(content_ends, None);
+    });
+    assert!(stage.wait_until(Duration::from_secs(20), |s| s.txns.load(Ordering::Relaxed) >= 1), "the card arrives");
+    assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(20)), "the scene comes to rest");
+    let pointer = |stage: &mut lince_stage::harness::StageHandle, pos: [f64; 2], kind: PointerCtl| stage.send(StageCtl::Pointer { output: 0, pos, kind });
+    let on_text = [265.0, 205.0];
+    pointer(&mut stage, on_text, PointerCtl::Motion);
+    pointer(&mut stage, on_text, PointerCtl::Press { button: lince_wire::button::LEFT });
+    pointer(&mut stage, on_text, PointerCtl::Release { button: lince_wire::button::LEFT });
+    assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(20)), "the click is taken");
+    let txns = stage.status.txns.load(Ordering::Relaxed);
+    for pressed in [true, false] {
+        stage.send(StageCtl::KeyEvent { keysym: 0x61, code: 30, pressed, repeat: false, mods: Mods(Mods::CTRL), text: None, t_dev: lince_wire::now_ns() });
+    }
+    assert!(stage.wait_until(Duration::from_secs(5), |s| s.txns.load(Ordering::Relaxed) > txns), "Ctrl+A selected the text");
+    assert!(stage.settle(Duration::from_millis(100), Duration::from_secs(20)), "the selection drawn");
+    pointer(&mut stage, on_text, PointerCtl::Press { button: lince_wire::button::LEFT });
+    for k in 1..=4 {
+        pointer(&mut stage, [on_text[0] + 3.0 * f64::from(k), on_text[1]], PointerCtl::Motion);
+    }
+    let started = |s: &lince_stage::stage::StageStatus| s.program_input.lock().unwrap().iter().any(|p| matches!(p.ev, ProgramEv::CanvasDrag { .. }));
+    assert!(stage.wait_until(Duration::from_secs(5), started), "the selection's drag started for the programs");
+    pointer(&mut stage, [100.0, 400.0], PointerCtl::Release { button: lince_wire::button::LEFT });
+    stage.stop().unwrap();
+    content.join().unwrap();
+}
+
 /// Content dragged into a program window ends when the program finishes (stage DS-65, C-106): a
 /// copy leaves the card where it is; a move the offer allowed reaches the control as `Moved`, and
 /// the card removes itself, so the Stage drops it.

@@ -45,6 +45,13 @@ impl<T: 'static> PerItem<T> {
         t
     }
 
+    /// Runs `f` in the scope of `item`'s state, so what it makes lives as long as that state;
+    /// `None` if the item has none.
+    pub fn within<R>(&self, w: &mut World, item: ItemId, f: impl FnOnce(&mut World) -> R) -> Option<R> {
+        let scope = self.items.borrow().get(&item).map(|(s, _)| *s).filter(|s| w.rt.scope_alive(*s))?;
+        Some(w.within(scope, f))
+    }
+
     /// The state of `item`, if it has any.
     pub fn get(&self, w: &World, item: ItemId) -> Option<Rc<T>> {
         self.items.borrow().get(&item).filter(|(s, _)| w.rt.scope_alive(*s)).map(|(_, t)| t.clone())

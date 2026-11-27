@@ -11,10 +11,12 @@
 
 use crate::card;
 use lince_content::bus::{RecordId, SubDemand, SubId};
-use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::reactive::{EventMsg, EventName, RtExt, Signal, SignalId};
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, Dir, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
 use lince_content::place::AreaDef;
+use lince_content::template::{TemplateDef, TemplateLogic};
+use lince_content::view_state::PerItem;
 use lince_content::vocab::{Immunity as ShieldMode, ItemId};
 use lince_content::world::{Builder, World};
 use serde::{Deserialize, Serialize};
@@ -588,14 +590,23 @@ pub fn compile(src: &str, known: &dyn Fn(&str) -> bool, inputs: &mut Inputs) -> 
     Ok(Program { ops: p.ops, used })
 }
 
+/// An expression's stack: on the thread's stack for the usual depth, no allocation.
+type Stack = smallvec::SmallVec<[Val; 8]>;
+
 impl Program {
     /// Runs the program over `inputs` (by slot). At most [`MAX_STEPS`] steps; texts of at most
     /// [`MAX_TEXT`] characters.
     pub fn run(&self, inputs: &[Val]) -> Result<Val, String> {
-        let mut stack: Vec<Val> = Vec::with_capacity(16);
+        self.run_with(|i| inputs.get(i as usize).cloned().unwrap_or(Val::Text(Arc::from(""))))
+    }
+
+    /// Runs the program, asking `load` for an input slot each time it reads one: a computation
+    /// running it depends on what this run read, no more.
+    pub fn run_with(&self, mut load: impl FnMut(u16) -> Val) -> Result<Val, String> {
+        let mut stack = Stack::new();
         let mut pc = 0usize;
         let mut steps = 0usize;
-        let pop = |s: &mut Vec<Val>| s.pop().ok_or_else(|| "An expression ran out of values".to_string());
+        let pop = |s: &mut Stack| s.pop().ok_or_else(|| "An expression ran out of values".to_string());
         while pc < self.ops.len() {
             steps += 1;
             if steps > MAX_STEPS {
@@ -603,7 +614,7 @@ impl Program {
             }
             match &self.ops[pc] {
                 Op::Push(v) => stack.push(v.clone()),
-                Op::Load(i) => stack.push(inputs.get(*i as usize).cloned().unwrap_or(Val::Text(Arc::from("")))),
+                Op::Load(i) => stack.push(load(*i)),
                 Op::Neg => {
                     let a = pop(&mut stack)?;
                     stack.push(Val::Num(-a.num()));
@@ -970,61 +981,7 @@ fn compile_parts(c: &Composition, known: &dyn Fn(&str) -> bool, inputs: &mut Inp
     Ok(out)
 }
 
-// ── instances (CC9, CC10, CC16) ────────────────────────────────────────────────────────────────
-
-/// A composition's live values, kept apart from its rows by the builder's scope.
-struct Instance {
-    compiled: Arc<Compiled>,
-    /// Slot 0 is the current event's payload; then the values; then the constants.
-    slots: Vec<Signal<Val>>,
-    scope: lince_content::reactive::ScopeId,
-    /// Record parts built so far, in the order the parts are built: each one's query id.
-    records: std::cell::Cell<u32>,
-}
-
-impl Instance {
-    fn eval(&self, w: &mut World, s: &Setting) -> Val {
-        match s {
-            Setting::Literal(v) => v.clone(),
-            Setting::Expr(p) => {
-                // Only the inputs it reads: a value change re-runs the expressions that read it.
-                let mut inputs = vec![Val::Text(Arc::from("")); self.slots.len()];
-                for &k in &p.used {
-                    if let Some(sig) = self.slots.get(k as usize) {
-                        inputs[k as usize] = w.get(*sig);
-                    }
-                }
-                p.run(&inputs).unwrap_or_else(|e| Val::Text(Arc::from(format!("⚠ {e}"))))
-            }
-        }
-    }
-
-    /// Runs an action of a part; `part_record` is the part's own Record (a Record part's, once
-    /// resolved), the argument of an ordinary Action that names none (CC16).
-    fn run(&self, w: &mut World, a: &Act, payload: Val, part_record: Option<RecordId>) {
-        let event = self.slots[0];
-        w.set(event, payload);
-        match a {
-            Act::Set { value, to } => {
-                let v = w.untrack(|w| self.eval(w, to));
-                if let Some(i) = self.compiled.values.iter().position(|n| n == value) {
-                    w.set(self.slots[1 + i], v);
-                }
-            }
-            Act::Emit { event, payload } => {
-                let p: Arc<str> = match payload {
-                    Some(s) => w.untrack(|w| self.eval(w, s)).text(),
-                    None => Arc::from(""),
-                };
-                let name = w.rt.event_name(event);
-                w.emit(self.scope, name, Rc::new(p));
-            }
-            Act::Backend { json, record } => {
-                let _ = w.action(record.or(part_record), json);
-            }
-        }
-    }
-}
+// ── on the template path (CC9, CC10, CC14, CC16) ───────────────────────────────────────────────
 
 /// The payload of a named event as a value: a text, a number, a Record id.
 fn payload_val(p: &dyn std::any::Any) -> Val {
@@ -1049,9 +1006,319 @@ fn ink(size: f32) -> TextStyle {
     TextStyle { face: 0, size, line_height: 1.3, colour: rgba(30, 32, 40, 255) }
 }
 
-/// The builder of a compiled composition: real rows, like any tool's.
+fn empty() -> Val {
+    Val::Text(Arc::from(""))
+}
+
+/// What an action does once compiled into a template: names resolved to locals and interned
+/// event names, so running it looks nothing up by name.
+#[derive(Clone, Debug)]
+enum Do {
+    /// A value (its local, if the composition has it) takes the setting's value.
+    Set { local: Option<u16>, to: Setting },
+    Emit { event: EventName, payload: Option<Setting> },
+    /// An ordinary Action; `part` is the Record part (by its place among them) whose Record is
+    /// the argument when the Action names none.
+    Backend { json: Arc<str>, record: Option<u64>, part: Option<u32> },
+}
+
+/// A part the logic builds when its template is instanced.
+#[derive(Clone, Debug)]
+enum Built {
+    /// A Record part, by its place among the composition's Record parts (its query's key).
+    Record { uid: Arc<str>, mode: RecordMode, ordinal: u32 },
+    /// A tool of another crate, or its frame and name when nobody registered it.
+    Kind(&'static str),
+}
+
+/// What a composition item keeps apart from its rows (`05ah` step 2), so it outlives a release
+/// and a rebuild: the document it shows (an item of the Program's) and its values.
+#[derive(Default)]
+struct ItemState {
+    doc: RefCell<Option<Rc<Doc>>>,
+    /// Which logic made them, and the signals.
+    values: RefCell<Option<(u64, Rc<[SignalId]>)>>,
+}
+
+/// The composition items' kept state.
+type Kept = PerItem<ItemState>;
+
+/// A composition compiled for the content core's template path (`05e` §9, CC14): what its
+/// computed texts, buttons, bindings and built parts do, shared by every instance of its
+/// document. An instance holds only its rows, function-pointer bindings and listeners, and its
+/// values (C-116).
+struct Logic {
+    /// Tells this logic's kept values from another document's for the same item.
+    id: u64,
+    compiled: Arc<Compiled>,
+    kinds: Parts,
+    kept: Rc<Kept>,
+    /// Computed text `k`: the expression it runs.
+    texts: Vec<Setting>,
+    /// Logic click `k`: what a button does.
+    clicks: Vec<Do>,
+    /// Listener `k`: what a binding does.
+    events: Vec<Do>,
+    /// Part `k`, built by the logic.
+    parts: Vec<Built>,
+    /// The local holding the last event's payload, made only when a text reads `event`.
+    event_local: Option<u16>,
+    /// The locals of the values start here (after the event's).
+    value_base: u16,
+}
+
+impl Logic {
+    /// Input slot `slot` of an expression run for instance `inst`: the event's payload (given,
+    /// or the last one kept), a value (tracked), or a literal setting of another part.
+    fn input(&self, w: &mut World, inst: u32, slot: u16, payload: Option<&Val>) -> Val {
+        if slot == 0 {
+            if let Some(p) = payload {
+                return p.clone();
+            }
+            return match self.event_local.and_then(|l| w.local::<Val>(inst, l)) {
+                Some(s) => w.get(s),
+                None => empty(),
+            };
+        }
+        let v = usize::from(slot) - 1;
+        let values = self.compiled.values.len();
+        if v < values {
+            return match w.local::<Val>(inst, self.value_base + v as u16) {
+                Some(s) => w.get(s),
+                None => empty(),
+            };
+        }
+        self.compiled.constants.get(v - values).map_or_else(empty, |c| c.1.clone())
+    }
+
+    fn eval(&self, w: &mut World, inst: u32, s: &Setting, payload: Option<&Val>) -> Val {
+        match s {
+            Setting::Literal(v) => v.clone(),
+            Setting::Expr(p) => p.run_with(|slot| self.input(w, inst, slot, payload)).unwrap_or_else(|e| Val::Text(Arc::from(format!("⚠ {e}")))),
+        }
+    }
+
+    /// The Record a Record part of instance `inst` resolved to, if it has.
+    fn part_record(&self, w: &mut World, inst: u32, ordinal: u32) -> Option<RecordId> {
+        let item = w.instance_item(inst)?;
+        let sub = *self.kinds.record_subs.borrow().get(&(item, ordinal))?;
+        w.untrack(|w| {
+            let keys = w.sub_keys(sub);
+            keys.first().and_then(|k| w.sub_record(sub, *k))
+        })
+    }
+
+    /// Runs an action of instance `inst` with the event's payload (CC16).
+    fn run(&self, w: &mut World, inst: u32, what: &Do, payload: Val) {
+        if let Some(s) = self.event_local.and_then(|l| w.local::<Val>(inst, l)) {
+            w.set(s, payload.clone());
+        }
+        match what {
+            Do::Set { local, to } => {
+                let v = w.untrack(|w| self.eval(w, inst, to, Some(&payload)));
+                if let Some(s) = local.and_then(|l| w.local::<Val>(inst, l)) {
+                    w.set(s, v);
+                }
+            }
+            Do::Emit { event, payload: p } => {
+                let text: Arc<str> = match p {
+                    Some(s) => w.untrack(|w| self.eval(w, inst, s, Some(&payload))).text(),
+                    None => Arc::from(""),
+                };
+                if let Some(scope) = w.instance(inst).map(|i| i.scope) {
+                    w.emit(scope, *event, Rc::new(text));
+                }
+            }
+            Do::Backend { json, record, part } => {
+                let part = part.and_then(|o| self.part_record(w, inst, o));
+                let _ = w.action(record.or(part), json);
+            }
+        }
+    }
+}
+
+impl TemplateLogic for Logic {
+    fn locals(&self, w: &mut World, item: ItemId) -> Option<Rc<[SignalId]>> {
+        let n = usize::from(self.value_base) + self.compiled.values.len();
+        if n == 0 {
+            return None;
+        }
+        let st = self.kept.get_or_make(w, item, |_| ItemState::default());
+        if let Some((id, l)) = &*st.values.borrow()
+            && *id == self.id
+        {
+            return Some(l.clone());
+        }
+        // Made for the item (they outlive its rows); another document's values start again.
+        let made: Rc<[SignalId]> = self.kept.within(w, item, |w| (0..n).map(|_| w.signal(empty()).id).collect())?;
+        *st.values.borrow_mut() = Some((self.id, made.clone()));
+        Some(made)
+    }
+
+    fn text(&self, w: &mut World, inst: u32, k: u16) -> Arc<str> {
+        match self.texts.get(usize::from(k)) {
+            Some(s) => self.eval(w, inst, s, None).text(),
+            None => Arc::from(""),
+        }
+    }
+
+    fn click(&self, w: &mut World, inst: u32, k: u16) {
+        if let Some(what) = self.clicks.get(usize::from(k)) {
+            self.run(w, inst, what, empty());
+        }
+    }
+
+    fn event(&self, w: &mut World, inst: u32, k: u16, msg: &EventMsg) {
+        if let Some(what) = self.events.get(usize::from(k)) {
+            self.run(w, inst, what, payload_val(msg.payload.as_ref()));
+        }
+    }
+
+    fn build(&self, w: &mut World, inst: u32, k: u16, node: NodeIdx) {
+        let Some(item) = w.instance_item(inst) else {
+            return;
+        };
+        match self.parts.get(usize::from(k)) {
+            Some(Built::Record { uid, mode, ordinal }) => {
+                let sub = self.kinds.record_sub(w, item, *ordinal);
+                let views = self.kinds.views.borrow().clone();
+                record_part(w, node, item, sub, uid, *mode, views);
+            }
+            // Another crate's tool, built under the part's node.
+            Some(Built::Kind(kind)) => match self.kinds.get(&kind.to_lowercase()) {
+                Some(b) => b(w, item, node),
+                None => {
+                    let b = w.node(node, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(6.0), Visual { fill: rgba(240, 240, 244, 255), border: 1.0, border_colour: rgba(200, 204, 214, 255), radius: 6.0, ..Visual::NONE });
+                    w.label(b, LayoutStyle::default(), ink(12.0), kind);
+                }
+            },
+            None => {}
+        }
+    }
+}
+
+/// Compiles a checked composition into a template of the content core (CC14): its rows once,
+/// with its logic; every instance is then made as a built-in card's is. Run once per document
+/// on the Content thread (it interns the rows' styles); `id` tells its kept values apart.
+fn compile_template(w: &mut World, compiled: &Arc<Compiled>, kinds: &Parts, kept: &Rc<Kept>, id: u64) -> u32 {
+    // The locals: the last event's payload when a computed text reads it, then the values.
+    let reads_event = |s: &Setting| matches!(s, Setting::Expr(p) if p.used.first() == Some(&0));
+    fn texts_of(parts: &[CPart], out: &mut Vec<Setting>) {
+        for p in parts {
+            match &p.kind {
+                CKind::Text(s @ Setting::Expr(_)) | CKind::Button { label: s @ Setting::Expr(_), .. } => out.push(s.clone()),
+                CKind::Nested(c) => texts_of(&c.parts, out),
+                _ => {}
+            }
+        }
+    }
+    let mut all = Vec::new();
+    texts_of(&compiled.parts, &mut all);
+    let event_local = all.iter().any(reads_event).then_some(0u16);
+    let value_base = u16::from(event_local.is_some());
+    let mut logic = Logic { id, compiled: compiled.clone(), kinds: kinds.clone(), kept: kept.clone(), texts: Vec::new(), clicks: Vec::new(), events: Vec::new(), parts: Vec::new(), event_local, value_base };
+    let mut t = w.template(&compiled.name);
+    let frame = t.node(None, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(248, 248, 250, 255), radius: 8.0, ..Visual::NONE });
+    let mut records = 0u32;
+    template_parts(&mut t, &mut logic, frame, &compiled.parts, &mut records);
+    t.logic(Rc::new(logic));
+    t.compile()
+}
+
+/// What an action does, resolved against the composition (its values' locals, the event names).
+fn resolve(t: &mut TemplateDef<'_>, logic: &Logic, a: &Act, part: Option<u32>) -> Do {
+    match a {
+        Act::Set { value, to } => Do::Set { local: logic.compiled.values.iter().position(|n| n == value).map(|i| logic.value_base + i as u16), to: to.clone() },
+        Act::Emit { event, payload } => Do::Emit { event: t.event_name(event), payload: payload.clone() },
+        Act::Backend { json, record } => Do::Backend { json: json.clone(), record: *record, part },
+    }
+}
+
+/// The parts' rows, in order, under template row `parent` (CC5, CC8).
+fn template_parts(t: &mut TemplateDef<'_>, logic: &mut Logic, parent: u16, parts: &[CPart], records: &mut u32) {
+    for p in parts {
+        let mut l = LayoutStyle::default().w(Sizing::Fixed(p.size[0])).h(Sizing::Fixed(p.size[1]));
+        l.free_pos = p.position;
+        // A Record part's place among the Record parts: its query's key, and its bindings'
+        // Record (CC18).
+        let mut part_record = None;
+        match &p.kind {
+            CKind::Text(Setting::Literal(v)) => {
+                t.label(parent, l, ink(14.0), &v.text());
+            }
+            CKind::Text(s) => {
+                t.computed_text(parent, l, ink(14.0), logic.texts.len() as u16);
+                logic.texts.push(s.clone());
+            }
+            CKind::Button { label, act } => {
+                let b = t.node(Some(parent), l.pad(6.0), Visual { fill: rgba(232, 236, 244, 255), radius: 6.0, ..Visual::NONE });
+                let row = match label {
+                    Setting::Literal(v) => t.label(b, LayoutStyle::default(), ink(14.0), &v.text()),
+                    Setting::Expr(_) => {
+                        let row = t.computed_text(b, LayoutStyle::default(), ink(14.0), logic.texts.len() as u16);
+                        logic.texts.push(label.clone());
+                        row
+                    }
+                };
+                // The label is the button's name, not a node of its own.
+                t.semantics(row, None);
+                let name = match label {
+                    Setting::Literal(v) => Some(v.text()),
+                    Setting::Expr(_) => None,
+                };
+                if let Some(a) = act {
+                    let what = resolve(t, logic, a, None);
+                    t.on_logic_click(b, logic.clicks.len() as u16, name.as_deref());
+                    logic.clicks.push(what);
+                } else {
+                    t.semantics(b, Some(Semantics { role: Role::Button, name, ..Default::default() }));
+                }
+            }
+            CKind::Record { record, mode } => {
+                let ordinal = *records;
+                *records += 1;
+                part_record = Some(ordinal);
+                t.part(Some(parent), LayoutStyle { overflow: [Overflow::Clip; 2], ..l }, Visual::NONE, logic.parts.len() as u16);
+                logic.parts.push(Built::Record { uid: record.clone(), mode: *mode, ordinal });
+            }
+            CKind::Placeholder(kind) => {
+                t.part(Some(parent), l, Visual::NONE, logic.parts.len() as u16);
+                logic.parts.push(Built::Kind(kind));
+            }
+            CKind::Nested(c) => {
+                let mut fl = l;
+                fl.dir = Dir::Free;
+                let b = t.node(Some(parent), fl, Visual::NONE);
+                template_parts(t, logic, b, &c.parts, records);
+            }
+        }
+        // Bindings: listeners in the instance's scope, gone with it (CC9).
+        for (event, a) in &p.bindings {
+            let what = resolve(t, logic, a, part_record);
+            t.listen(event, logic.events.len() as u16);
+            logic.events.push(what);
+        }
+    }
+}
+
+/// The builder of a compiled composition: one instance of its template, compiled at its first
+/// build (the Program's items go through [`composition_in`], which shares one template per
+/// document).
 pub fn composition(compiled: Arc<Compiled>) -> Builder {
-    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| instantiate(w, item, root, &compiled, &Parts::default()))
+    let kinds = Parts::default();
+    let kept: Rc<Kept> = Rc::default();
+    let tpl: Rc<std::cell::Cell<Option<u32>>> = Rc::default();
+    Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
+        let t = match tpl.get() {
+            Some(t) => t,
+            None => {
+                let t = compile_template(w, &compiled, &kinds, &kept, 0);
+                tpl.set(Some(t));
+                t
+            }
+        };
+        w.instantiate(t, root, 0);
+    })
 }
 
 /// Builders of the part kinds other crates' tools provide (a calendar from the boards), by the
@@ -1098,29 +1365,11 @@ impl Parts {
     }
 }
 
-/// Builds a compiled composition's rows under `root`, its values and its listeners in the
-/// current scope.
-fn instantiate(w: &mut World, item: ItemId, root: NodeIdx, compiled: &Arc<Compiled>, parts: &Parts) {
-    let scope = w.current_scope();
-    let mut slots = vec![w.signal(Val::Text(Arc::from("")))];
-    for _ in &compiled.values {
-        slots.push(w.signal(Val::Text(Arc::from(""))));
-    }
-    for (_, v) in &compiled.constants {
-        slots.push(w.signal(v.clone()));
-    }
-    let inst = Rc::new(Instance { compiled: compiled.clone(), slots, scope, records: std::cell::Cell::new(0) });
-    let frame = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(248, 248, 250, 255), radius: 8.0, ..Visual::NONE });
-    build_parts(w, &inst, frame, &compiled.parts, item, parts);
-}
-
 /// A Record part (CC8): its reference, a Record UID, resolves through a query of its own
 /// (`uid_eq`; the backend's adapter turns the UID into the store's Record id), and the part then
-/// shows the Record card (full), its body (description) or a call placeholder; until then, the
-/// reference. Returns the part's node and its Record once resolved.
-#[allow(clippy::too_many_arguments, reason = "a part's place, its item, its query and its definition")]
-fn record_part(w: &mut World, parent: NodeIdx, l: LayoutStyle, item: ItemId, sub: SubId, uid: &Arc<str>, mode: RecordMode, views: Option<Rc<card::ViewStore>>) -> (NodeIdx, Rc<std::cell::Cell<Option<RecordId>>>) {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle { overflow: [Overflow::Clip; 2], ..l }, Visual::NONE);
+/// shows the Record card (full), its body (description) or a call placeholder under `b`; until
+/// then, the reference.
+fn record_part(w: &mut World, b: NodeIdx, item: ItemId, sub: SubId, uid: &Arc<str>, mode: RecordMode, views: Option<Rc<card::ViewStore>>) {
     let query: Arc<str> = serde_json::json!({ "source": "record", "where": [{ "uid_eq": &**uid }], "limit": 1 }).to_string().into();
     // Only the fields the part shows (the whole card shows them all).
     let fields: Arc<[lince_content::bus::FieldId]> = match mode {
@@ -1129,12 +1378,10 @@ fn record_part(w: &mut World, parent: NodeIdx, l: LayoutStyle, item: ItemId, sub
         RecordMode::Call => w.schema.id("head").into_iter().collect(),
     };
     w.open_query(item, sub, query, SubDemand { live: true, window: 0..1, fields, keys_only: false });
-    let resolved: Rc<std::cell::Cell<Option<RecordId>>> = Rc::default();
-    let (uid, r2) = (uid.clone(), resolved.clone());
+    let uid = uid.clone();
     w.effect(move |w| {
         let keys = w.sub_keys(sub);
         let record = keys.first().and_then(|k| w.sub_record(sub, *k));
-        r2.set(record);
         match (record, mode, &views) {
             (Some(r), RecordMode::Full, Some(v)) => card::record_card_body(w, b, r, v),
             (Some(r), RecordMode::Full, None) | (Some(r), RecordMode::Description, _) => card::description(w, b, r),
@@ -1145,7 +1392,6 @@ fn record_part(w: &mut World, parent: NodeIdx, l: LayoutStyle, item: ItemId, sub
             }
         }
     });
-    (b, resolved)
 }
 
 /// What a composition item shows (plain data): its saved document.
@@ -1158,135 +1404,133 @@ pub struct CompositionDef {
 /// rejected with its reason.
 pub type Checked = Option<Result<Arc<Compiled>, Arc<str>>>;
 
-/// The compositions' state, per item, kept apart from their rows: a document is checked once,
-/// not on every rebuild.
+/// One document, shared by every item that shows it: checked once on a worker, compiled into a
+/// template once.
+struct Doc {
+    body: Arc<str>,
+    /// Where its check stands (in the root scope: it outlives any one item).
+    checked: Signal<Checked>,
+    /// Its template, once compiled.
+    tpl: std::cell::Cell<Option<u32>>,
+}
+
+/// The compositions' state, kept apart from their rows: each distinct document is checked and
+/// compiled once, whatever the number of items showing it, and an item's values outlive its
+/// rows.
 #[derive(Default)]
 pub struct CompositionStore {
-    checked: lince_content::view_state::PerItem<Signal<Checked>>,
+    /// The documents, by a hash of their text.
+    docs: RefCell<FxHashMap<u64, Vec<Rc<Doc>>>>,
+    /// Each item's document and values.
+    kept: Rc<Kept>,
+    /// The next template logic's id (0 is [`composition`]'s).
+    next_logic: std::cell::Cell<u64>,
     /// The part kinds other tools provide.
     pub parts: Parts,
 }
 
 impl std::fmt::Debug for CompositionStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CompositionStore").finish_non_exhaustive()
+        f.debug_struct("CompositionStore").field("docs", &self.docs.borrow().len()).finish_non_exhaustive()
     }
 }
 
 impl CompositionStore {
     /// Where item `item`'s document stands.
     pub fn checked(&self, w: &mut World, item: ItemId) -> Checked {
-        let s = self.checked.get(w, item)?;
-        w.peek(*s).flatten()
+        let doc = self.kept.get(w, item)?.doc.borrow().clone()?;
+        w.peek(doc.checked).flatten()
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
-        self.checked.forget(w, item);
+        self.kept.forget(w, item);
         self.parts.forget(item);
+    }
+
+    /// The document with this text: found, or started on a worker (CC14, CC17).
+    fn doc(&self, w: &mut World, body: &Arc<str>) -> Rc<Doc> {
+        let key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = rustc_hash::FxHasher::default();
+            body.hash(&mut h);
+            h.finish()
+        };
+        if let Some(d) = self.docs.borrow().get(&key).and_then(|v| v.iter().find(|d| d.body == *body)) {
+            return d.clone();
+        }
+        let root = w.rt.root();
+        let checked: Signal<Checked> = w.within(root, |w| w.signal(None));
+        let text = body.clone();
+        w.job(move || decode(&text).map(Arc::new).map_err(Arc::<str>::from), move |w: &mut World, r: Result<Arc<Compiled>, Arc<str>>| w.set(checked, Some(r)));
+        let d = Rc::new(Doc { body: body.clone(), checked, tpl: std::cell::Cell::new(None) });
+        self.docs.borrow_mut().entry(key).or_default().push(d.clone());
+        d
+    }
+
+    /// The template of a checked document, compiled at its first use.
+    fn template(&self, w: &mut World, doc: &Doc, compiled: &Arc<Compiled>) -> u32 {
+        if let Some(t) = doc.tpl.get() {
+            return t;
+        }
+        let id = self.next_logic.get() + 1;
+        self.next_logic.set(id);
+        let t = compile_template(w, compiled, &self.parts, &self.kept, id);
+        doc.tpl.set(Some(t));
+        t
+    }
+}
+
+/// A composition's own Area (CC11): a shield over its whole box that nothing crosses, attracting
+/// nothing, with no rules; declared again when the box changes size (a binding: no closure).
+fn own_area(w: &mut World, [item, ..]: [u32; 4]) {
+    let [width, height] = w.item_size(item);
+    if width > 0.0 && height > 0.0 {
+        w.areas(item, vec![AreaDef { key: 0, rect: [0.0, 0.0, width, height], immunity: ShieldMode::Isolation, ..Default::default() }]);
     }
 }
 
 /// The builder of a composition item: its document is decoded, validated and compiled on a worker
-/// (CC14, CC17); until then the item says so, and a rejected document shows its reason.
+/// once for every item that shows it (CC14, CC17), then into a template once; every build is one
+/// instance of it, as a built-in card's is. Until the check lands the item shows nothing; a
+/// rejected document shows its reason.
 pub fn composition_in(def: CompositionDef, store: Rc<CompositionStore>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        let parts = store.parts.clone();
-        let body = def.body.clone();
-        let checked = *store.checked.get_or_make(w, item, move |w| {
-            let s: Signal<Checked> = w.signal(None);
-            w.job(move || decode(&body).map(Arc::new).map_err(Arc::<str>::from), move |w: &mut World, r: Result<Arc<Compiled>, Arc<str>>| w.set(s, Some(r)));
-            // Its own Area (CC11): a shield over its whole box that nothing crosses, attracting
-            // nothing, with no rules; declared again when the box changes size. It lives as long
-            // as the item, built or not.
-            w.effect(move |w| {
-                let [width, height] = w.item_size(item);
-                if width > 0.0 && height > 0.0 {
-                    w.areas(item, vec![AreaDef { key: 0, rect: [0.0, 0.0, width, height], immunity: ShieldMode::Isolation, ..Default::default() }]);
-                }
-            });
-            s
+        let st = store.kept.get_or_make(w, item, |w| {
+            // Its own Area (CC11), living as long as the item, built or not.
+            w.bind(own_area, [item, 0, 0, 0]);
+            ItemState::default()
         });
-        // The parts are built inside the effect, so they come when the check does.
-        w.effect(move |w| match w.get(checked) {
+        let found = st.doc.borrow().clone();
+        let doc = match found {
+            Some(d) => d,
             None => {
-                w.label(root, LayoutStyle::default().pad(8.0), ink(13.0), "Checking the composition…");
-            }
-            Some(Err(e)) => {
-                let n = w.label(root, LayoutStyle::default().pad(8.0), ink(13.0), &format!("This composition cannot be shown: {e}"));
-                w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
-            }
-            Some(Ok(c)) => instantiate(w, item, root, &c, &parts),
-        });
-    })
-}
-
-fn build_parts(w: &mut World, inst: &Rc<Instance>, parent: NodeIdx, parts: &[CPart], item: ItemId, kinds: &Parts) {
-    for p in parts {
-        // A Record part's own Record, once its reference resolves: its actions' argument.
-        let mut part_record: Option<Rc<std::cell::Cell<Option<RecordId>>>> = None;
-        let mut l = LayoutStyle::default().w(Sizing::Fixed(p.size[0])).h(Sizing::Fixed(p.size[1]));
-        l.free_pos = p.position;
-        let n = match &p.kind {
-            CKind::Text(s) => {
-                let i = inst.clone();
-                let s = s.clone();
-                let n = w.bound_label(parent, l, ink(14.0), move |w| i.eval(w, &s).text());
-                w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
-                n
-            }
-            CKind::Button { label, act } => {
-                let b = w.node(parent, NodeKind::Box, l.pad(6.0), Visual { fill: rgba(232, 236, 244, 255), radius: 6.0, ..Visual::NONE });
-                let (i, s) = (inst.clone(), label.clone());
-                w.bound_label(b, LayoutStyle::default(), ink(14.0), move |w| i.eval(w, &s).text());
-                if let Some(a) = act.clone() {
-                    let i = inst.clone();
-                    w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _n| i.run(w, &a, Val::Text(Arc::from("")), None))));
-                }
-                let name = match label {
-                    Setting::Literal(v) => Some(v.text()),
-                    Setting::Expr(_) => None,
-                };
-                w.semantics(b, Semantics { role: Role::Button, name, ..Default::default() });
-                b
-            }
-            CKind::Record { record, mode } => {
-                let k = inst.records.get();
-                inst.records.set(k + 1);
-                let sub = kinds.record_sub(w, item, k);
-                let views = kinds.views.borrow().clone();
-                let (n, resolved) = record_part(w, parent, l, item, sub, record, *mode, views);
-                part_record = Some(resolved);
-                n
-            }
-            CKind::Placeholder(kind) => match kinds.get(&kind.to_lowercase()) {
-                // Another crate's tool, built under the part's node.
-                Some(b) => {
-                    let n = w.node(parent, NodeKind::Box, l, Visual::NONE);
-                    b(w, item, n);
-                    n
-                }
-                None => {
-                    let b = w.node(parent, NodeKind::Box, l.pad(6.0), Visual { fill: rgba(240, 240, 244, 255), border: 1.0, border_colour: rgba(200, 204, 214, 255), radius: 6.0, ..Visual::NONE });
-                    w.label(b, LayoutStyle::default(), ink(12.0), kind);
-                    b
-                }
-            },
-            CKind::Nested(c) => {
-                let mut fl = l;
-                fl.dir = Dir::Free;
-                let b = w.node(parent, NodeKind::Box, fl, Visual::NONE);
-                build_parts(w, inst, b, &c.parts, item, kinds);
-                b
+                let d = store.doc(w, &def.body);
+                *st.doc.borrow_mut() = Some(d.clone());
+                d
             }
         };
-        let _ = n;
-        // Bindings: listeners in the item's scope, gone with it (CC9).
-        for (event, a) in &p.bindings {
-            let name = w.rt.event_name(event);
-            let (i, a, r) = (inst.clone(), a.clone(), part_record.clone());
-            w.listen(name, move |w, msg| i.run(w, &a, payload_val(msg.payload.as_ref()), r.as_ref().and_then(|r| r.get())));
+        // A document's check never changes once made: an item built after it instances at once.
+        match w.peek(doc.checked).flatten() {
+            Some(Ok(c)) => {
+                let t = store.template(w, &doc, &c);
+                w.instantiate(t, root, 0);
+            }
+            _ => {
+                let store = store.clone();
+                w.effect(move |w| match w.get(doc.checked) {
+                    None => {}
+                    Some(Err(e)) => {
+                        let n = w.label(root, LayoutStyle::default().pad(8.0), ink(13.0), &format!("This composition cannot be shown: {e}"));
+                        w.semantics(n, Semantics { role: Role::Label, ..Default::default() });
+                    }
+                    Some(Ok(c)) => {
+                        let t = store.template(w, &doc, &c);
+                        w.instantiate(t, root, 0);
+                    }
+                });
+            }
         }
-    }
+    })
 }
 
 #[cfg(test)]

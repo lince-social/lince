@@ -1548,3 +1548,115 @@ fn a_fields_selected_text_drags_out_into_a_program_as_a_move() {
     let (caret, _) = d.w().fields[&f].field.selection_bytes();
     assert!(caret > 0 && caret < "Buy milk now".len(), "the caret where it pressed: {caret}");
 }
+
+/// A template's logic (C-116): every instance makes the same rows, its computed text follows a
+/// local the logic keeps for the item, an event reaches every instance's listener, a click runs
+/// the logic for its own instance only, and a part the logic builds is built in each; the local
+/// outlives a release and a rebuild, and a removed item's listener goes with it.
+#[test]
+fn a_templates_logic_computes_hears_and_clicks_for_each_instance() {
+    use lince_content::reactive::{EventMsg, SignalId};
+    use lince_content::template::TemplateLogic;
+    use lince_content::view_state::PerItem;
+    struct Counter {
+        kept: PerItem<Rc<[SignalId]>>,
+        built: Cell<u32>,
+    }
+    impl TemplateLogic for Counter {
+        fn locals(&self, w: &mut World, item: u32) -> Option<Rc<[SignalId]>> {
+            Some(Rc::clone(&self.kept.get_or_make(w, item, |w| Rc::from([w.signal(0u32).id]))))
+        }
+        fn text(&self, w: &mut World, inst: u32, _k: u16) -> Arc<str> {
+            let n = w.local::<u32>(inst, 0).map_or(0, |s| w.get(s));
+            Arc::from(format!("Count {n}"))
+        }
+        fn click(&self, w: &mut World, inst: u32, k: u16) {
+            if let Some(s) = w.local::<u32>(inst, 0) {
+                w.set(s, 10 + u32::from(k));
+            }
+        }
+        fn event(&self, w: &mut World, inst: u32, _k: u16, msg: &EventMsg) {
+            let by = msg.payload.downcast_ref::<u32>().copied().unwrap_or(1);
+            if let Some(s) = w.local::<u32>(inst, 0) {
+                let n = w.peek(s).unwrap_or(0);
+                w.set(s, n + by);
+            }
+        }
+        fn build(&self, w: &mut World, _inst: u32, _k: u16, node: NodeIdx) {
+            self.built.set(self.built.get() + 1);
+            w.label(node, LayoutStyle::default(), ink(12.0), "Built by the logic");
+        }
+    }
+    let mut d = double();
+    let logic = Rc::new(Counter { kept: PerItem::default(), built: Cell::new(0) });
+    let tpl = {
+        let mut t = d.w().template("counter");
+        t.logic(logic.clone());
+        let root = t.node(None, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(4.0), panel());
+        t.computed_text(root, LayoutStyle::default(), ink(14.0), 0);
+        let b = t.node(Some(root), LayoutStyle::default().pad(4.0), panel());
+        let l = t.label(b, LayoutStyle::default(), ink(13.0), "Set");
+        t.semantics(l, None);
+        t.on_logic_click(b, 0, Some("Set"));
+        t.listen("Tick", 0);
+        t.part(Some(root), LayoutStyle::default(), Visual::NONE, 0);
+        t.compile()
+    };
+    let live0 = d.c.w.rt.live();
+    for item in 1..=3u32 {
+        d.w().add_item(item, "Counter", Rc::new(move |w: &mut World, _, root| {
+            w.instantiate(tpl, root, 0);
+        }));
+        d.place(item, [(item - 1) as f32 * 300.0, 0.0], [280.0, 200.0], Lod::Live);
+    }
+    d.pump();
+    let count = |d: &StageDouble, item: u32| -> Option<String> {
+        let root = d.c.w.items.get(&item)?.root;
+        let mut stack = vec![root];
+        while let Some(n) = stack.pop() {
+            if let Some(t) = d.c.w.rows.text.get(&n)
+                && t.text.starts_with("Count")
+            {
+                return Some(t.text.to_string());
+            }
+            stack.extend(d.c.w.rows.children(n));
+        }
+        None
+    };
+    let counts = |d: &StageDouble| (1..=3).map(|i| count(d, i)).collect::<Vec<_>>();
+    assert_eq!(counts(&d), vec![Some("Count 0".to_string()); 3]);
+    assert_eq!(logic.built.get(), 3, "the logic built its part in each instance");
+    assert_eq!(d.c.w.rt.live().listeners - live0.listeners, 3, "one listener per instance");
+    // An event reaches every instance's listener.
+    let tick = d.w().rt.event_name("Tick");
+    let root = d.w().rt.root();
+    d.w().emit(root, tick, Rc::new(2u32));
+    d.pump();
+    assert_eq!(counts(&d), vec![Some("Count 2".to_string()); 3]);
+    // A click acts for its own instance only: the button of item 2, found by its place.
+    d.attach();
+    let buttons: Vec<NodeIdx> = d.c.w.rows.semantics.iter().filter(|(_, s)| s.role == Role::Button && s.name.as_deref() == Some("Set")).map(|(n, _)| *n).collect();
+    assert_eq!(buttons.len(), 3);
+    let b2 = *buttons.iter().find(|n| d.c.w.rows.item[**n as usize] == 2).unwrap();
+    let r = d.node_rect(b2).unwrap();
+    assert!(d.click_at([r[0] + r[2] / 2.0, r[1] + r[3] / 2.0]));
+    assert_eq!(counts(&d), vec![Some("Count 2".to_string()), Some("Count 10".to_string()), Some("Count 2".to_string())]);
+    // Item 2 released and built again: its count is kept for the item.
+    d.demand(2, Lod::Summary);
+    d.pump();
+    d.c.w.items.get_mut(&2).unwrap().release_at = Some(0);
+    d.send(UiEvent::Demand { item: 2, level: Lod::Summary, scale: 1.0, moving: false });
+    d.pump();
+    d.pump();
+    assert!(!d.c.w.items[&2].is_live());
+    d.demand(2, Lod::Live);
+    d.pump();
+    assert_eq!(count(&d, 2).as_deref(), Some("Count 10"), "the local outlived the rows");
+    // Item 3 removed: its listener and its rows go; the event reaches the other two.
+    d.w().remove_item(3);
+    d.pump();
+    assert_eq!(d.c.w.rt.live().listeners - live0.listeners, 2);
+    d.w().emit(root, tick, Rc::new(1u32));
+    d.pump();
+    assert_eq!(counts(&d), vec![Some("Count 3".to_string()), Some("Count 11".to_string()), None]);
+}

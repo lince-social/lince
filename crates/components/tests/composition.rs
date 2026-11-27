@@ -6,6 +6,7 @@ use lince_components::composition::{CompositionDef, MAX_BYTES};
 use lince_components::{Kind as Tool, Tools};
 use lince_content::bus::{Body, Envelope, FieldCatalogue, Request, Row, Snapshot, Value};
 use lince_content::harness::{headless_content, StageDouble};
+use lince_content::reactive::RtExt;
 use lince_content::rows::Role;
 use lince_content::text::face_from_bytes;
 use lince_content::vocab::Lod;
@@ -53,7 +54,7 @@ fn open(d: &mut StageDouble, tools: &Tools, item: u32, body: &str, x: f32) {
 }
 
 fn text_of(d: &StageDouble, item: u32) -> Vec<String> {
-    let Some(root) = d.c.w.items.get(&item).map(|i| i.root) else {
+    let Some(root) = d.c.w.items.get(&item).map(|i| i.root).filter(|r| *r != lince_content::rows::NIL) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -181,3 +182,56 @@ fn a_composition_lives_in_an_isolating_area_of_its_own() {
     assert_eq!(d.areas_of[&1][0].rect, [0.0, 0.0, 1000.0, 900.0], "it follows the box");
 }
 
+
+/// One document shown by many items is checked once on a worker and compiled into one template
+/// (CC14, C-116): every item is an instance of it. A composition's values belong to its item and
+/// outlive its rows: released and built again, the count stays. A text that reads `event` shows
+/// the payload of the last event it acted on.
+#[test]
+fn items_of_one_document_share_its_check_and_template_and_keep_their_values() {
+    let (mut d, tools, _boards) = setup();
+    let doc = r#"{"format":"lince.custom_component","composition":{"name":"Day counter","parts":[
+      {"id":"count","size":[200,24],"component":{"kind":"text","text":""},
+       "settings":{"text":"=\"Days chosen: \" + num(days)"},
+       "events":[{"event":"Habit day","action":{"action":"composition.set","value":"days","to":"=num(days) + 1"}}]},
+      {"id":"last","position":[0,30],"size":[200,24],"component":{"kind":"text","text":""},
+       "settings":{"text":"=\"Last: \" + event"}}
+    ]}}"#;
+    let (jobs0, templates0) = (d.c.w.jobs.stats.started, d.c.w.templates.len());
+    for item in 1..=12u32 {
+        d.w().add_item(item, "Composition", tools.builder(Tool::Composition(CompositionDef { body: Arc::from(doc) })));
+        d.place(item, [(item % 6) as f32 * 310.0, (item / 6) as f32 * 130.0], [300.0, 120.0], Lod::Live);
+    }
+    d.pump();
+    d.pump();
+    assert_eq!(d.c.w.jobs.stats.started - jobs0, 1, "one check for the document");
+    assert_eq!(d.c.w.templates.len() - templates0, 1, "one template for every item");
+    for item in 1..=12 {
+        assert!(text_of(&d, item).contains(&"Days chosen: 0".to_string()), "{item}: {:?}", text_of(&d, item));
+    }
+    let name = d.w().rt.event_name("Habit day");
+    let root = d.w().rt.root();
+    for day in ["2026-11-10", "2026-11-12"] {
+        d.w().emit(root, name, std::rc::Rc::new(Arc::<str>::from(day)));
+        d.pump();
+    }
+    assert!(text_of(&d, 3).contains(&"Days chosen: 2".to_string()), "{:?}", text_of(&d, 3));
+    assert!(text_of(&d, 3).contains(&"Last: 2026-11-12".to_string()), "{:?}", text_of(&d, 3));
+    // Item 3 released and built again: its values are its item's, not its rows'.
+    d.demand(3, Lod::Summary);
+    d.pump();
+    d.c.w.items.get_mut(&3).unwrap().release_at = Some(0);
+    d.send(lince_wire::UiEvent::Demand { item: 3, level: Lod::Summary, scale: 1.0, moving: false });
+    d.pump();
+    d.pump();
+    assert!(!d.c.w.items[&3].is_live());
+    assert!(text_of(&d, 3).is_empty());
+    d.demand(3, Lod::Live);
+    d.pump();
+    assert!(text_of(&d, 3).contains(&"Days chosen: 2".to_string()), "kept: {:?}", text_of(&d, 3));
+    assert!(text_of(&d, 3).contains(&"Last: 2026-11-12".to_string()), "{:?}", text_of(&d, 3));
+    assert_eq!(d.c.w.jobs.stats.started - jobs0, 1, "built again without a second check");
+    // Closed, its values go with it.
+    tools.close(d.w(), 3);
+    assert!(tools.compositions.checked(d.w(), 3).is_none());
+}

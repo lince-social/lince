@@ -4,6 +4,7 @@
 //!   during their last run; a write marks exactly those.
 //! - **Computations**: memos (derived values, pulled, cut off when equal), effects (closures)
 //!   and bindings (a function pointer and four integers: no allocation, used by templates).
+//!   Listeners and clean-ups also come as a function pointer and integers, for the same reason.
 //! - **Turns.** [`RtExt::flush`] runs reactive turns until nothing is pending. In a turn every
 //!   marked computation runs at most once and sees one consistent set of values: writes made
 //!   while the turn propagates are deferred to the next turn (C2).
@@ -73,6 +74,14 @@ id_type!(
 pub struct Signal<T> {
     pub id: SignalId,
     _t: PhantomData<fn() -> T>,
+}
+
+impl<T> Signal<T> {
+    /// The typed handle of a signal kept by id (a template instance's locals): reading it with
+    /// another type than it was made with panics, as any mistyped read does.
+    pub(crate) fn from_id(id: SignalId) -> Self {
+        Signal { id, _t: PhantomData }
+    }
 }
 
 impl<T> Clone for Signal<T> {
@@ -257,6 +266,8 @@ struct CompSlot<W> {
 enum Owned<W> {
     Node(u32),
     Cleanup(Box<dyn FnOnce(&mut W)>),
+    /// A clean-up as a function pointer and an integer (no allocation).
+    CleanupFn(fn(&mut W, u32), u32),
 }
 
 struct ScopeSlot<W> {
@@ -273,11 +284,19 @@ struct ScopeSlot<W> {
 }
 
 type ListenFn<W> = Box<dyn FnMut(&mut W, &EventMsg)>;
+/// A listener as a function pointer and four integers (no allocation, used by templates).
+pub type ListenBindFn<W> = fn(&mut W, &EventMsg, [u32; 4]);
+
+enum Listen<W> {
+    /// Taken out while it runs.
+    Fn(Option<ListenFn<W>>),
+    Bind(ListenBindFn<W>, [u32; 4]),
+}
 
 struct ListenerSlot<W> {
     name: EventName,
     boundary: ScopeId,
-    action: Option<ListenFn<W>>,
+    action: Listen<W>,
 }
 
 struct Tracking {
@@ -798,6 +817,15 @@ pub trait RtExt: Host {
         }
     }
 
+    /// Runs `f(arg)` when the current scope is disposed: a clean-up with no allocation.
+    fn on_cleanup_fn(&mut self, f: fn(&mut Self, u32), arg: u32) {
+        let rt = self.rt();
+        let s = rt.current_scope();
+        if let Some(sl) = rt.scopes.get_mut(s.idx, s.ver) {
+            sl.owned.push(Owned::CleanupFn(f, arg));
+        }
+    }
+
     /// Disposes a scope and everything it owns, children first (C5).
     fn dispose(&mut self, s: ScopeId) {
         dispose_scope(self, s, true);
@@ -825,16 +853,12 @@ pub trait RtExt: Host {
     /// Listens for `name` in the event boundary of the current scope; removed when the current
     /// scope is disposed.
     fn listen(&mut self, name: EventName, action: impl FnMut(&mut Self, &EventMsg) + 'static) -> ListenerId {
-        let rt = self.rt();
-        let owner = rt.current_scope();
-        let boundary = find_boundary(rt, owner, name);
-        let (idx, ver) = rt.listeners.insert(ListenerSlot { name, boundary, action: Some(Box::new(action)) });
-        let id = ListenerId { idx, ver };
-        rt.index.entry((boundary, name)).or_default().push(id);
-        if let Some(sl) = rt.scopes.get_mut(owner.idx, owner.ver) {
-            sl.listeners.push(id);
-        }
-        id
+        add_listener(self, name, Listen::Fn(Some(Box::new(action))))
+    }
+
+    /// Like [`RtExt::listen`], as a function pointer with four integers (no allocation).
+    fn listen_bind(&mut self, name: EventName, f: ListenBindFn<Self>, args: [u32; 4]) -> ListenerId {
+        add_listener(self, name, Listen::Bind(f, args))
     }
 
     /// Emits a named event from scope `from`. Delivered after the current turn's propagation,
@@ -906,6 +930,19 @@ pub trait RtExt: Host {
 
 impl<W: Host> RtExt for W {}
 
+fn add_listener<W: Host>(w: &mut W, name: EventName, action: Listen<W>) -> ListenerId {
+    let rt = w.rt();
+    let owner = rt.current_scope();
+    let boundary = find_boundary(rt, owner, name);
+    let (idx, ver) = rt.listeners.insert(ListenerSlot { name, boundary, action });
+    let id = ListenerId { idx, ver };
+    rt.index.entry((boundary, name)).or_default().push(id);
+    if let Some(sl) = rt.scopes.get_mut(owner.idx, owner.ver) {
+        sl.listeners.push(id);
+    }
+    id
+}
+
 fn find_boundary<W>(rt: &Rt<W>, from: ScopeId, name: EventName) -> ScopeId {
     let mut s = from;
     loop {
@@ -935,13 +972,24 @@ fn deliver<W: Host>(w: &mut W, boundary: ScopeId, msg: &EventMsg) {
         let Some(slot) = rt.listeners.get_mut(l.idx, l.ver) else {
             continue;
         };
-        let Some(mut action) = slot.action.take() else {
-            continue;
+        let mut action = match &mut slot.action {
+            Listen::Bind(f, args) => {
+                let (f, args) = (*f, *args);
+                rt.stats.events_delivered += 1;
+                f(w, msg, args);
+                continue;
+            }
+            Listen::Fn(action) => match action.take() {
+                Some(a) => a,
+                None => continue,
+            },
         };
         rt.stats.events_delivered += 1;
         action(w, msg);
-        if let Some(slot) = w.rt().listeners.get_mut(l.idx, l.ver) {
-            slot.action = Some(action);
+        if let Some(slot) = w.rt().listeners.get_mut(l.idx, l.ver)
+            && let Listen::Fn(a) = &mut slot.action
+        {
+            *a = Some(action);
         }
     }
     w.rt().hop = saved_hop;
@@ -1130,6 +1178,7 @@ fn dispose_scope<W: Host>(w: &mut W, s: ScopeId, remove: bool) {
         match o {
             Owned::Node(n) => w.release_node(n),
             Owned::Cleanup(f) => f(w),
+            Owned::CleanupFn(f, arg) => f(w, arg),
         }
     }
     if remove {

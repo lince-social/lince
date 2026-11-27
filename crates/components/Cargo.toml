@@ -16,12 +16,12 @@ ropey.workspace = true
 # Composition documents (`lince.custom_component`, JSON).
 serde.workspace = true
 serde_json.workspace = true
+smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 # Tests only: the tools driven through the real Stage on its null host.
 lince-stage = { path = "../stage" }
 lince-wire = { path = "../wire" }

@@ -693,6 +693,162 @@ fn composition_against_builtin() -> String {
     format!("an item of 50 parts built: a built-in template median {bm:.1} µs (p95 {bp:.1}), a composition median {cm:.1} µs (p95 {cp:.1}) of Content time")
 }
 
+/// The Day counter, the component measured both as a built-in and as a user composition: a
+/// title, a count that follows a value, a button running an ordinary Action, and the value
+/// counting the "Habit day" events it hears.
+const DAY_COUNTER: &str = r#"{"format":"lince.custom_component","composition":{"name":"Day counter","parts":[
+  {"id":"title","size":[180,20],"component":{"kind":"text","text":"Day counter"}},
+  {"id":"count","position":[0,24],"size":[180,20],"component":{"kind":"text","text":""},
+   "settings":{"text":"=\"Days chosen: \" + num(days)"},
+   "events":[{"event":"Habit day","action":{"action":"composition.set","value":"days","to":"=num(days) + 1"}}]},
+  {"id":"plus","position":[0,48],"size":[60,28],"component":{"kind":"button","label":"+1","action":{"action":"increment","record":7}}}]}}"#;
+
+/// A part's box in a free layout, as a composition places it.
+fn at(x: f32, y: f32, w: f32, h: f32) -> LayoutStyle {
+    let mut l = LayoutStyle::default().w(Sizing::Fixed(w)).h(Sizing::Fixed(h));
+    l.free_pos = [x, y];
+    l
+}
+
+fn part_ink() -> TextStyle {
+    TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(30, 32, 40, 255) }
+}
+
+/// The Day counter written as a built-in tool is written with the World's calls: rows, a
+/// computation per bound text, a closure per click and per listener.
+fn day_counter_closures() -> lince_content::world::Builder {
+    use lince_content::rows::Action;
+    use lince_content::style::Dir;
+    Rc::new(|w: &mut World, _item, root| {
+        let frame = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(248, 248, 250, 255), radius: 8.0, ..Visual::NONE });
+        let t = w.label(frame, at(0.0, 0.0, 180.0, 20.0), part_ink(), "Day counter");
+        w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+        let days = w.signal(0.0f64);
+        let c = w.bound_label(frame, at(0.0, 24.0, 180.0, 20.0), part_ink(), move |w| Arc::from(format!("Days chosen: {}", w.get(days))));
+        w.semantics(c, Semantics { role: Role::Label, ..Default::default() });
+        let b = w.node(frame, NodeKind::Box, at(0.0, 48.0, 60.0, 28.0).pad(6.0), Visual { fill: rgba(232, 236, 244, 255), radius: 6.0, ..Visual::NONE });
+        w.label(b, LayoutStyle::default(), part_ink(), "+1");
+        w.on_click(b, Action::Fn(Rc::new(|w: &mut World, _| {
+            let _ = w.action(Some(7), r#"{"action":"increment","record":7}"#);
+        })));
+        w.semantics(b, Semantics { role: Role::Button, name: Some("+1".into()), ..Default::default() });
+        let name = w.rt.event_name("Habit day");
+        w.listen(name, move |w, _| {
+            let d = w.peek(days).unwrap_or(0.0);
+            w.set(days, d + 1.0);
+        });
+    })
+}
+
+/// The Day counter as a built-in on the template path: the same rows, its count a computed
+/// text over a value kept for the item (it outlives the rows, as a tool's view state does), its
+/// button and its listener the logic's.
+struct DayCounter {
+    kept: Rc<lince_content::view_state::PerItem<Rc<[lince_content::reactive::SignalId]>>>,
+}
+
+impl lince_content::template::TemplateLogic for DayCounter {
+    fn locals(&self, w: &mut World, item: lince_content::vocab::ItemId) -> Option<Rc<[lince_content::reactive::SignalId]>> {
+        Some(Rc::clone(&self.kept.get_or_make(w, item, |w| Rc::from([w.signal(0.0f64).id]))))
+    }
+
+    fn text(&self, w: &mut World, inst: u32, _k: u16) -> Arc<str> {
+        let d = w.local::<f64>(inst, 0).map_or(0.0, |s| w.get(s));
+        Arc::from(format!("Days chosen: {d}"))
+    }
+
+    fn click(&self, w: &mut World, _inst: u32, _k: u16) {
+        let _ = w.action(Some(7), r#"{"action":"increment","record":7}"#);
+    }
+
+    fn event(&self, w: &mut World, inst: u32, _k: u16, _msg: &lince_content::reactive::EventMsg) {
+        if let Some(s) = w.local::<f64>(inst, 0) {
+            let d = w.peek(s).unwrap_or(0.0);
+            w.set(s, d + 1.0);
+        }
+    }
+}
+
+fn day_counter_template(w: &mut World) -> lince_content::world::Builder {
+    use lince_content::style::Dir;
+    let mut t = w.template("Day counter");
+    t.logic(Rc::new(DayCounter { kept: Rc::default() }));
+    let frame = t.node(None, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(248, 248, 250, 255), radius: 8.0, ..Visual::NONE });
+    t.label(frame, at(0.0, 0.0, 180.0, 20.0), part_ink(), "Day counter");
+    t.computed_text(frame, at(0.0, 24.0, 180.0, 20.0), part_ink(), 0);
+    let b = t.node(Some(frame), at(0.0, 48.0, 60.0, 28.0).pad(6.0), Visual { fill: rgba(232, 236, 244, 255), radius: 6.0, ..Visual::NONE });
+    let l = t.label(b, LayoutStyle::default(), part_ink(), "+1");
+    t.semantics(l, None);
+    t.on_logic_click(b, 0, Some("+1"));
+    t.listen("Habit day", 0);
+    let tpl = t.compile();
+    Rc::new(move |w: &mut World, _item, root| {
+        w.instantiate(tpl, root, 0);
+    })
+}
+
+/// The same component as a built-in and as a user composition, at 1, 100 and 1,000 instances
+/// (`05e` §9: "a template, exactly like a built-in card's"): Content time to build them all, an
+/// event every instance hears and shows, and the heap each instance holds once built. One
+/// instance is built and removed first, not counted (the template compiled, the words shaped,
+/// the item path's document checked on a worker): its time is the first instance's.
+fn composition_twin() -> String {
+    use lince_components::composition::{composition, decode, CompositionDef};
+    let compiled = Arc::new(decode(DAY_COUNTER).expect("valid"));
+    type Make = Box<dyn Fn(&mut StageDouble) -> lince_content::world::Builder>;
+    let variants: Vec<(&str, Make)> = vec![
+        ("built-in, template", Box::new(|d| day_counter_template(d.w()))),
+        ("built-in, closures", Box::new(|_d| day_counter_closures())),
+        ("composition", Box::new(move |_d| composition(compiled.clone()))),
+        ("composition, item path", Box::new(|d| {
+            let tools = Tools::install(d.w());
+            tools.builder(Kind::Composition(CompositionDef { body: Arc::from(DAY_COUNTER) }))
+        })),
+    ];
+    let mut out = Vec::new();
+    for (label, make) in &variants {
+        for n in [1u32, 100, 1000] {
+            let mut d = double([9000.0, 9000.0]);
+            let builder = make(&mut d);
+            d.pump();
+            let (first, _) = timed(&mut d, |d| {
+                d.w().add_item(9, "Day counter", builder.clone());
+                d.place(9, [8700.0, 8700.0], [200.0, 90.0], Lod::Live);
+            });
+            let c0 = d.content_ns;
+            settle(&mut d);
+            let first = first + (d.content_ns - c0) as f64 / 1e3;
+            d.w().remove_item(9);
+            d.pump();
+            let before = HELD.load(Ordering::Relaxed);
+            let (build, _) = timed(&mut d, |d| {
+                for k in 0..n {
+                    let item = 10 + k;
+                    d.w().add_item(item, "Day counter", builder.clone());
+                    d.place(item, [(k % 40) as f32 * 210.0, (k / 40) as f32 * 100.0], [200.0, 90.0], Lod::Live);
+                }
+            });
+            // The item path checks the document on a worker first.
+            let c0 = d.content_ns;
+            settle(&mut d);
+            let build = build + (d.content_ns - c0) as f64 / 1e3;
+            let held = (HELD.load(Ordering::Relaxed) - before) as f64 / f64::from(n);
+            let shown = d.c.w.rows.text.values().filter(|t| t.text.starts_with("Days chosen: 0")).count();
+            let name = d.w().rt.event_name("Habit day");
+            let root = d.w().rt.root();
+            let mut t = Vec::new();
+            for _ in 0..30 {
+                let (us, _) = timed(&mut d, |d| d.w().emit(root, name, Rc::new(())));
+                t.push(us);
+            }
+            let (m, _, _) = spread(t);
+            let counted = d.c.w.rows.text.values().filter(|t| t.text.starts_with("Days chosen: 30")).count();
+            out.push(format!("{label} × {n}: build {build:.1} µs ({:.2} µs each), an event to all {m:.1} µs ({:.2} µs each), {:.2} KB each; {shown} shown, {counted} counted; the first instance {first:.1} µs", build / f64::from(n), m / f64::from(n), held / 1024.0));
+        }
+    }
+    format!("the Day counter as a built-in and as a composition:\n    {}", out.join("\n    "))
+}
+
 /// 200 pictures by source (`World::image_source`) in one item, their bytes answered all at once
 /// as the adapter would: Content time per landed picture, from the answer to the decoded version
 /// sent to the Stage, with decoding on Content's two workers as in the real loop.
@@ -917,7 +1073,7 @@ type Scenario = (&'static str, fn() -> String);
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 18] = [
+    let scenarios: [Scenario; 19] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
@@ -931,6 +1087,7 @@ fn main() {
         ("terminal_line", terminal_line),
         ("composition_events", composition_events),
         ("composition_against_builtin", composition_against_builtin),
+        ("composition_twin", composition_twin),
         ("pictures_landing", pictures_landing),
         ("markdown_document", markdown_document),
         ("markdown_cards", markdown_cards),

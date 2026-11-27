@@ -91,7 +91,7 @@ fn scene(fonts: Arc<FontDb>) -> StageDouble {
     let mut d = StageDouble::new(c, block, [1920.0, 1080.0]);
     let w = d.w();
     let remove = w.register_action(Rc::new(|w: &mut World, _n: NodeIdx, a: [u32; 2]| {
-        if let Some(r) = w.instance(a[0]).map(|i| i.record) {
+        if let Some(r) = w.instance(a[0]).and_then(|i| i.record) {
             let rec = w.peek(r).unwrap_or(0);
             w.mutate(rec, QTY, Value::Int(0));
         }

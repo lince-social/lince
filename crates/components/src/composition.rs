@@ -179,7 +179,28 @@ pub enum Val {
     Bool(bool),
 }
 
+/// Longer than [`MAX_TEXT`] characters (a text's bytes are never fewer than its characters,
+/// so a short one is not counted).
+fn too_long(t: &str) -> bool {
+    t.len() > MAX_TEXT && t.chars().count() > MAX_TEXT
+}
+
 impl Val {
+    /// Writes the value as text at the end of `out`, as [`Val::text`] makes it.
+    fn push_text(&self, out: &mut String) {
+        use std::fmt::Write;
+        match self {
+            Val::Text(t) => out.push_str(t),
+            Val::Num(n) if n.fract() == 0.0 && n.abs() < 1e15 => {
+                let _ = write!(out, "{}", *n as i64);
+            }
+            Val::Num(n) => {
+                let _ = write!(out, "{n}");
+            }
+            Val::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        }
+    }
+
     pub fn text(&self) -> Arc<str> {
         match self {
             Val::Text(t) => t.clone(),
@@ -629,11 +650,14 @@ impl Program {
                     stack.push(match (&a, &b) {
                         (Val::Num(x), Val::Num(y)) => Val::Num(x + y),
                         _ => {
-                            let (x, y) = (a.text(), b.text());
-                            if x.chars().count() + y.chars().count() > MAX_TEXT {
+                            // One string, written once: no text made for a number on its way.
+                            let mut t = String::new();
+                            a.push_text(&mut t);
+                            b.push_text(&mut t);
+                            if too_long(&t) {
                                 return Err(format!("An expression made a text longer than {MAX_TEXT} characters"));
                             }
-                            Val::Text(Arc::from(format!("{x}{y}")))
+                            Val::Text(Arc::from(t))
                         }
                     });
                 }
@@ -712,7 +736,7 @@ impl Program {
                         }
                     };
                     if let Val::Text(t) = &v
-                        && t.chars().count() > MAX_TEXT
+                        && too_long(t)
                     {
                         return Err(format!("An expression made a text longer than {MAX_TEXT} characters"));
                     }

@@ -5,7 +5,7 @@ The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, 
 its own thread; cards are rigid bodies; Areas of Influence apply forces, sorting, scale,
 immunity and Record triggers; the relation view's graph layout; batches settled "after physics"
 before cards are shown; static colliders of spatial worlds. Every choice where the design left a
-gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-54); this
+gap or where this crate departs from it is in [`DECISIONS.md`](DECISIONS.md) (D-01 … D-58); this
 file does not repeat them.
 
 ## Where it sits
@@ -37,7 +37,7 @@ file does not repeat them.
 | `src/bin/h1.rs` | H1 bench (`dynamics-h1`) |
 | `src/bin/view.rs` | the relation view as the Stage drives it, real thread in real time, time to rest (`dynamics-view`); `--world-only` runs the same on a `World`, deterministic, with `--open`, `--drag`, `--global-heat`, `--converge`, `--diag` and tuning flags |
 | `src/bin/spatial.rs`, `src/bin/spatial/piles.rs` | cards settling in a room of static colliders on rapier (`dynamics-spatial`): the bench's room; the machinery (`piles.rs`) is shared with `dynamics-rooms` |
-| `rooms/` (package `lince-dynamics-rooms`) | the same bench in the product's room (`dynamics-rooms`): the H2 fixture's World turned into static colliders by the Stage's own sender (`lince_stage::scene::statics::StaticSet`, behind `Stage::set_colliders`). A package of its own so that lince-dynamics never names the renderer (the coordinator); that conversion is pure data and may later move into lince-world, and this package would then drop the Stage |
+| `rooms/` (package `lince-dynamics-rooms`) | the same bench in the product's room (`dynamics-rooms`): the H2 fixture's World turned into static colliders by the Stage's own sender (`lince_stage::scene::statics::StaticSet`, behind `Stage::set_colliders`), each model mesh at the level its instance's scale asks for (World's `ModelMesh::collision_for`, f8f3570d; `--fine-models`: the finest, as rounds 1–6 measured the room). A package of its own so that lince-dynamics never names the renderer (the coordinator). Moving `StaticSet` into lince-world: dropped by the coordinator (27 November: not worth touching render's code; it speaks `lince_wire`) |
 
 ## Made by Stage · shell under main's one-off (26 November, while Dynamics is paused)
 
@@ -49,6 +49,42 @@ file does not repeat them.
   taken after the event names those rows until an `AddBody` at the row. The Stage gives a graph
   card's row back only then. Test: `tests/thread.rs`
   `a_removed_body_is_announced_and_no_later_snapshot_names_its_row`.
+
+## State (27 November, round 7)
+
+What round 7 changed (decisions D-57, D-58; figures: DECISIONS.md "Round 7 measurements"):
+
+- **D-56 measured in quiet holds** (holds A, B; five seeds): the bench room's 2,000 cards rest at
+  5.97 s [5.36–7.12] (3.50 s of steps), the H2 room's 500 at 5.36 s [4.50–7.13] (4.94 s), its
+  2,000 at 15.82 s [13.38–18.05] (34.8 s [32.4–37.8]); none left the world; 0.000 ms/s at rest on
+  the real thread. On the real thread one seed of H2's 2,000 never rested within 90 s: the bench's
+  2,064 commands overflow the 1,024-command ring, about 1,040 cards arrive a couple of ticks late,
+  and that outcome churned (a creep tail on the hills, D-58).
+- **The H2 fixture's models gave physics their finest level** (298,394 triangles, not DW-16's
+  2 units): `ModelAsset::from_parts` chose it at 0.02 mesh units, right only for meshes in metres
+  at 100 units a metre. Fixed under main's one-off in World (f8f3570d, World's HANDOFF): the
+  coarsest level within 2 world units after the instance's scale (37,298 triangles in H2).
+  `dynamics-rooms` takes that level by default; `--fine-models` measures the old one.
+- **Where the landing's time goes**: rapier 0.36 never starts its CCD stage timer, so the
+  profile's phases missed the time-of-impact pass; `World::phases` now reads it, with the update
+  stage, the constraints collection and the solver's manifolds and points. With the fine models
+  CCD was the landing's largest phase (55 of 83 ms a step at 500 cards).
+- **D-57, a safety net under the ground**: a free card two slabs below the lowest surface the
+  world stands on is put back on top of whatever lies at its place. `World::lifted`.
+- **D-58, piles settle in a third of the time**: in spatial worlds two cards meet at 60 Hz
+  (rapier's 30; a card and a fixed body: 60) and a card still for a quarter second (0.5) sleeps.
+  Over five seeds (hold C; before/after on one binary): the H2 room's 2,000 cards rest at 4.59 s
+  [4.00–5.22] instead of 14.90 s [13.71–16.83], 9.86 s of steps instead of 26.89 (−63 %); arriving
+  in two parts (the ring's pattern) 4.83 s [4.62–6.15] instead of 14.62 s [10.63–30.01]; H2's 500
+  2.77 s instead of 4.90 (−14 % CPU); the bench room's 2,000 2.95 s instead of 5.97 (−38 %); none
+  left the world. On the real thread (hold D): H2's 2,000 settle at 12.10 s [11.77–13.70] instead
+  of 32.83 s [27.37–41.92], 10.33 s of thread CPU instead of 26.63, 850 late ticks instead of
+  2,065; the bench room's 2,000 4.98 s and 2.85 s of CPU instead of 7.47 s and 5.03; H2's 500
+  3.90 s, 2.35 s (their landing, unchanged, keeps their 111 late ticks); 0.000 ms/s at rest in
+  every run. The landing is now most of what a big drop costs (open questions).
+- Tried and left out (exploratory, D-58 lists them): two solver substeps, friction 0.5, sleeping
+  under load, 90/120 Hz, static contacts at 120 Hz, a 1 s wide still test, a quiet period for
+  woken sleepers (the churn is creep, not squeeze; the knob was removed), grid tolerance 4, CCD off.
 
 ## State (26 November, round 6)
 
@@ -257,9 +293,8 @@ Round 2, what changed and why:
 
 ## Uncommitted or half-done
 
-- Nothing uncommitted (round 6 ends at its last commit). Half-done: D-56's figures are
-  exploratory (five seeds, loaded machine); its quiet hold is next step 1. Round 6's holds 1–2
-  measured D-51–D-53 (two and three runs; DECISIONS.md "Round 6 measurements").
+- Nothing uncommitted (round 7 ends at its last commit). Round 7's figures: DECISIONS.md "Round 7
+  measurements" (holds A–D, five seeds each).
 
 ## Build, test, measure
 
@@ -301,6 +336,19 @@ crates/dynamics/scripts/measure.sh <out-dir> "<what>" label=target/next-dynamics
 Round 6: `build-snapshot.sh <rev> <name> --release -p lince-dynamics -p lince-dynamics-rooms --bins
 [--features lince-dynamics/profile]` keeps `bins/<name>-dynamics-rooms` too; round 6's holds:
 `measurements/2026-11-26-dynamics-round6/hold{1,2}/`.
+
+Round 7: `RUNS=1 measure.sh …` runs each configuration once — give each seed its own label
+(`h2-2k-after-s3=…/dynamics-rooms --bodies 2000 --seed 3 …`), the seeds being the runs of a figure
+(rest times are chaotic: report median [min–max] over ≥ 5 seeds). Round 7's holds:
+`measurements/2026-11-27-dynamics-round7/hold{A,B,C,D}/` (the scripts that ran C and D are
+`holdC.sh`, `holdD.sh` in the session's scratch: one binary, before and after by flags, round-robin
+by seed). New bench options (both spatial benches): `--arrive N --every-ticks T` (a staggered drop,
+as an overflowing command ring hands one over: `--arrive 959 --every-ticks 2` is the real thread's
+pattern for 2,000 cards with H2's 64 statics), `--contact-hz F`, `--static-hz F`, `--still-time S`,
+`--settle-time S`, `--sleep-under-load`, `--no-ccd`; `dynamics-rooms --fine-models` (the old
+level) or `--model-error E`. The JSON reports `lifted` (D-57's net) beside `fallen`, and with the
+feature `profile` the phases include `ccd` (rapier's time-of-impact pass), `update`,
+`constraints`, `manifolds` and `points`.
 Copy each measured binary into `target/next-dynamics/bins/` and check its JSON `engine` label
 (a pipeline once masked a failed build and measured a stale binary). Measured binaries come from
 a clean snapshot of a commit: `crates/dynamics/scripts/build-snapshot.sh <rev> <name>` keeps
@@ -322,7 +370,10 @@ defaults are the constants in `world.rs` and `engine.rs`: `LAYOUT_MAX_ACC`, `LAY
 (`engine::{Census, ContactWork}`), `World::phases` (`engine::Phases`, feature `profile`),
 `Tuning::{grid_tolerance, spatial_ground, mover_reach, corrective_speed}` (defaults
 `engine::GRID_TOLERANCE`, on, 0 = the still distance, `engine::CORRECTIVE_SPEED`),
-`engine::grid_stride`, `engine::ground_rects`. `WorldCmd` mirrors `DynCmd` per world, plus
+`engine::grid_stride`, `engine::ground_rects`. Round 7: `World::lifted` (D-57),
+`Tuning::{contact_hz, still_time}` (D-58: `engine::SPATIAL_CONTACT_HZ` 60, `engine::STILL_STEPS`
+30 steps), `Tuning::{static_hz, settle_time, sleep_under_load, ccd}` (benches; defaults rapier's
+60 Hz, D-49's 2 s, off, on), `engine::Phases::{constraints, update, ccd, manifolds, points}`. `WorldCmd` mirrors `DynCmd` per world, plus
 `SetStatic`. `Restart` (R49's causes), `StaticShape`, `StaticId`. The wire's dynamics
 vocabulary is re-exported. For the Stage: a collider grows at `GROW_SPEED` (240 units per side
 per second) if it wants the drawn box to follow it.
@@ -339,8 +390,8 @@ per second) if it wants the drawn box to follow it.
   out and its impulses still build.
 - **Showing 1,000 cards** takes the pre-layout about 50–90 ms (round 4; the coarse levels about
   half of it), so they appear later than the 0.07 s goal; 112 cards appear at 0.03 s.
-- **2,000 cards in the H2 room never rested** — fixed by D-56 (rest 15.8 s [13.4–18.1] over five
-  seeds, exploratory); the analysis, kept: `--diag` showed churn —
+- **2,000 cards in the H2 room never rested** — D-56 (rest 15.8 s [13.4–18.1] over five seeds),
+  then D-58 for the creep tails D-56 left (round 7); the analysis, kept: `--diag` showed churn —
   from 3 s to 30 s about 1,800 of 2,000 stay awake while about 1,100 a second fall asleep and are
   woken again, by 20–40 "movers" a step; only 15–27 cards go more than 2 units in 0.1 s. The drop
   builds 84 towers of 24 cards (the room holds 20 drop places, the hills 64). Readings to test
@@ -357,14 +408,28 @@ per second) if it wants the drawn box to follow it.
   sleeping_neighbours_aside…`, `a_push_through_sleeping_cards_wakes_them…`: a pushed card slower
   than the wake speed meets the next sleeper as a fixed stand-in), so it was left out; it needs
   pushes through flat sleepers to wake them (the planar engine's D-42 rule) first.
+- **Render's `StaticSet::seed_mesh` keeps the first arcs seeded per mesh** (round 7, noted by the
+  coordinator for render): a model whose largest instance scale grows takes its finer physics
+  level only once its mesh leaves and comes back; the H2 proof's statics are built from the finest
+  level (not seeded).
+- **Creep on slopes near the friction angle** (round 7): friction 0.3 holds slopes up to 16.7°;
+  piles on steeper hills slump and creep. D-58 rests cards slower than 8 units/s; faster creep is
+  real sliding and goes on until it stops (friction 0.5 measured slower in one seed: not changed).
 - **Big islands** (flat worlds on rapier only): an island sleeps only when every body in it is
   still; one restless card keeps a pile awake. Spatial worlds sleep card by card.
 - **The bench room's rest time is chaotic in its tail**: 2,000 cards rest at 8.7–15.8 s with the
   ground and 10.3–13.3 s without, for friction 0.2999 / 0.3 / 0.3001 (round 6); compare medians
   or the 95 %-asleep time (5.0–7.0 s), not one run.
-- **The first second of a big drop** (D-49): while 2,000 cards fall and land, every step costs as
-  before (14.6 ms), so the thread runs about 70 ticks late (Y1). Fewer, cheaper contacts while
-  landing would need another solver configuration; the piles are an extreme case.
+- **The first two seconds of a big drop** (D-49; round 7): after D-58 the landing is most of what a
+  big drop costs — in the H2 room's 2,000-card drop the first 1.5 s took 6.0 of 9.9 s of steps
+  (seed 1, hold C), steps of 30–60 ms while 24 layers land, so the real thread runs late through
+  it (Y1: the simulation slows, frames do not). Its phases: narrow phase about half (more triangle
+  tests against the statue's and the hills' meshes and grids than card pairs: at 1 s, 30,000 and
+  28,000 against 8,800), CCD about a quarter (fast cards swept against fixed colliders; off it
+  saves 20 % but thrown cards would cross walls), solver the rest. Left: the models' detail chain
+  stops at an eighth of the triangles (`model::LEVELS` = 4), so the statue's 2-unit level is still
+  about 15,000 triangles — a coarser physics level (World's) would cut the landing's narrow phase;
+  two solver substeps only while landing (two everywhere never rested); a drop staggered in time.
 - **A sleeper meets a slow mover as a fixed body**: a card moving slower than 25 units/s (or
   turning in place) does not wake the sleepers it touches (D-49 4.); it stops against them
   instead of nudging them. Real pushes, throws, drops and drags are far faster.
@@ -372,6 +437,20 @@ per second) if it wants the drawn box to follow it.
   proportions, so the patch draws in a little (D-43's rejected alternative explains why).
 
 ## Next steps, in order
+
+0. **Round 7 (27 November):** done — D-56 measured in quiet holds; the H2 fixture's models' physics
+   level (World's f8f3570d, under main's one-off); the landing profiled (rapier's CCD timer);
+   D-57 (the safety net); D-58 (60 Hz card contacts, a quarter-second still test: piles rest in a
+   third of the time, the staggered drops' churn gone). Item 4, `StaticSet` into lince-world:
+   dropped by the coordinator. Next, in order:
+   1. **The landing** (see the open questions): it is now most of a big drop's CPU. A coarser
+      physics level for dense models (World: the detail chain stops at an eighth), two substeps
+      only while many contacts are new, or a drop staggered in time; measure each over five seeds
+      in the three rooms (`RUNS=1 measure.sh`, before and after by flags on one binary).
+   2. **The appear time of 1,000 cards** (round 6's item 4, unchanged): a trade for the
+      coordinator.
+   3. Watch the real thread's late ticks during a big landing once the Program drives spatial
+      worlds (D-53 keeps the poses flowing; the frames do not wait).
 
 0. **Round 6 (26 November):** done — the H2 room's spikes and endless fall (D-51, D-52, measured),
    the landing's poses (D-53), the growing card on a spatial floor (D-54), the 2,000-card room's

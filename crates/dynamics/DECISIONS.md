@@ -301,7 +301,7 @@ something that stands in until a later step.
   1. *Still.* Rapier never puts an island to sleep (its timer is set out of reach). Each awake
      card keeps the pose it last held still: it is still once its centre has stayed within the
      still distance (the sleep speed times a second: 2 units) of one place and its turn within
-     3° of one orientation for half a second — or, the wider test, within four still distances
+     3° of one orientation for half a second (a quarter since D-58) — or, the wider test, within four still distances
      and 15° for two seconds. Its net motion, not its velocity: rapier's own test reads a card
      that vibrates in a jam, or rocks a degree on a pile, as moving, and in the bench's piles
      such cards never rested — first on the terrain, where cards slide into the valleys and
@@ -473,6 +473,38 @@ something that stands in until a later step.
   footprint: O(awake cards) per step, nothing at rest, and a card under a floor above a deep valley
   elsewhere falls that far, unseen, before it is put back. `World::lifted` counts the cards put
   back; the benches report it beside `fallen` (which must stay 0).
+
+- **D-58 — In spatial worlds two cards meet at 60 Hz, and a card still for a quarter second
+  sleeps** (round 7 item 2; confirmed over five seeds in three rooms before it became the default,
+  as the coordinator asked). Rapier's soft contacts meet two dynamic bodies at 30 Hz and a body and
+  a fixed one at 60 Hz (`IntegrationParameters::contact_softness`, `static_contact_softness`).
+  Thin cards piled under their own weight sink into each other on the softer spring — the overlap
+  a card carries under the cards above it goes as their number over ω², about a quarter of a unit
+  per card at 30 Hz — and the sinking creeps: in the H2 room's hills most awake cards crept at
+  4–20 units/s for seconds, D-49's still test read them as moving, and every 8 units (D-56) the
+  creepers counted as going and woke their neighbours. When a drop arrived in two parts, as the
+  real thread's 1,024-command ring hands a big one over (`--arrive 959 --every-ticks 2`), a tail of
+  60–120 awake cards churned from 12 s to 30 s (seed 4), and on the real thread one seed never
+  rested (holds A–B). Now two cards meet at 60 Hz, as a card meets a fixed body
+  (`Tuning::contact_hz`, `engine::SPATIAL_CONTACT_HZ`: a quarter of the sinking), and a card that
+  holds within the still distance for a quarter second sleeps (`Tuning::still_time`,
+  `engine::STILL_STEPS` = 30; D-49 took half a second): a card creeping slower than 8 units/s
+  rests. The churn on staggered drops goes with the creep: seed 4 rests at 4.75 s instead of 30 s,
+  seed 3 at 5.08 instead of 19.5 (exploratory). Over five seeds (hold C: one binary, before and
+  after by these two knobs, round-robin): the H2 room's 2,000 cards rest at 4.59 s [4.00–5.22]
+  instead of 14.90 s [13.71–16.83], with 9.86 s of steps instead of 26.89 (−63 %); the same drop
+  arriving in two parts at 4.83 s [4.62–6.15] instead of 14.62 s [10.63–30.01]; the H2 room's 500
+  at 2.77 s [2.32–6.78] instead of 4.90 (−14 % CPU: their landing is most of it); the bench room's
+  2,000 at 2.95 s [2.37–5.69] instead of 5.97 (−38 %); none left the world. On the real thread:
+  hold D ("Round 7 measurements").
+  Tried and left out (one seed each in the three rooms, exploratory): two solver substeps (H2's
+  2,000 never rested), friction 0.5 (slower), sleeping without waiting for the cards resting on a
+  card (`Tuning::sleep_under_load`: slower in H2), contacts at 90 or 120 Hz (no better than 60;
+  H2's 500 slower at 90), contacts against fixed bodies at 120 Hz (slower), a 1 s wide still test
+  (no change), a sleeper woken by a moving card waking nothing for a quarter second (no help: the
+  churn is creep, not the squeeze of D-56; removed), grid tolerance 4 (−3 % CPU), no CCD (−20 % CPU,
+  but a thrown card would cross walls: kept). Flat worlds keep rapier's 30 Hz; the planar engine
+  is unchanged.
 
 ## Batches
 
@@ -1018,3 +1050,87 @@ hits its 100-iteration cap. Level 0's cap at 60: physical steps 53 → 8, the ba
 restart moves the cards 138 units on average instead of 83 (40 iterations: 174). Coarse work
 6 or 3 instead of 12: little faster, worse (119, 125). A trade between the first look and how far
 a later restart moves the layout — left to the coordinator, the default unchanged.
+
+## Round 7 measurements
+
+Five seeds per figure (`--seed 1…5`, the drop's jitter, sizes and orientations); median
+[min–max]. Measured binaries from clean snapshots; measured runs in the high-weight scope; results
+in `measurements/2026-11-27-dynamics-round7/hold{A,B,C,D}/`.
+
+**D-56 in quiet holds** (holds A and B, 27 November 00:28–00:43, quiet, package 59–92 °C;
+snapshot of b2804c40 = D-56 and 6ef2ac57; the H2 room's models at their finest level, 298,394
+triangles, as every round before measured it):
+
+| | Bench's room, 2,000 | H2 room, 500 | H2 room, 2,000 |
+| --- | --- | --- | --- |
+| At rest, world-only | 5.97 s [5.36–7.12] | 5.36 s [4.50–7.13] | 15.82 s [13.38–18.05] |
+| Steps' CPU to rest | 3.50 s [3.35–3.79] | 4.94 s [4.62–6.51] | 34.8 s [32.4–37.8] |
+| Cards that left the world | 0 | 0 | 0 |
+| Real thread: settled snapshot | 6.35 s [6.17–7.03] | 9.17 s [7.83–11.32] | 35.1–48.6 s (4 seeds); seed 2 never within 90 s |
+| Real thread: CPU to it; at rest | 3.77 s [3.64–3.92]; 0.000 ms/s | 5.38 s [4.93–6.87]; 0.000 | 30.7–40.7 s; 0.000 |
+| Late ticks | 105 [90–110] | 399 [354–601] | 2,711–3,448 |
+
+The world-only rest times reproduce round 6's exploratory ones exactly (deterministic per seed).
+On the real thread the bench's 2,064 commands overflow the 1,024-command ring, so about 1,040
+cards arrive a couple of ticks late: another outcome of the same chaos, and one (seed 2) churned
+for 62 s simulated without rest — D-56 was not the whole fix (D-58).
+
+**Where the H2 room's time went** (profiled builds, exploratory, seed 1): with the models at their
+finest level, fast cards swept against them (rapier's CCD, which its 0.36 stage timer never
+counted) took 55 of each 83 ms landing step of 500 cards; at the 2,000 cards' landing 200 ms a
+step: narrow phase 75, CCD 91, solver 25. With the models' 2-unit level (World's f8f3570d, 37,298
+triangles): 56 ms (narrow 25, CCD 13.5, solver 13.4), the CPU to rest halved, the rest time alike
+(14.90 s against 13.83 s). After the landing: about 24,000 card pairs (5,700 touching, 25,000
+points), grids 26,000–33,000 triangle tests, meshes about 38,000 tests on 43 pairs; most awake
+cards crept at 4–20 units/s on the hills for seconds.
+
+**D-58 confirmed, world-only** (hold C, 27 November 09:30–09:42, 45 runs; quiet by the rule —
+no compiler or other workstream's binary — but the owner's Lince 0.8 ran at 97–262 % of a core,
+load average 2.9–4.9, package 87–100 °C, so CPU times run above hold A's: compare within the hold;
+one binary, snapshot of 8b222a3f, "before" = rapier's 30 Hz and a 0.5 s still test, "after" =
+`--contact-hz 60 --still-time 0.25`, round-robin by seed; the H2 room with the models' 2-unit
+level unless said):
+
+| | Before | After (D-58) |
+| --- | --- | --- |
+| Bench's room, 2,000: at rest | 5.97 s [5.36–7.12] | **2.95 s [2.37–5.69]** |
+| Steps' CPU to rest | 4.50 s [4.29–4.94] | **2.81 s [2.67–2.91]** |
+| H2 room, 500: at rest | 4.90 s [4.08–7.58] | **2.77 s [2.32–6.78]** |
+| Steps' CPU to rest | 2.53 s [2.34–2.84] | **2.17 s [2.03–2.53]** |
+| H2 room, 2,000: at rest | 14.90 s [13.71–16.83] | **4.59 s [4.00–5.22]** |
+| Steps' CPU to rest | 26.89 s [24.67–28.03] | **9.86 s [8.57–11.81]** |
+| H2 room, 2,000 arriving in two parts (959, the rest 2 ticks later): at rest | 14.62 s [10.63–30.01] | **4.83 s [4.62–6.15]** |
+| Steps' CPU to rest | 26.03 s [24.18–29.11] | **10.66 s [9.46–10.92]** |
+| H2 room, 2,000, models at their finest level: at rest | 15.82 s [13.38–18.05] (hold A) | 5.05 s [4.58–5.53] |
+| Steps' CPU to rest | 34.8 s [32.4–37.8] (hold A, quieter) | 25.23 s [19.97–28.44] |
+| Cards that left the world | 0 | 0 (one card put back by D-57's net, finest models, seed 5) |
+
+- With D-58 the landing is most of what remains: in the H2 room's 2,000 (seed 1) the first 1.5 s
+  take 6.0 of the 9.9 s of steps; with the models' finest level their landing alone costs about
+  20 s (CCD against them), whatever the settling does.
+- The net acted once in 45 runs: a card of the finest-level room was pushed under the ground and
+  put back; without D-57 it would have fallen for ever and the world never rested.
+
+**D-58 confirmed on the real thread** (hold D, 27 November 09:44–09:54, 30 runs, the same binary
+and conditions as hold C — the owner's Lince 0.8 at 96–218 % of a core, load average 3.7–4.4,
+package 93–100 °C; snapshots read at 60 Hz; the benches' 2,064 commands overflow the 1,024-command
+ring, so a big drop arrives as the product's would):
+
+| | Before | After (D-58) |
+| --- | --- | --- |
+| Bench's room, 2,000: settled snapshot | 7.47 s [6.75–10.62] | **4.98 s [3.73–6.23]** |
+| Thread CPU until then; at rest | 5.03 s [4.05–5.52]; 0.000 ms/s | **2.85 s [2.51–3.18]**; 0.000 ms/s |
+| Late ticks | 224 [133–257] | **146 [112–168]** |
+| H2 room, 500: settled snapshot | 5.65 s [5.03–8.22] | **3.90 s [3.25–7.47]** |
+| Thread CPU; at rest | 2.81 s [2.42–3.09]; 0.000 | **2.35 s [2.14–2.52]**; 0.000 |
+| Late ticks | 105 [75–136] | 111 [80–133] |
+| H2 room, 2,000: settled snapshot | 32.83 s [27.37–41.92] | **12.10 s [11.77–13.70]** |
+| Thread CPU; at rest | 26.63 s [24.01–32.50]; 0.000 | **10.33 s [10.00–11.01]**; 0.000 |
+| Late ticks | 2,065 [1,759–2,271] | **850 [801–924]** |
+
+- Every run settled, before and after: the real thread's arrival differs run to run (hold B's
+  seed 2 that never rested did not come back), and the staggered drops of hold C carry the
+  deterministic evidence that D-58 removes the creep tail.
+- The H2 room's 500 keep their late ticks: their landing, unchanged by D-58, is all of them.
+  The 2,000's real thread runs at about 40 % of real time while their landing lasts (steps of
+  30–60 ms against the 8.3 ms tick: Y1, the frames do not wait; D-53 keeps every step's poses).

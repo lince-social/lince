@@ -11,7 +11,7 @@
 //!
 //! In spatial worlds a card at rest sleeps on its own (D-49): rapier sleeps whole islands only,
 //! and a pile of cards touching each other is one island that one restless card keeps awake. A
-//! card still for half a second, with its touching neighbours as still, leaves rapier's
+//! card still for a quarter second (D-58), with its touching neighbours as still, leaves rapier's
 //! simulation — its body disabled, a fixed stand-in collider in its place, which joins no
 //! island and costs nothing — until a body really moving comes within reach of it, or a command
 //! touches it or what it rests on.
@@ -57,9 +57,9 @@ const WAKE_MARGIN: f64 = 1.0;
 pub const LONE_WAKE_SPEED: f64 = 25.0;
 /// A body is still once its centre has stayed within the still distance (the sleep speed times a
 /// second) of one place, and its turn within `STILL_TURN` of one orientation, for this many
-/// steps, half a second (D-49): its net motion, so a card vibrating in a jam or rocking a little
-/// on a pile counts as still, as the planar engine leaves jams (D-33).
-pub const STILL_STEPS: u64 = 60;
+/// steps, a quarter second (D-58; D-49 took half): its net motion, so a card vibrating in a jam
+/// or rocking a little on a pile counts as still, as the planar engine leaves jams (D-33).
+pub const STILL_STEPS: u64 = 30;
 /// How far a still body may turn from its still orientation, radians (3°).
 const STILL_TURN: f64 = 0.052;
 /// The wider test, for jams that tremble more (D-49): a body whose centre stays within
@@ -86,6 +86,9 @@ pub const MOVER_REACH: f64 = 8.0;
 pub const CORRECTIVE_SPEED: f64 = 300.0;
 /// The natural frequency of contacts between two dynamic bodies by default, Hz: rapier's.
 pub const CONTACT_HZ: f64 = 30.0;
+/// The natural frequency of contacts between two cards in a spatial world, Hz (D-58): as a card
+/// meets a fixed body — rapier's softer 30 Hz let piles sag into themselves and creep.
+pub const SPATIAL_CONTACT_HZ: f64 = 60.0;
 /// The natural frequency of contacts against a fixed body by default, Hz: rapier's.
 pub const STATIC_HZ: f64 = 60.0;
 /// How far a static height grid may be simplified for contacts by default, units (D-51): the
@@ -173,14 +176,11 @@ struct Anchor {
     wide_since: u64,
     /// Where the body last counted as going: it goes again once its centre is `mover_reach` away.
     goes_from: RPose,
-    /// Woken by a moving body: it counts as going only after this step, from where it is then (0:
-    /// not quiet).
-    quiet_until: u64,
 }
 
 impl Anchor {
     fn at(pose: RPose, step: u64) -> Anchor {
-        Anchor { pose, since: step, moved: u64::MAX, wide: pose, wide_since: step, goes_from: pose, quiet_until: 0 }
+        Anchor { pose, since: step, moved: u64::MAX, wide: pose, wide_since: step, goes_from: pose }
     }
 }
 
@@ -246,7 +246,7 @@ pub struct EngineSettings {
     pub mover_reach: f64,
     /// Rapier: how fast contacts correct an overlap at most, units/s (rapier's 3 m/s by default).
     pub corrective_speed: f64,
-    /// With `lone_sleep`: steps a body must hold still to sleep (D-49: half a second).
+    /// With `lone_sleep`: steps a body must hold still to sleep (D-58: a quarter second).
     pub still_steps: u64,
     /// With `lone_sleep`: a still body sleeps without waiting for the bodies resting on it, which
     /// then rest on a fixed one.
@@ -260,9 +260,6 @@ pub struct EngineSettings {
     pub static_hz: f64,
     /// With `lone_sleep`: steps of the wider still test (D-49: two seconds).
     pub settle_steps: u64,
-    /// With `lone_sleep`: a sleeper woken by a moving body counts as going only this many steps
-    /// later, from where it is then (0: at once).
-    pub woken_quiet_steps: u64,
 }
 
 impl EngineSettings {
@@ -363,8 +360,6 @@ pub struct Rapier {
     under_load: bool,
     /// Steps of the wider still test (D-49).
     settle_steps: u64,
-    /// Steps a sleeper woken by a moving body stays quiet: it wakes nothing meanwhile.
-    woken_quiet: u64,
     up: Vector,
 }
 
@@ -551,22 +546,17 @@ impl Rapier {
                 anchors.insert(h, Anchor::at(pose, *steps));
                 continue;
             };
-            // Woken by a moving body: quiet until its time is up, then going from where it is.
-            let quiet = a.quiet_until != 0 && *steps < a.quiet_until;
-            if a.quiet_until != 0 && !quiet {
-                (a.goes_from, a.quiet_until) = (pose, 0);
-            }
             let went = f((pose.translation - a.pose.translation).length()) > still;
             if went || f(pose.rotation.angle_between(a.pose.rotation)) > STILL_TURN {
                 (a.pose, a.since) = (pose, *steps);
-                if went && mover_reach <= still && !quiet {
+                if went && mover_reach <= still {
                     a.moved = *steps;
                 }
             }
             // With a mover reach beyond the still distance, going is the centre travelling that far
             // from where it last counted as going — not the few units a woken card is squeezed out
             // of a pile by.
-            if mover_reach > still && !quiet && f((pose.translation - a.goes_from.translation).length()) > mover_reach {
+            if mover_reach > still && f((pose.translation - a.goes_from.translation).length()) > mover_reach {
                 (a.goes_from, a.moved) = (pose, *steps);
             }
             if f((pose.translation - a.wide.translation).length()) > SETTLE_REACH * still || f(pose.rotation.angle_between(a.wide.rotation)) > SETTLE_TURN {
@@ -637,7 +627,7 @@ impl Rapier {
 
     /// Wakes the bodies sleeping on their own whose boxes meet one of `boxes` (D-49), in
     /// ascending handles so the order never depends on the tree's.
-    fn lone_wake_in(&mut self, boxes: &[Aabb], quiet: bool) {
+    fn lone_wake_in(&mut self, boxes: &[Aabb]) {
         if self.lone_asleep == 0 || boxes.is_empty() {
             return;
         }
@@ -658,13 +648,7 @@ impl Rapier {
         touched.sort_unstable_by_key(|h| h.into_raw_parts());
         touched.dedup();
         for &h in &touched {
-            if self.lone_wake(h)
-                && quiet
-                && self.woken_quiet > 0
-                && let Some(a) = self.anchors.get_mut(&h)
-            {
-                a.quiet_until = self.steps + self.woken_quiet;
-            }
+            self.lone_wake(h);
         }
         self.touched = touched;
     }
@@ -676,7 +660,7 @@ impl Rapier {
             return;
         }
         if let Some(b) = self.aabb(h) {
-            self.lone_wake_in(&[b.loosened(r(WAKE_MARGIN))], false);
+            self.lone_wake_in(&[b.loosened(r(WAKE_MARGIN))]);
         }
     }
 
@@ -717,11 +701,11 @@ impl Rapier {
             swept.push(co.compute_aabb().loosened(r(travel + WAKE_MARGIN)));
         }
         self.seen.movers = swept.len() as u32;
-        self.lone_wake_in(&swept, true);
+        self.lone_wake_in(&swept);
         self.swept = swept;
     }
 
-    /// After a step (D-49): every awake dynamic body that has held still for half a second, whose
+    /// After a step (D-49): every awake dynamic body that has held still for a quarter second, whose
     /// awake partners in touch have too, sleeps on its own, in ascending handles.
     /// Still neighbours fall asleep together: a contact whose partner becomes fixed changes its
     /// balance (another effective mass, rapier's stiffer contacts against fixed bodies), and
@@ -918,7 +902,6 @@ impl Engine {
             still_steps: s.still_steps,
             under_load: s.sleep_under_load,
             settle_steps: s.settle_steps,
-            woken_quiet: s.woken_quiet_steps,
             up: up(s.gravity),
         });
         e.rebuild_ground();
@@ -1291,7 +1274,7 @@ impl Engine {
                 if e.lone {
                     // What it rested against where it shrank, and what it grows into (D-49).
                     let after = shape.compute_aabb(e.colliders[c].position());
-                    e.lone_wake_in(&[before.loosened(r(WAKE_MARGIN)), after.loosened(r(WAKE_MARGIN))], false);
+                    e.lone_wake_in(&[before.loosened(r(WAKE_MARGIN)), after.loosened(r(WAKE_MARGIN))]);
                     e.lone_wake(rh);
                 }
                 // A new collider with the new shape, not the old one reshaped: rapier kept the
@@ -1363,7 +1346,7 @@ impl Engine {
                 e.params.contact_softness.natural_frequency = r(s.contact_hz);
                 e.params.static_contact_softness.natural_frequency = r(s.static_hz);
                 e.params.max_ccd_substeps = usize::from(s.ccd);
-                (e.still_steps, e.under_load, e.up, e.settle_steps, e.woken_quiet) = (s.still_steps, s.sleep_under_load, up(s.gravity), s.settle_steps, s.woken_quiet_steps);
+                (e.still_steps, e.under_load, e.up, e.settle_steps) = (s.still_steps, s.sleep_under_load, up(s.gravity), s.settle_steps);
                 let damp = old.damping != s.damping;
                 let sleep = old.sleep_speed != s.sleep_speed;
                 if damp || sleep {
@@ -1604,7 +1587,7 @@ mod tests {
     }
 
     fn settings() -> EngineSettings {
-        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false, mover_reach: 0.0, corrective_speed: CORRECTIVE_SPEED, still_steps: STILL_STEPS, sleep_under_load: false, contact_hz: CONTACT_HZ, ccd: true, static_hz: STATIC_HZ, settle_steps: SETTLE_STEPS, woken_quiet_steps: 0 }
+        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false, mover_reach: 0.0, corrective_speed: CORRECTIVE_SPEED, still_steps: STILL_STEPS, sleep_under_load: false, contact_hz: CONTACT_HZ, ccd: true, static_hz: STATIC_HZ, settle_steps: SETTLE_STEPS }
     }
 
     #[test]

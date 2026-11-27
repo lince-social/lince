@@ -386,6 +386,18 @@ fn install_hosts(w: &mut World, boards: &Boards) {
         use lince_tools_boards::date_picker::{DateEnd, date_button};
         date_button(w, parent, record, if due { DateEnd::Due } else { DateEnd::Start });
     }))));
+    // A Record's threads (T1–T91) in the full Record view (RV47); a view built again (its
+    // item released and shown again) opens the same two subscriptions again, so they resume.
+    let (outbox, drafts) = (boards.outbox(), boards.drafts());
+    let subs: RefCell<std::collections::HashMap<(ItemId, u64), (SubId, SubId)>> = RefCell::default();
+    w.set_ext(Rc::new(lince_tool_hosts::Threads(Rc::new(move |w: &mut World, parent, record| {
+        let item = w.rows.item[parent as usize];
+        let known = subs.borrow().get(&(item, record)).copied();
+        let (threads, messages) = known.unwrap_or_else(|| (w.own_sub(), w.own_sub()));
+        subs.borrow_mut().insert((item, record), (threads, messages));
+        let def = lince_tools_boards::threads::ThreadsDef { record, threads, messages };
+        lince_tools_boards::threads::threads(w, item, parent, def, outbox.clone(), drafts.clone());
+    }))));
 }
 
 /// Declares item `item` of a boards' kind, the placement `pid` with `settings`, in Stage

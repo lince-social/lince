@@ -59,6 +59,17 @@ pub trait AssertionDraftHandle {
 #[derive(Clone)]
 pub struct DatePicker(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId, bool)>);
 
+/// Boards' threads of a Record (T1–T91), hosted by the full Record view (RV47): `(world, parent,
+/// record)` builds them under `parent`; their queries belong to `parent`'s item.
+#[derive(Clone)]
+pub struct Threads(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId)>);
+
+impl std::fmt::Debug for Threads {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Threads")
+    }
+}
+
 impl std::fmt::Debug for DatePicker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("DatePicker")

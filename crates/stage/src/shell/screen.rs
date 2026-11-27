@@ -693,12 +693,20 @@ impl<H: Host> Stage<H> {
         self.update_reveals(now_ns());
     }
 
+    /// The trigger of revealed element `item`, if it is one: elements revealed by one trigger keep
+    /// each other shown (the toolbar and the bell beside it, the Program's P-69).
+    fn reveal_trigger_of(&self, item: Option<ItemId>) -> Option<ItemId> {
+        let row = self.item_row(item?)?;
+        self.screen.reveals.get(&row).map(|r| r.trigger)
+    }
+
     /// The pointer moved over `hit` (the topmost element under it, if any): revealed elements
-    /// note whether it is over them or their trigger.
+    /// note whether it is over them, their trigger or another element their trigger reveals.
     pub(crate) fn reveal_hover(&mut self, hit: Option<ItemId>, now: Ns) {
         if self.screen.reveals.is_empty() {
             return;
         }
+        let sibling = self.reveal_trigger_of(hit);
         let rows: Vec<Row> = self.screen.reveals.keys().copied().collect();
         for row in rows {
             let item = match self.shell.placements.content.get(row as usize) {
@@ -708,7 +716,7 @@ impl<H: Host> Stage<H> {
             let Some(r) = self.screen.reveals.get_mut(&row) else {
                 continue;
             };
-            let over = hit.is_some() && (hit == item || hit == Some(r.trigger));
+            let over = hit.is_some() && (hit == item || hit == Some(r.trigger) || sibling == Some(r.trigger));
             if r.over && !over {
                 r.until = Some(now + Ns::from(r.hide_ms) * 1_000_000);
             }
@@ -729,6 +737,8 @@ impl<H: Host> Stage<H> {
             Target::Native(i) => Some(i),
             _ => None,
         };
+        // The keyboard on an element revealed by the same trigger keeps it shown too.
+        let sibling = self.reveal_trigger_of(focus);
         let recs: Vec<(Row, RevealRec)> = self.screen.reveals.iter().map(|(r, v)| (*r, *v)).collect();
         for (row, mut r) in recs {
             let item = match self.shell.placements.content.get(row as usize) {
@@ -739,7 +749,7 @@ impl<H: Host> Stage<H> {
                 r.until = None;
                 self.screen.reveals.insert(row, r);
             }
-            let keyboard = focus.is_some() && (focus == item || focus == Some(r.trigger));
+            let keyboard = focus.is_some() && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger));
             let shown = (self.screen.edit || keyboard || r.over || r.until.is_some()) && !self.hidden_with_window(row);
             if (row as usize) < self.shell.placements.flags.len() && self.shell.placements.hidden(row) == shown {
                 self.set_hidden(row, !shown);

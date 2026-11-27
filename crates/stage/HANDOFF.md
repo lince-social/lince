@@ -139,6 +139,16 @@ off and no rules. Content's C-86 has the reasoning.
 `stage/mod.rs`. The Program's Stage extension uses it to place what the user adds at runtime (a
 store item, a custom Castle's items) at the view's centre (lince-next P-36).
 
+**Made by the Program under main's one-off (round 11, 27 November; shell paused):** elements
+revealed by one trigger keep each other shown. In `shell/screen.rs`, `reveal_hover` counts a row as
+pointed at also when the hit is another element its trigger reveals, and `update_reveals` does the
+same for the keyboard on a sibling (`reveal_trigger_of`: one lookup a call). The Program's
+notification bell is revealed by the corner mark beside the toolbar (lince-next P-69): before
+this, the pointer on the toolbar let the bell hide after its delay, and the pointer on the bell let
+the toolbar hide. Test: `elements_null::elements_revealed_by_one_trigger_keep_each_other_shown` (the
+pointer on either keeps both past the delay, the keyboard on one keeps the other, and leaving them
+hides both together after the delay).
+
 ### Building and testing
 
 Inside the development shell, with the shared guard (`07` §3–4):

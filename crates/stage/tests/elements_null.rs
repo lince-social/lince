@@ -206,6 +206,60 @@ fn a_revealed_toolbar_shows_on_its_trigger_stays_a_moment_and_stays_in_edit_mode
     stage.stop().expect("clean stop");
 }
 
+/// Elements revealed by one trigger keep each other shown (the Program's toolbar and the bell
+/// beside it, P-69; main's one-off): the pointer on one keeps the other past the delay, the
+/// keyboard on one keeps the other, and leaving both hides them together after the delay.
+#[test]
+fn elements_revealed_by_one_trigger_keep_each_other_shown() {
+    let (mut stage, mut content, [bell, toolbar, corner]) = start();
+    // The card plays the bell: 200 × 100 pinned right of the toolbar (340–540, 376–476).
+    send(&mut content, 2, |t| {
+        t.shell.push(ShellRequest::Pin { item: corner, pin: pin([0.0, 1.0], [0.0, 0.0]) });
+        t.shell.push(ShellRequest::Pin { item: toolbar, pin: pin([0.0, 1.0], [30.0, -4.0]) });
+        t.shell.push(ShellRequest::Pin { item: bell, pin: pin([0.0, 1.0], [340.0, -4.0]) });
+        t.shell.push(ShellRequest::Reveal { item: toolbar, trigger: corner, hide_ms: 80 });
+        t.shell.push(ShellRequest::Reveal { item: bell, trigger: corner, hide_ms: 80 });
+    });
+    let (bell_row, toolbar_row) = (0, 1);
+    let both = |stage: &mut StageHandle| {
+        let s = shown(stage, 1);
+        (s.contains(&toolbar_row), s.contains(&bell_row))
+    };
+    wait_shown(&mut stage, 1, |r| r == [2], "both hidden at first");
+    stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Motion });
+    wait("both revealed by the corner", || both(&mut stage) == (true, true));
+    // On the toolbar (30–330, 436–476), past the delay: the bell stays with it.
+    stage.send(StageCtl::Pointer { output: 0, pos: [180.0, 456.0], kind: PointerCtl::Motion });
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(both(&mut stage), (true, true), "the pointer on the toolbar keeps the bell");
+    // On the bell, past the delay: the toolbar stays with it.
+    stage.send(StageCtl::Pointer { output: 0, pos: [440.0, 426.0], kind: PointerCtl::Motion });
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(both(&mut stage), (true, true), "the pointer on the bell keeps the toolbar");
+    // Away from all three: both a moment longer, then hidden together.
+    let left = Instant::now();
+    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 100.0], kind: PointerCtl::Motion });
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let now = both(&mut stage);
+        assert!(now == (true, true) || now == (false, false), "they hide together: {now:?}");
+        if now == (false, false) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "timed out: hidden after the delay");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(left.elapsed() >= Duration::from_millis(80), "not before their 80 ms");
+    // The keyboard on the toolbar (revealed by the corner again first) keeps the bell too.
+    stage.send(StageCtl::Pointer { output: 0, pos: [11.0, 469.0], kind: PointerCtl::Motion });
+    wait("revealed again", || both(&mut stage) == (true, true));
+    stage.send(StageCtl::Focus { item: toolbar });
+    stage.send(StageCtl::Pointer { output: 0, pos: [600.0, 100.0], kind: PointerCtl::Motion });
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(both(&mut stage), (true, true), "the keyboard on the toolbar keeps the bell");
+    stage.stop().expect("clean stop");
+}
+
 #[test]
 fn dismiss_gives_the_keyboard_back_to_what_had_it_when_content_moved_it() {
     let (mut stage, mut content, [card, toolbar, _corner]) = start();

@@ -8,7 +8,7 @@ use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::measure::FrameRec;
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
-use lince_wire::time::test_clock::{self, VirtualClock};
+use lince_wire::time::test_clock::VirtualClock;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -24,9 +24,9 @@ fn start(clock: &Arc<VirtualClock>) -> StageHandle {
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));
     let output = HeadlessOutput { name: "V".into(), width: 800, height: 480, period_ns: PERIOD, scale: 1.0, phase_offset_ns: 0 };
-    let on_stage = clock.clone();
-    let (stage, _grants, ()) = spawn_null(NullStageConfig { outputs: vec![output], ..Default::default() }, ends, move |s| {
-        test_clock::install(Some(on_stage));
+    // On the clock from the Stage thread's start: the host's vblank grid is anchored to it.
+    let cfg = NullStageConfig { outputs: vec![output], clock: Some(clock.clone()), ..Default::default() };
+    let (stage, _grants, ()) = spawn_null(cfg, ends, move |s| {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);
@@ -55,6 +55,8 @@ fn table(recs: &[FrameRec]) -> String {
 fn stepped_a_period_at_a_time_every_frame_completes_and_flips_at_its_time() {
     let clock = VirtualClock::new();
     let mut stage = start(&clock);
+    // The clock's start: nothing has moved it yet.
+    let c0 = clock.now();
     // A continuous pan: a frame every refresh, for one second of the clock.
     stage.send(StageCtl::Sweep { view: 0, x0: 0.0, x1: 400.0, speed: 200.0 });
     for _ in 0..60 {
@@ -67,6 +69,9 @@ fn stepped_a_period_at_a_time_every_frame_completes_and_flips_at_its_time() {
     let report = stage.stop().expect("clean stop");
     let recs = &report.frames[0];
     assert!((59..=62).contains(&recs.len()), "a frame each refresh: {}\n{}", recs.len(), table(recs));
+    // The output's vblanks lie on a grid anchored at the clock's start, not at the real time its
+    // host was made (DS-82: a load-dependent phase left 58 frames in the second about 1 run in 30).
+    assert_eq!((recs[0].target_vblank - c0) % PERIOD, 0, "the vblank grid starts with the clock\n{}", table(recs));
     for (i, r) in recs.iter().enumerate() {
         // Each completes exactly its GPU time after its submission: the clock stopped there.
         assert_eq!(r.t_gpu_done - r.t_submitted, GPU, "frame {}\n{}", r.serial, table(recs));

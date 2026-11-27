@@ -207,16 +207,16 @@ fn keys_content_passed_on_after_handing_focus_to_a_program_reach_the_program_in_
 
 #[test]
 fn focus_with_follow_slides_the_camera_to_the_item() {
-    use lince_wire::time::test_clock::{self, VirtualClock};
+    use lince_wire::time::test_clock::VirtualClock;
     let (ends, content, dynamics) = lince_wire::channels().expect("channels");
     std::mem::forget((content, dynamics));
     // The Stage's time is a virtual clock that moves only when the test steps it, one frame period
     // at a time, through the Stage between its turns (DS-79, render's DR-78): every frame of the
-    // slide is composed and sampled at its own time, whatever the machine's load.
+    // slide is composed and sampled at its own time, whatever the machine's load. Installed from
+    // the Stage thread's start, so the output's vblanks are anchored to it too (DS-82).
     let clock = VirtualClock::new();
-    let on_stage = clock.clone();
-    let (mut stage, _grants, far) = spawn_null(NullStageConfig::default(), ends, move |s| {
-        test_clock::install(Some(on_stage));
+    let cfg = NullStageConfig { clock: Some(clock.clone()), ..NullStageConfig::default() };
+    let (mut stage, _grants, far) = spawn_null(cfg, ends, move |s| {
         let ws = s.add_workspace();
         let v = s.add_view(0, ws);
         s.set_camera(v, [0.0, 0.0], 1.0);

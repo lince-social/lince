@@ -47,12 +47,17 @@ pub struct NullStageConfig {
     pub stage: StageConfig,
     /// The fonts the raster worker scales; must be the database Content shapes with.
     pub fonts: Option<Arc<FontDb>>,
+    /// A test's virtual clock (shell's DS-79), installed on the Stage thread before anything there
+    /// reads the time: the host's vblank grid, the frame clocks and every time of the Stage's life
+    /// follow it from the start (DS-82). Installed later, in `setup`, the grid would be anchored to
+    /// the real time the host was made at, a load-dependent distance from the clock's.
+    pub clock: Option<Arc<lince_wire::time::test_clock::VirtualClock>>,
 }
 
 impl Default for NullStageConfig {
-    /// One output of 800 × 480 at 240 Hz; the UI face.
+    /// One output of 800 × 480 at 240 Hz; the UI face; the real clock.
     fn default() -> Self {
-        NullStageConfig { outputs: vec![HeadlessOutput { name: "N".into(), width: 800, height: 480, period_ns: 4_166_667, scale: 1.0, phase_offset_ns: 0 }], stage: StageConfig::default(), fonts: None }
+        NullStageConfig { outputs: vec![HeadlessOutput { name: "N".into(), width: 800, height: 480, period_ns: 4_166_667, scale: 1.0, phase_offset_ns: 0 }], stage: StageConfig::default(), fonts: None, clock: None }
     }
 }
 
@@ -194,9 +199,14 @@ where
     let (st, ss) = (status.clone(), stats.clone());
     let outputs = cfg.outputs.clone();
     let stage_cfg = cfg.stage;
+    let clock = cfg.clock;
     let join = std::thread::Builder::new()
         .name("stage".into())
         .spawn(move || -> Result<StageReport, String> {
+            // A test's virtual clock before the host and the Stage read any time (DS-82).
+            if clock.is_some() {
+                lince_wire::time::test_clock::install(clock);
+            }
             let built = NullHost::new(&outputs).map_err(|e| e.to_string()).and_then(|host| Stage::new_null(host, links, stage_cfg, ss, st).map_err(|e| e.to_string()));
             let (mut stage, grants) = match built {
                 Ok(v) => v,

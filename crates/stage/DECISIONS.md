@@ -2331,6 +2331,33 @@ differently from what it says; **interim** something that stands in until a late
   position for some spatial view, edit mode stays on and Content hears `CommandRefused` once (the
   3D workstream's message). Views without colliders, or with a clear camera, change nothing.
 
+## Round 10: Stage · shell
+
+- **DS-82 — A test's virtual clock is installed on the Stage thread before the host is made**
+  (main's round-10 item 3; render's report: `virtual_gpu_null`'s stepped test failed about 1 run in
+  30 with its binary's two tests in parallel, never serially). `NullStageConfig::clock`.
+  - **Cause.** The tests installed the clock in `setup`, which `spawn_null_with` runs after it has
+    made the null host and the Stage on the Stage thread. The null host anchors each output's
+    vblank grid at `now_ns()` when it is made (`phase = start + offset`, no vblank before it): the
+    real time then, a load-dependent distance after the clock's start (the real time
+    `VirtualClock::new` read on the test thread) — loading the fonts, spawning the raster and Stage
+    threads and making the Stage come between. One second of virtual time stepped from the clock's
+    start then holds the frames between the grid's first vblank and its end: 59 while the grid
+    starts within about 25 ms of the clock, 58 past that. The failing and passing tables are the
+    same frame for frame, only shifted against the clock; two tests starting together beside
+    burners crossed 25 ms about once in 30–60 runs.
+  - **Now.** `NullStageConfig { clock: Some(..), .. }` installs the clock as the Stage thread's first
+    act, so the host's grid, the frame clocks and every time of the Stage's life follow it from the
+    start: the first vblank lies whole periods after the clock's start, whatever the load.
+    `virtual_gpu_null` and `input_null::focus_with_follow` use it; a test that installs its clock
+    in `setup` still runs, with the grid wherever the real clock put it.
+  - **Measured** (27 November, debug builds, not under the lock; eight idle-priority burners in
+    the build slice): before, 1 failure in 60 runs at load 12.6–13.2 (the same 58-frame table as
+    render's); after, `virtual_gpu_null` 90 of 90 and `focus_with_follow` 90 of 90 at load
+    10.6–13.0 (`target/next-shell/measure/vclock-1127/`).
+  - Test: `virtual_gpu_null` checks the grid itself: the first frame's target vblank lies a whole
+    number of periods after the clock's start.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

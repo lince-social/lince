@@ -419,6 +419,9 @@ pub struct WorldScene {
     pub world: World,
     pub meshes: Meshes,
     pub(crate) gpu: Option<WorldBuffers>,
+    /// What the world set's texture slots name (`MAX_WORLD_TEXTURES`, null: the empty view): albedo
+    /// effects' images (DW-31), applied to the buffers as they land.
+    pub(crate) textures: Vec<ash::vk::ImageView>,
     scratch: cull::Scratch,
     pub(crate) culled: cull::Culled,
     pub(crate) cmds: Vec<DrawIndexed>,
@@ -474,6 +477,7 @@ impl WorldScene {
             world,
             meshes,
             gpu: None,
+            textures: vec![ash::vk::ImageView::null(); lince_world::gpu::MAX_WORLD_TEXTURES as usize],
             scratch: Default::default(),
             culled: Default::default(),
             cmds: Vec::new(),
@@ -1416,7 +1420,15 @@ impl<H: Host> Stage<H> {
                         } else {
                             let bytes = m.bytes();
                             match WorldBuffers::from_memory(gpu, pipes, staging, empty, m) {
-                                Ok(wb) => scene.gpu = Some(wb),
+                                Ok(mut wb) => {
+                                    // Albedo effects' images asked for before the buffers existed.
+                                    if scene.textures.iter().any(|t| *t != ash::vk::ImageView::null())
+                                        && let Ok(old) = wb.set_textures(pipes, staging, empty, &scene.textures)
+                                    {
+                                        retired.push((serial, Box::new(old)));
+                                    }
+                                    scene.gpu = Some(wb);
+                                }
                                 Err(e) => {
                                     eprintln!("lince-stage: a world's buffers could not be set up: {e}");
                                     scene.mem_failed_at = Some(now);
@@ -1843,8 +1855,9 @@ impl<H: Host> Stage<H> {
         let scale = SPATIAL_TIERS[tier].0;
         // The faces: frustum test, far → near, levels by projected size (C3 thresholds).
         self.spatial_faces(vi, workspace, &cam, target, px_per_logical);
-        // Effects on its faces: demand and size (F5, DW-28).
+        // Effects on its faces: demand and size (F5, DW-28); its world's materials' (DW-31).
         self.effects_frame(vi, now);
+        self.effects_material_frame(world_i, vi);
         if redraw {
             self.outputs[output].damage.add_full();
         }

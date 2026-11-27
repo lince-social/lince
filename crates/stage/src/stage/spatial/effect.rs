@@ -65,6 +65,8 @@ const RES_STEPS: [f32; 4] = [1.0, 0.75, 0.5, 0.35];
 const HZ_STEPS: [f32; 3] = [60.0, 30.0, 15.0];
 /// Images in a row that took one slice each before a view goes one step back up.
 const RECOVER_IMAGES: u32 = 120;
+/// An albedo effect's image side before the resolution step (DW-31).
+const MATERIAL_SIDE: u32 = 512;
 /// `shade`'s time wraps at this many seconds (an `f32`: 0.24 ms steps at the top).
 const T_WRAP_S: f64 = 3600.0;
 
@@ -249,6 +251,10 @@ pub(crate) struct EffectView {
     prims: ArenaRange,
     prim_bounds: Rect,
     stats: Arc<EffectStats>,
+    /// Albedo (DW-31): the world and material slot whose texture this effect is, and the two world
+    /// texture slots reserved for its ring's images (each named once its image was first finished).
+    material: Option<(usize, u16)>,
+    slots: Option<[u32; 2]>,
 }
 
 impl EffectView {
@@ -278,7 +284,7 @@ struct InFlight {
 /// What the worker is asked to make.
 enum Job {
     Compile { program: u64, source: Arc<str>, mode: EffectMode },
-    Ring { ticket: u64, size: [u32; 2] },
+    Ring { ticket: u64, size: [u32; 2], srgb: bool },
 }
 
 /// What it made.
@@ -315,9 +321,9 @@ fn worker_main(gpu: Option<Gpu>, rx: mpsc::Receiver<Job>, mut tx: Sender<Done>) 
                 });
                 Done::Compiled { program, result, ns: now_ns().saturating_sub(t0) }
             }
-            Job::Ring { ticket, size } => {
+            Job::Ring { ticket, size, srgb } => {
                 let made = match &gpu {
-                    Some(gpu) => EffectRingMemory::new(gpu, size[0], size[1]),
+                    Some(gpu) => EffectRingMemory::new(gpu, size[0], size[1], srgb),
                     None => Err(GpuError::Missing("a device for an effect's images".into())),
                 };
                 Done::Ring { ticket, made, ns: now_ns().saturating_sub(t0) }
@@ -515,7 +521,9 @@ impl Effects {
     /// Asks the worker for a ring of `size` for view `i`.
     fn ask_ring(&mut self, i: usize, size: [u32; 2]) {
         let ticket = self.id();
-        self.queue.push(Job::Ring { ticket, size });
+        // A world material samples it decoded from sRGB (its lighting is linear, DW-31).
+        let srgb = self.views[i].material.is_some();
+        self.queue.push(Job::Ring { ticket, size, srgb });
         self.views[i].ring_wait = Some((ticket, size));
     }
 
@@ -529,7 +537,7 @@ impl Effects {
 /// The Stage-encoded prim view `v` draws for placement `row` when it shows an effect there: the
 /// front image's Surface prim and its bounds in the row's frame (for the draw list, as DW-11's).
 pub(crate) fn effect_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(ArenaRange, Rect)> {
-    let e = spatial.effects.views.iter().find(|e| e.view == v && e.row == row)?;
+    let e = spatial.effects.views.iter().find(|e| e.view == v && e.row == row && e.material.is_none())?;
     (e.front.is_some() && !e.prims.is_empty()).then_some((e.prims, e.prim_bounds))
 }
 
@@ -606,6 +614,8 @@ impl<H: Host> Stage<H> {
             prims: ArenaRange::EMPTY,
             prim_bounds: Rect::EMPTY,
             stats: stats.clone(),
+            material: None,
+            slots: None,
         });
         // A program already checked lands now; the view's first compose asks for its ring.
         self.effect_programs_landed();
@@ -663,14 +673,127 @@ impl<H: Host> Stage<H> {
             self.tables.surfaces.write(slot, SurfaceGpu::default());
             self.spatial.retired_slots.push((serial, slot));
         }
+        if let (Some((k, m)), Some(_)) = (v.material, v.slots) {
+            // The material shows its own colour again; its slots name nothing.
+            if let Some(scene) = self.spatial.worlds.get_mut(k) {
+                scene.world.set_material_texture(m, None);
+            }
+            self.set_world_textures(k, &[], v.slots.unwrap_or_default());
+        }
         for ring in [v.ring.take(), v.next_ring.take()].into_iter().flatten() {
             self.retire_effect_ring(ring);
         }
-        if let Some(view) = self.shell.views.get_mut(v.view as usize) {
-            view.list_dirty = true;
+        if let Some((k, _)) = v.material {
+            self.damage_world(k);
+        } else {
+            if let Some(view) = self.shell.views.get_mut(v.view as usize) {
+                view.list_dirty = true;
+            }
+            self.damage_effect(v.view, v.row, v.spatial);
         }
-        self.damage_effect(v.view, v.row, v.spatial);
         self.spatial.effects.drop_unused_programs();
+    }
+
+    /// Shows an effect as world `world`'s material `material` (F5's albedo mode, `04c` C8, DW-31):
+    /// `shade` is evaluated in the meshes' texture space into a ring of two 512² images (times the
+    /// resolution step), which the world pass samples as the material's base colour with the
+    /// engine's lighting. Its statistics; `None` for an unknown world or material.
+    pub fn show_effect_on_material(&mut self, world: usize, material: u16, source: &str, cadence: Cadence) -> Option<Arc<EffectStats>> {
+        self.spatial.worlds.get(world)?.world.material(material)?;
+        if let Some(i) = self.spatial.effects.views.iter().position(|e| e.material == Some((world, material))) {
+            let e = &mut self.spatial.effects;
+            e.views[i].cadence = cadence;
+            let program = e.program_for(source);
+            let v = &mut e.views[i];
+            v.candidate = (v.program != Some(program)).then_some(program);
+            e.drop_unused_programs();
+            self.effect_programs_landed();
+            return Some(self.spatial.effects.views[i].stats.clone());
+        }
+        let now = now_ns();
+        let e = &mut self.spatial.effects;
+        let program = e.program_for(source);
+        let id = e.id();
+        let stats = Arc::new(EffectStats { res_pct: AtomicU32::new(100), ..EffectStats::default() });
+        e.views.push(EffectView {
+            id,
+            view: u32::MAX,
+            item: 0,
+            row: crate::shell::placements::NO_ROW,
+            spatial: true,
+            program: None,
+            candidate: Some(program),
+            cadence,
+            started: now,
+            ring: None,
+            next_ring: None,
+            ring_wait: None,
+            front: None,
+            work: None,
+            stale: true,
+            want: [MATERIAL_SIDE; 2],
+            want_since: now,
+            res_step: 0,
+            hz_step: 0,
+            skips: 0,
+            good: 0,
+            last_start: 0,
+            last_image: 0,
+            shown: true,
+            demand: false,
+            area: f64::from(MATERIAL_SIDE) * f64::from(MATERIAL_SIDE),
+            slot: None,
+            prims: ArenaRange::EMPTY,
+            prim_bounds: Rect::EMPTY,
+            stats: stats.clone(),
+            material: Some((world, material)),
+            slots: None,
+        });
+        self.effect_programs_landed();
+        self.damage_world(world);
+        Some(stats)
+    }
+
+    /// Removes the effect shown as `world`'s material `material`: the material shows its own colour.
+    pub fn hide_material_effect(&mut self, world: usize, material: u16) -> bool {
+        match self.spatial.effects.views.iter().position(|v| v.material == Some((world, material))) {
+            Some(i) => {
+                self.remove_effect_view(i);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// World `k`'s texture slots `free` name nothing and `claim` (slot, view) name those views; its
+    /// sets are made again if its buffers exist (the old ones retired past their frames, DW-31).
+    fn set_world_textures(&mut self, k: usize, claim: &[(u32, ash::vk::ImageView)], free: [u32; 2]) {
+        let serial = self.serial;
+        let Stage { gfx, spatial, .. } = self;
+        let Some(scene) = spatial.worlds.get_mut(k) else {
+            return;
+        };
+        for s in free {
+            if let Some(t) = scene.textures.get_mut(s as usize) {
+                *t = ash::vk::ImageView::null();
+            }
+        }
+        for &(s, view) in claim {
+            if let Some(t) = scene.textures.get_mut(s as usize) {
+                *t = view;
+            }
+        }
+        let super::super::gfx::Gfx::Vulkan(vk) = gfx else {
+            return;
+        };
+        let super::super::gfx::VulkanGfx { frames, bindings, pipelines, .. } = &mut **vk;
+        let (Some(pipes), Some(wb)) = (pipelines.world.as_ref(), scene.gpu.as_mut()) else {
+            return;
+        };
+        match wb.set_textures(pipes, frames.staging_ring().buffer.handle, bindings.textures.empty_view(), &scene.textures) {
+            Ok(old) => spatial.retired.push((serial, Box::new(old))),
+            Err(e) => eprintln!("lince-stage: a world's texture slots could not be set: {e}"),
+        }
     }
 
     /// A ring no frame or slice will name again: its texture slots and images go past the last
@@ -775,6 +898,36 @@ impl<H: Host> Stage<H> {
                             continue;
                         }
                     };
+                    // A material's ring is named by two of its world's texture slots, the highest free.
+                    if let Some((k, _)) = self.spatial.effects.views[i].material {
+                        let old = self.spatial.effects.views[i].slots;
+                        let free: Vec<u32> = self.spatial.worlds.get(k).map_or(Vec::new(), |w| (0..w.textures.len() as u32).rev().filter(|&s| w.textures[s as usize] == ash::vk::ImageView::null() || old.is_some_and(|o| o.contains(&s))).take(2).collect());
+                        let [Some(&a), Some(&b)] = [free.first(), free.get(1)] else {
+                            eprintln!("lince-stage: no free world texture slot for an effect's images");
+                            self.retire_effect_ring(ring);
+                            continue;
+                        };
+                        // Reserved now (they name the empty view), each named by its image once that was
+                        // first finished: a fresh image is not shader-readable before (a set naming it
+                        // then would be bound in that layout). A new ring takes the slots of the one
+                        // it replaces (sizes change rarely; that ring's image goes at once).
+                        let empty = match &self.gfx {
+                            super::super::gfx::Gfx::Vulkan(vk) => vk.bindings.textures.empty_view(),
+                            super::super::gfx::Gfx::Null(_) => ash::vk::ImageView::null(),
+                        };
+                        if let Some((_, m)) = self.spatial.effects.views[i].material
+                            && let Some(scene) = self.spatial.worlds.get_mut(k)
+                        {
+                            scene.world.set_material_texture(m, None);
+                        }
+                        self.set_world_textures(k, &[(a, empty), (b, empty)], old.unwrap_or([u32::MAX; 2]));
+                        self.spatial.effects.views[i].slots = Some([a, b]);
+                        if let Some(old_ring) = self.spatial.effects.views[i].ring.take() {
+                            self.spatial.effects.views[i].front = None;
+                            self.spatial.effects.views[i].work = None;
+                            self.retire_effect_ring(old_ring);
+                        }
+                    }
                     let v = &mut self.spatial.effects.views[i];
                     v.stats.size.store(u64::from(ring.size[0]) | (u64::from(ring.size[1]) << 32), Ordering::Relaxed);
                     let old_next = if v.ring.is_none() {
@@ -841,7 +994,7 @@ impl<H: Host> Stage<H> {
     /// demand (its row in view), visible area and wanted size; a ring asked for a new size once it
     /// has held [`STEADY_NS`] (at once for the first). O(effects of the view + its visible rows).
     pub(crate) fn effects_frame(&mut self, vi: u32, now: Ns) {
-        if !self.spatial.effects.views.iter().any(|e| e.view == vi) {
+        if !self.spatial.effects.views.iter().any(|e| e.view == vi && e.material.is_none()) {
             return;
         }
         let Some(view) = self.shell.views.get(vi as usize) else {
@@ -851,7 +1004,7 @@ impl<H: Host> Stage<H> {
         let (ppu, ppl) = (if spatial { f64::from(view.px_per_logical) } else { view.px_per_unit() }, view.px_per_logical);
         let _ = ppl;
         for i in 0..self.spatial.effects.views.len() {
-            if self.spatial.effects.views[i].view != vi {
+            if self.spatial.effects.views[i].view != vi || self.spatial.effects.views[i].material.is_some() {
                 continue;
             }
             let item = self.spatial.effects.views[i].item;
@@ -998,7 +1151,12 @@ impl<H: Host> Stage<H> {
 
     fn effect_wants(&self, v: &EffectView, now: Ns) -> bool {
         let e = &self.spatial.effects;
-        if !v.demand || v.ring.is_none() {
+        // A material is in demand while a spatial view shows its world (DW-31).
+        let demand = match v.material {
+            Some((k, _)) => self.spatial.views.iter().any(|sv| sv.world == k),
+            None => v.demand,
+        };
+        if !demand || v.ring.is_none() {
             return false;
         }
         if let Some(w) = &v.work {
@@ -1195,15 +1353,13 @@ impl<H: Host> Stage<H> {
             let Some(ring) = (if w.next_ring { v.next_ring.as_ref() } else { v.ring.as_ref() }) else {
                 continue;
             };
+            // Each slice leaves the image shader-readable, its last tile or not (DW-31: a world
+            // set names it), and the next one starts from there.
             let first = w.done + w.pending;
-            if first == 0 {
-                effect_begin(dev, cb, ring, w.image);
-            }
+            effect_begin(dev, cb, ring, w.image, first > 0);
             let tiles: Vec<[u32; 4]> = (0..n).filter_map(|k| tile_at(ring.size, w.side, first + k)).collect();
             effect_tiles(dev, cb, &w.pipe, ring.attach(w.image), ring.size, &tiles, w.t);
-            if first + n >= w.tiles {
-                effect_finish(dev, cb, ring, w.image);
-            }
+            effect_finish(dev, cb, ring, w.image);
             if !pipes.iter().any(|p| Arc::ptr_eq(p, &w.pipe)) {
                 pipes.push(w.pipe.clone());
             }
@@ -1333,6 +1489,22 @@ impl<H: Host> Stage<H> {
         if let Some(r) = old {
             self.retire_effect_ring(r);
         }
+        // A material's texture switches to the new front image's slot (its shading only, DW-31),
+        // the slot naming that image from its first finish on.
+        if let (Some((k, m)), Some(slots), Some(front)) = (self.spatial.effects.views[i].material, self.spatial.effects.views[i].slots, self.spatial.effects.views[i].front) {
+            let slot = slots[front & 1];
+            let view = self.spatial.effects.views[i].ring.as_ref().map(|r| r.sample(front));
+            let named = self.spatial.worlds.get(k).and_then(|w| w.textures.get(slot as usize)).copied();
+            if let Some(view) = view
+                && named != Some(view)
+            {
+                self.set_world_textures(k, &[(slot, view)], [u32::MAX; 2]);
+            }
+            if let Some(scene) = self.spatial.worlds.get_mut(k) {
+                scene.world.set_material_texture(m, Some(slot));
+            }
+            self.damage_world(k);
+        }
         // The resolution and rate steps (`04c` C8).
         let uses_time = {
             let e = &self.spatial.effects;
@@ -1372,7 +1544,35 @@ impl<H: Host> Stage<H> {
         } else {
             v.stats.hz.store(u32::MAX, Ordering::Relaxed);
         }
-        self.place_effect(i);
+        if self.spatial.effects.views[i].material.is_none() {
+            self.place_effect(i);
+        }
+    }
+
+    /// Compose step 3 for spatial view `vi` of world `k`: its world's material effects are in demand
+    /// and their last image shown; they are timed by this view's output; a first ring asked
+    /// (DW-31).
+    pub(crate) fn effects_material_frame(&mut self, k: usize, vi: u32) {
+        if !self.spatial.effects.views.iter().any(|v| v.material.is_some_and(|m| m.0 == k)) {
+            return;
+        }
+        let device = matches!(self.gfx, super::super::gfx::Gfx::Vulkan(_));
+        let e = &mut self.spatial.effects;
+        for i in 0..e.views.len() {
+            let v = &mut e.views[i];
+            if v.material.is_none_or(|m| m.0 != k) {
+                continue;
+            }
+            v.shown = true;
+            v.view = vi;
+            let side = ((MATERIAL_SIDE as f32 * RES_STEPS[v.res_step]).round() as u32).max(SIDE_MIN);
+            v.want = [side, side];
+            let have = v.ring_wait.map(|w| w.1).or(v.ring.as_ref().map(|r| r.size));
+            if device && v.program.is_some() && have != Some(v.want) {
+                let want = v.want;
+                e.ask_ring(i, want);
+            }
+        }
     }
 }
 

@@ -602,6 +602,9 @@ pub struct WorldBuffers {
     /// Which growable buffers these are (unique across worlds): a set made elsewhere over them (an
     /// order buffer's, a flat refresh's) is made again when it changes (DW-12).
     pub(crate) arrays: u64,
+    /// The views the world set's texture slots name (binding 7; a null one names the empty view):
+    /// an albedo effect's two images (DW-31).
+    textures: Vec<vk::ImageView>,
 }
 
 impl std::fmt::Debug for WorldBuffers {
@@ -794,6 +797,8 @@ struct SetInputs<'a> {
     shadow_sample: vk::ImageView,
     shadow_sampler: vk::Sampler,
     texture_sampler: vk::Sampler,
+    /// The views the texture slots name (a null one or none past the end: the empty view).
+    textures: &'a [vk::ImageView],
 }
 
 /// The world pass's set and the shadow pass's set over `arrays` (vertices, indices, objects,
@@ -823,7 +828,9 @@ fn world_sets(dev: &ash::Device, pipes: &WorldPipelines, arrays: [&Buffer; 4], i
     let (o, m, v, h) = (whole(objects), whole(materials), whole(vertices), whole(inputs.holes));
     let shadow = [vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: inputs.shadow_sample, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }];
     let ss = [vk::DescriptorImageInfo { sampler: inputs.shadow_sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
-    let tex: Vec<vk::DescriptorImageInfo> = (0..MAX_WORLD_TEXTURES).map(|_| vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: inputs.empty, image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL }).collect();
+    let tex: Vec<vk::DescriptorImageInfo> = (0..MAX_WORLD_TEXTURES as usize)
+        .map(|i| vk::DescriptorImageInfo { sampler: vk::Sampler::null(), image_view: inputs.textures.get(i).copied().filter(|v| *v != vk::ImageView::null()).unwrap_or(inputs.empty), image_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL })
+        .collect();
     let ts = [vk::DescriptorImageInfo { sampler: inputs.texture_sampler, image_view: vk::ImageView::null(), image_layout: vk::ImageLayout::UNDEFINED }];
     let w = |binding: u32, ty: vk::DescriptorType| vk::WriteDescriptorSet::default().dst_set(set).dst_binding(binding).descriptor_type(ty);
     let writes = [
@@ -917,8 +924,9 @@ impl WorldBuffers {
             shadows_ready: false,
             shadow_image,
             arrays: next_arrays(),
+            textures: Vec::new(),
         };
-        let inputs = SetInputs { staging, empty, holes: &this.holes, shadow_sample: this.shadows.sample, shadow_sampler, texture_sampler };
+        let inputs = SetInputs { staging, empty, holes: &this.holes, shadow_sample: this.shadows.sample, shadow_sampler, texture_sampler, textures: &[] };
         let sets = world_sets(dev, pipes, [&this.vertices, &this.indices, &this.objects, &this.materials], &inputs)?;
         (this.pool, this.set, this.shadow_pool, this.shadow_set) = sets;
         // The shadow pass renders into one view per layer.
@@ -946,7 +954,7 @@ impl WorldBuffers {
             unsafe { views.drain(..).for_each(|v| dev.destroy_image_view(v, None)) };
             return Err(e);
         }
-        let inputs = SetInputs { staging, empty, holes: &self.holes, shadow_sample: shadows.sample, shadow_sampler: self.shadow_sampler, texture_sampler: self.texture_sampler };
+        let inputs = SetInputs { staging, empty, holes: &self.holes, shadow_sample: shadows.sample, shadow_sampler: self.shadow_sampler, texture_sampler: self.texture_sampler, textures: &self.textures };
         let sets = match world_sets(dev, pipes, [&self.vertices, &self.indices, &self.objects, &self.materials], &inputs) {
             Ok(sets) => sets,
             Err(e) => {
@@ -988,7 +996,7 @@ impl WorldBuffers {
                 *f = None;
             }
         }
-        let inputs = SetInputs { staging, empty, holes: &self.holes, shadow_sample: self.shadows.sample, shadow_sampler: self.shadow_sampler, texture_sampler: self.texture_sampler };
+        let inputs = SetInputs { staging, empty, holes: &self.holes, shadow_sample: self.shadows.sample, shadow_sampler: self.shadow_sampler, texture_sampler: self.texture_sampler, textures: &self.textures };
         let named = [fresh[0].as_ref().unwrap_or(&self.vertices), fresh[1].as_ref().unwrap_or(&self.indices), fresh[2].as_ref().unwrap_or(&self.objects), fresh[3].as_ref().unwrap_or(&self.materials)];
         let (pool, set, shadow_pool, shadow_set) = world_sets(&self.shared.device, pipes, named, &inputs)?;
         let [v, i, o, m] = fresh;
@@ -1001,6 +1009,21 @@ impl WorldBuffers {
         self.set = set;
         self.shadow_set = shadow_set;
         self.arrays = next_arrays();
+        Ok(old)
+    }
+
+    /// The world set's texture slots name `textures` (slot `i` the view at `i`; null, or none past
+    /// the end: the empty view): the two sets made again over the same buffers and maps (DW-31: an
+    /// albedo effect's ring landed or went). Returns the old pools, to retire past the last frame
+    /// that used them. On an error nothing changed.
+    pub fn set_textures(&mut self, pipes: &WorldPipelines, staging: vk::Buffer, empty: vk::ImageView, textures: &[vk::ImageView]) -> GpuResult<OldShadows> {
+        let textures: Vec<vk::ImageView> = textures.iter().take(MAX_WORLD_TEXTURES as usize).copied().collect();
+        let inputs = SetInputs { staging, empty, holes: &self.holes, shadow_sample: self.shadows.sample, shadow_sampler: self.shadow_sampler, texture_sampler: self.texture_sampler, textures: &textures };
+        let (pool, set, shadow_pool, shadow_set) = world_sets(&self.shared.device, pipes, [&self.vertices, &self.indices, &self.objects, &self.materials], &inputs)?;
+        let old = OldShadows { shared: self.shared.clone(), image: None, views: Vec::new(), pool: std::mem::replace(&mut self.pool, pool), shadow_pool: std::mem::replace(&mut self.shadow_pool, shadow_pool) };
+        self.set = set;
+        self.shadow_set = shadow_set;
+        self.textures = textures;
         Ok(old)
     }
 

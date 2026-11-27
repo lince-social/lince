@@ -35,13 +35,16 @@ impl std::fmt::Debug for EffectRingMemory {
 }
 
 impl EffectRingMemory {
-    /// Two `w × h` images in the `over` format (premultiplied RGBA8), rendered by tiles and sampled.
-    pub fn new(gpu: &Gpu, w: u32, h: u32) -> GpuResult<EffectRingMemory> {
+    /// Two `w × h` images in the `over` format (premultiplied RGBA8), rendered by tiles and sampled:
+    /// as written by a Surface prim (the scene blends in encoded space), or decoded from sRGB for a
+    /// world material (`srgb`: the world's lighting is linear, DW-31).
+    pub fn new(gpu: &Gpu, w: u32, h: u32, srgb: bool) -> GpuResult<EffectRingMemory> {
         let (w, h) = (w.max(1), h.max(1));
         let mapped = world_mapped(gpu).1;
         let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_SRC;
-        let a = layer_image(gpu, w, h, 1, OVER_FORMAT, OVER_FORMAT, usage, mapped)?;
-        let b = layer_image(gpu, w, h, 1, OVER_FORMAT, OVER_FORMAT, usage, mapped)?;
+        let sample = if srgb { vk::Format::R8G8B8A8_SRGB } else { OVER_FORMAT };
+        let a = layer_image(gpu, w, h, 1, OVER_FORMAT, sample, usage, mapped)?;
+        let b = layer_image(gpu, w, h, 1, OVER_FORMAT, sample, usage, mapped)?;
         Ok(EffectRingMemory { images: [a, b], size: [w, h] })
     }
 
@@ -86,6 +89,11 @@ impl EffectRing {
         self.images[i & 1].attach
     }
 
+    /// The view frames sample image `i` through (a world material's texture slot, DW-31).
+    pub(crate) fn sample(&self, i: usize) -> vk::ImageView {
+        self.images[i & 1].sample
+    }
+
     /// Image `i` (tests read it back).
     pub(crate) fn image(&self, i: usize) -> vk::Image {
         self.images[i & 1].image
@@ -99,16 +107,18 @@ impl EffectRing {
 
 const COLOUR: vk::ImageSubresourceRange = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 };
 
-/// A slice starts image `i` of `ring`: whatever it held is discarded (every tile is drawn again)
-/// and it becomes a colour attachment, after the frames earlier on the queue that sampled it.
-pub(crate) fn effect_begin(dev: &ash::Device, cb: vk::CommandBuffer, ring: &EffectRing, i: usize) {
+/// A slice starts drawing into image `i` of `ring`: it becomes a colour attachment, after the
+/// frames earlier on the queue that sampled it — what it held kept (`keep`: an image whose earlier
+/// tiles an earlier slice drew, left shader-readable) or discarded (its first tile: every tile is
+/// drawn again).
+pub(crate) fn effect_begin(dev: &ash::Device, cb: vk::CommandBuffer, ring: &EffectRing, i: usize, keep: bool) {
     use vk::AccessFlags2 as A;
     use vk::PipelineStageFlags2 as S;
     let b = [vk::ImageMemoryBarrier2::default()
         .src_stage_mask(S::FRAGMENT_SHADER)
         .dst_stage_mask(S::COLOR_ATTACHMENT_OUTPUT)
         .dst_access_mask(A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ)
-        .old_layout(vk::ImageLayout::UNDEFINED)
+        .old_layout(if keep { vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL } else { vk::ImageLayout::UNDEFINED })
         .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
         .image(ring.image(i))
         .subresource_range(COLOUR)];
@@ -117,7 +127,9 @@ pub(crate) fn effect_begin(dev: &ash::Device, cb: vk::CommandBuffer, ring: &Effe
     unsafe { dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
 }
 
-/// A slice finishes image `i` of `ring`: the frames after it sample it.
+/// A slice is done with image `i` of `ring` (every slice that drew into an image leaves it so, its
+/// last tile or not: a set that names it — a world material's texture slot — finds it
+/// shader-readable whenever a frame runs): the frames after it may sample it.
 pub(crate) fn effect_finish(dev: &ash::Device, cb: vk::CommandBuffer, ring: &EffectRing, i: usize) {
     use vk::AccessFlags2 as A;
     use vk::PipelineStageFlags2 as S;
@@ -253,7 +265,7 @@ mod tests {
     fn render(gpu: &Gpu, pipe: &EffectPipeline, size: [u32; 2], tiles: &[[u32; 4]], t: f32) -> (Vec<u8>, f64) {
         let shared = &gpu.shared;
         let dev = &shared.device;
-        let mem = EffectRingMemory::new(gpu, size[0], size[1]).expect("ring");
+        let mem = EffectRingMemory::new(gpu, size[0], size[1], false).expect("ring");
         let ring = EffectRing { images: mem.images, size: mem.size, tex: [0, 0] };
         let bytes = size[0] as u64 * size[1] as u64 * 4;
         let out = Buffer::new(gpu, bytes, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead).expect("read-back");
@@ -266,7 +278,7 @@ mod tests {
             dev.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).expect("begin");
             dev.cmd_reset_query_pool(cb, queries, 0, 2);
             dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, queries, 0);
-            effect_begin(dev, cb, &ring, 1);
+            effect_begin(dev, cb, &ring, 1, false);
             effect_tiles(dev, cb, pipe, ring.attach(1), size, tiles, t);
             effect_finish(dev, cb, &ring, 1);
             dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, queries, 1);

@@ -530,6 +530,19 @@ impl World {
         }
     }
 
+    /// Material `slot` samples world texture `texture` (or none): its shading changes, not its
+    /// shadow (the casters' serial stays: an effect drawn into a material, the Stage's DW-31, swaps
+    /// its texture every image without redrawing the shadow maps).
+    pub fn set_material_texture(&mut self, slot: u16, texture: Option<u32>) {
+        if let Some(d) = self.material_desc.get_mut(slot as usize)
+            && d.texture != texture
+        {
+            d.texture = texture;
+            self.materials.set(slot as u32, d.gpu());
+            self.serials.world += 1;
+        }
+    }
+
     pub fn material(&self, slot: u16) -> Option<&Material> {
         self.material_desc.get(slot as usize)
     }

@@ -915,6 +915,8 @@ its submission (851069f9, for lavapipe).
 | F5 on the GPU, first part: an effect program's pipeline (W-77's tile program, 16 bytes of immediates, no set, no blending) and one tile of a slice (the image the viewport, the tile the scissor); U13 measured | `gpu/world/effect.rs` | built (18c36368); in-crate GPU tests on lavapipe with GPU-AV and on the GPU; U13 below; DW-27 |
 | F5 end to end on render's DR-80 slices: `Stage::show_effect` / `set_effect_source` / `hide_effect` / `effects_probe` (+ `WorldCtl`), programs checked and pipelined on a `world-effects` worker (R33 candidates, shared by text), two-image rings from it, the scheduler (one slice in flight; worst case ≤ 2 ms and within the room before every output's next frame; estimate within 25 % of the period; after a frame — render's agreed compose line — or alone when no latch is within 3 ms; wakes when held back; one image per frame shown; a still program drawn once), the flat mode as a Surface prim at the item's row (flat views and faces in 3D), C8's resolution and rate steps | `stage/spatial/effect.rs`, `gpu/world/effect.rs`, `flat.rs` (`flat_prims`), `install.rs`; render's `compose.rs` (one line, agreed) | built (043f6365, a8991710); units, `spatial_effect_null`, `world_gpu` `an_effect_on_a_card…`, the proof's effect scenarios on lavapipe with validation and GPU-AV (only naga's 10684; `LINCE_STAGE_EFFECT_ROOM=off` there, its own frames being too slow), then the GPU under the hang watcher; measured below; DW-28 |
 | An effect slice's parts calibrated at the GPU's lowest clock (`measure_cost_at_the_lowest_clock`): `TileCost::INTEL_TGL_GT2` by the device's name — 65 µs an image in a slice, 3 µs a tile, 0.85 ns a pixel, U13 1.05 × 10⁻² ns | `gpu/world/effect.rs`, `stage/spatial/effect.rs`; World `effect.rs` (W-79) | built (e6b5b6a6); measured below; DW-29 |
+| Balanced tiles and a tile's least pixels in the bound (8,192 here), `effect::fits`, room retries backing off; F5 measured in H2 and in a flat view | `stage/spatial/effect.rs`; World `effect.rs` (W-80) | built (c56f8c9e); measured below; DW-30 |
+| F5's albedo mode: `Stage::show_effect_on_material` — the ring (sRGB views) named by two of the World's 64 texture slots (each once its image was first finished; the sets made again over the same buffers, `WorldBuffers::set_textures`), the material's texture index switched at each swap (W-81: no shadow redraw); every slice leaves its images shader-readable | `stage/spatial/effect.rs`, `gpu/world.rs`, `gpu/world/effect.rs`, `spatial.rs`; World `world.rs` | built; `world_gpu` `an_albedo_effect…` and the whole `world_gpu`/`spatial_gpu` on lavapipe (only naga's 10684) and the GPU; DW-31 |
 
 ### Building, testing, measuring
 
@@ -1138,19 +1140,16 @@ watcher (no hang); results in `target/next-world/measure/`:
 | … the effects in it (314 / 3,014 operations) | a slice 0.13 / 0.27 ms on the GPU, the largest 0.61 / 1.24 ms against worst cases of at most 1.12 / 1.99 ms, none past its worst case; 4.0 / 29.4 ms of GPU a second (0.4 / 2.9 %); 27 images a second each (the faces in view about half the flight) | same |
 | Four 480 × 270 cards with effects of 314 operations in the flat view, still / panned at 500 px/s (10 s) | on time 99.67 % / 99.67 %, late 1 / 1, longest run 1; each effect 59.9 images a second; a slice 0.20–0.23 ms, the largest 1.00 ms against 1.84 ms; 25–28 ms of GPU a second | same |
 | … of 3,014 operations | late 3 / 1, longest run 1 [1–2] / 1 (frames only when an image swaps: 94 % of the vblanks still); 30 images a second each, the budget holding them back; a slice 0.34 ms, the largest 1.40 ms against 1.99 ms; 128 ms of GPU a second (13 %); **116 [55–133] small slices past their worst case** (thin edge tiles: balanced tiles and a tile's least pixels since) | same |
+| … the same after balanced tiles (DW-30) | **none past its worst case**; on time 99.00 % still, 99.17 % panned, late 3 / 2, longest run 1; 42–44 images a second each; a slice 0.29–0.32 ms, the largest 0.99 ms against 1.12 ms; 21 % of the GPU (the budget holding the rest) | c56f8c9e (`bins/stage-proof-dw30`), 3 runs each, 23:09–23:12, quiet, `effects-dw30-1126/` |
 
 ### Next steps, in order
 
 1. F5's next parts (`04c` C8, `05g` §16). Built: the check and the tile program (W-76…W-80), the
    flat mode end to end on render's DR-80 slices with the scheduler (DW-28), the cost calibrated at
    the lowest clock (DW-29, DW-30), measured in H2 and in a flat view (above). Next:
-   - **albedo**: an effect view on a world material. The ring's two images named in two of the
-     World's 64 texture slots (binding 7 of the world set, all the empty view today): the sets made
-     again with the slots filled when a ring lands (`world_sets` from `SetInputs`, the old sets
-     retired past their frames as `SplatDraw::rebind` does); the material's `texture` and
-     `MF_TEXTURED` switched between the two slots at each swap (a table write the next frame
-     uploads; the layer redraws, as any material change); demand from the spatial views showing the
-     World; a fixed size (512² × the resolution step); "shown" set by those views' composes;
+   - **albedo** is built (DW-31); left: its ring sized by the material's projected size, a measure
+     of it in H2 (an animated material redraws the world layer at its rate), a deform job for
+     procedural vertices (`deform` is checked, W-76, not run);
    - **volume**: the engine's march in the slice against the world layer's depth (a set beside the
      immediates), the quad in `over`; its steps × operations bounded so that `min_px` pixels fit
      2 ms (`effect::fits` refuses today's dearest volume);
@@ -1173,8 +1172,8 @@ watcher (no hang); results in `target/next-world/measure/`:
 
 ### Known issues
 
-- F5: an effect's diagnostics reach `EffectStats`, not the editor yet; albedo and volume are not
-  built (`effect::program` refuses volume); on a GPU without the frames' timeline no slice runs
+- F5: an effect's diagnostics reach `EffectStats`, not the editor yet; volume is not built
+  (`effect::program` refuses it); an albedo ring is 512² whatever the material's size on screen; on a GPU without the frames' timeline no slice runs
   (`EffectsProbe::unavailable`, the effect never shows); lavapipe needs `LINCE_STAGE_EFFECT_ROOM=off`
   (its own frames take longer than a period, so the never-delay rule holds every slice back).
 - A third spatial view whose shadow plans differ from two others' shares a layer and redraws it

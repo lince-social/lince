@@ -5279,3 +5279,30 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
     such cards, each its own submission and wake. A worst case scaled by the clock a slice starts at
     (DW-22's reading) would allow larger slices, but the bound would then hold only while the clock
     holds: not taken.
+
+- **DW-31 — F5's albedo mode: an effect as a world material** (`04c` C8 "Albedo"; the World's
+  W-81). `Stage::show_effect_on_material(world, material, source, cadence)` /
+  `hide_material_effect`: `shade` is evaluated in the meshes' texture space into a ring of two 512²
+  images (× the resolution step), sampled through sRGB views (the world's lighting is linear), and
+  the world pass draws the material with the engine's own shader, the ring's front image its base
+  colour. The slices, scheduler and budget are DW-28's; a material is in demand while a spatial view
+  shows its world, and its images are paced by that view's frames.
+  - **The world's texture slots.** Two of the World's 64 slots (binding 7 of its set, the empty view
+    until now: no model texture is decoded, W-50) are reserved for the ring when it lands, and each
+    names its image once that image was first finished: the binding has no partially-bound flag, so
+    every view it names must be shader-readable whenever a frame runs (found under validation: a
+    fresh ring's images named at once were `UNDEFINED`, VUID-vkCmdDraw-None-09600). Naming a slot
+    makes the World's two sets again over the same buffers (`WorldBuffers::set_textures`, the old
+    pools retired past their frames; the slots are kept for its later sets and applied when its
+    buffers land); both slots named, a swap is only the material's texture index (W-81), a table
+    write the next frame uploads.
+  - **Every slice leaves an image shader-readable,** its last tile or not, and the next slice
+    starts from there (keeping its tiles) — for every mode, so no set ever names an image a frame
+    could find mid-draw.
+  - Tests: `world_gpu` `an_albedo_effect_colours_a_world_material` (an unlit box whose material is
+    `shade(uv) = (uv.x, 0.25, 0.75)` shows that colour at its face's centre; one slice, 78 µs on the
+    GPU against a worst case of 322 µs) and the whole `world_gpu` and `spatial_gpu` suites on lavapipe
+    with validation and GPU-assisted validation (only naga's 10684) and on the GPU under the hang
+    watcher.
+  - **Gaps:** the albedo ring's size is fixed (not the material's projected size); a deform job for
+    procedural vertices; volume.

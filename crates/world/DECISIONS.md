@@ -531,3 +531,8 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   and one tile of `min_px` — stays within 2 ms: every flat or albedo program within the bound does on
   the devices known; the dearest volume (64 steps × 4,096 operations) would not, so a volume's own
   bound waits for its march.
+
+- **W-81 — A material's texture alone** (the Stage's DW-31). `World::set_material_texture(slot,
+  texture)` changes which world texture slot a material samples and bumps the world's serial but
+  not the casters': an effect drawn into a material swaps its texture every image without
+  redrawing the shadow maps (`set_material` would).

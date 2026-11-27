@@ -1066,3 +1066,52 @@ fn an_effect_on_a_card_draws_its_image_and_rests_unless_it_moves() {
     let report = stage.stop().unwrap();
     assert_eq!(report.counters.frames_skipped, 0);
 }
+
+/// F5's albedo mode (DW-31, `04c` C8): an effect shown as a world material is drawn into a ring a
+/// world texture slot names, and the world pass samples it as the material's base colour — a box
+/// whose unlit material is `shade(uv) = (uv.x, 0.25, 0.75)` shows that colour at its face's centre;
+/// hidden again, the box shows its own colour. Lavapipe with validation first, then the GPU.
+#[test]
+fn an_albedo_effect_colours_a_world_material() {
+    use lince_stage::stage::spatial::Cadence;
+    use std::sync::atomic::Ordering;
+    let mut world = World::new();
+    let mut meshes = Meshes::default();
+    let unit = meshes.add_unit_box();
+    let mat = world.add_material(Material { lit: false, colour: [1.0, 1.0, 1.0, 1.0], cast: false, ..Material::default() });
+    // A box 300 units north of the camera, its south face filling the middle of the view.
+    let pose = Pose { pos: DVec3::new(0.0, -300.0, 200.0), rot: Quat::IDENTITY, scale: Vec3::new(120.0, 20.0, 120.0) };
+    world.add(Object { kind: ObjectKind::RoomProxy, pose, mesh: unit, material: mat, tint: u32::MAX, flags: 0, hidden: false }, &meshes);
+    let cam = Camera::from_yaw_pitch(DVec3::new(0.0, 0.0, 200.0), 0.0, 0.0, 1.05, 0.5, W as f32 / H as f32);
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "albedo".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let source = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv.x, 0.25, 0.75, 1.0);\n}\n";
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        let w = s.add_world(world, meshes);
+        s.set_spatial(view, w, cam);
+        (w, s.show_effect_on_material(w, mat, source, Cadence::Frozen))
+    });
+    let (mut stage, _grants, (_w, stats)) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    let stats = stats.expect("shown");
+    assert!(stage.wait_until(Duration::from_secs(60), |_| stats.images.load(Ordering::Relaxed) >= 1), "the first image: {:?}", effects_probe(&mut stage));
+    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "comes to rest");
+    let img = stage.snapshot(0).unwrap();
+    let centre = px(&img, W / 2, H / 2);
+    assert!(near(centre, [128, 64, 191], 14), "the effect as the box's colour at its face's centre: {centre:?}");
+    // Within the 2 ms bound (on a calibrated GPU none past its worst case; lavapipe is a CPU).
+    let p = effects_probe(&mut stage);
+    assert!(p.worst_ns_max <= 2_000_000, "{p:?}");
+    println!("albedo: {p:?}");
+    let report = stage.stop().unwrap();
+    assert_eq!(report.counters.frames_skipped, 0);
+}

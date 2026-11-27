@@ -124,15 +124,17 @@ each). H2 on the Stage: `crates/stage/scripts/measure.sh <out dir> "h2full"` wit
 ## Next steps, in order (the 3D workstream's queue, round 8, 26 November night)
 
 The Stage-side queue is in `crates/stage/HANDOFF.md` (3D section, "Next steps"). For this crate:
-F5's albedo and volume programs (albedo: the tile program as for flat, drawn into a ring a world
-material samples — the Stage's part; volume: the engine's march, the camera and the world layer's
-depth as a set beside the immediates, the quad in `over`) and a deform job; `TileCost` for other
+F5's volume program (the engine's march, the camera and the world layer's depth as a set beside the
+immediates, the quad in `over`; its steps × operations bounded so `min_px` pixels fit 2 ms — `fits`)
+and a deform job (albedo is built: the Stage's DW-31); `TileCost` for other
 devices (the Stage's calibration test, `measure_cost_at_the_lowest_clock`, on each); the inputs
 `shade` takes beyond `uv`/`p` and `t`, to be settled with the Program's effect records (the
 backend's `nucleus::shader_effect` already has numeric bindings); a tree over the faces too if a
 pick through very dense rooms matters (1,000 faces in view: 41 µs with W-73's box tree, mostly the
 faces' plane tests). Done in round 8: W-78 (what a slice reads of a program), W-79 (a slice's fixed
-parts, this GPU's calibration); on the Stage, DW-28 (F5 end to end) and DW-29 (the calibration).
+parts, this GPU's calibration), W-80 (balanced tiles, a tile's least pixels, `fits`), W-81 (a
+material's texture alone); on the Stage, DW-28 (F5 end to end), DW-29 (the calibration), DW-30 (F5
+measured in H2 and a flat view), DW-31 (the albedo mode).
 Round 7: W-77. Round 6: W-74, W-75, W-76.
 
 ## Known issues

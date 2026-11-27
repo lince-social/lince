@@ -22,7 +22,8 @@
 //! Options: `[--bodies N] [--max S] [--gravity G] [--damping C] [--sleep-speed V] [--slab D]
 //! [--iterations I] [--friction F] [--no-lone] [--wake-speed V] [--every S] [--diag] [--drag S]
 //! [--thread [--after S]] [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground]
-//! [--mover-reach R] [--corrective V] [--seed S] [--json]` (the world's settings and the spatial
+//! [--mover-reach R] [--corrective V] [--seed S] [--still-time S] [--sleep-under-load]
+//! [--contact-hz F] [--no-ccd] [--json]` (the world's settings and the spatial
 //! tuning of D-49: friction, whether a card at
 //! rest sleeps on its own, and how fast a card must move to wake the sleepers it reaches;
 //! `--without`: the room without those kinds of static collider; D-51's tolerance of height
@@ -162,7 +163,24 @@ pub fn run(room: Room) {
     let ground = !flag("--no-ground");
     let mover_reach: f64 = arg("--mover-reach").and_then(|v| v.parse().ok()).unwrap_or(t.mover_reach);
     let corrective: f64 = arg("--corrective").and_then(|v| v.parse().ok()).unwrap_or(t.corrective_speed);
-    let tuning = Tuning { spatial_friction: friction, lone_sleep: lone, lone_wake_speed: wake_speed, grid_tolerance, spatial_ground: ground, mover_reach, corrective_speed: corrective, ..t };
+    let still_time: f64 = arg("--still-time").and_then(|v| v.parse().ok()).unwrap_or(t.still_time);
+    let under_load = flag("--sleep-under-load") || t.sleep_under_load;
+    let contact_hz: f64 = arg("--contact-hz").and_then(|v| v.parse().ok()).unwrap_or(t.contact_hz);
+    let ccd = !flag("--no-ccd") && t.ccd;
+    let tuning = Tuning {
+        spatial_friction: friction,
+        lone_sleep: lone,
+        lone_wake_speed: wake_speed,
+        grid_tolerance,
+        spatial_ground: ground,
+        mover_reach,
+        corrective_speed: corrective,
+        still_time,
+        sleep_under_load: under_load,
+        contact_hz,
+        ccd,
+        ..t
+    };
     let name = room.name;
     // `--without boxes,meshes,grids`: the room without those kinds of static collider.
     let without = arg("--without").unwrap_or_default();
@@ -184,6 +202,7 @@ pub fn run(room: Room) {
         if cfg!(debug_assertions) { "debug" } else { "release" }
     );
     let label = format!("{label},\"room\":\"{name}\",\"without\":\"{without}\",\"grid_tolerance\":{grid_tolerance},\"ground\":{ground},\"mover_reach\":{mover_reach},\"corrective\":{corrective},\"seed\":{seed}");
+    let label = format!("{label},\"still_time\":{still_time},\"sleep_under_load\":{under_load},\"contact_hz\":{contact_hz},\"ccd\":{ccd}");
     if flag("--thread") {
         threaded(sc, &label);
     } else {
@@ -667,22 +686,30 @@ fn add_phases(sum: &mut Phases, p: &Phases) {
     sum.broad += p.broad;
     sum.narrow += p.narrow;
     sum.islands += p.islands;
+    sum.constraints += p.constraints;
     sum.solver += p.solver;
+    sum.update += p.update;
     sum.ccd += p.ccd;
+    sum.manifolds += p.manifolds;
+    sum.points += p.points;
 }
 
-/// Phases summed over `n` steps, as their mean, ms.
+/// Phases summed over `n` steps, as their mean, ms (the solver's manifolds and points: per step).
 fn phases_json(p: &Phases, n: u32) -> String {
     let d = f64::from(n.max(1));
     format!(
-        "{{\"n\":{n},\"step\":{:.4},\"user_changes\":{:.4},\"broad\":{:.4},\"narrow\":{:.4},\"islands\":{:.4},\"solver\":{:.4},\"ccd\":{:.4}}}",
+        "{{\"n\":{n},\"step\":{:.4},\"user_changes\":{:.4},\"broad\":{:.4},\"narrow\":{:.4},\"islands\":{:.4},\"constraints\":{:.4},\"solver\":{:.4},\"update\":{:.4},\"ccd\":{:.4},\"manifolds\":{:.0},\"points\":{:.0}}}",
         p.step / d,
         p.user_changes / d,
         p.broad / d,
         p.narrow / d,
         p.islands / d,
+        p.constraints / d,
         p.solver / d,
-        p.ccd / d
+        p.update / d,
+        p.ccd / d,
+        p.manifolds as f64 / d,
+        p.points as f64 / d
     )
 }
 

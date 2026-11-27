@@ -102,6 +102,15 @@ pub struct Tuning {
     pub mover_reach: f64,
     /// Spatial worlds: how fast contacts correct an overlap at most, units/s.
     pub corrective_speed: f64,
+    /// Spatial worlds with lone sleep: how long a card must hold still to sleep, seconds (D-49).
+    pub still_time: f64,
+    /// Spatial worlds with lone sleep: a still card sleeps without waiting for the cards resting
+    /// on it.
+    pub sleep_under_load: bool,
+    /// Spatial worlds: the natural frequency of contacts between cards, Hz.
+    pub contact_hz: f64,
+    /// Spatial worlds: fast cards are swept against fixed colliders (rapier's CCD).
+    pub ccd: bool,
 }
 
 impl Default for Tuning {
@@ -122,6 +131,10 @@ impl Default for Tuning {
             spatial_ground: true,
             mover_reach: crate::engine::MOVER_REACH,
             corrective_speed: crate::engine::CORRECTIVE_SPEED,
+            still_time: crate::engine::STILL_STEPS as f64 * DT,
+            sleep_under_load: false,
+            contact_hz: crate::engine::CONTACT_HZ,
+            ccd: true,
         }
     }
 }
@@ -590,6 +603,10 @@ fn engine_settings(s: &WorldSettings, t: &Tuning) -> EngineSettings {
         ground: s.spatial && t.spatial_ground,
         mover_reach: t.mover_reach,
         corrective_speed: if s.spatial { t.corrective_speed } else { crate::engine::CORRECTIVE_SPEED },
+        still_steps: if s.spatial { (t.still_time / DT).round().max(1.0) as u64 } else { crate::engine::STILL_STEPS },
+        sleep_under_load: s.spatial && t.sleep_under_load,
+        contact_hz: if s.spatial { t.contact_hz } else { crate::engine::CONTACT_HZ },
+        ccd: !s.spatial || t.ccd,
     }
 }
 

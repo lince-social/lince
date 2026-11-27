@@ -59,7 +59,7 @@ pub const LONE_WAKE_SPEED: f64 = 25.0;
 /// second) of one place, and its turn within `STILL_TURN` of one orientation, for this many
 /// steps, half a second (D-49): its net motion, so a card vibrating in a jam or rocking a little
 /// on a pile counts as still, as the planar engine leaves jams (D-33).
-const STILL_STEPS: u64 = 60;
+pub const STILL_STEPS: u64 = 60;
 /// How far a still body may turn from its still orientation, radians (3°).
 const STILL_TURN: f64 = 0.052;
 /// The wider test, for jams that tremble more (D-49): a body whose centre stays within
@@ -84,6 +84,8 @@ pub const MOVER_REACH: f64 = 8.0;
 /// How fast contacts correct an overlap at most by default, units/s: rapier's 3 m/s at
 /// [`LENGTH_UNIT`].
 pub const CORRECTIVE_SPEED: f64 = 300.0;
+/// The natural frequency of contacts between two dynamic bodies by default, Hz: rapier's.
+pub const CONTACT_HZ: f64 = 30.0;
 /// How far a static height grid may be simplified for contacts by default, units (D-51): the
 /// farthest any of its heights may lie from the coarser surface the cards meet.
 pub const GRID_TOLERANCE: f64 = 2.0;
@@ -123,7 +125,8 @@ pub struct ContactWork {
     pub points: usize,
 }
 
-/// Where rapier's last step spent its time, ms (feature `profile`: rapier's own timers).
+/// Where rapier's last step spent its time, ms (feature `profile`: rapier's own timers), and what
+/// its solver was handed.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Phases {
     pub step: f64,
@@ -132,8 +135,17 @@ pub struct Phases {
     pub broad: f64,
     pub narrow: f64,
     pub islands: f64,
+    /// The solver's structures kept for the pairs that changed (rapier's constraints collection).
+    pub constraints: f64,
     pub solver: f64,
+    /// Bodies moved to their final poses and their boxes (rapier's update stage).
+    pub update: f64,
+    /// Fast bodies swept against fixed colliders (rapier's continuous collision detection: its
+    /// time of impact pass; its stage timer is never started in 0.36).
     pub ccd: f64,
+    /// Contact manifolds and contact points handed to the solver.
+    pub manifolds: usize,
+    pub points: usize,
 }
 
 /// Rapier's narrow phase by what a card touches: another card (or a sleeper's stand-in), a
@@ -227,6 +239,16 @@ pub struct EngineSettings {
     pub mover_reach: f64,
     /// Rapier: how fast contacts correct an overlap at most, units/s (rapier's 3 m/s by default).
     pub corrective_speed: f64,
+    /// With `lone_sleep`: steps a body must hold still to sleep (D-49: half a second).
+    pub still_steps: u64,
+    /// With `lone_sleep`: a still body sleeps without waiting for the bodies resting on it, which
+    /// then rest on a fixed one.
+    pub sleep_under_load: bool,
+    /// Rapier: the natural frequency of contacts between two dynamic bodies, Hz (rapier's 30;
+    /// against a fixed body twice this).
+    pub contact_hz: f64,
+    /// Rapier: fast bodies are swept against fixed colliders (continuous collision detection).
+    pub ccd: bool,
 }
 
 impl EngineSettings {
@@ -317,6 +339,11 @@ pub struct Rapier {
     footprints: BTreeMap<StaticId, [f64; 4]>,
     /// The footprints changed since the ground was built: rebuilt once, before the next step.
     ground_stale: bool,
+    /// Steps a body must hold still to sleep on its own (D-49).
+    still_steps: u64,
+    /// A still body sleeps without waiting for the bodies resting on it; and up, against gravity.
+    under_load: bool,
+    up: Vector,
 }
 
 /// The planar engine, with the row of each slot.
@@ -482,7 +509,7 @@ impl Rapier {
 
     /// Whether the body has held still long enough to sleep (D-49).
     fn is_still(&self, h: RigidBodyHandle) -> bool {
-        self.anchors.get(&h).is_some_and(|a| self.steps - a.since >= STILL_STEPS || self.steps - a.wide_since >= SETTLE_STEPS)
+        self.anchors.get(&h).is_some_and(|a| self.steps - a.since >= self.still_steps || self.steps - a.wide_since >= SETTLE_STEPS)
     }
 
     /// After a step (D-49): each awake dynamic body whose centre left its still place by more
@@ -645,6 +672,15 @@ impl Rapier {
                     let Some(p) = self.colliders.get(other).and_then(|co| co.parent()) else { continue };
                     let o = &self.bodies[p];
                     if !o.is_fixed() && !Self::is_lone_asleep(o) && !(o.is_dynamic() && self.is_still(p)) {
+                        // A partner resting on the body (above it, against gravity) will rest on a
+                        // fixed one instead.
+                        let above = |m: &rp::geometry::ContactManifold| {
+                            let n = if pair.collider1 == c { m.data.normal } else { -m.data.normal };
+                            f(n.dot(self.up)) > 0.5
+                        };
+                        if self.under_load && !pair.manifolds().is_empty() && pair.manifolds().iter().all(above) {
+                            continue;
+                        }
                         continue 'bodies;
                     }
                 }
@@ -657,6 +693,12 @@ impl Rapier {
         }
         self.touched = still;
     }
+}
+
+/// The unit vector against gravity (zero without gravity).
+fn up(gravity: [f64; 3]) -> Vector {
+    let l = (gravity[0] * gravity[0] + gravity[1] * gravity[1] + gravity[2] * gravity[2]).sqrt();
+    if l > 0.0 { Vector::new(r(-gravity[0] / l), r(-gravity[1] / l), r(-gravity[2] / l)) } else { Vector::ZERO }
 }
 
 /// The stride at which a height grid is sampled for contacts (D-51): the largest power of two
@@ -764,8 +806,11 @@ impl Engine {
             length_unit: r(LENGTH_UNIT),
             num_solver_iterations: s.iterations.max(1) as usize,
             normalized_max_corrective_velocity: r(s.corrective_speed / LENGTH_UNIT),
+            max_ccd_substeps: usize::from(s.ccd),
             ..IntegrationParameters::default()
         };
+        let mut params = params;
+        params.contact_softness.natural_frequency = r(s.contact_hz);
         let mut e = Box::new(Rapier {
             params,
             pipeline: PhysicsPipeline::new(),
@@ -795,6 +840,9 @@ impl Engine {
             ground_boxes: Vec::new(),
             footprints: BTreeMap::new(),
             ground_stale: false,
+            still_steps: s.still_steps,
+            under_load: s.sleep_under_load,
+            up: up(s.gravity),
         });
         e.rebuild_ground();
         Engine::Rapier(e)
@@ -1220,6 +1268,9 @@ impl Engine {
             }
             Engine::Rapier(e) => {
                 e.params.num_solver_iterations = s.iterations.max(1) as usize;
+                e.params.contact_softness.natural_frequency = r(s.contact_hz);
+                e.params.max_ccd_substeps = usize::from(s.ccd);
+                (e.still_steps, e.under_load, e.up) = (s.still_steps, s.sleep_under_load, up(s.gravity));
                 let damp = old.damping != s.damping;
                 let sleep = old.sleep_speed != s.sleep_speed;
                 if damp || sleep {
@@ -1308,8 +1359,12 @@ impl Engine {
             broad: c.cd.broad_phase_time.time_ms() + c.cd.final_broad_phase_time.time_ms(),
             narrow: c.cd.narrow_phase_time.time_ms(),
             islands: c.stages.island_construction_time.time_ms(),
+            constraints: c.stages.island_constraints_collection_time.time_ms(),
             solver: c.stages.solver_time.time_ms(),
-            ccd: c.stages.ccd_time.time_ms(),
+            update: c.stages.update_time.time_ms(),
+            ccd: c.ccd.toi_computation_time.time_ms(),
+            manifolds: c.solver.nconstraints,
+            points: c.solver.ncontacts,
         })
     }
 
@@ -1444,7 +1499,7 @@ mod tests {
     }
 
     fn settings() -> EngineSettings {
-        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false, mover_reach: 0.0, corrective_speed: CORRECTIVE_SPEED }
+        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false, mover_reach: 0.0, corrective_speed: CORRECTIVE_SPEED, still_steps: STILL_STEPS, sleep_under_load: false, contact_hz: CONTACT_HZ, ccd: true }
     }
 
     #[test]

@@ -5,7 +5,7 @@
 # measured runs do, so builds in their capped slice cannot starve them; a binary's `.tree` file
 # (the tree it was built from, written when it was kept) is copied beside the results.
 #
-#   measure.sh <out-dir> <what> <label>=<binary> [args...] [-- <label>=<binary> [args...]] ...
+#   [RUNS=n] measure.sh <out-dir> <what> <label>=<binary> [args...] [-- <label>=<binary> [args...]] ...
 #
 # Protocol (07-workstreams.md §4, 25 November evening): take the lock with the shared
 # take-lock.sh (it waits until the lock has been free for two minutes since the last release, so
@@ -70,9 +70,11 @@ while [ $# -gt 0 ]; do
   [ $# -gt 0 ] && shift
   labels+=("${spec%%=*}"); bins+=("${spec#*=}"); argss+=("$args")
 done
-# Round-robin, so that every configuration sees the same conditions (heat, load).
+# Round-robin, so that every configuration sees the same conditions (heat, load). RUNS: how many
+# runs per configuration (default 3; 1 when the configurations are seeds of one figure, whose
+# spread is the seeds').
 n=0
-for run in 1 2 3; do
+for run in $(seq 1 "${RUNS:-3}"); do
   for k in "${!labels[@]}"; do
     label="${labels[$k]}"; bin="${bins[$k]}"
     if [ $(( $(date +%s) - TAKEN )) -gt 1140 ]; then say "19 minutes held: $label run $run not run"; continue; fi

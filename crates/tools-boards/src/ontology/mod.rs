@@ -24,7 +24,18 @@ use rustc_hash::FxHashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
-pub const TABS: [&str; 5] = ["Vocabularies", "Concepts and hierarchy", "Record assertions", "Terms and translations", "Record history"];
+mod knowledge;
+mod more;
+
+pub use knowledge::{EXAMPLE, MAX_SOURCES};
+pub use more::{FEATURES, PACKAGE_TYPED, RESERVED};
+
+/// The refusal for publishing Local or Lince (O29).
+pub fn more_reserved() -> &'static str {
+    RESERVED
+}
+
+pub const TABS: [&str; 6] = ["Vocabularies", "Concepts and hierarchy", "Record assertions", "Terms and translations", "Record history", "Knowledge sources"];
 pub const NAME_RULE: &str = "Enter a name of 1–256 characters";
 pub const PERMANENT: &str = "The local Lingua is permanent";
 pub const ACYCLIC: &str = "concept hierarchy must remain acyclic";
@@ -241,7 +252,8 @@ pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx
         1 => concepts(w, body, &o2),
         2 => assertions(w, body, &o2),
         3 => terms(w, body, &o2),
-        _ => history(w, body, &o2),
+        4 => history(w, body, &o2),
+        _ => knowledge::knowledge(w, body, &o2),
     });
 }
 
@@ -345,6 +357,7 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     kit::label(w, body, 12.0, kit::MUTED, "New Vocabularies are private. Publish a saved collection to share it.");
     pending(w, body, o);
+    more::publishing(w, body, o);
     let o2 = o.clone();
     let rows = w.memo(move |w| o2.rows(w, 0));
     let describe: Describe = Rc::new(|w, o, r| {
@@ -694,6 +707,8 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         let rows = o2.rows(w, 4);
         rows.into_iter().map(|r| format!("Definition version {} · {}\n{}", o2.text(w, r, REVISION), o2.text(w, r, CREATED), o2.text(w, r, DEFINITION))).collect::<Vec<_>>().join("\n").into()
     });
+    more::wording(w, body, o, term, lang, def);
+    more::features(w, body, o);
 }
 
 /// Record history (O65).

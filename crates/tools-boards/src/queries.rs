@@ -4,7 +4,77 @@
 
 use crate::date::{iso, parse_iso};
 use lince_content::bus::RecordId;
+use serde_json::{json, Value};
 use std::sync::Arc;
+
+/// What an inspection of the ontology reads (O27–O36, O54, O58, O63, O64, O70): a query whose rows
+/// are its result, never a change (O72 changed). Every row carries `kind`, naming what it is, and
+/// the fields listed for it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Inspect {
+    /// A publication (O30, O33): a `publication` row (`name`, `revision`, `concept_count`, `source`
+    /// the source Organ's id), then a `meaning` row per meaning (`original_name`, `definition`).
+    Publication { publication: RecordId },
+    /// A pasted Vocabulary package (O32): the rows of [`Inspect::Publication`].
+    Package { package: Arc<str> },
+    /// The translation package of a Vocabulary (O34): one `package` row, its `body` the package.
+    Export { lingua: RecordId },
+    /// A pasted translation package (O34): a `translations` row (`concept_count` its meanings,
+    /// `amount` the missing source meanings), then a `meaning` row per meaning (`original_name`,
+    /// `name` the terms it adds, `definition`).
+    Translations { package: Arc<str> },
+    /// A meaning and its uses (O58): an `origin` row (`origin` the Organ, else "Lince" or "this
+    /// Organ"; `amount` the visible uses; `permanent` true when more uses need a narrower search),
+    /// then a `use` row per use (`head`, `source_record`).
+    Meaning { concept: RecordId },
+    /// The Person's terminology choices (O51, O63): a `context` row (`name`, empty for General),
+    /// then a `choice` row per chosen wording (`name` the concept's, `head` the wording).
+    Terminology,
+    /// A feature's meanings (O64): a `feature` row (`name`, `revision`, `concept_count` the accepted
+    /// meanings, `concept_id` what new controls write).
+    Feature { feature: Arc<str> },
+    /// A reviewed change of a feature's meaning (O64): a `preview` row (`amount` the existing
+    /// assertions, `concept_count` the incompatible ones, `permanent` true when it can apply).
+    FeaturePreview { feature: Arc<str>, concept: RecordId, enabled: bool, write: bool },
+    /// A knowledge source's item (O70): an `item` row (`name` its title, `source`, `revision`,
+    /// `visibility` its availability, `body` its content, `message` its license), then a `claim`
+    /// row per claim (`head`).
+    KnowledgeItem { source: Arc<str>, item: Arc<str> },
+}
+
+impl Inspect {
+    fn json(&self) -> Value {
+        match self {
+            Inspect::Publication { publication } => json!({ "publication": publication }),
+            Inspect::Package { package } => json!({ "package": &**package }),
+            Inspect::Export { lingua } => json!({ "export": lingua }),
+            Inspect::Translations { package } => json!({ "translations": &**package }),
+            Inspect::Meaning { concept } => json!({ "meaning": concept }),
+            Inspect::Terminology => json!({ "terminology": true }),
+            Inspect::Feature { feature } => json!({ "feature": &**feature }),
+            Inspect::FeaturePreview { feature, concept, enabled, write } => json!({ "feature_preview": { "feature": &**feature, "concept": concept, "enabled": enabled, "write": write } }),
+            Inspect::KnowledgeItem { source, item } => json!({ "knowledge_item": { "source": &**source, "item": &**item } }),
+        }
+    }
+
+    fn from_json(v: &Value) -> Option<Inspect> {
+        let o = v.as_object()?;
+        let (k, a) = o.iter().next()?;
+        let text = |v: &Value| v.as_str().map(Arc::from);
+        Some(match k.as_str() {
+            "publication" => Inspect::Publication { publication: a.as_u64()? },
+            "package" => Inspect::Package { package: text(a)? },
+            "export" => Inspect::Export { lingua: a.as_u64()? },
+            "translations" => Inspect::Translations { package: text(a)? },
+            "meaning" => Inspect::Meaning { concept: a.as_u64()? },
+            "terminology" => Inspect::Terminology,
+            "feature" => Inspect::Feature { feature: text(a)? },
+            "feature_preview" => Inspect::FeaturePreview { feature: text(a.get("feature")?)?, concept: a.get("concept")?.as_u64()?, enabled: a.get("enabled")?.as_bool()?, write: a.get("write")?.as_bool()? },
+            "knowledge_item" => Inspect::KnowledgeItem { source: text(a.get("source")?)?, item: text(a.get("item")?)? },
+            _ => return None,
+        })
+    }
+}
 
 /// What completions ask for (E24).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +121,19 @@ pub enum BoardQuery {
     /// A Record's saved content versions, newest first (O65): `head`, `body`, `amount`,
     /// `revision`, `created_at`.
     History { record: RecordId },
+    /// A Vocabulary's publications, newest first, at most 30 (O28): `revision`, `visibility`
+    /// ("active" or "withdrawn").
+    Publications { lingua: RecordId },
+    /// An inspection (O72 changed: a query, not a change).
+    Inspect(Inspect),
+    /// At most 30 Records whose head contains `text`, case ignored (O67): `head`.
+    HeadSearch { text: Arc<str> },
+    /// The knowledge sources (O68): `name`, `kind` ("online" or "offline"), `preferred` (chosen).
+    KnowledgeSources,
+    /// A search of the chosen knowledge sources (O69): a `source` row per source (`name`, `permanent`
+    /// true when its results are complete), then a `result` row per result (`name` its title,
+    /// `source`, `concept_id` the item's id at its source).
+    KnowledgeSearch { text: Arc<str>, sources: Vec<Arc<str>> },
     /// At most 12 Records to mention for `text` (T57), ranked by the backend: the exact short name
     /// first, then those starting with the text, then by title and id, matching the short name,
     /// the title or the id case-insensitively; empty text lists Records without a short name
@@ -76,6 +159,11 @@ impl BoardQuery {
             BoardQuery::Definitions { concept } => format!("definitions of concept {concept}").into(),
             BoardQuery::History { record } => format!("history of record {record}").into(),
             BoardQuery::Mentions { text } => format!("mention records: {text}").into(),
+            BoardQuery::Publications { lingua } => format!("publications of lingua {lingua}").into(),
+            BoardQuery::Inspect(i) => format!("inspect {}", i.json()).into(),
+            BoardQuery::HeadSearch { text } => format!("records with head: {text}").into(),
+            BoardQuery::KnowledgeSources => "knowledge sources".into(),
+            BoardQuery::KnowledgeSearch { text, sources } => format!("knowledge search {}", json!({ "text": &**text, "sources": sources.iter().map(|s| &**s).collect::<Vec<_>>() })).into(),
         }
     }
 }
@@ -87,7 +175,19 @@ pub fn parse(q: &str) -> Option<BoardQuery> {
         "linguas" => return Some(BoardQuery::Linguas),
         "concepts" => return Some(BoardQuery::Concepts),
         "all assertions" => return Some(BoardQuery::AllAssertions),
+        "knowledge sources" => return Some(BoardQuery::KnowledgeSources),
         _ => {}
+    }
+    if let Some(j) = q.strip_prefix("inspect ") {
+        return Inspect::from_json(&serde_json::from_str(j).ok()?).map(BoardQuery::Inspect);
+    }
+    if let Some(j) = q.strip_prefix("knowledge search ") {
+        let v: Value = serde_json::from_str(j).ok()?;
+        let sources = v.get("sources")?.as_array()?.iter().map(|s| s.as_str().map(Arc::from)).collect::<Option<Vec<_>>>()?;
+        return Some(BoardQuery::KnowledgeSearch { text: Arc::from(v.get("text")?.as_str()?), sources });
+    }
+    if let Some(t) = q.strip_prefix("records with head: ") {
+        return Some(BoardQuery::HeadSearch { text: t.into() });
     }
     let id_after = |p: &str| q.strip_prefix(p).and_then(|r| r.parse::<RecordId>().ok());
     if let Some(concept) = id_after("terms of concept ") {
@@ -95,6 +195,9 @@ pub fn parse(q: &str) -> Option<BoardQuery> {
     }
     if let Some(concept) = id_after("definitions of concept ") {
         return Some(BoardQuery::Definitions { concept });
+    }
+    if let Some(lingua) = id_after("publications of lingua ") {
+        return Some(BoardQuery::Publications { lingua });
     }
     if let Some(record) = id_after("history of record ") {
         return Some(BoardQuery::History { record });
@@ -146,6 +249,19 @@ mod tests {
             BoardQuery::History { record: 9 },
             BoardQuery::Mentions { text: "an".into() },
             BoardQuery::Mentions { text: "".into() },
+            BoardQuery::Publications { lingua: 3 },
+            BoardQuery::Inspect(Inspect::Publication { publication: 30 }),
+            BoardQuery::Inspect(Inspect::Package { package: "{\"format\":1}\n spaced".into() }),
+            BoardQuery::Inspect(Inspect::Export { lingua: 3 }),
+            BoardQuery::Inspect(Inspect::Translations { package: "{}".into() }),
+            BoardQuery::Inspect(Inspect::Meaning { concept: 5 }),
+            BoardQuery::Inspect(Inspect::Terminology),
+            BoardQuery::Inspect(Inspect::Feature { feature: "assignment".into() }),
+            BoardQuery::Inspect(Inspect::FeaturePreview { feature: "thread".into(), concept: 5, enabled: true, write: false }),
+            BoardQuery::Inspect(Inspect::KnowledgeItem { source: "wikidata-en".into(), item: "Q42".into() }),
+            BoardQuery::HeadSearch { text: "kit".into() },
+            BoardQuery::KnowledgeSources,
+            BoardQuery::KnowledgeSearch { text: "Douglas Adams".into(), sources: vec!["example".into(), "wikidata-en".into()] },
         ];
         for q in all {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());

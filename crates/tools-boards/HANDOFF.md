@@ -37,6 +37,11 @@ in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
     `{"concept","pinned","target","address","amount","unit"}`), `set_disabled(w, bool)`, `clear(w)`, and
     `entries(w)` (tracked) to narrow a search.
 - **Tutorial operations** (B-46): the named strings each tool reports, for the Program's lesson engine.
+- **The ontology's remaining forms** (B-47–B-50, `src/ontology/{more,knowledge}.rs`): publishing and packages,
+  terminology contexts and wording, a distinct meaning, a meaning's uses, the display language, feature
+  meanings, and a reduced Knowledge sources tab (six tabs). New contract items: `BoardQuery::{Publications,
+  Inspect(..), HeadSearch, KnowledgeSources, KnowledgeSearch}` and fifteen `Action`s (see `outbox.rs`); the
+  adapter answers none yet.
 
 ## Made by Content under main's one-off (26 November, round 8; Boards paused)
 

@@ -157,3 +157,131 @@ fn assertions_terms_definitions_and_history() {
     let h = d.find(Role::Label, "history").unwrap();
     assert!(d.c.w.text_of(h).unwrap().starts_with("1 saved content versions\nVersion 2 · 2026-11-24\nBuy milk"));
 }
+
+/// The subscription the boards opened for `query`.
+fn sub_of(d: &StageDouble, query: &str) -> Option<u32> {
+    d.c.w.store.out.iter().rev().find_map(|r| match r {
+        Request::Subscribe { sub, query: q, .. } if &**q == query => Some(*sub),
+        _ => None,
+    })
+}
+
+fn last(b: &Boards) -> Action {
+    b.outbox().pending().last().map(|x| x.1.clone()).expect("an action")
+}
+
+/// Clicks a control, scrolling the ontology's body until it can be pressed.
+fn press(d: &mut StageDouble, role: Role, name: &str) {
+    for dy in [0.0, 120.0, 120.0, 120.0, 120.0, 120.0, 120.0, -2000.0] {
+        if dy != 0.0 {
+            let n = d.find(Role::Label, "status").unwrap();
+            let r = d.node_rect(n).unwrap();
+            d.wheel([r[0] + 20.0, r[1] + 60.0], dy);
+            d.pump();
+        }
+        if d.click(role, name).is_ok() {
+            return;
+        }
+    }
+    d.click(role, name).unwrap();
+}
+
+#[test]
+fn publishing_packages_wording_and_features_send_actions_and_inspect_by_queries() {
+    let (mut d, b) = common::setup();
+    place(&mut d, &b);
+    d.click(Role::Button, "Kitchen").unwrap();
+    // O28: the chosen Vocabulary's publications, each inspectable.
+    let pubs = sub_of(&d, "publications of lingua 2").expect("its publications");
+    snapshot(&mut d, pubs, 1, vec![row(31, &[("revision", Value::Int(2)), ("visibility", t("active"))]), row(30, &[("revision", Value::Int(1)), ("visibility", t("withdrawn"))])]);
+    d.pump();
+    d.wait(Wait::Visible(Role::Button, "Inspect publication 2".into()), 3).unwrap();
+    d.wait(Wait::Visible(Role::Button, "Inspect publication 1 · withdrawn".into()), 3).unwrap();
+    // O29, O30: publish; withdraw the newest active publication.
+    d.click(Role::Button, "Publish selected").unwrap();
+    assert_eq!(last(&b), Action::Publish { lingua: 2 });
+    d.click(Role::Button, "Withdraw publication").unwrap();
+    assert_eq!(last(&b), Action::Withdraw { publication: 31 });
+    // O33: inspecting is a query; its rows are the result.
+    d.click(Role::Button, "Inspect publication 2").unwrap();
+    let insp = sub_of(&d, r#"inspect {"publication":31}"#).expect("an inspection query");
+    snapshot(&mut d, insp, 1, vec![row(900, &[("kind", t("publication")), ("name", t("Kitchen")), ("revision", Value::Int(2)), ("concept_count", Value::Int(4)), ("source", t("o_1"))]), row(901, &[("kind", t("meaning")), ("original_name", t("braise")), ("definition", t("To cook slowly."))])]);
+    d.pump();
+    d.wait(Wait::Visible(Role::Label, "Publication: Kitchen · revision 2 · 4 Concepts\nSource Organ: o_1".into()), 3).unwrap();
+    d.wait(Wait::Visible(Role::Label, "braise: To cook slowly.".into()), 3).unwrap();
+    // O34: an exported package fills the field.
+    press(&mut d, Role::Button, "Export shared translations");
+    let export = sub_of(&d, r#"inspect {"export":2}"#).expect("the export query");
+    snapshot(&mut d, export, 1, vec![row(902, &[("kind", t("package")), ("body", t(r#"{"translations":1}"#))])]);
+    d.pump();
+    let f = d.find(Role::TextInput, "Published package (copy to share or paste to inspect)").unwrap();
+    assert_eq!(d.c.w.field_text(f), Some(r#"{"translations":1}"#));
+    press(&mut d, Role::Button, "Adopt pasted package");
+    assert_eq!(last(&b), Action::AdoptPackage { package: r#"{"translations":1}"#.into() });
+    // O29: Local's identity is reserved.
+    press(&mut d, Role::Button, "Local");
+    press(&mut d, Role::Button, "Publish selected");
+    d.wait(Wait::Value(Role::Label, "status".into(), lince_tools_boards::ontology::more_reserved().into()), 3).unwrap();
+    // O62, O63: the display language, the context, a concept's wording.
+    tab(&mut d, "Concepts and hierarchy");
+    d.click(Role::Button, "city").unwrap();
+    tab(&mut d, "Terms and translations");
+    press(&mut d, Role::TextInput, "Language tag (en, pt-BR, art-x-ithkuil; empty for all languages)");
+    d.text("pt-BR");
+    press(&mut d, Role::Button, "Use this vocabulary language");
+    assert_eq!(last(&b), Action::SetLanguage { language: "pt-br".into() });
+    press(&mut d, Role::TextInput, "Terminology context");
+    d.text("Kitchen");
+    press(&mut d, Role::Button, "Use context");
+    assert_eq!(last(&b), Action::SetContext { context: "Kitchen".into() });
+    press(&mut d, Role::Button, "Restore original wording");
+    assert_eq!(last(&b), Action::RestoreOriginal { concept: 11 });
+    // O64: a feature's meaning, previewed, then applied.
+    press(&mut d, Role::Button, "thread");
+    assert!(sub_of(&d, r#"inspect {"feature":"thread"}"#).is_some());
+    press(&mut d, Role::Button, "Preview accepting this meaning");
+    let prev = sub_of(&d, r#"inspect {"feature_preview":{"feature":"thread","concept":11,"enabled":true,"write":false}}"#).expect("the preview query");
+    snapshot(&mut d, prev, 1, vec![row(903, &[("kind", t("preview")), ("amount", Value::Int(3)), ("concept_count", Value::Int(0)), ("permanent", Value::Bool(true))])]);
+    d.pump();
+    d.wait(Wait::Visible(Role::Label, "Reviewed change: 3 existing Assertions · 0 incompatible · can apply".into()), 3).unwrap();
+    press(&mut d, Role::Button, "Apply reviewed feature change");
+    assert_eq!(last(&b), Action::BindFeature { feature: "thread".into(), concept: 11, enabled: true, write: false });
+}
+
+#[test]
+fn knowledge_sources_search_local_records_and_sources_and_keep_a_reference() {
+    let (mut d, b) = common::setup();
+    place(&mut d, &b);
+    tab(&mut d, "Knowledge sources");
+    // O67: local Records whose head holds the text, as it is typed.
+    d.click(Role::TextInput, "Search local Records and selected knowledge sources").unwrap();
+    d.text("Adams");
+    let local = sub_of(&d, "records with head: Adams").expect("a local search");
+    snapshot(&mut d, local, 1, vec![row(70, &[("head", t("Douglas Adams"))])]);
+    d.pump();
+    d.wait(Wait::Visible(Role::Label, "Douglas Adams · 70".into()), 3).unwrap();
+    // O68: the sources; the example collection is chosen at start.
+    d.click(Role::Button, "List sources").unwrap();
+    let srcs = sub_of(&d, "knowledge sources").expect("the sources");
+    snapshot(&mut d, srcs, 1, vec![row(80, &[("name", t("Example knowledge collection")), ("kind", t("online"))]), row(81, &[("name", t("Wikidata (en)")), ("kind", t("online"))])]);
+    d.pump();
+    d.wait(Wait::Visible(Role::Button, "Example knowledge collection · online source · selected".into()), 3).unwrap();
+    d.click(Role::Button, "Wikidata (en) · online source").unwrap();
+    d.wait(Wait::Visible(Role::Button, "Wikidata (en) · online source · selected".into()), 3).unwrap();
+    // O69: a search of the chosen sources; each source says whether it is complete.
+    d.click(Role::Button, "Search selected sources").unwrap();
+    let q = r#"knowledge search {"text":"Adams","sources":["Example knowledge collection","Wikidata (en)"]}"#;
+    let search = sub_of(&d, q).expect("a source search");
+    snapshot(&mut d, search, 1, vec![row(90, &[("kind", t("source")), ("name", t("Wikidata (en)")), ("permanent", Value::Bool(false))]), row(91, &[("kind", t("result")), ("name", t("Douglas Adams")), ("source", t("Wikidata (en)")), ("concept_id", t("Q42"))])]);
+    d.pump();
+    d.wait(Wait::Visible(Role::Label, "Wikidata (en) · more results available".into()), 3).unwrap();
+    // O70, O71: a result reads its item; keeping it is an action.
+    d.click(Role::Button, "Douglas Adams").unwrap();
+    let item = sub_of(&d, r#"inspect {"knowledge_item":{"source":"Wikidata (en)","item":"Q42"}}"#).expect("the item's query");
+    snapshot(&mut d, item, 1, vec![row(92, &[("kind", t("item")), ("name", t("Douglas Adams (Q42)")), ("source", t("Wikidata (en)")), ("revision", Value::Int(7)), ("visibility", t("cached")), ("body", t("English writer")), ("message", t("CC0"))])]);
+    d.pump();
+    d.wait(Wait::Visible(Role::Label, "Douglas Adams (Q42)".into()), 3).unwrap();
+    d.wait(Wait::Visible(Role::Label, "License: CC0".into()), 3).unwrap();
+    d.click(Role::Button, "Keep a reference Record").unwrap();
+    assert_eq!(last(&b), Action::KeepReference { source: "Wikidata (en)".into(), item: "Q42".into() });
+}

@@ -45,6 +45,37 @@ pub enum Action {
     /// backend's `MessagePart` JSON, and literal text (the body sent as a plain text part, never a
     /// command, T65).
     PostMessage { thread: RecordId, body: Arc<str>, mentions: Vec<(u32, u32, RecordId)>, parts: Vec<Value>, literal: bool },
+    /// Publishes `lingua` at the revision shown (`Command::Publish`, O29).
+    Publish { lingua: RecordId },
+    /// Withdraws a publication (`Command::Withdraw`, O30).
+    Withdraw { publication: RecordId },
+    /// Adopts a publication into this Cell's Organ (`Command::Adopt`, O31).
+    Adopt { publication: RecordId },
+    /// Adopts a pasted Vocabulary package into this Cell's Organ (`Command::AdoptPackage`, O31).
+    AdoptPackage { package: Arc<str> },
+    /// Adds a translation package's reviewed terms (`Command::ImportTranslations`, O35).
+    ImportTranslations { package: Arc<str> },
+    /// The display language, per Person when signed in (`Command::SetLanguage`, O62).
+    SetLanguage { language: Arc<str> },
+    /// The terminology context (`Command::SetTerminologyContext`, O51, O63).
+    SetContext { context: Arc<str> },
+    /// Uses a visible term of `concept` in this context (`Command::PreferTerm`, O63).
+    PreferTerm { concept: RecordId, term: RecordId },
+    /// Uses typed wording for `concept` in this context (`Command::UseWording`, O63).
+    UseWording { concept: RecordId, wording: Arc<str> },
+    /// Hides or shows a shared source term in this context (`Command::HideTerm`, O63).
+    HideTerm { term: RecordId, hidden: bool },
+    /// Restores `concept`'s original wording in this context (`Command::RestoreOriginal`, O63).
+    RestoreOriginal { concept: RecordId },
+    /// Returns `concept` to automatic wording (`Command::ResetTerminology`, O63).
+    ResetWording { concept: RecordId },
+    /// Applies a reviewed change of a feature's meaning (`Command::BindFeature`, O64).
+    BindFeature { feature: Arc<str>, concept: RecordId, enabled: bool, write: bool },
+    /// A distinct meaning in `lingua` from a term, its language and a definition
+    /// (`Command::CreateConcept`, O56).
+    CreateMeaning { lingua: RecordId, name: Arc<str>, language: Arc<str>, definition: Arc<str> },
+    /// Keeps a knowledge item as a reference Record (O71).
+    KeepReference { source: Arc<str>, item: Arc<str> },
 }
 
 /// How the backend answered an action.
@@ -69,6 +100,11 @@ impl Action {
             Action::CreateConcept { lingua, .. } => Some(*lingua),
             Action::SetIdentity { record, .. } => Some(*record),
             Action::AddTerm { concept, .. } | Action::ReviseDefinition { concept, .. } => Some(*concept),
+            Action::Publish { lingua } | Action::CreateMeaning { lingua, .. } => Some(*lingua),
+            Action::Withdraw { publication } | Action::Adopt { publication } => Some(*publication),
+            Action::PreferTerm { concept, .. } | Action::UseWording { concept, .. } | Action::RestoreOriginal { concept } | Action::ResetWording { concept } | Action::BindFeature { concept, .. } => Some(*concept),
+            Action::HideTerm { term, .. } => Some(*term),
+            Action::AdoptPackage { .. } | Action::ImportTranslations { .. } | Action::SetLanguage { .. } | Action::SetContext { .. } | Action::KeepReference { .. } => None,
         }
     }
 
@@ -88,6 +124,21 @@ impl Action {
             Action::AddTerm { concept, name, language, preferred, personal } => json!({ "add_term": { "concept": concept, "name": &**name, "language": &**language, "preferred": preferred, "personal": personal } }),
             Action::ReviseDefinition { concept, definition } => json!({ "revise_definition": { "concept": concept, "definition": &**definition } }),
             Action::PostMessage { thread, body, mentions, parts, literal } => json!({ "post_message": { "thread": thread, "body": &**body, "mentions": mentions.iter().map(|(a, b, r)| json!([a, b, r])).collect::<Vec<_>>(), "parts": parts, "literal": literal } }),
+            Action::Publish { lingua } => json!({ "publish": { "lingua": lingua } }),
+            Action::Withdraw { publication } => json!({ "withdraw": { "publication": publication } }),
+            Action::Adopt { publication } => json!({ "adopt": { "publication": publication } }),
+            Action::AdoptPackage { package } => json!({ "adopt_package": { "package": &**package } }),
+            Action::ImportTranslations { package } => json!({ "import_translations": { "package": &**package } }),
+            Action::SetLanguage { language } => json!({ "set_language": { "language": &**language } }),
+            Action::SetContext { context } => json!({ "set_context": { "context": &**context } }),
+            Action::PreferTerm { concept, term } => json!({ "prefer_term": { "concept": concept, "term": term } }),
+            Action::UseWording { concept, wording } => json!({ "use_wording": { "concept": concept, "wording": &**wording } }),
+            Action::HideTerm { term, hidden } => json!({ "hide_term": { "term": term, "hidden": hidden } }),
+            Action::RestoreOriginal { concept } => json!({ "restore_original": { "concept": concept } }),
+            Action::ResetWording { concept } => json!({ "reset_wording": { "concept": concept } }),
+            Action::BindFeature { feature, concept, enabled, write } => json!({ "bind_feature": { "feature": &**feature, "concept": concept, "enabled": enabled, "write": write } }),
+            Action::CreateMeaning { lingua, name, language, definition } => json!({ "create_meaning": { "lingua": lingua, "name": &**name, "language": &**language, "definition": &**definition } }),
+            Action::KeepReference { source, item } => json!({ "keep_reference": { "source": &**source, "item": &**item } }),
         };
         v.to_string()
     }
@@ -133,6 +184,21 @@ impl Action {
                     .collect::<Option<Vec<_>>>()?;
                 Action::PostMessage { thread: id("thread")?, body: text("body")?, mentions, parts: a.get("parts")?.as_array()?.clone(), literal: flag("literal") }
             }
+            "publish" => Action::Publish { lingua: id("lingua")? },
+            "withdraw" => Action::Withdraw { publication: id("publication")? },
+            "adopt" => Action::Adopt { publication: id("publication")? },
+            "adopt_package" => Action::AdoptPackage { package: text("package")? },
+            "import_translations" => Action::ImportTranslations { package: text("package")? },
+            "set_language" => Action::SetLanguage { language: text("language")? },
+            "set_context" => Action::SetContext { context: text("context")? },
+            "prefer_term" => Action::PreferTerm { concept: id("concept")?, term: id("term")? },
+            "use_wording" => Action::UseWording { concept: id("concept")?, wording: text("wording")? },
+            "hide_term" => Action::HideTerm { term: id("term")?, hidden: flag("hidden") },
+            "restore_original" => Action::RestoreOriginal { concept: id("concept")? },
+            "reset_wording" => Action::ResetWording { concept: id("concept")? },
+            "bind_feature" => Action::BindFeature { feature: text("feature")?, concept: id("concept")?, enabled: flag("enabled"), write: flag("write") },
+            "create_meaning" => Action::CreateMeaning { lingua: id("lingua")?, name: text("name")?, language: text("language")?, definition: text("definition")? },
+            "keep_reference" => Action::KeepReference { source: text("source")?, item: text("item")? },
             _ => return None,
         })
     }
@@ -204,6 +270,21 @@ mod tests {
             Action::AddTerm { concept: 5, name: "onde".into(), language: "pt-br".into(), preferred: true, personal: false },
             Action::ReviseDefinition { concept: 5, definition: "A place.".into() },
             Action::PostMessage { thread: 201, body: "Hi @ana".into(), mentions: vec![(3, 7, 9)], parts: vec![json!({ "kind": "text", "text": "x" })], literal: false },
+            Action::Publish { lingua: 3 },
+            Action::Withdraw { publication: 30 },
+            Action::Adopt { publication: 30 },
+            Action::AdoptPackage { package: "{\"format\":1}".into() },
+            Action::ImportTranslations { package: "{}".into() },
+            Action::SetLanguage { language: "pt-br".into() },
+            Action::SetContext { context: "Kitchen".into() },
+            Action::PreferTerm { concept: 5, term: 50 },
+            Action::UseWording { concept: 5, wording: "lugar".into() },
+            Action::HideTerm { term: 50, hidden: true },
+            Action::RestoreOriginal { concept: 5 },
+            Action::ResetWording { concept: 5 },
+            Action::BindFeature { feature: "thread".into(), concept: 5, enabled: true, write: true },
+            Action::CreateMeaning { lingua: 3, name: "bank".into(), language: "en".into(), definition: "A river's edge.".into() },
+            Action::KeepReference { source: "wikidata-en".into(), item: "Q42".into() },
         ];
         for a in all {
             assert_eq!(Action::parse(&a.json()), Some(a.clone()), "{}", a.json());

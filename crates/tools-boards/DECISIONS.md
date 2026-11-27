@@ -235,6 +235,30 @@ workstream delivers; **reading**: a choice between possible readings.
   The Program's lesson engine maps them to the practice operations (`ShowNotice`, `DismissNotice`,
   `OpenDatedRecord`, `SendPracticeMessage`, `ApplyAssertion`, `ReadVocabulary`).
 
+## Round 3: the ontology's remaining forms (B-31 closed in part)
+
+- **B-47 — Inspections are queries; their rows say what they are** (O72 changed: "inspections are queries, not
+  changes"). Inspecting a publication or a pasted package, exporting or inspecting translations, a meaning's
+  uses, the terminology choices, a feature's meanings, a reviewed feature change and a knowledge item are each
+  a `BoardQuery::Inspect(..)` on a subscription of Content's own range; every row carries `kind` and the fields
+  its kind names (`queries::Inspect`), and the interface writes the product's sentences from them. A package
+  travels in the query's text. Changes are actions (`Publish`, `Withdraw`, `Adopt`, `AdoptPackage`,
+  `ImportTranslations`, `SetLanguage`, `SetContext`, `PreferTerm`, `UseWording`, `HideTerm`,
+  `RestoreOriginal`, `ResetWording`, `BindFeature`, `CreateMeaning`, `KeepReference`). A Vocabulary's
+  publications are a query (`Publications`); Withdraw, Adopt and Inspect act on its newest active one (O30).
+- **B-48 — Adopting goes into this Cell's Organ** (deviation, small; O31). The product's Organ chooser lists the
+  Organs this Cell manages, which is one in practice; the adapter adopts into it, as Create does (O24).
+- **B-49 — Knowledge sources, reduced** (remaining in part; O66–O71). Built: local Records by head as typed
+  (O67), the sources listed and chosen (at most 8, the example collection at start, O68), a search of the
+  chosen sources with each source's completeness (O69 changed: its state arrives as rows, no polling), an item
+  read (O70) and "Keep a reference Record" (O71). Not built: offline archives and portable knowledge (files
+  through the picker), temporary storage, previewing and saving content, offline reading, exporting with
+  dependencies, reviewing a source's changes, meaning mapping.
+- **B-50 — Ending a subscription tells its readers** (a fix found here). Re-issuing a query on the same id after
+  ending it made a new change signal that existing readers did not track, so a result shown under a form froze
+  after its second inspection; `threads::unsubscribe` now notifies the ended subscription's signal, so readers
+  track the one the next subscription uses.
+
 ## Needs sent to `main` (with the local stand-in used meanwhile)
 
 Recorded as they are sent; each names the capability, its owner and the stand-in.

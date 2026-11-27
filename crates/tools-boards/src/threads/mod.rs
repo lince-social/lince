@@ -173,9 +173,11 @@ impl St {
     }
 }
 
-/// Ends a subscription if it is open.
+/// Ends a subscription if it is open. Its readers are told, so they track the signal its next
+/// subscription (a re-issued query on the same id) uses.
 pub(crate) fn unsubscribe(w: &mut World, sub: SubId) {
-    if w.store.subs.remove(&sub).is_some() {
+    if let Some(s) = w.store.subs.remove(&sub) {
+        w.notify(s.signal);
         w.store.out.push(Request::Unsubscribe { sub });
     }
 }

@@ -353,3 +353,71 @@ fn a_saved_arrangement_loads_and_an_undo_of_it_replays() {
     assert!(r.saved().is_empty(), "a replay saves nothing");
     r.stage.stop().expect("clean stop");
 }
+
+#[test]
+fn per_item_states_follow_their_flags_and_are_saved() {
+    use lince_scene::{PlacementFlags as F, PlacementValue};
+    let mut r = start();
+    let [a, b, c] = r.items;
+    // The Program gives each placement's whole flags at load.
+    r.call(move |s| {
+        for i in [a, b, c] {
+            s.set_item_flags(i, F(0));
+        }
+    });
+    let flags_saved = |r: &mut Rig| -> Vec<(Pid, u32)> {
+        r.saved().into_iter().flat_map(|b| b.ops).filter_map(|op| match op {
+            SceneOp::SetPlacement { pid, value: PlacementValue::Flags(f) } => Some((pid, f.0)),
+            _ => None,
+        }).collect()
+    };
+    r.command(command::LAYOUT_COLUMNS);
+    r.wait_box(c, "C in column 3", ([600.0, 0.0], [400.0, 480.0]));
+    // B floats: its own box again, out of the strip; C closes up. Floating again: back at the end.
+    r.focus(b);
+    r.command(command::TOGGLE_FLOATING);
+    r.wait_box(b, "B floating where it was", ([0.0, 120.0], [120.0, 80.0]));
+    r.wait_box(c, "C in column 2", ([200.0, 0.0], [400.0, 480.0]));
+    assert_eq!(flags_saved(&mut r), vec![(PIDS[1], F::FLOATING)]);
+    r.command(command::TOGGLE_FLOATING);
+    r.wait_box(b, "B tiled again, last", ([600.0, 0.0], [400.0, 480.0]));
+    assert_eq!(flags_saved(&mut r), vec![(PIDS[1], 0)]);
+    // A maximised in scrolling columns: its column takes the whole width; and back.
+    r.focus(a);
+    r.command(command::TOGGLE_MAXIMISED);
+    r.wait_box(a, "A's column full width", ([0.0, 0.0], [800.0, 480.0]));
+    r.wait_box(c, "C after it", ([600.0, 0.0], [400.0, 480.0]));
+    r.command(command::TOGGLE_MAXIMISED);
+    r.wait_box(a, "A half again", ([-200.0, 0.0], [400.0, 480.0]));
+    // A fullscreen: it fills the output above everything, its slot kept; and back to it.
+    r.command(command::TOGGLE_FULLSCREEN);
+    r.wait_box(a, "A filling the output", ([400.0, 240.0], [800.0, 480.0]));
+    r.wait_box(c, "C kept in column 2", ([200.0, 0.0], [400.0, 480.0]));
+    r.command(command::TOGGLE_FULLSCREEN);
+    r.wait_box(a, "A back in its slot", ([-200.0, 0.0], [400.0, 480.0]));
+    assert_eq!(flags_saved(&mut r), vec![(PIDS[0], F::MAXIMISED), (PIDS[0], 0), (PIDS[0], F::FULLSCREEN), (PIDS[0], 0)]);
+    // C minimised: hidden and out of the strip, B closing up; the Program's flags show it again.
+    r.focus(c);
+    r.command(command::MINIMISE);
+    r.wait_box(b, "B in column 2", ([200.0, 0.0], [400.0, 480.0]));
+    assert_eq!(flags_saved(&mut r), vec![(PIDS[2], F::MINIMISED)]);
+    r.call(move |s| s.set_item_flags(c, F(0)));
+    r.wait_box(c, "C shown and tiled again", ([600.0, 0.0], [400.0, 480.0]));
+    // On a free canvas, maximised fills the work rectangle and gives the element back; an undo's
+    // replayed flags do the same.
+    r.command(command::LAYOUT_FREE);
+    r.wait_box(b, "B back", ([0.0, 120.0], [120.0, 80.0]));
+    r.focus(b);
+    r.command(command::TOGGLE_MAXIMISED);
+    r.wait_box(b, "B filling the work rectangle", ([400.0, 240.0], [800.0, 480.0]));
+    r.command(command::TOGGLE_MAXIMISED);
+    r.wait_box(b, "B where it was", ([0.0, 120.0], [120.0, 80.0]));
+    let _ = r.saved();
+    let flags = |f: u32| vec![SceneOp::SetPlacement { pid: PIDS[1], value: PlacementValue::Flags(F(f)) }];
+    assert_eq!(r.call(move |s| s.replay(&flags(F::FULLSCREEN))).applied, vec![0]);
+    r.wait_box(b, "B fullscreen", ([400.0, 240.0], [800.0, 480.0]));
+    assert_eq!(r.call(move |s| s.replay(&flags(0))).applied, vec![0]);
+    r.wait_box(b, "B back again", ([0.0, 120.0], [120.0, 80.0]));
+    assert!(flags_saved(&mut r).is_empty(), "a replay saves nothing");
+    r.stage.stop().expect("clean stop");
+}

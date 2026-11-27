@@ -34,7 +34,7 @@ use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{Authority, ContentRef, Row, pl_flags};
 use crate::stage::Stage;
-use lince_scene::{Arrangement, HeightSpec, Pid, SceneOp, TileMode, WidthSpec, WorkspaceValue, WorldPos};
+use lince_scene::{Arrangement, HeightSpec, Pid, PlacementFlags, PlacementValue, SceneOp, TileMode, WidthSpec, WorkspaceValue, WorldPos};
 use lince_wire::screen::command;
 use std::collections::HashMap;
 
@@ -176,9 +176,45 @@ impl Strip {
 pub(crate) struct Tiling {
     pub strips: HashMap<u8, Strip>,
     pub fits: HashMap<Row, Fit>,
+    /// Each row's placement flags (C2 b): the scene's whole word when the Program gave it
+    /// (`known`, so a change can be saved as a `Flags` op), else the states the Stage set alone.
+    pub flags: HashMap<Row, RowFlags>,
+    /// Rows that fill the output or the work rectangle because of their flags, and what to give
+    /// back when they stop.
+    pub flag_fills: HashMap<Row, FlagFill>,
+}
+
+/// A row's placement flags as the Stage knows them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RowFlags {
+    pub bits: u32,
+    /// The scene's whole word, from the Program: changes may be saved.
+    pub known: bool,
+}
+
+/// What a row filled by its flags had before.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FlagFill {
+    pub rect: lince_wire::screen::CoverRect,
+    /// Its own geometry on the canvas (none for a tiled member, whose slot it goes back to, or
+    /// for an element pinned to the screen).
+    pub authored: Option<Authored>,
+    /// Its pin, when it was pinned to the screen already.
+    pub pin: Option<lince_wire::screen::ScreenPin>,
 }
 
 impl Tiling {
+    /// Row `row` went back to the table (DS-60): what was kept of it goes.
+    pub fn forget_row(&mut self, row: Row) {
+        self.fits.remove(&row);
+        self.flags.remove(&row);
+        self.flag_fills.remove(&row);
+    }
+
+    fn bits(&self, row: Row) -> u32 {
+        self.flags.get(&row).map_or(0, |f| f.bits)
+    }
+
     /// Something in `ws` changed that may change who is tiled: looked at by the next tick.
     pub fn touch(&mut self, ws: u8) {
         if let Some(s) = self.strips.get_mut(&ws).filter(|s| s.tiled()) {
@@ -229,7 +265,7 @@ pub(crate) fn tile_heights(tiles: &[HeightSpec], h: f32, g: f32) -> Vec<f32> {
 
 /// Slots of the shown members of `columns` in `mode` for a work size `usable` (px) and gap `gap`:
 /// (member, strip px x, y, w, h, column or place) and the strip's width.
-pub(crate) fn arrange(mode: TileMode, columns: &[Col], gap: f32, usable: [f32; 2]) -> (Vec<(Row, [f32; 4], usize)>, f32) {
+pub(crate) fn arrange(mode: TileMode, columns: &[Col], gap: f32, usable: [f32; 2], full: &[usize]) -> (Vec<(Row, [f32; 4], usize)>, f32) {
     let g = clamp_gap(gap, usable);
     let [w, h] = usable;
     let mut out = Vec::new();
@@ -238,7 +274,8 @@ pub(crate) fn arrange(mode: TileMode, columns: &[Col], gap: f32, usable: [f32; 2
         TileMode::Columns => {
             let mut x = g;
             for (k, col) in columns.iter().enumerate() {
-                let cw = column_width(col.width, w, g);
+                // A maximised member's column takes the whole width (C2 b).
+                let cw = column_width(if full.contains(&k) { WidthSpec::Full } else { col.width }, w, g);
                 let heights = tile_heights(&col.tiles.iter().map(|t| t.height).collect::<Vec<_>>(), h, g);
                 let mut y = g;
                 for (tile, th) in col.tiles.iter().zip(heights) {
@@ -321,6 +358,10 @@ impl<H: Host> Stage<H> {
         let pl = &self.shell.placements;
         let i = row as usize;
         if i >= pl.flags.len() || pl.flags[i] & (pl_flags::REMOVED | pl_flags::HIDDEN) != 0 || pl.authority[i] == Authority::Physics {
+            return false;
+        }
+        // Floating keeps its own geometry above the tiles; minimised is not shown (C2 b).
+        if self.shell.tiling.bits(row) & (PlacementFlags::FLOATING | PlacementFlags::MINIMISED) != 0 {
             return false;
         }
         match pl.content[i] {
@@ -444,8 +485,12 @@ impl<H: Host> Stage<H> {
     /// The arrangement commands (`command::LAYOUT_*`, `TOGGLE_TILING`, the column widths, the
     /// Tiled view, directional focus and move); whether `cmd` is one.
     pub(crate) fn tiling_command(&mut self, cmd: u32) -> bool {
-        if !(command::LAYOUT_FREE..=command::TILED_VIEW).contains(&cmd) {
+        if !(command::LAYOUT_FREE..=command::MINIMISE).contains(&cmd) {
             return false;
+        }
+        if cmd >= command::TOGGLE_FLOATING {
+            self.item_state_command(cmd);
+            return true;
         }
         let Some(view) = self.canvas_view(self.seat.output) else {
             return true;
@@ -620,10 +665,13 @@ impl<H: Host> Stage<H> {
         s.dirty = false;
         let members: Vec<Row> = s.columns.iter().flat_map(|c| c.tiles.iter().flat_map(|t| t.members.iter().copied())).collect();
         let pl = &self.shell.placements;
+        // A member filling the output by its flags lives in the screen layer meanwhile, and keeps
+        // its tile for its return.
+        let filling = |r: Row| self.shell.tiling.flag_fills.contains_key(&r) && pl.workspace.get(r as usize).is_some_and(|&w| self.screen_canvas(w) == Some(ws));
         let gone: Vec<(Row, bool)> = members
             .iter()
             .copied()
-            .filter(|&r| pl.workspace.get(r as usize) != Some(&ws) || !self.tile_eligible(r))
+            .filter(|&r| !filling(r) && (pl.workspace.get(r as usize) != Some(&ws) || !self.tile_eligible(r)))
             .map(|r| (r, pl.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0)))
             .collect();
         for (r, keep) in gone {
@@ -666,7 +714,12 @@ impl<H: Host> Stage<H> {
         let Some(s) = self.shell.tiling.strips.get(&ws).filter(|s| s.tiled()) else {
             return;
         };
-        let (slots, extent) = arrange(s.mode, &s.columns, s.gap, [rect[2], rect[3]]);
+        let full: Vec<usize> = if s.mode == TileMode::Columns {
+            s.columns.iter().enumerate().filter(|(_, c)| c.tiles.iter().any(|t| t.members.iter().any(|&m| self.shell.tiling.bits(m) & PlacementFlags::MAXIMISED != 0))).map(|(k, _)| k).collect()
+        } else {
+            Vec::new()
+        };
+        let (slots, extent) = arrange(s.mode, &s.columns, s.gap, [rect[2], rect[3]], &full);
         let origin = match s.origin {
             Some(o) => o,
             None => self.strip_origin(ws, o, rect),
@@ -687,6 +740,10 @@ impl<H: Host> Stage<H> {
         }
         for &(row, slot, _) in &slots {
             self.keep_authored(ws, row);
+            // A member filling the output (or the work rectangle) keeps its slot for its return.
+            if self.shell.tiling.flag_fills.contains_key(&row) {
+                continue;
+            }
             let fit = self.shell.tiling.fits.get(&row).copied().unwrap_or_default();
             let size = match fit {
                 Fit::Fill => [slot[2], slot[3]],
@@ -1109,6 +1166,151 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
+    // ── per-item states (C2 b) ───────────────────────────────────────────────────────────────
+
+    /// A placement's whole flags from the saved scene (the Program, at load and when it places
+    /// one): floating, minimised, maximised, fullscreen and windowed fullscreen are applied, and
+    /// the Stage may save its changes to them from now on. Nothing is saved.
+    pub fn set_item_flags(&mut self, item: lince_wire::ItemId, flags: PlacementFlags) {
+        match self.item_row(item) {
+            Some(row) => self.apply_scene_flags(row, flags.0, true),
+            None => self.counters.requests_ignored += 1,
+        }
+    }
+
+    /// A program window's whole flags from the saved scene, as [`Stage::set_item_flags`].
+    pub fn set_window_flags(&mut self, window: lince_wire::WindowId, flags: PlacementFlags) {
+        match self.window_row(window) {
+            Some(row) => self.apply_scene_flags(row, flags.0, true),
+            None => self.counters.requests_ignored += 1,
+        }
+    }
+
+    /// Whether a program window is in windowed fullscreen (it fills its own tile or box; the
+    /// program is told it is fullscreen — the glue's part).
+    pub fn windowed_fullscreen(&self, window: lince_wire::WindowId) -> bool {
+        self.window_row(window).is_some_and(|r| self.shell.tiling.bits(r) & PlacementFlags::WINDOWED_FULLSCREEN != 0)
+    }
+
+    /// `row`'s flags become `bits` (`known`: the scene's whole word), and what they show follows:
+    /// floating and minimised leave the strip (minimised hidden too), fullscreen fills the output and
+    /// maximised the work rectangle (in scrolling columns its column takes the whole width
+    /// instead), each giving back what the row had when it stops.
+    pub(crate) fn apply_scene_flags(&mut self, row: Row, bits: u32, known: bool) {
+        let old = self.shell.tiling.bits(row);
+        let entry = self.shell.tiling.flags.entry(row).or_default();
+        entry.bits = bits;
+        entry.known |= known;
+        let changed = old ^ bits;
+        let ws = self.shell.placements.workspace[row as usize];
+        if changed & PlacementFlags::MINIMISED != 0 {
+            self.set_hidden(row, bits & PlacementFlags::MINIMISED != 0);
+        }
+        if changed & PlacementFlags::FLOATING != 0 && bits & PlacementFlags::FLOATING != 0 {
+            // Above the tiles.
+            self.restack(row);
+        }
+        let tiled_columns = self.shell.tiling.strips.get(&ws).is_some_and(|s| s.mode == TileMode::Columns) && self.tiled_member(row);
+        let want = if bits & PlacementFlags::FULLSCREEN != 0 {
+            Some(lince_wire::screen::CoverRect::Output)
+        } else if bits & PlacementFlags::MAXIMISED != 0 && !tiled_columns {
+            Some(lince_wire::screen::CoverRect::Usable)
+        } else {
+            None
+        };
+        let now = self.shell.tiling.flag_fills.get(&row).map(|f| f.rect);
+        if want != now {
+            match want {
+                Some(rect) => self.flag_fill(row, rect),
+                None => self.flag_unfill(row),
+            }
+        }
+        self.shell.tiling.touch(ws);
+        if let Some(s) = self.shell.tiling.strips.get_mut(&ws) {
+            s.dirty = true;
+        }
+    }
+
+    /// `row` fills `rect` because of its flags; what it had is kept for its return.
+    fn flag_fill(&mut self, row: Row, rect: lince_wire::screen::CoverRect) {
+        let ws = self.shell.placements.workspace[row as usize];
+        let pin = self.row_pin(row);
+        let authored = if self.tiled_member(row) || self.is_screen_workspace(ws) {
+            None
+        } else {
+            let p = self.shell.placements.resolved[row as usize];
+            Some(Authored { pos: p.pos, half: self.shell.placements.half_ext[row as usize], scale: p.scale, rot: p.rot })
+        };
+        let kept = self.shell.tiling.flag_fills.get(&row).map(|f| (f.authored, f.pin));
+        let (authored, pin) = kept.unwrap_or((authored, pin));
+        self.shell.tiling.flag_fills.insert(row, FlagFill { rect, authored, pin });
+        self.fill_row(row, Some(rect));
+        self.restack(row);
+    }
+
+    /// `row` stops filling because of its flags: a tiled member goes back to its slot, an element
+    /// pinned to the screen to its pin and size, an element of the canvas to its own place and
+    /// size.
+    fn flag_unfill(&mut self, row: Row) {
+        let Some(f) = self.shell.tiling.flag_fills.remove(&row) else {
+            return;
+        };
+        self.fill_row(row, None);
+        match (f.pin, f.authored) {
+            (Some(pin), _) => {
+                self.pin_row(row, Some(pin));
+            }
+            (None, Some(a)) => {
+                self.pin_row(row, None);
+                let pl = &mut self.shell.placements;
+                pl.resolved[row as usize].scale = a.scale;
+                pl.resolved[row as usize].rot = a.rot;
+                pl.resolved[row as usize].pos[2] = a.pos[2];
+                pl.refresh_bounds(row);
+                self.resize_row(row, [2.0 * a.half[0], 2.0 * a.half[1]], [a.pos[0], a.pos[1]]);
+            }
+            (None, None) => {
+                // A tiled member: back on the canvas, its slot placed at the next arrangement.
+                self.pin_row(row, None);
+            }
+        }
+    }
+
+    /// `TOGGLE_FLOATING`, `TOGGLE_MAXIMISED`, `TOGGLE_FULLSCREEN`, `TOGGLE_WINDOWED_FULLSCREEN` and
+    /// `MINIMISE` for the element or window with the keyboard (else the one selected): one saved
+    /// action when its flags are the scene's.
+    fn item_state_command(&mut self, cmd: u32) {
+        let row = match self.seat.router.focus() {
+            Target::Native(item) => self.item_row(item),
+            Target::Program(window) => self.window_row(window),
+            Target::None => None,
+        }
+        .or_else(|| match self.seat.selection.rows() {
+            [one] => Some(*one),
+            _ => None,
+        });
+        let Some(row) = row.filter(|&r| self.shell.placements.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0)) else {
+            return;
+        };
+        let old = self.shell.tiling.bits(row);
+        let new = match cmd {
+            command::TOGGLE_FLOATING => old ^ PlacementFlags::FLOATING,
+            command::TOGGLE_MAXIMISED => old ^ PlacementFlags::MAXIMISED,
+            command::TOGGLE_FULLSCREEN => old ^ PlacementFlags::FULLSCREEN,
+            command::TOGGLE_WINDOWED_FULLSCREEN => old ^ PlacementFlags::WINDOWED_FULLSCREEN,
+            _ => old | PlacementFlags::MINIMISED,
+        };
+        if new == old {
+            return;
+        }
+        self.apply_scene_flags(row, new, false);
+        if self.shell.tiling.flags.get(&row).is_some_and(|f| f.known)
+            && let Some(pid) = self.saved.pid(row)
+        {
+            self.save_action(vec![SceneOp::SetPlacement { pid, value: PlacementValue::Flags(PlacementFlags(new)) }]);
+        }
+    }
+
     // ── saving ───────────────────────────────────────────────────────────────────────────────
 
     /// The scene's form of `ws`'s arrangement: members by persistent id (a tile with none saved,
@@ -1177,7 +1379,7 @@ mod tests {
         assert_eq!(w(WidthSpec::Px(500.0)), 500.0);
         // Three thirds and their gaps fill the usable width exactly.
         let cols: Vec<Col> = (0..3).map(|k| Col { width: WidthSpec::Third, tiles: vec![TileRec { members: vec![k], active: 0, height: HeightSpec::Auto(1.0) }] }).collect();
-        let (slots, extent) = arrange(TileMode::Columns, &cols, 8.0, [1920.0, 1048.0]);
+        let (slots, extent) = arrange(TileMode::Columns, &cols, 8.0, [1920.0, 1048.0], &[]);
         assert!((extent - 1920.0).abs() < 0.01);
         assert_eq!(slots[0].1[0], 8.0);
         assert!((slots[2].1[0] + slots[2].1[2] + 8.0 - 1920.0).abs() < 0.01);
@@ -1185,7 +1387,7 @@ mod tests {
         // Third, half, third: 2,238.7 wide, so the strip scrolls.
         let mut cols = cols;
         cols[1].width = WidthSpec::Half;
-        let (_, extent) = arrange(TileMode::Columns, &cols, 8.0, [1920.0, 1048.0]);
+        let (_, extent) = arrange(TileMode::Columns, &cols, 8.0, [1920.0, 1048.0], &[]);
         assert!((extent - 2238.67).abs() < 0.01, "{extent}");
         assert_eq!(clamp_gap(1000.0, [400.0, 300.0]), 75.0, "at most a quarter of the smaller side");
     }
@@ -1200,11 +1402,11 @@ mod tests {
     #[test]
     fn a_row_a_column_and_a_grid_force_equal_slots_and_never_scroll() {
         let cols: Vec<Col> = (0..5).map(|k| Col { width: WidthSpec::Px(900.0), tiles: vec![TileRec { members: vec![k], active: 0, height: HeightSpec::Auto(1.0) }] }).collect();
-        let (row, e) = arrange(TileMode::Row, &cols, 0.0, [1000.0, 500.0]);
+        let (row, e) = arrange(TileMode::Row, &cols, 0.0, [1000.0, 500.0], &[]);
         assert_eq!((row[4].1, e), ([800.0, 0.0, 200.0, 500.0], 1000.0));
-        let (col, _) = arrange(TileMode::Column, &cols, 0.0, [1000.0, 500.0]);
+        let (col, _) = arrange(TileMode::Column, &cols, 0.0, [1000.0, 500.0], &[]);
         assert_eq!(col[1].1, [0.0, 100.0, 1000.0, 100.0]);
-        let (grid, _) = arrange(TileMode::Grid, &cols, 0.0, [900.0, 600.0]);
+        let (grid, _) = arrange(TileMode::Grid, &cols, 0.0, [900.0, 600.0], &[]);
         // Five in a 3 × 2 grid.
         assert_eq!(grid[4].1, [300.0, 300.0, 300.0, 300.0]);
     }

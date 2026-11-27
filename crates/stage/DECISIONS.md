@@ -2626,6 +2626,33 @@ differently from what it says; **interim** something that stands in until a late
     and an undo of it replayed); `tiling` unit tests (the width rule and the `05m` numbers, heights
     by weight and pixels, the forced layouts, the smallest scroll, presets, a member taken out).
 
+- **DS-86 — Per-item states (C2 b) are placement flags the Stage applies and saves**
+  (`01` "Layouts", `05m` §3's table, `02c` §6.1; the scene's `PlacementFlags`).
+  `Stage::set_item_flags`, `set_window_flags`, `windowed_fullscreen`; `command::TOGGLE_FLOATING`,
+  `TOGGLE_MAXIMISED`, `TOGGLE_FULLSCREEN`, `TOGGLE_WINDOWED_FULLSCREEN`, `MINIMISE`.
+  - **The Program gives each placement's whole flags** at load (after its persistent id) and when
+    it places one; the Stage applies them (replacing the Program's own mapping of maximised and
+    fullscreen to fills) and saves a user's toggle as `SetPlacement { Flags }` with the whole word —
+    only for a row whose flags the Program gave: a `Flags` op replaces every bit (physics, capture,
+    input…), so the Stage never guesses the Program's. A toggle on a row without them shows and is
+    not saved. An undo's `Flags` replays the same way.
+  - **Floating** keeps its own geometry above the tiles (out of the strip; back in at the end, or
+    after the focused column, when it stops). **Minimised** is hidden — no frame callbacks — and out
+    of the strip. **Fullscreen** fills the output in the screen layer; **maximised** the work
+    rectangle — except a member of scrolling columns, whose column takes the whole width instead (the
+    product's column maximise). A filling row gives back what it had when it stops: a tiled member
+    its slot (kept for it meanwhile, though it lives in the screen layer), an element pinned to the
+    screen its pin and size, a canvas element its place, size, scale and turn.
+  - **Windowed fullscreen** keeps the row's box; the Stage keeps the flag and answers
+    `windowed_fullscreen(window)` — telling the program it is fullscreen is the glue's (queued).
+  - The commands act on the element or window with the keyboard, else the one selected alone.
+  - Not yet: scratch items (C2 d), restoring a minimised element through the switcher or Overview
+    (the Program's `set_item_flags` does meanwhile), a minimised member's column position.
+  - Tests: `tiling_null` `per_item_states_follow_their_flags_and_are_saved` (floating out and back,
+    maximised widening its column and filling the work rectangle on a free canvas, fullscreen with
+    its slot kept, minimised and shown again by the Program, each toggle saved, replayed flags
+    saving nothing).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

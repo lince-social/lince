@@ -103,6 +103,7 @@ impl<H: Host> Stage<H> {
             // member card kept: the next element on the row must not save against it (DS-84).
             self.drop_window_pin(item);
             self.forget_pid(row);
+            self.shell.tiling.forget_row(row);
             self.shell.free_row(row);
             if let Some(it) = self.items.get_mut(item as usize) {
                 it.row = NO_ROW;

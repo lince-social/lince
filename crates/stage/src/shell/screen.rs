@@ -549,11 +549,6 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The rectangle a placement fills, if it fills one.
-    pub(crate) fn row_fill(&self, row: Row) -> Option<CoverRect> {
-        self.screen.fills.get(&row).copied()
-    }
-
     /// `ShellRequest::Fill`.
     pub fn set_item_fill(&mut self, item: ItemId, fill: Option<CoverRect>) {
         match self.item_row(item) {

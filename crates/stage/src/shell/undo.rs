@@ -27,9 +27,9 @@ use crate::shell::placements::{ContentRef, Row};
 use crate::stage::Stage;
 use crate::stage::input::Grab;
 use crate::time::now_ns;
-use lince_scene::{Content, NewPlacement, Pid, PlacementFlags, PlacementValue, SceneOp, Visibility, ZAt};
+use lince_scene::{Content, NewPlacement, Pid, PlacementValue, SceneOp, Visibility, ZAt};
 use lince_wire::ItemId;
-use lince_wire::screen::{CoverRect, ScreenPin, Visible};
+use lince_wire::screen::{ScreenPin, Visible};
 
 /// An undo (`redo`: a redo) the user asked for, waiting for the Program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -220,20 +220,8 @@ impl<H: Host> Stage<H> {
                 }
                 None => self.pin_row(row, None),
             },
-            PlacementValue::Flags(f) => {
-                // What the Stage shows of the flags today: filling the output or the usable
-                // rectangle (as the Program places them at load).
-                let fill = if f.has(PlacementFlags::FULLSCREEN) {
-                    Some(CoverRect::Output)
-                } else if f.has(PlacementFlags::MAXIMISED) {
-                    Some(CoverRect::Usable)
-                } else {
-                    None
-                };
-                if self.row_fill(row) != fill {
-                    self.fill_row(row, fill);
-                }
-            }
+            // The per-item states, as the Program's flags at load (DS-86).
+            PlacementValue::Flags(f) => self.apply_scene_flags(row, f.0, true),
             PlacementValue::Visibility(v) => {
                 let visible = match *v {
                     Visibility::Always => Visible::Always,

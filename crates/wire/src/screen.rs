@@ -186,6 +186,16 @@ pub mod command {
     pub const MOVE_DOWN: u32 = 0x0001_040F;
     /// The Tiled view: the tiled workspace shown at half zoom, and back.
     pub const TILED_VIEW: u32 = 0x0001_0410;
+    /// Per-item states of the element or window with the keyboard (else the one selected), saved
+    /// as its placement flags (stage DS-86): floating keeps its own geometry above the tiles;
+    /// maximised fills the work rectangle (tiled in columns: its column takes the whole width);
+    /// fullscreen fills the output; windowed fullscreen keeps its box and tells the program it is
+    /// fullscreen; minimised hides it.
+    pub const TOGGLE_FLOATING: u32 = 0x0001_0411;
+    pub const TOGGLE_MAXIMISED: u32 = 0x0001_0412;
+    pub const TOGGLE_FULLSCREEN: u32 = 0x0001_0413;
+    pub const TOGGLE_WINDOWED_FULLSCREEN: u32 = 0x0001_0414;
+    pub const MINIMISE: u32 = 0x0001_0415;
     /// `SELECT_WORKSPACE + k` shows the workspace at position `k` (from 0, below 256) of the user's
     /// order ("Select workspace k + 1", `Mod+1`…`Mod+9`); past the end, nothing.
     pub const SELECT_WORKSPACE: u32 = 0x0001_0100;

@@ -23,6 +23,20 @@ in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
   (mentions, parts as `MessagePart` JSON, literal), writes of a message's `parts`, the fetch source
   `message-attachment:{record}:{index}`. The adapter does not answer them yet (next: `adapter/boards.rs`).
 - Dependencies added: `lince-controls` (popups, the question form), `serde_json` (content parts).
+- **The assertion editor's draft mode, undo and hosts** (B-43–B-45): `assertions::editor::{draft, Draft,
+  hosted}`; Ctrl+Z / Ctrl+Shift+Z on a chip. **The hosts' extension** (the Program installs it with
+  `World::set_ext`; the host's crate defines the newtype it calls, so neither components nor tools-records
+  depends on this crate):
+  - saved mode, the Record card and the full Record view: a newtype around
+    `Rc<dyn Fn(&mut World, NodeIdx /*parent*/, RecordId, bool /*editable*/)>`, installed as
+    `move |w, parent, record, editable| lince_tools_boards::assertions::editor::hosted(w, parent, record,
+    editable, boards.outbox())`;
+  - draft mode, "Find or create a Record" and an Area's creation defaults: a newtype around
+    `Rc<dyn Fn(&mut World, NodeIdx) -> Handle>` where the Program builds the host's `Handle` from
+    `editor::draft(w, parent)`: `take_json(w) -> Result<Vec<String>, Arc<str>>` (each entry
+    `{"concept","pinned","target","address","amount","unit"}`), `set_disabled(w, bool)`, `clear(w)`, and
+    `entries(w)` (tracked) to narrow a search.
+- **Tutorial operations** (B-46): the named strings each tool reports, for the Program's lesson engine.
 
 ## Made by Content under main's one-off (26 November, round 8; Boards paused)
 

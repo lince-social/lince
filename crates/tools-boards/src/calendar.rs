@@ -28,6 +28,8 @@ use std::sync::Arc;
 
 /// Emitted by every accepted day click (C47), with the day as "YYYY-MM-DD" (`Arc<str>`).
 pub const DATE_SELECTED: &str = "Date selected";
+/// The operation the tutorial sees when an entry opens its Record (C78).
+pub const OP_OPEN_DATED: &str = "open a dated Record";
 /// The fields a calendar row carries.
 pub const FIELDS: [&str; 6] = ["head", "start_date", "due_date", "origin", "amount", "source_record"];
 pub const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -534,7 +536,13 @@ fn cell(w: &mut World, line: NodeIdx, cal: &Rc<Cal>, i: u32) {
             let g = get;
             kit::text_button(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::ACCENT), move |w| g(w).map_or_else(|| Arc::from(""), |e| e.label), move |w| {
                 if let Some(e) = w.untrack(|w| get(w)) {
+                    // C78: opening a dated Record is an operation the tutorial sees.
+                    if !w.operation_allowed(OP_OPEN_DATED) {
+                        return;
+                    }
                     w.emit(c5.scope, c5.open_record, Rc::new(e.opens));
+                    let item = w.rows.item[row as usize];
+                    w.report_operation(item, OP_OPEN_DATED);
                 }
             });
             row

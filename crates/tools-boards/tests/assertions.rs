@@ -334,3 +334,131 @@ fn a_thousand_records_are_one_list_of_the_rows_in_view() {
     let first = topmost(&d, Role::Button, "Record 1");
     assert!(d.visible(first));
 }
+
+/// Moves the keyboard from the input to the last chip's "×" (Shift+Tab), where Ctrl+Z works.
+fn focus_last_chip(d: &mut StageDouble) {
+    d.click(Role::TextInput, "Assertions").unwrap();
+    d.press_key(keysym::TAB, lince_content::vocab::Mods(lince_content::vocab::Mods::SHIFT));
+}
+
+fn ctrl_z(d: &mut StageDouble, shift: bool) {
+    let m = lince_content::vocab::Mods::CTRL | if shift { lince_content::vocab::Mods::SHIFT } else { 0 };
+    d.press_key(keysym::LOWER_Z, lince_content::vocab::Mods(m));
+}
+
+#[test]
+fn undo_and_redo_follow_confirmed_adds_and_removes() {
+    let (mut d, b) = common::setup();
+    editor(&mut d, &b, true);
+    // A confirmed add is a step (E41).
+    enter(&mut d, "#urgent");
+    let (add, _) = last_action(&b);
+    common::receipt(&mut d, 900, add, None);
+    common::ops(&mut d, ROWS, 1, 2, 3, vec![lince_content::bus::ListOp::Insert { at: 2, key: 103, row: Some(Box::new(assertion(103, "urgent", "c_3", None, None))) }]);
+    d.pump();
+    d.wait(Wait::Visible(Role::Label, "#urgent".into()), 3).unwrap();
+    // Ctrl+Z with the keyboard on a chip retracts it, shown at once.
+    focus_last_chip(&mut d);
+    ctrl_z(&mut d, false);
+    let (undo, a) = last_action(&b);
+    assert!(matches!(a, Action::Retract { record: RECORD, assertion: 103 }), "{a:?}");
+    d.attach();
+    d.wait(Wait::Absent(Role::Label, "#urgent".into()), 3).unwrap();
+    // Refused: the chip comes back and the step is kept.
+    common::receipt(&mut d, 901, undo, Some("This assertion is not writable"));
+    d.pump();
+    d.wait(Wait::Visible(Role::Label, "#urgent".into()), 3).unwrap();
+    d.wait(Wait::Value(Role::Label, "notice".into(), "This assertion is not writable".into()), 3).unwrap();
+    focus_last_chip(&mut d);
+    ctrl_z(&mut d, false);
+    let (undo, a) = last_action(&b);
+    assert!(matches!(a, Action::Retract { assertion: 103, .. }), "the kept step undoes again: {a:?}");
+    // Accepted and gone: Ctrl+Shift+Z adds it again, as it was typed.
+    common::receipt(&mut d, 902, undo, None);
+    common::ops(&mut d, ROWS, 2, 3, 2, vec![lince_content::bus::ListOp::Remove { at: 2 }]);
+    d.pump();
+    focus_last_chip(&mut d);
+    ctrl_z(&mut d, true);
+    assert!(matches!(last_action(&b).1, Action::Assert { record: RECORD, ref concept, pinned: None, .. } if &**concept == "urgent"), "{:?}", last_action(&b).1);
+    d.wait(Wait::Visible(Role::Label, "#urgent".into()), 3).unwrap();
+    // An undone removal adds the exact concept back (its row's id).
+    let (redo, _) = last_action(&b);
+    common::receipt(&mut d, 903, redo, None);
+    common::ops(&mut d, ROWS, 3, 4, 3, vec![lince_content::bus::ListOp::Insert { at: 2, key: 104, row: Some(Box::new(assertion(104, "urgent", "c_3", None, None))) }]);
+    d.pump();
+    d.click(Role::Button, "Remove this assertion").unwrap();
+    let (removal, a) = last_action(&b);
+    let Action::Retract { assertion: gone, .. } = a else { panic!("{a:?}") };
+    common::receipt(&mut d, 904, removal, None);
+    let at = [101u64, 102, 104].iter().position(|k| *k == gone).unwrap() as u32;
+    common::ops(&mut d, ROWS, 4, 5, 2, vec![lince_content::bus::ListOp::Remove { at }]);
+    d.pump();
+    focus_last_chip(&mut d);
+    ctrl_z(&mut d, false);
+    assert!(matches!(last_action(&b).1, Action::Assert { pinned: Some(_), .. }), "the removed row's exact concept: {:?}", last_action(&b).1);
+}
+
+#[test]
+fn a_draft_keeps_its_chips_until_its_host_takes_them() {
+    use lince_tools_boards::assertions::editor::{draft, Draft};
+    let (mut d, b) = common::setup();
+    let held: Rc<RefCell<Option<Rc<Draft>>>> = Rc::default();
+    let h = held.clone();
+    d.w().add_item(1, "Create", Rc::new(move |w: &mut lince_content::world::World, _, root| {
+        *h.borrow_mut() = Some(draft(w, root));
+    }));
+    d.place(1, [0.0, 0.0], [520.0, 600.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let dr = held.borrow().clone().expect("built");
+    // E4, E14, E39: chips kept here; nothing is sent.
+    enter(&mut d, "#planned, #cost: 2");
+    d.wait(Wait::Visible(Role::Label, "#planned".into()), 3).unwrap();
+    d.wait(Wait::Visible(Role::Label, "#cost: 2".into()), 3).unwrap();
+    assert!(b.outbox().pending().is_empty(), "a draft sends nothing");
+    // E42: the host takes the chips and whatever parses in the input.
+    d.text("#more");
+    let taken = dr.take(d.w()).expect("parses");
+    assert_eq!(taken.iter().map(|e| e.concept.as_str()).collect::<Vec<_>>(), ["planned", "cost", "more"]);
+    let input = d.find(Role::TextInput, "Assertions").unwrap();
+    d.w().set_field_text(input, "#cost:");
+    assert_eq!(dr.take(d.w()).map(|_| ()), Err(Arc::from("Enter a quantity after :")), "a syntax error blocks");
+    d.w().set_field_text(input, "");
+    // "×" removes a draft chip at once.
+    d.click(Role::Button, "Remove this assertion").unwrap();
+    assert_eq!(dr.entries(d.w()).len(), 1);
+    // E39: at most 40 in all.
+    let many: Vec<String> = (0..40).map(|i| format!("#c{i}")).collect();
+    enter(&mut d, &many.join(", "));
+    d.wait(Wait::Value(Role::Label, "notice".into(), "Add at most 40 assertions".into()), 3).unwrap();
+    // E44: disabled while the host creates its Record.
+    dr.set_disabled(d.w(), true);
+    d.pump();
+    let before = field_text(&d, Role::TextInput, "Assertions");
+    d.press(keysym::RETURN);
+    assert_eq!(field_text(&d, Role::TextInput, "Assertions"), before);
+    assert_eq!(dr.entries(d.w()).len(), 1, "nothing added while disabled");
+    dr.set_disabled(d.w(), false);
+    dr.clear(d.w());
+    d.pump();
+    assert!(dr.entries(d.w()).is_empty());
+}
+
+#[test]
+fn a_hosted_editor_opens_its_own_queries_and_ends_them() {
+    let (mut d, b) = common::setup();
+    let outbox = b.outbox();
+    d.w().add_item(1, "Card", Rc::new(move |w: &mut lince_content::world::World, _, root| {
+        lince_tools_boards::assertions::editor::hosted(w, root, RECORD, true, outbox.clone());
+    }));
+    d.place(1, [0.0, 0.0], [520.0, 600.0], Lod::Live);
+    d.pump();
+    let sub = d.c.w.store.out.iter().find_map(|r| match r {
+        Request::Subscribe { sub, query, .. } if &**query == "assertions of record 7" => Some(*sub),
+        _ => None,
+    });
+    let sub = sub.expect("its own assertion query");
+    d.w().remove_item(1);
+    d.pump();
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Unsubscribe { sub: s } if *s == sub)), "ended with its host");
+}

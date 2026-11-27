@@ -332,3 +332,30 @@ fn a_repeat_costs_its_toast_and_the_badge_and_idle_costs_nothing() {
     assert_eq!(d.pump(), 0, "no transaction while idle");
     assert_eq!(d.c.w.rt.stats.runs, r0, "no computation while idle");
 }
+
+#[test]
+fn the_tutorial_sees_the_named_operations_and_may_forbid_them() {
+    let (mut d, b) = common::setup();
+    place_all(&mut d, &b);
+    snapshot(&mut d, SUB, 1, vec![notice(1001, "a", "First problem", 1)]);
+    d.pump();
+    ops(&mut d, SUB, 1, 2, 2, vec![ListOp::Insert { at: 1, key: 1002, row: Some(Box::new(notice(1002, "b", "Second problem", 1))) }]);
+    d.pump();
+    // N61: opening the panel, closing a toast and deleting a notice are named operations.
+    d.click(Role::Button, "Notifications (2)").unwrap();
+    d.click(Role::Button, "Close notification toast").unwrap();
+    let done: Vec<(u32, String)> = d.c.w.ops.done.iter().map(|(i, o)| (*i, o.to_string())).collect();
+    assert_eq!(done, [(BELL, "open the notifications panel".to_string()), (TOASTS, "close a notification toast".to_string())]);
+    // A forbidden operation does nothing (the tutorial's gate).
+    d.w().ops.forbidden.insert("delete a notification".into());
+    let newest = topmost(&d, Role::Button, "Delete notification");
+    click_node(&mut d, newest);
+    assert!(d.find(Role::Button, "Notifications (2)").is_some(), "nothing deleted while forbidden");
+    d.w().ops.forbidden.clear();
+    let newest = topmost(&d, Role::Button, "Delete notification");
+    click_node(&mut d, newest);
+    assert!(d.find(Role::Button, "Notifications (1)").is_some());
+    assert!(d.c.w.ops.done.iter().any(|(i, o)| *i == PANEL && &**o == "delete a notification"));
+    d.click(Role::Button, "Close notifications").unwrap();
+    assert!(d.c.w.ops.done.iter().any(|(i, o)| *i == PANEL && &**o == "close the notifications panel"));
+}

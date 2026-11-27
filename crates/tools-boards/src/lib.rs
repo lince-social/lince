@@ -188,7 +188,7 @@ impl Boards {
             }),
             Kind::Ontology(d) => Rc::new(move |w: &mut World, item, root| {
                 let st = b.shared.ontologies.get_or_make(w, item, ontology::State::new);
-                ontology::ontology(w, root, d, st, b.outbox());
+                ontology::ontology(w, item, root, d, st, b.outbox());
             }),
         }
     }

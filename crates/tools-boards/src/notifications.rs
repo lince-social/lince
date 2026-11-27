@@ -84,6 +84,28 @@ pub struct Log {
     panel_close: Cell<Option<NodeIdx>>,
     panel_opened: EventName,
     open_information: EventName,
+    /// The panel's and the toast stack's items: the operations their controls perform are theirs.
+    panel_item: Cell<Option<lince_content::vocab::ItemId>>,
+    toasts_item: Cell<Option<lince_content::vocab::ItemId>>,
+}
+
+/// The named operations of the notifications that the tutorial and inspection see (N60, N61): a
+/// control checks [`World::operation_allowed`] before it acts and reports what it did.
+pub const OP_OPEN: &str = "open the notifications panel";
+pub const OP_CLOSE: &str = "close the notifications panel";
+pub const OP_CLOSE_TOAST: &str = "close a notification toast";
+pub const OP_DELETE: &str = "delete a notification";
+pub const OP_DELETE_ALL: &str = "delete all notifications";
+
+/// Performs `f` as operation `op` of `item`: nothing while the tutorial forbids it; reported after.
+fn operation(w: &mut World, item: Option<lince_content::vocab::ItemId>, op: &str, f: impl FnOnce(&mut World)) {
+    if !w.operation_allowed(op) {
+        return;
+    }
+    f(w);
+    if let Some(item) = item {
+        w.report_operation(item, op);
+    }
 }
 
 impl Log {
@@ -108,7 +130,7 @@ impl Log {
         });
         let panel_opened = w.rt.event_name(PANEL_OPENED);
         let open_information = w.rt.event_name(OPEN_INFORMATION);
-        let log = Rc::new(Log { sub, scope, fields, hidden, toasts, panel_open, rows, toasted_at: RefCell::new(FxHashMap::default()), primed: Cell::new(false), bell: Cell::new(None), panel_close: Cell::new(None), panel_opened, open_information });
+        let log = Rc::new(Log { sub, scope, fields, hidden, toasts, panel_open, rows, toasted_at: RefCell::new(FxHashMap::default()), primed: Cell::new(false), bell: Cell::new(None), panel_close: Cell::new(None), panel_opened, open_information, panel_item: Cell::new(None), toasts_item: Cell::new(None) });
         log.start(w);
         log
     }
@@ -314,7 +336,8 @@ fn escape_closes(w: &mut World, n: NodeIdx, log: &Rc<Log>) {
     let l = log.clone();
     w.rows.handlers.entry(n).or_default().key = Some(Rc::new(move |w: &mut World, _n, ks, _repeat| {
         if ks == keysym::ESCAPE {
-            l.close(w, true);
+            let item = l.panel_item.get();
+            operation(w, item, OP_CLOSE, |w| l.close(w, true));
             true
         } else {
             false
@@ -336,7 +359,11 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
     w.node(b, NodeKind::Box, LayoutStyle::default().fixed(22.0, 3.0), Visual { fill: kit::INK, radius: 1.5, ..Visual::NONE });
     w.node(b, NodeKind::Box, LayoutStyle::default().fixed(6.0, 4.0), Visual { fill: kit::INK, radius: 2.0, ..Visual::NONE });
     let l = log.clone();
-    w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| l.toggle(w))));
+    w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, node| {
+        let op = if w.peek(l.panel_open).unwrap_or(false) { OP_CLOSE } else { OP_OPEN };
+        let item = Some(w.rows.item[node as usize]);
+        operation(w, item, op, |w| l.toggle(w));
+    })));
     w.rows.handlers.entry(b).or_default().focusable = true;
     let l = log.clone();
     w.effect(move |w| {
@@ -367,6 +394,7 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
 /// no input. Open, it holds the heading, "Close notifications", and either "No notifications." or
 /// "Delete all notifications" and the cards, newest first, in one continuous list.
 pub(crate) fn panel(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, log: &Rc<Log>) {
+    log.panel_item.set(Some(item));
     let l = log.clone();
     w.effect(move |w| {
         let open = w.get(l.panel_open);
@@ -387,7 +415,7 @@ pub(crate) fn panel(w: &mut World, item: lince_content::vocab::ItemId, root: Nod
         let t = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), "Notifications");
         w.semantics(t, Semantics { role: Role::Label, name: Some("Notifications".into()), ..Default::default() });
         let l2 = l.clone();
-        let close = kit::button(w, head, "Close notifications", move |w| l2.close(w, true));
+        let close = kit::button(w, head, "Close notifications", move |w| operation(w, Some(item), OP_CLOSE, |w| l2.close(w, true)));
         escape_closes(w, close, &l);
         l.panel_close.set(Some(close));
         panel_content(w, col, &l);
@@ -407,7 +435,10 @@ fn panel_content(w: &mut World, col: NodeIdx, log: &Rc<Log>) {
             return;
         }
         let l2 = l.clone();
-        let all = kit::button(w, slot, "Delete all notifications", move |w| l2.delete_all(w));
+        let all = kit::button(w, slot, "Delete all notifications", move |w| {
+            let item = l2.panel_item.get();
+            operation(w, item, OP_DELETE_ALL, |w| l2.delete_all(w));
+        });
         escape_closes(w, all, &l);
         let l3 = l.clone();
         let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| card(w, list, index, &l3));
@@ -464,7 +495,8 @@ fn card(w: &mut World, list: NodeIdx, index: Signal<u32>, log: &Rc<Log>) -> Node
     let l = log.clone();
     let del = kit::button(w, c, "Delete notification", move |w| {
         if let Some((k, r)) = w.untrack(|w| newest_first(w, &l, index)) {
-            l.delete(w, k, r);
+            let item = l.panel_item.get();
+            operation(w, item, OP_DELETE, |w| l.delete(w, k, r));
         }
     });
     escape_closes(w, del, log);
@@ -478,6 +510,7 @@ fn card(w: &mut World, list: NodeIdx, index: Signal<u32>, log: &Rc<Log>) -> Node
 /// input. Oldest at the top, newest at the bottom, 8 px apart; a stack taller than its placement
 /// scrolls, staying at its end.
 pub(crate) fn toasts(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, log: &Rc<Log>) {
+    log.toasts_item.set(Some(item));
     if let Some(it) = w.items.get_mut(&item) {
         it.body = BodyHit::None;
     }
@@ -515,7 +548,10 @@ fn toast(w: &mut World, parent: NodeIdx, key: RowKey, log: &Rc<Log>) -> NodeIdx 
     }
     seen_slot(w, b, log, move |_| Some(r));
     let l = log.clone();
-    kit::button(w, b, "Close notification toast", move |w| l.close_toast(w, key, Some(b)));
+    kit::button(w, b, "Close notification toast", move |w| {
+        let item = l.toasts_item.get();
+        operation(w, item, OP_CLOSE_TOAST, |w| l.close_toast(w, key, Some(b)));
+    });
     // A polite live region named by its message: assistive technology announces it (N31).
     let l = log.clone();
     w.effect(move |w| {

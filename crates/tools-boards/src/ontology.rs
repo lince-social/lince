@@ -31,6 +31,12 @@ pub const ACYCLIC: &str = "concept hierarchy must remain acyclic";
 pub const CHOOSE_LINGUA: &str = "Choose a Vocabulary first";
 pub const CHOOSE_CONCEPT: &str = "Choose an existing entry first";
 pub const DEFINITION_RULE: &str = "Describe the meaning in 1–16384 bytes";
+/// The ontology's named operations the tutorial sees (O81): checked before, reported after.
+pub const OP_CREATE_LINGUA: &str = "create a vocabulary";
+pub const OP_CREATE_CONCEPT: &str = "create a concept";
+pub const OP_CONNECT_PARENT: &str = "connect a parent concept";
+pub const OP_ASSERT: &str = "assert on a Record";
+pub const OP_IDENTITY: &str = "set an identity";
 
 /// The settings of an ontology item: eight consecutive subscriptions from `sub` (Linguas,
 /// concepts, assertions, terms, definitions, history, and two Record searches).
@@ -82,6 +88,7 @@ impl State {
 type Describe = Rc<dyn Fn(&mut World, &O, RecordId) -> Arc<str>>;
 
 struct O {
+    item: lince_content::vocab::ItemId,
     st: Rc<State>,
     outbox: Rc<Outbox>,
     sub: SubId,
@@ -201,9 +208,9 @@ fn makes_cycle(o: &O, w: &mut World, concept: RecordId, parent: RecordId) -> boo
 }
 
 /// The ontology's rows under the item's root.
-pub fn ontology(w: &mut World, root: NodeIdx, def: OntologyDef, st: Rc<State>, outbox: Rc<Outbox>) {
+pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, def: OntologyDef, st: Rc<State>, outbox: Rc<Outbox>) {
     let f = FIELD_NAMES.map(|n| w.schema.id(n));
-    let o = Rc::new(O { st, outbox, sub: def.sub, f });
+    let o = Rc::new(O { item, st, outbox, sub: def.sub, f });
     o.subscribe(w, 0, Some(BoardQuery::Linguas), &[NAME, VISIBILITY, CONCEPTS, ORGANS, PERMANENT_F]);
     o.subscribe(w, 1, Some(BoardQuery::Concepts), &[NAME, PARENTS, LINGUAS]);
     let col = kit::frame(w, root);
@@ -306,7 +313,11 @@ fn vocabularies(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         if !valid_name(&n) {
             return say(w, &o2, NAME_RULE);
         }
+        if !w.operation_allowed(OP_CREATE_LINGUA) {
+            return;
+        }
         let a = o2.outbox.send(w, Action::CreateLingua { name: n.as_str().into() });
+        w.report_operation(o2.item, OP_CREATE_LINGUA);
         let mut c = w.peek(o2.st.creating).unwrap_or_default();
         c.push((a, n.as_str().into()));
         w.set(o2.st.creating, c);
@@ -360,7 +371,11 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             return say(w, &o2, NAME_RULE);
         }
         let Some(l) = w.peek(o2.st.lingua).flatten() else { return say(w, &o2, CHOOSE_LINGUA) };
+        if !w.operation_allowed(OP_CREATE_CONCEPT) {
+            return;
+        }
         let a = o2.outbox.send(w, Action::CreateConcept { lingua: l, name: n.as_str().into() });
+        w.report_operation(o2.item, OP_CREATE_CONCEPT);
         let mut c = w.peek(o2.st.creating).unwrap_or_default();
         c.push((a, n.as_str().into()));
         w.set(o2.st.creating, c);
@@ -406,6 +421,9 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             if connect && w.untrack(|w| makes_cycle(&o2, w, c, p)) {
                 return say(w, &o2, ACYCLIC);
             }
+            if connect && !w.operation_allowed(OP_CONNECT_PARENT) {
+                return;
+            }
             let mut v = w.untrack(|w| o2.ids(w, c, PARENTS));
             v.retain(|x| *x != p);
             if connect {
@@ -413,6 +431,9 @@ fn concepts(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             }
             if let Some(f) = o2.f[PARENTS] {
                 w.mutate(c, f, Value::Ids(v.into()));
+            }
+            if connect {
+                w.report_operation(o2.item, OP_CONNECT_PARENT);
             }
             say(w, &o2, "Saved");
         });
@@ -464,13 +485,21 @@ fn assertions(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         let (Some(s), Some(c)) = (w.peek(o2.st.subject).flatten(), w.peek(o2.st.concept).flatten()) else { return say(w, &o2, CHOOSE_CONCEPT) };
         let concept = w.untrack(|w| o2.name_of(w, c));
         let target = w.peek(o2.st.object).flatten().map(|r| Arc::from(format!("#{r}")));
+        if !w.operation_allowed(OP_ASSERT) {
+            return;
+        }
         o2.outbox.send(w, Action::Assert { record: s, concept, pinned: None, target, address: None, amount: None, unit: None });
+        w.report_operation(o2.item, OP_ASSERT);
         say(w, &o2, "Saved");
     });
     let o2 = o.clone();
     kit::button(w, row, "Set identity", move |w| {
         let (Some(s), Some(c)) = (w.peek(o2.st.subject).flatten(), w.peek(o2.st.concept).flatten()) else { return say(w, &o2, CHOOSE_CONCEPT) };
+        if !w.operation_allowed(OP_IDENTITY) {
+            return;
+        }
         o2.outbox.send(w, Action::SetIdentity { record: s, concept: c });
+        w.report_operation(o2.item, OP_IDENTITY);
         say(w, &o2, "Saved");
     });
     kit::label(w, body, 12.0, kit::MUTED, "Set identity uses only the subject and concept.");

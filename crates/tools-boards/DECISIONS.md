@@ -206,6 +206,35 @@ workstream delivers; **reading**: a choice between possible readings.
 - **B-42 — Tabs are a tab list** (T88; B-25 kept for renaming). Each tab is `Role::Tab` with its selected state
   inside a `Role::TabList`.
 
+## Round 3: the assertion editor's draft mode, undo and hosts; tutorial operations
+
+- **B-43 — Draft mode is the same editor over chips it keeps** (E4, E14, E39, E42–E44). `editor::draft(w,
+  parent)` builds the editor with a local list of entries instead of a Record's rows: Enter adds chips (at most
+  40 in all, "Add at most 40 assertions"), "×" removes one at once, nothing is sent. The host holds the
+  returned `Draft`: `take` gives the chips plus whatever parses in the input (a syntax error names the
+  problem; while an input method composes, "Finish editing assertions before creating the Record"),
+  `take_json` the same as plain JSON objects for a host that cannot name this crate's types, `entries`
+  (tracked) for narrowing what it finds (E43), `set_disabled` while it creates its Record (E44), `clear`. A
+  draft chip shows the concept as typed, or "#c_…" when the exact concept was taken from completion (E14).
+- **B-44 — Undo steps are confirmed changes** (E41). An add becomes a step when a row shows it (its row is the
+  one to retract); a removal when its row is gone (its entry, read from the row's cells as it was removed, is
+  what to add back, with the exact concept). Ctrl+Z and Ctrl+Shift+Z work with the keyboard on a chip's "×"
+  (the product: inside the editor but not in the text); the change they send is shown at once like any other
+  (`05f` §8), and a refusal puts the step back where it came from, its reason in the notice.
+- **B-45 — Hosts reach the editor through the Program, not a dependency** (`main`'s answer, 27 November). The
+  Record card (`lince-components`) and the full Record view and creation forms (`lince-tools-records`) never
+  depend on this crate: each defines the hook it calls, and the Program installs it with `World::set_ext`,
+  wrapping `editor::hosted(w, parent, record, editable, outbox)` (saved mode on subscriptions of Content's own
+  range, ended with the host's scope) or `editor::draft(w, parent)`. The shapes are in HANDOFF.md.
+- **B-46 — The boards' tutorial operations are named strings** (`World::report_operation`, `05ah` #35). A
+  control checks `World::operation_allowed` before it acts and reports what it did, with the item it belongs to:
+  notifications "open the notifications panel", "close the notifications panel", "close a notification toast",
+  "delete a notification", "delete all notifications" (N60, N61); the calendar "open a dated Record" (C78);
+  threads "send a message" (T91); the assertion editor "apply an assertion" (E48); the ontology "create a
+  vocabulary", "create a concept", "connect a parent concept", "assert on a Record", "set an identity" (O81).
+  The Program's lesson engine maps them to the practice operations (`ShowNotice`, `DismissNotice`,
+  `OpenDatedRecord`, `SendPracticeMessage`, `ApplyAssertion`, `ReadVocabulary`).
+
 ## Needs sent to `main` (with the local stand-in used meanwhile)
 
 Recorded as they are sent; each names the capability, its owner and the stand-in.

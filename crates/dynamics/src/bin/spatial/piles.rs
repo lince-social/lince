@@ -23,7 +23,8 @@
 //! [--iterations I] [--friction F] [--no-lone] [--wake-speed V] [--every S] [--diag] [--drag S]
 //! [--thread [--after S]] [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground]
 //! [--mover-reach R] [--corrective V] [--seed S] [--still-time S] [--sleep-under-load]
-//! [--contact-hz F] [--static-hz F] [--settle-time S] [--no-ccd] [--arrive N [--every-ticks T]]
+//! [--contact-hz F] [--static-hz F] [--settle-time S] [--woken-quiet S] [--no-ccd]
+//! [--arrive N [--every-ticks T]]
 //! [--json]` (the world's settings and the spatial
 //! tuning of D-49: friction, whether a card at
 //! rest sleeps on its own, and how fast a card must move to wake the sleepers it reaches;
@@ -170,6 +171,7 @@ pub fn run(room: Room) {
     let ccd = !flag("--no-ccd") && t.ccd;
     let static_hz: f64 = arg("--static-hz").and_then(|v| v.parse().ok()).unwrap_or(t.static_hz);
     let settle_time: f64 = arg("--settle-time").and_then(|v| v.parse().ok()).unwrap_or(t.settle_time);
+    let woken_quiet: f64 = arg("--woken-quiet").and_then(|v| v.parse().ok()).unwrap_or(t.woken_quiet);
     let tuning = Tuning {
         spatial_friction: friction,
         lone_sleep: lone,
@@ -184,6 +186,7 @@ pub fn run(room: Room) {
         ccd,
         static_hz,
         settle_time,
+        woken_quiet,
         ..t
     };
     let name = room.name;
@@ -207,7 +210,7 @@ pub fn run(room: Room) {
         if cfg!(debug_assertions) { "debug" } else { "release" }
     );
     let label = format!("{label},\"room\":\"{name}\",\"without\":\"{without}\",\"grid_tolerance\":{grid_tolerance},\"ground\":{ground},\"mover_reach\":{mover_reach},\"corrective\":{corrective},\"seed\":{seed}");
-    let label = format!("{label},\"still_time\":{still_time},\"sleep_under_load\":{under_load},\"contact_hz\":{contact_hz},\"ccd\":{ccd},\"static_hz\":{static_hz},\"settle_time\":{settle_time}");
+    let label = format!("{label},\"still_time\":{still_time},\"sleep_under_load\":{under_load},\"contact_hz\":{contact_hz},\"ccd\":{ccd},\"static_hz\":{static_hz},\"settle_time\":{settle_time},\"woken_quiet\":{woken_quiet}");
     if flag("--thread") {
         threaded(sc, &label);
     } else {

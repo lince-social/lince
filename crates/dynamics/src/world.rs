@@ -115,6 +115,9 @@ pub struct Tuning {
     pub static_hz: f64,
     /// Spatial worlds with lone sleep: how long the wider still test watches, seconds (D-49).
     pub settle_time: f64,
+    /// Spatial worlds with lone sleep: how long a sleeper woken by a moving card wakes nothing
+    /// itself, seconds (0: it may at once).
+    pub woken_quiet: f64,
 }
 
 impl Default for Tuning {
@@ -141,6 +144,7 @@ impl Default for Tuning {
             ccd: true,
             static_hz: crate::engine::STATIC_HZ,
             settle_time: crate::engine::SETTLE_STEPS as f64 * DT,
+            woken_quiet: 0.0,
         }
     }
 }
@@ -615,6 +619,7 @@ fn engine_settings(s: &WorldSettings, t: &Tuning) -> EngineSettings {
         ccd: !s.spatial || t.ccd,
         static_hz: if s.spatial { t.static_hz } else { crate::engine::STATIC_HZ },
         settle_steps: if s.spatial { (t.settle_time / DT).round().max(1.0) as u64 } else { crate::engine::SETTLE_STEPS },
+        woken_quiet_steps: if s.spatial { (t.woken_quiet / DT).round().max(0.0) as u64 } else { 0 },
     }
 }
 

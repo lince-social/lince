@@ -29,7 +29,8 @@
 //! | [`lesson`] | The lesson engine: the handbook's lessons on the practice workspace |
 //! | [`memory`] | The memory audit, and freed memory given back after a burst of releases |
 //! | [`heap_audit`] | The live heap by allocating thread (`--features heap-audit`) |
-//! | [`launch`] | Programs launched onto the Stage's socket, without the Stage's driver settings |
+//! | [`launch`] | Programs launched onto the Stage's socket, without the Stage's driver settings, at the base priority |
+//! | [`caps`] | `CAP_SYS_NICE` used at start and never passed on to launched programs |
 
 // Unsafe code only for FFI (07 §3): glibc's allocator in `memory` (the trim) and the audit's
 // counting allocator in `heap_audit`, each allowed where it is, with its SAFETY comment.
@@ -42,6 +43,7 @@ mod adapter;
 mod adding;
 mod backend;
 mod bus;
+mod caps;
 mod castles;
 mod commands;
 mod config;
@@ -156,6 +158,13 @@ fn main() -> ExitCode {
         let error = command.exec();
         return fail(format!("could not restart with networking off: {error}"));
     }
+    // The restarted process, still with one thread (P-66, P-67): a capability the session gave it
+    // stays usable here (the Stage's queue priority, the frontend's nice values) and is never
+    // passed on, since every later thread copies this one's emptied ambient and inheritable sets;
+    // and programs start at this nice value, whatever thread starts them. The restart above needs
+    // the ambient set: the restarted process holds the capability only through it.
+    caps::clear_inherited();
+    launch::remember_base_nice();
     if let Err(e) = config::check_separate(&config.data_dir, owner.as_deref()) {
         return fail(e);
     }

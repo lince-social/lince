@@ -7,9 +7,57 @@
 //! process sets it itself and still knows it is its own. This file has no other dependency on the
 //! crate: `tests/driver_env.rs` builds it into a one-threaded process of its own, where the real
 //! `set_for_process` runs.
+//!
+//! Nor does a program start at a raised thread's priority (P-67): a nice value is a thread's own,
+//! and a new process or thread copies its creator's, so a program the Stage's thread started
+//! (Xwayland) would run at the Stage's −10. [`at_base`] runs a start with the calling thread at the
+//! process's own nice value ([`remember_base_nice`], first thing in `main`), then gives the
+//! thread its value back: what it starts begins at the base, with no window in between (a nice
+//! value set on the child after it started would miss what it started meanwhile). It needs no
+//! grant to lower the thread, and the grant that raised the thread to raise it again.
 
 use std::ffi::OsString;
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+
+/// The nice value of the process before any of its threads was raised.
+static BASE_NICE: OnceLock<i32> = OnceLock::new();
+
+/// Remembers the calling thread's nice value as the one programs start at; `main` calls it before
+/// any thread is raised. Returns the value remembered.
+pub fn remember_base_nice() -> i32 {
+    let nice = rustix::process::getpriority_process(None).unwrap_or(0);
+    *BASE_NICE.get_or_init(|| nice)
+}
+
+/// Runs `start` with the calling thread at the process's base nice value (see the module), so a
+/// program or thread it starts begins there; a thread at the base or below it runs `start` as it
+/// is. Before [`remember_base_nice`], `start` runs as it is.
+pub fn at_base<T>(start: impl FnOnce() -> T) -> T {
+    match BASE_NICE.get() {
+        Some(&base) => {
+            let (out, back) = at_nice(base, start);
+            if let Err(e) = back {
+                eprintln!("lince-next: a thread stays at nice {base}: its raised value was refused back ({e})");
+            }
+            out
+        }
+        None => start(),
+    }
+}
+
+/// [`at_base`] with the base given: `start`'s result, and whether the thread took its own value
+/// back afterwards (raising a thread again needs the grant that raised it).
+pub fn at_nice<T>(base: i32, start: impl FnOnce() -> T) -> (T, rustix::io::Result<()>) {
+    let Ok(own) = rustix::process::getpriority_process(None) else { return (start(), Ok(())) };
+    // Only a raised thread moves: lowering a lowered thread's children to the base would need a
+    // grant, and the backend's threads are lowered only when there is none (P-28).
+    if own >= base || rustix::process::setpriority_process(None, base).is_err() {
+        return (start(), Ok(()));
+    }
+    let out = start();
+    (out, rustix::process::setpriority_process(None, own))
+}
 
 /// The command that starts `line` with `sh -c` as a client of the Stage's Wayland socket
 /// `socket` (and of Xwayland's display `x_display` when it runs; otherwise it finds no X server),

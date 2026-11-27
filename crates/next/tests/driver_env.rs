@@ -7,6 +7,7 @@
 //! runs; it builds the Program's own `launch.rs`, which depends on nothing else of the crate.
 
 #[path = "../src/launch.rs"]
+#[allow(dead_code, reason = "this test uses the driver settings' part; tests/children.rs the priority's")]
 mod launch;
 
 use std::process::Stdio;

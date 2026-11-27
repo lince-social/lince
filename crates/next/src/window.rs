@@ -1043,6 +1043,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         started_tx,
     };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
+    let on_displays = opts.host == crate::config::Host::Drm;
     let stage_join = thread::Builder::new().name("stage".into()).spawn(move || -> Result<(lince_stage::stage::StageReport, Option<programs::ProgramStats>), String> {
         if let Some(plan) = plan {
             let _ = plan.apply(crate::priority::Class::Stage);
@@ -1055,6 +1056,19 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 let out = lince_stage::host::headless::HeadlessOutput { name: "back-to-back".into(), width, height, period_ns: 1_000_000, scale: 1.0, phase_offset_ns: 0 };
                 let host = lince_stage::host::headless::HeadlessHost::new(&gpu, &[out]).map_err(|e| e.to_string())?;
                 let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
+                run_stage(stage, grants, setup)
+            }
+            // The displays themselves, as the desktop (P-68, `lince-host-drm`): the seat, its KMS
+            // device and the Stage's GPU on it (the queue priority's ladder runs here, on the
+            // raised thread), every output's mode set. From a free virtual terminal only.
+            None if on_displays => {
+                let said = |e: String| {
+                    eprintln!("lince-next: the displays: {e}");
+                    e
+                };
+                let cfg = lince_host_drm::DrmConfig::from_env().map_err(|e| said(format!("LINCE_DRM_*: {e}")))?;
+                let (gpu, host) = lince_host_drm::open(cfg, DeviceConfig { wsi: false, validation: false }).map_err(|e| said(e.to_string()))?;
+                let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| said(e.to_string()))?;
                 run_stage(stage, grants, setup)
             }
             None => {
@@ -1343,7 +1357,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         eprintln!("lince-next: programs connect to WAYLAND_DISPLAY={socket}{}", started.x_display.map_or_else(String::new, |d| format!(" (X11: DISPLAY=:{d})")));
         for cmd in &opts.programs {
             // Without the Stage's driver settings (render's DR-79).
-            children.push(crate::launch::program(cmd, socket, started.x_display).spawn()?);
+            children.push(crate::launch::at_base(|| crate::launch::program(cmd, socket, started.x_display).spawn())?);
         }
     }
 
@@ -1919,6 +1933,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     drop(load);
     // Every thread's nice value as the run ends.
     let threads = crate::priority::record();
+    // The programs this one started, still running: their nice values and capabilities (P-66, P-67).
+    let launched = crate::caps::children();
     let end = now();
     step(&mut ctl, StageCtl::Stop);
     let (report, program_stats) = stage_join.join().map_err(|_| io::Error::other("the Stage thread panicked"))?.map_err(io::Error::other)?;
@@ -1992,7 +2008,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         "terminal": terminal,
         // The pictures of `--images`: the time until all landed, and how many failed.
         "images": images,
-        "priorities": { "on": plan.is_some(), "raised": plan.is_some_and(|p| p.raised), "base_nice": plan.map(|p| p.base), "threads": threads },
+        // Thread priorities (P-28), the GPU queue's priority the Stage was granted (D-83: realtime,
+        // high, medium or default), the capability behind both and what the launched programs hold
+        // (`05u` #37, P-66, P-67).
+        "priorities": { "on": plan.is_some(), "raised": plan.is_some_and(|p| p.raised), "base_nice": plan.map(|p| p.base), "threads": threads, "queue_priority": report.queue_priority, "capabilities": crate::caps::record(), "children": crate::caps::children_record(&launched) },
         "backend_load": { "tasks": opts.backend_load, "queries": load_runs },
         "area_moved": area_moved,
         "local_echo": echo_record(frames, &keystrokes),
@@ -2029,6 +2048,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         "glyphs_when_shown": glyphs_base,
         "camera": { "centre": centre, "zoom": zoom, "script_centre": script_camera },
         "output": report.outputs.first().map(|o| format!("{o:?}")),
+        // The host's own counters: on the displays (`--host drm`) each output's frames, flips,
+        // direct scan-out and overlay frames, and the GPU's clock floor, read only (P-68).
+        "host": report.host,
         // The GPU driver's settings in effect (render's DR-79: `ANV_DEBUG`, the Stage's
         // `no-slab` unless the environment gave a value).
         "driver_env": lince_stage::gpu::driver_env::in_effect().into_iter().map(|(k, v)| (k.to_string(), serde_json::json!(v))).collect::<serde_json::Map<_, _>>(),

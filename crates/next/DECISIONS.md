@@ -1289,3 +1289,75 @@ requirement needs it).
   restored with its file after a restart, another record left as it was (unit; the engine's own
   test covers its half).
 
+
+- **P-66 — `CAP_SYS_NICE` used at start and never passed on** (`05u` #37, the owner's decision of
+  27 November; the Seat workstream under `main`'s one-off). In park mode the session's binary may
+  hold `CAP_SYS_NICE`: the park module's `programs.lince-park.gpu.priority` gives it through a
+  `security.wrappers` entry. It is used for the Stage's GPU queue (the ladder REALTIME → HIGH →
+  MEDIUM, D-83, when the device is made on the raised Stage thread) and for the frontend's nice
+  values (P-28's plan: the Stage −10, Content and Dynamics −5, the backend normal; no real-time
+  scheduling, which could starve the desktop). The NixOS wrapper raises the capability into its
+  inheritable and ambient sets before it execs the program, so every program the program starts
+  would inherit it. `caps::clear_inherited` runs on the main thread right after the start-up
+  re-exec, while the process still has one thread:
+  - it empties the ambient set (`PR_CAP_AMBIENT_CLEAR_ALL`) and the inheritable set (`capset`),
+    and keeps the permitted and effective ones. Capability sets are per thread and a new thread
+    copies its creator's, so no later thread holds an inheritable or ambient capability, and
+    what any of them starts holds nothing;
+  - it runs after the re-exec, which needs the ambient set: the restarted process holds the
+    capability only through it. A binary with file capabilities gets them again at the re-exec;
+  - without any capability it changes nothing, silently, and everything falls back (the ladder
+    to MEDIUM, P-28's plan to lowering the backend).
+
+  The program keeps the capability in its own permitted and effective sets for its lifetime, as
+  the GNOME and KDE compositors do. It uses it only at start. Dropping it from every thread after
+  start would need each thread to drop its own copy. The run record's `priorities` gains
+  `queue_priority`, `capabilities` (the sets at start and after the clear, the thread count then,
+  whether anything is still passed on) and `children` (each running child's name, nice value and
+  capability sets). `tests/children.rs` (harness = false) takes the wrapper's state in a user
+  namespace: a launched program holds the capability without the clear, and nothing after it,
+  from the main thread and from a later thread (no `CapPrm`, `CapEff`, `CapInh` or `CapAmb` bit).
+
+- **P-67 — Launched programs start at the process's base priority** (`main`, 27 November). A nice
+  value is a thread's own, and a new process or thread copies its creator's. A program started
+  from the raised Stage thread would run at −10, as Xwayland did, and from Content's at −5.
+  `launch::remember_base_nice` keeps the process's nice value at start (in `main`, before any
+  thread is raised). `launch::at_base` runs a start with the calling thread at that base and then
+  gives the thread its value back. What it starts begins at the base with no window in between;
+  setting the child's value after it started would miss what the child started meanwhile (its
+  threads, `xkbcomp`). Lowering the thread needs no grant; raising it back needs the grant that
+  raised it, which a raised thread has. Covered starts:
+  - Xwayland (`programs.rs`, the Stage thread);
+  - the window's `--program` children (`window.rs`, the main thread, already at the base);
+  - terminal sessions already started at the base: their reader thread takes P-28's `Normal`
+    before it spawns.
+
+  The Stage's own worker threads (upload, images, imports, splats, pipelines, capture,
+  world-effects) would also inherit the Stage's −10 under a grant, above Content's −5, where
+  `05n` §7 ranks workers normal. So `Plan::apply` also marks a raised thread `SCHED_RESET_ON_FORK`
+  (`priority::reset_on_fork`, one `sched_setscheduler` through `libc`, `main`'s approval): a
+  thread or process it starts begins at nice 0 when its own value is below 0, which is the base
+  in a session started at 0. The thread keeps its policy (`SCHED_OTHER`) and its value. The flag
+  is not inherited, so a worker's own workers are unmarked. `at_base` stays the exact guarantee
+  for programs, whatever the base. Tests (`tests/children.rs`):
+  - a program started through `launch::at_nice` from a thread below the base starts at the base;
+  - a thread raised by `Plan::apply` is marked and its worker is not;
+  - with a grant, the raised thread's worker and the program it starts read nice 0.
+
+  The base-priority checks need room under nice 19, so the shared build guard (nice 19) skips
+  them. The nice-0 check needs the grant itself: a capability in a user namespace does not lower
+  nice values. The test says what it left out, and the owner's TTY run with `--priority` shows
+  the real case in the run record: `stage` at −10, `content` at −5, the workers at 0.
+
+- **P-68 — `window --host drm`: the displays themselves, wired minimally** (`main`'s approval, 27
+  November; Seat's one-off). `--host nested|drm` (default nested; not with `--back-to-back`). The
+  Stage thread's third branch calls `lince_host_drm::open(DrmConfig::from_env(), DeviceConfig {
+  wsi: false, .. })` after the thread took its class, so the queue's ladder runs on the raised
+  thread with the capability. It then runs the same `run_stage` as the other hosts, so the
+  compositor, Xwayland and `--program` work unchanged. A failure to open the displays is printed
+  before the thread ends. The run record gains `host` (the host's own counters: on the displays,
+  each output's frames, flips, direct and overlay frames and plane tests, and the GPU's clock
+  floor read only, host-drm's H-26). The floor is never set by lince-next: the session's unit
+  sets it (`05u` #41). Never run here: the owner's live desktop owns the displays. It is checked
+  by building, by host-drm's mock tests and by the nested and headless paths unchanged. The
+  owner's TTY check is `crates/host-drm/scripts/try-on-a-tty.sh next [--priority]`.

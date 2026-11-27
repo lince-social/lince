@@ -16,6 +16,14 @@ name = "driver_env"
 path = "tests/driver_env.rs"
 harness = false
 
+# P-66 and P-67: a capability the session gives the program is never passed on, and launched
+# programs start at the process's base priority; its own `main`, one-threaded, since the kernel
+# refuses a user namespace (the test's stand-in for the NixOS wrapper) to a process with threads.
+[[test]]
+name = "children"
+path = "tests/children.rs"
+harness = false
+
 [dependencies]
 # The saved scene and its journal.
 lince-scene = { path = "../scene" }
@@ -46,8 +54,12 @@ lince-tools-workspace = { path = "../tools-workspace" }
 lince-tools-boards = { path = "../tools-boards" }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.
 lince-compositor = { path = "../compositor" }
+# The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.
+lince-host-drm = { path = "../host-drm" }
 # Thread priorities (P-28): nice values per thread, without unsafe code.
 rustix = { version = "=1.1.6", features = ["process", "thread"] }
+# `SCHED_RESET_ON_FORK` on raised threads (P-67): `sched_setscheduler`, which rustix does not wrap.
+libc = "=0.2.191"
 # The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.
 accesskit = "=0.24.1"
 accesskit_unix = "=0.22.1"

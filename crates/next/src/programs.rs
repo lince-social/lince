@@ -669,7 +669,8 @@ impl Programs {
         if xwayland {
             // The display number comes back at once; `XwaylandReady` follows when the server
             // and its window manager run, `XwaylandExited` if they do not.
-            stats.x_display = c.start_xwayland(None).ok();
+            // Started at the process's base nice value, not at this (Stage) thread's (P-67).
+            stats.x_display = crate::launch::at_base(|| c.start_xwayland(None)).ok();
         }
         let wake = UnixStream::pair().map_err(|e| format!("the drop wake-up: {e}"))?;
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;

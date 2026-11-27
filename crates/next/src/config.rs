@@ -74,6 +74,17 @@ impl Default for E2eOptions {
     }
 }
 
+/// The Stage's host for `window` (`--host`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Host {
+    /// A window inside the running Wayland compositor.
+    #[default]
+    Nested,
+    /// The displays themselves as the desktop (park mode): KMS through `lince-host-drm`, from a
+    /// free virtual terminal.
+    Drm,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct WindowOptions {
     /// Scripted pan, zoom and drag, each measured.
@@ -147,11 +158,14 @@ pub struct WindowOptions {
     /// Freed heap memory given back to the system after a burst of Content's releases (P-58); off
     /// with `--no-trim`.
     pub trim: bool,
+    /// The Stage's host (`--host nested|drm`, P-68): a window inside the running compositor, or
+    /// the displays themselves as the desktop. `--back-to-back` takes the headless host instead.
+    pub host: Host,
 }
 
 impl Default for WindowOptions {
     fn default() -> Self {
-        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false, trim: true }
+        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false, trim: true, host: Host::Nested }
     }
 }
 
@@ -218,6 +232,7 @@ commands:
   window   [--no-script] [--physics] [--seconds N] [--zoom Z] [--centre X,Y] [--fullscreen] [--size WxH]
            [--compositor] [--xwayland] [--program CMD]... [--no-access] [--back-to-back] [--record FILE.json]
            [--no-priorities] [--backend-load N] [--elements] [--terminal] [--editor] [--snapshot] [--pan-seconds N] [--elements-remove] [--images N] [--room] [--switch] [--no-trim]
+           [--host nested|drm]
            the relation view in a window inside the host compositor, its cards placed by the graph
            layout; pan, zoom, drag and local echo measured over the cards (H3), or with --physics
            the overview while the layout runs, a card carried while the canvas pans (H1); with
@@ -227,7 +242,8 @@ commands:
            with --editor a 100,000-line document in a code editor, scrolled and typed into;
            with --room the fixture's spatial room in 3D, held for --seconds without the script;
            with --switch the cards' workspace left for an empty one and back, memory sampled
-           (after the session's pictures or programs); --no-trim keeps freed memory in the allocator
+           (after the session's pictures or programs); --no-trim keeps freed memory in the allocator;
+           --host drm runs on the displays themselves as the desktop, from a free virtual terminal
   help
 
 The data directory defaults to $XDG_DATA_HOME/lince-next/dev (or $LINCE_NEXT_DATA). It is never
@@ -335,8 +351,18 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
                         "--xwayland" => o.xwayland = true,
                         "--back-to-back" => o.back_to_back = true,
                         "--program" => o.programs.push(args.next().ok_or("--program needs a command")?),
+                        "--host" => {
+                            o.host = match args.next().as_deref() {
+                                Some("nested") => Host::Nested,
+                                Some("drm") => Host::Drm,
+                                _ => return Err("--host needs nested or drm".into()),
+                            }
+                        }
                         other => return Err(format!("window: unknown option {other}")),
                     }
+                }
+                if o.back_to_back && o.host == Host::Drm {
+                    return Err("--back-to-back runs on the headless host, not with --host drm".into());
                 }
                 command = Some(Command::Window(o));
             }
@@ -388,5 +414,12 @@ mod tests {
         let c = parse(["--data", "/tmp/x", "window", "--switch", "--no-trim"].map(String::from)).expect("parse");
         let Command::Window(o) = c.command else { panic!("a window") };
         assert!(o.switch && !o.trim);
+        assert_eq!(o.host, Host::Nested, "a window inside the running compositor by default");
+        let c = parse(["--data", "/tmp/x", "window", "--host", "drm", "--no-script"].map(String::from)).expect("parse");
+        let Command::Window(o) = c.command else { panic!("a window") };
+        assert_eq!((o.host, o.script), (Host::Drm, false));
+        assert!(parse(["--data", "/tmp/x", "window", "--host", "x11"].map(String::from)).is_err());
+        assert!(parse(["--data", "/tmp/x", "window", "--host"].map(String::from)).is_err());
+        assert!(parse(["--data", "/tmp/x", "window", "--host", "drm", "--back-to-back"].map(String::from)).is_err(), "the headless host and the displays: one host");
     }
 }

@@ -6,6 +6,11 @@
 //! a lowered thread and everything it starts is lowered with it (P-28). The classes are counted
 //! from the nice value the process started with (an agent's session starts it at 5, the owner's
 //! desktop at 0).
+//!
+//! A raised thread is also marked `SCHED_RESET_ON_FORK` (P-67): the threads and processes it starts
+//! begin at nice 0 instead of its own value, so the Stage's workers (upload, images, imports,
+//! splats, pipelines, world-effects, capture) stay normal as `05n` §7 ranks them, below Content.
+//! Programs also start at the base through `launch::at_base`, which is exact whatever the base.
 
 use std::collections::BTreeMap;
 
@@ -78,10 +83,15 @@ impl Plan {
         }
     }
 
-    /// Gives the calling thread the class `wanted` maps to; the nice value it has, or why not.
+    /// Gives the calling thread the class `wanted` maps to; the nice value it has, or why not. A
+    /// raised thread is marked so what it starts does not inherit its raise (see the module).
     pub fn apply(self, wanted: Class) -> Result<i32, String> {
         let nice = self.nice(wanted);
         setpriority_process(None, nice).map_err(|e| format!("nice {nice}: {e}"))?;
+        if nice < self.base {
+            // Never refused to a thread at SCHED_OTHER; were it, the thread would still be raised.
+            let _ = reset_on_fork();
+        }
         Ok(nice)
     }
 
@@ -91,6 +101,30 @@ impl Plan {
         let nice = self.nice(wanted);
         threads().into_iter().filter(|(_, n, _)| n == name).filter(|(tid, ..)| Pid::from_raw(*tid).is_some_and(|p| setpriority_process(Some(p), nice).is_ok())).count()
     }
+}
+
+/// Marks the calling thread `SCHED_RESET_ON_FORK`: a thread or process it starts begins at nice 0
+/// when its own nice value is below 0 (and, were it real-time, at `SCHED_OTHER`). Its own policy
+/// stays `SCHED_OTHER` and its nice value its own. Needs no grant.
+#[allow(unsafe_code, reason = "sched_setscheduler, an FFI call rustix does not wrap (07 §3: FFI)")]
+pub fn reset_on_fork() -> std::io::Result<()> {
+    let param = libc::sched_param { sched_priority: 0 };
+    // SAFETY: `param` is a valid `sched_param` that outlives the call; pid 0 names the calling
+    // thread; `SCHED_OTHER` at priority 0 is the policy the thread has, the kernel keeps its nice
+    // value, and the flag only marks what the thread starts later.
+    match unsafe { libc::sched_setscheduler(0, libc::SCHED_OTHER | libc::SCHED_RESET_ON_FORK, &param) } {
+        0 => Ok(()),
+        _ => Err(std::io::Error::last_os_error()),
+    }
+}
+
+/// Whether the calling thread is marked `SCHED_RESET_ON_FORK` (a new thread never is).
+#[cfg(test)]
+#[allow(unsafe_code, reason = "sched_getscheduler, an FFI call rustix does not wrap (07 §3: FFI)")]
+pub fn resets_on_fork() -> bool {
+    // SAFETY: a plain query of the calling thread (pid 0); no memory is passed.
+    let policy = unsafe { libc::sched_getscheduler(0) };
+    policy >= 0 && policy & libc::SCHED_RESET_ON_FORK != 0
 }
 
 /// Every thread of this process: id, name, nice value.
@@ -119,12 +153,13 @@ pub fn record() -> serde_json::Value {
     serde_json::to_value(by.into_iter().map(|(n, m)| (n, m.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<BTreeMap<_, _>>())).collect::<BTreeMap<_, _>>()).unwrap_or_default()
 }
 
+// The imports sit in each test: `tests/children.rs` builds this file without libtest, where the
+// tests are left out but the module is not.
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn without_a_grant_the_backend_is_lowered_and_the_frontend_stays_normal() {
+        use super::{Class, Plan};
         let refused = Plan { raised: false, base: 5 };
         assert_eq!(refused.class(Class::Stage), Class::Normal);
         assert_eq!(refused.class(Class::Raised), Class::Normal);
@@ -141,6 +176,7 @@ mod tests {
 
     #[test]
     fn this_threads_nice_value_is_read_back() {
+        use super::{setpriority_process, threads};
         let name = "prio-test";
         let h = std::thread::Builder::new()
             .name(name.into())
@@ -151,5 +187,19 @@ mod tests {
             })
             .expect("spawn");
         assert_eq!(h.join().expect("join"), Some((name.to_string(), 19)));
+    }
+
+    #[test]
+    fn a_marked_thread_keeps_its_nice_value_and_what_it_starts_is_not_marked() {
+        use super::{reset_on_fork, resets_on_fork};
+        let h = std::thread::spawn(|| {
+            let before = rustix::process::getpriority_process(None).expect("nice");
+            assert!(!resets_on_fork(), "a new thread is not marked");
+            reset_on_fork().expect("needs no grant");
+            let after = rustix::process::getpriority_process(None).expect("nice");
+            let inner = std::thread::spawn(resets_on_fork).join().expect("a thread it starts");
+            (before == after, resets_on_fork(), inner)
+        });
+        assert_eq!(h.join().expect("join"), (true, true, false), "same nice value, marked, its thread not marked");
     }
 }

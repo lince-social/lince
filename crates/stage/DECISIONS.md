@@ -4202,6 +4202,54 @@ differently from what it says; **interim** something that stands in until a late
     the clock stands still and completed at the jump); the converted `focus_with_follow` (shell's
     `input_null`, under main's one-off); every null suite and the lib's tests.
 
+- **DR-79 — The Stage asks Intel's Vulkan driver for no slab allocator (`ANV_DEBUG=no-slab`): a
+  driver-specific tuning through the process environment** (`gpu/driver_env.rs`; main's round
+  11, item 2: one or two `DRM_IOCTL_I915_GEM_MMAP_OFFSET` per submit in the 3D agent's strace of
+  H2; approved by main with the conditions below).
+  - **What maps per frame** (`strace -k`, H1): ANV's batch chaining —
+    `anv_batch_emit_ensure_space` → `anv_cmd_buffer_chain_batch`, and
+    `anv_cmd_buffer_chain_generation_batch` for its shader-generated indirect draws — takes a batch
+    buffer from `anv_bo_pool_alloc`, which comes from `anv_slab_bo_alloc` and is mapped by
+    `anv_device_map_bo`: an `MMAP_OFFSET` ioctl, an `mmap` of the whole slab, a `munmap` of the
+    rest, and a `munmap` again when it is given back. A command buffer keeps only its first 8 KiB
+    batch buffer across a reset, so every frame chains new ones, and slab entries are never kept
+    in ANV's buffer pool. H1: 4.1 `MMAP_OFFSET` and 8.4 `munmap` per execbuffer (1,275 over 312 in
+    4 s); H2: 1.8 (1,165 over 652 in 8 s). Nothing of the Stage's or the World's maps per frame.
+  - **Now.** `driver_env::set_for_process()` sets `ANV_DEBUG=no-slab` unless the environment already
+    has the variable: batch buffers are then plain buffer objects that ANV's pool keeps mapped
+    (H1: 65 `MMAP_OFFSET` in the whole run, all at start-up; H2: 69). It writes the environment
+    only while the process has one thread (it counts `/proc/self/task` and refuses otherwise:
+    `setenv` against C's `getenv` in another thread is undefined behaviour), so the program that
+    embeds the Stage calls it first in `main` (the proof; lince-next, the Program's line through
+    main). `driver_env::remove_from(&mut Command)` takes it out of every program launched from that
+    process, which keeps the driver as the user configured it. The proof records the settings in
+    effect (`device.driver_env`).
+  - **Conditions (main).** A driver-specific tuning: a Mesa debug option that may change between
+    versions, harmless on other drivers (they do not read it); a Mesa that drops it returns to
+    ANV's defaults and nothing breaks. The owner's own setting always wins: an existing
+    `ANV_DEBUG`, even empty, is left untouched. Child programs never inherit it.
+  - **Measured** (`measure.sh slab`, 26 November 20:39–20:45 under the lock, quiet; clean snapshot
+    of d8e271c8, `bins/stage-proof-dr78`, one binary, the variants interleaved; one output at
+    60 Hz, ANV of Mesa 26.1.2; three runs each, median [range]; `measure/slab78-1126/`):
+
+    | | slabs | no slab |
+    | --- | --- | --- |
+    | H1: the driver's own GPU MiB | 37.45 | **20.16** |
+    | H1: Stage CPU ms a frame | 0.667 [0.664–0.703] | **0.585** [0.541–0.595] |
+    | H1: compose CPU p50 / p99 ms | 0.541 / 0.983 | **0.455 / 0.743** |
+    | H1: stage and record / submit, ms | 0.256 / 0.106 | **0.138** / 0.118 |
+    | H1 back to back: Stage CPU ms a frame | 0.453 | **0.403** |
+    | A program window alone (`--lean`): the driver's MiB / submit ms | 37.47 / 0.091 | **18.17** / 0.098 |
+    | 200 pictures: the driver's MiB / submit / record ms | 37.61 / 0.136 / 0.237 | **21.2** / 0.266 / **0.124** |
+
+    On-time shares and GPU times unchanged (H1 59.8 frames a second both). The cost is in the
+    submit: every small buffer object of the driver's becomes one more entry in each
+    execbuffer's list. The pictures make 181 more (256 against 75 created over the run), one small
+    private buffer of ANV's per picture, so 200 pictures cost 0.13 ms more a submit (next steps:
+    whether pictures can do without it).
+  - Tests: `driver_env`'s unit test (nothing set while another thread runs; a program launched with
+    the variable in its environment does not see it, another of the user's variables kept).
+
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`
   has (mapped, so pre-faulted there, DR-76); `FramePool::pin_staging_with(buffer, bindings)` swaps

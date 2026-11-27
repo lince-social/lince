@@ -53,6 +53,10 @@ fn usage() -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    // The driver settings the Stage asks for (DR-79), while the process has one thread.
+    if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
+        eprintln!("stage-proof: the Stage's driver settings were not set: {e:?}");
+    }
     // Every frame of a measured run carries the GPU's clock (DR-53): late frames are matched to it.
     lince_stage::gpu::freq::record_per_frame(true);
     let mut args = std::env::args().skip(1);

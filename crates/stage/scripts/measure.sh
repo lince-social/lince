@@ -213,6 +213,21 @@ for rep in 1 2 3; do
       done
       unset LINCE_STAGE_PIPELINE_CACHE
       ;;
+    slab)
+      # ANV's slab allocator against plain buffer objects (`ANV_DEBUG=no-slab`), one binary,
+      # interleaved: with slabs every batch buffer a frame chains (ANV's command buffers keep only
+      # their first one across a reset) is a slab entry, mapped and unmapped each time (render's
+      # round 11: four `I915_GEM_MMAP_OFFSET` and eight `munmap` a frame in H1); without, they are
+      # pooled. H1 paced (frames, Stage CPU, GPU memory by owner at the end), H1 back to back, the
+      # program window alone as lince-next runs it (`--lean`), and the pictures.
+      for v in slab noslab; do
+        e=""; [ "$v" = noslab ] && e=no-slab
+        ANV_DEBUG=$e wrun "sl-$v-h1-$rep" h1-synthetic --seconds 12 --one-output
+        ANV_DEBUG=$e wrun "sl-$v-h1-b2b-$rep" h1-synthetic --seconds 6 --one-output --unpaced
+        ANV_DEBUG=$e wrun "sl-$v-program-$rep" program --seconds 10 --one-output --lean
+        ANV_DEBUG=$e wrun "sl-$v-images-$rep" images --seconds 8 --one-output
+      done
+      ;;
     images)
       # suite-mix's pictures rows alone (200 distinct pictures of 256 px at zoom 0.42).
       wrun "s-images-$rep" images --seconds 15

@@ -657,7 +657,7 @@ fn describe(rig: &Rig, scenario: &str) -> serde_json::Map<String, Value> {
     }
     m.insert(
         "device".into(),
-        json!({ "name": rig.info.device.name, "api": rig.info.device.api_version, "driver_version": rig.info.device.driver_version, "driver_loading": rig.info.device.driver_loading, "timestamp_period_ns": rig.info.device.timestamp_period_ns, "queue_priority": rig.info.device.queue_priority }),
+        json!({ "name": rig.info.device.name, "api": rig.info.device.api_version, "driver_version": rig.info.device.driver_version, "driver_loading": rig.info.device.driver_loading, "driver_env": crate::gpu::driver_env::in_effect(), "timestamp_period_ns": rig.info.device.timestamp_period_ns, "queue_priority": rig.info.device.queue_priority }),
     );
     m.insert(
         "outputs".into(),

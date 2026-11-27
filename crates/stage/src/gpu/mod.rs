@@ -17,6 +17,7 @@ pub mod cache;
 pub mod cache_file;
 pub mod capture;
 pub mod device;
+pub mod driver_env;
 pub mod fence;
 pub mod frame;
 pub mod freq;

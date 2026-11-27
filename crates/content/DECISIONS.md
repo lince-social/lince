@@ -1064,6 +1064,43 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `the_exclusive_create_fails_if_the_file_appeared_meanwhile`,
   `a_create_grant_makes_nothing_but_its_one_name`, `kept_create_grants_restore_across_a_restart`.
 
+## Round 10
+
+- **C-122 — Runs: long work the user can Stop, with data at its end** (queue item 1, agreed with
+  Life; `02b` §5.1 `Run`/`Cancel` and lane 3's `Progress`; `02f` §15 "Background work"; `05ag`
+  §A–§C; `01` line 309: anything the interface offers to Stop must stop quickly). Karma's previews
+  and simulation, Trust's analyses and remote queries, instinct's import and a hover's reading
+  needed three things the bus did not have: data in an answer, progress on the way, and a Stop.
+  **Reading:** a *run* is a request whose answer is data, which the user can stop:
+  `World::run(owner, record, spec)` sends `Request::Run` (the tool's typed request as text, like
+  an action) with an id from the mutations' counter; `World::run_state(id)` is tracked per run (a
+  signal of its own, made on first read, so a run's progress re-runs only its readers);
+  `RunState::{Running(Progress), Stopping(Progress), Done(Option<Reply>), Failed, Stopped(Option<Reply>)}`.
+  `World::stop` flips the state to `Stopping` in the same turn — the acknowledgement the user sees
+  — and sends `Request::Stop` once; the end follows (`Receipt::Stopped`, with what the work had when
+  it keeps a partial result, or `Done` if it finished first; a second end is dropped).
+  `World::forget_run` replaces an older request with a newer one: stopped if under way, its state
+  gone, and its late answer dropped by its id in one lookup. `World::on_run_end` runs once with the
+  end. **Progress** (`Body::Progress`) is latest-only: `{done, total (0 unknown), note, partial}`;
+  a turn applies whatever came and the readers run once, and the Program sends at most one a display
+  period per run. **Replies are typed, not rows** (the choice the brief left open): a `Reply` wraps
+  an `Arc<dyn Any + Send + Sync>` whose type the tool crate defines and the Program's adapter makes;
+  the tool reads it with `Reply::get::<T>()`. Result rows were the alternative; they would put
+  things that are not Records (a timeline, an analysis, a report) in the Record store under field
+  ids from the tools' small ranges, and windowing buys nothing for a one-shot answer in process —
+  a tool shows a long reply in a virtual list over the reply's own vector. **Lifetime:** a run
+  belongs to the item that started it: it outlives a release and a rebuild (readable by its id
+  from the item's kept state), and goes when the item is removed, stopped first if under way; an
+  unowned run's end is kept 64 turns. Forgotten runs' signals are disposed at the next turn's start,
+  so a notification made inside a running computation still reaches their readers. **Actions with
+  data:** `ReceiptState::Accepted` gains `reply`; the Program answers an action with data through
+  `Receipt::Done` (no change to `MutationOk`, so no literal of the adapter changes). Nothing costs
+  anything at rest. **The adapter's side** (the Program's, told): a run is spawned as its own task,
+  never awaited in the request loop (a `Stop` must not queue behind it), with a stop flag checked at
+  most about 10 ms of work apart and `Receipt::Stopped` sent at once. Tests: `runs::tests` (3:
+  progress and Stop, forgetting and owners, an action's data), `tests/runs.rs`
+  `stop_shows_in_the_turn_it_is_pressed_and_the_run_outlives_a_rebuild`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

@@ -736,8 +736,8 @@ impl World {
     }
 
     /// Closes an item (the user closed it, or its workspace went): its rows, its kept scope, the
-    /// placements it owns and the subscriptions it opened ([`World::open_query`],
-    /// [`World::hold_query`]) go with it.
+    /// placements it owns, the subscriptions it opened ([`World::open_query`],
+    /// [`World::hold_query`]) and the runs it started ([`World::run`]) go with it.
     pub fn remove_item(&mut self, id: ItemId) {
         self.summary_picture_gone(id);
         self.release_item(id);
@@ -753,6 +753,8 @@ impl World {
         for sub in owned {
             self.unsubscribe(sub);
         }
+        // The runs it started: stopped if under way, and forgotten (C-122).
+        self.runs_owner_removed(id);
         self.items.remove(&id);
         self.items_gen += 1;
         self.early.remove(&id);

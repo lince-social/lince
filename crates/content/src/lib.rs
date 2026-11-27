@@ -12,6 +12,7 @@
 //! | [`term`] | the terminal: published screens, the history the Stage scrolls, rows from cells |
 //! | [`encode`] | rows into primitives in granted arena blocks; chunks, props, hit maps |
 //! | [`store`], [`bus`] | the Record store; the row changes it takes in |
+//! | [`runs`] | long work the user can Stop: progress latest-only, data at its end |
 //! | [`access`] | the accessibility tree and the name index of the test protocol |
 //! | [`files`] | the interface's file picker as components ask for it; grants, never paths |
 //! | [`drag`] | native content dragged out of the canvas into programs; native drops |
@@ -41,6 +42,7 @@ pub mod place;
 pub mod previews;
 pub mod reactive;
 pub mod rows;
+pub mod runs;
 pub mod scroll;
 pub mod store;
 pub mod style;

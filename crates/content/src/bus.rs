@@ -116,6 +116,58 @@ pub struct Groups {
     pub cells: Arc<[(RowKey, [u32; 2])]>,
 }
 
+/// Data a run answers with, or reports on its way ([`Progress::partial`]), typed by the tool's
+/// contract with the Program: the tool crate defines the type, the Program's adapter makes it,
+/// the tool reads it with [`Reply::get`]. Shared, never copied or serialised (`02b` Part 5: in
+/// process, by reference); Content never looks inside (C-122).
+#[derive(Clone)]
+pub struct Reply(Arc<dyn std::any::Any + Send + Sync>);
+
+impl Reply {
+    pub fn new<T: std::any::Any + Send + Sync>(value: T) -> Reply {
+        Reply(Arc::new(value))
+    }
+
+    /// The reply as the type the tool's contract names; `None` when it is another.
+    pub fn get<T: std::any::Any>(&self) -> Option<&T> {
+        self.0.downcast_ref::<T>()
+    }
+}
+
+/// The same reply (one value, shared), not an equal one.
+impl PartialEq for Reply {
+    fn eq(&self, o: &Reply) -> bool {
+        Arc::ptr_eq(&self.0, &o.0)
+    }
+}
+
+impl std::fmt::Debug for Reply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Reply(..)")
+    }
+}
+
+/// How far a run got (`02b` §5.1, lane 3 `Progress`): latest-only, each one replaces the one
+/// before (C-122).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Progress {
+    /// Work done, in the work's own unit (cases, files, Records, bytes).
+    pub done: u64,
+    /// The whole, in the same unit; 0 while it is unknown (an indeterminate bar).
+    pub total: u64,
+    /// A short line for the user ("Simulating… best so far: 12 days").
+    pub note: Option<Arc<str>>,
+    /// The work's partial result, typed like its reply (the paths an analysis found so far).
+    pub partial: Option<Reply>,
+}
+
+impl Progress {
+    /// The share done, 0–1, when the whole is known.
+    pub fn fraction(&self) -> Option<f32> {
+        (self.total > 0).then(|| (self.done.min(self.total) as f64 / self.total as f64) as f32)
+    }
+}
+
 /// Ordered transitions (lane 1): never coalesced, dropped or reordered.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -131,6 +183,12 @@ pub enum Receipt {
     Draft { record: RecordId, field: FieldId, text: Arc<str> },
     /// What became of a file save.
     Saved { id: MutationId, outcome: SaveOutcome },
+    /// A run ([`Request::Run`]) finished, with its reply, or failed with why. An action can
+    /// answer with data this way too: its receipt is then accepted with the reply (C-122).
+    Done { id: MutationId, result: Result<Option<Reply>, Arc<str>> },
+    /// A run ended by Stop before it finished, with what it had when the work keeps a partial
+    /// result (a simulation's report so far).
+    Stopped { id: MutationId, partial: Option<Reply> },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -166,6 +224,9 @@ pub enum Body {
     Groups { sub: SubId, groups: Arc<Groups> },
     /// The bytes of a resource Content asked for ([`Request::Fetch`]), shared, or why not.
     Fetched { id: FetchId, result: Result<Arc<[u8]>, Arc<str>> },
+    /// Latest-only (lane 3): how far run `id` got. The Program sends at most one a display
+    /// period for each run (C-122).
+    Progress { id: MutationId, progress: Progress },
 }
 
 /// A message with the emit order the backend assigned (lanes 1 and 2 share it, B2).
@@ -218,6 +279,18 @@ pub enum Request {
     /// was opened with: `expect` is their XXH3-64 (seed 0, [`file_stamp`]); `None` creates the file
     /// and is refused if it exists. At most 64 MiB. Answered with [`Receipt::Saved`].
     SaveFile { id: MutationId, target: Arc<str>, bytes: Arc<[u8]>, expect: Option<u64> },
+    /// Long work the user can Stop (`02b` §5.1 `Run`, `02f` §15 "Background work"): a preview,
+    /// an analysis, an import, a simulation, a reading. `spec` is the tool's typed request as
+    /// text (its contract with the Program, like an action's JSON), on `record` if it concerns
+    /// one. The Program runs it off its own loop (never awaited in line, so a `Stop` is never
+    /// queued behind it), sends [`Body::Progress`] at most once a display period, and ends it
+    /// with [`Receipt::Done`] (a refusal may come as [`Receipt::Mutation`]'s error) (C-122).
+    Run { id: MutationId, record: Option<RecordId>, spec: Arc<str> },
+    /// The user pressed Stop, or what showed run `id` went away (`01`: anything the interface
+    /// offers to Stop must stop quickly): the work ends at its next check, at most about 10 ms
+    /// of work apart, and the Program answers [`Receipt::Stopped`] at once — or
+    /// [`Receipt::Done`] if it finished first.
+    Stop { id: MutationId },
 }
 
 /// What became of a [`Request::SaveFile`].

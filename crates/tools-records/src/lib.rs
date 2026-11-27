@@ -2,9 +2,9 @@
 //! with its extensions, Record creation, the relation and Protein castles, the description editor,
 //! the source view, information, inspection and the influence report. Each tool depends on
 //! `lince-content` only (`05x`); parts built by other tool crates (Boards' assertion editor,
-//! threads and date picker, Life's work timer and work logs) are hosted through the keys of
-//! `lince-tool-hosts` the Program installs with `World::set_ext` ([`host`], `DECISIONS.md` RE-4);
-//! the shared controls (`lince-controls`) are composed directly.
+//! threads and date picker, Life's work timer and work logs) are hosted through builders the
+//! Program installs with `World::set_ext` ([`host::Hosted`], `DECISIONS.md` RE-4); the shared
+//! controls (`lince-controls`) are composed directly.
 //!
 //! What each tool can do is its parity list (`PARITY.md`); how it does it follows the design: a
 //! tool is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never

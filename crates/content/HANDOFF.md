@@ -7,6 +7,20 @@ and `crates/components` (the built-in tools on it). Decisions are in
 [`../components/PORTING.md`](../components/PORTING.md). The design is the clean-room reference
 in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`–`04d`, `05*`).
 
+## Round 10 (2026-11-27, from 20:18): what is added
+
+- **Runs** (C-122, queue item 1, agreed with Life; the adapter side is the Program's, told and
+  accepted: `adapter/runs.rs`, each run its own task, Stop answered at once): long work the user can
+  Stop, with data at its end. `World::run(owner, record, spec) -> MutationId` sends `Request::Run`;
+  `World::run_state(id)` (tracked per run) is `RunState::{Running(Progress), Stopping(Progress),
+  Done(Option<Reply>), Failed, Stopped(Option<Reply>)}`; `World::stop` shows `Stopping` in the same
+  turn and asks once; `World::forget_run` supersedes (stopped, forgotten, a late answer dropped by
+  id); `World::on_run_end`. Wire: `Request::{Run, Stop}`, `Body::Progress` (latest-only),
+  `Receipt::{Done, Stopped}`; `bus::{Reply, Progress}` (`Reply::new`, `Reply::get::<T>()`, typed by
+  the tool crate, never serialised). `ReceiptState::Accepted` gains `reply` (an action answers data
+  through `Receipt::Done`). A run is its owner item's: it outlives a release and a rebuild and goes
+  with the item's removal. Module `src/runs.rs`. Tests: `runs::tests` (3), `tests/runs.rs`.
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

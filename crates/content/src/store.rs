@@ -95,8 +95,9 @@ pub enum ReceiptState {
     Pending,
     /// In the journal (saved locally); the applied result follows.
     Journaled,
-    /// Applied, with the Record it made, if any, and the backend's warnings.
-    Accepted { created: Option<RecordId>, warnings: Arc<[Arc<str>]> },
+    /// Applied, with the Record it made, if any, the backend's warnings, and the data it
+    /// answered with (`Receipt::Done`, C-122).
+    Accepted { created: Option<RecordId>, warnings: Arc<[Arc<str>]>, reply: Option<crate::bus::Reply> },
     /// Refused, with the backend's reason.
     Refused(Arc<str>),
 }
@@ -204,6 +205,8 @@ pub struct Store {
     early: FxHashMap<SubId, SignalId>,
     /// The next id of a subscription Content opens itself ([`World::own_sub`]).
     next_own_sub: SubId,
+    /// Long work the user can Stop, by id from the mutations' counter ([`World::run`], C-122).
+    pub runs: crate::runs::Runs,
     pub stats: StoreStats,
 }
 
@@ -213,7 +216,7 @@ pub const OWN_SUBS: SubId = 0x8000_0000;
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), saved_waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), next_own_sub: OWN_SUBS, stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), saved_waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), next_own_sub: OWN_SUBS, runs: crate::runs::Runs::default(), stats: StoreStats::default() }
     }
 }
 
@@ -249,10 +252,22 @@ impl Store {
     pub fn pending_mutations(&self) -> usize {
         self.pending.len()
     }
+
+    /// A new id from the mutations' counter, with no receipt state (a run's, C-122).
+    pub(crate) fn take_id(&mut self) -> MutationId {
+        let id = self.next_mutation;
+        self.next_mutation += 1;
+        id
+    }
+
+    #[cfg(test)]
+    pub(crate) fn receipt_states_len(&self) -> usize {
+        self.receipt_states.len()
+    }
 }
 
 impl World {
-    fn store_scope(&mut self) -> ScopeId {
+    pub(crate) fn store_scope(&mut self) -> ScopeId {
         if let Some(s) = self.store.scope {
             return s;
         }
@@ -409,10 +424,12 @@ impl World {
         self.store.receipt_states.get(&id).map(|e| e.0.clone())
     }
 
-    /// Final receipt states older than 64 turns go (called once per turn).
+    /// Final receipt states older than 64 turns go, and so do forgotten runs' signals and old
+    /// unowned runs' ends (called once per turn).
     pub(crate) fn prune_receipts(&mut self, turn: u64) {
         self.store.turn = turn;
         self.store.receipt_states.retain(|_, (st, at)| matches!(st, ReceiptState::Pending | ReceiptState::Journaled) || turn.saturating_sub(*at) <= RECEIPT_TURNS);
+        self.prune_runs(turn);
     }
 
     /// An action that is not a field write (an assertion, a thread message, an ontology change):
@@ -486,10 +503,10 @@ impl World {
         self.store.waiters.insert(id, Waiter(Box::new(f)));
     }
 
-    fn on_mutation_receipt(&mut self, id: MutationId, result: &Result<crate::bus::MutationOk, Arc<str>>) {
+    fn on_mutation_receipt(&mut self, id: MutationId, result: &Result<crate::bus::MutationOk, Arc<str>>, reply: Option<crate::bus::Reply>) {
         self.apply_mutation_receipt(id, result);
         let state = match result {
-            Ok(ok) => ReceiptState::Accepted { created: ok.created, warnings: Arc::from(ok.warnings.as_slice()) },
+            Ok(ok) => ReceiptState::Accepted { created: ok.created, warnings: Arc::from(ok.warnings.as_slice()), reply },
             Err(reason) => ReceiptState::Refused(reason.clone()),
         };
         self.set_receipt_state(id, state);
@@ -806,9 +823,44 @@ impl World {
             Body::Snapshot(sn) => self.apply_snapshot(sn),
             Body::Delta(d) => self.apply_delta(d),
             Body::Receipt(Receipt::Mutation { id, result }) => {
-                self.on_mutation_receipt(*id, result);
+                // A run refused by the Program's generic path (C-122).
+                if self.store.runs.knows(*id) {
+                    let state = match result {
+                        Ok(_) => crate::runs::RunState::Done(None),
+                        Err(why) => crate::runs::RunState::Failed(why.clone()),
+                    };
+                    self.run_ended(*id, state);
+                    return;
+                }
+                self.on_mutation_receipt(*id, result, None);
                 self.session_status_changed(0, 0);
             }
+            Body::Receipt(Receipt::Done { id, result }) => {
+                let state = match result {
+                    Ok(reply) => crate::runs::RunState::Done(reply.clone()),
+                    Err(why) => crate::runs::RunState::Failed(why.clone()),
+                };
+                if self.run_ended(*id, state) {
+                    return;
+                }
+                // An action answering with data.
+                if matches!(self.store.receipt_states.get(id), Some((ReceiptState::Pending | ReceiptState::Journaled, _))) {
+                    let (ok, reply) = match result {
+                        Ok(reply) => (Ok(crate::bus::MutationOk { record_rev: 0, warnings: Vec::new(), created: None }), reply.clone()),
+                        Err(why) => (Err(why.clone()), None),
+                    };
+                    self.on_mutation_receipt(*id, &ok, reply);
+                    self.session_status_changed(0, 0);
+                } else {
+                    self.store.runs.stats.dropped += 1;
+                }
+            }
+            Body::Receipt(Receipt::Stopped { id, partial }) => {
+                if !self.run_ended(*id, crate::runs::RunState::Stopped(partial.clone())) {
+                    self.store.runs.stats.dropped += 1;
+                }
+            }
+            Body::Progress { id, progress } => self.run_progress(*id, progress),
             Body::Receipt(Receipt::MutationJournaled { id }) => {
                 if let Some(m) = self.store.pending.iter_mut().find(|m| m.id == *id) {
                     m.journaled = true;
@@ -887,7 +939,7 @@ impl World {
             }
             Body::Receipt(Receipt::Saved { id, outcome }) => {
                 let state = match outcome {
-                    crate::bus::SaveOutcome::Accepted { .. } => ReceiptState::Accepted { created: None, warnings: Arc::from([]) },
+                    crate::bus::SaveOutcome::Accepted { .. } => ReceiptState::Accepted { created: None, warnings: Arc::from([]), reply: None },
                     crate::bus::SaveOutcome::Changed(m) | crate::bus::SaveOutcome::Refused(m) | crate::bus::SaveOutcome::Failed(m) => ReceiptState::Refused(m.clone()),
                 };
                 self.set_receipt_state(*id, state);
@@ -1033,7 +1085,7 @@ mod tests {
         assert_eq!(seen.borrow().last().cloned().flatten(), Some(crate::store::ReceiptState::Journaled));
         w.apply_envelope(&Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 3, warnings: vec!["noted".into()], created: Some(42) }) }) });
         w.flush();
-        assert_eq!(seen.borrow().last().cloned().flatten(), Some(crate::store::ReceiptState::Accepted { created: Some(42), warnings: Arc::from(vec![Arc::<str>::from("noted")]) }));
+        assert_eq!(seen.borrow().last().cloned().flatten(), Some(crate::store::ReceiptState::Accepted { created: Some(42), warnings: Arc::from(vec![Arc::<str>::from("noted")]), reply: None }));
         // A refusal, and the state is kept a few turns, then forgotten.
         let id2 = w.create_record(vec![(TITLE, Value::Text("x".into()))]);
         w.apply_envelope(&Envelope { stamp: 3, body: Body::Receipt(Receipt::Mutation { id: id2, result: Err("no".into()) }) });

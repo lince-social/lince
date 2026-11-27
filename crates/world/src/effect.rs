@@ -337,18 +337,21 @@ pub struct TileCost {
     pub ns_per_px: f64,
     pub ns_per_tile: f64,
     pub ns_per_draw: f64,
+    /// A tile counts as at least this many pixels: one with fewer leaves the GPU's units idle and
+    /// takes about as long (an image's thin edge tiles took longer than their pixels' share).
+    pub min_px: f64,
 }
 
 impl TileCost {
     /// A device never calibrated: this GPU's figures at its lowest clock ([`TileCost::INTEL_TGL_GT2`])
     /// half again, a small integrated GPU's worst being what is known.
-    pub const UNCALIBRATED: TileCost = TileCost { ns_per_op: 1.6e-2, ns_per_px: 1.3, ns_per_tile: 4_500.0, ns_per_draw: 100_000.0 };
+    pub const UNCALIBRATED: TileCost = TileCost { ns_per_op: 1.6e-2, ns_per_px: 1.3, ns_per_tile: 4_500.0, ns_per_draw: 100_000.0, min_px: 16_384.0 };
 
     /// Intel Iris Xe (TGL GT2) at its lowest clock, 100 MHz (the Stage's DW-28, 26 November: the
     /// worst of three runs of renders after the GPU idled, rounded up): U13 1.05 × 10⁻² ns (measured
     /// 6.9–10.2 × 10⁻³), a pixel 0.85 ns (0.80), a tile 3 µs (2.0–3.0), an image in a slice 65 µs
-    /// (59–62).
-    pub const INTEL_TGL_GT2: TileCost = TileCost { ns_per_op: 1.05e-2, ns_per_px: 0.85, ns_per_tile: 3_000.0, ns_per_draw: 65_000.0 };
+    /// (59–62); a tile at least 8,192 pixels (96 units × 7 threads × 8 lanes in flight, rounded up).
+    pub const INTEL_TGL_GT2: TileCost = TileCost { ns_per_op: 1.05e-2, ns_per_px: 0.85, ns_per_tile: 3_000.0, ns_per_draw: 65_000.0, min_px: 8_192.0 };
 
     /// One pixel of a program of `ops_bound` in `mode` at most, ns.
     pub fn per_px(self, ops_bound: u32, mode: EffectMode) -> f64 {
@@ -364,10 +367,19 @@ pub fn tile_px(ops_bound: u32, mode: EffectMode, cost: TileCost) -> u64 {
     ((left.max(0.0) / cost.per_px(ops_bound, mode)) as u64).clamp(1, TILE_MAX_PX)
 }
 
-/// A tile's worst case, ns: its own cost and its pixels × what a pixel costs at most (`04c` C8: the
-/// steps × the bound × U13, plus the pixel's own write). A slice adds `ns_per_draw` per image.
+/// A tile's worst case, ns: its own cost and its pixels — at least `min_px` — × what a pixel costs
+/// at most (`04c` C8: the steps × the bound × U13, plus the pixel's own write). A slice adds
+/// `ns_per_draw` per image.
 pub fn worst_ns(px: u64, ops_bound: u32, mode: EffectMode, cost: TileCost) -> f64 {
-    cost.ns_per_tile.max(0.0) + px as f64 * cost.per_px(ops_bound, mode)
+    cost.ns_per_tile.max(0.0) + (px as f64).max(cost.min_px.clamp(0.0, TILE_MAX_PX as f64)) * cost.per_px(ops_bound, mode)
+}
+
+/// Whether a program of `ops_bound` in `mode` can run within one slice's worst case at all on a
+/// device of `cost`: its smallest slice — an image's fixed part and one tile of `min_px` — fits 2 ms.
+/// A flat or albedo program within [`MAX_OPS`] always does on the devices known; the Stage refuses
+/// one that does not (a volume's steps × operations will need their own bound).
+pub fn fits(ops_bound: u32, mode: EffectMode, cost: TileCost) -> bool {
+    cost.ns_per_draw.max(0.0) + worst_ns(1, ops_bound, mode, cost) <= SLICE_WORST_NS
 }
 
 /// The side of the square tiles a program whose tiles may hold `tile_px` pixels is drawn in: the
@@ -376,23 +388,37 @@ pub fn tile_side(tile_px: u64) -> u32 {
     ((tile_px.min(TILE_MAX_PX) as f64).sqrt().floor() as u32).clamp(1, 256)
 }
 
-/// Tile `i` of an image of `size` cut into squares of `side` in rows, `[x, y, w, h]` (the last
-/// column and row narrower); `None` past the last tile. The count is [`tile_count`].
-pub fn tile_at(size: [u32; 2], side: u32, i: u32) -> Option<[u32; 4]> {
+/// The tiles of an image of `size` for tiles of at most `side` a side, balanced — as many columns
+/// and rows as `side` needs, the image shared evenly among them, so no tile is a thin edge strip:
+/// `(columns, rows, tile width, tile height)` (each at most `side`).
+pub fn tile_grid(size: [u32; 2], side: u32) -> (u32, u32, u32, u32) {
     let side = side.max(1);
-    let cols = size[0].div_ceil(side);
+    let (cols, rows) = (size[0].div_ceil(side), size[1].div_ceil(side));
+    let tw = if cols > 0 { size[0].div_ceil(cols) } else { 0 };
+    let th = if rows > 0 { size[1].div_ceil(rows) } else { 0 };
+    (cols, rows, tw, th)
+}
+
+/// Tile `i` of an image of `size` cut into the balanced tiles of [`tile_grid`] in rows, `[x, y, w,
+/// h]` (the last column and row at most a few pixels narrower); `None` past the last tile. The
+/// count is [`tile_count`].
+pub fn tile_at(size: [u32; 2], side: u32, i: u32) -> Option<[u32; 4]> {
+    let (cols, rows, tw, th) = tile_grid(size, side);
     let (cx, cy) = (i.checked_rem(cols)?, i.checked_div(cols)?);
-    let (x, y) = (cx.checked_mul(side)?, cy.checked_mul(side)?);
+    if cy >= rows {
+        return None;
+    }
+    let (x, y) = (cx.checked_mul(tw)?, cy.checked_mul(th)?);
     if x >= size[0] || y >= size[1] {
         return None;
     }
-    Some([x, y, side.min(size[0] - x), side.min(size[1] - y)])
+    Some([x, y, tw.min(size[0] - x), th.min(size[1] - y)])
 }
 
-/// How many tiles of `side` an image of `size` has.
+/// How many tiles an image of `size` has for tiles of at most `side` a side.
 pub fn tile_count(size: [u32; 2], side: u32) -> u32 {
-    let side = side.max(1);
-    size[0].div_ceil(side).saturating_mul(size[1].div_ceil(side))
+    let (cols, rows, _, _) = tile_grid(size, side);
+    cols.saturating_mul(rows)
 }
 
 #[cfg(test)]
@@ -501,19 +527,24 @@ fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {
 
     #[test]
     fn a_tile_fits_two_milliseconds_at_its_worst() {
-        for cost in [TileCost::INTEL_TGL_GT2, TileCost::UNCALIBRATED, TileCost { ns_per_op: 0.01, ns_per_px: 0.6, ns_per_tile: 0.0, ns_per_draw: 0.0 }] {
+        for cost in [TileCost::INTEL_TGL_GT2, TileCost::UNCALIBRATED, TileCost { ns_per_op: 0.01, ns_per_px: 0.6, ns_per_tile: 0.0, ns_per_draw: 0.0, min_px: 0.0 }] {
             // A cheap flat effect: the largest tile.
             assert_eq!(tile_px(16, EffectMode::Flat, cost), TILE_MAX_PX);
-            // The dearest flat program and the dearest volume: a tile whose slice alone, its image's
-            // start and finish counted, is at most 2 ms.
-            for mode in [EffectMode::Flat, EffectMode::Volume { steps: 64 }] {
+            // The dearest flat and albedo programs: a tile whose slice alone, its image's start and
+            // finish counted, is at most 2 ms.
+            for mode in [EffectMode::Flat, EffectMode::Albedo] {
                 let px = tile_px(MAX_OPS, mode, cost);
                 assert!(px < TILE_MAX_PX && px > 0);
                 assert!(cost.ns_per_draw + worst_ns(px, MAX_OPS, mode, cost) <= SLICE_WORST_NS);
                 assert!(cost.ns_per_draw + worst_ns(px + 1, MAX_OPS, mode, cost) > SLICE_WORST_NS * 0.999);
             }
-            // Every pixel pays its write, whatever its program.
+            // Every pixel pays its write, whatever its program; a small tile counts as `min_px`.
             assert!(worst_ns(1000, 1, EffectMode::Flat, cost) >= 600.0);
+            assert_eq!(worst_ns(1, MAX_OPS, EffectMode::Flat, cost), worst_ns((cost.min_px as u64).max(1), MAX_OPS, EffectMode::Flat, cost));
+            // The dearest flat program's smallest slice fits 2 ms by construction; the dearest volume's
+            // cannot (64 steps of 4,096 operations: a pixel alone takes milliseconds at the floor).
+            assert!(fits(MAX_OPS, EffectMode::Flat, cost));
+            assert!(!fits(MAX_OPS, EffectMode::Volume { steps: 64 }, cost) || cost.min_px == 0.0);
         }
         // The program DW-27 measured (3,208 operations) gets a tile under 256² on this GPU now: its
         // 256² tile took 2.14 ms at 100 MHz.
@@ -545,7 +576,24 @@ fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {
         }
         assert_eq!(covered, 600 * 260, "every pixel once");
         assert!(tile_at(size, side, n).is_none());
-        assert_eq!(tile_at(size, side, 5), Some([512, 256, 88, 4]));
+        // Balanced: 600 = 3 × 200, 260 = 2 × 130 (not 256 + 256 + 88 by 256 + 4).
+        assert_eq!(tile_at(size, side, 5), Some([400, 130, 200, 130]));
+        // Every size and side: each pixel in exactly one tile, none wider than its side.
+        for w in [1u32, 2, 3, 7, 255, 256, 257, 480, 601, 1023] {
+            for h in [1u32, 5, 130, 270, 513] {
+                for side in [1u32, 2, 3, 16, 31, 243, 256] {
+                    let n = tile_count([w, h], side);
+                    let mut px = 0u64;
+                    for i in 0..n {
+                        let [x, y, tw, th] = tile_at([w, h], side, i).unwrap_or_else(|| panic!("tile {i} of {n} of {w}×{h} by {side}"));
+                        assert!(tw <= side && th <= side && x + tw <= w && y + th <= h);
+                        px += u64::from(tw) * u64::from(th);
+                    }
+                    assert_eq!(px, u64::from(w) * u64::from(h), "{w}×{h} by {side}");
+                    assert!(tile_at([w, h], side, n).is_none());
+                }
+            }
+        }
         // A dear program's tiles are smaller; a side is never 0.
         assert_eq!(tile_side(1000), 31);
         assert_eq!(tile_side(0), 1);

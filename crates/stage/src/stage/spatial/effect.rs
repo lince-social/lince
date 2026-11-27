@@ -47,7 +47,8 @@ use std::sync::{Arc, Mutex, mpsc};
 const BUDGET_SHARE: f64 = 0.25;
 /// A slice goes alone, not after a frame, only when no output's latch is due within this.
 const ALONE_GAP_NS: Ns = 3_000_000;
-/// A slice that found no room before an output's next frame is tried again this much later.
+/// A slice that found no room before an output's next frame is tried again this much later, twice
+/// as late each time it finds none again (at most 16 times: 64 ms), as soon as one goes.
 const ROOM_RETRY_NS: Ns = 4_000_000;
 /// Tiles one slice records at most (the slice's CPU side).
 const MAX_TILES: usize = 64;
@@ -83,15 +84,16 @@ fn room_rule() -> bool {
 
 /// What a slice's parts cost at most on this device at its lowest clock (DW-27, DW-28): its
 /// calibration (`TileCost::INTEL_TGL_GT2`), `LINCE_STAGE_EFFECT_COST=<ns an operation>,<ns a
-/// pixel>,<ns a tile>,<ns an image>` for measurements, or the World's conservative stand-in.
+/// pixel>,<ns a tile>,<ns an image>,<a tile's least pixels>` for measurements, or the World's
+/// conservative stand-in.
 fn device_cost(gpu: Option<&Gpu>) -> TileCost {
     if let Ok(v) = std::env::var("LINCE_STAGE_EFFECT_COST") {
         let f: Vec<f64> = v.split(',').filter_map(|x| x.trim().parse::<f64>().ok()).collect();
-        if let [ns_per_op, ns_per_px, ns_per_tile, ns_per_draw] = f[..]
+        if let [ns_per_op, ns_per_px, ns_per_tile, ns_per_draw, min_px] = f[..]
             && ns_per_op > 0.0
-            && [ns_per_px, ns_per_tile, ns_per_draw].iter().all(|&x| x >= 0.0)
+            && [ns_per_px, ns_per_tile, ns_per_draw, min_px].iter().all(|&x| x >= 0.0)
         {
-            return TileCost { ns_per_op, ns_per_px, ns_per_tile, ns_per_draw };
+            return TileCost { ns_per_op, ns_per_px, ns_per_tile, ns_per_draw, min_px };
         }
     }
     match gpu.map(|g| g.shared.info.name.as_str()) {
@@ -169,6 +171,7 @@ pub struct EffectsProbe {
     pub ns_per_px: f64,
     pub ns_per_tile: f64,
     pub ns_per_draw: f64,
+    pub min_px: f64,
 }
 
 /// A program and its state (`04c` C8 `EffectProgram`).
@@ -375,6 +378,8 @@ struct Want {
     /// instance), at worst (`TileCost`).
     tile_ns: f64,
     draw_ns: f64,
+    /// A tile counts as at least this many pixels at worst (`TileCost::min_px`).
+    min_px: f64,
 }
 
 /// One slice's draws: per candidate, how many tiles from its next one, their pixels and estimate.
@@ -403,7 +408,7 @@ fn pack(wants: &[Want], worst_cap: f64, est_room: f64, first_free: bool) -> Pack
             };
             let px = u64::from(tw) * u64::from(th);
             let fixed = w.tile_ns + if k == 0 { w.draw_ns } else { 0.0 };
-            let (worst, est) = (fixed + px as f64 * w.worst_per_px, fixed + px as f64 * w.est_per_px);
+            let (worst, est) = (fixed + (px as f64).max(w.min_px) * w.worst_per_px, fixed + px as f64 * w.est_per_px);
             if p.worst + worst > worst_cap {
                 p.worst_full = true;
                 break;
@@ -441,6 +446,8 @@ pub(crate) struct Effects {
     budget: Budget,
     cost: Option<TileCost>,
     unavailable: bool,
+    /// Slice decisions in a row that found no room (the retry's backoff).
+    room_misses: u32,
     stats: EffectsProbe,
 }
 
@@ -515,7 +522,7 @@ impl Effects {
     /// What a probe reports.
     pub(crate) fn probe(&self) -> EffectsProbe {
         let cost = self.cost.unwrap_or(TileCost::UNCALIBRATED);
-        EffectsProbe { views: self.views.len(), programs: self.programs.len(), unavailable: self.unavailable, ns_per_op: cost.ns_per_op, ns_per_px: cost.ns_per_px, ns_per_tile: cost.ns_per_tile, ns_per_draw: cost.ns_per_draw, ..self.stats }
+        EffectsProbe { views: self.views.len(), programs: self.programs.len(), unavailable: self.unavailable, ns_per_op: cost.ns_per_op, ns_per_px: cost.ns_per_px, ns_per_tile: cost.ns_per_tile, ns_per_draw: cost.ns_per_draw, min_px: cost.min_px, ..self.stats }
     }
 }
 
@@ -715,6 +722,16 @@ impl<H: Host> Stage<H> {
                     let Some(p) = e.programs.iter_mut().find(|p| p.id == program) else {
                         continue;
                     };
+                    // A program whose smallest slice could not fit 2 ms on this device is refused
+                    // (a flat program within the bound always fits on the devices known).
+                    let cost = *e.cost.get_or_insert_with(|| device_cost(self.gfx.gpu()));
+                    let result = result.and_then(|(pipe, ops_bound, uses_time)| {
+                        if lince_world::effect::fits(ops_bound, p.mode, cost) {
+                            Ok((pipe, ops_bound, uses_time))
+                        } else {
+                            Err(vec![Diagnostic { line: None, column: None, message: format!("The shader evaluates up to {ops_bound} expressions a pixel: too many for one slice of this device's GPU.") }])
+                        }
+                    });
                     match result {
                         Ok((pipe, ops_bound, uses_time)) => p.state = ProgramState::Ready { pipe: pipe.map(Arc::new), ops_bound, uses_time },
                         Err(diagnostics) => {
@@ -1088,7 +1105,7 @@ impl<H: Host> Stage<H> {
                     (ring.size, side, tile_count(ring.size, side), 0, per_px, p.ns_per_px.unwrap_or(per_px))
                 }
             };
-            wants.push(Want { view: i, first, tiles, size, side, worst_per_px: per_px, est_per_px: est_px, tile_ns: cost.ns_per_tile, draw_ns: cost.ns_per_draw });
+            wants.push(Want { view: i, first, tiles, size, side, worst_per_px: per_px, est_per_px: est_px, tile_ns: cost.ns_per_tile, draw_ns: cost.ns_per_draw, min_px: cost.min_px.clamp(0.0, lince_world::effect::TILE_MAX_PX as f64) });
         }
         let packed = pack(&wants, worst_cap, est_room, first_free);
         if packed.draws.is_empty() {
@@ -1097,7 +1114,9 @@ impl<H: Host> Stage<H> {
             let s = &mut self.spatial.effects.stats;
             let at = if packed.worst_full && room < SLICE_WORST_NS {
                 s.skipped_room += 1;
-                now + ROOM_RETRY_NS
+                let misses = self.spatial.effects.room_misses.min(4);
+                self.spatial.effects.room_misses += 1;
+                now + (ROOM_RETRY_NS << misses)
             } else {
                 s.skipped_budget += 1;
                 let need = wants.first().map_or(0.0, |w| tile_at(w.size, w.side, w.first).map_or(0.0, |t| f64::from(t[2]) * f64::from(t[3]) * w.est_per_px));
@@ -1206,6 +1225,7 @@ impl<H: Host> Stage<H> {
             }
         }
         e.budget.tokens -= packed.est;
+        e.room_misses = 0;
         let s = &mut e.stats;
         if alone {
             s.alone += 1;
@@ -1361,7 +1381,7 @@ mod tests {
     use super::*;
 
     fn want(view: usize, size: [u32; 2], side: u32, per_px: f64, est_px: f64) -> Want {
-        Want { view, first: 0, tiles: tile_count(size, side), size, side, worst_per_px: per_px, est_per_px: est_px, tile_ns: 0.0, draw_ns: 0.0 }
+        Want { view, first: 0, tiles: tile_count(size, side), size, side, worst_per_px: per_px, est_per_px: est_px, tile_ns: 0.0, draw_ns: 0.0, min_px: 0.0 }
     }
 
     #[test]

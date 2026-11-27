@@ -155,7 +155,7 @@ pub(crate) fn effects_delta(a: &crate::stage::spatial::EffectsProbe, b: &crate::
         "over_worst": b.over_worst - a.over_worst,
         "images_per_s": images.iter().map(|n| round(*n as f64 / secs.max(1e-9), 1)).collect::<Vec<_>>(),
         "unavailable": b.unavailable,
-        "cost": { "ns_per_op": b.ns_per_op, "ns_per_px": b.ns_per_px, "ns_per_tile": b.ns_per_tile, "ns_per_draw": b.ns_per_draw },
+        "cost": { "ns_per_op": b.ns_per_op, "ns_per_px": b.ns_per_px, "ns_per_tile": b.ns_per_tile, "ns_per_draw": b.ns_per_draw, "min_px": b.min_px },
     })
 }
 

@@ -12,6 +12,10 @@
 //! Calendar: one Record's date moving its entry between two days; the next month (the query's
 //! range and the 42 cells).
 //!
+//! Threads (round 3): a streamed reply growing by a word (one body patch: its last block parsed
+//! and rebuilt), a keystroke in the composer (the draft kept, the mention check), a send, and a
+//! mention search's 12 options arriving.
+//!
 //! `cargo run -p lince-tools-boards --profile fast --example measure`
 
 #[path = "../tests/common/mod.rs"]
@@ -156,7 +160,74 @@ fn calendar() {
     report("calendar: the next month (range, 42 cells)", next, None);
 }
 
+fn threads() {
+    use lince_tools_boards::threads::ThreadsDef;
+    let t = |s: &str| Value::Text(s.into());
+    let (mut d, b) = common::setup();
+    d.w().add_item(1, "Threads", b.builder(Kind::Threads(ThreadsDef { record: 7, threads: 90, messages: 91 })));
+    d.place(1, [0.0, 0.0], [520.0, 900.0], Lod::Live);
+    d.pump();
+    d.attach();
+    common::snapshot(&mut d, 90, 1, vec![common::row(201, &[("head", t("Thread 1"))])]);
+    d.pump();
+    let msgs: Vec<Row> = (0..40u64).map(|i| common::row(1040 - i, &[("body", t(&format!("Message **{i}** with a [link](https://example.org) and `code`."))), ("author_name", t(if i % 3 == 0 { "Ana" } else { "Bo" })), ("message_state", t("finished"))])).collect();
+    common::snapshot(&mut d, 91, 1, msgs);
+    d.pump();
+    // A reply being written: its body grows by a word per update, in its third paragraph.
+    let mut rev = 1u64;
+    d.c.bus.push_back(Envelope { stamp: rev + 1, body: Body::Delta(Box::new(Delta { sub: 91, base: rev, rev: rev + 1, total: 41, list: smallvec![ListOp::Insert { at: 0, key: 2000, row: Some(Box::new(common::row(2000, &[("body", t("Let me look.")), ("author_name", t("Fiote")), ("message_state", t("writing"))]))) }], patches: smallvec![] })) });
+    rev += 1;
+    d.pump();
+    let mut body = String::from("Let me look.\n\nFirst, the **plan**: three steps.\n\nThen");
+    let (mut grow, mut runs_grow) = (Vec::new(), 0);
+    for k in 0..60 {
+        body.push_str(&format!(" word{k}"));
+        let p = Patch { record: 2000, rev: rev + 1, field: common::field("body"), value: Value::Text(body.as_str().into()) };
+        d.c.bus.push_back(Envelope { stamp: rev + 1, body: Body::Delta(Box::new(Delta { sub: 91, base: rev, rev: rev + 1, total: 41, list: smallvec![], patches: smallvec![p] })) });
+        rev += 1;
+        let (us, r) = timed(&mut d);
+        grow.push(us);
+        runs_grow = runs_grow.max(r);
+    }
+    report("threads: a streamed reply growing by a word (one body patch)", grow, Some(runs_grow));
+    // Keystrokes in the composer: the draft kept, the mention check.
+    click(&mut d, Role::TextInput, "Message");
+    let (mut keys, mut runs_keys) = (Vec::new(), 0);
+    for _ in 0..60 {
+        let (c0, r0) = (d.content_ns, d.c.w.rt.stats.runs);
+        d.text("a");
+        keys.push((d.content_ns - c0) as f64 / 1e3);
+        runs_keys = runs_keys.max(d.c.w.rt.stats.runs - r0);
+    }
+    report("threads: a keystroke in the composer (draft kept, mention check)", keys, Some(runs_keys));
+    // A send: the message shows at once as "Sending…", the field and the draft empty.
+    let mut sends = Vec::new();
+    for i in 0..20 {
+        d.text(&format!(" message {i}"));
+        let c0 = d.content_ns;
+        d.press(lince_content::text::keys::keysym::RETURN);
+        sends.push((d.content_ns - c0) as f64 / 1e3);
+    }
+    report("threads: a send (shown at once, field and draft emptied)", sends, None);
+    // A mention search's 12 options arriving.
+    let mut options = Vec::new();
+    for i in 0..20u64 {
+        d.text(&format!(" @an{i}"));
+        let sub = d.c.w.store.out.iter().rev().find_map(|r| match r {
+            lince_content::bus::Request::Subscribe { sub, query, .. } if query.starts_with("mention records: ") => Some(*sub),
+            _ => None,
+        });
+        let rows: Vec<Row> = (0..12u64).map(|k| common::row(3000 + i * 20 + k, &[("slug", t(&format!("ana{k}"))), ("head", t(&format!("Ana {k}")))])).collect();
+        common::snapshot(&mut d, sub.expect("a mention search"), 1, rows);
+        let (us, _) = timed(&mut d);
+        options.push(us);
+        d.press(lince_content::text::keys::keysym::ESCAPE);
+    }
+    report("threads: a mention search's 12 options arriving", options, None);
+}
+
 fn main() {
+    threads();
     assertions();
     calendar();
     let (mut d, b) = common::setup();

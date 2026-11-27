@@ -3,22 +3,21 @@
 # event and computations per change, from the `measure` example (built beforehand with
 # `scripts/cargo.sh build -p lince-tools-boards --profile fast --example measure`).
 #
-# It refuses while another workstream's lock is younger than 30 minutes; takes the lock in this
-# workstream's name; waits for 30 s without compiles or other workstreams' programs
-# (tools/wait-quiet.sh); runs the example three times, recording the ambient conditions before
-# each run; releases the lock. Output: target/next-boards/measure/<time>/.
+# It takes the lock with the shared helper (tools/take-lock.sh: waits for the gap after the last
+# release, never steals, caps guarded builds while held), waits for 30 s without compiles or other
+# workstreams' programs (tools/wait-quiet.sh), runs the example three times, recording the ambient
+# conditions before each run, and releases the lock (tools/release-lock.sh). Output:
+# target/next-boards/measure/<time>/.
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 LOCK="$REPO/target/.measuring.lock"
 BIN="$REPO/target/next-boards/fast/examples/measure"
 OUT="$REPO/target/next-boards/measure/$(date +%Y%m%d-%H%M%S)"
 [ -x "$BIN" ] || { echo "build the example first" >&2; exit 2; }
-if [ -e "$LOCK" ] && [ $(( $(date +%s) - $(stat -c %Y "$LOCK") )) -lt 1800 ]; then
-  echo "measure: a lock is held: $(head -c 160 "$LOCK")" >&2
-  exit 75
-fi
-( set -o noclobber; printf 'workstream=boards %s measure: Content time per event of the boards\n' "$(date -Is)" > "$LOCK" ) 2>/dev/null || { echo "measure: could not take the lock" >&2; exit 75; }
-trap 'rm -f "$LOCK"' EXIT
+TOOLS="$REPO/.agents/reports/interface-architecture/tools"
+"$TOOLS/take-lock.sh" boards "measure: Content time per event of the boards" || exit 75
+trap '"$TOOLS/release-lock.sh" boards' EXIT
+: "$LOCK"
 mkdir -p "$OUT"
 # Quiet for 30 s, or after MEASURE_QUIET_MAX minutes (default 10) measure anyway, labelled with
 # MEASURE_LABEL (what was running), as `main` asks when another workstream's build cannot be waited out.

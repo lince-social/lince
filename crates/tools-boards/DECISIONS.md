@@ -336,6 +336,34 @@ of the run medians. Computations: the most one event ran (also asserted under a 
 | … the same with per-Record contributions (round 2, session 3: load 5.5–11, 95–96 °C, builds running) | 89.5 µs (78.0–90.2) | — | ≤ 17 |
 | Calendar: the next month (the range and 42 cells) | 344 µs (328–350) | 355 µs (348–360) | — |
 
+**Round 3 (27 November, 11:52, session 4)**, the fast profile, three runs under the lock (`scripts/measure.sh`,
+now taking it with `tools/take-lock.sh`), binary's tree recorded beside it (`measure.tree.txt`). **Conditions:**
+labelled quiet (no compile for 30 s), load average 10.3–14.1 (the owner's desktop and other workstreams' idle
+programs), package 89 °C, CPU 2.2–3.7 GHz, GPU busy 8 %. Median of the run medians (range of the run medians):
+
+| Event | Session 4 | Computations |
+| --- | --- | --- |
+| Threads: a streamed reply growing by a word (one body patch: its last block parsed and rebuilt) | 130.8 µs (113.2–189.7) | ≤ 2 |
+| Threads: a keystroke in the composer (the draft kept, the mention check) | 32.0 µs (20.2–42.1) | ≤ 1 |
+| Threads: a send (shown at once, the field and the draft emptied) | 318.2 µs (308.1–511.1) | — |
+| Threads: a mention search's 12 options arriving | 96.8 µs (71.0–147.5) | — |
+| Assertion editor: a renamed target reaching its chip | 18.2 µs (15.5–28.0) | 1 |
+| Assertion editor: an entry of two assertions becoming chips | 144.4 µs (132.2–198.1) | — |
+| Assertion view: choosing the assertion that orders 1,000 Records | 3.48 ms (3.32–3.80) | — |
+| Assertion view: renumbering 1,000 Records at once | 2.45 ms (2.39–2.54) | — |
+| Calendar: one Record's date moving its entry (200 Records) | 59.3 µs (57.5–60.6) | ≤ 17 |
+| Calendar: the next month | 207.3 µs (187.6–370.2) | — |
+| Notifications: a new notice | 47.8 µs (37.8–51.0) | ≤ 11 |
+| Notifications: a repeat | 27.8 µs (20.4–30.3) | ≤ 2 |
+| Notifications: opening the panel over 63 notices | 850.1 µs (778.2–933.5) | — |
+| Notifications: deleting a notice from the panel | 823.6 µs (790.7–1,069.1) | — |
+
+Readings: a keystroke, a renamed chip, a repeat and a calendar date change cost tens of µs and one or a few
+computations. A streamed reply's update costs about 130 µs, above `05aa`'s 20–50 µs: the growing last block is
+rebuilt (its rows made again, the paragraph shaped and broken whole); updating that block's text in place is
+the next step (HANDOFF). Opening and deleting in the notification panel are about 1.5× session 2's (24
+November, a different Content and load); not investigated this round.
+
 Idle: no computation and no transaction (asserted in the notification tests); on the real Stage an idle scene
 composes no frame (`tests/null_stage.rs`).
 

@@ -96,6 +96,8 @@ const GROUND_DEPTH: f64 = 1_000.0;
 /// A level static box whose top lies this close to the canvas plane is a floor: the ground gives
 /// way to it (D-52), units.
 const FLOOR_GAP: f64 = 2.0;
+/// The safety net's ray starts this high above the engine frame's origin, units (D-57).
+const CATCH_RAY: f64 = 1.0e7;
 
 /// What lone sleep did (D-49): for benches and traces.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -339,6 +341,10 @@ pub struct Rapier {
     footprints: BTreeMap<StaticId, [f64; 4]>,
     /// The footprints changed since the ground was built: rebuilt once, before the next step.
     ground_stale: bool,
+    /// Each footprint's lowest point, z: no free card rests below the lowest of them (D-57).
+    lows: BTreeMap<StaticId, f64>,
+    /// Cards the safety net put back on the surface since the engine began (D-57).
+    lifted: u64,
     /// Steps a body must hold still to sleep on its own (D-49).
     still_steps: u64,
     /// A still body sleeps without waiting for the bodies resting on it; and up, against gravity.
@@ -546,6 +552,45 @@ impl Rapier {
                 (a.wide, a.wide_since) = (pose, *steps);
             }
         }
+    }
+
+    /// The safety net under the ground (D-57): a free card whose centre lies two slabs below the
+    /// lowest surface the world stands on — the canvas plane's ground, the lowest floor or height
+    /// grid it gives way to — went through it (pushed through a floor or a grid, through either at
+    /// a speed no contact caught, or put there by a command) and would fall for ever: it is put back
+    /// on top of whatever lies at its place — a ray from high above, the first collider it meets —
+    /// at rest, still from there.
+    fn catch_fallen(&mut self, slab: f64) {
+        if !self.ground {
+            return;
+        }
+        let floor = self.lows.values().copied().fold(0.0f64, f64::min) - self.origin[2] - 2.0 * slab;
+        let mut fallen = std::mem::take(&mut self.touched);
+        fallen.clear();
+        fallen.extend(self.islands.active_bodies().filter(|&h| {
+            let rb = &self.bodies[h];
+            rb.is_dynamic() && !Self::is_lone_asleep(rb) && f(rb.translation().z) < floor
+        }));
+        fallen.sort_unstable_by_key(|h| h.into_raw_parts());
+        for &h in &fallen {
+            let (Some(aabb), Some(rb)) = (self.aabb(h), self.bodies.get(h)) else { continue };
+            let at = *rb.position();
+            let height = f(aabb.maxs.z - aabb.mins.z);
+            let top = {
+                let q = self.broad.as_query_pipeline(self.narrow.query_dispatcher(), &self.bodies, &self.colliders, QueryFilter::default().exclude_rigid_body(h));
+                let from = Vector::new(at.translation.x, at.translation.y, r(CATCH_RAY));
+                q.cast_ray(&rp::geometry::Ray::new(from, Vector::new(0.0, 0.0, -1.0)), r(2.0 * CATCH_RAY), true).map(|(_, toi)| CATCH_RAY - f(toi))
+            };
+            let z = top.map_or(slab * 0.5, |t| t + height * 0.5 + WAKE_MARGIN);
+            let pose = RPose::from_parts(Vector::new(at.translation.x, at.translation.y, r(z)), at.rotation);
+            let rb = &mut self.bodies[h];
+            rb.set_position(pose, true);
+            rb.set_linvel(Vector::ZERO, true);
+            rb.set_angvel(Vector::ZERO, true);
+            self.anchors.insert(h, Anchor::at(pose, self.steps));
+            self.lifted += 1;
+        }
+        self.touched = fallen;
     }
 
     fn drop_stand_in(&mut self, h: RigidBodyHandle) {
@@ -840,6 +885,8 @@ impl Engine {
             ground_boxes: Vec::new(),
             footprints: BTreeMap::new(),
             ground_stale: false,
+            lows: BTreeMap::new(),
+            lifted: 0,
             still_steps: s.still_steps,
             under_load: s.sleep_under_load,
             up: up(s.gravity),
@@ -875,6 +922,21 @@ impl Engine {
             Some(f) => e.footprints.insert(id, f) != Some(f),
             None => e.footprints.remove(&id).is_some(),
         };
+        // Its lowest point: the grid's lowest height, the floor's bottom (D-57).
+        let low = match shape {
+            _ if footprint.is_none() => None,
+            Some(StaticShape::Heights { origin, heights, .. }) => heights.iter().copied().reduce(f32::min).map(|h| origin[2] + f64::from(h)),
+            Some(StaticShape::Box { centre, half, .. }) => Some(centre[2] - f64::from(half[2])),
+            _ => None,
+        };
+        match low {
+            Some(z) => {
+                e.lows.insert(id, z);
+            }
+            None => {
+                e.lows.remove(&id);
+            }
+        }
         // Rebuilt once before the next step, however many grids a sync sends.
         e.ground_stale |= changed && e.ground;
     }
@@ -1329,6 +1391,15 @@ impl Engine {
         }
     }
 
+    /// Cards the safety net under the ground put back on the surface since the engine began
+    /// (D-57; the planar engine: none).
+    pub fn lifted(&self) -> u64 {
+        match self {
+            Engine::Planar(_) => 0,
+            Engine::Rapier(e) => e.lifted,
+        }
+    }
+
     /// What lone sleep did in the last step (D-49; the planar engine: none).
     pub fn lone_seen(&self) -> Option<LoneSeen> {
         match self {
@@ -1440,6 +1511,9 @@ impl Engine {
                 let g = Vector::new(r(s.gravity[0]), r(s.gravity[1]), r(s.gravity[2]));
                 let Rapier { params, pipeline, islands, broad, narrow, bodies, colliders, impulse_joints, multibody_joints, soft, ccd, hooks, .. } = &mut **e;
                 pipeline.step(g, params, islands, broad, narrow, bodies, colliders, impulse_joints, multibody_joints, soft, ccd, &*hooks, &());
+                if s.spatial {
+                    e.catch_fallen(s.slab);
+                }
                 if e.lone {
                     let t2 = std::time::Instant::now();
                     e.steps += 1;

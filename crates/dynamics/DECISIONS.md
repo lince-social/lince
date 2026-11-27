@@ -453,6 +453,27 @@ something that stands in until a later step.
   sank through the room's 20-unit floor, under which the ground gives way (D-52), and a slow
   correction fights D-54's push: it stays 300. Figures over five seeds: "Round 6 measurements".
 
+## Engines (round 7)
+
+- **D-57 — A safety net under the ground** (gap; the coordinator's round 7 item 3: no card may
+  ever fall through a thin floor at speed). The ground gives way under floors lying on the canvas
+  plane and under height grids (D-52), so nothing lay under them: with a 20 units/s corrective cap
+  two cards of a pile sank through H2's 20-unit floor and fell for ever (D-56), and a grid has no
+  thickness at all. Now, after each step of a spatial world with its ground, any free card whose
+  centre lies two slabs below the lowest surface the world stands on — the plane, or the lowest
+  floor bottom or grid height the ground gives way to — is put back on top of whatever lies at its
+  place (a ray from high above, the first collider it meets, its own box clear of it), at rest and
+  still from there (its still place reset: the jump makes no mover). It catches a card pushed
+  through a floor or a grid by a pile, one through either at a speed no contact caught, and one a
+  command put under the ground. Rapier 0.36 sweeps fast dynamic bodies against fixed colliders
+  itself (its CCD, on by default, `Tuning::ccd`): a card thrown at 200,000 units/s — 1,667 units a
+  step, 83 times the floor — stops on a 20-unit floor with the sweep, and without it the net puts
+  it back within a step (tests: `a_card_through_a_thin_floor_at_any_speed_ends_on_it`,
+  `a_card_under_the_ground_is_put_back_on_top`). One threshold for the world, not one per
+  footprint: O(awake cards) per step, nothing at rest, and a card under a floor above a deep valley
+  elsewhere falls that far, unseen, before it is put back. `World::lifted` counts the cards put
+  back; the benches report it beside `fallen` (which must stay 0).
+
 ## Batches
 
 - **D-26 — A batch is settled in a scratch world** (gap: `05u` #32 chose "a real settle,

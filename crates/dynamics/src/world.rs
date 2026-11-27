@@ -859,6 +859,12 @@ impl World {
         self.eng.census()
     }
 
+    /// Cards the safety net under the ground put back on the surface since the engine was built
+    /// (D-57; 0 on the planar engine).
+    pub fn lifted(&self) -> u64 {
+        self.eng.lifted()
+    }
+
     /// The planar engine's broad phase: pairs listed and times built (`None` on rapier).
     pub fn broad_phase(&self) -> Option<(usize, u64)> {
         self.eng.broad_phase()

@@ -415,7 +415,7 @@ fn world_only(sc: Scene, label: &str) {
     let loadavg = std::fs::read_to_string("/proc/loadavg").unwrap_or_default();
     let series_json: Vec<String> = series.iter().map(|e| format!("[{:.2},{},{},{:.3},{:.3},{},{:.1},{},{}]", e.0, e.1, e.2, e.3, e.4, e.5, e.6, e.7, e.8)).collect();
     let summary = format!(
-        "{{{label},\"mode\":\"world\",\"statics\":{statics},\"statics_in_engine\":{run_by_engine},\"mesh_triangles\":{triangles},\"steps\":{steps},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"awake_mean\":{:.1},\"contacts_max\":{contacts_max},\"half_asleep_s\":{half_asleep:.3},\"asleep_95_s\":{most_asleep:.3},\"rest_s\":{rest_s:.3},\"fallen\":{},\"cpu_share_settling\":{:.4},\"cpu_s_to_rest\":{:.3},\"landing_s\":{landing},\"after_steps\":{},\"p50_after_ms\":{:.4},\"p99_after_ms\":{:.4},\"max_after_ms\":{:.4},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\",\"series\":[{}]{}}}",
+        "{{{label},\"mode\":\"world\",\"statics\":{statics},\"statics_in_engine\":{run_by_engine},\"mesh_triangles\":{triangles},\"steps\":{steps},\"mean_ms\":{:.4},\"p50_ms\":{:.4},\"p95_ms\":{:.4},\"p99_ms\":{:.4},\"max_ms\":{:.4},\"snapshot_mean_ms\":{:.4},\"merge_mean_ms\":{:.4},\"awake_mean\":{:.1},\"contacts_max\":{contacts_max},\"half_asleep_s\":{half_asleep:.3},\"asleep_95_s\":{most_asleep:.3},\"rest_s\":{rest_s:.3},\"fallen\":{},\"lifted\":{},\"cpu_share_settling\":{:.4},\"cpu_s_to_rest\":{:.3},\"landing_s\":{landing},\"after_steps\":{},\"p50_after_ms\":{:.4},\"p99_after_ms\":{:.4},\"max_after_ms\":{:.4},\"elapsed_s\":{elapsed:.2},\"loadavg_end\":\"{}\",\"series\":[{}]{}}}",
         mean / 1e6,
         quantile(&sorted, 0.5) / 1e6,
         quantile(&sorted, 0.95) / 1e6,
@@ -425,6 +425,7 @@ fn world_only(sc: Scene, label: &str) {
         merge / 1e6,
         awake_sum as f64 / steps.max(1) as f64,
         fallen.iter().flatten().count(),
+        w.lifted(),
         mean / 1e9 * 120.0,
         sorted.iter().sum::<u64>() as f64 / 1e9,
         after_ns.len(),
@@ -436,7 +437,7 @@ fn world_only(sc: Scene, label: &str) {
         drag.as_ref().map_or(String::new(), |d| format!(",\"drag\":{}", d.json())) + &phases_json,
     );
     eprintln!(
-        "{n} bodies, {statics} static colliders ({triangles} mesh triangles): {steps} steps, step mean {:.3} ms p50 {:.3} p95 {:.3} p99 {:.3} max {:.3}; snapshot {:.4} ms, merge {:.4} ms; awake mean {:.0}; half asleep at {half_asleep:.2} s, 95 % at {most_asleep:.2} s, at rest at {rest_s:.2} s; {} left the world; {:.1} % of a core while settling, {:.2} s of steps to rest",
+        "{n} bodies, {statics} static colliders ({triangles} mesh triangles): {steps} steps, step mean {:.3} ms p50 {:.3} p95 {:.3} p99 {:.3} max {:.3}; snapshot {:.4} ms, merge {:.4} ms; awake mean {:.0}; half asleep at {half_asleep:.2} s, 95 % at {most_asleep:.2} s, at rest at {rest_s:.2} s; {} left the world ({} put back by the net); {:.1} % of a core while settling, {:.2} s of steps to rest",
         mean / 1e6,
         quantile(&sorted, 0.5) / 1e6,
         quantile(&sorted, 0.95) / 1e6,
@@ -446,6 +447,7 @@ fn world_only(sc: Scene, label: &str) {
         merge / 1e6,
         awake_sum as f64 / steps.max(1) as f64,
         fallen.iter().flatten().count(),
+        w.lifted(),
         mean / 1e9 * 120.0 * 100.0,
         sorted.iter().sum::<u64>() as f64 / 1e9,
     );

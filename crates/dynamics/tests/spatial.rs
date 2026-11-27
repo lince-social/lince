@@ -265,3 +265,83 @@ fn a_card_growing_on_rapier_pushes_what_it_grows_into() {
         }
     }
 }
+
+/// A spatial world whose floor is a box 20 thick lying on the canvas plane, under which the ground
+/// gives way (D-52): nothing but the floor holds a card up.
+fn on_a_thin_floor(ccd: bool) -> World {
+    let mut w = World::new(1, WorldSettings { spatial: true, gravity: [0.0, 0.0, GRAVITY], damping: 0.5, max_drag_speed: 1.0e6, ..WorldSettings::default() });
+    w.set_tuning(Tuning { ccd, ..Tuning::default() });
+    apply(&mut w, WorldCmd::SetStatic { id: 1, shape: Some(Arc::new(StaticShape::Box { centre: [0.0, 0.0, -10.0], rot: Pose::IDENTITY_ROT, half: [2_000.0, 2_000.0, 10.0] })) });
+    w
+}
+
+/// Steps until the world rests (at most `max` steps); the lowest the card went.
+fn settle_watching(w: &mut World, row: u32, max: usize) -> f64 {
+    let mut out = Outbox::default();
+    let mut lowest = z(w, row);
+    for _ in 0..max {
+        if w.at_rest() {
+            break;
+        }
+        w.step(&mut out);
+        lowest = lowest.min(z(w, row));
+    }
+    lowest
+}
+
+/// D-57: a card thrown down at 200,000 units/s — 1,667 units a step, 83 times the floor's
+/// thickness — ends on the floor, with rapier's sweep of fast cards against fixed colliders and
+/// without it, when the safety net puts it back; it never falls away.
+#[test]
+fn a_card_through_a_thin_floor_at_any_speed_ends_on_it() {
+    for ccd in [true, false] {
+        let mut w = on_a_thin_floor(ccd);
+        flat(&mut w, 1, 0.0, 0.0, 400.0, [200.0, 100.0]);
+        hold(&mut w, 1, [0.0, 0.0, 400.0]);
+        apply(&mut w, WorldCmd::Release { row: 1, vel: Some([0.0, 0.0, -200_000.0]), cancel: false });
+        let lowest = settle_watching(&mut w, 1, 1_200);
+        assert!(w.at_rest(), "ccd {ccd}");
+        assert!((z(&w, 1) - 8.0).abs() < 2.0, "on the floor (ccd {ccd}): z {}", z(&w, 1));
+        assert!(lowest > -2_000.0, "caught at once (ccd {ccd}): it went down to {lowest}");
+        if !ccd {
+            assert!(w.lifted() >= 1, "without the sweep the net put it back");
+        }
+    }
+}
+
+/// D-57: a card under a floor, under a height grid or inside the ground — put there by a command,
+/// or pushed through by a pile — is put back on top of what lies at its place, and rests there.
+#[test]
+fn a_card_under_the_ground_is_put_back_on_top() {
+    // Under the thin floor: on it.
+    let mut w = on_a_thin_floor(true);
+    flat(&mut w, 1, 300.0, 0.0, -60.0, [200.0, 100.0]);
+    settle_watching(&mut w, 1, 600);
+    assert!(w.at_rest());
+    assert!((z(&w, 1) - 8.0).abs() < 2.0, "on the floor: z {}", z(&w, 1));
+    assert_eq!(w.lifted(), 1);
+    // On a card lying on the floor at that place: on top of it, not inside it.
+    let mut w = on_a_thin_floor(true);
+    flat(&mut w, 1, 0.0, 0.0, 8.0, [300.0, 200.0]);
+    flat(&mut w, 2, 0.0, 0.0, -300.0, [200.0, 100.0]);
+    settle_watching(&mut w, 2, 600);
+    assert!(w.at_rest());
+    assert!((z(&w, 2) - 24.0).abs() < 2.0, "on the other card: z {}", z(&w, 2));
+    assert!((z(&w, 1) - 8.0).abs() < 2.0, "which stays: z {}", z(&w, 1));
+    // Under a height grid (heights 40 to 120, a slope along x): on its surface.
+    let mut w = World::new(1, WorldSettings { spatial: true, gravity: [0.0, 0.0, GRAVITY], damping: 0.5, ..WorldSettings::default() });
+    let heights: Vec<f32> = (0..9).flat_map(|_| (0..9).map(|i| 40.0 + 10.0 * i as f32)).collect();
+    apply(&mut w, WorldCmd::SetStatic { id: 2, shape: Some(Arc::new(StaticShape::Heights { origin: [-400.0, -400.0, 0.0], step: 100.0, columns: 9, rows: 9, heights: heights.into() })) });
+    flat(&mut w, 1, 0.0, 0.0, -500.0, [120.0, 80.0]);
+    let lowest = settle_watching(&mut w, 1, 1_200);
+    assert!(lowest > -1_000.0, "caught at once: {lowest}");
+    let at = w.pose(1).expect("card").pos;
+    assert!(at[2] > 40.0 + 10.0 * (at[0] + 400.0) / 100.0, "on the grid at x {}: z {}", at[0], at[2]);
+    assert!(w.lifted() >= 1);
+    // Inside the canvas plane's ground, with no floor or grid: on it.
+    let mut w = World::new(1, WorldSettings { spatial: true, gravity: [0.0, 0.0, GRAVITY], damping: 0.5, ..WorldSettings::default() });
+    flat(&mut w, 1, 0.0, 0.0, -300.0, [200.0, 100.0]);
+    settle_watching(&mut w, 1, 600);
+    assert!(w.at_rest());
+    assert!((z(&w, 1) - 8.0).abs() < 2.0, "on the ground: z {}", z(&w, 1));
+}

@@ -20,6 +20,7 @@
 //! | [`queries`] | the queries the boards subscribe to: the typed contract with the Program |
 //! | [`ontology`] | Vocabularies, concepts and their tree, assertions, terms, Record history |
 //! | [`communication`] | the call bar and the call window, without media |
+//! | [`date_picker`] | the month popup of a Record's date fields |
 //!
 //! The Program installs the boards once ([`Boards::install`]) and gives each native item the
 //! builder of its kind ([`Boards::builder`]).
@@ -28,6 +29,7 @@ pub mod assertions;
 pub mod calendar;
 pub mod communication;
 pub mod date;
+pub mod date_picker;
 pub mod kit;
 pub mod notifications;
 pub mod ontology;

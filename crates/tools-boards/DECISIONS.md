@@ -118,7 +118,7 @@ workstream delivers; **reading**: a choice between possible readings.
 - **B-22 — Today and the canvas's Areas come from the Program** (gap). `Boards::set_today` (the local date;
   the Program sets it at local midnight, the one timer the calendar needs, C7) and `Boards::set_areas` (the
   Protein Areas of the canvas and workspace, C54). Until set, today is UTC's date.
-- **B-23 — The date picker of a Record's date field is not built in this round** (remaining). It belongs with
+- **B-23 — The date picker of a Record's date field** (built in round 3, B-52). It belongs with
   the Record card's date fields (Content's card): a small month grid that writes the field with `mutate`, so
   the date shows at once everywhere and a refusal reverts it (C65, C66 changed).
 
@@ -273,6 +273,23 @@ workstream delivers; **reading**: a choice between possible readings.
   (surfaces and audio): joining with sources, tiles, devices, screen sharing, leaving and ending (M21–M45),
   automatic calls (M51–M54), the credits list (M58); the call buttons say "Calls need the media core, which this
   interface does not have yet." Membership and calls are live queries (`Calls`, `CallMembership`).
+
+## Round 3: the date picker
+
+- **B-52 — The date picker is a popup of the shared controls, hosted through the Program** (C58–C69).
+  `date_picker::date_button(w, parent, record, DateEnd::Start | Due)` makes the "▦" button ("Choose start
+  date", "Choose due date"); it opens a 360 × 400 popup (`lince_controls::popup`, the Stage places it below the
+  field or above it) on that field's month or the current one, with the calendar's header (year and month
+  arrows, the month and year choosers, "Close calendar"), the two fields' buttons ("Start: 2026-10-08",
+  "Start: yyyy-mm-dd", "Start: Invalid date"), the Record's period highlighted, today marked, and a day click
+  that writes the edited field with `World::mutate` (C65, C66 changed: shown at once, overlapping, reverted with
+  the reason in the popup; "Start is after end" and "End is before start" refused before writing). The Record
+  card's and the full Record view's date fields reach it as they reach the assertion editor (B-45): their crate
+  defines the hook, the Program installs `date_button`. Its own month and choosers are written for the popup
+  (the calendar's grid is bound to its Area's entries). **The adapter's rule:** Content sees a timestamp field
+  as its date; a date written to a field that holds a timestamp keeps its local time on the new day (C65), so
+  the adapter writes the new day with the old time and offset. Not built: following the field as it moves while
+  open (the Stage keeps a popup by its control), closing with its row (the popup closes with its control's item).
 
 ## Needs sent to `main` (with the local stand-in used meanwhile)
 

@@ -46,6 +46,10 @@ in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
   `Kind::CallWindow(CallDef)`, one element the Program declares pinned top-right (500 px wide); queries
   `Calls { thread }` and `CallMembership { thread }`, action `InviteGroup`, membership writes of `personal`
   (admission) and `visibility` ("removed"). The media parts wait for the media core.
+- **The date picker** (B-52, `src/date_picker.rs`): `date_button(w, parent, record, DateEnd)`, a popup of the
+  shared controls; hosts reach it through the Program like the assertion editor (a newtype around
+  `Rc<dyn Fn(&mut World, NodeIdx, RecordId, bool /*due*/)>` installed with `set_ext`). The adapter must keep a
+  timestamp's local time when a date is written to it.
 
 ## Made by Content under main's one-off (26 November, round 8; Boards paused)
 

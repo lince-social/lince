@@ -209,6 +209,8 @@ impl<H: Host> Stage<H> {
     /// view's rectangle and scale, starts a refresh when stale, swaps in a finished one (damaging
     /// the view), and knows its image's device rectangle for the output pass.
     pub(crate) fn flat_splats_frame(&mut self, vi: u32, now: Ns) {
+        // Effects shown in this view: demand and size (F5, DW-28).
+        self.effects_frame(vi, now);
         self.records_flat_sync(vi);
         if !self.spatial.flat.iter().any(|f| f.view == vi) {
             return;
@@ -555,9 +557,13 @@ pub(super) fn flat_wants_frame(spatial: &Spatial, views: &[u32]) -> bool {
     })
 }
 
-/// The Stage-encoded prims flat view `v` draws for placement `row` (its cloud's cached image,
-/// DW-11), for the draw list: a readable front image's prim and its bounds in the row's frame.
+/// The Stage-encoded prims view `v` draws for placement `row` (its cloud's cached image, DW-11, in a
+/// flat view; an effect's image, DW-28, in any view), for the draw list: a readable front image's
+/// prim and its bounds in the row's frame.
 pub(crate) fn flat_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(ArenaRange, Rect)> {
+    if let Some(p) = super::effect::effect_prims(spatial, v, row) {
+        return Some(p);
+    }
     let f = spatial.flat.iter().find(|f| f.view == v && f.row == row)?;
     f.front.as_ref().filter(|i| i.0.readable)?;
     (!f.prims.is_empty()).then_some((f.prims, f.prim_bounds))

@@ -59,6 +59,14 @@ pub enum WorldCtl {
     /// C9.6's check before edit mode ends (`Stage::spatial_may_leave_edit`, which shell's
     /// `set_edit_mode(false)` asks): whether it may end, the cameras inside geometry moved clear.
     MayLeaveEdit { reply: mpsc::Sender<bool> },
+    /// [`Stage::show_effect`] (F5, DW-28): its statistics answer on `reply`.
+    ShowEffect { view: u32, item: lince_wire::ItemId, source: String, cadence: super::Cadence, reply: Option<mpsc::Sender<Option<Arc<super::EffectStats>>>> },
+    /// [`Stage::set_effect_source`]: an edited program, checked while the shown one runs (R33).
+    EffectSource { view: u32, item: lince_wire::ItemId, source: String },
+    /// [`Stage::hide_effect`].
+    HideEffect { view: u32, item: lince_wire::ItemId },
+    /// What the effects have done ([`Stage::effects_probe`]).
+    Effects { reply: mpsc::Sender<super::EffectsProbe> },
 }
 
 /// What a World holds, for tests and measurements.
@@ -551,6 +559,21 @@ impl<H: Host> Stage<H> {
             }
             WorldCtl::Terms { view, reply } => {
                 let _ = reply.send(self.spatial.view(view).map(|s| s.governor.terms.clone()).unwrap_or_default());
+            }
+            WorldCtl::ShowEffect { view, item, source, cadence, reply } => {
+                let stats = self.show_effect(view, item, &source, cadence);
+                if let Some(r) = reply {
+                    let _ = r.send(stats);
+                }
+            }
+            WorldCtl::EffectSource { view, item, source } => {
+                self.set_effect_source(view, item, &source);
+            }
+            WorldCtl::HideEffect { view, item } => {
+                self.hide_effect(view, item);
+            }
+            WorldCtl::Effects { reply } => {
+                let _ = reply.send(self.effects_probe());
             }
         }
     }

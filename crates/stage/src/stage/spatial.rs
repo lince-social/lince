@@ -48,11 +48,13 @@ use std::sync::Arc;
 
 mod camera;
 mod clock;
+mod effect;
 mod flat;
 mod install;
 mod memory;
 mod pick;
 pub use camera::CameraProbe;
+pub use effect::{Cadence, EffectStats, EffectsProbe};
 pub use flat::FlatSplatStats;
 pub use install::{WorldCtl, WorldProbe};
 pub use memory::MemoryStats;
@@ -826,6 +828,8 @@ pub(crate) struct Spatial {
     clock_opened: bool,
     /// The worlds' GPU memory made on the 3D worker (DW-26).
     pub(crate) memory: memory::Memory,
+    /// User effects: their views, programs, worker and the slice in flight (F5, DW-28).
+    pub(crate) effects: effect::Effects,
 }
 
 impl std::fmt::Debug for Spatial {
@@ -868,7 +872,7 @@ impl Spatial {
     /// The splat worker finished a job the Stage has not taken yet. The Stage's loop checks this
     /// after it arms its wake, as it checks every ring that wakes it.
     pub(crate) fn has_mail(&self) -> bool {
-        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty()) || self.assets.has_mail() || self.memory.has_mail()
+        self.worker.as_ref().is_some_and(|w| !w.rx.is_empty()) || self.assets.has_mail() || self.memory.has_mail() || self.effects.has_mail()
     }
 }
 
@@ -1839,6 +1843,8 @@ impl<H: Host> Stage<H> {
         let scale = SPATIAL_TIERS[tier].0;
         // The faces: frustum test, far → near, levels by projected size (C3 thresholds).
         self.spatial_faces(vi, workspace, &cam, target, px_per_logical);
+        // Effects on its faces: demand and size (F5, DW-28).
+        self.effects_frame(vi, now);
         if redraw {
             self.outputs[output].damage.add_full();
         }
@@ -1896,6 +1902,8 @@ impl<H: Host> Stage<H> {
         if let super::gfx::Gfx::Vulkan(vk) = gfx {
             spatial.memory.flush(&vk.gpu, &links.wake);
         }
+        // Effect programs and rings asked this turn go to the effects worker (F5, DW-28).
+        spatial.effects.flush(gfx.gpu(), &links.wake);
     }
 
     /// Clouds of world `k` whose frame object went (their record cleared or replaced, DW-13): their
@@ -1986,8 +1994,11 @@ impl<H: Host> Stage<H> {
     /// arrived. Called with the other mail of a turn.
     pub(crate) fn on_splat_results(&mut self) -> bool {
         let landed = self.on_memory_results();
+        let effects = self.on_effect_results();
         self.spatial_turn();
-        let imported = self.on_import_results() || landed;
+        // The effect slice in flight, done; or one alone (F5, DW-28).
+        let effects = self.effects_turn(crate::time::now_ns()) || effects;
+        let imported = self.on_import_results() || landed || effects;
         let mut done = Vec::new();
         if let Some(w) = self.spatial.worker.as_mut() {
             while let Some(d) = w.rx.recv() {

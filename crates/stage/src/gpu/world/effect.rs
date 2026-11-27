@@ -1,16 +1,139 @@
-//! F5's effect slices on the GPU (`04c` C8; the 3D workstream's DW-27): a program's pipeline — the
-//! World's tile program (`lince_world::effect::program`, W-77) for an effect image in
-//! [`OVER_FORMAT`], its tile's inputs as immediates, no descriptor set — and one tile of a slice
-//! recorded into an effect image. The scheduler, the effect views' rings and the modes' consumers
-//! run on render's slice submission (agreed: a slice takes a frame slot and a serial).
+//! F5's effect slices on the GPU (`04c` C8; the 3D workstream's DW-27, DW-28): a program's
+//! pipeline — the World's tile program (`lince_world::effect::program`, W-77) for an effect image
+//! in [`OVER_FORMAT`], its tile's inputs as immediates, no descriptor set —, an effect view's ring
+//! of two images (made on the effects worker, placed in the scene's texture array on the Stage
+//! thread), and what a slice records into an image: its start, its tiles, its finish. The Stage's
+//! scheduler (`stage/spatial/effect.rs`) submits slices on render's DR-80.
+//!
+//! ```text
+//! a slice (its own submission, after a frame's or alone):
+//!   per image it starts:   UNDEFINED → COLOR_ATTACHMENT (after the frames that sampled it as
+//!                          the front image, earlier on the one queue)
+//!   per tile:              the program over the tile's pixels (the scissor), the rest kept
+//!   per image it finishes: COLOR_ATTACHMENT → SHADER_READ_ONLY (the frames after it sample it)
+//! ```
 
-use super::{OVER_FORMAT, create_pass};
+use super::{LayerImage, OVER_FORMAT, create_pass, layer_image, world_mapped};
 use crate::gpu::device::DeviceShared;
-use crate::gpu::{Gpu, GpuResult, VkCtx};
+use crate::gpu::{Gpu, GpuError, GpuResult, VkCtx};
 use ash::vk;
 use lince_world::effect::{EffectTileGpu, TILE_FRAGMENT, TILE_VERTEX};
 use lince_world::shaders::{Blend, Cull, PassDesc, Topology};
 use std::sync::Arc;
+
+/// The two images of an effect view's ring (`04c` C8), made on the effects worker: mapped and given
+/// their pages there on an integrated GPU (DW-26's reason), device-only on a discrete one.
+pub struct EffectRingMemory {
+    images: [LayerImage; 2],
+    size: [u32; 2],
+}
+
+impl std::fmt::Debug for EffectRingMemory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EffectRingMemory").field("size", &self.size).finish_non_exhaustive()
+    }
+}
+
+impl EffectRingMemory {
+    /// Two `w × h` images in the `over` format (premultiplied RGBA8), rendered by tiles and sampled.
+    pub fn new(gpu: &Gpu, w: u32, h: u32) -> GpuResult<EffectRingMemory> {
+        let (w, h) = (w.max(1), h.max(1));
+        let mapped = world_mapped(gpu).1;
+        let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_SRC;
+        let a = layer_image(gpu, w, h, 1, OVER_FORMAT, OVER_FORMAT, usage, mapped)?;
+        let b = layer_image(gpu, w, h, 1, OVER_FORMAT, OVER_FORMAT, usage, mapped)?;
+        Ok(EffectRingMemory { images: [a, b], size: [w, h] })
+    }
+
+    pub fn size(&self) -> [u32; 2] {
+        self.size
+    }
+
+    /// Bytes of the two images, about (measurements).
+    pub fn bytes(&self) -> u64 {
+        2 * u64::from(self.size[0]) * u64::from(self.size[1]) * 4
+    }
+}
+
+/// An effect view's ring on the Stage thread: its two images, each named by a slot of the scene's
+/// texture array. Retired past the last frame that sampled it and the last slice that drew it.
+pub struct EffectRing {
+    images: [LayerImage; 2],
+    pub size: [u32; 2],
+    pub tex: [u32; 2],
+}
+
+impl std::fmt::Debug for EffectRing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EffectRing").field("size", &self.size).field("tex", &self.tex).finish_non_exhaustive()
+    }
+}
+
+impl EffectRing {
+    /// The ring whose images the worker made, placed in the scene's texture array.
+    pub fn from_memory(textures: &mut crate::gpu::TextureSet, mem: EffectRingMemory) -> GpuResult<EffectRing> {
+        let EffectRingMemory { images, size } = mem;
+        let a = textures.place_external(images[0].sample, size).ok_or(GpuError::Exhausted("texture slots"))?;
+        let Some(b) = textures.place_external(images[1].sample, size) else {
+            textures.drop_texture(a, 0);
+            return Err(GpuError::Exhausted("texture slots"));
+        };
+        Ok(EffectRing { images, size, tex: [a, b] })
+    }
+
+    /// The view tiles render image `i` through.
+    pub(crate) fn attach(&self, i: usize) -> vk::ImageView {
+        self.images[i & 1].attach
+    }
+
+    /// Image `i` (tests read it back).
+    pub(crate) fn image(&self, i: usize) -> vk::Image {
+        self.images[i & 1].image
+    }
+
+    /// Bytes of the two images, about (measurements).
+    pub fn bytes(&self) -> u64 {
+        2 * u64::from(self.size[0]) * u64::from(self.size[1]) * 4
+    }
+}
+
+const COLOUR: vk::ImageSubresourceRange = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 };
+
+/// A slice starts image `i` of `ring`: whatever it held is discarded (every tile is drawn again)
+/// and it becomes a colour attachment, after the frames earlier on the queue that sampled it.
+pub(crate) fn effect_begin(dev: &ash::Device, cb: vk::CommandBuffer, ring: &EffectRing, i: usize) {
+    use vk::AccessFlags2 as A;
+    use vk::PipelineStageFlags2 as S;
+    let b = [vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(S::FRAGMENT_SHADER)
+        .dst_stage_mask(S::COLOR_ATTACHMENT_OUTPUT)
+        .dst_access_mask(A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ)
+        .old_layout(vk::ImageLayout::UNDEFINED)
+        .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+        .image(ring.image(i))
+        .subresource_range(COLOUR)];
+    // SAFETY: recording outside any pass into `cb`; the image is live (its ring is retired only
+    // past the last submission that names it); its old contents are not needed.
+    unsafe { dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+}
+
+/// A slice finishes image `i` of `ring`: the frames after it sample it.
+pub(crate) fn effect_finish(dev: &ash::Device, cb: vk::CommandBuffer, ring: &EffectRing, i: usize) {
+    use vk::AccessFlags2 as A;
+    use vk::PipelineStageFlags2 as S;
+    let b = [vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(S::COLOR_ATTACHMENT_OUTPUT)
+        .src_access_mask(A::COLOR_ATTACHMENT_WRITE)
+        .dst_stage_mask(S::FRAGMENT_SHADER)
+        .dst_access_mask(A::SHADER_SAMPLED_READ)
+        .old_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+        .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+        .image(ring.image(i))
+        .subresource_range(COLOUR)];
+    // SAFETY: recording outside any pass into `cb`; the image was started by this slice or an
+    // earlier one (`effect_begin`) and is a colour attachment since.
+    unsafe { dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
+}
 
 /// An effect program's pipeline (flat and albedo programs: a tile writes its pixels of the image,
 /// premultiplied, replacing what was there). Made off the Stage thread; dropped past its last
@@ -78,33 +201,42 @@ impl Drop for EffectPipeline {
     }
 }
 
-/// One tile of a slice (`04c` C8): `pipe`'s program over the pixels `tile = [x, y, w, h]` of the
-/// effect image `view` (`size` px, in `COLOR_ATTACHMENT_OPTIMAL`), its other pixels kept, at time
-/// `t`. Outside any pass, into command buffer `cb`. A tile outside the image draws nothing.
-#[cfg_attr(not(test), expect(dead_code, reason = "the Stage's slices record it once render's slice submission lands (agreed 26 November)"))]
-pub(crate) fn effect_tile(dev: &ash::Device, cb: vk::CommandBuffer, pipe: &EffectPipeline, view: vk::ImageView, size: [u32; 2], tile: [u32; 4], t: f32) {
-    let inside = tile[2] > 0 && tile[3] > 0 && tile[0].checked_add(tile[2]).is_some_and(|x| x <= size[0]) && tile[1].checked_add(tile[3]).is_some_and(|y| y <= size[1]);
-    debug_assert!(inside, "an effect tile past its image: {tile:?} of {size:?}");
-    if !inside {
+/// Tiles of one image in one slice (`04c` C8): `pipe`'s program over each tile's pixels `[x, y, w,
+/// h]` of the effect image `view` (`size` px, in `COLOR_ATTACHMENT_OPTIMAL`), the image's other
+/// pixels kept, at time `t`. One rendering instance over the tiles' bounding box (its other pixels
+/// loaded and stored as they were), then a scissor and one three-vertex draw per tile. Outside any
+/// pass, into command buffer `cb`. A tile outside the image draws nothing.
+pub(crate) fn effect_tiles(dev: &ash::Device, cb: vk::CommandBuffer, pipe: &EffectPipeline, view: vk::ImageView, size: [u32; 2], tiles: &[[u32; 4]], t: f32) {
+    let inside = |tile: &[u32; 4]| tile[2] > 0 && tile[3] > 0 && tile[0].checked_add(tile[2]).is_some_and(|x| x <= size[0]) && tile[1].checked_add(tile[3]).is_some_and(|y| y <= size[1]);
+    debug_assert!(tiles.iter().all(inside), "an effect tile past its image: {tiles:?} of {size:?}");
+    // The bounding box, x0 y0 x1 y1 (each inside the image: checked above).
+    let Some([x0, y0, x1, y1]) = tiles.iter().filter(|t| inside(t)).fold(None, |b: Option<[u32; 4]>, t| {
+        let (tx1, ty1) = (t[0] + t[2], t[1] + t[3]);
+        Some(b.map_or([t[0], t[1], tx1, ty1], |b| [b[0].min(t[0]), b[1].min(t[1]), b[2].max(tx1), b[3].max(ty1)]))
+    }) else {
         return;
-    }
+    };
     let colour = [vk::RenderingAttachmentInfo::default().image_view(view).image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL).load_op(vk::AttachmentLoadOp::LOAD).store_op(vk::AttachmentStoreOp::STORE)];
-    let area = vk::Rect2D { offset: vk::Offset2D { x: tile[0] as i32, y: tile[1] as i32 }, extent: vk::Extent2D { width: tile[2], height: tile[3] } };
+    let area = vk::Rect2D { offset: vk::Offset2D { x: x0 as i32, y: y0 as i32 }, extent: vk::Extent2D { width: x1 - x0, height: y1 - y0 } };
     let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&colour);
-    // The whole image is the viewport, so a pixel's coordinates are the image's; the scissor keeps
-    // the tile's pixels alone (W-77).
+    // The whole image is the viewport, so a pixel's coordinates are the image's; each tile's
+    // scissor keeps its pixels alone (W-77).
     let vp = [vk::Viewport { x: 0.0, y: 0.0, width: size[0] as f32, height: size[1] as f32, min_depth: 0.0, max_depth: 1.0 }];
     let push = EffectTileGpu { image: [size[0] as f32, size[1] as f32], t, _pad: 0.0 };
     // SAFETY: recording outside any pass into `cb`; the view belongs to a live image in
-    // COLOR_ATTACHMENT_OPTIMAL of the pipeline's format; the render area lies inside it (checked);
-    // the immediates are the pipeline layout's one range.
+    // COLOR_ATTACHMENT_OPTIMAL of the pipeline's format; the render area and every scissor lie
+    // inside it (checked); the immediates are the pipeline layout's one range; each draw is three
+    // vertices of one instance.
     unsafe {
         dev.cmd_begin_rendering(cb, &info);
         dev.cmd_set_viewport(cb, 0, &vp);
-        dev.cmd_set_scissor(cb, 0, &[area]);
         dev.cmd_bind_pipeline(cb, vk::PipelineBindPoint::GRAPHICS, pipe.pipeline);
         dev.cmd_push_constants(cb, pipe.layout, vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(&push));
-        dev.cmd_draw(cb, 3, 1, 0, 0);
+        for tile in tiles.iter().filter(|t| inside(t)) {
+            let scissor = vk::Rect2D { offset: vk::Offset2D { x: tile[0] as i32, y: tile[1] as i32 }, extent: vk::Extent2D { width: tile[2], height: tile[3] } };
+            dev.cmd_set_scissor(cb, 0, &[scissor]);
+            dev.cmd_draw(cb, 3, 1, 0, 0);
+        }
         dev.cmd_end_rendering(cb);
     }
 }
@@ -113,14 +245,16 @@ pub(crate) fn effect_tile(dev: &ash::Device, cb: vk::CommandBuffer, pipe: &Effec
 mod tests {
     use super::*;
     use crate::gpu::memory::{Buffer, MemoryKind};
-    use lince_world::effect::{EffectMode, program, tile_px};
+    use lince_world::effect::{EffectMode, TileCost, program, tile_px};
 
-    /// Renders `program`'s tiles over a `size` image on a device of its own, one submission: the
-    /// image's bytes (BGRA order as stored: RGBA8 UNORM) and the GPU time of the tiles, ns.
+    /// Renders `program`'s tiles over image 1 of a `size` ring on a device of its own, one
+    /// submission, started and finished as a slice does: the image's bytes (RGBA8 UNORM in memory
+    /// order) and the GPU time of the tiles, ns.
     fn render(gpu: &Gpu, pipe: &EffectPipeline, size: [u32; 2], tiles: &[[u32; 4]], t: f32) -> (Vec<u8>, f64) {
         let shared = &gpu.shared;
         let dev = &shared.device;
-        let img = super::super::layer_image(gpu, size[0], size[1], 1, OVER_FORMAT, OVER_FORMAT, vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC, false).expect("image");
+        let mem = EffectRingMemory::new(gpu, size[0], size[1]).expect("ring");
+        let ring = EffectRing { images: mem.images, size: mem.size, tex: [0, 0] };
         let bytes = size[0] as u64 * size[1] as u64 * 4;
         let out = Buffer::new(gpu, bytes, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead).expect("read-back");
         // SAFETY: test scaffolding on a device of its own: every object below is made, used by one
@@ -131,30 +265,19 @@ mod tests {
             let queries = dev.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(2), None).expect("queries");
             dev.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).expect("begin");
             dev.cmd_reset_query_pool(cb, queries, 0, 2);
-            let range = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 };
-            let to_attach = [vk::ImageMemoryBarrier2::default()
-                .src_stage_mask(vk::PipelineStageFlags2::NONE)
-                .dst_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
-                .dst_access_mask(vk::AccessFlags2::COLOR_ATTACHMENT_WRITE | vk::AccessFlags2::COLOR_ATTACHMENT_READ)
-                .old_layout(vk::ImageLayout::UNDEFINED)
-                .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
-                .image(img.image)
-                .subresource_range(range)];
-            dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&to_attach));
             dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, queries, 0);
-            for &tile in tiles {
-                effect_tile(dev, cb, pipe, img.attach, size, tile, t);
-            }
+            effect_begin(dev, cb, &ring, 1);
+            effect_tiles(dev, cb, pipe, ring.attach(1), size, tiles, t);
+            effect_finish(dev, cb, &ring, 1);
             dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, queries, 1);
             let to_copy = [vk::ImageMemoryBarrier2::default()
-                .src_stage_mask(vk::PipelineStageFlags2::COLOR_ATTACHMENT_OUTPUT)
-                .src_access_mask(vk::AccessFlags2::COLOR_ATTACHMENT_WRITE)
+                .src_stage_mask(vk::PipelineStageFlags2::FRAGMENT_SHADER)
                 .dst_stage_mask(vk::PipelineStageFlags2::COPY)
                 .dst_access_mask(vk::AccessFlags2::TRANSFER_READ)
-                .old_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                .old_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
                 .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
-                .image(img.image)
-                .subresource_range(range)];
+                .image(ring.image(1))
+                .subresource_range(COLOUR)];
             dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&to_copy));
             let region = vk::BufferImageCopy {
                 buffer_offset: 0,
@@ -164,7 +287,7 @@ mod tests {
                 image_offset: vk::Offset3D::default(),
                 image_extent: vk::Extent3D { width: size[0], height: size[1], depth: 1 },
             };
-            dev.cmd_copy_image_to_buffer(cb, img.image, vk::ImageLayout::TRANSFER_SRC_OPTIMAL, out.handle, &[region]);
+            dev.cmd_copy_image_to_buffer(cb, ring.image(1), vk::ImageLayout::TRANSFER_SRC_OPTIMAL, out.handle, &[region]);
             dev.end_command_buffer(cb).expect("end");
             let fence = dev.create_fence(&vk::FenceCreateInfo::default(), None).expect("fence");
             let cbs = [cb];
@@ -194,8 +317,8 @@ mod tests {
         let gpu = Gpu::new(crate::gpu::DeviceConfig::default()).expect("a device");
         // Red rising with x, green with y, half transparent: premultiplied, the colour halves.
         let source = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv.x, uv.y, t, 0.5);\n}\n";
-        let (wgsl, ops) = program(source, EffectMode::Flat).expect("program");
-        let pipe = EffectPipeline::new(&gpu, &wgsl, ops).expect("pipeline");
+        let p = program(source, EffectMode::Flat).expect("program");
+        let pipe = EffectPipeline::new(&gpu, &p.wgsl, p.ops_bound).expect("pipeline");
         let size = [64, 32];
         let (px, _) = render(&gpu, &pipe, size, &[[0, 0, 32, 32], [32, 0, 32, 32]], 1.0);
         let at = |x: u32, y: u32| -> [u8; 4] {
@@ -215,6 +338,79 @@ mod tests {
         assert!(near(px[0], 0.5 / 64.0 * 0.5), "the first tile's pixels: {:?}", &px[..4]);
     }
 
+    /// What a slice's parts cost at the GPU's lowest clock (DW-28: the calibration of `TileCost`).
+    /// Rounds of four renders, each after the GPU has idled 400 ms (its clock falls to its floor
+    /// unless another client raises it), timed by timestamps around the image's start, tiles and
+    /// finish, the requested clock read before and the actual after:
+    /// - `draw`: a light program's one 1-pixel tile (an image's start and finish and one rendering
+    ///   instance: the fixed cost of an image in a slice);
+    /// - `tile`: 64 such tiles in that instance (each tile's own cost, less `draw`);
+    /// - `px`: the light program over 1024² in 16 tiles (a pixel's own cost);
+    /// - `op`: a heavy program's one 256² tile (U13, its pixels' own cost taken off).
+    ///
+    /// Prints each render and the worst of each part at the lowest clock seen. A measurement
+    /// (`--ignored --nocapture measure_cost_at_the_lowest_clock`, `LINCE_U13_ROUNDS`, 6): lavapipe
+    /// first, then the GPU under the hang watcher.
+    #[test]
+    #[ignore = "a measurement"]
+    fn measure_cost_at_the_lowest_clock() {
+        crate::gpu::freq::record_per_frame(true);
+        let gpu = Gpu::new(crate::gpu::DeviceConfig::default()).expect("a device");
+        let freq = crate::gpu::freq::GpuFreq::open_if_recording(gpu.shared.info.drm_primary);
+        let mut heavy = String::from("fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    var c = vec4<f32>(uv, t, 1.0);\n");
+        for k in 0..400 {
+            heavy.push_str(&format!("    c = fract(c * 1.0{k:03} + vec4<f32>(0.{k:03}));\n"));
+        }
+        heavy.push_str("    return c;\n}\n");
+        let light = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv, t, 1.0);\n}\n";
+        let (ph, pl) = (program(&heavy, EffectMode::Flat).expect("heavy"), program(light, EffectMode::Flat).expect("light"));
+        let (pipe_h, pipe_l) = (EffectPipeline::new(&gpu, &ph.wgsl, ph.ops_bound).expect("pipeline"), EffectPipeline::new(&gpu, &pl.wgsl, pl.ops_bound).expect("pipeline"));
+        let rounds: usize = std::env::var("LINCE_U13_ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(6);
+        let one = [[0u32, 0, 1, 1]];
+        let ones: Vec<[u32; 4]> = (0..64).map(|i| [(i % 16) * 16, (i / 16) * 16, 1, 1]).collect();
+        let big: Vec<[u32; 4]> = (0..16).map(|i| [(i % 4) * 256, (i / 4) * 256, 256, 256]).collect();
+        // Per part: (requested MHz before, actual after, ns of the render).
+        let mut seen: [Vec<(u16, u16, f64)>; 4] = Default::default();
+        let names = ["draw", "tile", "px", "op"];
+        for r in 0..rounds {
+            for (k, name) in names.iter().enumerate() {
+                std::thread::sleep(std::time::Duration::from_millis(400));
+                let req = freq.as_ref().map_or(0, |f| f.requested());
+                let (_, ns) = match k {
+                    0 => render(&gpu, &pipe_l, [256, 256], &one, 0.5),
+                    1 => render(&gpu, &pipe_l, [256, 256], &ones, 0.5),
+                    2 => render(&gpu, &pipe_l, [1024, 1024], &big, 0.5),
+                    _ => render(&gpu, &pipe_h, [256, 256], &[[0, 0, 256, 256]], 0.5),
+                };
+                let act = freq.as_ref().map_or(0, |f| f.actual());
+                println!("u13-cal: round {r} {name}: requested {req} MHz before, actual {act} after: {:.1} µs", ns * 1e-3);
+                seen[k].push((req, act, ns));
+            }
+        }
+        // The worst render of each part among those that started at the lowest requested clock seen
+        // (every render when the clock cannot be read).
+        let lowest = seen.iter().flatten().map(|x| x.0).filter(|&m| m > 0).min().unwrap_or(0);
+        let worst = |k: usize| seen[k].iter().filter(|x| lowest == 0 || x.0 == lowest).map(|x| x.2).fold(0.0f64, f64::max);
+        let all = |k: usize| seen[k].iter().map(|x| x.2).fold(0.0f64, f64::max);
+        let draw = worst(0);
+        let tile = ((worst(1) - draw) / 63.0).max(0.0);
+        let px = ((worst(2) - draw - 15.0 * tile) / (1024.0 * 1024.0)).max(0.0);
+        let op = ((worst(3) - draw - 65536.0 * px) / (65536.0 * f64::from(ph.ops_bound))).max(0.0);
+        println!(
+            "u13-cal: {} on {}: at the lowest requested clock seen ({lowest} MHz): an image in a slice {:.1} µs, a tile {:.2} µs, a pixel {px:.3e} ns, an operation and pixel {op:.3e} ns (U13); the worst renders of all: draw {:.1} µs, 64 tiles {:.1} µs, 1024² {:.1} µs, the heavy tile {:.1} µs; programs of {} and {} operations",
+            gpu.shared.info.name,
+            gpu.shared.info.device_type,
+            draw * 1e-3,
+            tile * 1e-3,
+            all(0) * 1e-3,
+            all(1) * 1e-3,
+            all(2) * 1e-3,
+            all(3) * 1e-3,
+            pl.ops_bound,
+            ph.ops_bound
+        );
+    }
+
     /// U13 (`04c` C8: the time of one evaluated expression per pixel) on this device at its clock
     /// now: a program of a known bound over 256 × 256 tiles, timed by timestamps; then the tile
     /// `effect::tile_px` gives the program for a 2 ms worst case at that U13, timed against 2 ms. A
@@ -230,8 +426,8 @@ mod tests {
             body.push_str(&format!("    c = fract(c * 1.0{k:03} + vec4<f32>(0.{k:03}));\n"));
         }
         body.push_str("    return c;\n}\n");
-        let (wgsl, ops) = program(&body, EffectMode::Flat).expect("program");
-        let pipe = EffectPipeline::new(&gpu, &wgsl, ops).expect("pipeline");
+        let p = program(&body, EffectMode::Flat).expect("program");
+        let (ops, pipe) = (p.ops_bound, EffectPipeline::new(&gpu, &p.wgsl, p.ops_bound).expect("pipeline"));
         let size = [1024, 1024];
         let tiles: Vec<[u32; 4]> = (0..16).map(|i| [(i % 4) * 256, (i / 4) * 256, 256, 256]).collect();
         let mut u13 = Vec::new();
@@ -241,7 +437,7 @@ mod tests {
         }
         u13.sort_by(f64::total_cmp);
         let u = u13[u13.len() / 2];
-        let px = tile_px(ops, EffectMode::Flat, u);
+        let px = tile_px(ops, EffectMode::Flat, TileCost { ns_per_op: u, ns_per_px: 0.0 });
         let side = (px as f64).sqrt().floor().max(1.0) as u32;
         let mut tile_ns = Vec::new();
         for _ in 0..5 {

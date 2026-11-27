@@ -5116,3 +5116,65 @@ The 3D workstream owns `src/stage/spatial.rs`, `src/gpu/world.rs` and the world'
   - Tests: `an_effect_tile_writes_shade_premultiplied_and_keeps_the_rest` (a flat effect's tiles
     write `shade` at each pixel's centre premultiplied; one tile keeps the rest) on lavapipe with
     validation and GPU-assisted validation (0 messages), then the GPU under the hang watcher.
+
+- **DW-28 — F5 wired end to end: effect views, the effects worker, two-image rings, the scheduler,
+  the flat mode** (`04c` C8; render's DR-80 slices and its agreed compose line; the World's W-78).
+  `stage/spatial/effect.rs`, `gpu/world/effect.rs`.
+  - **Showing an effect.** `Stage::show_effect(view, item, source, cadence)` (and
+    `set_effect_source`, `hide_effect`, `effects_probe`; `WorldCtl::ShowEffect`, `EffectSource`,
+    `HideEffect`, `Effects`) gives `EffectStats` (the program's state and diagnostics with lines,
+    images, slices, tiles, GPU time, size, resolution and rate). A `world-effects` worker checks a
+    program and makes its pipeline (W-76, W-77, W-78; never on the Stage thread; the null host checks
+    only), and makes rings; programs are shared by their text's hash; an edited program is a
+    candidate that replaces the shown one only once Ready (R33).
+  - **Rings.** Two images in the `over` format, mapped and given their pages on the worker
+    (DW-26's reason), placed in the scene's texture array as they land; the first asked when the
+    program lands, at the size the view's last compose found (an output at rest composes nothing:
+    asking it only at a compose stalled the first image on the GPU). A new size (the item's box at
+    the view's scale × the resolution step; flat ≤ 2,048, a face in 3D ≤ 1,024 a side, ≤ 4 Mpx) asks
+    a new ring once it has held 150 ms and differs by 25 %; its first image swaps in, then the old
+    ring retires.
+  - **The scheduler.** Candidates are the effect views in view (their row among the view's visible
+    rows), program ready, ring there, with an image under way or due; sorted by visible area × time
+    since their last image. One slice takes tiles in that order while its worst case stays within
+    2 ms **and within the room before every output's next frame**, and its estimate within the
+    budget: a bucket refilled at 25 % of the fastest effect output's period, at most one period's
+    worth held (a full bucket lets one tile past it). At most one slice is in flight. It goes right
+    after a frame's submission (the compose line) or alone at a turn when no output's latch comes
+    within 3 ms; held back by the budget or the room, it asks a wake (`request_wake`) so an output at
+    rest still gets it. Estimates come from measured ns a pixel (a rise followed at once, a fall
+    slowly); the slice's estimate goes into the GPU queue model (`submitted`, `completed` when
+    `slice_done` answers).
+  - **Never delaying a frame (the rule).** The room is, over every output, its next frame's vblank —
+    the armed one; after a pending flip the one after; idle, the first a frame armed now gets — less
+    that frame's GPU estimate and the safety margin, less when the queue frees. The slice's *worst
+    case*, not only its estimate, must fit: a slice can never push a frame past its vblank.
+  - **Paced to frames.** A moving effect draws at most one image per frame of its view (found on the
+    GPU: without it a cheap effect drew images back to back up to the budget, none of them seen); its
+    image's time is the vblank of the frame expected to show it. A program that never reads its time,
+    or a frozen cadence, draws one image (again for a new program or ring): no work at rest.
+  - **Recording a slice.** Per image: its start (`UNDEFINED` → attachment, after the frames earlier
+    on the queue that sampled it as the front), one rendering instance over its tiles' bounding box
+    with a scissor and a three-vertex draw per tile (the box's other pixels loaded and kept), its
+    finish (→ shader read) with the image's last tile. The finished image swaps in when its slice
+    completes: the surface slot names it, the item is damaged.
+  - **The flat mode.** A Surface prim at the item's row over its box (DW-11's mechanism: the draw
+    list's `stage_row` through `flat_prims`), in a flat view and on a face in 3D.
+  - **Resolution and rate (C8's rule).** An image that took more than two slices and two of its
+    periods, twice in a row, steps the view down: resolution 1 → 0.75 → 0.5 → 0.35, then 60 → 30 →
+    15 Hz; 120 images in a row of one slice each step it back up.
+  - **Found on the GPU:** the worst-case model (U13 and a pixel's write) was below the measured time
+    of small slices (one 200 × 100 tile: 9–67 µs against 13–14 µs): a slice's image start, rendering
+    instance and timestamps cost a fixed part the model lacks. Counted (`over_worst`); the next step
+    calibrates those parts at the lowest clock.
+  - Tests: `stage::spatial::effect` units (a slice within its worst case and its room, tiles in
+    candidate order; the budget at 25 %; image sizes), `spatial_effect_null` (the check off the Stage
+    thread, findings with lines, a failed edit leaves the shown program, a still program known, no
+    slice without a device, a hidden effect goes), `world_gpu`
+    `an_effect_on_a_card_draws_its_image_and_rests_unless_it_moves` (shade at the card's centre and
+    edge, nothing past the card, one image and no slice at rest, a moving edit's images each a slice
+    within its worst case) and the in-crate tile test through the ring's start and finish: lavapipe
+    with validation and GPU-assisted validation (only naga's 10684), then the GPU under the hang
+    watcher (no hang).
+  - **Gaps:** diagnostics reach the caller's statistics, not yet the Program's editor (a wire event,
+    shell's); albedo and volume; a deform job; a calibration per device.

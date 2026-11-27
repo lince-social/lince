@@ -704,6 +704,10 @@ impl<H: Host> Stage<H> {
             FrameFence::Done => self.frame_completed(serial, slot, o, class, predicted),
         }
 
+        // F5: at most one effect slice, its own submission right after the frame's (`04c` C8
+        // step 11; the 3D workstream's scheduler, which never delays a frame).
+        self.effect_slice_after_frame(o, t_committed);
+
         // Follow-ups that need another frame or a wake.
         if self.text.has_pending() {
             self.outputs[o].dirty = true;

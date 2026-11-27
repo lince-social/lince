@@ -496,3 +496,17 @@ The Stage-side decisions of this round are `DW-n` in `crates/stage/DECISIONS.md`
   after them), and a name of the engine's (`lince_`, `Lince`) is reported as such. **Gap:** volume
   programs are refused until the engine's march exists (it needs the world layer's depth and the
   camera: a set, not only immediates); `deform` is checked but not run (no deform job yet).
+
+## Round 8 (26 November): the 3D workstream
+
+- **W-78 — What the Stage's F5 slices read of a program** (the Stage's DW-28). `effect::program`
+  returns a `Program`: the WGSL, the expression bound and `uses_time` — whether `shade` reads its
+  time, from the validator's reference count of `shade`'s second argument (a call that passes it on
+  counts; 0 means the image never depends on time), so the Stage draws a still program's image once
+  (no work at rest). `TileCost` replaces the bare U13 of `tile_px`/`worst_ns`: what a pixel costs at
+  most at a device's lowest clock — `ns_per_op` per evaluated expression (U13) and `ns_per_px` that
+  every pixel pays whatever its program (rasterising and writing it), so a cheap program over a large
+  image is bounded too; `UNCALIBRATED` (7 × 10⁻³ ns, 0.6 ns: a 16-pixel-a-clock back end at 100 MHz)
+  until the Stage's calibration. `tile_side`, `tile_at`, `tile_count` cut an image into square tiles
+  in rows (checked arithmetic; the last column and row narrower). Tests: a still program is known as
+  such, time passed to a helper counts; tiles cover an image once; every pixel pays its write.

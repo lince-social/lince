@@ -997,3 +997,72 @@ fn measure_a_switch_into_a_3d_workspace() {
     assert_eq!(report.counters.frames_skipped, 0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What the effects have done (F5, DW-28).
+fn effects_probe(stage: &mut lince_stage::proof::device::DeviceStage) -> lince_stage::stage::spatial::EffectsProbe {
+    use lince_stage::stage::proto::StageCtl;
+    use lince_stage::stage::spatial::WorldCtl;
+    let (tx, rx) = std::sync::mpsc::channel();
+    stage.send(StageCtl::World(WorldCtl::Effects { reply: tx }));
+    rx.recv_timeout(Duration::from_secs(10)).expect("the Stage answers")
+}
+
+/// F5 (DW-28, `04c` C8): an effect on a card in a flat view. A program that never reads its time
+/// draws one image over the card's box — `shade` at each pixel's centre — and the output rests; an
+/// edit that reads its time keeps drawing images, each in a slice of its own after a frame or
+/// alone, none past its 2 ms worst case. Lavapipe with validation and GPU-assisted validation
+/// first, then the GPU under the hang watcher.
+#[test]
+fn an_effect_on_a_card_draws_its_image_and_rests_unless_it_moves() {
+    use lince_stage::shell::placements::{Authority, Pose};
+    use lince_stage::stage::proto::StageCtl;
+    use lince_stage::stage::spatial::{Cadence, WorldCtl};
+    use std::sync::atomic::Ordering;
+    let (stage_ends, content, _dynamics) = lince_wire::channels().unwrap();
+    std::mem::forget(content);
+    let outputs = vec![HeadlessOutput { name: "effect".into(), width: W, height: H, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }];
+    let still = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv.x, uv.y, 0.25, 1.0);\n}\n";
+    let started = spawn_headless(outputs, StageConfig::default(), stage_ends, move |s| {
+        let ws = s.add_workspace();
+        let view = s.add_view(0, ws);
+        // A grey card of 200 × 100 units at the view's centre, zoom 1: x 140–340, y 85–185 px.
+        let item = s.add_item(ws, Pose::flat(0.0, 0.0), [100.0, 50.0, 0.0], 0xFF80_8080, Authority::Authored).expect("card");
+        s.set_camera(view, [0.0, 0.0], 1.0);
+        let stats = s.show_effect(view, item, still, Cadence::EveryFrame).expect("shown");
+        (view, item, stats)
+    });
+    let (mut stage, _grants, (view, item, stats)) = match started {
+        Ok(v) => v,
+        Err(e) if e.contains("Vulkan") => {
+            eprintln!("skipped: no suitable Vulkan device ({e})");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    };
+    assert!(stage.wait_until(Duration::from_secs(60), |_| stats.images.load(Ordering::Relaxed) >= 1), "the first image: {:?}", effects_probe(&mut stage));
+    assert!(stage.settle(Duration::from_millis(250), Duration::from_secs(30)), "comes to rest");
+    let img = stage.snapshot(0).unwrap();
+    let centre = px(&img, W / 2, H / 2);
+    assert!(near(centre, [128, 128, 64], 6), "shade at the card's centre: {centre:?}");
+    let left = px(&img, 150, H / 2);
+    assert!(near(left, [13, 128, 64], 8), "uv.x small at its left: {left:?}");
+    let outside = px(&img, 100, H / 2);
+    assert!(!near(outside, [13, 128, 64], 20), "nothing of it past the card: {outside:?}");
+    // At rest: one image and no more slices.
+    let before = effects_probe(&mut stage);
+    std::thread::sleep(Duration::from_millis(500));
+    let after = effects_probe(&mut stage);
+    assert_eq!(stats.images.load(Ordering::Relaxed), 1, "a still program draws once");
+    assert_eq!(after.after_frame + after.alone, before.after_frame + before.alone, "no slice at rest");
+    assert!(after.after_frame + after.alone >= 1 && !after.unavailable, "{after:?}");
+    // An edit that reads its time: its images keep coming, each slice within its worst case.
+    let moving = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv.x, 0.5 + 0.5 * sin(t * 6.0), 0.25, 1.0);\n}\n";
+    stage.send(StageCtl::World(WorldCtl::EffectSource { view, item, source: moving.into() }));
+    assert!(stage.wait_until(Duration::from_secs(60), |_| stats.images.load(Ordering::Relaxed) >= 8), "images keep coming: {:?}", effects_probe(&mut stage));
+    let p = effects_probe(&mut stage);
+    assert!(p.worst_ns_max <= 2_000_000 && p.gpu_ns_sum > 0, "{p:?}");
+    assert_eq!(stats.animated.load(Ordering::Relaxed), 1);
+    println!("effect: {p:?}; images {}, slices {}, tiles {}", stats.images.load(Ordering::Relaxed), stats.slices.load(Ordering::Relaxed), stats.tiles.load(Ordering::Relaxed));
+    let report = stage.stop().unwrap();
+    assert_eq!(report.counters.frames_skipped, 0);
+}

@@ -80,6 +80,9 @@ pub struct Checked {
     pub ops_bound: u32,
     pub shade: Handle<Function>,
     pub deform: Option<Handle<Function>>,
+    /// Whether `shade` reads its time argument: a program that does not draws the same image at any
+    /// time, so the Stage draws it once (no work at rest).
+    pub uses_time: bool,
 }
 
 /// Checks `source` for `mode` (`04c` C8 "check (Prep)"). Every finding is reported, not only the
@@ -167,7 +170,13 @@ pub fn check(source: &str, mode: EffectMode) -> Result<Checked, Vec<Diagnostic>>
         found.push(Diagnostic::plain(format!("The shader evaluates up to {ops_bound} expressions a pixel; at most {MAX_OPS}.")));
     }
     match (found.is_empty(), shade) {
-        (true, Some(shade)) => Ok(Checked { module, info, mode, ops_bound, shade, deform }),
+        (true, Some(shade)) => {
+            // `t` is `shade`'s second argument; the validator counts every reference to it (a call
+            // that passes it on counts), so a count of 0 means the image never depends on time.
+            let f = &module.functions[shade];
+            let uses_time = f.expressions.iter().any(|(h, e)| matches!(e, Expression::FunctionArgument(1)) && info[shade][h].ref_count > 0);
+            Ok(Checked { module, info, mode, ops_bound, shade, deform, uses_time })
+        }
         _ => Err(found),
     }
 }
@@ -286,13 +295,22 @@ fn lince_fs(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
 pub const TILE_VERTEX: &str = "lince_vs";
 pub const TILE_FRAGMENT: &str = "lince_fs";
 
+/// A program the engine runs (W-77): the WGSL for the Stage's naga to translate, the user's
+/// functions followed by the engine's entry points; its expression bound; whether `shade` reads
+/// its time.
+#[derive(Clone, Debug)]
+pub struct Program {
+    pub wgsl: String,
+    pub ops_bound: u32,
+    pub uses_time: bool,
+}
+
 /// The program the engine runs for `source` in `mode`, as WGSL for the Stage's naga to translate:
 /// the user's functions, checked ([`check`]), then the engine's entry points ([`TILE_WGSL`]),
-/// validated whole with immediates (the Stage's capability). Its expression bound with it.
-/// Diagnostics as `check`'s; the user's lines keep their numbers (the engine's come after them).
-/// Flat and albedo only: a volume is marched by the engine against the world layer's depth, not
-/// built yet.
-pub fn program(source: &str, mode: EffectMode) -> Result<(String, u32), Vec<Diagnostic>> {
+/// validated whole with immediates (the Stage's capability). Diagnostics as `check`'s; the user's
+/// lines keep their numbers (the engine's come after them). Flat and albedo only: a volume is
+/// marched by the engine against the world layer's depth, not built yet.
+pub fn program(source: &str, mode: EffectMode) -> Result<Program, Vec<Diagnostic>> {
     if matches!(mode, EffectMode::Volume { .. }) {
         return Err(vec![Diagnostic::plain("Volume effects are not available yet.")]);
     }
@@ -305,20 +323,65 @@ pub fn program(source: &str, mode: EffectMode) -> Result<(String, u32), Vec<Diag
     naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::IMMEDIATES)
         .validate(&module)
         .map_err(|e| vec![Diagnostic::plain(format!("The program with the engine's entry points does not validate: {}", e.as_inner()))])?;
-    Ok((wrapped, checked.ops_bound))
+    Ok(Program { wgsl: wrapped, ops_bound: checked.ops_bound, uses_time: checked.uses_time })
+}
+
+/// What one pixel of an effect tile costs at most on a device, at its lowest clock (`04c` C8):
+/// `ns_per_op` per evaluated expression (U13) and `ns_per_px` that every pixel pays whatever its
+/// program (rasterising it and writing it). From the device's calibration.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TileCost {
+    pub ns_per_op: f64,
+    pub ns_per_px: f64,
+}
+
+impl TileCost {
+    /// Until a device has been calibrated at its lowest clock (the Stage's DW-27): U13 = 7 × 10⁻³ ns
+    /// (the highest single render's 2.7 × 10⁻³ at this GPU's usual clock times DW-22's 2.4 at its
+    /// lowest, rounded up), and a pixel's write at 0.6 ns (a 16-pixel-a-clock back end at 100 MHz).
+    pub const UNCALIBRATED: TileCost = TileCost { ns_per_op: 7.0e-3, ns_per_px: 0.6 };
+
+    /// One pixel of a program of `ops_bound` in `mode` at most, ns.
+    pub fn per_px(self, ops_bound: u32, mode: EffectMode) -> f64 {
+        self.ns_per_px.max(0.0) + mode.steps() as f64 * ops_bound.max(1) as f64 * self.ns_per_op.max(1e-6)
+    }
 }
 
 /// A tile's largest area for a program of `ops_bound` in `mode`, px: as large as fits one slice's
-/// worst case (2 ms) at `ns_per_op` per evaluated expression and pixel (U13, from the calibration),
-/// at most 256 × 256, at least one pixel.
-pub fn tile_px(ops_bound: u32, mode: EffectMode, ns_per_op: f64) -> u64 {
-    let per_px = mode.steps() as f64 * ops_bound.max(1) as f64 * ns_per_op.max(1e-6);
-    ((SLICE_WORST_NS / per_px) as u64).clamp(1, TILE_MAX_PX)
+/// worst case (2 ms) at `cost`, at most 256 × 256, at least one pixel.
+pub fn tile_px(ops_bound: u32, mode: EffectMode, cost: TileCost) -> u64 {
+    ((SLICE_WORST_NS / cost.per_px(ops_bound, mode)) as u64).clamp(1, TILE_MAX_PX)
 }
 
-/// A tile's worst case, ns: its pixels × the steps × the bound × U13 (`04c` C8).
-pub fn worst_ns(px: u64, ops_bound: u32, mode: EffectMode, ns_per_op: f64) -> f64 {
-    px as f64 * mode.steps() as f64 * ops_bound as f64 * ns_per_op
+/// A tile's worst case, ns: its pixels × what a pixel costs at most (`04c` C8: the steps × the
+/// bound × U13, plus the pixel's own write).
+pub fn worst_ns(px: u64, ops_bound: u32, mode: EffectMode, cost: TileCost) -> f64 {
+    px as f64 * cost.per_px(ops_bound, mode)
+}
+
+/// The side of the square tiles a program whose tiles may hold `tile_px` pixels is drawn in: the
+/// largest whole side whose square fits, at least 1, at most 256.
+pub fn tile_side(tile_px: u64) -> u32 {
+    ((tile_px.min(TILE_MAX_PX) as f64).sqrt().floor() as u32).clamp(1, 256)
+}
+
+/// Tile `i` of an image of `size` cut into squares of `side` in rows, `[x, y, w, h]` (the last
+/// column and row narrower); `None` past the last tile. The count is [`tile_count`].
+pub fn tile_at(size: [u32; 2], side: u32, i: u32) -> Option<[u32; 4]> {
+    let side = side.max(1);
+    let cols = size[0].div_ceil(side);
+    let (cx, cy) = (i.checked_rem(cols)?, i.checked_div(cols)?);
+    let (x, y) = (cx.checked_mul(side)?, cy.checked_mul(side)?);
+    if x >= size[0] || y >= size[1] {
+        return None;
+    }
+    Some([x, y, side.min(size[0] - x), side.min(size[1] - y)])
+}
+
+/// How many tiles of `side` an image of `size` has.
+pub fn tile_count(size: [u32; 2], side: u32) -> u32 {
+    let side = side.max(1);
+    size[0].div_ceil(side).saturating_mul(size[1].div_ceil(side))
 }
 
 #[cfg(test)]
@@ -328,9 +391,10 @@ mod tests {
     #[test]
     fn a_program_wraps_a_checked_shade_and_reports_the_engines_names() {
         let ok = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv.x, uv.y, t, 1.0); }";
-        let (wrapped, ops) = program(ok, EffectMode::Flat).expect("wraps");
-        assert!(wrapped.starts_with(ok) && wrapped.contains("fn lince_fs"), "the user's lines first");
-        assert_eq!(ops, check(ok, EffectMode::Flat).unwrap().ops_bound);
+        let p = program(ok, EffectMode::Flat).expect("wraps");
+        assert!(p.wgsl.starts_with(ok) && p.wgsl.contains("fn lince_fs"), "the user's lines first");
+        assert_eq!(p.ops_bound, check(ok, EffectMode::Flat).unwrap().ops_bound);
+        assert!(p.uses_time);
         // A user's name the engine uses is refused with a diagnostic that says so.
         let clash = "fn lince_vs() -> f32 { return 1.0; }\nfn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(lince_vs()); }";
         let found = program(clash, EffectMode::Flat).expect_err("a clash");
@@ -426,13 +490,48 @@ fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {
 
     #[test]
     fn a_tile_fits_two_milliseconds_at_its_worst() {
-        let u13 = 0.01;
+        let cost = TileCost { ns_per_op: 0.01, ns_per_px: 0.6 };
         // A cheap flat effect: the largest tile.
-        assert_eq!(tile_px(16, EffectMode::Flat, u13), TILE_MAX_PX);
+        assert_eq!(tile_px(16, EffectMode::Flat, cost), TILE_MAX_PX);
         // The dearest volume: a tile whose worst case is at most 2 ms.
-        let px = tile_px(MAX_OPS, EffectMode::Volume { steps: 64 }, u13);
+        let px = tile_px(MAX_OPS, EffectMode::Volume { steps: 64 }, cost);
         assert!(px < TILE_MAX_PX && px > 0);
-        assert!(worst_ns(px, MAX_OPS, EffectMode::Volume { steps: 64 }, u13) <= SLICE_WORST_NS);
-        assert!(worst_ns(px + 1, MAX_OPS, EffectMode::Volume { steps: 64 }, u13) > SLICE_WORST_NS * 0.999);
+        assert!(worst_ns(px, MAX_OPS, EffectMode::Volume { steps: 64 }, cost) <= SLICE_WORST_NS);
+        assert!(worst_ns(px + 1, MAX_OPS, EffectMode::Volume { steps: 64 }, cost) > SLICE_WORST_NS * 0.999);
+        // Every pixel pays its write, whatever its program.
+        assert!(worst_ns(1000, 1, EffectMode::Flat, cost) >= 600.0);
+    }
+
+    #[test]
+    fn a_program_that_never_reads_its_time_is_known() {
+        let still = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv, 0.5, 1.0); }";
+        assert!(!program(still, EffectMode::Flat).expect("passes").uses_time);
+        // Time passed on to a helper counts.
+        let passed = "fn wave(x: f32, t: f32) -> f32 { return sin(x + t); }\nfn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(wave(uv.x, t)); }";
+        assert!(program(passed, EffectMode::Flat).expect("passes").uses_time);
+        assert!(program(RINGS, EffectMode::Flat).expect("passes").uses_time);
+    }
+
+    #[test]
+    fn an_image_is_cut_into_tiles_that_cover_it_once() {
+        let size = [600u32, 260];
+        let side = tile_side(256 * 256);
+        assert_eq!(side, 256);
+        let n = tile_count(size, side);
+        assert_eq!(n, 3 * 2);
+        let mut covered = 0u64;
+        for i in 0..n {
+            let [x, y, w, h] = tile_at(size, side, i).expect("a tile");
+            assert!(w > 0 && h > 0 && x + w <= size[0] && y + h <= size[1]);
+            covered += u64::from(w) * u64::from(h);
+        }
+        assert_eq!(covered, 600 * 260, "every pixel once");
+        assert!(tile_at(size, side, n).is_none());
+        assert_eq!(tile_at(size, side, 5), Some([512, 256, 88, 4]));
+        // A dear program's tiles are smaller; a side is never 0.
+        assert_eq!(tile_side(1000), 31);
+        assert_eq!(tile_side(0), 1);
+        assert_eq!(tile_count([0, 10], 16), 0);
+        assert!(tile_at([0, 10], 16, 0).is_none());
     }
 }

@@ -58,15 +58,20 @@ pub fn run(opts: &Options) -> Result<Value, String> {
     std::mem::forget(content);
     let scene_opts = if opts.small_scene { lince_world::fixture::H2Options::small() } else { lince_world::fixture::H2Options::default() };
     let t_build = Instant::now();
-    let (mut stage, _grants, built) = spawn_headless(vec![out], crate::stage::StageConfig { unpaced: opts.unpaced, ..Default::default() }, stage_ends, move |s| {
+    // F5 under H2 (DW-28): `LINCE_PROOF_EFFECTS=<n>` faces show an animated effect of about
+    // `LINCE_PROOF_EFFECT_OPS` operations a pixel (200).
+    let n_effects: usize = std::env::var("LINCE_PROOF_EFFECTS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let effect = super::flat_splats::effect_source(std::env::var("LINCE_PROOF_EFFECT_OPS").ok().and_then(|v| v.parse().ok()).unwrap_or(200));
+    let (mut stage, _grants, (built, effects)) = spawn_headless(vec![out], crate::stage::StageConfig { unpaced: opts.unpaced, ..Default::default() }, stage_ends, move |s| {
         let b = crate::proof::h2::build(s, 0, &scene_opts);
+        let effects: Vec<_> = b.faces.iter().take(n_effects).filter_map(|&f| s.show_effect(b.view, f, &effect, crate::stage::spatial::Cadence::EveryFrame)).collect();
         // The flat camera, which today's hit test still reads for a spatial view, far from every
         // item: a press on the view is its background, i.e. a look (until picking in 3D).
         s.set_camera(b.view, [1.0e7, 1.0e7], 1.0);
         for (keysym, cmd) in [(XK_W, command::CAMERA_FORWARD), (XK_LEFT, command::CAMERA_TURN_LEFT), (XK_RIGHT, command::CAMERA_TURN_RIGHT), (XK_UP, command::CAMERA_TURN_UP), (XK_DOWN, command::CAMERA_TURN_DOWN)] {
             s.set_binding(Mods(0), keysym, Some(cmd));
         }
-        b
+        (b, effects)
     })?;
     let build_s = t_build.elapsed().as_secs_f64();
     let view = built.view;
@@ -92,6 +97,13 @@ pub fn run(opts: &Options) -> Result<Value, String> {
     let path = built.path.clone();
     let course = path.duration();
     probe(&mut stage, true);
+    let effects_probe = |stage: &mut crate::proof::device::DeviceStage| {
+        let (tx, rx) = mpsc::channel();
+        stage.send(StageCtl::World(WorldCtl::Effects { reply: tx }));
+        rx.recv_timeout(Duration::from_secs(5)).unwrap_or_default()
+    };
+    let images = || effects.iter().map(|s| s.images.load(std::sync::atomic::Ordering::Relaxed)).collect::<Vec<u64>>();
+    let (fx0, im0) = (effects_probe(&mut stage), images());
     let (res0, tasks0, t0) = (Resources::now(Some(&stage.status)), procfs::tasks(), now_ns());
     key(&mut stage, KEY_W, true);
     let start = Instant::now();
@@ -135,6 +147,7 @@ pub fn run(opts: &Options) -> Result<Value, String> {
         }
     }
     let t1 = now_ns();
+    let (fx1, im1) = (effects_probe(&mut stage), images());
     let (res1, tasks1) = (Resources::now(Some(&stage.status)), procfs::tasks());
     let fly_probe = probe(&mut stage, true);
     let fly_end = pose(&mut stage);
@@ -192,6 +205,13 @@ pub fn run(opts: &Options) -> Result<Value, String> {
     fly["course_reached_s"] = json!(round(tau as f64, 2));
     fly["pilot_ticks"] = json!(ticks);
     fly["camera_at_end"] = json!(fly_end.map(|c| [round(c.pos.x, 1), round(c.pos.y, 1), round(c.pos.z, 1)]));
+    if !effects.is_empty() {
+        let d: Vec<u64> = im0.iter().zip(&im1).map(|(a, b)| b - a).collect();
+        fly["effects"] = super::flat_splats::effects_delta(&fx0, &fx1, &d, (t1 - t0) as f64 / 1e9);
+        fly["effects"]["count"] = json!(effects.len());
+        fly["effects"]["ops_bound"] = json!(effects[0].ops_bound.load(std::sync::atomic::Ordering::Relaxed));
+        fly["effects"]["res_pct"] = json!(effects.iter().map(|s| s.res_pct.load(std::sync::atomic::Ordering::Relaxed)).collect::<Vec<_>>());
+    }
     Ok(json!({
         "scenario": "h2-fly",
         "host": "headless",

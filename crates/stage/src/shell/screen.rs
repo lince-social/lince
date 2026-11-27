@@ -418,6 +418,19 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Moves pinned element `row`'s pin and places it again, as a drag of it does, with no
+    /// restack; `false` when it is not pinned (DS-81's follower, moved each turn the pointer does).
+    pub(crate) fn move_pin(&mut self, row: Row, pin: ScreenPin) -> bool {
+        match self.screen.pins.get_mut(&row) {
+            Some(p) => {
+                *p = pin;
+                self.place_pinned(row);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// An output changed size or usable rectangle: the pinned elements of its screens are placed
     /// again.
     pub(crate) fn screen_resized(&mut self, output: usize) {

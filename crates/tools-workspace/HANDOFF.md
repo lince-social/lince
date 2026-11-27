@@ -6,6 +6,23 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
+## Made by Stage · shell under main's one-off, round 10 (2026-11-27, Elements and Content paused)
+
+- **Overview's drag between previews** (OV24–OV32; stage DS-81, Content's `World::preview_drag`):
+  each item button can be dragged onto another card's preview. Past 5 px the Stage takes the drag,
+  carrying the item, with the floating card made on demand (`overview::DRAG_CARD`: 220 px wide at
+  most 80 % of Overview, surface colour, 2 px accent border, menu layer, never hit, out of the
+  accessibility tree) that the Stage keeps 12 px below and right of the pointer inside Overview.
+  Over a card its preview gets the 3 px accent outline (`TARGET_BORDER`) and the card reads "Move
+  {item} to {workspace} · Escape cancels" (`DRAG_ANYWHERE` elsewhere); the pointer's height in the
+  list drives edge scrolling (`overview::edge`, C-120). The end clears the outline and stops the
+  scrolling; a moved item's button takes the keyboard once the Program's refresh shows it in its
+  new card (OV29). `Escape` cancels the drag only (the Stage takes it); a refusal is the Program's
+  `CommandRefused` under `command::PREVIEW_MOVE` (the refused-command notice shows it). Not built:
+  slots beside an item (OV27: the Stage has no tiled workspaces). Test `overlays`
+  `ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keyboard`; the rig
+  records `ShellRequest::PreviewDrag` (`Rig::preview_drags`).
+
 ## Made by Content under main's one-off, round 9 (2026-11-26, Elements paused)
 
 - **Overview's hover highlight** (EL-53; Content's C-119 on the Stage's new `HOVER` regions, main's
@@ -17,8 +34,8 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
   attached in the tree's root now (C-119), so Overview itself is reachable when opened later.
 - **Edge scrolling's entry** (EL-53, OV33–OV34; Content's C-120): `Workspace::overview_edge(w,
   item, y)` with a drag's pointer height in the list's viewport scrolls both lists by themselves
-  near an edge (`overview::EDGE_SPEED`, 100 % of a viewport a second). **Waits for** the Stage's
-  drag between previews (OV26–OV32) to call it with the pointer's place.
+  near an edge (`overview::EDGE_SPEED`, 100 % of a viewport a second). Driven by the drag between
+  previews since round 10 (stage DS-81, above).
 - Tests `overlays` `ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_tree`,
   `ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves`.
 - **The picker names a new file** (EL-54, on Content's C-121 create-only grant, 01e55ad3): asked
@@ -449,9 +466,9 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    arm and file follow its current items).
 4. **Overview's previews: done** (EL-51, round 8; the Program sets `Model::overview_spaces`
    since 849ece69, its P-62). Round 9 (EL-53): the hover highlight, the backdrop out of the tree,
-   edge scrolling driven from Content's group (`Workspace::overview_edge`). Left: dragging an item
-   to another workspace (the Stage's, OV26–OV32; it calls `overview_edge` with the pointer's height
-   while it drags), file hover and four-finger gestures (the Stage's); the settings section
+   edge scrolling driven from Content's group (`Workspace::overview_edge`). Round 10 (stage DS-81,
+   shell under main's one-off): dragging an item to another workspace. Left: slots beside an item
+   (OV27, once the Stage tiles), file hover and four-finger gestures (the Stage's); the settings section
    (OV43–OV48, with "Edge scroll speed").
 5. **The toolbar on narrow outputs** — done (EL-41 with the Stage's DS-46): what does not fit the
    width opens from "More controls".

@@ -400,6 +400,110 @@ fn ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_
     assert!(!backdrop, "the backdrop is not a group of the tree");
 }
 
+/// An item's button dragged onto another card's preview (OV24–OV32, stage DS-81): past 5 px the
+/// Stage is asked to take the drag, carrying the item, with the floating card made on demand; over
+/// a card its preview is outlined and the floating card says where the item goes; near the list's
+/// bottom the lists scroll; the end clears the outline and stops the scrolling; once the item
+/// shows in its new card (the Program's refresh), its button there has the keyboard.
+#[test]
+fn ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keyboard() {
+    use lince_content::rows::NodeIdx;
+    use lince_tools_workspace::overview::{DRAG_ANYWHERE, TARGET_BORDER};
+    use lince_wire::{Mods, PointerKind, PointerSource, PreviewAt, UiEvent, button};
+    let (mut rig, ws, items) = start();
+    let m = ws.model();
+    let rows = |active: u32| vec![WorkspaceRow { id: 1, number: Some(1), name: "Home".into(), active: active == 1 }, WorkspaceRow { id: 2, number: Some(2), name: "Work".into(), active: active == 2 }];
+    rig.w().set(m.workspaces, rows(1));
+    rig.w().set(m.overview_items, vec![(1, OverviewItem { item: 10, name: "Notes".into(), rect: [0.0; 4], focused: false })]);
+    rig.w().set(m.overview_spaces, vec![
+        OverviewSpace { workspace: 1, stage: 11, content: None, boxes: vec![(10, [0.0, 0.0, 400.0, 300.0])] },
+        OverviewSpace { workspace: 2, stage: 12, content: Some([0.0, 0.0, 800.0, 400.0]), boxes: vec![] },
+    ]);
+    ws.open_overview(rig.w(), items.overview);
+    rig.pump();
+    let backdrop = rig.previews.keys().next().expect("the backdrop's previews").0;
+    let notes = rig.find(Role::Button, "Notes");
+    let r = rig.d.node_rect(notes).expect("laid out");
+    let (item, node, bind_gen, local, _) = rig.d.hit([r[0] + r[2] / 2.0, r[1] + r[3] / 2.0]).expect("the button");
+    assert_eq!(item, items.overview);
+    let pointer = |rig: &mut Rig, kind: PointerKind, dy: f32| {
+        rig.d.send(UiEvent::Pointer { seq: 0, source: PointerSource::Mouse, item, node, bind_gen, kind, local: [local[0], local[1] + dy], mods: Mods(0), pen: None, time: 0 });
+        rig.pump();
+    };
+    pointer(&mut rig, PointerKind::Press { button: button::LEFT, clicks: 1 }, 0.0);
+    pointer(&mut rig, PointerKind::Motion, 3.0);
+    assert!(rig.preview_drags.is_empty(), "under 5 px it is still a press");
+    pointer(&mut rig, PointerKind::Motion, 8.0);
+    let card = match rig.preview_drags.as_slice() {
+        [(i, n, 10, Some(card))] if *i == items.overview && *n == node.0 => *card,
+        other => panic!("one drag of Notes with a floating card: {other:?}"),
+    };
+    assert!(rig.declares.iter().any(|(i, _)| *i == card), "the floating card made on demand");
+    // The floating card's text (its root's card's label).
+    let text = |rig: &mut Rig| {
+        let w = rig.w();
+        let root = w.items.get(&card).expect("the card").root;
+        let frame: NodeIdx = w.rows.children(root).next().expect("its frame");
+        let label = w.rows.children(frame).next().expect("its text");
+        rig.text_of(label)
+    };
+    assert_eq!(text(&mut rig), DRAG_ANYWHERE);
+    // The Stage takes the press: no click (Overview stays open, nothing opened).
+    pointer(&mut rig, PointerKind::Cancel, 8.0);
+    pointer(&mut rig, PointerKind::Release { button: button::LEFT }, 8.0);
+    assert!(rig.shown(items.overview), "a drag is not a click");
+    // Over Work's card: its preview outlined, the floating card says so.
+    let work_title = rig.find(Role::Button, "2 · Work");
+    let work_preview = {
+        let w = rig.w();
+        let card_node = w.rows.parent[work_title as usize];
+        w.rows.children(card_node).nth(1).expect("the preview's box")
+    };
+    let border = |rig: &mut Rig, n: NodeIdx| {
+        let w = rig.w();
+        let v = *w.styles.v(w.rows.vstyle[n as usize]);
+        (v.border, v.border_colour)
+    };
+    assert_eq!(border(&mut rig, work_preview).0, 1.0);
+    let to_work = PreviewAt { owner: backdrop, key: 2, workspace: 12 };
+    rig.d.send(UiEvent::PreviewDrag { item: items.overview, over: Some(to_work), at: [200.0, 200.0] });
+    rig.pump();
+    assert_eq!(border(&mut rig, work_preview), (TARGET_BORDER, lince_controls::look::ACCENT));
+    assert_eq!(text(&mut rig), "Move Notes to Work · Escape cancels");
+    // Near the list's bottom edge the lists scroll by themselves; in the middle they stop.
+    let group = 0x4F56_0000_0000_0000 | u64::from(items.overview);
+    let list_bottom = {
+        let w = rig.w();
+        let card_node = w.rows.parent[work_title as usize];
+        let list = w.rows.parent[card_node as usize];
+        let (_, _, b) = w.region_of(list).expect("the list's box");
+        b[1] + b[3]
+    };
+    rig.d.send(UiEvent::PreviewDrag { item: items.overview, over: Some(to_work), at: [200.0, list_bottom - 2.0] });
+    rig.pump();
+    assert!(rig.w().edge_scrolling(group), "near the bottom it scrolls");
+    // Released over Work: the outline goes, the scrolling stops, nothing else moves yet.
+    rig.d.send(UiEvent::PreviewDragEnded { item: items.overview, carry: 10, moved: Some(to_work) });
+    rig.pump();
+    assert_eq!(border(&mut rig, work_preview).0, 1.0);
+    assert!(!rig.w().edge_scrolling(group), "the end stops it");
+    // The Program carried the move out and refreshed Overview: Notes is in Work's card, and its
+    // button there has the keyboard; Overview is still open on the same active workspace.
+    rig.w().set(m.overview_items, vec![(2, OverviewItem { item: 10, name: "Notes".into(), rect: [0.0; 4], focused: false })]);
+    rig.w().set(m.overview_spaces, vec![
+        OverviewSpace { workspace: 1, stage: 11, content: None, boxes: vec![] },
+        OverviewSpace { workspace: 2, stage: 12, content: Some([0.0, 0.0, 800.0, 400.0]), boxes: vec![(10, [0.0, 0.0, 400.0, 300.0])] },
+    ]);
+    rig.pump();
+    assert!(rig.focused_is(Role::Button, "Notes"), "the moved item's button has the keyboard");
+    let focused = rig.focused().expect("focus");
+    let w = rig.w();
+    let in_card = w.rows.parent[w.rows.parent[focused as usize] as usize];
+    let title = w.rows.children(in_card).next().expect("its card's title");
+    assert_eq!(rig.text_of(title), "2 · Work");
+    assert!(rig.shown(items.overview));
+}
+
 /// Edge scrolling (OV33–OV34) on the lists' shared offset: a drag's pointer near the bottom of the
 /// list scrolls both lists by themselves, faster the nearer the edge, by the time that passed
 /// (not by the steps taken); leaving the band stops it, and the end stops it.

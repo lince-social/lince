@@ -24,7 +24,8 @@
 
 use lince_controls::look::{self, ACCENT, BORDER, INK, MUTED};
 use crate::model::{Model, Op};
-use lince_content::reactive::RtExt;
+use lince_content::drag::{PreviewDragEvent, PreviewDragStart};
+use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
@@ -53,6 +54,16 @@ pub const PREVIEW_MARGIN: f64 = 0.05;
 const ZOOM: (f64, f64) = (0.0001, 3.0);
 /// Between an item button and the list's viewport edge when the keyboard brings it into view.
 const REVEAL: f32 = 8.0;
+/// The floating card that follows the pointer while an item is dragged onto another workspace's
+/// preview (OV24): its stored title, its width (at most 80 % of Overview's) and height. The Stage
+/// keeps it 12 px below and right of the pointer, inside Overview (stage DS-81).
+pub const DRAG_CARD: &str = "Overview move";
+pub const DRAG_CARD_W: f32 = 220.0;
+pub const DRAG_CARD_H: f32 = 48.0;
+/// The floating card's text away from every card (OV25).
+pub const DRAG_ANYWHERE: &str = "Drag to an overview workspace · Escape cancels";
+/// The outline of the card a drag is over (OV26).
+pub const TARGET_BORDER: f32 = 3.0;
 
 /// An item of a workspace as Overview shows it: its name and its box in the preview, as fractions
 /// of the preview (from the Stage).
@@ -121,11 +132,38 @@ pub struct OverviewState {
     open: Cell<bool>,
     /// Overview's own list (the scroll node that takes the wheel for both elements).
     list: Cell<Option<NodeIdx>>,
+    /// Per card: its workspace row and its preview's box, where a drag's target is outlined.
+    previews: RefCell<Vec<(u32, NodeIdx)>>,
+    /// The floating card of a drag onto a preview, once made, and its text (OV24, OV25).
+    drag_card: Cell<Option<ItemId>>,
+    drag_text: Cell<Option<Signal<Arc<str>>>>,
+    /// The card outlined as a drag's target (OV26), by workspace row.
+    target: Cell<Option<u32>>,
+    /// The item the last drag moved and the card it went to: its button takes the keyboard once
+    /// it shows there (OV29).
+    moved: Cell<Option<(ItemId, u32)>>,
 }
 
 impl OverviewState {
     pub fn new() -> OverviewState {
-        OverviewState { item: Cell::new(0), workspace: Cell::new(0), backdrop: Cell::new(None), stops: RefCell::new(Vec::new()), open: Cell::new(false), list: Cell::new(None) }
+        OverviewState {
+            item: Cell::new(0),
+            workspace: Cell::new(0),
+            backdrop: Cell::new(None),
+            stops: RefCell::new(Vec::new()),
+            open: Cell::new(false),
+            list: Cell::new(None),
+            previews: RefCell::new(Vec::new()),
+            drag_card: Cell::new(None),
+            drag_text: Cell::new(None),
+            target: Cell::new(None),
+            moved: Cell::new(None),
+        }
+    }
+
+    /// The floating card of a drag onto a preview, once made (tests).
+    pub fn drag_card(&self) -> Option<ItemId> {
+        self.drag_card.get()
     }
 
     /// Whether Overview is shown.
@@ -206,10 +244,106 @@ pub fn close(w: &mut World, st: &OverviewState) {
     }
 }
 
-/// Overview is closed for good (its item removed): its backdrop goes with it.
+/// Overview is closed for good (its item removed): its backdrop and its drag's card go with it.
 pub fn forget(w: &mut World, st: &OverviewState) {
     if let Some(bd) = st.backdrop.take() {
         w.remove(&[bd]);
+    }
+    if let Some(c) = st.drag_card.take() {
+        w.remove(&[c]);
+    }
+}
+
+/// The floating card of a drag onto a preview (OV24), made the first time in Overview's
+/// workspace, in the menu layer above Overview, never hit; its text back to the one away from
+/// every card. The Stage pins it beside the pointer and shows it while the drag runs.
+fn drag_card(w: &mut World, st: &OverviewState) -> ItemId {
+    let text = match st.drag_text.get() {
+        Some(t) => t,
+        None => {
+            let t = w.signal(Arc::from(DRAG_ANYWHERE));
+            st.drag_text.set(Some(t));
+            t
+        }
+    };
+    if w.peek(text).as_deref() != Some(DRAG_ANYWHERE) {
+        w.set(text, Arc::from(DRAG_ANYWHERE));
+    }
+    if let Some(c) = st.drag_card.get() {
+        return c;
+    }
+    let c = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+    let width = (w.item_size(st.item.get())[0] * 0.8).clamp(1.0, DRAG_CARD_W);
+    w.declare(c, DRAG_CARD, drag_card_builder(text), DeclareAt { workspace: st.workspace.get(), pose: Pose::flat(0.0, 0.0), size: [width, DRAG_CARD_H], layer: layer::MENU });
+    // It follows the pointer: nothing in it for assistive technology, which moves items with the
+    // keyboard instead.
+    w.set_presentational(c, true);
+    w.build_item(c);
+    st.drag_card.set(Some(c));
+    c
+}
+
+/// The floating card: the surface colour with a 2 px accent border, its text (OV24, OV25).
+fn drag_card_builder(text: Signal<Arc<str>>) -> Builder {
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        if let Some(it) = w.items.get_mut(&item) {
+            it.body = BodyHit::None;
+        }
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).align(Align::Start, Align::Centre), Visual { fill: look::SURFACE, border: 2.0, border_colour: ACCENT, radius: 6.0, ..Visual::NONE });
+        w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| w.get(text));
+    })
+}
+
+/// The look of a card's preview box: its border, or the target's outline (OV26).
+fn preview_visual(target: bool) -> Visual {
+    if target { Visual { border: TARGET_BORDER, border_colour: ACCENT, ..Visual::NONE } } else { Visual { border: 1.0, border_colour: BORDER, ..Visual::NONE } }
+}
+
+/// Outlines the card of workspace row `card` as the drag's target, or none (OV26).
+fn outline(w: &mut World, st: &OverviewState, card: Option<u32>) {
+    let old = st.target.replace(card);
+    if old == card {
+        return;
+    }
+    let previews = st.previews.borrow().clone();
+    for (id, n) in previews {
+        if (Some(id) == old || Some(id) == card) && w.rows.is_live(n) {
+            w.set_visual(n, preview_visual(Some(id) == card));
+        }
+    }
+}
+
+/// What an item button hears of its drag onto a preview (stage DS-81): where it is — the card
+/// under the pointer outlined, the floating card's text, the list scrolling near its edge — and
+/// its end — the outline and the scrolling stopped, and a moved item's button focused once it
+/// shows in its new card (OV25, OV26, OV29, OV33).
+fn drag_heard(w: &mut World, st: &OverviewState, m: &Model, name: &str, ev: PreviewDragEvent) {
+    match ev {
+        PreviewDragEvent::Over { over, at } => {
+            let card = over.filter(|p| Some(p.owner) == st.backdrop.get()).map(|p| p.key);
+            if let Some(t) = st.drag_text.get() {
+                let ws = card.and_then(|k| w.peek(m.workspaces).and_then(|rows| rows.iter().find(|r| r.id == k).map(|r| r.name.clone())));
+                let text: Arc<str> = match ws {
+                    Some(ws) => format!("Move {name} to {ws} · Escape cancels").into(),
+                    None => Arc::from(DRAG_ANYWHERE),
+                };
+                if w.peek(t).as_deref() != Some(&*text) {
+                    w.set(t, text);
+                }
+            }
+            outline(w, st, card);
+            // The pointer's height in the list's viewport: near its top or bottom it scrolls.
+            let y = st.list.get().and_then(|l| w.region_of(l)).map(|(_, _, r)| at[1] - r[1]);
+            edge(w, st, y);
+        }
+        PreviewDragEvent::Ended { carry, moved } => {
+            outline(w, st, None);
+            edge(w, st, None);
+            if let Some(p) = moved.filter(|p| Some(p.owner) == st.backdrop.get()) {
+                st.moved.set(Some((carry, p.key)));
+            }
+        }
     }
 }
 
@@ -303,7 +437,9 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         // The preview's width as laid out: the column's, at most a card's.
         let width = (w.item_size(s.item.get())[0] - 2.0 * PAD).clamp(1.0, CARD_W);
         let mut stops: Vec<Vec<NodeIdx>> = Vec::with_capacity(rows.len());
+        let mut previews: Vec<(u32, NodeIdx)> = Vec::with_capacity(rows.len());
         let mut first_focus = None;
+        let mut moved_focus = None;
         for r in &rows {
             let card = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
             w.semantics(card, Semantics { role: Role::ListItem, ..Default::default() });
@@ -320,7 +456,8 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
             // items' buttons over it.
             let space = spaces.iter().find(|sp| sp.workspace == r.id);
             let live = space.is_some();
-            let preview = w.node(card, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(PREVIEW_H)), Visual { border: 1.0, border_colour: BORDER, ..Visual::NONE });
+            let preview = w.node(card, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(PREVIEW_H)), preview_visual(s.target.get() == Some(r.id)));
+            previews.push((r.id, preview));
             let fitted = space.and_then(OverviewSpace::fitted);
             let mut its: Vec<(OverviewItem, [f32; 4])> = items
                 .iter()
@@ -353,8 +490,17 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
                     mm.push(Op::OpenWorkspace { workspace: id, item: Some(target) });
                     close(w, &ss);
                 });
+                // Dragged onto another card's preview, the item moves to that workspace (OV24–OV32,
+                // stage DS-81): the Stage takes the drag; the floating card follows the pointer.
+                let (s2, s3, m3, name) = (s.clone(), s.clone(), m.clone(), it.name.clone());
+                w.preview_drag(b, Rc::new(move |w: &mut World, _| Some(PreviewDragStart { carry: target, follower: Some(drag_card(w, &s2)) })), Some(Rc::new(move |w: &mut World, _, ev| drag_heard(w, &s3, &m3, &name, ev))));
                 if r.active && it.focused {
                     first_focus = Some(b);
+                }
+                // The item a drag moved here takes the keyboard (OV29).
+                if s.moved.get() == Some((it.item, id)) {
+                    s.moved.set(None);
+                    moved_focus = Some(b);
                 }
                 card_stops.push(b);
             }
@@ -364,6 +510,8 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
             stops.push(card_stops);
         }
         *s.stops.borrow_mut() = stops.clone();
+        *s.previews.borrow_mut() = previews;
+        let first_focus = moved_focus.or(first_focus);
         // The arrows move between titles and along a card (OV19), the list following; Escape
         // closes (OV5).
         for (ci, card) in stops.iter().enumerate() {

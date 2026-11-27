@@ -143,6 +143,10 @@ pub mod command {
     /// Show the workspace the output with the pointer showed before the one it shows now: each
     /// output keeps its own history (`05m` §2), so two of these go back and forth (stage DS-70).
     pub const WORKSPACE_BACK: u32 = 0x0001_000B;
+    /// The move a drag onto a live preview asked for (`ShellRequest::PreviewDrag`): never bound;
+    /// the Program's refusal of it comes back as `UiEvent::CommandRefused` under it, so the element
+    /// the drag started in can say so (Overview's notice, OV30; stage DS-81).
+    pub const PREVIEW_MOVE: u32 = 0x0001_000C;
     /// `SELECT_WORKSPACE + k` shows the workspace at position `k` (from 0, below 256) of the user's
     /// order ("Select workspace k + 1", `Mod+1`…`Mod+9`); past the end, nothing.
     pub const SELECT_WORKSPACE: u32 = 0x0001_0100;

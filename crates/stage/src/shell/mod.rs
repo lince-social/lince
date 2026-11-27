@@ -10,6 +10,7 @@ pub mod files;
 pub(crate) mod frames;
 pub mod moves;
 pub mod placements;
+pub(crate) mod preview_drag;
 pub(crate) mod previews;
 pub(crate) mod recycle;
 pub(crate) mod remove;

@@ -382,6 +382,8 @@ impl Content {
             UiEvent::DragOutEnded { item, dropped } => self.w.drag_out_ended(item, dropped),
             // Released over a program, which finished with it: a move removes what moved (DS-65).
             UiEvent::DragOutFinished { item, action } => self.w.drag_out_finished(item, action),
+            UiEvent::PreviewDrag { item, over, at } => self.w.preview_drag_over(item, over, at),
+            UiEvent::PreviewDragEnded { item, carry, moved } => self.w.preview_drag_ended(item, carry, moved),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }

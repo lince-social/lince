@@ -255,6 +255,20 @@ pub enum UiEvent {
     /// move's end; `Some(Copy)` — it kept a copy; `None` — it gave up, or the source went (stage
     /// DS-65). Each `DragOut` ends with exactly one of this and `DragOutEnded`.
     DragOutFinished { item: ItemId, action: Option<crate::drag::DropAction> },
+    /// Where a move between previews of `item` (`ShellRequest::PreviewDrag`) is: `over`, the live
+    /// preview under the pointer (any element's; none between them), and `at`, the pointer in
+    /// `item`'s space (logical px), for edge scrolling (OV33). Sent when the drag starts and
+    /// whenever either changes, at most once per Stage turn, newest only; a list scrolling under a
+    /// still pointer changes `over` (stage DS-81).
+    PreviewDrag { item: ItemId, over: Option<crate::drag::PreviewAt>, at: [f32; 2] },
+    /// The move between previews of `item` that carried element `carry` ended, exactly once per
+    /// `ShellRequest::PreviewDrag`. `moved`: released over this preview of another workspace, and
+    /// the move was asked of the Program, which may still refuse it (`CommandRefused` with
+    /// `command::PREVIEW_MOVE`). `None`: released between previews or over `carry`'s own
+    /// workspace, cancelled (`Escape`, the output resized, its canvas switched workspace, another
+    /// element took the keyboard, `carry` or `item` went or hid), or not honoured (no press held).
+    /// The follower is hidden (stage DS-81).
+    PreviewDragEnded { item: ItemId, carry: ItemId, moved: Option<crate::drag::PreviewAt> },
 }
 
 /// Where a value drag is (`UiEvent::Value`).

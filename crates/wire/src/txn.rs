@@ -395,6 +395,21 @@ pub enum ShellRequest {
     /// removed element's previews go. Refused for a workspace the Stage does not have or a screen
     /// workspace (stage DS-76).
     Preview { item: ItemId, key: u32, slot: u32, rect: [f32; 4], clip: u32, workspace: Option<u8> },
+    /// Content's press on control `node` of `item` became a drag that moves element `carry` to
+    /// the workspace of the live preview (`Preview`) it is released over: Overview's item button
+    /// (`05ac` §3, OV24–OV32). Honoured only while the Stage holds that press's implicit grab —
+    /// the press then ends for Content as a `Cancel`, so its release is no click. Until the drag
+    /// ends the Stage shows element `follower`, if any (the floating card Content declared),
+    /// pinned in the screen layer with its top-left 12 px below and right of the pointer, kept
+    /// inside `item`'s box as it shows and moved in the frame the pointer moves; reports the
+    /// preview under the pointer and where the pointer is ([`crate::UiEvent::PreviewDrag`]);
+    /// takes `Escape`, which cancels the drag only. A release over a preview of another workspace
+    /// asks the Program for the move, as "Move item to workspace N" does, under
+    /// [`crate::screen::command::PREVIEW_MOVE`] (a refusal comes back as
+    /// `UiEvent::CommandRefused` with it). Every request ends with exactly one
+    /// [`crate::UiEvent::PreviewDragEnded`] — at once when it is not honoured — and the follower
+    /// is hidden then (stage DS-81).
+    PreviewDrag { item: ItemId, node: crate::hit::NodeRef, carry: ItemId, follower: Option<ItemId> },
 }
 
 /// A font instance the Stage must learn about.

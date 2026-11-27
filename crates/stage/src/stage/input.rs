@@ -257,6 +257,9 @@ pub(crate) enum Grab {
     /// A value control's track (`hit_flags::VALUE`): the value follows the pointer; `rect` and
     /// `space` are the region's, `last` the fraction last applied.
     Value { item: ItemId, node: NodeRef, bind_gen: u32, button: u32, track: lince_wire::ValueTrack, rect: [f32; 4], space: u32, last: [f32; 2] },
+    /// A press on a control of `item` became a move between live previews
+    /// (`ShellRequest::PreviewDrag`, DS-81): the rest is in `Seat::preview_drag`.
+    PreviewDrag { item: ItemId, button: u32 },
 }
 
 /// The seat: one pointer (the mouse) and the keyboard, with the routing state (C12.1).
@@ -362,6 +365,8 @@ pub(crate) struct Seat {
     confine_scratch: Vec<[f64; 4]>,
     /// The element whose content the pointer drags out of the canvas (DS-43).
     pub canvas_drag: Option<ItemId>,
+    /// The move between live previews under way (DS-81).
+    pub preview_drag: Option<crate::shell::preview_drag::PreviewDrag>,
     /// What the user asked of the 3D camera of a canvas in 3D since its controller last took it
     /// (DS-68).
     pub camera3d: crate::input::camera3d::Camera3dInput,
@@ -545,6 +550,7 @@ impl Default for Seat {
             host_cursor: None,
             confine_scratch: Vec::new(),
             canvas_drag: None,
+            preview_drag: None,
             camera3d: crate::input::camera3d::Camera3dInput::default(),
             canvas_drag_over: None,
             canvas_drop: None,
@@ -2178,6 +2184,8 @@ impl<H: Host> Stage<H> {
                     self.set_live_rect(view, Some(rect));
                 }
             }
+            // The follower and the preview under the pointer follow in this turn's tick (DS-81).
+            Grab::PreviewDrag { .. } => {}
             Grab::Value { item, node, bind_gen, button, track, rect, space, last } => {
                 let q = self.node_local_at(o, pos, item, space);
                 let f = track.fraction(rect, q);
@@ -2233,7 +2241,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    fn send_pointer(&mut self, item: ItemId, node: NodeRef, bind_gen: u32, kind: PointerKind, local: [f32; 2], t_dev: Ns) {
+    pub(crate) fn send_pointer(&mut self, item: ItemId, node: NodeRef, bind_gen: u32, kind: PointerKind, local: [f32; 2], t_dev: Ns) {
         self.send_pointer_from(PointerSource::Mouse, item, node, bind_gen, kind, local, t_dev);
     }
 
@@ -2244,7 +2252,7 @@ impl<H: Host> Stage<H> {
         self.links.ui_tx.send(UiEvent::Pointer { seq, source, item, node, bind_gen, kind, local, mods: self.seat.mods, pen: None, time: t_dev });
     }
 
-    fn item_local_at(&self, o: usize, pos: [f64; 2], item: ItemId) -> Option<[f32; 2]> {
+    pub(crate) fn item_local_at(&self, o: usize, pos: [f64; 2], item: ItemId) -> Option<[f32; 2]> {
         let row = self.item_row(item)?;
         let world = self.view_point(self.view_of_row(o, row)?, pos);
         self.world_to_item(row, world)
@@ -2428,6 +2436,13 @@ impl<H: Host> Stage<H> {
             Grab::Value { item, node, bind_gen, button, last, .. } if button == btn => {
                 self.seat.value_move = None;
                 self.links.ui_tx.send(UiEvent::Value { item, node, bind_gen, fraction: last, phase: lince_wire::ValuePhase::End });
+            }
+            Grab::PreviewDrag { button, .. } if button == btn => {
+                // Over a preview of another workspace the move is asked for (DS-81); then what
+                // lies under the pointer has it again.
+                self.preview_drag_released(o, pos);
+                self.flush_deliveries();
+                self.pointer_motion(o, pos, t_dev);
             }
             Grab::Move { row, start, .. } => {
                 self.counters.gestures_ended += 1;
@@ -2822,6 +2837,13 @@ impl<H: Host> Stage<H> {
                 self.seat.grab = Grab::None;
                 self.seat.program.push(ProgramInput { seq, window: NO_WINDOW, ev: ProgramEv::DragCancel {}, time: t_dev });
                 self.end_canvas_drag(None);
+            }
+            return seq;
+        }
+        // `Escape` during a move between previews cancels the move only (OV32, DS-81).
+        if self.seat.preview_drag.is_some() && keysym == KEY_ESCAPE {
+            if pressed {
+                self.end_preview_drag(None);
             }
             return seq;
         }
@@ -3221,6 +3243,10 @@ impl<H: Host> Stage<H> {
         if !self.shell.previews.list.is_empty() {
             self.place_previews();
         }
+        // A move between previews: its follower and the preview under the pointer (DS-81).
+        if self.seat.preview_drag.is_some() {
+            self.preview_drag_tick();
+        }
         self.place_tooltips();
         self.place_highlight();
         if self.screen.files.open() {
@@ -3535,6 +3561,8 @@ impl<H: Host> Stage<H> {
                 self.camera_looking(view, false);
                 self.seat.grab = Grab::None;
             }
+            // The pointer is cancelled: the move between previews moves nothing (OV31).
+            Grab::PreviewDrag { .. } => self.end_preview_drag(None),
             Grab::Pan { .. } | Grab::Select { .. } | Grab::None => self.seat.grab = Grab::None,
         }
         if self.seat.program_drag {

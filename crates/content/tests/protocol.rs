@@ -1197,6 +1197,65 @@ fn a_program_that_finished_a_drop_says_whether_it_took_the_content_away() {
     assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::Remove { items } if items == &vec![1])), "{:?}", d.shell);
 }
 
+/// A control dragged onto a live preview (stage DS-81, Overview's item buttons): under 5 px it
+/// stays a click; past them what moves and the follower are asked for once and the Stage is asked
+/// to take the drag; the control hears where it is and its end, once; another item's events change
+/// nothing.
+#[test]
+fn a_press_that_travels_5_px_drags_an_element_onto_previews() {
+    use lince_content::drag::{PreviewDragEvent, PreviewDragStart};
+    use lince_wire::{PreviewAt, ShellRequest};
+    let mut d = double();
+    let (built, clicks) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+    let heard: Rc<RefCell<Vec<PreviewDragEvent>>> = Rc::default();
+    let (b2, c2, h2) = (built.clone(), clicks.clone(), heard.clone());
+    d.w().add_item(1, "Overview", Rc::new(move |w: &mut World, _, root| {
+        let t = w.label(root, LayoutStyle::default().pad(4.0), ink(14.0), "Notes");
+        let c = c2.clone();
+        w.on_click(t, Action::Fn(Rc::new(move |_, _| c.set(c.get() + 1))));
+        let b = b2.clone();
+        let h = h2.clone();
+        w.preview_drag(t, Rc::new(move |_: &mut World, _| {
+            b.set(b.get() + 1);
+            Some(PreviewDragStart { carry: 42, follower: Some(43) })
+        }), Some(Rc::new(move |_: &mut World, _, ev| h.borrow_mut().push(ev))));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 100.0], Lod::Live);
+    d.pump();
+    let (item, node, bind_gen, local, flags) = d.hit([10.0, 10.0]).expect("the label's region");
+    assert_ne!(flags & lince_wire::hit_flags::DRAG, 0, "it says it can be dragged");
+    let pointer = |d: &mut StageDouble, seq: u64, kind: PointerKind, at: [f32; 2]| {
+        d.send(UiEvent::Pointer { seq, source: PointerSource::Mouse, item, node, bind_gen, kind, local: at, mods: Mods(0), pen: None, time: 0 });
+    };
+    // 4 px and back: a click, nothing asked.
+    pointer(&mut d, 200, PointerKind::Press { button: button::LEFT, clicks: 1 }, local);
+    pointer(&mut d, 201, PointerKind::Motion, [local[0] + 4.0, local[1]]);
+    pointer(&mut d, 202, PointerKind::Release { button: button::LEFT }, local);
+    d.pump();
+    assert_eq!((clicks.get(), built.get()), (1, 0));
+    assert!(!d.shell.iter().any(|r| matches!(r, ShellRequest::PreviewDrag { .. })));
+    // 6 px, then more: the Stage is asked once, with what moves and the follower.
+    pointer(&mut d, 203, PointerKind::Press { button: button::LEFT, clicks: 1 }, local);
+    pointer(&mut d, 204, PointerKind::Motion, [local[0], local[1] + 6.0]);
+    pointer(&mut d, 205, PointerKind::Motion, [local[0], local[1] + 12.0]);
+    d.pump();
+    assert_eq!(built.get(), 1, "what moves is asked for when the drag begins, once");
+    let asked: Vec<_> = d.shell.iter().filter(|r| matches!(r, ShellRequest::PreviewDrag { .. })).collect();
+    assert!(matches!(asked.as_slice(), [ShellRequest::PreviewDrag { item: 1, node: n, carry: 42, follower: Some(43) }] if *n == node), "{asked:?}");
+    // The Stage takes the press over and reports: the control hears it; another item's report and
+    // end change nothing.
+    pointer(&mut d, 206, PointerKind::Cancel, local);
+    let to = PreviewAt { owner: 9, key: 2, workspace: 3 };
+    d.send(UiEvent::PreviewDrag { item: 1, over: Some(to), at: [20.0, 30.0] });
+    d.send(UiEvent::PreviewDrag { item: 7, over: None, at: [0.0, 0.0] });
+    d.send(UiEvent::PreviewDragEnded { item: 7, carry: 42, moved: None });
+    d.send(UiEvent::PreviewDragEnded { item: 1, carry: 42, moved: Some(to) });
+    d.send(UiEvent::PreviewDragEnded { item: 1, carry: 42, moved: None });
+    d.pump();
+    assert_eq!(clicks.get(), 1, "a drag is not a click");
+    assert_eq!(*heard.borrow(), vec![PreviewDragEvent::Over { over: Some(to), at: [20.0, 30.0] }, PreviewDragEvent::Ended { carry: 42, moved: Some(to) }], "heard once each, its own only");
+}
+
 /// `scroll_into_view` asks each scroll container that holds a node for the smallest move that
 /// shows it with a margin: the nearest for the node, the next one out for the nearer one's
 /// viewport.

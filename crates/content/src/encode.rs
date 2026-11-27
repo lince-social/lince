@@ -725,8 +725,9 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             if h.focusable {
                 flags |= hit_flags::FOCUSABLE;
             }
-            // It can be dragged: Content asks for the drag after 5 px (a drag out, DS-43).
-            if h.drag || h.drag_out.is_some() {
+            // It can be dragged: Content asks for the drag after 5 px (a drag out, DS-43; onto a
+            // live preview, DS-81).
+            if h.drag || h.drag_out.is_some() || h.preview_drag.is_some() {
                 flags |= hit_flags::DRAG;
             }
             // The element's body in edit mode only: the Stage selects and moves it there.

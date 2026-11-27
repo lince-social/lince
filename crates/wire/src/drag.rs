@@ -56,3 +56,13 @@ pub struct DropAt {
     pub world: [f64; 2],
     pub output: u8,
 }
+
+/// The live preview a move between previews is over (`crate::ShellRequest::PreviewDrag`;
+/// Overview's cards, OV24–OV32; stage DS-81): preview `key` of element `owner`
+/// (`crate::ShellRequest::Preview`), which shows the Stage's workspace `workspace`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct PreviewAt {
+    pub owner: ItemId,
+    pub key: u32,
+    pub workspace: u8,
+}

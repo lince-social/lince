@@ -109,6 +109,9 @@ pub struct Rig {
     /// Elements pinned to program windows (`ShellRequest::PinToWindow`, stage DS-74): element,
     /// window, anchor and offset, in order.
     pub window_pins: Vec<(ItemId, lince_wire::WindowId, [f32; 2], [f32; 2])>,
+    /// Drags onto live previews Content asked the Stage to take (`ShellRequest::PreviewDrag`,
+    /// stage DS-81): element, control, the element carried and the follower, in order.
+    pub preview_drags: Vec<(ItemId, u32, ItemId, Option<ItemId>)>,
 }
 
 impl Rig {
@@ -119,7 +122,7 @@ impl Rig {
         let (c, block) = headless_content(Arc::new(db)).expect("headless content");
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0, gate: None, gates_sent: 0, declares: Vec::new(), pin_requests: Vec::new(), previews: Default::default(), layers: Vec::new(), window_pins: Vec::new() }
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0, gate: None, gates_sent: 0, declares: Vec::new(), pin_requests: Vec::new(), previews: Default::default(), layers: Vec::new(), window_pins: Vec::new(), preview_drags: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -273,6 +276,7 @@ impl Rig {
                 }
             },
             ShellRequest::Pin { item, pin } => self.pin_requests.push((item, pin)),
+            ShellRequest::PreviewDrag { item, node, carry, follower } => self.preview_drags.push((item, node.0, carry, follower)),
             ShellRequest::CaptureKeys { item, on } => {
                 self.capture.retain(|i| *i != item);
                 if on {

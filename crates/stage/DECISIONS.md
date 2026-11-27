@@ -2333,6 +2333,71 @@ differently from what it says; **interim** something that stands in until a late
 
 ## Round 10: Stage · shell
 
+- **DS-81 — Overview's drag between previews: the Stage drives the drag between views, Content
+  draws what it means** (main's round-10 item 1; `05ac` §3 "a drag between views; on release one
+  operation", parity OV24–OV34; the shape agreed with main). `ShellRequest::PreviewDrag { item,
+  node, carry, follower }`, `UiEvent::PreviewDrag { item, over, at }`, `UiEvent::PreviewDragEnded
+  { item, carry, moved }`, `lince_wire::PreviewAt { owner, key, workspace }`,
+  `command::PREVIEW_MOVE`; `shell::preview_drag`.
+  - **Who does what.** Content keeps its 5 px rule: a press on a control registered with
+    `World::preview_drag` that travels 5 px asks the Stage, which honours it only while it holds
+    that press's implicit grab (as `DragOut`, DS-43): the press ends for Content as a `Cancel`, so
+    the release is no click (OV24). From then on the Stage owns the pointer: the cursor grabs, the
+    follower (Content's floating card, made on demand) is shown and pinned in the screen layer with
+    its top-left 12 px below and right of the pointer, kept inside the dragging element's box as it
+    shows and inside the output (OV24), and `Escape` cancels the drag and nothing else (OV32,
+    consumed before routing, as a program's drag's `Escape` is). What a target means on screen is
+    Content's: the outline of the card under the pointer (OV26) and the floating card's text (OV25)
+    are restyles of Overview's own nodes on `UiEvent::PreviewDrag`, as its hover highlight is
+    (C-119) — one Content turn after the target changes, which happens at card boundaries only.
+  - **The target** is the live preview under the pointer, any element's: a rectangle test against
+    each preview view's shown rectangle on the pointer's output (already cut by the list's clip and
+    the output), once a turn after the previews are placed (`input_tick`), so a list scrolling
+    under a still pointer — Content's edge scrolling — changes it. Content hears the preview and the
+    pointer in the dragging element's space (`at`, for edge scrolling: Overview takes the height in
+    its list's viewport from it, C-120) at the start and whenever either changed, at most once a
+    turn, newest only (as a value drag's moves, DS-33). A turn where neither moved sends nothing.
+  - **The release** over a preview of another workspace queues DS-78's `WorkspaceMove` for the
+    Program in the same turn, under `command::PREVIEW_MOVE`, with the carried element's and the
+    destination's saved ids: the Program checks `Scene::can_move`, journals `SceneOp::Stack` and
+    calls `carry_out_workspace_move` — or `refuse_command`, and Content's notice reads the reason
+    under the drag's own command (OV30, source "Overview"). The active workspace and Overview stay
+    (OV29). Over the carried element's own workspace or between previews nothing moves; a graph
+    card is refused at once ("A card of a graph stays with its owner.", as the command refuses it).
+  - **Abandoned** with nothing moved (OV31): the session going inactive (the pointer cancelled),
+    the output's mode changing, the workspace its canvas shows changing, another element taking the
+    keyboard (focus, capture or modal, an open picker — compared with the drag's start), or the
+    carried or the dragging element going or hiding (Overview closing). Checked once a turn; each
+    is one comparison.
+  - **Ends once.** Every request ends with exactly one `PreviewDragEnded` — at once when it is not
+    honoured — and the Stage hides the follower in the same turn; `moved` names the preview when the
+    move was asked for. Overview then clears the outline, stops edge scrolling, and focuses the
+    moved item's button once the Program's refresh shows it in its new card (OV29).
+  - **Cost.** Nothing while no drag runs (one `Option` test per turn). During a drag: per turn, a
+    rectangle test per preview on the output, one item-space transform, and a pin moved only when
+    the follower's place changed.
+  - **Not handled:** slots beside an item (OV27) — the Stage has no tiled workspaces; once it has,
+    `PreviewAt` gains the item the dragged one would sit beside. A preview counts wherever its
+    rectangle shows, also under an element stacked above its owner (Overview's own buttons are, by
+    DS-77's contract). A touch's press does not start one (the pointer's implicit grab only). A
+    file held over a card (OV35–OV39) and the four-finger gestures are separate.
+  - **Content's side, under main's one-off (Content paused):** `World::preview_drag(node, start,
+    hear)` (`lince_content::drag`: `PreviewDragStart`, `PreviewDragEvent`; the 5 px rule shared with
+    drag-outs; the region carries `hit_flags::DRAG`); Overview's item buttons (`tools-workspace`'s
+    `overview.rs`: the floating card `DRAG_CARD`, 220 px wide at most 80 % of Overview, surface
+    colour, 2 px accent border, in the menu layer, never hit; the target's preview border
+    `TARGET_BORDER` 3 px accent; `edge` from `at`; the moved button focused). The Program refreshes
+    Overview's items after the move (main told it).
+  - Tests: `preview_drag_null` (the follower 12 px below and right and kept inside, the preview
+    under the pointer reported, a still motion silent, `Escape` cancelling only the drag and never
+    reaching Content, the cancelled press with no release; a release over its own workspace or
+    between previews moving nothing, over another asking the Program under `PREVIEW_MOVE`, a refusal
+    heard under it, the move carried out with the canvas unchanged; refused with no press, abandoned
+    by a modal, a switch of the canvas and the carried element's removal; the previews moving under
+    a still pointer changing the target, the follower inside the moved element); content
+    `protocol` `a_press_that_travels_5_px_drags_an_element_onto_previews`; tools-workspace
+    `overlays` `ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keyboard`.
+
 - **DS-82 — A test's virtual clock is installed on the Stage thread before the host is made**
   (main's round-10 item 3; render's report: `virtual_gpu_null`'s stepped test failed about 1 run in
   30 with its binary's two tests in parallel, never serially). `NullStageConfig::clock`.

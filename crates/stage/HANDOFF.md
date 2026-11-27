@@ -123,6 +123,8 @@ Presses and the wheel go to it whatever native content covers it, no `Leave` goe
 | "Move item to workspace N" (`command::move_to_workspace(k)`): the selection (else the keyboard's element or window) gathered and refused at once where the Stage can tell, queued for the Program (`take_workspace_moves`), which checks `Scene::can_move` and journals `SceneOp::Stack`, then `refuse_command` or `carry_out_workspace_move` | `shell/moves.rs`, `shell/select.rs` (`run_command`), `lince_wire::screen::command` | built, tested (`tests/moves_null.rs`); the Program's side and the bindings (`item.move-to-workspace-N`) are its; DS-78 |
 | A virtual clock for tests (`lince_wire::time::test_clock`, feature `test-clock`, dev-dependency only): `now_ns` per thread, kernel timers as far ahead (`timer_ns`) in the frame clock, the null host and the watchdog; the null host flips in the turn its virtual vblank comes (`Host::wants_poll`) | `lince_wire::time`, `host/null.rs`, `host/mod.rs`, `watchdog.rs`, `stage/mod.rs` (`set_timer`, `host_wants_poll`) | built, unit-tested; not yet exact for the null Stage's frames (render's simulated fence waits real time): DS-79 |
 | `set_edit_mode(false)` asks the 3D workstream's C9.6 check first | `shell/screen.rs` | built; DS-80 |
+| Overview's drag between previews (`ShellRequest::PreviewDrag`, OV24–OV34): the press's grab taken over (a `Cancel` for Content), the follower pinned 12 px below and right of the pointer inside the dragging element, the live preview under the pointer and the pointer in the element's space reported once a turn when changed (`UiEvent::PreviewDrag`; a list scrolling under a still pointer changes it), `Escape` cancelling only the drag, a release over another workspace's preview queueing DS-78's move under `command::PREVIEW_MOVE`, abandoned by the session, a mode or canvas change, another element taking the keys, or the carried or dragging element going; one `PreviewDragEnded` per request | `shell/preview_drag.rs`, `stage/input.rs` (`Grab::PreviewDrag`, the release, `Escape`, `host_session`, `input_tick`), `shell/screen.rs` (`move_pin`), `lince_wire` (`PreviewAt`, the request and events) | built, tested (`tests/preview_drag_null.rs`); Content's `World::preview_drag` and Overview's side under main's one-off; the Program's refresh after a move is its own; DS-81 |
+| A test's virtual clock installed as the null Stage thread's first act (`NullStageConfig::clock`): the host's vblank grid anchored to it, so stepped tests are exact under any load | `harness.rs` (shared), `tests/virtual_gpu_null.rs`, `tests/input_null.rs` | built, tested (90 of 90 beside eight burners; was 1 in 60); DS-82 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -149,7 +151,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   --test frames_null --test select_null --test program_input_null --test files_null \
   --test workspaces_null --test tab_null --test camera3d_null --test window_pins_null --test previews_null --test moves_null \
   --test spatial_camera_null --test spatial_pick_null --test hidden_poses_null --test held_null \
-  --test cursor_null
+  --test cursor_null --test preview_drag_null --test virtual_gpu_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
@@ -168,6 +170,18 @@ GPU under `tools/hang-watch.sh`. The latency measurement is an ignored test, run
 measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored --nocapture`.
 
 ### Next steps, in order
+
+**Round 10 (27 November, from 536f6d42), main's queue:** 1. ~~Overview's drag between previews~~
+(done, DS-81, with Content's `World::preview_drag` and Overview's side under main's one-off; the
+Program refreshes Overview's items after a move, told by main). 1b. The Compositor's report:
+Content's C-114 (a field's selection dragged into a program) never starts through the real Stage
+(`next`'s `a_fields_text_moved_into_a_program_leaves_the_field`, `#[ignore]`d) — main's add-on, with
+a one-off for Content's side; drop the `ignore` once it passes. 2. A wire event for F5 effect
+diagnostics (the 3D workstream's W-76 checker's errors with line and column, for Content's code
+editor); tell main the shape for the Program's wiring. 3. ~~Render's virtual-clock stepped test,
+1 in 30 in parallel~~ (fixed, DS-82). 4. `planes_null`'s 2 s waits on the virtual clock. 5. A 3D
+strip during a slide (a compose hook: send main the exact lines, render is paused); the nested
+host's touch against Niri if touch can be simulated without grabbing devices.
 
 **Round 9 (26 November evening, from c2caf5de), main's queue:** 1. ~~`PinToWindow`~~ (done,
 DS-74; Elements makes the not-responding notice on its window with it). 1b. ~~The `CAMERA_*` keys
@@ -244,6 +258,11 @@ windows in the selection, the edit panel and the delete dialog (Content and Elem
 
 ### Known issues
 
+- (Fixed in round 10.) `elements_null::a_hover_region_tells_content_when_the_pointer_enters_and_leaves_and_nothing_between`
+  (Content's, round 9) failed about 1 run in 2 alone: it sent two motions that cross a `HOVER`
+  region back to back, and the interface's hover test runs once a turn at the newest point (DS-39),
+  so when both landed in one turn nothing was crossed. It now waits for each crossing before the
+  next motion (12 of 12).
 - (Fixed in round 9.) `keyboard_null` clicked its window before a frame showing it had flipped (2
   runs of 6 failed at load 2.5–4: the click hit the background and the keys went nowhere); its
   `start` now waits for a frame composed after the map (20 of 20 under ten burners, load 9–12.5).

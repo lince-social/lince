@@ -192,6 +192,11 @@ pub struct Handlers {
     pub drag_out: Option<crate::drag::DragOutFn>,
     /// Where its drag out ended.
     pub drag_end: Option<crate::drag::DragEndFn>,
+    /// What a drag of the control onto a live preview moves and shows, built when a press on it
+    /// has travelled 5 px (`World::preview_drag`, stage DS-81).
+    pub preview_drag: Option<crate::drag::PreviewDragFn>,
+    /// Where that drag is, and its end.
+    pub preview_hear: Option<crate::drag::PreviewHearFn>,
     /// The control only navigates — the camera, a zoom, opening edit mode or one of its tabs,
     /// following a link (`World::set_navigates`): its region carries `hit_flags::NAVIGATE`, so it
     /// stays usable on any element while the tutorial's gate holds (TU26, stage DS-52).

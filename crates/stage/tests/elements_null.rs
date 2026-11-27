@@ -812,13 +812,17 @@ fn a_hover_region_tells_content_when_the_pointer_enters_and_leaves_and_nothing_b
     }
     motion(&mut stage, [380.0, 250.0]);
     assert_eq!(hovers(&mut content, 2), vec![(card, 9, 3, true), (card, 9, 3, false)]);
-    // Straight from the body into the second button, then over it, then off the card.
+    // Straight from the body into the second button, then over it, then off the card. The hover
+    // test runs once a turn at the newest point (DS-39), so each crossing is waited for before the
+    // next motion: two motions in one turn would cross nothing.
     motion(&mut stage, [420.0, 213.0]);
+    assert_eq!(hovers(&mut content, 3)[2..], [(card, 10, 4, true)]);
     motion(&mut stage, [425.0, 214.0]);
     motion(&mut stage, [600.0, 400.0]);
     assert_eq!(hovers(&mut content, 4)[2..], [(card, 10, 4, true), (card, 10, 4, false)]);
     // Back over it, and the pointer leaves the output: Content hears the leave.
     motion(&mut stage, [420.0, 213.0]);
+    assert_eq!(hovers(&mut content, 5)[4..], [(card, 10, 4, true)]);
     stage.send(StageCtl::Pointer { output: 0, pos: [420.0, 213.0], kind: PointerCtl::Leave });
     let all = hovers(&mut content, 6);
     assert_eq!(all[4..], [(card, 10, 4, true), (card, 10, 4, false)]);

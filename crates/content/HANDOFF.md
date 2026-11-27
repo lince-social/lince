@@ -45,6 +45,59 @@ the Protein Area (`protein`), the Todo (`todo`), the Kanban (`kanban`), the code
 (`composition`, each in an isolating Area of its own), custom Castles (`castles`), the Organ
 library (`organ`); `Tools` installs them for the Program.
 
+## Round 9 (2026-11-26): what was added
+
+- **User compositions on the template path** (C-116, queue item 1; 049434c3, aa0fd996): a
+  template carries a `TemplateLogic` (an instance's locals, texts computed from them, clicks,
+  listeners, parts it builds itself) shared by every instance; an instance holds rows,
+  function-pointer bindings and listeners (`RtExt::listen_bind`, `on_cleanup_fn`) and its
+  locals, no closure. `TemplateDef::{computed_text, on_logic_click, listen, part, logic,
+  semantics, event_name}`, `World::{local, instance_item}`, `PerItem::within`. A composition
+  document is checked once on a worker and compiled into one template, whatever the number of
+  items showing it; its values belong to its item and outlive a release (zooming out no longer
+  resets a counter). An item shows nothing while its document is being checked.
+- **Read-only text and code lines as text runs** (C-117, queue item 2; 06df85f9): every semantic
+  label's text reaches a screen reader by character and word — Parley's run builder over the
+  text as laid out (width, faces), or the cell grid for a monospace line; Markdown blocks and the
+  code view's lines are labels now. Nothing without a client (`TextStats::access_runs`).
+
+Round 9 figures (the measuring lock; fast profile; the stage double; binaries from clean
+snapshots kept in `target/next-content/bins/` with their `.tree`; raw runs, ambient and summaries
+in `target/next-content/measure/twin-20261126-2158/`, `twin2-20261126-2203/`,
+`access-20261126-2214/`; scripts `content-scripts/measure-twin.sh`, `measure-twin2.sh`,
+`measure-access.sh`, `sum-twin.py` in the session's temporary directory). Compositions: quiet by
+`wait-quiet.sh`, other workstreams' rustc at idle priority capped to a core by the hold, load
+5.4, package 88 °C, CPU powersave, GPU busy 8–9 %; two processes each, three runs in each:
+medians of six [spread].
+
+| The Day counter (a title, a count over a value, a button, a listener), per instance | build | an event every instance shows | heap |
+| --- | --- | --- | --- |
+| built-in on the template path, × 1,000 (aa0fd996) | 6.64 µs [6.17–7.46] | 2.72 µs [2.59–2.78] | 6.76 KB |
+| composition, × 1,000 (aa0fd996) | 6.72 µs [6.51–9.46] | 2.92 µs [2.82–3.04] | 6.82 KB |
+| composition through the Program's item path (its own Area, CC11), × 1,000 (aa0fd996) | 7.53 µs [7.17–8.72] | 2.96 µs [2.84–3.16] | 7.67 KB |
+| the same item path before (2534ea49) | 16.51 µs [14.61–21.95] | 4.16 µs [3.91–4.39] | 10.91 KB |
+| built-in with closures (how most tools are written), × 1,000 (aa0fd996) | 6.86 µs [6.30–9.18] | 2.70 µs [2.62–3.49] | 6.03 KB |
+| × 100: template / composition / item path (aa0fd996) | 6.81 / 7.34 / 7.33 µs | 2.33 / 2.49 / 2.52 µs | 6.83 / 6.89 / 7.74 KB |
+| × 1 (one instance after one built and removed): template / composition / item path | 12.0 / 12.4 / 14.6 µs | 3.06 / 3.01 / 3.20 µs | 2.21 / 2.28 / 3.29 KB |
+
+The first instance of a document (its template compiled, its words shaped; the item path also
+waits for the worker's check) costs 154–247 µs, once. The old benchmark "an item of 50 parts"
+went from 1.17× to 1.08× a built-in template (built-in 44.6 µs, composition 48.1 µs at
+aa0fd996); what is left there is the composition's own layout (free positions, fixed sizes) under
+an extra frame, not the template path. The expression change of aa0fd996 alone: an event at
+1,000 instances 3.08 → 2.92 µs per instance.
+
+Read-only text runs (`load access_text`, 06df85f9; quiet, load 6.9, package 87 °C, CPU 2.5 GHz
+mean powersave, GPU busy 9 %; two processes, three runs each): a Markdown document of 2,000 blocks
+(640 × 1,000) and a code view of 100,000 lines (800 × 1,000) on screen.
+
+| | without a client | with a client (the test session: also the name index) |
+| --- | --- | --- |
+| attaching (the whole tree, 192 texts given runs) | — | 1.3–2.5 ms |
+| the document read, a wheel step of 240 px | median 144–214 µs | median 489–595 µs (about 11 texts given runs a step) |
+| the code view, a wheel step of 24 px | median 0.3–0.4 µs, p95 10–13 | median 0.8–0.9 µs, p95 14–29 |
+| texts given runs | 0 | 1,693 in 300 steps |
+
 ## Round 8 (2026-11-26): what was added
 
 - **Live previews over a node** (C-113, queue item 1; stage DS-76): `World::preview(n, key,
@@ -298,6 +351,8 @@ Measured (the measuring lock, reference machine, debug of the content crates unl
 
 ## Uncommitted or half-done
 
+Round 9: see the round's commits (049434c3, aa0fd996, 06df85f9 and the hand-off commits).
+
 Round 8: see the round's commits; not built: read-only text and the code view as text runs
 (C-110's rest), compositions on the template path, the text tools, the picker's name field.
 
@@ -365,7 +420,9 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-content CARGO_B
 ```
 
 `load [name…]` runs only the scenarios whose names contain one of the words (round 4 added
-`markdown_document` and `markdown_cards`).
+`markdown_document` and `markdown_cards`; round 9 `composition_twin` — the Day counter as a
+built-in and as a composition at 1, 100 and 1,000 instances — and `access_text`, read-only text
+runs with and without a client; `load composition` runs the three composition scenarios).
 
 ```sh
 # the terminal's take and encoding on the Content thread, a feeder thread playing the emulator
@@ -403,6 +460,14 @@ turn in which tool code ran, before layout and publication, never at rest;
 swash and AccessKit. Dev-dependencies: `lince-stage` (the null host), `lince-dynamics` (the
 real Dynamics thread in tests). Consumers: `crates/next` (the Program: `Tools`, the bus,
 `Content::run`), `crates/tools-boards`, `crates/controls` and the other tool crates.
+
+Round 9 additions: `template::{TemplateLogic, Click}`, `SlotProp::Computed`,
+`TemplateDef::{computed_text, on_logic_click, listen, part, logic, semantics, event_name}`,
+`Template::{listens, parts, logic, record}`, `Instance::{locals, scope}` (`record` is an
+`Option` now), `World::{local, instance_item}`, `RtExt::{listen_bind, on_cleanup_fn}`,
+`reactive::ListenBindFn`, `PerItem::within` (C-116); `TextSys::{access_runs, mono_access_runs}`,
+`TextStats::access_runs`, `text::MAX_ACCESS_CHARS` (C-117). Components: `composition::Program::
+run_with`; `composition::composition(compiled)` compiles its template at its first build.
 
 Round 7 additions: `World::{after, cancel_timer, next_timer, run_timers}`, `world::TimerId`
 (C-109); `Field::{access_runs, select_from_access}` (C-110); `image::thumb_from`,
@@ -459,14 +524,18 @@ files (2 ignored).
   not follow the item's size yet (`Session::resize` exists; nothing calls it on `Configure`); no
   scrollback (`05k`: the Stage owns scrolling back).
 
-## Next steps, in order (after round 8, 2026-11-26; the owner's priority: interface speed first)
+## Next steps, in order (after round 9, 2026-11-26; the owner's priority: interface speed first)
 
-1. Read-only text (paragraphs, Markdown blocks) and the code view's lines as text runs (C-110's
-   rest; queue item 4 of round 8, not started): the word path's glyphs give each character's
-   position; the code view's cells give them by column.
-2. Compositions on the template path (about 1.2× a built-in today), then the text tools (queue
-   item 5, not started).
-3. The picker's name field (queue item 6): **blocked** — `lince_wire::files::FileMode` has only
+1. Overview's leftovers (round 9 queue item 3): edge scrolling during a drag (OV33) on the
+   shared scroll offset, the hover highlight on the Stage's hover signal (main approved: an
+   enter/leave event for a `HOVER` region, nothing per motion), the backdrop out of the
+   accessibility tree.
+2. The text tools (queue item 4).
+3. Smaller, from C-116/C-117: release a composition's template when no item uses it (today one
+   per distinct document a session shows); keep a label's Parley layout for its runs, so a
+   document read with a screen reader attached does not lay out each entering block twice (about
+   0.35 ms more per 240 px step with a client).
+4. The picker's name field (queue item 5): **blocked** — `lince_wire::files::FileMode` has only
    `Read` and `ReadWrite`; a create-only grant (a mode or a path grant for a file not yet there)
    is needed from the Backend and the Program's minting before the picker can name a new file.
 4. Overview: the Program sets `Model::overview_spaces` (agreed, first in its next round); edge
@@ -474,6 +543,13 @@ files (2 ignored).
    would need a Stage scroller shared by two elements, else Content steps the group once a frame
    only while the pointer is in the band; a hover highlight would need hover events from the
    Stage.
+
+## Next steps after round 8 (kept for reference)
+
+1. Read-only text and the code view's lines as text runs (done in round 9, C-117).
+2. Compositions on the template path (done in round 9, C-116), then the text tools.
+3. The picker's name field: blocked on a create-only grant.
+4. Overview: edge scrolling, a hover highlight (round 9's queue).
 
 ## Next steps after round 7 (kept for reference)
 

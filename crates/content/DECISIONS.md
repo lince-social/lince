@@ -944,6 +944,65 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   request), beside `modals`. Test: tools-boards `notifications`
   `the_panel_takes_the_keyboard_and_escape_gives_it_back_to_the_bell`.
 
+## Round 9
+
+- **C-116 — User compositions on the template path** (queue item 1; `05e` §9: "Compile: a
+  template, exactly like a built-in card's", CC14). A composition used to build its rows with
+  the World's ordinary calls — a computation and a closure per text, a closure per button and per
+  listener, a signal per value and per constant, its programs cloned into each — about 1.2× a
+  built-in template. **Reading:** the template path gets what a composition needs, generically, so
+  a built-in written in Rust and a composition compile to the same thing: a template's
+  `TemplateLogic` (one per template, shared by every instance) gives an instance's locals, the
+  texts computed from them (`SlotProp::Computed`, a function-pointer binding), what its clicks
+  (`Click::Logic`, one registered action for every template) and listeners do, and the parts it
+  builds itself (`TemplateDef::part`: a Record part's query and card, another tool). An instance
+  holds its rows, bindings, listeners and its locals and nothing else: listeners and the
+  instance's clean-up are function pointers with integers (the reactive core's `listen_bind`,
+  `on_cleanup_fn`), an instance makes a Record signal only when its template reads a Record, and
+  its rows go into one allocation. A composition document is checked on a worker and compiled
+  into a template **once per distinct document** (`CompositionStore`, by the text's hash), whatever
+  the number of items showing it; its literal texts become static labels (shaped once), its
+  expressions computed slots that load only the inputs a run reads (the stack on the thread's
+  stack; a join of texts written once), its buttons logic clicks, its bindings listeners, its
+  constants the template's; the event's payload is a local only when a text reads `event`.
+  **Deviation (from the previous build, for the design's view state):** a composition's values
+  belong to its item, under its kept scope, so they outlive a release and a rebuild (`05ah` step
+  2) — zooming out no longer resets a counter; a document change starts them again. An item
+  shows nothing while its document is being checked (was "Checking the composition…": a label
+  built and dropped a turn later); its own Area (CC11) is a binding, not a closure.
+  **Measured** (components' `load composition`, fast profile, the stage double, under the lock;
+  figures in the HANDOFF): the Day counter (a title, a count over a value, a button, a listener)
+  at 1,000 instances costs a built-in on the template path 7.5 µs per instance to build, 3.3 µs
+  per instance for an event all of them show, 6.8 KB each; the composition 7.8 µs, 3.5 µs, 6.8 KB
+  (1.03×, 1.09×, 1.01×); the composition through the Program's item path, with its own Area and
+  its document's lookup, 8.9 µs, 3.9 µs, 7.7 KB, where it was 16.5 µs, 4.2 µs and 10.9 KB.
+  **Not done:** templates are never released (one per distinct document a session shows, a few
+  KB each; a count of the items using one would let it go). Tests: protocol
+  `a_templates_logic_computes_hears_and_clicks_for_each_instance`, components composition
+  `items_of_one_document_share_its_check_and_template_and_keep_their_values`.
+
+- **C-117 — Read-only text and code lines as text runs** (queue item 2; C-110's rest; `02f` Part
+  16, X1–X2). A screen reader reads a field by character and word since C-110; now also every
+  semantic label: paragraphs, Markdown blocks, a code view's lines. **Reading:** a label's runs
+  are the text as it is laid out. A proportional text is laid out again by Parley at the width it
+  was broken at, with its faces, and Parley's own builder (`LayoutAccessibility::build_nodes`, the
+  one fields use) makes the runs: each span of one style a `TextRun` with every character's
+  length, position and width and where its words start. A monospace line (`TextData::mono`: the
+  code view, a Markdown code block) needs no layout: its characters sit on the cell grid exactly
+  as `mono_line` places them (a wide character two cells, a tab to its stop, a combining mark on
+  the cell before), in runs of at most 255 characters linked along the line, a word starting at
+  a letter, digit or `_` after anything else; at most 4,096 characters of a line
+  (`MAX_ACCESS_CHARS`). Run ids are a hash of the label's id and the run's place (the top two
+  bits Content's run space, as C-110's), so a label sent again after a change keeps them and the
+  id map does not grow. **Gap filled:** Markdown's paragraphs, list items, table cells and
+  code-block lines, and the code view's lines, had no semantics — a screen reader did not reach
+  them at all; they are labels now (one semantics entry per row built, nothing per frame).
+  **Cost:** only `Access::push_node` builds runs, and it runs only while a client or a test is
+  attached (X2): none without one (`TextStats::access_runs` stays 0, asserted); attached, one
+  Parley layout per proportional label sent (all Live labels at attach, then the changed ones),
+  arithmetic for a code line. Test `protocol`
+  `read_only_text_and_code_lines_reach_assistive_technology_as_runs`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

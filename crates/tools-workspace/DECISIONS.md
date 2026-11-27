@@ -455,6 +455,15 @@ between possible readings.
   (OV26–OV32) calls it. Test `ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_tree`,
   `ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves`.
 
+- **EL-54 — The picker names a new file** (EL-39's rest; Content's C-121, the create-only grant
+  main approved). A picker asked with `FileMode::Create` says "… wants to create a file", shows a
+  "Name" field under the location, and its "Save" (or Return in the field) hands over the folder
+  shown and the typed name as one path, for which the Program mints a create-only grant: the file
+  is made by the requester's first save. A name that is no name of its own (empty, `.` or `..`, a
+  `/` or a NUL, longer than 255 bytes: `picker::new_name`) or one already in the folder's listing
+  is refused with its reason in the status line, and nothing is handed over. Test
+  `fp_a_new_file_is_named_in_the_folder_shown_and_handed_over_as_one_path`.
+
 ## What remains
 
 In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):

@@ -329,3 +329,30 @@ fn fp_without_the_programs_listing_the_picker_says_so_and_cancels() {
     assert_eq!(rig.picker_closed, [p]);
     assert_eq!(heard.borrow().len(), 1);
 }
+
+/// A picker asked for a file to create (`FileMode::Create`, Content's C-121): it says so and
+/// takes a name for the new file in the folder shown; a name that is no name of its own, or one
+/// already taken there, is refused with the reason; a good one is handed over with the folder as
+/// one path, for which the Program mints a create-only grant.
+#[test]
+fn fp_a_new_file_is_named_in_the_folder_shown_and_handed_over_as_one_path() {
+    let (mut rig, ws, _heard) = start(Some(tree(3)));
+    let p = ask(&mut rig, FileMode::Create, FileScope::File);
+    assert!(rig.has(Role::Button, "Save"));
+    let st = ws.picker_state(&rig.d.c.w, p).expect("open");
+    let field = st.name_field.get().expect("a name field");
+    let status = |rig: &mut Rig| rig.d.c.w.peek(st.status).unwrap_or_else(|| std::sync::Arc::from("")).to_string();
+    for (typed, why) in [("notes.txt", picker::NAME_TAKEN), ("../escape", picker::NAME_NEEDED), ("..", picker::NAME_NEEDED), ("  ", picker::NAME_NEEDED)] {
+        rig.w().set_field_text(field, typed);
+        rig.pump();
+        rig.click(Role::Button, "Save");
+        assert_eq!(status(&mut rig), why, "{typed:?}");
+        assert!(rig.picked.is_empty() && rig.shown(p), "nothing handed over");
+    }
+    assert!(picker::new_name("draft 2.md") && !picker::new_name("a/b") && !picker::new_name(&"x".repeat(256)));
+    rig.w().set_field_text(field, " draft.md ");
+    rig.pump();
+    rig.click(Role::Button, "Save");
+    assert_eq!(rig.picked, [(p, vec![PathBuf::from(format!("{HOME}/draft.md"))])]);
+    assert!(!rig.shown(p), "the picker went");
+}

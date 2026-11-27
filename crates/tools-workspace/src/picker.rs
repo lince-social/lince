@@ -206,6 +206,18 @@ struct Listed {
 
 /// The typed location's accessible name (a folder to show, or a file to choose).
 pub const LOCATION: &str = "Location";
+/// The new file's name, when the picker is asked for a file to create (`FileMode::Create`).
+pub const NAME: &str = "Name";
+/// The status when the name is not one a new file can take.
+pub const NAME_NEEDED: &str = "Type a name for the new file: one name, without / or . alone";
+/// The status when a file of that name is already in the folder.
+pub const NAME_TAKEN: &str = "A file with this name is already here";
+
+/// Whether `name` can be a new file's own name: not empty, not `.` or `..`, no `/` and no NUL,
+/// at most 255 bytes (what the Backend's create-only grant takes, Content's C-121).
+pub fn new_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..") && !name.contains(['/', '\0']) && name.len() <= 255
+}
 
 /// The key Content gave the tools' picker opener (`World::set_file_picker`, C-102): a picker hands
 /// over a choice only with it (`World::file_picked_with`).
@@ -222,6 +234,8 @@ pub struct PickerState {
     /// The folder shown.
     pub dir: Signal<Option<PathBuf>>,
     listing: RefCell<Listing>,
+    /// The new file's name field (`FileMode::Create`).
+    pub name_field: Cell<Option<NodeIdx>>,
     /// Bumped with each listing or filter: the rows that show read their entry again.
     pub generation: Signal<u64>,
     /// How many entries show.
@@ -251,6 +265,7 @@ impl PickerState {
             key,
             dir: w.signal(None),
             listing: RefCell::new(Listing::default()),
+            name_field: Cell::new(None),
             generation: w.signal(0),
             count: w.signal(0),
             selected: w.signal(None),
@@ -509,6 +524,10 @@ fn up(w: &mut World, st: &Rc<PickerState>) {
 /// The confirm: hands the Stage what is chosen (right after the user's click or Return, which the
 /// Stage saw on the picker) and closes. Nothing chosen yet (File scope): the status says so.
 pub fn choose(w: &mut World, st: &Rc<PickerState>) {
+    if st.ask.mode == FileMode::Create {
+        choose_new(w, st);
+        return;
+    }
     let Some(path) = st.choice(w) else {
         w.set(st.status, Arc::from(CHOOSE_FILE));
         return;
@@ -526,6 +545,33 @@ pub fn choose(w: &mut World, st: &Rc<PickerState>) {
     let key = st.key.borrow();
     if let Some(k) = key.as_ref() {
         w.file_picked_with(k, item, vec![path]);
+    }
+    drop(key);
+    close(w, st);
+}
+
+/// The confirm of a picker asked for a file to create (`FileMode::Create`): the folder shown and
+/// the name typed — a name of its own, not taken in that folder — handed over as one path, for
+/// which the Program mints a create-only grant (the file is made by the requester's first save).
+fn choose_new(w: &mut World, st: &Rc<PickerState>) {
+    let name = st.name_field.get().map(|n| look::field_text(w, n)).unwrap_or_default();
+    let name = name.trim();
+    let Some(dir) = w.peek(st.dir).flatten() else {
+        return;
+    };
+    if !new_name(name) {
+        w.set(st.status, Arc::from(NAME_NEEDED));
+        return;
+    }
+    if st.listing.borrow().entries.iter().any(|e| &*e.name == name) {
+        w.set(st.status, Arc::from(NAME_TAKEN));
+        return;
+    }
+    remember(w, &st.model, &st.ask.name, dir.clone());
+    let item = st.item.get();
+    let key = st.key.borrow();
+    if let Some(k) = key.as_ref() {
+        w.file_picked_with(k, item, vec![dir.join(name)]);
     }
     drop(key);
     close(w, st);
@@ -735,6 +781,14 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
         go_typed(w, &s, &t);
     });
     escape_cancels(w, loc, st);
+    // A file to create: its name, typed (Return confirms as Save does).
+    if st.ask.mode == FileMode::Create {
+        let nf = look::input(w, card, LayoutStyle::default().w(Sizing::Fill(1.0)), NAME, "", 255);
+        st.name_field.set(Some(nf));
+        let s = st.clone();
+        look::on_submit(w, nf, move |w| choose(w, &s));
+        escape_cancels(w, nf, st);
+    }
     // The entries: a virtual list (only the rows in view exist).
     let s = st.clone();
     let build_row: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| entry_row(w, list, index, &s));

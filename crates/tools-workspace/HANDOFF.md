@@ -21,6 +21,11 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
   drag between previews (OV26–OV32) to call it with the pointer's place.
 - Tests `overlays` `ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_tree`,
   `ov_a_drag_near_the_lists_edge_scrolls_both_lists_by_themselves`.
+- **The picker names a new file** (EL-54, on Content's C-121 create-only grant, 01e55ad3): asked
+  with `FileMode::Create`, it shows a "Name" field; Save hands over the folder shown and the name
+  as one path (`picker::{NAME, NAME_NEEDED, NAME_TAKEN, new_name}`, `PickerState::name_field`); a
+  bad or taken name is refused with its reason. Test
+  `fp_a_new_file_is_named_in_the_folder_shown_and_handed_over_as_one_path`.
 
 ## Made by Content under main's one-off, round 8 (2026-11-26, Elements paused)
 

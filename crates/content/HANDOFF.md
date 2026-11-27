@@ -73,6 +73,13 @@ library (`organ`); `Tools` installs them for the Program.
   time (at most 0.1 s a step), stopping at the end. Overview's entry `Workspace::overview_edge`
   waits for the Stage's drag between previews to drive it.
 
+- **A create-only file grant** (C-121, main's one-off in the wire's `files`, the engine's
+  `file_grants` and three match arms of the Program's `grants.rs`; 01e55ad3): `FileMode::Create`
+  / `Mode::Create`; minted for `folder/name` only while nothing is there; read before the first
+  save: not found; the first save creates the file exclusively and the grant turns read-write;
+  `FileGrants::set_on_created` for the Program to keep its record read-write across restarts
+  (the Program's to wire). The picker's name field uses it (tools-workspace EL-54).
+
 Round 9 figures (the measuring lock; fast profile; the stage double; binaries from clean
 snapshots kept in `target/next-content/bins/` with their `.tree`; raw runs, ambient and summaries
 in `target/next-content/measure/twin-20261126-2158/`, `twin2-20261126-2203/`,
@@ -548,9 +555,9 @@ files (2 ignored).
    per distinct document a session shows); keep a label's Parley layout for its runs, so a
    document read with a screen reader attached does not lay out each entering block twice (about
    0.35 ms more per 240 px step with a client).
-4. The picker's name field (queue item 5): **blocked** — `lince_wire::files::FileMode` has only
-   `Read` and `ReadWrite`; a create-only grant (a mode or a path grant for a file not yet there)
-   is needed from the Backend and the Program's minting before the picker can name a new file.
+4. The picker's name field: **done** in round 9 (C-121, tools-workspace EL-54). The Program
+   registers `FileGrants::set_on_created` to keep a created file's grant read-write across
+   restarts (told to it).
 4. Overview (its previews are live: the Program sets `Model::overview_spaces` since 849ece69); edge
    scrolling while dragging an item (OV33) on the Content-owned group offset — a Stage animation
    would need a Stage scroller shared by two elements, else Content steps the group once a frame

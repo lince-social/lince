@@ -29,7 +29,15 @@ pub enum RecordQuery {
     /// "fields": {field id: value}}`; null without a Record). A write of `schema_values`
     /// (`{"fields": {..}, "remove": bool}`) applies them (RX46) or hides the schema (RX49).
     Extensions { record: Option<RecordId> },
+    /// Records that match a creation form's fields (RC20–RC30, changed: one windowed query
+    /// re-issued as the fields change, `05k`): for each condition, the field's text (trimmed,
+    /// lower-cased) appears in the Record's value; ordered by title; at most [`FIND`] rows: `head`,
+    /// `slug`. Conditions are (field name, text) pairs, written as a JSON object.
+    Find { conditions: Vec<(Arc<str>, Arc<str>)> },
 }
+
+/// Matches a creation form shows at most (RC34).
+pub const FIND: u32 = 100;
 
 impl RecordQuery {
     /// The query text a subscription carries.
@@ -39,6 +47,10 @@ impl RecordQuery {
             RecordQuery::People { text } => format!("people matching: {text}").into(),
             RecordQuery::Extensions { record: Some(record) } => format!("extensions of record {record}").into(),
             RecordQuery::Extensions { record: None } => "extension schemas".into(),
+            RecordQuery::Find { conditions } => {
+                let map: serde_json::Map<String, serde_json::Value> = conditions.iter().map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string()))).collect();
+                format!("find records: {}", serde_json::Value::Object(map)).into()
+            }
         }
     }
 }
@@ -57,6 +69,11 @@ pub fn parse(q: &str) -> Option<RecordQuery> {
     if let Some(r) = q.strip_prefix("extensions of record ") {
         return r.parse().ok().map(|record| RecordQuery::Extensions { record: Some(record) });
     }
+    if let Some(j) = q.strip_prefix("find records: ") {
+        let v: serde_json::Value = serde_json::from_str(j).ok()?;
+        let conditions = v.as_object()?.iter().filter_map(|(k, v)| Some((Arc::from(k.as_str()), Arc::from(v.as_str()?)))).collect();
+        return Some(RecordQuery::Find { conditions });
+    }
     None
 }
 
@@ -66,7 +83,7 @@ mod tests {
 
     #[test]
     fn every_query_round_trips() {
-        let all = [RecordQuery::Record { record: 7 }, RecordQuery::Record { record: u64::MAX }, RecordQuery::People { text: "".into() }, RecordQuery::People { text: "ana: maria".into() }, RecordQuery::Extensions { record: Some(7) }, RecordQuery::Extensions { record: None }];
+        let all = [RecordQuery::Record { record: 7 }, RecordQuery::Record { record: u64::MAX }, RecordQuery::People { text: "".into() }, RecordQuery::People { text: "ana: maria".into() }, RecordQuery::Extensions { record: Some(7) }, RecordQuery::Extensions { record: None }, RecordQuery::Find { conditions: vec![] }, RecordQuery::Find { conditions: vec![("head".into(), "milk \"2\"".into()), ("slug".into(), "buy".into())] }];
         for q in all {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());
         }

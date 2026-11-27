@@ -6,6 +6,7 @@
 
 use lince_content::bus::RecordId;
 use serde_json::{json, Value as J};
+use std::sync::Arc;
 
 /// An action of the Record tools.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -14,6 +15,12 @@ pub enum RecordAction {
     /// meaning's assertion (RV42): the adapter refuses with "Assignment meaning unavailable;
     /// inspect feature meanings" when the meaning is not bound.
     Assign { record: RecordId, person: RecordId, on: bool },
+    /// Creates a plain Record from a creation form (RC49–RC54): the title and description as
+    /// typed, the slug and quantity trimmed (no quantity: 0), start, due and estimate when given,
+    /// the assignees (slugs or identities) and work logs (start, end) of its rows. `identity` is
+    /// fixed when the form opens, so a repeated request returns the first Record (RC54). The
+    /// receipt names the Record made.
+    Create { identity: Arc<str>, head: Arc<str>, body: Arc<str>, slug: Option<Arc<str>>, quantity: Option<Arc<str>>, start: Option<Arc<str>>, due: Option<Arc<str>>, estimate: Option<Arc<str>>, assignees: Vec<Arc<str>>, logs: Vec<(Arc<str>, Option<Arc<str>>)> },
 }
 
 impl RecordAction {
@@ -21,6 +28,12 @@ impl RecordAction {
     pub fn json(&self) -> String {
         let v = match self {
             RecordAction::Assign { record, person, on } => json!({ "records": { "assign": { "record": record, "person": person, "on": on } } }),
+            RecordAction::Create { identity, head, body, slug, quantity, start, due, estimate, assignees, logs } => json!({ "records": { "create": {
+                "identity": &**identity, "head": &**head, "body": &**body, "slug": slug.as_deref(), "quantity": quantity.as_deref(),
+                "start": start.as_deref(), "due": due.as_deref(), "estimate": estimate.as_deref(),
+                "assignees": assignees.iter().map(|a| &**a).collect::<Vec<_>>(),
+                "logs": logs.iter().map(|(s, e)| json!([&**s, e.as_deref()])).collect::<Vec<_>>(),
+            } } }),
         };
         v.to_string()
     }
@@ -31,8 +44,21 @@ impl RecordAction {
         let body = v.get("records")?.as_object()?;
         let (verb, args) = body.iter().next()?;
         let id = |k: &str| args.get(k).and_then(J::as_u64);
+        let text = |k: &str| args.get(k).and_then(J::as_str).map(Arc::from);
         match verb.as_str() {
             "assign" => Some(RecordAction::Assign { record: id("record")?, person: id("person")?, on: args.get("on")?.as_bool()? }),
+            "create" => Some(RecordAction::Create {
+                identity: text("identity")?,
+                head: text("head")?,
+                body: text("body")?,
+                slug: text("slug"),
+                quantity: text("quantity"),
+                start: text("start"),
+                due: text("due"),
+                estimate: text("estimate"),
+                assignees: args.get("assignees")?.as_array()?.iter().filter_map(|a| a.as_str().map(Arc::from)).collect(),
+                logs: args.get("logs")?.as_array()?.iter().filter_map(|l| Some((Arc::from(l.get(0)?.as_str()?), l.get(1).and_then(J::as_str).map(Arc::from)))).collect(),
+            }),
             _ => None,
         }
     }
@@ -44,7 +70,8 @@ mod tests {
 
     #[test]
     fn every_action_round_trips() {
-        let all = [RecordAction::Assign { record: 7, person: u64::MAX, on: true }, RecordAction::Assign { record: 7, person: 9, on: false }];
+        let create = RecordAction::Create { identity: "r_new".into(), head: " Buy milk ".into(), body: "".into(), slug: Some("milk".into()), quantity: None, start: Some("2026-11-28".into()), due: None, estimate: Some("30".into()), assignees: vec!["@ana".into()], logs: vec![("2026-11-27T09:00:00-03:00".into(), None)] };
+        let all = [RecordAction::Assign { record: 7, person: u64::MAX, on: true }, RecordAction::Assign { record: 7, person: 9, on: false }, create];
         for a in all {
             assert_eq!(RecordAction::parse(&a.json()), Some(a.clone()), "{}", a.json());
         }

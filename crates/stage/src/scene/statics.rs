@@ -86,12 +86,16 @@ impl StaticSet {
     /// [`StaticSet::sync`] would build them from the finest level, or a coarser level within its
     /// owner's error for physics (DW-16) — made on a worker by the mesh's owner (the 3D workstream's
     /// DW-15), so the sync builds none on the Stage thread. Ignored for a mesh `meshes` does not
-    /// hold or a terrain tile; kept only while a shape uses it.
+    /// hold or a terrain tile; kept only while a shape uses it. A later seed with other arcs
+    /// replaces them (the owner's physics level follows its instances' scale), so the next sync
+    /// sends the shapes that use them again; the same arcs, or equal ones, keep what was sent
+    /// (render's round 12: the first arcs seeded were kept for good).
     pub fn seed_mesh(&mut self, meshes: &Meshes, id: MeshId, vertices: Arc<[[f32; 3]]>, triangles: Arc<[[u32; 3]]>) {
         if let Some((key, m)) = mesh_key(meshes, id)
             && !m.terrain
+            && !self.meshes.get(&key).is_some_and(|(v, t)| same_arcs(v, &vertices) && same_arcs(t, &triangles))
         {
-            self.meshes.entry(key).or_insert((vertices, triangles));
+            self.meshes.insert(key, (vertices, triangles));
         }
     }
 
@@ -101,8 +105,9 @@ impl StaticSet {
         if let Some((key, m)) = mesh_key(meshes, id)
             && m.terrain
             && heights.len() == GRID * GRID
+            && !self.heights.get(&key).is_some_and(|h| same_arcs(h, &heights))
         {
-            self.heights.entry(key).or_insert(heights);
+            self.heights.insert(key, heights);
         }
     }
 
@@ -267,6 +272,12 @@ fn tile_heights(meshes: &Meshes, m: &lince_world::mesh::Mesh) -> Option<Arc<[f32
     (verts.len() == GRID * GRID).then(|| verts.iter().map(|v| v.pos[2]).collect::<Vec<f32>>().into())
 }
 
+/// Whether two seeded arcs hold the same values: the same allocation, or equal element for element
+/// (a NaN never equal). O(their length), once per seed, never per frame.
+fn same_arcs<T: PartialEq>(a: &Arc<[T]>, b: &Arc<[T]>) -> bool {
+    Arc::ptr_eq(a, b) || **a == **b
+}
+
 /// Whether two shapes are the same for Dynamics: equal values, the shared arcs the same ones.
 fn same_shape(a: &StaticShape, b: &StaticShape) -> bool {
     match (a, b) {
@@ -418,6 +429,34 @@ mod tests {
         let (counts, cmds) = sync(&mut set, &world, &meshes);
         assert_eq!((counts.set, counts.removed), (0, 1), "{cmds:?}");
         assert!(cmds.contains(&(object_id(id), None)));
+    }
+
+    /// A mesh seeded again with other arcs (its owner's physics level moved with its instances'
+    /// scale) sends its instances' shapes again with them; equal arcs in a new allocation send
+    /// nothing (render's round 12: the first arcs seeded were kept for good).
+    #[test]
+    fn a_mesh_seeded_again_with_other_arcs_sends_them_and_equal_arcs_send_nothing() {
+        let (world, meshes, [_, _, a, b, _]) = fixture();
+        let mesh = world.get(a).expect("model").mesh;
+        let fine: MeshArcs = (Arc::from(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 1.0]]), Arc::from(vec![[0, 1, 2], [1, 3, 2]]));
+        let coarse: MeshArcs = (Arc::from(vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 1.0]]), Arc::from(vec![[0, 1, 2]]));
+        let mut set = StaticSet::default();
+        set.seed_mesh(&meshes, mesh, fine.0.clone(), fine.1.clone());
+        let (counts, _) = sync(&mut set, &world, &meshes);
+        assert_eq!(counts.built, 1, "only the tile's grid built: the mesh was seeded");
+        // The coarser level: both instances' shapes again, with it; nothing built.
+        set.seed_mesh(&meshes, mesh, coarse.0.clone(), coarse.1.clone());
+        let (counts, cmds) = sync(&mut set, &world, &meshes);
+        assert_eq!((counts.set, counts.removed, counts.built), (2, 0, 0), "{cmds:?}");
+        for id in [a, b] {
+            let shape = cmds.iter().find(|(i, _)| *i == object_id(id)).and_then(|(_, s)| s.clone()).expect("sent again");
+            let StaticShape::Mesh { ref vertices, ref triangles, .. } = *shape else { panic!("a mesh") };
+            assert!(Arc::ptr_eq(vertices, &coarse.0) && Arc::ptr_eq(triangles, &coarse.1), "the new arcs");
+        }
+        // Equal arcs in new allocations, as a worker that builds them again gives: nothing sent.
+        set.seed_mesh(&meshes, mesh, Arc::from(coarse.0.to_vec()), Arc::from(coarse.1.to_vec()));
+        let (counts, cmds) = sync(&mut set, &world, &meshes);
+        assert_eq!((counts.set, counts.removed, counts.built), (0, 0, 0), "{cmds:?}");
     }
 
     /// DW-16 (the 3D workstream's, agreed with render): tiles given to the set stand for the

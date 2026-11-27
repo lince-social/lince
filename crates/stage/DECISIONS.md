@@ -4553,6 +4553,25 @@ differently from what it says; **interim** something that stands in until a late
     validation and GPU-assisted validation, then the GPU under the hang watcher); `capture_gpu`,
     `images_gpu`, `partial_redraw`, `scanout_gpu` on both; host-drm's H-25 mocks for the host side.
 
+- **DR-85 — Seeded collider arcs follow their owner; the H2 proof seeds its models'** (the Dynamics
+  agent's report, main's round 12, item 6).
+  - **What was wrong.** `StaticSet::seed_mesh` and `seed_heights` kept the first arcs seeded for a
+    mesh for good (`or_insert`): once the World's owner moves a mesh to another physics level (since
+    f8f3570d the level follows its instances' largest scale), Dynamics kept the old shapes. And the
+    H2 proof installs its World without records, so nothing seeded it: the statics sync built every
+    model mesh on the Stage thread from its finest level (the statue's is about 298,000
+    triangles), and Dynamics got those.
+  - **Now.** A seed with other arcs replaces them, and the next sync sends the shapes that use them
+    again; the same arcs, or equal ones in a new allocation (a worker that builds them again), keep
+    what was sent (`same_arcs`: the pointer, else element by element, O(length) once per seed). The
+    H2 proof (`proof::h2::build`) makes each model mesh's arcs at the level its instance's scale
+    asks for (`ModelMesh::collision_for`, as the rooms bench and the product's import workers do)
+    and gives the workspace's static set to the World before its colliders, so the sync builds
+    none.
+  - Tests: `scene::statics::tests::a_mesh_seeded_again_with_other_arcs_sends_them_and_equal_arcs_send_nothing`,
+    `spatial_null::the_h2_proof_sends_its_models_at_their_physics_level` (every model mesh at its
+    physics level, the fixture having some coarser than their finest).
+
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`
   has (mapped, so pre-faulted there, DR-76); `FramePool::pin_staging_with(buffer, bindings)` swaps

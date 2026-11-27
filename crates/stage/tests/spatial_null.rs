@@ -102,3 +102,48 @@ fn the_h2_world_sends_its_static_colliders_once() {
     let again = set.sync(1, &scene.world, &scene.meshes, &mut |c| panic!("nothing changed, yet {c:?}"));
     assert_eq!((again.set, again.removed), (0, 0));
 }
+
+/// The H2 proof's install gives its static set the models' colliders at the level their scale asks
+/// for (render's round 12; the product's import workers do the same, the 3D workstream's DW-15,
+/// DW-16): Dynamics gets each model mesh at its physics level, never the finest unless that is it,
+/// and the statics sync builds no arcs on the Stage thread.
+#[test]
+fn the_h2_proof_sends_its_models_at_their_physics_level() {
+    use lince_stage::harness::{NullStageConfig, spawn_null};
+    use lince_wire::{DynCmd, StaticShape};
+    use std::time::{Duration, Instant};
+    let opts = H2Options::small();
+    // The same fixture, for what each model mesh's levels hold.
+    let scene = h2(&opts);
+    let mut want = std::collections::HashMap::new();
+    let mut coarser = 0;
+    for (asset, inst) in &scene.models {
+        let scale = inst.objects.iter().filter_map(|&o| scene.world.get(o)).map(|o| o.pose.scale.abs().max_element()).fold(0.0f32, f32::max);
+        for (m, &obj) in asset.meshes.iter().zip(&inst.objects) {
+            let physics = m.collision_for(scale).expect("a physics level").1.len();
+            let finest = m.data.level_arcs(0).expect("a finest level").1.len();
+            coarser += usize::from(physics < finest);
+            want.insert(obj.0 as u64, physics);
+        }
+    }
+    let (ends, content, mut dynamics) = lince_wire::channels().expect("channels");
+    std::mem::forget(content);
+    let (stage, _grants, _) = spawn_null(NullStageConfig::default(), ends, move |s| lince_stage::proof::h2::build(s, 0, &opts)).expect("stage");
+    let mut got = std::collections::HashMap::new();
+    let end = Instant::now() + Duration::from_secs(60);
+    while got.len() < want.len() && Instant::now() < end {
+        while let Some(cmd) = dynamics.cmd_rx.recv() {
+            if let DynCmd::SetStatic { id, shape: Some(s), .. } = cmd
+                && let StaticShape::Mesh { triangles, .. } = &*s
+            {
+                got.insert(id, triangles.len());
+            }
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(stage);
+    assert!(!want.is_empty() && coarser > 0, "the fixture has models whose physics level is coarser than their finest");
+    for (id, n) in &want {
+        assert_eq!(got.get(id), Some(n), "model object {id}: its physics level's triangles ({got:?})");
+    }
+}

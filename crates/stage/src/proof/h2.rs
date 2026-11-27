@@ -57,8 +57,25 @@ pub fn build<H: Host>(stage: &mut Stage<H>, output: usize, opts: &H2Options) -> 
     }
     let path = scene.path.clone();
     let camera = path.camera(0.0, FOV_Y, aspect);
+    // The models' colliders at the level their scale asks for, made here as the product's import
+    // workers make them (the 3D workstream's DW-15, DW-16; f8f3570d): the statics sync builds none
+    // on the Stage thread, and Dynamics gets the physics level, not the finest (the statue's finest
+    // is about 298,000 triangles). Render's round 12: the proof seeded none.
+    let mut statics = crate::scene::statics::StaticSet::default();
+    for (asset, inst) in &scene.models {
+        let scale = inst.objects.iter().filter_map(|&o| scene.world.get(o)).map(|o| o.pose.scale.abs().max_element()).fold(0.0f32, f32::max);
+        for (m, &id) in asset.meshes.iter().zip(&inst.meshes) {
+            if let Some((vertices, triangles)) = m.collision_for(scale.max(f32::MIN_POSITIVE)) {
+                statics.seed_mesh(&scene.meshes, id, vertices, triangles);
+            }
+        }
+    }
     let world = stage.add_world(scene.world, scene.meshes);
     stage.add_splats(world, scene.cloud, scene.cloud_object);
+    // The set Dynamics' world of this workspace will hold, its arcs given (the sync keeps it).
+    if let Some(w) = stage.spatial.worlds.get_mut(world) {
+        w.statics.push((ws, statics));
+    }
     // The camera's colliders: the World's static geometry also goes to Dynamics (DR-43).
     stage.set_colliders(world, std::sync::Arc::new(scene.colliders));
     stage.set_spatial(view, world, camera);

@@ -19,7 +19,13 @@
 # relative motions and the release, so the lock activates in the middle of one batch of input
 # and the rest of the batch must bring no absolute motion either.
 #
-# usage: lock-check.sh <out-dir> <lince-next | --direct> [--confine | --mid-batch]
+# With --confine-mid-batch (round 6, the Compositor's I-11 for confinements) the probe asks at
+# start for a confinement to the middle half of its surface; the click that gives it the
+# keyboard comes in one write with 200 relative motions of (3, 1), which carry the pointer well
+# past the region's edge before lince-next hears of the confinement. Every motion while it holds
+# must stay inside the region (the summary's held_outside: 0); the probe lets go after 300.
+#
+# usage: lock-check.sh <out-dir> <lince-next | --direct> [--confine | --mid-batch | --confine-mid-batch]
 # --direct runs the probe in the inner Niri itself: the baseline, the same program under Niri.
 # Needs, built with --features demo: target/next-compositor/fast/{lock-probe,virtual-pointer}.
 set -u
@@ -64,6 +70,7 @@ fi
 probe_args="--seconds 30 --release-after 100 --hide-cursor ${PROBE_EXTRA:-}"
 [ "$mode" = "--confine" ] && probe_args="$probe_args --confine"
 [ "$mode" = "--mid-batch" ] && probe_args="$probe_args --at-start"
+[ "$mode" = "--confine-mid-batch" ] && probe_args="$probe_args --confine --at-start --release-after 300"
 if [ "$next" = "--direct" ]; then
   # The baseline: the probe in the inner Niri itself.
   WAYLAND_DISPLAY=$inner "$bin/lock-probe" $probe_args > "$out/probe.jsonl" 2> "$out/probe.err" &
@@ -105,6 +112,12 @@ if [ "$mode" = "--mid-batch" ]; then
   # 40 relative motions held so far: 30 more, the clicks and the wheel, then the rest; the probe
   # lets go at 100 held, and the remaining 100 move the cursor again.
   vp burst 30 3 1 500 clicks 5 10 wheel 5 10 burst 130 3 1 500 wait 500
+elif [ "$mode" = "--confine-mid-batch" ]; then
+  vp click-burst 200 3 1 wait 500
+  shot held
+  # 200 relative motions held so far: 30 more, the clicks and the wheel, then the rest; the probe
+  # lets go at 300 held, and the remaining 100 move the cursor again.
+  vp burst 30 3 1 500 clicks 5 10 wheel 5 10 burst 170 3 1 500 wait 500
 else
   vp click wait 500
   shot held

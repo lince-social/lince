@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Every variant of the nested game-input check (HANDOFF §4): the probe under the inner Niri
 # itself (--direct, the baseline) and inside lince-next, with the lock taken at the first click,
-# a lock taken in the middle of one batch (--mid-batch) and a confinement (--confine). Each run
+# a lock taken in the middle of one batch (--mid-batch), a confinement (--confine) and a
+# confinement taken in the middle of one batch that carries the pointer past its edge
+# (--confine-mid-batch, round 6). Each run
 # goes through run-guarded.sh (it waits for another workstream's measuring lock) and the
 # kernel-log hang watcher (lince-next draws on the real GPU). Run inside nix develop .#interface.
 #
@@ -12,7 +14,8 @@ root=/home/user/git/lince-social/lince
 G=$root/.agents/reports/interface-architecture/tools
 mkdir -p "$out"
 { date -Iseconds; uptime; sensors 2>/dev/null | grep -E "Package|Tctl" | head -2; } > "$out/ambient.txt"
-for v in "direct --direct -" "next $next -" "direct-mid --direct --mid-batch" "next-mid $next --mid-batch" "next-confine $next --confine"; do
+for v in "direct --direct -" "next $next -" "direct-mid --direct --mid-batch" "next-mid $next --mid-batch" "next-confine $next --confine" \
+         "direct-confine-mid --direct --confine-mid-batch" "next-confine-mid $next --confine-mid-batch"; do
   set -- $v
   name=$1; target=$2; mode=$3; [ "$mode" = - ] && mode=
   echo "== $name $(date +%T)"

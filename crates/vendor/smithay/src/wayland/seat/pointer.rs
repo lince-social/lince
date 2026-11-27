@@ -293,7 +293,12 @@ where
             pointer.wl_pointer.leave(self, serial, time);
 
             with_pointer_constraint(self, &pointer, |constraint| {
-                if let Some(constraint) = constraint {
+                // lince: only an active constraint is deactivated. `deactivate` sends `unlocked`
+                // or `unconfined` unconditionally, so a constraint ended already heard it again,
+                // and a persistent one still waiting heard it without ever having been locked,
+                // at every leave (the protocol, and wlroots: only an active constraint ends; a
+                // oneshot one is destroyed only then).
+                if let Some(constraint) = constraint.filter(|c| c.is_active()) {
                     constraint.deactivate();
                 }
             });

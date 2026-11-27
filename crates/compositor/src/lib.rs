@@ -741,7 +741,8 @@ impl Compositor {
     }
 
     /// The pointer is over `target` at a surface-local position, or over no program surface.
-    /// Nothing reaches the surface that holds the active lock (I-11).
+    /// Nothing reaches the surface that holds the active lock, and a confined pointer stays on
+    /// its surface, clamped into the region (I-11).
     pub fn pointer_motion(&mut self, target: Option<(SurfaceId, [f64; 2])>, time_ms: u32) {
         self.state.pointer_motion(target, time_ms);
     }

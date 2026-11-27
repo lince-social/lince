@@ -351,6 +351,96 @@ fn a_lock_activated_within_a_batch_stops_the_rest_of_its_motion() {
     assert_eq!(c.state.ptr_motion, vec![(41.0, 30.0)]);
 }
 
+/// A confinement that activates in the middle of one batch of input (I-11): the rest of the
+/// batch, routed before the caller heard of it, stays inside the region. Motion past the edge
+/// lands on the region's nearest point, once (pressing against the edge moves nothing); a leave
+/// over native content and a motion onto another window are dropped. The keyboard leaving frees
+/// the pointer.
+#[test]
+fn a_confinement_activated_within_a_batch_keeps_the_rest_of_its_motion_inside() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    let mut other = h.client(ClientCaps::none());
+    let _other_ptr = other.pointer();
+    let (_so, ido) = mapped(&mut h, &mut other);
+    h.comp.set_keyboard_focus(Some(id));
+    // Asked for before the pointer is on the surface, inside (50, 50)–(150, 130): it waits.
+    let region = c.state.g.compositor.clone().expect("wl_compositor").create_region(&c.qh, ());
+    region.add(50, 50, 100, 80);
+    let _confine = c.state.g.constraints.as_ref().expect("constraints").confine_pointer(
+        &s,
+        &ptr,
+        Some(&region),
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c, &mut other]);
+    assert!(c.state.confined_events.is_empty());
+
+    // One batch: the pointer enters inside the region (the confinement activates) and keeps
+    // going right past its edge, crosses native content over the window (a leave) and another
+    // window, comes back far below the region, and clicks there.
+    h.comp.pointer_motion(Some((id, [100.0, 100.0])), 1);
+    for k in 1..=5u32 {
+        h.comp.pointer_motion(Some((id, [100.0 + 20.0 * f64::from(k), 100.0])), 1 + k);
+    }
+    h.comp.pointer_motion(None, 7);
+    h.comp.pointer_motion(Some((ido, [5.0, 5.0])), 8);
+    h.comp.pointer_motion(Some((id, [10.0, 200.0])), 9);
+    click_as_the_glue_does(&mut h, id, [10.0, 200.0], 10);
+    h.deliver(&mut [&mut c, &mut other]);
+    assert_eq!(c.state.confined_events, vec![true]);
+    assert_eq!(c.state.ptr_enter.last().map(|e| (e.1, e.2)), Some((100.0, 100.0)));
+    assert_eq!(c.state.ptr_motion, vec![(120.0, 100.0), (140.0, 100.0), (149.5, 100.0), (50.0, 129.5)]);
+    assert_eq!(c.state.ptr_leave, 0);
+    assert!(other.state.ptr_enter.is_empty(), "the other window never had the pointer");
+    assert_eq!(c.state.buttons.len(), 2, "the click reached the confining window");
+
+    // The keyboard leaves: the confinement ends and the pointer goes where it is routed.
+    h.comp.set_keyboard_focus(None);
+    h.comp.pointer_motion(Some((ido, [5.0, 5.0])), 12);
+    h.deliver(&mut [&mut c, &mut other]);
+    assert_eq!(c.state.confined_events, vec![true, false]);
+    assert_eq!(c.state.ptr_leave, 1);
+    assert_eq!(other.state.ptr_enter.len(), 1);
+}
+
+/// A constraint that is not active hears nothing when the pointer leaves its surface (V-01
+/// item 6): a lock waiting for the keyboard is never told `unlocked` without having been
+/// `locked`, and one the keyboard ended is not told twice. Chromium and Firefox drop their
+/// pointer lock at `unlocked`.
+#[test]
+fn an_inactive_lock_hears_nothing_when_the_pointer_leaves() {
+    let mut h = Harness::new();
+    let mut c = h.client(ClientCaps::none());
+    let ptr = c.pointer();
+    let (s, id) = mapped(&mut h, &mut c);
+    // Without the keyboard the lock waits while the pointer comes and goes.
+    let _lock = c.state.g.constraints.as_ref().expect("constraints").lock_pointer(
+        &s,
+        &ptr,
+        None,
+        zwp_pointer_constraints_v1::Lifetime::Persistent,
+        &c.qh,
+        (),
+    );
+    h.roundtrip(&mut [&mut c]);
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 1);
+    h.comp.pointer_motion(None, 2);
+    h.comp.pointer_motion(Some((id, [50.0, 50.0])), 3);
+    h.deliver(&mut [&mut c]);
+    assert!(c.state.locked_events.is_empty(), "{:?}", c.state.locked_events);
+    // With the keyboard it locks; the keyboard leaving ends it, once, whatever the pointer does.
+    h.comp.set_keyboard_focus(Some(id));
+    h.comp.set_keyboard_focus(None);
+    h.comp.pointer_motion(None, 4);
+    h.deliver(&mut [&mut c]);
+    assert_eq!(c.state.locked_events, vec![true, false]);
+}
+
 /// A click where the pointer already is sends no motion (I-11), as a native compositor sends
 /// none: only a point the program would read as different is a motion.
 #[test]

@@ -290,8 +290,8 @@ something that stands in until a later round.
   **Amended in round 5 (I-11):** an active *lock* no longer ends when the surface loses the
   pointer by the caller's routing. A locked pointer does not move, so a motion routed elsewhere
   is ignored. It ends through its window's keyboard, its program, its surface's content (a
-  window that unmaps), a session lock or a drag. A confinement still ends when the pointer
-  leaves its surface.
+  window that unmaps), a session lock or a drag. **Amended in round 6:** a confinement holds the
+  pointer the same way (I-11): it no longer ends when the caller routes the pointer elsewhere.
 
 - **I-05 — Shortcut inhibitors are granted and reported** (`01b` R11). The Stage applies an
   inhibitor only while its window has the keyboard, and never to the session scope.
@@ -363,10 +363,23 @@ something that stands in until a later round.
   or not: before round 6, a program that made its `wl_pointer` while its surface already had the
   pointer heard nothing else (Smithay sent no `enter` to a new pointer object; wlroots does — now
   V-01 item 5).
-  **Not covered:** a confinement activated within a batch. Motion later in that batch, routed
-  before the caller clamps, can still fall outside the region. The Stage clamps from its next
-  turn, and motion waiting there (shell's DS-45). A whole-surface confinement, what games
-  mostly ask for, is unaffected.
+  **Amended in round 6: a confinement activated within a batch.** Motion later in that batch was
+  routed before the caller could clamp it (the Stage clamps from its next turn, DS-45), so it
+  could fall outside the region, and a leave over native content covering the window ended the
+  confinement at once. Now a confined pointer is held as a locked one is. While a surface holds
+  the active confinement, a motion routed to it lands on the region's nearest point, by the
+  Stage's own rule: the region's rectangles cut to the surface (the whole surface without a
+  region), as the glue gives them to the Stage (G-01), each clamped half a unit inside its far
+  edges, the nearest kept (`lince_stage::input::programs::confine`). A point the Stage clamped
+  already is left where it is. A clamped point where the pointer is already sends nothing (a
+  hand pushing against the edge moves nothing, as under wlroots, which sends no motion that
+  leaves the point unchanged). A motion routed to another surface, or a leave, is dropped, as
+  sway and Smithay's compositors drop a motion off the confining surface. The confinement ends
+  as a lock does. The rectangles are kept while the region and the surface's size stay the
+  same, so a motion costs one lookup and the clamp. Tests:
+  `a_confinement_activated_within_a_batch_keeps_the_rest_of_its_motion_inside` (fails without
+  the clamp: the batch's leave ended the confinement), the clamp's own cases against the
+  Stage's. The nested check gains `--confine-mid-batch` (`scripts/lock-check-all.sh`).
 
 ## Selections and the session
 
@@ -583,6 +596,16 @@ something that stands in until a later round.
      pointer, no enter for a program without the pointer; a late keyboard: the Stage's
      keymap, enter, exactly the masks, the text input's enter; late selection devices: both
      selections, nothing for a program without the keyboard, the offer reads).
+  6. `wayland/seat/pointer.rs` (round 6, approved by `main`): a surface losing the pointer
+     deactivates its constraint only while it is active. `deactivate` sends `unlocked` or
+     `unconfined` unconditionally, and Smithay called it at every leave. A constraint already
+     ended (by the keyboard leaving, I-04) heard it a second time when the pointer left. A
+     persistent one still waiting for the keyboard heard `unlocked` without ever having been
+     `locked`, at every leave. Chromium and Firefox drop their pointer lock at `unlocked`. The
+     protocol ends only an active constraint, and destroys a oneshot one only then; wlroots
+     deactivates only the active constraint. Upstreamable, the owner's call. Tests:
+     `an_inactive_lock_hears_nothing_when_the_pointer_leaves` and the round-6 confinement test
+     (both fail without it); the old `park` crate builds.
 
 - **V-02 — A vendored wayland-backend whose flush visits only clients with queued output**
   (round 4, approved by `main` on 26 November; `crates/vendor/wayland-backend-patched/`, the

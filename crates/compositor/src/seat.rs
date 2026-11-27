@@ -43,6 +43,35 @@ fn same_fixed(a: Point<f64, Logical>, b: Point<f64, Logical>) -> bool {
     fixed(a.x) == fixed(b.x) && fixed(a.y) == fixed(b.y)
 }
 
+/// The point of `rects` nearest to `p`, half a unit inside their far edges, as the Stage clamps a
+/// confined pointer (`lince_stage::input::programs::confine`, its DS-40): `p` itself when inside.
+fn confine(p: [f64; 2], rects: &[Rect]) -> [f64; 2] {
+    let mut best = p;
+    let mut best_d = f64::INFINITY;
+    for r in rects {
+        let (x, y) = (f64::from(r.x), f64::from(r.y));
+        let q = [p[0].clamp(x, (x + f64::from(r.w) - 0.5).max(x)), p[1].clamp(y, (y + f64::from(r.h) - 0.5).max(y))];
+        let d = (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2);
+        if d < best_d {
+            best_d = d;
+            best = q;
+        }
+        if d == 0.0 {
+            break;
+        }
+    }
+    best
+}
+
+/// The rectangles a confined pointer is clamped into, for the active confinement of `surface`
+/// with this region at this surface size.
+pub(crate) struct ConfineRects {
+    surface: SurfaceId,
+    size: [i32; 2],
+    region: Option<Region>,
+    rects: Vec<Rect>,
+}
+
 fn mods_from(m: &ModifiersState) -> Mods {
     Mods {
         ctrl: m.ctrl,
@@ -280,15 +309,15 @@ impl State {
             self.drag_motion(target, time_ms);
             return;
         }
-        // A locked pointer stays where it is, on its surface (I-11): while a surface holds the
-        // active lock nothing the caller routes moves it — no `wl_pointer.motion`, no leave. That
-        // is the motion given before each button and scroll frame, motion routed before the
-        // caller heard of a lock activated earlier in the same batch, and a leave its own pointer
-        // made meanwhile over native content covering the window. The lock ends through the
-        // keyboard (I-04), its program, its surface's content, a session lock or a drag.
-        if self.pointer_target.is_some_and(|id| self.lock_active(id)) {
-            return;
-        }
+        // A locked pointer stays where it is, on its surface, and a confined one on its surface,
+        // inside its region (I-11): while a surface holds the active constraint nothing the caller
+        // routes takes the pointer off it — no leave — and nothing moves a locked one or takes a
+        // confined one out of the region. That covers the motion given before each button and
+        // scroll frame, motion routed before the caller heard of a constraint activated earlier
+        // in the same batch, and a leave its own pointer made meanwhile over native content
+        // covering the window. The constraint ends through the keyboard (I-04), its program, its
+        // surface's content, a session lock or a drag.
+        let Some(target) = self.held_target(target) else { return };
         let Some(ptr) = self.seat.get_pointer() else { return };
         let focus = self.pointer_focus_for(target);
         let location: Point<f64, Logical> = match (&focus, target) {
@@ -460,11 +489,54 @@ impl State {
         }
     }
 
-    /// Whether `id` holds the active lock: the pointer stays where it is and its program hears
-    /// no motion (`zwp_locked_pointer_v1`). One lookup in a map that is almost always empty (at
-    /// most the pointer's surface has an active constraint).
-    fn lock_active(&self, id: SurfaceId) -> bool {
-        matches!(self.active_constraints.get(&id), Some(PointerConstraintKind::Lock { .. }))
+    /// Where a motion routed to `target` takes the pointer while the surface with the pointer
+    /// holds an active constraint (I-11); `None` drops the motion. A locked pointer stays where
+    /// it is (`zwp_locked_pointer_v1`: no motion at all). A confined one stays on its surface
+    /// inside the region (`zwp_confined_pointer_v1`): a motion routed to that surface lands on
+    /// the region's nearest point, and is dropped when that is where the pointer is already (a
+    /// hand pushing against the edge moves nothing); one routed anywhere else is dropped, as
+    /// sway and Smithay's compositors drop a motion off the confining surface. One lookup in a
+    /// map that is almost always empty (at most the pointer's surface has an active constraint).
+    fn held_target(&mut self, target: Option<(SurfaceId, [f64; 2])>) -> Option<Option<(SurfaceId, [f64; 2])>> {
+        let Some(id) = self.pointer_target else { return Some(target) };
+        match self.active_constraints.get(&id) {
+            None => Some(target),
+            Some(PointerConstraintKind::Lock { .. }) => None,
+            Some(PointerConstraintKind::Confine { .. }) => match target {
+                Some((to, p)) if to == id => {
+                    let q = self.confined_point(id, p);
+                    let here = self.seat.get_pointer().map(|ptr| ptr.current_location());
+                    if here.is_some_and(|h| same_fixed(h, Point::from((q[0], q[1])))) {
+                        return None;
+                    }
+                    Some(Some((id, q)))
+                }
+                _ => None,
+            },
+        }
+    }
+
+    /// The point of the active confinement of `id` nearest to `p` (surface-local): its region's
+    /// rectangles cut to the surface, the whole surface without a region — what the glue gives
+    /// the Stage (G-01) — clamped by the Stage's own rule ([`confine`]), so a motion clamped on
+    /// either side lands on the same point. The rectangles are kept while the region and the
+    /// surface's size stay the same.
+    fn confined_point(&mut self, id: SurfaceId, p: [f64; 2]) -> [f64; 2] {
+        let size = self.surfaces.get(&id).map_or([0, 0], |r| r.size);
+        let Some(PointerConstraintKind::Confine { region }) = self.active_constraints.get(&id) else {
+            return p;
+        };
+        let kept = self.confine_rects.as_ref().is_some_and(|k| k.surface == id && k.size == size && k.region == *region);
+        if !kept {
+            let region = region.clone();
+            let whole = Rect::new(0, 0, size[0], size[1]);
+            let mut rects: Vec<Rect> = region.as_ref().map_or_else(Vec::new, |r| r.rects().into_iter().filter_map(|q| q.intersection(&whole)).collect());
+            if rects.is_empty() {
+                rects.push(whole);
+            }
+            self.confine_rects = Some(ConfineRects { surface: id, size, region, rects });
+        }
+        self.confine_rects.as_ref().map_or(p, |k| confine(p, &k.rects))
     }
 
     /// Whether a surface's window has the keyboard (the Stage's choice): a constraint is active
@@ -716,3 +788,19 @@ impl MaskKeymap {
 
 /// Recent input serials: a bounded queue of (serial, client).
 pub(crate) type RecentSerials = VecDeque<(Serial, ClientId)>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The Stage's own cases (`lince_stage::input::programs::confine`): both sides clamp alike.
+    #[test]
+    fn a_confined_point_stays_inside_and_comes_back_to_the_nearest_edge() {
+        let region = [Rect::new(10, 10, 100, 50), Rect::new(200, 10, 50, 50)];
+        assert_eq!(confine([20.0, 20.0], &region), [20.0, 20.0]);
+        assert_eq!(confine([150.0, 20.0], &region), [109.5, 20.0], "nearer the first rectangle");
+        assert_eq!(confine([190.0, 100.0], &region), [200.0, 59.5]);
+        assert_eq!(confine([-5.0, 400.0], &[Rect::new(0, 0, 300, 300)]), [0.0, 299.5], "the whole surface");
+        assert_eq!(confine([7.0, 7.0], &[Rect::new(0, 0, 0, 0)]), [0.0, 0.0], "a surface with no size");
+    }
+}

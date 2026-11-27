@@ -225,6 +225,9 @@ pub(crate) struct State {
     /// Surfaces a program made a pointer constraint for (it may have destroyed it since): a
     /// pointer motion looks for a constraint to activate only on these.
     pub constrained: HashSet<SurfaceId>,
+    /// The rectangles the active confinement clamps the pointer into (I-11), kept while its
+    /// region and its surface's size stay the same.
+    pub confine_rects: Option<crate::seat::ConfineRects>,
     /// Activation tokens the caller created for programs it launches.
     pub caller_tokens: HashSet<String>,
     /// Serials of recent input events and the client each went to.
@@ -417,6 +420,7 @@ impl State {
             pointer_target: None,
             active_constraints: HashMap::new(),
             constrained: HashSet::new(),
+            confine_rects: None,
             caller_tokens: HashSet::new(),
             recent_serials: Default::default(),
             ime: Default::default(),

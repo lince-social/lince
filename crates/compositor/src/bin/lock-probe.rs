@@ -45,6 +45,8 @@ struct Probe {
     hide_cursor: bool,
     enter_serial: u32,
     pointer: Option<wl_pointer::WlPointer>,
+    /// The confinement's region, x0, y0, x1, y1 (surface-local), once asked for.
+    region: Option<[f64; 4]>,
     stats: Stats,
 }
 
@@ -59,6 +61,8 @@ struct Stats {
     /// The motion's extremes while held (a confinement keeps them inside the surface).
     held_min: [f64; 2],
     held_max: [f64; 2],
+    /// Motions while a confinement holds that fall outside its region (must be none).
+    held_outside: u32,
     buttons: u32,
     /// Presses and wheel steps (`wl_pointer.axis`) while the constraint holds: they must reach
     /// the program, with no motion before them under a lock.
@@ -154,6 +158,12 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Probe {
                     }
                     *lo = [lo[0].min(surface_x), lo[1].min(surface_y)];
                     *hi = [hi[0].max(surface_x), hi[1].max(surface_y)];
+                    if let Some(r) = p.region
+                        && !(surface_x >= r[0] && surface_x < r[2] && surface_y >= r[1] && surface_y < r[3])
+                    {
+                        p.stats.held_outside += 1;
+                        println!("{{\"ms\":{t:.3},\"event\":\"outside\",\"at\":[{surface_x},{surface_y}]}}");
+                    }
                 }
                 if p.stats.released {
                     p.stats.motions_after_release += 1;
@@ -332,6 +342,7 @@ fn main() {
                 // The middle half of the surface: the pointer must stay inside it.
                 let region = compositor.create_region(&qh, ());
                 region.add(w / 4, h / 4, w / 2, h / 2);
+                p.region = Some([f64::from(w / 4), f64::from(h / 4), f64::from(w / 4 + w / 2), f64::from(h / 4 + h / 2)]);
                 println!("{{\"ms\":{:.3},\"event\":\"confine region\",\"rect\":[{},{},{},{}]}}", p.ms(), w / 4, h / 4, w / 2, h / 2);
                 Held::Confine(constraints.confine_pointer(&surface, &pointer, Some(&region), zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ()))
             } else {
@@ -364,7 +375,7 @@ fn main() {
     }
     let s = &p.stats;
     println!(
-        "{{\"summary\":true,\"kind\":\"{}\",\"enters\":{},\"leaves\":{},\"leaves_held\":{},\"motions\":{},\"motions_held\":{},\"held_box\":[{:.1},{:.1},{:.1},{:.1}],\"motions_after_release\":{},\"buttons\":{},\"buttons_held\":{},\"axes\":{},\"axes_held\":{},\
+        "{{\"summary\":true,\"kind\":\"{}\",\"enters\":{},\"leaves\":{},\"leaves_held\":{},\"motions\":{},\"motions_held\":{},\"held_box\":[{:.1},{:.1},{:.1},{:.1}],\"held_outside\":{},\"motions_after_release\":{},\"buttons\":{},\"buttons_held\":{},\"axes\":{},\"axes_held\":{},\
 \"activations\":{},\"ends\":{},\"first_activation_ms\":{},\"relative\":{},\"relative_held\":{},\"sum\":[{:.3},{:.3}],\"sum_unaccel\":[{:.3},{:.3}],\"released\":{},\"size\":[{w},{h}]}}",
         if confine { "confine" } else { "lock" },
         s.enters,
@@ -376,6 +387,7 @@ fn main() {
         s.held_min[1],
         s.held_max[0],
         s.held_max[1],
+        s.held_outside,
         s.motions_after_release,
         s.buttons,
         s.buttons_held,

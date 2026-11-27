@@ -4355,6 +4355,44 @@ differently from what it says; **interim** something that stands in until a late
     hang watcher through both and with the Khronos layer (only naga's 10684); `images_null`; the
     ignored `pictures_by_creation`.
 
+- **DR-82 — The World's and the captures' pipelines are made on first use** (`gpu/pipelines.rs`,
+  `gpu/shaders.rs`, `stage/gfx.rs`, `stage/compose.rs`, `stage/capture.rs`; main's round 11, 3b;
+  DR-24 made them all in its late step, even in a 2D session).
+  - **Now.** The late step at start makes only DR-30's edge and rect pipelines for the host's
+    formats (2D needs them). The world passes with the spatial ubershader and the blit for the host's
+    formats are a step of their own, started when a spatial view, a flat splat layer or a World's
+    GPU state first appears (`want_world`, asked in compose before the spatial output's deferral);
+    every pipeline of the capture formats that are not the host's is another, started at the first
+    capture request (`want_capture`). One step at a time, on a `prep-late` thread, through the
+    shared persisted cache (saved after each); `poll_late` takes over what a step made (filling the
+    slots the set does not have yet) and starts the next one asked for. A spatial output waits for
+    the World's step (`world_pipelines_made`, with the 3D workstream's memory wait); a capture into
+    a format not made yet fails its frame and is retried, as before. `wait_late` makes every step
+    (tests and tools).
+  - **Measured** (`measure.sh "memory startup"`, 26 November 22:45–22:51 under the lock, quiet;
+    `bins/stage-proof-dr82pre` (a clean snapshot of a1994a36 with this change) against
+    `stage-proof-dr81b`; three runs each; `measure/pipes82-1126/`): the driver's own GPU memory
+    −2.2 MiB in every 2D session (H1 20.2 → 18.0, the pictures 20.3 → 18.2, a program window 18.2 →
+    16.0, H1 nested 51.3 → 49.1), resident memory −2 to −3 MiB (H1 65.3 → 62.2: the late shaders'
+    and pipelines' heap); the late step's time at start 35.4 → 20.0 ms of a prep thread (warm
+    caches); the first frame unchanged within noise.
+  - Tests: `spatial_gpu`, `world_gpu`, `capture_gpu`, `marks_gpu`, `text_paths` on lavapipe with
+    validation and GPU-assisted validation (only naga's 10684), then on the GPU under the hang
+    watcher; the null suites.
+
+- **DR-83 — The proof's stand-in Content looks again within 1 ms while a transaction waits for room**
+  (`standin/content.rs`; main's round 11: the stall of 192 of 360 summaries, a1994a36's hand-off
+  note; the Content agent's C-118 found the same pattern in Content).
+  - **What was wrong.** The stand-in parked (`std::thread::park`) whenever no event and no deferred
+    work waited, also while its transaction ring to the Stage held a spill (the ring was full); the
+    spill is retried only at its next turn, and the Stage drains the ring without waking it, so its
+    remaining summaries waited for an unrelated wake that never came.
+  - **Now.** It parks with a 1 ms timeout while `txn_tx` holds a spill. The Stage's side already
+    did the same: `input_deadline` bounds its wait at 1 ms while its rings to Content or Dynamics
+    hold one (shell's code); the new `ui_spill_null` shows it — 6,000 configures with Content
+    reading none, the Stage idle for a second, then all of them within a second.
+  - Tests: `ui_spill_null`; the null suites.
+
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`
   has (mapped, so pre-faulted there, DR-76); `FramePool::pin_staging_with(buffer, bindings)` swaps

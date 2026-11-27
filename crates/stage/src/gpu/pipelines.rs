@@ -4,17 +4,20 @@
 //! canvas background, the ubershader of spatial views and the world-layer blit; and the world
 //! passes. Nothing on the frame path creates a pipeline.
 //!
-//! **Start-up (DR-24).** The first frame needs only the flat ubershader and the background, for
-//! the host's formats: Prep creates those before the first frame. A late Prep step, on a thread
-//! of its own, translates and creates the rest — spatial views, world passes, blits, the capture
-//! formats — while the first frames are drawn, and the Stage takes them over when they are done
-//! ([`PipelineSet::poll_late`]). An output with a spatial view waits for them a period at a time;
-//! a capture into a format not made yet fails its frame, which is retried. All of them go through
-//! the persisted pipeline cache (`gpu::cache`), saved once the late step is done.
+//! **Start-up (DR-24) and first use (DR-82).** The first frame needs only the flat ubershader and
+//! the background, for the host's formats: Prep creates those before the first frame. A late step,
+//! on a thread of its own, makes DR-30's edge and rect pipelines while the first frames are drawn.
+//! What a 2D session never uses is made on first use, by a step of its own: the world passes with
+//! the spatial ubershader and the blit when a World first appears ([`PipelineSet::want_world`]),
+//! the capture formats that are not the host's when a capture is first asked for
+//! ([`PipelineSet::want_capture`]). The Stage takes over what a step made
+//! ([`PipelineSet::poll_late`]); an output with a spatial view waits for the World's step a period
+//! at a time; a capture into a format not made yet fails its frame, which is retried. Every step
+//! goes through the persisted pipeline cache (`gpu::cache`), saved when it is done.
 
 use super::device::DeviceShared;
 use super::frame::GridParams;
-use super::shaders::{LateShaders, ShaderSet};
+use super::shaders::ShaderSet;
 use super::{Gpu, GpuError, GpuResult, VkCtx};
 use ash::vk;
 use std::sync::Arc;
@@ -82,8 +85,24 @@ impl Drop for LateSet {
     }
 }
 
-/// The late Prep step while it runs.
+/// What a step after the first frame makes (DR-24, DR-82).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    /// DR-30's edge and rect pipelines for the host's formats: at start, in every session.
+    Flat = 0,
+    /// The world passes, and the spatial ubershader and the blit for the host's formats: when a
+    /// World first appears.
+    World = 1,
+    /// Every pipeline of the capture formats that are not the host's: when a capture is first
+    /// asked for.
+    Capture = 2,
+}
+
+const STEPS: [Step; 3] = [Step::Flat, Step::World, Step::Capture];
+
+/// A step while it runs.
 struct Late {
+    step: Step,
     rx: mpsc::Receiver<GpuResult<LateSet>>,
     join: Option<std::thread::JoinHandle<()>>,
 }
@@ -96,8 +115,17 @@ pub struct PipelineSet {
     /// The world passes (C9): made by the late step.
     pub(crate) world: Option<super::world::WorldPipelines>,
     late: Option<Late>,
-    /// The late step failed: spatial views and captures in other formats draw nothing.
+    /// A step failed: what it was to make draws nothing (spatial views, captures in other formats).
     late_error: Option<String>,
+    /// What later steps need: the device, the persisted cache (shared with them), the host's
+    /// formats, the first frame's SPIR-V (the capture formats' flat pipelines).
+    gpu: Gpu,
+    cache: Arc<super::cache::PipelineCache>,
+    host: Vec<vk::Format>,
+    prim: Arc<(Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>)>,
+    /// Steps asked for, and steps done (made, or failed), by `Step`.
+    wanted: [bool; 3],
+    made: [bool; 3],
 }
 
 impl std::fmt::Debug for PipelineSet {
@@ -144,18 +172,33 @@ impl PipelineSet {
         let layout_info = vk::PipelineLayoutCreateInfo::default().set_layouts(&set_layouts).push_constant_ranges(&ranges);
         // SAFETY: valid create info; destroyed in Drop.
         let layout = unsafe { dev.create_pipeline_layout(&layout_info, None) }.ctx("vkCreatePipelineLayout")?;
-        let mut set = PipelineSet { shared: shared.clone(), layout, by_format: Vec::new(), world: None, late: None, late_error: None };
-
-        let prim_vs = Module::new(dev, &shaders.prim_vs)?;
-        let prim_fs = Module::new(dev, &shaders.prim_fs)?;
-        let grid_vs = Module::new(dev, &shaders.grid_vs)?;
-        let grid_fs = Module::new(dev, &shaders.grid_fs)?;
         let mut host: Vec<vk::Format> = Vec::new();
         for f in formats.iter().map(|f| f.0) {
             if !host.contains(&f) {
                 host.push(f);
             }
         }
+        let prim = Arc::new((shaders.prim_vs.clone(), shaders.prim_fs.clone(), shaders.grid_vs.clone(), shaders.grid_fs.clone()));
+        let mut set = PipelineSet {
+            shared: shared.clone(),
+            layout,
+            by_format: Vec::new(),
+            world: None,
+            late: None,
+            late_error: None,
+            gpu: gpu.clone(),
+            cache: Arc::new(cache),
+            host: host.clone(),
+            prim,
+            wanted: [false; 3],
+            made: [false; 3],
+        };
+        let cache = set.cache.clone();
+
+        let prim_vs = Module::new(dev, &shaders.prim_vs)?;
+        let prim_fs = Module::new(dev, &shaders.prim_fs)?;
+        let grid_vs = Module::new(dev, &shaders.grid_vs)?;
+        let grid_fs = Module::new(dev, &shaders.grid_fs)?;
         for &format in &host {
             // Record each before creating the next, so Drop destroys it if the next one fails.
             set.by_format.push(FormatPipelines::empty(format));
@@ -171,58 +214,109 @@ impl PipelineSet {
         super::cache::STARTUP.pipeline_count.store(host.len() as u64 * 2, Ordering::Relaxed);
         super::cache::STARTUP.pipelines_ns.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
 
-        // The late step: everything else, on its own thread, through the same cache.
+        drop(cache);
+        // The late step: DR-30's flat pipelines, on its own thread, through the same cache. The
+        // World's and the captures' come on first use (DR-82).
+        set.wanted[Step::Flat as usize] = true;
+        set.start(Step::Flat)?;
+        Ok(set)
+    }
+
+    /// Starts `step` on a thread of its own.
+    fn start(&mut self, step: Step) -> GpuResult<()> {
         let (tx, rx) = mpsc::channel();
-        let (late_gpu, prim) = (gpu.clone(), (shaders.prim_vs.clone(), shaders.prim_fs.clone(), shaders.grid_vs.clone(), shaders.grid_fs.clone()));
+        let (gpu, cache, host, prim, layout) = (self.gpu.clone(), self.cache.clone(), self.host.clone(), self.prim.clone(), self.layout);
         let join = std::thread::Builder::new()
             .name("prep-late".into())
             .spawn(move || {
                 let t0 = std::time::Instant::now();
-                let made = super::shaders::translate_late().and_then(|late| create_late(&late_gpu, layout, &host, &prim, &late, cache.handle));
+                let made = make_step(&gpu, layout, &host, &prim, cache.handle, step);
                 if made.is_ok() {
                     cache.save();
                 }
-                drop(cache);
-                super::cache::STARTUP.late_ns.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                if step == Step::Flat {
+                    super::cache::STARTUP.late_ns.store(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                }
                 let _ = tx.send(made);
             })
             .map_err(|e| GpuError::Platform(format!("spawn prep-late: {e}")))?;
-        set.late = Some(Late { rx, join: Some(join) });
-        Ok(set)
+        self.late = Some(Late { step, rx, join: Some(join) });
+        Ok(())
     }
 
-    /// Takes over what the late step made, once it is done. Returns whether every pipeline exists
-    /// now (or the late step failed, and nothing more will come). Cheap while it runs: one
-    /// channel poll.
-    pub(crate) fn poll_late(&mut self) -> bool {
-        let Some(late) = self.late.as_mut() else {
-            return true;
-        };
-        let got = match late.rx.try_recv() {
-            Ok(r) => r,
-            Err(mpsc::TryRecvError::Empty) => return false,
-            Err(mpsc::TryRecvError::Disconnected) => Err(GpuError::Platform("the late prep step stopped".into())),
-        };
-        if let Some(j) = late.join.take() {
-            let _ = j.join();
+    /// The World's pipelines are wanted (a World or a flat splat layer exists): their step starts
+    /// once no other runs (DR-82). Cheap when they are made or on their way.
+    pub(crate) fn want_world(&mut self) {
+        self.want(Step::World);
+    }
+
+    /// The capture formats' pipelines are wanted (a capture was asked for, DR-82).
+    pub(crate) fn want_capture(&mut self) {
+        self.want(Step::Capture);
+    }
+
+    fn want(&mut self, step: Step) {
+        if !self.wanted[step as usize] {
+            self.wanted[step as usize] = true;
+            self.poll_late();
         }
-        self.late = None;
-        match got {
-            Ok(mut made) => {
-                for fp in std::mem::take(&mut made.by_format) {
-                    match self.by_format.iter_mut().find(|p| p.format == fp.format) {
-                        Some(p) => {
-                            p.spatial = fp.spatial;
-                            p.blit = fp.blit;
-                            p.edges = fp.edges;
-                            p.rects = fp.rects;
+    }
+
+    /// Whether the World's step is done (made, or failed: then nothing of the World is drawn).
+    pub(crate) fn world_made(&self) -> bool {
+        self.made[Step::World as usize]
+    }
+
+    /// What a step made, taken over: its pipelines fill the ones this set does not have yet.
+    fn take_over(&mut self, mut made: LateSet) {
+        for fp in std::mem::take(&mut made.by_format) {
+            match self.by_format.iter_mut().find(|p| p.format == fp.format) {
+                Some(p) => {
+                    for (have, new) in [(&mut p.prims, fp.prims), (&mut p.grid, fp.grid), (&mut p.spatial, fp.spatial), (&mut p.blit, fp.blit), (&mut p.edges, fp.edges), (&mut p.rects, fp.rects)] {
+                        if *have == vk::Pipeline::null() {
+                            *have = new;
+                        } else if new != vk::Pipeline::null() {
+                            // SAFETY: never recorded: this set already had one for the slot.
+                            unsafe { self.shared.device.destroy_pipeline(new, None) };
                         }
-                        None => self.by_format.push(fp),
                     }
                 }
-                self.world = made.world.take();
+                None => self.by_format.push(fp),
             }
-            Err(e) => self.late_error = Some(e.to_string()),
+        }
+        if self.world.is_none() {
+            self.world = made.world.take();
+        }
+    }
+
+    /// Takes over what a step made, once it is done, and starts the next step asked for. Returns
+    /// whether every step asked for is done (made, or failed: nothing more will come). Cheap while
+    /// one runs: one channel poll.
+    pub(crate) fn poll_late(&mut self) -> bool {
+        if let Some(late) = self.late.as_mut() {
+            let got = match late.rx.try_recv() {
+                Ok(r) => r,
+                Err(mpsc::TryRecvError::Empty) => return false,
+                Err(mpsc::TryRecvError::Disconnected) => Err(GpuError::Platform("a prep step stopped".into())),
+            };
+            let step = late.step;
+            if let Some(j) = late.join.take() {
+                let _ = j.join();
+            }
+            self.late = None;
+            self.made[step as usize] = true;
+            match got {
+                Ok(made) => self.take_over(made),
+                Err(e) => self.late_error = Some(e.to_string()),
+            }
+        }
+        if let Some(step) = STEPS.into_iter().find(|&s| self.wanted[s as usize] && !self.made[s as usize]) {
+            if let Err(e) = self.start(step) {
+                self.made[step as usize] = true;
+                self.late_error = Some(e.to_string());
+                return self.poll_late();
+            }
+            return false;
         }
         true
     }
@@ -232,14 +326,20 @@ impl PipelineSet {
         self.late_error.as_deref()
     }
 
-    /// Blocks until the late step is done (tests and tools that need every pipeline at once).
+    /// Makes every step's pipelines and blocks until they exist (tests and tools that need every
+    /// pipeline at once).
     pub fn wait_late(&mut self) {
-        if let Some(late) = self.late.as_mut()
-            && let Some(j) = late.join.take()
-        {
-            let _ = j.join();
+        self.wanted = [true; 3];
+        loop {
+            if let Some(late) = self.late.as_mut()
+                && let Some(j) = late.join.take()
+            {
+                let _ = j.join();
+            }
+            if self.poll_late() {
+                return;
+            }
         }
-        self.poll_late();
     }
 
     pub(crate) fn for_format(&self, format: vk::Format) -> Option<FormatPipelines> {
@@ -253,52 +353,58 @@ impl PipelineSet {
     }
 }
 
-/// The late step's pipelines: for the host's formats the spatial ubershader and the blit; for the
-/// capture formats that are not host formats all four; the world passes.
-fn create_late(gpu: &Gpu, layout: vk::PipelineLayout, host: &[vk::Format], prim: &(Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>), late: &LateShaders, cache: vk::PipelineCache) -> GpuResult<LateSet> {
+/// The pipelines of `step` (DR-24, DR-82): DR-30's edge and rect pipelines for the host's formats
+/// (`Flat`); the world passes, the spatial ubershader and the blit for the host's formats
+/// (`World`); every pipeline of the capture formats that are not the host's (`Capture`).
+fn make_step(gpu: &Gpu, layout: vk::PipelineLayout, host: &[vk::Format], prim: &(Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>), cache: vk::PipelineCache, step: Step) -> GpuResult<LateSet> {
     let shared = gpu.shared.clone();
     let dev = &shared.device;
     let mut set = LateSet { shared: shared.clone(), by_format: Vec::new(), world: None };
-    set.world = Some(super::world::WorldPipelines::create(gpu, &late.world, cache)?);
-    let spatial_vs = Module::new(dev, &late.spatial_vs)?;
-    let spatial_fs = Module::new(dev, &late.spatial_fs)?;
-    let blit_vs = Module::new(dev, &late.blit_vs)?;
-    let blit_fs = Module::new(dev, &late.blit_fs)?;
-    let edges_vs = Module::new(dev, &late.edges_vs)?;
-    let edges_fs = Module::new(dev, &late.edges_fs)?;
-    let rects_vs = Module::new(dev, &late.rects_vs)?;
-    let rects_fs = Module::new(dev, &late.rects_fs)?;
-    let mut formats: Vec<vk::Format> = host.to_vec();
-    for f in super::capture::CAPTURE_VK_FORMATS {
-        if !formats.contains(&f) {
-            formats.push(f);
-        }
+    let (flat, spatial, world) = match step {
+        Step::Flat => (true, false, false),
+        Step::World => (false, true, true),
+        Step::Capture => (true, true, false),
+    };
+    let late = super::shaders::translate_late_for(flat, spatial, world)?;
+    if let Some(w) = &late.world {
+        set.world = Some(super::world::WorldPipelines::create(gpu, w, cache)?);
     }
+    let formats: Vec<vk::Format> = match step {
+        Step::Flat | Step::World => host.to_vec(),
+        Step::Capture => super::capture::CAPTURE_VK_FORMATS.into_iter().filter(|f| !host.contains(f)).collect(),
+    };
+    let module = |words: &Vec<u32>| -> GpuResult<Option<Module<'_>>> { if words.is_empty() { Ok(None) } else { Module::new(dev, words).map(Some) } };
+    let (spatial_vs, spatial_fs, blit_vs, blit_fs) = (module(&late.spatial_vs)?, module(&late.spatial_fs)?, module(&late.blit_vs)?, module(&late.blit_fs)?);
+    let (edges_vs, edges_fs, rects_vs, rects_fs) = (module(&late.edges_vs)?, module(&late.edges_fs)?, module(&late.rects_vs)?, module(&late.rects_fs)?);
+    let flat_mods = if step == Step::Capture { Some((Module::new(dev, &prim.0)?, Module::new(dev, &prim.1)?, Module::new(dev, &prim.2)?, Module::new(dev, &prim.3)?)) } else { None };
+    let strip = vk::PrimitiveTopology::TRIANGLE_STRIP;
     for format in formats {
+        // Record each before creating the next, so the set's Drop destroys it if the next fails.
         set.by_format.push(FormatPipelines::empty(format));
-        let spatial = create_pipeline(dev, cache, layout, spatial_vs.handle, spatial_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_STRIP, true)?;
+        let make = |vs: &Option<Module<'_>>, fs: &Option<Module<'_>>, topology: vk::PrimitiveTopology, blend: bool| -> GpuResult<vk::Pipeline> {
+            match (vs, fs) {
+                (Some(vs), Some(fs)) => create_pipeline(dev, cache, layout, vs.handle, fs.handle, format, topology, blend),
+                _ => Ok(vk::Pipeline::null()),
+            }
+        };
+        let spatial = make(&spatial_vs, &spatial_fs, strip, true)?;
         if let Some(last) = set.by_format.last_mut() {
             last.spatial = spatial;
         }
-        let blit = create_pipeline(dev, cache, layout, blit_vs.handle, blit_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_LIST, true)?;
+        let blit = make(&blit_vs, &blit_fs, vk::PrimitiveTopology::TRIANGLE_LIST, true)?;
         if let Some(last) = set.by_format.last_mut() {
             last.blit = blit;
         }
-        let edges = create_pipeline(dev, cache, layout, edges_vs.handle, edges_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_STRIP, true)?;
+        let edges = make(&edges_vs, &edges_fs, strip, true)?;
         if let Some(last) = set.by_format.last_mut() {
             last.edges = edges;
         }
-        let rects = create_pipeline(dev, cache, layout, rects_vs.handle, rects_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_STRIP, true)?;
+        let rects = make(&rects_vs, &rects_fs, strip, true)?;
         if let Some(last) = set.by_format.last_mut() {
             last.rects = rects;
         }
-        if !host.contains(&format) {
-            // A capture format only: its flat pipelines too.
-            let prim_vs = Module::new(dev, &prim.0)?;
-            let prim_fs = Module::new(dev, &prim.1)?;
-            let grid_vs = Module::new(dev, &prim.2)?;
-            let grid_fs = Module::new(dev, &prim.3)?;
-            let prims = create_pipeline(dev, cache, layout, prim_vs.handle, prim_fs.handle, format, vk::PrimitiveTopology::TRIANGLE_STRIP, true)?;
+        if let Some((prim_vs, prim_fs, grid_vs, grid_fs)) = &flat_mods {
+            let prims = create_pipeline(dev, cache, layout, prim_vs.handle, prim_fs.handle, format, strip, true)?;
             if let Some(last) = set.by_format.last_mut() {
                 last.prims = prims;
             }

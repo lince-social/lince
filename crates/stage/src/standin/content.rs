@@ -257,7 +257,15 @@ impl Content {
             self.links.wake.arm();
             if self.links.ui_rx.is_empty() && self.deferred.is_empty() {
                 self.links.heartbeat.end();
-                std::thread::park();
+                if self.links.txn_tx.spilled() > 0 {
+                    // A transaction waits for room in the ring to the Stage (it was full): look
+                    // again within 1 ms, whatever else wakes this thread — the Stage drains the
+                    // ring without waking it (render's round 11: the stand-in once stalled at 192
+                    // of 360 summaries this way; Content's C-118 had the same pattern).
+                    std::thread::park_timeout(std::time::Duration::from_millis(1));
+                } else {
+                    std::thread::park();
+                }
                 self.stats.woke();
             }
             self.links.wake.disarm();

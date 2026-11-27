@@ -576,6 +576,8 @@ impl<H: Host> Stage<H> {
     /// The cursor is not drawn into pictures: the Stage draws no cursor of its own yet.
     #[allow(clippy::too_many_arguments, reason = "the fields of one capture frame, as the protocols give them")]
     pub fn capture(&mut self, frame: u64, session: u64, target: CaptureTarget, dst: CaptureDst, damage: &[[i32; 4]], cursor: bool, immediate: bool) {
+        // The capture formats' pipelines are made on first use (render's DR-82).
+        self.gfx.want_capture_pipelines();
         let _ = cursor;
         let fail = |this: &mut Self, reason: CaptureFailure| this.captures().events.push(CaptureEvent::Failed { frame, reason });
         let dst = match dst {

@@ -59,8 +59,8 @@ pub struct LateShaders {
     /// WorldBlit and OverBlit.
     pub blit_vs: Vec<u32>,
     pub blit_fs: Vec<u32>,
-    /// The World workstream's passes (`lince_world::shaders`).
-    pub world: super::world::WorldShaders,
+    /// The World workstream's passes (`lince_world::shaders`); `None` when not asked for.
+    pub world: Option<super::world::WorldShaders>,
 }
 
 /// A parsed and validated module.
@@ -260,21 +260,24 @@ fn translate_first_frame_uncached() -> GpuResult<ShaderSet> {
 
 /// Translates the shaders no first frame needs. Runs on the late Prep step.
 pub fn translate_late() -> GpuResult<LateShaders> {
-    let spatial = check(&prim_source(true), "prim.wgsl (spatial)")?;
-    let edges = check(&prim_source_for(false, prim_class::EDGES), "prim.wgsl (edges)")?;
-    let rects = check(&prim_source_for(false, prim_class::RECTS), "prim.wgsl (rects)")?;
-    let blit = check(BLIT_WGSL, "blit.wgsl")?;
-    Ok(LateShaders {
-        spatial_vs: to_spirv(&spatial, naga::ShaderStage::Vertex, "vs_main")?,
-        spatial_fs: to_spirv(&spatial, naga::ShaderStage::Fragment, "fs_main")?,
-        edges_vs: to_spirv(&edges, naga::ShaderStage::Vertex, "vs_main")?,
-        edges_fs: to_spirv(&edges, naga::ShaderStage::Fragment, "fs_main")?,
-        rects_vs: to_spirv(&rects, naga::ShaderStage::Vertex, "vs_main")?,
-        rects_fs: to_spirv(&rects, naga::ShaderStage::Fragment, "fs_main")?,
-        blit_vs: to_spirv(&blit, naga::ShaderStage::Vertex, "vs_main")?,
-        blit_fs: to_spirv(&blit, naga::ShaderStage::Fragment, "fs_main")?,
-        world: super::world::translate_world()?,
-    })
+    translate_late_for(true, true, true)
+}
+
+/// The late SPIR-V a step needs (render's DR-82): the flat ubershader's edge and rect
+/// specialisations (`flat`), the spatial ubershader and the blit (`spatial`), the World's passes
+/// (`world`). What is not asked for is left empty.
+pub fn translate_late_for(flat: bool, spatial: bool, world: bool) -> GpuResult<LateShaders> {
+    let pair = |src: &str, what: &str| -> GpuResult<(Vec<u32>, Vec<u32>)> {
+        let m = check(src, what)?;
+        Ok((to_spirv(&m, naga::ShaderStage::Vertex, "vs_main")?, to_spirv(&m, naga::ShaderStage::Fragment, "fs_main")?))
+    };
+    let none = || (Vec::new(), Vec::new());
+    let (edges_vs, edges_fs) = if flat { pair(&prim_source_for(false, prim_class::EDGES), "prim.wgsl (edges)")? } else { none() };
+    let (rects_vs, rects_fs) = if flat { pair(&prim_source_for(false, prim_class::RECTS), "prim.wgsl (rects)")? } else { none() };
+    let (spatial_vs, spatial_fs) = if spatial { pair(&prim_source(true), "prim.wgsl (spatial)")? } else { none() };
+    let (blit_vs, blit_fs) = if spatial { pair(BLIT_WGSL, "blit.wgsl")? } else { none() };
+    let world = if world { Some(super::world::translate_world()?) } else { None };
+    Ok(LateShaders { spatial_vs, spatial_fs, edges_vs, edges_fs, rects_vs, rects_fs, blit_vs, blit_fs, world })
 }
 
 #[cfg(test)]

@@ -104,11 +104,33 @@ impl Gfx {
         }
     }
 
-    /// Whether every pipeline exists: the late Prep step's are taken over once it is done
-    /// (DR-24). Always with no GPU.
+    /// Whether every step asked for is done: what a step made is taken over once it is done, and
+    /// the next step asked for starts (DR-24, DR-82). Always with no GPU.
     pub fn late_pipelines_ready(&mut self) -> bool {
         match self {
             Gfx::Vulkan(v) => v.pipelines.poll_late(),
+            Gfx::Null(_) => true,
+        }
+    }
+
+    /// The World's pipelines are wanted (render's DR-82): made on first use.
+    pub fn want_world_pipelines(&mut self) {
+        if let Gfx::Vulkan(v) = self {
+            v.pipelines.want_world();
+        }
+    }
+
+    /// The capture formats' pipelines are wanted (DR-82).
+    pub fn want_capture_pipelines(&mut self) {
+        if let Gfx::Vulkan(v) = self {
+            v.pipelines.want_capture();
+        }
+    }
+
+    /// Whether the World's pipelines' step is done (made, or failed). Always with no GPU.
+    pub fn world_pipelines_made(&self) -> bool {
+        match self {
+            Gfx::Vulkan(v) => v.pipelines.world_made(),
             Gfx::Null(_) => true,
         }
     }

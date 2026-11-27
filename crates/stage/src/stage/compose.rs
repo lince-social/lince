@@ -326,12 +326,17 @@ impl<H: Host> Stage<H> {
         let t_present = target_vblank + self.outputs[o].desc.present_latency_ns;
         let mut n = FrameCounts::default();
 
-        // An output with a spatial view waits for the pipelines the late Prep step is making
-        // (start-up, DR-24) and for its Worlds' GPU memory, made on the 3D worker (DW-26): it
-        // looks again a period later, and nothing else is changed. The late step's pipelines are
-        // taken over here for every output, flat ones among them (DR-30), so they are polled first.
-        let late_ready = self.gfx.late_pipelines_ready();
-        if super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]) && (!late_ready || !self.spatial_memory_ready(o)) {
+        // The World's pipelines are made on first use (render's DR-82): a spatial view, a flat
+        // splat layer or a World's GPU state asks for them. An output with a spatial view waits for
+        // them (DR-24) and for its Worlds' GPU memory, made on the 3D worker (DW-26): it looks again
+        // a period later, and nothing else is changed. What a step made is taken over here for every
+        // output, flat ones among them (DR-30), so the steps are polled first.
+        let spatial_out = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o]);
+        if spatial_out || !self.spatial.flat.is_empty() || self.spatial.worlds.iter().any(|w| w.gpu.is_some()) {
+            self.gfx.want_world_pipelines();
+        }
+        let _ = self.gfx.late_pipelines_ready();
+        if spatial_out && (!self.gfx.world_pipelines_made() || !self.spatial_memory_ready(o)) {
             let ctx = self.arm_ctx(o, t_latch);
             let action = self.outputs[o].clock.compose_deferred(&ctx);
             self.apply_timer(o, action);

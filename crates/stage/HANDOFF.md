@@ -757,12 +757,14 @@ pools), the World's ring on a worker (70ac0fdd), F5's slices (DR-80), host-writt
 (DR-81: the private buffer objects and the 64 KiB alignment). The 3D world's growth now goes to the
 3D agent's worker (its DW-26). The queue now:
 
-1. **The spatial, world and capture pipelines made on first use** (main's 3b): the late Prep step
-   makes them even in a 2D session (about 2 MiB of the driver's memory and the step's CPU). Keep
-   DR-30's edge and rect pipelines in the late step (2D needs them; `poll_late` takes them over in
-   compose for every output); start a second step when a spatial view, a flat splat layer or a
-   capture in a non-host format first appears; a spatial output already waits for its pipelines
-   (DR-24, and the 3D agent's DW-26 deferral). Measure memory and start-up under the lock.
+1. ~~The spatial, world and capture pipelines made on first use~~ (done, DR-82: −2.2 MiB of the
+   driver's memory in every 2D session, the late step 35 → 20 ms). **The virtual clock's stepped
+   test flakes about once in 30 runs** (`virtual_gpu_null::stepped_a_period_at_a_time…`, its two
+   tests in parallel): frames stop early (45 or 58 of 59–62), so something a real-time turn does
+   between steps still changes the outcome; the failing table is in
+   `target/next-render/measure/vclock-flake-1126/stepped-fail.log`. Find it before more tests move
+   to the virtual clock (suspects: raster results landing in a turn at a frozen time, a turn that
+   composes without damage and leaves the clock idle).
 2. **The Program's lines**, routed by main: `driver_env::set_for_process()` first in lince-next's
    main and `remove_from`/`names()` in its spawners (DR-79); `cache_file::set_cache_dir` (DR-74,
    done by the Program in 41ce7d86). Then lince-next's start-up and a terminal-and-editor session's
@@ -836,9 +838,8 @@ path), and a snapshot build of the same commit writes the same path.
 - A capture view draws Live text with no exact context (`stage/capture.rs` sets NONE): curves.
 - The `program` scenario's debug binary on lavapipe stops at bring-up ("content did not arrive":
   Content is too slow in debug there); use release binaries on lavapipe.
-- **One stall of the proof's stand-in Content** (26 November 22:0x, once in 22 runs; main passed it
-  to the Content agent: a lost wake in Content's loop, parked until its earliest timer since C-109,
-  would look like this). Binary `target/next-render/bins/stage-proof-trace-dr81` (a clean snapshot
+- **One stall of the proof's stand-in Content** (26 November 22:0x, once in 22 runs; fixed by
+  DR-83: the stand-in parked while its transaction ring to the Stage held a spill). Binary `target/next-render/bins/stage-proof-trace-dr81` (a clean snapshot
   of 8aca11af plus the bring-up trace, later 78dcd776); `LINCE_STAGE_HOST_COPY=off
   LINCE_PROOF_TRACE_BRING_UP=1 stage-proof images --seconds 2 --one-output` (200 pictures of 256 px);
   output and trace in `target/next-render/measure/stall-1126/tr-off.{json,err}`. The trace: demand

@@ -825,6 +825,16 @@ path), and a snapshot build of the same commit writes the same path.
 - A capture view draws Live text with no exact context (`stage/capture.rs` sets NONE): curves.
 - The `program` scenario's debug binary on lavapipe stops at bring-up ("content did not arrive":
   Content is too slow in debug there); use release binaries on lavapipe.
+- **One stall of the proof's stand-in Content** (26 November 22:0x, once in 22 runs; main passed it
+  to the Content agent: a lost wake in Content's loop, parked until its earliest timer since C-109,
+  would look like this). Binary `target/next-render/bins/stage-proof-trace-dr81` (a clean snapshot
+  of 8aca11af plus the bring-up trace, later 78dcd776); `LINCE_STAGE_HOST_COPY=off
+  LINCE_PROOF_TRACE_BRING_UP=1 stage-proof images --seconds 2 --one-output` (200 pictures of 256 px);
+  output and trace in `target/next-render/measure/stall-1126/tr-off.{json,err}`. The trace: demand
+  360 summaries from 54 ms; 12 summaries by 250 ms, then one jump to 192 at 475 ms (a transaction of
+  about 180), and none after; 76 pictures asked for and all 76 landed by 669 ms; text quiet and the
+  outputs idle at 675 ms; nothing more until the 60 s timeout ("content did not arrive: 192
+  summaries for 360 demanded"). It did not recur in 12 more runs of the same scenario.
 - **Timing tests on the virtual clock** (DR-78): step with `StageHandle::step_clock`, never advance
   the clock from the test thread while the Stage may be in a turn (a probe is answered mid-turn); a
   test that advances it directly (to test a jump) gets up to four repeat turns at the same time from

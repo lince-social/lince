@@ -4515,6 +4515,44 @@ differently from what it says; **interim** something that stands in until a late
     reading none, the Stage idle for a second, then all of them within a second.
   - Tests: `ui_spill_null`; the null suites.
 
+- **DR-84 — Opaque buffers with alpha go on overlay planes, and the composed frame ignores their
+  alpha as the plane does** (DR-42's open item; host-drm's H-25 of 27 November: an opaque
+  candidate is shown with the plane's `pixel blend mode` None, on a plane that has it).
+  - **Candidates** (`Surfaces::overlay_buffer`): a Video or Game window whose buffer is opaque by
+    its format (XRGB, XBGR) or by its opaque region over all of the surface as its window shows it
+    (ARGB, ABGR: EGL programs with an alpha config, Vulkan swapchains that keep alpha), in a format
+    the Stage samples (a host may give a plane back at any frame), always offered as
+    `opaque: true`. The host decides: host-drm puts such a buffer only on a plane that can ignore
+    its alpha, else it stays composed. A translucent buffer is still not offered: a plane would
+    blend it over the composed frame correctly, but no video or game needs it. Direct scan-out
+    took such buffers already (DR-31's `direct_buffer`); host-drm now sets blend mode None there.
+  - **The composed frame shows them the same** (`surface_flags::OPAQUE` in the surface record): a
+    surface whose opaque region covers it as its window shows it has the flag, and the fragment
+    stage takes its alpha as 1, so it shows its colour as stored whatever its alpha holds — as the
+    plane shows it. Before, the composed frame blended it by an alpha that may hold anything over
+    what DR-40 no longer draws below an opaque window (the previous frame's pixels), and a window
+    would change look as it left its overlay (a popup above it). Wayland allows it ("marking
+    transparent content as opaque will result in repaint artifacts"); wlroots composes a fully
+    opaque region without blending too. The flag is derived again where a region takes effect (a
+    latch; a commit without a buffer) and when the window's tree changes the surface's size
+    (`refresh_surface_flags`, O(the window's surfaces)); a change rewrites the record and redraws
+    the surface. XRGB views already read alpha as one (their swizzle); the flag changes nothing
+    there.
+  - **What the owner's TTY run shows** (host-drm's `TRY-ON-A-TTY.md`): only a window whose program
+    says it shows a video or a game (`wp_content_type_v1`) is an overlay candidate; such a window
+    in an ARGB buffer with an opaque region now rides an overlay plane (`with overlays` above 0 in
+    the host's `output` lines, the Stage's `overlay_frames` rising with the program's frames, the
+    plane's commits with blend mode None), where before it was composed. vkcube sets no content
+    type: windowed it stays composed by DR-42's rule; full screen it is scanned out directly.
+  - Tests: `planes_null` (an ARGB video window with a covering region offered as opaque in its own
+    format, on the overlay, its next frames alone; composed with no region, with a region one row
+    short, and on planes that cannot ignore alpha; the flag following the region, the commit
+    without a buffer and the window's size), `fast_gpu`'s
+    `an_opaque_windows_colour_shows_whatever_its_alpha_holds_and_blends_by_it_otherwise` (alpha 0
+    blended, then shown as stored under a covering region, then blended again; lavapipe with
+    validation and GPU-assisted validation, then the GPU under the hang watcher); `capture_gpu`,
+    `images_gpu`, `partial_redraw`, `scanout_gpu` on both; host-drm's H-25 mocks for the host side.
+
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`
   has (mapped, so pre-faulted there, DR-76); `FramePool::pin_staging_with(buffer, bindings)` swaps

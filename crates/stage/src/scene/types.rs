@@ -146,6 +146,10 @@ pub mod surface_flags {
     /// The texture is sampled through an sRGB view (decoded to linear light, filtered there): the
     /// fragment stage encodes the sample again, because the scene blends in encoded space.
     pub const SRGB: u32 = 1;
+    /// The texture's alpha is ignored: a program surface in a format with alpha whose opaque
+    /// region covers it (render's DR-84). It shows as a display plane shows it with the plane's
+    /// blend mode None (host-drm's H-25), whatever its alpha channel holds.
+    pub const OPAQUE: u32 = 2;
 }
 
 // ── view uniform ──────────────────────────────────────────────────────────────────────────────

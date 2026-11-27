@@ -319,6 +319,7 @@ mod tests {
         assert!(src.contains(&format!("0x{:X}u", t::BLOCK_PRIMS - 1)));
         assert!(src.contains(&format!("binding_array<texture_2d<f32>, {}>", super::super::textures::MAX_TEXTURES)));
         assert!(src.contains(&format!("const SURF_SRGB: u32 = {}u;", t::surface_flags::SRGB)));
+        assert!(src.contains(&format!("const SURF_OPAQUE: u32 = {}u;", t::surface_flags::OPAQUE)));
         assert!(src.contains(&format!("const EDGE_STRIP_FIRST: u32 = {}u;", t::EDGE_STRIP_FIRST)));
         assert!(src.contains(&format!("const CLASS_FIRST_RECTS: u32 = {}u;", t::CLASS_FIRST_RECTS)));
         assert!(src.contains(&format!("const RING_STRIP_FIRST: u32 = {}u;", t::RING_STRIP_FIRST)));

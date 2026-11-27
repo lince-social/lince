@@ -855,9 +855,10 @@ impl<H: Host> Stage<H> {
 
     /// The buffer output `o` could scan out directly, with its size (see `plane_step`): every
     /// view of the output is flat; its bottom view draws one program window last; any other view
-    /// (a screen layer) draws nothing; the window has one surface, latched to a dmabuf without
-    /// alpha, not y-inverted, fully opaque, whose rectangle on the output is the whole output at
-    /// one buffer pixel per device pixel. No capture, picture band or glyph upload may be due.
+    /// (a screen layer) draws nothing; the window has one surface, latched to an opaque dmabuf (a
+    /// format without alpha, or its opaque region over all of it), not y-inverted, fully opaque in
+    /// its placement, whose rectangle on the output is the whole output at one buffer pixel per
+    /// device pixel. No capture, picture band or glyph upload may be due.
     fn direct_candidate(&self, o: usize, views: &[Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT]) -> Option<(u64, [u32; 4], bool)> {
         if self.surfaces.captures.wants_frame(o) || self.surfaces.images.wants_frame(o) || self.text.has_pending() {
             return None;
@@ -978,8 +979,9 @@ impl<H: Host> Stage<H> {
     }
 
     /// The windows output `o` could show on overlay planes (P-11), bottom first, each with its
-    /// buffer's source rectangle: a mapped window whose one surface shows a video or a game in a
-    /// buffer without alpha (`Surfaces::overlay_buffer`), drawn by the output's bottom view (flat,
+    /// buffer's source rectangle: a mapped window whose one surface shows a video or a game in an
+    /// opaque buffer (`Surfaces::overlay_buffer`: without alpha, or with an opaque region over all
+    /// of it, render's DR-84), drawn by the output's bottom view (flat,
     /// unrotated, not a screen layer), its placement unrotated, fully opaque and shown, its
     /// rectangle on the output snapped to whole device px and inside the view; no command after
     /// its own in that view's list and nothing in a screen layer meets that rectangle (the planes

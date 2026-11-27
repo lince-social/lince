@@ -4,6 +4,9 @@
 //! in the window's box and nothing changed around it, whichever of its buffers the frame sampled;
 //! and the frames must have taken the fast path (recorded once per buffer, replayed after).
 //!
+//! Also: an opaque window in a format with alpha shows its colour whatever its alpha holds, as a
+//! display plane shows it with blend mode None (render's DR-84), and blends by it otherwise.
+//!
 //! Needs a Vulkan device with dmabuf export and import; without one the test reports that and
 //! passes vacuously. Runs on lavapipe with GPU-assisted validation, then on the GPU with the hang
 //! watcher (`crates/stage/HANDOFF.md`).
@@ -12,6 +15,7 @@ use lince_stage::gpu::producer::{BLOCK, SyntheticProducer};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::proof::scenarios::{bring_up, settle};
 use lince_stage::proof::{Rig, RigConfig};
+use lince_stage::scene::types::surface_flags;
 use lince_stage::shell::placements::Pose;
 use lince_stage::stage::SurfaceProbe;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
@@ -177,4 +181,77 @@ fn a_program_windows_frames_through_recorded_command_buffers_show_its_pixels_exa
     } else if c.fence_eventfds > 0 {
         assert_eq!(c.fence_eventfds, frames, "every frame on the timeline");
     }
+}
+
+/// `a + b` per channel, saturating: premultiplied colour `a` with alpha 0 over `b`.
+fn add(a: [u8; 4], b: [u8; 4]) -> [u8; 4] {
+    [a[0].saturating_add(b[0]), a[1].saturating_add(b[1]), a[2].saturating_add(b[2]), 255]
+}
+
+#[test]
+fn an_opaque_windows_colour_shows_whatever_its_alpha_holds_and_blends_by_it_otherwise() {
+    let Some(mut rig) = start() else {
+        return;
+    };
+    let mut producer = match SyntheticProducer::new(WIN_W, WIN_H, 1) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("skipped: no dmabuf export ({e})");
+            rig.finish().expect("clean shutdown");
+            return;
+        }
+    };
+    bring_up(&rig).expect("bring-up");
+    let (tx, rx) = mpsc::channel();
+    rig.send(StageCtl::Surface(SurfaceCtl::ImportDmabuf { buffer: 1, desc: producer.desc(0).expect("desc"), reply: Some(tx) }));
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("import");
+    let (x0, y0) = (W / 2 - WIN_W / 2, H / 2 - WIN_H / 2);
+    let spots: Vec<(u32, u32)> = (0..4).flat_map(|i| (0..3).map(move |j| (x0 + 20 + 50 * i, y0 + 20 + 35 * j))).collect();
+    // What lies where the window will be.
+    settle(&rig, 1).expect("settles");
+    let img = snapshot(&mut rig);
+    let under: Vec<[u8; 4]> = spots.iter().map(|&(x, y)| px(&img, x, y)).collect();
+    // A program that leaves its alpha at 0 (an opaque Vulkan swapchain may hold anything there).
+    let colour = [0.6, 0.25, 0.1, 0.0];
+    let ready = producer.render(0, colour, colour, [0, 0], 0).expect("render");
+    let (tx, rx) = mpsc::channel();
+    let c = rig.info.centre;
+    rig.send(StageCtl::Surface(SurfaceCtl::MapWindow {
+        workspace: 0,
+        pose: Pose::flat(c[0], c[1]),
+        size: [WIN_W as f32, WIN_H as f32],
+        tree: vec![TreeSurface { surface: 1, offset: [0.0, 0.0], size: [WIN_W as f32, WIN_H as f32] }],
+        reply: tx,
+    }));
+    rx.recv_timeout(Duration::from_secs(2)).expect("reply").expect("a window");
+    let commit = |serial: u64, ready| StageCtl::Surface(SurfaceCtl::Commit {
+        surface: 1,
+        commit: Commit { serial, attach: Attach::Buffer(1), damage: vec![[0, 0, WIN_W as i32, WIN_H as i32]], ready, wants_frame: true, ..Default::default() },
+    });
+    let flags = |rig: &mut Rig| probe(rig, 1).map_or(0, |p| p.flags);
+    let check = |rig: &mut Rig, what: &str, want: &dyn Fn(usize) -> [u8; 4]| {
+        settle(rig, 1).expect("settles");
+        let img = snapshot(rig);
+        for (k, &(x, y)) in spots.iter().enumerate() {
+            assert!(near(px(&img, x, y), want(k)), "{what}: ({x}, {y}) is {:?}, not {:?}", px(&img, x, y), want(k));
+        }
+    };
+    let blended = |k: usize| add(bgra([colour[0], colour[1], colour[2], 1.0]), under[k]);
+    let as_stored = |_: usize| bgra([colour[0], colour[1], colour[2], 1.0]);
+    // No opaque region: the window's alpha blends it over what lies below.
+    rig.send(commit(1, Some(ready)));
+    wait_for(&mut rig, "the buffer shown", |r| probe(r, 1).is_some_and(|p| p.current == Some(1) && p.pending.is_none()));
+    check(&mut rig, "blended", &blended);
+    // An opaque region over all of it: its colour as stored, whatever its alpha (and whatever the
+    // frame before left below it, which DR-40 no longer draws).
+    rig.send(StageCtl::Surface(SurfaceCtl::OpaqueRegion { surface: 1, rects: vec![[0, 0, WIN_W as i32, WIN_H as i32]] }));
+    rig.send(commit(2, None));
+    wait_for(&mut rig, "the region in effect", |r| flags(r) & surface_flags::OPAQUE != 0);
+    check(&mut rig, "opaque", &as_stored);
+    // The region emptied: blended again.
+    rig.send(StageCtl::Surface(SurfaceCtl::OpaqueRegion { surface: 1, rects: Vec::new() }));
+    rig.send(commit(3, None));
+    wait_for(&mut rig, "the region gone", |r| flags(r) & surface_flags::OPAQUE == 0);
+    check(&mut rig, "blended again", &blended);
+    rig.finish().expect("clean shutdown");
 }

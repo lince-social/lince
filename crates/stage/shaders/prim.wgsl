@@ -180,6 +180,7 @@ const VF_NO_SHADOW: u32 = 32u;
 
 // Surface record flags (SurfaceGpu.tex >> 16).
 const SURF_SRGB: u32 = 1u;
+const SURF_OPAQUE: u32 = 2u;
 
 const NONE: u32 = 0xFFFFFFFFu;
 const MAX_FONT_INST: u32 = 256u;
@@ -1339,6 +1340,11 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         var t = textureSampleLevel(surface_tex[in.info.z], tex_samp, in.local, in.shape.x);
         if (in.info.w & SURF_SRGB) != 0u {
             t = vec4<f32>(srgb_encode(t.rgb), t.a);
+        }
+        // An opaque program surface in a format with alpha shows its colour as stored, whatever
+        // its alpha holds: as a display plane shows it with blend mode None (render's DR-84).
+        if (in.info.w & SURF_OPAQUE) != 0u {
+            t.a = 1.0;
         }
         colour = t * in.colour;
         cov = 1.0;

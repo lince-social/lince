@@ -26,7 +26,7 @@ use crate::geom::Rect;
 use crate::gpu::{FrameEncoder, GpuResult, TexCopy, UploadBuffer};
 use crate::host::Host;
 use crate::scene::alloc::ArenaRange;
-use crate::scene::types::{Kind, Prim, SurfaceGpu, prim_flags};
+use crate::scene::types::{Kind, Prim, SurfaceGpu, prim_flags, surface_flags};
 use crate::shell::placements::{Authority, ContentRef, Pose, Row};
 use crate::shell::view::{Lod, VisRow};
 use crate::surfaces::{Attach, Commit, ContentType, DmabufDesc, DmabufFormats, ExplicitSync, ImportError, PresentationHint, ShmCopy, ShmDesc, SurfaceEvent, SurfaceView, SyncPoint, TreeSurface, drm_format, presentation_flags};
@@ -233,6 +233,9 @@ pub(crate) struct SurfaceEntry {
     content_type: ContentType,
     /// The dmabuf texture this surface adds to `foreign` (its current buffer's).
     foreign_tex: Option<u32>,
+    /// Its record's flags (`surface_flags`): `OPAQUE` while its opaque region covers it as its
+    /// window shows it (render's DR-84; `refresh_surface_flags`).
+    flags: u32,
 }
 
 /// What the Stage holds for a surface (`Stage::surface_probe`).
@@ -257,6 +260,9 @@ pub struct SurfaceProbe {
     /// not ready (DR-61).
     pub held_latched: u64,
     pub held_watched: u64,
+    /// Its record's flags (`scene::types::surface_flags`): `OPAQUE` while its opaque region
+    /// covers it as its window shows it (render's DR-84).
+    pub flags: u32,
 }
 
 /// A program window: a placement whose content is a surface tree (02d §9.1 `WindowContent`).
@@ -472,17 +478,20 @@ impl Surfaces {
 
     /// The dmabuf surface `surface` shows now and its source rectangle, when it may go on an
     /// overlay plane (P-11): what `direct_buffer` allows, its program said it shows a video or a
-    /// game (`wp_content_type_v1`), and its format has no alpha. An overlay plane blends the alpha
-    /// channel of its buffer over what the primary shows below it, and the composed frame leaves
-    /// that out; a program's opaque region over a buffer with alpha does not make its alpha 1.
+    /// game (`wp_content_type_v1`), and it is opaque — a format without alpha, or one with alpha
+    /// (ARGB, as most Vulkan and EGL programs' buffers are) whose opaque region covers the surface
+    /// (render's DR-84). It is offered as opaque: a host shows it with its alpha ignored (the
+    /// plane's blend mode None, host-drm's H-25), or keeps it composed where no plane can, and the
+    /// composed frame ignores that alpha too (`surface_flags::OPAQUE`). A format the Stage cannot
+    /// sample is never offered: a host may give the plane back at any frame.
     pub(crate) fn overlay_buffer(&self, surface: u64, size: [f32; 2]) -> Option<(u64, [u32; 4])> {
         let s = self.surfaces.get(&surface)?;
         if !matches!(s.content_type, ContentType::Video | ContentType::Game) {
             return None;
         }
-        let (buffer, src, _) = self.direct_buffer(surface, size)?;
+        let (buffer, src, opaque) = self.direct_buffer(surface, size)?;
         let desc = self.dmabuf_desc(buffer)?;
-        drm_format::info(desc.fourcc).is_some_and(|(_, no_alpha)| no_alpha).then_some((buffer, src))
+        (opaque && drm_format::info(desc.fourcc).is_some()).then_some((buffer, src))
     }
 
     /// Whether surface `surface`'s program accepts tearing (`presentation_hint` Async).
@@ -606,9 +615,10 @@ impl Surfaces {
 
     /// The record of a surface showing texture `tex` of a buffer of `size` (single level,
     /// sampled as its bytes are: program buffers are composed in encoded space as they are).
-    /// `view` (crop, transform) and the rows' order fold into the record's uv transform.
-    fn record(tex: u32, size: [u32; 2], y_inverted: bool, view: &SurfaceView) -> SurfaceGpu {
-        SurfaceGpu::new(tex, 0, size, 1, view.uv_xf(size, y_inverted))
+    /// `view` (crop, transform) and the rows' order fold into the record's uv transform; `flags`
+    /// are the surface's (`SurfaceEntry::flags`).
+    fn record(tex: u32, size: [u32; 2], y_inverted: bool, view: &SurfaceView, flags: u32) -> SurfaceGpu {
+        SurfaceGpu::new(tex, flags, size, 1, view.uv_xf(size, y_inverted))
     }
 
     /// Records this frame's texture copies and takes the program buffers it samples. Before
@@ -915,6 +925,28 @@ impl<H: Host> Stage<H> {
         self.damage_row(row, &bounds);
     }
 
+    /// Re-derives surface `surface`'s record flags (render's DR-84): `OPAQUE` while its opaque
+    /// region covers it as its window shows it, so the composed frame shows its colour whatever its
+    /// alpha holds, as a display plane does with blend mode None (host-drm's H-25): a window looks
+    /// the same composed and on a plane. A change rewrites its record and redraws it. O(the
+    /// window's surfaces).
+    fn refresh_surface_flags(&mut self, surface: u64) {
+        let size = self.surfaces.window_of(surface).and_then(|w| self.surfaces.windows.get(w as usize)).and_then(|win| win.tree.iter().find(|t| t.surface == surface)).map(|t| t.size);
+        let flags = if size.is_some_and(|size| self.surfaces.region_covers(surface, size)) { surface_flags::OPAQUE } else { 0 };
+        let Some(s) = self.surfaces.surfaces.get_mut(&surface) else {
+            return;
+        };
+        if s.flags == flags {
+            return;
+        }
+        s.flags = flags;
+        if s.tex != 0 {
+            let (slot, rec) = (s.slot, Surfaces::record(s.tex, s.size, s.y_inverted, &s.view, flags));
+            self.tables.surfaces.write(slot, rec);
+            self.damage_surface_whole(surface);
+        }
+    }
+
     /// `wl_surface.commit` of surface `surface` (the Compositor's id). Never blocks: a buffer
     /// with a readiness fence is shown once the fence signals; until then the previous one stays.
     pub fn commit(&mut self, surface: u64, commit: Commit) {
@@ -1048,6 +1080,7 @@ impl<H: Host> Stage<H> {
                 presentation_hint: PresentationHint::Vsync,
                 content_type: ContentType::None,
                 foreign_tex: None,
+                flags: 0,
             };
             self.surfaces.surfaces.insert(surface, entry);
         }
@@ -1097,7 +1130,7 @@ impl<H: Host> Stage<H> {
                     // surface is redrawn.
                     s.view = view;
                     if s.tex != 0 {
-                        let rec = Surfaces::record(s.tex, size, s.y_inverted, &view);
+                        let rec = Surfaces::record(s.tex, size, s.y_inverted, &view, s.flags);
                         let slot = s.slot;
                         self.tables.surfaces.write(slot, rec);
                         self.damage_surface_whole(surface);
@@ -1110,6 +1143,7 @@ impl<H: Host> Stage<H> {
                     self.dirty_surface_outputs(surface);
                 }
                 self.apply_opaque_region(surface);
+                self.refresh_surface_flags(surface);
                 if let Some(w) = self.surfaces.window_of(surface) {
                     self.refresh_occluder(w);
                 }
@@ -1386,6 +1420,10 @@ impl<H: Host> Stage<H> {
         }
         if !old_chunk.is_empty() {
             self.retire_stage_range(old_chunk);
+        }
+        // Its surfaces' sizes as the window shows them decide whether their regions cover them.
+        for t in tree {
+            self.refresh_surface_flags(t.surface);
         }
         // A new size changes the placement's box.
         let half = [size[0] * 0.5, size[1] * 0.5];
@@ -1804,7 +1842,7 @@ impl<H: Host> Stage<H> {
             }
             let slot = s.slot;
             let damage = if first_or_resized { vec![full(size)] } else { clip_rects(&p.damage, size) };
-            self.tables.surfaces.write(slot, Surfaces::record(tex, size, y_inverted, &p.view));
+            self.tables.surfaces.write(slot, Surfaces::record(tex, size, y_inverted, &p.view, s.flags));
             if let Some(old) = old
                 && old != p.buffer
                 && matches!(self.surfaces.buffers.get(&old).map(|b| &b.kind), Some(BufKind::Dmabuf { .. }))
@@ -1821,6 +1859,7 @@ impl<H: Host> Stage<H> {
             self.surfaces.foreign_update(old_foreign, foreign);
             self.damage_surface(surface, &damage);
             self.apply_opaque_region(surface);
+            self.refresh_surface_flags(surface);
             if let Some(w) = self.surfaces.window_of(surface) {
                 self.refresh_occluder(w);
                 self.capture_window_changed(w);
@@ -1902,6 +1941,7 @@ impl<H: Host> Stage<H> {
             timeline_imports: self.surfaces.timeline_imports,
             held_latched: self.surfaces.held_latched,
             held_watched: self.surfaces.held_watched,
+            flags: s.flags,
         })
     }
 

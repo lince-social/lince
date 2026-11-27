@@ -146,6 +146,23 @@ impl Groups {
         g
     }
 
+    /// The group saved as scene group `pid`, if one is on the Stage.
+    pub(crate) fn with_pid(&self, pid: Pid) -> Option<GroupId> {
+        self.pids.iter().find(|&(_, &p)| p == pid).map(|(&g, _)| g)
+    }
+
+    /// `row` joins group `g` (an undo's replay, DS-84), leaving the group it was in.
+    pub(crate) fn join(&mut self, row: Row, g: GroupId) {
+        if self.of(row) == Some(g) || !self.members.contains_key(&g) {
+            return;
+        }
+        self.leave(row);
+        self.of.insert(row, g);
+        if let Some(m) = self.members.get_mut(&g) {
+            m.push(row);
+        }
+    }
+
     /// `row` leaves its group, which is returned; a group left empty is forgotten.
     pub(crate) fn leave(&mut self, row: Row) -> Option<GroupId> {
         let g = self.of.remove(&row)?;
@@ -331,6 +348,9 @@ impl<H: Host> Stage<H> {
             command::GROUP => self.group_selection(),
             command::UNGROUP => self.ungroup_selection(),
             command::DETACH => self.detach_selected(),
+            // Undo and redo of the scene's changes (DS-84): the Program asks the journal.
+            command::UNDO => self.ask_undo(false),
+            command::REDO => self.ask_undo(true),
             // Moving the selection to another workspace (DS-78) and the workspace commands (DS-54).
             _ => return self.move_command(cmd) || self.workspace_command(cmd),
         }

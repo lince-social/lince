@@ -147,6 +147,15 @@ pub mod command {
     /// the Program's refusal of it comes back as `UiEvent::CommandRefused` under it, so the element
     /// the drag started in can say so (Overview's notice, OV30; stage DS-81).
     pub const PREVIEW_MOVE: u32 = 0x0001_000C;
+    /// Undo the newest change to the scene and its placements (`01`: undo is per feature — a
+    /// focused element with an undo of its own, a text field, keeps `Ctrl+Z`; Content forwards an
+    /// unhandled one here). The Stage ends a move or resize in progress first, so its batch is
+    /// saved before, and queues the request for the Program (`Stage::take_undo_requests`), which
+    /// asks the journal and replays what it undid (stage DS-84). `Ctrl+Z` by default.
+    pub const UNDO: u32 = 0x0001_000D;
+    /// Redo the newest undone change (`Ctrl+Shift+Z` and `Ctrl+Y` by default); any new change
+    /// clears what can be redone.
+    pub const REDO: u32 = 0x0001_000E;
     /// `SELECT_WORKSPACE + k` shows the workspace at position `k` (from 0, below 256) of the user's
     /// order ("Select workspace k + 1", `Mod+1`…`Mod+9`); past the end, nothing.
     pub const SELECT_WORKSPACE: u32 = 0x0001_0100;

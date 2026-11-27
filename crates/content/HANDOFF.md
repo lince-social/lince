@@ -7,6 +7,31 @@ and `crates/components` (the built-in tools on it). Decisions are in
 [`../components/PORTING.md`](../components/PORTING.md). The design is the clean-room reference
 in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`–`04d`, `05*`).
 
+## Made by render under main's one-off (27 November; Content paused)
+
+- **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a
+  version at the device px a node covers, rounded up to a power of two, sharper at once):
+  - **Down after 5 s** (`src/image.rs` `images_ask`, `Entry::smaller_since`, `Images::down_at`,
+    [`image::DOWN_AFTER_NS`]): a picture shown smaller than its version for 5 s gets a smaller one
+    in the same slot, its memory given back; never sooner, so a pan or a zoom that passes decodes
+    nothing again. `src/content.rs` waits for `down_at` with the loop's other deadlines and sets
+    `ask` when it comes.
+  - **JPEG through DCT scaling** (`src/image.rs` `decode_jpeg_scaled`, `jpeg-decoder` 0.3.2, already
+    in the lock, single-threaded): a JPEG needed at half its size or less is decoded at 1/2, 1/4 or
+    1/8 and resampled from there (EXIF orientation applied); CMYK and 16-bit JPEGs, and versions at
+    more than half the size, take the general decoder.
+  - **A face's scale in 3D** comes from the Stage at the camera's rest (stage DR-88, the 3D
+    workstream's `spatial.rs` under main's one-off): Content's pictures and drags on a face use it as
+    they use a flat view's zoom.
+  - Measured (`tests/images.rs::measure_picture_levels`, release, under the lock): a 4,000 × 3,000
+    JPEG for a 200 × 150 card 88.9 ms by DCT scaling against 198.9 ms decoded whole; one of sixteen
+    large pictures zoomed in 8 times and out again 4.00 → 19.75 → 4.00 MiB on the Stage (before,
+    19.75 for good); 16 versions in 20 s of pan and zoom between 1 and 1.5, one sharper version each.
+  - Tests: `tests/images.rs::a_picture_shown_smaller_gets_a_smaller_version_after_five_seconds_and_not_before`
+    (a virtual clock: `lince-wire`'s `test-clock` feature in the dev-dependencies),
+    `image::tests::a_jpeg_shown_small_is_decoded_at_a_dct_scale_into_the_same_version`,
+    `tests/protocol.rs::a_press_on_an_item_shown_four_times_larger_drags_after_5_px_on_the_screen`.
+
 ## Made by Boards under main's one-off (27 November; Content paused)
 
 - **The test protocol's name index forgets a row whose slot was used again** (`src/access.rs`): a row
@@ -17,6 +42,17 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`�
   AccessKit id map (`by_id`) keeps the version too, so an assistive technology's action aimed at a gone
   row no longer reaches the row that took its slot. Test:
   `tests/protocol.rs::a_freed_rows_name_leaves_the_index_when_its_slot_is_used_again`.
+
+## Made by Stage · shell under main's one-off (27 November; Content paused)
+
+- **An undo chord no element used goes to the Stage** (`src/content.rs`, `forward_undo`; stage
+  DS-84): `Ctrl+Z` as `World::stage_command(command::UNDO)`, `Ctrl+Shift+Z` and `Ctrl+Y` as
+  `command::REDO` (the letter in either case, so `Caps Lock` does not matter; never with Alt or the
+  logo key). Undo is per feature (`01`): a focused text field undoes its own text and keeps the
+  chord (`Edit::Undo`), and so does any focused control or item root whose key handler takes it;
+  only a chord left by all of them — after the root's handlers with nothing focused inside the
+  item, or after the focused control and its root (not `Escape`, not `Tab`) — undoes the scene's
+  newest change. Test: `tests/protocol.rs::an_undo_chord_no_element_uses_undoes_the_scenes_change`.
 
 ## Made by Life under main's one-off (27 November; Content paused)
 

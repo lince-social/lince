@@ -1116,6 +1116,63 @@ fn keys_left_by_controls_reach_the_item_root() {
     assert_eq!(heard.borrow().last(), Some(&u32::from(b'x')));
 }
 
+/// Undo is per feature (stage DS-84): an undo chord a focused element does not use — `Ctrl+Z`,
+/// `Ctrl+Shift+Z`, `Ctrl+Y` — goes to the Stage's command, which undoes the scene's change; a
+/// focused text field undoes its own text and keeps the key, and so does an element whose root
+/// takes it.
+#[test]
+fn an_undo_chord_no_element_uses_undoes_the_scenes_change() {
+    use lince_content::text::keys::keysym;
+    use lince_content::world::FieldBinding;
+    use lince_wire::screen::command::{REDO, UNDO};
+    use lince_wire::ShellRequest;
+    let mut d = double();
+    let field: Rc<Cell<NodeIdx>> = Rc::new(Cell::new(lince_content::rows::NIL));
+    let f2 = field.clone();
+    d.w().add_item(1, "Panel", Rc::new(move |w: &mut World, _, root| {
+        let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), panel(), ink(14.0), FieldBinding::Local, false);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Name".into()), ..Default::default() });
+        f2.set(f);
+    }));
+    // An element whose root keeps its own undo.
+    d.w().add_item(2, "Drawing", Rc::new(move |w: &mut World, _, root| {
+        w.rows.handlers.entry(root).or_default().key_mods = Some(Rc::new(move |_: &mut World, _, ks, mods: Mods, _| mods.has(Mods::CTRL) && ks == keysym::LOWER_Z));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 60.0], Lod::Live);
+    d.place(2, [0.0, 100.0], [300.0, 60.0], Lod::Live);
+    d.pump();
+    let commands = |d: &mut StageDouble| -> Vec<u32> {
+        d.shell.drain(..).filter_map(|r| match r {
+            ShellRequest::Command { command } => Some(command),
+            _ => None,
+        }).collect()
+    };
+    let ctrl = Mods(Mods::CTRL);
+    // Nothing focused inside the panel: the chords are the Stage's.
+    d.focus = Some(1);
+    d.shell.clear();
+    d.press_key(keysym::LOWER_Z, ctrl);
+    d.press_key(0x5a, Mods(Mods::CTRL | Mods::SHIFT));
+    d.press_key(keysym::LOWER_Y, ctrl);
+    d.press_key(0x5a, Mods(Mods::CTRL | Mods::CAPS_LOCK));
+    assert_eq!(commands(&mut d), vec![UNDO, REDO, REDO, UNDO]);
+    d.press_key(keysym::LOWER_Z, Mods(Mods::CTRL | Mods::ALT));
+    d.press_key(keysym::LOWER_Z, Mods(0));
+    assert!(commands(&mut d).is_empty(), "another chord, and z alone, are not undo");
+    // The focused field undoes its own text.
+    d.w().set_focus(Some(field.get()));
+    d.pump();
+    d.press_key(keysym::LOWER_Z, ctrl);
+    d.press_key(keysym::LOWER_Y, ctrl);
+    assert!(commands(&mut d).is_empty(), "a text field keeps its undo chords");
+    // An element whose root takes Ctrl+Z keeps it; it leaves Ctrl+Y.
+    d.w().set_focus(None);
+    d.focus = Some(2);
+    d.press_key(keysym::LOWER_Z, ctrl);
+    d.press_key(keysym::LOWER_Y, ctrl);
+    assert_eq!(commands(&mut d), vec![REDO]);
+}
+
 /// A press on a control that can be dragged out becomes a drag after 5 px of travel: the offer is
 /// built then, once, and the Stage is asked (`ShellRequest::DragOut`); a shorter travel stays a
 /// click. Where it ended reaches the control, and a drop on the canvas reaches every tool

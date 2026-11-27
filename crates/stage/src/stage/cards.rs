@@ -145,6 +145,21 @@ impl Cards {
         c.member = true;
         Some(NewMember { owner, key: c.key, title: c.title.clone(), colour: c.colour })
     }
+
+    /// A member card's placement was taken away (an undo, DS-84): the card is derived again and
+    /// its owner's arrangement places it. Returns its owner; `None` for an item that is not a
+    /// member card.
+    pub(crate) fn unmake_member(&mut self, item: ItemId) -> Option<ItemId> {
+        let owner = *self.owner_of.get(&item)?;
+        let c = self.owners.get_mut(&owner)?.cards.iter_mut().find(|c| c.item == item && c.member)?;
+        c.member = false;
+        Some(owner)
+    }
+
+    /// The card of `owner`'s result row `key`, if it is spawned.
+    pub(crate) fn card(&self, owner: ItemId, key: u64) -> Option<ItemId> {
+        self.owners.get(&owner)?.cards.iter().find(|c| c.key == key).map(|c| c.item)
+    }
 }
 
 fn new_owner() -> Owner {
@@ -840,6 +855,11 @@ impl<H: Host> Stage<H> {
         } else {
             self.cards.bound.insert((owner, key), item);
         }
+    }
+
+    /// `owner`'s cards placed again by its arrangement (a member card made derived again, DS-84).
+    pub(crate) fn cards_rearranged(&mut self, owner: ItemId) {
+        self.place_cards(owner);
     }
 
     /// Moves (and resizes) every card of `owner` to its target: O(cards of the owner).

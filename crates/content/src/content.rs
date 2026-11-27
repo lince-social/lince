@@ -503,14 +503,16 @@ impl Content {
         }
         let Some(n) = focus else {
             // Nothing focused inside the item: its root's handlers get every key; then Tab
-            // enters it.
+            // enters it, and an undo chord nothing used undoes the scene's change.
             if self.root_key(item, NIL, ks, mods, repeat) {
                 return;
             }
             if ks == keysym::TAB {
                 let order = self.w.focus_order(item);
                 self.w.set_focus(order.first().copied());
+                return;
             }
+            self.forward_undo(ks, mods);
             return;
         };
         if let Some(fs) = self.w.fields.get(&n) {
@@ -538,7 +540,26 @@ impl Content {
         }
         if ks == keysym::ESCAPE {
             self.w.set_focus(None);
+            return;
         }
+        self.forward_undo(ks, mods);
+    }
+
+    /// An undo chord no element used (a text field undoes its own text and keeps it) is the
+    /// Stage's command (stage DS-84, shell's one-off): `Ctrl+Z` undoes the scene's newest change,
+    /// `Ctrl+Shift+Z` and `Ctrl+Y` redo.
+    fn forward_undo(&mut self, ks: u32, mods: Mods) {
+        if !mods.has(Mods::CTRL) || mods.has(Mods::ALT) || mods.has(Mods::SUPER) {
+            return;
+        }
+        let shift = mods.has(Mods::SHIFT);
+        let command = match ks {
+            keysym::LOWER_Z | 0x5a if shift => lince_wire::screen::command::REDO,
+            keysym::LOWER_Z | 0x5a => lince_wire::screen::command::UNDO,
+            keysym::LOWER_Y | 0x59 if !shift => lince_wire::screen::command::REDO,
+            _ => return,
+        };
+        self.w.stage_command(command);
     }
 
     /// The key handlers of `item`'s root, for a key nothing focused used (`focused`: the control

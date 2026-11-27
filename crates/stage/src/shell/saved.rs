@@ -23,12 +23,15 @@ use crate::shell::placements::{ContentRef, Row};
 use crate::stage::Stage;
 use lince_scene::{Batch, BatchSink, Content, NewPlacement, Pid, Placement, PlacementValue, SceneOp, Summary, UndoGroup, WorldPos, ZAt};
 use lince_wire::{ItemId, WindowId};
+use std::collections::HashMap;
 
 /// The Stage's side of the saved scene.
 pub(crate) struct Saved {
     sink: Option<Box<dyn BatchSink>>,
     /// Persistent id of each placement row the Program mapped from the saved scene (NIL: none).
     row_pids: Vec<Pid>,
+    /// The row of each persistent id: `row_pids` inverted, for an undo's replay by id (DS-84).
+    pid_rows: HashMap<Pid, Row>,
     /// Persistent id of each workspace.
     ws_pids: Vec<Pid>,
     next_group: UndoGroup,
@@ -45,7 +48,7 @@ impl std::fmt::Debug for Saved {
 impl Default for Saved {
     fn default() -> Self {
         let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
-        Saved { sink: None, row_pids: Vec::new(), ws_pids: Vec::new(), next_group: (ms << 16).max(1), pushed: 0 }
+        Saved { sink: None, row_pids: Vec::new(), pid_rows: HashMap::new(), ws_pids: Vec::new(), next_group: (ms << 16).max(1), pushed: 0 }
     }
 }
 
@@ -54,16 +57,45 @@ impl Saved {
         self.row_pids.get(row as usize).copied().filter(|p| !p.is_nil())
     }
 
+    /// Row `row` shows the placement `pid` (NIL: none). One id names one row: a row that held
+    /// `pid` before lets it go, and the row's earlier id is forgotten.
     fn set_pid(&mut self, row: Row, pid: Pid) {
         let i = row as usize;
         if self.row_pids.len() <= i {
             self.row_pids.resize(i + 1, Pid::NIL);
         }
-        self.row_pids[i] = pid;
+        let old = std::mem::replace(&mut self.row_pids[i], pid);
+        if !old.is_nil() && self.pid_rows.get(&old) == Some(&row) {
+            self.pid_rows.remove(&old);
+        }
+        if !pid.is_nil()
+            && let Some(other) = self.pid_rows.insert(pid, row).filter(|&r| r != row)
+            && let Some(p) = self.row_pids.get_mut(other as usize)
+        {
+            *p = Pid::NIL;
+        }
+    }
+
+    /// Row `row` shows placement `pid` from now on (a member card made again by an undo, DS-84).
+    pub(crate) fn set_row_pid(&mut self, row: Row, pid: Pid) {
+        self.set_pid(row, pid);
+    }
+
+    /// The row that shows placement `pid`, if the Stage holds it.
+    pub(crate) fn row_of(&self, pid: Pid) -> Option<Row> {
+        self.pid_rows.get(&pid).copied()
     }
 
     pub(crate) fn ws_pid(&self, workspace: u8) -> Option<Pid> {
         self.ws_pids.get(workspace as usize).copied().filter(|p| !p.is_nil())
+    }
+
+    /// The Stage's workspace with persistent id `pid`.
+    pub(crate) fn ws_of(&self, pid: Pid) -> Option<u8> {
+        if pid.is_nil() {
+            return None;
+        }
+        self.ws_pids.iter().position(|&p| p == pid).map(|w| w as u8)
     }
 
     fn group(&mut self) -> UndoGroup {
@@ -259,6 +291,22 @@ mod tests {
     #[test]
     fn colours_are_rewritten_from_the_wire_literal_to_the_scenes_order() {
         assert_eq!(scene_colour(lince_wire::premul_rgba8(0x10, 0x20, 0x30, 0xFF)), 0x1020_30FF);
+    }
+
+    #[test]
+    fn one_persistent_id_names_one_row() {
+        let mut s = Saved::default();
+        let (a, b) = (Pid(7), Pid(8));
+        s.set_pid(3, a);
+        assert_eq!((s.row_of(a), s.pid(3)), (Some(3), Some(a)));
+        // The same id on another row: the first lets it go.
+        s.set_pid(5, a);
+        assert_eq!((s.row_of(a), s.pid(3), s.pid(5)), (Some(5), None, Some(a)));
+        // Another id on the row: the old one is forgotten.
+        s.set_pid(5, b);
+        assert_eq!((s.row_of(a), s.row_of(b)), (None, Some(5)));
+        s.set_pid(5, Pid::NIL);
+        assert_eq!((s.row_of(b), s.pid(5)), (None, None));
     }
 
     #[test]

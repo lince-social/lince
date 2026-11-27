@@ -33,6 +33,15 @@ impl<H: Host> Stage<H> {
         self.save_action(ops);
     }
 
+    /// Removes each element (and the cards it owns) as `ShellRequest::Remove` does, saving nothing:
+    /// an addition undone, whose removal the journal has already (DS-84).
+    pub(crate) fn remove_items_unsaved(&mut self, items: &[ItemId]) {
+        let mut ops = Vec::new();
+        for &item in items {
+            self.remove_tree(item, 0, &mut ops);
+        }
+    }
+
     /// Removes `item` after the cards it owns. An item with no placement, or removed already,
     /// is skipped.
     fn remove_tree(&mut self, item: ItemId, depth: u32, ops: &mut Vec<SceneOp>) {

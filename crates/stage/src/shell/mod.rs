@@ -19,6 +19,7 @@ pub(crate) mod saved;
 pub(crate) mod screen;
 pub(crate) mod select;
 pub(crate) mod traverse;
+pub mod undo;
 pub mod view;
 pub mod workspaces;
 
@@ -169,6 +170,8 @@ pub struct Shell {
     pub(crate) previews: previews::Previews,
     /// Moves to another workspace the user asked for, waiting for the Program (DS-78).
     pub(crate) moves: Vec<moves::WorkspaceMove>,
+    /// Undos and redos the user asked for, waiting for the Program (DS-84).
+    pub(crate) undo: Vec<undo::UndoRequest>,
 }
 
 impl Shell {

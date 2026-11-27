@@ -3,9 +3,11 @@
 //! [`lince_wire::screen::command`].
 //!
 //! The table holds what the shell runs itself; by default `Delete` (and the keypad's) deletes the
-//! selection (`05ac` §6). The Program can rebind (`Stage::set_binding`), as the shortcut editor's
-//! saved table will. The Stage consults it only while no capture, no modal and no keyboard focus
-//! would take the key (DS-35): a field types its own `Delete`.
+//! selection (`05ac` §6), `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes (DS-84). The
+//! Program can rebind (`Stage::set_binding`), as the shortcut editor's saved table will. The Stage
+//! consults it only while no capture, no modal and no keyboard focus would take the key (DS-35): a
+//! field types its own `Delete` and undoes its own text. A chord's letter compares case-free, so
+//! `Caps Lock` or `Shift` turning `z` into `Z` keeps the chord (`Shift` itself still counts).
 
 use lince_wire::screen::command;
 use lince_wire::{Keysym, Mods};
@@ -20,6 +22,8 @@ pub mod keysym {
     pub const LEFT: u32 = 0xff51;
     pub const DOWN: u32 = 0xff54;
     pub const END: u32 = 0xff57;
+    pub const Y: u32 = 0x79;
+    pub const Z: u32 = 0x7a;
 }
 
 /// The modifiers a chord compares: Shift, Ctrl, Alt and the logo key; locks do not count.
@@ -45,10 +49,17 @@ pub struct Chord {
 }
 
 impl Chord {
-    /// The chord of a key with these modifiers (locks dropped).
+    /// The chord of a key with these modifiers (locks dropped, a Latin capital letter as its small
+    /// one: `Caps Lock` and `Shift` give the capital's keysym).
     pub fn new(mods: Mods, keysym: Keysym) -> Chord {
-        Chord { mods: mods.0 & CHORD_MODS, keysym }
+        Chord { mods: mods.0 & CHORD_MODS, keysym: fold_letter(keysym) }
     }
+}
+
+/// A Latin capital letter's keysym as its small letter's (XKB's `A`–`Z` are 0x41–0x5a, `a`–`z`
+/// 0x61–0x7a); any other keysym as it is.
+pub fn fold_letter(keysym: Keysym) -> Keysym {
+    if (0x41..=0x5a).contains(&keysym) { keysym + 0x20 } else { keysym }
 }
 
 /// Chords to commands.
@@ -58,12 +69,16 @@ pub struct Bindings {
 }
 
 impl Default for Bindings {
-    /// The shell's defaults: `Delete` and the keypad's `Delete` delete the selection.
+    /// The shell's defaults: `Delete` and the keypad's `Delete` delete the selection; `Ctrl+Z`
+    /// undoes, `Ctrl+Shift+Z` and `Ctrl+Y` redo (DS-84).
     fn default() -> Self {
         let mut map = HashMap::new();
         for k in [keysym::DELETE, keysym::KP_DELETE] {
             map.insert(Chord { mods: 0, keysym: k }, command::DELETE_SELECTION);
         }
+        map.insert(Chord::new(Mods(Mods::CTRL), keysym::Z), command::UNDO);
+        map.insert(Chord::new(Mods(Mods::CTRL | Mods::SHIFT), keysym::Z), command::REDO);
+        map.insert(Chord::new(Mods(Mods::CTRL), keysym::Y), command::REDO);
         Bindings { map }
     }
 }
@@ -76,9 +91,10 @@ impl Bindings {
 
     /// Binds `chord` to `command`, or unbinds it.
     pub fn bind(&mut self, chord: Chord, command: Option<u32>) {
+        let chord = Chord { mods: chord.mods & CHORD_MODS, keysym: fold_letter(chord.keysym) };
         match command {
-            Some(c) => self.map.insert(Chord { mods: chord.mods & CHORD_MODS, ..chord }, c),
-            None => self.map.remove(&Chord { mods: chord.mods & CHORD_MODS, ..chord }),
+            Some(c) => self.map.insert(chord, c),
+            None => self.map.remove(&chord),
         };
     }
 }
@@ -106,6 +122,21 @@ mod tests {
             assert!(!desktop_chord(sup, k), "{k:#x} is text editing's");
         }
         assert!(desktop_chord(Mods(Mods::SUPER | Mods::ALT), keysym::LEFT), "with Alt it is not");
+    }
+
+    #[test]
+    fn ctrl_z_undoes_and_ctrl_shift_z_or_ctrl_y_redoes_whatever_the_case_of_the_letter() {
+        let b = Bindings::default();
+        let (ctrl, shift) = (Mods::CTRL, Mods::SHIFT);
+        assert_eq!(b.command(Mods(ctrl), 0x7a), Some(command::UNDO));
+        assert_eq!(b.command(Mods(ctrl | Mods::CAPS_LOCK), 0x5a), Some(command::UNDO), "Caps Lock gives Z");
+        assert_eq!(b.command(Mods(ctrl | shift), 0x5a), Some(command::REDO), "Shift gives Z");
+        assert_eq!(b.command(Mods(ctrl | shift), 0x7a), Some(command::REDO));
+        assert_eq!(b.command(Mods(ctrl), 0x79), Some(command::REDO));
+        assert_eq!(b.command(Mods(0), 0x7a), None, "z alone types");
+        assert_eq!(fold_letter(0x41), 0x61);
+        assert_eq!(fold_letter(0x31), 0x31);
+        assert_eq!(fold_letter(keysym::DELETE), keysym::DELETE);
     }
 
     #[test]

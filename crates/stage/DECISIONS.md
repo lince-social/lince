@@ -2453,6 +2453,85 @@ differently from what it says; **interim** something that stands in until a late
     components `editor` `an_effects_check_marks_the_lines_of_the_text_it_checked`; the wire's
     revision test; `shell::effects`' conversion test.
 
+## Round 11: Stage · shell
+
+- **DS-84 — Undo's Stage side: asked after the gesture's batch, replayed by persistent id, saving
+  nothing** (main's round-11 item 1; the Program's design main approved, its P-71; `02f` §15, `05h`
+  §1). `command::UNDO`, `command::REDO`; `shell::undo`: `UndoRequest { redo }`,
+  `Stage::take_undo_requests`, `Stage::replay(&[SceneOp]) -> Replayed`, `ReplaySkip`,
+  `Stage::remove_unsaved(&[Pid]) -> Vec<ItemId>`; the types agreed with the Program.
+  - **Deviation from `02f` §15** (the Program's P-71): the Stage keeps no receipts. An inverse needs
+    the old state of every op (a removed placement's whole record, its Area and settings), which
+    only the journal's copy of the scene has; the journal keeps the receipts and applies the undo
+    there, and the Stage replays what applied.
+  - **Asking.** `UNDO` / `REDO` from a binding, `ShellRequest::Command` or Content's forward end a
+    move or resize in progress where it is — its release path, so its batch is saved and its
+    companions and held graph cards let go — and only then queue the request, taken by the Program
+    each turn (`file_gestures`, as DS-78's moves). **Reading:** the request asks the journal through
+    the lane the Stage's batches use (the Program's `SharedSink`, P-36): the journal drains every
+    lane in a loop and handles lane 0's messages before lane 1's, so an undo sent on another lane
+    could overtake the batch just pushed and undo the action before it. The Program holds an undo
+    behind a workspace move it has taken and not yet journaled.
+  - **Bindings.** The Stage's table binds `Ctrl+Z` → `UNDO`, `Ctrl+Shift+Z` and `Ctrl+Y` → `REDO` by
+    default (the Program's table may bind the same). A chord's Latin letter now compares case-free
+    (`bindings::fold_letter`): `Caps Lock` or `Shift` make xkb report `Z`, and a binding of `z`
+    must still match (Shift itself still counts in the chord).
+  - **Per feature** (`01`: editor, drawing, scene … each its own undo). With keyboard focus a
+    `Ctrl+…` chord stays with the focus (DS-56): a text field undoes its own text (Content's
+    `Edit::Undo`), and an element whose root takes `Ctrl+Z` keeps it. Content forwards a chord no
+    element used as `World::stage_command(UNDO | REDO)` (shell's one-off in `crates/content`,
+    `forward_undo`): without focus inside the item after its root's handlers, or after the focused
+    control and the root left it (not `Escape`, not `Tab`).
+  - **Replay.** By persistent id through a pid → row map beside `row_pids` in `shell::saved` (one
+    id names one row: kept by `set_item_pid`, `set_window_pid`, a member's creation, `forget_pid`;
+    a recycled row now forgets its id — a despawned member card's row kept it, so the next element
+    on the row would have saved against it). In order, saving nothing:
+    - `SetPlacement`: `Pos` (x, y and the height in 3D; a graph card held in Dynamics while it moves
+      and let go there; an owner's cards follow; an element pinned to the screen is placed by its
+      pin, so its saved position waits for its unpinning), `Natural` **about the box's centre** —
+      the scene's position is the centre, so an undone resize (its position, then its size) lands
+      where it was, where the Stage's own `resize_item` grows from the top-left corner —, `Depth`,
+      `Orientation`, `Pin`, `Flags` (what the Stage shows of them today: filling the output or the
+      usable rectangle, as the Program places them at load; the rest with C2), `Visibility` (a
+      reveal by its trigger's id), `Layer`, `Group` (a saved group made on the Stage when its first
+      member comes back). `Summary`, `Content`, `Room` are the Program's.
+    - `Stack`: in another workspace, carried there by `carry_out_workspace_move`'s path; then inside
+      its layer at the top, the bottom, or directly above the named placement when it is in the
+      same stacking order (an element pinned to the screen is in another), else the top.
+    - The group ops apply (nothing to do: membership follows the members' `Group` values).
+    - `AddPlacement` of a `Member` whose owner's card with that key is on the Stage: the derived
+      card becomes a member again with that id, at its saved place and size. **Reading:** the
+      Program's path for an added member (a new item bound to its owner) is right only before the
+      owner's cards are spawned; with the card there it would leave the old card drawn beside a
+      new item. Any other addition and every removal are the Program's (`NotOnStage`); an addition
+      whose id the Stage holds is refused.
+    - Order (agreed): replay the whole list first; the Program applies what it left as
+      `NotOnStage`, in order; then replays what came back `UnknownPid` (a removal undone in the same
+      action places what a later op names: a reveal's trigger, the placement itself).
+    - `Replayed::shown` (a change visible on an output, before or after: a visible row on a
+      workspace a real view shows — previews do not count) and `workspaces` (canvas workspaces; a
+      pinned element counts as its canvas's, a move as both) let the Program say an undo off screen
+      with a notice and a Show action (main's condition: no silent invisible change).
+  - **A removal that saves nothing** (`remove_unsaved`): an addition undone. Each placement goes as
+    `ShellRequest::Remove` takes it (an owner with its cards) with no batch; the items that went come
+    back for Content's `World::remove`, whose request then finds them removed and saves nothing. A
+    member card only loses the user's change: it goes back to its owner's arrangement and is not
+    returned. A program window keeps running, unsaved (undo never destroys user data).
+  - **Not handled:** a tiled or filled placement's authored geometry while it is arranged (C2 keeps
+    authored geometry apart, R23); restacking in the Stage follows layers, so a saved order across
+    layers is approximate; a replay during a drag of the same row applies, and the drag's own batch
+    then saves where it ends (the scene and the Stage agree after it).
+  - **Cost.** Nothing at rest or per frame: one `Vec` test per turn for the queue; a replay is
+    O(ops) map lookups plus the Stage calls each op makes.
+  - Tests: `undo_null` (a move in progress ended and saved before the request, the pointer then
+    moving nothing; `Ctrl+Shift+Z`, `Ctrl+Y` and a button's command; the replay of an undone
+    resize, pin and unpin, visibility and a reveal by an unknown and a known trigger, layers and
+    stacking, groups seen through the selection, a move to a workspace no view shows and back with
+    `shown` and `workspaces`, what is not the Stage's, unknown and refused; an addition undone
+    with Content's later removal saving nothing; a member card's addition undone and redone);
+    `bindings` (the default chords, case-free letters); `saved` (one id, one row); content
+    `protocol` `an_undo_chord_no_element_uses_undoes_the_scenes_change`.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**
@@ -4646,6 +4725,47 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: the nested host's unit tests, `host_null`, `input_null`, and every nested run above
     (the window opens, takes its size and its frames, and plays; closing still ends it through
     `CloseRequested`, which `PumpStatus` never carried).
+
+- **DR-88 — Pictures' level of detail, completed: smaller versions after 5 s, JPEG through DCT
+  scaling, and a face's projected scale at rest** (main's round 12, item 5, agreed with main;
+  main's one-offs in Content's `image.rs`/`content.rs` and the 3D workstream's `spatial.rs`; `02d`
+  "Images": the decoded resolution follows demand, a power of two, JPEG at 1/2, 1/4 or 1/8, zooming
+  in upgrades it).
+  - **What was there.** Content already decodes a version at the device px a node covers (its box ×
+    `px_per_logical` × the Stage's `Demand.scale`), rounded up to a power of two and capped at the
+    source and `MAX_IMAGE_SIDE`, sends a sharper one at once when it is shown larger, and gives the
+    slot back when nothing shows it (the hand-off's "Content sends full resolution" was the proof's
+    stand-in Content, and is gone). No protocol change was needed.
+  - **What was missing, now built.** A version never got smaller: memory stayed at the largest
+    size ever shown. Now a picture shown smaller than its version for `DOWN_AFTER_NS` (5 s) gets a
+    smaller one in the same slot (its old version shown until it lands, as for a sharper one);
+    never sooner, so pans and zooms that pass by decode nothing again. A JPEG was decoded whole and
+    resampled: now one needed at half its size or less is decoded at 1/2, 1/4 or 1/8 by the
+    decoder's DCT scaling (`jpeg-decoder`, already in the lock; EXIF orientation applied) and
+    resampled from there; CMYK and 16-bit JPEGs, and versions above half the size, take the general
+    decoder (faster in full). A face in a spatial view sent `scale: 1.0` always, so its pictures
+    were decoded at their laid-out size however close or far the face was: now its demand carries
+    the projected logical px per logical px of its content, quantised to eighth octaves (1/8 to
+    8), sent at the camera's rest when it changed and never during a flight; level changes carry
+    the last one sent. Eighth octaves, not powers of two: Content's drag threshold (`drag.rs`)
+    converts distances with the same scale (within 4.5 %), while its decode rounds up to a power of
+    two itself, so finer scales cost no extra decode.
+  - **Larger pictures on the copy path:** not taken. With versions following the view, a large
+    source costs its host-written version (DR-81) only while it is shown that large.
+  - **Measured** (Content's `measure_picture_levels`, release, 27 November 12:16–12:20 under the
+    lock, quiet after 84 s; sixteen large sources — twelve 4,000 × 3,000 JPEGs, four 2,000 × 1,500
+    PNGs — as 200 × 150 cards; 3 runs, median [range]; `measure/lod88-1127/`): a JPEG's version for
+    its card **88.9 ms** [86.1–89.8] by DCT scaling against 198.9 ms [187.9–201.3] decoded whole and
+    resampled; the sixteen first versions 1,170 ms [1,170–1,198]; the Stage's picture memory 4.00 MiB
+    shown small, **19.75 MiB** with one zoomed in 8 times (its 2,048 px version in 372 ms), **4.00
+    MiB** again 5 s after it came back (before, 19.75 for good); 20 s of the cards panned and zoomed
+    between 1 and 1.5: 16 versions, one sharper version each and nothing back.
+  - Tests: Content's `a_picture_shown_smaller_gets_a_smaller_version_after_five_seconds_and_not_before`
+    (a virtual clock), `a_jpeg_shown_small_is_decoded_at_a_dct_scale_into_the_same_version`,
+    `a_press_on_an_item_shown_four_times_larger_drags_after_5_px_on_the_screen`, the whole Content
+    suite; the Stage's `spatial_demand_null` (at rest near and far the demand's scale within 5 % of
+    the exact projected scale, about 4 and 0.36; none new during a 2.8 s flight), the spatial and
+    3D null suites.
 
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`

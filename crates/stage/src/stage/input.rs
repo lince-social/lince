@@ -2403,7 +2403,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    fn pointer_release(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
+    pub(crate) fn pointer_release(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
         let grab = std::mem::replace(&mut self.seat.grab, Grab::None);
         self.input_seq += 1;
         let seq = self.input_seq;

@@ -130,6 +130,7 @@ Presses and the wheel go to it whatever native content covers it, no `Leave` goe
 | Overview's drag between previews (`ShellRequest::PreviewDrag`, OV24–OV34): the press's grab taken over (a `Cancel` for Content), the follower pinned 12 px below and right of the pointer inside the dragging element, the live preview under the pointer and the pointer in the element's space reported once a turn when changed (`UiEvent::PreviewDrag`; a list scrolling under a still pointer changes it), `Escape` cancelling only the drag, a release over another workspace's preview queueing DS-78's move under `command::PREVIEW_MOVE`, abandoned by the session, a mode or canvas change, another element taking the keys, or the carried or dragging element going; one `PreviewDragEnded` per request | `shell/preview_drag.rs`, `stage/input.rs` (`Grab::PreviewDrag`, the release, `Escape`, `host_session`, `input_tick`), `shell/screen.rs` (`move_pin`), `lince_wire` (`PreviewAt`, the request and events) | built, tested (`tests/preview_drag_null.rs`); Content's `World::preview_drag` and Overview's side under main's one-off; the Program's refresh after a move is its own; DS-81 |
 | F5 effect diagnostics for the editor: `UiEvent::EffectChecked { effect, revision, diagnostics }` (`lince_wire::EffectDiagnostic`, `source_revision`), sent by `Stage::effect_checked` for each effect whose program's check lands, with the Program's `(effect, revision)` given to `show_effect` / `set_effect_source` / `show_effect_on_material` | `shell/effects.rs`; the hook in the 3D workstream's `stage/spatial/effect.rs` under main's one-off | built, tested (`tests/spatial_effect_null.rs`, unit); the Program's wiring queued; DS-83 |
 | A test's virtual clock installed as the null Stage thread's first act (`NullStageConfig::clock`): the host's vblank grid anchored to it, so stepped tests are exact under any load | `harness.rs` (shared), `tests/virtual_gpu_null.rs`, `tests/input_null.rs` | built, tested (90 of 90 beside eight burners; was 1 in 60); DS-82 |
+| Undo's Stage side (the Program's P-71): `command::UNDO` / `REDO` (`Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` by default; chord letters case-free) end a move or resize in progress — its batch saved — then queue `UndoRequest` (`take_undo_requests`); `Stage::replay(&[SceneOp]) -> Replayed` by persistent id (a pid → row map), saving nothing: position, natural size about the centre, depth, orientation, pin, fill, visibility, layer, group, stacking and workspace, a member card made again; `shown` and `workspaces` for the Program's notice; `remove_unsaved` for an addition undone; Content forwards an unhandled undo chord (its HANDOFF) | `shell/undo.rs`, `shell/saved.rs`, `shell/select.rs` (`run_command`, `Groups::join`), `input/bindings.rs`, `shell/remove.rs`, `stage/cards.rs` (`unmake_member`), `lince_wire::screen::command`; content's `content.rs` (`forward_undo`) | built, tested (`tests/undo_null.rs`, unit, content `protocol`); the Program replays through it (its `undo.rs`); DS-84 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
 `crates/components/PARITY-compositions.md`):** `AreaDef` gained `immunity: Immunity` (`None` by
@@ -166,7 +167,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   --test frames_null --test select_null --test program_input_null --test files_null \
   --test workspaces_null --test tab_null --test camera3d_null --test window_pins_null --test previews_null --test moves_null \
   --test spatial_camera_null --test spatial_pick_null --test hidden_poses_null --test held_null \
-  --test cursor_null --test preview_drag_null --test virtual_gpu_null
+  --test cursor_null --test preview_drag_null --test virtual_gpu_null --test undo_null
 ```
 
 and `clippy -p lince-stage -p lince-wire --all-targets` the same way. The `*_null` tests run the
@@ -185,6 +186,12 @@ GPU under `tools/hang-watch.sh`. The latency measurement is an ignored test, run
 measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored --nocapture`.
 
 ### Next steps, in order
+
+**Round 11 (27 November, from 16915213), main's queue:** 1. ~~Undo's Stage side~~ (done, DS-84;
+the types agreed with the Program, which replays through `Stage::replay` and asks the journal on
+the Stage's lane). 2. C2, arrangement on the Stage (running). 3. Then: a 3D strip during a slide
+(agree render's compose lines), the nested host's touch, a touch press starting a preview drag, the
+other timed tests on `step_clock`.
 
 **Round 10 (27 November, from 536f6d42), main's queue:** 1. ~~Overview's drag between previews~~
 (done, DS-81, with Content's `World::preview_drag` and Overview's side under main's one-off; the
@@ -898,6 +905,13 @@ path), and a snapshot build of the same commit writes the same path.
   runs).
 
 ## The 3D workstream (`world`, from 26 November)
+
+**Made in the 3D workstream's files by render under main's one-off (round 12, 27 November):**
+`stage/spatial.rs` — a face's `UiEvent::Demand` carries the scale it is shown at (the projected
+logical px per logical px of its content, in eighth octaves, 1/8 to 8: `Spatial::row_scale`), sent
+in `spatial_faces` at the camera's rest when it changed, never during a flight; level changes carry
+the last one sent (before: `scale: 1.0` always). Content decodes a face's pictures and measures
+drags on it with it (render's DR-88). Test: `tests/spatial_demand_null.rs`.
 
 **Made in the 3D workstream's files by Stage · shell under main's one-off (round 10, 27 November):**
 `stage/spatial/effect.rs` — `show_effect`, `set_effect_source` and `show_effect_on_material` take

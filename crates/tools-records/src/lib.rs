@@ -2,8 +2,8 @@
 //! with its extensions, Record creation, the relation and Protein castles, the description editor,
 //! the source view, information, inspection and the influence report. Each tool depends on
 //! `lince-content` only (`05x`); parts built by other tool crates (Boards' assertion editor,
-//! threads and date picker, Life's work timer) are hosted through builders the Program installs
-//! with `World::set_ext` (`DECISIONS.md` RE-4).
+//! threads and date picker, Life's work timer and work logs) are hosted through builders the
+//! Program installs with `World::set_ext` ([`host::Hosted`], `DECISIONS.md` RE-4).
 //!
 //! What each tool can do is its parity list (`PARITY.md`); how it does it follows the design: a
 //! tool is rows, bindings, handlers and requests (`05ah` step 2). It never runs every frame, never
@@ -13,12 +13,87 @@
 //! | Module | Contents |
 //! | --- | --- |
 //! | [`kit`] | the shared look and controls; keyed children |
+//! | [`date`] | civil dates as day counts |
 //! | [`queries`] | the queries the Record tools subscribe to: the typed contract with the Program |
+//! | [`host`] | parts of other tool crates, installed by the Program |
+//! | [`description`] | a Record's body: Raw, Pretty, Side by side (DE) |
+//! | [`view`] | the full Record view (RV) |
+//!
+//! The Program installs the tools once ([`Records::install`]) and gives each native item the
+//! builder of its kind ([`Records::builder`]); it reads what to save with [`Records::settings`]
+//! and closes an item with [`Records::close`].
 
+pub mod date;
+pub mod description;
+pub mod host;
 pub mod kit;
 pub mod queries;
+pub mod view;
+
+use lince_content::vocab::ItemId;
+use lince_content::world::{Builder, World};
+use std::rc::Rc;
 
 /// Fields the Record tools read beyond the Program's Record fields, by name: the Program's
 /// catalogue must name them (`05x`: Content never hard-codes an id). The Record query returns them
-/// under these names (`protein-authority`'s `record_schema::FIELDS`).
-pub const FIELDS: [&str; 2] = ["assignees", "estimate_min"];
+/// under these names (`protein-authority`'s `record_schema::FIELDS`). The work fields
+/// (`estimate_min`, `spent_seconds`, `running_since`, `work_logs`) are read too; Life lists them,
+/// since it owns the work timer (agreed through `main`, 27 November): one name, one id.
+pub const FIELDS: [&str; 1] = ["assignees"];
+
+/// What a native item of the Record tools is.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    /// The full Record view of one Record (RV1–RV89).
+    RecordView(view::ViewDef),
+}
+
+struct Shared {
+    views: Rc<view::ViewStore>,
+}
+
+/// The installed Record tools and the view state they keep apart from their rows.
+#[derive(Clone)]
+pub struct Records {
+    shared: Rc<Shared>,
+}
+
+impl std::fmt::Debug for Records {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Records").finish_non_exhaustive()
+    }
+}
+
+impl Records {
+    /// Installs the Record tools into Content's state. The Program's field catalogue
+    /// (`World::schema`) should name [`FIELDS`] before the first tool is built.
+    pub fn install(w: &mut World) -> Records {
+        let views = Rc::new(view::ViewStore::new(w));
+        Records { shared: Rc::new(Shared { views }) }
+    }
+
+    /// The Record views' state: per Record, what to save ([`view::ViewStore::snapshot`]).
+    pub fn views(&self) -> Rc<view::ViewStore> {
+        self.shared.views.clone()
+    }
+
+    /// The builder of an item of `kind`.
+    pub fn builder(&self, kind: Kind) -> Builder {
+        match kind {
+            Kind::RecordView(def) => view::view(def, self.shared.views.clone()),
+        }
+    }
+
+    /// What an item saves with the workspace, as the kind to rebuild it with; `None` for an item
+    /// these tools did not build.
+    pub fn settings(&self, item: ItemId) -> Option<Kind> {
+        self.shared.views.def(item).map(Kind::RecordView)
+    }
+
+    /// Closes an item: its rows, its placements and the queries it opened go
+    /// ([`World::remove_item`]), and so does the state its tool kept for it.
+    pub fn close(&self, w: &mut World, item: ItemId) {
+        w.remove_item(item);
+        self.shared.views.forget(w, item);
+    }
+}

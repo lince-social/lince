@@ -1981,12 +1981,12 @@ backend or another workstream's tool (each section's cross-references).
 
 | Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Elsewhere |
 | --- | --- | --- | --- | --- |
-| RV | — | — | RV1–RV89 | — |
+| RV | RV8, RV9 changed, RV12–RV15, RV17, RV18, RV20 changed, RV21–RV24, RV25 changed, RV26–RV28, RV31 (also through the real Stage), RV33–RV37, RV38, RV46, RV47 (hosted, RE-6), RV49 changed, RV50 (through the real Stage), RV52 changed, RV55, RV57, RV59 changed, RV60 changed, RV62, RV65, RV81, RV82, RV85, RV87 changed (idle composes nothing, real Stage) | RV7 (grows to 1,000 px, then scrolls), RV16, RV19, RV29, RV30 (RE-8), RV32, RV39 (the names; the picker is not built), RV44–RV45 (hosted, Life's), RV53, RV54 changed, RV63 | RV10, RV11, RV40–RV43 (the assignee picker), RV48 (extension columns, RX70), RV51, RV56 (undo, RE-10), RV58, RV61 (the source card, SV), RV64 (RE-13), RV69, RV70–RV72 (the Fiote variant), RV73–RV77 (application windows), RV83, RV88 | RV1–RV6 (openers and placement: the Program, through "open-record"), RV66–RV67 (presented components), RV68 (CC18, `lince-components`), RV78–RV80 (store), RV84, RV86 (restore, the draft guard), RV89 (tutorial) |
 | RX | — | — | RX1–RX78 | — |
 | RC | — | — | RC1–RC80 | — |
 | RL | — | — | RL1–RL77 | — |
 | PC | — | — | PC1–PC90 | — |
-| DE | — | — | DE1–DE83 | — |
+| DE | DE2, DE5–DE9, DE10 changed, DE12, DE13, DE22 (a heading), DE75–DE77 changed | DE14, DE16 (the save-state line, for hosts that ask), DE19, DE20 changed (RE-14), DE21, DE23, DE24, DE25 changed (RE-7), DE26–DE28, DE39 (pictures by demand) | DE3, DE4, DE11, DE15, DE17, DE18, DE29–DE38 (links), DE40–DE56 (picture sources and limits, stored assets, Mermaid), DE57–DE68 (transclusion), DE69–DE74 (inserting), DE78, DE80–DE83 | DE1, DE79 (hosts and saving: the host's) |
 | SV | — | — | SV1–SV86 | — |
 | IF | — | — | IF1–IF54 | — |
 | IN | — | — | IN1–IN46 | — |

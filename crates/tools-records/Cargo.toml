@@ -11,6 +11,8 @@ description = "The Record tools on the content core: the full Record view, exten
 [dependencies]
 lince-content = { path = "../content" }
 rustc-hash = "=2.1.3"
+# The Record query's JSON lists (assertions, assignees).
+serde_json.workspace = true
 
 [dev-dependencies]
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }

@@ -14,16 +14,18 @@ Workstream `records` (from 27 November); coordinator `main`. Message content is 
 
 | Tool | Prefix | State |
 | --- | --- | --- |
-| The full Record view | RV | parity list; next to build |
-| Record extensions | RX | parity list; built with RV |
+| The full Record view | RV | **core built and tested** (`src/view.rs`): its one live query, loading / missing / closed / invalid states with "Refresh Record", the title through its text session, the identity row, filled properties, the toolbar and the accordion in the product's four groups, title-only per Record (saved), one-line properties that save as they change (refusals in place), the three arrangements, the Record's actions as named events, "Delete this Record", hosted parts of Boards and Life (`src/host.rs`). Not yet: the assignee picker (RV40–RV43), extension columns, the application-window header, the Fiote variant |
+| Record extensions | RX | parity list; next |
 | Record creation and search | RC | parity list |
 | The relation Castle | RL | parity list (arrows and graph layout already in `components::protein`) |
 | The Protein Castle | PC | parity list |
-| The description | DE | parity list (Markdown blocks already in `content::markdown`) |
+| The description | DE | **core built** (`src/description.rs`): Raw / Pretty / Side by side as one tab list, the body edited through its text session, blocks keyed by id (a long body as a virtual list), task items that tick (RE-7). Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…" |
 | The source view | SV | parity list |
 | Information, inspection, the influence report | IF, IN, IR | parity lists; edit-panel parts, to be hosted by Elements' panel through an extension (`main`, 27 November) |
 
-The crate holds the shared kit (`src/kit.rs`) and the typed query contract (`src/queries.rs`).
+Tests: `tests/view.rs` (21 on the stage double, each naming its parity lines), `tests/null_stage.rs` (the
+Record view on the real Stage's null host: the keyboard through the Stage's focus and Tab into the title,
+an idle view composing nothing), unit tests (`queries`, `date`). Status per line: `PARITY.md`'s table.
 
 ## Build, test, measure
 
@@ -37,14 +39,27 @@ The crate holds the shared kit (`src/kit.rs`) and the typed query contract (`src
   `scripts/measure.sh <out-dir>` (takes the lock with `take-lock.sh`, waits for quiet, three runs with
   ambient conditions, releases with `release-lock.sh`). Figures go in `DECISIONS.md`.
 
+## API
+
+- `Records::install(&mut World)`, then `Records::builder(Kind)` per native item; `Records::settings(item)`
+  (the `Kind` to save and rebuild with), `Records::close(w, item)`, `Records::views()` (per-Record state to
+  save: `ViewStore::snapshot` / `restore`, RV82).
+- `Kind::RecordView(view::ViewDef { record, sub, arrangement, delete })`, plain data.
+- `host::Hosted { assertions, threads, work_timer, work_logs }`: builders the Program installs with
+  `World::set_ext(Rc::new(..))` (Boards' and Life's parts; RE-6).
+- Events (root scope by default, payload `RecordId`): `open-record` (`view::OPEN_RECORD`, also emitted by
+  Boards), `edit-extensions` (`view::EDIT_EXTENSIONS`).
+
 ## Contracts with the Program (typed, one source of truth)
 
 - Queries: `queries::RecordQuery` (`to_query` writes a subscription's text; `queries::parse` reads it
-  back for the adapter, `crates/next/src/adapter/records.rs`, not written yet).
-- Fields beyond the Program's: `lince_tools_records::FIELDS`, to be numbered from 63 in
-  `crates/next/src/fields.rs` (the Program applies the lines `main` relays). The work-timer fields
-  (`work_logs`, `work_timer`, `running_since`, `spent_seconds`) are shared with Life, which owns the work
-  timer: agree their names through `main` before adding them.
+  back for the adapter, `crates/next/src/adapter/records.rs`, not written yet): `record {id}` (one
+  Record, the fields of `view::QUERY_FIELDS`), `people matching: {text}`.
+- Field writes the adapter must map: `slug`, `quantity`, `start_date`, `due_date` (already mapped),
+  `estimate_min` (Life proposes it with its timer mappings), deletion (`Request::Delete`).
+- Fields beyond the Program's: `lince_tools_records::FIELDS` (`assignees`), numbered 63–79 in
+  `crates/next/src/fields.rs` (the Program applies the lines `main` relays). Life's work fields
+  (`estimate_min`, `spent_seconds`, `running_since`, `work_logs`) are 80–99, read here by name.
 - Installing in lince-next: mirror the Program's Boards wiring (store kinds, `tool_kind` arms, view
   state) once it is committed; `main` says when.
 

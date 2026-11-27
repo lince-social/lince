@@ -1,0 +1,413 @@
+//! The full Record view (RV) and its description (DE) through the stage double and the test
+//! protocol. Each test names the parity lines it checks.
+
+mod common;
+
+use common::*;
+use lince_content::bus::{ListOp, Request, Row, Value};
+use lince_content::harness::StageDouble;
+use lince_content::reactive::RtExt;
+use lince_content::rows::Role;
+use lince_content::style::{LayoutStyle, Sizing};
+use lince_content::vocab::Lod;
+use lince_content::world::World;
+use lince_tools_records::host::Hosted;
+use lince_tools_records::view::{Arrangement, ViewDef};
+use lince_tools_records::{Kind, Records};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+const SUB: u32 = 40;
+const R: u64 = 7;
+
+fn open(d: &mut StageDouble, r: &Records, item: u32, def: ViewDef) {
+    d.w().add_item(item, "Record", r.builder(Kind::RecordView(def)));
+    d.place(item, [(item as f32 - 1.0) * 600.0, 0.0], [520.0, 640.0], Lod::Live);
+    d.pump();
+    d.attach();
+}
+
+fn milk() -> Row {
+    row(R, &[("head", text("Buy milk")), ("slug", text("buy-milk")), ("quantity", Value::Int(-1)), ("due_date", Value::Date(20_787)), ("body", text("# Shopping\n\nTwo litres."))])
+}
+
+/// A view of "Buy milk", answered.
+fn shown() -> (StageDouble, Records) {
+    let (mut d, r) = setup();
+    open(&mut d, &r, 1, ViewDef::new(R, SUB));
+    snapshot(&mut d, SUB, 1, vec![milk()]);
+    d.pump();
+    (d, r)
+}
+
+fn status(d: &StageDouble) -> String {
+    label_text(d, "status").unwrap_or_default()
+}
+
+#[test]
+fn the_view_opens_one_live_query_for_its_record_and_shows_loading_until_it_answers() {
+    // RV8, RV12
+    let (mut d, r) = setup();
+    open(&mut d, &r, 1, ViewDef::new(R, SUB));
+    assert_eq!(subscriptions(&d), vec![(SUB, "record 7".to_string())]);
+    assert!(d.c.w.store.out.iter().any(|q| matches!(q, Request::Subscribe { sub: SUB, demand, .. } if demand.live && demand.window == (0..1) && !demand.keys_only && demand.fields.contains(&field("assignees")))));
+    assert_eq!(status(&d), "Loading Record…");
+    assert!(d.find(Role::TextInput, "Title").is_none(), "no editors before the first answer");
+}
+
+#[test]
+fn the_card_shows_the_title_the_identity_row_and_the_filled_properties() {
+    // RV18, RV21, RV22, RV28, RV31, RV33, RV37
+    let (d, _r) = shown();
+    assert_eq!(status(&d), "");
+    assert_eq!(field_text(&d, Role::TextInput, "Title").as_deref(), Some("Buy milk"));
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("buy-milk"));
+    assert_eq!(field_text(&d, Role::TextInput, "Quantity").as_deref(), Some("-1"));
+    assert_eq!(field_text(&d, Role::TextInput, "Due").as_deref(), Some("2026-11-30"));
+    // Start and due count as one: start shows beside due, empty.
+    assert_eq!(field_text(&d, Role::TextInput, "Start").as_deref(), Some(""));
+    // Empty properties wait in the closed accordion.
+    assert!(d.find(Role::TextInput, "Estimate (minutes)").is_none());
+    assert!(d.find(Role::Label, "Planning").is_none());
+    assert!(d.find(Role::Label, "Record actions").is_some());
+}
+
+#[test]
+fn a_quantity_of_zero_and_blank_text_count_as_empty() {
+    // RV22, RV23
+    let (mut d, r) = setup();
+    open(&mut d, &r, 1, ViewDef::new(R, SUB));
+    snapshot(&mut d, SUB, 1, vec![row(R, &[("head", text("A note")), ("quantity", Value::Int(0)), ("slug", text("   "))])]);
+    d.pump();
+    assert!(d.find(Role::TextInput, "Quantity").is_none());
+    assert!(d.find(Role::TextInput, "Slug").is_none());
+    assert!(d.find(Role::Button, "Show properties").is_some(), "the disclosure shows while a property is empty");
+}
+
+#[test]
+fn the_accordion_shows_every_property_in_its_group_and_says_whether_it_is_open() {
+    // RV20 changed, RV23, RV24
+    let (mut d, _r) = shown();
+    let b = d.find(Role::Button, "Show properties").expect("the disclosure");
+    assert_eq!(d.c.w.rows.semantics.get(&b).and_then(|s| s.expanded), Some(false));
+    d.click(Role::Button, "Show properties").unwrap();
+    for g in ["Identity and description", "Planning"] {
+        assert!(d.find(Role::Label, g).is_some(), "{g}");
+    }
+    assert!(d.find(Role::Label, "Work").is_none(), "no work parts hosted: no Work group");
+    assert_eq!(field_text(&d, Role::TextInput, "Estimate (minutes)").as_deref(), Some(""));
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("buy-milk"), "filled properties move into their groups");
+    let b = d.find(Role::Button, "Hide properties").expect("the disclosure says what it does");
+    assert_eq!(d.c.w.rows.semantics.get(&b).and_then(|s| s.expanded), Some(true));
+    d.click(Role::Button, "Hide properties").unwrap();
+    assert!(d.find(Role::Label, "Planning").is_none());
+    assert!(d.find(Role::TextInput, "Estimate (minutes)").is_none());
+}
+
+#[test]
+fn title_only_shows_only_the_title_and_each_record_keeps_its_choice() {
+    // RV25, RV26, RV27, RV82
+    let (mut d, r) = shown();
+    d.click(Role::Button, "Title only").unwrap();
+    assert!(d.find(Role::TextInput, "Slug").is_none());
+    assert!(d.find(Role::Label, "Record actions").is_none());
+    assert_eq!(field_text(&d, Role::TextInput, "Title").as_deref(), Some("Buy milk"));
+    assert_eq!(r.views().snapshot(&d.c.w), vec![(R, true, false)], "saved per Record");
+    // A second view of the same Record shows only its title too; another Record's does not.
+    open(&mut d, &r, 2, ViewDef::new(R, SUB + 1));
+    open(&mut d, &r, 3, ViewDef::new(8, SUB + 2));
+    snapshot(&mut d, SUB + 1, 1, vec![milk()]);
+    snapshot(&mut d, SUB + 2, 1, vec![row(8, &[("head", text("Call the plumber")), ("slug", text("plumber"))])]);
+    d.pump();
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("plumber"), "only the other Record shows its slug");
+    // The pointer over the card brings its controls back; "Show filled properties" restores it.
+    let title = d.find(Role::TextInput, "Title").unwrap();
+    let rect = d.node_rect(title).unwrap();
+    d.hover(Some([rect[0] + 4.0, rect[1] + 4.0]));
+    d.pump();
+    d.click(Role::Button, "Show filled properties").unwrap();
+    assert_eq!(r.views().snapshot(&d.c.w), Vec::<(u64, bool, bool)>::new());
+}
+
+#[test]
+fn a_property_change_shows_at_once_and_leaves_as_one_edit() {
+    // RV33, RV34, RV49 changed
+    let (mut d, _r) = shown();
+    let slug = d.find(Role::TextInput, "Slug").unwrap();
+    d.w().set_field_text(slug, "  milk-2  ");
+    d.pump();
+    let m = mutations(&d);
+    assert_eq!(m.len(), 1, "{m:?}");
+    assert_eq!((m[0].1, m[0].2.as_str(), m[0].3.clone()), (R, "slug", text("milk-2")), "saved trimmed");
+    assert_eq!(d.c.w.store.peek(R, field("slug")), text("milk-2"), "shown at once in every view");
+    receipt(&mut d, 2, m[0].0, None);
+    d.pump();
+    assert_eq!(mutations(&d).len(), 1, "an accepted change sends nothing more");
+}
+
+#[test]
+fn text_typed_while_a_change_waits_follows_when_it_is_answered() {
+    // RV49
+    let (mut d, _r) = shown();
+    let slug = d.find(Role::TextInput, "Slug").unwrap();
+    d.w().set_field_text(slug, "a");
+    d.pump();
+    d.w().set_field_text(slug, "ab");
+    d.pump();
+    let m = mutations(&d);
+    assert_eq!(m.len(), 1, "one change of a field at a time");
+    receipt(&mut d, 2, m[0].0, None);
+    d.pump();
+    let m = mutations(&d);
+    assert_eq!(m.len(), 2);
+    assert_eq!(m[1].3, text("ab"), "the latest text followed");
+}
+
+#[test]
+fn a_refusal_brings_the_records_value_back_with_its_reason() {
+    // RV35, RV49 and RV52 changed
+    let (mut d, _r) = shown();
+    let q = d.find(Role::TextInput, "Quantity").unwrap();
+    d.w().set_field_text(q, "lots");
+    d.pump();
+    let m = mutations(&d);
+    assert_eq!(m.last().map(|m| m.3.clone()), Some(text("lots")), "saved as typed: the backend checks it");
+    receipt(&mut d, 2, m[0].0, Some("Enter an exact decimal quantity"));
+    d.pump();
+    assert_eq!(d.c.w.store.peek(R, field("quantity")), Value::Int(-1), "the edit was taken back");
+    assert_eq!(field_text(&d, Role::TextInput, "Quantity").as_deref(), Some("-1"));
+    assert_eq!(label_text(&d, "Quantity message").as_deref(), Some("Enter an exact decimal quantity"));
+    assert_eq!(mutations(&d).len(), 1, "a refused value is not sent again");
+}
+
+#[test]
+fn the_estimate_must_be_a_finite_number_and_emptying_it_clears_it() {
+    // RV36
+    let (mut d, _r) = shown();
+    d.click(Role::Button, "Show properties").unwrap();
+    let e = d.find(Role::TextInput, "Estimate (minutes)").unwrap();
+    d.w().set_field_text(e, "soon");
+    d.pump();
+    assert_eq!(label_text(&d, "Estimate (minutes) message").as_deref(), Some("Estimate must be a number"));
+    d.w().set_field_text(e, "inf");
+    d.pump();
+    assert_eq!(label_text(&d, "Estimate (minutes) message").as_deref(), Some("Estimate must be finite"));
+    assert!(mutations(&d).is_empty(), "nothing invalid is sent");
+    d.w().set_field_text(e, "45");
+    d.pump();
+    assert_eq!(label_text(&d, "Estimate (minutes) message").as_deref(), Some(""));
+    let m = mutations(&d);
+    assert_eq!((m[0].2.as_str(), m[0].3.clone()), ("estimate_min", Value::Int(45)));
+    receipt(&mut d, 2, m[0].0, None);
+    d.pump();
+    d.w().set_field_text(e, "");
+    d.pump();
+    assert_eq!(mutations(&d).last().map(|m| m.3.clone()), Some(Value::None), "emptied: cleared");
+}
+
+#[test]
+fn a_date_is_saved_as_a_day_and_anything_else_is_left_to_the_backend() {
+    // RV37
+    let (mut d, _r) = shown();
+    let s = d.find(Role::TextInput, "Start").unwrap();
+    d.w().set_field_text(s, "2026-11-28");
+    d.pump();
+    assert_eq!(mutations(&d)[0].3, Value::Date(20_785));
+    let first = mutations(&d)[0].0;
+    receipt(&mut d, 2, first, None);
+    d.pump();
+    d.w().set_field_text(s, "2026-11-28T09:00:00-03:00");
+    d.pump();
+    assert_eq!(mutations(&d)[1].3, text("2026-11-28T09:00:00-03:00"));
+}
+
+#[test]
+fn an_edit_elsewhere_reaches_the_view_unless_its_field_holds_unsent_text() {
+    // RV9 changed, RV55
+    let (mut d, _r) = shown();
+    patch(&mut d, SUB, 1, 1, R, "slug", text("whole-milk"));
+    d.pump();
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("whole-milk"));
+    // Text that cannot be sent yet stays as typed.
+    d.click(Role::Button, "Show properties").unwrap();
+    let e = d.find(Role::TextInput, "Estimate (minutes)").unwrap();
+    d.w().set_field_text(e, "1h");
+    d.pump();
+    patch(&mut d, SUB, 2, 1, R, "estimate_min", Value::Int(30));
+    d.pump();
+    assert_eq!(field_text(&d, Role::TextInput, "Estimate (minutes)").as_deref(), Some("1h"));
+}
+
+#[test]
+fn a_missing_record_hides_the_card_keeps_its_drafts_and_offers_a_refresh() {
+    // RV13, RV17
+    let (mut d, _r) = shown();
+    ops(&mut d, SUB, 1, 2, 0, vec![ListOp::Remove { at: 0 }]);
+    d.pump();
+    assert_eq!(status(&d), "Record unavailable. It may have been deleted or access may have changed. Your draft is kept.");
+    let title = d.find(Role::TextInput, "Title").expect("the card is kept, hidden");
+    assert!(!d.visible(title), "hidden while the Record is unavailable");
+    d.click(Role::Button, "Refresh Record").unwrap();
+    assert_eq!(status(&d), "Loading Record…");
+    assert!(d.find(Role::Button, "Refresh Record").is_none(), "hidden while refreshing");
+    assert_eq!(subscriptions(&d).iter().filter(|(s, _)| *s == SUB).count(), 2, "asked again");
+    snapshot(&mut d, SUB, 3, vec![milk()]);
+    d.pump();
+    assert_eq!(status(&d), "");
+    let title = d.find(Role::TextInput, "Title").unwrap();
+    assert!(d.visible(title), "it comes back with the Record");
+}
+
+#[test]
+fn a_closed_query_shows_its_reason_and_another_record_is_refused() {
+    // RV14, RV15
+    let (mut d, r) = setup();
+    open(&mut d, &r, 1, ViewDef::new(R, SUB));
+    closed(&mut d, 1, SUB, "Permission denied");
+    d.pump();
+    assert_eq!(status(&d), "Permission denied.");
+    assert!(d.find(Role::Button, "Refresh Record").is_some());
+    open(&mut d, &r, 2, ViewDef::new(R, SUB + 1));
+    snapshot(&mut d, SUB + 1, 1, vec![row(9, &[("head", text("Someone else"))])]);
+    d.pump();
+    assert!(d.find(Role::Label, "status").is_some());
+    let texts: Vec<String> = d.c.w.rows.semantics.iter().filter(|(_, s)| s.role == Role::Label && s.name.as_deref() == Some("status")).filter_map(|(n, _)| d.c.w.text_of(*n).map(|t| t.to_string())).collect();
+    assert!(texts.iter().any(|t| t == "Invalid Record rows"), "{texts:?}");
+}
+
+#[test]
+fn the_description_opens_rendered_and_its_modes_switch_without_losing_the_text() {
+    // RV32, DE2, DE5–DE9, DE10 changed, DE12
+    let (mut d, _r) = shown();
+    let pretty = d.find(Role::Tab, "Pretty").expect("the modes");
+    assert_eq!(d.c.w.rows.semantics.get(&pretty).and_then(|s| s.selected), Some(true), "it opens rendered");
+    assert!(d.find(Role::Label, "Shopping").is_some(), "the heading is rendered");
+    assert!(d.find(Role::TextInput, "Description").is_none());
+    d.click(Role::Tab, "Raw").unwrap();
+    assert_eq!(field_text(&d, Role::TextInput, "Description").as_deref(), Some("# Shopping\n\nTwo litres."));
+    assert!(d.find(Role::Label, "Shopping").is_none(), "Raw shows only the editor");
+    d.click(Role::Tab, "Side by side").unwrap();
+    assert!(d.find(Role::TextInput, "Description").is_some());
+    assert!(d.find(Role::Label, "Shopping").is_some());
+    let raw = d.find(Role::Tab, "Raw").unwrap();
+    assert_eq!(d.c.w.rows.semantics.get(&raw).and_then(|s| s.selected), Some(false));
+}
+
+#[test]
+fn an_edit_of_the_body_rebuilds_only_the_blocks_it_changed() {
+    // DE13, DE75–DE77 changed
+    let (mut d, _r) = shown();
+    let heading = d.find(Role::Label, "Shopping").unwrap();
+    patch(&mut d, SUB, 1, 1, R, "body", text("# Shopping\n\nThree litres."));
+    d.pump();
+    assert_eq!(d.find(Role::Label, "Shopping"), Some(heading), "the unchanged heading kept its row");
+    assert!(d.c.w.rows.semantics.iter().any(|(n, s)| s.role == Role::Label && d.c.w.text_of(*n).as_deref() == Some("Three litres.")), "the changed paragraph is shown");
+}
+
+#[test]
+fn parts_of_other_tools_show_where_the_program_installed_them() {
+    // RV38, RV46, RV47, DECISIONS RE-4
+    let (mut d, r) = setup();
+    let part = |name: &'static str| -> lince_tools_records::host::HostFn {
+        Rc::new(move |w: &mut World, parent, _record| {
+            let n = w.label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), lince_tools_records::kit::text(12.0, 0), name);
+            w.semantics(n, lince_content::rows::Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+        })
+    };
+    d.w().set_ext(Rc::new(Hosted { assertions: Some(part("Hosted assertions")), threads: Some(part("Hosted threads")), work_timer: Some(part("Hosted timer")), work_logs: Some(part("Hosted logs")) }));
+    open(&mut d, &r, 1, ViewDef::new(R, SUB));
+    let assertions = r#"[{"uid":"a1","predicate":"needs","object":"r_dairy","resolved_object":"Dairy"}]"#;
+    let logs = r#"[{"id":"work.log:1","start":"2026-11-27T09:00:00-03:00","end":null}]"#;
+    snapshot(&mut d, SUB, 1, vec![row(R, &[("head", text("Buy milk")), ("assertions", text(assertions)), ("work_logs", text(logs))])]);
+    d.pump();
+    for name in ["Hosted assertions", "Hosted threads", "Hosted timer", "Hosted logs"] {
+        assert!(d.find(Role::Label, name).is_some(), "{name}");
+    }
+    // Without Boards' editor, the assertions read as a line.
+    let (mut d, r) = setup();
+    open(&mut d, &r, 1, ViewDef::new(R, SUB));
+    snapshot(&mut d, SUB, 1, vec![row(R, &[("head", text("Buy milk")), ("assertions", text(assertions))])]);
+    d.pump();
+    assert_eq!(label_text(&d, "Assertions").as_deref(), Some("#needs → Dairy"));
+    assert!(d.find(Role::Label, "Hosted threads").is_none());
+}
+
+#[test]
+fn the_records_actions_send_named_events() {
+    // RV57, RV59 and RV60 changed (`05e` §10)
+    let (mut d, _r) = shown();
+    let heard: Rc<RefCell<Vec<(String, u64)>>> = Rc::default();
+    for name in [lince_tools_records::view::OPEN_RECORD, lince_tools_records::view::EDIT_EXTENSIONS] {
+        let h = heard.clone();
+        let ev = d.w().rt.event_name(name);
+        let root = d.w().rt.root();
+        d.w().within(root, |w| {
+            w.listen(ev, move |_w, msg| {
+                if let Some(r) = msg.payload.downcast_ref::<u64>() {
+                    h.borrow_mut().push((name.to_string(), *r));
+                }
+            });
+        });
+    }
+    d.click(Role::Button, "Edit Record data…").unwrap();
+    d.click(Role::Button, "Extensions…").unwrap();
+    d.pump();
+    assert_eq!(*heard.borrow(), vec![("open-record".to_string(), R), ("edit-extensions".to_string(), R)]);
+    assert!(d.find(Role::Button, "Delete this Record").is_none(), "not offered without the setting");
+}
+
+#[test]
+fn delete_this_record_deletes_at_once_and_a_refusal_shows_in_the_message_line() {
+    // RV62
+    let (mut d, r) = setup();
+    open(&mut d, &r, 1, ViewDef { delete: true, ..ViewDef::new(R, SUB) });
+    snapshot(&mut d, SUB, 1, vec![milk()]);
+    d.pump();
+    d.click(Role::Button, "Delete this Record").unwrap();
+    let id = d.c.w.store.out.iter().find_map(|q| if let Request::Delete { id, record: R } = q { Some(*id) } else { None }).expect("deleted at once, without asking");
+    receipt(&mut d, 2, id, Some("Your role cannot delete this Record"));
+    d.pump();
+    assert_eq!(status(&d), "Your role cannot delete this Record");
+}
+
+#[test]
+fn the_three_arrangements() {
+    // RV65
+    let (mut d, r) = setup();
+    open(&mut d, &r, 1, ViewDef { arrangement: Arrangement::Description, ..ViewDef::new(R, SUB) });
+    snapshot(&mut d, SUB, 1, vec![milk()]);
+    d.pump();
+    assert!(d.find(Role::TextInput, "Title").is_some());
+    assert!(d.find(Role::Tab, "Pretty").is_some(), "the description");
+    assert!(d.find(Role::TextInput, "Slug").is_none(), "only the title and the description");
+    let (mut d, r) = setup();
+    open(&mut d, &r, 1, ViewDef { arrangement: Arrangement::Call, ..ViewDef::new(R, SUB) });
+    snapshot(&mut d, SUB, 1, vec![milk()]);
+    d.pump();
+    assert!(d.find(Role::Label, "Calls are not available here yet").is_some());
+    assert!(d.find(Role::Tab, "Pretty").is_none());
+}
+
+#[test]
+fn the_view_saves_its_settings_and_closing_it_ends_its_query() {
+    // RV81, RV85
+    let (mut d, r) = shown();
+    let def = ViewDef::new(R, SUB);
+    assert_eq!(r.settings(1), Some(Kind::RecordView(def)));
+    r.close(d.w(), 1);
+    d.pump();
+    assert!(d.c.w.store.out.iter().any(|q| matches!(q, Request::Unsubscribe { sub: SUB })));
+    assert_eq!(r.settings(1), None);
+}
+
+#[test]
+fn a_field_change_runs_a_bounded_number_of_computations() {
+    // `05ah` step 6: one patch of the title reaches its field and the views that read it.
+    let (mut d, _r) = shown();
+    let mut worst = 0;
+    for k in 0..10u64 {
+        patch(&mut d, SUB, 1 + k, 1, R, "head", text(&format!("Buy milk {k}")));
+        worst = worst.max(runs(&mut d));
+    }
+    assert!(worst <= 12, "{worst} computations for one title change");
+}

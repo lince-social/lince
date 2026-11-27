@@ -1,0 +1,881 @@
+//! The full Record view (RV1–RV89, `05ai`): one Record in full — its title, identity, assertions,
+//! properties, description and actions — editable where the product edits it.
+//!
+//! One live query for the Record (RV8, `queries::RecordQuery::Record`), owned by the item: paused
+//! while the item has no rows, ended when it is closed (RV87 changed). Everything shown is read
+//! from the Record's cells (C1), so an edit anywhere shows here in the same turn (RV9 changed).
+//! Edits are shown at once and overlap: the title and the description through their text
+//! sessions (collaborative, RV50), the other properties as scalar edits sent as they change, a
+//! refusal bringing the old value back in that field with its reason beside it (RV49–RV54
+//! changed, `05f` §8).
+//!
+//! The card's shape is the product's (RV18–RV27): the title, an identity row (slug, quantity),
+//! assertions, the filled properties, a toolbar, an accordion of the empty properties in four
+//! groups (all of them while open), the description, the Record's actions, its threads. Whether
+//! the card shows only its title and whether its accordion is open are kept per Record, apart from
+//! the rows, and saved (RV27, RV82). Parts built by other tool crates — Boards' assertion editor
+//! and threads, Life's work timer and work-log editor — are hosted through
+//! [`crate::host::Hosted`]; a part the Program did not install is not shown.
+
+use crate::date;
+use crate::description::{self, DescDef, Mode};
+use crate::host;
+use crate::kit;
+use crate::queries::RecordQuery;
+use lince_content::bus::{FieldId, MutationId, RecordId, SubDemand, SubId, Value};
+use lince_content::reactive::{Memo, RtExt, ScopeId, Signal};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{Dir, LayoutStyle, Sizing, Visual};
+use lince_content::view_state::PerItem;
+use lince_content::vocab::ItemId;
+use lince_content::world::{Builder, FieldBinding, World};
+use rustc_hash::FxHashMap;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// The view's size when placed (RV6).
+pub const SIZE: [f32; 2] = [520.0, 640.0];
+/// The card grows with its content up to this height, then scrolls inside (RV7).
+pub const MAX_HEIGHT: f32 = 1_000.0;
+/// The longest text of the title and of a one-line property, in characters (RV31, RV33).
+pub const TEXT_MAX: usize = 65_536;
+/// Messages from the backend are cut to this many bytes (RV14, RV16).
+pub const MESSAGE_BYTES: usize = 1_024;
+/// The editor's height in the view (RV32, DE2).
+pub const DESCRIPTION_HEIGHT: f32 = 280.0;
+
+/// Named events (`05e` §10; RV2–RV3, RV59–RV60 changed): payload the Record id (`RecordId`).
+/// "open-record" opens a Record's full view (the name Boards' assertion view and calendar emit).
+pub const OPEN_RECORD: &str = "open-record";
+/// "edit-extensions" opens the extension editor on a Record (RX1 changed).
+pub const EDIT_EXTENSIONS: &str = "edit-extensions";
+
+/// The fields the view asks for (RV8): the properties, the kind, the work data, the assignees.
+pub const QUERY_FIELDS: [&str; 13] = ["head", "body", "slug", "quantity", "assertions", "kind", "assignees", "start_date", "due_date", "estimate_min", "spent_seconds", "running_since", "work_logs"];
+
+/// How the view arranges the Record (RV65): every part, the title and description, or the title
+/// and what a call needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrangement {
+    Full,
+    Description,
+    Call,
+}
+
+/// A Record view's settings: plain data the Program saves with the workspace (RV81).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewDef {
+    pub record: RecordId,
+    /// The subscription of the Record's row.
+    pub sub: SubId,
+    pub arrangement: Arrangement,
+    /// "Delete this Record" is offered (the Area's delete setting, RV62).
+    pub delete: bool,
+}
+
+impl ViewDef {
+    pub fn new(record: RecordId, sub: SubId) -> ViewDef {
+        ViewDef { record, sub, arrangement: Arrangement::Full, delete: false }
+    }
+}
+
+/// The properties a Record view shows (RV28), in the accordion's order (RV24). The title is not
+/// one of them: it stays on top.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Prop {
+    Slug,
+    Quantity,
+    Assertions,
+    Description,
+    Assignees,
+    Start,
+    Due,
+    Estimate,
+    WorkLogs,
+    WorkTimer,
+    Threads,
+}
+
+impl Prop {
+    /// Its caption, tooltip and accessible name (RV28–RV29).
+    pub fn label(self) -> &'static str {
+        match self {
+            Prop::Slug => "Slug",
+            Prop::Quantity => "Quantity",
+            Prop::Assertions => "Assertions",
+            Prop::Description => "Description",
+            Prop::Assignees => "Assignees",
+            Prop::Start => "Start",
+            Prop::Due => "Due",
+            Prop::Estimate => "Estimate (minutes)",
+            Prop::WorkLogs => "Work logs",
+            Prop::WorkTimer => "Work timer",
+            Prop::Threads => "Threads and messages",
+        }
+    }
+
+    /// The Record field it shows.
+    fn field(self) -> &'static str {
+        match self {
+            Prop::Slug => "slug",
+            Prop::Quantity => "quantity",
+            Prop::Assertions => "assertions",
+            Prop::Description => "body",
+            Prop::Assignees => "assignees",
+            Prop::Start => "start_date",
+            Prop::Due => "due_date",
+            Prop::Estimate => "estimate_min",
+            Prop::WorkLogs | Prop::WorkTimer => "work_logs",
+            Prop::Threads => "threads",
+        }
+    }
+}
+
+/// The accordion's groups (RV24).
+pub const GROUPS: [(&str, &[Prop]); 4] = [
+    ("Identity and description", &[Prop::Slug, Prop::Quantity, Prop::Assertions, Prop::Description]),
+    ("Planning", &[Prop::Assignees, Prop::Start, Prop::Due, Prop::Estimate]),
+    ("Work", &[Prop::WorkLogs, Prop::WorkTimer]),
+    ("Discussion", &[Prop::Threads]),
+];
+
+const ALL: [Prop; 11] = [Prop::Slug, Prop::Quantity, Prop::Assertions, Prop::Description, Prop::Assignees, Prop::Start, Prop::Due, Prop::Estimate, Prop::WorkLogs, Prop::WorkTimer, Prop::Threads];
+
+/// A Record's view state, kept apart from the rows (RV27, RV82): saved with the workspace.
+#[derive(Clone, Copy, Debug)]
+pub struct RecordState {
+    /// Only the title shows (RV25).
+    pub title_only: Signal<bool>,
+    /// The accordion is open (RV24).
+    pub open: Signal<bool>,
+    /// The description's mode (DE7: a new view opens in "Pretty"; not saved, DE79).
+    pub mode: Signal<Mode>,
+}
+
+/// What one view keeps apart from its rows: whether its card ever loaded (" Your draft is kept.",
+/// RV13), a refresh in progress (RV17), the last message of an action, the pointer over the card.
+pub struct ItemState {
+    loaded: Cell<bool>,
+    refreshing: Signal<bool>,
+    message: Signal<Option<Arc<str>>>,
+    hovered: Signal<bool>,
+}
+
+/// The Record views' state, kept apart from their rows.
+pub struct ViewStore {
+    scope: ScopeId,
+    records: RefCell<FxHashMap<RecordId, RecordState>>,
+    items: PerItem<ItemState>,
+    defs: RefCell<FxHashMap<ItemId, ViewDef>>,
+}
+
+impl ViewStore {
+    pub fn new(w: &mut World) -> ViewStore {
+        let root = w.rt.root();
+        let scope = w.new_scope_in(root);
+        ViewStore { scope, records: RefCell::new(FxHashMap::default()), items: PerItem::default(), defs: RefCell::new(FxHashMap::default()) }
+    }
+
+    /// A Record's view state, made the first time (title and filled properties, accordion closed,
+    /// RV27).
+    pub fn record(&self, w: &mut World, record: RecordId) -> RecordState {
+        if let Some(s) = self.records.borrow().get(&record) {
+            return *s;
+        }
+        let s = w.within(self.scope, |w| RecordState { title_only: w.signal(false), open: w.signal(false), mode: w.signal(Mode::Pretty) });
+        self.records.borrow_mut().insert(record, s);
+        s
+    }
+
+    /// What to save per Record (RV82): (Record, title only, accordion open), for Records whose
+    /// state differs from the default, by Record.
+    pub fn snapshot(&self, w: &World) -> Vec<(RecordId, bool, bool)> {
+        let mut v: Vec<(RecordId, bool, bool)> = self
+            .records
+            .borrow()
+            .iter()
+            .filter_map(|(r, s)| {
+                let (t, o) = (w.peek(s.title_only).unwrap_or(false), w.peek(s.open).unwrap_or(false));
+                (t || o).then_some((*r, t, o))
+            })
+            .collect();
+        v.sort_unstable_by_key(|x| x.0);
+        v
+    }
+
+    /// Restores saved per-Record state.
+    pub fn restore(&self, w: &mut World, saved: &[(RecordId, bool, bool)]) {
+        for &(r, t, o) in saved {
+            let s = self.record(w, r);
+            w.set(s.title_only, t);
+            w.set(s.open, o);
+        }
+    }
+
+    /// The settings of a view to save (RV81), once it was built.
+    pub fn def(&self, item: ItemId) -> Option<ViewDef> {
+        self.defs.borrow().get(&item).cloned()
+    }
+
+    /// The view was closed: its state goes.
+    pub fn forget(&self, w: &mut World, item: ItemId) {
+        self.items.forget(w, item);
+        self.defs.borrow_mut().remove(&item);
+    }
+
+    fn item(&self, w: &mut World, item: ItemId) -> Rc<ItemState> {
+        self.items.get_or_make(w, item, |w| ItemState { loaded: Cell::new(false), refreshing: w.signal(false), message: w.signal(None), hovered: w.signal(false) })
+    }
+}
+
+/// Where the Record stands in its query (RV12–RV16).
+#[derive(Clone, Debug, PartialEq)]
+enum Avail {
+    /// No answer yet (RV12).
+    Loading,
+    Shown,
+    /// The answer holds no row (RV13).
+    Missing,
+    /// The backend closed the query (RV14).
+    Closed(Arc<str>),
+    /// The answer holds another Record (RV15).
+    Invalid,
+}
+
+/// `s` cut to `max` bytes at a character boundary.
+fn cut(s: &str, max: usize) -> &str {
+    if s.len() <= max {
+        return s;
+    }
+    let mut end = max;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+/// Empty: no value, blank text or an empty list (RV22).
+fn blank(v: &Value) -> bool {
+    match v {
+        Value::None => true,
+        Value::Text(t) => {
+            let t = t.trim();
+            t.is_empty() || t == "[]" || t == "null"
+        }
+        Value::Ids(ids) => ids.is_empty(),
+        _ => false,
+    }
+}
+
+/// Whether a property is filled (RV22): a quantity of 0 counts as empty; start and due count as
+/// one; the work timer is filled when the Record has work logs; threads show whenever they are
+/// hosted (their view shows its own empty state).
+fn filled(w: &mut World, record: RecordId, p: Prop) -> bool {
+    fn read(w: &mut World, record: RecordId, name: &str) -> Value {
+        w.schema.id(name).map_or(Value::None, |f| w.cell(record, f))
+    }
+    match p {
+        Prop::Quantity => match read(w, record, "quantity") {
+            Value::Int(0) => false,
+            Value::Float(0.0) => false,
+            v => !blank(&v),
+        },
+        Prop::Start | Prop::Due => !blank(&read(w, record, "start_date")) || !blank(&read(w, record, "due_date")),
+        Prop::Threads => true,
+        p => !blank(&read(w, record, p.field())),
+    }
+}
+
+/// Whether the view can show a property at all: its field is in the catalogue, or its part is
+/// hosted.
+fn available(w: &World, p: Prop) -> bool {
+    let hosted = host::hosted(w);
+    match p {
+        Prop::WorkTimer => hosted.is_some_and(|h| h.work_timer.is_some()),
+        Prop::WorkLogs => hosted.is_some_and(|h| h.work_logs.is_some()),
+        Prop::Threads => hosted.is_some_and(|h| h.threads.is_some()),
+        p => w.schema.id(p.field()).is_some(),
+    }
+}
+
+fn card_visual() -> Visual {
+    Visual { fill: kit::SURFACE, border_colour: lince_content::style::rgba(210, 214, 222, 255), border: 1.0, radius: 8.0, shadow: Some(([0.0, 2.0, 4.0, 0.0], lince_content::style::rgba(0, 0, 0, 50))) }
+}
+
+/// The pointer over the card (RV25): its own surface, its title and its toolbar's buttons say so,
+/// since only the topmost region under the pointer hears it.
+fn hover(w: &mut World, n: NodeIdx, hovered: Signal<bool>) {
+    w.on_hover(n, move |w, _, inside| w.set(hovered, inside));
+}
+
+/// A 1 px accent line (RV19, RV20).
+fn line(w: &mut World, parent: NodeIdx) {
+    w.node(parent, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: kit::ACCENT, ..Visual::NONE });
+}
+
+/// The builder of a Record view.
+pub fn view(def: ViewDef, store: Rc<ViewStore>) -> Builder {
+    Rc::new(move |w: &mut World, item, root| build(w, item, root, &def, &store))
+}
+
+fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<ViewStore>) {
+    store.defs.borrow_mut().insert(item, def.clone());
+    let st = store.item(w, item);
+    let rs = store.record(w, def.record);
+    let (record, sub) = (def.record, def.sub);
+    let home = w.current_scope();
+    // The card grows with its content up to 1,000 px, then scrolls inside (RV7); the item reports
+    // its natural height and the Stage sizes the placement.
+    w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+    let mut sl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).scroll_y();
+    sl.max[1] = MAX_HEIGHT;
+    let scroll = w.node(root, NodeKind::Scroll, sl, Visual::NONE);
+    let frame = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(12.0).gap(8.0), card_visual());
+    w.semantics(frame, Semantics { role: Role::Group, name: Some("Record".into()), ..Default::default() });
+    let hovered = st.hovered;
+    hover(w, frame, hovered);
+
+    // Its data: one live query, owned by the item (RV8, RV87 changed).
+    let fields: Arc<[FieldId]> = QUERY_FIELDS.iter().filter_map(|n| w.schema.id(n)).collect();
+    let query = RecordQuery::Record { record }.to_query();
+    let demand = SubDemand { live: true, window: 0..1, fields, keys_only: false };
+    w.open_query(item, sub, query.clone(), demand.clone());
+    let avail: Memo<Avail> = w.memo(move |w| {
+        let keys = w.sub_keys(sub);
+        let Some(s) = w.store.subs.get(&sub) else { return Avail::Loading };
+        if let Some(reason) = &s.closed {
+            return Avail::Closed(reason.clone());
+        }
+        if s.rev == 0 {
+            return Avail::Loading;
+        }
+        match keys.as_slice() {
+            [] => Avail::Missing,
+            [k] if w.sub_record(sub, *k).unwrap_or(*k) == record => Avail::Shown,
+            _ => Avail::Invalid,
+        }
+    });
+    let st2 = st.clone();
+    w.effect(move |w| {
+        let a = w.read(avail);
+        w.untrack(|w| {
+            if a == Avail::Shown {
+                st2.loaded.set(true);
+            }
+            if a != Avail::Loading && w.peek(st2.refreshing).unwrap_or(false) {
+                w.set(st2.refreshing, false);
+            }
+        });
+    });
+
+    // The message line (RV12–RV17); empty while all is well.
+    let st3 = st.clone();
+    let (head, body) = (w.schema.id("head"), w.schema.id("body"));
+    kit::status(w, frame, move |w| {
+        let a = w.read(avail);
+        if w.get(st3.refreshing) || a == Avail::Loading {
+            return Arc::from("Loading Record…");
+        }
+        let loaded = st3.loaded.get();
+        match a {
+            Avail::Missing => return Arc::from(format!("Record unavailable. It may have been deleted or access may have changed.{}", if loaded { " Your draft is kept." } else { "" })),
+            Avail::Closed(reason) => return Arc::from(format!("{}{}", cut(reason.trim_end_matches('.'), MESSAGE_BYTES), if loaded { ". Your draft is kept." } else { "." })),
+            Avail::Invalid => return Arc::from("Invalid Record rows"),
+            Avail::Loading | Avail::Shown => {}
+        }
+        if let Some(m) = w.get(st3.message) {
+            return m;
+        }
+        // A text that could not be saved (RV16).
+        for f in [head, body].into_iter().flatten() {
+            if let lince_content::text::session::SaveStatus::Failed(m) = w.save_status_tracked(record, f) {
+                return Arc::from(cut(&m, MESSAGE_BYTES));
+            }
+        }
+        Arc::from("")
+    });
+    // "Refresh Record" under the message, hidden while refreshing (RV17).
+    let refresh_row = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
+    let st4 = st.clone();
+    w.effect(move |w| {
+        let offer = matches!(w.read(avail), Avail::Missing | Avail::Closed(_) | Avail::Invalid) && !w.get(st4.refreshing);
+        if offer {
+            let (q, d, s) = (query.clone(), demand.clone(), st4.clone());
+            kit::button(w, refresh_row, "Refresh Record", move |w| {
+                w.set(s.refreshing, true);
+                // Issued again from nothing: "Loading Record…" until it answers.
+                w.subscribe(sub, q.clone(), d.clone());
+            });
+        }
+    });
+
+    // The card: built at the first answer that holds the Record (RV12: no editors before), in a
+    // scope of its own under the item's, and kept while the Record is unavailable — hidden, the
+    // keyboard leaving it — so its drafts come back with it (RV13).
+    let card = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(8.0), Visual::NONE);
+    w.effect(move |w| {
+        let show = matches!(w.read(avail), Avail::Shown | Avail::Invalid);
+        w.untrack(|w| {
+            if show {
+                w.set_layout(card, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(8.0));
+            } else {
+                w.set_layout(card, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)).clip());
+                if w.focus.is_some_and(|(i, _)| i == item) {
+                    w.set_focus(None);
+                }
+            }
+        });
+    });
+    let built = Rc::new(Cell::new(false));
+    let def2 = def.clone();
+    let message = st.message;
+    w.effect(move |w| {
+        if built.get() || w.read(avail) != Avail::Shown {
+            return;
+        }
+        built.set(true);
+        w.untrack(|w| {
+            let s = w.new_scope_in(home);
+            w.within(s, |w| sections(w, card, &def2, rs, hovered, message, item));
+        });
+    });
+}
+
+/// The card's sections for the view's arrangement.
+fn sections(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovered: Signal<bool>, message: Signal<Option<Arc<str>>>, item: ItemId) {
+    let record = def.record;
+    title(w, card, record, rs, hovered);
+    match def.arrangement {
+        Arrangement::Description => {
+            description_part(w, card, record, rs);
+        }
+        Arrangement::Call => {
+            // The controls of a call are Boards' (M3); calls are not on the new core yet.
+            if let Some(f) = host::hosted(w).and_then(|h| h.threads.clone()) {
+                f(w, card, record);
+            }
+            kit::label(w, card, 12.0, kit::MUTED, "Calls are not available here yet");
+        }
+        Arrangement::Full => full(w, card, def, rs, hovered, message, item),
+    }
+}
+
+/// The title: the Record's title through its text session, line breaks allowed, growing down,
+/// no border and no inner box, an accent line under it unless the card shows only its title
+/// (RV19, RV25, RV31, RV50).
+fn title(w: &mut World, card: NodeIdx, record: RecordId, rs: RecordState, hovered: Signal<bool>) {
+    let Some(head) = w.schema.id("head") else { return };
+    let f = w.field(card, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE, kit::text(18.0, kit::INK), FieldBinding::Cell { record, field: head }, true);
+    w.semantics(f, Semantics { role: Role::TextInput, name: Some("Title".into()), ..Default::default() });
+    w.rows.handlers.entry(f).or_default().tooltip = Some("Title".into());
+    if let Some(fs) = w.fields.get_mut(&f) {
+        fs.field.max_chars = TEXT_MAX;
+    }
+    hover(w, f, hovered);
+    let under = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    w.effect(move |w| {
+        if !w.get(rs.title_only) {
+            line(w, under);
+        }
+    });
+}
+fn description_part(w: &mut World, parent: NodeIdx, record: RecordId, rs: RecordState) -> NodeIdx {
+    description::description(w, parent, DescDef { record, editable: true, editor_h: DESCRIPTION_HEIGHT, save_state: false }, rs.mode)
+}
+
+/// Every part of the card (RV18–RV27, RV57–RV63).
+fn full(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovered: Signal<bool>, message: Signal<Option<Arc<str>>>, item: ItemId) {
+    let record = def.record;
+    // Filled, per property; a property keeps its place while its editor has the keyboard, so
+    // emptying a field does not move it away while it is typed in.
+    let editors: Rc<RefCell<FxHashMap<Prop, NodeIdx>>> = Rc::default();
+    let mut filled_of: FxHashMap<Prop, Memo<bool>> = FxHashMap::default();
+    for p in ALL {
+        let ed = editors.clone();
+        let m = w.memo(move |w| {
+            let focus = w.focus_tracked();
+            filled(w, record, p) || focus.is_some_and(|f| ed.borrow().get(&p) == Some(&f))
+        });
+        filled_of.insert(p, m);
+    }
+    let filled_of = Rc::new(filled_of);
+    // Where a property shows while the accordion is closed: in its own section, when filled.
+    let shown_closed = {
+        let filled_of = filled_of.clone();
+        move |w: &mut World, p: Prop| -> bool { !w.get(rs.open) && !w.get(rs.title_only) && available(w, p) && filled_of.get(&p).is_some_and(|m| w.read(*m)) }
+    };
+    // Sections, each keyed by the properties it shows: a property that stays where it is keeps
+    // its rows.
+    let section = |w: &mut World, parent: NodeIdx, dir: Dir, props: &'static [Prop]| {
+        let n = w.node(parent, NodeKind::Box, LayoutStyle { dir, ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE);
+        let shown = shown_closed.clone();
+        let ed = editors.clone();
+        kit::keyed(w, n, move |w| props.iter().copied().filter(|p| shown(w, *p)).collect(), move |w, parent, p| property(w, parent, record, p, rs, &ed));
+    };
+    section(w, card, Dir::Row, &[Prop::Slug, Prop::Quantity]);
+    section(w, card, Dir::Column, &[Prop::Assertions]);
+    section(w, card, Dir::Grid { cols: 2 }, &[Prop::Assignees, Prop::Start, Prop::Due, Prop::Estimate]);
+    section(w, card, Dir::Column, &[Prop::WorkLogs, Prop::WorkTimer]);
+    toolbar(w, card, rs, hovered, item, filled_of.clone());
+    // The accordion: every property in its group while open (RV24); closed, it holds the empty
+    // ones, unseen (RV23).
+    let acc = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+    let ed = editors.clone();
+    w.effect(move |w| {
+        if !w.get(rs.open) {
+            return;
+        }
+        w.untrack(|w| {
+            for (name, props) in GROUPS {
+                let props: Vec<Prop> = props.iter().copied().filter(|p| available(w, *p)).collect();
+                if props.is_empty() {
+                    continue;
+                }
+                let g = w.node(acc, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+                w.semantics(g, Semantics { role: Role::Group, name: Some(name.into()), ..Default::default() });
+                let h = w.label(g, LayoutStyle::default(), kit::text(16.0, kit::INK), name);
+                w.semantics(h, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+                for p in props {
+                    property(w, g, record, p, rs, &ed);
+                }
+            }
+        });
+    });
+    section(w, card, Dir::Column, &[Prop::Description]);
+    actions(w, card, def, rs, message);
+    // The Record's threads come last (RV18).
+    section(w, card, Dir::Column, &[Prop::Threads]);
+}
+
+/// The toolbar (RV20, RV23, RV25–RV26): the disclosure, named "Show properties" or "Hide
+/// properties" and carrying its expanded state (X3, changed), shown while a property is empty or
+/// the card shows only its title; "Title only" / "Show filled properties". With only the title
+/// shown, its controls show while the pointer is over the card or the keyboard is in it (changed:
+/// on those events, never re-checked per update).
+fn toolbar(w: &mut World, card: NodeIdx, rs: RecordState, hovered: Signal<bool>, item: ItemId, filled_of: Rc<FxHashMap<Prop, Memo<bool>>>) {
+    let bar = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let some_empty = w.memo(move |w| ALL.iter().any(|p| available(w, *p) && filled_of.get(p).is_some_and(|m| !w.read(*m))));
+    let keyboard_in = w.memo(move |w| {
+        let _ = w.focus_tracked();
+        w.focus.is_some_and(|(i, _)| i == item)
+    });
+    w.effect(move |w| {
+        let title_only = w.get(rs.title_only);
+        let disclosure = if title_only { w.get(hovered) || w.read(keyboard_in) } else { w.read(some_empty) };
+        w.untrack(|w| {
+            if !title_only {
+                line(w, bar);
+            }
+            let row = w.node(bar, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
+            if disclosure {
+                let b = kit::button(w, row, "Show properties", move |w| {
+                    let o = w.peek(rs.open).unwrap_or(false);
+                    w.set(rs.open, !o);
+                });
+                w.rows.handlers.entry(b).or_default().tooltip = Some("Show or hide properties".into());
+                hover(w, b, hovered);
+                // Its label and state follow the accordion without rebuilding the bar.
+                w.effect(move |w| {
+                    let open = w.get(rs.open);
+                    let label = if open { "Hide properties" } else { "Show properties" };
+                    w.set_text(b, Arc::from(label));
+                    w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), expanded: Some(open), ..Default::default() });
+                });
+            }
+            let (label, to) = if title_only { ("Show filled properties", false) } else { ("Title only", true) };
+            if !title_only || disclosure {
+                let b = kit::button(w, row, label, move |w| {
+                    w.set(rs.title_only, to);
+                    if to {
+                        w.set(rs.open, false);
+                    }
+                });
+                w.rows.handlers.entry(b).or_default().tooltip = Some("Move filled properties into or out of the accordion".into());
+                hover(w, b, hovered);
+            }
+            if !title_only {
+                line(w, bar);
+            }
+        });
+    });
+}
+
+/// One property under `parent`: its caption and its editor or part (RV29–RV48). The description
+/// is its own group ("Description").
+fn property(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop, rs: RecordState, editors: &Rc<RefCell<FxHashMap<Prop, NodeIdx>>>) -> NodeIdx {
+    if p == Prop::Description {
+        return description_part(w, parent, record, rs);
+    }
+    let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    w.semantics(col, Semantics { role: Role::Group, name: Some(p.label().into()), ..Default::default() });
+    let hosted = host::hosted(w);
+    match p {
+        Prop::Description => {}
+        Prop::Assertions => match hosted.and_then(|h| h.assertions.clone()) {
+            Some(f) => f(w, col, record),
+            None => assertions_text(w, col, record),
+        },
+        Prop::Threads => {
+            if let Some(f) = hosted.and_then(|h| h.threads.clone()) {
+                f(w, col, record);
+            }
+        }
+        Prop::WorkTimer => {
+            if let Some(f) = hosted.and_then(|h| h.work_timer.clone()) {
+                f(w, col, record);
+            }
+        }
+        Prop::WorkLogs => {
+            caption(w, col, p);
+            if let Some(f) = hosted.and_then(|h| h.work_logs.clone()) {
+                f(w, col, record);
+            }
+        }
+        Prop::Assignees => {
+            caption(w, col, p);
+            assignees_label(w, col, record);
+        }
+        Prop::Slug | Prop::Quantity | Prop::Estimate | Prop::Start | Prop::Due => {
+            caption(w, col, p);
+            let input = scalar(w, col, record, p);
+            editors.borrow_mut().insert(p, input);
+        }
+    }
+    col
+}
+
+/// A 13 px caption above a property (RV29).
+fn caption(w: &mut World, parent: NodeIdx, p: Prop) {
+    w.label(parent, LayoutStyle::default(), kit::text(13.0, kit::MUTED), p.label());
+}
+
+/// The Record's assertions as a line of text, when Boards' editor is not hosted: each
+/// "#concept" and its object, joined by ", ".
+fn assertions_text(w: &mut World, parent: NodeIdx, record: RecordId) {
+    let Some(f) = w.schema.id("assertions") else { return };
+    kit::value_label(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), 13.0, kit::INK, "Assertions", move |w| Arc::from(assertion_line(&w.cell(record, f))));
+}
+
+/// "#predicate → object" for each assertion of an `assertions` cell (the Record query's JSON
+/// list), joined by ", ".
+pub fn assertion_line(v: &Value) -> String {
+    let Value::Text(t) = v else { return v.display().to_string() };
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(t) else { return t.to_string() };
+    items
+        .iter()
+        .filter_map(|a| {
+            let p = a.get("predicate")?.as_str()?;
+            let o = a.get("resolved_object").or_else(|| a.get("object")).and_then(|o| o.as_str());
+            Some(match o {
+                Some(o) if !o.is_empty() => format!("#{p} → {o}"),
+                _ => format!("#{p}"),
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The assigned people's names joined by ", ", or "Assignees" (RV39); the picker is
+/// [`crate::assign`].
+fn assignees_label(w: &mut World, parent: NodeIdx, record: RecordId) {
+    let Some(f) = w.schema.id("assignees") else { return };
+    kit::value_label(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "Assignees", move |w| {
+        let names = assignee_names(&w.cell(record, f));
+        Arc::from(if names.is_empty() { "Assignees ▾".to_string() } else { format!("{} ▾", names.join(", ")) })
+    });
+}
+
+/// The assigned people of an `assignees` cell (the Record query's JSON list of `{uid, head}`).
+pub fn assignee_names(v: &Value) -> Vec<String> {
+    let Value::Text(t) = v else { return Vec::new() };
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(t) else { return Vec::new() };
+    items.iter().map(|a| a.get("head").and_then(|h| h.as_str()).filter(|h| !h.trim().is_empty()).unwrap_or("Unnamed person").to_string()).collect()
+}
+
+// ── one-line properties ───────────────────────────────────────────────────────────────────────
+
+/// What a one-line property's text means, or why it is refused before sending.
+fn parse(p: Prop, text: &str) -> Result<Value, &'static str> {
+    let t = text.trim();
+    match p {
+        // Saved trimmed; emptying it removes the slug (RV34).
+        Prop::Slug => Ok(if t.is_empty() { Value::None } else { Value::Text(t.into()) }),
+        // Saved as typed; the backend checks it (RV35).
+        Prop::Quantity => Ok(Value::Text(t.into())),
+        // Emptying clears it; otherwise a finite number (RV36).
+        Prop::Estimate => {
+            if t.is_empty() {
+                return Ok(Value::None);
+            }
+            let n: f64 = t.parse().map_err(|_| "Estimate must be a number")?;
+            if !n.is_finite() {
+                return Err("Estimate must be finite");
+            }
+            Ok(if n.fract() == 0.0 && n.abs() < 9.0e15 { Value::Int(n as i64) } else { Value::Float(n) })
+        }
+        // Emptying clears it; a date as a day; anything else for the backend to read (RV37).
+        Prop::Start | Prop::Due => Ok(if t.is_empty() {
+            Value::None
+        } else {
+            match date::parse_iso(t) {
+                Some(d) if t.len() == 10 => Value::Date(d),
+                _ => Value::Text(t.into()),
+            }
+        }),
+        _ => Err("This property is not edited here"),
+    }
+}
+
+/// A value as a one-line property shows it.
+fn shown(v: &Value) -> String {
+    match v {
+        Value::None => String::new(),
+        Value::Date(d) => date::iso(*d),
+        Value::Int(i) => i.to_string(),
+        Value::Float(f) => f.to_string(),
+        other => other.display().to_string(),
+    }
+}
+
+/// A one-line property's editor (RV33–RV37, RV49, RV55): one line of 16 px text that saves as it
+/// changes — sent at once unless an earlier change of that field waits, then the latest text
+/// follows. Shown at once everywhere (an overlay); a refusal brings the Record's value back in the
+/// field, the reason beside it (changed, `05f` §8). It follows the Record while it holds no unsent
+/// text and no change waits. Returns the input.
+fn scalar(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop) -> NodeIdx {
+    let Some(field) = w.schema.id(p.field()) else {
+        return parent;
+    };
+    let input = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::field_visual(), kit::text(16.0, kit::INK), FieldBinding::Local, false);
+    w.semantics(input, Semantics { role: Role::TextInput, name: Some(p.label().into()), ..Default::default() });
+    w.rows.handlers.entry(input).or_default().tooltip = Some(p.label().into());
+    if let Some(fs) = w.fields.get_mut(&input) {
+        fs.field.max_chars = TEXT_MAX;
+    }
+    let ed = Rc::new(Editor { record, field, p, input, pending: Cell::new(None), dirty: Cell::new(false), refused: Cell::new(false), error: w.signal(None) });
+    let error = ed.error;
+    let reason = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::DANGER), move |w| w.get(error).unwrap_or_else(|| Arc::from("")));
+    w.semantics(reason, Semantics { role: Role::Label, name: Some(format!("{} message", p.label()).into()), live: Some(Live::Polite), ..Default::default() });
+    w.set_field_text(input, &shown(&w.store.peek(record, field)));
+    // Follow the Record while nothing is unsent.
+    let e2 = ed.clone();
+    w.effect(move |w| {
+        let v = w.cell(record, field);
+        w.untrack(|w| {
+            if e2.pending.get().is_none() && !e2.dirty.get() && w.field_text(input) != Some(shown(&v).as_str()) {
+                w.set_field_text(input, &shown(&v));
+            }
+        });
+    });
+    // Send what is typed.
+    w.effect(move |w| {
+        let Some((text, _)) = w.field_value(input) else { return };
+        w.untrack(|w| ed.send(w, &text));
+    });
+    input
+}
+
+/// A one-line property's editor state: the change on its way, unsent text, the last refusal.
+struct Editor {
+    record: RecordId,
+    field: FieldId,
+    p: Prop,
+    input: NodeIdx,
+    pending: Cell<Option<MutationId>>,
+    dirty: Cell<bool>,
+    /// The field shows the Record's value again after a refusal: its reason stays until the text
+    /// changes.
+    refused: Cell<bool>,
+    error: Signal<Option<Arc<str>>>,
+}
+
+impl Editor {
+    /// Sends `text` if it changes the Record and nothing of the field waits; text typed while a
+    /// change waits follows when it is answered.
+    fn send(self: &Rc<Self>, w: &mut World, text: &str) {
+        let now = w.store.peek(self.record, self.field);
+        if text == shown(&now) {
+            self.dirty.set(false);
+            if !self.refused.get() {
+                w.set(self.error, None);
+            }
+            return;
+        }
+        self.refused.set(false);
+        let value = match parse(self.p, text) {
+            Ok(v) => v,
+            Err(m) => {
+                self.dirty.set(true);
+                w.set(self.error, Some(Arc::from(m)));
+                return;
+            }
+        };
+        w.set(self.error, None);
+        if value == now {
+            self.dirty.set(false);
+            return;
+        }
+        if self.pending.get().is_some() {
+            self.dirty.set(true);
+            return;
+        }
+        self.dirty.set(false);
+        let id = w.mutate(self.record, self.field, value);
+        self.pending.set(Some(id));
+        let me = self.clone();
+        w.on_receipt(id, move |w, result| {
+            me.pending.set(None);
+            match result {
+                Ok(()) => {
+                    let now = w.field_text(me.input).unwrap_or("").to_string();
+                    me.send(w, &now);
+                }
+                Err(reason) => {
+                    me.dirty.set(false);
+                    me.refused.set(true);
+                    w.set(me.error, Some(Arc::from(cut(&reason, MESSAGE_BYTES))));
+                    let v = w.store.peek(me.record, me.field);
+                    w.set_field_text(me.input, &shown(&v));
+                }
+            }
+        });
+    }
+}
+
+// ── the Record's actions ──────────────────────────────────────────────────────────────────────
+
+/// "Record actions" (RV57–RV63): buttons that wrap, each sending a named event the Program or the
+/// owning tool hears (RV59–RV60 changed, `05e` §10); "Delete this Record" deletes it at once when
+/// the view offers it (RV62), a refusal shown in the message line.
+fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message: Signal<Option<Arc<str>>>) {
+    let record = def.record;
+    let delete = def.delete;
+    let holder = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+    let scope = w.current_scope();
+    let open_record = w.rt.event_name(OPEN_RECORD);
+    let edit_extensions = w.rt.event_name(EDIT_EXTENSIONS);
+    w.effect(move |w| {
+        if w.get(rs.title_only) {
+            return;
+        }
+        w.untrack(|w| {
+            let h = w.label(holder, LayoutStyle::default(), kit::text(16.0, kit::INK), "Record actions");
+            w.semantics(h, Semantics { role: Role::Label, name: Some("Record actions".into()), ..Default::default() });
+            let row = w.node(holder, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 3 }, ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0) }, Visual::NONE);
+            kit::button(w, row, "Edit Record data…", move |w| w.emit(scope, open_record, Rc::new(record)));
+            kit::button(w, row, "Extensions…", move |w| w.emit(scope, edit_extensions, Rc::new(record)));
+            if delete {
+                kit::button(w, row, "Delete this Record", move |w| {
+                    w.set(message, None);
+                    let id = w.delete_record(record);
+                    w.on_receipt(id, move |w, result| {
+                        if let Err(reason) = result {
+                            w.set(message, Some(Arc::from(cut(&reason, MESSAGE_BYTES))));
+                        }
+                    });
+                });
+            }
+        });
+    });
+}

@@ -23,7 +23,7 @@
 //! [--iterations I] [--friction F] [--no-lone] [--wake-speed V] [--every S] [--diag] [--drag S]
 //! [--thread [--after S]] [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground]
 //! [--mover-reach R] [--corrective V] [--seed S] [--still-time S] [--sleep-under-load]
-//! [--contact-hz F] [--no-ccd] [--json]` (the world's settings and the spatial
+//! [--contact-hz F] [--no-ccd] [--arrive N [--every-ticks T]] [--json]` (the world's settings and the spatial
 //! tuning of D-49: friction, whether a card at
 //! rest sleeps on its own, and how fast a card must move to wake the sleepers it reaches;
 //! `--without`: the room without those kinds of static collider; D-51's tolerance of height
@@ -231,9 +231,13 @@ fn world_only(sc: Scene, label: &str) {
     for (id, shape) in sc.statics {
         w.apply(WorldCmd::SetStatic { id, shape: Some(shape) }, &mut out);
     }
-    for (row, spec) in sc.bodies {
-        w.apply(WorldCmd::AddBody { row, spec }, &mut out);
-    }
+    // `--arrive N --every-ticks T`: the cards arrive N at a time, a group every T ticks (as a
+    // command ring that overflows hands a big drop over: the real thread's 1,024-command ring takes
+    // about 959 cards with the room, the rest a couple of ticks later); by default all at once.
+    let group: usize = arg("--arrive").and_then(|v| v.parse().ok()).filter(|&g: &usize| g > 0).unwrap_or(usize::MAX);
+    let group_ticks: u64 = arg("--every-ticks").and_then(|v| v.parse().ok()).unwrap_or(1).max(1);
+    let mut arriving = sc.bodies.into_iter().peekable();
+    arrive(&mut w, &mut out, &mut arriving, group);
     let (statics, run_by_engine) = w.static_counts();
 
     let mut step_ns: Vec<u64> = Vec::new();
@@ -264,6 +268,9 @@ fn world_only(sc: Scene, label: &str) {
     let mut trail: Vec<[(f32, f32); 60]> = if diag { vec![[(0.0, 0.0); 60]; n as usize] } else { Vec::new() };
     let t_all = Instant::now();
     for k in 0..(max_s * 120.0) as u64 {
+        if k > 0 && k % group_ticks == 0 {
+            arrive(&mut w, &mut out, &mut arriving, group);
+        }
         let t0 = Instant::now();
         w.step(&mut out);
         let t1 = Instant::now();
@@ -305,7 +312,7 @@ fn world_only(sc: Scene, label: &str) {
         let awake = w.stats().awake;
         awake_sum += u64::from(awake);
         let s = (k + 1) as f64 / 120.0;
-        let rest = w.at_rest();
+        let rest = w.at_rest() && arriving.peek().is_none();
         if k % 60 == 59 {
             contacts_max = contacts_max.max(w.contact_count());
         }
@@ -457,6 +464,13 @@ fn world_only(sc: Scene, label: &str) {
     }
     if json {
         println!("{summary}");
+    }
+}
+
+/// The next `group` cards of a staggered drop (`--arrive`).
+fn arrive(w: &mut World, out: &mut Outbox, cards: &mut std::iter::Peekable<std::vec::IntoIter<(u32, BodySpec)>>, group: usize) {
+    for (row, spec) in cards.by_ref().take(group) {
+        w.apply(WorldCmd::AddBody { row, spec }, out);
     }
 }
 

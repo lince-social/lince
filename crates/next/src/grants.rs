@@ -31,6 +31,8 @@ enum Msg {
     /// The engine's grants, once the Cell is open.
     Engine(FileGrants),
     Gestures(Vec<Asked>),
+    /// A create-only grant's file was made (the engine's first save through it).
+    Created(GrantToken),
 }
 
 /// A gesture to mint, with its requester's persistent id when the grant is to be kept (P-39).
@@ -53,6 +55,7 @@ impl std::fmt::Debug for Msg {
         match self {
             Msg::Engine(_) => f.write_str("Engine"),
             Msg::Gestures(g) => write!(f, "Gestures({})", g.len()),
+            Msg::Created(_) => f.write_str("Created"),
         }
     }
 }
@@ -245,6 +248,17 @@ impl KeptGrants {
         }
     }
 
+    /// A kept create-only grant's file was made: the engine's grant is read-write for that file
+    /// from now on, and so is the kept record, so the next start restores it (a "create" grant is
+    /// refused once its file exists).
+    fn created(&mut self, token: GrantToken) {
+        let Some(k) = self.kept.iter_mut().find(|k| k.token == token && k.mode == Mode::Create) else { return };
+        k.mode = Mode::ReadWrite;
+        if let Err(e) = self.keeping.store.save(&self.kept) {
+            eprintln!("lince-next: the kept file grants could not be stored: {e}");
+        }
+    }
+
     /// Grants minted for a pinned requester that asked to keep them.
     fn add(&mut self, grants: &FileGrants, requester: Pid, minted: &[(GrantToken, FileGrant)]) {
         for (token, _) in minted {
@@ -267,6 +281,7 @@ impl Grants {
     /// With `keeping`, kept grants are stored and put back when the Cell opens (P-39).
     pub fn spawn(adder: Adder, start: Box<dyn FnOnce() + Send>, keeping: Option<Keeping>) -> io::Result<Grants> {
         let (tx, rx) = mpsc::channel::<Msg>();
+        let own = tx.clone();
         std::thread::Builder::new().name("file-grants".into()).spawn(move || {
             start();
             let mut engine: Option<FileGrants> = None;
@@ -279,10 +294,21 @@ impl Grants {
                         // token restored after it.
                         if let Some(k) = kept.as_mut() {
                             k.opened(&g);
+                            // A kept create-only grant becomes read-write once its file is made
+                            // (heard on the saving thread, carried out here).
+                            let own = own.clone();
+                            g.set_on_created(move |token| {
+                                let _ = own.send(Msg::Created(token));
+                            });
                         }
                         engine = Some(g);
                     }
                     Msg::Gestures(gs) => waiting.extend(gs),
+                    Msg::Created(token) => {
+                        if let Some(k) = kept.as_mut() {
+                            k.created(token);
+                        }
+                    }
                 }
                 let Some(grants) = engine.as_ref() else { continue };
                 for a in waiting.drain(..) {
@@ -375,6 +401,33 @@ mod tests {
 
     /// When the Cell opens, the kept grants of requesters still pinned come back under their own
     /// tokens; one whose requester is no longer pinned, or whose file went, does not.
+    /// A kept create-only grant is kept read-write once its file is made (what the engine's
+    /// `set_on_created` reports after its first save, which the engine's own test covers), so a
+    /// restart restores it with the file; another kept record stays as it was.
+    #[test]
+    fn a_kept_create_grant_is_kept_read_write_once_its_file_is_made() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let grants = FileGrants::with_data_folder(dir.path().join("data/files"));
+        let requester = Pid::generate();
+        let file = dir.path().join("made.md");
+        let token = grants.mint(&file, Mode::Create, Scope::File, Origin::Picked, true).expect("a create grant");
+        let path = grants.grant(token).expect("minted").path;
+        let other = Kept { token: GrantToken::parse("00112233445566778899aabbccddeeff").expect("a token"), requester, path: dir.path().join("other.md"), mode: Mode::Read, scope: Scope::File, origin: Origin::Picked };
+        let made = Kept { token, requester, path, mode: Mode::Create, scope: Scope::File, origin: Origin::Picked };
+        let mut k = KeptGrants { keeping: Keeping { store: KeptStore::new(dir.path()), pinned: [requester].into_iter().collect() }, kept: vec![other.clone(), made.clone()] };
+        // The first save made the file, and the engine said so.
+        std::fs::write(&file, b"made").expect("the file");
+        k.created(token);
+        let stored = k.keeping.store.load();
+        assert_eq!(stored, vec![other, Kept { mode: Mode::ReadWrite, ..made }], "stored read-write; the other record as it was");
+        // A restart: it comes back with its file (the other's file never existed).
+        let again = FileGrants::with_data_folder(dir.path().join("data/files"));
+        assert_eq!(restore(&again, stored, &k.keeping.pinned).iter().map(|k| k.token).collect::<Vec<_>>(), [token]);
+        // Heard again (or for a grant that is not "create"): nothing changes.
+        k.created(token);
+        assert_eq!(k.keeping.store.load().len(), 2);
+    }
+
     #[test]
     fn kept_grants_come_back_only_for_pinned_requesters() {
         let dir = tempfile::tempdir().expect("temp dir");

@@ -1276,3 +1276,16 @@ requirement needs it).
   Rust block names belongs to threads that make none (Mesa's queue threads); blocks mapped on
   their own are glibc's `mapped_blocks` less the Rust ones. `memory-audit.sh` takes a variant's
   `NAME=VALUE` options as that run's environment (`slab=<bin>,ANV_DEBUG=`: DR-79 off).
+
+- **P-65 — A kept create-only grant is kept read-write once its file is made** (Content's
+  create-only file grant, `main`'s one-off, 01e55ad3: `FileMode::Create`, the engine's
+  `Mode::Create`). The kept record is written when the grant is minted, so it says "create"; the
+  engine refuses to restore a "create" grant once its file exists, so after the first save a
+  restart would lose the user's grant to the file they made. The `file-grants` thread registers
+  `FileGrants::set_on_created` when the Cell opens (the engine calls it on the saving thread after
+  the file is made); the token comes back as a message to the thread, which sets that kept
+  record's mode to read-write and stores the kept file again (atomically, as every change). A
+  token that is not a kept "create" record changes nothing. Checks: the record rewritten and
+  restored with its file after a restart, another record left as it was (unit; the engine's own
+  test covers its half).
+

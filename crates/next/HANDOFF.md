@@ -19,7 +19,7 @@ November; its section is below), `crates/journal`, `crates/scene`.
 > never load the handbook: they give the engine a handbook of their own. The same holds for any
 > crate that resolves Lince's default directories (P-01: the data directory).
 
-## State (26 November, round 9)
+## State (27 November, round 10)
 
 | Part | Built | Tested | Measured |
 | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Thread priorities (`src/priority.rs`, `src/backend.rs`) | yes (P-28): raised where granted, else the backend lowered by 10 from the process's own nice value | 2 tests | being measured with the backend busy |
 | Runtime placements (`src/adding.rs`, P-36) | yes: the Program's Stage extension `Ext` (wraps the Compositor) places what the user adds at the view's centre with new persistent ids, journals it through the Stage's own sink lane (`SharedSink`), and has Content declare it; earlier additions restored before the first frame | unit tests; a null-Stage test (store item and Castle placed, saved, declared, restored after a restart) | — |
 | Store and declarations (`src/store.rs`) | yes: the store's catalogue (a composition at 1,000 × 900, CC11; the Custom Castles library; the Organ), `Op::AddItem`, the Organ's Add, `store::declare` from the World extension `Placing` | in the null-Stage test | — |
-| File grants (`src/grants.rs`, P-38, P-39) | yes: the Stage's file gestures (DS-42) taken by the extension after each turn, minted on a `file-grants` thread, answered through the Stage; kept grants of pinned requesters stored in `<data>/file-grants.kept` and put back under their tokens when the Cell opens (the engine's `FileGrants::restore`); files dropped from a program onto an element granted to it for reading (`ProgramEv::DragRelease::item`) | unit tests (modes, drops by kind, the store, restore); the whole flow on the null Stage with the picker and a restart; a real Wayland program's drop onto an element | — |
+| File grants (`src/grants.rs`, P-38, P-39) | yes: the Stage's file gestures (DS-42) taken by the extension after each turn, minted on a `file-grants` thread, answered through the Stage; kept grants of pinned requesters stored in `<data>/file-grants.kept` and put back under their tokens when the Cell opens (the engine's `FileGrants::restore`); files dropped from a program onto an element granted to it for reading (`ProgramEv::DragRelease::item`); (round 10) a kept create-only grant kept read-write once its file is made (P-65, the engine's `set_on_created`) | unit tests (modes, drops by kind, the store, restore); the whole flow on the null Stage with the picker and a restart; a real Wayland program's drop onto an element | — |
 | Workspace model (`src/workspace.rs`, `src/commands.rs`, P-41) | yes: workspaces (rename, create, trash as `workspace.trashed`, restore), the trash's days left, the settings saved and read back, the 121-command table, the palette's desktop commands, `RunCommand`, the bindings file (`<data>/interface.lingua`) read and saved off the Content thread, the Stage's chords for its commands; `Model::windows` from the glue's titles. Not yet: `placed`, `licences`, `overview_items`, the lesson | unit tests (workspaces, settings, the table, the file, the chords); a real Wayland program's title in the window list | — |
 | Workspace switching (`src/spaces.rs`, P-44) | yes (round 6): every saved workspace a Stage workspace from the start (elements, additions, groups, camera), Content declaring its items at its first showing; `SwitchWorkspace`, `OpenWorkspace`, create (saved with its defaults, shown), trash of the shown one (its neighbour shown first), restore of one trashed before the run; the workspace commands bound (`workspace.next`, `.previous`, `.select-1`–`9`); the feed follows `WorkspaceShown`; cameras saved when the canvas leaves a workspace and at the end of an unrecorded run | unit tests (the feed follows the canvas; trash rules); the null Stage with Content: switch away and back with the camera kept, a bound command, create, trash of the shown one | — |
 | Desktop basics for park mode (P-45, round 7) | yes: a new window at the shown view's centre (cascaded while the view stays) or at the shown workspace's saved Program placement of its app id (each workspace's own, also after a restore from the trash), configured to its size; each output's record (`Scene::outputs`, by the host's output name) kept and saved when its canvas shows another workspace, and its saved workspace shown at start (else the latest of its history the Stage holds) outside runs of the workloads, the start workspace's items then waiting for its first showing like the others' (the relation Area too); the trash purged at start after the retention (`trash.rs`), the journal's first batch | `Places`; a real Wayland program on the null Stage at the view's centre, then at another workspace's saved placement and size; the output's record; an output starting on its saved workspace with Content (record saved at start and after a switch); the purge (what goes and lets go, the ops replayed, the retention, a ring of reveals); a purged workspace placed nowhere and gone after a restart (journal + null Stage) | — |
@@ -377,12 +377,77 @@ its tree beside it); 3 runs each, native and inside interleaved in each hold; me
   230.4; vkcube 224.2 → 220.3 against 232.1 → 216.9. jemalloc's own count at rest: 41 allocated,
   59 resident, 14 metadata. Not chosen (P-58): glibc with the start-up trim is lower at rest too.
 
+### Round 10 (26 November, night)
+
+Binaries: `lince-next-fast-r13` and `lince-next-fast-r13-audit` (heap-audit), clean snapshots of
+6b139576 (P-62–P-64 with render's DR-79); window0 1920 × 1052 at 60 Hz, in its scope at nice 5,
+under the lock with the build cap, the watcher armed; 3 runs each, interleaved; medians (range);
+package 79–91 °C. `target/next-runs/r13-mem/summary.txt`.
+
+- **The trim's final rules confirmed** (P-58; `trim` against `--no-trim`, the rest sample now 10 s
+  after start, after the start-up trim, P-64). RSS MiB, rest / 3 s after leaving the workspace /
+  3 s after coming back:
+
+  | session | trim | no trim |
+  | --- | --- | --- |
+  | cards | 214.9 / 215.7 / 216.8 | 228.4 / 229.5 / 230.2 |
+  | pictures (100 landed) | 235.5 / 229.6 / 245.7 | 257.2 / 258.3 / 261.7 |
+  | one vkcube window | 217.2 / 217.7 / 219.0 | 232.5 / 233.4 / 234.2 |
+
+  Two trims a run, at 8.5 s (start-up) and 12.6 s (2.3 s after the switch away), 1.7–2.5 ms each
+  (0.6–6.9) on the `trim` thread, returning 6–15 MiB (0.6–32); a trim asked for at the end then
+  returns 0.8–6.4 MiB (no trim: 17–22). Every switch's first frame on time (0 late of 6 in every
+  variant); the switch-back phases 0 late with the trim (pictures without it: 1 late of 15 in one
+  run). Coming back to the pictures rebuilds them (+10 MiB until the next release's trim).
+- **DR-79 (`ANV_DEBUG=no-slab`) against the driver's defaults (`ANV_DEBUG=`), GPU memory at rest**
+  (fdinfo of the process's DRM clients): DRM total 66.8 against 86.1 MiB (cards), 104.9 against
+  116.2 (pictures), 74.0 against 93.3 (vkcube); resident 64.5 / 84.0, 102.6 / 114.1, 71.7 / 91.2.
+  The Stage's own ledger is the same (15.5, 53.5, 22.7 MiB): the 11–19 MiB are the driver's slabs.
+  RSS unchanged (215.1 / 234.9 / 217.5 MiB with slabs): on this integrated GPU the slabs are
+  system memory outside the process's resident set, so DR-79 frees ~19 MiB of RAM the RSS never
+  showed.
+- **Threads at rest: 55** (cards; `memory.audits.rest.status.threads_by_name`): the backend's ~25
+  (`iroh-blob-store` ×8, `fiote-recognition` ×4, `fiote-speech-0…3`, `sqlx-sqlite-worker` ×4,
+  `backend` ×3, `lince-edit-journal`, `blocking-1`, `async-io`), Mesa's 5 (`disk$0…3`, one more
+  than round 9, and `traceq0`), the frontend's and the Program's 24 (Stage, present, raster,
+  Dynamics, Content with 2 decoders and 2 job workers, 2 AccessKit, the journal's 3, castles,
+  file-grants, lessons, picker-folders, trim, watchdog, winit's `pump_events`, main) and the
+  measuring `rest-watch`.
+
+- **The C heap by thread** (P-64; `lince-next-fast-r13-audit`, `target/next-runs/r13-audit`,
+  `heaps-end.txt` after the end's trim, `heaps-rest.txt` at rest; 3 runs a session, MiB of "C +
+  free" = a heap's resident memory less the Rust bytes in it). Cards: the allocator 108 in use, the
+  live Rust heap 32. **The Stage thread's arena 31.7** (35.1 resident, 3.4 Rust): the GPU driver's
+  allocations. **The arenas SQLite's worker threads used first, ~30.5** (two heaps 21.4, one 9.1;
+  `sqlx-sqlite-worker`, then `backend-open` and `backend`, whose Rust bytes there are 0.2).
+  **An arena the Stage's pipeline threads used first and SQLite's after, ~10.8** (`prep`,
+  `prep-late`, then `sqlx-sqlite-worker`): the driver's compile leftovers or SQLite, not told apart
+  (arenas pass to the next new thread). The Cell runtime's own arena 6.5–7.2 of C (17 resident, 10.2
+  Rust). Everything else under 3 together. **The speech engine holds nothing at rest**: the eight
+  `fiote-speech-*` and `fiote-recognition` arenas are 0.0 resident in cards and vkcube (in pictures
+  the backend's threads reuse them: 0.3–1.1); only its 8 threads (stacks) cost. Blocks mapped on
+  their own: 11.0, 9.3 of them Rust. Pictures: SQLite-first arenas 27.6 + 10.9, the Stage's 31.5,
+  Content's decoders 5.1; vkcube as cards.
+
 Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 18.3 ms, H3 pan
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).
 
 ## Uncommitted or half-done
 
+- Round 10: committed — 849ece69 (P-62, `overview_spaces`), 6b139576 (P-63 DR-79 and the
+  terminal one-off, P-64 the audit's rest sample and heap pairs), and the round's last commit (P-65
+  `set_on_created`, the figures, this hand-off). Measured: the trim, DR-79 and the C heap split
+  (above). **Building when the round ended:** `release-thin-r13`, the release profile with ThinLTO
+  (a clean snapshot of 6b139576; log in the session's temporary directory,
+  `program-r10/build-thin.log`): when `target/next-runs/bin/lince-next-release-thin-r13` exists,
+  do next step 1. **Tests not run this round** (the shared tree's debug builds crawled under
+  others' work; every check passed `--all-targets`, default and `heap-audit`): the heap-audit
+  unit tests (`build-measure.sh test --bin lince-next --features heap-audit -- heap_audit::`;
+  the pairs follow a block into a mapped one and out when freed), and, if the round's last run
+  did not finish (`program-r10/tests-final.log`), `grants::`, `overview::`,
+  `the_stages_driver_variables` and `--test driver_env`. The overview and driver_env tests passed
+  before their commit.
 - Round 9: everything is committed — 704e0434 (the audit and the trim), 41ce7d86 (resident code,
   SQLite's count, the Stage's cache directory), d8051e87 (J-25), 3b835662 (P-59, P-60, P-61, the
   trim's final rules), 8423e7ea (arenas; P-57, P-58), ee9bac7c (jemalloc's figures). fast-r12 (a clean snapshot of
@@ -534,37 +599,49 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-1. **Finish the memory round**: one hold with `memory-audit.sh` on fast-r12 (trim) and fast-r12
-   `--no-trim` (jemalloc was measured: P-58); then split the C heap's
-   76 MiB by thread with a heap-audit build of 8423e7ea or later (`memory.audits.rest.mappings.
-   arenas_kib` joined with `rust_heap_by_thread.by_thread_kib.*.arena`): the Stage thread's arena
-   holds the GPU driver's, the `sqlx-sqlite-worker` threads' SQLite's, the `fiote-speech-*` and
-   `fiote-recognition` threads' whatever they load. `main` (26 November): look hard at the fiote
-   speech engine — started and loaded at start-up in the desktop process with nobody speaking; if
-   the split shows a large share, propose with figures loading the engine and its models on first
-   use (or in a helper process) and stopping its threads after idle; the same for SQLite's page
-   cache if it is large (4 connections). Then the proposals to `main` (the backend is
-   the owner's: proposals only): the ML crates and network services behind features or loaded on
-   demand; ThinLTO or linker ICF for the 80 MiB of duplicated instantiations (root profiles are
-   `main`'s); fewer idle threads (53 at rest: list them from `status.threads_by_name`).
-2. **`Model::overview_spaces`** (Content's EL-51, asked 26 November): in `set_overview`, per held
-   workspace `OverviewSpace { workspace: row as u32, stage, content, boxes }` — `boxes` the Held's
-   (item, world box) unchanged; `content` the union of `pl.bounds(row)` over the workspace's
-   `z_list` without HIDDEN | REMOVED, computed in `overview::held` on the Stage thread and carried
-   in `Held` (`None` falls back to the boxes' union); set in the same turn as `overview_items`.
-3. **Undo of a workspace move** (P-61): replay the inverse `Stack` onto the Stage with
-   `carry_out_workspace_move` (to = the old workspace) once lince-next replays undone ops.
-4. **Saving `Tools::settings`** (queue item 3, not started): at the end of each Content turn
-   compare each saved tool item's `Tools::settings` with what was saved and save the change as
-   settings of its placement (`EDITOR_SOURCE` for an editor's picked file, through its kept grant;
-   a Kanban's query; a Todo's settings), restored by `store::restorable`/`declare_in`.
-5. **Custom Castles carrying their items' 3D records** (`Scene::spatial` entries and the materials
-   they name, remapped like the pids) — queue item 6.
-6. **The lesson engine, next slice** (queue item 7; P-50's "not in this slice"): the
+1. **The product's code size (round 10, queue item 4), as a ThinLTO proxy** (`main`: never a
+   fat-LTO link of lince-next on this machine while the owner's desktop is live): `build-snapshot.sh
+   <rev> release-thin-<rN> --profile release --config 'profile.release.lto="thin"'` (the release
+   profile otherwise as the owner's: opt-level 3, no debug info, symbols kept); then one hold with
+   `memory-audit.sh <out> thin=<bin>` (SESSIONS=cards) and `memory-code.py <bin> <out>/*.json`
+   beside fast's (239 MiB of functions, 80 of them duplicate copies; 69–73 MiB resident at rest).
+   Label every figure "ThinLTO proxy for the release profile's fat LTO"; fat LTO's further gain
+   stays unmeasured.
+2. **The proposals to `main`** (queue item 5; the backend is the owner's: proposals only), with the
+   round 10 figures: the speech engine's pools and model loaded on first use (or in a helper
+   process) and stopped after idle; SQLite's page cache and idle connections; the ML and network
+   crates behind features; fewer idle threads (55 at rest: list above); and DR-79 for the engine's
+   command runner (`crates/engine/src/commands/runner.rs` spawns with `tokio::process::Command`:
+   one line, `lince_stage`-free, for example a hook lince-next sets at start that removes
+   `driver_env::names()` through `command.as_std_mut()`).
+3. **The 3D workstream's user effects (F5): the Program's wiring** (`main`, 26 November; the API and
+   rules in `crates/stage/HANDOFF.md`'s 3D section, DW-28 to DW-31): effect records (the backend's
+   `nucleus::shader_effect`) to `Stage::show_effect` / `set_effect_source` / `hide_effect`;
+   `show_effect_on_material` for a material's albedo; the program checker's diagnostics with line
+   and column back to the editor (needs a wire event from shell: queue it for shell's next round).
+4. **Overview after a move between previews** (shell's drag between previews, in progress): the
+   release queues DS-78's `WorkspaceMove` with `command: PREVIEW_MOVE` (0x0001_000C), handled
+   exactly as today (`can_move`, then the batch and `carry_out_workspace_move`, or
+   `refuse_command`); after `carry_out_workspace_move`, refresh `set_overview` while Overview is
+   open (or after every carried-out move: they are rare and the refresh is one Stage-thread pass),
+   so the moved item's button shows in its new card. Shell says when it lands.
+5. **Undo of a workspace move** (P-61): blocked on undo itself — lince-next has no undo yet (no
+   undo command in the table, the scene's `UndoHistory` unused by the journal and the Stage). It
+   needs the path designed first (the Stage's command → the journal's inverse batch, checked → the
+   inverse replayed onto the Stage: positions, stacking, workspace membership through
+   `carry_out_workspace_move` with to = the old workspace).
+6. **Saving `Tools::settings`** (queue item 7): at the end of each Content turn compare each saved
+   tool item's `Tools::settings` with what was saved and save the change as settings of its
+   placement (`EDITOR_SOURCE` for an editor's picked file, through its kept grant; a Kanban's
+   query; a Todo's settings), restored by `store::restorable`/`declare_in`. Todo and Kanban are not
+   store kinds yet (`store::KINDS` has composition, castles, organ): add them first.
+7. **Custom Castles carrying their items' 3D records** (`Scene::spatial` entries and the materials
+   they name, remapped like the pids) — queue item 8.
+8. **The lesson engine, next slice** (queue item 9; P-50's "not in this slice"): the
    operation-to-control table (TU13–TU15), sample objects (TU5), Perform through the features
    (TU17–TU19), the sample Cell (TU4), recalling foundations (TU8); the start's cost on a fast build.
-7. The park-mode table again when `main` asks; the debug half again on a later build.
-8. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); store kinds that
+9. The park-mode table again when `main` asks; the debug half again on a later build.
+10. Later: raising the Stage's threads once the owner grants `05u` #37 (P-28); store kinds that
    need more than a kind (P-33, `05u` #40); the World's rest (P-47, P-55); purging a workspace whose
    retention ends while the program runs (P-45).
 

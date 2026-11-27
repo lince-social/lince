@@ -76,3 +76,28 @@ impl std::fmt::Debug for AssertionDraft {
         f.write_str("AssertionDraft")
     }
 }
+
+/// Life's work timer of a Record (WT3; Records' RV46), hosted by the full Record view: `(world,
+/// parent, record)` builds "Work timer", "Total HH:MM:SS", "Start" or "Pause" and a status line for
+/// `record`, whose `work_logs` the host's query reads; Start and Pause go to the backend as Life's
+/// typed actions. Its running total re-encodes once a second only while it is shown.
+#[derive(Clone)]
+pub struct WorkTimer(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId)>);
+
+/// Life's work-log list (WT16–WT21), hosted by the full Record view (Records' RV44–RV45): `(world,
+/// parent, record)` builds `record`'s intervals — newest first, each with its Start and End fields and
+/// "Delete this time entry" — and the "New entry" box.
+#[derive(Clone)]
+pub struct WorkLogs(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId)>);
+
+impl std::fmt::Debug for WorkTimer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("WorkTimer")
+    }
+}
+
+impl std::fmt::Debug for WorkLogs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("WorkLogs")
+    }
+}

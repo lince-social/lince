@@ -13,6 +13,7 @@ mod actions;
 pub mod boards;
 pub mod computed;
 pub mod effects;
+mod life;
 #[cfg(test)]
 mod live_tests;
 mod packages;
@@ -270,6 +271,16 @@ fn mutation(field: FieldId, value: &Value) -> Result<Option<engine::record_chang
             },
         },
         fields::SLUG => Mutation::Slug { value: text(value)? },
+        // A Record's estimate (Records' RV36, Life's field): a finite number, or nothing.
+        f if Some(f) == fields::id("estimate_min") => Mutation::Work {
+            field: WorkField::Estimate,
+            value: match value {
+                Value::None => serde_json::Value::Null,
+                Value::Int(i) => serde_json::json!(i),
+                Value::Float(x) if x.is_finite() => serde_json::json!(x),
+                _ => return Err(Arc::from("Estimate must be a number")),
+            },
+        },
         _ => return Err(Arc::from("this field cannot be edited here yet")),
     }))
 }
@@ -494,6 +505,11 @@ impl Adapter {
                     self.board_subscribe(sub, board, &demand);
                     return;
                 }
+                // Life's queries: a Time Castle's schedule, a stopwatch's Record, the Karma rules.
+                if let Some(q) = lince_tools_life::queries::parse(&query) {
+                    self.computed_subscribe(sub, Arc::new(life::Computed(q)), &demand);
+                    return;
+                }
                 if let Some(packages) = packages::parse(&query) {
                     match packages {
                         Ok(query) => self.packages_subscribe(sub, query, &demand),
@@ -581,7 +597,7 @@ impl Adapter {
                     }
                 }
             }
-            Request::Action { id, record: _, action } => {
+            Request::Action { id, record, action } => {
                 count(&self.stats.actions, 1);
                 // The allowlist first (`actions`), then Boards' typed actions; nothing else.
                 if let Some(mapped) = actions::parse(&action) {
@@ -598,6 +614,21 @@ impl Adapter {
                         Err(refusal) => Err(Arc::from(refusal)),
                     };
                     self.receipt(id, result);
+                    return;
+                }
+                // Life's actions: Karma's are engine actions on the rule; the stopwatch's are journaled
+                // on its Record, as field edits are.
+                if let Some(a) = lince_tools_life::actions::LifeAction::parse(&action) {
+                    let uid = record.and_then(|r| lock(&self.interner).uid(r).map(|u| u.to_string()));
+                    match (life::engine_action(&a, uid), life::mutation(&a), record) {
+                        (Some(Ok(act)), _, _) => {
+                            let result = self.act(act).await;
+                            self.receipt(id, result);
+                        }
+                        (Some(Err(why)), _, _) => self.receipt(id, Err(Arc::from(why))),
+                        (None, Some(m), Some(r)) => self.journal(session, id, r, m, Vec::new()).await,
+                        (None, _, _) => self.receipt(id, Err(Arc::from("a work timer change needs its Record"))),
+                    }
                     return;
                 }
                 match lince_tools_boards::outbox::Action::parse(&action) {

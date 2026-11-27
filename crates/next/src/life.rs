@@ -86,6 +86,9 @@ impl std::fmt::Debug for Installed {
 pub fn install(w: &mut World) -> Rc<Installed> {
     let life = Life::install(w);
     life.set_zones(Rc::new(ZonesDb));
+    // The Record views' work timer and work log (P-74): Life's rows under the shared keys.
+    w.set_ext(Rc::new(lince_tool_hosts::WorkTimer(life.work_timer_row())));
+    w.set_ext(Rc::new(lince_tool_hosts::WorkLogs(life.work_logs_row())));
     let installed = Rc::new(Installed { life });
     w.set_ext(installed.clone());
     installed

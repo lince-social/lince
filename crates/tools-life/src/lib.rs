@@ -14,6 +14,7 @@
 //! | [`civil`] | civil time without a zone database; the countdown text |
 //! | [`draw`] | curves as strokes, joints closed at any zoom |
 //! | [`castle`] | the Time Castle: its face, schedule, countdowns, work timer and time limits |
+//! | [`karma`] | the Karma Castle's rule table |
 //! | [`queries`], [`actions`] | the typed contract with the Program's adapter |
 //!
 //! The Program installs the tools once ([`Life::install`]).
@@ -23,12 +24,13 @@ pub mod castle;
 pub mod civil;
 pub mod clock;
 pub mod draw;
+pub mod karma;
 pub mod queries;
 
 /// Fields the tools read beyond the Program's Record fields, by name: the Program's catalogue must
 /// name them (`05x`: Content never hard-codes an id). Life's range there is 80–99, in this order:
 /// the work fields (shared with the Record view), then the Time Castle's Schedule rows.
-pub const FIELDS: [&str; 13] = [
+pub const FIELDS: [&str; 17] = [
     "estimate_min",
     "spent_seconds",
     "running_since",
@@ -42,6 +44,10 @@ pub const FIELDS: [&str; 13] = [
     "intended_at_ms",
     "origin_rule",
     "schedule_status",
+    "rule_state",
+    "karma_condition",
+    "karma_threshold",
+    "karma_consequence",
 ];
 
 use lince_content::bus::RecordId;
@@ -61,6 +67,8 @@ use std::sync::Arc;
 pub enum Kind {
     /// The Time Castle (TC1–TC106), with its stopwatch (WT).
     TimeCastle(castle::CastleDef),
+    /// The Karma Castle (K1–K144; round 1: the rule table).
+    Karma(karma::KarmaDef),
 }
 
 /// A row a host builds for a Record (the Record view's work timer and work log).
@@ -75,6 +83,7 @@ struct Shared {
     /// The Program's time-zone database (`UtcOnly` until it gives one).
     zones: Rc<RefCell<Rc<dyn Zones>>>,
     castles: Rc<castle::Store>,
+    karmas: Rc<karma::Store>,
 }
 
 /// The installed tools and the state they keep apart from their rows.
@@ -97,7 +106,7 @@ impl Life {
         let scope = w.new_scope_in(root);
         let clock = w.within(scope, clock::Clock::new);
         let zones: Rc<RefCell<Rc<dyn Zones>>> = Rc::new(RefCell::new(Rc::new(UtcOnly)));
-        Life { shared: Rc::new(Shared { scope, clock, zones, castles: Rc::new(castle::Store::default()) }) }
+        Life { shared: Rc::new(Shared { scope, clock, zones, castles: Rc::new(castle::Store::default()), karmas: Rc::new(karma::Store::default()) }) }
     }
 
     /// The shared second (a test replaces its wall clock with [`clock::Clock::set_source`]).
@@ -115,6 +124,7 @@ impl Life {
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {
             Kind::TimeCastle(def) => castle::castle(self.shared.castles.clone(), self.shared.clock.clone(), self.shared.zones.clone(), def),
+            Kind::Karma(def) => karma::karma(self.shared.karmas.clone(), def),
         }
     }
 
@@ -129,9 +139,15 @@ impl Life {
         self.shared.castles.set_source(w, item, source, name);
     }
 
+    /// A Karma Castle's settings to save with the workspace (K26).
+    pub fn karma_settings(&self, w: &World, item: ItemId) -> Option<karma::KarmaDef> {
+        self.shared.karmas.settings(w, item)
+    }
+
     /// An item was closed: its kept state goes (TC101). The Program then removes the item.
     pub fn close(&self, w: &mut World, item: ItemId) {
         self.shared.castles.forget(w, item);
+        self.shared.karmas.forget(w, item);
     }
 
     /// The Record view's "Work timer" row (WT3), for the Record tools' host slot.

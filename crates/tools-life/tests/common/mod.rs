@@ -17,7 +17,7 @@ pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../
 /// The Record fields, numbered as the Program numbers them (`crates/next/src/fields.rs`), and the
 /// Life tools' own row fields (`lince_tools_life::FIELDS`) numbered after them.
 pub fn fields() -> Vec<(String, u32)> {
-    let mut v: Vec<(String, u32)> = ["head", "body", "quantity", "kind", "slug", "concept", "unit", "place", "organ", "start_date", "due_date", "created_at", "updated_at", "revision", "assertions", "links", "extension", "origin", "source_record"]
+    let mut v: Vec<(String, u32)> = ["head", "body", "quantity", "kind", "slug", "concept", "unit", "place", "organ", "start_date", "due_date", "created_at", "updated_at", "revision", "assertions", "links", "extension", "origin", "source_record", "name"]
         .iter()
         .enumerate()
         .map(|(i, n)| (n.to_string(), i as u32 + 1))

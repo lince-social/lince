@@ -105,13 +105,11 @@ fn main() {
     report("a tick, moving cursor (the countdowns; the seam in the tail)", &mut ticks);
     // One entry's time changing.
     let mut patches = Vec::new();
-    let mut rev = 21;
-    for i in 0..40 {
+    for (rev, i) in (21u64..).zip(0..40i64) {
         patches.push(timed(&mut d, |d| {
             common::patch(d, SUB, rev, 40, 5, "from_ms", Value::Int(T0 + (10 + i % 5) * MINUTE));
             d.pump();
         }));
-        rev += 1;
     }
     report("one entry's time changing (its band moves)", &mut patches);
     // A press selecting a band: entry 10 from 10:03 to 10:08, ahead of now; at 10:05:30 it is 33°

@@ -130,3 +130,25 @@ face (fixed cursor) costs about 0.15 ms a second, from redrawing its ticks and b
 a pixel; an owner node rotated by the Stage would leave only the countdowns (the later item of LF-6). One
 entry's change re-reads all 40 entries and redraws the dial's layer (161 µs): the design asks for one band's
 strokes; per-entry memos and a layer per band are the next step if schedules grow.
+
+## The Karma Castle
+
+- **LF-16 — Round 1 builds the rule table, the castle's live part** (`main`'s order: Karma's live parts first).
+  One live query, `LifeQuery::KarmaRules` ("karma rules": every readable rule, newest first, with `name`,
+  `slug`, `revision`, `rule_state` and the three fields' text), and three typed actions on the rule's Record:
+  `SaveRule` (the backend's `SaveKarmaRule` with the fields as text, at the revision the edit started from),
+  `PauseRule` (`SetRecurrencePaused`) and `DeleteRule` (`DeleteRecurrence`). Not built, each waiting on the
+  backend or on Content: the execution line (K3, K8: the roster's state as a live row, not a 5-second poll),
+  field suggestions and live readings (K36–K50: they need the Record, Frequency and Transfer lists as live
+  sources and, for readings, receipts that carry data), shared fields (K33, K44), rule history (K68–K69),
+  scheduled changes, the simulation, commands and Ailuros (K70–K130: one-shot answers today; `main` arranges
+  receipts with data and cancellable jobs when Life reaches them).
+- **LF-17 — Changes show at once and overlap** (K52–K54, K64–K66 changed, `05f` §8). "Save" sends every open
+  edit at once, each closing when its receipt accepts it, a refused one staying open with the reason; a
+  confirmed deletion hides its rule at once and brings it back with the reason on a refusal; pausing several
+  rules sends them together. Nothing freezes the table while answers are on their way.
+- **LF-18 — Fixed columns; the row's buttons always shown** (K15, K19 changed). A virtual list cannot fit a
+  column to its widest cell without reading every row, so the columns have fixed widths (name 150, slug 120,
+  condition 270, threshold 90, consequence 210 px) and a cell cuts what does not fit; "Pause rule" or "Resume
+  rule" and "Delete {label}" are always shown beside a row, so the keyboard and a screen reader reach them
+  (X3), not only on hover.

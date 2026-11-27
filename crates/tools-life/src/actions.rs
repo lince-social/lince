@@ -16,6 +16,13 @@ pub enum LifeAction {
     WorkLog { id: Arc<str>, start: Arc<str>, end: Option<Arc<str>> },
     /// Delete work log `id` (WT19): `Mutation::WorkLog` with no value.
     DeleteWorkLog { id: Arc<str> },
+    /// Save a Karma rule (K51–K56): sent on the rule (none for a new one), at the revision its edit
+    /// started from: the backend's `SaveKarmaRule` with the three fields as text.
+    SaveRule { revision: Option<i64>, name: Arc<str>, slug: Arc<str>, condition: Arc<str>, threshold: Arc<str>, consequence: Arc<str> },
+    /// Pause or resume the rule it is sent on, at `revision` (K60–K67): `SetRecurrencePaused`.
+    PauseRule { revision: i64, paused: bool },
+    /// Delete the rule it is sent on (K62–K66): `DeleteRecurrence`.
+    DeleteRule,
 }
 
 fn quoted(s: &str) -> String {
@@ -44,6 +51,12 @@ impl LifeAction {
                 format!(r#"{{"life":"work-log","id":{},"start":{},"end":{end}}}"#, quoted(id), quoted(start))
             }
             LifeAction::DeleteWorkLog { id } => format!(r#"{{"life":"work-log","id":{},"delete":true}}"#, quoted(id)),
+            LifeAction::SaveRule { revision, name, slug, condition, threshold, consequence } => {
+                let rev = revision.map_or_else(|| "null".to_string(), |r| format!("\"{r}\""));
+                format!(r#"{{"life":"save-rule","revision":{rev},"name":{},"slug":{},"condition":{},"threshold":{},"consequence":{}}}"#, quoted(name), quoted(slug), quoted(condition), quoted(threshold), quoted(consequence))
+            }
+            LifeAction::PauseRule { revision, paused } => format!(r#"{{"life":"pause-rule","revision":"{revision}","paused":{paused}}}"#),
+            LifeAction::DeleteRule => r#"{"life":"delete-rule"}"#.to_string(),
         }
     }
 
@@ -68,6 +81,22 @@ impl LifeAction {
                 };
                 Some(LifeAction::WorkLog { id: id.as_str().into(), start: start.as_str().into(), end })
             }
+            Val::Str(k) if k == "save-rule" => {
+                let t = |key: &str| match v.get(key) {
+                    Some(Val::Str(s)) => Some(Arc::<str>::from(s.as_str())),
+                    _ => None,
+                };
+                let revision = match v.get("revision") {
+                    Some(Val::Str(r)) => Some(r.parse().ok()?),
+                    _ => None,
+                };
+                Some(LifeAction::SaveRule { revision, name: t("name")?, slug: t("slug")?, condition: t("condition")?, threshold: t("threshold")?, consequence: t("consequence")? })
+            }
+            Val::Str(k) if k == "pause-rule" => {
+                let (Some(Val::Str(r)), Some(Val::Bool(paused))) = (v.get("revision"), v.get("paused")) else { return None };
+                Some(LifeAction::PauseRule { revision: r.parse().ok()?, paused: *paused })
+            }
+            Val::Str(k) if k == "delete-rule" => Some(LifeAction::DeleteRule),
             _ => None,
         }
     }
@@ -168,6 +197,10 @@ mod tests {
             LifeAction::WorkLog { id: "work.log:a\"b".into(), start: "2026-11-27T10:00:00-03:00".into(), end: None },
             LifeAction::WorkLog { id: "work.log:1".into(), start: "2026-11-27T10:00:00Z".into(), end: Some("2026-11-27T11:00:00Z".into()) },
             LifeAction::DeleteWorkLog { id: "work.log:1".into() },
+            LifeAction::SaveRule { revision: Some(7), name: "Pay".into(), slug: "pay".into(), condition: "@balance * freq(@weekly)".into(), threshold: ">0".into(), consequence: "@target: command(\"echo \\\"hi\\\"\")".into() },
+            LifeAction::SaveRule { revision: None, name: "".into(), slug: "".into(), condition: "1".into(), threshold: "always".into(), consequence: "@x".into() },
+            LifeAction::PauseRule { revision: 3, paused: true },
+            LifeAction::DeleteRule,
         ];
         for a in all {
             assert_eq!(LifeAction::parse(&a.json()), Some(a.clone()), "{}", a.json());

@@ -22,6 +22,10 @@ pub enum LifeQuery {
     /// "@" ignored; an "r_…" uid looked up by uid, anything else by slug), at most one row:
     /// `head`, `work_logs`, `spent_seconds`, `running_since`.
     WorkLog { reference: Arc<str> },
+    /// Every Karma rule the Person may read, newest first (K6–K7): `name`, `slug`, `revision`,
+    /// `rule_state` ("active" | "paused") and the three fields' text, `karma_condition`,
+    /// `karma_threshold`, `karma_consequence`.
+    KarmaRules,
 }
 
 impl LifeQuery {
@@ -30,12 +34,16 @@ impl LifeQuery {
         match self {
             LifeQuery::Schedule { from_ms, until_ms, zone, order, source } => format!("schedule from {from_ms} until {until_ms} in {zone} by {order}: {source}").into(),
             LifeQuery::WorkLog { reference } => format!("work log of {reference}").into(),
+            LifeQuery::KarmaRules => "karma rules".into(),
         }
     }
 }
 
 /// The Life query a subscription's text names, if it is one.
 pub fn parse(q: &str) -> Option<LifeQuery> {
+    if q == "karma rules" {
+        return Some(LifeQuery::KarmaRules);
+    }
     if let Some(r) = q.strip_prefix("work log of ") {
         return Some(LifeQuery::WorkLog { reference: r.into() });
     }
@@ -62,6 +70,7 @@ mod tests {
             LifeQuery::Schedule { from_ms: 1_795_773_300_000, until_ms: 1_795_777_800_000, zone: "America/Sao_Paulo".into(), order: "#task desc".into(), source: r#"[{"kind_eq":"task"}]"#.into() },
             LifeQuery::Schedule { from_ms: -5, until_ms: 7, zone: "UTC".into(), order: "".into(), source: "".into() },
             LifeQuery::WorkLog { reference: "review: notes".into() },
+            LifeQuery::KarmaRules,
         ];
         for q in all {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());

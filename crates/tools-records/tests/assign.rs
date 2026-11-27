@@ -11,7 +11,6 @@ use lince_content::vocab::Lod;
 use lince_tools_records::actions::RecordAction;
 use lince_tools_records::view::ViewDef;
 use lince_tools_records::{Kind, Records};
-use lince_wire::ShellRequest;
 
 const SUB: u32 = 40;
 const R: u64 = 7;
@@ -20,55 +19,7 @@ const BRUNO: u64 = 23;
 
 /// Runs Content to rest, placing and hiding popups as the Stage does.
 fn pump(d: &mut StageDouble) {
-    for _ in 0..16 {
-        d.pump();
-        let shell: Vec<ShellRequest> = std::mem::take(&mut d.shell);
-        if shell.is_empty() {
-            break;
-        }
-        let out = [0.0, 0.0, d.output[0], d.output[1]];
-        for r in shell {
-            match r {
-                ShellRequest::Popup { popup, anchor, slot, rect, size, side, .. } => {
-                    let pos = d.items.get(&anchor).map_or([0.0, 0.0], |i| i.pos);
-                    let o = d.node_origin(anchor, slot);
-                    let screen = [pos[0] + o[0] + rect[0], pos[1] + o[1] + rect[1], rect[2], rect[3]];
-                    let p = lince_controls::screen::place_popup(screen, size, out, side);
-                    put(d, popup, p);
-                    d.focus = Some(popup);
-                }
-                ShellRequest::ClosePopup { popup } => {
-                    d.items.remove(&popup);
-                    d.demand(popup, Lod::Hidden);
-                    d.focus = Some(1);
-                }
-                _ => {}
-            }
-        }
-    }
-}
-
-/// Places `item` at `r` (x, y, w, h), keeping what the Stage already holds for it (its nodes,
-/// chunks and hit maps may arrive before its placement), as the controls' rig does.
-fn put(d: &mut StageDouble, item: u32, r: [f32; 4]) {
-    let known = d.items.get(&item).map(|i| (i.size, i.serial));
-    match known {
-        Some((size, serial)) => {
-            if let Some(it) = d.items.get_mut(&item) {
-                it.pos = [r[0], r[1]];
-                it.level = Lod::Live;
-            }
-            if size != [r[2], r[3]] {
-                if let Some(it) = d.items.get_mut(&item) {
-                    it.size = [r[2], r[3]];
-                    it.serial = serial + 1;
-                }
-                d.send(lince_wire::UiEvent::Configure { item, size_serial: serial + 1, size: [r[2], r[3]], px_per_logical: 1.0 });
-            }
-            d.demand(item, Lod::Live);
-        }
-        None => d.place(item, [r[0], r[1]], [r[2], r[3]], Lod::Live),
-    }
+    pump_popups(d, 1);
 }
 
 fn milk(assignees: &str) -> Row {

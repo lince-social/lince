@@ -1,0 +1,808 @@
+//! Record extensions (RX): typed fields from reusable schemas — the Extension Editor's core.
+//!
+//! A schema is a Record holding named fields of five types (text, number, checkbox, single and
+//! multiple choices); a choice may carry preset assertions. The editor lists the schemas a Record
+//! may use (one live query, `RecordQuery::Extensions`, RX11 changed: no polling, row changes),
+//! lets the user choose one, enter its values as a draft (RX40) and apply them, discard them, undo
+//! the last change or hide the schema (RX45–RX49).
+//!
+//! Each row of the query stands for a pair of Record and schema with an id of its own, so values
+//! of different Records never share a cell. Applying writes the pair's `schema_values` cell: the
+//! values show at once everywhere and the panel stays usable (RX46, RX50 changed, `05f` §8); a
+//! refusal brings the earlier values back, shows its reason and keeps the draft (RX52). The draft,
+//! the chosen schema and the last change kept for undo live apart from the rows (RX74: the draft
+//! is not saved with the workspace; the chosen schema is, RX73).
+
+use crate::kit;
+use crate::queries::RecordQuery;
+use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
+use lince_content::list::ListDef;
+use lince_content::reactive::{Memo, RtExt, Signal};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::view_state::PerItem;
+use lince_content::vocab::{layer, ItemId, PopupSide};
+use lince_content::world::{Builder, World};
+use lince_controls::popup::{self, PopupDef};
+use serde_json::{json, Map, Value as J};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// The panel's size when placed (RX2, RX5).
+pub const SIZE: [f32; 2] = [660.0, 640.0];
+/// Text values are held in fields of at most this many characters (RX10).
+pub const TEXT_MAX: usize = 4_096;
+const ROW_H: f32 = 28.0;
+
+/// An Extension Editor's settings: plain data the Program saves (RX73).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExtensionsDef {
+    /// The Record whose values it edits; none: schemas only, values read-only (RX22).
+    pub record: Option<RecordId>,
+    /// The subscription of its schema rows.
+    pub sub: SubId,
+    /// The schema chosen (its id), restored with the workspace.
+    pub schema: Option<u64>,
+}
+
+/// A field's type (`nucleus::record_extension::FieldKind`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Text,
+    Number,
+    Checkbox,
+    Single,
+    Multiple,
+}
+
+/// A preset assertion of a choice (RX42).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Preset {
+    pub concept: String,
+    pub object: Option<String>,
+    pub quantity: Option<String>,
+    pub unit: Option<String>,
+}
+
+impl Preset {
+    /// "#concept → Record: quantity unit".
+    fn line(&self) -> String {
+        let mut s = format!("#{}", self.concept);
+        if let Some(o) = &self.object {
+            s.push_str(&format!(" → {o}"));
+        }
+        if let Some(q) = &self.quantity {
+            s.push_str(&format!(": {q}"));
+            if let Some(u) = &self.unit {
+                s.push_str(&format!(" {u}"));
+            }
+        }
+        s
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub id: String,
+    pub name: String,
+    pub archived: bool,
+    pub presets: Vec<Preset>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Field {
+    pub id: String,
+    pub name: String,
+    pub kind: Kind,
+    pub archived: bool,
+    pub choices: Vec<Choice>,
+}
+
+/// A schema as its row's `schema` cell holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Schema {
+    pub id: u64,
+    pub revision: u64,
+    pub editable: bool,
+    pub fields: Vec<Field>,
+}
+
+/// A Record's values of one schema, as its row's `schema_values` cell holds them.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Values {
+    pub attached: bool,
+    pub revision: u64,
+    pub writable: bool,
+    pub fields: Map<String, J>,
+}
+
+fn text_of(j: &J, k: &str) -> String {
+    j.get(k).and_then(J::as_str).unwrap_or("").to_string()
+}
+
+/// The schema of a `schema` cell, if it holds one.
+pub fn schema_of(v: &Value) -> Option<Schema> {
+    let Value::Text(t) = v else { return None };
+    let j: J = serde_json::from_str(t).ok()?;
+    let kind = |k: &str| match k {
+        "number" => Kind::Number,
+        "boolean" => Kind::Checkbox,
+        "select" => Kind::Single,
+        "multi_select" => Kind::Multiple,
+        _ => Kind::Text,
+    };
+    let fields = j
+        .get("fields")?
+        .as_array()?
+        .iter()
+        .map(|f| Field {
+            id: text_of(f, "id"),
+            name: text_of(f, "name"),
+            kind: kind(&text_of(f, "kind")),
+            archived: f.get("archived").and_then(J::as_bool).unwrap_or(false),
+            choices: f
+                .get("choices")
+                .and_then(J::as_array)
+                .map(|cs| {
+                    cs.iter()
+                        .map(|c| Choice {
+                            id: text_of(c, "id"),
+                            name: text_of(c, "name"),
+                            archived: c.get("archived").and_then(J::as_bool).unwrap_or(false),
+                            presets: c
+                                .get("assertions")
+                                .and_then(J::as_array)
+                                .map(|ps| ps.iter().map(|p| Preset { concept: text_of(p, "predicate"), object: p.get("object").and_then(J::as_str).map(str::to_string), quantity: p.get("quantity").and_then(J::as_str).map(str::to_string), unit: p.get("unit").and_then(J::as_str).map(str::to_string) }).collect())
+                                .unwrap_or_default(),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+        })
+        .collect();
+    Some(Schema { id: j.get("id")?.as_u64()?, revision: j.get("revision").and_then(J::as_u64).unwrap_or(0), editable: j.get("editable").and_then(J::as_bool).unwrap_or(false), fields })
+}
+
+/// The values of a `schema_values` cell; none without a Record.
+pub fn values_of(v: &Value) -> Option<Values> {
+    let Value::Text(t) = v else { return None };
+    let j: J = serde_json::from_str(t).ok()?;
+    let o = j.as_object()?;
+    Some(Values {
+        attached: o.get("attached").and_then(J::as_bool).unwrap_or(false),
+        revision: o.get("revision").and_then(J::as_u64).unwrap_or(0),
+        writable: o.get("writable").and_then(J::as_bool).unwrap_or(false),
+        fields: o.get("fields").and_then(J::as_object).cloned().unwrap_or_default(),
+    })
+}
+
+/// The ids a choice value holds: a single choice's id, or a multiple choice's list.
+fn chosen(v: Option<&J>) -> Vec<String> {
+    match v {
+        Some(J::String(s)) if !s.is_empty() => vec![s.clone()],
+        Some(J::Array(a)) => a.iter().filter_map(J::as_str).map(str::to_string).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether a value holds something.
+fn holds(v: Option<&J>) -> bool {
+    match v {
+        None | Some(J::Null) => false,
+        Some(J::String(s)) => !s.is_empty(),
+        Some(J::Array(a)) => !a.is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// A value as a read-only line shows it (RX33–RX35).
+fn shown(f: &Field, v: Option<&J>) -> String {
+    match f.kind {
+        Kind::Checkbox => if v.and_then(J::as_bool).unwrap_or(false) { "Yes" } else { "No" }.to_string(),
+        Kind::Single | Kind::Multiple => choice_text(f, v),
+        Kind::Text | Kind::Number => match v {
+            Some(J::String(s)) if !s.is_empty() => s.clone(),
+            Some(J::Number(n)) => n.to_string(),
+            _ => "—".to_string(),
+        },
+    }
+}
+
+/// "Choose…" while nothing is chosen, the chosen choices' names, or "Unavailable choice" (RX35).
+fn choice_text(f: &Field, v: Option<&J>) -> String {
+    let ids = chosen(v);
+    if ids.is_empty() {
+        return "Choose…".to_string();
+    }
+    let names: Vec<&str> = ids.iter().filter_map(|id| f.choices.iter().find(|c| &c.id == id).map(|c| c.name.as_str())).collect();
+    if names.is_empty() { "Unavailable choice".to_string() } else { names.join(", ") }
+}
+
+/// The last confirmed change, kept for "Undo last change": the schema, the values before it and
+/// whether the schema was attached (RX48).
+type Undo = Option<(u64, Map<String, J>, bool)>;
+
+/// What an editor keeps apart from its rows.
+pub struct ExtState {
+    record: Option<RecordId>,
+    /// The chosen schema's id (RX73: saved).
+    pub chosen: Signal<Option<u64>>,
+    /// Field id → the value typed or chosen, until applied or discarded (RX40).
+    draft: Signal<Map<String, J>>,
+    /// The values before the last confirmed change, and whether the schema was attached (RX48).
+    undo: Signal<Undo>,
+    message: Signal<Option<Arc<str>>>,
+    /// A change on its way (RX50 changed: the panel stays usable; only the same change waits).
+    waiting: Signal<bool>,
+}
+
+/// The editors' state, kept apart from their rows.
+#[derive(Default)]
+pub struct ExtStore {
+    items: PerItem<ExtState>,
+}
+
+impl ExtStore {
+    fn state(&self, w: &mut World, item: ItemId, def: &ExtensionsDef) -> Rc<ExtState> {
+        let (record, schema) = (def.record, def.schema);
+        self.items.get_or_make(w, item, |w| ExtState { record, chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false) })
+    }
+
+    /// What an editor saves: its settings with the schema chosen now (RX73).
+    pub fn settings(&self, w: &World, item: ItemId, def: &ExtensionsDef) -> ExtensionsDef {
+        let schema = self.items.get(w, item).and_then(|s| w.peek(s.chosen).flatten());
+        ExtensionsDef { schema, ..def.clone() }
+    }
+
+    pub fn forget(&self, w: &mut World, item: ItemId) {
+        self.items.forget(w, item);
+    }
+}
+
+/// The fields of the rows.
+#[derive(Clone, Copy)]
+struct Cells {
+    name: Option<FieldId>,
+    schema: Option<FieldId>,
+    values: Option<FieldId>,
+}
+
+/// The builder of an Extension Editor.
+pub fn editor(def: ExtensionsDef, store: Rc<ExtStore>) -> Builder {
+    Rc::new(move |w: &mut World, item, root| build(w, item, root, &def, &store))
+}
+
+fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store: &Rc<ExtStore>) {
+    let st = store.state(w, item, def);
+    let sub = def.sub;
+    let cells = Cells { name: w.schema.id("name"), schema: w.schema.id("schema"), values: w.schema.id("schema_values") };
+    let fields: Arc<[FieldId]> = [cells.name, cells.schema, cells.values].into_iter().flatten().collect();
+    let query = RecordQuery::Extensions { record: def.record }.to_query();
+    let demand = SubDemand { live: true, window: 0..256, fields, keys_only: false };
+    w.open_query(item, sub, query.clone(), demand.clone());
+    let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual { fill: kit::SURFACE, radius: 8.0, ..Visual::NONE });
+    let col = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(10.0).gap(8.0), Visual::NONE);
+    let h = w.label(col, LayoutStyle::default(), kit::text(20.0, kit::INK), "Extension Editor");
+    w.semantics(h, Semantics { role: Role::Label, name: Some("Extension Editor".into()), ..Default::default() });
+    // The Record (RX7): its title, or "Selected Record" while it is not known here.
+    if let Some(record) = def.record {
+        let head = w.schema.id("head");
+        kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "Record", move |w| {
+            let t = head.map(|f| w.cell(record, f).display()).filter(|t| !t.trim().is_empty());
+            Arc::from(format!("Record: {}", t.as_deref().unwrap_or("Selected Record")))
+        });
+    }
+    let bar = kit::row(w, col, 8.0);
+    let s2 = st.clone();
+    kit::button(w, bar, "Reload", move |w| {
+        // Reads again and redrafts (RX54).
+        if w.peek(s2.draft).is_some_and(|d| !d.is_empty()) {
+            w.set(s2.message, Some(Arc::from("Discard your draft before reloading")));
+            return;
+        }
+        w.set(s2.message, None);
+        w.subscribe(sub, query.clone(), demand.clone());
+    });
+    let s3 = st.clone();
+    kit::status(w, col, move |w| {
+        // Tracked reads first: the message and the query's answers.
+        let message = w.get(s3.message);
+        let _ = w.sub_keys(sub);
+        if let Some(m) = message {
+            return m;
+        }
+        match w.store.subs.get(&sub) {
+            Some(s) if s.closed.is_some() => s.closed.clone().unwrap_or_default(),
+            Some(s) if s.rev == 0 => Arc::from("Loading schemas and fields…"),
+            _ => Arc::from(""),
+        }
+    });
+    if def.record.is_none() {
+        kit::label(w, col, 13.0, kit::MUTED, "Open a Record to enter values. Schemas are reusable across Records.");
+    }
+    // The chosen schema's row, or the list.
+    let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+    let s4 = st.clone();
+    let row_of = w.memo(move |w| {
+        let id = w.get(s4.chosen)?;
+        let keys = w.sub_keys(sub);
+        let records: Vec<RecordId> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
+        records.into_iter().find(|r| cells.schema.and_then(|f| schema_of(&w.cell(*r, f))).is_some_and(|s| s.id == id))
+    });
+    let s5 = st.clone();
+    w.effect(move |w| {
+        let chosen = w.get(s5.chosen).is_some();
+        let row = w.read(row_of);
+        w.untrack(|w| match (chosen, row) {
+            (false, _) => list(w, item, body, sub, cells, &s5),
+            (true, Some(r)) => form(w, item, body, r, cells, &s5),
+            (true, None) if w.store.subs.get(&sub).is_some_and(|s| s.rev > 0) => {
+                // RX30.
+                kit::label(w, body, 13.0, kit::DANGER, "Schema unavailable; reload or choose another schema.");
+                let s = s5.clone();
+                kit::button(w, body, "Choose schema", move |w| w.set(s.chosen, None));
+            }
+            (true, None) => {}
+        });
+    });
+}
+
+/// The schemas to choose from (RX23–RX26): a filter that narrows as it is typed (RX23 changed), one
+/// continuous list (RX25 changed).
+fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, st: &Rc<ExtState>) {
+    kit::label(w, parent, 13.0, kit::MUTED, "Choose a reusable schema. A Record can use several schemas.");
+    let filter = kit::input(w, parent, "Find schema", TEXT_MAX);
+    let matching: Memo<Vec<RecordId>> = w.memo(move |w| {
+        let text = w.field_value(filter).map(|(t, _)| t.trim().to_lowercase()).unwrap_or_default();
+        let keys = w.sub_keys(sub);
+        let records: Vec<RecordId> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
+        records.into_iter().filter(|r| text.is_empty() || cells.name.is_some_and(|f| w.cell(*r, f).display().to_lowercase().contains(&text))).collect()
+    });
+    let empty = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), move |w| {
+        // Tracked reads first: a computation hears only what it read.
+        let none = w.read(matching).is_empty();
+        let loaded = w.store.subs.get(&sub).is_some_and(|s| s.rev > 0);
+        Arc::from(if loaded && none { "No saved schemas match. Create a schema to define your fields and choices." } else { "" })
+    });
+    w.semantics(empty, Semantics { role: Role::Label, name: Some("Schemas status".into()), live: Some(Live::Polite), ..Default::default() });
+    let s = st.clone();
+    let rows: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
+        let record = w.memo(move |w| {
+            let i = w.get(index) as usize;
+            w.read(matching).get(i).copied()
+        });
+        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).gap(12.0), Visual::NONE);
+        w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| w.read(record).and_then(|r| cells.name.map(|f| w.cell(r, f).display())).unwrap_or_default());
+        let s2 = s.clone();
+        kit::text_button(
+            w,
+            row,
+            LayoutStyle::default(),
+            kit::text(13.0, kit::ACCENT),
+            move |w| {
+                let attached = w.read(record).and_then(|r| cells.values.and_then(|f| values_of(&w.cell(r, f)))).is_some_and(|v| v.attached);
+                Arc::from(if attached { "Edit Record values" } else { "Use this schema" })
+            },
+            move |w| {
+                let Some(r) = w.untrack(|w| w.read(record)) else { return };
+                let id = cells.schema.and_then(|f| schema_of(&w.store.peek(r, f))).map(|s| s.id);
+                // Choosing with draft edits (RX28).
+                if w.peek(s2.draft).is_some_and(|d| !d.is_empty()) {
+                    w.set(s2.message, Some(Arc::from("Apply or discard your draft first")));
+                    return;
+                }
+                w.set(s2.message, None);
+                w.set(s2.chosen, id);
+            },
+        );
+        row
+    });
+    let mut ll = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(420.0));
+    ll.max[1] = 420.0;
+    let l = w.list(parent, ll, Visual::NONE, ListDef { count: 0, row_h: ROW_H, estimate: None }, rows);
+    w.semantics(l, Semantics { role: Role::List, name: Some("Schemas".into()), ..Default::default() });
+    w.effect(move |w| {
+        let n = w.read(matching).len() as u32;
+        w.untrack(|w| w.set_list_count(l, n));
+    });
+    let _ = item;
+}
+
+/// The chosen schema's values for the Record (RX31–RX49).
+fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cells, st: &Rc<ExtState>) {
+    let (Some(sf), Some(vf)) = (cells.schema, cells.values) else { return };
+    let schema: Memo<Option<Schema>> = w.memo(move |w| schema_of(&w.cell(row, sf)));
+    let values: Memo<Option<Values>> = w.memo(move |w| values_of(&w.cell(row, vf)));
+    let name = cells.name;
+    let h = w.bound_label(parent, LayoutStyle::default(), kit::text(16.0, kit::INK), move |w| name.map(|f| w.cell(row, f).display()).unwrap_or_default());
+    w.semantics(h, Semantics { role: Role::Label, name: Some("Schema".into()), ..Default::default() });
+    let writable = w.memo(move |w| st_record(w, values).is_some_and(|v| v.writable));
+    let attached = w.memo(move |w| w.read(values).is_some_and(|v| v.attached));
+    let hint = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), move |w| {
+        Arc::from(if w.read(values).is_some() && !w.read(attached) { "Apply to attach this schema to the Record. Its other schemas are kept." } else { "" })
+    });
+    w.semantics(hint, Semantics { role: Role::Label, name: Some("Schema hint".into()), ..Default::default() });
+    // One control per field, rebuilt when the schema or writability changes.
+    let fields_box = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        let sch = w.read(schema);
+        let can = w.read(writable);
+        let Some(sch) = sch else { return };
+        w.untrack(|w| {
+            for f in sch.fields.iter().cloned() {
+                let current = current_of(w, &s, values, &f.id);
+                // An archived field shows only while it holds a value, read-only (RX31).
+                if f.archived && !holds(current.as_ref()) {
+                    continue;
+                }
+                if can && !f.archived {
+                    control(w, fields_box, item, &s, values, f);
+                } else {
+                    let label = if f.archived { format!("{} (archived)", f.name) } else { f.name.clone() };
+                    let id = f.id.clone();
+                    let s2 = s.clone();
+                    kit::value_label(w, fields_box, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, &label.clone(), move |w| Arc::from(format!("{label}: {}", shown(&f, current_of(w, &s2, values, &id).as_ref()))));
+                }
+            }
+        });
+    });
+    // The preset assertions the change would apply, keep or remove (RX42).
+    let s = st.clone();
+    let preview = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    w.effect(move |w| {
+        let Some(sch) = w.read(schema) else { return };
+        let before = w.read(values).map(|v| v.fields).unwrap_or_default();
+        let draft = w.get(s.draft);
+        let mut lines = Vec::new();
+        for f in sch.fields.iter().filter(|f| matches!(f.kind, Kind::Single | Kind::Multiple)) {
+            let was = chosen(before.get(&f.id));
+            let now = if draft.contains_key(&f.id) { chosen(draft.get(&f.id)) } else { was.clone() };
+            for c in &f.choices {
+                let (a, b) = (was.contains(&c.id), now.contains(&c.id));
+                let kind = match (a, b) {
+                    (false, true) => "Apply if missing",
+                    (true, true) => "Keep or restore",
+                    (true, false) => "Remove if created by this selection",
+                    (false, false) => continue,
+                };
+                for p in &c.presets {
+                    lines.push(format!("{kind}: {}", p.line()));
+                }
+            }
+        }
+        if lines.is_empty() {
+            return;
+        }
+        w.untrack(|w| {
+            kit::label(w, preview, 13.0, kit::MUTED, "Preset assertion preview · Manual assertions are preserved.");
+            for l in lines {
+                kit::label(w, preview, 13.0, kit::INK, &l);
+            }
+        });
+    });
+    // The commands (RX41, RX45–RX49, RX29).
+    let commands = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+    let s = st.clone();
+    w.effect(move |w| {
+        let can = w.read(writable);
+        let has_undo = w.get(s.undo).is_some();
+        let is_attached = w.read(attached);
+        w.untrack(|w| {
+            let r = kit::row(w, commands, 8.0);
+            if !can {
+                kit::label(w, r, 13.0, kit::MUTED, "Read only");
+            } else {
+                let s2 = s.clone();
+                kit::button(w, r, "Apply values and assertions", move |w| apply(w, &s2, row, vf, schema, values, false));
+                let s2 = s.clone();
+                kit::button(w, r, "Discard draft", move |w| {
+                    w.set(s2.draft, Map::new());
+                    w.set(s2.message, Some(Arc::from("Draft discarded")));
+                });
+                if has_undo {
+                    let s2 = s.clone();
+                    kit::button(w, r, "Undo last change", move |w| undo(w, &s2, row, vf, schema, values));
+                }
+            }
+            let r2 = kit::row(w, commands, 8.0);
+            if can && is_attached {
+                let s2 = s.clone();
+                kit::button(w, r2, "Hide schema and remove its managed assertions", move |w| apply(w, &s2, row, vf, schema, values, true));
+            }
+            let s2 = s.clone();
+            kit::button(w, r2, "Choose schema or field", move |w| {
+                // Nothing while a change waits or the draft has edits (RX29).
+                if w.peek(s2.waiting).unwrap_or(false) || w.peek(s2.draft).is_some_and(|d| !d.is_empty()) {
+                    return;
+                }
+                w.set(s2.chosen, None);
+            });
+        });
+    });
+}
+
+/// The values, when the editor has a Record.
+fn st_record(w: &mut World, values: Memo<Option<Values>>) -> Option<Values> {
+    w.read(values)
+}
+
+/// A field's value as the editor shows it: the draft's, else the Record's.
+fn current_of(w: &mut World, st: &ExtState, values: Memo<Option<Values>>, id: &str) -> Option<J> {
+    let d = w.get(st.draft);
+    if let Some(v) = d.get(id) {
+        return Some(v.clone());
+    }
+    w.read(values).and_then(|v| v.fields.get(id).cloned())
+}
+
+/// Sets a field's draft value; a value equal to the Record's leaves the draft.
+fn set_draft(w: &mut World, st: &ExtState, values: Memo<Option<Values>>, id: &str, v: J) {
+    let record = w.untrack(|w| w.read(values)).and_then(|vs| vs.fields.get(id).cloned());
+    let mut d = w.peek(st.draft).unwrap_or_default();
+    let same = record.as_ref() == Some(&v) || (!holds(record.as_ref()) && !holds(Some(&v)));
+    if same {
+        d.remove(id);
+    } else {
+        d.insert(id.to_string(), v);
+    }
+    w.set_always(st.draft, d);
+}
+
+/// One field's control (RX33–RX39).
+fn control(w: &mut World, parent: NodeIdx, item: ItemId, st: &Rc<ExtState>, values: Memo<Option<Values>>, f: Field) {
+    let col = kit::column(w, parent, 4.0);
+    let id: Arc<str> = Arc::from(f.id.as_str());
+    match f.kind {
+        Kind::Text | Kind::Number => {
+            w.label(col, LayoutStyle::default(), kit::text(13.0, kit::MUTED), &f.name);
+            let input = kit::input(w, col, &f.name, TEXT_MAX);
+            w.rows.handlers.entry(input).or_default().tooltip = Some(f.name.as_str().into());
+            let start = w.untrack(|w| current_of(w, st, values, &id));
+            w.set_field_text(input, &match start {
+                Some(J::String(s)) => s,
+                Some(J::Number(n)) => n.to_string(),
+                _ => String::new(),
+            });
+            // What is typed is kept as text (RX33).
+            let (s, i2) = (st.clone(), id.clone());
+            w.effect(move |w| {
+                let Some((t, _)) = w.field_value(input) else { return };
+                w.untrack(|w| set_draft(w, &s, values, &i2, J::String(t.to_string())));
+            });
+            // The draft discarded or applied: the field shows the Record's value again.
+            let (s, i3) = (st.clone(), id.clone());
+            w.effect(move |w| {
+                let d = w.get(s.draft);
+                let rec = w.read(values).and_then(|v| v.fields.get(&*i3).cloned());
+                if !d.contains_key(&*i3) {
+                    let t = match rec {
+                        Some(J::String(s)) => s,
+                        Some(J::Number(n)) => n.to_string(),
+                        _ => String::new(),
+                    };
+                    w.untrack(|w| {
+                        if w.field_text(input) != Some(t.as_str()) {
+                            w.set_field_text(input, &t);
+                        }
+                    });
+                }
+            });
+            clear_button(w, col, st, values, &id, J::String(String::new()));
+        }
+        Kind::Checkbox => {
+            let (s, i2, name) = (st.clone(), id.clone(), f.name.clone());
+            let s3 = st.clone();
+            let i3 = id.clone();
+            let b = kit::text_button(
+                w,
+                col,
+                LayoutStyle::default(),
+                kit::text(14.0, kit::INK),
+                move |w| {
+                    let on = current_of(w, &s3, values, &i3).and_then(|v| v.as_bool()).unwrap_or(false);
+                    Arc::from(format!("{} {name}", if on { "☑" } else { "☐" }))
+                },
+                move |w| {
+                    let on = w.untrack(|w| current_of(w, &s, values, &i2)).and_then(|v| v.as_bool()).unwrap_or(false);
+                    set_draft(w, &s, values, &i2, J::Bool(!on));
+                },
+            );
+            // A checkbox carries its role and state (RX34 changed).
+            let (s4, i4, n4) = (st.clone(), id.clone(), f.name.clone());
+            w.effect(move |w| {
+                let on = current_of(w, &s4, values, &i4).and_then(|v| v.as_bool()).unwrap_or(false);
+                w.semantics(b, Semantics { role: Role::CheckBox, name: Some(n4.as_str().into()), checked: Some(on), ..Default::default() });
+            });
+            clear_button(w, col, st, values, &id, J::Null);
+        }
+        Kind::Single | Kind::Multiple => choices(w, col, item, st, values, f),
+    }
+}
+
+/// "Clear value" after a field that holds a value (RX39).
+fn clear_button(w: &mut World, parent: NodeIdx, st: &Rc<ExtState>, values: Memo<Option<Values>>, id: &Arc<str>, empty: J) {
+    let holder = w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
+    let (s, i) = (st.clone(), id.clone());
+    w.effect(move |w| {
+        if !holds(current_of(w, &s, values, &i).as_ref()) {
+            return;
+        }
+        let (s2, i2, e) = (s.clone(), i.clone(), empty.clone());
+        w.untrack(|w| {
+            kit::button(w, holder, "Clear value", move |w| set_draft(w, &s2, values, &i2, e.clone()));
+        });
+    });
+}
+
+/// A choice field: a button naming the chosen choices that opens a menu of them (RX35–RX38).
+fn choices(w: &mut World, parent: NodeIdx, _item: ItemId, st: &Rc<ExtState>, values: Memo<Option<Values>>, f: Field) {
+    let f = Rc::new(f);
+    let open: Rc<Cell<Option<ItemId>>> = Rc::default();
+    let (s, f2) = (st.clone(), f.clone());
+    let label = move |w: &mut World| -> Arc<str> { Arc::from(format!("{}: {}", f2.name, choice_text(&f2, current_of(w, &s, values, &f2.id).as_ref()))) };
+    let (s, f3, o) = (st.clone(), f.clone(), open.clone());
+    let button = Rc::new(Cell::new(lince_content::rows::NIL));
+    let b2 = button.clone();
+    let b = kit::text_button(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::text(14.0, kit::INK), label, move |w| {
+        if let Some(p) = o.take() {
+            popup::close(w, p);
+            return;
+        }
+        let (s2, f4, o2) = (s.clone(), f3.clone(), o.clone());
+        let build: Builder = Rc::new(move |w: &mut World, item, root| menu(w, item, root, &s2, values, &f4, &o2));
+        let o3 = o.clone();
+        let b3 = b2.clone();
+        let on_close: popup::OnClose = Rc::new(move |w: &mut World| {
+            o3.set(None);
+            let b = b3.get();
+            if w.rows.is_live(b) {
+                w.set_focus(Some(b));
+            }
+        });
+        let p = popup::open(w, b2.get(), PopupDef { title: format!("{} choices", f3.name), size: [320.0, 340.0], side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
+        o.set(p);
+    });
+    button.set(b);
+    w.set_visual(b, kit::field_visual());
+    w.semantics(b, Semantics { role: Role::ComboBox, name: Some(f.name.as_str().into()), ..Default::default() });
+    let o4 = open.clone();
+    w.on_cleanup(move |w| {
+        if let Some(p) = o4.take() {
+            popup::close(w, p);
+        }
+    });
+}
+
+/// A choice field's menu (RX36–RX37): a filter that narrows as it is typed, "Clear selection", and
+/// the choices in one continuous list; archived ones only while chosen.
+fn menu(w: &mut World, _item: ItemId, root: NodeIdx, st: &Rc<ExtState>, values: Memo<Option<Values>>, f: &Rc<Field>, open: &Rc<Cell<Option<ItemId>>>) {
+    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::BORDER, radius: 6.0, shadow: None });
+    let filter = kit::input(w, col, "Find choice", 160);
+    let (s, f2) = (st.clone(), f.clone());
+    kit::button(w, col, "Clear selection", move |w| set_draft(w, &s, values, &f2.id, if f2.kind == Kind::Multiple { J::Array(Vec::new()) } else { J::Null }));
+    let (s, f3) = (st.clone(), f.clone());
+    let shown: Memo<Vec<usize>> = w.memo(move |w| {
+        let text = w.field_value(filter).map(|(t, _)| t.trim().to_lowercase()).unwrap_or_default();
+        let now = chosen(current_of(w, &s, values, &f3.id).as_ref());
+        f3.choices.iter().enumerate().filter(|(_, c)| (!c.archived || now.contains(&c.id)) && (text.is_empty() || c.name.to_lowercase().contains(&text))).map(|(i, _)| i).collect()
+    });
+    let none = w.bound_label(col, LayoutStyle::default(), kit::text(12.0, kit::MUTED), move |w| Arc::from(if w.read(shown).is_empty() { "No matching choices" } else { "" }));
+    w.semantics(none, Semantics { role: Role::Label, name: Some("Choices status".into()), ..Default::default() });
+    let (s, f4, o) = (st.clone(), f.clone(), open.clone());
+    let rows: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
+        let at = w.memo(move |w| {
+            let i = w.get(index) as usize;
+            w.read(shown).get(i).copied()
+        });
+        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).pad(4.0), Visual::NONE);
+        let (s2, f5) = (s.clone(), f4.clone());
+        let label = move |w: &mut World| -> Arc<str> {
+            let Some(i) = w.read(at) else { return Arc::from("") };
+            let c = &f5.choices[i];
+            let on = chosen(current_of(w, &s2, values, &f5.id).as_ref()).contains(&c.id);
+            Arc::from(format!("{} {}{}", if on { "✓" } else { "○" }, c.name, if c.archived { " (archived)" } else { "" }))
+        };
+        let (s3, f6, o2) = (s.clone(), f4.clone(), o.clone());
+        kit::text_button(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), label, move |w| {
+            let Some(i) = w.untrack(|w| w.read(at)) else { return };
+            let c = f6.choices[i].id.clone();
+            let mut now = chosen(w.untrack(|w| current_of(w, &s3, values, &f6.id)).as_ref());
+            if f6.kind == Kind::Single {
+                // Choosing closes the menu; the keyboard goes back to its button (RX37).
+                set_draft(w, &s3, values, &f6.id, J::String(c));
+                if let Some(p) = o2.take() {
+                    popup::close(w, p);
+                }
+            } else {
+                if let Some(k) = now.iter().position(|x| *x == c) {
+                    now.remove(k);
+                } else {
+                    now.push(c);
+                }
+                set_draft(w, &s3, values, &f6.id, J::Array(now.into_iter().map(J::String).collect()));
+            }
+        });
+        row
+    });
+    let mut ll = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
+    ll.max[1] = 240.0;
+    let l = w.list(col, ll, Visual::NONE, ListDef { count: 0, row_h: ROW_H, estimate: None }, rows);
+    w.semantics(l, Semantics { role: Role::List, name: Some(format!("{} choices", f.name).into()), ..Default::default() });
+    w.effect(move |w| {
+        let n = w.read(shown).len() as u32;
+        w.untrack(|w| w.set_list_count(l, n));
+    });
+    let o3 = open.clone();
+    popup::escape_closes(
+        w,
+        root,
+        Rc::new(move |w: &mut World| {
+            if let Some(p) = o3.take() {
+                popup::close(w, p);
+            }
+        }),
+    );
+    w.set_focus(Some(filter));
+}
+
+/// Writes the pair's values: the draft over the Record's values (applying attaches the schema), or
+/// the schema hidden with `remove` (RX46, RX49). Shown at once; a refusal brings the earlier values
+/// back with its reason and keeps the draft (RX52).
+fn apply(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, schema: Memo<Option<Schema>>, values: Memo<Option<Values>>, remove: bool) {
+    if st.record.is_none() {
+        w.set(st.message, Some(Arc::from("These fields are read only or unavailable")));
+        return;
+    }
+    let before = w.untrack(|w| w.read(values)).unwrap_or_default();
+    let _ = w.untrack(|w| w.read(schema));
+    let draft = w.peek(st.draft).unwrap_or_default();
+    let mut fields = before.fields.clone();
+    for (k, v) in &draft {
+        fields.insert(k.clone(), v.clone());
+    }
+    let next = json!({ "attached": !remove, "revision": before.revision, "writable": before.writable, "fields": fields, "remove": remove });
+    write(w, st, row, vf, next, before, if remove { "Hidden values are kept. Manual assertions remain." } else { "Saved values and preset assertions" });
+}
+
+/// "Undo last change": the values before it, the schema hidden again when it was not attached
+/// (RX48).
+fn undo(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, _schema: Memo<Option<Schema>>, values: Memo<Option<Values>>) {
+    if w.peek(st.draft).is_some_and(|d| !d.is_empty()) {
+        w.set(st.message, Some(Arc::from("Apply or discard your draft before undoing")));
+        return;
+    }
+    let Some((_, fields, was_attached)) = w.peek(st.undo).flatten() else {
+        w.set(st.message, Some(Arc::from("Nothing to undo")));
+        return;
+    };
+    let before = w.untrack(|w| w.read(values)).unwrap_or_default();
+    let next = json!({ "attached": was_attached, "revision": before.revision, "writable": before.writable, "fields": fields, "remove": !was_attached });
+    w.set(st.undo, None);
+    write(w, st, row, vf, next, before, "Saved values and preset assertions");
+}
+
+fn write(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, next: J, before: Values, done: &'static str) {
+    let sent = w.peek(st.draft).unwrap_or_default();
+    w.set(st.waiting, true);
+    w.set(st.message, Some(Arc::from("Saving…")));
+    let id = w.mutate(row, vf, Value::Text(Arc::from(next.to_string())));
+    let s = st.clone();
+    w.on_receipt(id, move |w, result| {
+        w.set(s.waiting, false);
+        match result {
+            Ok(()) => {
+                // The draft goes if it still holds what was sent; the change can be undone.
+                if w.peek(s.draft).as_ref() == Some(&sent) {
+                    w.set(s.draft, Map::new());
+                }
+                if let Some(id) = w.peek(s.chosen).flatten() {
+                    w.set(s.undo, Some((id, before.fields.clone(), before.attached)));
+                }
+                w.set(s.message, Some(Arc::from(done)));
+            }
+            Err(reason) => w.set(s.message, Some(reason)),
+        }
+    });
+}

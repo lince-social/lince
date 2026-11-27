@@ -393,11 +393,11 @@ fn the_view_saves_its_settings_and_closing_it_ends_its_query() {
     // RV81, RV85
     let (mut d, r) = shown();
     let def = ViewDef::new(R, SUB);
-    assert_eq!(r.settings(1), Some(Kind::RecordView(def)));
+    assert_eq!(r.settings(&d.c.w, 1), Some(Kind::RecordView(def)));
     r.close(d.w(), 1);
     d.pump();
     assert!(d.c.w.store.out.iter().any(|q| matches!(q, Request::Unsubscribe { sub: SUB })));
-    assert_eq!(r.settings(1), None);
+    assert_eq!(r.settings(&d.c.w, 1), None);
 }
 
 #[test]

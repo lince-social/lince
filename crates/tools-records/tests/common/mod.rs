@@ -14,7 +14,7 @@ pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../
 
 /// The Program's field numbering (`crates/next/src/fields.rs`): its Record fields, the Record
 /// tools' fields (63–79) and Life's work fields (80–99), which the Record view reads by name.
-pub const FIELDS: [(&str, u32); 22] = [
+pub const FIELDS: [(&str, u32); 25] = [
     ("head", 1),
     ("body", 2),
     ("quantity", 3),
@@ -32,7 +32,10 @@ pub const FIELDS: [(&str, u32); 22] = [
     ("assertions", 15),
     ("links", 16),
     ("extension", 17),
+    ("name", 29),
     ("assignees", 63),
+    ("schema", 64),
+    ("schema_values", 65),
     ("estimate_min", 80),
     ("spent_seconds", 81),
     ("running_since", 82),
@@ -138,4 +141,60 @@ pub fn field_text(d: &StageDouble, role: lince_content::rows::Role, name: &str) 
 pub fn label_text(d: &StageDouble, name: &str) -> Option<String> {
     let n = d.find(lince_content::rows::Role::Label, name)?;
     d.c.w.text_of(n).map(|t| t.to_string())
+}
+
+/// Places `item` at `r` (x, y, w, h), keeping what the Stage already holds for it (its nodes,
+/// chunks and hit maps may arrive before its placement), as the controls' rig does.
+pub fn put(d: &mut StageDouble, item: u32, r: [f32; 4]) {
+    use lince_content::vocab::Lod;
+    let known = d.items.get(&item).map(|i| (i.size, i.serial));
+    match known {
+        Some((size, serial)) => {
+            if let Some(it) = d.items.get_mut(&item) {
+                it.pos = [r[0], r[1]];
+                it.level = Lod::Live;
+            }
+            if size != [r[2], r[3]] {
+                if let Some(it) = d.items.get_mut(&item) {
+                    it.size = [r[2], r[3]];
+                    it.serial = serial + 1;
+                }
+                d.send(lince_wire::UiEvent::Configure { item, size_serial: serial + 1, size: [r[2], r[3]], px_per_logical: 1.0 });
+            }
+            d.demand(item, Lod::Live);
+        }
+        None => d.place(item, [r[0], r[1]], [r[2], r[3]], Lod::Live),
+    }
+}
+
+/// Runs Content to rest, placing and hiding popups as the Stage does (`place_popup`); the
+/// keyboard goes to an opened popup and back to `home` when one closes.
+pub fn pump_popups(d: &mut StageDouble, home: u32) {
+    use lince_content::vocab::Lod;
+    for _ in 0..16 {
+        d.pump();
+        let shell: Vec<lince_wire::ShellRequest> = std::mem::take(&mut d.shell);
+        if shell.is_empty() {
+            break;
+        }
+        let out = [0.0, 0.0, d.output[0], d.output[1]];
+        for r in shell {
+            match r {
+                lince_wire::ShellRequest::Popup { popup, anchor, slot, rect, size, side, .. } => {
+                    let pos = d.items.get(&anchor).map_or([0.0, 0.0], |i| i.pos);
+                    let o = d.node_origin(anchor, slot);
+                    let screen = [pos[0] + o[0] + rect[0], pos[1] + o[1] + rect[1], rect[2], rect[3]];
+                    let p = lince_controls::screen::place_popup(screen, size, out, side);
+                    put(d, popup, p);
+                    d.focus = Some(popup);
+                }
+                lince_wire::ShellRequest::ClosePopup { popup } => {
+                    d.items.remove(&popup);
+                    d.demand(popup, Lod::Hidden);
+                    d.focus = Some(home);
+                }
+                _ => {}
+            }
+        }
+    }
 }

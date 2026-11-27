@@ -20,6 +20,15 @@ pub enum RecordQuery {
     /// People — Records of kind person — whose title or slug contains `text`, ignoring case, by
     /// title, windowed (RV41 changed): `head`, `slug`.
     People { text: Arc<str> },
+    /// The extension schemas a Record may use, by name, live (RX11 changed): every schema the user
+    /// may see (at most 256 saved ones, plus those attached to the Record). One row per pair of
+    /// Record and schema — its own id, so two Records' values never share a cell — with `name`, the
+    /// schema's definition as JSON in `schema` (`{"id", "revision", "editable", "fields": [{"id",
+    /// "name", "kind", "archived", "choices": [{"id", "name", "archived", "assertions": [..]}]}]}`)
+    /// and the Record's values as JSON in `schema_values` (`{"attached", "revision", "writable",
+    /// "fields": {field id: value}}`; null without a Record). A write of `schema_values`
+    /// (`{"fields": {..}, "remove": bool}`) applies them (RX46) or hides the schema (RX49).
+    Extensions { record: Option<RecordId> },
 }
 
 impl RecordQuery {
@@ -28,6 +37,8 @@ impl RecordQuery {
         match self {
             RecordQuery::Record { record } => format!("record {record}").into(),
             RecordQuery::People { text } => format!("people matching: {text}").into(),
+            RecordQuery::Extensions { record: Some(record) } => format!("extensions of record {record}").into(),
+            RecordQuery::Extensions { record: None } => "extension schemas".into(),
         }
     }
 }
@@ -40,6 +51,12 @@ pub fn parse(q: &str) -> Option<RecordQuery> {
     if let Some(t) = q.strip_prefix("people matching: ") {
         return Some(RecordQuery::People { text: t.into() });
     }
+    if q == "extension schemas" {
+        return Some(RecordQuery::Extensions { record: None });
+    }
+    if let Some(r) = q.strip_prefix("extensions of record ") {
+        return r.parse().ok().map(|record| RecordQuery::Extensions { record: Some(record) });
+    }
     None
 }
 
@@ -49,7 +66,7 @@ mod tests {
 
     #[test]
     fn every_query_round_trips() {
-        let all = [RecordQuery::Record { record: 7 }, RecordQuery::Record { record: u64::MAX }, RecordQuery::People { text: "".into() }, RecordQuery::People { text: "ana: maria".into() }];
+        let all = [RecordQuery::Record { record: 7 }, RecordQuery::Record { record: u64::MAX }, RecordQuery::People { text: "".into() }, RecordQuery::People { text: "ana: maria".into() }, RecordQuery::Extensions { record: Some(7) }, RecordQuery::Extensions { record: None }];
         for q in all {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());
         }

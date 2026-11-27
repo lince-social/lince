@@ -1982,7 +1982,7 @@ backend or another workstream's tool (each section's cross-references).
 | Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Elsewhere |
 | --- | --- | --- | --- | --- |
 | RV | RV8, RV9 changed, RV12–RV15, RV17, RV18, RV20 changed, RV21–RV24, RV25 changed, RV26–RV28, RV31 (also through the real Stage), RV33–RV37, RV38, RV46, RV47 (hosted, RE-6), RV49 changed, RV50 (through the real Stage), RV52 changed, RV55, RV57, RV59 changed, RV60 changed, RV62, RV65, RV81, RV82, RV85, RV87 changed (idle composes nothing, real Stage), RV39, RV40, RV41 changed, RV42, RV43 (the assignee picker, RE-15) | RV7 (grows to 1,000 px, then scrolls), RV16, RV19, RV29, RV30 (RE-8), RV32, RV44–RV45 (hosted, Life's), RV53, RV54 changed, RV63 | RV10, RV11, RV48 (extension columns, RX70), RV51, RV56 (undo, RE-10), RV58, RV61 (the source card, SV), RV64 (RE-13), RV69, RV70–RV72 (the Fiote variant), RV73–RV77 (application windows), RV83, RV88 | RV1–RV6 (openers and placement: the Program, through "open-record"), RV66–RV67 (presented components), RV68 (CC18, `lince-components`), RV78–RV80 (store), RV84, RV86 (restore, the draft guard), RV89 (tutorial) |
-| RX | — | — | RX1–RX78 | — |
+| RX | RX11 changed (one live query, no polling), RX22, RX23 changed, RX24, RX25 changed, RX26, RX29, RX31, RX33, RX34 changed, RX35, RX36 changed, RX37, RX39, RX40–RX42, RX45, RX46 changed, RX47–RX49, RX50 changed, RX52, RX73 (RE-17) | RX5, RX6, RX7 (the Record's title; no reference field), RX8 changed, RX10, RX13 changed, RX14 changed, RX17, RX28, RX30, RX32, RX38, RX54 | RX9, RX12, RX15, RX16, RX18, RX19, RX20–RX21, RX27, RX43, RX51, RX55–RX65 (schema editing), RX66–RX68 (the picker), RX69 (Dropdown Sand), RX70–RX72 (columns), RX74, RX76 (RE-18) | RX1 (the Program hears "edit-extensions" and places an editor), RX2–RX4 (store, Area templates), RX44, RX53, RX78 (the backend), RX75, RX77 |
 | RC | — | — | RC1–RC80 | — |
 | RL | — | — | RL1–RL77 | — |
 | PC | — | — | PC1–PC90 | — |
@@ -1991,3 +1991,8 @@ backend or another workstream's tool (each section's cross-references).
 | IF | — | — | IF1–IF54 | — |
 | IN | — | — | IN1–IN46 | — |
 | IR | — | — | IR1–IR36 | — |
+
+**Waiting on Content** (queued by `main` for Content's next round, 27 November): a 2,000-block body opening
+in steps of at most 0.5 ms (RV32, DE20: a smaller first window, a per-Record block cache, list rows built
+in deferred units; measured 1.15 ms warm, `DECISIONS.md` "Measurements"); an undo stack for local fields
+(RV56); an incremental re-cut of an edited block (DE75–DE77: today the whole body is cut again on a worker).

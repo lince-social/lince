@@ -114,6 +114,26 @@ between possible readings.
   only the blocks whose ids changed get new rows; an incremental cut of the edited block (`05ai` §3) is
   Content's to offer (asked).
 
+## Record extensions (RX)
+
+- **RE-17 — One row per pair of Record and schema; applying is a write of its values cell** (gap: the
+  design names no shape for extensions). `RecordQuery::Extensions { record }` answers one row per schema
+  the Record may use, each with an id of its own for the pair (the adapter interns a synthetic key), so
+  two editors on different Records never share a store cell. A row carries `name`, the schema's
+  definition as JSON in `schema` and the Record's values as JSON in `schema_values` (two fields of the
+  Records' range, 63–79). Applying, undoing and hiding are writes of `schema_values`
+  (`{"fields": {..}, "remove": bool}`, the whole draft over the Record's values): shown at once through
+  the store's overlay, the panel usable meanwhile, a refusal bringing the earlier values back with its
+  reason while the draft stays (RX46, RX50, RX52 changed); the adapter maps the write to the backend's
+  `RecordExtensions::Apply` with the revisions it read. The draft, the chosen schema (saved, RX73) and
+  the last change for undo live apart from the rows. Lists (schemas, a field's choices) filter as they
+  are typed, one continuous virtual list each (RX23, RX25, RX36 changed); a checkbox carries its role and
+  state (RX34 changed); choice menus are popups of the shared controls.
+- **RE-18 — Not built in this round** (the editor's core first): schema editing (RX55–RX65), the
+  Record and concept picker (RX66–RX68), "Record reference" and "Browse Records" (RX20–RX21), the
+  Dropdown Sand (RX69) and extension columns (RX70–RX72), "Retry same change" (RX9: with edits shown
+  at once a refused change is retried by applying again).
+
 ## Measurements
 
 - **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in

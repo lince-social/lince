@@ -21,6 +21,7 @@
 //! | [`host`] | parts of other tool crates, installed by the Program |
 //! | [`description`] | a Record's body: Raw, Pretty, Side by side (DE) |
 //! | [`view`] | the full Record view (RV) |
+//! | [`ext`] | Record extensions: the Extension Editor (RX) |
 //!
 //! The Program installs the tools once ([`Records::install`]) and gives each native item the
 //! builder of its kind ([`Records::builder`]); it reads what to save with [`Records::settings`]
@@ -30,6 +31,7 @@ pub mod actions;
 pub mod assign;
 pub mod date;
 pub mod description;
+pub mod ext;
 pub mod host;
 pub mod kit;
 pub mod queries;
@@ -44,17 +46,22 @@ use std::rc::Rc;
 /// under these names (`protein-authority`'s `record_schema::FIELDS`). The work fields
 /// (`estimate_min`, `spent_seconds`, `running_since`, `work_logs`) are read too; Life lists them,
 /// since it owns the work timer (agreed through `main`, 27 November): one name, one id.
-pub const FIELDS: [&str; 1] = ["assignees"];
+pub const FIELDS: [&str; 3] = ["assignees", "schema", "schema_values"];
 
 /// What a native item of the Record tools is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Kind {
     /// The full Record view of one Record (RV1–RV89).
     RecordView(view::ViewDef),
+    /// The Extension Editor (RX1–RX78).
+    Extensions(ext::ExtensionsDef),
 }
 
 struct Shared {
     views: Rc<view::ViewStore>,
+    extensions: Rc<ext::ExtStore>,
+    /// The Extension Editors' settings, as declared (the chosen schema is read at save time).
+    ext_defs: std::cell::RefCell<rustc_hash::FxHashMap<ItemId, ext::ExtensionsDef>>,
 }
 
 /// The installed Record tools and the view state they keep apart from their rows.
@@ -74,7 +81,7 @@ impl Records {
     /// (`World::schema`) should name [`FIELDS`] before the first tool is built.
     pub fn install(w: &mut World) -> Records {
         let views = Rc::new(view::ViewStore::new(w));
-        Records { shared: Rc::new(Shared { views }) }
+        Records { shared: Rc::new(Shared { views, extensions: Rc::default(), ext_defs: Default::default() }) }
     }
 
     /// The Record views' state: per Record, what to save ([`view::ViewStore::snapshot`]).
@@ -86,13 +93,25 @@ impl Records {
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {
             Kind::RecordView(def) => view::view(def, self.shared.views.clone()),
+            Kind::Extensions(def) => {
+                let shared = self.shared.clone();
+                let b = ext::editor(def.clone(), self.shared.extensions.clone());
+                Rc::new(move |w: &mut World, item, root| {
+                    shared.ext_defs.borrow_mut().insert(item, def.clone());
+                    b(w, item, root);
+                })
+            }
         }
     }
 
     /// What an item saves with the workspace, as the kind to rebuild it with; `None` for an item
     /// these tools did not build.
-    pub fn settings(&self, item: ItemId) -> Option<Kind> {
-        self.shared.views.def(item).map(Kind::RecordView)
+    pub fn settings(&self, w: &World, item: ItemId) -> Option<Kind> {
+        if let Some(d) = self.shared.views.def(item) {
+            return Some(Kind::RecordView(d));
+        }
+        let def = self.shared.ext_defs.borrow().get(&item).cloned()?;
+        Some(Kind::Extensions(self.shared.extensions.settings(w, item, &def)))
     }
 
     /// Closes an item: its rows, its placements and the queries it opened go
@@ -100,5 +119,7 @@ impl Records {
     pub fn close(&self, w: &mut World, item: ItemId) {
         w.remove_item(item);
         self.shared.views.forget(w, item);
+        self.shared.extensions.forget(w, item);
+        self.shared.ext_defs.borrow_mut().remove(&item);
     }
 }

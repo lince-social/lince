@@ -100,6 +100,10 @@ enum Step {
 
 const STEPS: [Step; 3] = [Step::Flat, Step::World, Step::Capture];
 
+/// The first frame's SPIR-V (the flat ubershader's and the background's vertex and fragment
+/// stages): a capture format's flat pipelines are made from it (DR-82).
+type FlatSpirv = (Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>);
+
 /// A step while it runs.
 struct Late {
     step: Step,
@@ -122,7 +126,7 @@ pub struct PipelineSet {
     gpu: Gpu,
     cache: Arc<super::cache::PipelineCache>,
     host: Vec<vk::Format>,
-    prim: Arc<(Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>)>,
+    prim: Arc<FlatSpirv>,
     /// Steps asked for, and steps done (made, or failed), by `Step`.
     wanted: [bool; 3],
     made: [bool; 3],
@@ -356,7 +360,7 @@ impl PipelineSet {
 /// The pipelines of `step` (DR-24, DR-82): DR-30's edge and rect pipelines for the host's formats
 /// (`Flat`); the world passes, the spatial ubershader and the blit for the host's formats
 /// (`World`); every pipeline of the capture formats that are not the host's (`Capture`).
-fn make_step(gpu: &Gpu, layout: vk::PipelineLayout, host: &[vk::Format], prim: &(Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>), cache: vk::PipelineCache, step: Step) -> GpuResult<LateSet> {
+fn make_step(gpu: &Gpu, layout: vk::PipelineLayout, host: &[vk::Format], prim: &FlatSpirv, cache: vk::PipelineCache, step: Step) -> GpuResult<LateSet> {
     let shared = gpu.shared.clone();
     let dev = &shared.device;
     let mut set = LateSet { shared: shared.clone(), by_format: Vec::new(), world: None };

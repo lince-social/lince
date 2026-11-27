@@ -82,17 +82,56 @@ an idle view composing nothing), unit tests (`queries`, `date`). Status per line
 
 ## Uncommitted or half-done (27 November, end of round 1)
 
-- `crates/next/src/records.rs`: the Record tools' wiring into lince-next on the Program's tool seam (P-69):
+- `crates/next/src/records.rs` (committed **undeclared**, see "The Program wiring" below): the Record tools' wiring into lince-next on the Program's tool seam (P-69):
   `is_kind`, `declare` (a Record view from `record.id`, an Extension Editor from `record.id` and
   `extensions.schema`, settings watched through `saving::watch`), `forget`, `install` (with root listeners
   that place a view or an editor through `store::add` when a tool emits `open-record` or
-  `edit-extensions`). **Written, undeclared, never compiled, uncommitted**: its five shared lines
-  (`Cargo.toml`, `main.rs`, `fields.rs` 63–65 and `TOOL_FIELDS`, `store.rs` `KINDS` and `TOOLS`, `window.rs`)
-  were sent to `main` exactly; Life's uncommitted wiring touches the same lines (array lengths), so
-  they wait for Life's commit. Apply them through a private index, check lince-next with the
-  wrapper on the whole tree, then commit the module with them.
+  `edit-extensions`). Committed undeclared and never compiled: its five shared lines wait for Life's
+  commit, since Life's uncommitted wiring touches the same lines (array lengths); `main`'s order (27
+  November): the next Records agent applies them.
 - Nothing else: the crate is committed (`e613b57c`, `229ab608`, `2c442687`, `68e9366e`, `16915213`,
   `ebd29042`).
+
+## The Program wiring: the five exact line sets (to apply after Life's wiring is committed)
+
+`crates/next/src/records.rs` is committed **undeclared** (no `mod` line, in no build, never compiled). The
+next Records agent applies these additive lines through a private index (07 §5), after Life has committed
+its own wiring in the same files, and checks lince-next with the rustc wrapper on the whole tree first
+(07 §3). Every array named here grows by one.
+
+1. `crates/next/Cargo.toml`, after `lince-tools-life = { path = "../tools-life" }`:
+   ```
+   lince-tools-records = { path = "../tools-records" }
+   ```
+2. `crates/next/src/main.rs`, after `mod programs;`:
+   ```
+   mod records;
+   ```
+3. `crates/next/src/fields.rs`, before the Life (80–99) comment, and in the tests' `TOOL_FIELDS`:
+   ```
+       // Records (63–79): a Record's assignees (the adapter adds each person's Record id); an extension schema's definition and a Record's values of it (rows of "extensions of record …").
+       (63, "assignees"),
+       (64, "schema"),
+       (65, "schema_values"),
+   ```
+   ```
+   ("lince-tools-records", &lince_tools_records::FIELDS)
+   ```
+4. `crates/next/src/store.rs`, in `KINDS` and in `TOOLS`:
+   ```
+       Entry { kind: crate::records::EXTENSIONS, name: "Extension Editor", description: "Schemas, fields and state labels", size: [660.0, 640.0], group: StoreGroup::Castles },
+   ```
+   ```
+   ToolKinds { is_kind: crate::records::is_kind, is_default: crate::records::is_default, declare: crate::records::declare, forget: crate::records::forget, starting: crate::records::starting_settings, seeded: crate::records::SEEDED, seed_ops: crate::records::seed_ops },
+   ```
+5. `crates/next/src/window.rs`, after `crate::boards::install(&mut c.w, first_shown);`:
+   ```
+   crate::records::install(&mut c.w);
+   ```
+
+**Until the adapter answers the Record tools' queries** (`crates/next/src/adapter/records.rs`, on the
+Program's `computed.rs` plug-in, P-73; next step 2), a Record view placed in lince-next shows "Loading
+Record…" and an Extension Editor "Loading schemas and fields…".
 
 ## Next steps, in order
 

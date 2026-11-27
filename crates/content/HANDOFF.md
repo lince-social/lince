@@ -538,7 +538,7 @@ files (2 ignored).
 4. The picker's name field (queue item 5): **blocked** — `lince_wire::files::FileMode` has only
    `Read` and `ReadWrite`; a create-only grant (a mode or a path grant for a file not yet there)
    is needed from the Backend and the Program's minting before the picker can name a new file.
-4. Overview: the Program sets `Model::overview_spaces` (agreed, first in its next round); edge
+4. Overview (its previews are live: the Program sets `Model::overview_spaces` since 849ece69); edge
    scrolling while dragging an item (OV33) on the Content-owned group offset — a Stage animation
    would need a Stage scroller shared by two elements, else Content steps the group once a frame
    only while the pointer is in the band; a hover highlight would need hover events from the

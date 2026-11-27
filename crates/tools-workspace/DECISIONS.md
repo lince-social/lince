@@ -456,7 +456,7 @@ In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
 3. The picker: a name field for a new file once the Backend grants create-only paths — still
    blocked at round 8 (`FileMode` is `Read` or `ReadWrite`; no create-only grant exists). The
    typed location is done (EL-47); the last folders across restarts (EL-49).
-4. Overview: previews done on this side (EL-51; the Program's `overview_spaces` next); dragging an
+4. Overview: previews done (EL-51; the Program sets `overview_spaces` since 849ece69, P-62); dragging an
    item to another workspace, edge scrolling on the Content-owned offset and file hover,
    four-finger gestures (the Stage's), the settings section (OV43–OV48).
 5. The toolbar on narrow outputs: done (EL-41, with the Stage's DS-46).

@@ -19,9 +19,9 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
   transaction; the arrows bring the focused control into view. The buttons sit where the Stage
   draws the items (`overview::fit`: content centred, 5 % margin a side, zoom ≤ 3, over the card's
   laid-out width) from `Model::overview_spaces` (`OverviewSpace { workspace, stage, content,
-  boxes }`), which the Program sets with `overview_items` — **agreed with the Program and queued
-  first in its next round; until then Overview shows no previews and places its buttons from
-  `overview_items`' fractions as before.** `Workspace::overview_backdrop`.
+  boxes }`), which the Program sets with `overview_items` when Overview opens — **since 849ece69
+  (its P-62), so lince-next shows the previews**; a workspace without one shows none and places
+  its buttons from `overview_items`' fractions. `Workspace::overview_backdrop`.
 - **The not-responding notice on its window** (EL-52; stage DS-74): one notice per hung window,
   pinned with `World::pin_to_window(item, window, [0.5, 0], [0, -38])` (its centre on the window's
   top edge), shown before pinned; goes at `PopupDismissed` (the window unmapped), at Wait, or when
@@ -426,8 +426,8 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
    paths (queued for its next round; the row is there). The typed location is done (EL-47, round
    6); the last folders across restarts are done on this side (EL-49, round 7; the Program's
    arm and file follow its current items).
-4. **Overview's previews: done on this side** (EL-51, round 8; the Program sets
-   `Model::overview_spaces`, queued first in its next round). Left: dragging an item to another
+4. **Overview's previews: done** (EL-51, round 8; the Program sets `Model::overview_spaces`
+   since 849ece69, its P-62). Left: dragging an item to another
    workspace, edge scrolling (the Stage's, on a list whose offset is Content's: a Stage-animated
    scroll would have to move both elements, so ask the Stage for a shared scroller or drive edge
    scrolling from Content's group), file hover and four-finger gestures (the Stage's); the

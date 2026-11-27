@@ -158,11 +158,13 @@ The script prints a summary of the run record (`target/next-seat/next-drm-….js
 The base nice is the nice value you started it at, 0 from a login shell.
 
 For the planes: a window is an overlay candidate when its program declares its content as video
-or game (`wp_content_type_v1`; render's DR-42), in an XRGB or XBGR buffer, or an ARGB or ABGR
-buffer whose opaque region covers the window (DR-84; the host takes those with their alpha
-ignored, `DECISIONS.md` H-25). A program that declares nothing (vkcube, Firefox's video, most
-games) stays composed while windowed and is scanned out directly when full screen. To see an
-overlay, run a program that declares video, such as mpv, in a window: its output line's
+or game (`wp_content_type_v1`; render's DR-42) or when it draws at the display's rate (16 new
+frames within half a second; it stays a candidate while it draws at least once a second, DR-86),
+in an XRGB or XBGR buffer, or an ARGB or ABGR buffer whose opaque region covers the window (DR-84;
+the host takes those with their alpha ignored, `DECISIONS.md` H-25). A window that goes quiet or
+translucent is drawn back into the composed frame in the same commit that drops its plane. A
+full-screen opaque window is scanned out directly. To see an overlay, run a program that draws
+continuously in a window, such as mpv playing a video or vkcube: its output line's
 `with overlays` rises above 0, and the Stage's `overlay_frames` rises with the program's frames.
 
 ### 4. The GPU floor, in a Park session

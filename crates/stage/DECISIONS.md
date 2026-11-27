@@ -4250,6 +4250,40 @@ differently from what it says; **interim** something that stands in until a late
   - Tests: `driver_env`'s unit test (nothing set while another thread runs; a program launched with
     the variable in its environment does not see it, another of the user's variables kept).
 
+- **DR-80 — An effect slice is a submission of its own in the frames' sequence** (`04c` C8, the 3D
+  workstream's F5; agreed with the 3D agent, main's reorder of round 11).
+  - **The shape.** C8 runs a user's effect only in a slice: its own submission, right after a
+    frame's (so the frame's fence never waits for it) or alone, at most one in flight, its estimate
+    in the GPU queue model, its timestamps teaching the program's cost. Here a slice takes a free
+    frame slot (its command buffer and query block) and a serial from the Stage's own counter
+    (`Stage::take_serial`), and signals the frames' timeline at that serial with DR-60's eventfd
+    armed for its point. Rather than a second timeline and pool: no second semaphore, syncobj
+    export, eventfd or `epoll` token; the staging ring's FIFO (released by serial, in queue order)
+    stays right if a slice stages anything; every release keyed by serial (scene sets, textures,
+    tables) covers a slice that ran after a frame, because a later serial completes later on the one
+    queue. The cost: one of the 8 slots while a slice is in flight, and gaps in the frames'
+    serials (`begin` only needs them to increase).
+  - **API** (`gpu/frame.rs`): `FramePool::begin_slice(serial) -> SliceEncoder` (a free slot, its
+    command buffer begun, its queries reset, the first timestamp; `Missing` without the timeline,
+    `Exhausted` with no free slot, refused at a serial not above the last); `SliceEncoder::{device,
+    gpu, cb, serial, staging, submit}` — `submit` writes the last timestamps, ends the buffer and
+    submits it under the queue lock, signalling the timeline and arming the eventfd, and returns a
+    `SliceTicket { serial, slot }`; dropped unsubmitted, the buffer is ended and its staging given
+    back. `FramePool::slice_done(ticket) -> Option<u32>`: once the timeline has reached the serial
+    (the value `on_fences` last read when the eventfd rang: no system call), frees the slot,
+    releases staging through the serial and returns the GPU time; `None` while it runs and for a
+    ticket already answered. The ring that completes a slice wakes the Stage like a frame's: step 0
+    reads the timeline, and the 3D workstream's `spatial_turn` (step 5) sees the slice done in the
+    same turn. The scheduling, the at-most-one rule, the GPU queue model's `submitted`/`completed`
+    for the slice's estimate and the compose line after `host.present` are the 3D workstream's.
+  - Tests: the ignored `gpu::frame::tests::a_slice_is_its_own_submission_in_the_frames_sequence`
+    (a slice's work done and timed, answered once, its slot free again; an abandoned slice gives its
+    slot back; a serial not above the last refused; every slot taken refuses the next; its staging
+    given back) on lavapipe with validation and GPU-assisted validation (no timeline there: the
+    test's slices are waited for at their submission, a path `begin_slice` refuses outside tests;
+    0 messages, 84 µs), then on the GPU on the frames' timeline under the hang watcher with the
+    Khronos layer (0 messages, a 64 KiB fill 26 µs) and without.
+
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`
   has (mapped, so pre-faulted there, DR-76); `FramePool::pin_staging_with(buffer, bindings)` swaps

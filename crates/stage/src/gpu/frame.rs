@@ -299,6 +299,9 @@ pub struct FramePool {
     watch: Option<super::fence::FenceWatch>,
     /// Whether a frame's sync file gets its vblank as a deadline (DR-25).
     deadlines: bool,
+    /// The newest slice waited for at its submission, on a device without the timeline (tests on
+    /// lavapipe only: `begin_slice` refuses there).
+    waited_through: u64,
 }
 
 impl std::fmt::Debug for FramePool {
@@ -334,6 +337,7 @@ impl FramePool {
             fast_records: 0,
             watch,
             deadlines,
+            waited_through: 0,
         };
         // From here, `Drop` cleans up whatever exists if a later step fails. One block of queries
         // per slot, then one per fast entry.
@@ -560,6 +564,193 @@ impl FramePool {
             }
         }
         times
+    }
+
+    /// Starts an effect slice (the 3D workstream's F5, `04c` C8; render's DR-80): a submission of
+    /// its own in the frames' sequence, at `serial` (the Stage's next serial, `Stage::take_serial`),
+    /// in a free frame slot. Its command buffer is begun with its first timestamp; the caller
+    /// records its work and submits it ([`SliceEncoder::submit`]). It signals the frames' timeline
+    /// at its serial, so it needs the timeline (DR-60): `Missing` without one, `Exhausted` with no
+    /// free slot.
+    pub fn begin_slice(&mut self, serial: u64) -> GpuResult<SliceEncoder<'_>> {
+        if self.watch.is_none() {
+            return Err(GpuError::Missing("the frames' timeline for an effect slice".into()));
+        }
+        self.begin_slice_in(serial)
+    }
+
+    /// [`FramePool::begin_slice`] on a device without the timeline: the slice is waited for at its
+    /// submission. Tests on lavapipe only.
+    #[cfg(test)]
+    fn begin_slice_waited(&mut self, serial: u64) -> GpuResult<SliceEncoder<'_>> {
+        self.begin_slice_in(serial)
+    }
+
+    fn begin_slice_in(&mut self, serial: u64) -> GpuResult<SliceEncoder<'_>> {
+        if serial <= self.last_submitted {
+            return Err(GpuError::Platform(format!("slice serial {serial} not above {}", self.last_submitted)));
+        }
+        let Some(slot) = self.slots.iter().position(|s| !s.busy) else {
+            return Err(GpuError::Exhausted("frame slots"));
+        };
+        let (cb, block) = (self.slots[slot].cb, slot as u32);
+        let dev = &self.shared.device;
+        // SAFETY: the slot is free, so its command buffer is neither pending nor recording (an
+        // abandoned frame or slice ended it); beginning it resets it (the pool allows per-buffer
+        // reset). Its queries are not in use for the same reason. Only the Stage thread uses this
+        // pool.
+        unsafe {
+            dev.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT)).ctx("vkBeginCommandBuffer")?;
+            dev.cmd_reset_query_pool(cb, self.queries, block * QUERIES_PER_FRAME, QUERIES_PER_FRAME);
+            dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.queries, block * QUERIES_PER_FRAME);
+        }
+        self.staging.begin_frame();
+        Ok(SliceEncoder { pool: self, slot, serial, cb, ended: false, submitted: false })
+    }
+
+    /// The GPU time of slice `t` once the frames' timeline has reached its serial (as last read
+    /// when the timeline's eventfd rang: no system call), freeing its slot and its staging; `None`
+    /// while it runs. A ticket already answered gives `None`.
+    pub fn slice_done(&mut self, t: SliceTicket) -> Option<u32> {
+        let reached = self.watch.as_ref().map_or(self.waited_through, |w| w.last_reached());
+        let s = self.slots.get_mut(t.slot)?;
+        if reached < t.serial || !s.busy || s.serial != t.serial {
+            return None;
+        }
+        s.busy = false;
+        let block = s.query_block;
+        self.staging.complete_through(t.serial);
+        let mut data = [[0u64; 2]; QUERIES_PER_FRAME as usize];
+        // SAFETY: the query range is the one this slice wrote (its slot's), reset by it and not by
+        // another submission since; the call does not wait (no WAIT flag) and writes at most
+        // `data`'s size.
+        let ok = unsafe { self.shared.device.get_query_pool_results(self.queries, block * QUERIES_PER_FRAME, &mut data, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WITH_AVAILABILITY) };
+        let ns = if ok.is_ok() && data.iter().all(|d| d[1] != 0) { (data[2][0].wrapping_sub(data[0][0]) as f64 * self.ns_per_tick).min(u32::MAX as f64) as u32 } else { 0 };
+        Some(ns)
+    }
+}
+
+/// A submitted effect slice: its serial on the frames' timeline and its frame slot
+/// ([`FramePool::begin_slice`], [`FramePool::slice_done`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SliceTicket {
+    pub serial: u64,
+    pub slot: usize,
+}
+
+/// An effect slice being recorded ([`FramePool::begin_slice`]). Dropped without
+/// [`SliceEncoder::submit`], nothing was submitted: its command buffer is ended and its staging
+/// given back.
+pub struct SliceEncoder<'a> {
+    pool: &'a mut FramePool,
+    slot: usize,
+    serial: u64,
+    cb: vk::CommandBuffer,
+    ended: bool,
+    submitted: bool,
+}
+
+impl std::fmt::Debug for SliceEncoder<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SliceEncoder").field("serial", &self.serial).field("slot", &self.slot).finish()
+    }
+}
+
+impl SliceEncoder<'_> {
+    pub fn device(&self) -> &ash::Device {
+        &self.pool.shared.device
+    }
+
+    pub fn gpu(&self) -> &Gpu {
+        &self.pool.gpu
+    }
+
+    /// The command buffer to record the slice's work into (begun; ended by `submit`).
+    pub fn cb(&self) -> vk::CommandBuffer {
+        self.cb
+    }
+
+    pub fn serial(&self) -> u64 {
+        self.serial
+    }
+
+    /// The slice's part of the staging ring, released when it completes.
+    pub fn staging(&mut self) -> StagingSlice<'_> {
+        self.pool.staging.slice()
+    }
+
+    /// Writes the last timestamp, ends the command buffer and submits it on the one queue,
+    /// signalling the frames' timeline at the slice's serial with the timeline's eventfd armed for
+    /// that point (DR-60), so its completion wakes the Stage like a frame's.
+    pub fn submit(mut self) -> GpuResult<SliceTicket> {
+        let dev = &self.pool.shared.device;
+        let block = self.slot as u32;
+        // SAFETY: recording into the slice's command buffer, then ending it. Its block's middle
+        // query is written too, so the block reads back whole (`slice_done`).
+        unsafe {
+            dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, block * QUERIES_PER_FRAME + 1);
+            dev.cmd_write_timestamp2(self.cb, vk::PipelineStageFlags2::ALL_COMMANDS, self.pool.queries, block * QUERIES_PER_FRAME + 2);
+            self.ended = true;
+            dev.end_command_buffer(self.cb).ctx("vkEndCommandBuffer")?;
+        }
+        let timeline = self.pool.watch.as_ref().map(|w| w.timeline());
+        let fence = self.pool.slots[self.slot].fence;
+        let cbs = [vk::CommandBufferSubmitInfo::default().command_buffer(self.cb)];
+        let signals = [vk::SemaphoreSubmitInfo::default().semaphore(timeline.unwrap_or_default()).value(self.serial).stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)];
+        let submit = vk::SubmitInfo2::default().command_buffer_infos(&cbs).signal_semaphore_infos(if timeline.is_some() { &signals[..] } else { &[] });
+        {
+            let queue = self.pool.shared.queue.lock().unwrap_or_else(|p| p.into_inner());
+            // SAFETY: the queue lock is held; the command buffer is complete; the timeline's value
+            // is this slice's serial, above every serial submitted before (`begin_slice`); without
+            // a timeline (tests) the slot's fence is unsignalled and unused (its slot was free).
+            unsafe { dev.queue_submit2(*queue, &[submit], if timeline.is_some() { vk::Fence::null() } else { fence }) }.ctx("vkQueueSubmit2")?;
+        }
+        self.submitted = true;
+        let serial = self.serial;
+        self.pool.staging.commit_frame(serial);
+        self.pool.last_submitted = serial;
+        let s = &mut self.pool.slots[self.slot];
+        s.busy = true;
+        s.serial = serial;
+        s.req_mhz = 0;
+        s.query_block = block;
+        s.fast = None;
+        s.reset_due = false;
+        match self.pool.watch.as_mut() {
+            Some(w) => {
+                if !w.arm(serial) {
+                    // The eventfd could not be armed: wait for the slice here, once, and read the
+                    // timeline, so `slice_done` finds it done. Not expected once the probe passed.
+                    w.wait(serial);
+                    w.reached();
+                }
+            }
+            None => {
+                // SAFETY: the fence belongs to this device and has the pending signal of the
+                // submission above; once it signalled nothing refers to it, so it may be reset.
+                unsafe {
+                    let _ = self.pool.shared.device.wait_for_fences(&[fence], true, u64::MAX);
+                    let _ = self.pool.shared.device.reset_fences(&[fence]);
+                }
+                self.pool.waited_through = serial;
+            }
+        }
+        Ok(SliceTicket { serial, slot: self.slot })
+    }
+}
+
+impl Drop for SliceEncoder<'_> {
+    fn drop(&mut self) {
+        if !self.submitted {
+            if !self.ended {
+                // SAFETY: the command buffer is recording (begun by `begin_slice`, not ended) and
+                // no pass is open in it.
+                unsafe {
+                    let _ = self.pool.shared.device.end_command_buffer(self.cb);
+                }
+            }
+            self.pool.staging.abort_frame();
+        }
     }
 }
 
@@ -1806,4 +1997,77 @@ impl Drop for FrameEncoder<'_> {
 fn probe_vertex() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_PROBE_VERTEX").is_ok_and(|v| v == "1"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gpu::ledger::Owner;
+    use crate::gpu::memory::{Buffer, MemoryKind};
+
+    /// Effect slices (render's DR-80) on a device: each is its own submission in the frames'
+    /// sequence, in a frame slot, with its timestamps; answered once; an abandoned one gives its slot
+    /// back; a serial not above the last is refused, and so is a slice with every slot taken.
+    /// Ignored: it needs a device (lavapipe with validation and GPU-assisted validation, where the
+    /// slices are waited for at their submission; then the GPU under the hang watcher, on the
+    /// frames' timeline: `--ignored a_slice_is_its_own_submission`).
+    #[test]
+    #[ignore = "needs a Vulkan device"]
+    fn a_slice_is_its_own_submission_in_the_frames_sequence() {
+        let gpu = Gpu::new(super::super::DeviceConfig::default()).expect("a device");
+        let mut pool = FramePool::new(&gpu).expect("frames");
+        let watched = pool.watch.is_some();
+        println!("frames' timeline: {watched}");
+        let out = Buffer::with_owner(&gpu, 64 << 10, vk::BufferUsageFlags::TRANSFER_DST, MemoryKind::HostRead, Owner::Other).expect("buffer");
+        let dev = gpu.shared.device.clone();
+        fn begin(pool: &mut FramePool, serial: u64) -> GpuResult<SliceEncoder<'_>> {
+            if pool.watch.is_some() { pool.begin_slice(serial) } else { pool.begin_slice_waited(serial) }
+        }
+        let wait = |pool: &mut FramePool, serial: u64| {
+            let t0 = std::time::Instant::now();
+            while watched && pool.timeline_reached() < serial {
+                assert!(t0.elapsed() < std::time::Duration::from_secs(10), "slice {serial} completes");
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        };
+        // A slice fills the buffer.
+        let enc = begin(&mut pool, 1).expect("slice");
+        // SAFETY: recording into the slice's begun command buffer; the buffer is live and
+        // TRANSFER_DST, the range whole and a multiple of four.
+        unsafe { dev.cmd_fill_buffer(enc.cb(), out.handle, 0, vk::WHOLE_SIZE, 0x5A5A_5A5A) };
+        let t = enc.submit().expect("submit");
+        assert_eq!((t.serial, pool.last_submitted()), (1, 1));
+        assert_eq!(pool.in_flight(), 1, "in a frame slot");
+        wait(&mut pool, 1);
+        let ns = pool.slice_done(t).expect("done");
+        println!("slice GPU time {ns} ns");
+        assert!(ns > 0, "the slice's timestamps read back");
+        assert!(pool.slice_done(t).is_none(), "answered once");
+        assert_eq!(pool.in_flight(), 0, "its slot free");
+        let mut back = [0u8; 16];
+        out.read_into(0, &mut back).expect("read back");
+        assert_eq!(back, [0x5A; 16], "the slice's work done");
+        // Not above the last serial: refused.
+        assert!(begin(&mut pool, 1).is_err());
+        // Abandoned: nothing submitted, its slot free for the next.
+        drop(begin(&mut pool, 2).expect("slice"));
+        assert_eq!((pool.in_flight(), pool.last_submitted()), (0, 1));
+        let mut enc = begin(&mut pool, 2).expect("slice");
+        let _ = enc.staging().push_pod(&[1u32; 64], 64).expect("staging");
+        let t = enc.submit().expect("submit");
+        wait(&mut pool, 2);
+        assert!(pool.slice_done(t).is_some());
+        assert_eq!(pool.staging_in_use(), 0, "its staging given back");
+        // Every slot taken (slices never answered): the next is refused, nothing changes.
+        let mut held = Vec::new();
+        for serial in 3..3 + FRAME_SLOTS as u64 {
+            held.push(begin(&mut pool, serial).expect("slice").submit().expect("submit"));
+        }
+        assert!(matches!(begin(&mut pool, 100), Err(GpuError::Exhausted(_))));
+        wait(&mut pool, 2 + FRAME_SLOTS as u64);
+        for t in held {
+            assert!(pool.slice_done(t).is_some());
+        }
+        assert_eq!(pool.in_flight(), 0);
+    }
 }

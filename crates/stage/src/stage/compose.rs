@@ -1733,6 +1733,14 @@ impl<H: Host> Stage<H> {
         Ok(Recorded { submitted: Submitted { serial, slot, fence, present_wait: None, staging_bytes }, region, commands: total_cmds, prims: total_prims, t_recorded: now_ns() })
     }
 
+    /// The Stage's next serial, for a submission of its own outside a frame: an effect slice
+    /// (`FramePool::begin_slice`, render's DR-80). The frames after it are numbered above it, and
+    /// every release keyed by serial (staging, tables, sets) covers it.
+    pub fn take_serial(&mut self) -> u64 {
+        self.serial += 1;
+        self.serial
+    }
+
     /// The null backend's frames take these GPU times from now on (ns): `script` in order, then
     /// `steady` for every later frame; 0 completes a frame at once. Tests of the frame clock against
     /// a slow or late GPU; ignored with a device.

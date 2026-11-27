@@ -140,6 +140,11 @@ impl FenceWatch {
         self.reached
     }
 
+    /// The timeline's value as last read ([`FenceWatch::reached`]): no system call.
+    pub(crate) fn last_reached(&self) -> u64 {
+        self.reached
+    }
+
     /// Blocks until point `serial` has signalled: a frame whose arm failed (never expected).
     pub(crate) fn wait(&self, serial: u64) {
         let (semaphores, values) = ([self.timeline], [serial]);

@@ -23,7 +23,8 @@
 //! [--iterations I] [--friction F] [--no-lone] [--wake-speed V] [--every S] [--diag] [--drag S]
 //! [--thread [--after S]] [--without boxes,meshes,grids] [--grid-tolerance T] [--no-ground]
 //! [--mover-reach R] [--corrective V] [--seed S] [--still-time S] [--sleep-under-load]
-//! [--contact-hz F] [--no-ccd] [--arrive N [--every-ticks T]] [--json]` (the world's settings and the spatial
+//! [--contact-hz F] [--static-hz F] [--settle-time S] [--no-ccd] [--arrive N [--every-ticks T]]
+//! [--json]` (the world's settings and the spatial
 //! tuning of D-49: friction, whether a card at
 //! rest sleeps on its own, and how fast a card must move to wake the sleepers it reaches;
 //! `--without`: the room without those kinds of static collider; D-51's tolerance of height
@@ -167,6 +168,8 @@ pub fn run(room: Room) {
     let under_load = flag("--sleep-under-load") || t.sleep_under_load;
     let contact_hz: f64 = arg("--contact-hz").and_then(|v| v.parse().ok()).unwrap_or(t.contact_hz);
     let ccd = !flag("--no-ccd") && t.ccd;
+    let static_hz: f64 = arg("--static-hz").and_then(|v| v.parse().ok()).unwrap_or(t.static_hz);
+    let settle_time: f64 = arg("--settle-time").and_then(|v| v.parse().ok()).unwrap_or(t.settle_time);
     let tuning = Tuning {
         spatial_friction: friction,
         lone_sleep: lone,
@@ -179,6 +182,8 @@ pub fn run(room: Room) {
         sleep_under_load: under_load,
         contact_hz,
         ccd,
+        static_hz,
+        settle_time,
         ..t
     };
     let name = room.name;
@@ -202,7 +207,7 @@ pub fn run(room: Room) {
         if cfg!(debug_assertions) { "debug" } else { "release" }
     );
     let label = format!("{label},\"room\":\"{name}\",\"without\":\"{without}\",\"grid_tolerance\":{grid_tolerance},\"ground\":{ground},\"mover_reach\":{mover_reach},\"corrective\":{corrective},\"seed\":{seed}");
-    let label = format!("{label},\"still_time\":{still_time},\"sleep_under_load\":{under_load},\"contact_hz\":{contact_hz},\"ccd\":{ccd}");
+    let label = format!("{label},\"still_time\":{still_time},\"sleep_under_load\":{under_load},\"contact_hz\":{contact_hz},\"ccd\":{ccd},\"static_hz\":{static_hz},\"settle_time\":{settle_time}");
     if flag("--thread") {
         threaded(sc, &label);
     } else {

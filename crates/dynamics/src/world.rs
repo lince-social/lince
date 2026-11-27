@@ -111,6 +111,10 @@ pub struct Tuning {
     pub contact_hz: f64,
     /// Spatial worlds: fast cards are swept against fixed colliders (rapier's CCD).
     pub ccd: bool,
+    /// Spatial worlds: the natural frequency of contacts against fixed colliders, Hz.
+    pub static_hz: f64,
+    /// Spatial worlds with lone sleep: how long the wider still test watches, seconds (D-49).
+    pub settle_time: f64,
 }
 
 impl Default for Tuning {
@@ -135,6 +139,8 @@ impl Default for Tuning {
             sleep_under_load: false,
             contact_hz: crate::engine::CONTACT_HZ,
             ccd: true,
+            static_hz: crate::engine::STATIC_HZ,
+            settle_time: crate::engine::SETTLE_STEPS as f64 * DT,
         }
     }
 }
@@ -607,6 +613,8 @@ fn engine_settings(s: &WorldSettings, t: &Tuning) -> EngineSettings {
         sleep_under_load: s.spatial && t.sleep_under_load,
         contact_hz: if s.spatial { t.contact_hz } else { crate::engine::CONTACT_HZ },
         ccd: !s.spatial || t.ccd,
+        static_hz: if s.spatial { t.static_hz } else { crate::engine::STATIC_HZ },
+        settle_steps: if s.spatial { (t.settle_time / DT).round().max(1.0) as u64 } else { crate::engine::SETTLE_STEPS },
     }
 }
 

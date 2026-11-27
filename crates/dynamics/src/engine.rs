@@ -67,7 +67,7 @@ const STILL_TURN: f64 = 0.052;
 /// orientation for this many steps, two seconds, is at rest however much it trembles. Without
 /// it, a few cards leaning on each other on a slope rocked for ten seconds after the rest of a
 /// 2,000-card pile had come to rest.
-const SETTLE_STEPS: u64 = 240;
+pub const SETTLE_STEPS: u64 = 240;
 const SETTLE_REACH: f64 = 4.0;
 /// Radians (15°).
 const SETTLE_TURN: f64 = 0.26;
@@ -86,6 +86,8 @@ pub const MOVER_REACH: f64 = 8.0;
 pub const CORRECTIVE_SPEED: f64 = 300.0;
 /// The natural frequency of contacts between two dynamic bodies by default, Hz: rapier's.
 pub const CONTACT_HZ: f64 = 30.0;
+/// The natural frequency of contacts against a fixed body by default, Hz: rapier's.
+pub const STATIC_HZ: f64 = 60.0;
 /// How far a static height grid may be simplified for contacts by default, units (D-51): the
 /// farthest any of its heights may lie from the coarser surface the cards meet.
 pub const GRID_TOLERANCE: f64 = 2.0;
@@ -251,6 +253,10 @@ pub struct EngineSettings {
     pub contact_hz: f64,
     /// Rapier: fast bodies are swept against fixed colliders (continuous collision detection).
     pub ccd: bool,
+    /// Rapier: the natural frequency of contacts against a fixed body, Hz (rapier's 60).
+    pub static_hz: f64,
+    /// With `lone_sleep`: steps of the wider still test (D-49: two seconds).
+    pub settle_steps: u64,
 }
 
 impl EngineSettings {
@@ -349,6 +355,8 @@ pub struct Rapier {
     still_steps: u64,
     /// A still body sleeps without waiting for the bodies resting on it; and up, against gravity.
     under_load: bool,
+    /// Steps of the wider still test (D-49).
+    settle_steps: u64,
     up: Vector,
 }
 
@@ -515,7 +523,7 @@ impl Rapier {
 
     /// Whether the body has held still long enough to sleep (D-49).
     fn is_still(&self, h: RigidBodyHandle) -> bool {
-        self.anchors.get(&h).is_some_and(|a| self.steps - a.since >= self.still_steps || self.steps - a.wide_since >= SETTLE_STEPS)
+        self.anchors.get(&h).is_some_and(|a| self.steps - a.since >= self.still_steps || self.steps - a.wide_since >= self.settle_steps)
     }
 
     /// After a step (D-49): each awake dynamic body whose centre left its still place by more
@@ -856,6 +864,7 @@ impl Engine {
         };
         let mut params = params;
         params.contact_softness.natural_frequency = r(s.contact_hz);
+        params.static_contact_softness.natural_frequency = r(s.static_hz);
         let mut e = Box::new(Rapier {
             params,
             pipeline: PhysicsPipeline::new(),
@@ -889,6 +898,7 @@ impl Engine {
             lifted: 0,
             still_steps: s.still_steps,
             under_load: s.sleep_under_load,
+            settle_steps: s.settle_steps,
             up: up(s.gravity),
         });
         e.rebuild_ground();
@@ -1331,8 +1341,9 @@ impl Engine {
             Engine::Rapier(e) => {
                 e.params.num_solver_iterations = s.iterations.max(1) as usize;
                 e.params.contact_softness.natural_frequency = r(s.contact_hz);
+                e.params.static_contact_softness.natural_frequency = r(s.static_hz);
                 e.params.max_ccd_substeps = usize::from(s.ccd);
-                (e.still_steps, e.under_load, e.up) = (s.still_steps, s.sleep_under_load, up(s.gravity));
+                (e.still_steps, e.under_load, e.up, e.settle_steps) = (s.still_steps, s.sleep_under_load, up(s.gravity), s.settle_steps);
                 let damp = old.damping != s.damping;
                 let sleep = old.sleep_speed != s.sleep_speed;
                 if damp || sleep {
@@ -1573,7 +1584,7 @@ mod tests {
     }
 
     fn settings() -> EngineSettings {
-        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false, mover_reach: 0.0, corrective_speed: CORRECTIVE_SPEED, still_steps: STILL_STEPS, sleep_under_load: false, contact_hz: CONTACT_HZ, ccd: true }
+        EngineSettings { spatial: false, rotation: false, slab: 16.0, damping: 4.0, sleep_speed: 2.0, iterations: 4, gravity: [0.0; 3], friction: FRICTION, lone_sleep: false, wake_speed: LONE_WAKE_SPEED, grid_tolerance: GRID_TOLERANCE, ground: false, mover_reach: 0.0, corrective_speed: CORRECTIVE_SPEED, still_steps: STILL_STEPS, sleep_under_load: false, contact_hz: CONTACT_HZ, ccd: true, static_hz: STATIC_HZ, settle_steps: SETTLE_STEPS }
     }
 
     #[test]

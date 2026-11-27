@@ -2075,7 +2075,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             "why": format!("{:?}", r.why),
             "counts": serde_json::to_value(r.n).unwrap_or_default(),
         })).collect::<Vec<_>>(),
-        "stage": { "txns_applied": report.counters.txns_applied, "chunk_patches": report.counters.chunk_patches, "frames_skipped": report.counters.frames_skipped },
+        // Every Stage counter (the three above keep their names), the loop's wake-ups by cause among them (render's round 12).
+        "stage": report.counters,
         // The watchdog (stage 2bf79bbc): Stage handler units over 4 ms, Content units over 2 ms,
         // long ones over 50 ms.
         "overruns": {

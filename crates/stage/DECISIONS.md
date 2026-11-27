@@ -4572,6 +4572,35 @@ differently from what it says; **interim** something that stands in until a late
     `spatial_null::the_h2_proof_sends_its_models_at_their_physics_level` (every model mesh at its
     physics level, the fixture having some coarser than their finest).
 
+- **DR-86 — A window that draws at the display's rate rides an overlay plane, whatever it says it
+  shows; empty subsurfaces do not count** (main's approval of 27 November: "more windows on overlay
+  planes" is one of the owner's almost-free optimizations; DR-42 took only windows whose program
+  says video or game, and Firefox's video and most games say nothing).
+  - **The rule** (`Surfaces::overlay_buffer`, `animating`): besides Video and Game windows, a
+    window comes onto a plane once it has latched 16 buffers within half a second (32 a second or
+    more, kept up for a quarter of a second at 60 Hz: the surface's ring of its last 16 latch
+    times), and stays while it latches something at least once a second. The gap between the two
+    is the hysteresis: a window drawing slowly (20 a second) or in bursts (12 frames, 600 ms apart)
+    never comes on, and one on a plane leaves for quiet at most once in a second. Leaving for
+    geometry (something above it, translucent, moved off its view) is at once, as before, and
+    coming back needs no new run of frames.
+  - **Quiet** (`overlays_quiet`): a plane showing a picture that no longer changes costs display
+    bandwidth the composed frame does not (the primary plane is scanned whole anyway), so a window
+    on a plane only for its rate is looked at again by a wake of its output `QUIET_NS` after its
+    last latch (asked when the plan takes it; a wake while it still draws asks for the next one,
+    one a second at most). Quiet, it is damaged where the plane shows it: the next composed frame
+    plans without it and draws it in the same commit that takes the plane off, so no frame shows
+    the hole. After that the output rests: no wake, no plan, no frame (test).
+  - **One surface showing something** (`Surfaces::single_shown`): a window whose subsurfaces hold
+    no buffer (mpv keeps two empty ones beside its toplevel) is a candidate by its root, for overlay
+    planes and direct scan-out alike; once a subsurface shows something it is composed again.
+  - **Cost:** O(1) per latch (the ring) and per candidate (two comparisons); nothing at rest.
+  - Tests (`planes_null`, virtual clock): a window with no content type on a plane after 16 frames
+    at the display's rate (not after 10), its frames then alone; quiet, it leaves in the frame that
+    redraws its rectangle, then nothing runs for 3 s, and it comes back when it draws again; slow
+    and burst drawing never offered; turning translucent leaves the plane in the frame that redraws
+    it; a window with two empty subsurfaces offered until one shows something.
+
 - **The ring for a World made on a worker** (the 3D workstream's DW-26, 70ac0fdd):
   `gpu::staging::ring_buffer(gpu, bytes)` makes, on any thread, the buffer a ring pinned at `bytes`
   has (mapped, so pre-faulted there, DR-76); `FramePool::pin_staging_with(buffer, bindings)` swaps

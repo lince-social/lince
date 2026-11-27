@@ -55,6 +55,8 @@ enum Seen {
     Dst(Vec<(u64, [i32; 4])>),
     /// The plan's candidates as offered: (buffer, its format, opaque).
     Formats(Vec<(u64, u32, bool)>),
+    /// A composed frame's damage: its serial and the box around it (x0, y0, x1, y1).
+    Damage(u64, [i32; 4]),
 }
 
 #[derive(Default)]
@@ -125,6 +127,9 @@ impl Host for PlaneHost {
         {
             let mut sh = self.shared.lock().unwrap();
             sh.seen.push(Seen::Frame(frame.serial));
+            let d = &self.inner.outputs()[o];
+            let b = damage.bounding_box(lince_stage::geom::IRect::from_size(d.width, d.height));
+            sh.seen.push(Seen::Damage(frame.serial, [b.x0, b.y0, b.x1, b.y1]));
             if !self.next_overlays.is_empty() {
                 sh.seen.push(Seen::Carried(frame.serial, self.next_overlays.clone()));
             }
@@ -724,5 +729,154 @@ fn a_surface_whose_opaque_region_covers_it_as_its_window_shows_it_has_its_alpha_
     r.surface(SurfaceCtl::Commit { surface: SURFACE, commit: Commit { serial: 3, attach: Attach::Unchanged, wants_frame: true, ..Default::default() } });
     r.pass(Duration::from_nanos(PERIOD));
     assert!(!opaque(&mut r), "an empty region");
+    r.stop();
+}
+
+
+/// Commits `buffers` to `SURFACE` in turn, one per refresh, `n` times from serial `first`, saying
+/// nothing of what it shows (no content type): a program drawing at the display's rate.
+fn draw_frames(r: &mut Running, buffers: &[u64], first: u64, n: u64) {
+    for k in 0..n {
+        commit_as(r, SURFACE, buffers[(k as usize) % buffers.len()], first + k, VIDEO, ContentType::None);
+        r.pass(Duration::from_nanos(PERIOD));
+    }
+}
+
+fn frames(seen: &[Seen]) -> usize {
+    seen.iter().filter(|s| matches!(s, Seen::Frame(_))).count()
+}
+
+fn plans(seen: &[Seen]) -> usize {
+    seen.iter().filter(|s| matches!(s, Seen::Plan(b) if !b.is_empty())).count()
+}
+
+/// Where the video window lands on the output (40, 60) to (360, 240).
+const VIDEO_DST: [i32; 4] = [40, 60, 360, 240];
+
+#[test]
+fn a_window_drawing_at_the_display_rate_rides_an_overlay_plane_whatever_it_shows() {
+    let mut r = start();
+    for b in 1..=3 {
+        import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
+    }
+    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+    // Fewer than 16 frames: not yet a candidate.
+    draw_frames(&mut r, &[1, 2, 3], 1, 10);
+    assert_eq!(plans(&r.seen()), 0, "ten frames are not a rate: {:?}", r.seen());
+    // At the display's rate for more than 16 frames: offered, carried, then its frames alone.
+    draw_frames(&mut r, &[1, 2, 3], 11, 12);
+    let seen = r.seen();
+    assert!(plans(&seen) > 0 && seen.iter().any(|s| matches!(s, Seen::Carried(..))), "on an overlay plane: {seen:?}");
+    let composed = frames(&seen);
+    draw_frames(&mut r, &[1, 2, 3], 23, 10);
+    let seen = r.seen();
+    assert!(overlay_commits(&seen).len() >= 8, "its frames go out alone: {seen:?}");
+    assert!(frames(&seen) <= composed + 1, "nothing composed for its frames: {seen:?}");
+    r.stop();
+}
+
+#[test]
+fn a_window_on_a_plane_for_its_rate_leaves_it_drawn_in_the_same_frame_once_quiet_then_nothing_runs() {
+    let mut r = start();
+    for b in 1..=3 {
+        import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
+    }
+    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+    draw_frames(&mut r, &[1, 2, 3], 1, 30);
+    assert!(r.seen().iter().any(|s| matches!(s, Seen::Carried(..))) && !overlay_commits(&r.seen()).is_empty(), "on an overlay plane: {:?}", r.seen());
+    // Quiet: within a second and a refresh the composed frame takes it back, drawing where the
+    // plane showed it in the frame whose commit drops the plane (no frame shows a hole there).
+    let n = r.seen().len();
+    r.pass(Duration::from_millis(1_100));
+    let later = r.seen()[n..].to_vec();
+    let serial = later.iter().find_map(|s| if let Seen::Frame(k) = s { Some(*k) } else { None }).unwrap_or_else(|| panic!("a composed frame once quiet: {later:?}"));
+    assert!(!later.iter().any(|s| matches!(s, Seen::Carried(k, _) if *k == serial)), "that frame drops the plane: {later:?}");
+    let damage = later.iter().find_map(|s| if let Seen::Damage(k, b) = s { (*k == serial).then_some(*b) } else { None }).expect("its damage");
+    assert!(damage[0] <= VIDEO_DST[0] && damage[1] <= VIDEO_DST[1] && damage[2] >= VIDEO_DST[2] && damage[3] >= VIDEO_DST[3], "it redraws the window where the plane showed it: {damage:?}");
+    // At rest: no frame, no plan, no wake for seconds.
+    let (seen, woken) = (r.seen().len(), r.status.frames[0].load(Ordering::Relaxed));
+    r.pass(Duration::from_secs(3));
+    assert_eq!((r.seen().len(), r.status.frames[0].load(Ordering::Relaxed)), (seen, woken), "nothing at rest: {:?}", &r.seen()[seen..]);
+    // Drawing again at the display's rate: back on a plane.
+    draw_frames(&mut r, &[1, 2, 3], 31, 24);
+    assert!(!overlay_commits(&r.seen()[seen..]).is_empty(), "back on an overlay plane: {:?}", &r.seen()[seen..]);
+    let report = r.stop();
+    assert!(report.counters.overlay_frames >= 8, "{:?}", report.counters);
+}
+
+#[test]
+fn a_window_drawing_in_bursts_or_slowly_stays_composed() {
+    let mut r = start();
+    for b in 1..=3 {
+        import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
+    }
+    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+    // 20 frames a second for two seconds: 16 latches take 750 ms, more than the half second.
+    for k in 0..40 {
+        commit_as(&mut r, SURFACE, [1, 2, 3][k % 3], k as u64 + 1, VIDEO, ContentType::None);
+        r.pass(Duration::from_millis(50));
+    }
+    // Bursts of 12 frames at the display's rate, 600 ms apart (the last 16 latches span more
+    // than half a second; 12 frames straight after the slow ones would not: 4 slow + 12 fast lie
+    // within 200 ms, a rate of 80 a second).
+    r.pass(Duration::from_millis(600));
+    for burst in 0..4u64 {
+        draw_frames(&mut r, &[1, 2, 3], 100 + burst * 20, 12);
+        r.pass(Duration::from_millis(600));
+    }
+    let seen = r.seen();
+    assert_eq!(plans(&seen), 0, "never offered: {seen:?}");
+    assert!(overlay_commits(&seen).is_empty());
+    r.stop();
+}
+
+#[test]
+fn a_window_on_a_plane_for_its_rate_that_turns_translucent_leaves_it_drawn_in_the_same_frame() {
+    let mut r = start();
+    for b in 1..=3 {
+        import_sized(&mut r, b, drm_format::ARGB8888, VIDEO[0], VIDEO[1]);
+    }
+    map_surface(&mut r, SURFACE, VIDEO_AT, [VIDEO[0] as f32, VIDEO[1] as f32]);
+    video_region(&mut r);
+    draw_frames(&mut r, &[1, 2, 3], 1, 30);
+    assert!(!overlay_commits(&r.seen()).is_empty(), "on an overlay plane: {:?}", r.seen());
+    // Its opaque region emptied with its next buffer: translucent, composed in that very frame.
+    let n = r.seen().len();
+    r.surface(SurfaceCtl::OpaqueRegion { surface: SURFACE, rects: Vec::new() });
+    draw_frames(&mut r, &[1, 2, 3], 31, 3);
+    let later = r.seen()[n..].to_vec();
+    let serial = later.iter().find_map(|s| if let Seen::Frame(k) = s { Some(*k) } else { None }).unwrap_or_else(|| panic!("composed: {later:?}"));
+    assert!(!later.iter().any(|s| matches!(s, Seen::Carried(k, _) if *k == serial)), "that frame drops the plane: {later:?}");
+    let damage = later.iter().find_map(|s| if let Seen::Damage(k, b) = s { (*k == serial).then_some(*b) } else { None }).expect("its damage");
+    assert!(damage[0] <= VIDEO_DST[0] && damage[1] <= VIDEO_DST[1] && damage[2] >= VIDEO_DST[2] && damage[3] >= VIDEO_DST[3], "it redraws the window where the plane showed it: {damage:?}");
+    assert!(overlay_commits(&later).is_empty(), "no overlay-only commit once translucent: {later:?}");
+    r.stop();
+}
+
+#[test]
+fn a_window_whose_subsurfaces_show_nothing_is_a_candidate_until_one_shows_something() {
+    const SUB: u64 = 9;
+    let mut r = start();
+    for b in 1..=4 {
+        import_sized(&mut r, b, drm_format::XRGB8888, VIDEO[0], VIDEO[1]);
+    }
+    import_sized(&mut r, 20, drm_format::XRGB8888, 40, 40);
+    // mpv's window: its toplevel and two empty subsurfaces.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let size = [VIDEO[0] as f32, VIDEO[1] as f32];
+    let tree = vec![TreeSurface { surface: SURFACE, offset: [0.0, 0.0], size }, TreeSurface { surface: SUB, offset: [0.0, 0.0], size }, TreeSurface { surface: SUB + 1, offset: [10.0, 10.0], size: [40.0, 40.0] }];
+    r.surface(SurfaceCtl::MapWindow { workspace: 0, pose: Pose::flat(VIDEO_AT[0], VIDEO_AT[1]), size, tree, reply: tx });
+    rx.recv_timeout(Duration::from_secs(30)).expect("reply").expect("a window");
+    commit_shown(&mut r, SURFACE, 1, 1, VIDEO, ContentType::Video);
+    commit_as(&mut r, SURFACE, 2, 2, VIDEO, ContentType::Video);
+    assert!(r.wait(WAIT, |_, sh| carried(&sh.seen, &[2])), "on an overlay plane: {:?}", r.seen());
+    // A subsurface shows something: composed again.
+    r.surface(SurfaceCtl::Commit { surface: SUB + 1, commit: Commit { serial: 1, attach: Attach::Buffer(20), damage: vec![[0, 0, 40, 40]], ..Default::default() } });
+    let n = r.seen().len();
+    commit_as(&mut r, SURFACE, 3, 3, VIDEO, ContentType::Video);
+    commit_as(&mut r, SURFACE, 4, 4, VIDEO, ContentType::Video);
+    r.pass(Duration::from_millis(50));
+    let later = r.seen()[n..].to_vec();
+    assert!(later.iter().any(|s| matches!(s, Seen::Frame(_))) && !later.iter().any(|s| matches!(s, Seen::Carried(_, b) if b.contains(&4))) && !overlay_commits(&later).contains(&vec![4]), "composed with its subsurface: {later:?}");
     r.stop();
 }

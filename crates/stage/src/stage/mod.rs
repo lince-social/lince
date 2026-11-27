@@ -1265,6 +1265,8 @@ impl<H: Host> Stage<H> {
                 }
                 // Or a held-back timed commit's frame is near (S-10, DR-34).
                 self.timed_wake(o, now);
+                // Or a window on an overlay plane for its rate may have gone quiet (render's DR-86).
+                self.overlays_quiet(o, now);
                 self.arm_dirty(now);
                 if self.outputs[o].clock.state == ClockState::Idle {
                     let action = self.outputs[o].clock.compose_idle();

@@ -236,7 +236,20 @@ pub(crate) struct SurfaceEntry {
     /// Its record's flags (`surface_flags`): `OPAQUE` while its opaque region covers it as its
     /// window shows it (render's DR-84; `refresh_surface_flags`).
     flags: u32,
+    /// When its last `LATCH_HISTORY` buffers were latched (a ring), and how many it latched: a
+    /// window drawing at the display's rate goes on an overlay plane (render's DR-86).
+    latched_at: [Ns; LATCH_HISTORY],
+    latches: u64,
 }
+
+/// Latches a window must make within `ANIMATING_NS` to become an overlay candidate by its rate
+/// alone (render's DR-86): 16 in half a second, 32 a second or more, kept up for a quarter of a
+/// second at 60 Hz.
+pub(crate) const LATCH_HISTORY: usize = 16;
+pub(crate) const ANIMATING_NS: Ns = 500_000_000;
+/// A window on an overlay plane by its rate leaves it once it has latched nothing for this long:
+/// the plane then costs display bandwidth for a picture the composed frame holds for nothing.
+pub(crate) const QUIET_NS: Ns = 1_000_000_000;
 
 /// What the Stage holds for a surface (`Stage::surface_probe`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -484,14 +497,46 @@ impl Surfaces {
     /// plane's blend mode None, host-drm's H-25), or keeps it composed where no plane can, and the
     /// composed frame ignores that alpha too (`surface_flags::OPAQUE`). A format the Stage cannot
     /// sample is never offered: a host may give the plane back at any frame.
-    pub(crate) fn overlay_buffer(&self, surface: u64, size: [f32; 2]) -> Option<(u64, [u32; 4])> {
+    ///
+    /// Or, whatever it says it shows, it draws at the display's rate (render's DR-86): it latched
+    /// `LATCH_HISTORY` buffers within `ANIMATING_NS` to come onto a plane, and stays (`staying`:
+    /// it is on one now) until it has latched nothing for `QUIET_NS`; the gap between the two keeps
+    /// a window that draws in bursts from moving onto a plane and off it again and again.
+    pub(crate) fn overlay_buffer(&self, surface: u64, size: [f32; 2], now: Ns, staying: bool) -> Option<(u64, [u32; 4])> {
         let s = self.surfaces.get(&surface)?;
-        if !matches!(s.content_type, ContentType::Video | ContentType::Game) {
+        if !matches!(s.content_type, ContentType::Video | ContentType::Game) && !Self::animating(s, now, staying) {
             return None;
         }
         let (buffer, src, opaque) = self.direct_buffer(surface, size)?;
         let desc = self.dmabuf_desc(buffer)?;
         (opaque && drm_format::info(desc.fourcc).is_some()).then_some((buffer, src))
+    }
+
+    /// Whether surface entry `s` draws at the display's rate (DR-86; see `overlay_buffer`).
+    fn animating(s: &SurfaceEntry, now: Ns, staying: bool) -> bool {
+        let n = s.latches;
+        if staying {
+            n > 0 && now.saturating_sub(s.latched_at[((n - 1) % LATCH_HISTORY as u64) as usize]) < QUIET_NS
+        } else {
+            n >= LATCH_HISTORY as u64 && now.saturating_sub(s.latched_at[(n % LATCH_HISTORY as u64) as usize]) <= ANIMATING_NS
+        }
+    }
+
+    /// When surface `surface` last latched a buffer, and whether it is on a plane only for its rate
+    /// (no content type that keeps it there): what the quiet check of a window on an overlay plane
+    /// needs (DR-86).
+    pub(crate) fn rate_only(&self, surface: u64) -> Option<Ns> {
+        let s = self.surfaces.get(&surface)?;
+        let n = s.latches.checked_sub(1)?;
+        (!matches!(s.content_type, ContentType::Video | ContentType::Game)).then(|| s.latched_at[(n % LATCH_HISTORY as u64) as usize])
+    }
+
+    /// The one surface of window `win` that shows something, when it is its root: the others
+    /// (empty subsurfaces, as mpv keeps two) draw nothing, so a plane showing the root shows the
+    /// window as the composed frame would (DR-86).
+    pub(crate) fn single_shown(&self, win: &WindowContent) -> Option<TreeSurface> {
+        let root = *win.tree.first()?;
+        win.tree[1..].iter().all(|t| self.surfaces.get(&t.surface).is_none_or(|s| s.tex == 0)).then_some(root)
     }
 
     /// Whether surface `surface`'s program accepts tearing (`presentation_hint` Async).
@@ -1081,6 +1126,8 @@ impl<H: Host> Stage<H> {
                 content_type: ContentType::None,
                 foreign_tex: None,
                 flags: 0,
+                latched_at: [0; LATCH_HISTORY],
+                latches: 0,
             };
             self.surfaces.surfaces.insert(surface, entry);
         }
@@ -1818,6 +1865,9 @@ impl<H: Host> Stage<H> {
                 BufKind::Shm(_) => (s.shm_tex, false, b.size, None),
             };
             let old_foreign = std::mem::replace(&mut s.foreign_tex, foreign);
+            // The window's drawing rate (DR-86): one entry per buffer latched.
+            s.latched_at[(s.latches % LATCH_HISTORY as u64) as usize] = now_ns();
+            s.latches += 1;
             let old = if matches!(b.kind, BufKind::Dmabuf { .. }) { s.current.replace(p.buffer) } else { s.current.take() };
             let first_or_resized = s.tex == 0 || s.size != size || s.view != p.view || s.y_inverted != y_inverted;
             s.tex = tex;

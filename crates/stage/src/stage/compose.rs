@@ -908,8 +908,9 @@ impl<H: Host> Stage<H> {
             return Ok(None);
         };
         Ok((|| {
-            let wc = self.surfaces.windows.get(win as usize).filter(|wc| wc.mapped && wc.tree.len() == 1)?;
-            let ts = wc.tree[0];
+            let wc = self.surfaces.windows.get(win as usize).filter(|wc| wc.mapped)?;
+            // One surface shows something: the root (empty subsurfaces draw nothing, DR-86).
+            let ts = self.surfaces.single_shown(wc)?;
             // The window's root: unrotated, unscaled by its pose, fully opaque, shown.
             let pl = &self.shell.placements;
             let r = row as usize;
@@ -979,9 +980,10 @@ impl<H: Host> Stage<H> {
     }
 
     /// The windows output `o` could show on overlay planes (P-11), bottom first, each with its
-    /// buffer's source rectangle: a mapped window whose one surface shows a video or a game in an
-    /// opaque buffer (`Surfaces::overlay_buffer`: without alpha, or with an opaque region over all
-    /// of it, render's DR-84), drawn by the output's bottom view (flat,
+    /// buffer's source rectangle: a mapped window one surface of which shows something, its root,
+    /// a video or a game or drawn at the display's rate (DR-86), in an opaque buffer
+    /// (`Surfaces::overlay_buffer`: without alpha, or with an opaque region over all of it, render's
+    /// DR-84), drawn by the output's bottom view (flat,
     /// unrotated, not a screen layer), its placement unrotated, fully opaque and shown, its
     /// rectangle on the output snapped to whole device px and inside the view; no command after
     /// its own in that view's list and nothing in a screen layer meets that rectangle (the planes
@@ -1025,15 +1027,20 @@ impl<H: Host> Stage<H> {
         // (position of its command in the list, the window).
         let mut found: [(usize, OnOverlay, [u32; 4]); MAX_OVERLAYS] = [(0, OnOverlay { window: 0, row: 0, buffer: 0, dst: IRect::default() }, [0; 4]); MAX_OVERLAYS];
         let mut n = 0;
+        let now = now_ns();
         for (wi, win) in self.surfaces.windows.iter().enumerate() {
             if n == MAX_OVERLAYS {
                 break;
             }
-            if !win.mapped || win.views & (1 << vi) == 0 || win.tree.len() != 1 {
+            if !win.mapped || win.views & (1 << vi) == 0 {
                 continue;
             }
-            let ts = win.tree[0];
-            let Some((buffer, src)) = self.surfaces.overlay_buffer(ts.surface, ts.size) else {
+            // One surface shows something: the root (empty subsurfaces draw nothing, DR-86).
+            let Some(ts) = self.surfaces.single_shown(win) else {
+                continue;
+            };
+            let staying = self.surfaces.planes.on_overlay(o, win.row);
+            let Some((buffer, src)) = self.surfaces.overlay_buffer(ts.surface, ts.size, now, staying) else {
                 continue;
             };
             let r = win.row as usize;
@@ -1144,11 +1151,57 @@ impl<H: Host> Stage<H> {
             }
         }
         was.clear();
+        // A window on a plane only for its rate is looked at again once it may have gone quiet
+        // (DR-86, `overlays_quiet`); a wake already asked for that is earlier stands.
+        let quiet_at = now
+            .iter()
+            .filter_map(|u| self.surfaces.windows.get(u.window as usize).and_then(|w| w.tree.first()).and_then(|t| self.surfaces.rate_only(t.surface)))
+            .min()
+            .map(|last| last.saturating_add(crate::stage::windows::QUIET_NS));
         let planes = &mut self.surfaces.planes;
         planes.overlays[o] = now;
         planes.overlays_spare = was;
         planes.candidates = cands;
         planes.set_overlay_due(o, false);
+        if let Some(at) = quiet_at {
+            let out = &mut self.outputs[o];
+            let action = out.clock.request_wake(now_ns(), at);
+            set_timer(&out.timer, action);
+        }
+    }
+
+    /// A wake of output `o` (DR-86): a window on one of its overlay planes only for its rate that
+    /// has latched nothing for `QUIET_NS` is damaged where the plane shows it, so the next frame
+    /// composes it and plans the planes without it — one atomic commit, no frame without it; one
+    /// still drawing is looked at again `QUIET_NS` after its last latch. Nothing for an output
+    /// without such a window, so nothing at rest.
+    pub(crate) fn overlays_quiet(&mut self, o: usize, now: Ns) {
+        let Some(v) = self.surfaces.planes.overlays.get(o).filter(|v| !v.is_empty()) else {
+            return;
+        };
+        let mut quiet = [None; MAX_OVERLAYS];
+        let mut next: Option<Ns> = None;
+        for (q, u) in quiet.iter_mut().zip(v.iter()) {
+            let Some(last) = self.surfaces.windows.get(u.window as usize).and_then(|w| w.tree.first()).and_then(|t| self.surfaces.rate_only(t.surface)) else {
+                continue;
+            };
+            let due = last.saturating_add(crate::stage::windows::QUIET_NS);
+            if due <= now {
+                *q = Some((u.dst, u.row));
+            } else {
+                next = Some(next.map_or(due, |t: Ns| t.min(due)));
+            }
+        }
+        for (dst, row) in quiet.into_iter().flatten() {
+            let rank = self.shell.placements.z_rank.get(row as usize).copied().unwrap_or(0);
+            self.outputs[o].damage.add(dst, rank);
+            self.outputs[o].dirty = true;
+        }
+        if let Some(at) = next {
+            let out = &mut self.outputs[o];
+            let action = out.clock.request_wake(now, at);
+            set_timer(&out.timer, action);
+        }
     }
 
     /// An overlay-only frame of output `o` (P-11): the windows on its overlay planes latched new

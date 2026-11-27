@@ -74,10 +74,9 @@ Nothing of this crate is uncommitted after the commit that adds this file.
     `entries(w)` (tracked);
   - date fields: a newtype around `Rc<dyn Fn(&mut World, NodeIdx, RecordId, bool /*due*/)>` wrapping
     `date_picker::date_button`.
-- The Program's field catalogue must name `lince_tools_boards::FIELDS` and, once committed there, this round's
-  `privacy`, `parts`, `plan`, `tool`, `transcript`, `mentions`, `delivery`, `delivery_error` (`main` passed the
-  lines; `transcript` and `mentions` are uid lists in `adapter/rows.rs`'s `ID_LISTS`). Add them to `FIELDS`
-  when the Program has them.
+- The Program's field catalogue must name `lince_tools_boards::FIELDS`, this round's `privacy`, `parts`,
+  `plan`, `tool`, `transcript`, `mentions`, `delivery`, `delivery_error` included (the Program's 55–62,
+  `795163f9`; `transcript` and `mentions` are uid lists in `adapter/rows.rs`'s `ID_LISTS`).
 
 ## Contracts with the Program (typed, one source of truth)
 
@@ -115,7 +114,7 @@ inspections and actions, calls and membership, the timestamp rule.
 
 ## Next steps, in order
 
-1. The adapter in `adapter/boards.rs` after the Program's refactor (above), with the eight fields joining `FIELDS`.
+1. The adapter in `adapter/boards.rs` after the Program's refactor (above).
 2. The streamed reply's cost (DECISIONS, round 3 measurements): update a growing block's text in place instead
    of rebuilding its row, toward `05aa`'s 20–50 µs.
 3. The ontology's knowledge archives and imports, previews and saving (B-49); the pasted-package inspections'

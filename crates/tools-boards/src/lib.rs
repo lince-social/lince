@@ -47,7 +47,7 @@ use std::rc::Rc;
 
 /// Fields the boards read beyond the Program's Record fields, by name: the Program's catalogue must
 /// name them (`05x`: Content never hard-codes an id).
-pub const FIELDS: [&str; 27] = ["source", "message", "occurrences", "last_seen", "predicate", "predicate_id", "target", "address", "amount", "unit_name", "role", "name", "original_name", "concept_id", "origin", "source_record", "author_name", "message_state", "visibility", "concept_count", "organ_count", "permanent", "parents", "linguas", "language", "preferred", "personal"];
+pub const FIELDS: [&str; 35] = ["source", "message", "occurrences", "last_seen", "predicate", "predicate_id", "target", "address", "amount", "unit_name", "role", "name", "original_name", "concept_id", "origin", "source_record", "author_name", "message_state", "visibility", "concept_count", "organ_count", "permanent", "parents", "linguas", "language", "preferred", "personal", "privacy", "parts", "plan", "tool", "transcript", "mentions", "delivery", "delivery_error"];
 
 /// What a native item of the boards is.
 #[derive(Clone, Debug, PartialEq)]

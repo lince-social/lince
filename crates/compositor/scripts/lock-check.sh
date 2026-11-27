@@ -21,9 +21,12 @@
 #
 # With --confine-mid-batch (round 6, the Compositor's I-11 for confinements) the probe asks at
 # start for a confinement to the middle half of its surface; the click that gives it the
-# keyboard comes in one write with 200 relative motions of (3, 1), which carry the pointer well
-# past the region's edge before lince-next hears of the confinement. Every motion while it holds
-# must stay inside the region (the summary's held_outside: 0); the probe lets go after 300.
+# keyboard comes in one write with 100 relative motions of (3, 1), which carry the pointer
+# 300 px right, past the region's edge (225 px from the middle), before lince-next hears of the
+# confinement. Every motion while it holds must stay inside the region (the summary's
+# held_outside: 0). The inner Niri's own pointer escaped meanwhile (lince-next could not confine
+# it in time, nested), so 100 motions back bring it into the region, where it is confined from
+# then on; the clicks, the wheel and 200 more follow, and the probe lets go after 300.
 #
 # usage: lock-check.sh <out-dir> <lince-next | --direct> [--confine | --mid-batch | --confine-mid-batch]
 # --direct runs the probe in the inner Niri itself: the baseline, the same program under Niri.
@@ -113,11 +116,11 @@ if [ "$mode" = "--mid-batch" ]; then
   # lets go at 100 held, and the remaining 100 move the cursor again.
   vp burst 30 3 1 500 clicks 5 10 wheel 5 10 burst 130 3 1 500 wait 500
 elif [ "$mode" = "--confine-mid-batch" ]; then
-  vp click-burst 200 3 1 wait 500
+  vp click-burst 100 3 1 wait 500
   shot held
-  # 200 relative motions held so far: 30 more, the clicks and the wheel, then the rest; the probe
-  # lets go at 300 held, and the remaining 100 move the cursor again.
-  vp burst 30 3 1 500 clicks 5 10 wheel 5 10 burst 170 3 1 500 wait 500
+  # 100 held so far: 100 back, the clicks and the wheel, then 200 more; the probe lets go at 300
+  # held, and the remaining 100 move the cursor again.
+  vp burst 100 -3 -1 500 clicks 5 10 wheel 5 10 burst 200 3 1 500 wait 500
 else
   vp click wait 500
   shot held

@@ -1839,11 +1839,13 @@ mod tests {
 
         /// For a drop onto an element: the element (100 × 100 at (−545, 0), pixels (45..145,
         /// 310..410), left of the window), the engine's grants table the Program mints into, and
-        /// Content's ends of the rings.
+        /// Content's ends of the rings with the Stage's grants, for a test that plays Content or
+        /// runs it.
         struct Dropping {
             item: lince_wire::ItemId,
             table: engine::file_grants::FileGrants,
             content: lince_wire::ContentEnds,
+            grants: lince_wire::ContentGrants,
             _data: tempfile::TempDir,
         }
 
@@ -1857,6 +1859,12 @@ mod tests {
         /// As [`open_window_with`]; with `not_responding_after`, a pinged program has that long
         /// to answer.
         fn open_window_cfg(dropping: bool, not_responding_after: Option<Duration>) -> Option<(Opened, Option<Dropping>)> {
+            open_window_full(dropping, not_responding_after, None)
+        }
+
+        /// As [`open_window_cfg`]; with `fonts`, the Stage's font database (the one a test gives
+        /// the Content it runs).
+        fn open_window_full(dropping: bool, not_responding_after: Option<Duration>, fonts: Option<std::sync::Arc<lince_stage::text::font::FontDb>>) -> Option<(Opened, Option<Dropping>)> {
             let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") else {
                 eprintln!("no XDG_RUNTIME_DIR: the Compositor has nowhere to listen; skipped");
                 return None;
@@ -1865,13 +1873,13 @@ mod tests {
             // The other ends stay open for the Stage's whole run.
             std::mem::forget(_dynamics);
             let output = HeadlessOutput { name: "N".into(), width: 1_280, height: 720, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 };
-            let cfg = NullStageConfig { outputs: vec![output], ..NullStageConfig::default() };
+            let cfg = NullStageConfig { outputs: vec![output], fonts, ..NullStageConfig::default() };
             let places = Places::new([900.0, 600.0]);
             let (mut stage, socket, dropping) = if dropping {
                 let data = tempfile::tempdir().expect("a data folder");
                 let table = engine::file_grants::FileGrants::with_data_folder(data.path().join("files"));
                 let minted = table.clone();
-                let (stage, _grants, ((socket, windows), item)) = spawn_null_with(cfg, stage_ends, move |stage| {
+                let (stage, grants, ((socket, windows), item)) = spawn_null_with(cfg, stage_ends, move |stage| {
                     let ws = stage.add_workspace();
                     let view = stage.add_view(0, ws);
                     stage.set_camera(view, [0.0, 0.0], 1.0);
@@ -1890,7 +1898,7 @@ mod tests {
                     ((socket, item), ext)
                 })
                 .expect("the null Stage");
-                (stage, (socket, windows), Some(Dropping { item, table, content, _data: data }))
+                (stage, (socket, windows), Some(Dropping { item, table, content, grants, _data: data }))
             } else {
                 std::mem::forget(content);
                 let (stage, _grants, socket) = spawn_null_with(cfg, stage_ends, move |stage| {
@@ -2384,6 +2392,100 @@ mod tests {
             assert!(!on_canvas, "a drop on a program is no drop on the canvas");
             drop(queue);
             let _ = stage.stop();
+        }
+
+        /// Native content moved into a program, end to end (the Compositor's X-09 and G-06,
+        /// shell's DS-65, Content's C-114): a field's selected text dragged out of an element on
+        /// the canvas into a program window, which takes it as a move — it reads the text and
+        /// finishes with the move action — and Content, told of the move, removes the text from
+        /// the field. The real Stage on its null host, the Program's extension with the
+        /// Compositor, real Content and a real Wayland program.
+        #[test]
+        #[ignore = "through the real Stage the press on the field's selection never becomes a drag into the program (Content's C-114 runs on the stage double); the Compositor's HANDOFF §6b"]
+        fn a_fields_text_moved_into_a_program_leaves_the_field() {
+            use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
+            use lince_content::world::{FieldBinding, World};
+            use lince_wire::{Kind, Mods};
+            use std::cell::Cell;
+            use std::rc::Rc;
+            const TEXT: &str = "text/plain;charset=utf-8";
+            let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
+            let Some((Opened { mut stage, mut queue, mut p, _keep, .. }, Some(d))) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts))) else { return };
+            let Dropping { item, content: ends, grants, _data, .. } = d;
+            // Content: the element (pixels 45..145 × 310..410) holds a field, 30 px high at its
+            // top, with "Buy milk"; it hands back the field's text when the Stage stops.
+            let content = std::thread::spawn(move || {
+                let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
+                let field = Rc::new(Cell::new(None));
+                let made = Rc::clone(&field);
+                c.w.add_item(item, "Note", Rc::new(move |w: &mut World, _, root| {
+                    let ink = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(20, 22, 28, 255) };
+                    let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(30.0)), Visual::NONE, ink, FieldBinding::Local, false);
+                    w.set_field_text(f, "Buy milk");
+                    made.set(Some(f));
+                }));
+                let c = c.run(ends, None);
+                field.get().and_then(|f| c.w.field_text(f).map(str::to_string))
+            });
+            let glyphs = |stage: &mut StageHandle| stage.probe(0).map_or(0, |v| v.prims.iter().filter(|p| p.kind_bits() == Kind::Glyph as u32).count());
+            let patience = Duration::from_secs(30);
+            let deadline = Instant::now() + patience;
+            while glyphs(&mut stage) == 0 && Instant::now() < deadline {
+                stage.send(StageCtl::Redraw { output: 0 });
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(glyphs(&mut stage) > 0, "the field's text reached the screen");
+            // A click on the field takes the keyboard, and Ctrl+A selects all its text.
+            let on_text = [65.0, 325.0];
+            stage.send(StageCtl::Pointer { output: 0, pos: on_text, kind: PointerCtl::Motion });
+            stage.send(StageCtl::Pointer { output: 0, pos: on_text, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            stage.send(StageCtl::Pointer { output: 0, pos: on_text, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            std::thread::sleep(Duration::from_millis(300));
+            for pressed in [true, false] {
+                stage.send(StageCtl::KeyEvent { keysym: 0x61, code: 30, pressed, repeat: false, mods: Mods(Mods::CTRL), text: None, t_dev: lince_wire::now_ns() });
+            }
+            std::thread::sleep(Duration::from_millis(300));
+            // A press on the selection that travels: Content offers the text as a move, and the
+            // drag goes over the window until the program hears it.
+            stage.send(StageCtl::Pointer { output: 0, pos: on_text, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            for k in 1..=4 {
+                stage.send(StageCtl::Pointer { output: 0, pos: [on_text[0] + 3.0 * f64::from(k), on_text[1]], kind: PointerCtl::Motion });
+            }
+            let deadline = Instant::now() + patience;
+            let mut x = 280.0;
+            while p.dnd.is_none() && Instant::now() < deadline {
+                x = if x == 280.0 { 290.0 } else { 280.0 };
+                stage.send(StageCtl::Pointer { output: 0, pos: [x, 110.0], kind: PointerCtl::Motion });
+                let _ = queue.roundtrip(&mut p);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            assert!(p.dnd.is_some(), "the drag entered the program");
+            assert_eq!(p.offered, [TEXT]);
+            // The program takes it as a move, and it is dropped there.
+            let (serial, offer) = p.dnd.clone().expect("an offer");
+            offer.accept(serial, Some(TEXT.into()));
+            offer.set_actions(wl_data_device_manager::DndAction::Move, wl_data_device_manager::DndAction::Move);
+            assert!(queue.roundtrip(&mut p).is_ok());
+            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| p.dnd_dropped), "dropped on the program");
+            let (mut read, write) = std::io::pipe().expect("a pipe");
+            offer.receive(TEXT.into(), write.as_fd());
+            assert!(queue.roundtrip(&mut p).is_ok());
+            drop(write);
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut read, &mut text).expect("the text");
+            assert_eq!(text, "Buy milk");
+            offer.finish();
+            assert!(queue.roundtrip(&mut p).is_ok());
+            // Content hears the move and removes the text: the field's glyphs leave the screen.
+            let deadline = Instant::now() + patience;
+            while glyphs(&mut stage) > 0 && Instant::now() < deadline {
+                stage.send(StageCtl::Redraw { output: 0 });
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            drop(queue);
+            let _ = stage.stop();
+            assert_eq!(content.join().expect("Content stops"), Some(String::new()), "the field gave its text away");
         }
 
         /// A program that stops answering while someone uses it is not responding (the

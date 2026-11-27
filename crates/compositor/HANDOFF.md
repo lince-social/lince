@@ -3,8 +3,8 @@
 The protocol side of Lince's new interface core: other programs' windows (Wayland, and X11
 through Xwayland), on Smithay 0.7, driven from the Stage thread. Read with
 [`DECISIONS.md`](DECISIONS.md) (every gap, deviation and reading, numbered); this file says where
-the crate stands and how to continue. Owner: the Compositor workstream (`compositor`), round 5
-from 26 November afternoon (rounds 1–4 before). Shared rules:
+the crate stands and how to continue. Owner: the Compositor workstream (`compositor`), round 6
+from 26 November evening (rounds 1–5 before). Shared rules:
 `.agents/reports/interface-architecture/07-workstreams.md`. The glue in
 `crates/next/src/programs.rs` is this workstream's too, by `main`'s standing permission (the
 Program edits that file as well: exact edits only, commits through 07 §5's guarded form).
@@ -41,7 +41,7 @@ Globals offered (all on the Stage thread):
 | Shells | `xdg_wm_base` v6 (toplevels, popups with grabs W-03/W-04), `zxdg_decoration_manager_v1` (W-05), `zwlr_layer_shell_v1` (W-07/W-08), `ext_session_lock_manager_v1` (X-03), `xdg_activation_v1` (I-06), `xwayland_shell_v1` + Xwayland (X-06) | the Stage sizes every window (W-01) |
 | Seat | `wl_seat` (keyboard with the Stage's masks I-09, pointer, touch), `wp_cursor_shape_manager_v1`, `zwp_pointer_constraints_v1` (I-04), `zwp_relative_pointer_manager_v1`, `zwp_pointer_gestures_v1`, `zwp_tablet_manager_v2` (I-10), `zwp_keyboard_shortcuts_inhibit_manager_v1` (I-05), `zwp_idle_inhibit_manager_v1` | coordinates surface-local; the Stage hit-tests (I-01) |
 | Text | `zwp_text_input_v3`, `zwp_input_method_v2` (+ popup, keyboard grab), `zwp_virtual_keyboard_v1` (I-07/I-08) | one input method for programs and native fields |
-| Data | `wl_data_device_manager` v3 (own, X-02: drops onto the canvas), `zwp_primary_selection_device_manager_v1` | selections never read here (X-01) |
+| Data | `wl_data_device_manager` v3 (own, X-02: drops onto the canvas), `zwp_primary_selection_device_manager_v1`, XDND with X11 programs both ways (X-10) | selections never read here (X-01) |
 | Scale | `wp_fractional_scale_manager_v1` (X-05) | `set_surface_scale` per tree |
 | Capture | `ext_image_capture_source_v1` (output, toplevel), `ext_image_copy_capture_v1`, `zwlr_screencopy_v1` v3, `ext_foreign_toplevel_list_v1` (C-01..C-03) | private by default; capability-gated (X-04) |
 
@@ -50,6 +50,12 @@ Hot-path costs measured in round 2 (`fast` profile, under the lock, desktop in u
 11.2 µs, a key with the Stage's masks 1.7 µs, idle dispatch 0.6 µs.
 
 ## 3. Rounds
+
+**Round 6 (26 November, evening), queue in order (`main`'s brief): the remaining correctness gaps
+that real programs hit, in park mode.** A late `wl_pointer`'s enter (and the keyboard's and
+selection devices' state for objects made late); a confinement activated mid-batch; a move, not
+a copy, into a program end to end with Content removing what moved; X11 drag and drop (XDND);
+cursor capture sessions and tablet pads if Smithay allows. State of each in §7 "Round 6".
 
 **Round 5 (26 November, afternoon), queue in order (`main`'s brief): games and programs behaving
 natively — input, drops, responsiveness.** Pointer-lock leaks (no absolute motion to a locked
@@ -87,7 +93,10 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 
 - Tests use real `wayland-client` connections over socket pairs on the test thread (T-01,
   `tests/common/mod.rs`). `tests/xwayland.rs` needs `Xwayland` (in the `.#interface` shell);
-  `tests/capture.rs`'s grim test needs `grim` and skips without it.
+  its XDND tests run a real X11 drop target (x11rb, a thread) and one waits out the 5 s
+  patience of a drop that never finishes. `tests/late.rs` covers objects programs make late.
+  `tests/capture.rs`'s grim test needs `grim` and skips without it. The harness's data source
+  writes more than 32 KiB from a thread of its own (the reader runs on the test thread).
 - **Benchmarks** (`tests/bench.rs`, ignored by default) time the compositor's side only. Run
   under the measuring lock (07 §4), `fast` profile, launched directly:
 
@@ -120,7 +129,10 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   the bursts while the lock holds (`buttons_held`, `axes_held`: they must arrive with no motion),
   and `--mid-batch` makes the probe ask for its lock at start, so the click that gives it the
   keyboard activates it in the middle of one batch: `virtual-pointer click-burst` writes the
-  press, 40 relative motions and the release at once.
+  press, 40 relative motions and the release at once. `--confine-mid-batch` (round 6) does the
+  same with a confinement to the middle half of the probe and 200 relative motions in the
+  click's write, which carry the pointer past the region's edge before lince-next hears of the
+  confinement; the probe's `held_outside` must be 0.
 
 ## 5. Public API in one screen
 
@@ -151,10 +163,19 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 
 ## 6. Known issues and open questions
 
-- **Waiting on the Stage (round 5):** shell's canvas-drag API (§6b item 1). Round 4's waits
-  (`ProgramEv::Leave`, confinement on the nested host, unmapping, `set_program_cursor`,
-  `WindowOutputs`) are all in and wired.
-- **Not covered by I-11:** a confinement activated within one batch (DECISIONS I-11).
+- **Upstreamable patches (the owner's call, as for V-02):** vendored Smithay's V-01 items 5–7
+  (round 6): objects made late hear the seat's state (a pointer's enter, the keyboard's masks,
+  the primary selection), an inactive constraint hears no `unlocked`/`unconfined` at a leave,
+  and the window manager's two hooks for protocols it lacks (`X11Wm::connection`,
+  `XwmHandler::xwm_event`). Each is marked `// lince:` and listed with what wlroots does in
+  DECISIONS V-01.
+- **The field's move through the real Stage** (queue item 3): routed by `main` to shell's agent
+  (it works in drag and holds a Content one-off), which drops the `#[ignore]` of
+  `a_fields_text_moved_into_a_program_leaves_the_field` once it passes (§7 "Round 6").
+- **A flaky glue test under load:** round 5's `a_granted_file_dragged_out_of_a_card_drops_into_a_program`
+  failed once at "the drag entered the program" in a parallel `programs::` run at load 19
+  (26 Nov 23:55), and passes alone and beside the move test. Its motion loop waits 30 s; under
+  that load the parallel null Stages may need longer, or the drag mode may race the first motion.
 - **The classified rerun after render's DR-37..DR-41** (26 Nov 01:24–01:33, the fast lince-next
   of 00:55 frozen as `target/next-compositor/bench/lince-next-r4-fast`, nested, high-weight
   scope, 8 s runs; run 1 whole and run 2 for probe and vkcube, cut to keep the hold under 20 min;
@@ -210,31 +231,115 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   windows with input and showing "not responding" (the Stage's clock); a `fast` lince-next for
   gate figures (the Program builds it).
 
-## 6b. Next steps, in order (end of round 5, 26 November)
+## 6b. Next steps, in order (end of round 6, 26 November)
 
-Round 4's list is done: `WindowOutputs` (render, DR-48), mpv nested (0 dropped in the Program's
-table), shell's two confinement items (89f71adf), kept file grants (P-39), the lock's first
-instant and pings (round 5). Round 5's canvas-drag wiring is in (ab24c6cf, on shell's DS-65), and
-the Program connects the not-responding set to Content's `Model::not_responding` (d512235a),
-removing the glue's `expect(dead_code)` in the same edit.
+Round 6's queue is done but for item 3's end-to-end test through the real Stage and item 5
+(§7 "Round 6"). Round 5's list was done before it.
 
-1. **Game input, nested, is done for locks and confinement** (§7 round 5). To recheck after
-   changes: `crates/compositor/scripts/next-build.sh build`, freeze the binary with its tree, then
-   `nix develop .#interface -c crates/compositor/scripts/lock-check-all.sh <out> <lince-next>`
-   (every variant through `run-guarded.sh` and `hang-watch.sh`). Expect under the lock:
-   `motions_held` 0, `buttons_held` 5 (6 with `--mid-batch`'s own press), `axes_held` 5,
-   `relative_held` 100 with exact sums, `leaves_held` 0. A Steam game only with the owner's
-   go-ahead.
-2. A move dragged into a program: extend the granted-file drop test with a program that takes
-   a move (`DragOutFinished` with `Move`).
-3. A confinement activated within one batch (I-11's "not covered"): later motion of that batch
-   may fall outside the region; clamp it in `pointer_motion` as the lock is handled, if a game
-   shows it.
-4. Later items: X11 drag-and-drop (Smithay's window manager has no XDND), cursor capture
-   sessions (C-01: refused today; the Stage would render the cursor into the client's buffer),
-   tablet pads (Smithay 0.7 has none).
+1. **The field's move, end to end** (queue item 3's open half, for Content and shell through
+   `main`): find why a press on a field's selection does not become a drag out through the
+   real Stage (the Stage's gesture for a press on a field region, its hit flags — Content sets
+   `DRAG` only for `drag`/`drag_out` handlers — or the click count of the press that follows the
+   focusing click), then drop the `#[ignore]` of `a_fields_text_moved_into_a_program_leaves_the_field`.
+2. **Recheck game input nested after changes**: `crates/compositor/scripts/next-build.sh build`,
+   freeze the binary with its tree, then `nix develop .#interface -c
+   crates/compositor/scripts/lock-check-all.sh <out> <lince-next>` (every variant through
+   `run-guarded.sh` and `hang-watch.sh`). Expect under the lock: `motions_held` 0, `buttons_held`
+   5 (6 with `--mid-batch`'s own press), `axes_held` 5, `relative_held` 100 with exact sums,
+   `leaves_held` 0; confinements: `held_outside` 0. A Steam game only with the owner's go-ahead.
+3. **XDND against real programs, nested**: the tests use x11rb clients; next, a real X11
+   program (an X11 file manager or `xdnd`-capable editor in the inner Niri's lince-next, never
+   the owner's Firefox profile) dragged into and out of a Wayland program and the canvas.
+4. **Cursor capture sessions** (C-01 refuses them): the Stage's cursor image and position per
+   output, through `main` (render, shell); then `CreatePointerCursorSession` gets a capture
+   session whose frames the Stage fills with the cursor, and enter, leave, position, hotspot.
+5. **Tablet pads**: a vendored patch to Smithay 0.7's tablet seat (`zwp_tablet_pad_v2`), `main`'s
+   call; the Stage would route pad buttons, rings and strips like the tools (I-10).
+6. **Open since round 4**: Smithay's window manager still reads window properties with
+   synchronous round trips when a window maps or changes (§6); XDND adds round trips only when a
+   drag reaches or leaves an X11 window, never per motion.
 
 ## 7. Progress
+
+### Round 6 (26 November, evening)
+
+- **Objects a program makes late** (queue item 1; V-01 item 5, approved by `main`; 75ae0d6e). A
+  `wl_pointer` made while its program already has the pointer heard nothing until the pointer
+  left and came back (Smithay sent no `enter`; wlroots does). Now it hears `enter` at the
+  pointer's point, with the serial of its program's last enter (Smithay checks `set_cursor`
+  against it), then `frame`. The keyboard: Smithay already sent a late `wl_keyboard` its `enter`,
+  but with Smithay's own modifier state, which under the Stage's masks (I-09) stayed all zero:
+  Caps Lock, Num Lock and the layout wrong until the next change. `set_modifier_masks` now keeps
+  Smithay's state equal to the masks (`KeyboardHandle::set_forwarded_modifier_state`). A late
+  primary-selection device gets the current selection (the compositor's own `wl_data_device`
+  already did; text inputs already got their `enter`). Tests: `tests/late.rs`, each case failing
+  without its part.
+- **A confinement activated mid-batch** (queue item 2; I-11 amended; 96c6dad5). A confined
+  pointer is held as a locked one is: motion routed to the confining surface lands on the
+  region's nearest point by the Stage's own rule (the glue's rectangles, half a unit inside the
+  far edges), a clamped point where the pointer already is sends nothing, and a motion routed
+  elsewhere or a leave is dropped. Found on the way and fixed (V-01 item 6, approved): Smithay
+  sent `unlocked`/`unconfined` at every leave, even for a constraint already ended or never
+  active (a waiting lock heard `unlocked` without `locked`; Chromium and Firefox drop their
+  lock at it). The nested check gains `--confine-mid-batch`, and `lock-probe` counts held
+  motions outside its region (`held_outside`). Tests:
+  `a_confinement_activated_within_a_batch_keeps_the_rest_of_its_motion_inside`,
+  `an_inactive_lock_hears_nothing_when_the_pointer_leaves`, the clamp's cases against the Stage's.
+- **The nested check, round 6** (26 Nov 23:09–23:20, `scripts/lock-check-all.sh`; lince-next
+  built from the shared tree at 954d15d4, which contains 75ae0d6e, 96c6dad5 and 9f26ce8d, frozen
+  as `target/next-compositor/bench/lince-next-r6`, tree recorded beside it; builds running (load 12–20),
+  desktop in use; `target/next-compositor/measure/2026-11-26-round6-lock/`). Under the
+  constraint, absolute motions / presses and wheel steps / relative motions:
+  - lock at the click: the inner Niri itself 0 / 5 and 5 / 100; lince-next **0 / 5 and 5 / 101**
+    (the probe lets go at 100; one more arrived in the same read), no leave while held.
+  - lock mid-batch: Niri 1 (its own, at activation) / 6 and 5 / 100; lince-next **0 / 6 and 5 /
+    100, exact**, no leave while held.
+  - confinement at the click: lince-next 10 motions, all inside, 5 and 5, 100 relative.
+  - **confinement mid-batch** (new, `-2` runs): Niri itself 306 motions inside, 6 and 5, 305;
+    lince-next **274 motions, `held_outside` 0** (clamped to 674.5, half a unit inside the
+    region's 675 edge, as the Stage clamps), **6 and 5, 300 relative, held until the probe let
+    go**. The first try with 200 motions in the click's write showed why the variant now comes
+    back: nested, the inner Niri's own pointer escaped before lince-next could ask it to confine
+    (DS-39), went past lince-next's window, and the next click there moved the keyboard away,
+    ending the confinement (I-04) — a property of nesting, not of the physical host, where the
+    Stage owns the pointer.
+- **A move into a program, end to end** (queue item 3): the glue's
+  `a_fields_text_moved_into_a_program_leaves_the_field` — the real Stage on its null host, the
+  Program's extension with the Compositor, real Content with a field in an element, a real
+  Wayland program. A click on the field and Ctrl+A select its text, a press on the selection
+  should drag it out (Content's C-114 offers it as a move), the program accept it as a move,
+  read it and finish, and Content, hearing `DragOutFinished` with `Move`, empty the field (its
+  glyphs leave the screen; the field's text, handed back when the Stage stops, must be empty).
+  **It fails at the first step through the real Stage: the program is never entered**, so the
+  press on the field's selection never becomes a drag out (C-114 was tested on Content's stage
+  double only). The same drag with Content played by the test — round 5's granted-file test —
+  passes alone (it failed once in a loaded parallel run). The test is committed `#[ignore]` with
+  that reason, for Content and shell (§6b item 1). The Compositor's half of a move is covered:
+  `native_content_dragged_into_a_program` (X-09) and the glue's G-06 (a move's
+  `CanvasDragFinished`). `open_window_full` gives the Stage the test's font database and hands
+  back the Stage's grants for the Content a test runs.
+- **X11 drag and drop, both ways** (queue item 4; X-10; V-01 item 7, approved; 9f26ce8d): `src/xdnd.rs`,
+  on Smithay's window manager connection through its two new hooks. Into X11 programs: a
+  Wayland program's or native content's drag over an X11 window makes the compositor the XDND
+  source toward it (status, drop, finish, and the conversion of `XdndSelection` with `INCR` past
+  256 KiB). Out of X11 programs: a press that makes an X11 program take `XdndSelection` maps an
+  input-only `XdndAware` proxy over the X screen, the source's `XdndEnter` makes the drag the
+  Stage's (`DragStarted`), and the target the Stage names is served — a Wayland program (offers,
+  conversions into its pipe), the canvas (`CanvasDrop`, `read_canvas_drop`), or another X11
+  window (entered as above; it reads from the source directly). A broken or hostile X11 program
+  holds nothing (`main`'s conditions): a drop or conversion without progress ends after 5 s,
+  transfers are bounded (4 at once, 64 MiB each). Tests in `tests/xwayland.rs` with real X11
+  programs (x11rb source and target threads): `a_wayland_drag_drops_into_an_x11_program`,
+  `a_large_drag_reaches_an_x11_program_in_pieces` (700 kB), `an_x11_program_that_never_finishes_a_drop_is_given_up`,
+  `an_x11_drag_drops_into_a_wayland_program`, `an_x11_drag_drops_on_the_canvas`,
+  `an_x11_drag_drops_into_another_x11_program`.
+- **Cursor capture sessions and tablet pads** (queue item 5): not possible within this crate
+  this round. Smithay 0.7's tablet manager has no `zwp_tablet_pad_v2` (pads would need a larger
+  patch to its tablet seat: `pad_added`, groups, rings, strips, buttons, `main`'s call). A cursor
+  capture session (`ext_image_copy_capture_cursor_session_v1`) needs the cursor's image and
+  position per output from the Stage (a cursor frame the Stage fills, as for `CaptureFrame`, and
+  enter, leave, position and hotspot), which the Stage does not give yet; C-01 still stops such
+  sessions at once.
 
 ### Round 5 (26 November, afternoon)
 

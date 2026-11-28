@@ -174,7 +174,6 @@ fn application_target(target: &str) -> bool {
         target.split("::").next(),
         Some(
             "lince"
-                | "lince_park"
                 | "lince_interface"
                 | "nucleus"
                 | "lingua"

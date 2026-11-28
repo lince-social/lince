@@ -78,7 +78,7 @@ jobs:
           CHECK_MODE: ${{ matrix.mode }}
         run: |
           case "$CHECK_MODE" in
-            desktop) cargo check --locked -p lince -p xtask -p lince-park-clients --features lince/instinct,lince/park --timings ;;
+            desktop) cargo check --locked -p lince -p xtask --features lince/instinct,lince/park --timings ;;
             headless) cargo check --locked -p lince --no-default-features --features instinct --timings ;;
             *) exit 1 ;;
           esac

@@ -13,8 +13,6 @@ members = [
     "crates/lingua",
     "crates/sensei",
     "crates/geist",
-    "crates/park",
-    "crates/park-clients",
     "crates/practice",
     "crates/interface",
     "crates/host",

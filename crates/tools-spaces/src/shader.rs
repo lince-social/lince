@@ -20,6 +20,7 @@ use std::{
 };
 
 mod catalog;
+mod preview;
 mod organ;
 pub use organ::{RemoteRecord,Target,REMOTE_LOOKUP,REMOTE_PUBLISH};
 pub mod rules;
@@ -93,6 +94,8 @@ pub struct Host {
     pub preset: fn(bool) -> Value,
     pub selected: fn(&Value, &str, &str, &Readings) -> Result<String, String>,
     pub preview: fn(&mut World, ItemId, Target<'_>, &Value, &str, &str, &str) -> Result<bool, String>,
+    pub embedded: fn(&Value, &str, &str, &str, [u32; 2]) -> Result<Arc<str>, String>,
+    pub preferences: fn(&mut World) -> (bool, bool),
     pub release: fn(&mut World, ItemId),
 }
 
@@ -107,6 +110,7 @@ pub struct Castle {
     saved: RefCell<Saved>,
     document: RefCell<Option<Document>>,
     numeric: Cell<Option<lince_content::bus::MutationId>>,
+    quantity: Signal<Arc<str>>,
     previewing: Cell<bool>,
     pending: Cell<bool>,
     stamp: Cell<u64>,
@@ -145,6 +149,7 @@ impl Castle {
             saved: RefCell::new(saved),
             document: Default::default(),
             numeric: Cell::new(None),
+            quantity: w.signal(Arc::from("")),
             previewing: Cell::new(false),
             pending: Cell::new(false),
             stamp: Cell::new(1),
@@ -247,7 +252,7 @@ impl Castle {
             match serde_json::from_str(raw) {
                 Ok(c) => c,
                 Err(e) => {
-                    w.set(self.status, e.to_string().into());
+                    self.unavailable(w, e.to_string().into());
                     return;
                 }
             }
@@ -258,6 +263,12 @@ impl Castle {
             .borrow()
             .as_ref()
             .is_some_and(|(r, previous, _, _)| *r == id && previous == &uid);
+        if !same {
+            self.previewing.set(false);
+            (self.host.release)(w, self.item);
+        }
+        let quantity_changed = w.peek(self.quantity).as_deref() != Some(quantity.as_str());
+        w.set(self.quantity, quantity.as_str().into());
         self.live
             .replace(Some((id, uid.clone(), catalog.clone(), quantity)));
         let mut saved = self.saved.borrow_mut();
@@ -273,7 +284,9 @@ impl Castle {
                     "The saved extension changed. Your draft is kept.".into(),
                 );
             }
-            w.notify(self.display.id);
+            if quantity_changed {
+                w.notify(self.display.id);
+            }
             return;
         }
         let old = saved
@@ -289,7 +302,8 @@ impl Castle {
             match Draft::new(organ, uid, catalog) {
                 Ok(d) => d,
                 Err(e) => {
-                    w.set(self.status, e.into());
+                    drop(saved);
+                    self.unavailable(w, e.into());
                     return;
                 }
             }
@@ -426,9 +440,11 @@ impl Castle {
         self.capture();
         let result = (|| {
             let live = self.live.borrow();
-            let (id, _, _, qty) = live.as_ref().ok_or("Choose a Record first")?;
+            let (id, uid, _, qty) = live.as_ref().ok_or("Choose a Record first")?;
             let saved = self.saved.borrow();
-            let draft = saved.drafts.back().ok_or("No shader draft")?;
+            let draft = saved.drafts.back()
+                .filter(|d| d.uid == *uid && d.organ == saved.organ)
+                .ok_or("This draft belongs to a different Record.")?;
             let readings = self.numeric.get().and_then(|id| readings::current(w, id)).unwrap_or_default();
             let program = (self.host.selected)(
                 &draft.catalog,
@@ -671,6 +687,9 @@ impl Castle {
                 });
                 c.preview(w);
             });
+        }
+        if d.json.is_none() {
+            self.preview_pane(w, page);
         }
         let c = self.clone();
         look::button(w, page, "Preview selected program", move |w| c.preview(w));

@@ -204,6 +204,13 @@ fn declare(
                     preset: crate::adapter::spaces::shader::preset,
                     selected: crate::adapter::spaces::shader::selected_with_readings,
                     preview: crate::adapter::spaces::shader::preview,
+                    embedded: crate::adapter::spaces::shader::embedded,
+                    preferences: |w| {
+                        w.ext::<store::Placing>().map_or((true, false), |placing| {
+                            let settings = w.get(placing.workspace.model().settings);
+                            (settings.shader_effects, settings.reduced_motion)
+                        })
+                    },
                     release: |w, owner| {
                         if let Some(effects) = w.ext::<crate::effects::Installed>() {
                             effects.castle_preview(w, owner, None);

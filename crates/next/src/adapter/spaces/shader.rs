@@ -118,6 +118,36 @@ pub(crate) fn numeric_values(effect: &Effect, readings: &lince_tools_spaces::sha
     })
 }
 
+/// Use the same program and preview quantity as the material on the Record.
+pub fn embedded(
+    catalog: &Json,
+    id: &str,
+    source: &str,
+    quantity: &str,
+    size: [u32; 2],
+) -> Result<Arc<str>, String> {
+    use nucleus::shader_effect::spatial::{Mode, VolumeSettings};
+    let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
+    let effect = ext.selected(Some(id)).ok_or("Select an effect.")?;
+    let inputs = crate::effects::Inputs {
+        size: size.map(|v| v as f32),
+        quantity: nucleus::shader_effect::gpu_quantity(Some(quantity)),
+    };
+    match &effect.mode {
+        // Content accepts a Stage-shaped surface unchanged. The product adapter
+        // keeps each authored line in place and appends the quantity and size.
+        Mode::Surface => Ok(crate::effects::program(source, inputs).into()),
+        Mode::Mesh(_) => Err("Preview this mesh on its Record in a spatial workspace.".into()),
+        Mode::Volume(_) if !crate::effects::volume::shown() => {
+            Err("Volume previews are unavailable in this session.".into())
+        }
+        Mode::Volume(v) if v == &VolumeSettings::default() && inputs.quantity.is_none() => {
+            Ok(source.into())
+        }
+        Mode::Volume(_) => Err("Preview this volume on its Record to see its quantity, density and quality.".into()),
+    }
+}
+
 pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, target: lince_tools_spaces::shader::Target<'_>,
     catalog: &Json, effect: &str, source: &str, quantity: &str) -> Result<bool, String> {
     use nucleus::shader_effect::spatial::Mode;

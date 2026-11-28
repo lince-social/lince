@@ -34,6 +34,16 @@ Built and wired into lince-next (`DECISIONS.md` RE-53 to RE-63; `PARITY.md`, "St
 Tests written, never run: `rules::tests` (3), `body::tests` (3), `diagram::tests` (2), Content's
 `markdown::tests` (2 more).
 
+Committed as 36df4875. How it was checked: `cargo check --tests` of `lince-content`,
+`lince-components` and `lince-tools-records` on the shared tree; `lince-next` from a clean
+snapshot of the commit's tree (`scripts/snapshot.sh HEAD --over <dir>`), because the shared tree's
+`lince-next` did not build all afternoon (other workstreams mid-edit). It type-checks there; the
+one error left is HEAD's own (`workspace::keep_settings` unused). **`crates/next/src/records.rs`
+holds another workstream's two uncommitted hunks** (the sample Cell: `practice::KEY`,
+`cell_source`): never commit that file whole — build it as HEAD plus your edits and commit with
+`SRC=<dir> scripts/commit.sh` (as this round did), or use `--hunks`, which now places a kept
+hunk correctly.
+
 **Left, and what each waits on:**
 - **`relation_castle.rs`**: the arrows' labels (RE-57): the Stage's edges carry no text; a
   render agent's.

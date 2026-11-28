@@ -326,9 +326,8 @@ fn edit_query(w: &mut World, owner: ItemId) {
 }
 
 /// The command "Window properties" (the product's "inspect window Record"): the Record of the
-/// first selected program window, in a view under its read-only header (RV73); with no program
-/// window selected, the Record the first selected item shows, in its full view (the product's
-/// command for an item bound to a Record). False when neither is selected.
+/// first selected program window, in a view under its read-only header (RV73). False when no
+/// program window is selected.
 pub fn window_properties(w: &mut World) -> bool {
     let Some(placing) = w.ext::<crate::store::Placing>() else { return false };
     let selected = w.peek(placing.workspace.model().selection_windows).unwrap_or_default();
@@ -337,16 +336,7 @@ pub fn window_properties(w: &mut World) -> bool {
             open_window_record(w, *id);
             true
         }
-        None => {
-            let items = w.peek(placing.workspace.model().selection).unwrap_or_default();
-            match items.iter().find_map(|item| w.items.get(item).and_then(|it| it.record)) {
-                Some(record) => {
-                    add(w, RECORD_VIEW, record, view::SIZE, "Record");
-                    true
-                }
-                None => false,
-            }
-        }
+        None => false,
     }
 }
 

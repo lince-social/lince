@@ -109,8 +109,16 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
   it too (`rules::colour`). Shown only with `LINCE_UNVALIDATED_GPU=1` until the overlay has
   passed its lavapipe run. RL23's 180 × 32 box and clipping are dropped: one line at the UI
   label size, centred.
-- **`description/assets.rs`**: "Draw…", native drawings, "Edit drawing…" (RE-63): the Drawing
-  tool is not on the new core.
+- **`description/assets.rs`**: done, ticked (28 November night; read end to end, never run). The
+  Drawing tool is codex's (`crates/tools-spaces/src/drawing/`), reached through two keys of
+  `lince-tool-hosts`: an editable description gives its column, its mode row and its Record to
+  `DrawingDescription` (`description.rs`), which adds "Draw…" there and registers the
+  description as a place a drawing can be inserted ("Choose description…" in the Drawing tool;
+  "Insert native / PNG / WebP" writes `![Drawing](asset:…)` at the caret as one text
+  operation); a stored `asset:` picture goes to `DrawingAsset` (`body.rs`, `picture`), which
+  shows it and, for a native drawing in a registered description, "Edit drawing…". Without the
+  keys a stored picture shows through `World::image_source` as before. **Changed** from the old
+  view: the drawing surface is a canvas item of its own, not a panel under the description.
 - **`description/shader*`**: a render agent's (`main`, 28 November).
 - **The window Record, beyond what is built** (RE-65):
   - the app id: the glue's `Window.app_id` is uncommitted Compositor work; when it is in, the

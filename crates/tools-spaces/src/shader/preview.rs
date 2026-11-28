@@ -2,7 +2,7 @@
 //! findings belong to this Castle's open Record and document.
 use super::*;
 use lince_content::{
-    effect_preview::{self, Preview},
+    effect_preview::{self, Adapted, Preview},
     world::ShellEvent,
 };
 
@@ -11,7 +11,7 @@ const SIZE: [u32; 2] = [384, 216];
 #[derive(Clone, PartialEq)]
 struct Frame {
     preview: Preview,
-    authored: Arc<str>,
+    adapted: Adapted,
     edited_program: bool,
 }
 
@@ -68,7 +68,7 @@ impl Castle {
             let Some(f) = w.get(frame) else { return };
             let style = LayoutStyle::default().w(Sizing::Fill(1.)).max_w(SIZE[0] as f32)
                 .h(Sizing::Fixed(SIZE[1] as f32));
-            if w.effect_preview(holder, style, Visual::NONE, &f.preview).is_none() {
+            if w.effect_preview_adapted(holder, style, Visual::NONE, &f.preview, &f.adapted).is_none() {
                 w.set(note, Arc::from("The Stage could not open this preview."));
             }
         });
@@ -79,7 +79,7 @@ impl Castle {
             if f.preview.report() != (*effect, *revision) {
                 return;
             }
-            if f.edited_program && checked_doc.borrow().text() == f.authored.as_ref() {
+            if f.edited_program && checked_doc.borrow().text() == f.preview.text.as_ref() {
                 let marks = diagnostics.iter().filter_map(|d| {
                     Some((d.line?.checked_sub(1)?, Arc::from(d.message.as_ref())))
                 }).collect();
@@ -114,15 +114,15 @@ impl Castle {
         let name = (self.host.selected)(&draft.catalog, &draft.effect, quantity, numbers)?;
         let text = draft.catalog["effects"][&draft.effect]["effect"]["programs"][&name]
             .as_str().ok_or("The selected program is missing.")?;
-        let staged = (self.host.embedded)(&draft.catalog, &draft.effect, text, quantity, SIZE)?;
+        let adapted = (self.host.embedded)(&draft.catalog, &draft.effect, text, quantity, SIZE)?;
         // Retire a preceding check when the Record origin or the checked inputs change.
         let identity = serde_json::json!([
             "embedded-castle", self.item, w.cell_source(self.item).map(|s| s.as_ref()),
-            draft.organ, uid, draft.effect, name, lince_wire::source_revision(text)
+            draft.organ, uid, draft.effect, name, adapted.steps, lince_wire::source_revision(&adapted.program)
         ]);
         let preview = Preview {
-            text: staged, size: SIZE, frozen, effect: lince_wire::source_revision(&identity.to_string()),
+            text: text.into(), size: SIZE, frozen, effect: lince_wire::source_revision(&identity.to_string()),
         };
-        Ok(Frame { preview, authored: text.into(), edited_program: name == draft.program })
+        Ok(Frame { preview, adapted, edited_program: name == draft.program })
     }
 }

@@ -84,15 +84,35 @@ impl World {
     /// longer than the Stage takes, and for a text the installed [`Adapt`] cannot turn into a
     /// program. The effect is shown for as long as the node lives.
     pub fn effect_preview(&mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, preview: &Preview) -> Option<NodeIdx> {
+        self.build_effect_preview(parent, l, v, preview, |world, box_px| {
+            match world.ext::<Adapt>() {
+                Some(adapt) => (adapt.0)(world, &preview.text, box_px),
+                None => Some(Adapted { program: preview.text.clone(), steps: 0, frozen: false }),
+            }
+        })
+    }
+
+    /// Show a Record's prepared program while reporting findings against its authored text.
+    /// The caller supplies its Record-specific inputs and volume settings.
+    pub fn effect_preview_adapted(
+        &mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, preview: &Preview, adapted: &Adapted,
+    ) -> Option<NodeIdx> {
+        if adapted.steps > 0 && !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::VOLUME_EFFECT) {
+            return None;
+        }
+        self.build_effect_preview(parent, l, v, preview, |_, _| Some(adapted.clone()))
+    }
+
+    fn build_effect_preview(
+        &mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, preview: &Preview,
+        adapt: impl FnOnce(&mut World, [f32; 2]) -> Option<Adapted>,
+    ) -> Option<NodeIdx> {
         if !available() || preview.size[0] == 0 || preview.size[1] == 0 || preview.text.len() > SOURCE_MAX {
             return None;
         }
         let size = [preview.size[0].min(BOX_MAX), preview.size[1].min(BOX_MAX)];
         let box_px = [size[0] as f32, size[1] as f32];
-        let adapted = match self.ext::<Adapt>() {
-            Some(adapt) => (adapt.0)(self, &preview.text, box_px)?,
-            None => Adapted { program: preview.text.clone(), steps: 0, frozen: false },
-        };
+        let adapted = adapt(self, box_px)?;
         if adapted.program.len() > SOURCE_MAX {
             return None;
         }

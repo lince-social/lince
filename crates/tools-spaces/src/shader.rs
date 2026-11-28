@@ -94,7 +94,7 @@ pub struct Host {
     pub preset: fn(bool) -> Value,
     pub selected: fn(&Value, &str, &str, &Readings) -> Result<String, String>,
     pub preview: fn(&mut World, ItemId, Target<'_>, &Value, &str, &str, &str) -> Result<bool, String>,
-    pub embedded: fn(&Value, &str, &str, &str, [u32; 2]) -> Result<Arc<str>, String>,
+    pub embedded: fn(&Value, &str, &str, &str, [u32; 2]) -> Result<lince_content::effect_preview::Adapted, String>,
     pub preferences: fn(&mut World) -> (bool, bool),
     pub release: fn(&mut World, ItemId),
 }

@@ -66,6 +66,7 @@ pub struct Output {
 
 /// What the settings do on the Stage thread.
 pub trait StageSide {
+    fn watch_kanban_column(&mut self, owner: lince_wire::ItemId, board: lince_scene::Pid, observer: Option<lince_stage::stage::KanbanObserver>);
     /// Gives the Stage what it keeps of the settings (the focus policy, the size step, the hover
     /// delay, the keyboard and, through it, the host's touch and tablet preferences); what was
     /// refused, in words.
@@ -112,6 +113,9 @@ pub trait StageSide {
 pub type StageJob = Box<dyn FnOnce(&mut dyn StageSide) + Send>;
 
 impl<H: Host> StageSide for Stage<H> {
+    fn watch_kanban_column(&mut self, owner: lince_wire::ItemId, board: lince_scene::Pid, observer: Option<lince_stage::stage::KanbanObserver>) {
+        Stage::watch_kanban_column(self, owner, board, observer);
+    }
     fn apply(&mut self, s: &InputSettings) -> Vec<String> {
         let mut refused = Vec::new();
         self.set_focus_policy(s.focus);

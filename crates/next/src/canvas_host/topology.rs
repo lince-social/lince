@@ -8,9 +8,9 @@ use nucleus::terrain::{Preset,TopologyEffect};
 use std::rc::Rc;
 
 pub(crate) const ENTRY:crate::store::Entry=crate::store::Entry{kind:"spaces.topology",name:"Topology",description:"Rooms, object materials, lights, imports and the terrain of this workspace.",size:[720.,760.],group:lince_tools_workspace::model::StoreGroup::Castles};
-pub(crate) enum Job{Edit(Request),Physical(super::physical::Request)}
+pub(crate) enum Job{Edit(Request),Physical(super::physical::Request),Planar(super::kanban::gesture::Request)}
 struct Service(tokio::sync::mpsc::Sender<Job>);
-pub(crate) fn install(w:&mut World,tx:tokio::sync::mpsc::Sender<Job>){super::physical::install(w,tx.clone());w.set_ext(Rc::new(Service(tx)));}
+pub(crate) fn install(w:&mut World,tx:tokio::sync::mpsc::Sender<Job>){super::kanban::gesture::install(w,tx.clone());super::physical::install(w,tx.clone());w.set_ext(Rc::new(Service(tx)));}
 pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
     if !matches!(&n.placement.content,Content::Native{kind} if kind.as_ref()==ENTRY.kind){return false;}
     let pid=n.placement.pid;

@@ -78,6 +78,7 @@ pub(crate) fn start(rt: &Handle, cell:cell::CellRuntime, adder: Adder, home: Pid
                 match request {
                     Input::Ui(topology::Job::Edit(job))=>topology::handle(&mut host,job),
                     Input::Ui(topology::Job::Physical(job))=>physical::handle(&mut host,job),
+                    Input::Ui(topology::Job::Planar(job))=>kanban::gesture::handle(&mut host,job),
                     Input::Tick=>physical::tick(&mut host),
                     Input::Action(call) => {
                         let response = host.action(&call);

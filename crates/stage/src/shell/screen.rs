@@ -848,6 +848,7 @@ impl<H: Host> Stage<H> {
     /// on an unlisted element is cleared, and the selection keeps only listed elements and windows.
     /// `None` lifts it.
     pub fn set_gate(&mut self, allow: Option<Vec<(ItemId, Option<NodeRef>)>>) {
+        self.cancel_kanban_drag();
         let listed: Option<Vec<ItemId>> = allow.as_ref().map(|a| a.iter().map(|(i, _)| *i).collect());
         self.screen.gate = allow;
         let Some(listed) = listed else {

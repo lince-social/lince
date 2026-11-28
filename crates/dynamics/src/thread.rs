@@ -283,6 +283,7 @@ impl Router {
                 let w = self.area_world.remove(&area);
                 self.push(w, WorldCmd::RemoveArea { area });
             }
+            DynCmd::PlanarDrop { world, drop } => self.push(Some(world), WorldCmd::PlanarDrop(drop)),
             DynCmd::SetRules { world, area, rules } => self.push(Some(world), WorldCmd::SetRules { area, rules }),
             DynCmd::SetLinks { world, links } => self.push(Some(world), WorldCmd::SetLinks { links }),
             DynCmd::SettleBatch { world, batch, bodies, ticks } => {

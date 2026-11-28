@@ -34,6 +34,7 @@
 //! - **`SetSummary`**: a card's stored title and colour (the Member placement's summary, the
 //!   proxy's colour).
 
+pub mod kanban;
 use super::Stage;
 use crate::host::Host;
 use crate::shell::arrange::{AnchoredCard, AnchoredRule, Card, anchored, arrange, graph_seeds};
@@ -109,6 +110,7 @@ pub(crate) struct NewMember {
 /// Every owner's cards, and which owner a card belongs to.
 #[derive(Debug)]
 pub(crate) struct Cards {
+    kanban: kanban::Watch,
     owners: HashMap<ItemId, Owner>,
     owner_of: HashMap<ItemId, ItemId>,
     window_sources: HashMap<ItemId, Option<u32>>,
@@ -133,7 +135,7 @@ pub(crate) struct Cards {
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { owners: HashMap::new(), owner_of: HashMap::new(), window_sources:HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
+        Cards { kanban: kanban::Watch::default(), owners: HashMap::new(), owner_of: HashMap::new(), window_sources:HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
     }
 }
 
@@ -352,6 +354,7 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::Areas`: the Areas inside `owner`, replaced whole. An Area keeps its id while
     /// its key stays; a new one is answered with `UiEvent::AreaOf`; one that left is removed.
     pub fn set_owner_areas(&mut self, owner: ItemId, areas: &[AreaDef]) {
+        self.cancel_kanban_owner(owner);
         let Some(owner_row) = self.item_row(owner) else {
             return;
         };
@@ -405,6 +408,7 @@ impl<H: Host> Stage<H> {
     /// The user moved or resized an owner: its Areas follow, and its arranged cards take their
     /// new targets.
     pub(crate) fn owner_moved(&mut self, owner: ItemId) {
+        self.cancel_kanban_owner(owner);
         // A container's members take their places again; a member takes the place it was
         // dropped at (DS-123).
         self.layout_moved(owner);

@@ -626,6 +626,20 @@ pub fn rotation_matrix(q: [f32; 4]) -> [[f64; 3]; 3] {
     ]
 }
 
+/// A released card whose placement is managed by a layout rather than a
+/// physics body. The two samples and their rules are captured by the trusted
+/// local board. Dynamics checks its own areas and rule state before deciding.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanarDrop {
+    pub press: u64,
+    pub row: Row,
+    pub record: RecordKey,
+    pub from: [f64; 3],
+    pub to: [f64; 3],
+    pub source: (AreaId, AreaSpec, AreaRules),
+    pub destination: (AreaId, AreaSpec, AreaRules),
+}
+
 /// Stage or Content → Dynamics. Body commands are addressed by row (rows are unique across the
 /// canvas); the thread knows each row's world.
 #[derive(Clone, Debug, PartialEq)]
@@ -660,6 +674,7 @@ pub enum DynCmd {
     /// An Area's Record rules (Content's data; the physics thread decides with them). Carries
     /// its world because the rules may arrive before the Area.
     SetRules { world: WorldId, area: AreaId, rules: Option<Box<AreaRules>> },
+    PlanarDrop { world: WorldId, drop: Box<PlanarDrop> },
     /// The links among a world's cards (both ends shown), undirected (R28).
     SetLinks { world: WorldId, links: Arc<[(Row, Row)]> },
     /// Settle new cards "after physics steps" (`05g` §5, `05u` #32): simulated back to back
@@ -734,6 +749,8 @@ pub enum DynContentEvent {
     /// Write this change through the ordinary edit path, shown at once (`05z` §6); play the
     /// boundary sound if set. Answer with [`DynCmd::Receipt`] when the backend has answered.
     Write { world: WorldId, tick: u64, row: Row, change: Change },
+    /// A one-shot decision. Content revalidates the initiating board scope before writing.
+    PlanarWrite { world: WorldId, press: u64, change: Change },
     /// Nothing written; these Areas' property changes are suspended: "Property changes inactive.
     /// Overlapping Areas request conflicting Record changes."
     Suspended { world: WorldId, areas: Box<[AreaId]>, conflict: Conflict },

@@ -165,3 +165,44 @@ impl World {
         }
     }
 }
+
+struct PlanarGate {
+    world: WorldId,
+    press: u64,
+    record: u64,
+    board: ItemId,
+    valid: Box<dyn Fn(&World) -> bool>,
+}
+
+#[derive(Default)]
+struct PendingPlanarDrop(std::cell::RefCell<Option<PlanarGate>>);
+
+impl World {
+    /// One local pointer can settle one layout-owned card at a time. A newer
+    /// release supersedes its gate, including an unconsumed, refused decision.
+    pub fn submit_planar_drop(&mut self, world: WorldId, board: ItemId, drop: lince_wire::dynamics::PlanarDrop,
+        valid: impl Fn(&World) -> bool + 'static) {
+        let pending = self.ext::<PendingPlanarDrop>().unwrap_or_else(|| {
+            let pending = std::rc::Rc::new(PendingPlanarDrop::default());
+            self.set_ext(pending.clone());
+            pending
+        });
+        *pending.0.borrow_mut() = Some(PlanarGate { world, board, press: drop.press, record: drop.record, valid: Box::new(valid) });
+        self.dyn_out.push(DynCmd::PlanarDrop { world, drop: Box::new(drop) });
+    }
+
+    pub fn cancel_planar_drop(&mut self, board: ItemId) {
+        if let Some(pending) = self.ext::<PendingPlanarDrop>() {
+            let mut gate = pending.0.borrow_mut();
+            if gate.as_ref().is_some_and(|g| g.board == board) { gate.take(); }
+        }
+    }
+
+    pub(crate) fn take_planar_drop(&self, world: WorldId, press: u64, record: u64) -> Option<ItemId> {
+        let pending = self.ext::<PendingPlanarDrop>()?;
+        let mut pending = pending.0.borrow_mut();
+        if !pending.as_ref().is_some_and(|g| (g.world, g.press, g.record) == (world, press, record)) { return None; }
+        let gate = pending.take()?;
+        (gate.valid)(self).then_some(gate.board)
+    }
+}

@@ -480,6 +480,7 @@ impl<H: Host> Stage<H> {
     /// Moves view `view` to workspace `ws`'s viewers; its visible set is recomputed by the next
     /// frame (the rows it leaves go out of its demand there).
     pub(crate) fn point_view(&mut self, view: u32, ws: u8) {
+        if self.shell.views[view as usize].workspace != ws { self.cancel_kanban_view(view); }
         let old = self.shell.views[view as usize].workspace;
         if let Some(w) = self.shell.workspaces.get_mut(old as usize) {
             w.shown_by.retain(|&x| x != view);

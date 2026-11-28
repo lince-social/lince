@@ -466,33 +466,19 @@ impl Content {
     pub fn dynamics(&mut self, ev: DynContentEvent) {
         self.ran = true;
         match ev {
-            DynContentEvent::Write { world, change, .. } => {
-                let record = change.record;
-                // The quantity field by name, from the Program's catalogue.
-                let Some(qf) = self.w.schema.id("quantity") else {
-                    self.w.dyn_out.push(DynCmd::Receipt { world, record, accepted: false });
+            DynContentEvent::Write { world, change, .. } => { self.write_crossing(world, change); }
+            DynContentEvent::PlanarWrite { world, press, change } => {
+                let Some(board) = self.w.take_planar_drop(world, press, change.record) else {
+                    // The initiating scope or its membership disappeared. Clear
+                    // the pending decision without pausing otherwise healthy rules.
+                    self.w.dyn_out.push(DynCmd::Receipt { world, record: change.record, accepted: true });
                     return;
                 };
-                let quantity = change.quantity.map(|op| {
-                    let cur = self.w.store.peek(record, qf);
-                    let cur = match cur {
-                        crate::bus::Value::Int(i) => i as f64,
-                        crate::bus::Value::Float(f) => f,
-                        _ => 0.0,
-                    };
-                    let dec = |d: &lince_wire::dynamics::Decimal| d.mantissa() as f64 / 10f64.powi(d.scale() as i32);
-                    let v = match &op {
-                        QuantityOp::Set(d) => dec(d),
-                        QuantityOp::Add(d) => cur + dec(d),
-                        QuantityOp::Sub(d) => cur - dec(d),
-                        QuantityOp::Mul(d) => cur * dec(d),
-                        QuantityOp::Div(d) => if dec(d) != 0.0 { cur / dec(d) } else { cur },
-                    };
-                    let value = if v.fract() == 0.0 && v.abs() < 9.0e15 { crate::bus::Value::Int(v as i64) } else { crate::bus::Value::Float(v) };
-                    (qf, value)
-                });
-                let id = self.w.mutate_change(record, quantity, change.assert.into(), change.retract.into(), change.assign.into(), change.unassign.into());
-                self.dyn_pending.insert(id, (world, record));
+                if let Some(id) = self.write_crossing(world, change) {
+                    self.w.on_receipt(id, move |w, result| {
+                        if result.is_ok() && w.items.contains_key(&board) { w.report_operation(board, "move a task"); }
+                    });
+                }
             }
             DynContentEvent::Suspended { areas, conflict, .. } => {
                 for a in areas.iter() {
@@ -508,6 +494,36 @@ impl Content {
             DynContentEvent::Influence { query, lines, .. } => self.w.influence_answer(query, lines),
             _ => {}
         }
+    }
+
+    fn write_crossing(&mut self, world: WorldId, change: lince_wire::Change) -> Option<crate::bus::MutationId> {
+        let record = change.record;
+        // The quantity field by name, from the Program's catalogue.
+        let Some(qf) = self.w.schema.id("quantity") else {
+            self.w.dyn_out.push(DynCmd::Receipt { world, record, accepted: false });
+            return None;
+        };
+        let quantity = change.quantity.map(|op| {
+            let cur = self.w.store.peek(record, qf);
+            let cur = match cur {
+                crate::bus::Value::Int(i) => i as f64,
+                crate::bus::Value::Float(f) => f,
+                _ => 0.0,
+            };
+            let dec = |d: &lince_wire::dynamics::Decimal| d.mantissa() as f64 / 10f64.powi(d.scale() as i32);
+            let v = match &op {
+                QuantityOp::Set(d) => dec(d),
+                QuantityOp::Add(d) => cur + dec(d),
+                QuantityOp::Sub(d) => cur - dec(d),
+                QuantityOp::Mul(d) => cur * dec(d),
+                QuantityOp::Div(d) => if dec(d) != 0.0 { cur / dec(d) } else { cur },
+            };
+            let value = if v.fract() == 0.0 && v.abs() < 9.0e15 { crate::bus::Value::Int(v as i64) } else { crate::bus::Value::Float(v) };
+            (qf, value)
+        });
+        let id = self.w.mutate_change(record, quantity, change.assert.into(), change.retract.into(), change.assign.into(), change.unassign.into());
+        self.dyn_pending.insert(id, (world, record));
+        Some(id)
     }
 
     /// Resumes a suspended or paused Area ([`World::resume_area`]).

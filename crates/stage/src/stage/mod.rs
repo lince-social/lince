@@ -22,6 +22,7 @@ pub mod spatial;
 pub mod appearance;
 pub(crate) mod windows;
 pub(crate) mod cards;
+pub use cards::kanban::{CardGesture as KanbanGesture, CardPoint as KanbanPoint, ColumnArea as KanbanColumnArea, Observer as KanbanObserver};
 pub mod input;
 pub(crate) mod titles;
 pub mod overlay;

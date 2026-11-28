@@ -165,6 +165,7 @@ pub enum WorldCmd {
     SetArea { area: AreaId, spec: Box<AreaSpec> },
     RemoveArea { area: AreaId },
     SetRules { area: AreaId, rules: Option<Box<AreaRules>> },
+    PlanarDrop(Box<lince_wire::dynamics::PlanarDrop>),
     SetLinks { links: Arc<[(Row, Row)]> },
     SettleBatch { batch: BatchId, bodies: Vec<(Row, BodySpec)>, ticks: u32 },
     CancelBatch { batch: BatchId },
@@ -198,6 +199,7 @@ impl WorldCmd {
             WorldCmd::SetArea { .. } => "set-area",
             WorldCmd::RemoveArea { .. } => "remove-area",
             WorldCmd::SetRules { .. } => "set-rules",
+            WorldCmd::PlanarDrop(_) => "planar-drop",
             WorldCmd::SetLinks { .. } => "set-links",
             WorldCmd::SettleBatch { .. } => "settle-batch",
             WorldCmd::CancelBatch { .. } => "cancel-batch",
@@ -958,6 +960,7 @@ impl World {
         self.fresh = true;
         match cmd {
             WorldCmd::Settings(s) => self.set_settings(s, out),
+            WorldCmd::PlanarDrop(drop) => self.planar_drop(*drop, out),
             WorldCmd::AddBody { row, spec } => self.add_body(row, spec, 0, out),
             WorldCmd::RemoveBody { row } => {
                 if !self.batch_command(row, None) {
@@ -1744,12 +1747,56 @@ impl World {
         }
     }
 
+    fn planar_drop(&mut self, drop: lince_wire::dynamics::PlanarDrop, out: &mut Outbox) {
+        let source = drop.source.0;
+        let destination = drop.destination.0;
+        if source == destination || self.settings.spatial || self.settings.rules_paused
+            || self.slot_of(drop.row).is_some() || !self.record_inside(drop.record).is_empty() {
+            return;
+        }
+        for (id, spec, rules) in [&drop.source, &drop.destination] {
+            if self.areas.get(*id).is_none_or(|a| !a.is_active() || a.spec != *spec)
+                || self.rules.get(id) != Some(rules) || !rules.enabled
+                || rules.filter.as_ref().is_some_and(|f| !f.contains(drop.record))
+                || self.trig.paused(*id).is_some() || self.trig.suspended(*id).is_some() {
+                return;
+            }
+        }
+        // A crossing through an unrelated armed Area needs the full body
+        // membership history. Leave those moves to Dynamics-owned placements.
+        let armed_at = |point| {
+            let mut inside = Vec::new();
+            self.areas.membership(point, false, &mut inside, &mut Vec::new(), &mut Vec::new());
+            inside.retain(|id| self.rules.get(id).is_some_and(|r| r.enabled && (r.entry.is_some() || r.leaving.is_some())));
+            inside
+        };
+        if armed_at(drop.from) != [source] || armed_at(drop.to) != [destination] { return; }
+        let mv = RecordMove { tick: self.tick, record: drop.record, row: drop.row, left: vec![source],
+            entered: vec![destination], inside: vec![destination], released: true };
+        self.emit_move(mv, Some(drop.press), out);
+    }
+
     fn decide_and_emit(&mut self, mv: RecordMove, out: &mut Outbox) {
+        self.emit_move(mv, None, out);
+    }
+
+    fn emit_move(&mut self, mv: RecordMove, press: Option<u64>, out: &mut Outbox) {
         let settings = self.trigger_settings();
         let d = decide(&self.trig, &mv, &Book { rules: &self.rules, eligible_inside: &self.eligible_inside }, &settings);
+        // Replaying a deferred layout drop would lose the live release scope.
+        if press.is_some() {
+            if matches!(d, Decision::Defer) { return; }
+            // The quantity-only edit uses a different journal path; a scoped
+            // Kanban drop needs the Cell's guarded transition receipt.
+            if let Decision::Write(c) = &d && c.assert.is_empty() && c.retract.is_empty()
+                && c.assign.is_empty() && c.unassign.is_empty() { return; }
+        }
         self.trig.commit(&mv, &d, &settings);
         match d {
-            Decision::Write(change) => out.content.push(DynContentEvent::Write { world: self.id, tick: mv.tick, row: mv.row, change }),
+            Decision::Write(change) => out.content.push(match press {
+                Some(press) => DynContentEvent::PlanarWrite { world: self.id, press, change },
+                None => DynContentEvent::Write { world: self.id, tick: mv.tick, row: mv.row, change },
+            }),
             Decision::Suspend { areas, conflict } => out.content.push(DynContentEvent::Suspended { world: self.id, areas: areas.into(), conflict }),
             Decision::Pause { area, reason } => {
                 // A paused Area's forces stop too: the cycle ends (R42).

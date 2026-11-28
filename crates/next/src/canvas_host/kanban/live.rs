@@ -26,6 +26,11 @@ fn live(w:&mut World,owner:Pid)->Rc<Live>{
     let root=w.rt.root();let state=w.within(root,|w|Rc::new(Live{feed:w.signal(None),members:w.signal(Members::default())}));
     boards.0.borrow_mut().retain(|_,old|old.strong_count()!=0);boards.0.borrow_mut().insert(owner,Rc::downgrade(&state));state
 }
+pub(super) fn board_item(w:&World, pid:Pid)->Option<ItemId>{
+    let boards=w.ext::<Boards>()?;
+    let board=boards.0.borrow().get(&pid)?.upgrade()?;
+    w.peek(board.feed).flatten().map(|(item,_)|item)
+}
 fn selected(m:&Members,record:u64)->Option<usize>{
     if !m.source{return None;}
     let matches=|records:&Option<Arc<Records>>|records.as_ref().is_none_or(|rows|rows.contains(&record));
@@ -99,6 +104,9 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
     }
     let scope=w.kept_scope(item);let id=r.id.clone();let cfg=region::config(&r).unwrap_or_default();
     let remote_filter=remote::boundary(n).0;
+    if slot>0 && !spatial && remote::boundary(n)==(false,false) && !n.settings.iter().any(|(k,_)|k.as_ref()==crate::practice::KEY) {
+        w.within(scope, |w| super::gesture::attach(w,item,*owner,n.placement.pid,ws));
+    }
     let filter_sub=w.own_sub();
     w.within(scope,|w|{
         let s=shared.clone();

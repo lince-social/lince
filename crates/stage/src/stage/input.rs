@@ -1566,6 +1566,7 @@ impl<H: Host> Stage<H> {
     /// The pointer left every output (`PointerCtl::Leave`): native hover ends, the window that
     /// had the pointer gets `Leave`. A grab keeps everything until its release.
     fn pointer_left(&mut self, t_dev: Ns) {
+        self.cancel_kanban_drag();
         // The pointer leaving interrupts a live rectangle (`05al` §1).
         self.cancel_live_rect();
         if self.seat.grab != Grab::None {
@@ -2413,6 +2414,7 @@ impl<H: Host> Stage<H> {
         if matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
             return;
         }
+        self.cancel_kanban_drag();
         // No gesture of this press yet: a move or resize begun otherwise (a program's own) ends at
         // any release.
         self.seat.drag_button = 0;
@@ -2524,6 +2526,7 @@ impl<H: Host> Stage<H> {
                 self.seat.drag_button = btn;
                 // The rest of the selection moves with it (`05al` §5, DS-44).
                 self.seat.moving = self.companions(o, row);
+                if btn == button::LEFT { self.kanban_pressed(row, view, seq); }
                 // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4);
                 // so is every graph card among its companions, which move with it (DS-62).
                 if self.is_graph_body(row) {
@@ -2609,7 +2612,12 @@ impl<H: Host> Stage<H> {
                 self.flush_deliveries();
                 self.pointer_motion(o, pos, t_dev);
             }
-            Grab::Move { row, start, .. } => {
+            Grab::Move { row, view, start, .. } => {
+                if btn == button::LEFT && self.seat.drag_button == btn {
+                    self.kanban_released(row, view, o, pos);
+                } else {
+                    self.cancel_kanban_drag();
+                }
                 self.counters.gestures_ended += 1;
                 // A held graph card joins the layout again, and so do its held companions.
                 self.release_body(row);
@@ -2736,6 +2744,7 @@ impl<H: Host> Stage<H> {
     /// where and as large as they were, tiled members to their slots, held graph cards back to
     /// the layout; nothing is saved and nothing can be undone.
     fn cancel_manipulation(&mut self) {
+        self.cancel_kanban_drag();
         self.seat.hand_owner=None;
         let mut rows: Vec<Row> = Vec::new();
         match std::mem::replace(&mut self.seat.grab, Grab::None) {
@@ -3278,6 +3287,7 @@ impl<H: Host> Stage<H> {
             self.camera_keys_released();
         }
         if old != to {
+            if matches!(to, Target::Program(_)) { self.cancel_kanban_drag(); }
             self.seat.before = old;
             self.note_focus_taken(old, to);
             // A compose sequence never straddles two targets; a repeat ends with its target.
@@ -3987,6 +3997,7 @@ impl<H: Host> Stage<H> {
     /// where it is (and is saved), a native press is cancelled, a program gets its button back, a
     /// program's drag is cancelled. The host releases held keys and buttons itself.
     pub(crate) fn host_session(&mut self, active: bool) {
+        if !active { self.cancel_kanban_drag(); }
         self.seat.session_inactive = !active;
         if active {
             return;

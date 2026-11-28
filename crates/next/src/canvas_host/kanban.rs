@@ -7,6 +7,7 @@ use serde_json::{Value as Json,json};
 use std::collections::BTreeMap;
 mod region;
 mod live;
+pub(super) mod gesture;
 mod remote;
 pub(crate) use remote::boundary as remote_boundary;
 pub(super) use remote::remote_query;

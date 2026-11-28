@@ -1,0 +1,16 @@
+[package]
+name = "lince-tools-sync"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Sharing, access, transfers and synchronization on the Lince content core"
+
+[dependencies]
+lince-content = { path = "../content" }
+lince-controls = { path = "../controls" }
+lince-tool-hosts = { path = "../tool-hosts" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

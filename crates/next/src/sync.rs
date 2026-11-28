@@ -1,0 +1,101 @@
+//! Entry points and native-only sharing requests. Passwords, grants and location
+//! invitations never become scene settings, bus specs or generic action logs.
+use crate::store::{Entry,ToolKinds};
+use lince_content::{bus::MutationId,reactive::RtExt,vocab::ItemId,world::World};
+use lince_tools_sync::{self as ui,Page};
+use lince_tools_workspace::model::StoreGroup;
+use lince_scene::{Pid,SceneOp,Text,Value};
+use std::{collections::HashMap,path::Path,rc::Rc,sync::{Arc,LazyLock,Mutex,mpsc},time::{Duration,Instant}};
+use cell::owner_backup::{BackupRequest,Passphrase};
+pub const SYNC:Entry=entry("sync.castle","Sync Castle","Review directory sync, file copies, offers and plugins.");
+pub const ACCESS:Entry=entry("sync.access","Access Control","Manage users, Roles, permissions and standing.");
+pub const TRANSFERS:Entry=entry("sync.transfers","Transfer Castle","Prepare and review transfers, deliveries and receipts.");
+pub const ORGAN:Entry=entry("sync.organs","Organ Castle","Manage nearby Organs, pairing, discovery and social activity.");
+pub const LOCATION:Entry=entry("sync.location","Location","Manage saved places, location sessions and invitations.");
+const fn entry(kind:&'static str,name:&'static str,description:&'static str)->Entry{
+    Entry{kind,name,description,size:[780.,660.],group:StoreGroup::Castles}
+}
+fn page(kind:&str)->Option<Page>{match kind{"sync.castle"=>Some(Page::Directory),"sync.access"=>Some(Page::Access),"sync.transfers"=>Some(Page::Transfers),"sync.location"=>Some(Page::Location),"sync.organs"=>Some(Page::Organs),_=>None}}
+pub const TOOLS:ToolKinds=ToolKinds{is_kind:|kind|page(kind).is_some(),is_default:|_|false,declare,forget:|_,_|{},starting:|_|vec![],seeded:"sync.seeded",seed_ops:|pid,_|vec![SceneOp::Setting{pid,key:"sync.seeded".into(),value:Some(Value::Bool(true))}]};
+fn declare(w:&mut World,item:ItemId,kind:&str,title:&str,saved:&[(Text,Value)],pid:Pid,_:u8)->bool{
+    let Some(page)=page(kind)else{return false};
+    let kept=w.kept_scope(item);let panel=w.within(kept,|w|ui::Panel::new(w,item,page));
+    if page==Page::Transfers{
+        let setting=|name:&str|saved.iter().find_map(|(k,v)|match v{Value::Text(t) if &**k==name=>Some(&**t),_=>None});
+        let initial=setting("transfer.workspace").and_then(|s|serde_json::from_str(s).ok()).unwrap_or_default();
+        let shared=setting("transfer.discussion").and_then(|s|nucleus::simulation::sharing::Shared::parse(s).filter(|v|Some(v.transfer.as_str())==setting("transfer.selected")).map(|_|s.to_owned()));
+        let mut initial:ui::transfer::Kept=initial;
+        if let Some(uid)=setting("transfer.selected"){initial.selected=uid.to_owned();}
+        if initial.form.get("step").and_then(serde_json::Value::as_u64).is_none()||serde_json::from_value::<lince_presentation_models::transfers::Form>(initial.form.clone()).is_ok_and(|f|!f.valid()){initial.form=serde_json::Value::Null;}
+        w.set(panel.transfer,initial);
+        w.set(panel.discussion,shared);
+        let keep=panel.clone();crate::saving::watch(w,item,pid,saved,Rc::new(move|w,_|{
+            let state=w.get(keep.transfer);let shared=w.get(keep.discussion);let mut settings=vec![("transfer.workspace".into(),Value::Text(serde_json::to_string(&state).unwrap_or_default().into()))];
+            if let Some(body)=shared && let Some(parsed)=nucleus::simulation::sharing::Shared::parse(&body){settings.push(("transfer.selected".into(),Value::Text(parsed.transfer.into())));settings.push(("transfer.discussion".into(),Value::Text(body.into())));}
+            settings
+        }));
+    }
+    w.add_item(item,title,panel.builder(kind==SYNC.kind));true
+}
+struct Pending { source:Option<Arc<str>>, id:MutationId, issued:Instant, request:ui::Request }
+static PENDING:LazyLock<Mutex<HashMap<String,Pending>>>=LazyLock::new(Default::default);
+const PREFIX:&str="sync.private ";
+pub(crate) fn take(spec:&str,id:MutationId,source:Option<&Arc<str>>)->Option<Result<ui::Request,String>>{
+    let key=spec.strip_prefix(PREFIX)?;
+    Some((||{let mut jobs=PENDING.lock().map_err(|_|"Sharing request queue unavailable")?;
+        let valid=jobs.get(key).is_some_and(|j|j.id==id&&j.source.as_ref()==source&&j.issued.elapsed()<Duration::from_secs(60));
+        if !valid{return Err("Sharing request expired or belongs to another Cell".into());}
+        Ok(jobs.remove(key).ok_or("Sharing request expired")?.request)
+    })())
+}
+#[derive(Clone)]
+pub struct Backup { pending:Arc<Mutex<Option<BackupRequest>>>, end:mpsc::Sender<()> }
+impl Backup {
+    pub fn new(end:mpsc::Sender<()>)->Self{Self{pending:Default::default(),end}}
+    pub fn take(&self)->Option<BackupRequest>{self.pending.lock().ok()?.take()}
+}
+pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::GrantsSlot){
+    w.set_ext(Rc::new(ui::Uid(Rc::new(|| nucleus::new_uid("r")))));
+    w.set_ext(Rc::new(lince_tool_hosts::SimulationDiscussion(Rc::new(|w,record,body|{
+        let Some(shared)=nucleus::simulation::sharing::Shared::parse(&body)else{return;};
+        if shared.transfer!=record{return;}
+        let placement=crate::adding::new_placement(lince_scene::Content::Native{kind:TRANSFERS.kind.into()},[32.,32.],TRANSFERS.size,TRANSFERS.name);
+        let settings=vec![("transfer.selected".into(),Value::Text(record.into())),("transfer.discussion".into(),Value::Text(body.into()))];
+        crate::store::add(w,vec![crate::adding::NewItem{placement,area:None,settings}]);
+    }))));
+    w.set_ext(Rc::new(ui::Host(Rc::new(|w,item,request|{
+        let mut jobs=PENDING.lock().map_err(|_|"Sharing request queue unavailable")?;
+        jobs.retain(|_,j|j.issued.elapsed()<Duration::from_secs(60));
+        if jobs.len()>=256{return Err("Too many pending sharing requests".into());}
+        let key=nucleus::new_uid("sync-job");
+        let source=w.cell_source(item).cloned();
+        let id=w.run(Some(item),None,&format!("{PREFIX}{key}"));
+        jobs.insert(key.clone(),Pending{id,source,issued:Instant::now(),request});drop(jobs);
+        w.on_run_end(id,move|_,_|{if let Ok(mut jobs)=PENDING.lock(){jobs.remove(&key);}});Ok(id)
+    }))));
+    w.set_ext(Rc::new(lince_tool_hosts::SyncControls(Rc::new(|w,parent|{
+        let item=w.rows.item[parent as usize];let panel=ui::Panel::new(w,item,Page::Directory);panel.mount(w,parent,true);
+    }))));
+    w.set_ext(Rc::new(lince_tool_hosts::OwnerBackup(Rc::new(move|w,parent|{
+        let item=w.rows.item[parent as usize];
+        if session||w.cell_source(item).is_some(){ui::note(w,parent,"Owner backup is available in the owner's windowed Cell.");return;}
+        let backup=backup.clone();let grants=grants.clone();
+        ui::backup::mount(w,parent,move|w,key,pass|{
+            if w.cell_source(item).is_some(){return Err("Owner backup requires the primary Cell".into());}
+            if !crate::insight::work_saved(w){return Err("Finish editing and wait for pending changes to save".into());}
+            let token=key.strip_prefix("file:").and_then(engine::file_grants::GrantToken::parse).ok_or("Choose a new archive")?;
+            let g=grants.get().and_then(|g|g.grant(token)).ok_or("Choose the destination again")?;
+            if g.scope!=engine::file_grants::Scope::File || g.mode!=engine::file_grants::Mode::Create{return Err("Choose a new archive file".into());}
+            let request=BackupRequest{destination:g.path,passphrase:Passphrase::new(pass).map_err(|e|e.to_string())?};
+            let mut slot=backup.pending.lock().map_err(|_|"Backup coordinator unavailable")?;
+            if slot.is_some(){return Err("A backup is already pending".into());}
+            *slot=Some(request);if backup.end.send(()).is_err(){slot.take();return Err("Session has closed".into());} Ok(())
+        });
+    }))));
+    if let Ok(note)=std::env::var("LINCE_OWNER_BACKUP_OUTCOME"){w.notices.push(note.into());}
+}
+pub fn capture_and_reopen(base:&Path,request:BackupRequest)->std::io::Error{
+    use std::os::unix::process::CommandExt;
+    let result=match cell::owner_backup::capture_stopped(base,request){Ok(_)=>"Encrypted owner backup saved".to_owned(),Err(e)=>format!("Owner backup failed: {e}")};
+    match std::env::current_exe(){Ok(program)=>std::process::Command::new(program).args(std::env::args_os().skip(1)).env("LINCE_OWNER_BACKUP_OUTCOME",result).exec(),Err(e)=>e}
+}

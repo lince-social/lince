@@ -1,0 +1,170 @@
+//! Tools for reviewing or changing the current Cell's sharing settings.
+//! Privileged requests enter the program through a native control; only an
+//! opaque, single-use handle crosses the text-based run bus.
+pub mod access;
+pub mod directory;
+pub mod offers;
+pub mod plugins;
+pub mod blobs;
+pub mod backup;
+pub mod transfer;
+pub mod location;
+pub mod workspace;
+pub mod organ;
+
+use lince_content::{bus::MutationId,reactive::{RtExt,Signal},rows::{NodeIdx,NodeKind,Role,Semantics},runs::RunState,style::{LayoutStyle,Sizing,Visual},vocab::{FileMode,FileScope,ItemId},world::{Builder,ShellEvent,World}};
+use lince_controls::look;
+use serde_json::Value;
+use std::{cell::{Cell,RefCell},rc::Rc,sync::Arc};
+
+#[derive(Clone,Copy,PartialEq,Eq)]
+pub enum Page {Directory,Files,Offers,Plugins,Access,Transfers,Location,Workspace,Organs}
+pub enum Request{
+    Watch(Page),
+    Directory(directory::Command),
+    Offer(offers::Command),
+    Plugin(plugins::Command),
+    Blob(blobs::Command),
+    Access(access::Command),
+    Transfer(transfer::Command),
+    Location(location::Command),
+    Workspace(workspace::Command),
+    Organ(organ::Command),
+}
+pub struct Uid(pub Rc<dyn Fn()->String>);
+pub struct Host(pub Rc<dyn Fn(&mut World,ItemId,Request)->Result<MutationId,String>>);
+pub struct Data(pub Arc<Value>);
+pub struct ResultData {pub value:Value,pub message:String}
+pub type Node=NodeIdx;
+pub type W=World;
+
+pub struct Panel{
+    pub item:ItemId,
+    pub transfer:Signal<transfer::Kept>,
+    pub discussion:Signal<Option<String>>,
+    pub page:Signal<Page>,
+    pub status:Signal<Arc<str>>,
+    pub pending:Cell<Option<MutationId>>,
+}
+impl Panel{
+    pub fn new(w:&mut W,item:ItemId,page:Page)->Rc<Self>{
+        Rc::new(Self{item,transfer:w.signal(Default::default()),discussion:w.signal(None),page:w.signal(page),status:w.signal("".into()),pending:Default::default()})
+    }
+    pub fn call(self:&Rc<Self>,w:&mut W,req:Request,end:impl Fn(&mut W,&Value)+'static){
+        if self.pending.get().is_some(){w.set(self.status,"Wait for the current request".into());return;}
+        let Some(host)=w.ext::<Host>() else{w.set(self.status,"Cell unavailable".into());return;};
+        let id=match (host.0)(w,self.item,req){Ok(id)=>id,Err(e)=>{w.set(self.status,e.into());return;}};
+        let alive=w.signal(());
+        self.pending.set(Some(id));w.set(self.status,"Working…".into());
+        let p=self.clone();
+        w.on_run_end(id,move|w,state|{
+            p.pending.set(None);
+            if w.rt.signal_alive(p.status.id){
+                match state.reply().and_then(|r|r.get::<ResultData>()){
+                    Some(reply)=>{w.set(p.status,reply.message.as_str().into());if w.rt.signal_alive(alive.id){end(w,&reply.value);}}
+                    None=>w.set(p.status,match state {RunState::Failed(e)=>e.clone(),_=>"Request stopped".into()})
+                }
+            }
+            w.forget_run(id);
+        });
+    }
+    pub fn send(self:&Rc<Self>,w:&mut W,req:Request){self.call(w,req,|_,_|())}
+    pub fn watch(self:&Rc<Self>,w:&mut W,page:Page,update:impl Fn(&mut W,&Value)+'static){
+        let Some(host)=w.ext::<Host>()else{return;};
+        let id=match (host.0)(w,self.item,Request::Watch(page)){Ok(id)=>id,Err(e)=>{w.set(self.status,e.into());return;}};
+        w.on_cleanup(move|w|w.forget_run(id));
+        let status=self.status;
+        w.effect(move|w|{
+            if let Some(state)=w.run_state(id){
+                if let RunState::Failed(e)=&state {w.set(status,e.clone());}
+                if let Some(p)=state.progress(){
+                    if let Some(note)=&p.note {w.set(status,note.clone());}
+                    if let Some(data)=p.partial.as_ref().and_then(|r|r.get::<Data>()){w.untrack(|w|update(w,&data.0));}
+                }
+            }
+        });
+    }
+    pub fn builder(self:&Rc<Self>,full_sync:bool)->Builder{
+        let p=self.clone();Rc::new(move|w,_,root|{
+            let body=w.node(root,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y().pad(8.).gap(6.),Visual{fill:look::PANEL,..Visual::NONE});
+            p.mount(w,body,full_sync);
+        })
+    }
+    pub fn mount(self:&Rc<Self>,w:&mut W,body:Node,full_sync:bool){
+        if full_sync{
+            let bar=look::row(w,body,4.);
+            for (name,page) in [("Directories",Page::Directory),("File copies",Page::Files),("Offers",Page::Offers),("Plugins",Page::Plugins),("Workspace sharing",Page::Workspace)] {
+                let sig=self.page;look::button(w,bar,name,move|w|w.set(sig,page));
+            }
+        }
+        let status=self.status;look::status(w,body,"Status",move|w|w.get(status));
+        let p=self.clone();w.effect(move|w|{
+            let page=w.get(p.page);w.untrack(|w|match page{
+                Page::Directory=>directory::mount(&p,w,body),
+                Page::Files=>blobs::mount(&p,w,body),
+                Page::Offers=>offers::mount(&p,w,body),
+                Page::Plugins=>plugins::mount(&p,w,body),
+                Page::Access=>access::mount(&p,w,body),
+                Page::Transfers=>transfer::mount(&p,w,body),
+                Page::Location=>location::mount(&p,w,body),
+                Page::Workspace=>workspace::mount(&p,w,body),
+                Page::Organs=>organ::mount(&p,w,body),
+            });
+        });
+        if full_sync && let Some(h)=w.ext::<lince_tool_hosts::SyncActivity>(){(h.0)(w,body);}
+    }
+}
+pub fn title(w:&mut W,p:Node,s:&str){look::label(w,p,look::BODY,look::INK,s);}
+pub fn note(w:&mut W,p:Node,s:&str){look::paragraph(w,p,look::SMALL,look::MUTED,s);}
+pub fn field(w:&mut W,p:Node,name:&str,initial:&str,max:usize)->Node{
+    look::label(w,p,look::SMALL,look::MUTED,name);
+    look::input(w,p,LayoutStyle::default().w(Sizing::Fill(1.)),name,initial,max)
+}
+pub fn secret(w:&mut W,p:Node,name:&str)->Node{
+    let n=field(w,p,name,"",4096);
+    if let Some(f)=w.fields.get_mut(&n){f.field.secret=true;}
+    w.semantics(n,Semantics{role:Role::TextInput,name:Some(name.into()),secret:true,..Default::default()});
+    n
+}
+pub fn value(w:&W,n:Node)->String{w.field_text(n).unwrap_or_default().to_owned()}
+pub fn string<'a>(row:&'a Value,key:&str)->&'a str {row[key].as_str().unwrap_or("")}
+pub fn rows<'a>(v:&'a Value,key:&str)->&'a [Value]{v.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])}
+pub fn pretty(v:&Value)->String{serde_json::to_string_pretty(v).unwrap_or_default()}
+pub fn info(w:&mut W,p:Node,v:&Value){if !v.is_null(){note(w,p,&pretty(v));}}
+pub fn button(w:&mut W,p:Node,label:&str,f:impl Fn(&mut W)+'static){look::button(w,p,label,f);}
+pub fn toggle(w:&mut W,p:Node,label:&str,initial:bool)->Signal<bool>{
+    let selected=w.signal(initial);let label=label.to_string();
+    w.effect(move|w|{let current=w.get(selected);button(w,p,&format!("{} {label}",if current{"✓"}else{"○"}),move|w|w.set(selected,!current));});
+    selected
+}
+type Picked=Rc<dyn Fn(&mut World,&str,&str)>;
+#[derive(Default)]
+struct Pickers(RefCell<std::collections::HashMap<ItemId,(Signal<()>,Picked)>>);
+fn picker_router(w:&mut World)->Rc<Pickers>{
+    if let Some(router)=w.ext::<Pickers>(){return router;}
+    let router=Rc::new(Pickers::default());w.set_ext(router.clone());let answers=router.clone();
+    let root=w.rt.root();w.within(root,|w|w.on_shell(Rc::new(move|w,event|{
+        match event{
+            ShellEvent::FileGranted{item,grants}=>{
+                let pending=answers.0.borrow_mut().remove(item);
+                if let Some((alive,done))=pending&&w.rt.signal_alive(alive.id){for g in grants.iter(){done(w,&g.source,&g.name);}}
+            }
+            ShellEvent::FileRefused{item,reason}=>{if answers.0.borrow_mut().remove(item).is_some(){w.notices.push(reason.as_ref().into());}}
+            _=>{}
+        }
+    })));
+    router
+}
+pub fn picker(w:&mut W,p:Node,label:&str,item:ItemId,mode:FileMode,scope:FileScope,done:impl Fn(&mut W,&str,&str)+'static){
+    let alive=w.signal(());let router=picker_router(w);let done:Picked=Rc::new(done);
+    button(w,p,label,move|w|{
+        if router.0.borrow().contains_key(&item){w.notices.push("Finish choosing the current file first".into());return;}
+        router.0.borrow_mut().insert(item,(alive,done.clone()));
+        if w.pick_file(item,mode,scope,false).is_none(){router.0.borrow_mut().remove(&item);}
+    });
+}
+pub fn choice(w:&mut W,p:Node,options:Vec<(String,String)>,selected:Signal<String>){
+    w.effect(move|w|{let current=w.get(selected);let row=look::row(w,p,4.);
+        for (key,title) in &options {let next=key.clone();button(w,row,&format!("{}{}",if &current==key{"✓ "}else{""},title),move|w|w.set(selected,next.clone()));}
+    });
+}

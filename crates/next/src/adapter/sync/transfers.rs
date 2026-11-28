@@ -1,0 +1,81 @@
+use super::*;
+use lince_presentation_models::transfers as model;
+use model::Form;
+use ui::transfer::Command;
+mod receipts;
+fn encoded(mut f:Form)->Result<Value,String>{
+    if f.step.is_some(){model::fields::composer_fields(&mut f);}
+    let mut data=serde_json::to_value(&f).map_err(strerr)?;
+    if f.step==Some(4){data["summary"]=model::review_draft(&f);}
+    Ok(data)
+}
+pub(super) async fn snapshot(cell:&CellRuntime)->Result<Value,String>{
+    let mut rows=query(cell,json!({"source":"transfer"})).await?;
+    let ctx=rows.iter().position(|r|r["kind"]=="transfer_context").map(|i|rows.remove(i)).ok_or("Transfer viewer is unavailable")?;
+    Ok(json!({"context":ctx,"transfers":rows,"presets":model::PRESETS.iter().chain(model::workflows::ACTIVITIES.iter()).collect::<Vec<_>>()}))
+}
+fn current<'a>(data:&'a Value,id:&str)->Result<&'a Value,String>{data["transfers"].as_array().and_then(|rows|rows.iter().find(|r|r["uid"]==id)).ok_or_else(||"Transfer is no longer available".into())}
+fn scoped_action(payload:&Value)->Result<Action,String>{
+    let key=payload["action"].as_str().ok_or("Transfer action unavailable")?;
+    let allowed=matches!(key,"accept-transfer-invitation"|"activate-transfer-occurrence"|"address-transfer-invitation"|"adopt-transfer-draft"|"apply-transfer-application"|"assign-transfer-agreement-level"|"claim-open-transfer-promise"|"compensate-transfer-occurrence-settlement"|"complete-transfer-occurrence-claims-bulk"|"counteroffer-transfer"|"create-reversing-transfer-draft"|"create-transfer-draft"|"create-transfer-message"|"create-transfer-remainder-draft"|"create-transfer-thread"|"discard-transfer-draft"|"propose-transfer-cancellation"|"propose-transfer-loan-extension"|"record-journey-progress"|"record-transfer-outcome"|"reject-transfer-invitation"|"reopen-transfer-invitation"|"reopen-transfer-promise"|"revise-transfer-draft"|"set-transfer-agreement-level"|"set-transfer-occurrence-application-formula"|"set-transfer-occurrence-claim"|"set-transfer-occurrence-dispute"|"set-transfer-private-application-policy"|"settle-transfer-occurrence"|"transfer-receipt"|"withdraw-transfer-invitation") || key=="identity"&&matches!(payload["request"]["kind"].as_str(),Some("person_keys"|"preview_person_key"|"accept_person_key")) || key=="trust-analysis"&&payload["request"]["kind"]=="match_suppliers";
+    if !allowed{return Err("This action is outside the transfer editor".into());}
+    serde_json::from_value(payload.clone()).map_err(strerr)
+}
+pub(super) async fn execute(cell:&CellRuntime,cmd:Command)->Result<Value,String>{
+    match cmd{
+        Command::Compose{person,preset}=>encoded(model::composer(&person,&preset)),
+        Command::Forms{person,record,discussion}=>{
+            let snap=snapshot(cell).await?;let row=current(&snap,&record)?;
+            let mut forms=model::actions::lifecycle_forms(row,&person);forms.extend(model::actions::outcome_forms(row,&person));
+            forms.extend(model::transport::journey_forms(row,&person));forms.extend(model::transport::parts(row,&person));
+            if model::capability(row,"edit")||row["status"]=="draft"{forms.push(model::edit(row,false,&person));}
+            if model::capability(row,"counteroffer"){forms.push(model::edit(row,true,&person));}
+            forms.push(model::matching::form(row,&person,snap["transfers"].as_array().map(Vec::as_slice).unwrap_or_default(),&snap["context"]));
+            if model::capability(row,"create_thread"){let mut action=model::actions::action_base(row,"create-transfer-thread",&person);action["head"]=json!("");let mut f=Form::action("New discussion",action);f.field("/head","Discussion title",model::FieldKind::Text);forms.push(f);}
+            for thread in model::array(row,"threads").iter().filter(|_|model::capability(row,"create_message")){
+                let mut action=model::actions::action_base(row,"create-transfer-message",&person);action["thread"]=thread["uid"].clone();action["body"]=json!("");action["references"]=json!([]);
+                if let Some(body)=discussion.as_ref().filter(|body|nucleus::simulation::sharing::Shared::parse(body).is_some_and(|s|s.transfer==record)){
+                    let mut shared=action.clone();shared["body"]=json!(body);let mut f=Form::action(&format!("Share prepared simulation in {}",model::title(thread)),shared);f.review=json!({"Thread":thread["head"],"Shared fields":body});forms.push(f);
+                }
+                let mut f=Form::action(&format!("Reply in {}",model::title(thread)),action);f.field("/body","Message",model::FieldKind::Text);f.field("/references","Referenced Records",model::FieldKind::People);forms.push(f);
+            }
+            for occurrence in model::array(row,"occurrences"){forms.push(receipts::prepare_form(row,occurrence,&person));}
+            Ok(Value::Array(forms.into_iter().map(encoded).collect::<Result<_,_>>()?))
+        }
+        Command::Pick{query:text,kind}=>{
+            let mut predicates=vec![json!({"text_contains":text})];if !matches!(kind.as_str(),"record"|"concept"){predicates.push(json!({"kind_eq":kind}));}
+            let source=if kind=="concept"{"concept"}else{"record"};Ok(json!(query(cell,json!({"source":source,"where":predicates,"limit":40})).await?))
+        }
+        Command::ResultForms{person,result}=>Ok(Value::Array(receipts::choices(&person,&result).into_iter().map(encoded).collect::<Result<_,_>>()?)),
+        Command::Edit{form,op}=>{
+            let mut f:Form=serde_json::from_value(form).map_err(strerr)?;f.commit_fields()?;
+            match op.as_str(){
+                "next"|"previous"=>{let current=f.step.ok_or("No wizard step")?;f.step=Some(if op=="next"{(current+1).min(4)}else{current.saturating_sub(1)});model::bind_preset(&mut f);encoded(f)}
+                "promise"|"dependency"=>{let (key,append)=if op=="promise"{("promises",model::promise(f.data["creator"].as_str().unwrap_or("")))}else{("dependencies",model::dependency())};let rows=f.data[key].as_array_mut().ok_or("Draft cannot be extended")?;if rows.len()>=128{return Err("Draft limit reached".into());}rows.push(append);encoded(f)}
+                "review_participation"=>{receipts::review_participation_form(&mut f)?;encoded(f)}
+                "submit"=>{
+                    if let Some(uid)=&f.transfer{let snap=snapshot(cell).await?;if current(&snap,uid)?["revision"].as_u64()!=f.revision{return Err("The transfer changed. Reopen its current revision before submitting.".into());}}
+                    let payload=f.payload()?;act(cell,scoped_action(&payload)?).await
+                }
+                _=>Err("Unknown transfer editor action".into()),
+            }
+        }
+        Command::ReceiptRead{source,person}=>{
+            granted(cell,&source,Mode::Read,Some(Scope::File))?;
+            let bytes=cell.engine.fetch_bytes(None,&source,(nucleus::transfer::receipt::MAX_BUNDLE_BYTES+64) as u64).await.map_err(strerr)?;
+            nucleus::transfer::receipt::Document::parse(&bytes,nucleus::execution::now().timestamp())?;
+            let raw=std::str::from_utf8(&bytes).map_err(strerr)?;let mut f=receipts::action_form(&person,"Review signed receipt import",json!({"kind":"import","document":raw}));f.review["Document"]=serde_json::from_str(raw).map_err(strerr)?;encoded(f)
+        }
+        Command::ReceiptSave{source,person,record,version,review}=>{
+            granted(cell,&source,Mode::Create,Some(Scope::File))?;
+            let request=match version{Some(version)=>json!({"kind":"export_version","record":record,"version":version}),None=>json!({"kind":"export","record":record})};
+            let result=act(cell,scoped_action(&json!({"action":"transfer-receipt","person":person,"request":request}))?).await?;
+            let raw=result["receipt_export"].as_str().ok_or("Receipt export unavailable")?;
+            if serde_json::from_str::<Value>(raw).map_err(strerr)?!=review{return Err("Receipt changed. Review its current document first.".into());}
+            nucleus::transfer::receipt::Document::parse(raw.as_bytes(),nucleus::execution::now().timestamp())?;
+            match cell.engine.save_file(None,&source,raw.as_bytes().into(),None).await{
+                engine::file_grants::SaveOutcome::Accepted{..}=>Ok(Value::Null),engine::file_grants::SaveOutcome::Changed(e)|engine::file_grants::SaveOutcome::Failed(e)|engine::file_grants::SaveOutcome::Refused(e)=>Err(e)
+            }
+        }
+    }
+}

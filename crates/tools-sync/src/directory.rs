@@ -1,0 +1,55 @@
+//! Saved directory bindings and the primary flat-file export.
+use super::*;
+
+pub enum Command{
+    Enable(bool),
+    Save{protein:String,folder:Option<String>,format:String},
+    Binding{uid:String,create:bool,name:String,folder:Option<String>,protein:Option<String>,format:String,enabled:bool},
+    SetEnabled{uid:String,enabled:bool}, Remove(String),
+}
+pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
+    title(w,body,"Directory sync");
+    let edit=w.signal(None::<(bool,String)>);
+    let snap=Rc::new(RefCell::new(Value::Null));
+    let target=snap.clone();let panel=p.clone();
+    p.watch(w,Page::Directory,move|w,data|{
+        target.replace(data.clone());let cfg=&data["config"];let enabled=cfg["enabled"]==true;
+        let current=string(cfg,"path");
+        note(w,body,&format!("{} · {}",if enabled{"Running"}else{"Stopped"},current));
+        let row=look::row(w,body,4.);let panel2=panel.clone();
+        button(w,row,if enabled{"Stop file sync"}else{"Enable file sync"},move|w|panel2.send(w,Request::Directory(Command::Enable(!enabled))));
+        if enabled{button(w,row,"Configure directory",move|w|w.set(edit,Some((false,String::new()))));}
+        button(w,row,"Add folder sync",move|w|w.set(edit,Some((true,String::new()))));
+        for entry in rows(data,"directories"){
+            let s=&entry["settings"];let id=string(s,"uid").to_owned();let name=string(s,"name");
+            note(w,body,&format!("{name} · {} · {} · {}",string(s,"path"),string(s,"format"),if entry["checked"]==true{"checked"}else{"waiting"}));
+            for conflict in rows(entry,"conflicts"){info(w,body,conflict);}
+            let bar=look::row(w,body,4.);let picked=id.clone();button(w,bar,"Edit folder sync",move|w|w.set(edit,Some((true,picked.clone()))));
+            let panel2=panel.clone();let uid=id.clone();let on=s["enabled"]==true;
+            button(w,bar,if on{"Stop"}else{"Start"},move|w|panel2.send(w,Request::Directory(Command::SetEnabled{uid:uid.clone(),enabled:!on})));
+            let confirmation=w.signal(false);button(w,bar,"Remove…",move|w|w.set(confirmation,true));
+            let panel2=panel.clone();w.effect(move|w|if w.get(confirmation){
+                let panel=panel2.clone();let id=id.clone();button(w,bar,"Confirm removal",move|w|panel.send(w,Request::Directory(Command::Remove(id.clone()))));
+                button(w,bar,"Keep folder sync",move|w|w.set(confirmation,false));
+            });
+        }
+    });
+    let panel=p.clone();w.effect(move|w|{
+        let Some((binding,uid))=w.get(edit) else{return};let data=snap.borrow();let create=binding&&uid.is_empty();
+        let s=if binding{rows(&data,"directories").iter().map(|e|&e["settings"]).find(|s|s["uid"]==uid).unwrap_or(&Value::Null)}else{&data["config"]};
+        let enabled=toggle(w,body,"Enabled",s["enabled"].as_bool().unwrap_or(true));
+        let name=binding.then(||field(w,body,"Name",string(s,"name"),256));
+        let id=create.then(||field(w,body,"Folder sync identifier","",128));
+        let format=w.signal(s["format"].as_str().unwrap_or("markdown").to_owned());choice(w,body,vec![("markdown".into(),"Markdown".into()),("lingua".into(),"Lingua".into())],format);
+        let protein=w.signal(string(s,"protein").to_owned());let mut proteins=vec![("".into(),"All Records".into())];proteins.extend(rows(&data,"proteins").iter().map(|r|(string(r,"uid").into(),string(r,"head").into())));choice(w,body,proteins,protein);
+        let folder:Signal<Option<String>>=w.signal(None);let label=w.signal(Arc::<str>::from(string(s,"path")));
+        look::status(w,body,"Directory",move|w|w.get(label));
+        picker(w,body,"Choose directory",panel.item,FileMode::ReadWrite,FileScope::Folder,move|w,g,n|{w.set(folder,Some(g.into()));w.set(label,n.into());});
+        let p=panel.clone();button(w,body,"Save directory",move|w|{
+            let op=if binding{Command::Binding{uid:id.map(|n|value(w,n)).unwrap_or_else(||uid.clone()),create,name:name.map(|n|value(w,n)).unwrap_or_default(),folder:w.get(folder),protein:Some(w.get(protein)).filter(|s|!s.is_empty()),format:w.get(format),enabled:w.get(enabled)}}
+            else{Command::Save{protein:w.get(protein),folder:w.get(folder),format:w.get(format)}};
+            p.call(w,Request::Directory(op),move|w,_|w.set(edit,None));
+        });
+        button(w,body,"Close directory settings",move|w|w.set(edit,None));
+    });
+}

@@ -110,6 +110,9 @@ pub(super) fn declare(w:&mut World,item:ItemId,title:&str,saved:&[(Text,Value)],
     let name=title.to_owned();
     let Some(bank) = w.ext::<Bank>() else { return };
     let draft = Rc::new(RefCell::new(None::<Builder>));
+    let kept = w.kept_scope(item);
+    let reload = w.within(kept, |w| w.signal(()));
+    let cache = Rc::downgrade(&draft);
     let editor = Rc::new(move |bank: Rc<Bank>| -> Option<Builder> {
         let placed = bank.placed.borrow();
         let p = placed.values().find(|p| Some(p.pid) == target && p.workspace == workspace)?;
@@ -118,6 +121,7 @@ pub(super) fn declare(w:&mut World,item:ItemId,title:&str,saved:&[(Text,Value)],
         let pid=p.pid;drop(placed);
         let uid=record.clone();let display=if uid.is_empty(){name.clone()}else{format!("Appearance in this Castle · {uid}")};
         let override_record=!uid.is_empty();
+        let cache = cache.clone();
         let submit=Rc::new(move|w:&mut World,value:Option<Appearance>|{
             if let Some(a)=&value{
                 if !a.valid() || !a.organ.is_empty()&&(!nucleus::valid_uid(&a.organ,"r")||a.record.is_empty()) || !a.record.is_empty()&&!nucleus::valid_uid(&a.record,"r") {return Err("Choose a valid Record UID and appearance".to_string())}
@@ -134,7 +138,13 @@ pub(super) fn declare(w:&mut World,item:ItemId,title:&str,saved:&[(Text,Value)],
             let data=value.as_ref().map(serde_json::to_string).transpose().map_err(|e|e.to_string())?.map(|s|Value::Text(s.into()));
             let adder=w.ext::<store::Placing>().and_then(|p|p.adder.clone()).ok_or("Saving is unavailable")?;
             if !adder.save(vec![SceneOp::Setting{pid,key:key.into(),value:data}]){return Err("Saving is unavailable".into())}
-            if let Some(a)=value{p.values.insert(uid.clone(),Rc::new(a));}else{p.values.remove(&uid);}
+            if let Some(a)=value {
+                p.values.insert(uid.clone(),Rc::new(a));
+            } else {
+                p.values.remove(&uid);
+                if let Some(cache) = cache.upgrade() { cache.borrow_mut().take(); }
+                w.notify(reload.id);
+            }
             expected.replace(p.values.get(&uid).cloned());
             drop(placed);w.notify(bank.changed.id);Ok(())
         });
@@ -149,6 +159,7 @@ pub(super) fn declare(w:&mut World,item:ItemId,title:&str,saved:&[(Text,Value)],
         });
         let (draft, editor) = (draft.clone(), editor.clone());
         w.effect(move |w| {
+            w.get(reload);
             if !w.read(present) {
                 draft.borrow_mut().take();
                 lince_controls::look::label(w, root, 14., lince_controls::look::MUTED, "The selected placement is unavailable");

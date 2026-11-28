@@ -8,25 +8,60 @@ microphones and cameras are acquired once and shared. The tools on top (calls, t
 Castle, embedded media, sound and cues, the recorder, speech, the hand camera, capture, media
 in messages) are other workstreams'. Every choice is in `DECISIONS.md` (MD-1 onwards).
 
-## State (27 November, round 1)
+## State (28 November, round 1)
 
 | Part | Module | State |
 | --- | --- | --- |
 | The media clock | `src/exchange.rs` (`MediaClock`) | built, tested: one atomic word, playing or paused (MD-3) |
-| The frame exchange | `src/exchange.rs` (`stream`, `StreamWriter`, `StreamSource`) | built, tested (12 tests, one with two threads): layouts, memory by ownership, the latch by the clock, damage carried over passed frames, seeks, wakes each way (MD-2, MD-4–MD-6) |
+| The frame exchange | `src/exchange.rs` (`stream`, `StreamWriter`, `StreamSource`) | built, tested (14 tests, one with two threads): layouts, memory by ownership, the latch by the clock, damage carried over passed frames, seeks, rest, wakes each way (MD-2, MD-4–MD-7) |
 | A consumer for tests | `src/exchange/double.rs` (`Screen`) | built: plays the Stage's side with plain memory |
-| GIF and FFmpeg sources | — | next |
+| GIF | `src/gif.rs` (`Gif`, `GifEngine`) | built, tested (7 unit tests against the `image` crate's decoder, 11 through the media thread): the timeline without decoding, one canvas, damage per frame, the product's limits (MD-8) |
+| Standard video | `src/ffmpeg.rs` (`FfmpegEngine`), `src/process.rs` | built, tested with the dev shell's `ffmpeg` (7 tests on files whose frames name themselves) and with fault scripts (`tests/faults.rs`, 8): exact seeks, hidden and at rest, stuck, crashing, missing, wrapped, the environment hook (MD-9, MD-10). Pictures only: sound is slice 3 |
+| The media thread | `src/source.rs`, `src/player.rs` (`Player`, `Media`, `Options`, `Event`, `State`) | built, tested on a virtual clock: play, pause, seek, the end, hidden, at rest, failures, closing (MD-11–MD-14) |
+| Measurements | `examples/measure.rs`, `scripts/measure.sh` | written; figures below once taken under the lock |
 | The Stage's side | `crates/stage/src/stage/media.rs`, `crates/wire/src/media.rs` | approved by main (27 November), not started: slice 2 |
 | Audio out, audio in, cameras | — | slices 3–5 |
+
+## API
+
+- `Player::open(Media::{Gif(path), File(path), Url(address)}, Options { position, paused,
+  max_size, stuck_after }, events) -> (Player, StreamSource)`: returns at once; the source
+  opens on its own media thread and answers `Event::Ready(Info)` or `Event::Failed(Error)`.
+  `StreamSource` goes to the Stage for the image slot that shows the stream.
+- `Player::{play, pause, seek, position, duration, state, clock}`; dropping the handle closes
+  the source without waiting, `join` waits for its thread.
+- `Event::{Ready(Info), State(State), Failed(Error)}` through the callback, on changes only;
+  `Error`'s `Display` is the text a tool shows (the product's words where it has them).
+- `process::set_command_hook` (the Program's environment for child programs, once) and
+  `process::set_tool("ffmpeg" | "ffprobe", path)`.
+- `exchange::*`: the contract with the Stage (below), and `exchange::double::Screen`.
 
 ## Build and test
 
 - Only through the guard: `crates/av/scripts/cargo.sh test -p lince-av` (the dev shell,
-  `target/next-media`, two jobs). A commit's own tree: `SNAP=<snapshot dir>
-  crates/av/scripts/cargo.sh check -p lince-av --tests` (into `target/next-media-snap`, check
-  only).
+  `target/next-media`, two jobs). The tests need the dev shell's `ffmpeg` and `/bin/sh`.
+- A commit's own tree: `SNAP=<snapshot dir> crates/av/scripts/cargo.sh check -p lince-av
+  --tests --examples` (into `target/next-media-snap`, check only).
+- Measure: `crates/av/scripts/cargo.sh build -p lince-av --profile fast --example measure`,
+  record the tree beside the binary (`git rev-parse HEAD; git status --porcelain; git diff |
+  sha256sum` into `target/next-media/fast/examples/measure.tree`), then
+  `crates/av/scripts/measure.sh` (takes the lock, waits for quiet, three runs with the ambient
+  conditions, releases). Results in `target/next-media/measure/<time>/`.
 - Tests never play through the real output and never open a real camera or microphone: tones
   and frames are generated, media files are made locally, and there is no network.
+
+## Known gaps and open questions
+
+- Sound: `Options` has no mute yet and FFmpeg sources report `Info::sound` without playing
+  it; the clock of a source with sound will be the audio output's (slice 3), which replaces
+  MD-12's rule for such sources.
+- A stale frame for one refresh when a hidden stream is shown again: the frames queued before
+  it was hidden are the newest available until the decoder's next one arrives, so the latch
+  shows the newest of them first. It goes forward only.
+- An ended source whose stream is hidden keeps its decoder until the consumer puts it to rest.
+- GIF frames with more than 16 Mpx (reaching far past the picture) are refused; unknown
+  extension blocks are refused as the `gif` crate's default does.
+- `Media::Url` is built and not tested: the tests use no network.
 
 ## The approved plan (main, 27 November)
 

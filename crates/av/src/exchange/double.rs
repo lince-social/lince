@@ -1,10 +1,10 @@
 //! A consumer that plays the Stage for one stream, with plain memory: tests and measurements of
 //! producers run against it with no Stage and no GPU.
 //!
-//! It does what the Stage's side does, in the same order: it sees a new layout and grants
-//! [`MEMORIES`] memories, latches at a presentation time, copies the frame's damaged rectangle
-//! (and nothing else) into its picture, and gives the memory back when the next frame begins, as
-//! a frame in flight does when it completes.
+//! It does what the Stage's side does, in the same order: it sees a new layout, keeps
+//! [`MEMORIES`] memories in circulation while the stream is shown, latches at a presentation
+//! time, copies the frame's damaged rectangle (and nothing else) into its picture, and gives the
+//! memory back when the next frame begins, as a frame in flight does when it completes.
 
 use super::{Layout, MEMORIES, MediaNs, Memory, StreamSource, fits};
 use lince_wire::sync::Wake;
@@ -35,10 +35,14 @@ pub struct Screen {
     pub shown: Vec<Shown>,
     /// Bytes copied into the picture so far.
     pub copied: u64,
-    /// Memories that stopped serving the stream and were released.
+    /// Memories that stopped serving the stream, or that its producer surrendered, and were
+    /// released.
     pub released: usize,
     /// Memories granted so far.
     pub grants: usize,
+    /// Memories of the current size in circulation.
+    alive: usize,
+    showing: bool,
 }
 
 impl std::fmt::Debug for Screen {
@@ -52,33 +56,68 @@ impl Screen {
     pub fn new(mut source: StreamSource) -> std::io::Result<Screen> {
         let wake = Wake::eventfd()?;
         source.bind(wake.clone());
-        Ok(Screen { source, wake, picture: Vec::new(), layout: None, granted: 0, in_flight: None, shown: Vec::new(), copied: 0, released: 0, grants: 0 })
+        Ok(Screen { source, wake, picture: Vec::new(), layout: None, granted: 0, in_flight: None, shown: Vec::new(), copied: 0, released: 0, grants: 0, alive: 0, showing: false })
+    }
+
+    /// Something shows the stream, or nothing does (`StreamSource::set_shown`).
+    pub fn show(&mut self, shown: bool, scale: f32) {
+        self.showing = shown;
+        self.source.set_shown(shown, scale);
+    }
+
+    /// Nothing has shown the stream for a while: it is put to rest (`StreamSource::rest`), and
+    /// what the last frame read is released with what was queued.
+    pub fn rest(&mut self) {
+        let mut back: Vec<usize> = Vec::new();
+        self.showing = false;
+        self.source.rest(&mut |m| back.push(m.len()));
+        if let Some(mem) = self.in_flight.take() {
+            back.push(mem.len());
+        }
+        self.release(&back);
+    }
+
+    /// A memory came back for good.
+    fn release(&mut self, lens: &[usize]) {
+        for &len in lens {
+            self.released += 1;
+            if len == self.granted {
+                self.alive = self.alive.saturating_sub(1);
+            }
+        }
     }
 
     /// One frame presented at `t_present`: what arrived is taken, the frame due is latched and
     /// its damage copied. Returns the time of the frame latched, if one was.
     pub fn frame(&mut self, t_present: Ns) -> Option<MediaNs> {
-        let mut released = 0;
+        let mut back: Vec<usize> = Vec::new();
         // The frame before has completed: what it read is free again.
         if let Some(mem) = self.in_flight.take()
-            && self.source.give_back(mem).is_err()
+            && let Err(mem) = self.source.give_back(mem)
         {
-            released += 1;
+            back.push(mem.len());
         }
-        if let Some(layout) = self.source.poll(&mut |_| released += 1) {
+        let layout = self.source.poll(&mut |m| back.push(m.len()));
+        self.release(&back);
+        back.clear();
+        if let Some(layout) = layout {
             self.layout = Some(layout);
             self.picture.clear();
             self.picture.resize(layout.bytes(), 0);
             if !fits(self.granted, layout.bytes()) {
-                self.granted = layout.bytes();
-                for _ in 0..MEMORIES {
-                    self.source.grant(Box::new(vec![0u8; layout.bytes()]));
-                    self.grants += 1;
-                }
+                // The memories in circulation do not serve it: they come back as they surface.
+                (self.granted, self.alive) = (layout.bytes(), 0);
             }
         }
-        let latched = self.source.latch(t_present, &mut |_| released += 1);
-        self.released += released;
+        // A shown stream has its memories; one at rest gave them up and gets them again here.
+        if self.showing && self.layout.is_some() {
+            while self.alive < MEMORIES {
+                self.source.grant(Box::new(vec![0u8; self.granted]));
+                (self.grants, self.alive) = (self.grants + 1, self.alive + 1);
+            }
+        }
+        let latched = self.source.latch(t_present, &mut |m| back.push(m.len()));
+        self.release(&back);
         let mut frame = latched?;
         let layout = self.layout?;
         let [x, y, w, h] = layout.clip(frame.damage).unwrap_or([0; 4]);
@@ -97,9 +136,9 @@ impl Screen {
 
     /// When the next queued frame is due (`StreamSource::next_due`).
     pub fn next_due(&mut self) -> Option<Ns> {
-        let mut released = 0;
-        let due = self.source.next_due(&mut |_| released += 1);
-        self.released += released;
+        let mut back: Vec<usize> = Vec::new();
+        let due = self.source.next_due(&mut |m| back.push(m.len()));
+        self.release(&back);
         due
     }
 

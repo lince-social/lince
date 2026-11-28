@@ -12,8 +12,16 @@ description = "Media on the new interface core: one media thread per source, fra
 
 [dependencies]
 lince-wire = { path = "../wire" }
+bytemuck = "=1.25.2"
+gif = "=0.14.2"
 rtrb = "=0.3.5"
-rustix = { version = "=1.1.6", features = ["event", "pipe", "time"] }
+rustix = { version = "=1.1.6", features = ["event", "fs", "pipe", "process", "time"] }
+
+[dev-dependencies]
+# Tests only: the reference GIF decoder the compositor is checked against, and the virtual
+# clock (time that moves only when a test moves it).
+image = { workspace = true, features = ["gif"] }
+lince-wire = { path = "../wire", features = ["test-clock"] }
 
 [lints]
 workspace = true

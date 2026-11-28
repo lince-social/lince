@@ -50,3 +50,105 @@ workstream's part lands; **reading**: a choice between possible readings.
   epoch word at a seek and a generation inside the layout word at a new size; frames carry
   both, and the consumer drops what is older when it next looks. Nothing has to be acknowledged
   and no ring has to be drained in step.
+- **MD-7 — Rest is the consumer's decision** (reading of `02f` §13 "Suspension" and §14.3: "2 s
+  later the decoder and three frames are freed"). A producer knows only whether something shows
+  its stream; the consumer knows since when nothing has. So one side keeps the policy: after
+  `REST_NS` hidden the consumer calls `StreamSource::rest`, which releases every queued frame
+  and sets the shown word to "at rest"; the producer then gives up its decoder and surrenders
+  the memory at home, and a memory that comes back from a frame in flight is not recycled.
+  Shown again, the consumer grants memory anew and the producer's first frame is whole. A
+  source that is merely hidden keeps its decoder (a process blocked on its pipe, a canvas) so
+  that a pan back within two seconds costs nothing.
+
+## Sources
+
+- **MD-8 — A GIF is decoded as it plays, one canvas held** (deviation from the product, which
+  decoded every frame into memory first, up to 64 MiB). `gif::Gif` reads the frames' headers
+  once when the file is opened (no pixel decoded: the timeline and the limits), then composes
+  frame after frame onto one canvas as the clock asks, reading the file in order through the
+  decoder's own buffer. The product's limits that still mean something are kept and checked
+  before anything is allocated: a file of at most 32 MiB, a picture of at most 1920 × 1080, at
+  most 600 frames, a frame delay of at least 20 ms, played once ("seek to 0 to replay"). The
+  64 MiB bound on decoded frames is gone with the frames. Compositing follows GIF89a as the
+  `image` crate does (the product's decoder; checked frame by frame in the tests): the frame
+  before is kept, cleared to transparent or restored; a frame's transparent index leaves the
+  canvas; a frame reaching past the picture is cut to it. The damage of a frame is its
+  rectangle joined with what the frame before had cleared or restored, so a small animation
+  copies and redraws a small rectangle. Going backwards starts again from the first frame
+  (frames build on each other); catching up composes the frames in between and copies none.
+- **MD-9 — Standard video stays an external FFmpeg, one process for the pictures** (the
+  product's rule, `05l` §2; the dev shell's FFmpeg libraries are a GPL build, and a process
+  cannot take the interface down with it). `ffprobe` is asked once for the picture's displayed
+  size (rotation and pixel shape applied), its rate, the duration and whether there is sound.
+  The size decoded is that size fitted into the caller's limit and the product's 1920 × 1080,
+  never enlarged; the rate is the picture's own, at most 60 (the displays' focus). A decoder
+  is started only when a frame is wanted, writes raw RGBx frames of exactly that size to a
+  pipe, and is read without blocking straight into the frame memory. A seek is a new process.
+  - **Exact positions.** The frame shown at `at` is frame `k = ⌊at · rate⌋`; FFmpeg passes by
+    every frame before the time it is given, so it is given half a frame before `k`, and its
+    frame `n` is shown from `(k + n) / rate`. Checked against a lossless file whose every
+    frame names itself: seeks to a boundary, between two, forwards and backwards.
+  - **A file is only a file.** It is named through the `file:` protocol with a protocol
+    whitelist, so a name is never read as an option or another protocol and a playlist cannot
+    reach the network; an address gets a 10 s read timeout instead.
+  - **Memory.** FFmpeg's defaults keep many raw frames in its queues (362 MiB resident for a
+    1080p picture, measured 28 November). One frame queued before the output, each frame
+    written with one call (`-avioflags direct`) and one decoding thread (two above about 720p
+    at 30 frames a second) bring that to about 170 MiB at 1080p and 90 MiB when the same file
+    is decoded at 640 × 360.
+  - **Reads.** A frame that fits the pipe (1 MiB: up to about 590 × 440 RGBx) arrives in one
+    read. A larger one is taken in pipefuls: woken by the frame's first bytes, the thread
+    would chase the writer a few pages at a time (about 100 reads a 1080p frame), so in the
+    middle of a frame it looks again after 0.3 ms instead (`Step::Soon`).
+  - **Later, with the owner's word:** the GPU's video decoder (`-hwaccel vaapi` with the scale
+    and the conversion on the GPU) would take most of the decoder's CPU away; it is a new GPU
+    path on the live machine and cannot be tried on lavapipe, so it is not turned on here.
+    NV12 through the pipe with a colour matrix in the Stage's shader would cut the bytes moved
+    by 62 %.
+- **MD-10 — External programs: no fork, the Program's environment, always ended** (main's
+  rules of 27 November). A program is run by its full path (found once on `PATH`, or named by
+  the Program with `process::set_tool`) through `std::process::Command` with no `pre_exec`,
+  which the standard library starts with `posix_spawn`; only media threads start one.
+  `process::set_command_hook` is applied to every command before it starts (the Program takes
+  the Stage's driver variables out of it). A child runs in a process group of its own and is
+  killed with its group and reaped when it is dropped, while its number cannot have passed to
+  anything else; if the interface dies first, the child's next write gets `EPIPE`. A decoder
+  that gives nothing for `Options::stuck_after` (10 s, the product's read timeout) fails the
+  source with `Error::Stuck`; one that ends with an error fails it with the last line it
+  wrote; one that is missing fails it with the product's words ("FFmpeg is required for
+  standard video: …"). Its error text is drained as it comes, so it can never fill a pipe.
+
+## The media thread
+
+- **MD-11 — One loop for every source, asleep unless it has a frame to make** (`05n` §1; gap:
+  the design names the thread and not its loop). A turn handles commands, the end, rest, and
+  at most one frame; then the thread sleeps in `poll` on its wake (a command, memory back,
+  shown, hidden or at rest), on the decoder's pipe while its data is awaited, and on one
+  deadline at most (the media's end, a decoder's patience). There is no periodic timer:
+  memory coming back from the consumer is what paces a source, so it stays two frames ahead of
+  the frame shown and no further. A paused, ended, hidden or failed source takes no turn.
+- **MD-12 — A silent source begins when its first frame is out, and then runs on unseen**
+  (gap). With no sound the media thread sets the clock. It holds the clock at the position
+  until the frame of that position is published and starts it then, so a decoder that takes
+  150 ms to start loses nothing and a source that was never shown has not begun. Once running
+  the clock is never stopped by hiding: a source that fell behind (it was hidden, the machine
+  was busy) repositions its decoder at the clock's position (`Engine::catch_up`) instead of
+  showing what is over, and drops what it had queued. The end is the clock reaching the
+  media's length, whether or not the decoder gave its last frame; if it had not (the stream
+  was hidden), the picture of the end is owed and shown when the stream next is.
+- **MD-13 — A tool hears about changes, and asks for the position** (reading of `05aa` "It
+  never makes Content run per frame"). `Event`s (ready with the source's description, state
+  changes, a failure) go through a callback the Program gives, on changes only;
+  `Player::position` reads the clock whenever the tool wants a number. Nothing is sent per
+  frame. `Player::settle` and `Player::turns` exist for tests and measurements only.
+
+## Tests
+
+- **MD-14 — Time in tests is a virtual clock; decoders are real** (as the Stage's DS-79). The
+  media thread reads `lince_wire::time::now_ns`, so a test's virtual clock (installed on the
+  threads it starts) decides what the latch sees: which frame is shown at which presented
+  frame is exact under any load, and only "has the thread finished?" is waited for
+  (`Player::settle`, a handshake: the thread answers when it next has nothing left to do).
+  FFmpeg tests run the dev shell's real `ffmpeg` on files made in the test from frames that
+  name themselves, stored without loss; fault tests (`tests/faults.rs`, its own process) put
+  scripts in the decoders' place: missing, mute, crashing, wrapped.

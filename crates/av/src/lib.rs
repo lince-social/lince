@@ -17,4 +17,15 @@
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
 
+pub mod error;
 pub mod exchange;
+pub mod ffmpeg;
+pub mod gif;
+pub mod player;
+pub mod process;
+mod source;
+#[cfg(test)]
+mod tests;
+
+pub use error::Error;
+pub use player::{Event, Events, Info, Media, Options, Player, State};

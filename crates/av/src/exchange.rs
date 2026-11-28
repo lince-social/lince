@@ -13,6 +13,8 @@
 //!                                                           go back at once, their damage kept
 //!                                                       next_due(): when the next one is due
 //!  shown(), scale() ◄────────── shown word ◄─────────── set_shown(shown, scale)
+//!  resting(): the decoder goes ◄─── the same ◄───────── rest(): nothing has shown it for a
+//!     and the memory at home is surrendered                 while; what is queued is released
 //!  seek(): epoch + 1 ────────── epoch word ───────────► what was queued before is dropped
 //! ```
 //!
@@ -39,7 +41,7 @@ use lince_wire::time::Ns;
 use std::any::Any;
 use std::collections::VecDeque;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 pub mod double;
@@ -59,8 +61,18 @@ pub const DUE_SLACK_NS: i64 = 1_000_000;
 /// one read by the frame in flight (`02f` §14.3: "the decoder and three frames").
 pub const MEMORIES: usize = 3;
 
+/// Nothing has shown a stream for this long: its consumer puts it to rest
+/// ([`StreamSource::rest`]; `05l` §1, `02f` §14.3: "2 s later the decoder and three frames are
+/// freed").
+pub const REST_NS: Ns = 2_000_000_000;
+
 /// Messages each ring holds: every memory of a stream, with room to spare.
 const RING: usize = 8;
+
+/// The shown word: nothing shows the stream; something does; nothing has for a while.
+const HIDDEN: u8 = 0;
+const SHOWN: u8 = 1;
+const RESTING: u8 = 2;
 
 // ── the clock ────────────────────────────────────────────────────────────────────────────────
 
@@ -311,7 +323,8 @@ struct Shared {
     /// The layout the producer asked for last, with its generation; 0 before the first.
     layout: AtomicU64,
     epoch: AtomicU32,
-    shown: AtomicBool,
+    /// `HIDDEN`, `SHOWN` or `RESTING`.
+    shown: AtomicU8,
     /// The displayed scale as `f32` bits: device px per texel at the stream's native size.
     scale: AtomicU32,
     /// The producer asks the consumer to look at the clock again (it resumed).
@@ -351,7 +364,7 @@ pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter
         clock,
         layout: AtomicU64::new(0),
         epoch: AtomicU32::new(0),
-        shown: AtomicBool::new(false),
+        shown: AtomicU8::new(HIDDEN),
         scale: AtomicU32::new(1.0f32.to_bits()),
         kick: AtomicBool::new(false),
         producer_gone: AtomicBool::new(false),
@@ -366,7 +379,7 @@ pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter
     let (tx, rx) = rtrb::RingBuffer::new(RING);
     let (free_tx, free_rx) = rtrb::RingBuffer::new(RING);
     let writer = StreamWriter { tx, free: free_rx, shared: shared.clone(), layout: None, generation: 0, epoch: 0, fresh: true, held: VecDeque::new(), spare: Vec::new() };
-    let source = StreamSource { rx, free: free_tx, free_held: VecDeque::new(), shared, pending: VecDeque::new(), seen: 0, layout: None, generation: 0, carry: [0; 4], epoch_seen: 0, shown: false, scale: 1.0 };
+    let source = StreamSource { rx, free: free_tx, free_held: VecDeque::new(), shared, pending: VecDeque::new(), seen: 0, layout: None, generation: 0, carry: [0; 4], epoch_seen: 0, shown: HIDDEN, scale: 1.0 };
     (writer, source)
 }
 
@@ -447,6 +460,18 @@ impl StreamWriter {
         self.spare.push(mem);
     }
 
+    /// Nothing shows the stream and the producer rests: every memory at home goes back to the
+    /// consumer, which releases it and grants anew when the stream is shown again.
+    pub fn surrender(&mut self) {
+        while let Some(mem) = self.spare.pop() {
+            self.send(Msg::Unused(mem));
+        }
+        while let Ok(mem) = self.free.pop() {
+            self.send(Msg::Unused(mem));
+        }
+        self.shared.wake_consumer();
+    }
+
     /// Publishes a frame: `mem` holds the whole picture, shown from `pts` on; `damage` is the
     /// part that differs from the frame published before (`None`: all of it).
     pub fn publish(&mut self, mem: Memory, pts: MediaNs, damage: Option<[u32; 4]>) {
@@ -482,7 +507,13 @@ impl StreamWriter {
 
     /// Whether anything shows the stream. While nothing does, a producer decodes nothing.
     pub fn shown(&self) -> bool {
-        self.shared.shown.load(Ordering::Acquire)
+        self.shared.shown.load(Ordering::Acquire) == SHOWN
+    }
+
+    /// Nothing has shown the stream for a while and its consumer put it to rest: the producer
+    /// gives up its decoder and surrenders the memory at home, until the stream is shown again.
+    pub fn resting(&self) -> bool {
+        self.shared.shown.load(Ordering::Acquire) == RESTING
     }
 
     /// The largest scale the stream is shown at, in device px per texel of its layout.
@@ -545,7 +576,8 @@ pub struct StreamSource {
     carry: [u32; 4],
     /// The producer's epoch last looked at.
     epoch_seen: u32,
-    shown: bool,
+    /// What the shown word says: `HIDDEN`, `SHOWN` or `RESTING`.
+    shown: u8,
     scale: f32,
 }
 
@@ -597,7 +629,7 @@ impl StreamSource {
                         // one it has: look again, then it is either current or stale.
                         new = self.look_at_layout(unused).or(new);
                     }
-                    if frame.generation == self.generation {
+                    if frame.generation == self.generation && self.shown != RESTING {
                         self.pending.push_back(frame);
                     } else {
                         self.shared.stale.fetch_add(1, Ordering::Relaxed);
@@ -640,7 +672,8 @@ impl StreamSource {
     /// `Err` for the consumer to release.
     pub fn give_back(&mut self, mem: Memory) -> Result<(), Memory> {
         let need = self.layout.map_or(usize::MAX, |l| l.bytes());
-        if !fits(mem.len(), need) {
+        // At rest the producer keeps nothing: what comes back is the consumer's to release.
+        if self.shown == RESTING || !fits(mem.len(), need) {
             return Err(mem);
         }
         self.push_free(mem);
@@ -677,12 +710,17 @@ impl StreamSource {
         self.carry = union(self.carry, damage);
     }
 
-    /// When the next queued frame is due, on `CLOCK_MONOTONIC`: the consumer arms a wake for it.
-    /// `None`: nothing is queued, or the clock is paused (the producer kicks when it runs).
+    /// When the next queued frame is due, on `CLOCK_MONOTONIC`: the consumer arms a wake for it
+    /// (a time already passed: it is due now). `None`: nothing is queued, or the clock is paused
+    /// before the frame's time (the producer kicks when it runs).
     pub fn next_due(&mut self, unused: &mut dyn FnMut(Memory)) -> Option<Ns> {
         self.drop_old_epochs(unused);
         let pts = self.pending.front()?.pts;
-        self.shared.clock.when(pts)
+        match self.shared.clock.when(pts) {
+            Some(t) => Some(t),
+            // Paused: the frame at the position the source stands at is shown; a later one waits.
+            None => (pts <= self.shared.clock.at(0).saturating_add(DUE_SLACK_NS)).then_some(0),
+        }
     }
 
     /// Frames published and not yet latched.
@@ -691,15 +729,45 @@ impl StreamSource {
     }
 
     /// Whether anything shows the stream, and the largest scale it is shown at (device px per
-    /// texel). The producer is woken when either changes.
+    /// texel). The producer is woken when either changes. A stream at rest stays at rest until
+    /// it is shown; shown again, the consumer grants it memory anew.
     pub fn set_shown(&mut self, shown: bool, scale: f32) {
-        if shown == self.shown && scale == self.scale {
+        let word = match (shown, self.shown) {
+            (true, _) => SHOWN,
+            (false, RESTING) => RESTING,
+            (false, _) => HIDDEN,
+        };
+        if word == self.shown && scale == self.scale {
             return;
         }
-        (self.shown, self.scale) = (shown, scale);
+        (self.shown, self.scale) = (word, scale);
         self.shared.scale.store(scale.to_bits(), Ordering::Relaxed);
-        self.shared.shown.store(shown, Ordering::Release);
+        self.shared.shown.store(word, Ordering::Release);
         self.shared.producer_wake.notify();
+    }
+
+    /// Nothing has shown the stream for a while ([`REST_NS`]): it is put to rest. Every frame
+    /// queued goes to `unused` with its memory, for the consumer to release with whatever else
+    /// it holds for the stream; the producer gives up its decoder and surrenders the memory at
+    /// home (it arrives through [`StreamSource::poll`]). The next frame after it is shown again
+    /// carries the whole picture.
+    pub fn rest(&mut self, unused: &mut dyn FnMut(Memory)) {
+        if self.shown == RESTING {
+            return;
+        }
+        self.shown = RESTING;
+        self.shared.shown.store(RESTING, Ordering::Release);
+        while let Some(frame) = self.pending.pop_front() {
+            self.shared.stale.fetch_add(1, Ordering::Relaxed);
+            unused(frame.mem);
+        }
+        self.carry = self.layout.map_or([0; 4], |l| l.full());
+        self.shared.producer_wake.notify();
+    }
+
+    /// Whether the stream is at rest.
+    pub fn resting(&self) -> bool {
+        self.shown == RESTING
     }
 
     /// The producer's end was dropped: no frame will come again. What is queued stays.
@@ -748,7 +816,7 @@ impl StreamSource {
 impl Drop for StreamSource {
     fn drop(&mut self) {
         self.shared.consumer_gone.store(true, Ordering::Release);
-        self.shared.shown.store(false, Ordering::Release);
+        self.shared.shown.store(HIDDEN, Ordering::Release);
         self.shared.producer_wake.notify_always();
     }
 }
@@ -873,9 +941,10 @@ mod tests {
         publish(&mut w, 1_000 * MS, 1, None);
         publish(&mut w, 1_040 * MS, 2, None);
         s.poll(&mut |_| panic!());
+        assert_eq!(s.next_due(&mut |_| panic!()), Some(0), "the frame at the position it stands at is due now");
         assert_eq!(s.latch(5_000 * MS as u64, &mut |_| panic!()).map(|f| f.pts), Some(1_000 * MS));
         assert!(s.latch(9_000 * MS as u64, &mut |_| panic!()).is_none());
-        assert_eq!(s.next_due(&mut |_| panic!()), None, "paused: nothing to arm");
+        assert_eq!(s.next_due(&mut |_| panic!()), None, "paused before the next frame: nothing to arm");
         assert!(!s.has_mail());
         // It resumes at monotonic 20 s and says so.
         w.clock().play(20_000 * MS as u64, 1_000 * MS);
@@ -1030,6 +1099,59 @@ mod tests {
         assert_eq!(producer.wakes_sent(), before + 1, "nothing changed");
         s.grant(plain(l.bytes()));
         assert_eq!(producer.wakes_sent(), before + 2);
+    }
+
+    #[test]
+    fn a_resting_producer_surrenders_its_memory() {
+        let l = layout(4, 4);
+        let (mut w, mut s) = started(l);
+        let taken = w.take().expect("a memory");
+        w.put_back(taken);
+        assert!(w.has_memory());
+        w.surrender();
+        assert!(!w.has_memory());
+        assert!(s.has_mail());
+        let mut released = 0;
+        assert_eq!(s.poll(&mut |m| released += usize::from(m.len() == l.bytes())), None);
+        assert_eq!(released, MEMORIES, "every memory is back with the consumer, to release");
+        // Shown again, the consumer grants anew and the stream goes on.
+        s.grant(plain(l.bytes()));
+        assert!(w.take().is_some());
+    }
+
+    #[test]
+    fn a_stream_put_to_rest_gives_everything_back_and_starts_whole_when_shown() {
+        let l = layout(4, 4);
+        let (mut w, mut s) = started(l);
+        s.set_shown(true, 1.0);
+        w.clock().play(0, 0);
+        publish(&mut w, 0, 1, None);
+        publish(&mut w, 40 * MS, 2, Some([0, 0, 1, 1]));
+        s.poll(&mut |_| panic!());
+        let shown = s.latch(0, &mut |_| panic!()).expect("the first frame");
+        // Nothing shows it any more, and after a while it is put to rest: the queued frame's
+        // memory comes back, the producer is told, and what was in flight is not recycled.
+        s.set_shown(false, 1.0);
+        assert!(!w.shown() && !w.resting());
+        let mut released = 0;
+        s.rest(&mut |_| released += 1);
+        assert_eq!(released, 1, "the queued frame");
+        assert!(w.resting() && s.resting());
+        assert!(s.give_back(shown.mem).is_err(), "at rest nothing goes back to the producer");
+        // The producer surrenders what it has at home.
+        w.surrender();
+        s.poll(&mut |_| released += 1);
+        assert_eq!(released, 2);
+        assert!(w.take().is_none());
+        // Still hidden: still at rest. Shown: memory is granted anew and the next frame is whole.
+        s.set_shown(false, 1.0);
+        assert!(w.resting());
+        s.set_shown(true, 1.0);
+        assert!(w.shown() && !w.resting() && !s.resting());
+        s.grant(plain(l.bytes()));
+        publish(&mut w, 80 * MS, 3, Some([1, 1, 1, 1]));
+        s.poll(&mut |_| panic!());
+        assert_eq!(s.latch(80 * MS as u64, &mut |_| panic!()).map(|f| f.damage), Some(l.full()));
     }
 
     #[test]

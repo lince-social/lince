@@ -142,7 +142,7 @@ pub(super) type Boards = BTreeMap<(String,String), Board>;
 
 pub(super) fn refresh(adder: &Adder, s: &mut Session, scene: &Scene) {
     s.boards.clear();
-    if s.model.blanked || s.pattern.is_some() || s.released() {return}
+    if s.model.blanked || (s.pattern.is_some() && s.outputs.values().all(|o|o.pattern)) || s.released() {return}
     let assigned: BTreeSet<_> = s.bindings.iter()
         .filter(|b| s.model.surface(&b.surface,s.ws).is_ok_and(|surface|s.model.connections.contains_key(&surface.projector)))
         .map(|b|b.placement.as_str()).collect();
@@ -172,8 +172,13 @@ fn contains([x,y,w,h]:Rect,p:[f64;2]) -> bool {
     p[0]>=x && p[0]<x+w && p[1]>=y && p[1]<y+h
 }
 pub(super) fn corners(quad:&model::Quad,[x,y,w,h]:Rect)->Option<[[f64;2];4]> {
-    Some([quad.map([x,y],false).ok()?,quad.map([x+w,y],false).ok()?,
-          quad.map([x+w,y+h],false).ok()?,quad.map([x,y+h],false).ok()?])
+    let right=(x+w).min(1.);
+    let bottom=(y+h).min(1.);
+    let x=x.max(0.);
+    let y=y.max(0.);
+    if right<=x || bottom<=y{return None}
+    Some([quad.map([x,y],false).ok()?,quad.map([right,y],false).ok()?,
+          quad.map([right,bottom],false).ok()?,quad.map([x,bottom],false).ok()?])
 }
 fn column_rect([x,y,w,h]:Rect,index:usize)->Rect {
     let step=w/7.;
@@ -195,7 +200,7 @@ impl Board {
             for (j,card) in col.cards.iter().enumerate() {
                 let Some(points)=corners(quad,card_rect(region,j)) else {continue};
                 let caption=if card.head.is_empty(){card.uid.clone()}else{card.head.clone()};
-                surface.parts.push(projection::Part {owner,points,card:true,caption:caption.clone()});
+                surface.parts.push(projection::Part {owner,points,card:true,caption:format!("{}\nQuantity: {}",caption,card.quantity)});
                 titles.push(caption);
             }
             if col.total>titles.len(){titles.push(format!("{} more",col.total-titles.len()));}

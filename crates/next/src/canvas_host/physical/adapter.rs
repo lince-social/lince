@@ -91,7 +91,7 @@ pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,scene:&Scene,snap:
         Message::Clock=>(),
         Message::Observation(e,media)=>{if media.is_some(){media::store(s,e,media,now)?;}else{s.model.observe(s.ws,e,now)?;}}
         Message::Interaction(i)=>{
-            if s.pattern.as_deref()==Some(input.surface.as_str()) {
+            if s.pattern.as_deref()==Some(input.surface.as_str()) || s.outputs.get(&input.surface).is_some_and(|o|o.pattern) {
                 return Err("End surface calibration before interacting with a placement.".into());
             }
             if s.pattern.is_some() {return Err("Finish calibration before selecting a placement.".into())}

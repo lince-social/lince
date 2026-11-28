@@ -40,6 +40,10 @@ pub(super) fn open(w:&mut World,parent:NodeIdx,owner:Pid){
     }
     look::button(w,body,"Assign selected placements",move|w|{let s=look::field_text(w,surf);p.send(w,Op::Bind(s));});
     look::button(w,body,"Preview calibration pattern",move|w|{let surface=look::field_text(w,surf);p.send(w,Op::Calibration(surface));});
+    for (label,pattern) in [("Open projector output",false),("Calibrate projector output",true)] {
+        look::button(w,body,label,move|w|{let id=look::field_text(w,surf);p.send(w,Op::Output(id,pattern));});
+    }
+    look::button(w,body,"Close projector output",move|w|{let id=look::field_text(w,surf);p.send(w,Op::CloseOutput(id));});
     let index=input(w,body,"Camera index","0");
     look::button(w,body,"Capture one frame",move|w|{let surface=look::field_text(w,surf);match look::field_text(w,index).parse(){Ok(i)=>p.send(w,Op::Sample(surface,i)),Err(_)=>w.set(p.status,"Enter a camera index.".into())}});
     look::button(w,body,"Start local hardware adapter",move|w|{let Some(service)=w.ext::<Service>()else{return};let s=look::field_text(w,surf);p.send(w,Op::StartAdapter(s,service.0.clone()));});

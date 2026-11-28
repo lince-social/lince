@@ -3,6 +3,16 @@ use super::model::Quad;
 use image::{Rgb, RgbImage};
 use std::{io::Cursor, sync::Arc};
 
+pub(super) fn colour(u:f64,v:f64)->[u8;3] {
+    let corners = [(0.06,0.09,[255,85,85]), (0.94,0.09,[90,220,125]),
+        (0.94,0.91,[95,150,255]), (0.06,0.91,[255,210,65])];
+    let corner = corners.iter().find(|(a,b,_)| (u-a).abs()<0.028 && (v-b).abs()<0.045);
+    let cross = (u-0.5).abs()<0.004 && (v-0.5).abs()<0.07 || (u-0.5).abs()<0.045 && (v-0.5).abs()<0.007;
+    let grid = |p:f64| (p*10.0 - (p*10.0).round()).abs()<0.024;
+    if let Some((_,_,colour))=corner { *colour } else if cross { [255;3] }
+        else if grid(u)||grid(v) { [135;3] } else { [18;3] }
+}
+
 pub(super) fn pattern(quad: &Quad) -> Option<Arc<[u8]>> {
     let (width, height) = (640, 360);
     let mut image = RgbImage::new(width, height);
@@ -14,13 +24,7 @@ pub(super) fn pattern(quad: &Quad) -> Option<Arc<[u8]>> {
         if weight <= 0.0 { continue; }
         let (u, v) = (row(0)/weight, row(1)/weight);
         if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) { continue; }
-        let corners = [(0.06,0.09,[255,85,85]), (0.94,0.09,[90,220,125]),
-            (0.94,0.91,[95,150,255]), (0.06,0.91,[255,210,65])];
-        let corner = corners.iter().find(|(a,b,_)| (u-a).abs()<0.028 && (v-b).abs()<0.045);
-        let cross = (u-0.5).abs()<0.004 && (v-0.5).abs()<0.07 || (u-0.5).abs()<0.045 && (v-0.5).abs()<0.007;
-        let grid = |p:f64| (p*10.0 - (p*10.0).round()).abs()<0.024;
-        *pixel = Rgb(if let Some((_,_,colour))=corner { *colour } else if cross { [255;3] }
-            else if grid(u)||grid(v) { [135;3] } else { [18;3] });
+        *pixel=Rgb(colour(u,v));
     }
     let mut file=Cursor::new(Vec::new());
     image::DynamicImage::ImageRgb8(image).write_to(&mut file,image::ImageFormat::Png).ok()?;

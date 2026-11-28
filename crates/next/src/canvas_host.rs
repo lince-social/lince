@@ -52,11 +52,11 @@ fn placement_id(scene: &Scene, pid: Pid) -> String {
         .map(str::to_owned).unwrap_or_else(|| uid("placement",pid))
 }
 
-pub(crate) fn start(rt: &Handle, cell:cell::CellRuntime, adder: Adder, home: Pid, writer: Sender, mut panel: tokio::sync::mpsc::Receiver<topology::Job>, assets: std::path::PathBuf) -> Result<JoinHandle<()>, String> {
+pub(crate) fn start(rt: &Handle, cell:cell::CellRuntime, adder: Adder, home: Pid, writer: Sender, mut panel: tokio::sync::mpsc::Receiver<topology::Job>, assets: std::path::PathBuf, output_display: Option<physical::Display>) -> Result<JoinHandle<()>, String> {
     let registry = Arc::new(factories::registry());
     let mut receiver = cell.engine.register_canvas(uid("canvas",home), "Lince canvas".into(),registry.clone())?;
     let mut presentations = cell.engine.subscribe_components();
-    let mut host = Host { adder, writer, registry, assets,cell,clock:std::time::Instant::now(),physical:Default::default(),state:None };
+    let mut host = Host { adder, writer, registry, assets,output_display,cell,clock:std::time::Instant::now(),physical:Default::default(),state:None };
     Ok(rt.spawn(async move {
         let mut physical_ticks = tokio::time::interval(Duration::from_millis(175));
         physical_ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -97,6 +97,7 @@ pub(crate) fn start(rt: &Handle, cell:cell::CellRuntime, adder: Adder, home: Pid
 
 enum Input { Ui(topology::Job), Tick, Action(Arc<engine::canvas::Call>), Present(nucleus::component::Presentation) }
 struct Host {
+    output_display: Option<physical::Display>,
     assets:std::path::PathBuf,
     cell:cell::CellRuntime,
     clock:std::time::Instant,

@@ -96,7 +96,7 @@ base64.workspace = true
 hound = "=3.5.1"
 tempfile = "=3.27.0"
 pulldown-cmark = { version = "=0.13.6", default-features = false }
-resvg = { version = "=0.48.1", default-features = false }
+resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
 lince-i18n.workspace = true
 lince-ithkuil.workspace = true
 # The Record tools (a Record's full view, the Extension Editor), and the typed contract of their

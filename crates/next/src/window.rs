@@ -1690,6 +1690,20 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     {
         poster.post(move |w: &mut lince_content::world::World| w.set_language(language));
     }
+    let cell_open_ms = cell_opened.saturating_duration_since(t_start).as_secs_f64() * 1e3;
+    if let Some(slot) = &started.file_grants {
+        let _ = slot.set(backend.cell().engine.file_grants.clone());
+    }
+    started.minter.engine_ready(backend.cell().engine.file_grants.clone());
+    let _ = carry_grants.set(backend.cell().engine.file_grants.clone());
+    let practice_worker = content_poster.clone().map(|poster| backend.handle().spawn(practice_server.serve(poster)));
+    let output_display = if on_displays {
+        started.socket.clone().map(crate::canvas_host::physical::Display::Direct)
+    } else if interactive {
+        Some(crate::canvas_host::physical::Display::Nested)
+    } else { None };
+    let canvas_worker = canvas_writer.map(|writer| crate::canvas_host::start(&backend.handle(), backend.cell().clone(), started.adder.clone(), workspace, writer, topology_jobs,crate::world3d::assets_dir(&config.data_dir),output_display)).transpose().map_err(io::Error::other)?;
+    let link = adapter::start_at(&backend.handle(), backend.cell().clone(), Box::new(combined_bus), Arc::clone(&interner), Some(config.data_dir.clone()));
     let _ = acks.set(Arc::clone(&link.acks));
     held.lock().map_err(|_| io::Error::other("the held requests' lock is poisoned"))?.connect(link.requests.clone());
 

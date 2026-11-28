@@ -7,7 +7,7 @@ use std::io::Cursor;
 const WIDTH:u32=320;
 const HEIGHT:u32=180;
 
-#[derive(PartialEq)]
+#[derive(Clone,PartialEq)]
 pub(super) struct Part {
     pub owner: usize,
     pub points: [[f64;2];4],
@@ -15,9 +15,10 @@ pub(super) struct Part {
     pub caption: String,
 }
 
-#[derive(Default,PartialEq)]
+#[derive(Clone,Default,PartialEq)]
 pub(super) struct Surface {
     pub bounds: Vec<[[f64;2];4]>,
+    pub labels: Vec<String>,
     pub parts: Vec<Part>,
     pub pointers:Vec<[f64;2]>,
 }

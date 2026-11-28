@@ -6,13 +6,22 @@ pub(super) struct Turn{
     progress:Option<tokio::sync::watch::Receiver<model::Status>>,
 }
 impl Drop for Turn{fn drop(&mut self){if let Some(stop)=self.stop.take(){let _=stop.send(true);}}}
+pub(super) fn record<'a>(scene:&'a Scene,p:&'a lince_scene::Placement)->Option<&'a str>{
+    if setting(scene,p.pid,crate::practice::KEY).is_some(){return None}
+    match &p.content {
+        lince_scene::Content::Record{record,..}|lince_scene::Content::Member{record,..}=>Some(record.as_ref()),
+        lince_scene::Content::Native{kind} if kind.as_ref()==crate::records::CASTLE=>setting(scene,p.pid,"record.uid"),
+        _=>None,
+    }
+}
+pub(super) async fn record_revision<B:store::records::RecordBody>(cell:&cell::CellRuntime,row:&store::records::RecordRow<B>)->Result<String,String>{
+    let body=row.body.required().map_err(|e|e.to_string())?;
+    let extensions=cell.engine.inspect_extensions(Some(&row.uid),false,&[],None).await.map_err(|e|e.to_string())?;
+    model::revision(&serde_json::json!({"uid":row.uid,"head":row.head,"body":body,"quantity":row.quantity,"extensions":extensions}))
+}
 fn target(cell:&cell::CellRuntime,scene:&Scene,ws:Pid,placement:&str,thread:&str)->Result<model::Target,String>{
-    let p=scene.placements.values().find(|p|p.workspace==ws && placement_id(scene,p.pid)==placement && setting(scene,p.pid,crate::practice::KEY).is_none()).ok_or("The assigned placement is no longer local.")?;
-    let uid=match &p.content{
-        lince_scene::Content::Record{record,..}|lince_scene::Content::Member{record,..}=>record.as_ref(),
-        lince_scene::Content::Native{kind} if kind.as_ref()==crate::records::CASTLE=>setting(scene,p.pid,"record.uid").ok_or("Choose a connected Record.")?,
-        _=>return Err("Choose a local Record card.".into())
-    };
+    let p=scene.placements.values().find(|p|p.workspace==ws && placement_id(scene,p.pid)==placement).ok_or("The assigned placement is no longer local.")?;
+    let uid=record(scene,p).ok_or("Choose a local Record card.")?;
     Handle::current().block_on(async{
         let pool=&cell.store.pool;let row=store::records::get(pool,uid).await.map_err(|e|e.to_string())?.ok_or("The source Record is unavailable.")?;
         let organ=store::organs::local(pool).await.map_err(|e|e.to_string())?.ok_or("Local Organ unavailable.")?;
@@ -21,8 +30,7 @@ fn target(cell:&cell::CellRuntime,scene:&Scene,ws:Pid,placement:&str,thread:&str
             let predicate=store::concepts::resolve(pool,"thread-of").await.map_err(|e|e.to_string())?.ok_or("Thread relation unavailable.")?;
             if !store::assertions::objects_from_subject(pool,thread,&predicate).await.map_err(|e|e.to_string())?.iter().any(|r|r.uid==uid){return Err("Choose a conversation attached to the assigned Record.".into());}
         }
-        let extensions=cell.engine.inspect_extensions(Some(uid),false,&[],None).await.map_err(|e|e.to_string())?;
-        let revision=model::revision(&serde_json::json!({"uid":row.uid,"head":row.head,"body":row.body,"quantity":row.quantity,"extensions":extensions}))?;
+        let revision=record_revision(cell,&row).await?;
         Ok(model::Target{organ:"local".into(),record:uid.into(),revision})
     })
 }

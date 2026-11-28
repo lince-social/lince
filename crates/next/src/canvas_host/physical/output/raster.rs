@@ -1,0 +1,112 @@
+//! Compose placement text and board cards in measured surface space, then sample
+//! that image through the inverse calibration at the projector's own resolution.
+use super::*;
+use resvg::{tiny_skia,usvg};
+use std::{fmt::Write, sync::{OnceLock,atomic::{AtomicBool,Ordering}}};
+
+fn options()->usvg::Options<'static>{
+    static FONTS:OnceLock<Arc<usvg::fontdb::Database>>=OnceLock::new();
+    let fonts=FONTS.get_or_init(||{
+        let mut db=usvg::fontdb::Database::new();
+        db.load_font_data(lince_stage::text::font::UI_FACE_BYTES.to_vec());
+        db.set_sans_serif_family("Lato");
+        Arc::new(db)
+    });
+    usvg::Options{font_family:"Lato".into(),fontdb:fonts.clone(),..Default::default()}
+}
+
+fn escape_text(svg:&mut String,c:char) {
+    match c {
+        '<'=>svg.push_str("&lt;"),
+        '>'=>svg.push_str("&gt;"),
+        '&'=>svg.push_str("&amp;"),
+        c if !c.is_control() && c!='\u{fffe}' && c!='\u{ffff}'=>svg.push(c),
+        _=>(),
+    }
+}
+
+fn tile(svg:&mut String,quad:&model::Quad,points:&[[f64;2];4],dims:[u32;2],caption:&str,fill:&str,font:f64){
+    let (Ok(a),Ok(b))=(quad.map(points[0],true),quad.map(points[2],true)) else{return};
+    let x=a[0]*f64::from(dims[0]);
+    let y=a[1]*f64::from(dims[1]);
+    let width=(b[0]-a[0])*f64::from(dims[0]);
+    let height=(b[1]-a[1])*f64::from(dims[1]);
+    if width<1. || height<1. {return}
+    // A nested SVG viewport clips overflowing glyphs to the placement/card.
+    let _=write!(svg,r#"<svg x="{x}" y="{y}" width="{width}" height="{height}" overflow="hidden"><rect width="100%" height="100%" fill="{fill}"/>"#);
+    let font=font.min(height*0.8).max(5.);
+    let columns=((width-6.)/(font*0.54)).floor().max(1.) as usize;
+    let mut baseline=font;
+    for line in caption.lines(){
+        let mut chars=line.chars().peekable();
+        loop {
+            if baseline>height {break}
+            let _=write!(svg,r##"<text x="3" y="{baseline}" font-family="Lato" font-size="{font}" fill="#ffffff">"##);
+            for ch in chars.by_ref().take(columns){escape_text(svg,ch)}
+            svg.push_str("</text>");
+            baseline+=font*1.2;
+            if chars.peek().is_none(){break}
+        }
+        if baseline>height {break}
+    }
+    svg.push_str("</svg>");
+}
+
+fn local(surface:&projection::Surface,quad:&model::Quad,dims:[u32;2])->Result<tiny_skia::Pixmap,String>{
+    let [w,h]=dims;
+    let mut svg=format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"><rect width="{w}" height="{h}" fill="#000000"/>"##);
+    let mut parts=surface.parts.iter().peekable();
+    for (i,bounds) in surface.bounds.iter().enumerate(){
+        tile(&mut svg,quad,bounds,dims,surface.labels.get(i).map_or("",String::as_str),"#293b48",19.);
+        while parts.peek().is_some_and(|p|p.owner==i) {
+            let Some(part)=parts.next() else{break};
+            let fill=if part.card {"#376378"}else{"#172a36"};
+            tile(&mut svg,quad,&part.points,dims,&part.caption,fill,12.);
+        }
+    }
+    for pointer in &surface.pointers {
+        let Ok([u,v])=quad.map(*pointer,true) else{continue};
+        let (x,y)=(u*f64::from(w),v*f64::from(h));
+        let _=write!(svg,r##"<circle cx="{x}" cy="{y}" r="7" fill="#191d20" stroke="#fff399" stroke-width="3"/>"##);
+    }
+    svg.push_str("</svg>");
+    let tree=usvg::Tree::from_str(&svg,&options()).map_err(|e|e.to_string())?;
+    let mut pixels=tiny_skia::Pixmap::new(w,h).ok_or("Invalid calibrated surface size.")?;
+    resvg::render(&tree,tiny_skia::Transform::identity(),&mut pixels.as_mut());
+    Ok(pixels)
+}
+
+pub(super) fn render(picture:&Picture,size:[u32;2],meters:[f64;2],quad:model::Quad,cancel:&AtomicBool)->Result<Arc<[u8]>,String>{
+    let longest=meters[0].max(meters[1]);
+    let dims=meters.map(|m|(m/longest*1024.).round().clamp(64.,1024.) as u32);
+    let local=match picture {
+        Picture::Content(surface)=>Some(local(surface,&quad,dims)?),
+        Picture::Pattern=>None,
+    };
+    let matrix=quad.matrix()?.inverse().to_cols_array_2d();
+    let [width,height]=size;
+    let mut output=vec![0u8;width as usize*height as usize*4];
+    for (y,line) in output.chunks_exact_mut(width as usize*4).enumerate(){
+        if cancel.load(Ordering::Acquire){return Err("Projector frame released.".into())}
+        let v=(y as f64+0.5)/f64::from(height);
+        let start=std::array::from_fn::<_,3,_>(|i|matrix[1][i]*v+matrix[2][i]);
+        for (x,rgba) in line.chunks_exact_mut(4).enumerate(){
+            rgba[3]=255;
+            let u=(x as f64+0.5)/f64::from(width);
+            let weight=matrix[0][2]*u+start[2];
+            if weight<=0. {continue}
+            let a=(matrix[0][0]*u+start[0])/weight;
+            let b=(matrix[0][1]*u+start[1])/weight;
+            if !(0.0..=1.0).contains(&a) || !(0.0..=1.0).contains(&b){continue}
+            if let Some(local)=&local {
+                let x=(a*f64::from(dims[0]-1)).round() as usize;
+                let y=(b*f64::from(dims[1]-1)).round() as usize;
+                let offset=(y*dims[0] as usize+x)*4;
+                rgba[..3].copy_from_slice(&local.data()[offset..offset+3]);
+            }else{
+                rgba[..3].copy_from_slice(&calibration::colour(a,b));
+            }
+        }
+    }
+    Ok(output.into())
+}

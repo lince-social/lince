@@ -119,6 +119,13 @@ deleted: the next agent's first build is a full one, and lince-next's builds go 
    just after an evaluation shows up to a second late (measured: 1,007 ms). In `adapter/life/karma_runs.rs`
    `Read::start`, wait for `ctx.changed()` first and sleep only what is left of the second since the last
    evaluation; the real-Cell test then shows the write's value at once.
+0b. The operations the tutorial confirms (the Program's P-81 maps the names tools report with
+   `World::report_operation` to `lince_practice::Operation`s): Life reports "simulate unsaved rules"
+   (`PreviewRule`, mapped) and "complete a scheduled entry" (no lesson uses it; it only lets the tutorial
+   forbid a completion). Not reported yet: the stopwatch's Start and Stop (`StartTimer`, `StopTimer`, WT25 —
+   suggested "start the stopwatch", "stop the stopwatch", in `castle/timer.rs` `start_or_pause`) and a rule
+   saved or paused (`RunRule`, `PauseRule`, K138 — suggested "save a rule", "pause a rule", when the
+   receipt accepts); tell the Program the names.
 1. **The hints' remaining lines (K46, K47, K49)**: what a token names — a Record's head and quantity, a
    Frequency's next beat with its countdown (the shared second, LF-3) — and the rule's saved bindings; they
    need the adapter to resolve a token (the rule row's `bindings` and `record`, a Frequency by slug): extend

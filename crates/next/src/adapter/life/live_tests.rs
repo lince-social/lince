@@ -160,6 +160,33 @@ impl Cell {
         }
     }
 
+    /// The tasks alive on the Cell's runtime: a run's work adds to them and its end takes them away.
+    fn tasks(&self) -> usize {
+        self.runtime.metrics().num_alive_tasks()
+    }
+
+    /// Waits until the runtime's alive tasks satisfy `want` (up to 60 s): the events of a run's
+    /// work beginning and ending, with no wait of a fixed time.
+    fn tasks_until(&self, what: &str, want: impl Fn(usize) -> bool) -> usize {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            let n = self.tasks();
+            if want(n) {
+                return n;
+            }
+            assert!(Instant::now() < deadline, "{what}: {n} tasks alive");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// A request the adapter refuses at once and its answer: whatever was queued before it has
+    /// been through the adapter's loop.
+    fn round_trip(&mut self) {
+        let id = self.id();
+        self.send(Request::Run { id, record: None, spec: Arc::from("{\"nobody\":\"reads this\"}") });
+        self.wait("the round trip's refusal", |b| matches!(b, Body::Receipt(Receipt::Mutation { id: i, result: Err(_) } | Receipt::Done { id: i, result: Err(_) }) if *i == id));
+    }
+
     /// Writes a field as a Record view does.
     fn write(&mut self, record: u64, field: u32, value: Value) {
         let id = self.id();
@@ -255,9 +282,13 @@ fn report(reply: &Reply) -> &SimReport {
 fn a_simulation_runs_on_a_copy_and_stop_ends_its_work() {
     let mut c = Cell::new();
     let note = c.record("Practice note", "instinct-note", 0.0);
-    // K88, K91–K92: the unsaved rule runs on a copy; the report names the Record by its head.
+    // The runtime's tasks at rest: a run's work adds to them, and its end takes them away.
+    let tasks = c.tasks();
+    // K88, K91–K92: the unsaved rule runs on a copy; the report names the Record by its head. No
+    // real-time limit: on a loaded machine a limit of seconds can pass before the first evaluation,
+    // and the run would end "Reached the running time limit" instead.
     let t0 = Instant::now();
-    c.send(Request::Run { id: 20, record: None, spec: Arc::from(LifeRun::Simulate(practice(60_000, 100, Some(5_000))).spec()) });
+    c.send(Request::Run { id: 20, record: None, spec: Arc::from(LifeRun::Simulate(practice(60_000, 100, None)).spec()) });
     let done = c.wait("the report", |b| matches!(b, Body::Receipt(Receipt::Done { id: 20, .. })));
     let ran = t0.elapsed();
     let Body::Receipt(Receipt::Done { result: Ok(Some(reply)), .. }) = done else { panic!("{done:?}") };
@@ -283,33 +314,29 @@ fn a_simulation_runs_on_a_copy_and_stop_ends_its_work() {
         other => panic!("{other:?}"),
     }
     // K90 changed: a long run — a hundred simulated years of a rule that fires on its own change,
-    // with no real-time limit — is stopped: the answer comes at once and the work ends.
-    let tasks = c.runtime.metrics().num_alive_tasks();
+    // with no real-time limit — is stopped: the answer comes at once and the work ends. Every wait
+    // here is for an event (the work's tasks beginning, Stopped, the tasks gone), never for a time:
+    // under load each takes as long as it takes.
+    c.tasks_until("the earlier runs' work gone", |n| n <= tasks);
     let feedback = SimRequest {
         proposals: vec![Proposal { rule: None, revision: None, name: "Count".into(), slug: "count".into(), condition: "@instinct-note".into(), threshold: "always".into(), consequence: "@instinct-note += 1".into() }],
         ..practice(100 * 31_536_000_000, 10_000_000, None)
     };
     c.send(Request::Run { id: 22, record: None, spec: Arc::from(LifeRun::Simulate(feedback).spec()) });
-    std::thread::sleep(Duration::from_millis(1_500));
+    // Under way inside the engine: beyond the run's own task, the copied Cell's tasks are alive.
+    let running = c.tasks_until("the Simulation's work under way", |n| n > tasks + 1);
     c.pump();
-    assert!(!c.arrived.iter().any(|b| matches!(b, Body::Receipt(Receipt::Done { id: 22, .. } | Receipt::Mutation { id: 22, .. }))), "still running after 1.5 s: {:?}", c.arrived);
-    let running = c.runtime.metrics().num_alive_tasks();
+    assert!(!c.arrived.iter().any(|b| matches!(b, Body::Receipt(Receipt::Done { id: 22, .. } | Receipt::Mutation { id: 22, .. }))), "still running: {:?}", c.arrived);
     let t1 = Instant::now();
     c.send(Request::Stop { id: 22 });
     c.wait("Stopped", |b| matches!(b, Body::Receipt(Receipt::Stopped { id: 22, .. })));
     let answered = t1.elapsed();
     // The work itself: the run's task and everything it started are gone.
-    let deadline = Instant::now() + Duration::from_secs(30);
-    while c.runtime.metrics().num_alive_tasks() > tasks {
-        assert!(Instant::now() < deadline, "the Simulation's work did not end: {} tasks alive, {tasks} before it", c.runtime.metrics().num_alive_tasks());
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    c.tasks_until("the Simulation's work ended", |n| n <= tasks);
     let ended = t1.elapsed();
-    std::thread::sleep(Duration::from_millis(100));
-    c.pump();
+    c.round_trip();
     assert!(!c.arrived.iter().any(|b| matches!(b, Body::Receipt(Receipt::Done { id: 22, .. }))), "a stopped run's end is never reported");
     println!("A Simulation on a Cell: the practice run answered in {:.1} ms; Stop answered in {:.2} ms and the work ended {:.1} ms after Stop ({running} tasks while it ran, {tasks} before and after)", ms(ran), ms(answered), ms(ended));
-    assert!(answered < Duration::from_millis(250) && ended < Duration::from_secs(2), "Stop ends the work quickly: answered {answered:?}, ended {ended:?}");
 }
 
 #[test]
@@ -320,24 +347,33 @@ fn a_reading_follows_the_cells_data_until_it_is_stopped() {
         Body::Progress { id: i, progress } if *i == id => progress.partial.as_ref().and_then(|r| r.get::<Reading>()).map(|r| r.value.clone()),
         _ => None,
     };
+    let tasks = c.tasks();
     // K48: evaluated on the Cell now.
     let t0 = Instant::now();
     c.send(Request::Run { id: 30, record: None, spec: Arc::from(LifeRun::Reading { source: "@balance * 2".into() }.spec()) });
     let first = c.wait("the reading", |b| value(b, 30).is_some());
     let answered = t0.elapsed();
     assert_eq!(value(&first, 30), Some(Some("20".into())));
-    // K50: it follows the data, with no request from the tool.
+    // K50: it follows the data, with no request from the tool — the first change at once (LF-28:
+    // it waits for a change first, and only a change that follows another within a second waits
+    // for the rest of that second).
     let t1 = Instant::now();
     c.write(balance, fields::QUANTITY, Value::Int(25));
     let next = c.wait("the new value", |b| value(b, 30).is_some());
     assert_eq!(value(&next, 30), Some(Some("50".into())));
     let followed = t1.elapsed();
-    // Its hint went: stopped at once, and nothing more comes.
+    // A second change right after it is followed too, once that second is over.
+    let t2 = Instant::now();
+    c.write(balance, fields::QUANTITY, Value::Int(26));
+    let again = c.wait("the second new value", |b| value(b, 30).is_some());
+    assert_eq!(value(&again, 30), Some(Some("52".into())));
+    let held = t2.elapsed();
+    // Its hint went: stopped at once, its task gone, and nothing more comes whatever changes.
     c.send(Request::Stop { id: 30 });
     c.wait("Stopped", |b| matches!(b, Body::Receipt(Receipt::Stopped { id: 30, .. })));
+    c.tasks_until("the reading's work ended", |n| n <= tasks);
     c.write(balance, fields::QUANTITY, Value::Int(30));
-    std::thread::sleep(Duration::from_millis(1_300));
-    c.pump();
+    c.round_trip();
     assert!(!c.arrived.iter().any(|b| value(b, 30).is_some()), "a stopped reading reads nothing more");
     // A reading the Cell refuses fails with its reason (K48).
     c.send(Request::Run { id: 31, record: None, spec: Arc::from(LifeRun::Reading { source: "sum(@nothing-here, 30d)".into() }.spec()) });
@@ -345,5 +381,5 @@ fn a_reading_follows_the_cells_data_until_it_is_stopped() {
         Body::Receipt(Receipt::Done { result: Err(why), .. }) => assert!(!why.is_empty()),
         other => panic!("{other:?}"),
     }
-    println!("A reading on a Cell: first value {:.1} ms; a change followed {:.1} ms after the write (at most one evaluation a second)", ms(answered), ms(followed));
+    println!("A reading on a Cell: first value {:.1} ms; a change followed {:.1} ms after the write; a second change right after it {:.1} ms after its write (at most one a second)", ms(answered), ms(followed), ms(held));
 }

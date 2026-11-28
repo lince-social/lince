@@ -443,7 +443,9 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
                 Rc::new(move |w: &mut World, item| {
                     let st = boards.assertion_view(w, item, &d);
                     let chosen = w.peek(st.chosen).flatten();
-                    view_settings(&d.query, chosen.as_ref())
+                    // The Protein it lists now: one the Protein Castle's editor ran for it is saved.
+                    let query = w.peek(st.query).unwrap_or_else(|| d.query.clone());
+                    view_settings(&query, chosen.as_ref())
                 }),
             );
             Kind::AssertionView(def)

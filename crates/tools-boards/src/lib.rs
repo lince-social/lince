@@ -146,6 +146,14 @@ impl Boards {
         s
     }
 
+    /// The assertion view `item` takes `query` as its Protein (the Protein Castle's editor ran it
+    /// for the view, "query-run"); false when `item` is no assertion view built so far.
+    pub fn set_assertion_query(&self, w: &mut World, item: ItemId, query: std::sync::Arc<str>) -> bool {
+        let Some(state) = self.shared.views.borrow().get(&item).cloned() else { return false };
+        state.take_query(w, query);
+        true
+    }
+
     /// The local date, as days since 1970-01-01: the Program sets it at start and at local
     /// midnight (the calendar's "•" moves, C7).
     pub fn set_today(&self, w: &mut World, day: i32) {

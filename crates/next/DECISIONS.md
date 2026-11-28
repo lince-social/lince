@@ -1962,3 +1962,52 @@ requirement needs it).
     lince-next and the wire on the shared tree, and for the wire on a clean snapshot of the
     commit. The tests that state these rules (`commands::tests`, the wire's
     `the_programs_commands_have_a_range_of_their_own`) have never run.
+
+- **P-87 — Events between tools that no tool's Program side hears are carried in one place**
+  (round 14). `src/carry.rs`, `crates/tool-hosts`, `crates/tools-boards/src/assertions/view.rs`.
+  - **Why a file of its own.** Each tool's `<tool>.rs` hears what opens that tool. An event
+    whose answer is another tool's, or the Program's own (the file picker, the grants), had no
+    owner, so five of them were emitted and dropped.
+  - **A chosen folder is answered with its path.** Karma's firmware setup keeps its project
+    folder as text the user may also type, and the backend's firmware steps take a path. So
+    "folder-chosen" carries the granted folder's real path, read from the Cell's grants
+    (`FileGrants::grant`, a table lookup on the Content thread). This is the one place where a
+    path reaches a tool; the tool cannot read or write through it, only name it to the backend.
+  - **"open-file" with a path opens through that grant.** The path is turned into the place
+    inside the folder the user chose for that castle (`file:<grant>/<path inside>`), and sent
+    on as the file tools' own "open-file". A path outside every chosen folder is refused with a
+    line: nothing is granted without the picker.
+  - **Two events share the name "open-file"** (the explorer's `OpenFile`, the firmware's text).
+    Each listener takes its own payload type and ignores the other.
+  - **Boards' assertion view takes a query** (`State::take_query`, `Boards::set_assertion_query`):
+    its subscription has no owner, so the Protein Castle cannot issue it again; the view issues
+    it itself and its settings save the query it lists now.
+  - **"file-moved" is passed on as `SOURCE_MOVED`** with a type in `lince-tool-hosts`, so a tool
+    that shows files follows a move without depending on the file tools.
+  - Tests (never run): `carry::tests`.
+
+- **P-88 — The desktop's settings are `park.json` in the data directory, and its programs are
+  table commands** (round 14; chunk 5b). `src/desktop.rs`, `launch.rs`, `commands.rs`,
+  `workspace.rs`, `window.rs`.
+  - **The rules are copied** from the engine-free `crates/host/src/{launch.rs,
+    launch/programs.rs, external.rs, external/screenshot.rs, input/pointer.rs}`: what a valid
+    program is, the bounds of a chosen command, which commands may run while locked, which
+    capability a command may ask for, which repeat, the built-in screenshot command, the
+    default terminal. Labels are English (the interface's language is `app.rs`, not ported).
+  - **The file keeps Park's shape**, so a user's file can be copied over. Unknown top-level keys
+    are skipped (the displays, the keyboard and the devices are chunk 5c's); inside a part,
+    unknown keys are refused as before. A file that does not read gives the defaults and a line;
+    the file is left as it is.
+  - **A program starts on a thread of its own**, which then waits for it (no unreaped child, no
+    process start on the Content thread), at the process's base priority (`launch::at_base`), as
+    a client of the Stage's socket with literal arguments (`launch::direct`; no shell).
+  - **Only in a desktop session** (`--session`): outside one the commands stay "requires a Park
+    session", as the product's scope says.
+  - **The pointer's settings override the environment's** where the file has one
+    (`PointerSettings::apply`); natural scrolling is one choice for touchpads and mice, as in the
+    product. The host applies a setting only to devices that have it, which is the product's
+    resolution per capability; `PointerSettings::resolve` (for showing the effective values of a
+    device) was not copied: nothing shows them yet.
+  - **Open:** the repeat of a held key, the lock state, capture access for the screenshot
+    command (HANDOFF, round 14).
+  - Tests (never run): `desktop::tests`, two lines of `commands::tests`.

@@ -529,8 +529,71 @@ a snapshot check of lince-next starts from nothing and checks the whole backend.
 - **Dropped by the owner, parked with their design:** `window --drive FILE`, its drive files
   and the gate table ("Next steps" 0). Nothing of them is in the tree.
 
+### Round 14 (28 November; the port to completion: code and `cargo check` only)
+
+**Nothing was run: no test, no measurement, lince-next never started.** Every line was checked
+with `cargo check --bins --tests` of lince-next from a clean snapshot of `HEAD` with the round's
+hunks (`program-r11/snap-check.sh` in the session's temporary directory; the shared tree never
+compiled lince-next that afternoon, other workstreams being mid-edit), and `--tests` of
+`lince-tools-boards` and `lince-tool-hosts` on the shared tree.
+
+- **Events a tool emits that nothing heard** (P-87, `src/carry.rs`): Karma's firmware setup
+  ("choose-folder" opens the file picker's folder mode and answers "folder-chosen" with the
+  granted folder's path; "open-file" with a path opens the file in the code editor through that
+  folder's grant), "open-signal-video" and "open-simulation" (a line: neither castle is on the
+  new core), "query-run" for Boards' assertion view (it takes the query and saves it), and
+  "file-moved" passed on as `lince_tool_hosts::SOURCE_MOVED`. "trust-open" was already heard
+  (`trust.rs`).
+- **The lesson engine** names Life's operations (`lesson::performs`): saving and pausing a rule,
+  saving a Frequency, starting and stopping the stopwatch. A step waits for the stopwatch's two;
+  the three that write Records are named and not waited for until a lesson has its sample Cell.
+- **A sound cue's key** (`lince_tool_hosts::SoundCue`, `Cue`): `SoundCue::play(w, &cue)` is
+  silent until the media tools install the output (`w.set_ext(Rc::new(SoundCue(..)))` calling
+  `Mixer::play`). Nothing asks for a cue yet (the Time Castle's blip, an Area's sound).
+- **The desktop's settings** (P-88, `src/desktop.rs`): `<data>/park.json` read at start — the
+  session programs, the external commands with their rules, the pointer settings. In a desktop
+  session the table's commands start them ("launch.terminal", "launch.launcher", "session.lock",
+  "launch.editor", brightness, volume, mute, media keys, the two captures); the pointer settings
+  go to the displays' input configuration; the start-up program runs when the session starts.
+- **Not done, with what each needs:**
+  - **A held brightness or volume key does not repeat** (`desktop::Action::repeats` is the
+    rule, unused): the Stage sends a bound chord's command once per press. Shell's: repeat a
+    held chord for the commands the Program marks. So `crates/host/src/external.rs` is not
+    ticked.
+  - **The locked rule has no input**: `Desktop::locked` is never set, because the Program does
+    not hear the Compositor's session lock. Until it does, every command runs as unlocked.
+  - **A screenshot command's capture access**: the built-in command (Grim, Slurp, wl-copy) is
+    started as an ordinary client; if the Compositor gives screen capture only to a client it
+    was told to trust, the Program must start it that way (`Description::capabilities` says
+    which command may ask).
+  - **No editor for these settings** (Elements' Customization, chunk 5c), and nothing writes
+    `park.json`; its `outputs`, `keyboard` and `devices` are not read (chunk 5c,
+    `crates/park/src/commands.rs`). "hardware.display-off" and "-on" have no table row.
+  - **The canvas background** (`canvas_background.rs`, chunk 5b): not started. The Stage keeps
+    a `shell::Background` per workspace (spacing, thickness, two colours) and has no way to set
+    it: `Stage::shell()` is read-only. It needs one method of shell's, for example
+    `Stage::set_background(workspace, Background)` that sets the field and calls
+    `damage_workspace`; then the Program reads a workspace's saved colours and grid at load and
+    sets them through a `Job` of `adding.rs`. The pattern's strength (the old `CanvasPattern`
+    token) is not in `Background`: that part needs the grid's shader.
+  - **The trust buttons of other tools** (`crates/tools-trust/HANDOFF.md`, step 2): none of
+    them sat in Boards or the workspace tools. They were in the Record card's rows and the
+    Record view (Records'), the Organ Castle and the Transfer Castle (not ported yet). Each
+    emits `lince_tools_trust::OPEN` with `Opening::to_text()`; the listener exists.
+  - **The Protein Castle's editor opened on an assertion view starts from a new Protein**, not
+    the view's: `records::edit_query` reads `protein::owner_query`, which finds only Proteins of
+    a subscription the owner owns. Records' side: read the view's query
+    (`boards.assertion_view(..).query`) when the owner is an assertion view.
+  - **A plain code editor does not follow a moved file** (`store::EDITOR_SOURCE`): only the
+    event is offered (`SOURCE_MOVED`); the IDE's hand-off has the line.
+  - **A firmware folder's grant is not kept across restarts**: after a restart "Edit firmware"
+    asks for the folder again.
+  - **The drive file of the owner's Protein case** (queue item C): not written. `window --drive`
+    does not exist ("Next steps" 0 has its design).
+
 ## Uncommitted or half-done
 
+- Round 14: nothing of the Program's is uncommitted at the round's end.
 - Round 13: nothing of the Program's is uncommitted at the round's end.
 - Round 12: nothing of the Program's is uncommitted at the round's end. Not done:
   - **The ThinLTO comparison** (queue item 7, "Next steps" 1): the machine never had room. Every

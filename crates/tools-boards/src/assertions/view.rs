@@ -61,6 +61,10 @@ pub struct State {
     numbering: Signal<Vec<(RecordId, u64, Arc<str>)>>,
     /// Records whose number was refused, with the reason.
     refused: Signal<Vec<(RecordId, Arc<str>)>>,
+    /// The Protein the view lists now: its saved one, or one the Protein Castle's editor ran for
+    /// it since ("query-run", [`State::take_query`]).
+    pub query: Signal<Arc<str>>,
+    sub: SubId,
 }
 
 impl State {
@@ -73,8 +77,23 @@ impl State {
                 message: w.signal(Arc::from("")),
                 numbering: w.signal(Vec::new()),
                 refused: w.signal(Vec::new()),
+                query: w.signal(def.query.clone()),
+                sub: def.sub,
             })
         })
+    }
+
+    /// The view takes `query` as its Protein (A7: the Protein Castle's editor ran it for this
+    /// view): its subscription is issued again with it when it is open, with the demand it had,
+    /// and the Program saves it as the view's (A41). A view not shown now opens with it.
+    pub fn take_query(&self, w: &mut World, query: Arc<str>) {
+        if w.peek(self.query).as_deref() == Some(&*query) {
+            return;
+        }
+        w.set(self.query, query.clone());
+        if let Some(demand) = w.store.subs.get(&self.sub).map(|s| s.demand.clone()) {
+            w.subscribe(self.sub, query, demand);
+        }
     }
 }
 
@@ -175,7 +194,8 @@ pub fn view(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, st: Rc<St
     let (head, asserts): (Option<FieldId>, Option<FieldId>) = (w.schema.id("head"), w.schema.id("assertions"));
     if !w.store.subs.contains_key(&sub) {
         let ids: Vec<FieldId> = [head, asserts].into_iter().flatten().collect();
-        w.subscribe(sub, def.query.clone(), SubDemand { live: true, window: 0..u32::MAX, fields: ids.into(), keys_only: false });
+        let query = w.peek(st.query).unwrap_or_else(|| def.query.clone());
+        w.subscribe(sub, query, SubDemand { live: true, window: 0..u32::MAX, fields: ids.into(), keys_only: false });
     }
     let listed = w.memo(move |w| {
         let keys = w.sub_keys(sub);

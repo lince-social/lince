@@ -55,3 +55,5 @@ search are `lince-editor`'s, run from the adapter.
   the older run keeps its own until it is stopped.
 - A file's saved-state mark compares revisions: undoing back to the saved text still shows "•".
 - `Syntax::Hash` gives Nix no block comments (`/* */`).
+
+- From the Program (28 Nov): a file or folder moved or renamed in the file explorer is sent from the root as `lince_tool_hosts::SOURCE_MOVED` ("source-moved") carrying `lince_tool_hosts::SourceMoved { from, to }`, each a grant source with the path inside it. Listen at the root and re-point an open tab whose source is `from` or under it; nothing follows a move yet.

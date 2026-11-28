@@ -1114,6 +1114,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
     let on_displays = opts.host == crate::config::Host::Drm;
+    // The desktop's own settings (P-88): the pointer's for the displays' input devices, the
+    // session programs and the external commands for Content.
+    let (desktop_settings, desktop_problem) = crate::desktop::Settings::read(&config.data_dir);
+    let pointer_settings = desktop_settings.pointer.clone();
     // The desktop session's end (`--session`, P-82): "Log out of Park" on the Content thread, or
     // the Stage's own end; the main thread sleeps on it, so a session at rest wakes nothing.
     let (session_end, session_ended) = mpsc::channel::<()>();
@@ -1145,7 +1149,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                     eprintln!("lince-next: the displays: {e}");
                     e
                 };
-                let cfg = lince_host_drm::DrmConfig::from_env().map_err(|e| said(format!("LINCE_DRM_*: {e}")))?;
+                let mut cfg = lince_host_drm::DrmConfig::from_env().map_err(|e| said(format!("LINCE_DRM_*: {e}")))?;
+                pointer_settings.apply(&mut cfg.input);
                 let (gpu, host) = lince_host_drm::open(cfg, DeviceConfig { wsi: false, validation: false }).map_err(|e| said(e.to_string()))?;
                 let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| said(e.to_string()))?;
                 run_stage(stage, grants, setup)
@@ -1199,6 +1204,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // A terminal's program sees the Stage's compositor, so that windows it opens open inside Lince;
     // its threads are normal (`05n` §7).
     let term_env: Vec<(String, String)> = started.socket.iter().map(|s| ("WAYLAND_DISPLAY".to_string(), s.clone())).collect();
+    let (desktop_socket, desktop_x_display, desktop_session) = (started.socket.clone(), started.x_display, opts.session);
     let term_nice = plan.map(|p| p.nice(crate::priority::Class::Normal));
     // Freed heap memory goes back to the system after a burst of Content's releases (P-58), unless
     // `--no-trim`; the trim thread is background work (`05n` §7).
@@ -1213,6 +1219,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let content_trimmer = trimmer.clone();
     // The Record tools save their Records by uid, through the adapter's map (`records`).
     let content_uids = Arc::clone(&interner);
+    // The Cell's file grants for the events the Program carries (P-87), set when the Cell is open.
+    let carry_grants = crate::carry::GrantsSlot::default();
+    let content_carry_grants = Arc::clone(&carry_grants);
     // Whether the program runs as the desktop session, for Information (IF16).
     let park_session = opts.session;
     let effect_uids = Arc::clone(&interner);
@@ -1251,6 +1260,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // The file tools (P-69): the file explorer, the Operation Sand, the Command Castle and the
         // document viewer from the store; a file the explorer opens placed in what shows it.
         crate::files::install(&mut c.w, effect_uids.clone());
+        // What one tool asks of another by a named event that no tool's own side hears (P-87).
+        crate::carry::install(&mut c.w, content_carry_grants);
+        // The session programs and external commands the table's commands start (P-88).
+        crate::desktop::install(&mut c.w, desktop_settings, desktop_problem, desktop_socket, desktop_x_display, desktop_session);
         // The Sands (P-69): the Square, the text Sands, the Image Sand and the Link Sand from the
         // store; their part of the drop chooser, and what a drop becomes placed where it fell.
         crate::sands::install(&mut c.w, crate::world3d::assets_dir(&lesson_dir));
@@ -1511,6 +1524,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         let _ = slot.set(backend.cell().engine.file_grants.clone());
     }
     started.minter.engine_ready(backend.cell().engine.file_grants.clone());
+    let _ = carry_grants.set(backend.cell().engine.file_grants.clone());
     let practice_worker = content_poster.clone().map(|poster| backend.handle().spawn(practice_server.serve(poster)));
     let link = adapter::start_at(&backend.handle(), backend.cell().clone(), Box::new(combined_bus), Arc::clone(&interner), Some(config.data_dir.clone()));
     let _ = acks.set(Arc::clone(&link.acks));

@@ -133,7 +133,7 @@ pub fn set_up_source(library_root: PathBuf, owner: Option<&Path>) -> Result<(), 
 pub fn performs(name: &str) -> Option<Operation> {
     use lince_components::todo;
     use lince_tools_boards::{assertions, calendar, notifications, ontology, threads};
-    const NAMES: [(&str, Operation); 15] = [
+    const NAMES: [(&str, Operation); 20] = [
         (notifications::OP_OPEN, Operation::ShowNotice),
         (notifications::OP_CLOSE_TOAST, Operation::DismissNotice),
         (notifications::OP_DELETE, Operation::DismissNotice),
@@ -150,6 +150,13 @@ pub fn performs(name: &str) -> Option<Operation> {
         (todo::OP_UNDO, Operation::UndoTask),
         // Life's Karma Castle: a Simulation of unsaved rules, reported once the run is confirmed.
         (lince_tools_life::karma::sim::OP_SIMULATE, Operation::PreviewRule),
+        // Life's rules, Frequencies and stopwatch, by the names the tools report (the Frequency
+        // Castle's is lower case, unlike the handbook's list in `instinct::NAMES`).
+        (lince_tools_life::karma::OP_SAVE_RULE, Operation::RunRule),
+        (lince_tools_life::karma::OP_PAUSE_RULE, Operation::PauseRule),
+        (lince_tools_life::frequency::OP_SAVE, Operation::CreateFrequency),
+        (lince_tools_life::castle::timer::OP_START, Operation::StartTimer),
+        (lince_tools_life::castle::timer::OP_STOP, Operation::StopTimer),
     ];
     // The other operations' names, and Instinct's own, are the Program's list (`instinct::NAMES`).
     NAMES.iter().find(|(named, _)| *named == name).map(|(_, operation)| *operation).or_else(|| crate::instinct::performs(name))
@@ -158,6 +165,12 @@ pub fn performs(name: &str) -> Option<Operation> {
 /// The practice operations some tool's named operation performs: those a step can be confirmed
 /// for by the user doing it.
 fn confirmable(operation: Operation) -> bool {
+    // The stopwatch runs by itself (its intervals stay with its Time Castle), so a step waits for
+    // it. Saving or pausing a rule and saving a Frequency write Records: named above, and not
+    // waited for until a lesson has its sample Cell (`instinct::confirmable`).
+    if matches!(operation, Operation::StartTimer | Operation::StopTimer) {
+        return true;
+    }
     matches!(operation, Operation::ReadRecord | Operation::ShowNotice | Operation::DismissNotice | Operation::OpenDatedRecord | Operation::SendPracticeMessage | Operation::ApplyAssertion | Operation::ReadVocabulary | Operation::CompleteTask | Operation::UndoTask | Operation::PreviewRule) || crate::instinct::confirmable(operation)
 }
 

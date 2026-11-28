@@ -150,6 +150,57 @@ pub struct WorkTimer(pub Rc<ForRecord>);
 #[derive(Clone)]
 pub struct WorkLogs(pub Rc<ForRecord>);
 
+/// A short sound a tool asks for (the Time Castle's blip, an Area's sound when an item crosses
+/// it): one channel of samples at its own rate, as the media core's clip is, and how loud it plays.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cue {
+    pub samples: Arc<[f32]>,
+    /// Samples per second.
+    pub rate: u32,
+    /// 0 to 1.
+    pub gain: f32,
+}
+
+/// The call that plays a cue: `(world, cue)` starts it and returns at once; the reason when it
+/// cannot play (too many sounds waiting), in words to show.
+pub type ForCue = dyn Fn(&mut World, &Cue) -> Result<(), Arc<str>>;
+
+/// The sound output for cues, so that no tool crate depends on the media core. The Program
+/// installs it with the mixer's `play` once the media tools are in (`crates/av/HANDOFF.md`, "A
+/// sound cue"); a tool asks through [`SoundCue::play`], which is silent until then.
+#[derive(Clone)]
+pub struct SoundCue(pub Rc<ForCue>);
+
+impl SoundCue {
+    /// Plays `cue` through the installed output. With none installed nothing sounds and the
+    /// answer is `Ok`: a tool never waits for a cue and shows nothing for a missing output.
+    pub fn play(w: &mut World, cue: &Cue) -> Result<(), Arc<str>> {
+        match w.ext::<SoundCue>() {
+            Some(output) => (output.0)(w, cue),
+            None => Ok(()),
+        }
+    }
+}
+
+impl std::fmt::Debug for SoundCue {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SoundCue")
+    }
+}
+
+/// The named event the Program sends from the root after a file or a folder was moved or renamed
+/// (the file explorer's "file-moved", passed on in a shape no tool crate has to depend on another
+/// for), carrying a [`SourceMoved`]: whoever shows a file at or under `from` follows it to `to`.
+pub const SOURCE_MOVED: &str = "source-moved";
+
+/// What [`SOURCE_MOVED`] carries: the entry's old and new place, each a grant's source with the
+/// path inside it (`file:<grant>/<path>`), as `Fetch` and `SaveFile` take them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceMoved {
+    pub from: Arc<str>,
+    pub to: Arc<str>,
+}
+
 /// Records' Information (IF1–IF54), hosted by the edit panel as its Information tab's page:
 /// `(world, page)` builds the page's rows under the panel's page, below the page's heading. The
 /// page is built each time the tab is chosen and its rows go when another is; what it keeps

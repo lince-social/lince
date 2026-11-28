@@ -65,13 +65,29 @@ pub fn at_nice<T>(base: i32, start: impl FnOnce() -> T) -> (T, rustix::io::Resul
 /// with no standard input, and without the Stage's driver settings.
 pub fn program(line: &str, socket: &str, x_display: Option<u32>) -> Command {
     let mut command = Command::new("sh");
+    command.arg("-c").arg(line);
+    as_client(command, socket, x_display)
+}
+
+/// The command that starts `program` with literal `arguments` (no shell reads them) in
+/// `directory`, as a client of the Stage's socket exactly as [`program`] makes one: a session
+/// program or an external command of the desktop's settings (`desktop.rs`).
+pub fn direct(program: &str, arguments: &[String], directory: Option<&std::path::Path>, socket: &str, x_display: Option<u32>) -> Command {
+    let mut command = Command::new(program);
+    command.args(arguments);
+    if let Some(directory) = directory {
+        command.current_dir(directory);
+    }
+    as_client(command, socket, x_display)
+}
+
+/// `command` as a client of the Stage's socket (see [`program`]).
+fn as_client(mut command: Command, socket: &str, x_display: Option<u32>) -> Command {
     match x_display {
         Some(d) => command.env("DISPLAY", format!(":{d}")),
         None => command.env_remove("DISPLAY"),
     };
     command
-        .arg("-c")
-        .arg(line)
         .env_remove("LD_LIBRARY_PATH")
         .env("WAYLAND_DISPLAY", socket)
         .env("GDK_BACKEND", "wayland")

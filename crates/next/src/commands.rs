@@ -350,7 +350,8 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
     if held(id) {
         return Some("Hold its key while the pointer is over the 3D view.");
     }
-    if session && id == "session.logout" {
+    // In a desktop session: its end, and the programs the desktop's settings name (P-88).
+    if session && (id == "session.logout" || crate::desktop::starts_program(id)) {
         return None;
     }
     // A pointer chord is held with its mouse button, never run once (stage DS-110).
@@ -615,7 +616,8 @@ mod tests {
         assert!(unavailable("effect.edit", Scope::Interface, false).is_none(), "it runs");
         // "Log out of Park" runs in the desktop session only (P-82); the other Park commands wait.
         assert!(unavailable("session.logout", Scope::Park, false).is_some() && unavailable("session.logout", Scope::Park, true).is_none());
-        assert!(unavailable("session.lock", Scope::Park, true).is_some());
+        assert!(unavailable("session.lock", Scope::Park, false).is_some() && unavailable("session.lock", Scope::Park, true).is_none(), "a session starts its programs (P-88)");
+        assert!(unavailable("window.reapply-opening", Scope::Park, true).is_some());
         // Undo and Redo are named by what they would do, when there is something (P-71).
         let name = |id: &str, undo: &UndoNames| rows(&t, &Bindings::default(), undo, false).into_iter().find(|r| &*r.path == path_of(id)).map(|r| r.label.to_string());
         let nothing: UndoNames = (None, None);
@@ -714,7 +716,8 @@ mod tests {
         assert_eq!(command::program_index(toggle).map(|i| &*t[usize::from(i)].id), Some("edit.toggle"), "the wire's id of its place in the table");
         assert!(t.iter().all(|c| stage_command(&c.id).is_none_or(|cmd| command::program_index(cmd).is_none())), "no Stage command is in the Program's range");
         assert_eq!(own("view.overview", false), None, "the Stage's own command keeps its id");
-        assert_eq!(own("launch.terminal", true), None, "a command that cannot run is not bound");
+        assert_eq!(own("launch.terminal", false), None, "a command that cannot run is not bound");
+        assert!(own("launch.terminal", true).is_some(), "a session's programs are the Program's commands (P-88)");
         assert_eq!(own("session.logout", false), None);
         let logout = own("session.logout", true).expect("it runs in a session");
         assert!(stage_bindings(&t, &Bindings::default(), true).contains(&(9, 0x65, logout)), "Mod+Shift+E");

@@ -423,9 +423,6 @@ fn move_row(w: &mut World, v: &View, i: usize, by: isize) {
     w.set(v.st.message, Arc::from(MOVED));
 }
 
-/// One row (A22–A25): "↕", "N.", the title (opens the Record), the chosen assertion's value
-/// (the number being saved, while it is), "Move up", "Move down", and a refusal's reason. A
-/// press held on the row or on its title drags it to another place (A30–A33, `drag.rs`).
 /// Takes the row at `from` out and puts it at place `to` of the others (a drop, A31): the
 /// displayed order becomes the manual order.
 fn place_row(w: &mut World, v: &View, from: usize, to: usize) {
@@ -440,6 +437,9 @@ fn place_row(w: &mut World, v: &View, from: usize, to: usize) {
     w.set(v.st.message, Arc::from(MOVED));
 }
 
+/// One row (A22–A25): "↕", "N.", the title (opens the Record), the chosen assertion's value
+/// (the number being saved, while it is), "Move up", "Move down", and a refusal's reason. A
+/// press held on the row or on its title drags it to another place (A30–A33, `drag.rs`).
 fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeIdx {
     let r = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(40.0)).gap(8.0).pad(6.0), Visual::NONE);
     kit::label(w, r, 14.0, kit::MUTED, "↕");
@@ -485,8 +485,8 @@ fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeId
         move_row(w, &v2, i, 1);
     });
     w.semantics(r, Semantics { role: Role::ListItem, ..Default::default() });
-    r
-}
     if let Some(hooks) = v.drag_hooks.get() {
         super::drag::install(w, r, &[r, title], index, &v.drag, hooks);
     }
+    r
+}

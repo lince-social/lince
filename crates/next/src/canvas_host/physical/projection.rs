@@ -35,12 +35,14 @@ fn paint(image:&mut RgbImage, oy:u32, corners:&[[f64;2];4], colour:Rgb<u8>, tile
         for x in bounds[0].floor().max(0.) as u32..=(bounds[2].ceil() as u32).min(WIDTH-1){
             let sides=[0,1,2,3].map(|k|edge(points[k],points[(k+1)%4],f64::from(x)+0.5,f64::from(y)+0.5));
             if sides.iter().all(|v|*v>=0.) || sides.iter().all(|v|*v<=0.) {
-                let thumbnail=tile.zip(inverse).and_then(|(tile,m)| {
+                let [r,g,b]=colour.0;
+                let mut pixel=[r,g,b,255];
+                if let Some((tile,m))=tile.zip(inverse) {
                     let point=*m*glam::DVec3::new((f64::from(x)+0.5)/f64::from(WIDTH-1),
                         (f64::from(y)+0.5)/f64::from(HEIGHT-1),1.);
-                    (point.z>0.).then(||tile.colour(point.x/point.z,point.y/point.z)).flatten()
-                });
-                image.put_pixel(x,oy+y,thumbnail.map(Rgb).unwrap_or(colour));
+                    if point.z>0. {tile.paint(point.x/point.z,point.y/point.z,&mut pixel);}
+                }
+                image.put_pixel(x,oy+y,Rgb([pixel[0],pixel[1],pixel[2]]));
             }
         }
     }

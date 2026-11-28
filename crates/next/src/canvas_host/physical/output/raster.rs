@@ -49,16 +49,14 @@ impl Layer {
         let top=(a[1].max(y).clamp(0.,1.)*f64::from(h)).floor() as u32;
         let right=(b[0].min(x+width).clamp(0.,1.)*f64::from(w)).ceil() as u32;
         let bottom=(b[1].min(y+height).clamp(0.,1.)*f64::from(h)).ceil() as u32;
+        let (pixels,_)=self.pixels.data_mut().as_chunks_mut::<4>();
         for py in top..bottom {
             let v=(f64::from(py)+0.5)/f64::from(h);
             if v<a[1] || v>=b[1] {continue}
             for px in left..right {
                 let u=(f64::from(px)+0.5)/f64::from(w);
                 if u<a[0] || u>=b[0] {continue}
-                if let Some([r,g,b])=tile.colour(u,v) {
-                    let off=(py as usize*w as usize+px as usize)*4;
-                    self.pixels.data_mut()[off..off+4].copy_from_slice(&[r,g,b,255]);
-                }
+                tile.paint(u,v,&mut pixels[py as usize*w as usize+px as usize]);
             }
         }
         Ok(())

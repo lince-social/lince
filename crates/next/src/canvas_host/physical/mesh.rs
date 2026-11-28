@@ -107,12 +107,23 @@ impl PartialEq for Tile {
 }
 
 impl Tile {
-    pub fn colour(&self, u: f64, v: f64) -> Option<[u8; 3]> {
+    /// Composite the straight RGBA thumbnail over a premultiplied RGBA pixel.
+    pub fn paint(&self, u: f64, v: f64, pixel: &mut [u8; 4]) {
         let [x, y, width, height] = self.rect;
         let (u, v) = ((u-x)/width, (v-y)/height);
-        if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) { return None; }
-        let p = self.pixels.get_pixel((u*f64::from(self.pixels.width())) as u32,
-            (v*f64::from(self.pixels.height())) as u32).0;
-        (p[3] != 0).then_some([p[0], p[1], p[2]])
+        if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) { return; }
+        let x = (u * f64::from(self.pixels.width())) as u32;
+        let y = (v * f64::from(self.pixels.height())) as u32;
+        let Some(sample) = self.pixels.get_pixel_checked(x, y) else { return };
+        let [r, g, b, alpha] = sample.0;
+        if alpha == 0 { return; }
+        if alpha == 255 {
+            *pixel = sample.0;
+            return;
+        }
+        let alpha = u16::from(alpha);
+        for (dest, source) in pixel.iter_mut().zip([r, g, b, 255]) {
+            *dest = ((u16::from(source) * alpha + u16::from(*dest) * (255 - alpha) + 127) / 255) as u8;
+        }
     }
 }

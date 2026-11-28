@@ -19,6 +19,7 @@
 //! of one that was unplugged (DECISIONS.md H-05). While the Stage cannot hear that an output is
 //! not presentable, such an output refuses targets (`acquire` → `None`).
 
+pub mod arrange;
 pub mod magnify;
 mod mode_change;
 pub mod planes;
@@ -400,6 +401,7 @@ impl DrmHost {
             waiting: None,
             cursor,
             magnify: None,
+            asked: arrange::Asked::default(),
             planes: Planes::default(),
             cursor_due: None,
             retry_due: None,
@@ -985,7 +987,10 @@ impl DrmHost {
         let new: Vec<u32> = wanted.iter().copied().filter(|c| !self.slots.iter().any(|s| s.state != SlotState::Off && s.connector == *c)).collect();
         let asgs = assign(&self.snapshot, &new, &keep);
         for a in asgs.into_iter().flatten() {
-            let Some(free) = (0..self.slots.len()).find(|&i| self.slots[i].state == SlotState::Off && !enable.contains(&i)) else {
+            // A connector that comes back takes the slot it had (a display turned on again keeps
+            // its output index, H-29), else the first that is off.
+            let is_free = |i: &usize| self.slots[*i].state == SlotState::Off && !enable.contains(i);
+            let Some(free) = (0..self.slots.len()).filter(is_free).find(|&i| self.slots[i].connector == a.connector).or_else(|| (0..self.slots.len()).find(is_free)) else {
                 self.stats.ignored_connectors += 1;
                 eprintln!("lince-host-drm: connector {} is not shown: the Stage's outputs are fixed at start and none is free (H-05)", a.connector);
                 continue;
@@ -1362,7 +1367,8 @@ impl Host for DrmHost {
         let ours: Vec<planes::PlaneCandidate<'_>> = candidates.iter().map(|c| planes::PlaneCandidate { buffer: c.buffer, dmabuf: c.dmabuf, src: c.src, dst: c.dst, opaque: c.opaque }).collect();
         // No plane step on a magnified output (H-27): a buffer on a plane of its own would not
         // be enlarged with the picture. No candidates clears whatever was planned.
-        let ours = if self.slots.get(o).is_some_and(Slot::magnified) { Vec::new() } else { ours };
+        // Nor on one whose picture is turned (H-29): the buffer would not be turned with it.
+        let ours = if self.slots.get(o).is_some_and(|s| s.magnified() || s.asked.half_turn()) { Vec::new() } else { ours };
         let plan = DrmHost::plan_planes(self, o, &ours);
         if let Some(slot) = self.slots.get_mut(o) {
             slot.planes.next_tearing = plan.direct.is_some() && candidates.first().is_some_and(|c| c.tearing);
@@ -1444,6 +1450,14 @@ impl Host for DrmHost {
 
     fn set_output_mode(&mut self, o: OutputId, width: u32, height: u32, refresh_mhz: u32) -> Result<(), String> {
         self.change_mode(o, width, height, refresh_mhz)
+    }
+
+    fn output_state(&self, o: OutputId) -> Option<lince_stage::host::OutputState> {
+        self.state_of(o)
+    }
+
+    fn change_output(&mut self, o: OutputId, change: lince_stage::host::OutputChange) -> Result<(), String> {
+        self.change(o, change)
     }
 
     fn set_leds(&mut self, caps: bool, num: bool, scroll: bool) {

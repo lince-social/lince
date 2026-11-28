@@ -1822,6 +1822,31 @@ DS-124 on. Each bullet is additive; nothing here was compiled or run.
   physical session's host sets the mode on its helper thread (host-drm's H-28) and reports
   `OutputChanged`, which the Stage already handles.
 
+- **A whole display arrangement as one trial; saved choices while running** (DS-133; the
+  displays' port, later the same evening; code only, never compiled or run). New file
+  `stage/displays.rs`: `OutputAsk`, `plan` (pure, five unit tests), `Stage::output_state`,
+  `test_arrangement`, `try_arrangement`, `arrangement_trial`, `keep_arrangement`,
+  `revert_arrangement`, `set_output_saved`, `ARRANGEMENT_TRIAL_NS`. In `host/mod.rs`:
+  `OutputState`, `OutputChange` (`needs_trial`), `Host::output_state` (default: none) and
+  `Host::change_output` (default: refused). Hooks in shared files, one or two lines each:
+  `pub mod displays;` (`stage/mod.rs`); in `stage/input.rs` `Seat::arrangement_trial` and its
+  default, one `match` in `input_deadline`, one line in `input_tick`, and `try_output_mode`
+  refusing while an arrangement is tried.
+  - **The rule a later change must keep:** `Host::set_output_mode` and a
+    `Host::change_output` whose change `needs_trial` (a display off or on, a turn) are called
+    only from the two trials, after the deadline is armed. `set_output_saved` is the one
+    direct way in, and it refuses those.
+  - **No GPU-path code and no new gated path:** a turned picture is the host's plane property
+    (host-drm's H-29, under its "Never run"); the Stage composes what it always did. **A turn
+    drawn by the Stage** (quarter turns; hosts whose planes cannot turn) **is not built**; if
+    it is, it goes behind `lince_wire::unvalidated` with a name in `PATHS`: validate on
+    lavapipe before first real-GPU use.
+  - **To check first when it compiles:** `plan`'s closures over `states` (a `Copy` state read
+    through an index), `revert_arrangement`'s loop, and that `input_deadline` sees the
+    arrangement's deadline.
+  - **Left:** quarter turns; colour mode (no host carries one); a trial put back at the
+    Stage's shutdown; an output that is off keeps its workspace out of reach until it is on.
+
 **Gated path of this port** (`lince_wire::unvalidated`, `LINCE_UNVALIDATED_GPU=1`):
 
 | Path | What runs with the gate on | Where | With the gate off |

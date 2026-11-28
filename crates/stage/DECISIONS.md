@@ -3346,6 +3346,51 @@ differently from what it says; **interim** something that stands in until a late
     outputs tried at once, Identify (ordinary content pinned to each output; no host call),
     position and adaptive sync while running. One trial at a time.
   - **Never compiled or run.**
+- **DS-133 — A whole display arrangement is one trial with one deadline; a display's saved
+  choices need none** (`crates/host/src/display.rs`, `layout/desktop/monitors.rs`; the
+  Compositor's hand-off §6c; `stage/displays.rs`: `OutputAsk`, `plan`,
+  `Stage::test_arrangement`, `try_arrangement`, `keep_arrangement`, `revert_arrangement`,
+  `arrangement_trial`, `set_output_saved`, `output_state`; `host::OutputState`,
+  `OutputChange`, `Host::output_state`, `Host::change_output`). What DS-126 left.
+  - **The contract's shapes are kept.** `OutputAsk` is the old `OutputSettings` (on or off,
+    mode, position, scale, rotation, adaptive sync) by output index; Test, Preview, Keep and
+    Revert are the old `DisplayAction`s. The old request ids, responses and the snapshot are
+    not: the Program asks on the Stage thread and has its answer at once.
+  - **One deadline for everything that can leave a display dark or unreadable.** A display
+    turned off or on, a mode, a turned picture, and any arrangement of several displays change
+    only inside `try_arrangement`: it checks the whole arrangement first (`plan`, pure), arms
+    the deadline (15 s, as a mode's), and only then asks the host, one change at a time, each
+    with the change that puts it back recorded before it is asked. A change the host refuses
+    puts back at once what was changed before it. The Stage's tick undoes everything at the
+    deadline, newest first; a step the host refuses then is asked again every second, the
+    others are not held up by it. One trial at a time, DS-126's single mode included
+    (`try_output_mode` refuses while an arrangement is tried, and the reverse).
+  - **Never the last display.** `plan` refuses an arrangement that leaves no display on, and
+    orders the steps so that none in between does either: displays turned on first, turned off
+    last. The host refuses it again on its own (host-drm H-29).
+  - **"Test" changes nothing**: it is `plan` alone — the displays exist, none is named twice,
+    one stays on, each mode is one its display offers, scales and places are in range. Whether
+    the display hardware takes a change shows only in a preview (the host's own kernel tests
+    run inside its changes).
+  - **Scale, place and adaptive sync need no trial when they are the saved choice**
+    (`set_output_saved`): a host takes each without a mode set — it lays out again, or tests
+    the change with the display hardware and leaves everything as it was when that refuses —
+    and they were given at start already. `OutputChange::needs_trial` names the two that are
+    refused there (off or on, a turn). Inside an arrangement they go back with the rest.
+  - **Nothing only tried is saved**, by the same reasoning as a mode's: the Program saves no
+    mode, no display turned off and no turn, and no host is given one at start; "Keep
+    arrangement" saves each display's scale, place and adaptive sync only.
+  - **Identify needs nothing here**: it is ordinary content (`lince-tools-desktop`'s
+    `identify`), one pinned element per display in the workspace that display shows.
+  - **A turned picture is the host's** (a plane property after the kernel's test, H-29): the
+    Stage composes the same picture and draws nothing turned, so there is no new GPU path. A
+    turn drawn by the Stage (for hosts whose planes cannot, and for quarter turns) would be
+    one: gated, validated on lavapipe first. Not built.
+  - **Not built:** quarter turns; colour mode (no host carries one); putting a trial back at
+    the Stage's shutdown (the next start begins from the saved choices, which hold nothing
+    tried); a display that is off keeps its workspace, which is unreachable until it is on
+    again.
+  - **Never compiled or run**; `plan` has five unit tests beside it.
 - **DS-130 — A drawn Area makes the canvas items in its reach bodies, and only while it is on**
   (the product's `area_effects.rs`; `shell/area_bodies.rs`, `stage/cards.rs`; numbered from 130
   because DS-124 and DS-125 were taken by other workstreams while this was written). Dynamics'

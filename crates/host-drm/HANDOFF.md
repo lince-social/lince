@@ -297,3 +297,41 @@ or run**; each line is for the owner's check on a TTY (`TRY-ON-A-TTY.md`), one a
      the mode before back), and a display that stays dark after the deadline.
    - With display magnification on, a mode change keeps the factor; the part shown is
      recomputed for the new size at the next commit.
+4. **A display turned off or on, placed, scaled, synced or turned while running** (H-29;
+   `src/host/arrange.rs`, new). Changes to existing code, each small:
+   - `host/slot.rs`: the field `Slot::asked` (nothing asked until a change comes).
+   - `host/mod.rs`: `pub mod arrange;`; `asked: Asked::default()` in `make_slot`; two trait
+     methods (`output_state`, `change_output`) that call the new file; in `reconcile`, a
+     connector that comes back prefers the slot it had (one `filter` before the old `find`);
+     `plan_planes` passes no candidates for a turned output.
+   - `host/magnify.rs`: `Slot::source_entries` ends with `self.asked.entries(…)` and
+     `Slot::cursor_entries` passes the plane's place through `self.asked.cursor(…)`. **With
+     nothing asked, both write exactly what they wrote before.**
+   - **Nothing here runs at start.** Scale, place and adaptive sync are taken from the
+     configuration at start as before; while running they come from the display editor's
+     "Save" and from a previewed arrangement. Off, on and the turn come only from "Preview
+     arrangement", which puts everything back after 15 s unless "Keep arrangement" is chosen.
+   - To check, one at a time, with a second way in at hand (ssh, or another VT) and two
+     displays connected. Edit panel, Customization, Displays:
+     1. **Scale and place:** type a scale (1.25) for a display, "Save display …". Expected:
+        the interface on that display is laid out larger at once, nothing goes dark. Type a
+        position for the second display ("0, 0" for it and "1920, 0" for the first), save
+        both: the pointer crosses between them on the other side.
+     2. **Adaptive sync:** switch it and save. Expected: either the status line says the
+        display does not change it while it shows a picture (the kernel's test refused; the
+        choice is taken at the next start), or nothing visible changes and
+        `"vrr"` in the run record's host description follows. Watch for `frame commit
+        failed` on standard error: then Ctrl+Alt+Backspace.
+     3. **Off and on:** for the second display choose "Turn this display off: Yes", then
+        "Preview arrangement". Expected: it goes dark, the pointer stays on the first; after
+        15 s it comes back by itself (a mode set, as at a hot-plug). Preview again and "Keep
+        arrangement": it stays off; choose "No" and preview and keep to bring it back. With
+        one display connected, or both set to off, the status line refuses and nothing
+        changes.
+     4. **Half a turn:** "Upside down (half a turn): Yes", "Preview arrangement". Expected:
+        the picture shows turned by 180°, the pointer's tip still points at what it clicks
+        (seen upside down), and after 15 s it is upright again. If the driver refuses, the
+        status line says the display cannot show its picture turned and nothing changes.
+        Watch for a pointer that is upright or lands elsewhere than its picture, and for
+        `frame commit failed`.
+   - Not mapped back on a turned display: touch and tablet points.

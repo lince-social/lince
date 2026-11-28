@@ -719,6 +719,19 @@ compiled or run; expect small compile errors in these hunks.
   start. Left unticked (`crates/host/src/display.rs`, `layout/desktop/monitors.rs`):
   Identify, rotation, colour mode, a display turned off, an arrangement tried at once, and
   position, scale and adaptive sync applied while running.
+- **The displays together** (stage DS-133, host-drm H-29; the displays' port, 28 November
+  late evening; code only, never compiled or run). `desktop_settings/arrangement.rs` (new):
+  `model::DisplayAction` — Identify, Test, Preview, Keep, Revert — passed to the Stage thread
+  (`StageSide::identified`, `arrangement`, `keep_arrangement`, `revert_arrangement`) and
+  answered in the Displays section's status line. The deadline is the Stage's; this module
+  holds no timer. "Keep arrangement" saves each display's scale, place and adaptive sync
+  (`put_choices`, one test) from what was previewed (`Installed::previewed`); **a mode, a
+  display turned off and a turn are never written to a file or given to a host at start —
+  do not add a path that saves one.** A display's "Save" now also gives the host its scale,
+  place and adaptive sync while it runs (`Write::Display` carries the choice,
+  `StageSide::place`); a window host changes no display and the choice waits for the desktop
+  session. `crates/host/src/display.rs` is ticked; `monitors.rs` stays unticked for quarter
+  turns and the colour mode, which no host carries.
 - **The CJK face on first need** (`crates/interface/src/theme/cjk.rs`, ticked; 28 November
   night, code only, never compiled or run). No GPU path is new: a face is data to the glyph
   raster path that exists, so nothing is behind the gate.

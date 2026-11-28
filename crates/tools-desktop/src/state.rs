@@ -2,7 +2,7 @@
 //! and its draft (what the user typed and switched), in signals of Content's root scope, so a
 //! page built again starts from the draft it had.
 
-use crate::model::{Command, Device, DisplayChoice, DisplayRow, Draft, ExternalRow, Focus, Gestures, Keyboard, Overview, Pointer, ProgramRow, Section, Setting, Tablet};
+use crate::model::{Command, Device, DisplayChoice, DisplayRow, Draft, ExternalRow, Focus, Gestures, Keyboard, Overview, Pointer, ProgramRow, Section, Setting, Tablet, Trial};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::world::World;
 use std::cell::RefCell;
@@ -176,6 +176,10 @@ pub struct Shared {
     pub program_rows: Signal<Vec<ProgramRow>>,
     pub displays: Table<DisplayChoice>,
     pub display_rows: Signal<Vec<DisplayRow>>,
+    /// What is only tried for each display (a mode, off, a half turn), by its name: never saved.
+    pub trials: Table<Trial>,
+    /// The labels "Identify displays" shows.
+    pub identify: Rc<crate::identify::State>,
     /// The external command and the session program whose editor shows, by key; empty: none.
     pub editing_external: Signal<Arc<str>>,
     pub editing_program: Signal<Arc<str>>,
@@ -223,6 +227,8 @@ impl Shared {
                 program_rows: w.signal(Vec::new()),
                 displays: Table::new(w),
                 display_rows: w.signal(Vec::new()),
+                trials: Table::new(w),
+                identify: Rc::default(),
                 editing_external: w.signal(empty.clone()),
                 editing_program: w.signal(empty.clone()),
                 status: std::array::from_fn(|_| w.signal(empty.clone())),

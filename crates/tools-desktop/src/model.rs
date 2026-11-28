@@ -525,6 +525,60 @@ pub fn parse_mode(text: &str) -> Result<(u32, u32, Option<u32>), String> {
     Ok((side(width)?, side(height)?, rate))
 }
 
+/// What is tried for a display beyond what is saved for it: a mode, the display turned off, its
+/// picture turned half a turn. None of it is ever saved: it is shown with the Stage's deadline
+/// and, once kept, lasts until the session ends.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Trial {
+    /// A mode as typed ("1920x1080@60"); empty: the mode the display shows.
+    pub mode: String,
+    /// The display is turned off.
+    pub off: bool,
+    /// The picture is turned half a turn, for a display mounted upside down.
+    pub upside_down: bool,
+}
+
+impl Setting for Trial {
+    fn draft(&self) -> Draft {
+        Draft { texts: vec![self.mode.clone()], flags: vec![u8::from(self.off), u8::from(self.upside_down)] }
+    }
+
+    fn of(d: &Draft) -> Result<Self, String> {
+        let mode = d.text(0).to_string();
+        if !mode.is_empty() {
+            parse_mode(&mode)?;
+        }
+        Ok(Trial { mode, off: d.flag(0) == 1, upside_down: d.flag(1) == 1 })
+    }
+}
+
+/// One display of an arrangement (the old display page's `OutputSettings`): the draft of what
+/// is saved for it — scale, position, adaptive sync — and what is only tried.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Head {
+    pub name: Arc<str>,
+    pub choice: DisplayChoice,
+    pub trial: Trial,
+}
+
+/// What the display editor asks about the displays together (the old display page's
+/// `DisplayAction`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum DisplayAction {
+    /// Every display shows its number and name for a few seconds. No display changes.
+    Identify,
+    /// Whether the arrangement could be shown: the same checks as a preview's, and no display
+    /// changes.
+    Test(Vec<Head>),
+    /// Shows the arrangement on every display at once, with one deadline that puts all of them
+    /// back as they were unless it is kept.
+    Preview(Vec<Head>),
+    /// Keeps the arrangement being previewed, and saves what of it is saved.
+    Keep,
+    /// Puts every display back as it was before the preview, now.
+    Revert,
+}
+
 /// What an editor asks the Program to save and apply.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
@@ -545,6 +599,9 @@ pub enum Change {
     /// What the display editor asks about the mode of the display of this name. Nothing of it
     /// is saved: a mode is tried, then kept for the session or put back.
     Mode { name: Arc<str>, ask: ModeAsk },
+    /// What the display editor asks about the displays together: Identify, and an arrangement
+    /// tested, previewed with a deadline, kept or put back.
+    Arrangement(DisplayAction),
     /// What the opening rules' list and editor ask ([`crate::opening`]).
     Opening(crate::opening::model::Ask),
     /// Read both settings files again.
@@ -563,7 +620,7 @@ impl Change {
             Change::Tablet(_) | Change::ForgetTablet(_) => Section::Tablets,
             Change::External { .. } => Section::External,
             Change::Program { .. } => Section::Programs,
-            Change::Display { .. } | Change::Mode { .. } => Section::Displays,
+            Change::Display { .. } | Change::Mode { .. } | Change::Arrangement(_) => Section::Displays,
             Change::Opening(_) => Section::Opening,
             Change::Reload => return None,
         })
@@ -594,6 +651,16 @@ mod tests {
         assert_eq!(Command::of(&Command::default().draft()), Ok(Command::default()));
         let display = DisplayChoice { scale: Some(1.5), position: Some([-1920, 0]), adaptive_sync: Some(false), magnification: Some(2.25) };
         assert_eq!(DisplayChoice::of(&display.draft()), Ok(display));
+        let trial = Trial { mode: "1920x1080@60".into(), off: true, upside_down: true };
+        assert_eq!(Trial::of(&trial.draft()), Ok(trial));
+        assert_eq!(Trial::of(&Trial::default().draft()), Ok(Trial::default()));
+    }
+
+    #[test]
+    fn a_tried_mode_that_does_not_read_is_refused_before_anything_is_asked() {
+        let mut d = Trial::default().draft();
+        d.texts[0] = "wide".into();
+        assert!(Trial::of(&d).is_err());
     }
 
     #[test]

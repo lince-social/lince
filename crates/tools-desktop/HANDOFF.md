@@ -35,7 +35,7 @@ Both in lince-next's data directory; never `~/.config/lince`.
 | Pointer and touchpad | `park.json`, `pointer` | next start |
 | External commands | `park.json`, `external` | at once |
 | Session programs | `park.json`, `terminal`, `launcher`, `lock`, `ready` | at once (start-up: next session) |
-| Displays | `park.json`, `outputs.<name>.{scale, position, adaptive_sync}` | next start |
+| Displays | `park.json`, `outputs.<name>.{scale, position, adaptive_sync}` | at once on the displays themselves (stage DS-133) and at start; in a window, next start |
 | Display magnification | `park.json`, `outputs.<name>.magnification` | at once and at start, on the displays themselves (stage DS-125) |
 
 `park.json`'s `keyboard` and `devices` keys (Park's shape) are not read or written by anything:
@@ -73,10 +73,9 @@ Each has its editor and is saved; the line says what must exist before it does a
    never run). The display editor lists a display's modes and tries one (`ModeAsk`: Modes,
    Try, Keep, Revert; `displays.rs`); the Stage shows it with a 15 s deadline that puts the
    mode before back unless kept; a kept mode lasts for the session. **A mode is never saved
-   and never applied at start: do not add a path that saves one.** Still not offered:
-   rotation, colour mode, turning a display off, trying a whole arrangement at once, and
-   Identify (a label pinned to each output for a few seconds: ordinary content, no host
-   call). Position, scale and adaptive sync still apply at the next start only.
+   and never applied at start: do not add a path that saves one.** The rest of the display
+   page is "The displays together", at the end of this file. Still not offered: quarter
+   turns (90°, 270°) and a display's colour mode (no host carries one).
 5. **Pointer choices for one device alone:** the host applies one `InputConfig` to every device
    that has the setting. Pointer choices apply at the next start: the host has no call that
    takes them while it runs.
@@ -199,3 +198,40 @@ two focus lines, two lines in `dispatch`, and the Stage's size ask answered for 
 What closes them: a locked mode of the Stage — no bindings but the lock's, no canvas or control
 input, black where no lock surface is, and a word back when the locked frame was presented.
 **Never run with a real locker by an agent** (it needs the physical session).
+
+## The displays together (28 November, late evening; code only, never compiled or run)
+
+The rest of the old display page (`crates/host/src/display.rs`, ticked;
+`layout/desktop/monitors.rs`, unticked for quarter turns and the colour mode). Stage DS-133,
+host-drm H-29.
+
+- **Identify displays** (`src/identify.rs`): every display that is on shows its number, name,
+  mode and scale for 5 s. One pinned element per display, made in the workspace that display
+  shows, at the top centre, taking no input; pressed again, the labels start over. Ordinary
+  content: no host is asked anything. The Program says which displays there are and which
+  workspace each shows (`StageSide::identified`).
+- **What is only tried** (`model::Trial`, `Shared::trials`): per display, a mode, "Turn this
+  display off" and "Upside down (half a turn)". Never saved. The mode field is the same one
+  "Try" uses for one display alone.
+- **The arrangement** (`model::Head`, `model::DisplayAction`, `displays::heads`,
+  `displays::together`): "Test arrangement", "Preview arrangement", "Keep arrangement",
+  "Revert arrangement" take every connected display's drafts — its choice (scale, position,
+  adaptive sync) and what is tried — as one arrangement. The Stage previews it under one
+  deadline (15 s) that puts every display back; "Keep arrangement" also saves each display's
+  scale, position and adaptive sync. A draft that breaks a rule is said with its display's
+  name and nothing is asked.
+- **A display's "Save"** now applies its scale, position and adaptive sync at once on the
+  displays themselves (the Program's `StageSide::place`), with the magnification.
+- **Safety rules the page relies on, all the Stage's and the host's:** nothing that can leave
+  a display dark changes without the deadline; the last display that is on cannot be turned
+  off; adaptive sync and the half turn are taken only after the display hardware accepted
+  them. The page holds no timer.
+- **Not available yet, said in the section's note:** quarter turns (the host turns by half a
+  turn only; a turn drawn by the Stage would be a gated GPU path) and the colour mode (HDR:
+  no host carries it).
+- **Not built:** the old page's diagram of the displays (positions are typed); a countdown
+  of the seconds left in a preview (the status line says 15 s once); the rows are not read
+  again by themselves after a preview ends ("Reload desktop settings" does).
+- **To check first when compiled:** `identify.rs` (the builder's `Semantics` names),
+  `displays.rs` (`heads` peeking the rows; the row of five buttons), and the Program's
+  `desktop_settings/arrangement.rs` (boxed closures passed to `say`).

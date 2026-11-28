@@ -353,6 +353,8 @@ pub(crate) struct Seat {
     pub magnification: Vec<f32>,
     /// The display mode being tried, with the deadline that puts the one before back (DS-126).
     pub mode_trial: Option<ModeTrial>,
+    /// The display arrangement being tried, with what puts every display back (DS-133).
+    pub arrangement_trial: Option<crate::stage::displays::ArrangementTrial>,
     /// Another virtual terminal has the displays (P-3).
     pub session_inactive: bool,
     /// The built-in panel's lid is closed (P-10).
@@ -576,6 +578,7 @@ impl Default for Seat {
             unpresentable: Vec::new(),
             magnification: Vec::new(),
             mode_trial: None,
+            arrangement_trial: None,
             session_inactive: false,
             lid_closed: false,
             cursor_images: std::collections::HashMap::new(),
@@ -3280,6 +3283,11 @@ impl<H: Host> Stage<H> {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
+        // A display arrangement being tried goes back at its deadline (DS-133).
+        let d = match (d, self.arrangement_trial()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
         // Items waiting for room in a ring are retried every millisecond until they fit.
         if self.links.ui_tx.spilled() > 0 || self.links.dyn_cmd.spilled() > 0 {
             let soon = now_ns() + 1_000_000;
@@ -3572,6 +3580,8 @@ impl<H: Host> Stage<H> {
         self.clipboard_tick(now_ns());
         // A display mode tried past its deadline goes back (DS-126).
         self.mode_trial_tick(now_ns());
+        // A display arrangement tried past its deadline goes back (DS-133).
+        self.arrangement_trial_tick(now_ns());
         // An open switcher session whose entries changed tells Content its list again (DS-89).
         self.switcher_tick();
         self.report_zoom();
@@ -3831,7 +3841,7 @@ impl<H: Host> Stage<H> {
     /// else it goes back by itself (`mode_trial_tick`), whatever the display then shows or fails
     /// to show. One trial at a time. `Err` says why nothing changed.
     pub fn try_output_mode(&mut self, o: usize, width: u32, height: u32, refresh_mhz: Option<u32>) -> Result<crate::host::OutputMode, String> {
-        if self.seat.mode_trial.is_some() {
+        if self.seat.mode_trial.is_some() || self.seat.arrangement_trial.is_some() {
             return Err("A display mode is being tried: keep it or revert it first.".into());
         }
         let modes = self.host.output_modes(o);

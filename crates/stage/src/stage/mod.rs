@@ -24,6 +24,7 @@ pub(crate) mod windows;
 pub(crate) mod cards;
 pub use cards::kanban::{CardGesture as KanbanGesture, CardPoint as KanbanPoint, ColumnArea as KanbanColumnArea, Observer as KanbanObserver};
 pub mod input;
+pub mod displays;
 pub(crate) mod titles;
 pub mod overlay;
 

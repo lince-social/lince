@@ -128,6 +128,48 @@ pub struct OutputMode {
     pub current: bool,
 }
 
+/// What an output shows beyond its description, from a host that can change it
+/// ([`Host::output_state`], DS-133).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OutputState {
+    /// The display is on. One turned off keeps its output index and its description.
+    pub enabled: bool,
+    /// Device px per logical px.
+    pub scale: f32,
+    /// Its top-left corner in the host's plane of outputs, logical px, when it was given one;
+    /// `None`: the host puts the outputs side by side.
+    pub position: Option<[i32; 2]>,
+    /// Adaptive sync is on.
+    pub adaptive_sync: bool,
+    /// The display and its controller can do adaptive sync.
+    pub adaptive_sync_capable: bool,
+    /// How the picture is turned on the display.
+    pub rotation: magnify::QuarterTurn,
+}
+
+/// One change to an output while the host runs ([`Host::change_output`], DS-133).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OutputChange {
+    /// The display turned on or off.
+    Enabled(bool),
+    /// The picture turned on the display.
+    Rotation(magnify::QuarterTurn),
+    AdaptiveSync(bool),
+    /// Device px per logical px, 0.5 to 4.
+    Scale(f32),
+    /// The top-left corner among the outputs, logical px; `None`: side by side.
+    Position(Option<[i32; 2]>),
+}
+
+impl OutputChange {
+    /// The change can leave a display dark or unreadable, so it is made only inside the Stage's
+    /// trial, whose deadline puts it back (`Stage::try_arrangement`). The others are the user's
+    /// saved choices, which a host takes without setting a mode.
+    pub fn needs_trial(self) -> bool {
+        matches!(self, OutputChange::Enabled(_) | OutputChange::Rotation(_))
+    }
+}
+
 /// A cursor image the Program loads from the cursor theme (`Stage::set_cursor_image`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CursorImage {
@@ -437,12 +479,36 @@ pub trait Host {
 
     /// Changes output `o` to one of the modes [`Host::output_modes`] lists (DS-126). The host
     /// reports the output unpresentable while the mode is set, then its new description
-    /// (`OutputChanged`) and presentable again. **Only the Stage's mode trial calls this**
-    /// (`Stage::try_output_mode`, which arms the deadline that puts the mode before back): no
-    /// mode changes without that deadline. `Err` says why not; nothing changed.
+    /// (`OutputChanged`) and presentable again. **Only the Stage's trials call this**
+    /// (`Stage::try_output_mode` and `Stage::try_arrangement`, which arm the deadline that puts
+    /// the mode before back): no mode changes without that deadline. `Err` says why not; nothing
+    /// changed.
     fn set_output_mode(&mut self, o: OutputId, width: u32, height: u32, refresh_mhz: u32) -> Result<(), String> {
         let _ = (o, width, height, refresh_mhz);
         Err("This display host sets no display mode: the display's size is its parent desktop's.".into())
+    }
+
+    /// What output `o` shows beyond its description: whether it is on, its scale and place, adaptive
+    /// sync, its turn (DS-133). `None` (the default) from a host that changes no display: a
+    /// window's displays are its parent desktop's.
+    fn output_state(&self, o: OutputId) -> Option<OutputState> {
+        let _ = o;
+        None
+    }
+
+    /// Changes one thing about output `o` while the host runs (DS-133). `Err` says why not, and
+    /// nothing changed; asking for what the output shows already is `Ok` and does nothing.
+    /// - **A change that [`OutputChange::needs_trial`] is asked only by the Stage's arrangement
+    ///   trial** (`Stage::try_arrangement`, which arms the deadline that puts it back first). A
+    ///   host never turns off the last display that is on.
+    /// - Scale, position and adaptive sync set no mode: the host lays its outputs out again and
+    ///   reports the new description (`OutputChanged`), and takes adaptive sync only after the
+    ///   display hardware accepted it.
+    /// - An output turned off reports unpresentable and keeps its index; turned on, it reports
+    ///   its description and presentable again, as after a mode set.
+    fn change_output(&mut self, o: OutputId, change: OutputChange) -> Result<(), String> {
+        let _ = (o, change);
+        Err("This display host changes no display: the displays belong to the desktop that shows this window.".into())
     }
 
     /// The time of the output's most recent vblank, when the host can ask for it without a

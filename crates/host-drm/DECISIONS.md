@@ -282,6 +282,39 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
   - `Host::output_modes` lists the connector's modes as the newest probe saw them.
   - **Never run**; no mock test drives it.
 
+- **H-29 — A display turned off or on, placed, scaled, synced or turned while running** (the
+  port of 28 November: `crates/host/src/display.rs`, `layout/desktop/monitors.rs`; the Stage's
+  DS-133; `host/arrange.rs`). `Host::output_state` and `Host::change_output`.
+  - **Off and on add no commit code.** The configuration's `enabled` for the connector changes
+    and a probe is started. `reconcile` already turned off a connector its configuration
+    disables (one commit that detaches it; the slot stays, `Off`, for the Stage's output
+    index) and already brought up a connector that appears (rings, one blocking mode set on
+    the helper thread). A connector that comes back now takes the slot it had, when that slot
+    is off: a display turned on again keeps its output index.
+  - **The last display that is on is never turned off**: another connected connector must
+    stay enabled by configuration, or the change is refused. The Stage refuses it first.
+  - **Scale and place commit nothing.** The slot's value changes, `rebuild_descs` and
+    `rebuild_layout` run, and the Stage hears `OutputChanged` (it lays out for the new scale).
+    The cursor image keeps the whole-number scale its slot was made with.
+  - **Adaptive sync and a half turn are taken only after a test-only commit** without a mode
+    set (`VRR_ENABLED` on the CRTC; `rotation` on the primary and cursor planes). A driver
+    that needs a mode set for either refuses there, the caller hears why, nothing was
+    committed. Once taken, every commit of the output carries them (`Slot::asked`, written by
+    `Slot::source_entries` beside magnification's part), so no commit is special.
+  - **A half turn only** ("rotate-180"). The cursor plane is turned too and put at the
+    mirrored place (`Asked::cursor`), after magnification's own placing. An output whose
+    cursor plane cannot turn refuses the turn. No plane step while turned. A quarter turn
+    needs rings of the swapped size, the description's sides swapped and a cursor image
+    turned in software (i915's cursor plane turns by half turns only): not done.
+  - **The host keeps no timer and saves nothing.** Off, on and the turn are called only by
+    the Stage's arrangement trial, which arms its deadline first; scale, place and adaptive
+    sync are also given at start from the configuration, as before.
+  - **Not done:** touch and tablet points on a turned display are not mapped back; a mode
+    set's own commit shows one upright frame and the cursor at the unmirrored place before
+    the next frame carries the turn again; a slot made again (a display plugged in or turned
+    on again) starts upright.
+  - **Never run**; no mock test drives a commit with it (`Asked::cursor` has a unit test).
+
 ## Input and keys
 
 - **H-19 — Keymap and repeat from configuration, else the Stage's defaults; the LEDs follow the

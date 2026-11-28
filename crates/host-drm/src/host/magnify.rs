@@ -92,6 +92,8 @@ impl Slot {
             m.follow(size, pointer);
             req.plane_source(&self.props.primary, m.source);
         }
+        // What the output was asked to show while running (H-29): nothing until asked.
+        self.asked.entries(&self.props, req);
     }
 
     /// The cursor plane as a commit carries it now: where [`crate::cursor::Cursor::plane`] says,
@@ -103,6 +105,8 @@ impl Slot {
             Some(m) => m.cursor(plane, self.cursor.hotspot, self.size()),
             None => plane,
         };
+        // On a display whose picture is turned, the mirrored place (H-29).
+        let plane = self.asked.cursor(plane, self.size());
         req.cursor(&self.props, plane);
     }
 }

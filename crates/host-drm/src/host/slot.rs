@@ -168,6 +168,9 @@ pub struct Slot {
     /// The magnification the output was given (H-27, `host/magnify.rs`); `None`: never given
     /// one. A slot made again (a display plugged in again, another mode) starts with none.
     pub magnify: Option<super::magnify::Magnify>,
+    /// Adaptive sync and a half turn asked while running (H-29, `host/arrange.rs`); nothing
+    /// until asked. A slot made again starts with nothing asked.
+    pub asked: super::arrange::Asked,
     pub planes: Planes,
     /// When the cursor-only commit goes out.
     pub cursor_due: Option<Ns>,

@@ -18,7 +18,8 @@
 //! | [`input`] | focus, keyboard, pointer, Overview, gestures |
 //! | [`tablets`] | touch screens and tablets |
 //! | [`commands`] | external commands and session programs |
-//! | [`displays`] | the displays' arrangement and magnification |
+//! | [`displays`] | the displays' arrangement and magnification, an arrangement tested, previewed, kept or put back |
+//! | [`identify`] | the labels "Identify displays" shows on each display |
 //! | [`opening`] | the application opening rules: their order, and each rule's editor |
 //!
 //! The pages are hosted by the Customization page of the edit panel through a key the Program
@@ -26,6 +27,7 @@
 
 pub mod commands;
 pub mod displays;
+pub mod identify;
 pub mod input;
 pub mod model;
 pub mod opening;
@@ -92,7 +94,15 @@ impl Desktop {
     /// The displays connected, and those with a saved choice.
     pub fn set_displays(&self, w: &mut World, rows: Vec<DisplayRow>) {
         self.shared.displays.load(w, rows.iter().map(|r| (r.name.clone(), r.choice.clone())).collect());
+        // What is only tried for a display has nothing saved: a display that stays keeps its
+        // draft, a new one starts with nothing tried.
+        self.shared.trials.load(w, rows.iter().map(|r| (r.name.clone(), model::Trial::default())).collect());
         w.set(self.shared.display_rows, rows);
+    }
+
+    /// "Identify displays": a label on each of `displays` for a few seconds ([`identify`]).
+    pub fn identify(&self, w: &mut World, displays: &[identify::Identified]) {
+        identify::show(w, &self.shared.identify, displays);
     }
 
     pub fn set_notes(&self, w: &mut World, notes: Notes) {

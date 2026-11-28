@@ -16,8 +16,8 @@
 //! | pointer and touchpad | `park.json` | `pointer` | at the next start (the host's input configuration) |
 //! | external commands | `park.json` | `external` | at once (`desktop::replace`) |
 //! | session programs | `park.json` | `terminal`, `launcher`, `lock`, `ready` | at once |
-//! | displays | `park.json` | `outputs.<name>.{scale, position, adaptive_sync}` | at the next start ([`apply_displays`]) |
-//! | display magnification | `park.json` | `outputs.<name>.magnification` | not yet: no host magnifies |
+//! | displays | `park.json` | `outputs.<name>.{scale, position, adaptive_sync}` | at once on the displays themselves ([`StageSide::place`]) and at start ([`apply_displays`]) |
+//! | display magnification | `park.json` | `outputs.<name>.magnification` | at once and at start ([`StageSide::magnify`]) |
 //!
 //! A file is read and written on a thread of its own, never on the Content thread; what the
 //! Stage keeps is given to it on its own thread ([`StageSide`], `adding::Adder::desktop`), which
@@ -25,8 +25,11 @@
 //! section's status line says what happened. Nothing is applied that was not saved first, and a
 //! value that breaks a rule of the wire or of `desktop` is refused before anything is written.
 //!
-//! No display mode is ever changed or saved from here: a mode needs the Test, Keep or Revert
-//! timer, which waits on a host that takes a mode while it runs.
+//! **What is never saved.** A display's mode, a display turned off and a picture turned are
+//! only tried: the Stage shows them with a deadline that puts everything back unless the user
+//! keeps it (stage DS-126, DS-133), nothing of them is written to a file, and none is given to
+//! a host at start. "Identify displays" and an arrangement tested, previewed, kept or put back
+//! are in [`arrangement`].
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -46,7 +49,12 @@ use crate::adding::Adder;
 use crate::desktop::{Action, Program};
 use crate::input_settings::InputSettings;
 
+mod arrangement;
 mod rules;
+
+/// The scale of a display for which none is chosen ("the display's own"): what the displays'
+/// host takes when its configuration names none.
+const OWN_SCALE: f32 = 1.0;
 
 /// A settings file's keys.
 type Doc = Map<String, Value>;
@@ -97,6 +105,22 @@ pub trait StageSide {
     fn keep_mode(&mut self) -> bool;
     /// Puts the mode before the trial back now; whether one was being tried.
     fn revert_mode(&mut self) -> Result<bool, String>;
+    /// The displays that are on, as "Identify displays" labels them: each one's number, name,
+    /// mode, scale and the workspace it shows.
+    fn identified(&self) -> Vec<lince_tools_desktop::identify::Identified>;
+    /// Gives the display named `output` its saved scale, place and adaptive sync while the host
+    /// runs (stage DS-133); what the host refused, in words. Nothing for a display that is not
+    /// connected or a host that changes no display (a window): the saved choice waits for the
+    /// desktop session's start.
+    fn place(&mut self, output: &str, choice: &model::DisplayChoice) -> Vec<String>;
+    /// "Test arrangement" (`preview` false: whether it could be shown, nothing changes) or
+    /// "Preview arrangement" (shown on every display at once, with the Stage's one deadline
+    /// that puts all of them back unless it is kept): how many changes it makes.
+    fn arrangement(&mut self, heads: &[model::Head], preview: bool) -> Result<usize, String>;
+    /// Keeps the arrangement being previewed; whether one was.
+    fn keep_arrangement(&mut self) -> bool;
+    /// Puts every display back as it was before the preview, now; whether one was previewed.
+    fn revert_arrangement(&mut self) -> Result<bool, String>;
     /// The touch screens and tablets the host reads now; `None` where the host reads none of its
     /// own (a window host: they are its parent desktop's).
     fn devices(&self) -> Option<Vec<model::Device>>;
@@ -212,6 +236,80 @@ impl<H: Host> StageSide for Stage<H> {
         self.revert_output_mode().map(|output| output.is_some())
     }
 
+    fn identified(&self) -> Vec<lince_tools_desktop::identify::Identified> {
+        self.output_descs()
+            .into_iter()
+            .enumerate()
+            // A display that is turned off shows no label; one that shows no workspace has
+            // nowhere to put it.
+            .filter(|(o, _)| self.output_state(*o).is_none_or(|state| state.enabled))
+            .filter_map(|(o, d)| {
+                let refresh_mhz = 1_000_000_000_000u64.checked_div(d.period_ns).and_then(|mhz| u32::try_from(mhz).ok()).unwrap_or(0);
+                Some(lince_tools_desktop::identify::Identified { number: o + 1, name: Arc::from(d.name.as_str()), width: d.width, height: d.height, refresh_mhz, scale: d.scale, workspace: self.shown_workspace(o)? })
+            })
+            .collect()
+    }
+
+    fn place(&mut self, output: &str, choice: &model::DisplayChoice) -> Vec<String> {
+        use lince_stage::host::OutputChange;
+        let Some(o) = self.output_descs().iter().position(|d| d.name == output) else {
+            return Vec::new();
+        };
+        let Some(state) = self.output_state(o) else {
+            return Vec::new();
+        };
+        let scale = choice.scale.unwrap_or(OWN_SCALE);
+        // Not chosen: on where the display can. A display that is off takes it when it is on.
+        let sync = choice.adaptive_sync.unwrap_or(true) && state.adaptive_sync_capable;
+        let changes = [
+            (scale != state.scale).then_some(OutputChange::Scale(scale)),
+            (choice.position != state.position).then_some(OutputChange::Position(choice.position)),
+            (state.enabled && sync != state.adaptive_sync).then_some(OutputChange::AdaptiveSync(sync)),
+        ];
+        let mut refused: Vec<String> = Vec::new();
+        for change in changes.into_iter().flatten() {
+            if let Err(why) = self.set_output_saved(o, change)
+                && !refused.contains(&why)
+            {
+                refused.push(why);
+            }
+        }
+        refused
+    }
+
+    fn arrangement(&mut self, heads: &[model::Head], preview: bool) -> Result<usize, String> {
+        use lince_stage::host::magnify::QuarterTurn;
+        let descs = self.output_descs();
+        let mut asks = Vec::with_capacity(heads.len());
+        for head in heads {
+            let Some(output) = descs.iter().position(|d| d.name == *head.name) else {
+                return Err(format!("{} is not connected.", head.name));
+            };
+            let mode = match head.trial.mode.trim() {
+                "" => None,
+                text => Some(model::parse_mode(text)?),
+            };
+            asks.push(lince_stage::stage::displays::OutputAsk {
+                output,
+                enabled: !head.trial.off,
+                mode,
+                scale: head.choice.scale.unwrap_or(OWN_SCALE),
+                position: head.choice.position,
+                adaptive_sync: head.choice.adaptive_sync,
+                rotation: if head.trial.upside_down { QuarterTurn::UpsideDown } else { QuarterTurn::Normal },
+            });
+        }
+        if preview { self.try_arrangement(&asks) } else { self.test_arrangement(&asks) }
+    }
+
+    fn keep_arrangement(&mut self) -> bool {
+        Stage::keep_arrangement(self)
+    }
+
+    fn revert_arrangement(&mut self) -> Result<bool, String> {
+        Stage::revert_arrangement(self)
+    }
+
     fn devices(&self) -> Option<Vec<model::Device>> {
         let devices = self.absolute_devices()?;
         Some(devices.into_iter().map(|d| model::Device { identity: Arc::from(d.identity), touch: d.touch, tablet: d.tablet }).collect())
@@ -229,6 +327,9 @@ pub struct Installed {
     /// The interface document's settings as last read: a touch or tablet preference is saved
     /// with the others.
     input: RefCell<InputSettings>,
+    /// The arrangement being previewed, as the editor asked for it: "Keep arrangement" saves
+    /// each display's choice from it (`arrangement`).
+    previewed: RefCell<Vec<model::Head>>,
 }
 
 impl std::fmt::Debug for Installed {
@@ -255,9 +356,9 @@ enum Write {
     Interface(Edit),
     /// `park.json`; the session programs and external commands it names are Content's at once.
     Park(Edit),
-    /// `park.json`'s choices for one display: once written, the display of this name is shown
-    /// at this magnification (1: none).
-    Display(Edit, String, f32),
+    /// `park.json`'s choices for one display: once written, the display of this name takes
+    /// them while it runs — its magnification, its scale, its place and adaptive sync.
+    Display(Edit, String, model::DisplayChoice),
 }
 
 /// What is said once the files were read again.
@@ -278,7 +379,7 @@ pub fn install(w: &mut World, adder: Option<Adder>, data: &Path, physical: bool)
     tool.set_notes(w, Notes { physical });
     let page = tool.clone();
     w.set_ext(Rc::new(lince_tool_hosts::DesktopSettings(Rc::new(move |w: &mut World, parent| page.page(w, parent)))));
-    let installed = Rc::new(Installed { tool, adder, data: data.to_path_buf(), physical, input: RefCell::default() });
+    let installed = Rc::new(Installed { tool, adder, data: data.to_path_buf(), physical, input: RefCell::default(), previewed: RefCell::default() });
     w.set_ext(installed.clone());
     work(w, &installed, Write::Nothing, Answer::Quiet);
     rules::refresh(w);
@@ -304,11 +405,11 @@ fn park(edit: impl FnOnce(&mut Doc) + Send + 'static) -> Write {
 }
 
 const NEXT_START: &str = "Saved. Applies at the next start of the desktop session.";
-const DISPLAY_SAID: &str = "Saved. The magnification applies now; scale, position and adaptive sync at the next start of the desktop session.";
+const DISPLAY_SAID: &str = "Saved. Applies now on the displays themselves; in a window, from the next start of the desktop session.";
 
-/// A change to one display's choices in `park.json`, with the magnification it then shows.
-fn display(name: String, factor: f32, edit: impl FnOnce(&mut Doc) + Send + 'static) -> Write {
-    Write::Display(Box::new(edit), name, factor)
+/// A change to one display's choices in `park.json`, with the choices it then takes.
+fn display(name: String, choice: model::DisplayChoice, edit: impl FnOnce(&mut Doc) + Send + 'static) -> Write {
+    Write::Display(Box::new(edit), name, choice)
 }
 
 /// Saves and applies what an editor changed; a value that breaks a rule is refused in the
@@ -322,6 +423,8 @@ fn carry_out(w: &mut World, change: Change) {
         Change::Opening(ask) => return rules::carry_out(w, &me, ask),
         // A display's mode is tried, kept or put back by the Stage; nothing is written.
         Change::Mode { name, ask } => return mode_asked(w, &me, &name, ask),
+        // Identify, and an arrangement tested, previewed, kept or put back (`arrangement`).
+        Change::Arrangement(action) => return arrangement::carry_out(w, &me, action),
         Change::Focus(f) => {
             let said = if f.warp && !me.physical { "Saved. Click and pointer focus apply now; cursor warping needs a physical Park session." } else { "Saved. Applies now." };
             (interface(move |doc: &mut Doc| drop(doc.insert("focus".into(), json!({ "click": f.click, "pointer_follow": f.pointer_follow, "warp": f.warp })))), said)
@@ -427,9 +530,9 @@ fn carry_out(w: &mut World, change: Change) {
                 return me.tool.say(w, Section::Displays, "This display has no name to save a choice under.");
             }
             let name = name.to_string();
-            let (shown, factor) = (name.clone(), choice.magnification.unwrap_or(lince_wire::magnify::MINIMUM));
+            let (shown, taken) = (name.clone(), choice.clone());
             (
-                display(shown, factor, move |doc: &mut Doc| {
+                display(shown, taken, move |doc: &mut Doc| {
                     let mut outputs = doc.get("outputs").and_then(Value::as_object).cloned().unwrap_or_default();
                     let mut output = outputs.get(&name).and_then(Value::as_object).cloned().unwrap_or_default();
                     set(&mut output, "scale", choice.scale.map(|s| json!(f64::from(s))));
@@ -768,8 +871,8 @@ fn read(data: &Path) -> Read {
 fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
     let (data, adder, poster) = (me.data.clone(), me.adder.clone(), w.poster());
     let spawned = std::thread::Builder::new().name("desktop-settings".into()).stack_size(512 << 10).spawn(move || {
-        // A display's magnification, shown once its choices are written.
-        let mut magnify: Option<(String, f32)> = None;
+        // A display's choices, taken by the display once they are written.
+        let mut placed: Option<(String, model::DisplayChoice)> = None;
         let (written, replaced, apply) = match write {
             Write::Nothing => (Ok(()), None, false),
             Write::Interface(edit) => (crate::commands::update_fields(&crate::commands::bindings_path(&data), edit), None, true),
@@ -777,9 +880,9 @@ fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
                 Ok(settings) => (Ok(()), Some(settings), false),
                 Err(why) => (Err(why), None, false),
             },
-            Write::Display(edit, name, factor) => match crate::desktop::update(&data, edit) {
+            Write::Display(edit, name, choice) => match crate::desktop::update(&data, edit) {
                 Ok(settings) => {
-                    magnify = Some((name, factor));
+                    placed = Some((name, choice));
                     (Ok(()), Some(settings), false)
                 }
                 Err(why) => (Err(why), None, false),
@@ -795,10 +898,12 @@ fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
             Some(adder) => {
                 let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
                     let mut refused = if apply { stage.apply(&input) } else { Vec::new() };
-                    if let Some((name, factor)) = magnify
-                        && let Err(why) = stage.magnify(&name, factor)
-                    {
-                        refused.push(format!("The magnification: {why}"));
+                    if let Some((name, choice)) = placed {
+                        if let Err(why) = stage.magnify(&name, choice.magnification.unwrap_or(lince_wire::magnify::MINIMUM)) {
+                            refused.push(format!("The magnification: {why}"));
+                        }
+                        // Scale, place and adaptive sync, where the host changes its displays.
+                        refused.extend(stage.place(&name, &choice));
                     }
                     show(stage.outputs(), stage.devices(), refused);
                 });

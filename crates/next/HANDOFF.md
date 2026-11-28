@@ -1512,3 +1512,17 @@ listing `suite::BUNDLED` with a button per selection and the report's rows.
   `lince-tool-hosts`: `Cargo.lock` gets both lines at the first build.
 - Not done: `message_content/attachments.rs` (a WAV attachment's playing is codex's `MediaPreview`; its
   adapter refuses `message-attachment:` sources).
+
+### Canvas, topology and physical workspaces
+
+The local Cell registers the Canvas Actions endpoint when the workspace opens. The worker reads the journal and Stage selection and applies accepted changes in a single guarded batch. The open scene inspector shares its published revisions, drafts and receipts with that endpoint. The Store hosts topology controls and physical installation controls. Spatial creation and rectangle selection use the saved working plane and selection depth.
+
+Three tracked files remain open in this slice. Kanban blueprints accept coplanar regions with explicit rectangles. Tilted or independently nested regions need support from the Stage's Area representation. Physical Workspace can assign placements, preview calibrated polygons and pointer markers, and report calibrated corner coordinates. Dedicated projector outputs still need a warped projection of the approved placements, pointer markers and projected Kanban card targets. The adapter, camera observation path and scoped Fiote queue use the installed Cell. No build or runtime verification was performed.
+
+### Shader Castle and Sand surfaces
+
+The Shader Castle looks up local Records and Records shared by an authenticated Organ. Drafts follow the Organ and Record across selection changes. Publishing sends a revisioned extension through the issuing Cell or its signed Organ session. A missing or withdrawn Record releases its preview. The surface editor saves Castle defaults and per-Record overrides in the scene journal. Undo and redo update the displayed surfaces. A Sand can use a referenced program or use its own program with the referenced quantity.
+
+The existing Stage paths show selected programs on authorized placements. Volumes follow the renderer's volume gate. The Castle still needs an embedded effect image slot for a bounded preview inside the editor. Numeric bindings already drive rule selection. Passing their values into WGSL and drawing floating per-Record geometry remain with the renderer.
+
+Configuration applies the primary Cell’s confirmed language to mounted controls. WAV message attachments use the issuing Cell’s attachment reader and playback consent. The laboratory can address the Fiote text field “Assistant request”, button “Send assistant request” and status “Assistant request status”.

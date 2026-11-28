@@ -333,7 +333,7 @@ fn available(w: &World, p: Prop) -> bool {
 }
 
 fn card_visual() -> Visual {
-    Visual { fill: kit::SURFACE, border_colour: lince_content::style::rgba(210, 214, 222, 255), border: 1.0, radius: 8.0, shadow: Some(([0.0, 2.0, 4.0, 0.0], lince_content::style::rgba(0, 0, 0, 50))) }
+    Visual { fill: kit::SURFACE, border_colour: kit::EDGE, border: 1.0, radius: 8.0, shadow: Some(([0.0, 2.0, 4.0, 0.0], lince_content::style::rgba(0, 0, 0, 50))) }
 }
 
 /// The pointer over the card (RV25): its own surface, its title and its toolbar's buttons say so,

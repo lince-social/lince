@@ -21,7 +21,7 @@ use lince_content::bus::{FieldId, RecordId};
 use lince_content::markdown::{self, Block, MdLook};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::world::{FieldBinding, World};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -80,13 +80,13 @@ pub fn look(w: &World) -> MdLook {
     MdLook {
         body: kit::text(14.0, kit::INK),
         mono: TextStyle { face: w.mono_face, size: 13.0, line_height: 1.35, colour: kit::INK },
-        strong: rgba(8, 9, 12, 255),
-        emphasis: rgba(70, 76, 92, 255),
+        strong: kit::INK,
+        emphasis: kit::EMPHASIS,
         link: kit::ACCENT,
-        code: rgba(170, 64, 40, 255),
+        code: kit::WARN,
         muted: kit::MUTED,
-        code_fill: rgba(240, 241, 245, 255),
-        rule: rgba(214, 217, 224, 255),
+        code_fill: kit::CODE_FILL,
+        rule: kit::EDGE,
     }
 }
 

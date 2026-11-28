@@ -538,7 +538,7 @@ pub fn panels(w: &mut World, parent: NodeIdx, record: RecordId, body: FieldId, m
             let i = insert.clone();
             kit::button(w, row, "Insert transclusion", move |w| i(w));
             kit::on_submit(w, field, insert);
-            kit::button(w, row, "Cancel", close);
+            kit::button(w, row, kit::tr(kit::Tr::Cancel), close);
             col
         },
     );

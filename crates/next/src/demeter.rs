@@ -1,0 +1,252 @@
+//! Demeter meal planning on a local Cell. The placement owns the editor and its pending replies.
+mod catalog;
+mod controller;
+mod editor;
+mod pages;
+mod navigation;
+mod persistence;
+mod placement;
+mod transport;
+
+use engine::demeter::{Command, Config};
+use nucleus::demeter::{self, Acquisition, Profile, ReferenceGroup, Requirements};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{collections::BTreeMap, sync::Arc};
+use lince_tools_spaces::demeter::Control;
+
+pub(crate) use pages::CREDITS;
+pub(crate) use placement::declare;
+pub(crate) use transport::run;
+pub(crate) const KIND: &str = "spaces.demeter";
+pub(crate) const ENTRY: crate::store::Entry = crate::store::Entry {
+    kind: KIND,
+    name: "Demeter Castle",
+    description: "Plan daily nutrition, compare local prices and schedule food production.",
+    size: [720., 820.],
+    group: lince_tools_workspace::model::StoreGroup::Castles,
+};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Tab {
+    #[default]
+    Plan,
+    Profile,
+    Requirements,
+    Foods,
+    Prices,
+    Stock,
+    Nutrition,
+    Results,
+    Meals,
+    Shopping,
+    Production,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct DemeterCastle {
+    #[serde(skip)]
+    ready: bool,
+    #[serde(skip)]
+    running: bool,
+    #[serde(skip)]
+    credits_open: bool,
+    pub plan: Option<String>,
+    pub revision: u64,
+    pub config: Config,
+    pub tab: Tab,
+    #[serde(default)]
+    pub sidebar_collapsed: bool,
+    #[serde(skip)]
+    composition: Option<Arc<Value>>,
+    #[serde(skip)]
+    composition_expanded: bool,
+    #[serde(skip)]
+    shopping: Option<Arc<Value>>,
+    #[serde(skip)]
+    meal_day: usize,
+    #[serde(skip)]
+    food_picker_open: bool,
+    pub selected_food: Option<String>,
+    pub search: String,
+    pub drafts: BTreeMap<String, String>,
+    pub run: Option<String>,
+    pub run_revision: Option<u64>,
+    pub budget_ms: u64,
+    pub changed: bool,
+    pub stale: bool,
+    pub edit_version: u64,
+    #[serde(skip, default = "persistence::fresh_session")]
+    pub session: String,
+    pub missing_page: u16,
+    pub task_page: u16,
+    #[serde(skip)]
+    pub managed_tasks: Arc<Vec<Value>>,
+    #[serde(skip)]
+    pub catalog: catalog::Catalog,
+    #[serde(skip)]
+    pub result: Option<Arc<demeter::Outcome>>,
+    #[serde(skip)]
+    pub projection: Option<Arc<demeter::production::Projection>>,
+}
+
+impl Default for DemeterCastle {
+    fn default() -> Self {
+        let mut config = Config::new(chrono::Local::now().date_naive().to_string());
+        config.profile = Some(Profile {
+            age: 30,
+            group: ReferenceGroup::Male,
+            weight_kg: demeter::exact("70").unwrap(),
+            height_cm: demeter::exact("175").unwrap(),
+            activity_factor: demeter::exact("1.4").unwrap(),
+            energy_override_kcal: None,
+        });
+        Self {
+            ready: false,
+            running: false,
+            credits_open: false,
+            plan: None,
+            revision: 0,
+            config,
+            tab: Tab::Plan,
+            sidebar_collapsed: false,
+            composition: None,
+            composition_expanded: false,
+            shopping: None,
+            meal_day: 0,
+            food_picker_open: false,
+            selected_food: None,
+            search: String::new(),
+            drafts: BTreeMap::new(),
+            run: None,
+            run_revision: None,
+            budget_ms: 5000,
+            changed: true,
+            stale: true,
+            edit_version: 0,
+            session: nucleus::new_uid("demeter-editor"),
+            missing_page: 0,
+            task_page: 0,
+            managed_tasks: Default::default(),
+            catalog: Default::default(),
+            result: None,
+            projection: None,
+        }
+    }
+}
+
+impl DemeterCastle {
+    fn editor_valid(&self) -> bool {
+        self.budget_ms <= 30_000
+            && self
+                .plan
+                .as_ref()
+                .is_none_or(|v| nucleus::valid_uid(v, "r"))
+            && self.run.as_ref().is_none_or(|v| nucleus::valid_uid(v, "r"))
+            && self.selected_food.as_ref().is_none_or(|v| v.len() <= 128)
+            && self.search.len() <= 256
+            && self.drafts.len() <= 4096
+            && self
+                .drafts
+                .iter()
+                .all(|(k, v)| k.len() <= 256 && v.len() <= 4096)
+            && self
+                .drafts
+                .iter()
+                .map(|(k, v)| k.len() + v.len())
+                .sum::<usize>()
+                <= 1_000_000
+    }
+}
+
+#[derive(Clone, PartialEq)]
+enum Operation {
+    New,
+    Refresh,
+    Open(String),
+    Tab(Tab),
+    ToggleSidebar,
+    ToggleCredits,
+    ToggleFoodPicker,
+    OpenShoppingRule(String),
+    MealDay(i8),
+    ExpandComposition,
+    ProfileRecord(bool),
+    UnlinkProfile,
+    AutoShopping(bool),
+    ShoppingReminder,
+    CompleteShopping(String),
+    OpenShoppingProtein,
+    Search,
+    Select(String),
+    Remove(String),
+    Save(bool),
+    Vocabulary,
+    Profile(bool),
+    Group(ReferenceGroup),
+    ResetOverrides,
+    ToggleNutrient(String),
+    RemoveShare(String),
+    AddNutrient,
+    Fixed,
+    SaveOffer,
+    UseOffer(String),
+    AddStock,
+    RemoveStock(String),
+    Acquire(Acquisition),
+    Exclude(bool),
+    Template(String),
+    ConfirmProduction,
+    Fallback,
+    AddForecast,
+    RemoveForecast(String),
+    AddResource,
+    RemoveResource(String),
+    SupermarketAll(bool),
+    MissingPage(i16),
+    TaskPage(i16),
+    Preview,
+    Accept,
+    Cancel,
+    Sources,
+    Reference(String),
+}
+
+#[derive(Clone)]
+enum Reply {
+    Catalog,
+    Composition(String),
+    ProfileRecord(u64),
+    Shopping,
+    ShoppingReminder,
+    Inspect(String),
+    Save(bool, u64),
+    Vocabulary,
+    Offer,
+    Start(u64),
+    Poll,
+    Project,
+    Accept,
+}
+
+
+#[derive(Default)]
+struct Page {
+    controls: Vec<Control<Operation>>,
+    bounds: Requirements,
+}
+
+impl Page {
+    fn label(&mut self, text: impl Into<String>) {
+        self.controls.push(Control::Label(text.into()));
+    }
+    fn button(&mut self, text: impl Into<String>, op: Operation) {
+        self.choice(text, op, false);
+    }
+    fn choice(&mut self, text: impl Into<String>, op: Operation, selected: bool) {
+        self.controls.push(Control::Button { text: text.into(), op, selected });
+    }
+    fn field(&mut self, key: impl Into<String>, caption: impl Into<String>, initial: impl ToString) {
+        self.controls.push(Control::Field { key: key.into(), caption: caption.into(), value: initial.to_string() });
+    }
+}

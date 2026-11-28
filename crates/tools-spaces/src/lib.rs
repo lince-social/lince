@@ -1,5 +1,6 @@
 //! Space tools and their contracts with the Program.
 pub mod configuration;
+pub mod demeter;
 pub mod map;
 pub mod freedoom;
 pub mod drawing;

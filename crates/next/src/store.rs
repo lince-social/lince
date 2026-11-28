@@ -67,6 +67,7 @@ pub const KINDS: &[Entry] = &[
     crate::media::hand::ENTRY,
     crate::spaces::tools::MAP_ENTRY,
     crate::spaces::tools::SIMULATION_ENTRY,
+    crate::demeter::ENTRY,
     crate::spaces::tools::FREEDOOM_ENTRY,
     crate::spaces::tools::DRAWING_ENTRY,
     crate::spaces::tools::SHADER_ENTRY,

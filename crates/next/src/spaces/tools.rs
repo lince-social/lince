@@ -72,7 +72,7 @@ pub const ENTRY: store::Entry = store::Entry {
     group: lince_tools_workspace::model::StoreGroup::Castles,
 };
 pub const TOOLS: store::ToolKinds = store::ToolKinds {
-    is_kind: |kind| matches!(kind, VISIBILITY | CONFIGURATION | SHADER | MAP | SIMULATION | FREEDOOM | DRAWING | surface::KIND),
+    is_kind: |kind| matches!(kind, crate::demeter::KIND | VISIBILITY | CONFIGURATION | SHADER | MAP | SIMULATION | FREEDOOM | DRAWING | surface::KIND),
     is_default: |_| false,
     declare,
     forget: surface::forget,
@@ -135,6 +135,7 @@ fn declare(
         surface::declare(w,item,title,saved,workspace.unwrap_or(Pid::NIL));
         return true;
     }
+    if kind == crate::demeter::KIND { crate::demeter::declare(w, item, title, saved, pid, ws); return true; }
     if kind == DRAWING { drawing::declare(w,item,title,saved,pid); return true; }
     if kind == FREEDOOM { freedoom::declare(w,item,title); return true; }
     if kind == SIMULATION { simulation::declare(w,item,title,saved,pid,ws); return true; }

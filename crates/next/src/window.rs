@@ -1540,6 +1540,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         let rest = crate::workspace::install(&mut c.w, &workspace_tools, feed, adder.clone());
         // The edit panel's shadow radius, blur radius and appearance fade, on the Stage (DR-91).
         crate::appearance::install(&mut c.w, workspace_tools.model().settings, adder.clone());
+        // The program of a `wgsl` fence's live preview in a description (stage DR-94; gated).
+        crate::effect_preview::install(&mut c.w, workspace_tools.model().settings);
         for ws in spatial {
             crate::workspace::mark_spatial(&mut c.w, ws, true);
         }

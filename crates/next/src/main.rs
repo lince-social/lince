@@ -63,6 +63,7 @@ mod drafts;
 mod driver;
 mod e2e;
 mod effect_editor;
+mod effect_preview;
 mod effect_text;
 mod effects;
 mod elements;

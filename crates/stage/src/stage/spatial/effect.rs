@@ -43,6 +43,9 @@ use lince_world::effect::{Diagnostic, EffectMode, SLICE_WORST_NS, TileCost, tile
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
+/// Effects shown inside an item, in an image slot of Content's (render's DR-94; gated).
+mod embedded;
+
 /// The share of each output period all effects together may take on the GPU (`04c` C8).
 const BUDGET_SHARE: f64 = 0.25;
 /// A slice goes alone, not after a frame, only when no output's latch is due within this.
@@ -259,6 +262,10 @@ pub(crate) struct EffectView {
     /// texture slots reserved for its ring's images (each named once its image was first finished).
     material: Option<(usize, u16)>,
     slots: Option<[u32; 2]>,
+    /// An embedded preview (render's DR-94, `embedded`): the size, logical px, of the box inside
+    /// the item that shows it. Its `slot` is then an image slot of Content's, named by Content's
+    /// own `Image` prims, and it has no prim of the Stage's.
+    embed: Option<[f32; 2]>,
 }
 
 impl EffectView {
@@ -544,7 +551,7 @@ impl Effects {
 /// The Stage-encoded prim view `v` draws for placement `row` when it shows an effect there: the
 /// front image's Surface prim and its bounds in the row's frame (for the draw list, as DW-11's).
 pub(crate) fn effect_prims(spatial: &Spatial, v: u32, row: Row) -> Option<(ArenaRange, Rect)> {
-    let e = spatial.effects.views.iter().find(|e| e.view == v && e.row == row && e.material.is_none())?;
+    let e = spatial.effects.views.iter().find(|e| e.view == v && e.row == row && e.material.is_none() && e.embed.is_none())?;
     (e.front.is_some() && !e.prims.is_empty()).then_some((e.prims, e.prim_bounds))
 }
 
@@ -580,7 +587,7 @@ impl<H: Host> Stage<H> {
     pub fn show_effect(&mut self, view: u32, item: ItemId, source: &str, cadence: Cadence, report: Option<(u64, u64)>) -> Option<Arc<EffectStats>> {
         let row = self.item_row(item)?;
         self.shell.views.get(view as usize)?;
-        if let Some(i) = self.spatial.effects.views.iter().position(|e| e.view == view && e.item == item) {
+        if let Some(i) = self.spatial.effects.views.iter().position(|e| e.view == view && e.item == item && e.embed.is_none()) {
             self.spatial.effects.views[i].cadence = cadence;
             self.set_effect_source(view, item, source, report);
             return Some(self.spatial.effects.views[i].stats.clone());
@@ -626,6 +633,7 @@ impl<H: Host> Stage<H> {
             stats: stats.clone(),
             material: None,
             slots: None,
+            embed: None,
         });
         // A program already checked lands now; the view's first compose asks for its ring.
         self.effect_programs_landed();
@@ -643,7 +651,7 @@ impl<H: Host> Stage<H> {
     /// the effect exists.
     pub fn set_effect_source(&mut self, view: u32, item: ItemId, source: &str, report: Option<(u64, u64)>) -> bool {
         let e = &mut self.spatial.effects;
-        let Some(i) = e.views.iter().position(|v| v.view == view && v.item == item) else {
+        let Some(i) = e.views.iter().position(|v| v.view == view && v.item == item && v.embed.is_none()) else {
             return false;
         };
         let program = e.program_for(source);
@@ -678,7 +686,7 @@ impl<H: Host> Stage<H> {
     /// Removes the effect on `item` in `view`: its prim, slot and images retire past the frames and
     /// slice that may read them, and the item draws itself again. Whether it existed.
     pub fn hide_effect(&mut self, view: u32, item: ItemId) -> bool {
-        match self.spatial.effects.views.iter().position(|v| v.view == view && v.item == item) {
+        match self.spatial.effects.views.iter().position(|v| v.view == view && v.item == item && v.embed.is_none()) {
             Some(i) => {
                 self.remove_effect_view(i);
                 true
@@ -780,6 +788,7 @@ impl<H: Host> Stage<H> {
             stats: stats.clone(),
             material: Some((world, material)),
             slots: None,
+            embed: None,
         });
         self.effect_programs_landed();
         self.effect_reports(program);
@@ -1053,6 +1062,8 @@ impl<H: Host> Stage<H> {
             let vis = view.visible.iter().find(|r| r.row == row).is_some_and(|r| r.lod != Lod::Hidden && !r.occluded);
             let pl = &self.shell.placements;
             let (half, scale) = (pl.half_ext.get(row as usize).map_or([0.0; 2], |h| [h[0], h[1]]), pl.resolved.get(row as usize).map_or(1.0, |p| p.scale));
+            // An embedded preview's image is its own box's, not the item's (render's DR-94).
+            let half = self.spatial.effects.views[i].embed.map_or(half, |s| [s[0] * 0.5, s[1] * 0.5]);
             let moved = {
                 let v = &mut self.spatial.effects.views[i];
                 v.spatial = spatial;
@@ -1113,6 +1124,12 @@ impl<H: Host> Stage<H> {
             return;
         };
         self.tables.surfaces.write(slot, SurfaceGpu::new(tex, 0, size, 1, SurfaceGpu::UV_IDENTITY));
+        // An embedded preview has no prim of the Stage's: Content's chunks name its slot, and
+        // they are what the new image damages (render's DR-94).
+        if self.spatial.effects.views[i].embed.is_some() {
+            self.damage_image_slot(slot);
+            return;
+        }
         let local = [0.0, 0.0, 2.0 * half[0], 2.0 * half[1]];
         let bounds = Rect::from_xywh(local[0], local[1], local[2], local[3]);
         let v = &mut self.spatial.effects.views[i];

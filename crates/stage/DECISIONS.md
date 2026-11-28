@@ -5610,8 +5610,8 @@ differently from what it says; **interim** something that stands in until a late
     and its `mod` line); `self.appearance.next` in `input_deadline`'s list (`stage/input.rs`).
     In render's `stage/windows.rs`: `row_appeared(row)` in `map_window`. Cards placed by an
     owner (`stage/cards.rs`) do not fade.
-  - (DR-90 is the overlay streams', written by the render agent of the relation and Inspection
-    lines in the same hours.)
+  - (DR-90 was named in the overlay streams' first code comments, by the render agent of the
+    relation and Inspection lines in the same hours; its decisions are DR-100 to DR-102.)
 
 - **DR-92 — An item's content is drawn over its effect when all its chunks say so; Content
   encodes it for that** (28 November evening; the old `shader_effects/text_protection.rs`, `02c`
@@ -5679,6 +5679,45 @@ differently from what it says; **interim** something that stands in until a late
     and vertex deformation are not built: C8's deform job.
   - **Gated** (`volume-effect`): `show_volume_effect` shows nothing and the worker refuses a
     volume as ever ("Volume effects are not available yet.") unless the gate is open.
+
+- **DR-94 — An effect inside an item: an effect view that feeds an image slot of Content's**
+  (28 November evening; the old `description/shader*`, the `wgsl` fence's live preview; code
+  only, never compiled or run).
+  - **The shape of it is the media stream's** (`stage::media`): Content makes a node with an
+    image slot of its own and one `Image` prim that names it, in a chunk of its own
+    (`World::effect_preview`, a media node whose pictures come from an effect), and asks with
+    `ShellRequest::EffectPreview { slot, item, source, steps, size, frozen, report }`; the Stage
+    keeps the slot's surface record on the effect ring's front image and damages the chunks
+    that name the slot at each swap (`damage_image_slot`); `DropImage` ends it
+    (`hide_embedded_effect`, beside `detach_stream` in `drop_image`). So a preview scrolls,
+    clips and stacks with the text around it. Rejected: a Stage prim over a rectangle of the
+    item (it would not follow the description's scroller or its clip).
+  - **On the Stage it is an `EffectView` with `embed: Some(box)`** and `slot` preset to
+    Content's slot (`stage/spatial/effect/embedded.rs`, a child module of the effect module so it
+    reaches its private parts): the image is sized from the box, not the item
+    (`effects_frame`), `place_effect` writes the slot and makes no prim, and the three lookups
+    by (view, item) and `effect_prims` leave embedded views out — ten exact edits in the 3D
+    workstream's `effect.rs`. Its check, ring, slices, budget, resolution and rate steps and
+    `Cadence::Frozen` are the effect path's, unchanged: that is the old files' extent,
+    scheduling under pressure and snapshot. A volume preview is DR-93's march (`steps`).
+  - **Content's slot is never the Stage's to free:** `hide_embedded_effect` clears the view's
+    `slot` before `remove_effect_view` (which would retire it into the Stage's own slots); the
+    slot goes back to Content by `drop_image`'s `FreeMsg::Surface`.
+  - **Limits:** a box side within 1–4096 logical px; at most 64 embedded previews; a request
+    for a slot outside Content's range, without the gate, or for a volume where volumes do not
+    run is counted in `requests_ignored`.
+  - **One view:** a preview follows the first view that showed its item's workspace when it was
+    asked for; another output showing the item shows the same images. A preview asked for
+    while no view shows its workspace follows view 0 and draws once that view shows it.
+  - **Not built:** a mesh preview (generated geometry, instances, lighting:
+    `description/shader/spatial/{geometry,instances,lighting}.rs`), and "Rotate 3D preview".
+  - **Above the Stage:** the Program's adapter turns a fence's text into the Stage's program
+    (`crates/next/src/effect_preview.rs`: surface, volume, or no preview for a mesh text; effects
+    switched off: none; reduced motion: frozen); Records builds the block
+    (`crates/tools-records/src/shader_block.rs`: "Shader preview", 280 px, "Compiling WGSL…",
+    then the check's findings by line).
+  - **Gated** (`embedded-effect`): without the gate Content builds no preview node and a fence
+    shows its source, as before.
 
 - **DR-100 — The canvas pattern's strength is a workspace's own number, multiplied into the
   grid's fade** (28 November; render's second agent of the port, whose decisions start at 100

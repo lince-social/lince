@@ -2012,6 +2012,11 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
                 ShellRequest::Stream { slot, source } => self.attach_stream(slot, source),
+                // A shader effect's images in an image slot of Content's (render's DR-94; gated:
+                // ignored, and counted so, unless the gate of unvalidated GPU paths is open).
+                ShellRequest::EffectPreview { slot, item, source, steps, size, frozen, report } => {
+                    self.show_embedded_effect(slot, item, &source, steps, size, frozen, report);
+                }
                 ShellRequest::FrameRequest { item } => self.request_frame(item),
                 ShellRequest::Remove { items } => self.remove_items(&items),
                 ShellRequest::Highlight { target } => self.set_highlight(target),

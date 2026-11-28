@@ -508,6 +508,8 @@ impl<H: Host> Stage<H> {
     pub(crate) fn drop_image(&mut self, slot: u32) {
         // A media stream shown in the slot ends with it (`stage::media`).
         self.detach_stream(slot);
+        // An embedded effect preview shown in the slot ends with it too (render's DR-94).
+        self.hide_embedded_effect(slot);
         self.cancel_image_upload(slot);
         if let Some(s) = self.surfaces.images.slots.remove(&slot)
             && let Some(old) = s.shown

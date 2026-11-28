@@ -45,6 +45,7 @@ pub mod layout;
 pub mod list;
 pub mod markdown;
 pub mod media;
+pub mod effect_preview;
 pub mod over_effect;
 pub mod place;
 pub mod previews;

@@ -206,6 +206,9 @@ fn build(w: &mut World, body: &Rc<Body>, row: NodeIdx, block: &Block, look: &MdL
             true
         }
         BlockKind::Image { source } => picture(w, row, source, &block.text, look),
+        // A `wgsl` fence is a live shader preview where the Stage draws one (`shader_block`); else
+        // Content shows its source.
+        BlockKind::Code { lang: Some(lang) } if lang.eq_ignore_ascii_case("wgsl") => crate::shader_block::build(w, row, block.id, &block.text, look),
         BlockKind::Code { lang: Some(lang) } if lang.eq_ignore_ascii_case("mermaid") => {
             diagram(w, body, row, &block.text, look);
             true

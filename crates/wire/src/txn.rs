@@ -247,6 +247,16 @@ pub enum ShellRequest {
     /// tells the producer whether anything shows the slot. `DropImage` ends it; a second
     /// `Stream` for the slot replaces the first.
     Stream { slot: u32, source: crate::media::StreamSource },
+    /// Image slot `slot` shows the images of a shader effect from now on (render's DR-94: a live
+    /// preview inside an item, where `Image` prims name the slot): `source` is the program the
+    /// Stage checks (`fn shade(uv: vec2<f32>, t: f32) -> vec4<f32>`, or for a volume
+    /// `fn shade(p: vec3<f32>, t: f32) -> vec4<f32>`), `steps` the volume's march (16, 32 or 64;
+    /// 0: a flat effect), `size` the preview's box in logical px (the image is sized from it and
+    /// the view's scale), `frozen` one image and no more. `item` is the item whose chunks name
+    /// the slot; with `report`, Content hears the check's findings (`UiEvent::EffectChecked`).
+    /// `DropImage` ends it; a second request for the slot changes its program. Taken only behind
+    /// the Stage's gate of unvalidated GPU paths (`crate::unvalidated`, `embedded-effect`).
+    EffectPreview { slot: u32, item: ItemId, source: Box<str>, steps: u32, size: [f32; 2], frozen: bool, report: Option<(u64, u64)> },
     /// Content decided that a press on `node` became a drag (5 px of travel): the item follows
     /// the pointer until the release (`Grab::ContentDrag`).
     StartDrag { item: ItemId },

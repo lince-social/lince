@@ -55,6 +55,7 @@ pub mod protein;
 pub mod queries;
 pub mod query;
 pub mod relation;
+pub mod shader_block;
 pub mod rules;
 pub mod runs;
 pub mod schema;

@@ -1,8 +1,11 @@
 # lince-next — hand-off
 
-The program of the new interface core (`lince-next`): it opens the saved scene, starts the
-Stage, Content, Dynamics and the backend in one process, connects them, and runs the workloads
-that measure them. Design: `.agents/reports/interface-architecture/04-tuned-architecture.md`
+Lince's interface: there is one, and this is it. `lince` starts it in every mode (in a window,
+`--park`, `--park-nested`) through this crate's library (`lince_next::product`); `lince-next` is
+its development program. It opens the saved scene, starts the Stage, Content, Dynamics and the
+backend in one process, connects them, and runs the workloads that measure them. The previous
+interface is removed from the codebase ("Removal of the previous interface", below);
+`crates/interface` is now only the mobile app's presentation. Design: `.agents/reports/interface-architecture/04-tuned-architecture.md`
 (`05n` threads and queues, `05h` start-up, `05o` the workloads). Every choice that fills a gap
 in the design is in [`DECISIONS.md`](DECISIONS.md) (J-* for the journal and scene, P-* for the
 program); this file does not repeat them.
@@ -27,7 +30,8 @@ November; its section is below), `crates/journal`, `crates/scene`.
 
 **State: written and compile-checked; nothing of it was run** — not the product, not
 `lince-next`, no test. `crates/lince` no longer depends on `lince-sandbox`, `lince-park` or
-`lince-interface`; nothing was deleted (the old crates are still on disk and workspace members).
+`lince-interface`; nothing was deleted then (the old crates were removed afterwards: "Removal of
+the previous interface", below).
 
 Compile-checked in the `.#interface` shell, warnings denied: `-p lince` (default features;
 `--no-default-features`; `--features park`; `--no-default-features --features
@@ -148,11 +152,13 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
     fixture; both are now without a user;
   - the binary package does not declare `clearsInheritedCapabilities` (it may be an older
     release): declare it once a release from after the switch is pinned;
-  - `xwayland-satellite` and the licences of `bevy-ui` and `smithay-capture` are still installed
-    though the product no longer uses them. The packaging checks (`park-checks.nix`,
+  - (done with the removal of the previous interface) `xwayland-satellite` and the licences of
+    `bevy-ui` and `smithay-capture` are no longer installed. The packaging checks (`park-checks.nix`,
     `launch-checks.nix`) exercise the launcher and the module with fixtures and were left as
-    they are; `park-module.nix`'s comments and `park-validation.md` (not reread) still speak of
-    the Park this replaced, and `park-validation.md` of the removed `cargo xtask park validate`;
+    they are; `park-module.nix`'s comments still speak of the Park this replaced
+    (`park-validation.md`, which described the removed `cargo xtask park validate`, is removed;
+    `park.md`'s controls and capabilities sections are marked as not yet checked against the
+    new compositor);
   - `lince-next-park` / `park-next.nix` are now a development package only;
   - on macOS the `lince-ui` package builds a headless program.
 
@@ -179,19 +185,30 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
 - A lowered backend on a thread the Cell starts later from a frontend thread: none known, not
   checked.
 
-### What still depends on the old crates
+### Removal of the previous interface (28 November; code only, never run)
 
-| Crate | Depends on | For |
-| --- | --- | --- |
-| `crates/mobile` | `lince-interface` (`ui`, `models`, `images`, `map-presentation`), through it `lince-host` and `lince-presentation-models` | the mobile app: stays |
-| `crates/sandbox` | `lince-interface` | the old window host and its examples: nothing depends on it |
-| `crates/park` | `lince-interface`, `lince-host` | the old Park: nothing depends on it but `park-clients` |
-| `crates/park-clients` | the files `crates/park/examples/{session_probe,capture_probe}.rs` | two client probes |
-| `crates/interface` | `lince-host` | — |
-| `crates/xtask` | `lince-host` (`testing`, for `ui-test` and `android-smoke`); by package name `lince-interface` and `lince-sandbox` (above) | — |
-| `crates/next` (files, not a dependency) | `crates/interface/src/native/freedoom/` (`build.rs`, `spaces/tools/freedoom*`: the engine's C sources, `doom1.wad`, credits) | Freedoom |
-| `crates/cell`, `crates/store` (tests, files) | `crates/interface/tests/fixtures/fiote/*`, `crates/interface/fixtures/showoff-parts.json` | test fixtures |
-| `crates/lince`, `crates/facade` | none | — |
+**State: committed and compile-checked; nothing was run.** One commit per part, each revertible
+on its own (the move first: reverting a deletion without it leaves the old code reading files
+that moved).
+
+- **Moved out first:** the Freedoom engine, host and game data to `crates/next/freedoom/`
+  (`build.rs`, `spaces/tools/freedoom*` read them there); the Fiote fixtures to
+  `crates/cell/tests/fixtures/fiote/`; `showoff-parts.json` to `crates/store/tests/fixtures/`.
+- **Removed:** `crates/sandbox`; `crates/park` and `crates/park-clients` (the two probes served
+  the old Park's validation only and were not moved); `crates/vendor/smithay-capture`; the
+  native half of `crates/interface` (`src/native/`, its features, modules, examples, fixtures,
+  licences, build steps and dependencies); xtask's `design native`, `workspace showcase` /
+  `baseline`, the old Park validation runner and Showoff; `institute/packaging/linux/park-validation.md`
+  and `park-fixtures.json` (the removed runner's procedure and fixture).
+- **Stays:** `crates/interface` (`lince-interface`) with the features `crates/mobile` uses (`ui`,
+  `models`, `images`, `map-presentation`); `crates/host` (`lince-host`: through it, and xtask's
+  Android `ui-test` / `android-smoke` driver); `crates/presentation-models`; the vendored Bevy
+  crates (mobile's Bevy uses them), `laya` (`crates/fiote`) and `flexaudio-mic` (`crates/media`).
+- **The owner's Demeter Castle** (`crates/interface/src/native/demeter_castle.rs` and
+  `demeter_castle/`, uncommitted work) is on disk, untouched and compiled by nothing: the owner
+  decides what becomes of it.
+- `lince-host` keeps the features only the old interface turned on (`backend`,
+  `layout-telemetry`, `behavior-checks`, `test-driver-async`, `wake-timer` outside `ui`).
 
 ## Import of the previous interface's workspaces (28 November; code only, never run)
 

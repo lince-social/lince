@@ -76,10 +76,11 @@ members = [
 ]
 
 # `cargo build` / `cargo run` operate on `default-members` (the lince binary),
-# which pulls the Cell runtime always and the Bevy interface behind the default
-# `ui` feature. The interface links Wayland/Vulkan system libs, so a UI build
-# wants `nix develop .#interface`; `cargo build -p lince --no-default-features`
-# is the headless server binary. Core crates are checked with `-p`.
+# which pulls the Cell runtime always and the interface (`lince-next`'s library)
+# behind the default `ui` feature. The interface links Wayland/Vulkan system libs,
+# so a UI build wants `nix develop .#interface`; `cargo build -p lince
+# --no-default-features` is the headless server binary. Core crates are checked
+# with `-p`. `crates/interface` is the mobile app's presentation, not a desktop one.
 default-members = ["crates/lince"]
 
 [workspace.package]

@@ -1,8 +1,8 @@
 # Using Park
 
-Park runs Lince's canvas as a native Wayland compositor. Sandbox remains the ordinary windowed Lince application. Park targets one graphics device, with preferred modes, horizontal placement, and scale 1 as defaults. Local preferences configure mode, position and fractional scale.
+Lince has one interface. `lince` opens it in a window; Park is the same interface as the desktop session: `lince --park` runs it on the displays themselves (`crates/host-drm`) with its own Wayland compositor (`crates/compositor`), which shows other programs' windows beside Lince's and starts Xwayland for X11 programs. `lince --park-nested` runs the same session in a window inside the current desktop. Both start the interface's library (`lince_next::product`, `crates/next`) on Lince's own data directory and Cell.
 
-Park starts Xwayland on demand through `xwayland-satellite`. Open X11 programs through the normal launcher. Each Park session owns its X11 display and authorization file, including when Park runs nested inside another desktop. The Nix packages include the bridge. For an unpackaged build, install a version of `xwayland-satellite` that supports socket activation and X11 authorization.
+The interface links Wayland and Vulkan system libraries: build it inside `nix develop .#interface`, or install the Nix package below. Nothing of the new interface has been run yet; its state is written down in `crates/next/HANDOFF.md` and `crates/compositor/HANDOFF.md`.
 
 Current performance and correctness checks are tracked in the [Park plan](../../trails/lince/park/Park.lingua).
 
@@ -23,12 +23,14 @@ Park prints its Wayland socket path. Programs launched through Park receive that
 Nested development runs inside the existing desktop:
 
 ```sh
-cargo xtask park nested --directory /path/to/separate-test-data --outputs 2 -- foot
+cargo xtask park nested --directory /path/to/separate-test-data --park-outputs 2 -- foot
 ```
 
 Nested development does not open the real Cell. Use a separate directory for experiments. It leaves the parent desktop's clipboard environment in place. The parent compositor may capture Super shortcuts; use its shortcut-passthrough facility or rebind Park's controls for the test. Programs that reuse an existing process may open in the parent desktop; use their supported separate-instance/profile option when testing them.
 
 ## Default controls
+
+> The controls, external programs and capabilities below were written for the Park the interface replaced. Until they are checked against the new compositor, `crates/next/HANDOFF.md` ("The switch") and `crates/compositor/HANDOFF.md` say which of them are built.
 
 `MOD` defaults to Super, usually the Windows key. Directional keys follow Vim: H left, J down, K up, L right.
 
@@ -88,7 +90,7 @@ Local command descriptions can request `capabilities`, an array containing `clip
 
 The `input-method` capability permits the standard input-method-v2 and virtual-keyboard interfaces used by an IME for composition and passthrough keys. Ordinary applications use text-input-v3. The offscreen native canvas uses a private internal Wayland client to connect its existing Bevy editors to those protocols. Password fields send empty surrounding text and request sensitive/password input. Candidate popups, Unicode composition, byte-based surrounding deletion, cancellation, and editor/focus identity checks have source implementations and regression tests.
 
-The `capture` capability permits the standard ext output/toplevel capture-source and image-copy capture managers. A provider needing window discovery should also request `window-list`. Park reuses the isolated upstream helper backport under `crates/vendor/smithay-capture`, with local lifecycle corrections and connection authorization. Capture includes asynchronous GPU export to SHM, selected-window capture, paired presented output snapshots, cursor images/metadata and optional cursor painting. It protects capture on lock and source removal, and pauses during seat inactivity. The external portal backend owns consent, selection and PipeWire. Helper license/provenance are included in the Nix package and release-artifact definitions.
+The `capture` capability permits the standard ext output/toplevel capture-source and image-copy capture managers. A provider needing window discovery should also request `window-list`. The compositor's capture (`crates/compositor/src/capture.rs`) captures nothing until it is allowed: a window is listed and capturable only once allowed, a whole output leaves out what is not, and nothing runs while the session is locked. The external portal backend owns consent, selection and PipeWire.
 
 The [Park plan](../../trails/lince/park/Park.lingua) lists the remaining physical-session checks.
 
@@ -109,7 +111,7 @@ Scale is between 0.5 and 4 in increments of 1/120. Positions are currently nonne
 
 Layer-shell bars specify their own exclusive zones. Park uses Smithay's arrangement to shrink the canvas's usable rectangle; bar heights and positions are not hardcoded. Session-lock clients own their password UI. Park owns input/render protection and remains locked if the locker disconnects.
 
-Restart-dependent updates and encrypted owner backups require leaving Park. They cannot silently restart the active desktop; the backup panel explains how to use Sandbox after logout.
+Restart-dependent updates and encrypted owner backups require leaving Park. They cannot silently restart the active desktop; run `lince` in a window after logout for them.
 
 ## Optional NixOS session entry
 
@@ -129,13 +131,8 @@ The [personal integration reference](park-personal-rollout.md) records the modul
 ## Checks and current limits
 
 ```sh
-cargo xtask park protocol-check
-cargo xtask park input-check
-cargo xtask park policy-check
-cargo xtask park clipboard-check
-cargo xtask park nested --outputs 2 --smoke
+cargo xtask park ci
+cargo xtask test-interface
 ```
 
-The development checks cover two-output canvas rendering, native Wayland window lifecycles, bar reservations, fullscreen changes, input handoff, and logout cancellation after a failed save. Firefox has also rendered as a real client through the nested display using a separate temporary profile.
-
-The [validation reference](park-validation.md) describes reusable procedures for running these checks.
+`park ci` runs the compiler checks of `lince` (with and without Park) and of the interface (`lince-next`), and the tests of the one-Lince-per-data-directory claim. `test-interface` runs the interface's cases by its driver, each on a temporary Cell (never Lince's data). The compositor's own tests are in `crates/compositor/tests`.

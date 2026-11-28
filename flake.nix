@@ -90,9 +90,8 @@
         ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.grim pkgs.slurp pkgs.wl-clipboard ];
 
       # Xwayland is started by the interface's own compositor (crates/compositor) for X11
-      # programs, in Park and when a window opens other programs. xwayland-satellite served the
-      # Park this interface replaced and goes with it.
-      parkRuntimeTools = pkgs: runtimeTools pkgs ++ [ pkgs.xwayland pkgs.xwayland-satellite ];
+      # programs, in Park and when a window opens other programs.
+      parkRuntimeTools = pkgs: runtimeTools pkgs ++ [ pkgs.xwayland ];
 
       # Workspace crates are compiled with -Zhigher-ranked-assumptions (rust-lang/rust#110338), as
       # CI (.github/actions/linux-build) does: without it `engine` does not compile.
@@ -1106,10 +1105,6 @@
                 install -Dm644 institute/packaging/linux/firewalld/lince.xml "$out/lib/firewalld/services/lince.xml"
                 install -Dm644 institute/packaging/linux/firewalld/lince-test.xml "$out/lib/firewalld/services/lince-test.xml"
               '' + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && ui) (installGraphicsRuntime pkgs interfaceLinuxRuntimeLibraries + installInterfaceFonts)
-              + lib.optionalString ui ''
-                install -Dm644 crates/vendor/bevy-ui/LICENSE-MIT "$out/share/licenses/bevy-ui/LICENSE-MIT"
-                install -Dm644 crates/vendor/bevy-ui/LICENSE-APACHE "$out/share/licenses/bevy-ui/LICENSE-APACHE"
-              ''
               + lib.optionalString withPark (''
                 install -Dm644 crates/vendor/smithay/LICENSE.txt "$out/share/licenses/smithay/LICENSE.txt"
               '' + installParkSession pkgs);

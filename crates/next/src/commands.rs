@@ -270,14 +270,27 @@ pub fn unavailable(id: &str, scope: Scope) -> Option<&'static str> {
     })
 }
 
+/// What an undo and a redo would do now, by their actions' labels (the journal's, P-71).
+pub type UndoNames = (Option<Arc<str>>, Option<Arc<str>>);
+
+/// A command's name in the palette: Undo and Redo say what they would do ("Undo move of
+/// 'Kanban'") when there is something; every other command, its table name.
+fn shown_name(c: &CommandDef, undo: &UndoNames) -> Arc<str> {
+    match (&*c.id, &undo.0, &undo.1) {
+        ("edit.undo", Some(what), _) => Arc::from(format!("Undo {what}")),
+        ("edit.redo", _, Some(what)) => Arc::from(format!("Redo {what}")),
+        _ => c.name.clone(),
+    }
+}
+
 /// The palette's desktop commands (OP14–OP16): every command with its binding in physical keys,
-/// its scope and why it cannot run now.
-pub fn rows(table: &[CommandDef], b: &Bindings) -> Vec<CommandRow> {
+/// its scope and why it cannot run now; Undo and Redo named by what they would do (`undo`).
+pub fn rows(table: &[CommandDef], b: &Bindings, undo: &UndoNames) -> Vec<CommandRow> {
     table
         .iter()
         .map(|c| CommandRow {
             path: Arc::from(path_of(&c.id)),
-            label: c.name.clone(),
+            label: shown_name(c, undo),
             binding: Arc::from(b.of(c).map_or_else(|| "Unbound".to_string(), |ch| ch.physical_text(b.mod_key))),
             scope: Arc::from(c.scope.label()),
             unavailable: unavailable(&c.id, c.scope).map(Arc::from),
@@ -466,6 +479,14 @@ mod tests {
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
         assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [4, 10, 93, 39]);
         assert!(unavailable("effect.edit", Scope::Interface).is_none(), "it runs");
+        // Undo and Redo are named by what they would do, when there is something (P-71).
+        let name = |id: &str, undo: &UndoNames| rows(&t, &Bindings::default(), undo).into_iter().find(|r| &*r.path == path_of(id)).map(|r| r.label.to_string());
+        let nothing: UndoNames = (None, None);
+        assert_eq!(name("edit.undo", &nothing).as_deref(), Some("Undo"));
+        let both: UndoNames = (Some(Arc::from("move of 'Kanban'")), Some(Arc::from("removal of 3 items")));
+        assert_eq!(name("edit.undo", &both).as_deref(), Some("Undo move of 'Kanban'"));
+        assert_eq!(name("edit.redo", &both).as_deref(), Some("Redo removal of 3 items"));
+        assert_eq!(name("edit.toggle", &both).as_deref(), Some("Toggle desktop edit mode"), "every other command keeps its name");
         assert_eq!(stage_command("item.move-to-workspace-1"), Some(lince_wire::screen::command::move_to_workspace(0)));
         assert_eq!(stage_command("item.move-to-workspace-9"), Some(lince_wire::screen::command::move_to_workspace(8)));
         assert_eq!(stage_command("item.move-to-workspace-10"), None);

@@ -66,6 +66,7 @@ mod licences;
 mod life;
 mod memory;
 mod mirror;
+mod notice;
 mod overview;
 mod priority;
 mod programs;

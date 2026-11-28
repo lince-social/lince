@@ -938,6 +938,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The picker's last folders (P-59): read here, off the Content thread.
     let folders_file = config.data_dir.join(crate::folders::KEPT_FILE);
     feed.folders = crate::folders::Kept::read(&folders_file);
+    // What Undo and Redo would do, for the palette's names (P-71).
+    feed.undo = Some(journal.undo_labels());
     // The threads' drafts (P-72), likewise; written by a lowered writer of their own.
     let drafts_file = config.data_dir.join(crate::drafts::FILE);
     let saved_drafts = crate::drafts::read(&drafts_file);
@@ -1190,6 +1192,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // The relation Area's workspace: declared now when it is shown, else at its first showing
         // (P-44, P-45), its Area through a declaration that waits.
         let workspace_tools = crate::elements::declare(&mut c.w, if start_shown { &placed_elements } else { &[] }, canvas);
+        // What the Program says in a line (P-79): `World::notices`, said at each turn's end.
+        crate::notice::install(&mut c.w, &workspace_tools);
         let model = workspace_tools.model();
         let tools = if start_shown {
             if let Some(item) = area_item {

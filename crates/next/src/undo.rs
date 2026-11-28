@@ -11,8 +11,12 @@
 //!   `Stage::remove_unsaved`.
 //! - **On Content's thread** ([`apply`]): a placement that came back is declared again, an item
 //!   whose addition was undone is removed (its placement only, never a Record), and the user reads
-//!   what happened: nothing to undo, what changed since and was left alone, an undo in a workspace
-//!   no output shows.
+//!   what happened in the Program's notice (`notice`): nothing to undo, what changed since and was
+//!   left alone, an undo in a workspace no output shows — with "Show", which opens that workspace.
+//!
+//! The palette names what Undo and Redo would do ("Undo move of 'Kanban'"): the journal keeps
+//! the newest labels current (`Journal::undo_labels`) and the workspace model reads them at the
+//! end of a Content turn (`workspace::set_commands`).
 //!
 //! Scope (`01` §… "undo is per feature"): the scene and its placements. A focused element with its
 //! own undo (a text field, the code editor, a Todo's completion) keeps Ctrl+Z; only an unhandled
@@ -107,25 +111,37 @@ pub fn replay<H: Host>(stage: &mut Stage<H>, stage_of: &dyn Fn(Pid) -> Option<u8
 
 /// The notices of an undo (`redo`: a redo) of `label` that left `conflicts` ops alone and touched
 /// `hidden` (the names of the touched workspaces no output shows); `None` for nothing to undo.
-pub fn notices(undone: Option<(&str, usize)>, redo: bool, hidden: &[String], later: usize) -> Vec<String> {
+/// Each line with whether it is the one that names where it happened (it offers "Show").
+pub fn notices(undone: Option<(&str, usize)>, redo: bool, hidden: &[String], later: usize) -> Vec<(String, bool)> {
     let verb = if redo { "redo" } else { "undo" };
     let Some((label, conflicts)) = undone else {
-        return vec![format!("Nothing to {verb}.")];
+        return vec![(format!("Nothing to {verb}."), false)];
     };
     let mut out = Vec::new();
     if conflicts > 0 {
         let what = if conflicts == 1 { "1 change was".to_string() } else { format!("{conflicts} changes were") };
-        out.push(format!("{what} not {}: they changed since.", if redo { "redone" } else { "undone" }));
+        out.push((format!("{what} not {}: they changed since.", if redo { "redone" } else { "undone" }), false));
     }
     match hidden {
         [] => {}
-        [one] => out.push(format!("{} {label} in workspace '{one}'.", if redo { "Redid" } else { "Undid" })),
-        many => out.push(format!("{} {label} in {} workspaces not shown.", if redo { "Redid" } else { "Undid" }, many.len())),
+        [one] => out.push((format!("{} {label} in workspace '{one}'.", if redo { "Redid" } else { "Undid" }), true)),
+        many => out.push((format!("{} {label} in {} workspaces not shown.", if redo { "Redid" } else { "Undid" }, many.len()), true)),
     }
     if later > 0 {
-        out.push(format!("Part of the {verb} shows after Lince starts again."));
+        out.push((format!("Part of the {verb} shows after Lince starts again."), false));
     }
     out
+}
+
+/// Says an undo's notices in order; the line that names a workspace no output shows offers
+/// "Show", which shows `show` (the first such workspace, by its Stage workspace) on the canvas.
+fn say(w: &mut World, lines: Vec<(String, bool)>, show: Option<u8>) {
+    for (line, names_where) in lines {
+        match show.filter(|_| names_where) {
+            Some(stage) => crate::notice::offer(w, std::sync::Arc::from(line), "Show", std::rc::Rc::new(move |w: &mut World| crate::workspace::show_stage(w, stage))),
+            None => w.notices.push(std::sync::Arc::from(line)),
+        }
+    }
 }
 
 /// On Content's thread: what the Stage replayed, carried on — placements back declared, items
@@ -133,9 +149,7 @@ pub fn notices(undone: Option<(&str, usize)>, redo: bool, hidden: &[String], lat
 /// reads: nothing to undo, what was left alone, an undo in a workspace no output shows.
 pub fn apply(w: &mut World, undone: Option<(Replay, std::sync::Arc<str>, usize)>, redo: bool) {
     let Some((replay, label, conflicts)) = undone else {
-        for s in notices(None, redo, &[], 0) {
-            w.notices.push(std::sync::Arc::from(s));
-        }
+        say(w, notices(None, redo, &[], 0), None);
         return;
     };
     for (n, ws, item) in &replay.placed {
@@ -146,9 +160,8 @@ pub fn apply(w: &mut World, undone: Option<(Replay, std::sync::Arc<str>, usize)>
         crate::store::forget(w, &replay.removed);
     }
     let hidden = if replay.shown { Vec::new() } else { crate::workspace::names_of(w, &replay.workspaces) };
-    for s in notices(Some((&label, conflicts)), redo, &hidden, replay.later) {
-        w.notices.push(std::sync::Arc::from(s));
-    }
+    let show = if replay.shown { None } else { replay.workspaces.first().copied() };
+    say(w, notices(Some((&label, conflicts)), redo, &hidden, replay.later), show);
 }
 
 #[cfg(test)]
@@ -157,15 +170,15 @@ mod tests {
 
     #[test]
     fn the_notices_say_what_the_user_does_not_see() {
-        assert_eq!(notices(None, false, &[], 0), ["Nothing to undo."]);
-        assert_eq!(notices(None, true, &[], 0), ["Nothing to redo."]);
+        let lines = |n: Vec<(String, bool)>| n.into_iter().map(|(line, _)| line).collect::<Vec<_>>();
+        assert_eq!(lines(notices(None, false, &[], 0)), ["Nothing to undo."]);
+        assert_eq!(lines(notices(None, true, &[], 0)), ["Nothing to redo."]);
         assert!(notices(Some(("move of 'Kanban'", 0)), false, &[], 0).is_empty(), "an undo the user sees says nothing");
+        let hidden = notices(Some(("move of 'Kanban'", 2)), false, &["Daily".to_string()], 1);
+        assert_eq!(hidden.iter().map(|(_, names_where)| *names_where).collect::<Vec<_>>(), [false, true, false], "only the line that names the workspace offers Show");
+        assert_eq!(lines(hidden), ["2 changes were not undone: they changed since.", "Undid move of 'Kanban' in workspace 'Daily'.", "Part of the undo shows after Lince starts again."]);
         assert_eq!(
-            notices(Some(("move of 'Kanban'", 2)), false, &["Daily".to_string()], 1),
-            ["2 changes were not undone: they changed since.", "Undid move of 'Kanban' in workspace 'Daily'.", "Part of the undo shows after Lince starts again."]
-        );
-        assert_eq!(
-            notices(Some(("removal of 3 items", 1)), true, &["A".to_string(), "B".to_string()], 1),
+            lines(notices(Some(("removal of 3 items", 1)), true, &["A".to_string(), "B".to_string()], 1)),
             ["1 change was not redone: they changed since.", "Redid removal of 3 items in 2 workspaces not shown.", "Part of the redo shows after Lince starts again."]
         );
     }

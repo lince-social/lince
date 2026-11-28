@@ -159,6 +159,10 @@ pub struct Feed {
     /// thread that keeps them; without one (tests), they last as long as the run.
     pub folders: crate::folders::Kept,
     pub folders_writer: Option<crate::folders::KeptWriter>,
+    /// What an undo and a redo would do now, kept current by the journal's thread (P-71), and
+    /// the labels the palette's Undo and Redo show; without a journal, the plain names.
+    pub undo: Option<lince_journal::UndoLabels>,
+    pub undo_shown: crate::commands::UndoNames,
 }
 
 fn bool_of(scene: &Scene, k: &str, default: bool) -> bool {
@@ -218,7 +222,7 @@ impl Feed {
             Ok(b) => (b, None),
             Err(e) => (Bindings::default(), Some(Arc::from(format!("The shortcuts file could not be read: {e}")))),
         };
-        Feed { outputs: Vec::new(), save_outputs: false, workspaces, active, settings, table, bindings, bindings_path, bindings_error, folders: crate::folders::Kept::default(), folders_writer: None }
+        Feed { outputs: Vec::new(), save_outputs: false, workspaces, active, settings, table, bindings, bindings_path, bindings_error, folders: crate::folders::Kept::default(), folders_writer: None, undo: None, undo_shown: Default::default() }
     }
 
     /// Output `o` shows Stage workspace `stage` now: its record follows, and the operation that
@@ -483,6 +487,15 @@ pub fn active(w: &World) -> Option<Pid> {
     w.ext::<Shared>().map(|sh| sh.feed.borrow().active)
 }
 
+/// Shows the saved workspace Stage workspace `stage` holds on the first output's canvas (an
+/// undo's "Show").
+pub fn show_stage(w: &World, stage: u8) {
+    let pid = w.ext::<Shared>().and_then(|sh| sh.feed.borrow().workspaces.iter().find(|x| x.stage == Some(stage)).map(|x| x.pid));
+    if let Some(pid) = pid {
+        show(w, pid);
+    }
+}
+
 /// Shows saved workspace `pid` on the first output's canvas, if the Stage holds it out of the
 /// trash (the feed follows `WorkspaceShown`).
 pub fn show(w: &World, pid: Pid) {
@@ -538,14 +551,33 @@ pub fn mark_spatial(w: &mut World, ws: u8, spatial: bool) {
     w.set(m.spatial, map);
 }
 
-/// Sets the palette's desktop commands from the command table and the bindings.
+/// Sets the palette's desktop commands from the command table, the bindings and what Undo and
+/// Redo would do now.
 pub fn set_commands(w: &mut World) {
     let Some(sh) = w.ext::<Shared>() else { return };
     let rows = {
         let f = sh.feed.borrow();
-        crate::commands::rows(&f.table, &f.bindings)
+        crate::commands::rows(&f.table, &f.bindings, &f.undo_shown)
     };
     w.set(sh.tools.model().commands, rows);
+}
+
+/// The palette's Undo and Redo follow what the journal would undo and redo ("Undo move of
+/// 'Kanban'"): read at the end of a Content turn in which tool code ran — opening the palette is
+/// one — and the rows set again only when a label changed. A turn pays one short lock and a
+/// comparison; nothing runs at rest.
+fn follow_undo_names(w: &mut World, sh: &Shared) {
+    let now = {
+        let f = sh.feed.borrow();
+        let Some(labels) = &f.undo else { return };
+        let now = labels.get();
+        if now == f.undo_shown {
+            return;
+        }
+        now
+    };
+    sh.feed.borrow_mut().undo_shown = now;
+    set_commands(w);
 }
 
 /// Saves the operations of a workspace the feed just created and has the Stage place it; then, on
@@ -687,6 +719,10 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     let shared = Rc::new(Shared { feed: RefCell::new(feed), tools: tools.clone(), adder: adder.clone() });
     w.set_ext(shared.clone());
     set_commands(w);
+    if shared.feed.borrow().undo.is_some() {
+        let names = shared.clone();
+        w.on_turn_end(Rc::new(move |w: &mut World| follow_undo_names(w, &names)));
+    }
     // What each output's canvas shows, whoever switched it (the panel follows the first output's).
     let (sh, a) = (shared.clone(), adder.clone());
     w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| {

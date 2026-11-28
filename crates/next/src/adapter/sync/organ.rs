@@ -18,10 +18,25 @@ fn fields(schema:&Value,v:&Value,social:bool)->Value{
     }}
     json!({"name":v["properties"][k]["const"],"social":social,"required":v["required"],"properties":properties})
 }
+fn section(name:&str)->&'static str{
+    match name{
+        "requests"|"send-private"|"decide-request"|"open-request"|"resume-private"|"private-delivery-status"|"resend-expired-private"|"resume-request"|"archive-request"|"unblock-participant"|"discard-private"|"reveal-profile"|"connect-participant"|"reset-private-sessions"=>"Mail",
+        "fetch-profile"|"save-profile"|"withdraw-profile"|"rotate-profile-authority"|"import-profile-image"|"fetch-profile-image"=>"Public profile",
+        "configure-ask"|"set-ask-contact"|"start-ask"|"ask-results"|"ask-status"|"cancel-ask"|"clear-asks"=>"Ask contacts",
+        "save-subscription"|"remove-subscription"|"configure-subscriptions"|"subscriptions"|"subscription-results"|"clear-subscription-matches"=>"Saved searches",
+        "service-health"|"received-reports"|"dismiss-report"|"remove-listing"|"removed-listings"|"restore-listing"|"rebuild-public-index"=>"Operator",
+        "configure-services"|"inspect-service"|"save-server"|"remove-server"|"configure-gossip"|"set-gossip-contact"=>"Local settings",
+        _=>"Discovery"
+    }
+}
 static FORMS:LazyLock<Value>=LazyLock::new(||{
     let schema=json!(schemars::schema_for!(Action));let social=json!(schemars::schema_for!(nucleus::social::Command));let mut forms=json!({});
     for(g,names)in GROUPS{forms[*g]=Value::Array(variants(&schema).iter().filter(|v|v["properties"]["action"]["const"].as_str().is_some_and(|n|names.contains(&n))).map(|v|fields(&schema,v,false)).collect());}
-    forms["Social"]=Value::Array(variants(&social).iter().map(|v|fields(&social,v,true)).collect());forms
+    for v in variants(&social){
+        let spec=fields(&social,v,true);let Some(n)=spec["name"].as_str()else{continue;};
+        if n=="import-profile-image-data"{continue;}let list=&mut forms[section(n)];
+        if !list.is_array(){*list=json!([]);}if let Some(list)=list.as_array_mut(){list.push(spec);}
+    }forms
 });
 pub(super) async fn snapshot(cell:&CellRuntime)->Result<Value,String>{
     let mut v=json!({"commands":&*FORMS});
@@ -32,8 +47,31 @@ pub(super) async fn snapshot(cell:&CellRuntime)->Result<Value,String>{
 }
 pub(super) async fn execute(cell:&CellRuntime,cmd:Command,physical:bool)->Result<Value,String>{
     match cmd{
-        Command::Act(payload)=>{let action=payload["action"].as_str().ok_or("Missing Organ operation")?;
+        Command::Claims{subject,before}=>{
+            use nucleus::trust_analysis::{Identity,claims::Document,contacts::Audience};
+            let q=json!({"action":"trust-analysis","request_id":nucleus::new_uid("request"),"request":{"kind":"claims","request":{"kind":"list","subject":{"kind":"organ","uid":subject},"before":before,"as_organ":false}}});
+            let v=act(cell,serde_json::from_value(q).map_err(strerr)?).await?;
+            let mut claims=vec![];for row in v["trust"]["entries"].as_array().into_iter().flatten(){
+                if row["authority_current"]!=true||row["current_retained"]!=true{continue;}
+                let Ok(d)=serde_json::from_value::<Document>(row["document"].clone())else{continue;};
+                if d.statement.descriptor.subject==Identity::Organ(subject.clone())&&matches!(&d.statement.audience,Audience::Public){
+                    claims.push(json!({"document":d,"series":d.statement.series()?}));
+                }
+            }
+            Ok(json!({"claims":claims,"next":v["trust"]["next"]}))
+        }
+        Command::Act(mut payload)=>{let action=payload["action"].as_str().ok_or("Missing Organ operation")?;
             if action!="social"&&!GROUPS.iter().any(|(_,names)|names.contains(&action)){return Err("Unknown Organ operation".into());}
+            let file=match action{
+                "root-key-export"=>Some(("/destination",Mode::Create)),"root-key-detach"=>Some(("/copy_at",Mode::Read)),
+                "social" if payload["request"]["command"]=="import-profile-image"=>Some(("/request/path",Mode::Read)),
+                _=>None
+            };
+            if let Some((ptr,mode))=file{
+                if !physical{return Err("File access requires the primary Cell".into());}
+                let key=payload.pointer(ptr).and_then(Value::as_str).ok_or("Choose a file")?;
+                let path=granted(cell,key,mode,Some(Scope::File))?;*payload.pointer_mut(ptr).ok_or("File selection unavailable")?=json!(path);
+            }
             act(cell,serde_json::from_value(payload).map_err(strerr)?).await
         }
         Command::Nearby{node,name,pair}=>if pair{Ok(json!({"organ":cell.pair_nearby(&node,&name).await.map_err(strerr)?}))}else{let(organ,conversation)=cell.chat_nearby(&node,&name).await.map_err(strerr)?;Ok(json!({"organ":organ,"conversation":conversation}))},

@@ -1,61 +1,186 @@
+//! Each authenticated Organ connection routes replies by request ID. Workspace
+//! and Protein subscriptions can coexist with edits, replies and other panels.
 use super::*;
 use cell::{ClientMessage,ServerMessage};
 use engine::workspace_sync::{self as ws,Client};
 use std::collections::HashMap;
-use tokio::{sync::mpsc,time::timeout};
-pub(super) type Connections=HashMap<String,Arc<Mutex<Connection>>>;
-pub(super) struct Connection{send:mpsc::Sender<ClientMessage>,responses:mpsc::Receiver<ServerMessage>,task:tokio::task::JoinHandle<()>,ready:bool}
-impl Drop for Connection{fn drop(&mut self){self.task.abort();}}
-async fn connect(cell:&CellRuntime,organ:&str)->Result<Connection,String>{
+use tokio::{sync::{mpsc,watch},time::timeout};
+type Answer=Result<Value,String>;
+type Feed=watch::Sender<Option<Answer>>;
+type Routes=Arc<std::sync::Mutex<HashMap<String,Feed>>>;
+pub(super) type Connections=HashMap<String,Arc<Connection>>;
+pub(super) struct Connection{
+    send:mpsc::Sender<ClientMessage>,routes:Routes,login:watch::Receiver<Option<Result<bool,String>>>,
+    transport:tokio::task::JoinHandle<()>,dispatch:tokio::task::JoinHandle<()>,
+}
+impl Connection {
+    fn close(&self){
+        self.transport.abort();
+        self.dispatch.abort();
+        if let Ok(mut routes)=self.routes.lock(){
+            for (_,route) in routes.drain(){route.send_replace(Some(Err("Organ session ended".into())));}
+        }
+    }
+}
+impl Drop for Connection{fn drop(&mut self){self.close();}}
+struct Pending{routes:Routes,send:mpsc::Sender<ClientMessage>,id:String,subscribe:bool}
+impl Drop for Pending{
+    fn drop(&mut self){
+        if let Ok(mut routes)=self.routes.lock(){routes.remove(&self.id);}
+        if self.subscribe{
+            let msg=ClientMessage::Unsubscribe{id:self.id.clone()};
+            if let Err(mpsc::error::TrySendError::Full(msg))=self.send.try_send(msg){
+                let send=self.send.clone();tokio::spawn(async move{let _=send.send(msg).await;});
+            }
+        }
+    }
+}
+async fn connect(cell:&CellRuntime,organ:&str)->Result<Arc<Connection>,String>{
     let wire=cell.wire.read().await.clone().ok_or("Peer network unavailable")?;
-    let connection=timeout(Duration::from_secs(30),wire.open_live(organ)).await.map_err(|_|"Organ connection timed out")?.map_err(strerr)?;
-    let (send,input)=mpsc::channel(16);let (output,responses)=mpsc::channel(32);
-    let task=tokio::spawn(async move{let _=cell::live_client::drive(connection,input,output,||{}).await;});
-    let mut c=Connection{send,responses,task,ready:false};
-    loop{match c.next().await?{ServerMessage::LiveHello{login_required}=>{c.ready=!login_required;return Ok(c);},ServerMessage::Error{message,..}=>return Err(message),_=>{}}}
+    let stream=timeout(Duration::from_secs(30),wire.open_live(organ)).await.map_err(|_|"Organ connection timed out")?.map_err(strerr)?;
+    let(send,requests)=mpsc::channel(32);let(output,mut replies)=mpsc::channel(64);
+    let (auth,login)=watch::channel(None);let routes=Routes::default();
+    let sink=output.clone();let transport=tokio::spawn(async move{
+        let reason=cell::live_client::drive(stream,requests,output,||{}).await.err().unwrap_or_else(||"Organ connection closed".into());
+        let _=sink.send(ServerMessage::Error{id:"connection".into(),message:reason,code:None}).await;
+    });
+    let listeners=routes.clone();let dispatch=tokio::spawn(async move{
+        while let Some(reply)=replies.recv().await{
+            let(id,data)=match reply{
+                ServerMessage::LiveHello{login_required:true}=>{auth.send_replace(Some(Ok(false)));continue;}
+                ServerMessage::SessionAuthenticated{..}=>{auth.send_replace(Some(Ok(true)));continue;}
+                ServerMessage::LiveLoginError{message}=>{auth.send_replace(Some(Err(message)));break;}
+                ServerMessage::Error{id,message,..}if id=="connection"=>{auth.send_replace(Some(Err(message)));break;}
+                ServerMessage::ActionOk{id,data,created,warnings,..}=>(id,Ok(data.unwrap_or_else(||json!({"created":created,"warnings":warnings})))),
+                ServerMessage::Workspace{id,workspace}=>(id,Ok(workspace)),
+                ServerMessage::Snapshot{id,rows}|ServerMessage::Update{id,rows}=>(id,Ok(json!(&*rows))),
+                ServerMessage::Error{id,message,..}=>(id,Err(message)),_=>continue,
+            };
+            if let Ok(routes)=listeners.lock()&&let Some(tx)=routes.get(&id){tx.send_replace(Some(data));}
+        }
+        if let Ok(mut routes)=listeners.lock(){for (_,tx) in routes.drain(){tx.send_replace(Some(Err("Organ disconnected".into())));}}
+    });
+    Ok(Arc::new(Connection{send,routes,login,transport,dispatch}))
 }
 impl Connection{
-    async fn next(&mut self)->Result<ServerMessage,String>{
-        timeout(Duration::from_secs(30),self.responses.recv()).await.map_err(|_|"Organ did not answer in time")?.ok_or_else(||"Organ disconnected".into())
+    async fn access(&self,wait_login:bool)->Result<bool,String>{
+        let mut login=self.login.clone();timeout(Duration::from_secs(31),async move{
+            loop{
+                let state=login.borrow_and_update().clone();
+                match state{Some(Err(e))=>return Err(e),Some(Ok(true))=>return Ok(true),Some(Ok(false))if !wait_login=>return Ok(false),_=>{}}
+                login.changed().await.map_err(|_|"Organ disconnected")?;
+            }
+        }).await.map_err(|_|"Organ authentication timed out")?
     }
-    async fn action(&mut self,cmd:ws::Command)->Result<Value,String>{
-        if !self.ready{return Ok(json!({"login_required":true}));}
-        let id=nucleus::new_uid("workspace");self.send.send(ClientMessage::Act{id:id.clone(),action:action(cmd)}).await.map_err(strerr)?;
-        loop{match self.next().await?{
-            ServerMessage::ActionOk{id:i,data,created,warnings,..}if i==id=>return Ok(data.unwrap_or_else(||json!({"created":created,"warnings":warnings}))),
-            ServerMessage::Error{id:i,message,..}if i==id||i=="connection"=>return Err(message),_=>{}
-        }}
+    async fn open(&self,make:impl FnOnce(String)->ClientMessage,subscribe:bool)->Result<(Pending,watch::Receiver<Option<Answer>>),String>{
+        if !self.access(false).await?{return Err("Protein locked · log in".into());}
+        let id=nucleus::new_uid("sync");let (sender,receiver)=watch::channel(None);
+        {let mut routes=self.routes.lock().map_err(|_|"Session closed")?;if routes.len()>=128{return Err("Too many pending subscriptions".into());}routes.insert(id.clone(),sender);}
+        let pending=Pending{id:id.clone(),routes:self.routes.clone(),send:self.send.clone(),subscribe};
+        self.send.send(make(id)).await.map_err(|_|"Organ disconnected")?;
+        Ok((pending,receiver))
+    }
+    async fn once(&self,make:impl FnOnce(String)->ClientMessage,subscribe:bool)->Answer{
+        let(_pending,mut answers)=self.open(make,subscribe).await?;
+        timeout(Duration::from_secs(31),answers.changed()).await.map_err(|_|"Organ did not answer in time")?.map_err(|_|"Organ disconnected")?;
+        let answer=answers.borrow_and_update().clone().ok_or("No answer from Organ")?;answer
+    }
+    async fn action(&self,cmd:ws::Command)->Answer{
+        self.once(move|id|ClientMessage::Act{id,action:action(cmd)},false).await
     }
 }
 fn action(command:ws::Command)->Action{Action::Workspace{request:ws::Request{client:Client::default(),command}}}
-pub(super) async fn list(cell:&CellRuntime)->Result<Value,String>{act(cell,action(ws::Command::List)).await}
-pub(super) async fn execute(cell:&CellRuntime,sessions:&Sessions,cmd:ui::workspace::Command)->Result<Value,String>{
+pub(super) async fn list(cell:&CellRuntime)->Answer{act(cell,action(ws::Command::List)).await}
+async fn get(s:&Sessions,host:&str)->Result<Arc<Connection>,String>{s.0.lock().await.get(host).cloned().ok_or_else(||"Connect to this Organ first".into())}
+
+pub(super) async fn execute(cell:&CellRuntime,sessions:&Sessions,cmd:ui::workspace::Command)->Answer{
     use ui::workspace::Command::*;
-    let host=match &cmd{Connect{host}|Login{host,..}|Logout{host}|Operation{host,..}|Protein{host,..}=>host.clone()};
-    if matches!(cmd,Logout{..}){sessions.0.lock().await.remove(&host);return Ok(Value::Null);}
-    if host.is_empty(){
-        return match cmd{Connect{..}=>list(cell).await,Operation{op,..}=>act(cell,action(parse(op)?)).await,Protein{query:q,..}=>Ok(json!(query(cell,q).await?)),_=>Err("Choose a remote Organ first".into())};
-    }
-    let mut guard=sessions.0.lock().await;
-    if matches!(&cmd,Connect{..}){guard.remove(&host);if guard.len()>=8{return Err("Sign out of another Organ first".into());}let conn=connect(cell,&host).await?;guard.insert(host.clone(),Arc::new(Mutex::new(conn)));}
-    let connection=guard.get(&host).cloned().ok_or("Connect to this Organ first")?;drop(guard);let mut c=connection.lock().await;
     match cmd{
-        Connect{..}=>c.action(ws::Command::List).await,
-        Login{username,password,..}=>{
-            c.ready=false;c.send.send(ClientMessage::LiveLogin{username,password}).await.map_err(strerr)?;
-            loop{match c.next().await?{ServerMessage::SessionAuthenticated{..}|ServerMessage::LiveLoginOk{..}=>{c.ready=true;break;},ServerMessage::LiveLoginError{message}|ServerMessage::Error{message,..}=>return Err(message),_=>{}}}
+        Capture=>capture(cell).await,
+        Connect{host} if host.is_empty()=>list(cell).await,
+        Connect{host}=>{
+            let c=connect(cell,&host).await?;let ready=c.access(false).await?;
+            {let mut sessions=sessions.0.lock().await;if sessions.len()>=8&&!sessions.contains_key(&host){return Err("Sign out of another Organ first".into());}if let Some(old)=sessions.insert(host,c.clone()){old.close();}}
+            if ready{c.action(ws::Command::List).await}else{Ok(json!({"login_required":true}))}
+        }
+        Logout{host}=>{if let Some(c)=sessions.0.lock().await.remove(&host){c.close();}Ok(Value::Null)}
+        Login{host,username,password}=>{
+            let c=get(sessions,&host).await?;if !c.access(false).await?{c.send.send(ClientMessage::LiveLogin{username,password}).await.map_err(|_|"Reconnect to this Organ")?;c.access(true).await?;}
             c.action(ws::Command::List).await
         }
-        Operation{op,..}=>c.action(parse(op)?).await,
-        Protein{query,..}=>{if !c.ready{return Err("Sign in first".into());}let id=nucleus::new_uid("protein");let protein=serde_json::from_value(query).map_err(strerr)?;
-            c.send.send(ClientMessage::Subscribe{id:id.clone(),protein}).await.map_err(strerr)?;
-            let result=loop{match c.next().await{Ok(ServerMessage::Snapshot{id:i,rows})if i==id=>break Ok(json!(&*rows)),Ok(ServerMessage::Error{id:i,message,..})if i==id=>break Err(message),Err(e)=>break Err(e),_=>{}}};
-            let _=c.send.send(ClientMessage::Unsubscribe{id}).await;result
+        Operation{host,op}=>{let cmd=parse(op)?;if host.is_empty(){act(cell,action(cmd)).await}else{get(sessions,&host).await?.action(cmd).await}}
+        Protein{host,query:q}=>if host.is_empty(){Ok(json!(query(cell,q).await?))}else{let protein=serde_json::from_value(q).map_err(strerr)?;get(sessions,&host).await?.once(move|id|ClientMessage::Subscribe{id,protein},true).await},
+        Follow{..}|FollowProtein{..}=>Err("Workspace subscriptions require a mounted reader".into()),
+    }
+}
+pub(super) async fn follow(cell:&CellRuntime,sessions:&Sessions,host:String,workspace:String,permitted:bool,ctx:RunCtx)->Outcome{
+    let emit=|v|ctx.progress(Progress{partial:Some(Reply::new(ui::Data(Arc::new(v)))),..Default::default()});
+    if host.is_empty()||permitted{
+        let mut previous=None;loop{
+            let changed=ctx.changed();
+            let v=if host.is_empty(){cell.engine.workspace_view(None,&workspace,&Client::default(),permitted).await.map_err(strerr)?}else{get(sessions,&host).await?.action(ws::Command::Inspect{workspace:workspace.clone(),permitted_view:true}).await?};
+            if previous.as_ref()!=Some(&v){previous=Some(v.clone());emit(v);}
+            tokio::select!{_=changed=>(),_=tokio::time::sleep(Duration::from_secs(5))=>()}
         }
-        Logout{..}=>Ok(Value::Null),
+    }
+    let connection=get(sessions,&host).await?;
+    let(_pending,mut data)=connection.open(move|id|ClientMessage::WorkspaceSubscribe{id,workspace,client:Client::default()},true).await?;
+    drop(connection);
+    loop{
+        data.changed().await.map_err(|_|"Organ disconnected")?;
+        let next=data.borrow_and_update().clone();
+        if let Some(reply)=next{emit(reply?);}
     }
 }
 fn parse(mut v:Value)->Result<ws::Command,String>{
     match v["operation"].as_str(){Some("propose"|"review")=>v["request_id"]=json!(nucleus::new_uid("request")),Some("save_draft")=>v["uid"]=json!(nucleus::new_uid("draft")),_=>{}}
     serde_json::from_value(v).map_err(strerr)
+}
+
+pub(crate) struct RemoteRows{
+    _subscription:Pending,
+    values:watch::Receiver<Option<Answer>>,
+}
+impl RemoteRows{
+    pub(crate) async fn next(&mut self)->Result<Arc<Vec<Value>>,String>{
+        loop{
+            self.values.changed().await.map_err(|_|"Remote Protein disconnected")?;
+            if let Some(answer)=self.values.borrow_and_update().clone(){
+                return match answer?{Value::Array(rows)=>Ok(Arc::new(rows)),_=>Err("Remote reply did not contain Protein rows".into())};
+            }
+        }
+    }
+}
+pub(super) async fn subscribe(sessions:&Sessions,organ:&str,query:protein::Protein)->Result<RemoteRows,String>{
+    let conn=get(sessions,organ).await?;
+    let(guard,values)=conn.open(move|id|ClientMessage::Subscribe{id,protein:query},true).await?;
+    Ok(RemoteRows{_subscription:guard,values})
+}
+pub(super) async fn protein_feed(sessions:&Sessions,host:String,query:Value,ctx:RunCtx)->Outcome{
+    let mut feed=sessions.subscribe(&host,serde_json::from_value(query).map_err(strerr)?).await?;
+    loop{
+        let rows=feed.next().await?;
+        ctx.progress(Progress{partial:Some(Reply::new(ui::Data(Arc::new(json!(rows.as_ref()))))),..Default::default()});
+    }
+}
+
+async fn capture(cell:&CellRuntime)->Answer{
+    use nucleus::canvas::{self,Component};
+    let mut workspace=None;let mut revision=None;let mut offset=0;let mut layout=ws::Layout::default();
+    loop{
+        let reply=act(cell,Action::Canvas{canvas:None,request:canvas::Request::Inspect{workspace,selected_only:false,offset,limit:canvas::MAX_PLACEMENTS}}).await?;
+        let snap:canvas::Snapshot=serde_json::from_value(reply["snapshot"].clone()).map_err(strerr)?;
+        if revision.is_some_and(|r|r!=snap.revision){return Err("Local workspace changed during capture. Capture it again.".into());}
+        if workspace.is_none(){workspace=Some(snap.active_workspace);revision=Some(snap.revision);if snap.next_offset.is_some(){continue;}}
+        for p in snap.placements.into_iter().filter(|p|Some(p.workspace)==workspace){
+            if matches!(&p.component,Component::Native{kind,..}if kind=="sync.castle"){continue;}
+            if p.group.is_some()||p.metadata.material.is_some()||p.metadata.light.is_some()||p.metadata.pinned.is_some()||p.metadata.attachment.is_some()||p.metadata.group_pose.is_some()||!p.metadata.event_boundary.is_empty()||p.metadata.spatial!=canvas::Spatial::default(){
+                return Err(format!("Placement {} contains spatial or grouping data that cannot be published",p.id));
+            }
+            if layout.elements.len()>=256{return Err("Hosted workspace element limit exceeded".into());}
+            layout.elements.push(ws::Element{id:p.id,component:p.component,geometry:p.geometry});
+        }
+        match snap.next_offset{Some(next)if next>offset=>offset=next,None=>break,_=>return Err("Invalid workspace page".into())}
+    }
+    serde_json::to_value(layout).map_err(strerr)
 }

@@ -2,11 +2,15 @@
 //! transition. Editing a field never changes a Transfer before explicit submit.
 use super::*;
 use serde_json::json;
+use lince_presentation_models::transfers as model;
+mod journeys;
 #[derive(Clone,Default,PartialEq,serde::Serialize,serde::Deserialize)]
 #[serde(default)]
-pub struct Kept {pub selected:String,pub person:String,pub search:String,pub mine:bool,pub facet:String,pub sort:String,pub transport:bool,pub form:Value}
+pub struct Kept {pub selected:String,pub person:String,pub search:String,pub mine:bool,pub facet:String,pub sort:String,pub transport:bool,pub workflow:Value,pub form:Value}
 #[derive(Clone)]
 pub enum Command {
+    Audience{source:String,person:String,revision:u64,op:Value},
+    Karma{record:String,person:String,op:Value},
     Compose { person:String,preset:String },
     Forms { person:String,record:String,discussion:Option<String> },
     ResultForms{person:String,result:Value},
@@ -27,8 +31,8 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
     });
     let search=field(w,root,"Search transfers",&initial.search,256);let query=w.signal(initial.search);button(w,root,"Filter list",move|w|{let input=value(w,search);w.set(query,input);});
     let facet=w.signal(if initial.facet.is_empty(){"all".to_owned()}else{initial.facet});let mine=toggle(w,root,"My transfers",initial.mine);
-    let transport=toggle(w,root,"Transport workspace",initial.transport);let sort=w.signal(if initial.sort.is_empty(){"attention".into()}else{initial.sort});choice(w,root,["attention","name","status"].into_iter().map(|s|(s.into(),s.into())).collect(),sort);
-    let kept=p.transfer;w.effect(move|w|{let f=w.get(form);let state=Kept{selected:w.get(selected),person:w.get(person),search:w.get(query),mine:w.get(mine),facet:w.get(facet),sort:w.get(sort),transport:w.get(transport),form:if f["step"].is_number(){f}else{Value::Null}};w.set(kept,state);});
+    let transport=toggle(w,root,"Transport workspace",initial.transport);let workflow=w.signal(initial.workflow);journeys::mount(p,w,root,snap,person,selected,form,transport,workflow);let sort=w.signal(if initial.sort.is_empty(){"attention".into()}else{initial.sort});choice(w,root,["attention","name","status"].into_iter().map(|s|(s.into(),s.into())).collect(),sort);
+    let kept=p.transfer;w.effect(move|w|{let f=w.get(form);let state=Kept{selected:w.get(selected),person:w.get(person),search:w.get(query),mine:w.get(mine),facet:w.get(facet),sort:w.get(sort),transport:w.get(transport),workflow:w.get(workflow),form:if f["step"].is_number(){f}else{Value::Null}};w.set(kept,state);});
     choice(w,root,["all","awaiting_me","awaiting_others","active","completed","cancelled_or_broken","discoverable_open"].into_iter().map(|f|(f.into(),f.replace('_'," "))).collect(),facet);
     let presets=w.signal(false);button(w,root,"New transfer",move|w|w.set(presets,true));
     let panel=p.clone();w.effect(move|w|{if !w.get(presets){return;}let snap=w.get(snap);
@@ -37,24 +41,26 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
         }
     });
     w.effect(move|w|{let data=w.get(snap);let q=w.get(query).trim().to_lowercase();let f=w.get(facet);let own=w.get(mine);
-        let only_transport=w.get(transport);let sort=w.get(sort);let mut listing:Vec<_>=rows(&data,"transfers").iter().collect();if sort=="name"{listing.sort_by_key(|r|string(r,"head"));}else if sort=="status"{listing.sort_by_key(|r|string(r,"primary_status"));}
-        for r in listing{if only_transport&&!rows(r,"promises").iter().any(|p|p["transport"].is_object()){continue;}
-            let name=r["head"].as_str().or(r["title"].as_str()).unwrap_or("Transfer");
-            if !name.to_lowercase().contains(&q)||f!="all"&&r["inbox_facets"][&f]!=true||own&&r["inbox_facets"]["mine"]!=true{continue;}
+        if w.get(transport){return;}let sort=w.get(sort);let all=rows(&data,"transfers");let hierarchy=model::Hierarchy::new(all);
+        let list=model::filtered_ref(all,own,&f,&q,&sort);
+         
+        for r in list{
+            let path=hierarchy.path(r);let name=path.iter().map(|v|v.as_ref()).collect::<Vec<_>>().join(" / ");
             let uid=string(r,"uid").to_owned();button(w,root,&format!("{name} · {}",string(r,"primary_status")),move|w|{w.set(selected,uid.clone());w.set(offered,vec![]);});
         }
     });
     let panel=p.clone();w.effect(move|w|{
         let data=w.get(snap);let uid=w.get(selected);let Some(row)=rows(&data,"transfers").iter().find(|r|r["uid"]==uid)else{return;};
         info(w,root,row);
+        super::transfer_policy::mount(&panel,w,root,row,person);
+        let expand=toggle(w,root,"Journey location controls",false);let record=model::transport::sharing_record(row,&w.peek(person).unwrap_or_default());let transfer_uid=uid.clone();let p=panel.clone();
+        w.effect(move|w|if w.get(expand){let who=w.get(person);super::location::record_panel(&p,w,root,&record,&who,&transfer_uid);});
         let from=row.clone();let id=uid.clone();let group=rows(&data,"transfers").to_vec();
         if !rows(row,"children").is_empty(){button(w,root,"Simulate work in required children",move|w|{
             let person=w.get(person);if let Some(h)=w.ext::<lince_tool_hosts::TransferSimulation>(){(h.0)(w,lince_tool_hosts::TransferSimulationRequest::Group{rows:group.clone(),root:id.clone(),person});}
         });}
-        let records:Vec<String>=rows(row,"promises").iter().filter(|p|p["disclosed"]["location"]!=false).flat_map(|p|{
-            let t=&p["transport"];t["origin"].as_str().into_iter().chain(t["destination"].as_str()).chain(rows(t,"via").iter().filter_map(Value::as_str)).map(str::to_owned).collect::<Vec<_>>()
-        }).collect();
-        if !records.is_empty(){button(w,root,"Map this journey",move|w|{let actor=w.get(person);if let Some(h)=w.ext::<lince_tool_hosts::OpenMap>(){(h.0)(w,lince_tool_hosts::MapTarget{records:records.clone(),person:actor,authority:None,invitation:None});}});}
+        let records=model::workspace::Workspace::records(row);
+        if model::workspace::is_transport(row)&&!records.is_empty(){button(w,root,"Map this journey",move|w|{let actor=w.get(person);if let Some(h)=w.ext::<lince_tool_hosts::OpenMap>(){(h.0)(w,lince_tool_hosts::MapTarget{records:records.clone(),person:actor,authority:None,invitation:None});}});}
         for promise in rows(row,"promises"){
             for (name,loan) in [("Simulate promise",false),("Simulate loan schedule",true)]{
                 let promise_uid=string(promise,"uid").to_owned();let row=from.clone();button(w,root,&format!("{name} · {}",string(promise,"title")),move|w|{
@@ -77,7 +83,7 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
     w.effect(move|w|{for f in w.get(offered){button(w,root,string(&f,"title").to_owned().as_str(),move|w|w.set(form,f.clone()));}});
     let panel=p.clone();w.effect(move|w|{
         let f=w.get(form);if f.is_null(){return;}title(w,root,string(&f,"title"));if !f["review"].is_null(){info(w,root,&f["review"]);}
-        if f["step"]==4{info(w,root,&f["summary"]);}
+        if f["step"]==4{info(w,root,&f["summary"]);let viewer=w.signal(String::new());let mut choices=vec![("".into(),"Public preview".into())];for uid in rows(&f["data"],"invitees").iter().filter_map(Value::as_str).chain(f["data"]["creator"].as_str()){choices.push((uid.into(),format!("View as {uid}")));}choice(w,root,choices,viewer);let data=f["data"].clone();w.effect(move|w|{let viewer=w.get(viewer);info(w,root,&model::disclosure_preview(&data,(!viewer.is_empty()).then_some(viewer.as_str()),true));});}
         let mut inputs=Vec::new();for (index,input) in rows(&f,"fields").iter().enumerate(){
             let kind=&input["kind"];let n=field(w,root,string(input,"label"),string(input,"value"),8192);inputs.push((index,n));
             if let Some(reference)=kind["Reference"].as_str(){
@@ -87,7 +93,11 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
             }
             for options in [kind.get("Choice"),kind.get("DataChoice"),kind.get("OptionalChoice"),kind.get("Selections")].into_iter().flatten(){
                 for v in options.as_array().into_iter().flatten(){let data=if v.is_array(){&v[0]}else{v};let raw=if let Some(s)=data.as_str(){s.to_owned()}else{data.to_string()};
-                    button(w,root,v.get(1).and_then(Value::as_str).unwrap_or(&raw).to_owned().as_str(),move|w|w.set_field_text(n,&raw));
+                    let many=kind.get("Selections").is_some();
+                    button(w,root,v.get(1).and_then(Value::as_str).unwrap_or(&raw).to_owned().as_str(),move|w|{
+                        if many{let current=value(w,n);let mut items=current.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>();if items.contains(&raw.as_str()){items.retain(|s|*s!=raw.as_str());}else{items.push(&raw);}w.set_field_text(n,&items.join(", "));}
+                        else{w.set_field_text(n,&raw);}
+                    });
                 }
             }
         }

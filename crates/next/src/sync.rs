@@ -54,7 +54,18 @@ impl Backup {
     pub fn new(end:mpsc::Sender<()>)->Self{Self{pending:Default::default(),end}}
     pub fn take(&self)->Option<BackupRequest>{self.pending.lock().ok()?.take()}
 }
-pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::GrantsSlot){
+pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::GrantsSlot,uids:Arc<Mutex<crate::adapter::rows::Interner>>){
+    w.set_ext(Rc::new(lince_tool_hosts::LocationControls(Rc::new(move|w,parent,record|{
+        let Some(uid)=uids.lock().ok().and_then(|i|i.uid(record).cloned())else{return;};
+        let open=w.signal(false);ui::button(w,parent,"Location controls",move|w|{let next=!w.get(open);w.set(open,next);});
+        w.effect(move|w|if w.get(open){let item=w.rows.item[parent as usize];let p=ui::Panel::new(w,item,Page::Location);ui::location::record_panel(&p,w,parent,&uid,"","");let status=p.status;lince_controls::look::status(w,parent,"Location status",move|w|w.get(status));});
+    }))));
+    w.set_ext(Rc::new(ui::transfer_policy::KarmaDraft(Rc::new(|w,draft|{
+        let placement=crate::adding::new_placement(lince_scene::Content::Native{kind:crate::life::KARMA.into()},[32.,32.],[720.,640.],"Karma Castle");
+        let settings=vec![(crate::life::key::KARMA_DRAFTS.into(),Value::Text(draft.to_string().into()))];
+        crate::store::add(w,vec![crate::adding::NewItem{placement,area:None,settings}]);
+    }))));
+    w.set_ext(Rc::new(lince_tool_hosts::RemoteProtein(Rc::new(ui::remote::mount))));
     w.set_ext(Rc::new(ui::Uid(Rc::new(|| nucleus::new_uid("r")))));
     w.set_ext(Rc::new(lince_tool_hosts::SimulationDiscussion(Rc::new(|w,record,body|{
         let Some(shared)=nucleus::simulation::sharing::Shared::parse(&body)else{return;};
@@ -92,10 +103,12 @@ pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::Gran
             *slot=Some(request);if backup.end.send(()).is_err(){slot.take();return Err("Session has closed".into());} Ok(())
         });
     }))));
-    if let Ok(note)=std::env::var("LINCE_OWNER_BACKUP_OUTCOME"){w.notices.push(note.into());}
+    if let Ok(note)=std::env::var("LINCE_OWNER_BACKUP_OUTCOME")
+        && let Some((pid,note))=note.split_once(' ')
+        && pid.parse::<u32>()==Ok(std::process::id()){w.notices.push(note.into());}
 }
 pub fn capture_and_reopen(base:&Path,request:BackupRequest)->std::io::Error{
     use std::os::unix::process::CommandExt;
     let result=match cell::owner_backup::capture_stopped(base,request){Ok(_)=>"Encrypted owner backup saved".to_owned(),Err(e)=>format!("Owner backup failed: {e}")};
-    match std::env::current_exe(){Ok(program)=>std::process::Command::new(program).args(std::env::args_os().skip(1)).env("LINCE_OWNER_BACKUP_OUTCOME",result).exec(),Err(e)=>e}
+    match std::env::current_exe(){Ok(program)=>std::process::Command::new(program).args(std::env::args_os().skip(1)).env("LINCE_OWNER_BACKUP_OUTCOME",format!("{} {result}",std::process::id())).exec(),Err(e)=>e}
 }

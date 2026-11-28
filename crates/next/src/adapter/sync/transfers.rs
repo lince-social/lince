@@ -3,6 +3,7 @@ use lince_presentation_models::transfers as model;
 use model::Form;
 use ui::transfer::Command;
 mod receipts;
+mod outcomes;
 fn encoded(mut f:Form)->Result<Value,String>{
     if f.step.is_some(){model::fields::composer_fields(&mut f);}
     let mut data=serde_json::to_value(&f).map_err(strerr)?;
@@ -23,6 +24,8 @@ fn scoped_action(payload:&Value)->Result<Action,String>{
 }
 pub(super) async fn execute(cell:&CellRuntime,cmd:Command)->Result<Value,String>{
     match cmd{
+        Command::Audience{source,person,revision,op}=>audience(cell,source,person,revision,op).await,
+        Command::Karma{record,person,op}=>karma(cell,record,person,op).await,
         Command::Compose{person,preset}=>encoded(model::composer(&person,&preset)),
         Command::Forms{person,record,discussion}=>{
             let snap=snapshot(cell).await?;let row=current(&snap,&record)?;
@@ -39,7 +42,9 @@ pub(super) async fn execute(cell:&CellRuntime,cmd:Command)->Result<Value,String>
                 }
                 let mut f=Form::action(&format!("Reply in {}",model::title(thread)),action);f.field("/body","Message",model::FieldKind::Text);f.field("/references","Referenced Records",model::FieldKind::People);forms.push(f);
             }
-            for occurrence in model::array(row,"occurrences"){forms.push(receipts::prepare_form(row,occurrence,&person));}
+            for occurrence in model::array(row,"occurrences"){
+                forms.extend(outcomes::forms(row,occurrence,&person));if model::capability(occurrence,"report_outcome"){forms.push(receipts::prepare_form(row,occurrence,&person));}
+            }
             Ok(Value::Array(forms.into_iter().map(encoded).collect::<Result<_,_>>()?))
         }
         Command::Pick{query:text,kind}=>{
@@ -78,4 +83,34 @@ pub(super) async fn execute(cell:&CellRuntime,cmd:Command)->Result<Value,String>
             }
         }
     }
+}
+
+async fn audience(cell:&CellRuntime,source:String,person:String,revision:u64,op:Value)->Result<Value,String>{
+    use nucleus::visibility::{Data,plan};
+    if op.is_null(){
+        let definition=plan::Definition{uid:nucleus::new_uid("r"),projection_uid:nucleus::new_uid("r"),controller_uid:person.clone(),source_uid:source.clone(),source_revision:revision,
+            projection:nucleus::social::PostDraft{title:"Request".into(),..Default::default()},stages:vec![plan::Stage{after_ms:0,include:vec![]}],exclude:vec![],expires_at_ms:nucleus::execution::now().timestamp_millis()+3_600_000};
+        let visibility=act(cell,Action::Visibility{request:nucleus::visibility::Command::Context{record_uid:source.clone(),data:Data::Record}}).await?;
+        let saved=act(cell,Action::Audience{request:plan::Command::Inspect{source_uid:source,controller_uid:person}}).await?;
+        return Ok(json!({"definition":definition,"visibility":visibility,"saved":saved}));
+    }
+    let cmd:plan::Command=serde_json::from_value(op).map_err(strerr)?;
+    match &cmd{
+        plan::Command::Enable{review,..} if review.definition.source_uid!=source||review.definition.source_revision!=revision||review.definition.controller_uid!=person=>return Err("Review the current source and controller first".into()),
+        plan::Command::Review{definition} if definition.source_uid!=source||definition.source_revision!=revision||definition.controller_uid!=person=>return Err("Audience definition does not match this Transfer".into()),
+        _=>{}
+    }
+    act(cell,Action::Audience{request:cmd}).await
+}
+async fn karma(cell:&CellRuntime,record:String,person:String,op:Value)->Result<Value,String>{
+    let data=act(cell,Action::InspectTransferKarma{transfer:record.clone(),person:Some(person.clone())}).await?;
+    if op.is_null(){return Ok(data);}
+    if let Some(draft)=op["draft"].as_str(){
+        use lince_presentation_models::karma::transfers::{Automation,automation};
+        let snap=snapshot(cell).await?;let row=current(&snap,&record)?;let mode=match draft{"reopen"=>Automation::Reopen,"repeat"=>Automation::Repeat,_=>return Err("Unknown Transfer rule template".into())};
+        let d=automation(row,&person,mode)?;return Ok(json!({"new":[d.name,d.slug,d.fields[0].text,d.fields[1].text,d.fields[2].text],"edits":[]}));
+    }
+    let rule=op["rule"].as_str().ok_or("Choose a linked Rule")?;let rev=op["revision"].as_i64().ok_or("Refresh the Rule revision")?;let paused=op["pause"].as_bool().ok_or("Unknown Rule operation")?;
+    if !model::array(&data,"rules").iter().any(|r|r["uid"]==rule&&r["revision"]==rev){return Err("Rule changed or no longer belongs to the Transfer".into());}
+    act(cell,Action::SetRecurrencePaused{recurrence:rule.into(),expected_revision:rev,request_id:nucleus::new_uid("request"),paused}).await
 }

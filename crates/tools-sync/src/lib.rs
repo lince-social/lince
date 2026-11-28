@@ -2,14 +2,17 @@
 //! Privileged requests enter the program through a native control; only an
 //! opaque, single-use handle crosses the text-based run bus.
 pub mod access;
+mod policy;
 pub mod directory;
 pub mod offers;
 pub mod plugins;
 pub mod blobs;
 pub mod backup;
 pub mod transfer;
+pub mod transfer_policy;
 pub mod location;
 pub mod workspace;
+pub mod remote;
 pub mod organ;
 
 use lince_content::{bus::MutationId,reactive::{RtExt,Signal},rows::{NodeIdx,NodeKind,Role,Semantics},runs::RunState,style::{LayoutStyle,Sizing,Visual},vocab::{FileMode,FileScope,ItemId},world::{Builder,ShellEvent,World}};
@@ -70,13 +73,16 @@ impl Panel{
     }
     pub fn send(self:&Rc<Self>,w:&mut W,req:Request){self.call(w,req,|_,_|())}
     pub fn watch(self:&Rc<Self>,w:&mut W,page:Page,update:impl Fn(&mut W,&Value)+'static){
+        self.follow(w,Request::Watch(page),update);
+    }
+    pub fn follow(self:&Rc<Self>,w:&mut W,req:Request,update:impl Fn(&mut W,&Value)+'static){
         let Some(host)=w.ext::<Host>()else{return;};
-        let id=match (host.0)(w,self.item,Request::Watch(page)){Ok(id)=>id,Err(e)=>{w.set(self.status,e.into());return;}};
+        let id=match (host.0)(w,self.item,req){Ok(id)=>id,Err(e)=>{w.set(self.status,e.into());return;}};
         w.on_cleanup(move|w|w.forget_run(id));
         let status=self.status;
         w.effect(move|w|{
             if let Some(state)=w.run_state(id){
-                if let RunState::Failed(e)=&state {w.set(status,e.clone());}
+                if let RunState::Failed(e)=&state {w.set(status,e.clone());w.untrack(|w|update(w,&Value::Null));}
                 if let Some(p)=state.progress(){
                     if let Some(note)=&p.note {w.set(status,note.clone());}
                     if let Some(data)=p.partial.as_ref().and_then(|r|r.get::<Data>()){w.untrack(|w|update(w,&data.0));}

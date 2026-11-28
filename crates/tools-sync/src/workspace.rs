@@ -3,6 +3,9 @@
 use super::*;
 use serde_json::json;
 pub enum Command{
+    Capture,
+    FollowProtein{host:String,query:Value},
+    Follow{host:String,workspace:String,permitted:bool},
     Connect{host:String},Login{host:String,username:String,password:String},Logout{host:String},
     Operation{host:String,op:Value},Protein{host:String,query:Value},
 }
@@ -20,6 +23,8 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
     panel.watch(w,Page::Workspace,move|w,v|if w.peek(destination).is_some_and(|s|s.is_empty()){w.set(catalogue,v.clone());});
     let new_name=field(w,root,"Workspace name","",500);let policy=field(w,root,"Participants, permissions and ceiling",r#"{"required_capabilities":[],"ceiling":{"read":{"all":[]},"grants":[]}}"#,65536);
     let layout=field(w,root,"Workspace layout for publication",r#"{"elements":[],"areas":{}}"#,262144);
+    super::policy::controls(w,root,policy,true,panel.status);
+    let p=panel.clone();button(w,root,"Capture current local workspace",move|w|p.call(w,Request::Workspace(Command::Capture),move|w,v|w.set_field_text(layout,&pretty(v))));
     let validated=w.signal(None::<(String,Value)>);
     for (name,op) in [("Create shared workspace","create"),("Validate publication","validate_import"),("Publish reviewed workspace","publish"),("Host capabilities","capabilities"),("Refresh catalog","list"),("Local change drafts","drafts")]{
         let p=panel.clone();button(w,root,name,move|w|{
@@ -44,15 +49,37 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
         let Some((host,workspace))=w.get(selection)else{return};
         let current=w.signal(Value::Null);let permitted=toggle(w,root,"Show only permitted elements",true);
         let change=field(w,root,"Proposed change",r#"{"operation":"rename","name":""}"#,131072);let proposal=field(w,root,"Proposal or history cursor","",128);
-        let revision=w.signal(0_i64);let reviewed=w.signal(None::<(i64,Value)>);let confirm=toggle(w,root,"Confirm deletion",false);
-        w.effect(move|w|{let d=w.get(draft);if !d.is_null(){w.set_field_text(change,&pretty(&d["change"]));w.set(revision,d["base_revision"].as_i64().unwrap_or(0));}});
+        let target_id=field(w,root,"Placement or Record ID","",128);
+        let body_text=field(w,root,"Text or referenced Record","",4096);
+        let x=field(w,root,"Left","0",24);let y=field(w,root,"Top","0",24);let width=field(w,root,"Width","240",24);let height=field(w,root,"Height","160",24);
+        for (label,op) in [("Add text","text"),("Add Record","record"),("Add Area","area"),("Move placement","move"),("Resize placement","resize"),("Remove placement","remove")]{
+            button(w,root,label,move|w|{
+                let coords=|a,b|->Option<[f64;2]>{Some([value(w,a).parse().ok()?,value(w,b).parse().ok()?])};
+                let Some(position)=coords(x,y)else{return;};let Some(size)=coords(width,height)else{return;};let id=value(w,target_id);
+                let change_value=match op{
+                    "move"=>json!({"operation":"move","element":id,"position":position}),"resize"=>json!({"operation":"resize","element":id,"size":size}),
+                    "remove"=>json!({"operation":"remove","element":id}),
+                    _=>{let st=match op{"text"=>json!({"kind":"text","text":value(w,body_text)}),"record"=>json!({"kind":"record","record":value(w,body_text)}),_=>json!({"kind":"area","strength":0})};
+                        json!({"operation":"add","element":{"id":id,"component":{"source":"builtin","state":st},"geometry":{"position":position,"size":size}}})}
+                };w.set_field_text(change,&pretty(&change_value));
+            });
+        }
+        let live_revision=w.signal(0_i64);let draft_base=w.signal(None::<i64>);
+        let target=host.clone();let ws=workspace.clone();let watcher=p.clone();
+        w.effect(move|w|{let permitted=w.get(permitted);let cmd=Command::Follow{host:target.clone(),workspace:ws.clone(),permitted};
+            w.set(current,Value::Null);watcher.follow(w,Request::Workspace(cmd),move|w,v|{let data=v.get("workspace").unwrap_or(v);let rev=data["revision"].as_i64().unwrap_or(0);
+                w.set(live_revision,rev);w.set(current,data.clone());
+            });
+        });
+        let revision=live_revision;let reviewed=w.signal(None::<(i64,Value)>);let confirm=toggle(w,root,"Confirm deletion",false);
+        w.effect(move|w|{let d=w.get(draft);if !d.is_null(){w.set_field_text(change,&pretty(&d["change"]));w.set(draft_base,d["base_revision"].as_i64());}});
         for (label,op) in [("Inspect hosted replica","inspect"),("Preview proposed change","preview"),("Submit reviewed change","propose"),("Preview policy","preview_policy"),("Save draft locally","save_draft"),("History","history"),("Review proposal","preview_proposal"),("Approve proposal","approve"),("Reject proposal","reject"),("Delete hosted workspace","delete")]{
             let p=p.clone();let workspace=workspace.clone();let host=host.clone();
             button(w,root,label,move|w|{
-                let mut target=host.clone();let base=w.get(revision);let mut v=json!({"operation":op,"workspace":workspace});
+                let mut target=host.clone();let base=w.get(draft_base).unwrap_or_else(||w.get(revision));let mut v=json!({"operation":op,"workspace":workspace});
                 match op{
                     "inspect"=>v["permitted_view"]=json!(w.get(permitted)),"history"=>v["before"]=json!(Some(value(w,proposal)).filter(|s|!s.is_empty())),
-                    "preview"|"propose"|"save_draft"=>{let parsed=match serde_json::from_str(&value(w,change)){Ok(v)=>v,Err(e)=>{w.set(p.status,e.to_string().into());return;}};v["change"]=parsed;
+                    "preview"|"propose"|"save_draft"=>{let parsed=match serde_json::from_str(&value(w,change)){Ok(v)=>v,Err(e)=>{w.set(p.status,e.to_string().into());return;}};v["change"]=parsed;w.set(draft_base,Some(base));
                         if op=="propose"{if w.get(reviewed)!=Some((base,v["change"].clone())){w.set(p.status,"Preview this revision and change before submitting".into());return;}v["base_revision"]=json!(base);}
                         if op=="save_draft"{v["base_revision"]=json!(base);v["host"]=json!(Some(target.clone()).filter(|s|!s.is_empty()));target.clear();}
                     }
@@ -68,7 +95,22 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
                 });
             });
         }
-        w.effect(move|w|{let snap=w.get(current);if !snap.is_null(){title(w,root,"Hosted elements");for e in rows(&snap["layout"],"elements"){info(w,root,e);}}});
+        w.effect(move|w|{
+            let snap=w.get(current);if snap.is_null(){return;}
+            title(w,root,"Hosted elements");let layout=&snap["layout"];
+            for e in rows(layout,"elements"){
+                let id=string(e,"id").to_owned();let body=&e["component"]["state"];let position=&e["geometry"]["position"];let size=&e["geometry"]["size"];
+                match string(body,"kind"){
+                    "text"=>note(w,root,string(body,"text")),
+                    "record"=>note(w,root,&format!("Record {} · {}",string(body,"record"),id)),
+                    "button"=>{let action=body["action"].clone();let uid=id.clone();button(w,root,body["label"].as_str().unwrap_or("Control"),move|w|{
+                        let cmd=json!({"operation":"invoke","element":uid,"path":[],"event":null,"action":action});w.set_field_text(change,&pretty(&cmd));
+                    });},
+                    _=>info(w,root,&e["component"]),
+                }
+                note(w,root,&format!("{id} · {} × {} at {}, {}",size[0],size[1],position[0],position[1]));
+            }
+        });
     });
     let p=panel.clone();w.effect(move|w|{
         let v=w.get(result);if !v.is_null(){info(w,root,&v);}

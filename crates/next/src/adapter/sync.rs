@@ -14,7 +14,14 @@ use serde_json::{json,Value};
 use std::{path::{Path,PathBuf},sync::Arc,time::Duration};
 use tokio::sync::Mutex;
 #[derive(Clone,Default)]
-pub(super) struct Sessions(Arc<Mutex<workspace::Connections>>);
+pub(crate) struct Sessions(Arc<Mutex<workspace::Connections>>);
+pub(crate) use workspace::RemoteRows;
+impl Sessions {
+    /// The Organ's signed live session, shared by remote Protein readers.
+    pub(crate) async fn subscribe(&self, organ:&str, query:protein::Protein)->Result<RemoteRows,String>{
+        workspace::subscribe(self,organ,query).await
+    }
+}
 impl Adapter {
     pub(super) fn sync_run(&mut self,id:MutationId,spec:&str)->bool{
         let source=super::lock(&self.interner).cell_namespace().cloned();
@@ -28,7 +35,7 @@ pub(super) fn start_location(handle:&tokio::runtime::Handle,cell:CellRuntime,phy
     #[cfg(target_os="linux")]
     return Some(handle.spawn(async move{
         loop{
-            cell.engine.location_activity().await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
             let sources:Vec<_>=cell.engine.location_sources().await.into_iter().filter(|s|s.settings.source_kind==nucleus::location::SourceKind::Device).collect();
             if !sources.is_empty()&&portal::capture(&cell.engine,&sources).await.is_err(){cell.engine.location_device_unavailable_for(&sources).await;}
         }
@@ -96,7 +103,10 @@ async fn execute(cell:CellRuntime,sessions:Sessions,practice:bool,request:Reques
         }
         Request::Transfer(cmd)=>transfers::execute(&cell,cmd).await?,
         Request::Organ(cmd)=>organ::execute(&cell,cmd,!practice).await?,
+        Request::Location(ui::location::Command::Reference{reference,person})=>return location::observe(&cell,reference,person,ctx).await,
         Request::Location(cmd)=>location::execute(&cell,cmd,practice).await?,
+        Request::Workspace(ui::workspace::Command::FollowProtein{host,query})=>return workspace::protein_feed(&sessions,host,query,ctx).await,
+        Request::Workspace(ui::workspace::Command::Follow{host,workspace,permitted})=>return workspace::follow(&cell,&sessions,host,workspace,permitted,ctx).await,
         Request::Workspace(cmd)=>workspace::execute(&cell,&sessions,cmd).await?,
     };
     Ok(Some(Reply::new(ui::ResultData{value:v,message:"Request completed".into()})))

@@ -25,8 +25,11 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
         if row["kind"]=="role"{
             let id=row["id"].as_str().and_then(|v|v.parse::<i64>().ok()).or_else(||row["id"].as_i64()).unwrap_or(0);let rev=row["revision"].as_i64().unwrap_or(0);
             let name=field(w,root,"Role name",&role,128);let panel=p.clone();button(w,root,"Rename Role",move|w|{let name=value(w,name);send(&panel,w,json!({"action":"rename-role","role":id,"name":name,"expected_revision":rev}));});
-            let policy=field(w,root,"Read selectors, write grants and assertion rules",&pretty(&row["policy"]),65536);
-            let panel=p.clone();let r=role.clone();button(w,root,"Save Role policy",move|w|match serde_json::from_str::<Value>(&value(w,policy)){Ok(v)=>send(&panel,w,json!({"action":"set-role-policy","role":r,"policy":v,"expected_revision":rev})),Err(e)=>w.set(panel.status,e.to_string().into())});
+            let existing=row.get("policy").filter(|v|v.is_object()).cloned().unwrap_or_else(||json!({"read":{"all":[]},"grants":[]}));
+            let policy=field(w,root,"Read selectors, write grants and assertion rules",&pretty(&existing),65536);
+            super::policy::controls(w,root,policy,false,p.status);
+            let policy_rev=row["policy_revision"].as_i64().unwrap_or(0);
+            let panel=p.clone();let r=role.clone();button(w,root,"Save Role policy",move|w|match serde_json::from_str::<Value>(&value(w,policy)){Ok(v)=>send(&panel,w,json!({"action":"set-role-policy","role":r,"policy":v,"expected_revision":policy_rev})),Err(e)=>w.set(panel.status,e.to_string().into())});
             for entry in catalog.borrow().iter().filter(|r|r["kind"]=="permission_catalog"){
                 for permission in rows(entry,"keys").iter().filter_map(Value::as_str){
                     let granted=rows(&row,"permissions").iter().any(|v|v==permission);

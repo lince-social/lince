@@ -14,6 +14,11 @@
 //! connected it is under way. A request (a completion, a formatting) first tells the server the
 //! text it is about, then waits at most [`ANSWER`] for the answer.
 //!
+//! **Recovery drafts** are files of the Program's data directory (`<data>/ide-drafts/`, which
+//! [`keep_drafts`] names at start; a run without it keeps none): one JSON file per edited file,
+//! named by a hash of its place, written whole beside itself, made owner-only and renamed over
+//! the one before. A draft names its file by the place it was edited through, never a path.
+//!
 //! Blocking work runs on the runtime's blocking threads and ends when the run is stopped.
 
 use std::collections::{BTreeSet, HashMap};
@@ -26,7 +31,7 @@ use std::time::Duration;
 use engine::file_grants::{FileGrants, GrantToken, Scope as GrantScope};
 use lince_editor::files::Scope;
 use lince_editor::lsp::{self, Client};
-use lince_tools_ide::runs::{Completion, Completions, Diagnostic, Edits, Entry, IdeRun, Listing, Mailbox, Match, Matches, ServerEvent, TextEdit, ToolOutput, place};
+use lince_tools_ide::runs::{Completion, Completions, Diagnostic, Draft, Drafts, Edits, Entry, IdeRun, Listing, MAX_DRAFT_BYTES, Mailbox, Match, Matches, ServerEvent, TextEdit, ToolOutput, place};
 
 use super::runs::{Outcome, Run, RunCtx, Work};
 use crate::bus::{Progress, Reply};
@@ -36,6 +41,90 @@ const OUTSIDE: &str = "The folder is outside what was granted";
 const NOT_CONNECTED: &str = "Connect the installed language server first";
 /// How long a request waits for the server's answer.
 const ANSWER: Duration = Duration::from_secs(10);
+/// The folder of the Program's data directory the recovery drafts are kept in.
+pub const DRAFTS_DIR: &str = "ide-drafts";
+/// The most drafts given back at once.
+const MAX_DRAFTS: usize = 64;
+
+/// Where the recovery drafts are kept, once the Program said so.
+static DRAFTS: OnceLock<PathBuf> = OnceLock::new();
+
+/// Recovery drafts are kept in `dir` (the Program's `<data>/ide-drafts`), from now on.
+pub fn keep_drafts(dir: PathBuf) {
+    let _ = DRAFTS.set(dir);
+}
+
+fn drafts_dir() -> Result<&'static Path, String> {
+    DRAFTS.get().map(PathBuf::as_path).ok_or_else(|| "Recovery drafts are not kept in this run".to_string())
+}
+
+/// The draft file of the file at place `file`: named by a hash of the place (FNV-1a, the same
+/// in every run).
+fn draft_path(dir: &Path, file: &str) -> PathBuf {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in file.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    dir.join(format!("{h:016x}.json"))
+}
+
+/// Keeps `text` as the draft of `file`: written whole beside itself, owner-only, then renamed
+/// over the draft before.
+fn draft_save(dir: &Path, file: &str, name: &str, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let said = |e: std::io::Error| e.to_string();
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(said)?;
+    let path = draft_path(dir, file);
+    let beside = path.with_extension("tmp");
+    let bytes = serde_json::json!({ "file": file, "name": name, "text": text }).to_string();
+    let mut out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&beside).map_err(said)?;
+    out.write_all(bytes.as_bytes()).map_err(said)?;
+    out.sync_all().map_err(said)?;
+    drop(out);
+    std::fs::rename(&beside, &path).map_err(said)
+}
+
+/// Drops the draft of `file`; none kept is no error.
+fn draft_drop(dir: &Path, file: &str) -> Result<(), String> {
+    match std::fs::remove_file(draft_path(dir, file)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+/// The drafts kept in `dir`, by name: a file that is not a regular file, is over the limit or
+/// does not read as a draft is left where it is and left out.
+fn drafts(dir: &Path) -> Result<Drafts, String> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Drafts::default()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut found: Vec<Draft> = Vec::new();
+    for entry in entries.flatten() {
+        if found.len() >= MAX_DRAFTS {
+            break;
+        }
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        // JSON may write a character as up to six bytes.
+        let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+        if !meta.is_file() || meta.len() > 6 * MAX_DRAFT_BYTES as u64 + 8192 {
+            continue;
+        }
+        let Some(v) = std::fs::read(&path).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok()) else { continue };
+        let (Some(file), Some(name), Some(text)) = (v.get("file").and_then(|f| f.as_str()), v.get("name").and_then(|n| n.as_str()), v.get("text").and_then(|t| t.as_str())) else { continue };
+        if place::is_place(file) && !name.is_empty() && text.len() <= MAX_DRAFT_BYTES {
+            found.push(Draft { file: Arc::from(file), name: Arc::from(name), text: Arc::from(text) });
+        }
+    }
+    found.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.file.cmp(&b.file)));
+    Ok(Drafts(found))
+}
 
 /// A place resolved inside its grant.
 struct At {
@@ -334,6 +423,10 @@ fn work(run: IdeRun, grants: FileGrants, ctx: RunCtx) -> Work {
                 _ => Err(Arc::from("The language server answered something else")),
             }
         }),
+        IdeRun::DraftSave { file, name, text } => Box::pin(async move { blocking(move |_| draft_save(drafts_dir()?, &file, &name, &text)).await.map(|()| None) }),
+        IdeRun::DraftDrop { file } => Box::pin(async move { blocking(move |_| draft_drop(drafts_dir()?, &file)).await.map(|()| None) }),
+        // A run that keeps no drafts has none to give back.
+        IdeRun::Drafts => Box::pin(async move { blocking(move |_| DRAFTS.get().map_or_else(|| Ok(Drafts::default()), |dir| drafts(dir))).await.map(|d| Some(Reply::new(d))) }),
     }
 }
 
@@ -383,5 +476,27 @@ mod tests {
         assert!(resolve(&grants, "file:00000000000000000000000000000000").is_err());
         assert!(run("{\"files\":\"list\"}", None, &|_| None).is_none());
         assert!(run(&IdeRun::List { dir: root.as_str().into(), ignored: false }.spec(), None, &|_| None).is_some_and(|r| r.is_ok()));
+    }
+
+    /// A draft is kept by its file's place, replaced by the next one, given back by name, and
+    /// dropped; what does not read as a draft is left out and left alone.
+    #[test]
+    fn a_draft_is_kept_replaced_given_back_and_dropped() {
+        let data = tempfile::tempdir().expect("a folder");
+        let dir = data.path().join(DRAFTS_DIR);
+        assert_eq!(drafts(&dir).expect("no folder yet"), Drafts::default());
+        let (a, b) = ("file:0123456789abcdef0123456789abcdef/src/main.rs", "file:fedcba9876543210fedcba9876543210");
+        draft_save(&dir, a, "main.rs", "fn main() {}").expect("kept");
+        draft_save(&dir, a, "main.rs", "fn main() { \"é\" }\n").expect("replaced");
+        draft_save(&dir, b, "b.txt", "two").expect("kept");
+        std::fs::write(dir.join("stray.json"), "not a draft").expect("a stray file");
+        std::fs::write(dir.join("path.json"), serde_json::json!({ "file": "/etc/passwd", "name": "passwd", "text": "x" }).to_string()).expect("a path");
+        let kept = drafts(&dir).expect("the drafts");
+        assert_eq!(kept.0, vec![Draft { file: b.into(), name: "b.txt".into(), text: "two".into() }, Draft { file: a.into(), name: "main.rs".into(), text: "fn main() { \"é\" }\n".into() }]);
+        assert_ne!(draft_path(&dir, a), draft_path(&dir, b));
+        draft_drop(&dir, a).expect("dropped");
+        draft_drop(&dir, a).expect("none kept is no error");
+        assert_eq!(drafts(&dir).expect("the drafts").0.len(), 1);
+        assert!(dir.join("stray.json").exists(), "left alone");
     }
 }

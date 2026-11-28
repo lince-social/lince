@@ -976,6 +976,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     feed.undo = Some(journal.undo_labels());
     // The threads' drafts (P-72), likewise; written by a lowered writer of their own.
     let drafts_file = config.data_dir.join(crate::drafts::FILE);
+    // The IDE's recovery drafts are kept beside the workspace (`adapter::ide`).
+    crate::adapter::ide::keep_drafts(config.data_dir.join(crate::adapter::ide::DRAFTS_DIR));
     let saved_drafts = crate::drafts::read(&drafts_file);
     let stage_chords = crate::commands::rebind(&crate::commands::stage_bindings(&feed.table, &Default::default(), opts.session), &crate::commands::stage_bindings(&feed.table, &feed.bindings, opts.session));
     let members: Vec<SavedMember> = scene

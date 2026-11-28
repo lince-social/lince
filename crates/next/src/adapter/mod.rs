@@ -15,7 +15,7 @@ pub mod computed;
 pub mod effects;
 pub mod spaces;
 mod files;
-mod ide;
+pub mod ide;
 mod fiote;
 mod insight;
 mod instinct;

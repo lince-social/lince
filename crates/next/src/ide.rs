@@ -11,6 +11,9 @@
 //! **The tool is installed at its first item** (it needs the code editor's documents, which the
 //! Program's tools hold): a tab and an editor of its own on one file are one text.
 //!
+//! **A moved file keeps its tab**: the Program's "source-moved" (the file explorer moved or
+//! renamed something) re-points the tabs at or under the old place.
+//!
 //! The IDE has no default elements.
 
 use std::cell::RefCell;
@@ -18,6 +21,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Pid, SceneOp, Text, Value};
@@ -88,6 +92,16 @@ fn installed(w: &mut World) -> Option<Rc<Installed>> {
     let docs = w.ext::<crate::store::Placing>()?.tools.docs.clone();
     let i = Rc::new(Installed { ide: Ide::install(w, docs), read: RefCell::default() });
     w.set_ext(i.clone());
+    // A file or a folder moved or renamed in the file explorer (`carry`, "source-moved"): the
+    // tabs that show it follow, with their unsaved edits.
+    let (root, moved, ide) = (w.rt.root(), w.rt.event_name(lince_tool_hosts::SOURCE_MOVED), i.ide.clone());
+    w.within(root, |w| {
+        w.listen(moved, move |w, msg| {
+            if let Some(m) = msg.payload.downcast_ref::<lince_tool_hosts::SourceMoved>() {
+                ide.moved(w, &m.from, &m.to);
+            }
+        });
+    });
     Some(i)
 }
 

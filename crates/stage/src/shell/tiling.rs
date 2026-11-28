@@ -606,7 +606,7 @@ impl<H: Host> Stage<H> {
     /// slot, and the canvas shows the strip.
     fn tiling_on(&mut self, ws: u8, mode: TileMode) {
         // Tiles place the workspace's elements now: none stays a body a drawn Area moves
-        // (DS-125; one branch while there is none).
+        // (DS-130; one branch while there is none).
         self.area_bodies_leave(ws);
         let camera = self.canvases_of(ws).first().map(|&v| self.shell.views[v as usize].camera).or_else(|| self.shell.workspaces.get(ws as usize).and_then(|w| w.camera));
         let focus = match self.seat.router.focus() {
@@ -668,7 +668,7 @@ impl<H: Host> Stage<H> {
         }
         // On a free canvas every member of a compact group shows, at its own place (DS-87).
         self.sync_tabs(ws);
-        // Its drawn Areas reach the elements again, where they are now (DS-125).
+        // Its drawn Areas reach the elements again, where they are now (DS-130).
         self.shell.area_bodies.mark(ws);
     }
 

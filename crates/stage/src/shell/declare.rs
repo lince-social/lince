@@ -100,7 +100,7 @@ impl<H: Host> Stage<H> {
             self.resize_item(item, size);
         }
         self.move_item(item, pose.pos[0], pose.pos[1]);
-        // A body a drawn Area holds rests where and as large as it was declared again (DS-125).
+        // A body a drawn Area holds rests where and as large as it was declared again (DS-130).
         self.area_body_placed(row);
         // A pinned element is placed by its pin, inside the usable rectangle (DS-46).
         if self.row_pin(row).is_some() {
@@ -120,7 +120,7 @@ impl<H: Host> Stage<H> {
         let h = self.shell.placements.half_ext[row as usize];
         let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
         // A body a drawn Area holds belongs to its workspace's world: it leaves it, and the two
-        // workspaces are looked at again at the end of the turn (DS-125).
+        // workspaces are looked at again at the end of the turn (DS-130).
         self.area_body_leave(row);
         let from = self.shell.placements.workspace[row as usize];
         self.damage_row(row, &b);

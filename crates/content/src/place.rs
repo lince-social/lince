@@ -87,7 +87,7 @@ impl World {
     }
 
     /// The Record element `item` shows (`None`: none any more), for the Areas the user draws: an
-    /// Area's forces move only the items whose Record its filter allows (R44; stage DS-125). A
+    /// Area's forces move only the items whose Record its filter allows (R44; stage DS-130). A
     /// card's Record comes with its [`SpawnRow`]; this names the Record of an element placed on
     /// the canvas by itself (a Record view).
     pub fn item_record(&mut self, item: ItemId, record: Option<u64>) {

@@ -145,7 +145,7 @@ impl<H: Host> Stage<H> {
     pub fn set_item_pid(&mut self, item: ItemId, pid: Pid) {
         if let Some(row) = self.item_row(item) {
             self.saved.set_pid(row, pid);
-            // A saved element is one a drawn Area of its workspace may make a body (DS-125).
+            // A saved element is one a drawn Area of its workspace may make a body (DS-130).
             self.shell.area_bodies.touch(self.shell.placements.workspace[row as usize]);
         }
     }
@@ -192,7 +192,7 @@ impl<H: Host> Stage<H> {
         }
         self.save_action(ops);
         // What the user dropped inside a drawn Area's reach is a body from now on, and what was
-        // dropped out of every reach is none (DS-125; one branch while no drawn Area is on).
+        // dropped out of every reach is none (DS-130; one branch while no drawn Area is on).
         self.area_bodies_dropped(rows);
     }
 
@@ -228,7 +228,7 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Operations that are no user action (where a drawn Area's physics left elements, DS-125):
+    /// Operations that are no user action (where a drawn Area's physics left elements, DS-130):
     /// one batch outside every undo group; nothing for none.
     pub(crate) fn save_unattended(&mut self, ops: Vec<SceneOp>) {
         if !ops.is_empty() {

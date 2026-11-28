@@ -187,7 +187,7 @@ impl<H: Host> Stage<H> {
         let Some(owner_row) = self.item_row(owner) else {
             return;
         };
-        // An owner is never a body a drawn Area moves: its cards would stay behind (DS-125).
+        // An owner is never a body a drawn Area moves: its cards would stay behind (DS-130).
         self.area_body_leave_item(owner);
         let ws = self.shell.placements.workspace[owner_row as usize];
         let mut spawned = Vec::with_capacity(rows.len());
@@ -355,7 +355,7 @@ impl<H: Host> Stage<H> {
         let Some(owner_row) = self.item_row(owner) else {
             return;
         };
-        // An owner (an Area element is one) is never a body a drawn Area moves (DS-125).
+        // An owner (an Area element is one) is never a body a drawn Area moves (DS-130).
         self.area_body_leave_item(owner);
         let world = self.ensure_world(self.shell.placements.workspace[owner_row as usize]);
         let old = self.cards.owners.get_mut(&owner).map(|o| std::mem::take(&mut o.areas)).unwrap_or_default();
@@ -396,7 +396,7 @@ impl<H: Host> Stage<H> {
             self.place_cards(owner);
         }
         // A drawn Area came, went or changed: who it makes a body is looked at again at the end
-        // of the turn (DS-125). Columns, bins and shields mark nothing.
+        // of the turn (DS-130). Columns, bins and shields mark nothing.
         if areas.iter().any(|d| d.drawn.is_some()) || old.iter().any(|(_, _, d)| d.drawn.is_some()) {
             self.shell.area_bodies.mark(self.shell.placements.workspace[owner_row as usize]);
         }
@@ -427,7 +427,7 @@ impl<H: Host> Stage<H> {
         {
             self.links.dyn_cmd.send(DynCmd::SetArea { world: g.world, area: g.area, spec: Box::new(spec) });
         }
-        // A drawn Area that moved or changed size reaches other items now (DS-125).
+        // A drawn Area that moved or changed size reaches other items now (DS-130).
         if areas.iter().any(|(_, _, d)| d.drawn.is_some())
             && let Some(row) = self.item_row(owner)
         {
@@ -687,7 +687,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// Whether the placement is a body of its workspace's world: a card of a graph owner, or an
-    /// element a drawn Area made one (DS-125). The pointer holds, releases and resizes both the
+    /// element a drawn Area made one (DS-130). The pointer holds, releases and resizes both the
     /// same way, and the row of either waits for Dynamics before it is given back.
     pub(crate) fn is_graph_body(&self, row: Row) -> bool {
         self.is_graph_card(row) || self.shell.area_bodies.is_body(row)
@@ -702,7 +702,7 @@ impl<H: Host> Stage<H> {
         self.cards.owner_of.get(&item).and_then(|o| self.cards.owners.get(o)).is_some_and(|o| o.graph.is_some())
     }
 
-    /// Where the drawn Areas of `workspace` that are on can move or sort items (DS-125): a box
+    /// Where the drawn Areas of `workspace` that are on can move or sort items (DS-130): a box
     /// in world units per Area, `None` for one that reaches everywhere; empty when the workspace
     /// has none. O(the owners).
     pub(crate) fn drawn_reaches(&self, workspace: u8) -> Vec<Option<[f64; 4]>> {
@@ -728,7 +728,7 @@ impl<H: Host> Stage<H> {
         out
     }
 
-    /// An element a drawn Area reaches becomes a body of its workspace's world (DS-125): moved by
+    /// An element a drawn Area reaches becomes a body of its workspace's world (DS-130): moved by
     /// Dynamics from now on, like a graph's card.
     pub(crate) fn body_enrolled(&mut self, row: Row, body: BodySpec) {
         let world = self.ensure_world(self.shell.placements.workspace[row as usize]);
@@ -736,7 +736,7 @@ impl<H: Host> Stage<H> {
         self.links.dyn_cmd.send(DynCmd::AddBody { world, row, body });
     }
 
-    /// Such an element stops being a body (DS-125): an authored placement again — once the
+    /// Such an element stops being a body (DS-130): an authored placement again — once the
     /// pointer lets it go, if it has it.
     pub(crate) fn body_dismissed(&mut self, row: Row) {
         self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
@@ -865,7 +865,7 @@ impl<H: Host> Stage<H> {
     /// world, and its cards are returned, to be removed with it.
     pub(crate) fn cards_forget(&mut self, item: ItemId) -> Vec<ItemId> {
         self.cards.bound.retain(|_, i| *i != item);
-        // An element a drawn Area made a body leaves the world with it (DS-125).
+        // An element a drawn Area made a body leaves the world with it (DS-130).
         if let Some(row) = self.item_row(item)
             && self.shell.area_bodies.forget(row, item)
         {
@@ -912,7 +912,7 @@ impl<H: Host> Stage<H> {
         if let Some(row) = self.item_row(item) {
             self.send_links(self.shell.placements.workspace[row as usize]);
             // Its drawn Areas went with it: the items they made bodies are looked at again
-            // (DS-125).
+            // (DS-130).
             if o.areas.iter().any(|(_, _, d)| d.drawn.is_some()) {
                 self.shell.area_bodies.mark(self.shell.placements.workspace[row as usize]);
             }
@@ -936,7 +936,7 @@ impl<H: Host> Stage<H> {
 
     /// `ShellRequest::Arrange`: how the owner's cards are laid out from now on.
     pub fn arrange_cards(&mut self, owner: ItemId, arrangement: Arrangement) {
-        // An owner is never a body a drawn Area moves (DS-125).
+        // An owner is never a body a drawn Area moves (DS-130).
         self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
         let layout = match &arrangement {
@@ -1029,7 +1029,7 @@ impl<H: Host> Stage<H> {
     /// The Program binds a saved Member placement (an ordinary item it made) to `(owner, key)`
     /// before the row arrives: Spawn returns it instead of making a card.
     pub fn bind_member(&mut self, owner: ItemId, key: u64, item: ItemId) {
-        // A card is its owner's: no drawn Area keeps it as a body of its own (DS-125).
+        // A card is its owner's: no drawn Area keeps it as a body of its own (DS-130).
         self.area_body_leave_item(item);
         self.cards.owner_of.insert(item, owner);
         self.refresh_family_capture(item);
@@ -1055,7 +1055,7 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::CardAnchors` (DS-93): the points of `owner`'s anchored cards, replaced
     /// whole. A side is kept while its card keeps a point.
     pub fn set_card_anchors(&mut self, owner: ItemId, points: &[lince_wire::CardPoint]) {
-        // An owner is never a body a drawn Area moves (DS-125).
+        // An owner is never a body a drawn Area moves (DS-130).
         self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
         o.points = points.iter().map(|p| (p.key, (p.at, p.colour))).collect();

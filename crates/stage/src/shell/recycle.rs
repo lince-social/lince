@@ -42,7 +42,7 @@ impl<H: Host> Stage<H> {
     /// goes back at the next tick (DS-67); one shown or declared again meanwhile is the element's
     /// again (a body again, its new pose to come).
     pub(crate) fn bodies_removed(&mut self, rows: &[Row]) {
-        // Elements that stopped being bodies for a drawn Area are finished now (DS-125).
+        // Elements that stopped being bodies for a drawn Area are finished now (DS-130).
         self.area_bodies_removed(rows);
         for &row in rows {
             let Some(k) = self.shell.awaiting_removal.iter().position(|&(r, _)| r == row) else {

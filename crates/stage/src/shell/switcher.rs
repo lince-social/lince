@@ -101,7 +101,7 @@ impl<H: Host> Stage<H> {
     /// not a card (its owner's), a graph body, a tab strip, anything pinned to the screen (always
     /// at hand) or that ignores input — that shows, or that showing it would bring back
     /// (minimised, a parked scratch item, a compact group's waiting member). An element a drawn
-    /// Area made a body is still the user's element (DS-125).
+    /// Area made a body is still the user's element (DS-130).
     pub(crate) fn switch_target(&self, row: Row) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;

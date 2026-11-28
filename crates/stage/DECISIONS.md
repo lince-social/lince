@@ -3324,6 +3324,62 @@ differently from what it says; **interim** something that stands in until a late
     picture's, so input, hit tests and layout are untouched.
   - **Quarter turns are rules only**: no host turns an output yet.
   - **Never compiled or run.**
+- **DS-130 — A drawn Area makes the canvas items in its reach bodies, and only while it is on**
+  (the product's `area_effects.rs`; `shell/area_bodies.rs`, `stage/cards.rs`; numbered from 130
+  because DS-124 and DS-125 were taken by other workstreams while this was written). Dynamics'
+  Area rules act on bodies, and only an owner's cards were bodies, so a drawn Area's forces,
+  sorting, size multiplier and immunity reached cards only. The product makes every canvas item
+  a body (`01` "Canvas items are bodies and collide with each other, except within one group").
+  Here an item is a body **only while a drawn Area that is on can reach it**: a workspace with no
+  drawn Area runs exactly the code it ran before, and nothing is simulated for items no Area can
+  touch.
+  - **Who:** an element of a canvas workspace that is saved (it has a persistent id), shown, on
+    layer 0, lying flat and unscaled, whose box meets a drawn Area's reach — the Area's rectangle
+    grown by the reach radius (a square reach: the larger half-side plus the radius both ways);
+    every such element for an unlimited reach. Never a program window, a card, an owner (an Area
+    element is one), a container or its member, anything of a tiled workspace, pinned to the
+    screen or to a window, minimised, maximised, fullscreen, a scratch item, a tab strip, or one
+    that ignores input. An element fixed in the world (`WORLD_PINNED`) is a pinned body (R27).
+    The saved-id rule keeps what Content declares for itself (popups, the drawing layer) out.
+  - **When:** a drawn Area comes, goes, moves or changes (`set_owner_areas`, `owner_moved`, the
+    owner's removal); an element is named, shown, hidden, declared again or moved to another
+    workspace; tiling ends. Each only marks the workspace, and the marked workspaces are looked
+    at once at the end of the turn's `on_mail` (`area_bodies_due`), after the Program's whole
+    addition (its pin, its layer, its owner) is in. The user's drop is looked at at once
+    (`placements_changed_by_user`). With no drawn Area on, every hook is one branch.
+  - **Leaving at once** where the element becomes something an Area must not move: an owner or
+    a card (`spawn_cards`, `set_owner_areas`, `arrange_cards`, `set_card_anchors`,
+    `bind_member`), a container or a member, a row moved to another workspace, a workspace
+    tiled. Otherwise at the next look, and when the world rests (a body no Area reaches any
+    more).
+  - **Authority:** `Physics` while a body (it glides like a card; the switcher still lists it),
+    `Authored` again when it leaves. Only an `Authored` row is enrolled, so there is nothing
+    else to remember.
+  - **The pointer:** `is_graph_body` says yes for such an element, so `hold_body`,
+    `release_body`, `body_resized`, an undo's replay, its group in Dynamics and the wait for
+    `DynEvent::Removed` before its row is given back are the cards' code. The three refusals and
+    the tile test that mean "a graph's card" ask `is_graph_card`. A released body keeps the
+    drag's speed, as a card does; an element dropped out of every reach stops being a body at
+    the drop and stays there.
+  - **Leaving is finished by Dynamics' word** (`area_bodies_removed`): a snapshot published
+    before the body went may still write its pose and the Area's scale, so the scale is put
+    right again and the place saved when `Removed` comes.
+  - **Saving:** `SetPlacement { Pos }` for the bodies that moved since they were last saved,
+    when their world goes from awake to settled and when a body leaves: one batch with undo
+    group 0 (`save_unattended`). The user's own drop is saved by the action as before.
+  - **Records:** `Stage::set_item_record` (`ShellRequest::ItemRecord`, `World::item_record`)
+    names the Record an element shows; the Program names it for the Record tools' items. An
+    element with none is sorted, scaled and shielded, never pulled (R44).
+  - **What it costs the user to know:** bodies collide. Elements that overlap inside a drawn
+    Area's reach are pushed apart when the Area is switched on, as the product's are; members
+    of one group never collide (DS-50). An element standing in 3D, turned or scaled is left
+    alone (Dynamics publishes a body's pose with the Area's scale only).
+  - **Not done:** an element is not enrolled while the pointer drags it into an Area, so its
+    crossing is not reported (appearing inside is no crossing): Record changes on entry fire for
+    cards and for elements that are bodies already. An Area element moved to another workspace
+    keeps its Area in the old workspace's world (`set_owner_areas` names the world once; older
+    than this decision).
+  - **Never compiled or run**; the reach arithmetic and the marks are unit tests in the file.
 - **Was not built before DS-122: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer

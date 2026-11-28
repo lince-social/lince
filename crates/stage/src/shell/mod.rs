@@ -210,7 +210,7 @@ pub struct Shell {
     pub(crate) slides: slides::RowSlides,
     /// The containers of authored placements: rules, membership, the members' places (DS-123).
     pub(crate) layouts: containers::Layouts,
-    /// The elements drawn Areas made bodies of their workspace's world (DS-125).
+    /// The elements drawn Areas made bodies of their workspace's world (DS-130).
     pub(crate) area_bodies: area_bodies::AreaBodies,
 }
 

@@ -841,7 +841,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         _ => return false,
     };
     // The Stage learns the Record the item shows: a drawn Area's forces move only the items
-    // whose Record its filter allows (R44; stage DS-125).
+    // whose Record its filter allows (R44; stage DS-130).
     if let Some(r) = record_in(&kind) {
         w.item_record(item, Some(r));
     }

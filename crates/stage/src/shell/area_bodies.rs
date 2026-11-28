@@ -1,6 +1,6 @@
 //! Items a drawn Area makes bodies (the product's `area_effects.rs`: a drawn Area's forces,
 //! sorting, size multiplier and immunity act on every item of the canvas, not only on cards;
-//! DECISIONS.md DS-125).
+//! DECISIONS.md DS-130).
 //!
 //! The rules are Dynamics' (`lince-dynamics`, `areas.rs`) and act on bodies. An owner's cards are
 //! bodies already (`stage/cards.rs`); here every other item of the canvas the user placed gets a

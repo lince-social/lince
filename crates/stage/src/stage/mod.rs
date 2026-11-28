@@ -1806,7 +1806,7 @@ impl<H: Host> Stage<H> {
         self.tables.roots.write(row, self.shell.placements.root(row));
         self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
         // A row shown or hidden joins or leaves its workspace's tiles (shell's DS-85), and the
-        // bodies of its drawn Areas (shell's DS-125; one branch while none is on).
+        // bodies of its drawn Areas (shell's DS-130; one branch while none is on).
         self.shell.tiling.touch(self.shell.placements.workspace[row as usize]);
         self.shell.area_bodies.touch(self.shell.placements.workspace[row as usize]);
         let bounds = self.row_text_bounds(row);
@@ -1915,7 +1915,7 @@ impl<H: Host> Stage<H> {
         // its way (shell's DS-122; one branch while there is none).
         any |= self.row_slides_due();
         // The elements drawn Areas make bodies: looked at again where something changed, and
-        // saved once their world rests (shell's DS-125; one branch while no drawn Area is on).
+        // saved once their world rests (shell's DS-130; one branch while no drawn Area is on).
         any |= self.area_bodies_due();
         if any {
             self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);

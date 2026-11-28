@@ -71,6 +71,7 @@ mod lesson;
 mod practice;
 mod fiote;
 mod licences;
+mod ide;
 mod insight;
 mod instinct;
 mod life;

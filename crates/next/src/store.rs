@@ -49,7 +49,7 @@ pub struct Entry {
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
 /// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
 /// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
-pub const KINDS: [Entry; 31] = [
+pub const KINDS: [Entry; 32] = [
     crate::fiote::ENTRY,
     crate::spaces::tools::ENTRY,
     crate::spaces::tools::CELL_ENTRY,
@@ -75,6 +75,7 @@ pub const KINDS: [Entry; 31] = [
     Entry { kind: crate::files::EXPLORER, name: "File Explorer Castle", description: "Browse folders, search paths, and open files in the code editor.", size: lince_tools_files::explorer::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::files::OPERATION, name: "Operation", description: "Set a Record's quantity to zero by its @slug, or run a /command.", size: lince_tools_files::operation::SIZE, group: StoreGroup::Sands },
     Entry { kind: crate::files::COMMAND, name: "Command Castle", description: "A saved shell script: edit it, run it on this machine, and read its recent runs.", size: lince_tools_files::command::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::ide::KIND, name: "IDE Castle", description: "Edit files in tabs beside a project's folders, with search and the language tools you installed.", size: lince_tools_ide::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::files::DOCUMENT, name: "Document Viewer Castle", description: "Read PDF and EPUB books and keep your place across restarts.", size: lince_tools_files::document::SIZE, group: StoreGroup::Castles },
     // The Sands (`sands`): the Square, the text Sands, the Image Sand and the Link Sand.
     crate::sands::ENTRIES[0],
@@ -111,7 +112,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 12] = [crate::sands::TOOLS, crate::fiote::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
+pub const TOOLS: [ToolKinds; 13] = [crate::sands::TOOLS, crate::fiote::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -181,6 +182,15 @@ pub const TOOLS: [ToolKinds; 12] = [crate::sands::TOOLS, crate::fiote::TOOLS, cr
     starting: crate::files::starting_settings,
     seeded: crate::files::SEEDED,
     seed_ops: crate::files::seed_ops,
+}, ToolKinds {
+    // The IDE (`ide`): files in tabs on the code editor, a project's folders, the language tools.
+    is_kind: crate::ide::is_kind,
+    is_default: crate::ide::is_default,
+    declare: crate::ide::declare,
+    forget: crate::ide::forget,
+    starting: crate::ide::starting_settings,
+    seeded: crate::ide::SEEDED,
+    seed_ops: crate::ide::seed_ops,
 }, ToolKinds {
     // Insight: the Source view, opened by references, never from the store (SV1).
     is_kind: crate::insight::is_kind,

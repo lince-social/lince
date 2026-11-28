@@ -3,7 +3,8 @@
 //! A tool asks for a label with [`tr`]: `tr(Token::Save)` is "Save", "Salvar" or the Ithkuil word,
 //! from the product's catalogue (`lince-i18n`). It is a plain function, so it is usable where the
 //! World is already borrowed (`look::button(w, row, tr(Token::Save), ..)`) and in helpers that
-//! have no World. A label with no key in the catalogue stays English text.
+//! have no World. A label with no key in the catalogue stays English text. A name that comes as
+//! English text (a table of constants, a lesson's target) is looked up with [`tr_text`].
 //!
 //! The value is the Content thread's ([`World::set_language`]; the Program sets it from the
 //! Cell's setting at start and when the setting changes). At rest nothing runs: a label is a
@@ -25,8 +26,9 @@ use crate::reactive::{RtExt, Signal};
 use crate::style::TextStyle;
 use crate::world::World;
 use lince_wire::{FaceId, ItemId};
+use rustc_hash::FxHashMap;
 use std::cell::Cell;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 pub use lince_i18n::{Language, Token};
 
@@ -39,6 +41,24 @@ thread_local! {
 #[inline]
 pub fn tr(token: Token) -> &'static str {
     LANGUAGE.get().catalog().get(token)
+}
+
+/// The label whose English text is `english`, in the interface's language: for a name that
+/// comes as English text (a table of constants, the control a lesson's step names, a name a
+/// test looks for). Text the catalogue has no key for comes back as it is. In English nothing is
+/// looked up.
+pub fn tr_text(english: &str) -> &str {
+    let language = LANGUAGE.get();
+    if language == Language::English {
+        return english;
+    }
+    static BY_ENGLISH: OnceLock<FxHashMap<&'static str, Token>> = OnceLock::new();
+    // Two keys with the same English text: the first of the catalogue is taken.
+    let keys = BY_ENGLISH.get_or_init(|| {
+        let catalog = Language::English.catalog();
+        Token::ALL.iter().rev().map(|&token| (catalog.get(token), token)).collect()
+    });
+    keys.get(english).map_or(english, |&token| language.catalog().get(token))
 }
 
 /// The interface's language (not tracked: see [`World::track_language`]).
@@ -206,6 +226,7 @@ mod tests {
         let second = *seen.borrow().last().expect("built again");
         assert_eq!(seen.borrow().len(), 2);
         assert_eq!(w.text_of(second).as_deref(), Some("Salvar"));
+        assert_eq!((tr_text("Save"), tr_text("No such label")), ("Salvar", "No such label"));
         // The same language builds nothing.
         w.set_language(Language::PortugueseBrazil);
         assert_eq!(seen.borrow().len(), 2);

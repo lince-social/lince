@@ -1424,6 +1424,17 @@ workstream (`crates/av/scripts/cargo.sh test -p lince-stage --test media_null`);
 first through `scripts/lavapipe.sh test <binary>`, then under `tools/hang-watch.sh` with
 `LINCE_STAGE_CACHE_DIR` set.
 
+**Measured** (28 November, the GPU's headless host, under the lock and the hang watcher; all of
+it in `crates/av/DECISIONS.md`, "Measurements"). With no stream attached the hooks cost nothing
+that shows: H1 (`h1-synthetic --seconds 10 --one-output`, binaries from clean snapshots of the
+commit before the hooks and of the hooks' commit, three interleaved runs each) composes in
+0.419 ms before and 0.428 ms after at 60 Hz and in 0.285 ms and 0.284 ms back to back, medians
+inside either side's spread; 0.9917 of the frames on time in both. With a stream playing, the
+Stage composes one frame for each video frame and none between, never two late in a row, at
+0.4 ms of its CPU a video frame whatever the picture's size (1–1.3 % of a core at 24–30 frames a
+second; five wake-ups a frame); the copy is 0.1 ms of GPU for a 64 × 64 change and 1.9 ms for a
+whole 1080p frame. Paused: no CPU, no wake-up. Hidden: one wake-up, the rest.
+
 **Known gaps.** An item wholly behind an opaque window, or a chunk scrolled out of its item's
 clip, still counts as shown (MD-16). A frame's damage redraws the whole chunk that names the
 slot, though only its rectangle is copied. What shows a slot is found through `chunks_naming`

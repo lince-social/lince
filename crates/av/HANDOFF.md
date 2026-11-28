@@ -20,6 +20,7 @@ in messages) are other workstreams'. Every choice is in `DECISIONS.md` (MD-1 onw
 | The media thread | `src/source.rs`, `src/player.rs` (`Player`, `Media`, `Options`, `Event`, `State`) | built, tested on a virtual clock: play, pause, seek, the end, hidden, at rest, failures, closing (MD-11–MD-14) |
 | Measurements | `examples/measure.rs`, `scripts/measure.sh` | slice 1 measured under the lock, quiet (`DECISIONS.md`, "Measurements"): a 640 × 360 video at 24 costs the media thread 0.21 ms a frame and the decoder 1.8 ms; 1080p at 30, 2.3 ms and 13.3 ms (41 % of a core, 173 MiB resident); a small-change GIF 0.1 ms a frame; hidden, nothing runs |
 | The Stage's side | `crates/stage/src/stage/media.rs` (this workstream's), hooks in render's `stage/{windows,compose,images}.rs` and the shared `stage/{mod,proto}.rs`, `ShellRequest::Stream` | built (slice 2), tested: `crates/stage/tests/media_null.rs` (7: the latch by the clock with one composed frame per frame, one wake for a frame not yet due, hidden and at rest, no wake-ups at rest, a new layout, `DropImage`, a lost device and the Stage stopping), `crates/stage/tests/media_gpu.rs` (lavapipe with validation and GPU-assisted validation, then the GPU under the hang watcher: exact texels, a damaged rectangle copied alone, alpha, rest, drop), `tests/stage_null.rs` here (a real GIF through the real Stage on one virtual clock). MD-15–MD-19; `crates/stage/HANDOFF.md`, "Media streams" |
+| The Stage's cost | `examples/measure_stage.rs`, `scripts/measure.sh stage`, `scripts/h1-before-after.sh` | slice 2 measured on the GPU under the lock and the hang watcher (`DECISIONS.md`, "Measurements"): one composed frame for each video frame and none between; 0.4 ms of the Stage's CPU a video frame whatever the picture's size (1–1.3 % of a core at 24–30 frames a second), the copy 0.1–1.9 ms of GPU; never two late frames in a row; paused, no CPU and no wake-up; hidden, one wake-up (the rest). H1 with no stream, before and after the hooks: compose 0.419 and 0.428 ms paced, 0.285 and 0.284 ms back to back, inside the runs' spread |
 | Audio out, audio in, cameras | — | slices 3–5 |
 
 ## API
@@ -54,11 +55,17 @@ in messages) are other workstreams'. Every choice is in `DECISIONS.md` (MD-1 onw
   `LINCE_STAGE_CACHE_DIR=/home/user/.claude/jobs/c9fcd6a7/tmp/stage-cache`). A change to
   `crates/wire` or to a shared enum is checked with `ENGINE=1 crates/av/scripts/cargo.sh check
   -p lince-next` (it runs in the shared `target/next-backend` and takes its turn there).
-- Measure: `crates/av/scripts/cargo.sh build -p lince-av --profile fast --example measure`,
-  record the tree beside the binary (`git rev-parse HEAD; git status --porcelain; git diff |
-  sha256sum` into `target/next-media/fast/examples/measure.tree`), then
-  `crates/av/scripts/measure.sh` (takes the lock, waits for quiet, three runs with the ambient
-  conditions, releases). Results in `target/next-media/measure/<time>/`.
+- Measure: `crates/av/scripts/cargo.sh build -p lince-av --profile fast --example measure`
+  (or `measure_stage`), record the tree beside the binary (`git rev-parse HEAD; git status
+  --porcelain; git diff | sha256sum` into `target/next-media/fast/examples/<name>.tree`), then
+  `crates/av/scripts/measure.sh` (the sources alone) or `crates/av/scripts/measure.sh stage`
+  (the real Stage on the GPU's headless host, every run under the hang watcher; run the
+  example once on lavapipe first, `lavapipe.sh test <binary> <a directory>`, after any change
+  to a GPU path). Either takes the lock, waits for quiet, runs three times with the ambient
+  conditions and releases. Results in `target/next-media/measure/<time>-<what>/`.
+- H1 before and after a change to the Stage's frame path: two `stage-proof` binaries built
+  from clean snapshots into `target/next-media/bins/stage-proof-{before,after}` (with main's
+  word: a snapshot build is otherwise check only), then `crates/av/scripts/h1-before-after.sh`.
 - Tests never play through the real output and never open a real camera or microphone: tones
   and frames are generated, media files are made locally, and there is no network.
 

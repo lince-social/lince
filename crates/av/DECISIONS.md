@@ -244,3 +244,70 @@ each frame one period after its latch. Three runs; median [range]. Results:
 - 1080p at 60 is at the edge: the decoder takes 92 % of a core with two threads.
 - At rest nothing runs: a hidden source's thread takes no turn and its decoder stands on its
   full pipe.
+
+### Slice 2 — what a playing source costs the Stage (28 November, 01:31–01:37)
+
+`crates/av/scripts/measure.sh stage`: the `measure_stage` example (`--profile fast`, built from
+the shared tree at `ad463e54` with `crates/wire` and `crates/stage/src/stage/media.rs` as
+committed; other workstreams' uncommitted work in the tree is listed in the run's `tree.txt`).
+The real Stage on the headless host of the GPU, one output of 1920 × 1080 at 60 Hz, one item
+that shows the stream a texel a pixel; real sources (a GIF, H.264 through the dev shell's
+`ffmpeg`). Under the measuring lock, quiet by `wait-quiet.sh`, every run under
+`tools/hang-watch.sh` (no hang); the owner's desktop in use, load average 2–3.7, package
+67–80 °C. Windows of 6 s; three runs; median [the three runs where they differ]. First on
+lavapipe with validation and GPU-assisted validation: all nine scenarios, no error but naga's
+10684. Results: `target/next-media/measure/20261128-013146-stage/`.
+
+| Source | Video frames latched / Stage frames composed | Stage frames late (two in a row) | Compose, ms p50 / p99 | GPU, ms p50 | Stage thread, all work, ms a video frame (share of a core) | Stage wake-ups a video frame | Frame memory |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GIF 480 × 270 at 25, a 64 × 64 change | 150 / 150 | 0 (0) | 0.23 / 0.39 | 0.12 | 0.39 (0.97 %) | 5.0 | 1.5 MiB |
+| GIF 480 × 270 at 25, whole frames | 150 / 150 | 0 (0) | 0.24 / 0.41 | 0.14 | 0.41 (1.0 %) | 5.0 | 1.5 MiB |
+| H.264 640 × 360 at 24 | 144 / 144 | 0 [0, 0, 1] (0) | 0.24 / 0.39 | 0.29 | 0.41 (0.97 %) | 5.0 | 2.6 MiB |
+| H.264 640 × 360 at 60 | 358 [358, 357, 360] / the same | 2 [2, 3, 0] (0) | 0.22 / 0.38 | 0.23 | 0.37 (2.2 %) | 4.0 | 2.6 MiB |
+| H.264 1280 × 720 at 30 | 180 / 180 | 0 (0) | 0.21 / 0.37 | 0.89 | 0.41 (1.2 %) | 5.0 | 10.5 MiB |
+| H.264 1920 × 1080 at 30 | 180 [181, 180, 180] / the same | 0 [1, 0, 0] (0) | 0.20 / 0.38 | 1.86 | 0.43 (1.3 %) | 5.0 | 23.7 MiB |
+| a hidden video, 6 s | 0 / 0 | — | — | — | 0.26 ms and one wake-up in the 6 s (the rest, 2 s after it was hidden) | — | 0 (released at the rest) |
+| a paused video, 6 s | 0 / 0 | — | — | — | 0 ms, no wake-up | — | 2.6 MiB |
+| a hidden GIF, 6 s | 0 / 0 | — | — | — | 0.05 ms and one wake-up in the 6 s | — | 0 |
+
+- The Stage composes exactly one frame for each video frame and none between them, and never
+  two late frames in a row. Its cost a video frame does not grow with the picture: 0.4 ms of
+  CPU in all, half of it the partial frame that redraws the item, the rest five wake-ups (the
+  producer's publish, the wake one refresh before the frame's vblank, the latch, the GPU's
+  completion, the flip). At 24–30 frames a second that is 1–1.3 % of a core.
+- The picture's size is paid on the GPU: the copy of the damaged rectangle is 0.12 ms for a
+  64 × 64 change and 1.9 ms for a whole 1080p frame (8.3 MiB). Decoding at the displayed size
+  cuts it with the decoder's cost (MD-20 onwards).
+- The media threads' and the decoder's costs are those of slice 1 (0.1–1.9 ms and 1.8–13.5 ms a
+  frame).
+- At rest nothing runs: a paused source costs the Stage no CPU and no wake-up; a hidden one
+  costs one wake-up, 2 s after it was hidden, which releases its texture and memory.
+- What could still go: the wake one refresh before a frame's vblank and the latch that follows
+  are two wake-ups where a frame clock that took "damage for vblank V" would need one (render's
+  file); and the frame composed redraws the item's chunk around the picture, as any damage in
+  an item does.
+
+### Slice 2 — H1 before and after the hooks (28 November, 01:26–01:30)
+
+Main's condition for the hooks in the Stage's frame path: with no stream attached a frame pays
+branches only. `crates/av/scripts/h1-before-after.sh`: `stage-proof` at `--profile fast` built
+from clean snapshots of `bf1f089c` (before) and `23e2e2f5` (after), kept with their `.tree`
+files in `target/next-media/bins/`; `h1-synthetic --seconds 10 --one-output` paced at 60 Hz
+and back to back, three runs each, interleaved, under the lock (quiet) and the hang watcher,
+in a scope builds cannot starve; load average 5.5 falling to 2, package 97 °C at the start.
+Median [the three runs]. Results: `target/next-media/measure/20261128-012603-h1/`.
+
+| | Before | After |
+| --- | --- | --- |
+| 60 Hz: frames on time of 600 due | 0.9917 [0.9917, 0.9917, 0.9933] | 0.9917 [0.9917, 0.9917, 0.9833] |
+| 60 Hz: late frames (all late on the GPU, none on the CPU; longest run 1 in every run) | 3 [3, 3, 2] | 3 [3, 3, 5] |
+| 60 Hz: compose, wall, mean ms | 0.419 [0.419, 0.413, 0.434] | 0.428 [0.428, 0.411, 0.438] |
+| 60 Hz: compose p50 / p95 ms | 0.410 / 0.629 | 0.421 / 0.632 |
+| 60 Hz: Stage thread, all work, ms a frame | 0.554 [0.554, 0.546, 0.567] | 0.557 [0.557, 0.541, 0.575] |
+| back to back: compose, wall, mean ms | 0.285 [0.305, 0.279, 0.285] | 0.284 [0.284, 0.288, 0.283] |
+| back to back: compose p50 / p95 ms | 0.262 / 0.458 | 0.255 / 0.471 |
+| back to back: Stage thread, all work, ms a frame | 0.399 [0.418, 0.388, 0.399] | 0.393 [0.383, 0.399, 0.393] |
+| back to back: frames composed in 10 s | 2114 [1940, 2114, 2227] | 2147 [2147, 1997, 2272] |
+
+The difference between the medians (2 % paced, −0.6 % back to back) is inside the spread of
+either side's three runs (5–7 %). The late frames are the GPU's first frames of a run in both.

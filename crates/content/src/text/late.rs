@@ -121,7 +121,6 @@ impl CellTable {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::style::TextStyle;
     use crate::text::face_from_bytes;
     use crate::text::tests::text_sys;

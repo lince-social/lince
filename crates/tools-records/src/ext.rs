@@ -128,6 +128,9 @@ pub struct Field {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Schema {
     pub id: u64,
+    /// The schema Record's identity, which a column's binding names (RX72); empty when the
+    /// adapter did not give one.
+    pub uid: String,
     pub revision: u64,
     pub editable: bool,
     pub fields: Vec<Field>,
@@ -209,7 +212,7 @@ pub fn schema_of(v: &Value) -> Option<Schema> {
                 .unwrap_or_default(),
         })
         .collect();
-    Some(Schema { id: j.get("id")?.as_u64()?, revision: j.get("revision").and_then(J::as_u64).unwrap_or(0), editable: j.get("editable").and_then(J::as_bool).unwrap_or(false), fields })
+    Some(Schema { id: j.get("id")?.as_u64()?, uid: text_of(&j, "uid"), revision: j.get("revision").and_then(J::as_u64).unwrap_or(0), editable: j.get("editable").and_then(J::as_bool).unwrap_or(false), fields })
 }
 
 /// The values of a `schema_values` cell; none without a Record.
@@ -309,6 +312,22 @@ pub struct ExtState {
     /// A Dropdown Sand (RX69), and the choice field it shows (saved, RX73).
     dropdown: bool,
     field: Signal<Option<Arc<str>>>,
+    /// An extension column of a card (RX70): one field of any type, its control, its preview and
+    /// the apply buttons only.
+    column: bool,
+}
+
+impl ExtState {
+    /// The state of a card's extension column: `record`'s value of the field `field` (RX70).
+    /// Made in the scope it should live in.
+    pub(crate) fn column(w: &mut World, record: RecordId, field: &str) -> ExtState {
+        ExtState { record: w.signal(Some(record)), record_name: w.signal(None), lookup: w.own_sub(), chosen: w.signal(None), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), retry: RefCell::new(None), can_retry: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None), dropdown: false, field: w.signal(Some(Arc::from(field))), column: true }
+    }
+
+    /// What the column says of its last change ("Saving…", the backend's refusal).
+    pub(crate) fn message(&self) -> Signal<Option<Arc<str>>> {
+        self.message
+    }
 }
 
 /// The editors' state, kept apart from their rows.
@@ -324,7 +343,7 @@ impl ExtStore {
             Scope::Editor => (false, None),
             Scope::Dropdown { field } => (true, field.clone()),
         };
-        self.items.get_or_make(w, item, |w| ExtState { record: w.signal(record), record_name: w.signal(None), lookup: w.own_sub(), chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), retry: RefCell::new(None), can_retry: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None), dropdown, field: w.signal(field) })
+        self.items.get_or_make(w, item, |w| ExtState { record: w.signal(record), record_name: w.signal(None), lookup: w.own_sub(), chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), retry: RefCell::new(None), can_retry: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None), dropdown, field: w.signal(field), column: false })
     }
 
     /// What an editor saves: its settings with the Record it shows and the schema chosen now
@@ -346,10 +365,22 @@ impl ExtStore {
 
 /// The fields of the rows.
 #[derive(Clone, Copy)]
-struct Cells {
-    name: Option<FieldId>,
-    schema: Option<FieldId>,
-    values: Option<FieldId>,
+pub(crate) struct Cells {
+    pub(crate) name: Option<FieldId>,
+    pub(crate) schema: Option<FieldId>,
+    pub(crate) values: Option<FieldId>,
+}
+
+impl Cells {
+    /// The rows' fields, by their names in the Program's catalogue.
+    pub(crate) fn of(w: &World) -> Cells {
+        Cells { name: w.schema.id("name"), schema: w.schema.id("schema"), values: w.schema.id("schema_values") }
+    }
+
+    /// What a subscription of schema rows asks for.
+    pub(crate) fn demand(&self) -> SubDemand {
+        SubDemand { live: true, window: 0..256, fields: [self.name, self.schema, self.values].into_iter().flatten().collect(), keys_only: false }
+    }
 }
 
 /// The builder of an Extension Editor.
@@ -360,9 +391,8 @@ pub fn editor(def: ExtensionsDef, store: Rc<ExtStore>) -> Builder {
 fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store: &Rc<ExtStore>) {
     let st = store.state(w, item, def);
     let sub = def.sub;
-    let cells = Cells { name: w.schema.id("name"), schema: w.schema.id("schema"), values: w.schema.id("schema_values") };
-    let fields: Arc<[FieldId]> = [cells.name, cells.schema, cells.values].into_iter().flatten().collect();
-    let demand = SubDemand { live: true, window: 0..256, fields, keys_only: false };
+    let cells = Cells::of(w);
+    let demand = cells.demand();
     // Its data: one live query for the Record it shows, issued again when another Record is
     // opened (RX11 changed, RX20, RX21).
     let (s0, d0) = (st.clone(), demand.clone());
@@ -687,32 +717,36 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
     let _ = item;
 }
 
-/// The chosen schema's values for the Record (RX31–RX49).
-fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cells, st: &Rc<ExtState>) {
+/// The chosen schema's values for the Record (RX31–RX49); for a card's column (RX70), its one
+/// field's control, the preview and the apply buttons.
+pub(crate) fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cells, st: &Rc<ExtState>) {
     let (Some(sf), Some(vf)) = (cells.schema, cells.values) else { return };
     let schema: Memo<Option<Schema>> = w.memo(move |w| schema_of(&w.cell(row, sf)));
     let values: Memo<Option<Values>> = w.memo(move |w| values_of(&w.cell(row, vf)));
     let name = cells.name;
-    let h = w.bound_label(parent, LayoutStyle::default(), kit::text(16.0, kit::INK), move |w| name.map(|f| w.cell(row, f).display()).unwrap_or_default());
-    w.semantics(h, Semantics { role: Role::Label, name: Some("Schema".into()), ..Default::default() });
     let writable = w.memo(move |w| st_record(w, values).is_some_and(|v| v.writable));
     let attached = w.memo(move |w| w.read(values).is_some_and(|v| v.attached));
-    let hint = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), move |w| {
-        Arc::from(if w.read(values).is_some() && !w.read(attached) { "Apply to attach this schema to the Record. Its other schemas are kept." } else { "" })
-    });
-    w.semantics(hint, Semantics { role: Role::Label, name: Some("Schema hint".into()), ..Default::default() });
+    if !st.column {
+        let h = w.bound_label(parent, LayoutStyle::default(), kit::text(16.0, kit::INK), move |w| name.map(|f| w.cell(row, f).display()).unwrap_or_default());
+        w.semantics(h, Semantics { role: Role::Label, name: Some("Schema".into()), ..Default::default() });
+        let hint = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), move |w| {
+            Arc::from(if w.read(values).is_some() && !w.read(attached) { "Apply to attach this schema to the Record. Its other schemas are kept." } else { "" })
+        });
+        w.semantics(hint, Semantics { role: Role::Label, name: Some("Schema hint".into()), ..Default::default() });
+    }
     // One control per field, rebuilt when the schema or writability changes.
     let fields_box = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
     let s = st.clone();
     w.effect(move |w| {
         let sch = w.read(schema);
         let can = w.read(writable);
-        // A Dropdown Sand shows its one field (RX69).
-        let only = if s.dropdown { Some(w.get(s.field)) } else { None };
+        // A Dropdown Sand shows its one choice field (RX69), a column its one field of any type
+        // (RX70).
+        let only = if s.dropdown || s.column { Some(w.get(s.field)) } else { None };
         let Some(sch) = sch else { return };
         w.untrack(|w| {
             if let Some(field) = &only
-                && !sch.fields.iter().any(|f| !f.archived && f.kind.has_choices() && field.as_deref() == Some(f.id.as_str()))
+                && !sch.fields.iter().any(|f| !f.archived && (s.column || f.kind.has_choices()) && field.as_deref() == Some(f.id.as_str()))
             {
                 kit::label(w, fields_box, 13.0, kit::DANGER, "Field unavailable");
                 return;
@@ -741,8 +775,10 @@ fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cell
         let Some(sch) = w.read(schema) else { return };
         let before = w.read(values).map(|v| v.fields).unwrap_or_default();
         let draft = w.get(s.draft);
+        // A column previews its own field only (RX70).
+        let only = if s.column { w.get(s.field) } else { None };
         let mut lines = Vec::new();
-        for f in sch.fields.iter().filter(|f| matches!(f.kind, Kind::Single | Kind::Multiple)) {
+        for f in sch.fields.iter().filter(|f| matches!(f.kind, Kind::Single | Kind::Multiple) && only.as_deref().is_none_or(|id| id == f.id)) {
             let was = chosen(before.get(&f.id));
             let now = if draft.contains_key(&f.id) { chosen(draft.get(&f.id)) } else { was.clone() };
             for c in &f.choices {
@@ -810,6 +846,10 @@ fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cell
                     let s2 = s.clone();
                     kit::button(w, r, "Undo last change", move |w| undo(w, &s2, row, vf, schema, values));
                 }
+            }
+            // A column has its field's commands only (RX70).
+            if s.column {
+                return;
             }
             let r2 = kit::row(w, commands, 8.0);
             if can && is_attached {
@@ -1115,7 +1155,8 @@ fn write(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, next: J, 
                 if w.peek(s.draft).as_ref() == Some(&sent) {
                     w.set(s.draft, Map::new());
                 }
-                if let Some(id) = w.peek(s.chosen).flatten() {
+                // A column has no chosen schema: its one row's change is the one to undo.
+                if let Some(id) = w.peek(s.chosen).flatten().or(s.column.then_some(0)) {
                     w.set(s.undo, Some((id, before.fields.clone(), before.attached)));
                 }
                 w.set(s.message, Some(Arc::from(done)));

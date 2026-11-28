@@ -65,6 +65,9 @@ impl ProteinDef {
     }
 }
 
+/// An added column's cell under a card is this tall (Records' RX72).
+pub const COLUMN_H: f32 = 180.0;
+
 /// The Area's own state: what it placed (row key → order and group) and the group titles.
 #[derive(Default)]
 struct Placed {
@@ -207,6 +210,7 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) -> Bound {
     let tpl = card::compile(w, &def.card, None);
     let fit_height = def.view != View::Relation;
     let tinted = def.arrows || def.view == View::Relation;
+    let columns = lince_content::columns::Columns::of(w, item);
     let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
         // In a grid, as tall as its content: the card reports its natural height and the Stage's
         // arrangement sizes its line by it (`05y` §4, C-43). In a relation view the card keeps
@@ -230,6 +234,25 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) -> Bound {
                     }
                 });
             }
+            // Columns another tool adds to this Area's cards (Records' extension columns): one
+            // cell per binding under the card, filled by the tool that owns them. A relation
+            // view's card, which otherwise keeps its size, grows to hold them.
+            w.effect(move |w| {
+                let bindings = w.get(columns);
+                if bindings.is_empty() {
+                    return;
+                }
+                let Some(column) = w.ext::<lince_tool_hosts::ExtensionColumn>() else { return };
+                w.untrack(|w| {
+                    if !fit_height {
+                        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
+                    }
+                    for binding in bindings.iter() {
+                        let cell = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(COLUMN_H)).scroll_y(), Visual::NONE);
+                        (column.0)(w, cell, it, r, binding);
+                    }
+                });
+            });
         }
     });
     let placed = Rc::new(RefCell::new(Placed::default()));

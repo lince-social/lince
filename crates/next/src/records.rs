@@ -23,11 +23,13 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
+use lince_tools_records::columns;
 use lince_tools_records::create::CastleDef;
 use lince_tools_records::ext::{self, ExtensionsDef, Scope};
 use lince_tools_records::protein::{self, ProteinDef};
 use lince_tools_records::rules::{self, RulesDef};
 use lince_tools_records::view::{self, ViewDef};
+use lince_tools_records::window::{self, WindowDef};
 use lince_tools_records::{Kind, Records};
 
 use crate::adapter::rows::Interner;
@@ -46,6 +48,9 @@ pub const RELATION: &str = "records.relation-castle";
 /// The relation colour rules' window (RL55–RL69), opened for an Area by its "Configure color
 /// rules".
 pub const RULES: &str = "records.relation-rules";
+/// The Record of a program's window under its read-only header (RV73–RV77), opened by the
+/// command "Window properties" for a selected window.
+pub const WINDOW: &str = "records.window-record";
 /// The Area the Relation Castle places is this large (RL2).
 pub const RELATION_SIZE: [f32; 2] = [1_200.0, 1_200.0];
 
@@ -71,6 +76,15 @@ const PROTEIN_QUERY: &str = "protein.query";
 const AREA_PROTEIN: &str = "area.protein";
 /// A relation Area's colour rules (RL70), as `lince_tools_records::relation::to_json` writes them.
 const AREA_RULES: &str = "area.relation-rules";
+/// A Protein Area's extension columns (RX72), as `lince_tools_records::columns::to_json` writes them.
+const AREA_COLUMNS: &str = "area.extension-columns";
+/// A window Record view's title and app id as last seen, and the identity its Record is created
+/// with while it does not exist (RV77).
+const WINDOW_TITLE: &str = "window.title";
+const WINDOW_APP: &str = "window.app-id";
+const WINDOW_IDENTITY: &str = "window.identity";
+/// A Record view in its Fiote arrangement (the Fiote Castle, RV70).
+const FIOTE: &str = "record.fiote";
 
 /// The installed Record tools, in Content's World.
 pub struct Installed {
@@ -86,10 +100,17 @@ pub struct Installed {
     editing: RefCell<HashMap<ItemId, ItemId>>,
     /// The owner of a rules window on its way: the window's placement, added and not yet declared.
     rule_windows: RefCell<HashMap<Pid, ItemId>>,
+    /// The Stage window of a window Record view on its way, by the view's placement.
+    window_adds: RefCell<HashMap<Pid, lince_content::vocab::WindowId>>,
+    /// The identity each program window's Record is created with in this run: a view opened
+    /// again for the same window finds the same Record (RC54).
+    window_identities: RefCell<HashMap<lince_content::vocab::WindowId, Arc<str>>>,
+    /// The window headers follow the Stage's windows (made with the first window view).
+    window_feed: std::cell::Cell<bool>,
 }
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == RECORD_VIEW || kind == EXTENSIONS || kind == DROPDOWN || kind == CASTLE || kind == PROTEIN || kind == RULES
+    kind == RECORD_VIEW || kind == EXTENSIONS || kind == DROPDOWN || kind == CASTLE || kind == PROTEIN || kind == RULES || kind == WINDOW
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -122,13 +143,16 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
 /// (`fields::FIELDS` does).
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let records = Records::install(w);
-    let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default(), rule_windows: RefCell::default() });
+    let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default(), rule_windows: RefCell::default(), window_adds: RefCell::default(), window_identities: RefCell::default(), window_feed: std::cell::Cell::new(false) });
     w.set_ext(installed.clone());
     // The parts other tools host (`lince_tool_hosts`): a Protein Area's own controls, and the
     // colour rules' editor for the edit panel's Areas page (RL55).
     w.set_ext(Rc::new(lince_tool_hosts::AreaControls(Rc::new(|w: &mut World, parent: lince_content::rows::NodeIdx, area: ItemId, arrows: bool| rules::area_controls(w, parent, area, arrows)))));
     let relations = installed.records.relations();
     w.set_ext(Rc::new(lince_tool_hosts::RelationRules(Rc::new(move |w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| rules::section(w, section, &relations, area)))));
+    // An extension column under a card of a Protein Area (RX70).
+    let column_store = installed.records.columns();
+    w.set_ext(Rc::new(lince_tool_hosts::ExtensionColumn(Rc::new(move |w: &mut World, cell: lince_content::rows::NodeIdx, card: ItemId, record: u64, binding: &str| columns::column(w, cell, card, record, binding, &column_store)))));
     let root = w.rt.root();
     let open = w.rt.event_name(view::OPEN_RECORD);
     let extensions = w.rt.event_name(view::EDIT_EXTENSIONS);
@@ -168,6 +192,33 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         w.listen(applied, |w, msg| {
             if let Some(a) = msg.payload.downcast_ref::<rules::RulesApplied>() {
                 save_area_setting(w, a.owner, AREA_RULES, Text::from(&*a.rules));
+            }
+        });
+        // A program window's Record (RV73), a Fiote's castle (RV72), and the Trust Castle on a
+        // Person's or an Organ's Record.
+        let window_record = w.rt.event_name(window::WINDOW_RECORD);
+        w.listen(window_record, |w, msg| {
+            if let Some(id) = msg.payload.downcast_ref::<lince_content::vocab::WindowId>() {
+                open_window_record(w, *id);
+            }
+        });
+        let fiote = w.rt.event_name(view::OPEN_FIOTE);
+        w.listen(fiote, |w, msg| {
+            if let Some(r) = msg.payload.downcast_ref::<u64>() {
+                add_fiote(w, *r);
+            }
+        });
+        let trust = w.rt.event_name(view::TRUST_SUBJECT);
+        w.listen(trust, |w, msg| {
+            if let Some(s) = msg.payload.downcast_ref::<view::TrustSubject>() {
+                trust_subject(w, s);
+            }
+        });
+        // An Area's extension columns, saved with the Area (RX72).
+        let columns_changed = w.rt.event_name(columns::COLUMNS_CHANGED);
+        w.listen(columns_changed, |w, msg| {
+            if let Some(c) = msg.payload.downcast_ref::<columns::ColumnsChanged>() {
+                save_area_setting(w, c.owner, AREA_COLUMNS, Text::from(&*c.columns));
             }
         });
         let present = w.rt.event_name(protein::PRESENT);
@@ -222,6 +273,79 @@ fn edit_query(w: &mut World, owner: ItemId) {
     }
 }
 
+/// The command "Window properties" (the product's "inspect window Record"): the Record of the
+/// first selected program window, in a view under its read-only header (RV73). False when no
+/// program window is selected.
+pub fn window_properties(w: &mut World) -> bool {
+    let Some(placing) = w.ext::<crate::store::Placing>() else { return false };
+    let selected = w.peek(placing.workspace.model().selection_windows).unwrap_or_default();
+    match selected.first() {
+        Some(id) => {
+            open_window_record(w, *id);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Places the Record view of program window `id` (RV73–RV77); one per window: a second request
+/// changes nothing. Its Record is made by the view, under an identity kept for the window while
+/// it stays open.
+fn open_window_record(w: &mut World, id: lince_content::vocab::WindowId) {
+    let (Some(i), Some(placing)) = (w.ext::<Installed>(), w.ext::<crate::store::Placing>()) else { return };
+    let listed = placing.workspace.model().windows;
+    // The headers follow what the Stage shows: its windows and their titles, whenever they change.
+    if !i.window_feed.replace(true) {
+        let (root, feed) = (w.rt.root(), i.clone());
+        w.within(root, |w| {
+            w.effect(move |w| {
+                let list = w.get(listed);
+                w.untrack(|w| window::Windows::set(w, &list));
+                feed.window_identities.borrow_mut().retain(|id, _| list.iter().any(|(shown, _)| shown == id));
+            });
+        });
+    }
+    let Some(title) = w.peek(listed).unwrap_or_default().into_iter().find(|(shown, _)| *shown == id).map(|(_, title)| title) else { return };
+    let windows = i.records.windows();
+    if w.items.keys().any(|item| windows.window(*item) == Some(id)) || i.window_adds.borrow().values().any(|added| *added == id) {
+        return;
+    }
+    let identity = i.window_identities.borrow_mut().entry(id).or_insert_with(lince_tools_records::create::identity).clone();
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(WINDOW) }, [0.0, 0.0], view::SIZE, "Window Record");
+    let settings = vec![(Text::from(WINDOW_TITLE), Value::Text(Text::from(&*title))), (Text::from(WINDOW_IDENTITY), Value::Text(Text::from(&*identity)))];
+    i.window_adds.borrow_mut().insert(placement.pid, id);
+    if !crate::store::add(w, vec![NewItem { placement, area: None, settings }]) {
+        i.window_adds.borrow_mut().clear();
+    }
+}
+
+/// Places the Fiote Castle of the Fiote whose Record is `record` (RV70, RV72): its Record view in
+/// the Fiote arrangement, unless one of that Fiote is open.
+fn add_fiote(w: &mut World, record: u64) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    let views = i.records.views();
+    if w.items.keys().any(|item| views.def(*item).is_some_and(|d| d.record == record && d.arrangement == view::Arrangement::Fiote)) {
+        return;
+    }
+    let uid = i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(record).cloned();
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(RECORD_VIEW) }, [0.0, 0.0], view::FIOTE_SIZE, "Fiote Castle");
+    let mut settings = vec![(Text::from(RECORD), Value::Int(record as i64)), (Text::from(FIOTE), Value::Bool(true))];
+    if let Some(uid) = uid {
+        settings.push((Text::from(UID), Value::Text(uid)));
+    }
+    crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
+}
+
+/// Asks the Trust tools for a castle on a Person's or an Organ's permitted Transfer experience:
+/// they take the Record by its identity ("trust-open").
+fn trust_subject(w: &mut World, subject: &view::TrustSubject) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    let Some(uid) = i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(subject.record).cloned() else { return };
+    let opening: Arc<str> = lince_tools_trust::Opening::Subject { organ: subject.organ, uid: Arc::from(&*uid) }.to_text().into();
+    let (name, root) = (w.rt.event_name(lince_tools_trust::OPEN), w.rt.root());
+    w.emit(root, name, Rc::new(opening));
+}
+
 /// Opens the colour rules' window of Area `owner` (RL56 changed: a window of its own until the
 /// edit panel's Areas page exists); one per Area: a second request changes nothing.
 fn edit_rules_of(w: &mut World, owner: ItemId) {
@@ -253,10 +377,14 @@ fn save_area_setting(w: &mut World, owner: ItemId, key: &'static str, value: Tex
 }
 
 /// A Protein Area was declared as item `item` with `settings`: its saved colour rules colour
-/// its cards and arrows again (RL70).
+/// its cards and arrows again (RL70), and its saved extension columns show under its cards
+/// (RX72).
 pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
     if let Some(saved) = text(settings, AREA_RULES) {
         restore_rules(w, item, saved);
+    }
+    if let Some(saved) = text(settings, AREA_COLUMNS) {
+        columns::restore(w, item, saved);
     }
 }
 
@@ -342,6 +470,7 @@ fn record_in(kind: &Kind) -> Option<u64> {
         Kind::RecordView(d) => Some(d.record),
         Kind::Extensions(d) => d.record,
         Kind::Castle(d) => d.record,
+        Kind::Window(d) => d.record,
         Kind::Protein(_) | Kind::Rules(_) => None,
     }
 }
@@ -365,7 +494,22 @@ fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings
             }
         }
     }
+    // A Fiote Castle is a Record view in its Fiote arrangement (RV70).
+    if matches!(kind, Kind::RecordView(d) if d.arrangement == view::Arrangement::Fiote) {
+        s.push((Text::from(FIOTE), Value::Bool(true)));
+    }
     match kind {
+        // A window's view: what its window was last seen as, and its Record's identity until
+        // the Record exists (RV77).
+        Kind::Window(d) => {
+            s.push((Text::from(WINDOW_TITLE), Value::Text(Text::from(&*d.title))));
+            if !d.app_id.is_empty() {
+                s.push((Text::from(WINDOW_APP), Value::Text(Text::from(&*d.app_id))));
+            }
+            if d.record.is_none() {
+                s.push((Text::from(WINDOW_IDENTITY), Value::Text(Text::from(&*d.identity))));
+            }
+        }
         Kind::RecordView(d) if d.delete => s.push((Text::from(DELETE), Value::Bool(true))),
         Kind::Extensions(ExtensionsDef { schema, scope, .. }) => {
             if let Some(id) = schema {
@@ -418,7 +562,8 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
     let kind = match kind {
         RECORD_VIEW => {
             let Some((record, _)) = record else { return false };
-            Kind::RecordView(ViewDef { delete: flag(settings, DELETE), ..ViewDef::new(record, w.own_sub()) })
+            let arrangement = if flag(settings, FIOTE) { view::Arrangement::Fiote } else { view::Arrangement::Full };
+            Kind::RecordView(ViewDef { delete: flag(settings, DELETE), arrangement, ..ViewDef::new(record, w.own_sub()) })
         }
         EXTENSIONS | DROPDOWN => {
             // A Dropdown Sand is the editor narrowed to one choice field (RX69).
@@ -443,6 +588,20 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         // A rules window on its way gets its Area; one restored has none (an item's id is of one
         // run) and says how to reach the rules.
         RULES => Kind::Rules(RulesDef { owner: i.rule_windows.borrow_mut().remove(&pid) }),
+        // A window's view on its way gets its Stage window; one restored has none (a window's id
+        // is of one run) and shows what it saved. A view saved before its Record came creates it
+        // under its saved identity.
+        WINDOW => {
+            let saved = |key: &str| text(settings, key).map(|t| Arc::<str>::from(&**t));
+            Kind::Window(WindowDef {
+                record: record.as_ref().map(|(r, _)| *r),
+                sub: w.own_sub(),
+                window: i.window_adds.borrow_mut().remove(&pid),
+                title: saved(WINDOW_TITLE).unwrap_or_else(|| Arc::from("")),
+                app_id: saved(WINDOW_APP).unwrap_or_else(|| Arc::from("")),
+                identity: saved(WINDOW_IDENTITY).unwrap_or_else(lince_tools_records::create::identity),
+            })
+        }
         _ => return false,
     };
     // What the Record's views kept comes back with the first of them (RV82).
@@ -539,6 +698,17 @@ mod tests {
         let dropdown = Kind::Extensions(ExtensionsDef { record: Some(9), sub: 1, schema: Some(42), scope: Scope::Dropdown { field: Some("f_aisle".into()) } });
         let saved = settings_of(&dropdown, None, (false, false));
         assert_eq!((int(&saved, SCHEMA), text(&saved, FIELD).map(|t| &**t)), (Some(42), Some("f_aisle")));
+        // A window's view saves what its window was last seen as, and its Record's identity only
+        // until the Record exists (RV77); a Fiote Castle is a Record view with its arrangement.
+        let waiting = Kind::Window(WindowDef { record: None, sub: 1, window: Some(4), title: "Inbox".into(), app_id: "".into(), identity: "r_01JABCDEFGHJKMNPQRSTVWXYZ0".into() });
+        let saved = settings_of(&waiting, None, (false, false));
+        assert_eq!((text(&saved, WINDOW_TITLE).map(|t| &**t), text(&saved, WINDOW_IDENTITY).map(|t| &**t), text(&saved, WINDOW_APP)), (Some("Inbox"), Some("r_01JABCDEFGHJKMNPQRSTVWXYZ0"), None));
+        let made = Kind::Window(WindowDef { record: Some(9), sub: 1, window: None, title: "Inbox".into(), app_id: "mail".into(), identity: "r_01JABCDEFGHJKMNPQRSTVWXYZ0".into() });
+        let saved = settings_of(&made, Some(&Text::from("r_W")), (false, false));
+        assert_eq!((int(&saved, RECORD), text(&saved, UID).map(|t| &**t), text(&saved, WINDOW_APP).map(|t| &**t), text(&saved, WINDOW_IDENTITY)), (Some(9), Some("r_W"), Some("mail"), None));
+        let fiote = Kind::RecordView(ViewDef { arrangement: view::Arrangement::Fiote, ..ViewDef::new(9, 1) });
+        assert!(flag(&settings_of(&fiote, None, (false, false)), FIOTE) && !flag(&settings_of(&Kind::RecordView(ViewDef::new(9, 1)), None, (false, false)), FIOTE));
+        assert!(is_kind(WINDOW));
         // A castle saves nothing while its form is open (RC74), its Record once it shows one.
         let form = Kind::Castle(CastleDef { record: None, sub: 1, find: 2 });
         assert!(settings_of(&form, None, (false, false)).is_empty());

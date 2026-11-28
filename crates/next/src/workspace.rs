@@ -1002,6 +1002,14 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
                 let _ = logout.send(());
             }
         }
+        // The Record of the first selected program window, under its read-only header (records'
+        // RV73; the product's "inspect window Record").
+        "window.properties" => {
+            if !crate::records::window_properties(w) {
+                let m = tools.model();
+                lince_tools_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a program's window first: its Record opens in a view."));
+            }
+        }
         // F5's editor for the first selected item that shows a Record (P-78).
         "effect.edit" => {
             let m = tools.model();

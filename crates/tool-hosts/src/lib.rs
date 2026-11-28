@@ -236,6 +236,38 @@ pub type ForAreaWith = dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId,
 #[derive(Clone)]
 pub struct AreaControls(pub Rc<ForAreaWith>);
 
+/// The call of a column added to an Area's cards: `(world, cell, card, record, binding)` builds
+/// the column `binding` names for `record` under `cell`, a box of the card whose item is `card`.
+pub type ForColumn = dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId, RecordId, &str);
+
+/// Records' extension column (Records' RX70–RX72), hosted by a Protein Area's cards: for each
+/// binding of the Area's columns (`lince_content::columns::Columns`) the card makes a cell 180 px
+/// tall and `(world, cell, card, record, binding)` builds the field's control for the card's
+/// Record there, with its preview and its apply buttons. Its query is the card's and pauses with
+/// it. With none installed a card shows no added column.
+#[derive(Clone)]
+pub struct ExtensionColumn(pub Rc<ForColumn>);
+
+impl std::fmt::Debug for ExtensionColumn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ExtensionColumn")
+    }
+}
+
+/// The assistant's conversations in a Fiote Castle (Records' RV70), hosted by Records' full
+/// Record view in its Fiote arrangement, under the Record's title and in place of its sections:
+/// `(world, parent, record)` builds the conversations of the Fiote whose Record is `record` and
+/// their controls ("Manage Fiote", "New thread") under `parent`. With none installed the view
+/// says the conversations are not available yet.
+#[derive(Clone)]
+pub struct FioteCastle(pub Rc<ForRecord>);
+
+impl std::fmt::Debug for FioteCastle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FioteCastle")
+    }
+}
+
 /// Records' relation colour rules of one Area (RL55–RL69), for the edit panel's Areas page:
 /// `(world, section, area)` builds the heading "Relation color rules", the saved rules' lines
 /// with "Configure color rules", and the open editor. The draft is the provider's view state,

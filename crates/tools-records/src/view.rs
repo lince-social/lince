@@ -61,6 +61,31 @@ pub enum Arrangement {
     Full,
     Description,
     Call,
+    /// The Fiote Castle (RV70): the Fiote's conversations and controls in place of the sections.
+    Fiote,
+}
+
+/// The size a Fiote Castle is placed at (RV70).
+pub const FIOTE_SIZE: [f32; 2] = [880.0, 660.0];
+/// What a Fiote Castle says while no tool hosts the Fiote's conversations in it.
+pub const FIOTE_UNAVAILABLE: &str = "The Fiote's conversations are not available here yet.";
+/// The event that asks for the Trust Castle on a Person's or an Organ's permitted Transfer
+/// experience, emitted from the root scope: its payload is a [`TrustSubject`]. The Program names
+/// the Record by its identity and asks the Trust tools.
+pub const TRUST_SUBJECT: &str = "record-trust-subject";
+/// "Simulate": the event that asks for a Simulation Castle (Life's `karma::sim::OPEN_SIMULATION`,
+/// the same name), emitted from the root scope; from a Record's view its payload is the Record
+/// (`u64`), from Life's castle the castle's item.
+pub const SIMULATE: &str = "open-simulation";
+/// The event that asks for the Fiote Castle of a Fiote (RV72), emitted from the root scope: its
+/// payload is the Fiote's Record. The Program places one, unless one of that Fiote is open.
+pub const OPEN_FIOTE: &str = "open-fiote-castle";
+
+/// What [`TRUST_SUBJECT`] carries: the Record, and whether it is an Organ (else a Person).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrustSubject {
+    pub record: RecordId,
+    pub organ: bool,
 }
 
 /// A Record view's settings: plain data the Program saves with the workspace (RV81).
@@ -465,6 +490,15 @@ fn sections(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovere
             }
             kit::label(w, card, 12.0, kit::MUTED, "Calls are not available here yet");
         }
+        Arrangement::Fiote => {
+            // The conversations and their controls are the assistant's tool's, hosted here.
+            match w.ext::<lince_tool_hosts::FioteCastle>() {
+                Some(fiote) => (fiote.0)(w, card, record),
+                None => {
+                    kit::label(w, card, 13.0, kit::MUTED, FIOTE_UNAVAILABLE);
+                }
+            }
+        }
         Arrangement::Full => full(w, card, def, rs, hovered, message, item),
     }
 }
@@ -866,10 +900,14 @@ fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message
     let scope = w.current_scope();
     let open_record = w.rt.event_name(OPEN_RECORD);
     let edit_extensions = w.rt.event_name(EDIT_EXTENSIONS);
+    let trust_subject = w.rt.event_name(TRUST_SUBJECT);
+    let simulate = w.rt.event_name(SIMULATE);
+    let kind_field = w.schema.id("kind");
     w.effect(move |w| {
         if w.get(rs.title_only) {
             return;
         }
+        let kind = kind_field.map(|f| w.cell(record, f).display()).unwrap_or_default();
         w.untrack(|w| {
             let h = w.label(holder, LayoutStyle::default(), kit::text(16.0, kit::INK), "Record actions");
             w.semantics(h, Semantics { role: Role::Label, name: Some("Record actions".into()), ..Default::default() });
@@ -880,6 +918,18 @@ fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message
             let row = w.node(holder, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 3 }, ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0) }, Visual::NONE);
             kit::button(w, row, "Edit Record data…", move |w| w.emit(scope, open_record, Rc::new(record)));
             kit::button(w, row, "Extensions…", move |w| w.emit(scope, edit_extensions, Rc::new(record)));
+            kit::button(w, row, "Simulate", move |w| {
+                let root = w.rt.root();
+                w.emit(root, simulate, Rc::new(record));
+            });
+            // A Person's or an Organ's Record opens the Trust Castle on what it may be sent.
+            if matches!(&*kind, "person" | "organ") {
+                let organ = &*kind == "organ";
+                kit::button(w, row, "Inspect permitted Transfer experience", move |w| {
+                    let root = w.rt.root();
+                    w.emit(root, trust_subject, Rc::new(TrustSubject { record, organ }));
+                });
+            }
             if delete {
                 kit::button(w, row, "Delete this Record", move |w| {
                     w.set(message, None);

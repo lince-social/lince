@@ -859,6 +859,8 @@ pub fn area_controls(w: &mut World, parent: NodeIdx, area: ItemId, arrows: bool)
             w.emit(scope, name, Rc::new(area));
         });
     }
+    // Its cards' extension columns (RX3).
+    crate::columns::add_button(w, row, area);
 }
 
 #[cfg(test)]

@@ -2033,3 +2033,11 @@ Changes to the tables above. The decisions are `DECISIONS.md` RE-26 onwards.
 | RL | as round 4, and RL11–RL14 (the colours' run, RE-54), RL35–RL48 at work, RL49, RL51, RL52's line and arrowhead, RL53 (cards and arrows coloured, RE-55), RL50 changed (RE-56), RL55–RL69 (the editor, RE-53; RL56 changed: a window of its own, and a key for the Areas page), RL70's rules (saved with the Area, given back when it is declared) | RL23 and RL52's label (RE-57), RL54 (component authoring is not on the new core), RL71's report of skipped Areas (invalid rules are left out, silently) | as round 4 |
 | PC | as round 4, and PC72's "Configure Protein" on a Protein Area (RE-58) | as round 4 | as round 4 |
 | DE | as round 3, and DE30–DE35, DE37–DE38 (links, RE-59; DE32–DE34 changed), DE39–DE45, DE47–DE48 (pictures, RE-61), DE53–DE56 (diagrams, RE-62), DE57–DE61, DE63–DE64, DE68 (transclusion, RE-60), DE69–DE71 ("Transclude…") | DE36 (the tutorial's and the handbook's links), DE46 (a frame's controls panel), DE49–DE50, DE72–DE74 (drawings, RE-63), DE62 and DE65–DE66 (embedded documents and files: offered through "Open linked source"), DE67 (one limit for the whole interface), DE3–DE4, DE11, DE15, DE17–DE18, DE78, DE80–DE83 | DE29 (Content's Markdown), `description/shader*` (a render agent's) |
+
+## Status after round 6 (28 November: code only — nothing here was run)
+
+| Tool | Built (compiled, tests written and never run) | Not built (remaining) | Elsewhere |
+| --- | --- | --- | --- |
+| RX | as round 4, and RX3 changed (a popup of the Area's own button, with the columns' removal), RX4, RX27 (every field that is not archived), RX70–RX72 (RE-64) | RX12, RX15, RX16, RX18, RX19, RX51, RX76 | as round 3 |
+| RV | as round 3, and RV48 (extension columns), RV70 (the Fiote arrangement; its content a hosted part, RE-66), RV72 ("open-fiote-castle"), RV73 (the header; no app id yet), RV74, RV77 changed (the view owns the creation, RE-65), "Simulate" and "Inspect permitted Transfer experience" under "Record actions" (RE-67) | RV10, RV11, RV51, RV56, RV58, RV64, RV69, RV83, RV88 | RV71 (the store's "Fiote Castle": the backend's request, the assistant's tool), RV75 (the desktop tools' panels), RV76 (capture: the Stage's) |
+| DE | as round 5, and DE30 changed back to the product's: a link opens on a press in the text itself (RE-68) | as round 5 | as round 5 |

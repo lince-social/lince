@@ -210,7 +210,7 @@ fn extension_rows(inspection: &nucleus::record_extension::Inspection, mut id_of:
                     json!({ "id": f.id, "name": f.name, "kind": f.kind, "archived": f.archived, "choices": choices })
                 })
                 .collect();
-            let schema = json!({ "id": id_of(&d.uid), "revision": d.revision, "editable": d.editable, "fields": fields });
+            let schema = json!({ "id": id_of(&d.uid), "uid": d.uid, "revision": d.revision, "editable": d.editable, "fields": fields });
             let values = inspection.record.as_ref().map(|_| {
                 let v = inspection.values.get(&d.uid);
                 json!({ "attached": v.is_some_and(|v| v.attached), "revision": v.map_or(0, |v| v.revision), "writable": inspection.writable.contains(&d.uid), "fields": v.map(|v| v.fields.clone()).unwrap_or_default() })
@@ -598,6 +598,7 @@ mod tests {
         assert_eq!((r["uid"].clone(), r["name"].clone()), (json!("ext:r_A:r_S"), json!("Task")));
         assert_eq!(pair_of(r["uid"].as_str().unwrap_or("")), Some(("r_A", "r_S")));
         assert_eq!((r["schema"]["id"].clone(), r["schema"]["revision"].clone(), r["schema"]["editable"].clone()), (json!(42), json!(3), json!(true)));
+        assert_eq!(r["schema"]["uid"], json!("r_S"), "the identity a column's binding names");
         let field = &r["schema"]["fields"][0];
         assert_eq!(field["kind"], "select", "the editor's kinds: text, number, boolean, select, multi_select");
         let preset = &field["choices"][0]["assertions"][0];

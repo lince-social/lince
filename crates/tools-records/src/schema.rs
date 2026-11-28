@@ -1007,7 +1007,7 @@ mod tests {
     fn saved() -> Schema {
         let preset = Preset { concept: "needs".into(), object: Some("Dairy".into()), quantity: Some("2".into()), unit: None, stored: ("c_need".into(), Some("r_dairy".into()), None) };
         let choice = Choice { id: "open".into(), name: "Open".into(), archived: false, presets: vec![preset] };
-        Schema { id: 42, revision: 3, editable: true, fields: vec![Field { id: "state".into(), name: "State".into(), kind: Kind::Single, archived: false, choices: vec![choice] }] }
+        Schema { id: 42, uid: "r_S".into(), revision: 3, editable: true, fields: vec![Field { id: "state".into(), name: "State".into(), kind: Kind::Single, archived: false, choices: vec![choice] }] }
     }
 
     #[test]

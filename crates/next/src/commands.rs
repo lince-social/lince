@@ -360,6 +360,10 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
     if stage_command(id).is_some() || matches!(id, "view.zoom-in" | "view.zoom-out" | "view.spatial" | "view.flat" | "edit.toggle" | "edit.toggle-native" | "effect.edit") {
         return None;
     }
+    // The Record of a selected program window (records' RV73).
+    if id == "window.properties" {
+        return None;
+    }
     Some(match scope {
         Scope::Park => "This command requires a Park session.",
         Scope::Canvas3d => "Switch to the 3D view to use this command.",

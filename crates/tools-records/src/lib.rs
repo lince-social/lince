@@ -25,9 +25,11 @@
 //! | [`diagram`] | a Mermaid diagram rendered to a picture, off the Content thread (DE53–DE56) |
 //! | [`body`] | what a rendered body holds beyond text: links, embedded Records, pictures, "Transclude…" (DE30–DE71) |
 //! | [`view`] | the full Record view (RV) |
+//! | [`window`] | the Record of a program's window: its creation and its read-only header (RV73–RV77) |
 //! | [`ext`] | Record extensions: the Extension Editor (RX) |
 //! | [`schema`] | editing an extension schema: the editor's schema form (RX55–RX65) |
 //! | [`pick`] | the picker of Records and concepts (RX66–RX68) |
+//! | [`columns`] | extension columns under an Area's cards, "Add extension column…" (RX3, RX4, RX70–RX72) |
 //! | [`create`] | Record creation and search: the Record Castle (RC) |
 //! | [`protein`] | the Protein Castle: a query's form, its live results, saved Proteins (PC) |
 //! | [`relation`] | the relation Castle's colour rules: their model, checks and evaluation (RL35–RL53) |
@@ -40,6 +42,7 @@
 pub mod actions;
 pub mod assign;
 pub mod body;
+pub mod columns;
 pub mod create;
 pub mod date;
 pub mod description;
@@ -56,6 +59,7 @@ pub mod rules;
 pub mod runs;
 pub mod schema;
 pub mod view;
+pub mod window;
 
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
@@ -81,6 +85,8 @@ pub enum Kind {
     Protein(protein::ProteinDef),
     /// The relation colour rules' window: the rules of one Area (RL55–RL69).
     Rules(rules::RulesDef),
+    /// The Record of a program's window under its read-only header (RV73–RV77).
+    Window(window::WindowDef),
 }
 
 struct Shared {
@@ -90,6 +96,8 @@ struct Shared {
     proteins: Rc<protein::ProteinStore>,
     relations: Rc<rules::RelationStore>,
     bodies: Rc<body::Body>,
+    columns: Rc<columns::ColumnStore>,
+    windows: Rc<window::WindowStore>,
     /// The Extension Editors' settings, as declared (the chosen schema is read at save time).
     ext_defs: std::cell::RefCell<rustc_hash::FxHashMap<ItemId, ext::ExtensionsDef>>,
 }
@@ -113,7 +121,7 @@ impl Records {
         let views = Rc::new(view::ViewStore::new(w));
         // Rendered bodies everywhere open their links and embed Records through these tools.
         let bodies = body::install(w);
-        Records { shared: Rc::new(Shared { views, bodies, extensions: Rc::default(), castles: Rc::default(), proteins: Rc::default(), relations: Rc::default(), ext_defs: Default::default() }) }
+        Records { shared: Rc::new(Shared { views, bodies, extensions: Rc::default(), castles: Rc::default(), proteins: Rc::default(), relations: Rc::default(), columns: Rc::default(), windows: Rc::default(), ext_defs: Default::default() }) }
     }
 
     /// The Record views' state: per Record, what to save ([`view::ViewStore::snapshot`]).
@@ -133,11 +141,22 @@ impl Records {
         self.shared.relations.clone()
     }
 
+    /// The extension columns' state, per card: what [`columns::column`] is built with.
+    pub fn columns(&self) -> Rc<columns::ColumnStore> {
+        self.shared.columns.clone()
+    }
+
+    /// The window views' state: the window a view was opened for ([`window::WindowStore::window`]).
+    pub fn windows(&self) -> Rc<window::WindowStore> {
+        self.shared.windows.clone()
+    }
+
     /// The builder of an item of `kind`.
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {
             Kind::Protein(def) => protein::castle(def, self.shared.proteins.clone()),
             Kind::Rules(def) => rules::window(def, self.shared.relations.clone()),
+            Kind::Window(def) => window::view(def, self.shared.windows.clone(), self.shared.views.clone()),
             Kind::RecordView(def) => view::view(def, self.shared.views.clone()),
             Kind::Castle(def) => create::castle(def, self.shared.castles.clone(), self.shared.views.clone()),
             Kind::Extensions(def) => {
@@ -155,8 +174,12 @@ impl Records {
     /// these tools did not build.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<Kind> {
         // A castle first: once it shows a Record, its view's settings are kept under the same item.
+        // A window's view likewise.
         if let Some(d) = self.shared.castles.settings(w, item) {
             return Some(Kind::Castle(d));
+        }
+        if let Some(d) = self.shared.windows.settings(w, item) {
+            return Some(Kind::Window(d));
         }
         if let Some(d) = self.shared.views.def(item) {
             return Some(Kind::RecordView(d));
@@ -185,6 +208,7 @@ impl Records {
         self.shared.castles.forget(w, item);
         self.shared.proteins.forget(w, item);
         self.shared.relations.forget(w, item);
+        self.shared.windows.forget(w, item);
         self.shared.bodies.forget(w, item);
         self.shared.ext_defs.borrow_mut().remove(&item);
     }

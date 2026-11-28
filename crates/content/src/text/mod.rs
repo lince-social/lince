@@ -980,6 +980,25 @@ impl TextSys {
         acc.build_nodes(text, &self.scratch, update, parent, next_id, f64::from(origin[0]), f64::from(origin[1]), |_, _| {});
     }
 
+    /// The byte of `text` whose character is drawn at point `p` (logical px from the text box's
+    /// top-left), with the text laid out as it is shown — its style and faces, broken at `wrap`
+    /// —; none where no character is drawn (past a line's end, under the last line). For a press
+    /// on read-only text (a link inside a paragraph): Parley lays the text out again, as
+    /// [`TextSys::access_runs`] does, so a label keeps nothing for it and the layout paths are
+    /// untouched.
+    pub fn byte_at(&mut self, text: &str, style: &TextStyle, wrap: f32, faces: &[(std::ops::Range<usize>, u8)], p: [f32; 2]) -> Option<usize> {
+        if text.is_empty() || p[0] < 0.0 || p[1] < 0.0 {
+            return None;
+        }
+        self.parley_into_scratch(text, style, &[], faces);
+        self.scratch.break_all_lines(if wrap.is_finite() { Some(wrap) } else { None });
+        if p[1] >= self.scratch.height() {
+            return None;
+        }
+        let (cluster, _) = parley::Cluster::from_point_exact(&self.scratch, p[0], p[1])?;
+        Some(cluster.text_range().start)
+    }
+
     /// The characters of a monospace line for assistive technology (C-110), where
     /// [`TextSys::mono_line`] puts them on the cell grid — a character one cell, a wide one two, a
     /// tab to the next stop, a combining mark on the cell before it — as `TextRun` children of
@@ -1435,6 +1454,26 @@ pub(crate) mod tests {
                 assert!((w.max_content - p.max_content).abs() < 0.05, "{text:?}: {} vs {}", w.max_content, p.max_content);
             }
         }
+    }
+
+    #[test]
+    fn a_point_finds_the_byte_drawn_there() {
+        let mut sys = text_sys();
+        let st = style(16.0);
+        let text = "see the plan here";
+        let lay = sys.label(text, &st, f32::INFINITY);
+        let y = lay.lines[0].top + lay.lines[0].height * 0.5;
+        // Just inside the first and the last character.
+        assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [1.0, y]), Some(0));
+        assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [lay.width - 1.0, y]), Some(text.len() - 1));
+        // Bytes grow with x along a line.
+        let mid = sys.byte_at(text, &st, f32::INFINITY, &[], [lay.width * 0.5, y]).expect("a character in the middle");
+        assert!(mid > 0 && mid < text.len() - 1);
+        // Where nothing is drawn: past the line's end, under the text, before it.
+        assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [lay.width + 20.0, y]), None);
+        assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [1.0, lay.height + 5.0]), None);
+        assert_eq!(sys.byte_at(text, &st, f32::INFINITY, &[], [-1.0, y]), None);
+        assert_eq!(sys.byte_at("", &st, f32::INFINITY, &[], [1.0, 1.0]), None);
     }
 
     #[test]

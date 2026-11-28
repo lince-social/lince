@@ -1132,6 +1132,21 @@ impl World {
     }
 
     /// Sets a label's text and its colour spans.
+    /// The byte of label `n`'s text whose character is drawn at `point`, a point in the node's
+    /// own box as a press handler gets it (`Handlers::press`); none where no character is drawn,
+    /// and for a node that is not a laid-out label of proportional text. The text is laid out
+    /// again for the question (`TextSys::byte_at`): ask on a press, never per frame.
+    pub fn label_byte_at(&mut self, n: NodeIdx, point: [f32; 2]) -> Option<usize> {
+        let td = self.rows.text.get(&n)?;
+        if td.mono.is_some() {
+            return None;
+        }
+        let wrap = td.layout.as_ref()?.wrap;
+        let (text, style, faces) = (td.text.clone(), *self.styles.t(td.style), td.faces.clone());
+        let l = *self.styles.l(self.rows.lstyle[n as usize]);
+        self.text.byte_at(&text, &style, wrap, faces.as_deref().unwrap_or(&[]), [point[0] - l.padding[0], point[1] - l.padding[1]])
+    }
+
     /// Sets the ranges of a text node shown in other faces of its family (bold, italic: C-101);
     /// `None` shows it all in its style's face.
     pub fn set_text_faces(&mut self, n: NodeIdx, faces: Option<crate::text::Faces>) {

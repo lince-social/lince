@@ -19,6 +19,7 @@
 //! | [`place`] | placements of data-bound views (interim stand-in for `wire`) |
 //! | [`previews`] | live previews of workspaces the Stage draws over a node (Overview's cards) |
 //! | [`scroll`] | scroll containers of several elements sharing one offset, Content's |
+//! | [`columns`] | columns another tool adds to an Area's cards (Record extension columns) |
 //! | [`content`] | the thread: events, turns, deferred units, the loop |
 //! | [`harness`] | a stage double, the test protocol, the "readable" definition |
 //! | [`world`] | all Content state and the API components build with |
@@ -34,6 +35,7 @@ pub mod files;
 pub mod gate;
 pub mod harness;
 pub mod code;
+pub mod columns;
 pub mod image;
 pub mod jobs;
 pub mod term;

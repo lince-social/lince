@@ -726,10 +726,11 @@ pub struct MdLook {
 pub type TaskFn = Rc<dyn Fn(&mut World, &Block)>;
 
 /// What a host does when a link of rendered Markdown is opened, found in the World
-/// (`World::set_ext`): `(world, node, target)`, `node` being the link's control, whose item says
-/// where the text sits. With one installed, a block with links shows a control per link under
-/// its text — one Tab stop each; a press, Enter or Space opens it. With none, links are colour
-/// only.
+/// (`World::set_ext`): `(world, node, target)`, `node` being the text or the link's control,
+/// whose item says where the text sits. With one installed, a press on a link in the text itself
+/// opens it (the character under the point: `World::label_byte_at`), and a block with links
+/// shows a control per link under its text — the keyboard's way: one Tab stop each; Enter, Space
+/// or a press opens it. With none, links are colour only.
 pub struct OpenLink(pub Rc<dyn Fn(&mut World, NodeIdx, &str)>);
 
 /// Blocks a host builds itself, found in the World (`World::set_ext`): `(world, row, block,
@@ -864,6 +865,28 @@ impl World {
         true
     }
 
+    /// A press on the text `t` of block `b` opens the link under the point, where a host opens
+    /// links: `t` shows `b`'s text from byte `offset` on. Only the links that reach into the
+    /// text are kept; a text with none takes no press.
+    fn md_link_press(&mut self, t: NodeIdx, b: &Block, offset: u32) {
+        let Some(open) = self.ext::<OpenLink>() else { return };
+        let end = offset + self.rows.text.get(&t).map_or(0, |td| td.text.len() as u32);
+        let links: Vec<(Range<u32>, Arc<str>)> = b.links.iter().filter(|(r, _)| r.start < end && r.end > offset).cloned().collect();
+        if links.is_empty() {
+            return;
+        }
+        let h = self.rows.handlers.entry(t).or_default();
+        h.press = Some(Rc::new(move |w: &mut World, n: NodeIdx, point: [f32; 2], _clicks: u8, _mods: lince_wire::Mods| {
+            let Some(byte) = w.label_byte_at(n, point) else { return };
+            let byte = byte as u32 + offset;
+            if let Some((_, target)) = links.iter().find(|(r, _)| r.contains(&byte)) {
+                (open.0)(w, n, target);
+            }
+        }));
+        let item = self.rows.item[t as usize];
+        self.hit_dirty.insert(item);
+    }
+
     fn md_block_in(&mut self, parent: NodeIdx, b: &Block, look: &MdLook, on_task: Option<TaskFn>, owned: bool) -> NodeIdx {
         let indent = b.indent.saturating_sub(1) as f32 * look.body.size * 1.2;
         let mut row_l = LayoutStyle::row().w(Sizing::Fill(1.0)).gap(look.body.size * 0.4);
@@ -906,12 +929,14 @@ impl World {
                 self.set_text_faces(t, faces(b, false));
                 // Read by a screen reader as text, by character and word (C-110).
                 self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+                self.md_link_press(t, b, 0);
             }
             BlockKind::Heading(n) => {
                 let style = TextStyle { size: (look.body.size * heading_scale(*n)).round(), colour: look.strong, ..look.body };
                 let t = self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
                 self.set_text_faces(t, faces(b, true));
                 self.semantics(t, Semantics { role: Role::Label, name: Some(b.text.clone()), ..Default::default() });
+                self.md_link_press(t, b, 0);
             }
             BlockKind::Code { .. } => {
                 let frame = self.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(look.body.size * 0.5).clip(), Visual { fill: look.code_fill, radius: 4.0, ..Visual::NONE });
@@ -945,6 +970,7 @@ impl World {
                 let t = self.rich_label(row, fill, style, b.text.clone(), colours(b, look));
                 self.set_text_faces(t, faces(b, false));
                 self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+                self.md_link_press(t, b, 0);
             }
             BlockKind::Rule => {
                 self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: look.rule, ..Visual::NONE });
@@ -955,6 +981,8 @@ impl World {
                     let t: Arc<str> = Arc::from(b.text.get(r.start as usize..r.end as usize).unwrap_or(""));
                     let n = self.label(row, fill, style, &t);
                     self.semantics(n, Semantics { role: Role::Label, ..Default::default() });
+                    // A cell shows a piece of the block's text: its links are that far in.
+                    self.md_link_press(n, b, r.start);
                     if *head && !t.is_empty() {
                         self.set_text_faces(n, Some(Arc::from([(0..t.len(), crate::text::face_bits::BOLD)])));
                     }

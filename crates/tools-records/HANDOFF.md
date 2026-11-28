@@ -10,6 +10,58 @@ tables at its end, one per round); how it does it, and every departure from the 
 
 Workstream `records` (from 27 November); coordinator `main`. Message content is Boards' (RE-3).
 
+## Round 6 (28 November, code only — nothing of rounds 4 to 6 was run)
+
+Built and wired into lince-next (`DECISIONS.md` RE-64 to RE-68):
+
+- **Extension columns** (`src/columns.rs`; RX3, RX4, RX70–RX72): "Add extension column…" on a
+  Protein Area (the third of `rules::area_controls`) opens a panel of every schema's fields; a
+  choice adds a column under every card of the Area — the editor's form narrowed to that field
+  (`ext::form` with `ExtState::column`), through `lince_tool_hosts::ExtensionColumn`. Bindings
+  live in Content's `columns::Columns`; the Program saves them as the Area's setting
+  `area.extension-columns` ("extension-columns") and gives them back in `records::area_declared`.
+- **A program window's Record** (`src/window.rs`, the kind `records.window-record`; RV73, RV74,
+  RV77): the command "Window properties" on a selected program window places a view that
+  creates the window's Record and shows it under the read-only header. The header follows
+  `window::Windows`, fed from the workspace model's window list.
+- **The Fiote Castle** (RV70, RV72): `view::Arrangement::Fiote`, its content the key
+  **`lince_tool_hosts::FioteCastle`** (`(world, parent, record)`; none installed: "The Fiote's
+  conversations are not available here yet."); "open-fiote-castle" places one (the setting
+  `record.fiote`).
+- **"Simulate"** ("open-simulation" with the Record) and **"Inspect permitted Transfer
+  experience"** ("record-trust-subject"; the Program emits the Trust tools' "trust-open") under
+  "Record actions".
+- **A link opens in the text itself**: Content's `TextSys::byte_at` / `World::label_byte_at`
+  and `markdown`'s press on a block's text; the controls under the text stay for the keyboard.
+
+Tests written, never run: `columns::tests` (2), `window::tests` (1), Content's
+`columns::tests` (1) and `text::tests::a_point_finds_the_byte_drawn_there`, one more block of
+`crates/next/src/records.rs`'s second test.
+
+**Left, and what each waits on:**
+- **`relation_castle.rs`**: the arrows' labels (RE-57): the Stage's edges carry no text; a
+  render agent's.
+- **`description/assets.rs`**: "Draw…", native drawings, "Edit drawing…" (RE-63): the Drawing
+  tool is not on the new core.
+- **`description/shader*`**: a render agent's (`main`, 28 November).
+- **The window Record, beyond what is built** (RE-65):
+  - the app id: the glue's `Window.app_id` is uncommitted Compositor work; when it is in, the
+    glue's window list should carry it and the Program call `window::Windows::set_app`;
+  - the same Record for a window in a later run, and a restored view finding its window again:
+    both need the window's saved Program placement as its identity (the glue knows it);
+  - the command acts on a *selected* window (edit mode); the focused one needs the glue to say
+    which window has the keyboard;
+  - RV75 (the desktop tools' panels under "Record actions") and RV76 (capture exclusion).
+- **The Fiote Castle's content and its store entry** (RV70–RV71): `crates/tools-fiote` installs
+  `FioteCastle`; the store's entry needs the backend's request for the local Organ's Fiotes.
+- **Columns:** a card that is built keeps its schema query after its Area's last column is
+  removed, until it is next released (RE-64).
+
+## Waits on the backend
+
+- The local Organ's Fiotes (RV71), for the store's "Fiote Castle".
+- A connection state for Content ("No Cell connection", PC39, PC48).
+
 ## Round 5 (28 November, code only — nothing of rounds 4 and 5 was run)
 
 Built and wired into lince-next (`DECISIONS.md` RE-53 to RE-63; `PARITY.md`, "Status after round 5"):
@@ -44,35 +96,7 @@ holds another workstream's two uncommitted hunks** (the sample Cell: `practice::
 `SRC=<dir> scripts/commit.sh` (as this round did), or use `--hunks`, which now places a kept
 hunk correctly.
 
-**Left, and what each waits on:**
-- **`relation_castle.rs`**: the arrows' labels (RE-57): the Stage's edges carry no text; a
-  render agent's.
-- **`description/assets.rs`**: "Draw…", native drawings, "Edit drawing…" (RE-63): the Drawing
-  tool (`drawing`, spaces) is not on the new core. Stored pictures already show.
-- **`record_extensions.rs`, `record_extensions/ui.rs`**: extension columns (RX70–RX72, RX3,
-  RX4). The plan, the same shape as the colours (no Area is declared again):
-  1. Content: beside `tint::Tints`, a store of an Area's column bindings (one signal per Area;
-     a binding is the backend's `schema:<schema uid>:<field id>`).
-  2. `components::protein`'s card builder: an effect that, for each binding, builds a 180 px cell
-     under the card and hands it to a new key, `lince_tool_hosts::ExtensionColumn`
-     (`(world, cell, record, binding)`).
-  3. Here: `ext::column` — the editor's `form` narrowed to that field (as the Dropdown Sand is,
-     without its choice-only test), a state per item and binding, its query
-     (`RecordQuery::Extensions`) the card item's; "Schema unavailable or not attached. Open
-     Extensions to attach it." and "Field unavailable" (RX71). The adapter's schema rows need the
-     schema's `uid` beside its `id` (`adapter/records.rs`, `extension_rows`).
-  4. "Add extension column…" as a third button of `rules::area_controls`: a popup listing every
-     schema's fields that are not archived (RX27); a choice adds the binding to the store (at
-     most 32, none twice) and emits an event the Program saves as an Area setting and gives back
-     in `records::area_declared`, as it does the rules.
-- **`full_record.rs`, `full_record/window.rs`, `full_record/window/creation.rs`**: the
-  application-window header and the window Record's creation (RV73–RV77) need window Records,
-  which the new core does not make yet (Park's "Record actions"; the Program's `programs.rs`
-  knows windows' titles and app ids, not their Records). The Fiote variant (RV70–RV72) needs the
-  assistant's conversations as a hosted part (`crates/tools-fiote`, which codex is building now) and the
-  backend's "local Organ's Fiotes" request. The Command variant of the creation form (RC2, RC3,
-  RC11, RC26, RC68–RC71) is covered by Files' Command Castle ("Find Command", "New Command" in
-  `crates/tools-files/src/command.rs`): nothing to build here.
+**Left after round 5:** see round 6 above, which built the extension columns and the window Record.
 
 ## State (28 November, round 4: the port to completion — code only, nothing of round 4 was run)
 

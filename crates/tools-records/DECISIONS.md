@@ -475,6 +475,60 @@ between possible readings.
   core yet (`drawing`, spaces). Stored pictures show (RE-61); storing one from a drawing, native
   drawings and "Edit drawing…" come with it.
 
+## Round 6 (28 November): extension columns, the window header, links in the text (code only)
+
+- **RE-64 — An Area's extension columns are a store beside the colours, and a column is the
+  editor's form narrowed to one field** (RX3, RX4, RX70–RX72; `src/columns.rs`). Bindings (the
+  backend's `schema:<schema uid>:<field id>`) live in Content's `columns::Columns`, one signal per
+  Area; the Protein Area's card builder makes a 180 px scrolling cell per binding and hands it to
+  `lince_tool_hosts::ExtensionColumn`. The column asks for nothing in the Area's query: each card
+  that is built opens one query of its Record's schemas (`RecordQuery::Extensions`), shared by its
+  columns and paused with the card. Its draft and undo step are kept per card and binding under
+  the card's kept scope. A schema row now carries the schema's `uid` (the adapter's
+  `extension_rows`), which is what a binding names across runs.
+  - *Changed:* the panel "Add extension column" is a popup of the Area's own button, not a second
+    editor window; it lists every field that is not archived as "<schema> · <field> · <type>" in
+    one filtered list, and also the Area's columns with "Remove" (the product removed a column in
+    the template settings, which the new core does not have).
+  - *Changed:* a relation view's card, which otherwise keeps its spawn size, becomes as tall as its
+    content once its Area has a column.
+  - *Known:* after an Area's last column is removed, a card that is built keeps its schema query
+    until it is next released (it is then never resumed).
+
+- **RE-65 — A window's Record is made by its view, under an identity the view keeps** (RV73,
+  RV74, RV77; `src/window.rs`, the kind `records.window-record`). The command "Window properties"
+  (the product's "inspect window Record") places, for the first selected program window, a view
+  that asks for a plain Record titled as the window (`RecordAction::Create`) and then shows it in
+  full under the header "Application metadata · read only", "Title", "App ID", "Window". The
+  header follows `window::Windows`, which the Program fills from the Stage's window list; a view
+  restored in a later run has no live window and shows what it saved, with "Window: closed or
+  unavailable".
+  - *Changed (RV77):* the product's view waited for "its original Park session" to finish the
+    creation. Here the view owns the creation: its identity is saved with it until the Record
+    exists, so a restored view simply asks again and the backend returns the first Record (RC54).
+    "Creating window Record…", the failure and "Retry Record creation" are as the product's.
+  - *Not built:* the app id (the glue's `Window.app_id` is not committed yet:
+    `window::Windows::set_app` is ready for it); a window found again after a restart, and one
+    Record per window across runs (both need the window's saved placement as its identity: the
+    glue's); the Park panels under "Record actions" (RV75: the desktop tools'); capture
+    exclusion (RV76: the Stage's).
+- **RE-66 — The Fiote Castle is the Record view's Fiote arrangement, its content a hosted part**
+  (RV70, RV72): `view::Arrangement::Fiote` shows the title and, in place of the sections, what
+  `lince_tool_hosts::FioteCastle` builds, or "The Fiote's conversations are not available here
+  yet." "open-fiote-castle" (the Fiote's Record) places one at 880 × 660 unless one of that Fiote
+  is open. The store's "Fiote Castle" (RV71) needs the backend's request for the local Organ's
+  Fiotes: the assistant's tool's.
+- **RE-67 — "Inspect permitted Transfer experience"** is offered under "Record actions" for a
+  Record of kind person or organ. The view says "record-trust-subject" with the Record; the
+  Program names it by its identity and emits the Trust tools' "trust-open": a tool never sees a
+  Record's uid.
+  "Simulate" beside it says "open-simulation" with the Record, the name Life's castle uses; the
+  Program answers it (today with a line: the Simulation Castle is not on the new core).
+- **RE-68 — A link opens where it is read** (DE30): Content's labels answer which byte is under
+  a point (`World::label_byte_at`, laid out again with Parley for the question), and a press on
+  a block's text opens the link there. The controls under the text stay: they are the
+  keyboard's way to each link and say its target.
+
 ## Measurements
 
 - **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in

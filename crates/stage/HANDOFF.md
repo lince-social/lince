@@ -241,6 +241,95 @@ code (unit tests in each new file, `gesture.rs`, `host-drm/src/input/mod.rs`, `n
 extended and may assert the old behaviour in two places: keyboard focus after a workspace switch
 (now the workspace's last, DS-113) and a second button pressed during a move (now swallowed).
 
+### The port's second round (28 November, six lines of `port-chunks.md`; code only, never compiled or run)
+
+Decisions DS-120 to DS-123. Every file below was written against the code read, with no `cargo`
+run at all; the unit tests beside the code have never run.
+
+| Line of the list | State | Where |
+| --- | --- | --- |
+| `customization/layout.rs` (tiling gap) | built, ticked | `Stage::set_tiling_gap` (`shell/tiling/steps.rs`, DS-120); the Program: `crates/next/src/theme.rs` (`stage_gap`), `StageSide::take_tiling_gap` |
+| gesture sensitivity and threshold; Overview's edge scroll speed | built (their files were ticked) | `GestureSettings`, `Stage::set_gesture_settings` (`shell/workspaces.rs`, DS-121), read with the input settings (`crates/next/src/input_settings.rs`); `lince_tools_workspace::overview::set_edge_speed` |
+| `assertion_castle/input.rs` (row drag) | built, ticked | Content's held press (`crates/content/src/held.rs`, `World::on_held`); `crates/tools-boards/src/assertions/drag.rs` |
+| `time_castle/motion.rs` | cards slide: built. Bands falling in, out, blending: **not built**, unticked | `shell/slides.rs` (DS-122), `stage/cards.rs` (`place_anchored`) |
+| `layout/engine.rs` (a Sand as a container) | built but for overflow (Clip, Scroll): unticked | `lince_wire::container`, `shell/containers.rs` (DS-123), `crates/next/src/containers.rs`, `crates/tools-workspace/src/layout_container.rs` |
+| `area_effects.rs` (bodies for every item in a drawn Area's reach) | **not built**: the design is below | — |
+
+**What to check first when this compiles and runs** (nothing here was seen):
+- A slide's cadence: `row_slides_due` writes at `now` when the input tick's deadline fires. If
+  cards judder against the frame, evaluate the springs at the output's next present time instead
+  (one line: the time passed to `Spring::at`).
+- `layout_solve` resizes a member with `resize_item`, which sends the element a `Configure`; an
+  element that reports a natural size in answer comes back through `card_natural_size` →
+  `layout_natural`, which solves again. It settles when the size stops changing; an element
+  whose natural size depends on its width in a way that never settles would loop a solve per
+  transaction (not seen; guard with a "solved this turn" flag if it shows).
+- A member dropped by the user: `owner_moved` is reached only through `is_owner`, which now
+  includes layout members; check the three call sites in `stage/input.rs` take that path for a
+  plain element.
+- The held press: Content gets `Motion` for every pointer event while a press is held on a
+  control (it always did); the row drag writes a signal only when the row under the pointer
+  changes.
+
+**Left, with its design**
+1. **The Time Castle's bands falling in and out (TC37).** The bands are strokes of one node drawn
+   by Content. Each band needs a node of its own (`crates/tools-life/src/castle/mod.rs`, the two
+   `face::band` loops) and a node ease on the Stage: a `PropPatch::Ease { slot, from, to,
+   opacity, omega, epoch }` beside `Spin`, kept in a list like `shell/spin.rs` and stepped by the
+   same look as a slide (`row_slides_due` is the model: closed-form spring, a deadline of
+   `input_deadline`, nothing at rest). Content keeps a leaving band's node for 700 ms. No GPU
+   code.
+2. **Overflow of a container (Clip, Scroll).** `Placements::clip` is a `ClipGpu` slot in each
+   root record and nothing sets it. Clip: one `ClipGpu` per container (its box, in world units,
+   `node` 0), written when the container moves or is resized, its slot in every member's root.
+   Whether the root-level clip draws correctly is render's to validate first (lavapipe), since no
+   frame has used it. Scroll: an offset per container added to the members' corners in
+   `layout_solve` and `layout_ride`, clamped to the content extent the solver already returns,
+   moved by the wheel over the container in `pointer_axis` when nothing inside takes it.
+3. **Bodies for every canvas item in a drawn Area's reach (`area_effects.rs`).** Today only a
+   graph owner's cards are bodies (`spawn_bodies`). The design, all in `stage/cards.rs` and a new
+   shell file, no Dynamics change:
+   - **Who:** while a workspace holds at least one drawn Area that is on (`set_owner_areas` with
+     `AreaDef::drawn`), every native row of that workspace that is shown, not removed, not pinned
+     to the screen, not tiled, not a container's member, not an Area element and not a body
+     already, and whose box meets the Area's reach (the Area's box grown by the reach radius; all
+     rows for `Reach::Unlimited`).
+   - **Enrol:** `DynCmd::AddBody` with the row's pose and box, `BodyKind::Dynamic`, no source; the
+     row's authority becomes `Physics` and what it was is kept (`enrolled: HashMap<Row,
+     Authority>`). Enrolment is looked at only when a drawn Area comes, goes, moves or changes
+     (`set_owner_areas`, `owner_moved`), when an element is added to the workspace, and when the
+     user drops one (`owner_moved`'s path): nothing per frame, and a body at rest sleeps in
+     Dynamics, so rest costs nothing.
+   - **The pointer:** `hold_body`, `release_body`, `body_resized` and the removal's
+     `recycle_after_body` already do the right thing for a body; they are gated by
+     `is_graph_body`, which must also say yes for an enrolled row (one line, but every caller of
+     it must be read: groups, `set_body_group`, `remove_tree`).
+   - **Leaving:** when the last drawn Area of the workspace goes, or it is switched off:
+     `DynCmd::RemoveBody` for every enrolled row, authority back to what it was. A snapshot
+     published before `DynEvent::Removed` may still move the row once; it stays where physics
+     left it.
+   - **Saving:** a saved element moved by an Area has a stale saved pose. When the workspace's
+     `DynState` goes from `Awake` to `Settled`, save `SetPlacement` poses for the enrolled rows
+     that moved, as one batch that is no undo step (the Program's `Adder::record` lane, or the
+     Stage's own `saved.push` with group 0).
+   - **Which Records:** forces act only on bodies whose Record the Area's filter allows (R44); a
+     body with no Record is sorted, scaled and shielded but never pulled. The Stage knows a
+     card's Record (`SpawnRow`) and no other element's: Content has to name an element's Record
+     (`ShellRequest`, one field) for a placed Record view to be pulled. Until then "Move every
+     Record" moves cards only, and every item is sorted and scaled.
+   - **Why it was not written here:** it changes who answers `is_graph_body` and what
+     `Authority` an authored element has, for every element of a workspace, and none of it can be
+     compiled or run under the port's order; a mistake would break the relation view and the
+     Kanban for whoever draws an Area.
+
+**For whoever commits hunks through a private index (`07` §5):** do not apply zero-context hunks
+with `git apply --cached --unidiff-zero`. It places a pure insertion by its *new-file* line
+number, so with another workstream's earlier hunk of the same file left out, the lines land that
+many lines off in the committed blob while the working tree stays right (three of this round's
+commits did; `032f54a6` moved the lines back). Build the blob instead: HEAD's lines with the
+chosen hunks' new lines in place of their old ones, `git hash-object -w`, `git update-index
+--cacheinfo` into the private index.
+
 ### Next steps, in order
 
 **Where shell stopped (28 November, the owner's wrap-up: no more tests or measurements).**

@@ -69,9 +69,9 @@ const FIELD: &str = "extensions.field";
 const TITLE_ONLY: &str = "record.title-only";
 const OPEN: &str = "record.properties-open";
 /// A Protein Castle's name, slug and query as typed (PC79).
-const PROTEIN_NAME: &str = "protein.name";
-const PROTEIN_SLUG: &str = "protein.slug";
-const PROTEIN_QUERY: &str = "protein.query";
+pub(crate) const PROTEIN_NAME: &str = "protein.name";
+pub(crate) const PROTEIN_SLUG: &str = "protein.slug";
+pub(crate) const PROTEIN_QUERY: &str = "protein.query";
 /// A Record Castle whose form finds and creates Commands (RC2).
 const CASTLE_COMMAND: &str = "castle.command";
 /// A Protein Area's query, as the Program saves it (`tools::protein_def`).

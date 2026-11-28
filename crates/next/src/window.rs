@@ -1023,6 +1023,17 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
     // A data directory the interface never ran on (the product's first start): one workspace,
     // saved before anything else of this run; it gets its default elements below like any other.
     let mut first_ops: Vec<SceneOp> = Vec::new();
+    // The product's first start on a directory the previous interface used: its saved workspaces,
+    // once (`import_old`); the line it says is shown once the notices are installed. A document
+    // that does not read leaves the scene empty, and the workspace below is made as on any first
+    // start.
+    let mut import_notice: Option<Arc<str>> = None;
+    if lent_tray.is_some()
+        && let Some(imported) = crate::import_old::first_start(&config.data_dir, &mut scene)
+    {
+        first_ops.extend(imported.ops);
+        import_notice = Some(imported.notice);
+    }
     if scene.workspaces.is_empty() {
         let op = SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace { workspace: lince_scene::Workspace::new(Pid::generate(), "Workspace 1", 0), settings: Vec::new() }));
         scene.apply(&op).map_err(|e| io::Error::other(format!("the first workspace: {e}")))?;
@@ -1143,14 +1154,15 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
     let interner = Arc::new(Mutex::new(Interner::default()));
     let pushed = Arc::new(AtomicU64::new(0));
     let sink = senders.pop().map(|mut tx| {
-        // The purge, then the seed, through the Stage's own queue: the journal has the elements
-        // before any change the Stage saves to them.
-        if !purge_ops.is_empty() {
-            tx.push(Batch { group: 0, ops: purge_ops });
-        }
-        // A first start's workspace, before its default elements.
+        // A first start's workspace or the import of the previous interface's, then the purge
+        // (which may take an imported workspace that was in the trash too long), then the seed,
+        // through the Stage's own queue: the journal has the elements before any change the Stage
+        // saves to them.
         if !first_ops.is_empty() {
             tx.push(Batch { group: 0, ops: first_ops });
+        }
+        if !purge_ops.is_empty() {
+            tx.push(Batch { group: 0, ops: purge_ops });
         }
         let mut seeds = seeded.clone().unwrap_or_default();
         seeds.extend(seeded_others.iter().cloned());
@@ -1516,6 +1528,10 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         let workspace_tools = crate::elements::declare(&mut c.w, if start_shown { &placed_elements } else { &[] }, canvas);
         // What the Program says in a line (P-79): `World::notices`, said at each turn's end.
         crate::notice::install(&mut c.w, &workspace_tools);
+        // What the import of the previous interface's workspaces did, said with the first lines.
+        if let Some(line) = import_notice.clone() {
+            c.w.notices.push(line);
+        }
         let model = workspace_tools.model();
         let tools = if start_shown {
             if let (Some(item), Some(def)) = (area_item, &def) {

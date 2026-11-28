@@ -84,6 +84,7 @@ mod folders;
 mod grants;
 mod headless;
 mod heap_audit;
+mod import_old;
 mod input_settings;
 mod launch;
 mod lesson;

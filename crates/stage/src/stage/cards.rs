@@ -339,6 +339,10 @@ impl<H: Host> Stage<H> {
         }
         // A shield (a composition's own Area isolates it, CC11).
         spec.immunity = def.immunity;
+        // An Area the user drew: its shape, reach, forces, scale, depth and filter.
+        if let Some(drawn) = &def.drawn {
+            drawn.apply(&mut spec, s);
+        }
         Some(spec)
     }
 

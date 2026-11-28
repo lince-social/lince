@@ -600,6 +600,63 @@ a snapshot check of lince-next starts from nothing and checks the whole backend.
   of each Content turn as `World::remove` (`elements::carry_out`, closing a removed terminal's
   session); the Stage saves the removal (DS-36).
 
+## Areas the user draws (28 November; code only, never run)
+
+The Areas workstream's round: Areas of influence the user draws, across `lince-wire`, the Stage's
+card code, `lince-tools-workspace` and the Program. **Nothing was run**: `cargo check --tests` of
+`lince-wire`, `lince-stage`, `lince-tools-workspace` and `cargo check --bins --tests` of
+`lince-next` only. The tests beside the code were written and never run. Parity: AR in
+`crates/tools-workspace/PARITY.md`.
+
+**How an Area is built**
+- **An ordinary element.** A drawn Area is a placement whose content is `Content::Area`, with its
+  Area record (shape, reach, depth, on or off) and its behaviour in settings it owns: `area.drawn`
+  (the mark), `area.name`, `area.force`, `area.target`, `area.sort`, `area.scale`,
+  `area.immunity`, `area.filter` (`src/areas.rs`, `from_saved`, `settings_of`, `record_of`). The
+  Stage moves, resizes, selects and deletes it like any item, and saves that itself.
+- **Added and restored** through the additions' path: `areas::Program::create` builds the
+  `NewItem` and calls `store::add`; `store::restorable` takes Areas marked `area.drawn` beside the
+  Protein Areas; `store::declare_in` hands them to `areas::declare`; `store::forget` drops them.
+- **Declared** (`areas::declare`, once per item, under the item's kept scope): the tools' builder
+  (`lince_tools_workspace::areas::view::area`), then three effects — the filter's query
+  (`hold_query`, keys only), what the Stage gets (`World::areas` with `AreaDef::drawn`, sent again
+  when the settings, the item's size or the matches change), and the Area record
+  (`SceneOp::SetArea` through `Adder::record`, no undo step). Settings are saved by
+  `saving::watch`.
+- **To the physics thread:** `lince_wire::DrawnArea` rides in `AreaDef::drawn`; the Stage's
+  `inner_area` (`crates/stage/src/stage/cards.rs`) applies it to the `AreaSpec` it sends, and
+  keeps the Area at its item as the item moves (`owner_moved`). `lince-dynamics` is unchanged: its
+  rules already took every part.
+- **Drawing** (`src/area_draw.rs`): while `Areas::tool` holds a tool, one element covers the
+  output (layer `CORNER − 1`) as a value region; on release the Area is asked for as an offset
+  from the view's centre, screen px divided by the zoom `Areas` hears from the shell.
+- **The tab** is `lince_tools_workspace::areas::page` (`Tab::Areas` of the edit panel); it hosts
+  Records' `lince_tool_hosts::RelationRules` when installed.
+- `areas::install` is called in `window.rs` beside `records::install`, and lazily by `declare`:
+  the other runs (`boards.rs`, `lesson.rs`, `workspace.rs` tests) get it at the first Area.
+
+**What is left, and why**
+1. **Only an owner's cards are bodies.** The Stage gives a body to the cards an owner places (a
+   relation view's, a Kanban's); other canvas items have none, so a drawn Area moves, sorts and
+   scales cards only. Making every canvas item a body is the Stage's and Dynamics' (collisions
+   between all items, drags as `Hold`/`Release`): not a small edit. `area_effects.rs` stays
+   unticked for it.
+2. **The force moves nothing without a filter** (R44). The filter is a Protein query typed as
+   text, or "Move every Record". Its editor (the Protein Castle on the Area) is Records'.
+3. **Not built:** the Area's colour and opacity; a hole (`Content::Portal` is never placed);
+   Record changes on entry and exit and creation defaults (`area_mutation*.rs`,
+   `area/creation.rs`: the backend is deferred); position and size as panel fields (Content has no
+   request that moves or resizes an element); the depth as a volume in the 3D view and drawing in
+   a 3D workspace (new GPU code; the offset assumes the flat camera); polygon by clicks (the Drawn
+   tool is freehand); sound.
+4. **Not checked, because nothing was run:** whether strokes beyond an element's box show (the
+   reach preview's dashed line); that a value region with no thumb reports the pointer's fraction
+   of its box (the drawing layer and the target handle rely on it); that `CORNER − 1` is a layer
+   the Stage accepts above the canvas; a new Area's place in the stacking order (on top until the
+   Stage's "send to back" exists; only its 10 px band takes the pointer).
+5. An Area whose filter was cleared keeps its last query held until the Area goes (Content has no
+   call that ends one query of an item).
+
 ## Build, test, measure
 
 All cargo commands go through the shared guard (07 §4); the scripts do it.

@@ -288,7 +288,9 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
                 (build.0)(w, page);
             }
         }
-        Tab::Customization | Tab::Areas => {}
+        // Areas of influence the user draws (`areas`).
+        Tab::Areas => crate::areas::page::page(w, page, workspace),
+        Tab::Customization => {}
     }
 }
 

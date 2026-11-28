@@ -297,6 +297,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
         (t.forget)(w, items);
     }
     crate::saving::forget(w, items);
+    crate::areas::forget(w, items);
     let Some(p) = w.ext::<Placing>() else { return };
     let before = p.sands.borrow().len();
     p.sands.borrow_mut().retain(|s| !items.contains(&s.item));
@@ -403,6 +404,9 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 p.tools.declare(w, item, &title, Kind::ProteinArea(def));
                 // Its relation colour rules, if it saved any (records, RL70).
                 crate::records::area_declared(w, item, &n.settings);
+            } else if crate::areas::is_drawn(&n.settings) {
+                // An Area of influence the user drew (`areas`).
+                crate::areas::declare(w, item, n, ws.unwrap_or(p.canvas.get()));
             }
         }
         _ => {}
@@ -465,7 +469,9 @@ pub fn add_at(w: &mut World, mut items: Vec<NewItem>, at: Option<[f64; 2]>) -> b
 pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
     let Some(w) = scene.workspaces.get(&ws) else { return Vec::new() };
     let protein = |pid: Pid| pid != skip && matches!(scene.settings.get(&(pid, Text::from("area.protein"))), Some(Value::Text(_)));
-    let areas: BTreeSet<Pid> = w.z_order.iter().copied().filter(|pid| scene.areas.contains_key(pid) && protein(*pid)).collect();
+    // Areas of influence the user drew (`areas`) are restored like Protein Areas.
+    let drawn = |pid: Pid| pid != skip && matches!(scene.settings.get(&(pid, Text::from(crate::areas::DRAWN))), Some(Value::Bool(true)));
+    let areas: BTreeSet<Pid> = w.z_order.iter().copied().filter(|pid| scene.areas.contains_key(pid) && (protein(*pid) || drawn(*pid))).collect();
     w.z_order
         .iter()
         .filter_map(|pid| scene.placements.get(pid))

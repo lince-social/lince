@@ -41,6 +41,8 @@
 mod access;
 mod adapter;
 mod adding;
+mod area_draw;
+mod areas;
 mod backend;
 mod boards;
 mod bus;

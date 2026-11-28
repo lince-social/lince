@@ -33,6 +33,7 @@
 //! ([`Workspace::builder`]), keeps the workspace's state in [`Workspace::model`] and carries out
 //! what [`model::Model::take_ops`] hands it.
 
+pub mod areas;
 pub mod confirm;
 pub mod edit;
 pub mod keys;

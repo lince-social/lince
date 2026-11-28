@@ -1282,3 +1282,62 @@ modifier in `native/shortcuts/model.rs`; i18n keys `RecentWindows`, `RecentHelp`
 
 Which lines are the Stage's: the session, its keys and its order (RS8, RS9, RS12–RS17), and what
 is listed (RS14). The card, its rows and the press on a row (RS1–RS7, RS10, RS11) are the list's.
+
+## AR. Areas of influence the user draws
+
+From `crates/interface/src/native/area.rs`, `area_effects.rs`, `area_input.rs`, `area_target.rs`,
+`area_drawing.rs`, `topology/area_reach.rs`, `topology/area_summary.rs`, `topology/areas.rs`,
+`area_panel.rs`, `area_panel/maintenance.rs`, `area/creation.rs`, `area/editing.rs` and
+`area_effects/ui.rs`, and `01` §3.3 with `01b` R44–R47. Built in `src/areas.rs` (the model),
+`src/areas/view.rs` (the Area on the canvas), `src/areas/page.rs` (the panel's tab) and, in the
+Program, `crates/next/src/areas.rs` (saving, restoring, what the physics thread gets) and
+`crates/next/src/area_draw.rs` (drawing with the pointer). Written and compiled; never run (the
+owner's order of 28 November).
+
+| # | The product | Here | |
+| --- | --- | --- | --- |
+| AR1 | a tool in hand: Square, Circle or Drawn, taken in the Areas tab while edit mode is on | "Draw Square", "Draw Circle", "Draw Drawn"; the button reads "Drawing: …" while its tool is in hand, a second press puts it down | built |
+| AR2 | a Square or Circle is dragged from a corner, both sides the drag's longer one | the same (`areas::regular`) | built |
+| AR3 | a Drawn outline follows the pointer, a sample every 3 px, thinned to 128 points | the same (`areas::sample`) | built |
+| AR4 | the shape shows while it is drawn | strokes over the drawing layer | built |
+| AR5 | an outline that crosses or touches itself is refused: "Use at least three points. The outline cannot cross or touch itself." | the same, in the tab's status line | built |
+| AR6 | a right click, leaving edit mode, another workspace, the window losing focus cancel | Escape (on the tool's button or the canvas), leaving edit mode and another workspace shown put the tool down; a right click and focus loss are not heard by a component | **changed** |
+| AR7 | drawing ignores presses with Ctrl held (they pan) | not built: while a tool is in hand every press on the canvas draws; the wheel still zooms | dropped (the layer is one value region) |
+| AR8 | 256 Areas per canvas: "This Box already has 256 areas." | "This canvas already has 256 Areas." | built |
+| AR9 | the new Area is selected and named by its shape | it becomes the Area the tab shows; its name is "Area of influence" until named | **changed** |
+| AR10 | drawing in the 3D view on the Area plane | flat workspaces only: the offset from the view's centre assumes the flat camera | not built |
+| AR20 | the outline of each Area on the canvas, in its colour | the outline in the accent colour (grey when off), a light tint inside a Square | built; the Area's own colour and opacity are not (AR87) |
+| AR21 | the label of its effects: force, sorting, immunity, size, sound | "{name} · Attract 800 · Sorting → · Immunity: Isolation · Size ×1.5 · Off" | built, without sound (media) |
+| AR22 | force arrows toward or away from the target | eight arrows around the target and its cross | built |
+| AR23 | the sorting direction with "Start" | an arrow along the axis in the sort's direction | **changed** |
+| AR24 | the selected Area's reach preview, "Force range · Unlimited" | the line in the summary; a limited reach also as a dashed outline — the square, or the shape grown by the radius. It is drawn from the Area's own element: whether strokes beyond an element's box show is the Stage's (not checked, nothing was run) | built |
+| AR25 | the behaviour summary on a selected Area: matching, quantity, assignments | reach, what it matches and how many Records, target, sorting, depth; Record changes are not part of a drawn Area yet (AR88) | built in part |
+| AR26 | Areas in the 3D view with their depth as a volume | the Area's element stands on its plane like any item; the depth is said in the summary, no volume is drawn (it would need new GPU code) | not built |
+| AR27 | only the outline takes the pointer; the inside is canvas | a 10 px band along the box (`BodyHit::Band`), as a Protein Area | built |
+| AR28 | moved and resized on the canvas in edit mode; a Drawn outline resized with its box | the Stage's own move and resize of the element; the outline is kept as fractions of the box | built |
+| AR40 | the target tool: a handle dragged on the canvas | "Place target on the canvas": a handle inside the Area's box, dragged by the Stage as a value control; each move sets the target | built; the handle stays inside the Area's box (the fields take any offset) |
+| AR41 | Escape cancels and puts the target back | the same, on the button and on the canvas; Enter or "Done placing the target" keeps it | built |
+| AR42 | "Reset target to the centre" | the same | built |
+| AR43 | the target moves with the Area and keeps its offset on a resize | the same (an offset from the centre in units) | built |
+| AR50 | name, up to 80 characters | "Area name" | built |
+| AR51 | position and size fields | not fields: the tab says the size and that the Area is moved and resized on the canvas (Content has no request that moves or resizes an element) | **changed** |
+| AR52 | shape: Square, Circle; a Drawn outline kept | "Make it a Square", "Make it a Circle" | built |
+| AR53 | force range: unlimited, square, follow shape, with the radius 0–100,000 | "Force range" and "Reach radius" | built |
+| AR54 | depth 1–100,000, following the smaller side until set | "Depth" (empty: follows) and "Depth follows the smaller side" | built |
+| AR55 | force: Attract or Repel, strength 0–1,000,000 (zero: off), Simple or Newtonian | "Force direction", "Force strength", "Force law", and the line that says why the force moves nothing | built |
+| AR56 | sorting on or off, horizontal or vertical, reversed, strength | the same four | built |
+| AR57 | immunity: off, isolation, external, internal, containment, all | "Immunity mode" | built |
+| AR58 | size multiplier 0.05–20 and "Reset size multiplier to 1" | the same | built |
+| AR59 | an invalid draft stays in its field, marked: "Not saved. …" | the same, with the range; Escape puts the Area's value back; a field follows the Area when it changes elsewhere | built |
+| AR60 | matching properties, all or any, up to 16 rules | a filter: a Protein query whose matches are the Records the force moves, with "Move every Record" and "No filter" and the count of matches | **changed**: Sands have no properties on the new core; the query's own editor is Records' (the Protein Castle) |
+| AR61 | "Use a Protein filter for existing Sands" | the same filter (AR60) | built as AR60 |
+| AR62 | the Area on or off | "Area: On / Off" | built |
+| AR63 | delete the Area | "Delete selection" once the Area is selected on the canvas, through the deletion confirmation | built |
+| AR64 | the list of the workspace's Areas | "Areas in this workspace", the shown one marked; the selected Area is the one shown | built |
+| AR65 | relation colour rules of the Area | Records' part, hosted when installed (`lince_tool_hosts::RelationRules`) | hosted |
+| AR80 | forces, sorting, the size multiplier and immunity act on items (R44–R47) | the Area reaches the physics thread with its shape, reach, force and target, sorting, multiplier, immunity, depth and matches (`AreaDef::drawn`, stage `inner_area`). The bodies of the physics are the cards an owner places (a relation view's, a Kanban's): other canvas items are not bodies on the new core yet, so only cards are moved, sorted and scaled | built for cards |
+| AR85 | Protein spawn from the panel ("Make this a Protein Area") | Records' (the Protein Castle makes one) | not here |
+| AR86 | hole | not built: needs the Stage's portal content | not built |
+| AR87 | the Area's colour and opacity | not built | not built |
+| AR88 | Record changes on entry and exit, creation defaults for new Records | not built (the backend's part is deferred) | not built |
+| AR89 | graph layout of an ordinary Area | the relation view's (Records) | not here |

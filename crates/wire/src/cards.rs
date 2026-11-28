@@ -17,7 +17,7 @@
 //!                               ◀─────────  UiEvent::AreaOf { world, area } per Area
 //! ```
 
-use crate::dynamics::{AreaId, GraphLayout, Immunity, Sort};
+use crate::dynamics::{AreaId, AreaSpec, Force, GraphLayout, Immunity, Reach, RecordSet, Shape, Sort};
 use crate::gpu::StyleId;
 use std::sync::Arc;
 
@@ -155,11 +155,59 @@ pub struct AreaDef {
     /// The Area as a shield against other Areas' effects (`05z` §5; a placed composition's own
     /// Area is `Isolation`, CC11).
     pub immunity: Immunity,
+    /// An Area the user drew: what it adds to the rectangle. `None`: a column, a bin, a shield.
+    pub drawn: Option<Box<DrawnArea>>,
 }
 
 impl Default for AreaDef {
     fn default() -> Self {
-        AreaDef { key: 0, rect: [0.0; 4], sort: None, attract: false, immunity: Immunity::None }
+        AreaDef { key: 0, rect: [0.0; 4], sort: None, attract: false, immunity: Immunity::None, drawn: None }
+    }
+}
+
+/// What an Area the user drew adds to its [`AreaDef`] (`05z` §1–§2, R44–R47): the drawn shape
+/// and the reach, its forces, its size multiplier, its depth, and the Records its forces move.
+/// Lengths are in the owner's units; points are offsets from the centre of [`AreaDef::rect`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawnArea {
+    /// The drawn shape, inside the rectangle.
+    pub shape: Shape,
+    pub reach: Reach,
+    /// Attraction and repulsion; a target is an offset from the rectangle's centre.
+    pub forces: Vec<Force>,
+    /// The size multiplier of the items inside (R46).
+    pub scale: f64,
+    /// Spatial worlds: how far the Area reaches from its plane.
+    pub depth: f64,
+    /// The Records its filter allows (R44). `None`: no filter — its forces move nothing, while
+    /// sorting, scale and immunity take every item.
+    pub selector: Option<Arc<RecordSet>>,
+    /// Off: the Area is kept and drawn, and does nothing.
+    pub active: bool,
+}
+
+impl DrawnArea {
+    /// Puts the drawn Area's own parts into `spec`, which the Stage made for the rectangle;
+    /// `scale` is the owner's scale (units per unit of the owner's space).
+    pub fn apply(&self, spec: &mut AreaSpec, scale: f64) {
+        let by = |p: [f64; 2]| [p[0] * scale, p[1] * scale];
+        spec.shape = match &self.shape {
+            Shape::Rect { half } => Shape::Rect { half: by(*half) },
+            Shape::Ellipse { half } => Shape::Ellipse { half: by(*half) },
+            Shape::Polygon(points) => Shape::Polygon(points.iter().map(|p| by(*p)).collect()),
+        };
+        spec.reach = match self.reach {
+            Reach::Unlimited => Reach::Unlimited,
+            Reach::Square { radius } => Reach::Square { radius: radius * scale },
+            Reach::Shape { radius } => Reach::Shape { radius: radius * scale },
+        };
+        spec.forces = self.forces.iter().map(|f| Force { target: f.target.map(by), ..*f }).collect();
+        spec.scale = self.scale;
+        spec.depth = self.depth;
+        spec.selector = self.selector.clone();
+        spec.active = self.active;
+        // Drawn Areas are not columns side by side: the right edge is inside.
+        spec.exclude_right_edge = false;
     }
 }
 

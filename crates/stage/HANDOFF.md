@@ -1531,3 +1531,8 @@ DR-88).
 
 - `shell/program_asks.rs` (new, DS-96): what a program asks about its own window — `set_window_parent` (a dialog over its parent, above it, moving with it, in its workspace and screen layer, hidden with it), `program_move` / `program_resize` (the press a window holds becomes the Stage's move or resize grab), `program_maximise` / `program_minimise` (the user's flags), and for desktop automation `asked_command`, `asked_command_busy`, `canvas_workspaces`.
 - Hooks, one line each: `Screen::parents` (`shell/screen.rs`), `window_parents_unmapped` in `input_window_unmapped`, `window_children_follow` in `move_row`'s window branch, `window_children_tick` in `input_tick` (`stage/input.rs`); no GPU-path code, nothing per frame while no window has a parent.
+
+## From Areas (28 November; additive, code only, never run)
+
+- `crates/wire/src/cards.rs`: `AreaDef::drawn: Option<Box<DrawnArea>>` (default `None`) — the drawn shape, reach, forces, size multiplier, depth, matches and on/off of an Area the user drew, with `DrawnArea::apply(&mut AreaSpec, scale)`; re-exported from the crate root.
+- `stage/cards.rs`, `inner_area`: one `if let` applies it after the rectangle's own fields, so the Area follows its item through `owner_moved` like a column. The Program's side is `crates/next/src/areas.rs`.

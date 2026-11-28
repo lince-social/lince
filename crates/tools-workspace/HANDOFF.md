@@ -598,3 +598,8 @@ the hosted parts' keys (EL-57), a popup's Escape for late fields (EL-58), DD11. 
 tutorial's cut-out and gate (EL-40, EL-43), the picker's name field (EL-54).
 
 `DECISIONS.md` ("What remains") keeps the same list against the decisions.
+
+## Made by Areas under main's one-off (2026-11-28, Elements ended; code only, never run)
+
+- `src/areas.rs`, `src/areas/view.rs`, `src/areas/page.rs` (new): Areas of influence the user draws — the model and the `Areas` World extension, the Area on the canvas, and the panel's Areas tab (parity AR). In `edit.rs` one arm (`Tab::Areas => areas::page::page`), in `lib.rs` one `pub mod` line.
+- The Program's side, what is left and what was never checked: `crates/next/HANDOFF.md`, "Areas the user draws".

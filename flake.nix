@@ -204,7 +204,6 @@
             install -Dm644 share/wayland-sessions/lince.desktop "$out/share/wayland-sessions/lince.desktop"
             substituteInPlace "$out/share/wayland-sessions/lince.desktop" \
               --replace-fail "Exec=lince-park-session" "Exec=$out/bin/lince-park-session"
-            cp -r share/licenses/lince-smithay-capture "$out/share/licenses/"
             cp -r share/licenses/smithay "$out/share/licenses/"
             # The interface's CJK face, in releases packaged since the interface was switched
             # (crates/next/src/cjk.rs looks in share/lince/fonts beside bin/).
@@ -1112,8 +1111,6 @@
                 install -Dm644 crates/vendor/bevy-ui/LICENSE-APACHE "$out/share/licenses/bevy-ui/LICENSE-APACHE"
               ''
               + lib.optionalString withPark (''
-                install -Dm644 crates/vendor/smithay-capture/LICENSE.txt "$out/share/licenses/lince-smithay-capture/LICENSE.txt"
-                install -Dm644 crates/vendor/smithay-capture/CREDITS.md "$out/share/licenses/lince-smithay-capture/CREDITS.md"
                 install -Dm644 crates/vendor/smithay/LICENSE.txt "$out/share/licenses/smithay/LICENSE.txt"
               '' + installParkSession pkgs);
 

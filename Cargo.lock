@@ -9694,15 +9694,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lince-smithay-capture"
-version = "0.8.0"
-dependencies = [
- "smithay",
- "wayland-protocols",
- "wayland-server",
-]
-
-[[package]]
 name = "lince-stage"
 version = "0.1.0"
 dependencies = [
@@ -15911,8 +15902,6 @@ dependencies = [
  "cgmath",
  "cursor-icon",
  "downcast-rs 1.2.1",
- "drm",
- "drm-ffi",
  "drm-fourcc",
  "encoding_rs",
  "errno",

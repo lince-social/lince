@@ -69,7 +69,6 @@ members = [
     "crates/av",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",
-    "crates/vendor/smithay-capture",
     "crates/vendor/bevy-ui",
     "crates/vendor/bevy-ui-render",
     "crates/vendor/bevy-render",

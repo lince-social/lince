@@ -83,6 +83,19 @@ invocations of three runs each: the median of nine, range in brackets):
 | One block edited in a 2,000-block body (C-126) | re-cut around the edit 42.9 µs [38.7–61.5]; the whole cut 2.10 ms [1.65–3.78] |
 | The 2,000-block document read upward, 300 wheel steps of 240 px | median 0.3–0.5 µs, p95 262–459 µs per wheel step (round 4: p95 299–491) |
 
+## Made by Life under main's one-off (27 November)
+
+- **The Protein Area hears "Record selected"** (`crates/components/src/protein.rs`; Life's TC60–TC61,
+  `crates/tools-life/DECISIONS.md` LF-27): `ProteinDef::listen_record_selection` (off in
+  `ProteinDef::new`). An Area with it on listens, in its kept scope, for `protein::RECORD_SELECTED`
+  (the payload is the Record, `u64`: a Time Castle's selected entry) and re-issues its query as
+  `record {id}` (`World::hold_query` on its own subscription) — the text of Records' `RecordQuery::Record`,
+  which the Program answers by the Record's id. While one of its Records has an edit not yet saved
+  (`World::save_status` of the card's fields, the body and the quantity is not `Clean`) the query stays
+  and its status line reads `protein::UNSAVED_EDITS`. The binding now keeps a notice signal
+  (`PerItem<Bound>`). The switched query is view state: the Program saves nothing new. Test:
+  `tests/tools.rs::a_listening_area_shows_the_selected_record_unless_edits_are_unsaved`.
+
 ## Made by the Program under main's one-off (27 November, round 11)
 
 - **components/src/editor.rs:** a document with no file grant is saved by its owner. Ctrl+S sends

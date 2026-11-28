@@ -150,6 +150,50 @@ fn a_relation_view_arranges_by_the_graph_and_links_its_members() {
     assert_eq!(d.edges_of(1), Some(998));
 }
 
+/// Life's TC60–TC61: an Area that listens shows the Record a Time Castle's selection names, by
+/// its id, unless one of its Records has an edit not yet saved.
+#[test]
+fn a_listening_area_shows_the_selected_record_unless_edits_are_unsaved() {
+    use lince_components::protein::{RECORD_SELECTED, UNSAVED_EDITS};
+    use lince_content::reactive::RtExt;
+    let (mut d, tools) = setup();
+    let mut def = ProteinDef::new("Tasks", "tasks", 7);
+    def.listen_record_selection = true;
+    d.w().add_item(1, "Tasks", tools.builder(Kind::ProteinArea(def)));
+    d.w().add_item(2, "Quiet", tools.builder(Kind::ProteinArea(ProteinDef::new("Quiet", "tasks", 8))));
+    d.place(1, [0.0, 0.0], [600.0, 60.0], Lod::Live);
+    d.place(2, [0.0, 400.0], [600.0, 60.0], Lod::Live);
+    d.pump();
+    snapshot(&mut d, 7, vec![row(1, "Buy milk", -1, "task", &[]), row(2, "Review", -1, "task", &[])]);
+    d.pump();
+    let queries = |d: &StageDouble, sub: u32| -> Vec<String> {
+        d.c.w.store.out.iter().filter_map(|r| match r {
+            Request::Subscribe { sub: s, query, .. } if *s == sub => Some(query.to_string()),
+            _ => None,
+        }).collect()
+    };
+    let select = |d: &mut StageDouble, record: u64| {
+        let name = d.w().rt.event_name(RECORD_SELECTED);
+        let root = d.w().rt.root();
+        d.w().emit(root, name, std::rc::Rc::new(record));
+        d.pump();
+    };
+    // An edit of a member not yet saved: the selection is not followed, and the Area says why.
+    let pending = d.w().mutate(1, 3, Value::Int(0));
+    select(&mut d, 42);
+    assert_eq!(queries(&d, 7), ["tasks"], "the query stays");
+    d.attach();
+    assert!(d.c.w.rows.semantics.iter().any(|(n, s)| s.name.as_deref() == Some("status") && d.c.w.rows.is_live(*n) && d.c.w.text_of(*n).as_deref() == Some(UNSAVED_EDITS)), "TC61");
+    // Saved: the next selection re-issues the Area's query for that one Record, by its id.
+    d.c.bus.push_back(Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id: pending, result: Ok(MutationOk { record_rev: 2, warnings: vec![], created: None }) }) });
+    d.pump();
+    select(&mut d, 42);
+    assert_eq!(queries(&d, 7), ["tasks", "record 42"], "TC60");
+    assert!(!d.c.w.rows.semantics.iter().any(|(n, s)| s.name.as_deref() == Some("status") && d.c.w.rows.is_live(*n) && d.c.w.text_of(*n).as_deref() == Some(UNSAVED_EDITS)), "the notice is gone");
+    // An Area that does not listen is untouched.
+    assert_eq!(queries(&d, 8), ["tasks"]);
+}
+
 #[test]
 fn a_match_only_filter_places_nothing_and_hands_its_matches_to_dynamics() {
     let (mut d, tools) = setup();

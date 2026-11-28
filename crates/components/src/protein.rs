@@ -49,11 +49,19 @@ pub struct ProteinDef {
     pub view: View,
     /// "Assertion arrows: on": connect members using the links field.
     pub arrows: bool,
+    /// "Record selected listener: on" (Life's TC60): the Area hears [`RECORD_SELECTED`] in its
+    /// event scope and shows that one Record.
+    pub listen_record_selection: bool,
 }
+
+/// The event a Time Castle emits when an entry is selected; its payload is the Record (`u64`).
+pub const RECORD_SELECTED: &str = "Record selected";
+/// Why a selection is not followed while the Area's Records have unsaved edits (Life's TC61).
+pub const UNSAVED_EDITS: &str = "Save the current Record edits before selecting another occurrence.";
 
 impl ProteinDef {
     pub fn new(title: &str, query: &str, sub: SubId) -> ProteinDef {
-        ProteinDef { title: title.into(), query: query.into(), sub, card: CardDef::default(), columns: 1, gap: 16.0, group_x: None, group_y: None, spawn: SpawnMode::AtSource, view: View::Cards, arrows: false }
+        ProteinDef { title: title.into(), query: query.into(), sub, card: CardDef::default(), columns: 1, gap: 16.0, group_x: None, group_y: None, spawn: SpawnMode::AtSource, view: View::Cards, arrows: false, listen_record_selection: false }
     }
 }
 
@@ -105,7 +113,7 @@ pub fn protein_area(def: ProteinDef) -> Builder {
 /// (query, placements, groups, filter, arrows) once, in the item's kept scope; the builder makes
 /// its rows, and makes the binding too if the binder never ran.
 pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Binder) {
-    let bound: Rc<PerItem<()>> = Rc::default();
+    let bound: Rc<PerItem<Bound>> = Rc::default();
     let (b2, d2) = (bound.clone(), def.clone());
     let binder: lince_content::world::Binder = Rc::new(move |w: &mut World, item| {
         b2.get_or_make(w, item, |w| bind(w, item, &d2));
@@ -122,7 +130,14 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
         }
         w.rows.handlers.entry(t).or_default().drag = true;
         let sub = def.sub;
+        // The data binding lives as long as the Area, not only its rows (C-50): its query, the
+        // placements it makes and their arrows go on while its own box is not shown.
+        let notice = bound.get_or_make(w, item, |w| bind(w, item, &def)).notice;
         let status = w.bound_label(col, LayoutStyle::default(), card::text(12.0, MUTED), move |w| {
+            let said = w.get(notice);
+            if !said.is_empty() {
+                return said;
+            }
             let n = w.sub_keys(sub).len();
             match w.store.subs.get(&sub) {
                 Some(s) if s.closed.is_some() => "Closed · rejoin the view".into(),
@@ -131,18 +146,21 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
             }
         });
         w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-
-        // The data binding lives as long as the Area, not only its rows (C-50): its query, the
-        // placements it makes and their arrows go on while its own box is not shown.
-        bound.get_or_make(w, item, |w| bind(w, item, &def));
     });
     (builder, binder)
 }
 
+/// What the Area's binding keeps for its rows.
+struct Bound {
+    /// What the Area says instead of its status: why a selection was not followed.
+    notice: lince_content::reactive::Signal<Arc<str>>,
+}
+
 /// The Area's data binding: the query, membership as placement operations, groups, the
 /// match-only filter and the arrows among members. Made once per Area, in its kept scope.
-fn bind(w: &mut World, item: ItemId, def: &ProteinDef) {
+fn bind(w: &mut World, item: ItemId, def: &ProteinDef) -> Bound {
     let sub = def.sub;
+    let notice = w.signal(Arc::<str>::from(""));
     // The subscription: every member's keys; full rows for what the cards show (C13: summary
     // fields for every member, full rows for Live members — the window is the whole result
     // until the backend splits it).
@@ -157,7 +175,28 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) {
     let keys_only = def.view == View::MatchOnly;
     // The query belongs to the Area (C-45, C-50): live while the Area exists, whether its own
     // box is shown or not, ended when it is closed; one the Program opened stays the Program's.
-    w.hold_query(item, sub, def.query.clone(), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only });
+    let demand = SubDemand { live: true, window: 0..u32::MAX, fields: fields.clone().into(), keys_only };
+    w.hold_query(item, sub, def.query.clone(), demand.clone());
+    if def.listen_record_selection {
+        // A selection made elsewhere in the event scope (a Time Castle's entry): the Area shows
+        // that one Record — its query re-issued as `record {id}`, which the Program answers by
+        // the Record's id — unless one of its Records has edits not yet saved (Life's TC60–TC61).
+        let name = w.rt.event_name(RECORD_SELECTED);
+        // What a card can edit: its own fields, and a Record's title, body and quantity.
+        let mut edited = fields.clone();
+        edited.extend(["body", "quantity"].iter().filter_map(|f| w.schema.id(f)));
+        w.listen(name, move |w, msg| {
+            let Some(record) = msg.payload.downcast_ref::<u64>().copied() else { return };
+            let records: Vec<RecordId> = w.store.subs.get(&sub).map(|s| s.keys.iter().map(|k| s.records.get(k).copied().unwrap_or(*k)).collect()).unwrap_or_default();
+            let unsaved = records.iter().any(|r| edited.iter().any(|f| w.save_status(*r, *f) != lince_content::text::session::SaveStatus::Clean));
+            if unsaved {
+                w.set(notice, Arc::from(UNSAVED_EDITS));
+                return;
+            }
+            w.set(notice, Arc::from(""));
+            w.hold_query(item, sub, format!("record {record}").into(), demand.clone());
+        });
+    }
     let tpl = card::compile(w, &def.card, None);
     let fit_height = def.view != View::Relation;
     let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
@@ -280,4 +319,5 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) {
             w.set_edges(item, &pairs, rgba(120, 130, 160, 255));
         });
     }
+    Bound { notice }
 }

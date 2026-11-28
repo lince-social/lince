@@ -19,14 +19,20 @@
 //! | [`run`] | The steps carried out; waits, expectations, the paint check, pictures, stress |
 //! | [`requirements`] | The requirements of `Lince.lingua` tied to their cases |
 //! | [`suite`] | `lince-next drive`: the selection, a process and a directory per case, the report |
-//! | [`laboratory`] | The suite started from the running program ("open-laboratory") |
+//! | [`laboratory`] | "open-laboratory": the panel opened from the running program; a report in one line |
+//! | [`panel`] | The Laboratory's panel, the store's "Laboratory": selections, Stop, Stress, Export, progress and results |
+//! | [`resources`] | What each element holds, sorted and paged, with its start-up issues |
+//! | [`showoff`] | The Showoff workspace inside the running program |
 
 pub mod case;
 pub mod find;
 pub mod input;
 pub mod laboratory;
+pub mod panel;
 pub mod requirements;
+pub mod resources;
 pub mod run;
+pub mod showoff;
 pub mod suite;
 
 /// What a driven window run is given (`WindowOptions::drive`).

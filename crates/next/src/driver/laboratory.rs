@@ -1,73 +1,19 @@
-//! The Laboratory from the running program (insight's IF4, "open-laboratory"): the interface
-//! suite started as a process of its own, on a temporary Cell of its own, and its result said in
-//! a line (`World::notices`). The user's workspace and data are not touched and stay usable while
-//! it runs; one run at a time.
-
-use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+//! The Laboratory from the running program (insight's IF4, "open-laboratory"): its panel
+//! ([`super::panel`]) placed in the workspace shown. The panel starts the driver's suites, each as
+//! a process of its own on a temporary Cell of its own, shows a run's progress and results, and
+//! can stop it; a finished run is said in a line too ([`said`], `World::notices`). The user's
+//! workspace and data are not touched and stay usable while a run goes on; one run at a time.
 
 use lince_content::world::World;
 
-/// Said when the suite starts, and when it is asked for again while it runs.
-pub const STARTED: &str = "Laboratory: running the interface cases on a temporary Cell…";
-pub const BUSY: &str = "Laboratory: the interface cases are still running.";
-
-/// Whether a suite started from the program is running.
-static RUNNING: AtomicBool = AtomicBool::new(false);
-
-/// Starts the interface suite, unless one runs; its summary is said when it ends.
+/// Opens the Laboratory's panel, unless one is shown.
 pub fn open(w: &mut World) {
-    if RUNNING.swap(true, Ordering::AcqRel) {
-        w.notices.push(Arc::from(BUSY));
-        return;
-    }
-    let poster = w.poster();
-    let started = std::thread::Builder::new().name("laboratory".into()).spawn(move || {
-        let said = suite("all");
-        RUNNING.store(false, Ordering::Release);
-        poster.post(move |w: &mut World| w.notices.push(Arc::from(said.as_str())));
-    });
-    match started {
-        Ok(_) => w.notices.push(Arc::from(STARTED)),
-        Err(e) => {
-            RUNNING.store(false, Ordering::Release);
-            w.notices.push(Arc::from(format!("Laboratory: the cases could not be started: {e}").as_str()));
-        }
-    }
+    super::panel::open(w);
 }
 
-/// Runs `lince-next drive --suite SELECTION` and waits for it: what to say of its report.
-fn suite(selection: &str) -> String {
-    let report = std::env::temp_dir().join(format!("lince-laboratory-{}.json", std::process::id()));
-    let _ = std::fs::remove_file(&report);
-    let exe = match std::env::current_exe() {
-        Ok(exe) => exe,
-        Err(e) => return format!("Laboratory: this program's file was not found: {e}"),
-    };
-    let mut command = std::process::Command::new(exe);
-    command.arg("drive").arg("--suite").arg(selection).arg("--report").arg(&report).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    // The cases' processes set the Stage's driver settings themselves, and start at the base
-    // priority, as every program started from here.
-    lince_stage::gpu::driver_env::remove_from(&mut command);
-    match crate::launch::at_base(|| command.status()) {
-        Ok(_) => summary(&report),
-        Err(e) => format!("Laboratory: the cases could not be started: {e}"),
-    }
-}
-
-/// One line for a report file: how many cases passed, the first failure with its file, line and
+/// One line for a report: how many cases passed, the first failure with its file, line and
 /// reason, and where the report is.
-fn summary(report: &Path) -> String {
-    let Some(read) = std::fs::read_to_string(report).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) else {
-        // No report: the suite did not start (a requirement without its case, a case that does
-        // not read). The command says why on its standard error.
-        return "Laboratory: the suite did not start; run `lince-next drive --suite all` to read why.".into();
-    };
-    said(&read, &report.display().to_string())
-}
-
-fn said(report: &serde_json::Value, path: &str) -> String {
+pub(super) fn said(report: &serde_json::Value, path: &str) -> String {
     let count = |key: &str| report.get(key).and_then(serde_json::Value::as_u64).unwrap_or(0);
     let (passed, failed) = (count("passed"), count("failed"));
     let first = report.get("cases").and_then(serde_json::Value::as_array).and_then(|cases| cases.iter().find(|c| c.get("passed").and_then(serde_json::Value::as_bool) != Some(true)));

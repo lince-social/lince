@@ -102,6 +102,8 @@ pub const KINDS: &[Entry] = &[
     Entry { kind: crate::records::PROTEIN, name: "Protein Castle", description: "Build a query and browse live results.", size: lince_tools_records::protein::SIZE, group: StoreGroup::Castles },
     // The Relation Castle (`records`, RL1): an Area of Influence, placed by `records::relation_area`.
     Entry { kind: crate::records::RELATION, name: "Relation Castle", description: "Connected Records pull toward one another, settle around their spawn center and repel overlapping cards.", size: crate::records::RELATION_SIZE, group: StoreGroup::Castles },
+    // The Laboratory's panel (`driver::panel`): the driver's suites, the stress run, resources.
+    crate::driver::panel::ENTRY,
 ];
 
 /// A tool crate wired into the Program (P-69): the saved scene's native kinds it builds, which of
@@ -128,7 +130,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: &[ToolKinds] = &[crate::sync::TOOLS, crate::sands::TOOLS, crate::fiote::TOOLS, crate::media::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
+pub const TOOLS: &[ToolKinds] = &[crate::driver::panel::TOOLS, crate::sync::TOOLS, crate::sands::TOOLS, crate::fiote::TOOLS, crate::media::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,

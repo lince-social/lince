@@ -1461,8 +1461,9 @@ lince-next drive --suite all --list                   # what would run, and what
   added: a case's `covers` line must agree with the mapping). Any other word after `--suite` runs
   the bundled cases with that tag: `components`, `showoff`, `stress`, `resources`.
 - **From the running program.** The Information page's "Laboratory" button ("open-laboratory",
-  `insight.rs`) calls `driver::laboratory::open`: `drive --suite all` as a process at the base
-  priority, one at a time, its summary said in a line (`World::notices`) with the report's path.
+  `insight.rs`) calls `driver::laboratory::open`: the Laboratory's panel is placed (below, "The
+  panel"); its selections run `drive` as a process at the base priority, one at a time, each
+  run's summary said in a line too (`World::notices`) with the report's path.
 - **In `window::run`** (five hunks): the driven Stage host; no wait for the relation view's cards;
   `driver::run::run` just before the hold; `"drive"` in the record. `adding.rs`: `Job::Locate`
   and `Adder::locate` (`Stage::control_on_screen` and whether the item is hidden, answered on
@@ -1516,17 +1517,47 @@ beside the code: `driver::case::tests` (2), `input::tests` (2), `requirements::t
 - `wait rest` with a blinking caret (frames may never stop: the step then fails after 40 s);
 - the fixture scene with zero Records (`fixtures::generate` with `records: 0`).
 
-**Not ported, with the reason** (their lines stay unticked in `port-chunks.md`):
+**Not ported, with the reason** (its line stays unticked in `port-chunks.md`):
 - `laboratory/fiote.rs`: a case that talks to the assistant needs its control names (codex's
   `crates/tools-fiote`) and `cell::fiote::laboratory`'s preparation of a real conversation.
-- `laboratory/interface/protein_lifecycle.rs`: its case file is not written.
-- `laboratory/resources.rs`: the per-Sand resource table and the start-up issues.
-- `laboratory/showoff.rs`: a showoff workspace inside the running program, and its 3D workbench.
-- `laboratory/workspace.rs`: the Laboratory's own panel (selections, Stop, Stress, Export).
+
+**Added the same evening (code only, never compiled, never run)**
+- **`cases/protein-lifecycle.case`** (`drive --suite lifecycle`): preview in a Protein Castle,
+  "Change presentation…" for the cards, an update, "Undo presentation" for the removal. New step
+  `retitle "Title" "New title"` (`driver/run.rs`): a text edit of the title of the Record a live
+  result shows, on the Content thread. Names read from the code, not from a run: the status line
+  is the label `status`, a result's value is a label named by its column (`Title`), a card's
+  title is the label `head`; `protein-filter.case` was corrected the same way.
+- **The panel** (`driver/panel.rs`; the store's "Laboratory", kind `laboratory.panel`;
+  "open-laboratory" places it, one per program). A selection starts `lince-next drive` as a
+  process at the base priority and reads its standard error for progress ("case N of M", the
+  failures); "Stop" writes the run's stop file (`drive --stop FILE`: the suite ends the case in
+  flight and starts no other; the report says `stopped` and `total`); "Run all" is
+  `--suite all,lifecycle,components,resources` (several selections, comma-separated); "Stress"
+  writes a case with the panel's frame budget (20 or 40 ms) and Sand limit (8,192 or 32,768);
+  "Export results" writes the session's reports and the resource table to
+  `$TMPDIR/laboratory-<time>.json`. Its state (`panel::Lab`) is made under the root at first use:
+  nothing was added to `window::run`. Dropped: "Behavior", "Load Park report", "Return", the
+  gallery's "Previous"/"Next" (the module comment says why).
+- **Resources** (`driver/resources.rs`, the panel's "Sand resources", "Sort resources", "Next
+  Sands"): per element, Content's live rows, text bytes, fields, rows taking input, lists, its
+  queries with the Records they hold, its cards; from the Stage (`Adder::standing`, a new `Job`)
+  its workspace, hidden, what moves it, moved within a second (`last_move_ns` is compared with
+  `lince_wire::now_ns()`: check the clock at the first run). Start-up issues: no builder, shown
+  and not built, a query that ended or still loads. Not counted: pictures, GPU memory or time per
+  element; the graphics device's line.
+- **The Showoff workspace** (`driver/showoff.rs`, the panel's "Showoff workspace"): a saved
+  workspace named "showoff", shown if it exists, else created and filled in one action
+  (`store::add_at` at the canvas's origin, sent right after `workspace::show`: the Stage thread
+  carries both out in order; the items are declared for the canvas Content believes shown then —
+  check the Sands list of the panel after the first run). Not there: the shader mesh, the 3D
+  sculpture, the workbench's Room and bracket (drawing work on the 3D layers), and the scene
+  inspector's Showoff-only controls (they need an example scene and the request lane in
+  `scene_doc`).
 
 **Next:** compile; run `drive --suite all` (null host) and fix the names it reports; a lavapipe
-run with `--host headless` for the three paint checks; then the panel, as an ordinary element
-listing `suite::BUNDLED` with a button per selection and the report's rows.
+run with `--host headless` for the paint checks; open the panel and run "Edit checks", then
+"Stop" during "Run all".
 
 ## Chunk 5e's life, files and media lines (28 November evening; written only, never compiled or run)
 

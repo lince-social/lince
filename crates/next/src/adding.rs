@@ -95,12 +95,29 @@ pub type HeldDone = Box<dyn FnOnce(&mut World, Vec<crate::overview::Held>) + Sen
 /// What runs on the Content thread once a workspace turned to 3D or flat: whether it changed.
 pub type SpatialDone = Box<dyn FnOnce(&mut World, bool) + Send>;
 
+/// How the Stage holds one item's placement: its Stage workspace, whether it is hidden, what
+/// moves it, and whether its pose changed within the last second.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Standing {
+    pub workspace: u8,
+    pub hidden: bool,
+    pub moved_by: &'static str,
+    pub moving: bool,
+}
+
+/// What the Stage thread hands on once it has looked up how it holds items (`None`: no placement
+/// shows that item).
+pub type Standings = Box<dyn FnOnce(Vec<Option<Standing>>) + Send>;
+
 /// What the Stage thread does for the Program.
 enum Job {
     /// Where a control is on an output (the driver, `driver::run`): its box there in logical px
     /// (`Stage::control_on_screen`) and whether the Stage hides its item; `None` when no view
     /// shows it on that output.
     Locate { output: usize, item: ItemId, slot: u32, rect: [f32; 4], reply: mpsc::Sender<Option<([f32; 4], bool)>> },
+    /// How the Stage holds these items' placements (the Laboratory's resource table,
+    /// `driver::resources`), handed to the closure on the Stage thread (it only sends them on).
+    Standing { items: Vec<ItemId>, then: Standings },
     /// A request, and where its items' offsets start from when not the centre of its view (a
     /// drop's point in the canvas's world).
     Add(Request, Option<[f64; 2]>),
@@ -223,6 +240,12 @@ impl Adder {
             return None;
         }
         answer.recv_timeout(std::time::Duration::from_secs(5)).ok().flatten()
+    }
+
+    /// Asks the Stage how it holds `items`' placements; `then` runs on the Stage thread with one
+    /// answer per item. False when the Stage has stopped.
+    pub fn standing(&self, items: Vec<ItemId>, then: Standings) -> bool {
+        self.job(Job::Standing { items, then })
     }
 
     /// Hands `request` to the Stage thread; false when the Stage has stopped.
@@ -743,6 +766,25 @@ impl Ext {
                 Job::Locate { output, item, slot, rect, reply } => {
                     let hidden = stage.item_row(item).is_some_and(|row| stage.shell().placements.hidden(row));
                     let _ = reply.send(stage.control_on_screen(output, item, slot, rect).map(|b| (b, hidden)));
+                }
+                Job::Standing { items, then } => {
+                    let (pl, now) = (&stage.shell().placements, lince_wire::now_ns());
+                    then(items
+                        .iter()
+                        .map(|&item| {
+                            let row = stage.item_row(item)?;
+                            let i = row as usize;
+                            let moved_by = match pl.authority[i] {
+                                Authority::Authored => "its saved place",
+                                Authority::Tile => "the tiling",
+                                Authority::Physics => "physics",
+                                Authority::Held => "the pointer",
+                                Authority::Spring => "a spring",
+                            };
+                            let last = pl.last_move_ns[i];
+                            Some(Standing { workspace: pl.workspace[i], hidden: pl.hidden(row), moved_by, moving: last != 0 && now.saturating_sub(last) < 1_000_000_000 })
+                        })
+                        .collect());
                 }
                 Job::Add(request, at) => self.carry_out(stage, request, at),
                 Job::Pids { items, then } => then(items.iter().map(|&i| stage.item_pid(i)).collect()),

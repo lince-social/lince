@@ -63,6 +63,9 @@ pub struct Options {
     pub one: Option<PathBuf>,
     /// The command's own temporary directory (made up when the options are read).
     pub root: PathBuf,
+    /// The run ends when this file appears (the Laboratory's "Stop"): the case that runs is
+    /// stopped, the cases after it are not started, and the report says so.
+    pub stop: Option<PathBuf>,
 }
 
 /// The prefix of every directory the command makes.
@@ -84,11 +87,16 @@ impl Options {
     pub fn data_dir(&self) -> PathBuf {
         self.one.clone().unwrap_or_else(|| self.root.clone())
     }
+
+    /// Whether the run was asked to stop (`--stop FILE`, and the file is there).
+    fn stopped(&self) -> bool {
+        self.stop.as_deref().is_some_and(Path::exists)
+    }
 }
 
 /// Reads the options after `drive`.
 pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options, String> {
-    let mut o = Options { cases: Vec::new(), suite: None, host: DriveHost::Null, report: None, keep: false, list: false, limit: 300, one: None, root: fresh_root() };
+    let mut o = Options { cases: Vec::new(), suite: None, host: DriveHost::Null, report: None, keep: false, list: false, limit: 300, one: None, root: fresh_root(), stop: None };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--suite" => o.suite = Some(args.next().ok_or("--suite needs all, protein, edit, input or a tag")?),
@@ -100,6 +108,7 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
                 }
             }
             "--report" => o.report = Some(PathBuf::from(args.next().ok_or("--report needs a file")?)),
+            "--stop" => o.stop = Some(PathBuf::from(args.next().ok_or("--stop needs a file")?)),
             "--keep" => o.keep = true,
             "--list" => o.list = true,
             "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
@@ -216,6 +225,12 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
+            // The run was asked to stop: the case ends here, and the run drops what it gave.
+            Ok(None) if o.stopped() => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return failed("the run was stopped".into());
+            }
             Ok(None) if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -245,9 +260,20 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     // The selection: the suite's bundled cases, written out for their processes, then the files.
     let mut cases: Vec<(PathBuf, Case)> = Vec::new();
     let mut rules = std::collections::BTreeMap::new();
-    if let Some(selection) = &o.suite {
-        let (chosen, tied) = select(&bundled()?, selection)?;
-        rules = tied;
+    if let Some(selections) = &o.suite {
+        // Several selections in one run, separated by commas (the Laboratory's "Run all"): each
+        // one's cases in turn, a case two of them name once.
+        let all = bundled()?;
+        let mut chosen: Vec<Case> = Vec::new();
+        for selection in selections.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let (picked, tied) = select(&all, selection)?;
+            rules.extend(tied);
+            for case in picked {
+                if !chosen.iter().any(|c| c.name == case.name) {
+                    chosen.push(case);
+                }
+            }
+        }
         let dir = root.join("cases");
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for case in chosen {
@@ -270,7 +296,12 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     }
     let started = Instant::now();
     let mut results = Vec::new();
+    let mut stopped = false;
     for (i, (file, case)) in cases.iter().enumerate() {
+        if o.stopped() {
+            stopped = true;
+            break;
+        }
         eprintln!("lince-next: case {} of {}: {}", i + 1, cases.len(), case.name);
         let dir = root.join(format!("case-{i}"));
         if let Err(e) = std::fs::create_dir_all(&dir) {
@@ -278,6 +309,11 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
             continue;
         }
         let mut result = spawn(file, &dir, &case.name, o);
+        // A case cut short by "Stop" neither passed nor failed: it is not a result.
+        if o.stopped() {
+            stopped = true;
+            break;
+        }
         result["rules"] = json!(rules.get(&case.name));
         result["directory"] = json!(dir);
         if let Some(reason) = result.pointer("/failure/reason").and_then(serde_json::Value::as_str) {
@@ -291,9 +327,11 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     let report = json!({
         "suite": o.suite,
         "host": o.host.word(),
-        "cases": results,
-        "passed": cases.len() - failed,
+        "passed": results.len() - failed,
         "failed": failed,
+        "total": cases.len(),
+        "stopped": stopped,
+        "cases": results,
         "ms": started.elapsed().as_secs_f64() * 1e3,
         "kept": keep.then(|| root.clone()),
     });
@@ -303,7 +341,7 @@ pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool)
     if !keep {
         let _ = std::fs::remove_dir_all(root);
     }
-    Ok((report, failed == 0))
+    Ok((report, failed == 0 && !stopped))
 }
 
 #[cfg(test)]

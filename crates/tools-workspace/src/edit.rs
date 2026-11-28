@@ -306,6 +306,11 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
                 w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), move |w| w.get(status));
                 look::button(w, page, "Revoke automation connections", move |_| (a.revoke)());
             }
+            // "Rendering": what the interface holds of GPU memory, when the Program installed
+            // the readout (`lince_tool_hosts::RenderingPage`).
+            if let Some(rendering) = w.ext::<lince_tool_hosts::RenderingPage>() {
+                (rendering.0)(w, page);
+            }
         }
         // The file's status, then the commands, the window layout or the interaction reference
         // (`shortcuts::page`).

@@ -574,6 +574,11 @@ pub struct ThreadsWithCatalog(pub Rc<CatalogThreadSection>);
 pub struct CapturePage(pub Rc<ForPage>);
 pub struct AreaSounds(pub Rc<ForArea>);
 
+/// The "Rendering" diagnostics of the edit panel's Park tab (the old `topology/surface_budget`
+/// readout): what the interface holds of GPU memory, by what it is for. The Program builds it
+/// from the Stage's memory ledger (`crates/next/src/rendering.rs`).
+pub struct RenderingPage(pub Rc<ForPage>);
+
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
 /// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
 /// about to make.

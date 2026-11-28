@@ -93,6 +93,7 @@ mod overview;
 mod priority;
 mod programs;
 mod records;
+mod rendering;
 mod sands;
 mod saving;
 mod scene_doc;

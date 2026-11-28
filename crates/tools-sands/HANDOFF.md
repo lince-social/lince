@@ -2,7 +2,12 @@
 
 The Sands on the content core (the Sands workstream, round 1, 28 November): the Square, the Plain text and Editable text Sands, the Image Sand, the Link Sand, and their part of what a drop becomes. What each does is `PARITY.md`. Built by `crates/components/PORTING.md`; the crate depends on `lince-content` and `lince-controls` only.
 
-**Nothing here has run.** By the owner's order of 28 November the code was only compiled (`cargo check --tests`: this crate, `lince-tools-files`, `lince-tool-hosts` and `lince-next` on the shared tree). The tests beside the code were never run. Run them first.
+**Nothing here has run.** By the owner's order of 28 November the code was only compiled (`cargo check --tests`): this crate, `lince-tools-files` and `lince-tool-hosts` on the shared tree; `lince-next` from a clean snapshot of the commit's tree (the shared tree did not compile in other workstreams' crates while this was written), where the one error left was the last commit's own unused `workspace::keep_settings`, not in these files. The tests beside the code were never run. Run them first.
+
+## State
+
+- Commit `2bf86a2c`: the crate, the Program's side, the drop chooser's hand-over, the hunks in the shared files.
+- `.agents/port-chunks.md`: `sand.rs`, `sand_text.rs`, `effect.rs` and `external_drop/worker.rs` are ticked. `layout/engine.rs` is not (the design note below). `sand_settings.rs` and `sand_text_editor.rs` (chunk 5d) were not touched; what they need is in its own section below.
 
 ## What is where
 

@@ -110,6 +110,8 @@ impl<H: Host> Stage<H> {
             self.damage_workspace(w);
             self.send_links(w);
         }
+        // What it had the Stage draw around other items goes with it (render's DR-101).
+        self.overlay_forget(item);
         if let Some(pid) = self.forget_pid(row) {
             ops.push(SceneOp::RemovePlacement(pid));
         }

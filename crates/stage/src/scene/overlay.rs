@@ -1,0 +1,411 @@
+//! The overlay of a workspace (render's DR-101): what items ask the Stage to draw around its
+//! items — a relation's name on its arrow, Inspection's outlines, connection lines and labels
+//! (`lince_wire::OverlayShape`, `ShellRequest::SetOverlay`).
+//!
+//! Content knows no positions, so a shape names the items it hangs on; this module turns the
+//! shapes into world geometry from the placement table as it is now, and into prims the Stage
+//! already draws:
+//!
+//! | What | Prims | Root | When an item moves |
+//! | --- | --- | --- | --- |
+//! | outlines, connection lines | `Line`, style 0 (one device px) | one root per workspace | re-encoded (they are few) |
+//! | a label's text | `Glyph`, screen-sized | one root per label, at its point | the root is written again, nothing re-encoded |
+//!
+//! Two streams per workspace: `under` (arrow labels, drawn after the edge stream, under the
+//! items) and `over` (everything else, drawn after the marks). Both are ordinary commands of the
+//! general pipeline (`DrawCmd::quads`), as a stand-in summary's are.
+//!
+//! The whole of it is behind the gate of unvalidated GPU paths
+//! (`lince_wire::unvalidated::path::OVERLAY`): with the gate closed the Stage keeps no shapes, so
+//! nothing here runs and nothing is drawn.
+
+use super::types::{Prim, RootGpu, StyleId, prim_flags};
+use crate::shell::Stream;
+use crate::shell::placements::{Placements, Row, frame_of, pl_flags};
+use lince_wire::{GlyphUses, ItemId, OverlayShape};
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
+/// The first root slot of the overlay's own roots: past the live rectangles' (one per workspace,
+/// and a workspace's index is a byte).
+pub const OVERLAY_ROOT_BASE: u32 = super::streams::RECT_ROOT_BASE + 256;
+/// Roots the overlays of all workspaces share: one per label drawn, one per workspace with lines.
+pub const OVERLAY_ROOTS: u32 = 1024;
+/// Shapes kept of one owner; the rest are left out.
+pub const MAX_SHAPES: usize = 2048;
+/// Prims of one overlay stream at most: one arena range, well inside a block.
+pub const MAX_STREAM_PRIMS: usize = 4096;
+/// Line segments drawn at most (an outline is four).
+pub const MAX_SEGMENTS: usize = 2048;
+/// Glyphs drawn of one label at most.
+pub const MAX_LABEL_GLYPHS: usize = 96;
+/// The height of a label's line, logical px: what is damaged around a label, and how far a
+/// centred label's top lies above its point (half of it).
+pub const LABEL_LINE_PX: f32 = 15.0;
+
+const _: () = assert!(OVERLAY_ROOT_BASE.checked_add(OVERLAY_ROOTS).is_some() && MAX_STREAM_PRIMS as u32 <= lince_wire::gpu::BLOCK_PRIMS, "the overlay's roots and its streams fit their tables");
+
+/// A line the overlay draws, in the workspace's world units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Segment {
+    pub a: [f64; 2],
+    pub b: [f64; 2],
+    pub colour: u32,
+    pub arrow: bool,
+}
+
+/// A label the overlay draws: where its point is now and what it shows.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LabelAt {
+    /// The world point it hangs on.
+    pub at: [f64; 2],
+    pub text: Arc<str>,
+    pub colour: u32,
+    /// Its top-left corner from the point, logical px; `None`: centred on the point.
+    pub offset: Option<[f32; 2]>,
+    /// Drawn under the workspace's items (an arrow's label).
+    pub under: bool,
+    /// A row it hangs on: the placement named when its glyphs are asked for.
+    pub row: Row,
+}
+
+/// A label as it was encoded: its root and what was last written there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LabelRec {
+    pub root: u32,
+    pub at: [f64; 2],
+    /// The box of its text around the root's origin, logical px: x0, y0, x1, y1.
+    pub px: [f32; 4],
+}
+
+/// The overlay of one workspace.
+#[derive(Debug, Default)]
+pub struct Overlay {
+    /// The shapes, by the item that owns them.
+    pub sets: Vec<(ItemId, Vec<OverlayShape>)>,
+    /// Arrow labels: drawn under the items.
+    pub under: Stream,
+    /// Everything else: drawn above the items and the marks.
+    pub over: Stream,
+    /// The labels encoded, one root each.
+    pub labels: Vec<LabelRec>,
+    /// The root of the lines; 0 while there is none.
+    pub line_root: u32,
+    /// What the streams were encoded from: the lines' world geometry and the labels' texts.
+    pub encoded: u64,
+    /// The labels' glyphs, for the text ensure.
+    pub uses: Arc<GlyphUses>,
+    /// The label contexts the glyphs were ensured at since they were encoded.
+    pub ensured: Vec<u32>,
+    /// The placement named in the glyphs' raster requests: when its rasters land the workspace is
+    /// drawn again ([`Overlay::waits_on`]).
+    pub text_row: Option<Row>,
+    /// A label's text is not shaped yet: encoded again when the worker answers.
+    pub waiting: bool,
+    /// The shapes changed since the streams were encoded.
+    pub dirty: bool,
+    /// Scratch of the per-frame pass, kept so it allocates nothing.
+    pub segments: Vec<Segment>,
+    pub points: Vec<LabelAt>,
+}
+
+impl Overlay {
+    /// Whether nothing is kept: the per-frame pass is one branch.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.sets.is_empty() && self.labels.is_empty() && self.under.range.is_empty() && self.over.range.is_empty()
+    }
+
+    /// Replaces `owner`'s shapes (at most [`MAX_SHAPES`]); an empty list removes its entry.
+    pub fn set(&mut self, owner: ItemId, mut shapes: Vec<OverlayShape>) {
+        shapes.truncate(MAX_SHAPES);
+        match self.sets.iter().position(|(o, _)| *o == owner) {
+            Some(i) if shapes.is_empty() => {
+                self.sets.remove(i);
+            }
+            Some(i) => self.sets[i].1 = shapes,
+            None if shapes.is_empty() => return,
+            None => self.sets.push((owner, shapes)),
+        }
+        self.dirty = true;
+    }
+
+    /// Whether `owner` has shapes here.
+    pub fn has(&self, owner: ItemId) -> bool {
+        self.sets.iter().any(|(o, _)| *o == owner)
+    }
+
+    /// Whether the labels' rasters were asked for in the name of one of `rows`.
+    pub fn waits_on(&self, rows: &[Row]) -> bool {
+        self.text_row.is_some_and(|r| rows.contains(&r))
+    }
+}
+
+/// The overlay's root slots, shared by every workspace: handed out from [`OVERLAY_ROOT_BASE`],
+/// given back for reuse. A slot may be reused at once: a frame already recorded drew the old
+/// prims with the table as it was copied for it.
+#[derive(Debug, Default)]
+pub struct RootPool {
+    next: u32,
+    free: Vec<u32>,
+}
+
+impl RootPool {
+    /// A free root slot; `None` when all [`OVERLAY_ROOTS`] are in use.
+    pub fn take(&mut self) -> Option<u32> {
+        if let Some(slot) = self.free.pop() {
+            return Some(slot);
+        }
+        if self.next >= OVERLAY_ROOTS {
+            return None;
+        }
+        let slot = OVERLAY_ROOT_BASE.checked_add(self.next)?;
+        self.next += 1;
+        Some(slot)
+    }
+
+    /// Gives a slot back; one that is not the pool's, or is free already, is ignored.
+    pub fn give(&mut self, slot: u32) {
+        let own = slot >= OVERLAY_ROOT_BASE && slot - OVERLAY_ROOT_BASE < self.next;
+        if own && !self.free.contains(&slot) {
+            self.free.push(slot);
+        }
+    }
+}
+
+/// The world point `at` of placement `row` (item units from its top-left corner; `None`: the
+/// centre of its box).
+pub fn point(pl: &Placements, row: Row, at: Option<[f32; 2]>) -> [f64; 2] {
+    let i = row as usize;
+    let p = &pl.resolved[i];
+    match at {
+        None => [p.pos[0], p.pos[1]],
+        Some([x, y]) => {
+            let (o, m0, m1) = frame_of(p, pl.half_ext[i]);
+            [o[0] + (m0[0] * x + m1[0] * y) as f64, o[1] + (m0[1] * x + m1[1] * y) as f64]
+        }
+    }
+}
+
+fn finite(p: [f64; 2]) -> bool {
+    p[0].is_finite() && p[1].is_finite()
+}
+
+/// Pushes the four sides of the quadrilateral `c` (corners in turn).
+fn outline(c: [[f64; 2]; 4], colour: u32, out: &mut Vec<Segment>) {
+    if !c.iter().all(|p| finite(*p)) {
+        return;
+    }
+    for k in 0..4 {
+        if out.len() >= MAX_SEGMENTS {
+            return;
+        }
+        out.push(Segment { a: c[k], b: c[(k + 1) % 4], colour, arrow: false });
+    }
+}
+
+/// The world geometry of the shapes as the placements are now: the lines into `segments`, the
+/// labels into `labels` (both cleared first). `row_of` gives the row of an item of this workspace,
+/// `None` for any other item, whose shapes are left out; `z_list` is the workspace's stacking
+/// order (for [`OverlayShape::Outlines`]). O(shapes).
+pub fn resolve(pl: &Placements, z_list: &[Row], sets: &[(ItemId, Vec<OverlayShape>)], row_of: &dyn Fn(ItemId) -> Option<Row>, segments: &mut Vec<Segment>, labels: &mut Vec<LabelAt>) {
+    segments.clear();
+    labels.clear();
+    for (_, shapes) in sets {
+        for shape in shapes {
+            match shape {
+                OverlayShape::EdgeLabel { a, b, text, colour } => {
+                    let (Some(ra), Some(rb)) = (row_of(*a), row_of(*b)) else { continue };
+                    let (pa, pb) = (point(pl, ra, None), point(pl, rb, None));
+                    let at = [(pa[0] + pb[0]) * 0.5, (pa[1] + pb[1]) * 0.5];
+                    if finite(at) && !text.is_empty() {
+                        labels.push(LabelAt { at, text: text.clone(), colour: *colour, offset: None, under: true, row: ra });
+                    }
+                }
+                OverlayShape::Outline { item, rect, colour } => {
+                    let Some(row) = row_of(*item) else { continue };
+                    let i = row as usize;
+                    let h = pl.half_ext[i];
+                    let [x, y, w, hgt] = rect.unwrap_or([0.0, 0.0, 2.0 * h[0], 2.0 * h[1]]);
+                    let c = [point(pl, row, Some([x, y])), point(pl, row, Some([x + w, y])), point(pl, row, Some([x + w, y + hgt])), point(pl, row, Some([x, y + hgt]))];
+                    outline(c, *colour, segments);
+                }
+                OverlayShape::Outlines { colour } => {
+                    for &row in z_list {
+                        let i = row as usize;
+                        if pl.flags.get(i).is_none_or(|f| f & pl_flags::HIDDEN != 0) {
+                            continue;
+                        }
+                        let h = pl.half_ext[i];
+                        let (w, hgt) = (2.0 * h[0], 2.0 * h[1]);
+                        let c = [point(pl, row, Some([0.0, 0.0])), point(pl, row, Some([w, 0.0])), point(pl, row, Some([w, hgt])), point(pl, row, Some([0.0, hgt]))];
+                        outline(c, *colour, segments);
+                    }
+                }
+                OverlayShape::Line { a, b, colour, arrow } => {
+                    let (Some(ra), Some(rb)) = (row_of(a.item), row_of(b.item)) else { continue };
+                    let (pa, pb) = (point(pl, ra, a.at), point(pl, rb, b.at));
+                    if finite(pa) && finite(pb) && segments.len() < MAX_SEGMENTS {
+                        segments.push(Segment { a: pa, b: pb, colour: *colour, arrow: *arrow });
+                    }
+                }
+                OverlayShape::Label { at, offset, text, colour } => {
+                    let Some(row) = row_of(at.item) else { continue };
+                    let p = point(pl, row, at.at);
+                    if finite(p) && !text.is_empty() && offset.iter().all(|o| o.is_finite()) {
+                        labels.push(LabelAt { at: p, text: text.clone(), colour: *colour, offset: Some(*offset), under: false, row });
+                    }
+                }
+            }
+        }
+    }
+    // A label needs a root of its own, and the roots are shared by every workspace.
+    labels.truncate(OVERLAY_ROOTS as usize / 2);
+}
+
+/// What the streams are encoded from, as one number: the lines' geometry, and each label's text,
+/// colour, placing and layer (not its point: a label that moves has its root written again).
+pub fn fingerprint(segments: &[Segment], labels: &[LabelAt]) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    segments.len().hash(&mut h);
+    for s in segments {
+        (s.a[0].to_bits(), s.a[1].to_bits(), s.b[0].to_bits(), s.b[1].to_bits(), s.colour, s.arrow).hash(&mut h);
+    }
+    labels.len().hash(&mut h);
+    for l in labels {
+        l.text.hash(&mut h);
+        (l.colour, l.offset.map(|o| [o[0].to_bits(), o[1].to_bits()]), l.under).hash(&mut h);
+    }
+    // Never 0: a fresh overlay's `encoded` is 0 and must differ from any geometry.
+    h.finish() | 1
+}
+
+/// The root of something the overlay places at world point `(x, y)`: unit axes and scale, its
+/// origin split into cell and offset as a placement's is. Not marked for captures: a label shows
+/// content.
+pub fn overlay_root(x: f64, y: f64) -> RootGpu {
+    let (cx, fx) = crate::geom::split_cell(x);
+    let (cy, fy) = crate::geom::split_cell(y);
+    RootGpu { cell: [cx, cy, 0], flags: 0, off: [fx, fy, 0.0], opacity: 1.0, m0: [1.0, 0.0, 0.0, 0.0], m1: [0.0, 1.0, 0.0, 1.0], m2: [0.0, 0.0, 1.0, 0.0] }
+}
+
+/// The lines as `Line` prims of style 0 (one device px wide) on `root`, whose origin is `origin`:
+/// appended to `out`, at most up to [`MAX_STREAM_PRIMS`] prims in it.
+pub fn encode_segments(segments: &[Segment], origin: [f64; 2], root: u32, out: &mut Vec<Prim>) {
+    for s in segments {
+        if out.len() >= MAX_STREAM_PRIMS {
+            return;
+        }
+        let p = |w: [f64; 2]| [(w[0] - origin[0]) as f32, (w[1] - origin[1]) as f32];
+        let (a, b) = (p(s.a), p(s.b));
+        if !(a[0].is_finite() && a[1].is_finite() && b[0].is_finite() && b[1].is_finite()) {
+            continue;
+        }
+        let flags = prim_flags::ROOT_DIRECT | if s.arrow { prim_flags::ARROW_B } else { 0 };
+        out.push(Prim::line(a, b, s.colour, flags, StyleId(0), root, 0));
+    }
+}
+
+/// The lines' origin: their first point, on a whole unit, so the prims' coordinates stay small
+/// and exact far from the world's origin.
+pub fn origin_of(segments: &[Segment]) -> [f64; 2] {
+    segments.first().map_or([0.0, 0.0], |s| [s.a[0].floor(), s.a[1].floor()])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::types::Kind;
+    use crate::shell::placements::{Authority, Pose};
+    use lince_wire::OverlayAt;
+
+    fn table() -> (Placements, Row, Row) {
+        let mut pl = Placements::default();
+        let a = pl.push(0, Pose::flat(100.0, 100.0), [10.0, 5.0, 0.0], 0x11, Authority::Authored).unwrap();
+        let b = pl.push(0, Pose::flat(300.0, 200.0), [20.0, 8.0, 0.0], 0x22, Authority::Authored).unwrap();
+        (pl, a, b)
+    }
+
+    #[test]
+    fn an_arrows_label_hangs_on_the_middle_between_its_ends() {
+        let (pl, a, b) = table();
+        let sets = vec![(9, vec![OverlayShape::EdgeLabel { a: 1, b: 2, text: Arc::from("supplies"), colour: 7 }, OverlayShape::EdgeLabel { a: 1, b: 77, text: Arc::from("gone"), colour: 7 }])];
+        let row_of = |item: ItemId| match item {
+            1 => Some(a),
+            2 => Some(b),
+            _ => None,
+        };
+        let (mut segs, mut labels) = (Vec::new(), Vec::new());
+        resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
+        assert!(segs.is_empty());
+        assert_eq!(labels.len(), 1, "a label whose end is no item of the workspace is left out");
+        assert_eq!((labels[0].at, labels[0].under, labels[0].offset, labels[0].row), ([200.0, 150.0], true, None, a));
+    }
+
+    #[test]
+    fn an_outline_is_four_lines_around_the_box_and_a_line_joins_two_points() {
+        let (pl, a, b) = table();
+        let sets = vec![(9, vec![OverlayShape::Outline { item: 1, rect: None, colour: 3 }, OverlayShape::Line { a: OverlayAt::centre(1), b: OverlayAt::point(2, [0.0, 0.0]), colour: 4, arrow: true }])];
+        let row_of = |item: ItemId| if item == 1 { Some(a) } else { Some(b) };
+        let (mut segs, mut labels) = (Vec::new(), Vec::new());
+        resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
+        assert_eq!(segs.len(), 5);
+        assert_eq!((segs[0].a, segs[0].b), ([90.0, 95.0], [110.0, 95.0]), "the top side first");
+        assert_eq!((segs[4].a, segs[4].b, segs[4].arrow), ([100.0, 100.0], [280.0, 192.0], true));
+        let origin = origin_of(&segs);
+        let mut prims = Vec::new();
+        encode_segments(&segs, origin, OVERLAY_ROOT_BASE, &mut prims);
+        assert_eq!(prims.len(), 5);
+        assert_eq!(prims[0].kind_bits(), Kind::Line as u32);
+        assert_eq!(prims[0].flags() & prim_flags::ROOT_DIRECT, prim_flags::ROOT_DIRECT);
+        assert_eq!(prims[4].flags() & prim_flags::ARROW_B, prim_flags::ARROW_B);
+        assert_eq!((prims[0].a, prims[0].node), ([0.0, 0.0, 20.0, 0.0], OVERLAY_ROOT_BASE));
+    }
+
+    #[test]
+    fn the_fingerprint_follows_the_lines_and_the_texts_but_not_a_labels_point() {
+        let (mut pl, a, b) = table();
+        let sets = vec![(9, vec![OverlayShape::EdgeLabel { a: 1, b: 2, text: Arc::from("supplies"), colour: 7 }, OverlayShape::Outlines { colour: 1 }])];
+        let row_of = |item: ItemId| if item == 1 { Some(a) } else { Some(b) };
+        let (mut segs, mut labels) = (Vec::new(), Vec::new());
+        resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
+        assert_eq!(segs.len(), 8, "every item of the workspace outlined");
+        let before = fingerprint(&segs, &labels);
+        assert_ne!(before, 0);
+        let only_labels = fingerprint(&[], &labels);
+        pl.resolved[b as usize].pos[0] += 10.0;
+        resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
+        assert_ne!(fingerprint(&segs, &labels), before, "an outlined item moved");
+        assert_eq!(fingerprint(&[], &labels), only_labels, "a label that moved keeps its prims");
+    }
+
+    #[test]
+    fn root_slots_are_handed_out_once_and_reused_when_given_back() {
+        let mut pool = RootPool::default();
+        let (a, b) = (pool.take().unwrap(), pool.take().unwrap());
+        assert_eq!((a, b), (OVERLAY_ROOT_BASE, OVERLAY_ROOT_BASE + 1));
+        pool.give(a);
+        pool.give(a);
+        pool.give(7);
+        assert_eq!(pool.take(), Some(a));
+        assert_eq!(pool.take(), Some(OVERLAY_ROOT_BASE + 2), "a slot given back twice is free once");
+        let mut n = 3;
+        while pool.take().is_some() {
+            n += 1;
+        }
+        assert_eq!(n, OVERLAY_ROOTS);
+    }
+
+    #[test]
+    fn an_owners_shapes_are_replaced_whole_and_an_empty_list_removes_them() {
+        let mut o = Overlay::default();
+        assert!(o.is_empty());
+        o.set(4, vec![OverlayShape::Outlines { colour: 1 }]);
+        assert!(o.has(4) && o.dirty && !o.is_empty());
+        o.dirty = false;
+        o.set(5, Vec::new());
+        assert!(!o.dirty, "nothing kept, nothing changed");
+        o.set(4, Vec::new());
+        assert!(!o.has(4) && o.dirty);
+    }
+}

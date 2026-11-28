@@ -24,6 +24,7 @@ pub(crate) mod windows;
 pub(crate) mod cards;
 pub mod input;
 pub(crate) mod titles;
+pub mod overlay;
 
 pub use input::{AxisFrame, AxisSource, HitProbe, NO_WINDOW, PadGesture, PointerConstraint, PointerCtl, ProgramCursor, ProgramEv, ProgramInput, TouchPhase};
 pub use windows::SurfaceProbe;
@@ -1979,6 +1980,7 @@ impl<H: Host> Stage<H> {
         for req in txn.shell.drain(..) {
             match req {
                 ShellRequest::SetEdges { owner, edges } => self.set_edges_of(owner, &edges),
+                ShellRequest::SetOverlay { owner, workspace, shapes } => self.set_overlay_of(owner, workspace, shapes),
                 ShellRequest::NeedBlock => self.grant_block(),
                 ShellRequest::Spawn { owner, batch, rows, mode } => self.spawn_cards(owner, batch, &rows, &mode),
                 ShellRequest::Despawn { owner, keys } => self.despawn_cards(owner, &keys),

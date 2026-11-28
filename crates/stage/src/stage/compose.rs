@@ -504,6 +504,13 @@ impl<H: Host> Stage<H> {
             // Splat clouds shown in this flat view: their cached images (C9.5, DW-3).
             self.flat_splats_frame(vi, t_latch);
         }
+        // The overlays of the workspaces shown here (render's DR-101): a label follows the items
+        // it hangs on, damaging what it leaves and reaches, before the frame is judged quiet. One
+        // branch per view while no overlay holds anything (always, with the gate closed).
+        for vf in views.iter().flatten() {
+            let wsi = self.shell.views[vf.id as usize].workspace as usize;
+            self.overlay_tick(wsi);
+        }
         let t_built_views = now_ns();
         let _ = t_built_views;
 
@@ -1565,7 +1572,7 @@ impl<H: Host> Stage<H> {
 
     /// Writes `scratch_prims` into a fresh range of the Stage's arena block and retires `old`.
     /// `None` when the arena has no room; the stream then stays dirty and is retried.
-    fn publish_stream(&mut self, old: Stream) -> Option<Stream> {
+    pub(super) fn publish_stream(&mut self, old: Stream) -> Option<Stream> {
         let count = self.scratch_prims.len() as u32;
         let range = self.arena_alloc.alloc(count)?;
         if count > 0 && self.arena.write(range.block, range.first, &self.scratch_prims).is_err() {
@@ -1750,6 +1757,8 @@ impl<H: Host> Stage<H> {
             let h = shell.placements.half_ext[row as usize];
             damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
         }
+        // An overlay's labels whose rasters landed (DR-101): their workspace is drawn again.
+        super::overlay::text_landed(shell, outputs, rows_scratch);
         // Pictures: the same bands as on a device, copied nowhere.
         n.image_bytes = super::images::frame_step(&mut surfaces.images, tables, items, shell, outputs, &mut |_, _, _, _, _| Ok(()))? as u32;
         let out = &mut outputs[o];
@@ -2034,6 +2043,8 @@ impl<H: Host> Stage<H> {
             let h = shell.placements.half_ext[row as usize];
             damage_row_in(shell, outputs, row, &crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]));
         }
+        // An overlay's labels whose rasters landed (DR-101): their workspace is drawn again.
+        super::overlay::text_landed(shell, outputs, rows_scratch);
 
         // Pictures: this frame's bands (C7 point 3). One that lands switches its record and
         // damages its chunks here, before the region is taken, so this frame shows it.

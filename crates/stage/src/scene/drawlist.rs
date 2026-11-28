@@ -103,6 +103,15 @@ impl DrawList {
         }
     }
 
+    /// An overlay stream (render's DR-101): Stage-encoded lines and labels, drawn by the general
+    /// pipeline like a stand-in's prims. It spans many roots, so a damage-filtered frame keeps it
+    /// whole.
+    fn push_overlay(&mut self, s: &Stream) {
+        if !s.range.is_empty() {
+            self.push(DrawCmd::quads(s.range.block, s.range.first, s.range.count), Rect::EMPTY, OWNER_MANY);
+        }
+    }
+
     /// Construction (C4): O(visible elements + their chunks). Bottom → top:
     /// the edge stream (relation arrows lie under the items), then the visible rows in
     /// stacking order — consecutive proxies extend one command over the proxy stream, a Summary
@@ -135,6 +144,8 @@ impl DrawList {
         // behind the gate of unvalidated GPU paths.
         let over_effect = lince_wire::unvalidated::allows(lince_wire::unvalidated::path::OVER_EFFECT);
         self.push_edges(&ws.edge_stream);
+        // The arrows' labels lie on the arrows, under the items (DR-101; empty unless gated on).
+        self.push_overlay(&ws.overlay.under);
 
         // Open run of proxies: stream indices [first, last], which are stacking ranks. A run only
         // grows upwards: a spatial view lists its rows far to near, not in stacking order, and a
@@ -245,6 +256,8 @@ impl DrawList {
         }
         close(self, &mut run);
         self.push_rings(&ws.marks);
+        // Inspection's marks lie over everything of the workspace (DR-101; empty unless gated on).
+        self.push_overlay(&ws.overlay.over);
         if !self.cmds.is_empty() {
             self.segments.push(Segment::Prims { first: 0, count: self.cmds.len() as u32 });
         }

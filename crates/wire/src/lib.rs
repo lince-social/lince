@@ -78,6 +78,7 @@ pub mod input;
 pub mod links;
 pub mod mapped;
 pub mod media;
+pub mod overlay;
 pub mod screen;
 pub mod sync;
 pub mod time;
@@ -101,6 +102,7 @@ pub use gpu::{ArenaRange, FontInstGpu, GlyphInfo, GlyphUses, Kind, Prim, Style, 
 pub use hit::{CursorShape, HitMap, HitRegion, HitShape, NodeRef, ValueTrack, hit_flags};
 pub use links::{ContentEnds, ContentGrants, DynamicsEnds, StageEnds, channels};
 pub use mapped::{ArenaWriter, BlockGrant, BlockMemory, MappedError, PlainBlock, PlainTable, TableMemory, TableWriter};
+pub use overlay::{OverlayAt, OverlayShape};
 pub use sync::{LossySender, Receiver, Sender, SnapshotPublisher, SnapshotReader, ThreadStats, Wake, lossy_ring, mailbox, merge_unread, snapshot_slot};
 pub use time::{InputSeq, Ns, now_ns};
 pub use txn::{ChunkPatch, EdgeSpec, FaceId, FocusChange, FocusRequest, FontDef, GlyphDef, ImeState, ItemUpdate, PropPatch, ShellRequest, TabOut, Txn};

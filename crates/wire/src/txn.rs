@@ -229,6 +229,10 @@ pub enum ShellRequest {
     /// Replaces the edge set owned by item `owner` (a relation view). The edges are drawn in
     /// the owner's workspace, under the items.
     SetEdges { owner: ItemId, edges: Vec<EdgeSpec> },
+    /// Replaces the overlay shapes owned by item `owner` (render's DR-101: a relation's names on
+    /// its arrows, Inspection's marks), drawn in workspace `workspace` — `None`: the workspace of
+    /// the first item the shapes name, else the owner's. An empty list takes them away.
+    SetOverlay { owner: ItemId, workspace: Option<u8>, shapes: Vec<crate::overlay::OverlayShape> },
     /// Content's arena is full: answered by [`crate::UiEvent::Block`].
     NeedBlock,
     /// A picture for image slot `slot` (at or above `slots::SURFACE`): premultiplied RGBA8,

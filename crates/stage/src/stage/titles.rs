@@ -66,6 +66,8 @@ struct Shape {
     /// Its font instances and glyph slots, for the text ensure.
     uses: Arc<GlyphUses>,
     used: u64,
+    /// The advance width of the line, logical px (an overlay label is centred by it, DR-101).
+    width: f32,
 }
 
 /// One row's stand-in summary.
@@ -152,6 +154,8 @@ pub(crate) struct Titles {
     /// Scratch for the rows a rebuild draws.
     drawn: Vec<Row>,
     tick: u64,
+    /// The root slots of the workspaces' overlays (render's DR-101): their labels are shaped here.
+    pub(crate) overlay_roots: crate::scene::overlay::RootPool,
 }
 
 impl Titles {
@@ -175,6 +179,27 @@ impl Titles {
             fresh: Vec::new(),
             drawn: Vec::new(),
             tick: 0,
+            overlay_roots: crate::scene::overlay::RootPool::default(),
+        }
+    }
+
+    /// The shaped line `text` (an overlay label, DR-101): its glyphs as (glyph slot, font instance,
+    /// pen x, pen y) in logical px from the line's top-left, its advance width, and its glyph uses
+    /// for the text ensure. `None` until the worker has shaped it ([`Titles::want`]).
+    pub(crate) fn shaped(&mut self, text: &Arc<str>) -> Option<(&[(u32, u32, f32, f32)], f32, Arc<GlyphUses>)> {
+        self.tick += 1;
+        let tick = self.tick;
+        let shape = self.shapes.get_mut(text)?;
+        shape.used = tick;
+        Some((&shape.glyphs[..], shape.width, shape.uses.clone()))
+    }
+
+    /// Queues `text` for the worker unless it is shaped or asked already; no row waits for it
+    /// (the overlay hears every answer). `Stage::ask_titles` sends the queue.
+    pub(crate) fn want(&mut self, text: &Arc<str>) {
+        if !self.shapes.contains_key(text) && !self.asked.contains_key(text) {
+            self.asked.insert(text.clone(), Vec::new());
+            self.to_ask.push(text.clone());
         }
     }
 
@@ -277,7 +302,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// Sends the titles not asked yet to the raster worker, [`TITLES_PER_REQUEST`] a request.
-    fn ask_titles(&mut self) {
+    pub(super) fn ask_titles(&mut self) {
         if self.titles.to_ask.is_empty() {
             return;
         }
@@ -316,6 +341,8 @@ impl<H: Host> Stage<H> {
             self.send_raster_requests();
         }
         self.evict_shapes();
+        // The overlays' labels that waited for a shape are encoded at the next frame (DR-101).
+        self.overlay_texts_shaped();
         self.text.stats.standin_ns += now_ns() - t0;
         self.publish_standin_stats();
     }
@@ -348,7 +375,7 @@ impl<H: Host> Stage<H> {
         }
         self.titles.tick += 1;
         let uses: GlyphUses = uses.into_iter().map(|(fi, s)| (fi, s.into_boxed_slice())).collect();
-        Shape { glyphs: glyphs.into_boxed_slice(), uses: Arc::new(uses), used: self.titles.tick }
+        Shape { glyphs: glyphs.into_boxed_slice(), uses: Arc::new(uses), used: self.titles.tick, width: if t.width.is_finite() { t.width.max(0.0) } else { 0.0 } }
     }
 
     /// The Stage's font instance of database face `face` at `size` logical px, defined on first

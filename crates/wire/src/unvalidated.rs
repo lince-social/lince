@@ -35,6 +35,9 @@ pub mod path {
     /// An effect drawn into a surface slot Content names, for a preview inside an item
     /// (`crates/stage/src/stage/spatial/embedded.rs`).
     pub const EMBEDDED_EFFECT: &str = "embedded-effect";
+    /// The overlay streams of a workspace: a relation's names on its arrows and Inspection's marks
+    /// (`crates/stage/src/stage/overlay.rs`, render's DR-101).
+    pub const OVERLAY: &str = "overlay";
 }
 
 /// Every gated path: its name and what runs on the GPU when the gate is on.
@@ -44,6 +47,7 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::OVER_EFFECT, "an item's chunks drawn after its effect's Surface prim in the same list"),
     (path::VOLUME_EFFECT, "the volume tile program (a march loop around the user's function) in effect slices"),
     (path::EMBEDDED_EFFECT, "effect rings whose front image a Content image slot names"),
+    (path::OVERLAY, "two more streams of Stage-encoded prims per workspace (lines and screen-sized glyphs on roots of the Stage's own, past the placement rows), drawn by the general pipeline"),
 ];
 
 /// Whether the gate is open: `LINCE_UNVALIDATED_GPU=1` when the process first asked.
@@ -63,9 +67,9 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 5);
+        assert_eq!(PATHS.len(), 6);
     }
 }

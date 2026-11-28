@@ -9,6 +9,7 @@ pub mod chunk;
 pub mod damage;
 pub mod drawlist;
 pub mod nodes;
+pub mod overlay;
 pub mod statics;
 pub mod streams;
 pub mod table;

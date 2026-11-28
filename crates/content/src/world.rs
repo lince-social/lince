@@ -1254,6 +1254,29 @@ impl World {
         self.shell.push(ShellRequest::SetEdges { owner, edges });
     }
 
+    /// Replaces what item `owner` has the Stage draw around the items of a workspace
+    /// ([`lince_wire::OverlayShape`]: a relation's name on its arrow, Inspection's outlines,
+    /// connection lines and labels). Content knows no positions: a shape names the items it hangs
+    /// on and the Stage places it every frame. `workspace` is the Stage's workspace they are drawn
+    /// in; `None` is the workspace of the first item they name. The shapes' colours are Content's
+    /// (a reference to the theme is resolved here). An empty list takes the owner's shapes away;
+    /// an owner calls that when it is cleaned up.
+    ///
+    /// Nothing is drawn unless the gate of unvalidated GPU paths is open ([`World::overlay_drawn`]).
+    pub fn set_overlay(&mut self, owner: ItemId, workspace: Option<u8>, mut shapes: Vec<lince_wire::OverlayShape>) {
+        for shape in shapes.iter_mut() {
+            let colour = shape.colour_mut();
+            *colour = self.styles.colour(*colour);
+        }
+        self.shell.push(ShellRequest::SetOverlay { owner, workspace, shapes });
+    }
+
+    /// Whether the Stage draws overlays ([`World::set_overlay`]): a tool says "not available"
+    /// otherwise.
+    pub fn overlay_drawn(&self) -> bool {
+        lince_wire::unvalidated::allows(lince_wire::unvalidated::path::OVERLAY)
+    }
+
     /// Registers an action; returns its id.
     pub fn register_action(&mut self, f: ActionFn) -> u32 {
         self.actions.push(f);

@@ -3133,6 +3133,11 @@ impl<H: Host> Stage<H> {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
+        // A held chord whose command repeats (DS-118).
+        let d = match (d, self.seat.bindings.held_due()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
         // A revealed element that hides once its delay after the pointer left has passed, and a
         // tooltip whose time runs out.
         let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at, self.release_deadline(), self.clipboard_deadline(), self.shell.spins.next, self.sizing_deadline(), self.drag_hover_deadline()].into_iter().fold(d, |d, x| match (d, x) {
@@ -3478,6 +3483,11 @@ impl<H: Host> Stage<H> {
             } else if let Some((r, due)) = self.seat.keyboard.take_repeat(now_ns()) {
                 self.route_key(InputClass::Key, r.keysym, r.code, true, true, r.mods, r.text, due);
             }
+        }
+        // A held chord's command again (DS-118): to Content, as the press sent it.
+        if let Some(command) = self.seat.bindings.take_held(now_ns(), self.seat.keyboard.repeat.rate_hz) {
+            let seq = self.next_input_seq();
+            self.send_ui(UiEvent::Command { seq, item: None, command });
         }
     }
 

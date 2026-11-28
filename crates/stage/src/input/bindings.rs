@@ -72,6 +72,10 @@ pub fn fold_letter(keysym: Keysym) -> Keysym {
 #[derive(Clone, Debug)]
 pub struct Bindings {
     map: HashMap<Chord, u32>,
+    /// The commands a held chord sends again (DS-118): the Program marks them.
+    repeating: Vec<u32>,
+    /// The command of the chord held now, when it repeats, and when it is sent next.
+    held: Option<(u32, crate::time::Ns)>,
 }
 
 impl Default for Bindings {
@@ -93,11 +97,53 @@ impl Default for Bindings {
         // The pointer chords (DS-110): the logo key with a left drag moves, with a right drag resizes.
         map.insert(Chord::new(Mods(Mods::SUPER), command::pointer_key(button::LEFT)), command::POINTER_MOVE);
         map.insert(Chord::new(Mods(Mods::SUPER), command::pointer_key(button::RIGHT)), command::POINTER_RESIZE);
-        Bindings { map }
+        Bindings { map, repeating: Vec::new(), held: None }
     }
 }
 
 impl Bindings {
+    /// Marks the commands a held chord sends again, at the keyboard's repeat delay and rate
+    /// (DS-118): the Program's brightness and volume keys. Only commands the Stage does not run
+    /// itself repeat (they go to Content as `UiEvent::Command`).
+    pub fn set_repeating(&mut self, commands: &[u32]) {
+        self.repeating = commands.to_vec();
+        if self.held.is_some_and(|(cmd, _)| !self.repeating.contains(&cmd)) {
+            self.held = None;
+        }
+    }
+
+    /// A press sent `cmd` to Content at `now`: if it is marked and keys repeat (`rate_hz` not 0),
+    /// it is sent again after `delay_ms` while nothing else is pressed or released.
+    pub fn held_pressed(&mut self, cmd: u32, now: crate::time::Ns, delay_ms: u32, rate_hz: u32) {
+        self.held = (rate_hz > 0 && self.repeating.contains(&cmd)).then(|| (cmd, now + u64::from(delay_ms) * 1_000_000));
+    }
+
+    /// Any other key event ends the held chord's repeat.
+    pub fn held_cancel(&mut self) {
+        self.held = None;
+    }
+
+    /// When the held chord's command is sent next.
+    pub fn held_due(&self) -> Option<crate::time::Ns> {
+        self.held.map(|(_, due)| due)
+    }
+
+    /// The held chord's command when it is due at `now`; the next is one period later, and never
+    /// sooner than half a period from now (a Stage that fell behind does not burst).
+    pub fn take_held(&mut self, now: crate::time::Ns, rate_hz: u32) -> Option<u32> {
+        let (cmd, due) = self.held?;
+        if now < due {
+            return None;
+        }
+        if rate_hz == 0 {
+            self.held = None;
+            return None;
+        }
+        let period = 1_000_000_000 / u64::from(rate_hz);
+        self.held = Some((cmd, (due + period).max(now + period / 2)));
+        Some(cmd)
+    }
+
     /// The command a key with `mods` runs, if one is bound.
     pub fn command(&self, mods: Mods, keysym: Keysym) -> Option<u32> {
         self.map.get(&Chord::new(mods, keysym)).copied()

@@ -209,8 +209,8 @@ impl Action {
         }
     }
 
-    /// Whether the command runs again while its key is held.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Stage sends a bound chord's command once per press; repeating a held one is shell's (asked through main)"))]
+    /// Whether the command runs again while its key is held (`commands::repeating` marks it for
+    /// the Stage, DS-118).
     pub fn repeats(self) -> bool {
         matches!(self, Self::BrightnessDown | Self::BrightnessUp | Self::VolumeDown | Self::VolumeUp)
     }
@@ -477,9 +477,14 @@ pub struct Desktop {
     /// The Stage's Wayland socket and Xwayland's display, for the programs started.
     socket: Option<String>,
     x_display: Option<u32>,
-    /// Whether the session is locked. Nothing sets it yet: the Program does not hear the
-    /// Compositor's lock.
+    /// Whether the session is locked: the Stage thread keeps it current with the Compositor's
+    /// session lock ([`lock_flag`], `adding::Adder::locked`).
     locked: Arc<AtomicBool>,
+}
+
+/// The flag that says whether the session is locked, for the thread that hears the Compositor.
+pub fn lock_flag(w: &World) -> Option<Arc<AtomicBool>> {
+    w.ext::<Desktop>().map(|desktop| desktop.locked.clone())
 }
 
 /// Installs the desktop's settings in Content; in a desktop session (`session`) the start-up

@@ -591,6 +591,25 @@ compiled lince-next that afternoon, other workstreams being mid-edit), and `--te
   - **The drive file of the owner's Protein case** (queue item C): not written. `window --drive`
     does not exist ("Next steps" 0 has its design).
 
+### Round 15 (28 November; the port to completion: code only)
+
+**Nothing was compiled or run.** The owner's order during the round: code only, no `cargo` at
+all; main makes one compile pass at the end. Every line was written against the code it calls,
+read first. Expect small compile errors in this round's hunks; each decision is in
+`DECISIONS.md` (P-89 on).
+
+- **The canvas background** (P-89, `src/background.rs`; stage DS-119): the theme's and each
+  workspace's background and grid colours, grid spacing and thickness, as scene settings, shown
+  from the first frame. The canvas colours editor calls one function:
+  `background::set(w, None | Some(workspace), Canvas)`. The pattern's strength is render's
+  (one field of `shell::Background`, one line of `compose.rs`).
+- **A held brightness or volume key repeats** (stage DS-118, `commands::repeating`).
+- **The locked rule hears the session lock** (`desktop::lock_flag`, `Adder::locked`,
+  `Programs::locked`). The glue never answers `Event::LockRequested`, so a locker is never
+  told the session is locked: the Compositor's.
+- **The Protein Castle's editor opened on an assertion view starts from the view's Protein**
+  (`Boards::assertion_query`, `records::edit_query`).
+
 ## Uncommitted or half-done
 
 - Round 14: nothing of the Program's is uncommitted at the round's end.

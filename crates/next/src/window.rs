@@ -749,6 +749,8 @@ struct StageSetup {
     groups: Vec<(Pid, Vec<Pid>)>,
     /// The key chords of the commands the Stage carries out, from the bindings file (P-41).
     chords: Vec<(u32, u32, Option<u32>)>,
+    /// The Program's commands a held chord sends again (stage DS-118).
+    repeating: Vec<u32>,
     /// The interface settings the Stage keeps: the focus policy, the size step, the keyboard
     /// (stage DS-111, DS-113).
     input: crate::input_settings::InputSettings,
@@ -764,6 +766,8 @@ struct StageSetup {
     order: Vec<Pid>,
     /// The data directory's asset folder (P-47, P-55).
     assets: std::path::PathBuf,
+    /// The canvas backgrounds the scene holds (P-89).
+    canvas: crate::background::Looks,
     /// Save the cameras that moved when the run ends (not in a measured run: its workloads start
     /// from the saved camera).
     save_cameras: bool,
@@ -850,6 +854,8 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     for (mods, keysym, cmd) in s.chords {
         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
     }
+    // The commands a held chord sends again: brightness and volume (P-88, stage DS-118).
+    stage.set_repeating_commands(&s.repeating);
     // The focus policy, the size step and the keyboard of the interface settings.
     crate::input_settings::apply(&mut stage, &s.input);
     // The theme's arrow, for a host that draws the cursor on a plane of its own (P-42).
@@ -880,6 +886,7 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     // The other saved workspaces (P-44): each a Stage workspace from the start, so a switch shows
     // it at once; the ones in the trash held until restored. Then the user's order.
     let spaces = ext.place_saved(&mut stage, s.others, s.held, &s.order);
+    ext.set_canvas(&mut stage, s.canvas);
     // Each output's canvas shows its saved workspace (P-45), before the first frame; a run that
     // names its workspace shows that one (P-47).
     let mut outputs = ext.show_saved_outputs(&mut stage, s.outputs.as_ref());
@@ -1104,6 +1111,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         keeping: crate::grants::Keeping { store: crate::grants::KeptStore::new(&config.data_dir), pinned: scene.placements.values().filter(|p| p.pin.is_some()).map(|p| p.pid).collect() },
         groups: crate::adding::saved_groups(&scene, workspace),
         chords: stage_chords,
+        repeating: crate::commands::repeating(&feed.table, opts.session),
         input: crate::input_settings::read(&crate::commands::bindings_path(&config.data_dir)),
         arrow: crate::cursor::default_arrow(1.0),
         cameras: shown_cameras,
@@ -1112,6 +1120,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         held,
         order,
         assets: crate::world3d::assets_dir(&config.data_dir),
+        canvas: crate::background::Looks::of(&scene),
         save_cameras: opts.record.is_none(),
         outputs: restore_outputs.then(|| scene.outputs.clone()),
         start,
@@ -1123,6 +1132,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The desktop's own settings (P-88): the pointer's for the displays' input devices, the
     // session programs and the external commands for Content.
     let (desktop_settings, desktop_problem) = crate::desktop::Settings::read(&config.data_dir);
+    // The canvas backgrounds Content keeps for their editor (P-89); the Stage has its own copy.
+    let canvas_looks = crate::background::Looks::of(&scene);
     let pointer_settings = desktop_settings.pointer.clone();
     // The desktop session's end (`--session`, P-82): "Log out of Park" on the Content thread, or
     // the Stage's own end; the main thread sleeps on it, so a session at rest wakes nothing.
@@ -1276,6 +1287,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::carry::install(&mut c.w, content_carry_grants);
         // The session programs and external commands the table's commands start (P-88).
         crate::desktop::install(&mut c.w, desktop_settings, desktop_problem, desktop_socket, desktop_x_display, desktop_session);
+        crate::background::install(&mut c.w, canvas_looks, Some(adder.clone()));
+        // The session lock reaches the commands' locked rule from the Stage thread (P-88).
+        if let Some(flag) = crate::desktop::lock_flag(&c.w) {
+            adder.locked(flag);
+        }
         // The Sands (P-69): the Square, the text Sands, the Image Sand and the Link Sand from the
         // store; their part of the drop chooser, and what a drop becomes placed where it fell.
         crate::sands::install(&mut c.w, crate::world3d::assets_dir(&lesson_dir));

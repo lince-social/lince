@@ -3170,6 +3170,26 @@ differently from what it says; **interim** something that stands in until a late
   and sends a tool's button as a pointer button at the tool's point — the preference's choice,
   else right, middle and "back" for the stylus's three (was: dropped). **Never run: only the
   owner can check it, on a TTY with such a device.** The nested host has no such devices.
+- **DS-118 — A held chord repeats the commands the Program marks** (the old
+  `host/src/external.rs`: brightness and volume; added by the Program workstream, round 15, the
+  shell having no agent). `Stage::set_repeating_commands` marks command ids
+  (`input/bindings.rs`, `Bindings::set_repeating`). A press that sends a marked command to
+  Content (`bound_key`, the branch the Stage does not run itself) arms it: after the keyboard's
+  repeat delay, then at its rate, the input tick sends `UiEvent::Command` again
+  (`Bindings::take_held`; `input_deadline` wakes the loop for it). **Any other key event ends
+  it** — a press, a release (the chord's own, a modifier's), the releases of a host that lost
+  the keyboard: every key goes through `bound_key` first, which cancels before it decides. So a
+  repeat never outlives its key, whatever the modifiers did to the keysym meanwhile. With the
+  keyboard on native content the key's own repeat runs the chord again as before and re-arms
+  this one, which then never comes due: one command per repeat, not two. Rate 0 repeats nothing.
+  **Never run.**
+- **DS-119 — A workspace's background is set by the Program** (`Stage::set_background`, the old
+  `canvas_background.rs`; same round). It sets `Workspace::background` (spacing, thickness, two
+  colours) and damages the outputs that show the workspace when something changed; a value that
+  is not finite, or a spacing or thickness that is not positive, keeps the one it had (the grid
+  divides by the spacing). The pattern's strength is not in `Background`: `GridParams::strength`
+  exists and fades the grid with zoom, so it is one field and one multiplication in
+  `stage/compose.rs` — render's file, left to render.
 - **Not built: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer

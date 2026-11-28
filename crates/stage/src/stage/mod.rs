@@ -871,6 +871,34 @@ impl<H: Host> Stage<H> {
         &self.shell
     }
 
+    /// Sets the canvas background of `workspace` (the grid's spacing and thickness, the two
+    /// colours; `canvas_background.rs` of the old interface) and redraws every output that shows
+    /// it. A spacing or thickness that is no positive finite number keeps the value it has, and
+    /// so does a colour with a component that is not finite: the grid divides by the spacing.
+    /// False for a workspace the Stage does not hold. The grid's pattern strength is not here:
+    /// it needs the grid's shader (render's).
+    pub fn set_background(&mut self, workspace: u8, background: crate::shell::Background) -> bool {
+        let Some(ws) = self.shell.workspaces.get_mut(workspace as usize) else { return false };
+        let mut new = ws.background;
+        if background.spacing.is_finite() && background.spacing > 0.0 {
+            new.spacing = background.spacing;
+        }
+        if background.thickness.is_finite() && background.thickness > 0.0 {
+            new.thickness = background.thickness;
+        }
+        if background.bg.iter().all(|c| c.is_finite()) {
+            new.bg = background.bg;
+        }
+        if background.line.iter().all(|c| c.is_finite()) {
+            new.line = background.line;
+        }
+        if new != ws.background {
+            ws.background = new;
+            self.damage_workspace(workspace);
+        }
+        true
+    }
+
     pub fn counters(&self) -> &StageCounters {
         &self.counters
     }

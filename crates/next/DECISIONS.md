@@ -2011,3 +2011,33 @@ requirement needs it).
   - **Open:** the repeat of a held key, the lock state, capture access for the screenshot
     command (HANDOFF, round 14).
   - Tests (never run): `desktop::tests`, two lines of `commands::tests`.
+  - **Round 15:** a held brightness or volume key repeats (`commands::repeating` marks the
+    commands, `Stage::set_repeating_commands`, stage DS-118), and the locked rule hears the
+    Compositor's session lock: Content gives its flag to the Stage thread (`desktop::lock_flag`,
+    `Adder::locked`), which stores `Programs::locked` into it after each of the programs' turns.
+    A locker's request counts as locked (`Compositor::is_locked`). The glue still never answers
+    `Event::LockRequested` (no lock surface is shown, `confirm_lock` is never called): the
+    Compositor's.
+
+- **P-89 — The canvas background is settings of the scene, and the Stage thread holds a copy**
+  (round 15; chunk 5b, `canvas_background.rs`). `src/background.rs`, `adding.rs`, `window.rs`.
+  - **Where it is saved.** The theme's background colour, grid colour, grid spacing and grid
+    thickness are scene settings under `Pid::NIL` (`canvas.background`, `canvas.grid`,
+    `canvas.grid-spacing`, `canvas.grid-thickness`); a workspace's own are the same keys under
+    the workspace's id (the trash's mark is kept the same way). No new scene field, and the
+    journal saves them like any setting. A value not chosen has no setting.
+  - **What shows.** A workspace's own choice, else the theme's, else the Stage's default
+    (`shell::Background::default`): an untouched scene looks as before. Colours are the screen's
+    encoded values, as the Stage's literals are. The numbers keep the old tokens' bounds
+    (spacing 8 to 128, thickness 0.5 to 4).
+  - **One function for the editor:** `background::set(w, None | Some(workspace), Canvas)`. It
+    keeps the choice in Content, saves the settings that changed (`Adder::record`: not an
+    undoable action, the editor's Reset is the way back) and sends it to the Stage thread
+    (`Adder::canvas`), which holds every look (`Ext::canvas`) and gives a workspace its
+    background when the scene is placed at start, when a workspace is created or comes back
+    from the trash, and when a choice changes (`Stage::set_background`, stage DS-119).
+    `background::saved` and `shown` read the choices back for the editor's fields.
+  - **Left out:** the pattern's strength (the old `CanvasPattern` token). The grid shader takes
+    a `strength` already; a workspace's factor is a field of `shell::Background` and one
+    multiplication in `stage/compose.rs`, render's file.
+  - Tests (never compiled or run): `background::tests`.

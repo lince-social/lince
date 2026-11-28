@@ -841,6 +841,12 @@ impl Programs {
         self.comp.socket_name()
     }
 
+    /// Whether the session is locked, or a locker has asked to lock it (the Compositor's session
+    /// lock): the Program's rule for the commands that may not run then (P-88).
+    pub fn locked(&self) -> bool {
+        self.comp.is_locked()
+    }
+
     fn import<H: Host>(&mut self, stage: &mut Stage<H>, b: &comp::Buffer) -> bool {
         let id = b.id.0;
         if !b.first {

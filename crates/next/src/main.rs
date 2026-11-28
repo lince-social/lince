@@ -44,6 +44,7 @@ mod adding;
 mod area_draw;
 mod areas;
 mod backend;
+mod background;
 mod boards;
 mod bus;
 mod caps;

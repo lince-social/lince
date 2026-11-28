@@ -147,6 +147,10 @@ enum Job {
     MeshProbe { materials: Vec<(u8, Pid)>, reply: mpsc::Sender<MeshProbe> },
     /// The journal's answer to an undo (`redo`: a redo) asked for on the Stage's lane (P-71).
     Undone { undone: Option<lince_scene::Undone>, redo: bool },
+    /// The theme's canvas (`None`) or a workspace's own changed (P-89): shown at once.
+    Canvas(Option<Pid>, crate::background::Canvas),
+    /// Content's flag for the session lock (P-88): kept current with the Compositor's.
+    Locked(Arc<std::sync::atomic::AtomicBool>),
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -258,6 +262,17 @@ impl Adder {
     /// Gives the Stage thread Content's poster, for what it tells Content of its own accord.
     pub fn content(&self, poster: Poster) -> bool {
         self.job(Job::Content(poster))
+    }
+
+    /// Gives the Stage thread the flag that says whether the session is locked (P-88): it sets
+    /// it from the Compositor's session lock after each of the programs' turns.
+    pub fn locked(&self, flag: Arc<std::sync::atomic::AtomicBool>) -> bool {
+        self.job(Job::Locked(flag))
+    }
+
+    /// Shows the theme's canvas background (`workspace` `None`) or a workspace's own (P-89).
+    pub fn canvas(&self, workspace: Option<Pid>, canvas: crate::background::Canvas) -> bool {
+        self.job(Job::Canvas(workspace, canvas))
     }
 
     /// Shows effects on items, or takes them away (F5).
@@ -398,6 +413,10 @@ pub struct Ext {
     undos_held: Vec<bool>,
     /// F5's mesh effects, each on its material or on its item (P-85).
     mesh: MeshEffects,
+    /// The canvas backgrounds: the theme's and each workspace's own (P-89).
+    canvas: crate::background::Looks,
+    /// Whether the session is locked, for Content's commands (P-88), once Content gave its flag.
+    locked: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
 
 impl Ext {
@@ -473,7 +492,7 @@ impl Ext {
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder { tx, wake: Arc::new(write) };
-        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, mesh: MeshEffects::default(), moves_checking: 0, undos_held: Vec::new() }, adder))
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, mesh: MeshEffects::default(), canvas: crate::background::Looks::default(), locked: None, moves_checking: 0, undos_held: Vec::new() }, adder))
     }
 
     /// A move was carried out: Overview's items and live previews from what each saved workspace
@@ -496,6 +515,22 @@ impl Ext {
     /// Where a World installed for a workspace turned spatial finds its models (P-55).
     pub fn set_assets(&mut self, assets: std::path::PathBuf) {
         self.assets = assets;
+    }
+
+    /// The canvas backgrounds the scene held at start (P-89): every workspace the Stage holds
+    /// shows its own from the first frame.
+    pub fn set_canvas<H: Host>(&mut self, stage: &mut Stage<H>, looks: crate::background::Looks) {
+        self.canvas = looks;
+        self.paint(stage, None);
+    }
+
+    /// Gives the Stage the background of saved workspace `only`, or of every one it holds.
+    fn paint<H: Host>(&self, stage: &mut Stage<H>, only: Option<Pid>) {
+        for ws in self.spaces.stages() {
+            if let Some(pid) = self.spaces.pid_of(ws).filter(|&pid| only.is_none_or(|o| o == pid)) {
+                stage.set_background(ws, self.canvas.background(pid));
+            }
+        }
     }
 
     /// The other saved workspaces at start (P-44): each placed as a Stage workspace (at most
@@ -681,9 +716,20 @@ impl Ext {
                         }
                         let p = crate::spaces::place(stage, &load);
                         self.spaces.placed(load.pid, p.stage, load.cameras);
+                        self.paint(stage, Some(load.pid));
                         p
                     });
                     poster.post(move |w: &mut World| done(w, placed));
+                }
+                Job::Canvas(workspace, canvas) => {
+                    self.canvas.put(workspace, canvas);
+                    self.paint(stage, workspace);
+                }
+                Job::Locked(flag) => {
+                    if let Some(p) = self.programs.as_ref() {
+                        flag.store(p.locked(), std::sync::atomic::Ordering::Relaxed);
+                    }
+                    self.locked = Some(flag);
                 }
                 Job::Restore { workspace, poster, done } => {
                     if let Some((p, saved)) = self.spaces.restore(stage, workspace) {
@@ -691,6 +737,7 @@ impl Ext {
                         if let Some(programs) = self.programs.as_mut() {
                             programs.set_saved_places(p.stage, saved);
                         }
+                        self.paint(stage, Some(p.pid));
                         poster.post(move |w: &mut World| done(w, Some(p)));
                     }
                 }
@@ -949,6 +996,11 @@ impl<H: Host> StageExtension<H> for Ext {
         self.take_requests(stage);
         if let Some(p) = self.programs.as_mut() {
             p.dispatch(stage, now);
+            // The session lock, for the commands that may not run while locked (P-88): one
+            // relaxed store a turn.
+            if let Some(flag) = &self.locked {
+                flag.store(p.locked(), std::sync::atomic::Ordering::Relaxed);
+            }
             // Files dropped onto elements: minted for reading on the grants thread (P-38), never
             // kept.
             let dropped = p.take_dropped();

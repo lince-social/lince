@@ -478,12 +478,23 @@ impl<H: Host> Stage<H> {
         self.seat.bindings.bind(crate::input::bindings::Chord::new(mods, keysym), cmd);
     }
 
+    /// Marks the commands a held chord sends again (DS-118): while the chord's key stays down and
+    /// no other key is pressed or released, a marked command the Stage does not run itself goes to
+    /// Content again after the keyboard's repeat delay, then at its rate (the old
+    /// `host/src/external.rs`: brightness and volume). Nothing repeats while the rate is 0.
+    pub fn set_repeating_commands(&mut self, commands: &[u32]) {
+        self.seat.bindings.set_repeating(commands);
+    }
+
     /// Step 4 of the key order (`05d` §6): whether the Stage's own bindings take the key. Never
     /// during a capture, a modal or a program's drag; with keyboard focus, only a chord with the
     /// logo key that text editing does not keep (DS-56): a field types its own `Delete` and
     /// `Escape`. `Escape` clears a selection; a bound chord runs its command on the press (Content's
     /// commands go to Content), and its release is taken with it.
     pub(crate) fn bound_key(&mut self, keysym: Keysym, pressed: bool, mods: Mods) -> bool {
+        // Any key event ends a held chord's repeat (DS-118); the press that sends a marked
+        // command arms it again below.
+        self.seat.bindings.held_cancel();
         // The release of a key that holds a camera command, whatever has the keyboard now (DS-68).
         if !pressed && self.camera_key_released(keysym) {
             return true;
@@ -537,6 +548,8 @@ impl<H: Host> Stage<H> {
             if !ran {
                 let seq = self.next_input_seq();
                 self.send_ui(UiEvent::Command { seq, item: None, command: cmd });
+                let repeat = self.seat.keyboard.repeat;
+                self.seat.bindings.held_pressed(cmd, crate::time::now_ns(), repeat.delay_ms, repeat.rate_hz);
             }
         }
         true

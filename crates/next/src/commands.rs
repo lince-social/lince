@@ -322,6 +322,17 @@ pub fn program_command(index: usize, id: &str, scope: Scope, session: bool) -> O
     u16::try_from(index).ok().map(lince_wire::screen::command::program)
 }
 
+/// The Program's commands a held chord sends again (stage DS-118): the external commands whose
+/// rule says so (`desktop::Action::repeats`: brightness and volume), under their own ids.
+pub fn repeating(table: &[CommandDef], session: bool) -> Vec<u32> {
+    table
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| crate::desktop::Action::of_command(&c.id).is_some_and(crate::desktop::Action::repeats))
+        .filter_map(|(index, c)| program_command(index, &c.id, c.scope, session))
+        .collect()
+}
+
 /// Whether a command is a held key the Stage reads while it is down (the 3D camera's, DS-68).
 pub fn held(id: &str) -> bool {
     stage_command(id).is_some_and(|c| lince_wire::screen::command::camera_bit(c).is_some())

@@ -148,6 +148,14 @@ impl Boards {
 
     /// The assertion view `item` takes `query` as its Protein (the Protein Castle's editor ran it
     /// for the view, "query-run"); false when `item` is no assertion view built so far.
+    /// The Protein the assertion view of `item` lists now, when `item` is a declared one: the
+    /// Protein Castle's editor opened on the view starts from it (its subscription has no owner
+    /// for the castle to find).
+    pub fn assertion_query(&self, w: &World, item: ItemId) -> Option<std::sync::Arc<str>> {
+        let state = self.shared.views.borrow().get(&item).cloned()?;
+        w.peek(state.query)
+    }
+
     pub fn set_assertion_query(&self, w: &mut World, item: ItemId, query: std::sync::Arc<str>) -> bool {
         let Some(state) = self.shared.views.borrow().get(&item).cloned() else { return false };
         state.take_query(w, query);

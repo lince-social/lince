@@ -264,7 +264,12 @@ fn edit_query(w: &mut World, owner: ItemId) {
     if let Some(title) = title {
         settings.push((Text::from(PROTEIN_NAME), Value::Text(Text::from(&*title))));
     }
-    if let Some((_, query, _)) = protein::owner_query(w, owner) {
+    // Boards' assertion view lists a Protein of its own, under no subscription `owner` owns: the
+    // editor starts from the one the view lists now.
+    let viewed = w.ext::<crate::boards::Installed>().and_then(|b| b.boards.assertion_query(w, owner)).filter(|q| !q.trim().is_empty());
+    if let Some(query) = viewed {
+        settings.push((Text::from(PROTEIN_QUERY), Value::Text(Text::from(&*query))));
+    } else if let Some((_, query, _)) = protein::owner_query(w, owner) {
         settings.push((Text::from(PROTEIN_QUERY), Value::Text(Text::from(query.to_string().as_str()))));
     }
     i.editors.borrow_mut().insert(placement.pid, owner);

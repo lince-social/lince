@@ -199,6 +199,9 @@ pub struct Spec {
     /// The Area's background: straight-alpha sRGB, its alpha the opacity; the outline takes the
     /// colour opaque. `None`: the theme's accent, lightly.
     pub background: Option<[u8; 4]>,
+    /// A hole to the workspace before this one: that workspace's background and items show
+    /// through the Area ([`hole_part`]; stage DR-110). Only while the Area is on.
+    pub hole: bool,
 }
 
 impl Spec {
@@ -219,6 +222,7 @@ impl Spec {
             changes_on: true,
             creation: creation::Defaults::default(),
             background: None,
+            hole: false,
         }
     }
 
@@ -386,6 +390,77 @@ pub fn regular(start: [f32; 2], end: [f32; 2]) -> ([f32; 2], f32) {
     ([start[0] + sign(d[0]) * side * 0.5, start[1] + sign(d[1]) * side * 0.5], side)
 }
 
+// ── a hole's opening ─────────────────────────────────────────────────────────────────────────
+
+/// Cells a side of the grid a drawn outline's opening is searched on.
+const HOLE_GRID: usize = 16;
+
+/// Whether point `p` is inside the closed outline `points` (the even–odd rule).
+fn inside_outline(points: &[[f32; 2]], p: [f32; 2]) -> bool {
+    let n = points.len();
+    let mut within = false;
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i + 1) % n]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) {
+            within = !within;
+        }
+    }
+    within
+}
+
+/// The part of an Area's box that its hole opens (stage DR-110), as x, y, w, h in fractions of
+/// the box. The Stage shows a hole in an upright rectangle, so this is the box itself for a
+/// Square, the square inscribed in the ellipse for a Circle, and for a drawn outline the
+/// largest rectangle of a 16 × 16 grid over the box whose cells lie inside the outline (a cell
+/// does when its four corners and its centre do). `None`: a drawn outline too thin for a cell.
+pub fn hole_part(outline: &Outline) -> Option<[f32; 4]> {
+    const N: usize = HOLE_GRID;
+    match outline {
+        Outline::Square => Some([0.0, 0.0, 1.0, 1.0]),
+        Outline::Circle => {
+            let side = std::f32::consts::FRAC_1_SQRT_2;
+            Some([(1.0 - side) * 0.5, (1.0 - side) * 0.5, side, side])
+        }
+        Outline::Drawn(points) => {
+            let at = |k: usize| k as f32 / N as f32 - 0.5;
+            let half = 0.5 / N as f32;
+            let mut corner = [[false; N + 1]; N + 1];
+            for (j, row) in corner.iter_mut().enumerate() {
+                for (i, c) in row.iter_mut().enumerate() {
+                    *c = inside_outline(points, [at(i), at(j)]);
+                }
+            }
+            // The largest rectangle of open cells: row by row, the run of open cells above each
+            // cell, then the widest span at each height (16³ steps at most).
+            let mut above = [0usize; N];
+            let mut best = (0usize, 0usize, 0usize, 0usize, 0usize);
+            for j in 0..N {
+                for i in 0..N {
+                    let open = corner[j][i] && corner[j][i + 1] && corner[j + 1][i] && corner[j + 1][i + 1] && inside_outline(points, [at(i) + half, at(j) + half]);
+                    above[i] = if open { above[i] + 1 } else { 0 };
+                }
+                for i in 0..N {
+                    let mut h = above[i];
+                    let mut k = i;
+                    while k < N && h > 0 {
+                        h = h.min(above[k]);
+                        if h == 0 {
+                            break;
+                        }
+                        let w = k - i + 1;
+                        if w * h > best.0 {
+                            best = (w * h, i, j + 1 - h, w, h);
+                        }
+                        k += 1;
+                    }
+                }
+            }
+            let f = |cells: usize| cells as f32 / N as f32;
+            (best.0 > 0).then(|| [f(best.1), f(best.2), f(best.3), f(best.4)])
+        }
+    }
+}
+
 // ── the Areas of the program ─────────────────────────────────────────────────────────────────
 
 /// One Area the Program declared.
@@ -403,6 +478,9 @@ pub struct Entry {
     /// The fields of its "Record changes" section that hold a text that was not accepted, one
     /// bit each: the changes stay inactive while there is one.
     pub bad_drafts: Signal<u16>,
+    /// The name of the workspace its hole shows, as the Program says it; empty while there is
+    /// none to show (the Area is on the first workspace) or the hole is closed.
+    pub hole_shows: Signal<Arc<str>>,
 }
 
 /// A new Area the tools ask the Program for.
@@ -575,7 +653,7 @@ impl Areas {
             w.set(e.spec, spec);
             return e;
         }
-        let e = w.within(self.scope, |w| Entry { item, workspace, spec: w.signal(spec), status: w.signal(Arc::from("")), standing: w.signal(changes::Standing::default()), bad_drafts: w.signal(0) });
+        let e = w.within(self.scope, |w| Entry { item, workspace, spec: w.signal(spec), status: w.signal(Arc::from("")), standing: w.signal(changes::Standing::default()), bad_drafts: w.signal(0), hole_shows: w.signal(Arc::from("")) });
         self.entries.borrow_mut().push(e.clone());
         w.update_generation(self.generation);
         e
@@ -755,5 +833,29 @@ mod tests {
         assert!(s.valid());
         s.scale = 40.0;
         assert!(!s.valid(), "a size multiplier out of its range");
+    }
+
+    #[test]
+    fn ar_a_holes_opening_is_an_upright_rectangle_inside_the_outline() {
+        assert_eq!(hole_part(&Outline::Square), Some([0.0, 0.0, 1.0, 1.0]));
+        // A Circle: the centred square whose corners lie on the ellipse.
+        let c = hole_part(&Outline::Circle).expect("a circle has an opening");
+        assert!((c[0] + c[2] * 0.5 - 0.5).abs() < 1e-6 && (c[1] + c[3] * 0.5 - 0.5).abs() < 1e-6);
+        let corner = [c[0] - 0.5, c[1] - 0.5];
+        assert!((corner[0].hypot(corner[1]) - 0.5).abs() < 1e-5);
+        // A triangle, wide at the top: the opening lies inside it and takes a good part of the
+        // quarter of the box the largest such rectangle covers.
+        let triangle: Arc<[[f32; 2]]> = vec![[-0.5, -0.5], [0.5, -0.5], [0.0, 0.5]].into();
+        let t = hole_part(&Outline::Drawn(triangle.clone())).expect("a triangle has an opening");
+        for p in [[t[0], t[1]], [t[0] + t[2], t[1]], [t[0], t[1] + t[3]], [t[0] + t[2], t[1] + t[3]]] {
+            // From the box's corner to the outline's centre, moved a hair towards the middle: a
+            // corner on the outline itself is as good as inside.
+            let q = [(p[0] - 0.5) * 0.999, (p[1] - 0.5) * 0.999];
+            assert!(inside_outline(&triangle, q), "{p:?} is outside the triangle");
+        }
+        assert!(t[2] * t[3] > 0.12 && t[2] * t[3] <= 0.25, "{t:?}");
+        // A sliver thinner than a cell has none.
+        let sliver: Arc<[[f32; 2]]> = vec![[-0.5, -0.5], [0.5, -0.5], [0.5, -0.49]].into();
+        assert_eq!(hole_part(&Outline::Drawn(sliver)), None);
     }
 }

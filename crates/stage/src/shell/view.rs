@@ -140,6 +140,14 @@ pub enum ViewKind {
     /// world unit is one logical px with the origin at the output's top-left, kept on resize. It
     /// draws no background, and the pointer falls through it wherever it shows no item.
     Overlay,
+    /// A workspace hole (`shell::holes`, render's DR-110): the workspace behind a canvas, seen
+    /// through an Area of it. Listed just below that canvas's view; its target is the Area's
+    /// rectangle on the output and its camera the canvas view's, moved so both workspaces line
+    /// up; it draws its workspace's background, which the canvas above leaves out there. Never
+    /// "the canvas view of an output": [`View::is_overlay`] answers true for it, and
+    /// [`View::preview`] is set, so no lookup takes it for the view that shows its workspace —
+    /// but, unlike a preview, it asks Content for its rows and its items can be hit.
+    Hole,
 }
 
 /// A view: a camera on one workspace, shown in a device rectangle of one output.
@@ -239,8 +247,15 @@ impl View {
         }
     }
 
+    /// Not a canvas view: a screen layer, a preview, or a workspace hole (which no canvas lookup
+    /// may take for the output's canvas, DR-110).
     pub fn is_overlay(&self) -> bool {
-        self.kind == ViewKind::Overlay
+        self.kind != ViewKind::Canvas
+    }
+
+    /// A workspace hole (DR-110).
+    pub fn is_hole(&self) -> bool {
+        self.kind == ViewKind::Hole
     }
 
     /// An overlay's camera: one world unit per logical px, the origin at the target's top-left.
@@ -406,7 +421,9 @@ impl View {
             let prev_demand = Lod::from_u8(self.demand[i]);
             // A preview asks for nothing (DS-76): its demand stays hidden, so Content builds
             // nothing for it and the coalesced demand is the other views'.
-            let mut want = if self.preview { Lod::Hidden } else { demand(prev_demand, lod, e) };
+            // A hole is listed as a preview and asks all the same (DR-110): what shows through it
+            // is built.
+            let mut want = if self.preview && self.kind != ViewKind::Hole { Lod::Hidden } else { demand(prev_demand, lod, e) };
             // A row its layout is moving (GLIDE: physics or a spring, until it has been still for
             // 150 ms) or one just outside the core is not promoted to Live: it asks for its
             // summary meanwhile, and is promoted when it settles in view.

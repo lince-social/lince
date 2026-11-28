@@ -1932,6 +1932,34 @@ places most likely to need a touch are `stage/overlay.rs` (borrows around `self.
 while prims are pushed), `scene/overlay.rs`'s tests (the placement table's `push`), and
 `scene/drawlist.rs`'s `shadow` closure beside `close`.
 
+## Workspace holes and backdrop blur (third render agent of the port, 28 November night; code only, never compiled or run)
+
+Decisions DR-110 onwards (the mesh agent took DR-104 in the same hours). The two items of the
+list above, "Not built, and what each needs", are this section's.
+
+**A workspace hole — built, no gate (no GPU path is new), DR-110.** Ticked:
+`topology/holes.rs`, `topology/holes/backgrounds.rs`, `area_panel.rs`.
+
+- **The Stage:** `shell/holes.rs` (the records, `set_hole`, `place_holes` once a turn,
+  `aim_hole` once a frame, `hole_view_at`, `holes_probe`; two unit tests of its arithmetic).
+  `ViewKind::Hole`, `View::is_hole`, and `View::is_overlay` meaning "not a canvas view"
+  (`shell/view.rs`); the demand of a hole's rows (`View::update`). Hooks, each a few lines:
+  `stage/mod.rs` (the request's arm), `shell/mod.rs` (the module and `Shell::holes`),
+  `shell/screen.rs` (`screen_forget`), `stage/input.rs` (`view_of_row`, `hit_with`, the tick's
+  `place_holes`), `stage/compose.rs` (`BASE_VIEWS_PER_OUTPUT`, `holes_last`, the view loop's
+  order, the grid of a hole and the grid's cut in `record`).
+- **The wire and Content:** `ShellRequest::Hole`; `World::hole` (`crates/content/src/place.rs`).
+- **The tools and the Program:** `Spec::hole`, `Entry::hole_shows`, `hole_part`
+  (`crates/tools-workspace/src/areas.rs`), the Areas tab's "Hole to workspace below"
+  (`areas/page.rs`), saved as `area.hole`, sent by an effect of `crates/next/src/areas.rs` with
+  the workspace `crates/next/src/workspace.rs` `before` names.
+- **Its limits and what to test first** are in DR-110 (a rectangle only, one level, no hole in
+  an output capture; the null-host and GPU tests to write).
+- **For whoever compiles it first:** `shell/holes.rs` `keep_hole_below` (a closure over
+  `self.shell.views` while `self.outputs[o]` is borrowed mutably), `hit_with`'s `let` chain
+  (`Hit` must be `Copy` for the `matches!` before the `return`), and `compose`'s
+  `for &k in &order[..view_count]`.
+
 ## The port's CJK face and container overflow (28 November night; code only, never compiled or run)
 
 Two lines of `port-chunks.md`: `theme/cjk.rs` and the overflow left of `layout/engine.rs`.

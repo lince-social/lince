@@ -39,6 +39,11 @@ pub const BACKGROUND: &str = "Area background";
 pub const THEME_BACKGROUND: &str = "Use the theme's color";
 /// Where the picker starts for an Area with no colour of its own.
 pub const DEFAULT_BACKGROUND: [u8; 4] = [90, 150, 255, 128];
+/// The hole's toggle (AR86): "Hole to workspace below: On" or "… Off".
+pub const HOLE: &str = "Hole to workspace below";
+pub const HOLE_OFF_AREA: &str = "The Area is off: its hole is closed.";
+pub const HOLE_TOO_THIN: &str = "This outline is too thin for a hole.";
+pub const HOLE_NOTHING_BELOW: &str = "No workspace below: the hole shows nothing.";
 
 /// The Area the page shows in Stage workspace `workspace`: the first selected one, else the
 /// chosen one, else none. Tracked.
@@ -270,6 +275,25 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
     });
     flag(w, col, areas, &e, |s| format!("Area: {}", if s.enabled { "On" } else { "Off" }), |s| s.enabled = !s.enabled);
     background(w, col, areas, &e);
+    // The hole (AR86): the toggle, saved with the Area, and what shows through it — the name the
+    // Program gives of the workspace before this one — or why nothing does.
+    flag(w, col, areas, &e, |s| format!("{HOLE}: {}", if s.hole { "On" } else { "Off" }), |s| s.hole = !s.hole);
+    let (hole_spec, shows) = (e.spec, e.hole_shows);
+    look::status(w, col, "Area hole", move |w| {
+        let (hole, on, opening) = w.with(hole_spec, |s| (s.hole, s.enabled, super::hole_part(&s.outline).is_some()));
+        let name = w.get(shows);
+        if !hole {
+            Arc::from("")
+        } else if !on {
+            Arc::from(HOLE_OFF_AREA)
+        } else if !opening {
+            Arc::from(HOLE_TOO_THIN)
+        } else if name.is_empty() {
+            Arc::from(HOLE_NOTHING_BELOW)
+        } else {
+            Arc::from(format!("Shows “{name}” through the Area."))
+        }
+    });
     // Shape and geometry: the box is the canvas's.
     look::label(w, col, BODY, INK, "Shape");
     let spec = e.spec;

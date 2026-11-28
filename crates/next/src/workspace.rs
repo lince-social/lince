@@ -760,6 +760,20 @@ pub fn names_of(w: &World, stages: &[u8]) -> Vec<String> {
     stages.iter().filter_map(|s| f.workspaces.iter().find(|x| x.stage == Some(*s)).map(|x| x.name.to_string())).collect()
 }
 
+/// The workspace behind Stage workspace `ws`, which a workspace hole there shows (stage DR-110;
+/// the old "workspace below"): the one before it in the user's order that is not in the trash —
+/// its Stage workspace and its name. `None`: `ws` is the first, or the Stage does not hold the
+/// one before. Tracked: an effect that asks is run again when the workspaces change.
+pub fn before(w: &mut World, ws: u8) -> Option<(u8, Arc<str>)> {
+    let sh = w.ext::<Shared>()?;
+    let rows = sh.tools.model().workspaces;
+    w.with(rows, |_| ());
+    let f = sh.feed.borrow();
+    let at = f.workspaces.iter().position(|x| x.stage == Some(ws) && x.trashed.is_none())?;
+    let below = f.workspaces[..at].iter().rev().find(|x| x.trashed.is_none())?;
+    Some((below.stage?, below.name.clone()))
+}
+
 /// Every saved workspace out of the trash, with its name, in the model's order (an opening
 /// rule's editor chooses the workspace a new window goes to among them; `desktop_settings`).
 pub fn named(w: &World) -> Vec<(Pid, Arc<str>)> {

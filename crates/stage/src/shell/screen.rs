@@ -891,6 +891,7 @@ impl<H: Host> Stage<H> {
         self.close_file_picker(item);
         self.drop_window_pin(item);
         self.drop_previews_of(item);
+        self.drop_holes_of(item);
         self.screen.pins.remove(&row);
         self.screen.fills.remove(&row);
         self.screen.layers.remove(&row);

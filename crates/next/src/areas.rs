@@ -61,6 +61,8 @@ pub const ASSERTIONS: &str = "area.creation.assertions";
 pub const EVERYWHERE: &str = "area.creation.everywhere";
 /// Its background: a list of four integers, red, green, blue and opacity (0–255).
 pub const BACKGROUND: &str = "area.background";
+/// `true`: it is a hole to the workspace before its own (absent: no hole).
+pub const HOLE: &str = "area.hole";
 
 fn setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a Value> {
     settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v)
@@ -190,6 +192,7 @@ pub fn from_saved(title: &str, natural: [f32; 2], area: Option<&Area>, settings:
     {
         spec.background = Some([r, g, b, a]);
     }
+    spec.hole = matches!(setting(settings, HOLE), Some(Value::Bool(true)));
     // A saved value out of its range: the Area keeps its shape and takes the defaults.
     if !spec.valid() {
         let mut plain = Spec::new(spec.outline.clone());
@@ -243,6 +246,9 @@ pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
     }
     if let Some(c) = spec.background {
         out.push((Text::from(BACKGROUND), Value::List(c.iter().map(|v| Value::Int(i64::from(*v))).collect::<Vec<_>>().into())));
+    }
+    if spec.hole {
+        out.push((Text::from(HOLE), Value::Bool(true)));
     }
     out
 }
@@ -459,6 +465,35 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                 });
             }
         });
+        // Its hole (the old `topology/holes.rs`; stage DR-110): while the Area is on, the
+        // workspace before this one shows through the open part of its box — that workspace's
+        // items are declared now if they still waited for its first showing — and the panel is
+        // told its name. Sent when the outline, either switch or the workspaces change; an Area
+        // that never had a hole sends nothing.
+        let e = entry.clone();
+        let mut sent: Option<(u8, [f32; 4])> = None;
+        w.effect(move |w| {
+            let (open, part) = w.with(e.spec, |s| (s.hole && s.enabled, ui::hole_part(&s.outline)));
+            let below = if open { crate::workspace::before(w, ws) } else { None };
+            let now = below.as_ref().zip(part).map(|((stage, _), part)| (*stage, part));
+            let name = below.map_or_else(|| Arc::<str>::from(""), |(_, name)| name);
+            w.untrack(|w| {
+                w.set(e.hole_shows, name);
+                if now == sent {
+                    return;
+                }
+                match now {
+                    Some((stage, part)) => {
+                        // Under the root: what is declared there outlives this effect's runs.
+                        let root = w.rt.root();
+                        w.within(root, |w| crate::spaces::declare_pending(w, stage));
+                        w.hole(item, Some(stage), part);
+                    }
+                    None => w.hole(item, None, [0.0; 4]),
+                }
+                sent = now;
+            });
+        });
         // Its Record changes: the rules the physics thread decides its crossings with, for the
         // Records its filter matches, and where they stand (enabled, or why not). The Cell's
         // preview and application of each change are the adapter's (`adapter::areas`).
@@ -518,6 +553,7 @@ mod tests {
         s.changes_on = false;
         s.creation = ui::creation::Defaults { origin: Arc::from("personal"), assertions: vec![Arc::from("{\"concept\":\"todo\"}")], everywhere: true };
         s.background = Some([51, 170, 255, 89]);
+        s.hole = true;
         s
     }
 

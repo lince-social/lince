@@ -783,6 +783,16 @@ impl<H: Host> Stage<H> {
                 return Some(h);
             }
             if !view.is_overlay() {
+                // Nothing of this canvas at the point: an item of the workspace behind it, where
+                // a hole shows one (render's DR-110) — never in edit mode, which edits the canvas
+                // above; the wheel only where that item takes it, else it zooms this canvas.
+                if self.seat.mode == Mode::Normal
+                    && let Some(hv) = self.hole_view_at(o, pos)
+                    && let Some(h) = self.hit_in_view(o, hv, self.view_point(hv, pos), wheel, held)
+                    && (!wheel || matches!(h, Hit::Item { region: Some(_), .. } | Hit::Window { .. }))
+                {
+                    return Some(h);
+                }
                 return Some(Hit::Background { view: v, world });
             }
         }
@@ -3580,6 +3590,10 @@ impl<H: Host> Stage<H> {
         self.place_popups();
         if !self.shell.previews.list.is_empty() {
             self.place_previews();
+        }
+        // Workspace holes follow their Areas onto and off the outputs (render's DR-110).
+        if !self.shell.holes.list.is_empty() {
+            self.place_holes();
         }
         // A move between previews: its follower and the preview under the pointer (DS-81).
         if self.seat.preview_drag.is_some() {

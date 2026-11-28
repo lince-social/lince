@@ -45,8 +45,12 @@ use crate::time::{NS_PER_SEC, Ns, now_ns, thread_cpu_ns};
 use bytemuck::Pod;
 use std::sync::atomic::Ordering;
 
-/// Views one output can show at once (main view, previews, HUD: a handful).
-const MAX_VIEWS_PER_OUTPUT: usize = 4;
+/// Views one output can show at once (main view, previews, HUD: a handful), not counting its
+/// workspace holes.
+const BASE_VIEWS_PER_OUTPUT: usize = 4;
+/// The same with the workspace holes below its canvas (render's DR-110): each hole is one more
+/// view, and an output without holes draws as many views as before.
+const MAX_VIEWS_PER_OUTPUT: usize = BASE_VIEWS_PER_OUTPUT + crate::shell::holes::MAX_HOLES_PER_OUTPUT;
 /// Windows offered for one output's overlay planes (P-11): display engines have a few.
 const MAX_OVERLAYS: usize = 4;
 /// The staging ring of a session with a 3D world (render's DR-70): D-05's 16 MiB, kept once the
@@ -292,6 +296,23 @@ fn covered_from(list: &crate::scene::drawlist::DrawList, cover: Option<(IRect, R
     }
 }
 
+/// The indices of an output's first views in the order a frame takes their cameras: the workspace
+/// holes after every other view, each kind in the list's order (render's DR-110). `list`: at most
+/// [`MAX_VIEWS_PER_OUTPUT`] view ids.
+fn holes_last(list: &[u32], views: &[crate::shell::view::View]) -> [usize; MAX_VIEWS_PER_OUTPUT] {
+    let mut order = [0usize; MAX_VIEWS_PER_OUTPUT];
+    let mut n = 0;
+    for hole in [false, true] {
+        for (k, &v) in list.iter().enumerate().take(MAX_VIEWS_PER_OUTPUT) {
+            if views.get(v as usize).is_some_and(|view| view.is_hole()) == hole {
+                order[n] = k;
+                n += 1;
+            }
+        }
+    }
+    order
+}
+
 /// `clip` without the holes, as at most [`MAX_PIECES`] rectangles (a hole that would cut it into
 /// more is left in: the background is drawn there, beneath the window, as before).
 fn pieces_around(clip: IRect, holes: &[(IRect, Row)], out: &mut [IRect; MAX_PIECES]) -> usize {
@@ -375,9 +396,17 @@ impl<H: Host> Stage<H> {
         let tier = self.outputs[o].governor.settings();
         let text_mode = self.config().text_mode as u32;
         let mut views: [Option<ViewFrame>; MAX_VIEWS_PER_OUTPUT] = [None; MAX_VIEWS_PER_OUTPUT];
-        let view_count = self.outputs[o].views.len().min(MAX_VIEWS_PER_OUTPUT);
-        for k in 0..view_count {
+        let view_count = self.outputs[o].views.len().min(BASE_VIEWS_PER_OUTPUT + self.holes_on(o)).min(MAX_VIEWS_PER_OUTPUT);
+        // A workspace hole is aimed and classified after the canvas view above it took its camera
+        // for this frame (render's DR-110): holes come last in this order. Their place in
+        // `views` — the drawing order — is the output's list, as for every view.
+        let order = holes_last(&self.outputs[o].views[..view_count], &self.shell.views);
+        for &k in &order[..view_count] {
             let vi = self.outputs[o].views[k];
+            if self.shell.views[vi as usize].is_hole() && !self.aim_hole(vi) {
+                // Nothing of it shows in this frame: left out of it.
+                continue;
+            }
             if self.is_spatial(vi) {
                 // A spatial view (C9.2): its camera, world list, tier, faces and uniform.
                 if let Some((gpu, target)) = self.spatial_frame(o, vi, t_present, t_latch) {
@@ -2265,6 +2294,16 @@ impl<H: Host> Stage<H> {
         // 10. The output pass, under the damage scissor.
         enc.begin_pass(&target, if region.is_full() { LoadKind::Discard } else { LoadKind::Load })?;
         let mut pieces = [IRect::default(); MAX_PIECES];
+        // The rectangles of the workspace holes this frame draws (DR-110): each drew its own
+        // background there, so the canvas views do not.
+        let mut hole_views = [(IRect::default(), 0 as Row); crate::shell::holes::MAX_HOLES_PER_OUTPUT];
+        let mut hole_view_count = 0;
+        for vf in views.iter().flatten() {
+            if hole_view_count < hole_views.len() && shell.views[vf.id as usize].is_hole() {
+                hole_views[hole_view_count] = (vf.target, 0);
+                hole_view_count += 1;
+            }
+        }
         for s in &scissors[..scissor_count] {
             for (k, vf) in views.iter().enumerate() {
                 let Some(vf) = vf else {
@@ -2289,8 +2328,21 @@ impl<H: Host> Stage<H> {
                 } else {
                     // An overlay draws no background: it composes over the view below, inside the
                     // same scissor (DR-16). Nor is it drawn under an opaque window (DR-40).
-                    if !shell.views[vf.id as usize].is_overlay() {
-                        let n = pieces_around(clip, &holes[k][..hole_count[k]], &mut pieces);
+                    if shell.views[vf.id as usize].is_hole() {
+                        // A workspace hole draws its workspace's background over its whole
+                        // rectangle (DR-110); the scissor is the clip set above.
+                        enc.draw_grid(&vf.grid);
+                    } else if !shell.views[vf.id as usize].is_overlay() {
+                        // A canvas leaves its background out of the holes below it (DR-110), which
+                        // drew theirs; those are cut first, so one is never left in.
+                        let n = if hole_view_count == 0 {
+                            pieces_around(clip, &holes[k][..hole_count[k]], &mut pieces)
+                        } else {
+                            let mut cut = [(IRect::default(), 0 as Row); MAX_HOLES + crate::shell::holes::MAX_HOLES_PER_OUTPUT];
+                            cut[..hole_view_count].copy_from_slice(&hole_views[..hole_view_count]);
+                            cut[hole_view_count..hole_view_count + hole_count[k]].copy_from_slice(&holes[k][..hole_count[k]]);
+                            pieces_around(clip, &cut[..hole_view_count + hole_count[k]], &mut pieces)
+                        };
                         for p in &pieces[..n] {
                             enc.set_scissor(*p);
                             enc.draw_grid(&vf.grid);

@@ -5999,6 +5999,64 @@ differently from what it says; **interim** something that stands in until a late
     mesh effect shows flat on its item or on its material and a mesh fence shows its source,
     as before.
 
+- **DR-110 — A workspace hole is one more view of the output, listed below its canvas view**
+  (28 November night, the third render agent of the port; numbered from 110 so it never meets
+  the mesh agent's DR-104 onwards; code only, never compiled or run; the old `topology/holes.rs`
+  and `holes/backgrounds.rs`).
+  - **The request.** `ShellRequest::Hole { item, workspace, part }` (Content's
+    `World::hole`): the part `part` of the element's box (fractions of it) shows canvas
+    workspace `workspace` behind the element's own; `None` closes it. The Program names the
+    workspace — the one before the Area's in the user's order, out of the trash
+    (`crates/next/src/workspace.rs` `before`) — and declares its items if they still waited for
+    its first showing. `Content::Portal` of the saved scene stays unplaced: a hole is an Area's
+    setting (`area.hole`), as in the old interface.
+  - **The view** (`shell/holes.rs`). Kind `ViewKind::Hole`, kept just below the canvas view
+    that shows the element (as a slide's strip is, DS-55), so the upper workspace's items and
+    the Area's own outline and tint lie over it as they lie over the canvas. Its target is the
+    open part of the element's box on the output, rounded inwards, cut by the canvas view's
+    target and of that target's parity on each axis; its camera is the canvas view's moved by
+    the difference of the two targets' centres over the px a unit, so a world point shows at the
+    same pixel in both workspaces and a camera on whole px stays on whole px (exact text). It
+    takes the canvas view's `last_scale_change_ns` and `last_move_ns`: one zoom, one text path.
+  - **Followed twice.** Once a turn (`place_holes`, the input tick): put on its output, kept in
+    its place in the list, taken off while nothing of it shows; views are kept for the next
+    hole. Once a frame (`aim_hole`): compose takes the cameras of the output's other views
+    first and the holes last (`holes_last`), so a hole is aimed from the camera its canvas has
+    in that frame; one that shows nothing is left out of the frame.
+  - **Drawing needs nothing new** — no gate. `record` draws a hole's view in its target with
+    its grid (the lower workspace's background, the old `holes/backgrounds.rs`) and its list;
+    the canvas view's grid is cut around the hole rectangles of the frame with the pieces that
+    already cut it around opaque windows (the holes first, so one is never left in: two holes
+    and the scissor make at most 16 pieces). A view with a grid in a part of the output is what
+    a strip is.
+  - **Never the canvas of its output.** `View::is_overlay` is now "not a canvas view" (true for
+    a hole), and a hole view has `preview` set: every lookup of an output's canvas view and of
+    the view that shows a workspace passes it by, with no edit at those sites. Three sites know
+    it: `View::update` (a hole asks Content for its rows; a preview does not),
+    `Stage::view_of_row` (a pointer on an item seen through a hole is mapped by the hole's
+    view) and `hit_with`.
+  - **The pointer.** The upper workspace first; where it has nothing at the point (the inside
+    of an Area is canvas), the item a hole shows there, in normal mode only — edit mode edits
+    the canvas above. The wheel goes through only to a region or a window that takes it, else
+    it zooms the canvas. The hole's own background is the canvas above: a pan or a zoom begun
+    there moves the main view.
+  - **The views of an output.** `MAX_VIEWS_PER_OUTPUT` is 4 + `MAX_HOLES_PER_OUTPUT` (2); a
+    frame draws the first `4 + holes shown on the output` of the list, so an output without
+    holes draws exactly the views it drew, and a hole never pushes a screen layer out.
+  - **Limits.** A rectangle: a view has no clip, so a Circle's hole is the square inscribed in
+    its ellipse and a drawn outline's the largest rectangle of a 16 × 16 grid inside it
+    (`tools-workspace` `hole_part`). One level: a hole in the lower workspace is not seen
+    through the upper one (the old code nested them). Not shown for a rotated Area, a rotated
+    canvas camera, a 3D view or a slide's strip. An output capture draws every view's whole
+    grid, so a capture shows the upper workspace without the hole. A window seen through a hole
+    is never promoted to an overlay plane (the bottom view is then no canvas). A touch on the
+    body of an item seen through a hole does not pan.
+  - **To check when it first runs:** a null-host test — two workspaces, an Area with
+    `ShellRequest::Hole` on the upper one; `holes_probe` for the rectangle; the lower item's
+    `Demand`; a press inside the hole reaching the lower item and one beside it the canvas;
+    then a GPU test beside `tests/preview_gpu.rs` reading a pixel of the lower workspace's
+    background inside the hole and of the upper one outside it.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

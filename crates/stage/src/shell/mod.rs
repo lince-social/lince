@@ -14,6 +14,7 @@ pub(crate) mod effects;
 pub(crate) mod focus;
 pub mod files;
 pub(crate) mod frames;
+pub mod holes;
 pub(crate) mod monitors;
 pub mod moves;
 pub mod placements;
@@ -189,6 +190,9 @@ pub struct Shell {
     pub(crate) awaiting_removal: Vec<(Row, u32)>,
     /// Live previews of workspaces in elements' rectangles, and the views kept for them (DS-76).
     pub(crate) previews: previews::Previews,
+    /// Workspace holes: Areas that show the workspace behind theirs, and the views kept for them
+    /// (render's DR-110).
+    pub(crate) holes: holes::Holes,
     /// Moves to another workspace the user asked for, waiting for the Program (DS-78).
     pub(crate) moves: Vec<moves::WorkspaceMove>,
     /// Undos and redos the user asked for, waiting for the Program (DS-84).

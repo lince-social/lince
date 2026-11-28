@@ -86,6 +86,16 @@ impl World {
         self.shell.push(ShellRequest::Areas { owner, areas });
     }
 
+    /// A workspace hole (stage DR-110): the part `part` of element `item`'s box — x, y, w, h as
+    /// fractions of the box — shows canvas workspace `workspace` behind the workspace the
+    /// element is on, lined up with it; `None` closes the hole. The Stage draws the lower
+    /// workspace's background and items there, under the upper workspace's items, and its items
+    /// take the pointer where nothing above them does. Send it again when the workspace or the
+    /// part changes; an element that is removed takes its hole with it.
+    pub fn hole(&mut self, item: ItemId, workspace: Option<u8>, part: [f32; 4]) {
+        self.shell.push(ShellRequest::Hole { item, workspace, part });
+    }
+
     /// The Record element `item` shows (`None`: none any more), for the Areas the user draws: an
     /// Area's forces move only the items whose Record its filter allows (R44; stage DS-130). A
     /// card's Record comes with its [`SpawnRow`]; this names the Record of an element placed on

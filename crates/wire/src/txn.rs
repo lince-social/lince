@@ -461,6 +461,17 @@ pub enum ShellRequest {
     /// removed element's previews go. Refused for a workspace the Stage does not have or a screen
     /// workspace (stage DS-76).
     Preview { item: ItemId, key: u32, slot: u32, rect: [f32; 4], clip: u32, workspace: Option<u8> },
+    /// A workspace hole (render's DR-110; the old `topology/holes.rs`): the part `part` of
+    /// element `item`'s box (x, y, w, h as fractions of the box, each 0 to 1) shows canvas
+    /// workspace `workspace` behind the workspace the element is on — its background and its
+    /// items, at the same world coordinates and zoom as the canvas around it, drawn below that
+    /// canvas's own items. An item seen through it takes the pointer where nothing of the upper
+    /// workspace does (never in edit mode); its empty background is the canvas above, as before.
+    /// The Stage asks Content for the lower workspace's items there as for any shown item
+    /// (`Demand`). `workspace: None` closes it; a removed element's hole goes. Refused for a
+    /// workspace the Stage does not have, a screen workspace and the element's own workspace;
+    /// not shown while the element is hidden or rotated, or its canvas is rotated or shown in 3D.
+    Hole { item: ItemId, workspace: Option<u8>, part: [f32; 4] },
     /// Content's press on control `node` of `item` became a drag that moves element `carry` to
     /// the workspace of the live preview (`Preview`) it is released over: Overview's item button
     /// (`05ac` §3, OV24–OV32). Honoured only while the Stage holds that press's implicit grab —

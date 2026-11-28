@@ -6,7 +6,8 @@
 //!   an Organ's name; none: another window of this user, "Local editor"), and its selection's two
 //!   ends as bytes of the text — the caret is the focus.
 //! - **Where they come from**: the Program's adapter gives the whole list of a text whenever the
-//!   backend says it changed ([`World::set_remote_cursors`]); an empty list clears it. The
+//!   backend says it changed, or the text moved under it (`Body::RemoteCursors`, applied by
+//!   [`World::set_remote_cursors`]); an empty list clears it. The
 //!   backend keeps at most 256 cursors a Record and lets one go 20 s after its session last
 //!   moved it (`engine::presence`); a list longer than [`MAX_CURSORS`] is cut here too.
 //! - **Between two lists** a mark follows this side's edits ([`RemoteCursors::splice`]): text
@@ -208,6 +209,18 @@ mod tests {
         // An insertion exactly at a mark leaves it before the new text.
         assert!(!all.splice(1, 2, 7, 0, 4));
         assert!(!all.splice(9, 9, 0, 0, 1), "another text");
+    }
+
+    #[test]
+    fn the_backends_list_becomes_the_marks_of_the_text() {
+        use crate::bus::{Body, Envelope};
+        let mut w = crate::world::tests::world();
+        let list: Arc<[RemoteCursor]> = Arc::from(vec![cursor("a", 1, 4)]);
+        w.apply_envelope(&Envelope { stamp: 1, body: Body::RemoteCursors { record: 4, field: 1, cursors: list } });
+        assert_eq!(w.remote_cursors_of(4, 1), [cursor("a", 1, 4)]);
+        assert!(w.remote_cursors_of(4, 2).is_empty());
+        w.apply_envelope(&Envelope { stamp: 2, body: Body::RemoteCursors { record: 4, field: 1, cursors: Arc::from(Vec::new()) } });
+        assert!(w.remote_cursors_of(4, 1).is_empty());
     }
 
     #[test]

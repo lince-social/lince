@@ -135,24 +135,38 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
 
 ## Waits on the backend
 
-- **Remote collaborators' cursors in a Record's text** (chunk 5b, `record_binding/cursors.rs`;
-  28 November, code only, never compiled or run). The display side is in Content
-  (`crates/content/src/remote_cursors.rs`): `World::set_remote_cursors(record, field, list)`
-  takes the whole list of a text (bytes of its text; at most 256), every field bound to that
-  text draws each session's selection and caret in its colour (`encode`, the editable row;
-  `text::area::Area::mark_rects`), and the marks follow edits made here until the next list.
-  **The feed is missing:** the adapter's session already produces
-  `ServerMessage::CollabCursors { record_uid, cursors }` on presence events
-  (`crates/next/src/adapter/mod.rs`, `server`: dropped by its `_ => {}` arm), but each cursor's
-  `anchor` and `focus` are Loro cursors in base64 and `transport::text_replica::TextReplica`
-  keeps its document private: it needs a method that gives a cursor's byte in a field
-  (`position(field, cursor_base64) -> Option<usize>`, as the old interface asked its `LoroDoc`).
-  With it, the arm resolves each cursor against the Record's replica (`docs`) and posts
-  `set_remote_cursors` for the title and the body; the name is `person`, else `organ`. This
-  side's own cursor is not announced either (`ClientMessage::CollabPresence` carries it as Loro
-  cursors too; the adapter never sends it), so other Cells do not see where this one edits. The backend lets a
-  cursor go after 20 s and keeps 256 a Record (`engine::presence`): Content follows its lists
-  and has no timer of its own.
+- **Remote collaborators' cursors in a Record's text** (chunk 5b, `record_binding/cursors.rs`).
+  **The feed is built** (28 November night; compiled with `cargo check`, never run; ticked):
+  - **The one backend method:** `transport::text_replica::TextReplica::cursor_byte(field,
+    cursor_base64) -> Option<usize>` — a published Loro cursor's byte in the field's text of
+    now (`get_cursor_pos`, as the old interface asked its `LoroDoc`, then Loro's own
+    conversion to bytes). It reads only. A test beside it, written and never run. Nothing
+    else of the backend changed.
+  - **The adapter** (`crates/next/src/adapter/mod.rs`, `text.rs`): its event source now
+    hears presence events (`SyncEvents::with_presence`; without it the session never listed
+    a cursor), `ServerMessage::CollabCursors` is kept per joined document
+    (`text::Doc::cursors`), measured against the replica (`text::marks`) and sent as
+    `Body::RemoteCursors { record, field, cursors }` for the title and the body
+    (`Adapter::remark`), which Content applies with `World::set_remote_cursors`. The list is
+    measured again after every change of the replica (a remote change, this side's
+    operations, a rejoin) and sent after that change's remote operations, since a Loro cursor
+    keeps its character and not its byte; only a list that differs is sent. A document left
+    or no longer readable clears its marks (`drop_doc`). The name is `person`, else `organ`,
+    else none ("Local editor").
+  - **The limits stay where the old code had them:** `engine::presence` keeps 256 cursors a
+    Record and lets one go 20 s after it was last published; Content cuts a longer list. The
+    Cell forgets a cursor only when asked, so the adapter asks again 20.25 s after the newest
+    list that had any (`CURSOR_RECHECK`, `recheck_cursors`), and again while some remain.
+  - **Still waiting** (each needs more of the backend or of Content than this line had):
+    **this side's own cursor is not announced** (`ClientMessage::CollabPresence` takes Loro
+    cursors; `TextReplica` has no method that makes one from a byte, and Content does not
+    tell the adapter its selection), so two new interfaces do not see each other — only
+    editors that announce (the old interface, and any client that sends `CollabPresence`) are
+    shown. **A document is joined
+    when this side first edits it** (as before; at most 32 stay joined), so marks appear in
+    the texts edited here in this run, not in one that is only shown. For a few milliseconds
+    after typing here a mark may stand where it was before the keys the adapter has not
+    taken yet; the next list corrects it.
 - A Protein Area reading another Organ's data ("Data source: Organ", with its login and
   sessions): the Area's controls say it is not available yet.
 - The local Organ's Fiotes (RV71), for the store's "Fiote Castle".

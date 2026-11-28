@@ -1675,8 +1675,12 @@ run with `--host headless` for the paint checks; open the panel and run "Edit ch
 
 **The adapter, from the same agent (chunk 5b, `record_binding/cursors.rs`):** Content can show
 remote collaborators' cursors (`lince_content::remote_cursors`, `World::set_remote_cursors`), and
-nothing feeds it: `adapter/mod.rs`'s `server` drops `ServerMessage::CollabCursors`. What the arm
-needs from the backend, and what it then does, is in `crates/tools-records/HANDOFF.md`, "Waits on
+the adapter now feeds it (28 November night; `cargo check` only, never run):
+`ServerMessage::CollabCursors` → `Adapter::cursors_listed` → `text::Doc::remark` →
+`Body::RemoteCursors`, with presence events heard by the run loop and one more timer in its
+`select!` (`CURSOR_RECHECK`). What it does, the one backend method it uses
+(`TextReplica::cursor_byte`) and what still waits (this side's own cursor is not announced;
+documents are joined at their first edit) is in `crates/tools-records/HANDOFF.md`, "Waits on
 the backend".
 
 ## Chunk 5e's life, files and media lines (28 November evening; written only, never compiled or run)

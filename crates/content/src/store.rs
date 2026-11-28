@@ -1085,6 +1085,7 @@ impl World {
                 }
                 self.notify_cell(*record, *field);
             }
+            Body::RemoteCursors { record, field, cursors } => self.set_remote_cursors(*record, *field, cursors.to_vec()),
             Body::Summary { record, title, rev } => {
                 self.summary_title(*record, title.clone(), *rev);
             }

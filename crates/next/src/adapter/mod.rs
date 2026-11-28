@@ -56,6 +56,11 @@ use translate::Dropped;
 /// Record documents kept joined at once (the session allows 64); the least recently edited one
 /// with nothing on its way is left first.
 const MAX_DOCS: usize = 32;
+/// When the Cell is asked again for the other sessions' cursors after it last listed some: just
+/// past the 20 s after which it lets a cursor go (`engine::presence`). It forgets one only when
+/// asked, and tells nobody; every cursor of a list was published before the list was made, so
+/// one question this long after the newest list finds each of them gone or published again.
+const CURSOR_RECHECK: std::time::Duration = std::time::Duration::from_millis(20_250);
 /// Fetches running at once; the others wait their turn.
 const FETCHES: usize = 8;
 
@@ -171,6 +176,8 @@ pub struct AdapterStats {
     /// Documents joined; replicas dropped after the Cell refused one of their updates.
     pub docs_joined: AtomicU64,
     pub replicas_dropped: AtomicU64,
+    /// Lists of other sessions' marks sent to Content (one per text whose marks changed).
+    pub cursor_lists: AtomicU64,
     /// Actions that are not field writes (Boards' typed actions).
     pub actions: AtomicU64,
     /// Fetches answered, the bytes they brought, and the ones refused.
@@ -245,6 +252,9 @@ struct Adapter {
     docs: HashMap<RecordId, text::Doc>,
     /// Bumped per text request: when each document was last edited.
     clock: u64,
+    /// When to ask the Cell again for the other sessions' cursors ([`CURSOR_RECHECK`]); `None`
+    /// while no joined document has any.
+    cursor_check: Option<Instant>,
     pending: HashMap<String, Pending>,
     acked: HashMap<SubId, u64>,
     /// Fetches on their way, to cancel; their answers arrive on the run loop's channel.
@@ -480,7 +490,7 @@ impl Adapter {
                         }
                     } else if let Some(record) = self.docs.values().find(|d| *d.uid == *id).map(|d| d.record) {
                         // The Record's document is no longer readable here.
-                        self.docs.remove(&record);
+                        self.drop_doc(record);
                     } else if let Ok(sub) = id.parse::<SubId>()
                         && self.subs.remove(&sub).is_some()
                     {
@@ -489,6 +499,7 @@ impl Adapter {
                     }
                 }
                 ServerMessage::CollabChange { record_uid, update_base64, .. } => self.text_changed(&record_uid, &update_base64),
+                ServerMessage::CollabCursors { record_uid, cursors } => self.cursors_listed(&record_uid, cursors),
                 _ => {}
             }
         }
@@ -833,7 +844,7 @@ impl Adapter {
                 .min_by_key(|d| d.used)
                 .map(|d| (d.record, Arc::clone(&d.uid)));
             let Some((record, uid)) = idle else { return };
-            self.docs.remove(&record);
+            self.drop_doc(record);
             let _ = session.handle(ClientMessage::CollabLeave { record_uid: uid.to_string() }).await;
         }
     }
@@ -864,6 +875,7 @@ impl Adapter {
             Ok(()) => doc.wait(Waiter::Mutation { id, warnings }),
             Err(e) => self.receipt(id, Err(Arc::from(e))),
         }
+        self.remark(record);
     }
 
     /// Text operations of one field (Content's byte splices, C-12): applied to the Record's
@@ -908,6 +920,8 @@ impl Adapter {
                 self.fail_session(record, field, last, &e);
             }
         }
+        // The text moved under the other sessions' marks (or its replica is gone).
+        self.remark(record);
     }
 
     /// Sends each document's changes as one journaled update: what Content wrote since the last
@@ -929,6 +943,7 @@ impl Adapter {
                     doc.replica = None;
                     count(&self.stats.replicas_dropped, 1);
                     self.text_failed(waiters, &e);
+                    self.remark(record);
                     continue;
                 }
                 None => {
@@ -1010,10 +1025,11 @@ impl Adapter {
             Ok(()) => {
                 let changes = self.docs.get_mut(&record).map(text::Doc::follow).unwrap_or_default();
                 self.send_remote(record, changes);
+                self.remark(record);
             }
             Err(e) => {
                 eprintln!("lince-next: Record {record}'s text could not be opened again: {e}");
-                self.docs.remove(&record);
+                self.drop_doc(record);
             }
         }
     }
@@ -1029,6 +1045,50 @@ impl Adapter {
                 doc.replica = None;
                 count(&self.stats.replicas_dropped, 1);
             }
+        }
+        // After the remote operations: the marks measured in the text they made.
+        self.remark(record);
+    }
+
+    /// The Cell's list of the other sessions' cursors in a joined Record
+    /// (`ServerMessage::CollabCursors`: the whole list, whenever it changed).
+    fn cursors_listed(&mut self, uid: &str, cursors: Vec<transport::protocol::CollabCursor>) {
+        let Some(doc) = self.docs.values_mut().find(|d| &*d.uid == uid) else { return };
+        let record = doc.record;
+        doc.cursors = cursors;
+        if !doc.cursors.is_empty() {
+            self.cursor_check = Some(Instant::now() + CURSOR_RECHECK);
+        }
+        self.remark(record);
+    }
+
+    /// Gives Content the marks of the Record's texts that are no longer what it was given
+    /// (`text::Doc::remark`).
+    fn remark(&mut self, record: RecordId) {
+        let changed = self.docs.get_mut(&record).map(text::Doc::remark).unwrap_or_default();
+        for (field, cursors) in changed {
+            count(&self.stats.cursor_lists, 1);
+            self.emit(Body::RemoteCursors { record, field, cursors });
+        }
+    }
+
+    /// Stops holding a Record's document; the marks Content was given of its texts go with it.
+    fn drop_doc(&mut self, record: RecordId) {
+        let Some(doc) = self.docs.remove(&record) else { return };
+        for field in doc.marked.into_keys() {
+            count(&self.stats.cursor_lists, 1);
+            self.emit(Body::RemoteCursors { record, field, cursors: Arc::from([]) });
+        }
+    }
+
+    /// [`CURSOR_RECHECK`] came: the Cell is asked for the cursors again, as on a presence event.
+    /// While some remain, it is asked again as long after.
+    async fn recheck_cursors(&mut self, session: &mut transport::Session) {
+        self.cursor_check = None;
+        let msgs = session.on_sync_event(transport::SyncEvent::Presence).await;
+        self.server(session, msgs).await;
+        if self.cursor_check.is_none() && self.docs.values().any(|d| !d.cursors.is_empty()) {
+            self.cursor_check = Some(Instant::now() + CURSOR_RECHECK);
         }
     }
 
@@ -1170,6 +1230,7 @@ pub fn start_at(handle:&tokio::runtime::Handle,runtime:cell::CellRuntime,out:Box
         seen: HashMap::new(),
         docs: HashMap::new(),
         clock: 0,
+        cursor_check: None,
         pending: HashMap::new(),
         acked: HashMap::new(),
         fetches: HashMap::new(),
@@ -1209,7 +1270,9 @@ async fn until(at: Option<Instant>) {
 async fn run(mut adapter: Adapter, channels: Channels) {
     let Channels { mut requests, mut acks, mut fetched, mut saved, mut computed, mut notices, runs: mut heard } = channels;
     let mut session = adapter.runtime.local_session();
-    let mut events = transport::SyncEvents::new(&adapter.runtime.engine);
+    // Presence events too: the Cell lists the other sessions' cursors of the joined documents
+    // when one moves (`ServerMessage::CollabCursors`), as it did for the old interface.
+    let mut events = transport::SyncEvents::new(&adapter.runtime.engine).with_presence(session.presence_changes());
     let mut acks_open = true;
     loop {
         // What was written to documents leaves as one update per document, once the requests
@@ -1220,6 +1283,7 @@ async fn run(mut adapter: Adapter, channels: Channels) {
         }
         // When the runs' progress that waits is due.
         let progress_at = adapter.runs.next_flush();
+        let cursors_at = adapter.cursor_check;
         tokio::select! {
             biased;
             req = requests.recv() => match req {
@@ -1276,6 +1340,8 @@ async fn run(mut adapter: Adapter, channels: Channels) {
                     adapter.emit(Body::Progress { id, progress });
                 }
             }
+            // Other sessions' cursors the Cell has let go since it last listed them.
+            () = until(cursors_at), if cursors_at.is_some() => adapter.recheck_cursors(&mut session).await,
             event = events.next(false) => match event {
                 Some(event) => {
                     // Which computed results the change concerns, decided while the event is ours

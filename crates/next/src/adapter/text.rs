@@ -12,7 +12,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use lince_content::remote_cursors::RemoteCursor;
 use lince_content::text::session::{TextOp, diff};
+use transport::protocol::CollabCursor;
 use transport::text_replica::{TextField, TextReplica};
 
 use crate::bus::{FieldId, MutationId, RecordId, RemoteOp};
@@ -169,6 +171,28 @@ pub fn set_text(replica: &mut TextReplica, field: TextField, value: &str) -> Res
     replica.splice(field, at, delete, insert)
 }
 
+/// The marks other editing sessions hold in `field`, from the cursors the Cell listed for the
+/// Record (`ServerMessage::CollabCursors`), as bytes of the replica's text of now (the old
+/// interface's `record_binding/cursors.rs`). A cursor of another field, one that cannot be
+/// read, or one whose place the replica does not hold yet is left out; a selection whose other
+/// end cannot be read is its caret alone. The Cell keeps the limits (`engine::presence`: 256
+/// cursors a Record, each let go 20 s after its session last published it), as it did for the
+/// old interface; Content cuts a longer list (`remote_cursors::MAX_CURSORS`).
+pub fn marks(replica: &TextReplica, field: TextField, cursors: &[CollabCursor]) -> Vec<RemoteCursor> {
+    let byte = |cursor: &str| replica.cursor_byte(field, cursor).and_then(|b| u32::try_from(b).ok());
+    cursors
+        .iter()
+        .filter(|c| c.property == field.name())
+        .filter_map(|c| {
+            let focus = byte(&c.focus)?;
+            let anchor = if c.anchor == c.focus { focus } else { byte(&c.anchor).unwrap_or(focus) };
+            // Who it is: the person, else the Organ; neither is another window of this user.
+            let name = c.person.as_deref().or(c.organ.as_deref()).unwrap_or("");
+            Some(RemoteCursor { session: Arc::from(c.session.as_str()), name: Arc::from(name), anchor, focus })
+        })
+        .collect()
+}
+
 /// Who waits for a document's next update to be journaled and applied.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Waiter {
@@ -196,11 +220,44 @@ pub struct Doc {
     pub in_flight: usize,
     /// When it was last edited (the adapter's clock), for leaving documents nobody edits.
     pub used: u64,
+    /// The other sessions' cursors in this Record, as the Cell last listed them.
+    pub cursors: Vec<CollabCursor>,
+    /// What Content was last given of them, per field that has marks.
+    pub marked: HashMap<FieldId, Arc<[RemoteCursor]>>,
 }
 
 impl Doc {
     pub fn new(record: RecordId, uid: Arc<str>, replica: TextReplica) -> Doc {
-        Doc { record, uid, replica: Some(replica), held: HashMap::new(), applied: HashMap::new(), waiting: Vec::new(), in_flight: 0, used: 0 }
+        Doc { record, uid, replica: Some(replica), held: HashMap::new(), applied: HashMap::new(), waiting: Vec::new(), in_flight: 0, used: 0, cursors: Vec::new(), marked: HashMap::new() }
+    }
+
+    /// The marks of each text field that differ from what Content was last given: the listed
+    /// cursors measured in the replica's text of now, so a list follows every change of the text
+    /// (a Loro cursor stays on its character; its byte does not). Without a replica there are
+    /// none. To be sent after the remote operations that made this text.
+    pub fn remark(&mut self) -> Vec<(FieldId, Arc<[RemoteCursor]>)> {
+        let mut out = Vec::new();
+        if self.cursors.is_empty() && self.marked.is_empty() {
+            return out;
+        }
+        for field in [fields::HEAD, fields::BODY] {
+            let now = match (&self.replica, text_field(field)) {
+                (Some(replica), Some(tf)) if !self.cursors.is_empty() => marks(replica, tf, &self.cursors),
+                _ => Vec::new(),
+            };
+            let before: &[RemoteCursor] = self.marked.get(&field).map_or(&[], |m| &m[..]);
+            if now.as_slice() == before {
+                continue;
+            }
+            let now: Arc<[RemoteCursor]> = Arc::from(now);
+            if now.is_empty() {
+                self.marked.remove(&field);
+            } else {
+                self.marked.insert(field, Arc::clone(&now));
+            }
+            out.push((field, now));
+        }
+        out
     }
 
     /// Adds a waiter; a session's newer operations replace its older ones.

@@ -215,6 +215,11 @@ pub struct RemoteOp {
 pub enum Body {
     Receipt(Receipt),
     TextOps { record: RecordId, field: FieldId, ops: Arc<[RemoteOp]> },
+    /// The marks other editing sessions hold in a text now, as bytes of the text the messages
+    /// before this one made: the whole list, replacing the one before (an empty list clears
+    /// them). Sent in the order of [`Body::TextOps`], so a list always follows the remote text
+    /// it was measured in (`remote_cursors`).
+    RemoteCursors { record: RecordId, field: FieldId, cursors: Arc<[crate::remote_cursors::RemoteCursor]> },
     Snapshot(Box<Snapshot>),
     Delta(Box<Delta>),
     /// Latest-only: the title of a dormant item's Record.

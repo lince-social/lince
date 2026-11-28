@@ -1784,6 +1784,15 @@ last render agent of the port, 28 November; code and `cargo check` only, nothing
   its own small size, not the item's pixels as shown (an effect that reads `inputs.size`
   gets the item's size all the same, a constant of its text); the mesh mode's albedo program
   takes the readings like a flat one, its geometry reads them on the CPU (DR-104).
+- **Written for the validation, never run:** two GPU tests beside the tile test in
+  `gpu/world/effect.rs` — `an_effect_reads_its_numeric_readings_from_its_tiles_block` (a flat
+  program and a volume read a value and a flag from each vector; a plain pipeline beside
+  them) and `an_effect_image_is_copied_out_whole_for_the_cpu` (`effect_read` gives the bytes
+  the scaffolding's own copy gives) — both `#[ignore]`: lavapipe with validation and
+  GPU-assisted validation first, `LINCE_UNVALIDATED_GPU` not needed for them (they call the
+  gated functions directly). The Stage-level paths (a text carrying the line; a readback
+  view polled) have unit tests of their pure parts only: their GPU tests are to be written in
+  `tests/spatial_gpu.rs` when the paths are first run.
 
 **The mesh mode as geometry** (DR-104, 28 November night; code only, never compiled or run): the
 user's `generate_vertex`, `deform_vertex` and colour at a point are evaluated on the CPU, per
@@ -1794,8 +1803,8 @@ World files first (no GPU), then a null-host test that sets a body
 (`Stage::set_effect_mesh(workspace, placement, Some(&shape(Shape::Sphere)))`) on a card of a
 records World and reads the object's mesh, then the same in `spatial_gpu` on lavapipe with
 `LINCE_UNVALIDATED_GPU=1`. **Known gaps:** the stages run once, at time 0 (a deformation that
-reads the time is still; C8's per-frame deform job is not built: new GPU code); the numeric
-bindings do not reach the stages; the stages' findings show under a fence's picture but are
+reads the time is still; C8's per-frame deform job is not built: new GPU code); (the numeric
+bindings reach the stages since codex's round: `mesh::Inputs::numeric`); the stages' findings show under a fence's picture but are
 not marked in the effect editor; the Shader Castle's own preview pane
 (`crates/tools-spaces/src/shader/preview.rs`, codex's) does not call
 `effects::mesh::preview` yet (`Plan::of_effect` takes a Record's settings); a body is the

@@ -389,12 +389,13 @@ impl std::fmt::Debug for Installed {
 impl Installed {
     /// The flat or volume effect `item` shows now, for a projector's picture of it (stage
     /// DR-114): the report that names its text, the program the Stage checks, and whether it
-    /// is one image. `None` for an item with no effect on itself, and for a mesh effect where
-    /// mesh effects are made into geometry (the projector shows that picture, `effects::mesh`).
+    /// is one image: the effect on the item, else the one on its floating face. `None` for an
+    /// item with neither, and for a mesh effect where mesh effects are made into geometry (the
+    /// projector shows that picture, `effects::mesh`).
     pub(crate) fn projection_effect(&self, item: ItemId) -> Option<((u64, u64), Arc<str>, bool)> {
-        let shown = self.shown.borrow();
-        let (program, report, is_mesh, frozen) = shown.get(&item)?;
-        (!*is_mesh || !mesh::shown()).then(|| (*report, program.clone(), *frozen))
+        let own = self.shown.borrow().get(&item).map(|(program, report, is_mesh, frozen)| (*report, program.clone(), *frozen, *is_mesh));
+        let (report, program, frozen, is_mesh) = own.or_else(|| self.floating.projection(item))?;
+        (!is_mesh || !mesh::shown()).then_some((report, program, frozen))
     }
 
     /// The effects the Stage shows on items now: each item, the report its check answers with

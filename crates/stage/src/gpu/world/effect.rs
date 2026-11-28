@@ -360,6 +360,13 @@ mod tests {
     /// submission, started and finished as a slice does: the image's bytes (RGBA8 UNORM in memory
     /// order) and the GPU time of the tiles, ns.
     fn render(gpu: &Gpu, pipe: &EffectPipeline, size: [u32; 2], tiles: &[[u32; 4]], t: f32) -> (Vec<u8>, f64) {
+        render_with(gpu, pipe, size, tiles, t, &lince_wire::effect_inputs::EffectInputs::default(), false)
+    }
+
+    /// [`render`] with the effect's numeric readings `inputs` (read by a pipeline made with their
+    /// block, DR-113), and, with `slice_copy`, the image copied out as a readback slice copies
+    /// it ([`effect_read`], DR-114) instead of by this scaffolding's own barrier and copy.
+    fn render_with(gpu: &Gpu, pipe: &EffectPipeline, size: [u32; 2], tiles: &[[u32; 4]], t: f32, inputs: &lince_wire::effect_inputs::EffectInputs, slice_copy: bool) -> (Vec<u8>, f64) {
         let shared = &gpu.shared;
         let dev = &shared.device;
         let mem = EffectRingMemory::new(gpu, size[0], size[1], false).expect("ring");
@@ -376,27 +383,31 @@ mod tests {
             dev.cmd_reset_query_pool(cb, queries, 0, 2);
             dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, queries, 0);
             effect_begin(dev, cb, &ring, 1, false);
-            effect_tiles(dev, cb, pipe, ring.attach(1), size, tiles, t, &lince_wire::effect_inputs::EffectInputs::default());
+            effect_tiles(dev, cb, pipe, ring.attach(1), size, tiles, t, inputs);
             effect_finish(dev, cb, &ring, 1);
             dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, queries, 1);
-            let to_copy = [vk::ImageMemoryBarrier2::default()
-                .src_stage_mask(vk::PipelineStageFlags2::FRAGMENT_SHADER)
-                .dst_stage_mask(vk::PipelineStageFlags2::COPY)
-                .dst_access_mask(vk::AccessFlags2::TRANSFER_READ)
-                .old_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
-                .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
-                .image(ring.image(1))
-                .subresource_range(COLOUR)];
-            dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&to_copy));
-            let region = vk::BufferImageCopy {
-                buffer_offset: 0,
-                buffer_row_length: 0,
-                buffer_image_height: 0,
-                image_subresource: vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 },
-                image_offset: vk::Offset3D::default(),
-                image_extent: vk::Extent3D { width: size[0], height: size[1], depth: 1 },
-            };
-            dev.cmd_copy_image_to_buffer(cb, ring.image(1), vk::ImageLayout::TRANSFER_SRC_OPTIMAL, out.handle, &[region]);
+            if slice_copy {
+                assert!(effect_read(dev, cb, &ring, 1, &out), "the buffer holds the image");
+            } else {
+                let to_copy = [vk::ImageMemoryBarrier2::default()
+                    .src_stage_mask(vk::PipelineStageFlags2::FRAGMENT_SHADER)
+                    .dst_stage_mask(vk::PipelineStageFlags2::COPY)
+                    .dst_access_mask(vk::AccessFlags2::TRANSFER_READ)
+                    .old_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+                    .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+                    .image(ring.image(1))
+                    .subresource_range(COLOUR)];
+                dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&to_copy));
+                let region = vk::BufferImageCopy {
+                    buffer_offset: 0,
+                    buffer_row_length: 0,
+                    buffer_image_height: 0,
+                    image_subresource: vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 },
+                    image_offset: vk::Offset3D::default(),
+                    image_extent: vk::Extent3D { width: size[0], height: size[1], depth: 1 },
+                };
+                dev.cmd_copy_image_to_buffer(cb, ring.image(1), vk::ImageLayout::TRANSFER_SRC_OPTIMAL, out.handle, &[region]);
+            }
             dev.end_command_buffer(cb).expect("end");
             let fence = dev.create_fence(&vk::FenceCreateInfo::default(), None).expect("fence");
             let cbs = [cb];
@@ -445,6 +456,74 @@ mod tests {
         // half is not checked).
         let (px, _) = render(&gpu, &pipe, size, &[[0, 0, 32, 32]], 1.0);
         assert!(near(px[0], 0.5 / 64.0 * 0.5), "the first tile's pixels: {:?}", &px[..4]);
+    }
+
+    /// A `shade` that takes the effect's numeric readings reads them from its tile's block, flat
+    /// and as a volume: a value from each of the two value vectors and a flag from each of the
+    /// two flag vectors, at the block's offsets 16, 32, 48 and 64 (DR-113). A pipeline with the
+    /// plain block still draws beside it. Never run: lavapipe with validation and GPU-assisted
+    /// validation first, then the GPU under the hang watcher (`--ignored an_effect_reads`).
+    #[test]
+    #[ignore = "needs a Vulkan device"]
+    fn an_effect_reads_its_numeric_readings_from_its_tiles_block() {
+        use lince_wire::effect_inputs::EffectInputs;
+        use lince_world::effect::inputs;
+        let gpu = Gpu::new(crate::gpu::DeviceConfig::default()).expect("a device");
+        // Red: slot 1 (the first vector's y). Green: slot 6 (the second vector's z). Blue: the
+        // flags of slots 3 and 4, a half each. Opaque.
+        let source = "fn shade(uv: vec2<f32>, t: f32, numeric0: vec4<f32>, numeric1: vec4<f32>, present0: vec4<u32>, present1: vec4<u32>) -> vec4<f32> {\n    return vec4<f32>(numeric0.y, numeric1.z, f32(present0.w + present1.x) * 0.5, 1.0);\n}\n";
+        let p = inputs::program(source, EffectMode::Flat).expect("program");
+        assert!(p.inputs);
+        let pipe = EffectPipeline::with_block(&gpu, &p.wgsl, p.ops_bound, true).expect("pipeline");
+        let size = [32, 32];
+        let near = |a: u8, b: f32| (f32::from(a) - b * 255.0).abs() <= 2.0;
+        let readings = EffectInputs::new([9.0, 0.25, 9.0, 9.0, 9.0, 9.0, 0.75, 9.0], [1, 1, 1, 1, 0, 1, 1, 1]);
+        let (px, _) = render_with(&gpu, &pipe, size, &[[0, 0, 32, 32]], 0.0, &readings, false);
+        assert!(near(px[0], 0.25) && near(px[1], 0.75) && near(px[2], 0.5) && px[3] == 255, "the first pixel: {:?}", &px[..4]);
+        // Other readings, the same pipeline: slot 6 missing reads as 0, slot 4 present.
+        let readings = EffectInputs::new([0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.75, 0.0], [0, 1, 0, 1, 1, 0, 0, 0]);
+        let (px, _) = render_with(&gpu, &pipe, size, &[[0, 0, 32, 32]], 0.0, &readings, false);
+        assert!(near(px[0], 1.0) && near(px[1], 0.0) && near(px[2], 1.0), "the first pixel: {:?}", &px[..4]);
+        // A volume whose density is a reading: with slot 0 at 0 the cube is empty, at 32 its
+        // middle is covered.
+        let cloud = "fn shade(p: vec3<f32>, t: f32, numeric0: vec4<f32>, numeric1: vec4<f32>, present0: vec4<u32>, present1: vec4<u32>) -> vec4<f32> {\n    return vec4<f32>(1.0, 1.0, 1.0, numeric0.x * f32(present0.x));\n}\n";
+        let p = inputs::program(cloud, EffectMode::Volume { steps: 16 }).expect("a volume program");
+        let pipe = EffectPipeline::with_block(&gpu, &p.wgsl, p.ops_bound, true).expect("pipeline");
+        let middle = ((16 * size[0] + 16) * 4) as usize;
+        let (px, _) = render_with(&gpu, &pipe, size, &[[0, 0, 32, 32]], 0.0, &EffectInputs::new([0.0; 8], [1; 8]), false);
+        assert_eq!(px[middle + 3], 0, "an empty cube");
+        let (px, _) = render_with(&gpu, &pipe, size, &[[0, 0, 32, 32]], 0.0, &EffectInputs::new([32.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], [1; 8]), false);
+        assert!(px[middle + 3] > 200, "a dense cube covers its middle: {:?}", &px[middle..middle + 4]);
+        // A pipeline with the plain block is untouched by readings given with its tiles.
+        let plain = program("fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv.x, uv.y, 0.0, 1.0);\n}\n", EffectMode::Flat).expect("program");
+        let pipe = EffectPipeline::new(&gpu, &plain.wgsl, plain.ops_bound).expect("pipeline");
+        let (px, _) = render_with(&gpu, &pipe, size, &[[0, 0, 32, 32]], 0.0, &readings, false);
+        assert!(near(px[0], 0.5 / 32.0) && near(px[1], 0.5 / 32.0), "the first pixel: {:?}", &px[..4]);
+    }
+
+    /// A finished image copied out as a readback slice copies it is the image this scaffolding's
+    /// own copy reads (DR-114): the same bytes, and the validation layers accept the image's way
+    /// to a transfer source and back and the buffer's way to the host. Never run: lavapipe with
+    /// validation and GPU-assisted validation first, then the GPU under the hang watcher
+    /// (`--ignored an_effect_image_is_copied_out`).
+    #[test]
+    #[ignore = "needs a Vulkan device"]
+    fn an_effect_image_is_copied_out_whole_for_the_cpu() {
+        let gpu = Gpu::new(crate::gpu::DeviceConfig::default()).expect("a device");
+        let source = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(uv.x, uv.y, 0.25, 1.0);\n}\n";
+        let p = program(source, EffectMode::Flat).expect("program");
+        let pipe = EffectPipeline::new(&gpu, &p.wgsl, p.ops_bound).expect("pipeline");
+        let none = lince_wire::effect_inputs::EffectInputs::default();
+        // Not a power of two, not square: rows without padding, from the top.
+        let size = [120, 48];
+        assert_eq!(effect_read_bytes(size), Some(120 * 48 * 4));
+        let whole = [[0, 0, 120, 48]];
+        let (own, _) = render_with(&gpu, &pipe, size, &whole, 0.0, &none, false);
+        let (copied, _) = render_with(&gpu, &pipe, size, &whole, 0.0, &none, true);
+        assert_eq!(own.len(), 120 * 48 * 4);
+        assert_eq!(own, copied);
+        let last = own.len() - 4;
+        assert!(copied[0] < 4 && copied[last] > 250 && copied[last + 1] > 250, "the first and last pixels: {:?} {:?}", &copied[..4], &copied[last..]);
     }
 
     /// What a slice's parts cost at the GPU's lowest clock (DW-28: the calibration of `TileCost`).

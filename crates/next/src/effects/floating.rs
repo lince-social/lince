@@ -52,6 +52,9 @@ impl Floating{
             (send.0)(out);
         }
     }
+    /// The floating face of `id` for a projector's picture of it (stage DR-114): the report
+    /// that names its text, its program, whether it is one image, whether it is a mesh effect.
+    pub(super) fn projection(&self,id:ItemId)->Option<((u64,u64),Arc<str>,bool,bool)>{self.sent.borrow().get(&id).map(|f|(f.report,f.program.clone(),f.frozen,f.mesh))}
     pub(super) fn mesh_report(&self,id:ItemId)->Option<(u64,u64)>{self.sent.borrow().get(&id).filter(|f|f.mesh).map(|f|f.report)}
     pub fn inset(&self,w:&mut World,id:ItemId)->f32{
         w.get(self.changed);

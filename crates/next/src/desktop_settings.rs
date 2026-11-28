@@ -296,7 +296,12 @@ impl<H: Host> StageSide for Stage<H> {
                 scale: head.choice.scale.unwrap_or(OWN_SCALE),
                 position: head.choice.position,
                 adaptive_sync: head.choice.adaptive_sync,
-                rotation: if head.trial.upside_down { QuarterTurn::UpsideDown } else { QuarterTurn::Normal },
+                rotation: match head.trial.turn {
+                    model::Turn::Upright => QuarterTurn::Normal,
+                    model::Turn::Quarter => QuarterTurn::Clockwise90,
+                    model::Turn::Half => QuarterTurn::UpsideDown,
+                    model::Turn::ThreeQuarters => QuarterTurn::Clockwise270,
+                },
             });
         }
         if preview { self.try_arrangement(&asks) } else { self.test_arrangement(&asks) }

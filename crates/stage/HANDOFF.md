@@ -1871,15 +1871,20 @@ DS-124 on. Each bullet is additive; nothing here was compiled or run.
     only from the two trials, after the deadline is armed. `set_output_saved` is the one
     direct way in, and it refuses those.
   - **No GPU-path code and no new gated path:** a turned picture is the host's plane property
-    (host-drm's H-29, under its "Never run"); the Stage composes what it always did. **A turn
-    drawn by the Stage** (quarter turns; hosts whose planes cannot turn) **is not built**; if
-    it is, it goes behind `lince_wire::unvalidated` with a name in `PATHS`: validate on
-    lavapipe before first real-GPU use.
+    (host-drm's H-29, under its "Never run"); the Stage composes what it always did.
+    **Quarter turns** (28 November night) **are the host's too** (host-drm's H-30, item 5 of
+    its "Never run"): the host describes the output with its sides exchanged and the Stage
+    draws that picture like any output of that size — no line of the Stage changed, and no
+    path was added to `lince_wire::unvalidated::PATHS` (its count stays 13). **A turn drawn
+    by the Stage** (hosts whose planes cannot turn) **is not built**; if it is, it goes
+    behind `lince_wire::unvalidated` with a name in `PATHS`: validate on lavapipe
+    (validation and GPU-assisted validation) before first real-GPU use.
   - **To check first when it compiles:** `plan`'s closures over `states` (a `Copy` state read
     through an index), `revert_arrangement`'s loop, and that `input_deadline` sees the
     arrangement's deadline.
-  - **Left:** quarter turns; colour mode (no host carries one); a trial put back at the
-    Stage's shutdown; an output that is off keeps its workspace out of reach until it is on.
+  - **Left:** a trial put back at the Stage's shutdown; an output that is off keeps its
+    workspace out of reach until it is on. The colour mode is stated by the editor (SDR sRGB,
+    the only one any host composes): HDR composition is a rendering path nobody wrote blind.
 
 **Gated path of this port** (`lince_wire::unvalidated`, `LINCE_UNVALIDATED_GPU=1`):
 

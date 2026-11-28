@@ -87,12 +87,14 @@ impl Slot {
     /// The primary plane's part of the picture, for a commit of an output that was given a
     /// magnification: the part follows the pointer first. Nothing for an output never given one.
     pub fn source_entries(&mut self, req: &mut AtomicRequest) {
-        let (size, pointer) = (self.size(), self.hot_spot());
+        // The part is a part of the picture, in the framebuffer's px: the picture's size, which
+        // is the mode's unless the picture shows turned a quarter turn (H-30).
+        let (size, pointer) = (self.picture(), self.hot_spot());
         if let Some(m) = self.magnify.as_mut() {
             m.follow(size, pointer);
             req.plane_source(&self.props.primary, m.source);
         }
-        // What the output was asked to show while running (H-29): nothing until asked.
+        // What the output was asked to show while running (H-29, H-30): nothing until asked.
         self.asked.entries(&self.props, req);
     }
 
@@ -102,11 +104,12 @@ impl Slot {
         self.source_entries(req);
         let plane = self.cursor.plane();
         let plane = match &self.magnify {
-            Some(m) => m.cursor(plane, self.cursor.hotspot, self.size()),
+            Some(m) => m.cursor(plane, self.cursor.hotspot, self.picture()),
             None => plane,
         };
-        // On a display whose picture is turned, the mirrored place (H-29).
-        let plane = self.asked.cursor(plane, self.size());
+        // On a display whose picture is turned: the mirrored place for half a turn (H-29),
+        // the turned picture's place for a quarter turn (H-30). Upright, as it is.
+        let plane = self.asked.cursor(plane, self.size(), self.cursor.image);
         req.cursor(&self.props, plane);
     }
 }
@@ -126,7 +129,7 @@ impl DrmHost {
         if !active || slot.state != SlotState::Active {
             return Err(format!("{} shows nothing now: try again when it does.", slot.name));
         }
-        let wanted = Magnify::new(factor, slot.size(), slot.hot_spot());
+        let wanted = Magnify::new(factor, slot.picture(), slot.hot_spot());
         if factor > magnify::MINIMUM {
             let mut req = AtomicRequest::new();
             req.plane_source(&slot.props.primary, wanted.source);

@@ -3383,10 +3383,16 @@ differently from what it says; **interim** something that stands in until a late
   - **Identify needs nothing here**: it is ordinary content (`lince-tools-desktop`'s
     `identify`), one pinned element per display in the workspace that display shows.
   - **A turned picture is the host's** (a plane property after the kernel's test, H-29): the
-    Stage composes the same picture and draws nothing turned, so there is no new GPU path. A
-    turn drawn by the Stage (for hosts whose planes cannot, and for quarter turns) would be
-    one: gated, validated on lavapipe first. Not built.
-  - **Not built:** quarter turns; colour mode (no host carries one); putting a trial back at
+    Stage composes the same picture and draws nothing turned, so there is no new GPU path.
+    **Quarter turns are the host's too** (host-drm H-30, 28 November night): the host
+    describes the output with its sides exchanged and the Stage draws that picture as it
+    draws any output of that size; `plan` and the trial already carried every
+    `QuarterTurn`, so nothing here changed. A turn drawn by the Stage (for hosts whose
+    planes cannot turn) would be a GPU path: gated, validated on lavapipe first. Not built.
+  - **The colour mode is stated by the editor, not carried here**: every host composes SDR
+    sRGB, and the old page's HDR10 is a rendering path in another colour space, not written
+    blind (`crates/tools-desktop/HANDOFF.md`, "The displays together").
+  - **Not built:** putting a trial back at
     the Stage's shutdown (the next start begins from the saved choices, which hold nothing
     tried); a display that is off keeps its workspace, which is unreachable until it is on
     again.

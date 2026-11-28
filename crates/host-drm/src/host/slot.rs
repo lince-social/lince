@@ -168,8 +168,8 @@ pub struct Slot {
     /// The magnification the output was given (H-27, `host/magnify.rs`); `None`: never given
     /// one. A slot made again (a display plugged in again, another mode) starts with none.
     pub magnify: Option<super::magnify::Magnify>,
-    /// Adaptive sync and a half turn asked while running (H-29, `host/arrange.rs`); nothing
-    /// until asked. A slot made again starts with nothing asked.
+    /// Adaptive sync, a half turn and a quarter turn asked while running (H-29, H-30,
+    /// `host/arrange.rs`); nothing until asked. A slot made again starts with nothing asked.
     pub asked: super::arrange::Asked,
     pub planes: Planes,
     /// When the cursor-only commit goes out.
@@ -215,8 +215,16 @@ impl Slot {
         self.pending.is_none()
     }
 
+    /// The mode's size: what the display shows, in its own px.
     pub fn size(&self) -> (u32, u32) {
         self.mode.size()
+    }
+
+    /// The picture's size: what the Stage draws and the ring's buffers hold. The mode's, with
+    /// its sides exchanged while the picture shows turned a quarter turn (H-30).
+    pub fn picture(&self) -> (u32, u32) {
+        let (w, h) = self.mode.size();
+        if self.asked.quarter.is_some() { (h, w) } else { (w, h) }
     }
 }
 

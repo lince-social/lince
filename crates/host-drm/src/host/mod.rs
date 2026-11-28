@@ -458,7 +458,8 @@ impl DrmHost {
     /// modifier is among them. A replaced ring is released after the mode set `retire_after`
     /// (which stops showing it) is done.
     fn make_ring(&mut self, s: usize, modifiers: Vec<u64>, retire_after: Option<u64>) -> Result<(), String> {
-        let (w, h) = self.slots[s].size();
+        // The picture's size: the mode's, its sides exchanged for a quarter turn (H-30).
+        let (w, h) = self.slots[s].picture();
         let slot = &self.slots[s];
         if let Some(b) = slot.ring.first()
             && (b.buf.width, b.buf.height) == (w, h)
@@ -514,7 +515,12 @@ impl DrmHost {
             blobs.push(blob);
             let fb = slot.front.and_then(|f| slot.ring.get(f)).or(slot.ring.first()).map_or(0, |b| b.buf.fb);
             req.enable_output(&slot.props, blob, fb, slot.size(), slot.vrr);
-            req.cursor(&slot.props, slot.cursor.plane());
+            // A quarter turn (H-30): the ring's buffers have the other shape, shown whole and
+            // turned onto the mode's rectangle. Nothing for an output not turned so.
+            slot.asked.enable_entries(&slot.props, slot.picture(), &mut req);
+            // The cursor's place is the picture's; on a picture turned a quarter turn the mode
+            // set hides the plane and the next commit puts it where the turned picture shows it.
+            req.cursor(&slot.props, if slot.asked.quarter.is_some() { crate::kms::commit::CursorPlane::Hide } else { slot.cursor.plane() });
         }
         if full {
             self.turn_off_the_rest(&mut req);
@@ -564,8 +570,9 @@ impl DrmHost {
             .iter()
             .map(|s| OutputDesc {
                 name: s.name.clone(),
-                width: s.size().0,
-                height: s.size().1,
+                // The picture the Stage draws: its sides exchanged for a quarter turn (H-30).
+                width: s.picture().0,
+                height: s.picture().1,
                 period_ns: s.period_ns,
                 scale: s.scale,
                 phase: (s.last_vblank != 0).then_some(s.last_vblank),
@@ -580,8 +587,13 @@ impl DrmHost {
     }
 
     fn rebuild_layout(&mut self) {
-        let entries: Vec<Placed> = self.slots.iter().enumerate().filter(|(_, s)| s.state == SlotState::Active).map(|(i, s)| Placed { id: i, size: s.size(), scale: f64::from(s.scale), position: s.position }).collect();
+        let entries: Vec<Placed> = self.slots.iter().enumerate().filter(|(_, s)| s.state == SlotState::Active).map(|(i, s)| Placed { id: i, size: s.picture(), scale: f64::from(s.scale), position: s.position }).collect();
         self.layout = Layout::arrange(&entries);
+        // A touch screen or a tablet reports its own surface: on a turned picture its points
+        // are turned back (H-29's half turn, H-30's quarter turns).
+        for (i, slot) in self.slots.iter().enumerate() {
+            self.layout.turn(i, slot.asked.shown());
+        }
         let touch = self.cfg.touch_output.clone();
         self.seat.absolute_output = touch
             .and_then(|name| self.slots.iter().position(|s| s.name == name))
@@ -965,8 +977,15 @@ impl DrmHost {
         let mut enable: Vec<usize> = if resume { (0..self.slots.len()).filter(|&i| self.slots[i].state != SlotState::Off).collect() } else { Vec::new() };
         // A live slot whose connector now wants another mode (another monitor on the connector).
         for i in 0..self.slots.len() {
+            // A live slot asked to show its picture turned a quarter turn, or upright again
+            // (H-30): its picture changes shape, so it is set again like one that changes its
+            // mode — rings of the other shape, the same mode set. Nothing unless one was asked.
+            let turned = self.slots[i].state != SlotState::Off && self.slots[i].adopt_quarter();
             if self.slots[i].state == SlotState::Off || enable.contains(&i) {
                 continue;
+            }
+            if turned {
+                enable.push(i);
             }
             let Some(conn) = self.snapshot.connector(self.slots[i].connector) else {
                 continue;
@@ -978,7 +997,9 @@ impl DrmHost {
                 self.slots[i].mode = conn.modes[mi].clone();
                 self.slots[i].mode_label = conn.modes[mi].label();
                 self.slots[i].period_ns = conn.modes[mi].period_ns();
-                enable.push(i);
+                if !turned {
+                    enable.push(i);
+                }
             }
         }
         // The mode set's id, so rings it replaces are kept until it is done.
@@ -1093,6 +1114,12 @@ impl DrmHost {
                     slot.pending = None;
                     slot.forget_contents();
                     let freed = slot.cursor.committed_now();
+                    // On a turned picture the mode set did not put the cursor plane where the
+                    // picture shows it (hidden for a quarter turn, unmirrored for half a turn:
+                    // H-29, H-30): the next commit of the output carries it.
+                    if slot.asked.turned() {
+                        slot.cursor.forget();
+                    }
                     slot.stats.modesets += 1;
                     if let Ok((_, ts)) = self.dev.vblank_time(slot.asg.crtc_index) {
                         slot.last_vblank = slot.last_vblank.max(ts);
@@ -1304,7 +1331,8 @@ impl Host for DrmHost {
         slot.frame_no += 1;
         slot.ring[buf].last_frame = slot.frame_no;
         slot.ring[buf].last_serial = frame.serial;
-        let (w, h) = slot.size();
+        // Damage is in the framebuffer's px: the picture's size (H-30).
+        let (w, h) = slot.picture();
         let damage_bytes = if damage.is_full() || damage.is_empty() {
             None
         } else {
@@ -1367,8 +1395,8 @@ impl Host for DrmHost {
         let ours: Vec<planes::PlaneCandidate<'_>> = candidates.iter().map(|c| planes::PlaneCandidate { buffer: c.buffer, dmabuf: c.dmabuf, src: c.src, dst: c.dst, opaque: c.opaque }).collect();
         // No plane step on a magnified output (H-27): a buffer on a plane of its own would not
         // be enlarged with the picture. No candidates clears whatever was planned.
-        // Nor on one whose picture is turned (H-29): the buffer would not be turned with it.
-        let ours = if self.slots.get(o).is_some_and(|s| s.magnified() || s.asked.half_turn()) { Vec::new() } else { ours };
+        // Nor on one whose picture is turned (H-29, H-30): the buffer would not be turned with it.
+        let ours = if self.slots.get(o).is_some_and(|s| s.magnified() || s.asked.turned()) { Vec::new() } else { ours };
         let plan = DrmHost::plan_planes(self, o, &ours);
         if let Some(slot) = self.slots.get_mut(o) {
             slot.planes.next_tearing = plan.direct.is_some() && candidates.first().is_some_and(|c| c.tearing);
@@ -1530,6 +1558,7 @@ impl Host for DrmHost {
                     "period_ns": s.period_ns,
                     "vrr": s.vrr,
                     "scale": s.scale,
+                    "turn": format!("{:?}", s.asked.shown()),
                     "ring": s.ring.len(),
                     "modifier": s.ring.first().map(|b| modifier_name(b.buf.modifier)),
                     "cursor": s.cursor.exists(),

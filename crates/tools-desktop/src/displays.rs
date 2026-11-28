@@ -1,20 +1,25 @@
 //! "Displays": each display's place in the arrangement, its scale, adaptive sync and
 //! magnification, its mode tried and kept, the whole arrangement tested, previewed, kept or put
-//! back, "Identify displays", and what is not available yet (quarter turns, colour mode).
+//! back, "Identify displays", and the display's colour mode, stated.
 //!
 //! **What is saved and what is only tried.** A display's scale, position, adaptive sync and
 //! magnification are its saved choice ([`crate::model::DisplayChoice`]): "Save" writes them and
 //! the desktop takes them at once. A display's mode, a display turned off and a picture turned
-//! half a turn are never saved ([`crate::model::Trial`]): the editor only asks, the Stage shows
-//! them with a deadline that puts everything back unless the user keeps it (stage DS-126,
-//! DS-133), and a kept one lasts until the session ends.
+//! (a quarter turn either way, or upside down) are never saved ([`crate::model::Trial`]): the
+//! editor only asks, the Stage shows them with a deadline that puts everything back unless the
+//! user keeps it (stage DS-126, DS-133), and a kept one lasts until the session ends.
+//!
+//! **The colour mode is stated, not chosen** ([`COLOUR_MODE`]): every display host composes and
+//! shows SDR sRGB, so each display's editor says that this is the only colour mode the display
+//! and the host offer. The old page's HDR10 needs the picture composed in another colour space
+//! (ten bits, BT.2020, PQ), which no host does; nothing is offered that cannot be shown.
 //!
 //! **The arrangement.** "Preview arrangement" takes every connected display's draft — its
 //! choice and what is tried for it — and asks for all of it at once, under one deadline;
 //! "Test arrangement" asks only whether it could be shown; "Keep arrangement" keeps what is
 //! previewed and saves each display's choice; "Revert arrangement" puts every display back now.
 
-use crate::model::{Change, DisplayAction, Head, ModeAsk, Section};
+use crate::model::{Change, DisplayAction, Head, ModeAsk, Section, Turn};
 use crate::state::Shared;
 use crate::ui;
 use lince_content::reactive::RtExt;
@@ -24,6 +29,10 @@ use lince_content::world::World;
 use lince_controls::look::{self, INK, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
+
+/// What every display's editor says of its colour mode: the modes the display and the host
+/// offer, which is the one it shows.
+pub const COLOUR_MODE: &str = "Colour mode: SDR sRGB. It is the only colour mode this display and this display host offer; HDR10 is not offered.";
 
 /// One display: what it shows now, and the editor of what is chosen for it.
 fn display(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, name: &Arc<str>) -> NodeIdx {
@@ -62,8 +71,13 @@ fn display(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, name: &Arc<str>) -> 
         let tried_row = look::row(w, col, 8.0);
         look::label(w, tried_row, SMALL, look::MUTED, "In a previewed arrangement:");
         ui::flag(w, tried_row, &trial.form, 0, &["Turn this display off: No", "Turn this display off: Yes"]);
-        ui::flag(w, tried_row, &trial.form, 1, &["Upside down (half a turn): No", "Upside down (half a turn): Yes"]);
+        // Upright, 90° clockwise, upside down, 270° clockwise: each press goes to the next.
+        ui::flag(w, tried_row, &trial.form, 1, &Turn::CAPTIONS);
     }
+    // The colour mode is stated, not chosen: every display host composes and shows SDR sRGB,
+    // so that is the one mode a display offers here (the old page's HDR10 needs a picture
+    // composed in another colour space, which no host has).
+    look::label(w, col, SMALL, look::MUTED, COLOUR_MODE);
     let (send, name) = (sh.clone(), name.clone());
     ui::actions(w, col, &kept, sh.status[Section::Displays.index()], &format!("display {name}"), move |w, choice| send.send(w, Change::Display { name: name.clone(), choice }));
     col
@@ -130,7 +144,7 @@ pub fn displays(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
                 "In a window the displays belong to the desktop that shows it. What is saved here applies when Lince is the desktop, from its next start."
             })
         });
-        ui::note(w, body, "A mode, a display turned off and a picture turned upside down are only tried: they show for 15 seconds and everything goes back by itself unless you choose Keep; kept, they last until the session ends and are never saved. \"Preview arrangement\" tries every display's draft at once; \"Keep arrangement\" also saves each display's scale, position and adaptive sync. The last display that is on cannot be turned off. Not available yet: quarter turns (90° and 270°) and a display's colour mode.");
+        ui::note(w, body, "A mode, a display turned off and a turned picture (90° or 270° clockwise, or upside down) are only tried: they show for 15 seconds and everything goes back by itself unless you choose Keep; kept, they last until the session ends and are never saved. \"Preview arrangement\" tries every display's draft at once; \"Keep arrangement\" also saves each display's scale, position and adaptive sync. The last display that is on cannot be turned off. A quarter turn and a half turn are each tried from an upright picture: keep it upright first to go from one to the other. A display whose hardware cannot turn its picture says so, and nothing changes.");
         together(w, body, &s);
         let list = look::column(w, body, 8.0);
         let (listed, built) = (s.clone(), s.clone());

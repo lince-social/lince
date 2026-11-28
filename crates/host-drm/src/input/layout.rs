@@ -3,6 +3,7 @@
 //! crosses only where outputs touch); the Stage receives it as (output, device px).
 
 use lince_stage::host::OutputId;
+use lince_stage::host::magnify::QuarterTurn;
 
 /// One output in the pointer's plane.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -10,10 +11,27 @@ pub struct LayoutOutput {
     pub id: OutputId,
     /// Top-left corner, logical px.
     pub origin: [f64; 2],
-    /// Size in logical px (mode size ÷ scale).
+    /// Size in logical px (the picture's size ÷ scale).
     pub size: [f64; 2],
     /// Device px per logical px.
     pub scale: f64,
+    /// How the output's picture shows turned on its display (H-29, H-30). A touch screen or a
+    /// tablet reports places on its own surface, which does not turn with the picture: its
+    /// points are turned back onto the picture ([`upright`]).
+    pub turn: QuarterTurn,
+}
+
+/// The place in an upright picture (0…1 on each axis) of the place `norm` of a surface that
+/// shows the picture turned by `turn`: what [`QuarterTurn::point`] does, undone. A picture
+/// turned 90° clockwise has its top-left corner at the surface's top-right.
+pub fn upright(norm: [f64; 2], turn: QuarterTurn) -> [f64; 2] {
+    let [u, v] = norm;
+    match turn {
+        QuarterTurn::Normal => [u, v],
+        QuarterTurn::Clockwise90 => [v, 1.0 - u],
+        QuarterTurn::UpsideDown => [1.0 - u, 1.0 - v],
+        QuarterTurn::Clockwise270 => [1.0 - v, u],
+    }
 }
 
 impl LayoutOutput {
@@ -32,9 +50,11 @@ impl LayoutOutput {
         [(p[0] - self.origin[0]) * self.scale, (p[1] - self.origin[1]) * self.scale]
     }
 
-    /// The point of the plane at `norm` (0…1 on each axis) of this output.
+    /// The point of the plane at `norm` (0…1 on each axis) of this output's display surface:
+    /// on a turned picture, the point of the picture shown there.
     pub fn at_normalized(&self, norm: [f64; 2]) -> [f64; 2] {
-        self.clamp([self.origin[0] + norm[0].clamp(0.0, 1.0) * self.size[0], self.origin[1] + norm[1].clamp(0.0, 1.0) * self.size[1]])
+        let norm = upright([norm[0].clamp(0.0, 1.0), norm[1].clamp(0.0, 1.0)], self.turn);
+        self.clamp([self.origin[0] + norm[0] * self.size[0], self.origin[1] + norm[1] * self.size[1]])
     }
 }
 
@@ -73,9 +93,17 @@ impl Layout {
                     o
                 }
             };
-            outputs.push(LayoutOutput { id, origin, size, scale });
+            outputs.push(LayoutOutput { id, origin, size, scale, turn: QuarterTurn::Normal });
         }
         Layout { outputs }
+    }
+
+    /// Output `id`'s picture shows turned by `turn` (its size here is the picture's already).
+    /// Nothing for an output that is not placed.
+    pub fn turn(&mut self, id: OutputId, turn: QuarterTurn) {
+        if let Some(o) = self.outputs.iter_mut().find(|o| o.id == id) {
+            o.turn = turn;
+        }
     }
 
     pub fn output(&self, id: OutputId) -> Option<&LayoutOutput> {
@@ -164,6 +192,33 @@ mod tests {
         let l = Layout::arrange(&[Placed { id: 0, size: (2880, 1800), scale: 2.0, position: None }]);
         assert_eq!(l.locate([100.0, 50.0]), Some((0, [200.0, 100.0])));
         assert_eq!(l.outputs[0].at_normalized([0.5, 0.5]), [720.0, 450.0]);
+    }
+
+    #[test]
+    fn a_touch_on_a_turned_picture_lands_on_what_is_shown_there() {
+        // Every corner and an inner point of a picture, shown turned, then touched where it
+        // shows: the touch is the picture's point again.
+        for turn in [QuarterTurn::Normal, QuarterTurn::Clockwise90, QuarterTurn::UpsideDown, QuarterTurn::Clockwise270] {
+            // A picture of 1080 × 1920 on a display of 1920 × 1080 for a quarter turn.
+            let picture: [u32; 2] = if turn.swaps_axes() { [1080, 1920] } else { [1920, 1080] };
+            for point in [[0.0, 0.0], [f64::from(picture[0]), 0.0], [0.0, f64::from(picture[1])], [270.0, 1440.0 / 2.0]] {
+                let shown = turn.point(point, picture).expect("a point");
+                let surface = turn.source_size(picture).map(f64::from);
+                let back = upright([shown[0] / surface[0], shown[1] / surface[1]], turn);
+                assert!((back[0] * f64::from(picture[0]) - point[0]).abs() < 1e-9 && (back[1] * f64::from(picture[1]) - point[1]).abs() < 1e-9, "{turn:?} {point:?}");
+            }
+        }
+        // On the layout: a picture turned 90° clockwise shows its top-left corner at the
+        // display's top-right, so a touch there is the picture's origin.
+        let mut l = Layout::arrange(&[Placed { id: 0, size: (1080, 1920), scale: 1.0, position: None }]);
+        l.turn(0, QuarterTurn::Clockwise90);
+        l.turn(7, QuarterTurn::UpsideDown);
+        assert_eq!(l.outputs[0].at_normalized([1.0, 0.0]), [0.0, 0.0]);
+        let middle = l.outputs[0].at_normalized([0.5, 0.5]);
+        assert_eq!(middle, [540.0, 960.0]);
+        // Half a turn mirrors both axes.
+        l.turn(0, QuarterTurn::UpsideDown);
+        assert_eq!(l.outputs[0].at_normalized([0.25, 0.0]), l.outputs[0].clamp([810.0, 1920.0]));
     }
 
     #[test]

@@ -301,19 +301,62 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
     that needs a mode set for either refuses there, the caller hears why, nothing was
     committed. Once taken, every commit of the output carries them (`Slot::asked`, written by
     `Slot::source_entries` beside magnification's part), so no commit is special.
-  - **A half turn only** ("rotate-180"). The cursor plane is turned too and put at the
-    mirrored place (`Asked::cursor`), after magnification's own placing. An output whose
-    cursor plane cannot turn refuses the turn. No plane step while turned. A quarter turn
-    needs rings of the swapped size, the description's sides swapped and a cursor image
-    turned in software (i915's cursor plane turns by half turns only): not done.
+  - **A half turn** is "rotate-180". The cursor plane is turned too and put at the mirrored
+    place (`Asked::cursor`), after magnification's own placing. An output whose cursor plane
+    cannot turn refuses the turn. No plane step while turned. Quarter turns are H-30.
   - **The host keeps no timer and saves nothing.** Off, on and the turn are called only by
     the Stage's arrangement trial, which arms its deadline first; scale, place and adaptive
     sync are also given at start from the configuration, as before.
-  - **Not done:** touch and tablet points on a turned display are not mapped back; a mode
-    set's own commit shows one upright frame and the cursor at the unmirrored place before
-    the next frame carries the turn again; a slot made again (a display plugged in or turned
-    on again) starts upright.
+  - **Not done:** a mode set's own commit shows one upright frame before the next frame
+    carries the half turn again (the cursor plane's place is carried by that next commit:
+    `modeset_done` forgets it on a turned output, H-30); a slot made again (a display plugged
+    in or turned on again) starts upright.
   - **Never run**; no mock test drives a commit with it (`Asked::cursor` has a unit test).
+- **H-30 — A quarter turn is a picture of the other shape, turned by the primary plane; the
+  cursor's image is turned in software; touch and tablet points are turned back** (the port's
+  last line, `layout/desktop/monitors.rs`; `host/arrange.rs`, `cursor.rs`, `input/layout.rs`).
+  `OutputChange::Rotation(Clockwise90 | Clockwise270)`, asked only by the Stage's arrangement
+  trial after its deadline is armed (DS-133).
+  - **Why the host and not the Stage.** The other way is a turn drawn by the Stage: every
+    pass, scissor and damage rectangle of the renderer turned, behind the GPU gate, never
+    validated. Here the Stage draws a portrait picture into portrait buffers exactly as it
+    draws any mode of that size, and no GPU-path code changes: the turn is one plane property
+    the kernel checks. The price is that it works only where the display plane can turn by
+    quarter turns (the kernel's test says so; else the user is told and nothing changes).
+  - **Checked before anything changes** (`test_quarter`): for each modifier tier (H-07) one
+    buffer of the other shape is made, a test-only commit puts it on the plane over the whole
+    mode with the `rotation` value, and the buffer is freed. It is the allocator's ordinary
+    call, made once more; nothing rendered into the buffer and nothing was committed.
+  - **Shown by the mode-change path** (H-28), so that no commit and no ring handling is new:
+    the turn is noted (`Asked::quarter_next`), a probe is started, `reconcile` takes it
+    (`Slot::adopt_quarter`) and pushes the slot to the outputs it sets again. `Slot::picture`
+    (the mode's size, sides exchanged) is what `make_ring`, the description, the pointer's
+    layout, the damage clips and magnification's part now use; `Slot::size` stays the mode's
+    (the CRTC rectangle, the cursor's place). `enable_request` adds `Asked::enable_entries`
+    (the plane's source is the whole picture; its `rotation`) and hides the cursor plane.
+  - **The kernel's rotation is counter-clockwise**, so a picture that shows turned 90°
+    clockwise is "rotate-270" (`rotation_name`). A driver that counts the other way would
+    show the two quarter turns exchanged and the pointer mirrored: the check on a TTY looks
+    for that.
+  - **The cursor plane is not turned** (i915's turns by half turns only). `Cursor` keeps the
+    image last given (upright) and writes it again turned when the picture's turn changes
+    (`Cursor::set_turn`, `write_image`); `Asked::cursor` puts the plane's corner where the
+    turned picture shows the image's corner, after magnification's own placing.
+  - **A quarter turn and a half turn are each asked from an upright picture.** Going from one
+    to the other directly is refused with the reason. So the change that puts a trial back is
+    always one this file makes, and a trial never waits on a step that cannot be made.
+  - **Never an endless refusal when putting back:** a slot that is off (a mode set that
+    failed) answers `Ok` to any turn and starts a probe; it comes back upright, as a slot
+    made again does. A turn asked and put back before its probe was reconciled is dropped.
+  - **Touch and tablet points** (`input::layout::LayoutOutput::turn`, `upright`): a point of
+    an absolute device mapped to a turned output is turned back onto the picture, for half a
+    turn too. Not done: such a point on a magnified display (H-27).
+  - **Not done:** a quarter turn straight from a half turn; a slot made again starts upright;
+    a mode set that fails after the test passed leaves the display dark until the trial's
+    deadline (15 s), whose `Rotation` brings it back upright; the buffers of a ring replaced
+    by a mode set that never ran stay allocated until the host ends (as for a mode, H-28).
+  - **Never run**; unit tests beside the arithmetic only (`Asked::cursor`, `enable_entries`,
+    `write_image`, `upright`), written and never run. No mock test drives a commit with it.
 
 ## Input and keys
 

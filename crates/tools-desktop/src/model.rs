@@ -525,22 +525,61 @@ pub fn parse_mode(text: &str) -> Result<(u32, u32, Option<u32>), String> {
     Ok((side(width)?, side(height)?, rate))
 }
 
+/// How a display's picture shows turned, clockwise, for a display mounted on its side or upside
+/// down (the old display page's rotation).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Turn {
+    #[default]
+    Upright,
+    /// A quarter turn: 90° clockwise. The picture has the display's sides exchanged.
+    Quarter,
+    /// Half a turn: upside down.
+    Half,
+    /// Three quarter turns: 270° clockwise.
+    ThreeQuarters,
+}
+
+impl Turn {
+    /// The turns in the order the editor's choice goes through them, each with its caption.
+    pub const CAPTIONS: [&'static str; 4] = ["Picture: upright", "Picture: turned 90° clockwise", "Picture: upside down (half a turn)", "Picture: turned 270° clockwise"];
+
+    /// Its place in [`Turn::CAPTIONS`].
+    pub fn index(self) -> u8 {
+        match self {
+            Turn::Upright => 0,
+            Turn::Quarter => 1,
+            Turn::Half => 2,
+            Turn::ThreeQuarters => 3,
+        }
+    }
+
+    /// The turn at a place of [`Turn::CAPTIONS`]; any other number is upright.
+    pub fn at(index: u8) -> Turn {
+        match index {
+            1 => Turn::Quarter,
+            2 => Turn::Half,
+            3 => Turn::ThreeQuarters,
+            _ => Turn::Upright,
+        }
+    }
+}
+
 /// What is tried for a display beyond what is saved for it: a mode, the display turned off, its
-/// picture turned half a turn. None of it is ever saved: it is shown with the Stage's deadline
-/// and, once kept, lasts until the session ends.
+/// picture turned. None of it is ever saved: it is shown with the Stage's deadline and, once
+/// kept, lasts until the session ends.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Trial {
     /// A mode as typed ("1920x1080@60"); empty: the mode the display shows.
     pub mode: String,
     /// The display is turned off.
     pub off: bool,
-    /// The picture is turned half a turn, for a display mounted upside down.
-    pub upside_down: bool,
+    /// The picture is turned, for a display mounted on its side or upside down.
+    pub turn: Turn,
 }
 
 impl Setting for Trial {
     fn draft(&self) -> Draft {
-        Draft { texts: vec![self.mode.clone()], flags: vec![u8::from(self.off), u8::from(self.upside_down)] }
+        Draft { texts: vec![self.mode.clone()], flags: vec![u8::from(self.off), self.turn.index()] }
     }
 
     fn of(d: &Draft) -> Result<Self, String> {
@@ -548,7 +587,7 @@ impl Setting for Trial {
         if !mode.is_empty() {
             parse_mode(&mode)?;
         }
-        Ok(Trial { mode, off: d.flag(0) == 1, upside_down: d.flag(1) == 1 })
+        Ok(Trial { mode, off: d.flag(0) == 1, turn: Turn::at(d.flag(1)) })
     }
 }
 
@@ -651,8 +690,11 @@ mod tests {
         assert_eq!(Command::of(&Command::default().draft()), Ok(Command::default()));
         let display = DisplayChoice { scale: Some(1.5), position: Some([-1920, 0]), adaptive_sync: Some(false), magnification: Some(2.25) };
         assert_eq!(DisplayChoice::of(&display.draft()), Ok(display));
-        let trial = Trial { mode: "1920x1080@60".into(), off: true, upside_down: true };
-        assert_eq!(Trial::of(&trial.draft()), Ok(trial));
+        for turn in [Turn::Upright, Turn::Quarter, Turn::Half, Turn::ThreeQuarters] {
+            let trial = Trial { mode: "1920x1080@60".into(), off: true, turn };
+            assert_eq!(Trial::of(&trial.draft()), Ok(trial));
+            assert_eq!(Turn::at(turn.index()), turn);
+        }
         assert_eq!(Trial::of(&Trial::default().draft()), Ok(Trial::default()));
     }
 

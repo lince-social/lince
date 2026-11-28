@@ -5,10 +5,16 @@
 //! is shown) and the state of the plane: where the image should be (`want`) and what the last
 //! commit carried (`committed`). A commit of the output carries the cursor whenever the two
 //! differ; an output with nothing else to commit gets a cursor-only commit (`host.rs`).
+//!
+//! **On a picture that shows turned a quarter turn** (H-30) the plane itself is not turned: the
+//! image is written into its buffer turned the same way (`Cursor::set_turn`), from the image
+//! last given, which is kept for that, or from the built-in arrow. Where the plane then goes is
+//! `host::arrange::Asked::cursor`.
 
 use crate::kms::commit::CursorPlane;
 use crate::kms::device::{DumbBuffer, KmsDevice};
 use crate::kms::formats::ARGB8888;
+use lince_stage::host::magnify::QuarterTurn;
 use std::io;
 
 /// The built-in arrow: `X` outline, `.` fill, space transparent. Its hot spot is the tip.
@@ -82,6 +88,35 @@ pub struct Cursor {
     pub known: bool,
     /// The device's cursor size cap.
     cap: u64,
+    /// The upright image's width and height as the buffers hold it (cut to the plane's side):
+    /// the built-in arrow's until an image is given. A picture turned a quarter turn places
+    /// the plane by it (H-30).
+    pub image: [u32; 2],
+    /// How the image is written into the buffers: turned with a picture that shows turned a
+    /// quarter turn (H-30); `Normal` otherwise, a half turn included (the plane turns then).
+    turn: QuarterTurn,
+    /// The image last given, upright — width, height, pixels — kept so that a turn can write
+    /// it again; none: the built-in arrow at `arrow` px a cell.
+    last: Option<(u32, u32, Vec<u32>)>,
+    arrow: u32,
+}
+
+/// The built-in arrow at `scale` px a cell as an image, cut to `side` px: width, height, pixels.
+fn arrow_image(scale: u32, side: u32) -> (u32, u32, Vec<u32>) {
+    let scale = scale.max(1);
+    let cells = [ARROW[0].len() as u32, ARROW.len() as u32];
+    let (width, height) = (cells[0].saturating_mul(scale).min(side), cells[1].saturating_mul(scale).min(side));
+    let mut argb = Vec::with_capacity(width as usize * height as usize);
+    for y in 0..height {
+        for x in 0..width {
+            argb.push(match ARROW.get((y / scale) as usize).and_then(|row| row.as_bytes().get((x / scale) as usize)) {
+                Some(b'X') => 0xff00_0000,
+                Some(b'.') => 0xffff_ffff,
+                _ => 0,
+            });
+        }
+    }
+    (width, height, argb)
 }
 
 fn make_bufs(dev: &dyn KmsDevice, side: u32, scale: u32) -> io::Result<Vec<(DumbBuffer, u32)>> {
@@ -113,16 +148,28 @@ fn make_bufs(dev: &dyn KmsDevice, side: u32, scale: u32) -> io::Result<Vec<(Dumb
 }
 
 /// Writes premultiplied ARGB8888 rows of `width` px into a buffer of `side` px, transparent
-/// around them.
-fn write_image(bytes: &mut [u8], pitch: u32, side: u32, width: u32, height: u32, argb: &[u32]) {
+/// around them: the image cut to `side` px each way, upright or — for a picture that shows
+/// turned a quarter turn (H-30) — turned the way the picture is, in the buffer's top-left
+/// corner either way. Its pixel (x, y) goes to (h − 1 − y, x) turned 90° clockwise and to
+/// (y, w − 1 − x) turned 270°, w and h the cut image's sides (`QuarterTurn::point`).
+fn write_image(bytes: &mut [u8], pitch: u32, side: u32, width: u32, height: u32, argb: &[u32], turn: QuarterTurn) {
     bytes.fill(0);
-    for y in 0..height.min(side) {
-        for x in 0..width.min(side) {
-            let Some(&px) = argb.get((y * width + x) as usize) else {
+    let (w, h) = (width.min(side), height.min(side));
+    for y in 0..h {
+        for x in 0..w {
+            let Some(&px) = (y as usize).checked_mul(width as usize).and_then(|row| row.checked_add(x as usize)).and_then(|i| argb.get(i)) else {
                 return;
             };
-            let at = (y * pitch + x * 4) as usize;
-            if let Some(d) = bytes.get_mut(at..at + 4) {
+            let (tx, ty) = match turn {
+                QuarterTurn::Clockwise90 => (h - 1 - y, x),
+                QuarterTurn::Clockwise270 => (y, w - 1 - x),
+                QuarterTurn::Normal | QuarterTurn::UpsideDown => (x, y),
+            };
+            let at = (ty as usize).checked_mul(pitch as usize).and_then(|row| row.checked_add((tx as usize).checked_mul(4)?));
+            let Some((at, end)) = at.and_then(|at| Some((at, at.checked_add(4)?))) else {
+                continue;
+            };
+            if let Some(d) = bytes.get_mut(at..end) {
                 d.copy_from_slice(&px.to_ne_bytes());
             }
         }
@@ -134,7 +181,8 @@ impl Cursor {
     /// with the arrow at `scale`.
     pub fn new(dev: &dyn KmsDevice, size: [u32; 2], scale: u32, cap: u64) -> io::Result<Cursor> {
         let bufs = make_bufs(dev, size[0], scale)?;
-        Ok(Cursor { bufs, shown: 0, next: 0, retired: Vec::new(), size, hotspot: [0, 0], want: None, committed: None, known: false, cap })
+        let (width, height, _) = arrow_image(scale, size[0]);
+        Ok(Cursor { bufs, shown: 0, next: 0, retired: Vec::new(), size, hotspot: [0, 0], want: None, committed: None, known: false, cap, image: [width, height], turn: QuarterTurn::Normal, last: None, arrow: scale })
     }
 
     /// An output without a cursor plane.
@@ -175,14 +223,52 @@ impl Cursor {
             // The plane shows a retired buffer until the next commit: its size and buffer change.
             self.known = false;
         }
-        let idle = if self.next != self.shown || !self.known { self.next } else { 1 - self.shown };
-        let side = self.size[0];
-        let (buf, _) = &mut self.bufs[idle];
-        let pitch = buf.pitch;
-        write_image(buf.pixels.bytes_mut(), pitch, side, width, height, argb);
-        self.next = idle;
+        self.write(width, height, argb);
         self.hotspot = hotspot;
+        // Kept upright, for a turn that comes later (H-30); the same allocation every time.
+        let (w, h, kept) = self.last.get_or_insert_with(|| (0, 0, Vec::new()));
+        (*w, *h) = (width, height);
+        kept.clear();
+        kept.extend_from_slice(argb);
         Ok(())
+    }
+
+    /// Writes an image into the buffer the plane does not show, turned as the picture is, so
+    /// the next commit swaps it in.
+    fn write(&mut self, width: u32, height: u32, argb: &[u32]) {
+        let idle = if self.next != self.shown || !self.known { self.next } else { 1 - self.shown };
+        let (side, turn) = (self.size[0], self.turn);
+        let Some((buf, _)) = self.bufs.get_mut(idle) else {
+            return;
+        };
+        let pitch = buf.pitch;
+        write_image(buf.pixels.bytes_mut(), pitch, side, width, height, argb, turn);
+        self.next = idle;
+        self.image = [width.min(side), height.min(side)];
+    }
+
+    /// The output's picture shows turned by `turn` from now on (H-30). For a quarter turn the
+    /// image — the one last given, else the built-in arrow — is written again turned the same
+    /// way, and upright again when the picture is; half a turn leaves it upright, since the
+    /// plane turns then. Nothing when the image is already written that way.
+    pub fn set_turn(&mut self, turn: QuarterTurn) {
+        let turn = if turn.swaps_axes() { turn } else { QuarterTurn::Normal };
+        if turn == self.turn {
+            return;
+        }
+        self.turn = turn;
+        if !self.exists() {
+            return;
+        }
+        let last = self.last.take();
+        match &last {
+            Some((width, height, argb)) => self.write(*width, *height, argb),
+            None => {
+                let (width, height, argb) = arrow_image(self.arrow, self.size[0]);
+                self.write(width, height, &argb);
+            }
+        }
+        self.last = last;
     }
 
     /// Whether a commit must carry the plane.
@@ -246,6 +332,39 @@ mod tests {
         // Doubled for a scale-2 output.
         paint_arrow(&mut b, 256, size, 2);
         assert_eq!(px(&b, 2, 4), 0xffff_ffff);
+    }
+
+    #[test]
+    fn an_image_is_written_turned_with_a_picture_that_shows_turned_a_quarter_turn() {
+        // A 3 × 2 image, its pixels numbered by rows, in a buffer of 4 px a side.
+        let argb: Vec<u32> = (1..=6).collect();
+        let side = 4u32;
+        let written = |turn: QuarterTurn| {
+            let mut bytes = vec![0xffu8; 4 * 4 * 4];
+            write_image(&mut bytes, 16, side, 3, 2, &argb, turn);
+            let px = |x: usize, y: usize| u32::from_ne_bytes([bytes[y * 16 + x * 4], bytes[y * 16 + x * 4 + 1], bytes[y * 16 + x * 4 + 2], bytes[y * 16 + x * 4 + 3]]);
+            (0..4).map(|y| (0..4).map(|x| px(x, y)).collect::<Vec<u32>>()).collect::<Vec<_>>()
+        };
+        assert_eq!(written(QuarterTurn::Normal), [[1, 2, 3, 0], [4, 5, 6, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
+        // Turned 90° clockwise: 2 wide and 3 high, the first row down the right-hand column.
+        assert_eq!(written(QuarterTurn::Clockwise90), [[4, 1, 0, 0], [5, 2, 0, 0], [6, 3, 0, 0], [0, 0, 0, 0]]);
+        // Turned 270°: the first row up the left-hand column.
+        assert_eq!(written(QuarterTurn::Clockwise270), [[3, 6, 0, 0], [2, 5, 0, 0], [1, 4, 0, 0], [0, 0, 0, 0]]);
+        // Every pixel sits where `QuarterTurn::point` puts its middle.
+        for turn in [QuarterTurn::Clockwise90, QuarterTurn::Clockwise270] {
+            let rows = written(turn);
+            for (y, x) in [(0u32, 0u32), (0, 2), (1, 0), (1, 2)] {
+                let at = turn.point([f64::from(x) + 0.5, f64::from(y) + 0.5], [3, 2]).expect("a point");
+                assert_eq!(rows[at[1].floor() as usize][at[0].floor() as usize], y * 3 + x + 1, "{turn:?} {x},{y}");
+            }
+        }
+        // An image larger than the buffer is cut, then turned: nothing is written outside.
+        let mut bytes = vec![0u8; 2 * 2 * 4];
+        write_image(&mut bytes, 8, 2, 3, 2, &argb, QuarterTurn::Clockwise90);
+        assert_eq!(u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]), 4);
+        // The built-in arrow as an image: its tip's outline first, cut to the buffer.
+        let (width, height, arrow) = arrow_image(2, 32);
+        assert_eq!((width, height, arrow.len(), arrow[0]), (24, 32, 24 * 32, 0xff00_0000));
     }
 
     #[test]

@@ -74,8 +74,8 @@ Each has its editor and is saved; the line says what must exist before it does a
    Try, Keep, Revert; `displays.rs`); the Stage shows it with a 15 s deadline that puts the
    mode before back unless kept; a kept mode lasts for the session. **A mode is never saved
    and never applied at start: do not add a path that saves one.** The rest of the display
-   page is "The displays together", at the end of this file. Still not offered: quarter
-   turns (90°, 270°) and a display's colour mode (no host carries one).
+   page is "The displays together", at the end of this file. Quarter turns are built and the
+   colour mode is stated, not chosen (same section).
 5. **Pointer choices for one device alone:** the host applies one `InputConfig` to every device
    that has the setting. Pointer choices apply at the next start: the host has no call that
    takes them while it runs.
@@ -202,8 +202,8 @@ input, black where no lock surface is, and a word back when the locked frame was
 ## The displays together (28 November, late evening; code only, never compiled or run)
 
 The rest of the old display page (`crates/host/src/display.rs`, ticked;
-`layout/desktop/monitors.rs`, unticked for quarter turns and the colour mode). Stage DS-133,
-host-drm H-29.
+`layout/desktop/monitors.rs`, ticked on 28 November night with quarter turns and the colour
+mode's statement: compiled with `cargo check`, never run). Stage DS-133, host-drm H-29, H-30.
 
 - **Identify displays** (`src/identify.rs`): every display that is on shows its number, name,
   mode and scale for 5 s. One pinned element per display, made in the workspace that display
@@ -211,8 +211,9 @@ host-drm H-29.
   content: no host is asked anything. The Program says which displays there are and which
   workspace each shows (`StageSide::identified`).
 - **What is only tried** (`model::Trial`, `Shared::trials`): per display, a mode, "Turn this
-  display off" and "Upside down (half a turn)". Never saved. The mode field is the same one
-  "Try" uses for one display alone.
+  display off" and the picture's turn (`model::Turn`: one control that goes through "Picture:
+  upright", "turned 90° clockwise", "upside down (half a turn)", "turned 270° clockwise").
+  Never saved. The mode field is the same one "Try" uses for one display alone.
 - **The arrangement** (`model::Head`, `model::DisplayAction`, `displays::heads`,
   `displays::together`): "Test arrangement", "Preview arrangement", "Keep arrangement",
   "Revert arrangement" take every connected display's drafts — its choice (scale, position,
@@ -226,9 +227,21 @@ host-drm H-29.
   a display dark changes without the deadline; the last display that is on cannot be turned
   off; adaptive sync and the half turn are taken only after the display hardware accepted
   them. The page holds no timer.
-- **Not available yet, said in the section's note:** quarter turns (the host turns by half a
-  turn only; a turn drawn by the Stage would be a gated GPU path) and the colour mode (HDR:
-  no host carries it).
+- **Quarter turns** (host-drm H-30) go the way the half turn goes: the Program maps
+  `model::Turn` to the Stage's `QuarterTurn` (`desktop_settings.rs`, `arrangement`), the
+  Stage's trial asks the host, and the host's refusal is the status line ("… cannot show its
+  picture turned a quarter turn", or "keep it upright first" between a quarter turn and a
+  half turn). The page's note says both. A turn drawn by the Stage, for hardware whose plane
+  cannot turn, is not built: it would be a gated GPU path.
+- **The colour mode is stated, not chosen** (`displays::COLOUR_MODE`, one line in each
+  display's editor): "Colour mode: SDR sRGB. It is the only colour mode this display and
+  this display host offer; HDR10 is not offered." **This is the port's defined behaviour.**
+  The old page switched between SDR sRGB and HDR10, and HDR10 was a rendering path of the
+  old park-mode renderer (a ten-bit target, the scene kept linear, BT.2020 with PQ, then
+  `HDR_OUTPUT_METADATA`, `Colorspace` and `max bpc` on the connector). The new Stage
+  composes SDR sRGB only; the connector properties alone would send an SDR picture marked
+  as HDR. Nothing was written blind: the editor offers what can be shown. A host that
+  composes HDR would add the mode to the trial (`model::Trial`) and its own decision.
 - **Not built:** the old page's diagram of the displays (positions are typed); a countdown
   of the seconds left in a preview (the status line says 15 s once); the rows are not read
   again by themselves after a preview ends ("Reload desktop settings" does).

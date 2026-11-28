@@ -14,12 +14,27 @@
 //!   driver that needs a mode set for it, or cannot do it, refuses there and nothing was
 //!   committed. Once taken, every commit of the output carries the properties ([`Asked`]), as a
 //!   magnified output's commits carry its part (H-27).
-//! - **A half turn only.** The plane shows the same picture turned by 180° and the cursor plane
-//!   is turned and put at the mirrored place. A quarter turn needs a picture of the other shape
-//!   (rings of the swapped size, the description's sides swapped) and a cursor image turned in
-//!   software: not done. No plane step while turned: a program's buffer on a plane of its own
-//!   would not be turned with the rest. Touch and tablet points on a turned display are not
-//!   mapped back (`magnify::QuarterTurn::point` is the arithmetic).
+//! - **A half turn** shows the same picture turned by 180°: the planes' `rotation`, the cursor
+//!   plane turned too and put at the mirrored place.
+//! - **A quarter turn** (H-30) shows a picture of the other shape, turned by the primary plane:
+//!   - **Checked first, with nothing changed:** a buffer of the other shape is made in each
+//!     modifier tier in turn, tested on the plane with its `rotation` (a test-only commit) and
+//!     freed again. A plane that cannot turn that far, or a driver that takes no such buffer
+//!     turned, refuses there.
+//!   - **Shown by the path a mode change takes** (H-28): the turn is noted on the slot
+//!     ([`Asked::quarter_next`]) and a probe is started; `reconcile` takes it
+//!     ([`Slot::adopt_quarter`]) and sets the output again — rings of the other shape, one
+//!     blocking mode set on the helper thread whose request names the turn and the picture's
+//!     size ([`Asked::enable_entries`]) — and the output is described again with its sides
+//!     exchanged when that is done. Upright again goes the same way back.
+//!   - **The cursor plane is not turned** (i915's turns by half turns only): its image is
+//!     written turned (`Cursor::set_turn`) and put where the turned picture shows it
+//!     ([`Asked::cursor`]).
+//!   - **A quarter turn and a half turn do not follow each other directly:** each is asked
+//!     from an upright picture, so what puts a change back is always a change this file makes.
+//! - No plane step while turned: a program's buffer on a plane of its own would not be turned
+//!   with the rest. Touch and tablet points are mapped back onto a turned picture
+//!   (`input::layout::LayoutOutput::turn`).
 //!
 //! **This host keeps no timer.** The Stage's arrangement trial is the only caller of off, on
 //! and the turn (`Stage::try_arrangement`): it arms the deadline that asks for what was there
@@ -29,9 +44,10 @@
 //! Never run: the owner's check on a TTY is its first run (`HANDOFF.md`, "Never run").
 
 use super::DrmHost;
-use super::slot::SlotState;
+use super::slot::{Slot, SlotState};
 use crate::config::OutputConfig;
 use crate::kms::commit::{AtomicRequest, CommitFlags, CursorPlane, OutputProps};
+use crate::scanout::{RingRequest, modifier_tiers};
 use lince_stage::host::magnify::QuarterTurn;
 use lince_stage::host::{HostEvent, OutputChange, OutputId, OutputState};
 use lince_stage::time::now_ns;
@@ -49,6 +65,26 @@ pub struct Turn {
     pub cursor: Option<TurnProp>,
 }
 
+/// A picture turned a quarter turn on its display (H-30).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quarter {
+    /// [`QuarterTurn::Clockwise90`] or [`QuarterTurn::Clockwise270`]: how the picture shows.
+    pub turn: QuarterTurn,
+    /// The primary plane's `rotation` property and its value for this turn.
+    pub prop: u32,
+    pub value: u64,
+}
+
+/// The name of the `rotation` value that shows a picture turned by `turn`. The kernel counts a
+/// plane's rotation counter-clockwise, so a picture turned 90° clockwise is "rotate-270".
+pub fn rotation_name(turn: QuarterTurn) -> Option<&'static str> {
+    match turn {
+        QuarterTurn::Clockwise90 => Some("rotate-270"),
+        QuarterTurn::Clockwise270 => Some("rotate-90"),
+        QuarterTurn::Normal | QuarterTurn::UpsideDown => None,
+    }
+}
+
 /// What an output was asked to show while running. Nothing until asked; then every commit of
 /// the output carries it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,12 +92,43 @@ pub struct Asked {
     /// Adaptive sync: the CRTC's `VRR_ENABLED` and its value.
     pub sync: Option<(u32, bool)>,
     pub turn: Option<Turn>,
+    /// The quarter turn the output shows (H-30): its rings and its description have the other
+    /// shape. Never together with a half turn.
+    pub quarter: Option<Quarter>,
+    /// A quarter turn asked for (`Some(None)`: upright again) that the next probe's
+    /// `reconcile` takes: the mode set that shows it has not been started yet.
+    pub quarter_next: Option<Option<Quarter>>,
 }
 
 impl Asked {
     /// The picture shows turned half a turn.
     pub fn half_turn(&self) -> bool {
         self.turn.is_some_and(|t| t.half)
+    }
+
+    /// The picture shows turned, by half a turn or a quarter turn.
+    pub fn turned(&self) -> bool {
+        self.half_turn() || self.quarter.is_some()
+    }
+
+    /// How the picture shows now.
+    pub fn shown(&self) -> QuarterTurn {
+        match self.quarter {
+            Some(q) => q.turn,
+            None if self.half_turn() => QuarterTurn::UpsideDown,
+            None => QuarterTurn::Normal,
+        }
+    }
+
+    /// How the picture shows once what was asked for is done: what a change is compared with,
+    /// and what the Stage is told the output shows.
+    pub fn wanted(&self) -> QuarterTurn {
+        match self.quarter_next {
+            Some(Some(q)) => q.turn,
+            Some(None) if self.half_turn() => QuarterTurn::UpsideDown,
+            Some(None) => QuarterTurn::Normal,
+            None => self.shown(),
+        }
     }
 
     /// The properties a commit of the output carries.
@@ -76,18 +143,67 @@ impl Asked {
                 req.set(plane.id, cursor.0, value(cursor));
             }
         }
+        // After the half turn's upright value, should one have been asked before: the same
+        // property of the same plane, and the later value is the one a request keeps.
+        if let Some(q) = self.quarter {
+            req.set(props.primary.id, q.prop, q.value);
+        }
     }
 
-    /// Where the cursor plane goes on a display of `size` px: on a turned one, the mirrored
-    /// place (the plane turns its image about its own middle).
-    pub fn cursor(&self, plane: CursorPlane, size: (u32, u32)) -> CursorPlane {
-        match plane {
-            CursorPlane::Show { fb, pos, size: image } if self.half_turn() => {
-                let far = |side: u32, at: i32, image: u32| (i64::from(side) - i64::from(at) - i64::from(image)).clamp(-1_073_741_824, 1_073_741_824) as i32;
-                CursorPlane::Show { fb, pos: [far(size.0, pos[0], image[0]), far(size.1, pos[1], image[1])], size: image }
-            }
-            other => other,
+    /// What the request that sets the output again carries for a quarter turn (H-30), after
+    /// `AtomicRequest::enable_output` wrote the upright state: the whole picture (`picture`
+    /// px, the ring's size) as the plane's source, turned onto the mode's rectangle.
+    pub fn enable_entries(&self, props: &OutputProps, picture: (u32, u32), req: &mut AtomicRequest) {
+        if let Some(q) = self.quarter {
+            req.plane_source(&props.primary, [0, 0, picture.0, picture.1]);
+            req.set(props.primary.id, q.prop, q.value);
         }
+    }
+
+    /// Where the cursor plane goes on a display of `size` px, given where it would go on an
+    /// upright picture. Half a turn: the mirrored place (the plane turns its buffer about its
+    /// own middle). A quarter turn: where the turned picture shows the image's corner — the
+    /// plane is not turned and `image` (the upright image's width and height) was written into
+    /// its buffer already turned (`Cursor::set_turn`).
+    pub fn cursor(&self, plane: CursorPlane, size: (u32, u32), image: [u32; 2]) -> CursorPlane {
+        let inside = |v: i64| v.clamp(-1_073_741_824, 1_073_741_824) as i32;
+        match (plane, self.quarter) {
+            // The picture is `size.1` px wide and `size.0` px high. Its pixel (x, y) shows at
+            // (size.0 − 1 − y, x) turned 90° clockwise and at (y, size.1 − 1 − x) turned 270°
+            // (`QuarterTurn::point`); the image's far corner on the turning axis becomes the
+            // plane's near one.
+            (CursorPlane::Show { fb, pos, size: side }, Some(q)) => {
+                let (x, y) = (i64::from(pos[0]), i64::from(pos[1]));
+                let pos = match q.turn {
+                    QuarterTurn::Clockwise90 => [inside(i64::from(size.0) - y - i64::from(image[1])), inside(x)],
+                    _ => [inside(y), inside(i64::from(size.1) - x - i64::from(image[0]))],
+                };
+                CursorPlane::Show { fb, pos, size: side }
+            }
+            (CursorPlane::Show { fb, pos, size: side }, None) if self.half_turn() => {
+                let far = |display: u32, at: i32, side: u32| inside(i64::from(display) - i64::from(at) - i64::from(side));
+                CursorPlane::Show { fb, pos: [far(size.0, pos[0], side[0]), far(size.1, pos[1], side[1])], size: side }
+            }
+            (other, _) => other,
+        }
+    }
+}
+
+impl Slot {
+    /// Takes the quarter turn asked for (H-30), in `reconcile`. Whether the picture's shape
+    /// changes: the caller then sets the output again, which makes rings of that shape. The
+    /// cursor's image is written turned for the new picture here; the mode set's request hides
+    /// the cursor plane and the next commit shows it in its place.
+    pub(super) fn adopt_quarter(&mut self) -> bool {
+        let Some(next) = self.asked.quarter_next.take() else {
+            return false;
+        };
+        if next == self.asked.quarter {
+            return false;
+        }
+        self.asked.quarter = next;
+        self.cursor.set_turn(next.map_or(QuarterTurn::Normal, |q| q.turn));
+        true
     }
 }
 
@@ -124,7 +240,9 @@ impl DrmHost {
             position: slot.position,
             adaptive_sync: slot.vrr,
             adaptive_sync_capable: capable,
-            rotation: if slot.asked.half_turn() { QuarterTurn::UpsideDown } else { QuarterTurn::Normal },
+            // With a quarter turn on its way, what it will show: a change asked next is
+            // compared with that, and what puts it back is recorded against it.
+            rotation: slot.asked.wanted(),
         })
     }
 
@@ -195,20 +313,120 @@ impl DrmHost {
         Ok(())
     }
 
-    /// The picture turned half a turn or upright again, once the kernel accepted the planes'
-    /// rotation without a mode set.
+    /// The picture turned, or upright again. Half a turn is a property of the planes; a quarter
+    /// turn is a picture of the other shape (H-30). The two are asked from an upright picture
+    /// only, so every change made here can be put back by a change made here.
     fn change_turn(&mut self, o: OutputId, name: &str, turn: QuarterTurn) -> Result<(), String> {
-        let half = match turn {
-            QuarterTurn::Normal => false,
-            QuarterTurn::UpsideDown => true,
-            QuarterTurn::Clockwise90 | QuarterTurn::Clockwise270 => return Err("A picture is turned by half a turn only: quarter turns are not available yet.".into()),
-        };
         let slot = &self.slots[o];
-        if slot.asked.half_turn() == half {
+        // A slot left off — by a mode set that failed, a quarter turn's included — comes back
+        // through a probe, upright (a slot made again starts with nothing asked). Never an
+        // endless refusal here: what puts a trial back must not leave a display dark.
+        if slot.state == SlotState::Off {
+            if self.cfg.output(name).enabled {
+                self.start_probe(false);
+            }
             return Ok(());
+        }
+        if slot.asked.wanted() == turn {
+            return Ok(());
+        }
+        // A quarter turn asked and not taken yet, put back before its mode set was started:
+        // the probe on its way then finds nothing to take.
+        if slot.asked.quarter_next.is_some() && slot.asked.shown() == turn {
+            self.slots[o].asked.quarter_next = None;
+            return Ok(());
+        }
+        if matches!(slot.state, SlotState::Modesetting { .. }) || slot.asked.quarter_next.is_some() {
+            return Err(format!("{name} is changing its mode: try again in a moment."));
         }
         if slot.state != SlotState::Active {
             return Err(format!("{name} shows nothing now: try again when it does."));
+        }
+        let shown = slot.asked.shown();
+        match turn {
+            QuarterTurn::Clockwise90 | QuarterTurn::Clockwise270 if shown == QuarterTurn::UpsideDown => Err(format!("{name} shows its picture upside down: preview it upright and keep that, then turn it a quarter turn.")),
+            QuarterTurn::Clockwise90 | QuarterTurn::Clockwise270 => self.change_quarter(o, name, turn),
+            QuarterTurn::UpsideDown if shown.swaps_axes() => Err(format!("{name} shows its picture turned a quarter turn: preview it upright and keep that, then turn it upside down.")),
+            // Upright again from a quarter turn: the mode's own shape, which the output showed
+            // before, by the same path.
+            QuarterTurn::Normal if shown.swaps_axes() => {
+                self.slots[o].asked.quarter_next = Some(None);
+                self.start_probe(false);
+                Ok(())
+            }
+            QuarterTurn::Normal | QuarterTurn::UpsideDown => self.change_half(o, name, turn == QuarterTurn::UpsideDown),
+        }
+    }
+
+    /// A quarter turn (H-30), from an upright picture or from the other quarter turn: once the
+    /// kernel accepted a buffer of the other shape turned on the plane ([`Self::test_quarter`]),
+    /// the turn is left to the next probe's `reconcile`, which sets the output again.
+    fn change_quarter(&mut self, o: OutputId, name: &str, turn: QuarterTurn) -> Result<(), String> {
+        let slot = &self.slots[o];
+        let quarter = rotation_name(turn).and_then(|value| {
+            let props = &self.snapshot.plane(slot.asg.primary)?.props;
+            Some(Quarter { turn, prop: props.id("rotation")?, value: props.enum_value("rotation", value)? })
+        });
+        let Some(quarter) = quarter else {
+            return Err(format!("{name}'s display plane cannot turn its picture a quarter turn."));
+        };
+        self.test_quarter(o, name, quarter)?;
+        self.slots[o].asked.quarter_next = Some(Some(quarter));
+        self.start_probe(false);
+        Ok(())
+    }
+
+    /// Whether the kernel takes output `o`'s primary plane showing a buffer of the other shape
+    /// turned by `quarter`: in each modifier tier in turn (H-07's, as for a mode set), one
+    /// buffer is made, tested on the plane over the whole mode (a test-only commit that may
+    /// ask for a mode set, as the commit that shows it does) and freed. **Nothing is committed
+    /// and nothing is kept**: every buffer made here is freed before this returns, and no
+    /// frame ever rendered into one.
+    fn test_quarter(&mut self, o: OutputId, name: &str, quarter: Quarter) -> Result<(), String> {
+        let slot = &self.slots[o];
+        let fourcc = self.cfg.format;
+        let (w, h) = slot.size();
+        let (plane, crtc) = (slot.props.primary.clone(), slot.props.crtc);
+        let (Some(primary), Ok(wide), Ok(high)) = (self.snapshot.plane(slot.asg.primary), i32::try_from(w), i32::try_from(h)) else {
+            return Err(format!("{name}'s display plane cannot turn its picture a quarter turn."));
+        };
+        let supported = self.alloc.modifiers(fourcc, &primary.modifiers_for(fourcc));
+        let mut why = String::from("the plane and the allocator share no buffer layout");
+        for modifiers in modifier_tiers(&supported) {
+            let ring = RingRequest { width: h, height: w, fourcc, modifiers, count: 1 };
+            let bufs = match self.alloc.allocate(self.dev.as_ref(), &ring) {
+                Ok(bufs) => bufs,
+                Err(e) => {
+                    why = e.to_string();
+                    continue;
+                }
+            };
+            let tested = match bufs.first() {
+                Some(buf) => {
+                    let mut req = AtomicRequest::new();
+                    req.plane_rect(&plane, crtc, buf.fb, [0, 0, h, w], [0, 0, wide, high]);
+                    req.set(plane.id, quarter.prop, quarter.value);
+                    self.dev.commit(&req, CommitFlags::TEST_MODESET).map_err(|e| e.to_string())
+                }
+                None => Err("no buffer was made".to_string()),
+            };
+            for buf in bufs {
+                self.alloc.release(self.dev.as_ref(), buf);
+            }
+            match tested {
+                Ok(()) => return Ok(()),
+                Err(e) => why = e,
+            }
+        }
+        Err(format!("{name} cannot show its picture turned a quarter turn ({why})."))
+    }
+
+    /// The picture turned half a turn or upright again, once the kernel accepted the planes'
+    /// rotation without a mode set.
+    fn change_half(&mut self, o: OutputId, name: &str, half: bool) -> Result<(), String> {
+        let slot = &self.slots[o];
+        if slot.asked.half_turn() == half {
+            return Ok(());
         }
         let turn_prop = |plane: u32| -> Option<TurnProp> {
             let props = &self.snapshot.plane(plane)?.props;
@@ -237,6 +455,8 @@ impl DrmHost {
         // The next commit carries the turn and the cursor's mirrored place; no program buffer
         // stays on a plane of its own.
         slot.cursor.forget();
+        // Touch and tablet points follow the turn (`LayoutOutput::turn`).
+        self.rebuild_layout();
         self.queue(HostEvent::OutputChanged { output: o });
         Ok(())
     }
@@ -268,16 +488,73 @@ mod tests {
     #[test]
     fn a_turned_display_puts_the_cursor_plane_at_the_mirrored_place() {
         let upright = Asked::default();
-        let turned = Asked { sync: None, turn: Some(Turn { half: true, primary: (22, 1, 4), cursor: Some((52, 1, 4)) }) };
+        let turned = Asked { turn: Some(Turn { half: true, primary: (22, 1, 4), cursor: Some((52, 1, 4)) }), ..Asked::default() };
         let plane = CursorPlane::Show { fb: 7, pos: [100, 200], size: [64, 64] };
-        assert_eq!(upright.cursor(plane, (1920, 1080)), plane);
-        assert_eq!(turned.cursor(plane, (1920, 1080)), CursorPlane::Show { fb: 7, pos: [1920 - 100 - 64, 1080 - 200 - 64], size: [64, 64] });
+        let image = [12, 19];
+        assert_eq!(upright.cursor(plane, (1920, 1080), image), plane);
+        assert_eq!(turned.cursor(plane, (1920, 1080), image), CursorPlane::Show { fb: 7, pos: [1920 - 100 - 64, 1080 - 200 - 64], size: [64, 64] });
         // Partly off the left edge, it is partly off the right one.
         let edge = CursorPlane::Show { fb: 7, pos: [-4, 0], size: [64, 64] };
-        assert_eq!(turned.cursor(edge, (1920, 1080)), CursorPlane::Show { fb: 7, pos: [1920 + 4 - 64, 1080 - 64], size: [64, 64] });
-        assert_eq!(turned.cursor(CursorPlane::Hide, (1920, 1080)), CursorPlane::Hide);
+        assert_eq!(turned.cursor(edge, (1920, 1080), image), CursorPlane::Show { fb: 7, pos: [1920 + 4 - 64, 1080 - 64], size: [64, 64] });
+        assert_eq!(turned.cursor(CursorPlane::Hide, (1920, 1080), image), CursorPlane::Hide);
         // Upright again after a turn: where it was.
-        let back = Asked { sync: None, turn: Some(Turn { half: false, primary: (22, 1, 4), cursor: None }) };
-        assert_eq!(back.cursor(plane, (1920, 1080)), plane);
+        let back = Asked { turn: Some(Turn { half: false, primary: (22, 1, 4), cursor: None }), ..Asked::default() };
+        assert_eq!(back.cursor(plane, (1920, 1080), image), plane);
+        assert_eq!((turned.shown(), turned.wanted(), back.shown()), (QuarterTurn::UpsideDown, QuarterTurn::UpsideDown, QuarterTurn::Normal));
+    }
+
+    fn quarter(turn: QuarterTurn) -> Quarter {
+        Quarter { turn, prop: 22, value: if turn == QuarterTurn::Clockwise90 { 8 } else { 2 } }
+    }
+
+    #[test]
+    fn a_quarter_turned_display_puts_the_cursors_turned_image_where_the_picture_shows_it() {
+        // A 1920 × 1080 display shows a picture of 1080 × 1920. The upright image is 12 × 19 px
+        // with its corner at (100, 200) of the picture.
+        let plane = CursorPlane::Show { fb: 7, pos: [100, 200], size: [64, 64] };
+        let image = [12u32, 19];
+        // Each pixel of the image must land where the turned picture shows the picture's pixel
+        // under it: the plane's corner plus the pixel's place in the turned image.
+        for turn in [QuarterTurn::Clockwise90, QuarterTurn::Clockwise270] {
+            let asked = Asked { quarter: Some(quarter(turn)), ..Asked::default() };
+            let CursorPlane::Show { pos, size, .. } = asked.cursor(plane, (1920, 1080), image) else { panic!("shown") };
+            assert_eq!(size, [64, 64], "the plane's buffer keeps its size");
+            for (ix, iy) in [(0u32, 0u32), (11, 0), (0, 18), (11, 18), (4, 7)] {
+                let picture = [f64::from(100 + ix) + 0.5, f64::from(200 + iy) + 0.5];
+                let shows = turn.point(picture, [1080, 1920]).expect("a point");
+                let in_image = turn.point([f64::from(ix) + 0.5, f64::from(iy) + 0.5], image).expect("a point");
+                assert_eq!([f64::from(pos[0]) + in_image[0], f64::from(pos[1]) + in_image[1]], shows, "{turn:?} pixel {ix},{iy}");
+            }
+        }
+        let asked = Asked { quarter: Some(quarter(QuarterTurn::Clockwise90)), ..Asked::default() };
+        assert_eq!(asked.cursor(CursorPlane::Hide, (1920, 1080), image), CursorPlane::Hide);
+        assert_eq!((asked.shown(), asked.wanted()), (QuarterTurn::Clockwise90, QuarterTurn::Clockwise90));
+        // Upright again asked and not shown yet: what it will show.
+        let leaving = Asked { quarter_next: Some(None), ..asked };
+        assert_eq!((leaving.shown(), leaving.wanted()), (QuarterTurn::Clockwise90, QuarterTurn::Normal));
+    }
+
+    #[test]
+    fn a_quarter_turn_names_the_planes_rotation_and_the_pictures_size() {
+        assert_eq!(rotation_name(QuarterTurn::Clockwise90), Some("rotate-270"));
+        assert_eq!(rotation_name(QuarterTurn::Clockwise270), Some("rotate-90"));
+        assert_eq!(rotation_name(QuarterTurn::UpsideDown), None);
+        // Every commit names the turn; a half turn asked earlier and put upright since does not
+        // take it back.
+        let asked = Asked { turn: Some(Turn { half: false, primary: (22, 1, 4), cursor: None }), quarter: Some(quarter(QuarterTurn::Clockwise90)), ..Asked::default() };
+        let props = crate::kms::commit::tests::output_props();
+        let mut req = AtomicRequest::new();
+        asked.entries(&props, &mut req);
+        assert_eq!(req.get(props.primary.id, 22), Some(8));
+        // The request that sets the output again shows the whole picture, 1080 × 1920.
+        let mut req = AtomicRequest::new();
+        asked.enable_entries(&props, (1080, 1920), &mut req);
+        assert_eq!(req.get(props.primary.id, props.primary.src[2]), Some(1080 << 16));
+        assert_eq!(req.get(props.primary.id, props.primary.src[3]), Some(1920 << 16));
+        assert_eq!(req.get(props.primary.id, 22), Some(8));
+        // Upright, neither adds anything.
+        let mut req = AtomicRequest::new();
+        Asked::default().enable_entries(&props, (1920, 1080), &mut req);
+        assert!(req.is_empty());
     }
 }

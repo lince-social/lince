@@ -334,4 +334,63 @@ or run**; each line is for the owner's check on a TTY (`TRY-ON-A-TTY.md`), one a
         status line says the display cannot show its picture turned and nothing changes.
         Watch for a pointer that is upright or lands elsewhere than its picture, and for
         `frame commit failed`.
-   - Not mapped back on a turned display: touch and tablet points.
+   - Touch and tablet points on a turned display are mapped back since item 5.
+5. **A picture turned a quarter turn** (H-30; 28 November night; compiled with `cargo check`,
+   never run). The editor's choice is now "Picture: upright / turned 90° clockwise / upside
+   down (half a turn) / turned 270° clockwise", tried only in a previewed arrangement. Changes
+   to existing code, each small:
+   - `host/arrange.rs`: `Asked::quarter` and `quarter_next`, `Quarter`, `rotation_name`,
+     `Asked::shown`, `wanted`, `turned`, `enable_entries`; `Asked::entries` also writes a
+     quarter turn's `rotation`; `Asked::cursor` takes the image's size and places the plane
+     on a quarter-turned picture; `Slot::adopt_quarter`; `change_turn` now decides between
+     the old half-turn code (`change_half`, its body unchanged but for one `rebuild_layout`)
+     and `change_quarter` with `test_quarter`; `state_of` reports `Asked::wanted`.
+   - `host/slot.rs`: `Slot::picture` (the mode's size, sides exchanged for a quarter turn).
+   - `host/mod.rs`: `make_ring`, `rebuild_descs`, `rebuild_layout` and `present`'s damage
+     use `picture()` where they used `size()`; `enable_request` adds `enable_entries` and
+     hides the cursor plane for a quarter turn; `reconcile` takes a quarter turn asked for
+     (`adopt_quarter`) and sets that slot again; `modeset_done` forgets the cursor plane's
+     state on a turned output; `plan_planes` passes no candidates for any turned output;
+     `rebuild_layout` tells the pointer's layout each output's turn; `describe` says `"turn"`.
+   - `host/magnify.rs`: the part and the cursor's place are computed in the picture's size.
+   - `cursor.rs`: `Cursor` keeps the image last given and its size; `write_image` takes a
+     turn; `Cursor::set_turn`; `arrow_image`.
+   - `input/layout.rs`: `LayoutOutput::turn`, `upright`, `Layout::turn`; `at_normalized`
+     turns a touch or tablet point back onto the picture.
+   - **With no turn asked, every one of these writes and computes what it did:** `picture()`
+     is `size()`, `enable_entries` adds nothing, the cursor is written and placed upright,
+     `adopt_quarter` is one `Option::take` in `reconcile`, an output's turn is `Normal`.
+   - **Nothing here runs at start and nothing is saved.** A turn comes only from "Preview
+     arrangement", which puts everything back after 15 s unless "Keep arrangement" is chosen;
+     kept, it lasts until the session ends.
+   - To check, with a second way in at hand (ssh, or another VT). Edit panel, Customization,
+     Displays; one display is enough:
+     1. **A quarter turn tried:** press the display's "Picture: upright" once ("turned 90°
+        clockwise"), then "Preview arrangement". Expected, either: the status line says the
+        display cannot show its picture turned a quarter turn (the kernel's test refused:
+        nothing changed, and that is the end of the check on this hardware), or the display
+        goes dark for a mode set and comes back with the interface laid out for the
+        exchanged sides and the picture's top at the display's right-hand edge; after 15 s
+        it goes back the same way to upright.
+     2. **Which way it turned:** with your head tilted to the right the picture must read
+        upright. If it reads upright with your head tilted to the left, this driver counts
+        rotation the other way: exchange the two names in `arrange::rotation_name`.
+     3. **The pointer:** during the 15 s, move the mouse. Expected: the arrow shows turned
+        with the picture, its tip on what it points at; pushing the mouse away from you
+        moves it towards the picture's top (the display's right-hand edge). Watch for an
+        arrow that is upright, turned twice, or away from what it clicks (a driver that
+        turns its cursor plane with the primary plane would do that), and for `frame commit
+        failed` on standard error.
+     4. **Kept, then back:** preview again and "Keep arrangement"; the run record's host
+        description says `"turn": "Clockwise90"` for the output. Then choose "Picture: upright", preview and keep. Then the same once for "turned
+        270° clockwise".
+     5. **From one to the other:** with a quarter turn kept, choose "upside down" and
+        preview: the status line says to keep it upright first, and nothing changes.
+     6. **Touch or tablet,** if one is connected and mapped to the turned display: a touch
+        lands on what is shown under the finger, for a quarter turn and for half a turn.
+     7. **With display magnification on** (item 2): the enlarged part follows the pointer on
+        the turned picture.
+   - Watch for, at every step: `a mode set failed` or `outputs could not be enabled` (the
+     display then stays dark until the 15 s are over and comes back upright; if it does not,
+     switch to another VT and back, which sets every display again), and a display that
+     stays dark after the deadline.

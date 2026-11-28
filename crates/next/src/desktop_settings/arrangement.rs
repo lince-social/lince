@@ -136,7 +136,7 @@ mod tests {
     use std::sync::Arc;
 
     fn head(name: &str, scale: Option<f32>, off: bool) -> model::Head {
-        model::Head { name: Arc::from(name), choice: model::DisplayChoice { scale, position: Some([1920, 0]), adaptive_sync: Some(false), magnification: Some(3.0) }, trial: model::Trial { mode: "1280x720".into(), off, upside_down: true } }
+        model::Head { name: Arc::from(name), choice: model::DisplayChoice { scale, position: Some([1920, 0]), adaptive_sync: Some(false), magnification: Some(3.0) }, trial: model::Trial { mode: "1280x720".into(), off, turn: model::Turn::Quarter } }
     }
 
     #[test]
@@ -153,6 +153,6 @@ mod tests {
         // key for what is only tried.
         assert!(doc["outputs"].get("HDMI-A-1").is_none());
         let text = Value::Object(doc).to_string();
-        assert!(!text.contains("1280") && !text.contains("upside") && !text.contains("enabled") && !text.contains("rotation"));
+        assert!(!text.contains("1280") && !text.contains("upside") && !text.contains("enabled") && !text.contains("rotation") && !text.contains("turn"));
     }
 }

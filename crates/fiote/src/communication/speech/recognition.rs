@@ -35,7 +35,7 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use super::{local, moonshine};
+use super::{local, moonshine, threads::Threads};
 use crate::{
     communication::models::{self, Artifact, Cache, Manifest},
     config::Secret,
@@ -257,25 +257,23 @@ pub struct Recognizer {
     root: PathBuf,
     model: RwLock<Arc<dyn Model>>,
     permit: Arc<tokio::sync::Semaphore>,
-    pool: Arc<rayon::ThreadPool>,
+    /// The compute threads `fiote-recognition-N` a recognition runs inside: built by the first
+    /// one, dropped by `unload` and after an idle period (`threads`).
+    threads: Threads,
 }
 
 impl Recognizer {
     pub fn selected(root: PathBuf, id: ModelId) -> Result<Self, String> {
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(
-                std::thread::available_parallelism()
-                    .map_or(1, usize::from)
-                    .min(4),
-            )
-            .thread_name(|index| format!("fiote-recognition-{index}"))
-            .build()
-            .map_err(|error| error.to_string())?;
         Ok(Self {
             model: RwLock::new(Self::driver(&root, id)?),
             root,
             permit: Arc::new(tokio::sync::Semaphore::new(1)),
-            pool: Arc::new(pool),
+            threads: Threads::new(
+                std::thread::available_parallelism()
+                    .map_or(1, usize::from)
+                    .min(4),
+                "fiote-recognition",
+            ),
         })
     }
     fn driver(root: &std::path::Path, id: ModelId) -> Result<Arc<dyn Model>, String> {
@@ -337,6 +335,7 @@ impl Recognizer {
     }
     pub fn unload(&self) {
         self.model().unload();
+        self.threads.release();
     }
     pub async fn acquire(
         self: &Arc<Self>,
@@ -369,9 +368,13 @@ impl Recognizer {
             .try_acquire_owned()
             .map_err(|_| "Local speech is still finishing an operation.")?;
         let model = self.model();
-        let pool = self.pool.clone();
+        let threads = self.threads.clone();
         Ok(tokio::task::spawn_blocking(move || {
             let _permit = permit;
+            // Built here when there are none, on a blocking thread and never on an async one.
+            // The lease ends before the permit is given back, so a recognizer that is not busy
+            // has no work on its threads.
+            let pool = threads.lease()?;
             pool.install(|| Self::recognize(model.as_ref(), &samples, &cancelled))
         }))
     }

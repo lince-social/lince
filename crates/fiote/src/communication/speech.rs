@@ -30,6 +30,7 @@ pub mod local;
 pub mod moonshine;
 pub mod recognition;
 pub mod segment;
+mod threads;
 pub mod voice;
 pub mod wake;
 

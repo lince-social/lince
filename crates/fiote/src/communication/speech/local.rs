@@ -36,6 +36,7 @@ use std::{
 use phonon::engine::{Engine, Precision};
 use serde::Serialize;
 
+use super::threads::Threads;
 use crate::communication::models::{self, Artifact, Cache, Manifest};
 
 pub const MANIFEST: Manifest = Manifest {
@@ -85,7 +86,9 @@ pub struct Transcript {
 pub struct Recognizer {
     pub cache: Cache,
     engine: Mutex<Option<Engine>>,
-    pool: rayon::ThreadPool,
+    /// The compute threads `fiote-speech-N`: built by the first load or recognition, dropped by
+    /// `unload` and after an idle period (`threads`). The loaded model does not go with them.
+    threads: Threads,
     permit: Arc<tokio::sync::Semaphore>,
     loaded: AtomicBool,
 }
@@ -105,11 +108,7 @@ impl Recognizer {
         Ok(Self {
             cache: Cache::new(root, MANIFEST)?,
             engine: Mutex::new(None),
-            pool: rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .thread_name(|index| format!("fiote-speech-{index}"))
-                .build()
-                .map_err(|error| error.to_string())?,
+            threads: Threads::new(threads, "fiote-speech"),
             permit: Arc::new(tokio::sync::Semaphore::new(1)),
             loaded: AtomicBool::new(false),
         })
@@ -129,6 +128,7 @@ impl Recognizer {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         self.loaded.store(false, Ordering::Release);
+        self.threads.release();
     }
 
     pub fn submit(
@@ -214,9 +214,11 @@ impl Recognizer {
         let cold_load_ms = if engine.is_none() {
             let files = model_files(&self.cache)?;
             models::check_cancel(cancelled)?;
+            // The threads are asked for only here, after the checks above: an attempt that
+            // cannot load starts none.
+            let pool = self.threads.lease()?;
             *engine = Some(
-                self.pool
-                    .install(|| Engine::from_files(files, false, Precision::F32))
+                pool.install(|| Engine::from_files(files, false, Precision::F32))
                     .map_err(|error| format!("Cannot load local English speech: {error}"))?,
             );
             self.loaded.store(true, Ordering::Release);
@@ -226,12 +228,13 @@ impl Recognizer {
         };
         let engine = engine.as_ref().ok_or("Local speech did not load.")?;
         models::check_cancel(cancelled)?;
+        // One lease for the whole recognition: the threads the load used, or new ones.
+        let pool = self.threads.lease()?;
         let started = Instant::now();
         let mut words = Vec::new();
         for chunk in phonon::audio::chunk(0, samples, 20.0) {
             models::check_cancel(cancelled)?;
-            let output = self
-                .pool
+            let output = pool
                 .install(|| engine.run(&[chunk], 1))
                 .map_err(|error| format!("Local speech recognition failed: {error}"))?;
             models::check_cancel(cancelled)?;
@@ -247,7 +250,7 @@ impl Recognizer {
                 cold_load_ms,
                 transcription_ms: started.elapsed().as_millis(),
                 audio_ms: samples.len() / 16,
-                frontend_threads: self.pool.current_num_threads(),
+                frontend_threads: pool.current_num_threads(),
                 compute_threads: candle_core::utils::get_num_threads(),
             },
         })

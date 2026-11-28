@@ -308,6 +308,15 @@ impl Feed {
             .collect()
     }
 
+    /// Each placed workspace's name by its Stage workspace, for whatever lists items of several
+    /// workspaces and says where each is (Elements' switcher rows, `Model::workspace_names`). The
+    /// map's type is the signal's.
+    pub fn names<M: Default + Extend<(u8, Arc<str>)>>(&self) -> M {
+        let mut names = M::default();
+        names.extend(self.workspaces.iter().filter(|w| w.trashed.is_none()).filter_map(|w| Some((w.stage?, w.name.clone()))));
+        names
+    }
+
     /// The trash: each trashed workspace with the days left before it is purged, rounded up; a
     /// discarded one is not listed.
     pub fn trash(&self, now_ms: i64) -> Vec<TrashRow> {
@@ -621,6 +630,7 @@ fn set_workspaces(w: &mut World, sh: &Shared) {
     let m = sh.tools.model();
     let f = sh.feed.borrow();
     w.set(m.workspaces, f.rows());
+    w.set(m.workspace_names, f.names());
     w.set(m.trash, f.trash(now_ms()));
     w.set(m.settings, f.settings.clone());
 }
@@ -710,6 +720,7 @@ fn placed(w: &mut World, placed: crate::spaces::Placed) {
 pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc<dyn Fn(&mut World, Op)> {
     let m = tools.model();
     w.set(m.workspaces, feed.rows());
+    w.set(m.workspace_names, feed.names());
     w.set(m.trash, feed.trash(now_ms()));
     w.set(m.settings, feed.settings.clone());
     w.set(m.command_table, feed.table.clone());
@@ -1006,6 +1017,22 @@ mod tests {
 
     fn feed(s: &Scene, active: Pid) -> Feed {
         Feed::from_scene(s, active, crate::commands::table(), PathBuf::from("/nonexistent/interface.lingua"))
+    }
+
+    /// The placed workspaces' names by their Stage workspace (Elements' switcher rows say where
+    /// an entry is): those the Stage holds that are not in the trash.
+    #[test]
+    fn placed_workspaces_are_named_by_their_stage_workspace() {
+        use std::collections::HashMap;
+        let (s, a, _b) = scene();
+        let mut f = feed(&s, a);
+        f.workspaces[0].stage = Some(0);
+        f.workspaces[1].stage = None;
+        assert_eq!(f.names::<HashMap<u8, Arc<str>>>(), HashMap::from([(0, Arc::from("Graph"))]));
+        f.workspaces[1].stage = Some(3);
+        assert_eq!(f.names::<HashMap<u8, Arc<str>>>(), HashMap::from([(0, Arc::from("Graph")), (3, Arc::from("Daily"))]));
+        f.workspaces[1].trashed = Some(1);
+        assert_eq!(f.names::<HashMap<u8, Arc<str>>>().len(), 1, "a trashed workspace is not named");
     }
 
     /// Workspaces: listed in order without the trashed ones, renamed, created with the next free

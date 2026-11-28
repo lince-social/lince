@@ -19,7 +19,7 @@ November; its section is below), `crates/journal`, `crates/scene`.
 > never load the handbook: they give the engine a handbook of their own. The same holds for any
 > crate that resolves Lince's default directories (P-01: the data directory).
 
-## State (27 November, round 11)
+## State (28 November, round 12)
 
 | Part | Built | Tested | Measured |
 | --- | --- | --- | --- |
@@ -66,6 +66,10 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | F5 effects on items (`src/effects.rs`, P-73, round 11) | yes: the adapter's effects query held in Content; every Area or Record card showing such a Record gets its program (the rule its quantity matches, else the fallback; the product's `ShaderInputs` programs rewritten for the subset with the user's lines kept), shown on every canvas view through the extension, changed or hidden as the Record changes; report `(record, source_revision)`. Not yet: the editor (`effect_doc`, live preview, saving through `SetExtension`), mesh and volume effects, the albedo rule (a World accessor) | stage double (match, quantity change, gone), the product's programs pass the subset's check | — |
 | Overview after a move (P-70, round 11) | yes: after every carried-out move the Stage thread posts Overview's items and previews to Content (`Adder::content`, `Ext::moved`) | the null Stage: a checked move saved and Overview's items following it (`a_carried_out_move_refreshes_overviews_items`) | — |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
+| F5's editor (`src/effect_editor.rs`, P-78, round 12) | yes: a Record's effect program in a code editor item (`effect-editor`, saved by the Record's uid), previewed as it is typed with the check's findings on its lines, saved through the adapter's `save-effect` (the engine's `SetExtension` at the next revision); a refused save stays changed and says why | 4 tests, one the whole flow on the stage double; adapter tests | — |
+| F5's albedo rule (`src/adding.rs`, `effects.rs`, `spaces.rs`, `world3d.rs`, P-85, round 12) | yes: a mesh effect shows as the material its card's placement names while the workspace shows in 3D, else on the card; matched again in the same extension turn as any change of a World's records, hidden first | 1 test on the null Stage (a material removed while its effect shows, its slot taken by another) | not on a GPU (3D is paused) |
+| What the Program says in a line (`src/notice.rs`, `undo.rs`, P-79, round 12) | yes: `World::notices` said through the workspace tools' transient notice at the end of a Content turn; undo's "Show"; the palette's undo names | 2 + 1 + 1 tests | nothing at rest (one emptiness test a turn) |
+| The desktop session (`src/config.rs`, `window.rs`, P-82; the Program's commands by key, P-84; round 12) | yes: `window --session`, "Log out of Park" (Mod+Shift+E); the package `lince-next-park` for the Park module, evaluated, not built | 2 + 1 tests | not run as a session (never on the owner's displays) |
 
 Figures under the lock, g1 (25 November; `target/next-runs/g1`; lince-next @f1c46a03, the
 graph path, debug backend, frame path at opt-level 3, in its own scope (P-29) at nice 5; Niri
@@ -445,8 +449,59 @@ Earlier, m2 (24 November, stand-in layout): first frame 515 ms, local echo p95 1
 GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 (`--profile fast`).
 
+### Round 12 (28 November)
+
+- **The suite ran for the first time since round 10**, in the shared directory, plain profile:
+  first 213 passed, 7 failed, 5 ignored on the tree before this round's work (four tests of the
+  Program's were wrong about today's data, one waited too short under load, one was Life's and
+  one shell's); at the round's end **238 passed, 0 failed, 5 ignored** of 243, with `children`
+  and `driver_env`, on the tree with every commit below (load average 3 to 4, the unit tests in
+  30 s). The 5 ignored are measurements. Two end-to-end tests of `programs::tests` were
+  intermittent on the way (the test client's `get_data_device` was not flushed before a drag or
+  a paste); shell found and fixed them.
+- **Why every build recompiled the engine** (found and fixed under `main`'s one-off, 104ea393):
+  lingua's build script kept the calling shell's whole environment in the stamp of its compiled
+  parser, so every `cargo` call rebuilt the parser and every crate above lingua. A snapshot check
+  of lince-next with nothing changed went from 8 min 2 s to 1.3 to 1.5 s. Details in
+  `crates/transport/HANDOFF.md`, item 7 of the approved backend fixes.
+- **Tests build with the plain profile** (`build-measure.sh test`, `check`, `clippy`): the
+  frame-path optimisation overrides are for `build` only. With them a test build made its own
+  copy of every crate in the directory all workstreams share and held its lock for an hour.
+  `LINCE_TEST_OPT=1` brings the overrides back for a test that needs the frame path fast.
+- **Built:** the restore of what a tool's event placed (P-78), F5's editor (P-78), the notices,
+  undo's Show and the palette's undo names (P-79), the relation Area's and its members' flags
+  (P-80), the lesson engine's second slice (P-81), the session and the Park package (P-82),
+  custom Castles' 3D records (P-83), the Program's commands by key (P-84), F5's albedo rule
+  (P-85).
+- **Under `main`'s one-off, in others' crates:** lingua's build script (104ea393); the transient
+  notice's action and polite region in `tools-workspace` (d83d76d1, its whole suite green: 89
+  passed, 1 ignored); `WorldSync::material_slot` and `Stage::world_material` with the albedo
+  rule.
+- **`lince-tool-hosts`:** the calls' shapes are type aliases (6c0353be): clippy's
+  `type_complexity` reported six keys. A key with a new shape names it the same way.
+- **Elements' switcher rows** say where an entry is: the workspace model sets
+  `Model::workspace_names` (Stage workspace → name) wherever it sets `workspaces`. A workspace
+  restored from the trash gets its Stage workspace a moment later, so its name joins at the next
+  change of the list.
+- **Commits of round 12:** 104ea393 (lingua), 6c0353be (tool-hosts), d83d76d1 (the notice, in
+  tools-workspace), 775c1f8e (the suite's five tests), 86e15dc1 (the restore), e05b079e (F5's
+  editor), ef7acd37 (notices, undo's Show, the palette's names), e0f7f624 (the relation flags),
+  957d931e (the lesson slice), c10aee65 (the session), 691baf30 (the Park package), 2b2f6c8f
+  (Castles' 3D records), 37a25457 (commands by key), ad463e54 (the albedo rule), and this
+  hand-off's commit (the workspace names, the test profile, DECISIONS P-78 to P-85). Each
+  checked on its own tree in the Program's snapshot (07 §4) before it went in.
+
 ## Uncommitted or half-done
 
+- Round 12: nothing of the Program's is uncommitted at the round's end. Not done:
+  - **The ThinLTO comparison** (queue item 7, "Next steps" 1): the machine never had room. Every
+    workstream was building all night, and an optimised build of lince-next beside them would
+    have taken the shared directory's lock for an hour.
+  - **A run of `--session`**: it takes the displays, so it is never run on this machine while the
+    owner's desktop is live. Its parts are tested; the whole is not.
+  - **The Park package is evaluated, not built** (P-82).
+  - **The albedo rule and Castles' 3D records are not checked on a GPU** (the 3D workstream is
+    paused); their tests are on the null Stage and at the scene's level.
 - Round 11 (in progress): the boards wiring (P-69), the saved view state and the tool crates'
   table, Overview after a move (P-70), Boards' round-3 field ids and uid lists, render's run
   record line (2ee940db), the threads' drafts (P-72), the journal's undo receipts (P-71, undo's
@@ -514,7 +569,11 @@ All cargo commands go through the shared guard (07 §4); the scripts do it.
 ```sh
 # Inside the repository root:
 nix develop .#interface -c crates/next/scripts/build-measure.sh build          # debug backend, frame path opt-level 3
-nix develop .#interface -c crates/next/scripts/build-measure.sh test
+nix develop .#interface -c crates/next/scripts/build-measure.sh test           # the plain profile all workstreams share (round 12)
+#   The whole suite: `test --no-run`, then each executable it lists through tools/run-guarded.sh
+#   from crates/next, with throwaway XDG_DATA_HOME, XDG_CONFIG_HOME and XDG_CACHE_HOME, and
+#   LINCE_CONTENT=<repo>/institute/trails. Keep the executables by hard link before running: the
+#   next build in the shared directory replaces them.
 nix develop .#interface -c crates/next/scripts/build-measure.sh clippy --all-targets --no-deps
 nix develop .#interface -c crates/next/scripts/build-measure.sh build --profile fast   # backend optimised too (gate figures)
 nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-journal CARGO_BUILD_JOBS=2 \
@@ -683,6 +742,64 @@ owner's desktop runs at 0.
   no device to enter it through; the test now makes one, as the granted-file test does.
 
 ## Next steps, in order
+
+0. **From round 12, first:**
+   - **`window --drive FILE`, approved by `main` as this round's first item** (round 12 could not
+     check the whole thing by hand: nothing drives a window with arbitrary input, `window`'s
+     scripts are fixed workloads, and typing into a nested window from outside is input into the
+     owner's session).
+     - **Lane and addressing.** Steps go on the Stage's own control lane (`StageCtl`, as the
+       built-in scripts use), never the host's input. Elements are addressed by accessible role
+       and name, as the test protocol does (`05e`, E6).
+     - **Steps:** a chord, a click, text, a wait for rest, a snapshot to a PNG, a dump of the
+       accessible tree, and an assertion that a named element exists or shows a text, so a
+       script fails with a clear line.
+     - **The owner's first written requirement** (`05am`): the first drive file is the mandatory
+       Protein case. It opens a Protein Area's "Add filter" dropdown, checks the choices'
+       visible text, and selects one. It is meant to run first in every suite run. The
+       edit-panel geometry case is second.
+     - **Then one drive file per tool family**, so every workstream can check its tool in the
+       real window: on a dev data directory, under the hang watcher on the GPU host, or on the
+       headless host. `main`'s list for the first pass by hand: the boards, a Record's full
+       view, the Time Castle, undo with its notice and Show, the tiling commands, the clipboard
+       between a field and a program; and F5's editor on a card.
+     - **Record per step:** the frames composed and any late frame, so a drive run is also a
+       measurement.
+   - **The Information tab's page** (Elements, 57cbc42d): `lince_tool_hosts::InformationPage` is
+     installed where the Record tools are installed, once Records has built the page;
+     `InspectionToggles` and `InfluenceReport` follow the same way.
+   - **Selecting the Park package** (the owner's step, when a trial is wanted; nothing selects it
+     now). In the system's configuration, beside the Park module's options:
+
+     ```nix
+     programs.lince-park.enable = true;
+     programs.lince-park.package = inputs.lince.packages.${pkgs.stdenv.hostPlatform.system}.lince-next-park;
+     programs.lince-park.gpu.priority = true;        # optional: takes effect with this package
+     ```
+
+     Rebuild, then choose "Lince (Park)" at the display manager; removing the `package` line and
+     rebuilding goes back to today's Park. `institute/packaging/linux/park-next.md` has the rest:
+     its data is its own (`$XDG_DATA_HOME/lince-next/park`), the first start fills it, programs
+     listed in `session-programs` start with the session, Mod+Shift+E logs out. Building it is an
+     optimised build of lince-next: about half an hour and several GB of memory.
+     - Before a trial: build the package once, run `--session --host nested` inside a running
+       compositor, then on a spare seat. Not yet in it: a launcher and a chosen terminal, a clean
+       stop on SIGTERM, the screen locker.
+     - The flake's binary-release packages (`lince`, `lince-ui`, `lince-park`) did not evaluate
+       on 28 November, with or without this package: the pinned release tarball's hash no longer
+       matches. `main` told the owner; the pins are the owner's.
+   - **The wire should name the Program's command range.** `commands::PROGRAM_BASE` is
+     0x0002_0000, a stand-in (P-84). Shell's new commands (tabs, scratch, the switcher:
+     0x0001_0416 to 0421) have no rows in the palette's table yet.
+   - **The lesson engine's names still missing** (P-81): Life does not yet report the stopwatch's
+     Start and Stop or a rule saved or paused; it suggested "start the stopwatch", "stop the
+     stopwatch", "save a rule" and "pause a rule". Then the operation-to-control table and the
+     cut-out (TU13 to TU15), and the sample Cell (TU4).
+   - **F5's editor, asked of Content through `main`:** an effect's editor should not take Ctrl+O
+     (it opens a file over the Record's program), and a WGSL syntax set (it highlights as Rust).
+   - **Notices that are reports, not answers** (a drafts file that does not read) belong in the
+     notification log, not the transient notice (P-79).
+   - **A model's file does not travel with a Castle** (P-83): the record does.
 
 1. **The product's code size (round 10, queue item 4), as a ThinLTO proxy** (`main`: never a
    fat-LTO link of lince-next on this machine while the owner's desktop is live): `build-snapshot.sh

@@ -1622,3 +1622,290 @@ requirement needs it).
     fullscreen and windowed fullscreen. New commands without the product's ids, Desktop scope:
     `layout.free`, `.columns`, `.row`, `.column`, `.grid`, `item.cycle-width-back` (Mod+Shift+R),
     `item.minimize`, and `item.move-*-arrow` (Mod+Shift+arrows, as niri does).
+
+- **P-78 — F5's editor: a Record's effect program in a code editor, previewed as it is typed and
+  saved into the Record** (`main` approved the plan in round 11; R33, `05g` §16, stage DS-83,
+  components' `save-document` hook e2fa2cdb). `effect_editor.rs`, `effects.rs`,
+  `adapter/effects.rs`, `adapter/actions.rs`.
+  - **The item.** A native kind `effect-editor`, never offered by the store: an editor is always
+    of a Record. Any tool opens one by emitting the named event `edit-effect` with the Record's
+    `RecordId`; the command `effect.edit` ("Edit the selected Record's effect", Interface scope,
+    unbound) opens one for the first selected item that shows a Record. It is one line in
+    `store::TOOLS`, the Program's own tool on the tool crates' seam.
+    - Saved by the Record's uid (`effect.record`), with its id (`effect.id`) for a Record no
+      result has named yet, and the program's name (`effect.program`). Declaring it interns the
+      uid, so the adapter can name the Record of a save from the first request.
+    - `store::restorable` now restores every kind a tool crate builds, not only the store's kinds
+      and the default elements. Before, what an event had placed — Records' full Record view too —
+      was saved and never came back after a restart.
+  - **What it edits.** One program of the Record's default effect: the one its quantity selects
+    when the document opens (the rule it matches, else the fallback), kept by name from then on.
+    One document per Record (`editor::effect_doc(record)`), shared by every editor of it.
+    - A Record with no effect opens on a starter program in the product's contract
+      (`shade(uv, inputs)`), which both checks accept (test). Its first save makes a surface
+      effect of that one program.
+    - Gap: the effect's rules, its other programs, its mode and its numeric bindings have no
+      editor yet; that is the Record tools' shader editor, to be built on this document.
+  - **Live preview.** At the end of each Content turn in which a document's text moved
+    (`World::on_turn_end`: one comparison per open document a turn, nothing at rest), the text
+    becomes the candidate of every item that shows that program (`effects::Installed::preview`),
+    through the existing `Change::Show`, which the Stage takes as `set_effect_source`: the last
+    working program stays on screen until the new one is ready, and a failed one leaves it (R33).
+    - The report is `(record, source_revision(text))`, so the check's findings come back for
+      exactly that text and the editor marks their lines.
+    - A Record with no effect yet shows the program being written.
+    - When no item shows the program (no card of the Record, or its quantity selects another
+      program), the Stage checks nothing. The World's check then runs on a Content worker and is
+      reported through the same `ShellEvent::EffectChecked`, so the editor always marks findings.
+    - The preview is checked as the new core's subset checks it; a save is checked as the product
+      checks it (the engine's `Extension::validate`). They can differ, and a save's refusal says
+      the product's reason.
+  - **Saving.** Ctrl+S reaches the Program as the editor's `save-document` event. The action
+    `save-effect` carries the program's name, its text and `base`, the revision
+    (`source_revision`) of the saved text the document stands on. `adapter::effects::Save::action`
+    writes it and `actions::parse` reads it back (test).
+    - The adapter reads the stored extension when the action runs, replaces that one program,
+      raises the revision by one and sends the engine's `SetExtension`. Whatever else changed in
+      the extension meanwhile is kept.
+    - **A deviation from the hand-off's "revision current + 1 from Content's copy":** the
+      extension's revision changes with any change to it, so Content's copy can be behind without
+      any conflict in this program. The save is refused only when this program's saved text is no
+      longer the one the document stands on: "The saved program changed since it was opened here.
+      Save again to replace it." Saving again then sends `replace`. Nothing is overwritten
+      silently, and the user has a way forward without a reload command.
+    - **Changed.** The heading above the editor names the Record, the program and where the text
+      stands: nothing while it is the saved text, "changed, Ctrl+S saves", or "not saved yet" for a
+      Record with no effect. A refusal leaves the heading as it is and puts "Not saved: {why}" on
+      the editor's status line; the text is kept. The code editor has no changed mark of its own,
+      so the heading is the Program's.
+    - Saving the saved text sends nothing.
+  - **A saved program that changes under the editor** (another device, another editor of another
+    Cell): a document without changes of its own is opened anew on the saved text; one with
+    changes keeps the user's text, and its next save is the refusal above.
+  - **Removing the last editor of a Record** closes its document; its unsaved text goes with it,
+    and what shows the Record's effect shows the saved program again.
+  - Syntax colours are the Rust-like ones (keywords, comments, numbers): the code editor has no
+    WGSL set. Asked of Content through `main`.
+  - Tests: `effect_editor::tests` (the stage double: opens once the query answers, typing shows
+    on the card with the typed text's report, a refused save stays changed, a changed program is
+    replaced by saving again, a save that goes through, the last editor closing; the settings
+    round trip; the starter under both checks), `adapter::effects::tests` (one program replaced
+    at the next revision with the rest kept, refusals, a first save), `adapter::actions::tests`
+    (the action read back whole), `store::tests` (what an event placed is restored).
+  - Not yet: the albedo rule (below), mesh and volume effects, `set_effect_inputs`.
+
+- **P-79 — What the Program says in a line: `World::notices` said through the transient notice;
+  undo's Show; the palette's undo names** (`main`'s rules of round 12; Elements' EL-50 notice,
+  extended under main's one-off; P-71's "not yet"). `notice.rs`, `undo.rs`, `workspace.rs`,
+  `commands.rs`.
+  - **The finding.** Content keeps short messages for the user in `World::notices`. Only the
+    Program (16 places) and the code editor (a refused file pick) push them, and nothing showed
+    them: "Nothing to undo.", the workspace limit, a failed save of the shortcuts and the lesson
+    engine's messages went unseen.
+  - **The drain.** At the end of each Content turn in which tool code ran, the lines pushed since
+    are taken and said through the workspace tools' notice (`refused::say`): the ordinary element
+    pinned at the bottom centre that already says a refused command's reason, gone ten seconds
+    after its newest message or at Dismiss. `main`'s rules:
+    - each notice is said once (the lines are taken);
+    - the lines of one turn are said together, in order, one under the other, and none is cut;
+      what the notice still shows — earlier lines, or a refusal's reason — stays above them while
+      the notice is there, up to three earlier lines;
+    - a turn without lines pays one emptiness test, and nothing runs at rest;
+    - the text is a polite live region named "Notice", so a screen reader says it when free. A
+      refused command stays assertive under its own name.
+  - **Why not the notification log.** `05ac` §4 has the interface report notices into the log that
+    the bell, the panel and the toasts show, and they stay until closed. These lines answer what
+    the user just did and are stale seconds later; as toasts they would pile up and fill the saved
+    history. Reports the user did not just cause (a drafts file that does not read) belong in
+    the log: not moved yet.
+  - **Undo's Show.** An undo or redo that touched no shown workspace says "Undid move of 'Kanban'
+    in workspace 'Daily'." with a "Show" button, which shows that workspace on the first output's
+    canvas (the first one touched, when several). The button stays while its line shows and closes
+    the notice once pressed. The notice's action is Elements' `NoticeAction`, added under main's
+    one-off.
+  - **The palette's names.** Undo and Redo are listed by what they would do: "Undo move of
+    'Kanban'", "Redo removal of 3 items"; their plain names when there is nothing. The journal's
+    thread keeps the newest labels current (`Journal::undo_labels`). The workspace model reads
+    them at the end of a Content turn in which tool code ran — opening the palette is one — and
+    sets the palette's rows again only when a label changed. A turn pays one short lock and a
+    comparison.
+    - Gap: a label read in the turn the palette opens can be one action behind, when the journal's
+      thread has not yet taken a batch the Stage saved in the same instant. The next turn corrects
+      it.
+  - Tests: `notice::tests` (lines said once, in order, in one notice; an action stays with its
+    line and closes the notice; a turn's lines never cut), `undo::tests` (only the line that names
+    the workspace offers Show), `commands::tests` (the names), tools-workspace's
+    `rn_a_message_of_the_programs_offers_its_action_and_is_named_a_notice`.
+
+- **P-80 — Flags for the relation Area and its saved members** (P-77's "not yet"; stage DS-86).
+  `window.rs`. The relation Area and each of its saved members get their placement's whole flags
+  through `Stage::set_item_flags`, after their id, like every other saved placement. The Stage
+  applies floating, minimised, maximised and fullscreen at load and, from then on, saves the
+  user's toggles for them; before, a toggle on a relation card or on the Area itself was applied
+  for the run and never saved. A member saved maximised now opens maximised.
+  - The placing is one function, `place_relation`, so it runs on the null Stage in a test.
+  - Tests: `window::tests::the_relation_area_and_its_saved_members_keep_their_flags`.
+
+- **P-81 — The lesson engine, second slice: a step's operation confirmed by what the tools
+  report** (queue item 5; Boards' B-46, `05ah` #35; TU16–TU21). `lesson.rs`.
+  - **The names.** Tools report what the user did as named operations
+    (`World::report_operation`). `lesson::performs` maps each name to the practice operation it
+    performs, with the tool crates' own constants:
+    - the notifications' "open the notifications panel" → `ShowNotice`; "close a notification
+      toast", "delete a notification", "delete all notifications" → `DismissNotice`; closing the
+      panel maps to nothing, since it keeps every notice (N10);
+    - the calendar's "open a dated Record" → `OpenDatedRecord`; the threads' "send a message" →
+      `SendPracticeMessage`; the assertion editor's "apply an assertion" → `ApplyAssertion`;
+    - the ontology's five (a vocabulary, a concept, a parent, an assertion, an identity) →
+      `ReadVocabulary`, as B-46 says;
+    - the Todo's "complete a task" and "undo a task" → `CompleteTask`, `UndoTask`.
+    - Life's "simulate unsaved rules" → `PreviewRule` (Life: the name is reported once a run is
+      confirmed). Life's "complete a scheduled entry" performs none of the lessons' operations.
+    - Not reported by any tool yet: the stopwatch's Start and Stop, a rule saved or paused in
+      Karma, commands. Life suggests the names "start the stopwatch", "stop the stopwatch", "save
+      a rule" and "pause a rule" for its next round.
+  - **The reports are taken at the end of every Content turn**, lesson or not. Before, nothing
+    took them, so `World::ops.done` grew for as long as the program ran. A turn without a report
+    pays one emptiness test.
+  - **TU17.** A report that performs the current step's operation, while the practice workspace
+    is the one shown, is its result seen. The card says so, and the next Next records the step
+    Practiced without doing it again. Without Next the step does not advance.
+  - **TU18, TU19.** Otherwise Next or Perform:
+    - performs the operation where a sample can be made here. Only the notice samples can: the
+      sample notice ("The prepared sample action was confirmed.", source "Instinct practice
+      {session}") is reported to the notice log, so it toasts, and `DismissNotice` dismisses it
+      there. Dismissing before showing says "Open the sample feedback first, or Skip.";
+    - else waits for a tool to confirm it ("Waiting for the feature to confirm the result…"),
+      and a report then records the step Practiced at once. After 30 s without one the failure
+      line shows with Retry; a report that comes late still confirms it.
+  - **TU20.** Off the practice workspace no report counts, and Next on such a step says "Return
+    to the practice workspace, switch to Free or Close."
+  - **The sample notice goes with the lesson** (TU29): on Keep, Discard, the release shortcut, a
+    trashed practice workspace and a new start.
+  - **What still says "not on the new core yet":** every operation no tool reports (88 of the 97).
+    Skip records it Unavailable, as in the first slice.
+  - **Gap, deliberate:** the samples that change Records (a task to complete, a Record to assert
+    on, a thread to write in) wait for the sample Cell (TU4). Until then Next never performs such
+    an operation: it only recognises that the user did it. A lesson's text may ask for a sample
+    that is not there; practising must not be pointed at personal Records.
+  - Not in this slice: the operation-to-control table and the cut-out (TU13–TU15), Assisted's
+    gating, the sample Cell and sample objects (TU4, TU5), recalling foundations (TU8).
+  - Tests: `lesson::tests` — the names; Next performing the notice samples and waiting for a
+    tool; a result seen before Next; a late report; the sample notice cleaned up.
+
+- **P-82 — The desktop session: `window --session`, "Log out of Park", and a package of the new
+  core for the Park module** (queue item 6; `main`: prepared, not switched to; P-66 to P-68).
+  `config.rs`, `window.rs`, `workspace.rs`, `commands.rs`;
+  `institute/packaging/linux/park-next.nix` and `park-next.md`; one attribute in `flake.nix`.
+  - **`--session`** is the new core as the desktop: no script, other programs' windows and
+    Xwayland, on the displays themselves (a later `--host nested` tries it inside a running
+    compositor), and no end until the user logs out. `--seconds` is not read.
+    - The main thread sleeps on a channel until "Log out of Park" or the Stage's own end (a guard
+      in the Stage thread sends when it returns, fails or unwinds). A session at rest wakes
+      nothing for it.
+    - Logging out ends the run as any run ends: the Stage stops, the cameras are saved, the
+      journal closes.
+  - **"Log out of Park"** (`session.logout`) runs in a session only; in any other run the palette
+    still says it needs a Park session. The other Park commands stay unavailable.
+    - Its key is Mod+Shift+E, bound in a session only (P-84).
+  - **The package** `lince-next-park` builds `lince-next` (the workspace's `fast` profile, the
+    engine's compiler wrapper as CI's) and installs `bin/lince-park-session` and the session's
+    desktop entry, which is what the Park module asks of a package.
+    - `flake.nix` gets one attribute among the Linux-only packages. Its dependencies are the
+      ones the flake's own package vendors (`cargoDeps`), so no hash is written twice.
+    - It declares `passthru.lincePark.clearsInheritedCapabilities = true`, so the module's
+      `gpu.priority` leaves the capability with it.
+    - The launcher keeps the new core's data apart from today's Lince
+      (`$XDG_DATA_HOME/lince-next/park`), names the packaged handbook as `LINCE_CONTENT`, fills
+      the data directory at the first start (`lince-next fixtures`), starts the programs listed
+      in `session-programs`, and leaves out the module's `--directory`, which names today's
+      Lince's Cell.
+    - Nothing selects it: `programs.lince-park.package` keeps its default. The owner's system
+      configuration is untouched.
+    - **Evaluated, not built here** (`nix eval`: a derivation named `lince-next-park-0.8.0`,
+      `lincePark.clearsInheritedCapabilities = true`, `providedSessions = [ "lince" ]`). Building
+      it is an optimised build of the whole program in the nix sandbox, outside the build slice
+      that keeps builds from the owner's desktop.
+  - Not yet: a launcher and a chosen terminal, a clean stop on SIGTERM, the screen locker.
+
+- **P-83 — Custom Castles carry their items' 3D records** (queue item 5's second part; J-24,
+  P-37, P-47). `castles.rs`, `adding.rs`, `spaces.rs`.
+  - **Captured:** each taken placement's own record (a light's, a terrain effect's, a model's or
+    splat cloud's) and the material its slab shows (its `3d.material` setting), as the Castle's
+    own material. The Castle file is the journal's snapshot format, which already holds them.
+  - **Added again:** every material gets a new id, and the settings that name it follow, like any
+    other id in a setting. The extension saves, in one batch and one undo group: the materials in
+    the workspace the items go to, the placements, then each placement's record.
+  - **The live World follows:** the batch goes through `Spaces::world_changes`, so a spatial
+    workspace shows the lights, models and materials at once. Before, an addition never reached
+    the World's index, and a record saved later for an added placement was ignored until a
+    restart.
+  - **In a spatial workspace an addition stands at its 3D pose** with its slab's depth, as it
+    will after a restart (`place_in` with the workspace's World known). Before, additions were
+    placed flat and changed pose at the next start.
+  - Limits are the scene's own (64 materials and 8 lights a workspace, 2 of them with shadows).
+    An addition that would pass one is refused by the journal for that operation; the rest of the
+    batch stands.
+  - Gap: a model's file stays in this data directory's assets. A Castle file carried to another
+    machine brings the record, not the model.
+  - Not checked on a GPU: the 3D workstream is paused, and no change of this slice is on a GPU
+    path. Tests are at the scene's level (`castles::tests`).
+
+- **P-84 — The Program's own commands by their keys** (a gap found with P-82; stage DS-56).
+  `commands.rs`, `workspace.rs`, `window.rs`.
+  - **The gap.** The Stage bound a chord only for the commands it runs itself. The commands the
+    Program runs — zoom in and out, the two edit-mode toggles, the 3D and flat views, an effect's
+    editor, the session's end — ran from the palette only: their keys did nothing.
+  - **The rule.** Such a command is bound on the Stage under the Program's own id,
+    `PROGRAM_BASE + its place in the table`. The Stage runs none of those ids, so it delivers a
+    bound chord to Content as `UiEvent::Command` (DS-56: "a command the Stage does not run itself
+    is Content's"), in input order, and the workspace model runs it exactly as the palette does.
+    Only a command that can run is bound: "Log out of Park" in a session only.
+  - A chord follows the shortcut editor's saved bindings like any other (`stage_bindings`,
+    `rebind`).
+  - `PROGRAM_BASE` is 0x0002_0000, a stand-in in the Program until the wire names the range
+    (every id of `lince_wire::screen::command` is 0x0001_xxxx or above 0x8000_0000). Asked of
+    shell through `main`.
+  - Tests: `commands::tests::the_stage_binds_the_chords_of_its_commands`.
+
+- **P-85 — F5's albedo rule: a mesh effect shows as the material its card's placement names**
+  (`main`'s approval and its condition on reused slots, round 12; P-73's "not yet"; DW-31).
+  `effects.rs`, `adding.rs`, `spaces.rs`, `world3d.rs`; two read-only accessors under `main`'s
+  one-off: `WorldSync::material_slot` (`crates/world`) and `Stage::world_material`
+  (`crates/stage`).
+  - **The rule.** A Record's effect in mesh mode goes onto the material that the item's
+    placement names with `3d.material`, as that material's base colour
+    (`Stage::show_effect_on_material`), while the item's workspace shows in 3D and its World has
+    the material. Otherwise it shows on the item, as a surface effect does: a flat workspace, a
+    workspace shown flat, a placement that names no material, a material that is gone.
+  - **Who decides.** Content only says the effect is a mesh one (`Change::Show { mesh }`). The
+    Program's extension on the Stage thread knows the placements, their settings and the Worlds,
+    so it decides (`Ext::match_mesh_effects`). `world3d::Index` now keeps the material each
+    card's slab shows.
+  - **Reused slots, by construction** (`main`'s condition). The World gives a removed material's
+    slot to the next material. So:
+    - every method of `Spaces` that changes a World's records, a workspace's World or its mode
+      moves a counter (`world_rev`): saved operations, an addition, an undo's replay, a restored
+      workspace, the View control;
+    - after every job the extension compares the counter and, when it moved, matches every mesh
+      effect again, in the same extension turn, before any frame;
+    - what no longer goes where it shows is hidden first, and what is shown as a material is
+      remembered with the material's id, not only its slot. An effect never stays on a slot whose
+      material is gone and never shows on the material that took the slot, even when the removal
+      and the new material come in one batch.
+    - A turn in which no World changed pays one comparison; nothing runs at rest.
+  - **Two items naming one material:** the first by item id has the material; the other shows
+    its effect on itself.
+  - **`Stage::world_material` gives no slot for a workspace shown flat**, although its World is
+    kept for the way back: nothing of the World is drawn then. This is one line more than the
+    accessor `main` approved.
+  - **Found on the way:** a placement added with a `3d.material` setting (a Castle's card, P-83)
+    was not told to the World until a restart. `Index::change` now gives the World its slab's
+    material at the addition.
+  - Not checked on a GPU: the 3D workstream is paused. The test is on the null Stage, where the
+    Stage keeps effect views and checks programs without a device.
+  - Tests: `world3d::tests`,
+    `a_mesh_effect_shows_as_its_cards_material_and_never_on_the_one_that_takes_its_slot`
+    (the material removed while its effect shows; another taking its slot, in a later batch and
+    in the same one; a workspace shown flat; no slot for a flat workspace or an unknown
+    material), `effects::tests` (a mesh effect says so; a volume effect waits).

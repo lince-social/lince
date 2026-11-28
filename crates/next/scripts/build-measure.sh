@@ -13,6 +13,13 @@
 #
 # usage: build-measure.sh [build|test|clippy|check] [cargo options...]   (default: build)
 #
+# Only `build` takes the frame path's overrides. `test`, `check` and `clippy` use the workspace's
+# plain development profile, which every workstream's lince-next build uses: since 27 November
+# they all share one target directory (07 §3), and a suite built with other settings would be a
+# second copy of lince-next and of every crate above the Stage that nobody else reuses.
+# LINCE_TEST_OPT=1 gives a test build the overrides again (the frame path at opt-level 3, without
+# debug assertions), as rounds 1 to 11 ran the suite.
+#
 # A clean snapshot of a commit is built the same way from the repository root, with
 # `--manifest-path <snapshot>/Cargo.toml` and SNAPSHOT set to the commit (`build-snapshot.sh`).
 set -eu
@@ -20,9 +27,11 @@ root=$(pwd)
 sub=build
 case "${1:-}" in build|test|clippy|check) sub=$1; shift ;; esac
 opt=()
-for p in lince-stage lince-wire lince-content lince-components lince-dynamics lince-scene lince-journal lince-next parley swash skrifa read-fonts harfrust fontique zeno ash rapier3d-f64 parry3d-f64 lince-compositor smithay wayland-server wayland-backend; do
-  opt+=(--config "profile.dev.package.$p.opt-level=3" --config "profile.dev.package.$p.debug-assertions=false" --config "profile.dev.package.$p.overflow-checks=false")
-done
+if [ "$sub" = build ] || [ "${LINCE_TEST_OPT:-0}" = 1 ]; then
+  for p in lince-stage lince-wire lince-content lince-components lince-dynamics lince-scene lince-journal lince-next parley swash skrifa read-fonts harfrust fontique zeno ash rapier3d-f64 parry3d-f64 lince-compositor smithay wayland-server wayland-backend; do
+    opt+=(--config "profile.dev.package.$p.opt-level=3" --config "profile.dev.package.$p.debug-assertions=false" --config "profile.dev.package.$p.overflow-checks=false")
+  done
+fi
 # 07 §4: a snapshot never shares a target directory with the shared tree. The shared tree builds
 # in target/next-backend (the owner's TTY check runs its binary); a snapshot (SNAPSHOT set, by
 # build-snapshot.sh) in target/next-program-snap, and nothing else builds there.
@@ -67,4 +76,4 @@ if [ "$sub" = build ]; then
   } > "$CARGO_TARGET_DIR/$profile/lince-next.tree.txt" 2>/dev/null || true
   fi
 fi
-exec "$root/.agents/reports/interface-architecture/tools/cargo-guarded.sh" program "$sub" -p "${PKG:-lince-next}" "${opt[@]}" "$@"
+exec "$root/.agents/reports/interface-architecture/tools/cargo-guarded.sh" program "$sub" -p "${PKG:-lince-next}" ${opt[@]+"${opt[@]}"} "$@"

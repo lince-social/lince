@@ -1729,6 +1729,13 @@ DS-124 on. Each bullet is additive; nothing here was compiled or run.
   (`WaylandTap::activate`), `WaylandTap::sync`, `REMAP_OUTPUT`, `SurfaceTap::unmap` and
   `remap`. `Cargo.toml`: `wayland-protocols`' `staging` feature (the activation protocol).
 
+- **Display magnification** (DS-125): the rules in `crates/wire/src/magnify.rs` (range, step,
+  the part shown, the mapping with quarter turns; re-exported as `lince_stage::host::magnify`),
+  `Host::set_magnification` (default: refused), `Stage::set_output_magnification`,
+  `output_magnification`, `pointer_output` (`stage/input.rs`; `Seat::magnification`). No
+  GPU-path code: the physical session's host shows a part of the same picture on its plane
+  (host-drm's H-27). The Program's side: `crates/next/src/desktop_settings.rs`.
+
 **Gated path of this port** (`lince_wire::unvalidated`, `LINCE_UNVALIDATED_GPU=1`):
 
 | Path | What runs with the gate on | Where | With the gate off |
@@ -1789,3 +1796,52 @@ label's root follow with no new arena range), then the same on lavapipe with
 
 **Known gaps of the overlay:** listed in DR-101 (atlas eviction, rotated cameras, spatial
 views, no culling).
+
+**Port lines of this agent — ticked:** `relation_castle.rs`, `inspection/drawing.rs`,
+`inspection/preparation.rs`, `topology/areas.rs`, `topology/compositor.rs`,
+`topology/compositor/shadow_input.rs` (dropped with its reason, DR-103),
+`topology/surface_budget/ui.rs` (no GPU work: `crates/next/src/rendering.rs`, the memory ledger
+in words on the edit panel's Park tab).
+
+**Not built, and what each needs (four lines stay unticked):**
+
+1. **Backdrop blur** (`topology/compositor/blur.rs`, `blur/draw.rs`; the saved blur radius,
+   `Stage::appearance().blur_radius`, is still read by nothing). It cannot be data through
+   existing drawing: the picture behind an item must be read while the same frame is drawn.
+   What it takes, all behind a new gate name: (a) the output pass ended at the first blurred
+   row of a list, the target's damaged part copied into a sampled image of a fraction of its
+   size (a blit with linear filtering), the pass begun again with `LOAD`; (b) a prim that
+   samples that image over the row's box (a `Surface` prim on a surface slot of the Stage's
+   whose record names the copy is enough for a first form: the blit's own filtering at a
+   quarter or an eighth of the size is the blur; a separable Gaussian in `prim.wgsl` or a
+   small pass of its own is the second form); (c) `Segment` in `scene/drawlist.rs` gaining the
+   "backdrop" kind its comment already names, so `record` knows where a list is cut; (d) which
+   rows are blurred — Content marks an item translucent (no such mark exists; a window is when
+   its buffer has alpha and no opaque region); (e) the governor's tiers switching it off, and
+   the old refusals (target, budget) as a status. The cut of the pass touches `gpu/frame.rs`
+   and `stage/compose.rs`'s `record`: read those two whole before starting; nothing of it was
+   begun here, so no half-path is in the tree.
+2. **A workspace hole** (`topology/holes.rs`, `holes/backgrounds.rs`; `Content::Portal` is
+   never placed, and the Areas tab's hole option waits for it — `area_panel.rs` stays unticked,
+   no control was added). A hole is a second **view** of the output: the workspace before, with
+   its own background, its target the hole's device rectangle and its camera the main view's
+   moved by the two targets' centres over the zoom, so both workspaces line up. Drawing then
+   needs nothing new (`record` draws each `ViewFrame` in its target with its grid; the views
+   of an output are drawn bottom up, DR-16), and the lower workspace's items are demanded
+   because the view is in its `shown_by`. What it takes: (a) a view kind of its own
+   (`ViewKind::Hole`), kept out of every place that takes "the canvas view of an output" —
+   most are the shell's (`stage/input.rs`, `shell/workspaces.rs`, `shell/view.rs`): each use of
+   `outputs[o].views` and `is_overlay()` must be read; (b) its target and camera set from the
+   Area's row every frame before the view loop of `compose`, the target inset by the Area's
+   own band so the Area can still be grabbed, empty while the Area is off the output;
+   (c) `view_at` and `hit_for` taking it above the canvas view inside its target, which is
+   "clickable only where it shows"; a pan or zoom begun there must go to the main view;
+   (d) `MAX_VIEWS_PER_OUTPUT` is 4 and a Park output uses several for its screen layers: the
+   constant sizes per-frame arrays and the fast path's entries (`gpu/frame.rs`); (e) a
+   rectangle only — a round or drawn Area's hole needs a clip on the view, which no view has.
+   No GPU path is new, but (a) to (d) are changes to the shell's half, to be agreed with it.
+
+**For whoever compiles this agent's code first** (none of it has been through `cargo`): the
+places most likely to need a touch are `stage/overlay.rs` (borrows around `self.titles.shaped`
+while prims are pushed), `scene/overlay.rs`'s tests (the placement table's `push`), and
+`scene/drawlist.rs`'s `shadow` closure beside `close`.

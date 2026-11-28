@@ -76,7 +76,9 @@ fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(10.0).align(Align::Start, Align::Centre).clip(), Visual::NONE);
         for (name, act) in buttons {
             let (k1, act) = (k.clone(), *act);
-            look::button(w, row, name, move |w| act(w, &k1));
+            // The table is English text; a caption the catalogue has a key for is shown in the
+            // interface's language.
+            look::button(w, row, look::tr_text(name), move |w| act(w, &k1));
         }
     }
 }
@@ -95,7 +97,7 @@ fn bars(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         look::label(w, row, BODY, INK, &format!("Save changes to {name} before closing?"));
         for (caption, answer) in [("Save and close", Some(true)), ("Discard changes", Some(false)), ("Cancel", None)] {
             let k2 = k1.clone();
-            look::button(w, row, caption, move |w| state::close_answer(w, &k2, answer));
+            look::button(w, row, look::tr_text(caption), move |w| state::close_answer(w, &k2, answer));
         }
     });
     let k1 = k.clone();

@@ -984,13 +984,13 @@ fn toolbar(w: &mut World, col: NodeIdx, cx: &Cx) {
         w.pick_file(k.item, FileMode::ReadWrite, FileScope::Folder, true);
     });
     let c = cx.clone();
-    look::button(w, row, "New file", move |w| new_entry(w, &c, false));
+    look::button(w, row, look::tr(look::Tr::NewFile), move |w| new_entry(w, &c, false));
     let k = cx.k.clone();
-    look::button(w, row, "Refresh", move |w| refresh(w, &k));
+    look::button(w, row, look::tr(look::Tr::Refresh), move |w| refresh(w, &k));
     let k = cx.k.clone();
-    look::button(w, row, "Back", move |w| back(w, &k));
+    look::button(w, row, look::tr(look::Tr::Back), move |w| back(w, &k));
     let c = cx.clone();
-    look::button(w, row, "Up", move |w| up(w, &c));
+    look::button(w, row, look::tr(look::Tr::Up), move |w| up(w, &c));
     let c = cx.clone();
     look::button(w, row, "Open folder", move |w| match selected_row(w, &c) {
         Some(r) if r.directory => enter(w, &c.k, Some(r.place), true),
@@ -1023,16 +1023,16 @@ fn tools_panel(w: &mut World, panel: NodeIdx, cx: &Cx) {
     });
     let row = look::row(w, panel, 6.0);
     let c = cx.clone();
-    look::button(w, row, "New folder", move |w| new_entry(w, &c, true));
+    look::button(w, row, look::tr(look::Tr::NewFolder), move |w| new_entry(w, &c, true));
     let c = cx.clone();
-    look::button(w, row, "Rename", move |w| rename(w, &c));
+    look::button(w, row, look::tr(look::Tr::Rename), move |w| rename(w, &c));
     let c = cx.clone();
-    look::button(w, row, "Move", move |w| move_to(w, &c));
+    look::button(w, row, look::tr(look::Tr::Move), move |w| move_to(w, &c));
     let c = cx.clone();
-    let del = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, DANGER), "Delete…");
-    look::make_button(w, del, Some("Delete…".into()), move |w| delete(w, &c));
+    let del = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, DANGER), look::tr(look::Tr::DeletePrompt));
+    look::make_button(w, del, Some(look::tr(look::Tr::DeletePrompt).into()), move |w| delete(w, &c));
     let c = cx.clone();
-    look::button(w, row, "Undo delete", move |w| undo_delete(w, &c));
+    look::button(w, row, look::tr(look::Tr::UndoDelete), move |w| undo_delete(w, &c));
 }
 
 /// The search field and the view's choices (FE40–FE43).
@@ -1048,16 +1048,16 @@ fn search_row(w: &mut World, col: NodeIdx, cx: &Cx) {
     let c = cx.clone();
     look::on_submit(w, field, move |w| search(w, &c));
     let c = cx.clone();
-    look::button(w, row, "Search", move |w| search(w, &c));
+    look::button(w, row, look::tr(look::Tr::Search), move |w| search(w, &c));
     let k = cx.k.clone();
-    look::button(w, row, "Tree", move |w| {
+    look::button(w, row, look::tr(look::Tr::Tree), move |w| {
         // The tree comes back from a search's results too.
         stop_search(w, &k);
         w.set(k.found, None);
         w.set(k.grid, false);
     });
     let k = cx.k.clone();
-    look::button(w, row, "Grid", move |w| w.set(k.grid, true));
+    look::button(w, row, look::tr(look::Tr::Grid), move |w| w.set(k.grid, true));
     let k = cx.k.clone();
     let k2 = cx.k.clone();
     look::toggle(w, row, move |w| if w.get(k.ignored) { "Ignored: shown".into() } else { "Ignored: hidden".into() }, move |w| {

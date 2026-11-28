@@ -1401,7 +1401,7 @@
                   cmp build-info.json "$out/share/lince/build-info.json"
                   grep -Fx fixture "$out/share/lince/revision"
                 '';
-                desktop-runtime = pkgs.runCommand "lince-sandbox-runtime" { } (
+                desktop-runtime = pkgs.runCommand "lince-desktop-runtime" { } (
                   assert failures desktop == [ ];
                   assert desktopUnit.wantedBy == [ "graphical-session.target" ];
                   assert desktopUnit.after == [ "graphical-session.target" ];

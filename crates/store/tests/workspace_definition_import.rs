@@ -24,7 +24,7 @@ fn sample() -> Scene {
     }
     let data: Sample = serde_json::from_slice(include_bytes!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../interface/fixtures/showoff-parts.json"
+        "/tests/fixtures/showoff-parts.json"
     )))
     .unwrap();
     let scene = Scene {

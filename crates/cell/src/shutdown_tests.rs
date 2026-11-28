@@ -178,7 +178,7 @@ async fn shutdown_closes_pending_transcription_and_prevents_cloned_speech_from_r
     });
     let job = nucleus::new_uid("speech");
     let audio = ::fiote::config::Secret(base64::engine::general_purpose::STANDARD.encode(
-        include_bytes!("../../interface/tests/fixtures/fiote/audio.wav"),
+        include_bytes!("../tests/fixtures/fiote/audio.wav"),
     ));
     speech
         .handle(Request::StartEndpoint {

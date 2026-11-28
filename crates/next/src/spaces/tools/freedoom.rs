@@ -66,8 +66,8 @@ fn start(w:&mut World,status:Signal<Arc<str>>)->Result<Box<dyn Player>,String>{
 pub(super) fn declare(w:&mut World,item:ItemId,title:&str){
     let kept=w.kept_scope(item);
     let state=w.within(kept,|w|Game::new(w,start,&[
-        ("Freedoom Phase 1",include_str!("../../../../interface/src/native/freedoom/vendor/CREDITS.txt"),include_str!("../../../../interface/src/native/freedoom/vendor/COPYING.txt")),
-        ("Doomgeneric",include_str!("../../../../interface/src/native/freedoom/vendor/engine/UPSTREAM.txt"),include_str!("../../../../interface/src/native/freedoom/vendor/engine/LICENSE.txt"))
+        ("Freedoom Phase 1",include_str!("../../../freedoom/vendor/CREDITS.txt"),include_str!("../../../freedoom/vendor/COPYING.txt")),
+        ("Doomgeneric",include_str!("../../../freedoom/vendor/engine/UPSTREAM.txt"),include_str!("../../../freedoom/vendor/engine/LICENSE.txt"))
     ]));
     w.add_item(item,title,state.builder());
 }

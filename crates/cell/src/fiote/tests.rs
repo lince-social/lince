@@ -50,7 +50,7 @@ async fn physical_workspace_requests_use_existing_fiote_conversations_and_exact_
         name: "Requested camera frame.png".into(),
         mime_type: "image/png".into(),
         data: BASE64_STANDARD.encode(include_bytes!(
-            "../../../interface/tests/fixtures/fiote/photo.png"
+            "../../tests/fixtures/fiote/photo.png"
         )),
     };
     let image_turn = host
@@ -3268,32 +3268,32 @@ async fn six_valid_media_files_are_retained_in_ordinary_and_fiote_conversations(
         (
             "note.txt",
             "text/plain",
-            include_bytes!("../../../interface/tests/fixtures/fiote/note.txt"),
+            include_bytes!("../../tests/fixtures/fiote/note.txt"),
         ),
         (
             "table.csv",
             "text/csv",
-            include_bytes!("../../../interface/tests/fixtures/fiote/table.csv"),
+            include_bytes!("../../tests/fixtures/fiote/table.csv"),
         ),
         (
             "document.pdf",
             "application/pdf",
-            include_bytes!("../../../interface/tests/fixtures/fiote/document.pdf"),
+            include_bytes!("../../tests/fixtures/fiote/document.pdf"),
         ),
         (
             "photo.png",
             "image/png",
-            include_bytes!("../../../interface/tests/fixtures/fiote/photo.png"),
+            include_bytes!("../../tests/fixtures/fiote/photo.png"),
         ),
         (
             "audio.wav",
             "audio/wav",
-            include_bytes!("../../../interface/tests/fixtures/fiote/audio.wav"),
+            include_bytes!("../../tests/fixtures/fiote/audio.wav"),
         ),
         (
             "video.mp4",
             "video/mp4",
-            include_bytes!("../../../interface/tests/fixtures/fiote/video.mp4"),
+            include_bytes!("../../tests/fixtures/fiote/video.mp4"),
         ),
     ];
     for (name, mime_type, bytes) in files {

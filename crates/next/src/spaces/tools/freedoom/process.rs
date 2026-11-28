@@ -36,7 +36,7 @@ impl Game {
             .map_err(|error| error.to_string())?;
         std::fs::write(
             directory.path().join("doom1.wad"),
-            include_bytes!("../../../../../interface/src/native/freedoom/vendor/doom1.wad"),
+            include_bytes!("../../../../freedoom/vendor/doom1.wad"),
         )
         .map_err(|error| error.to_string())?;
         let mut child = std::process::Command::new(executable)

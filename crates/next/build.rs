@@ -3,9 +3,9 @@ fn main() {
         std::env::var_os("OUT_DIR").expect("Cargo provides the Freedoom output directory"),
     );
     let executable = output.join("lince-freedoom");
-    let directory = "../interface/src/native/freedoom/vendor/engine";
+    let directory = "freedoom/vendor/engine";
     println!("cargo:rerun-if-changed={directory}");
-    println!("cargo:rerun-if-changed=../interface/src/native/freedoom/host.c");
+    println!("cargo:rerun-if-changed=freedoom/host.c");
     if std::env::var("CARGO_CFG_TARGET_FAMILY").expect("Cargo specifies the target family")
         != "unix"
     {
@@ -34,7 +34,7 @@ fn main() {
     for source in sources.lines() {
         build.file(format!("{directory}/{source}"));
     }
-    build.file("../interface/src/native/freedoom/host.c");
+    build.file("freedoom/host.c");
     let objects = build.compile_intermediates();
     let compiler = build.get_compiler();
     let mut command = compiler.to_command();

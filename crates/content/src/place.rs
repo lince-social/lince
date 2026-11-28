@@ -182,6 +182,7 @@ struct PlanarGate {
     record: u64,
     board: ItemId,
     valid: Box<dyn Fn(&World) -> bool>,
+    deciding: bool,
 }
 
 #[derive(Default)]
@@ -197,7 +198,7 @@ impl World {
             self.set_ext(pending.clone());
             pending
         });
-        *pending.0.borrow_mut() = Some(PlanarGate { world, board, press: drop.press, record: drop.record, valid: Box::new(valid) });
+        *pending.0.borrow_mut() = Some(PlanarGate { world, board, press: drop.press, record: drop.record, valid: Box::new(valid), deciding: false });
         self.dyn_out.push(DynCmd::PlanarDrop { world, drop: Box::new(drop) });
     }
 
@@ -208,11 +209,46 @@ impl World {
         }
     }
 
-    pub(crate) fn take_planar_drop(&self, world: WorldId, press: u64, record: u64) -> Option<ItemId> {
+    pub(crate) fn begin_planar_write(&self, world: WorldId, press: u64, record: u64) -> Option<(ItemId, PlanarPermit)> {
         let pending = self.ext::<PendingPlanarDrop>()?;
         let mut pending = pending.0.borrow_mut();
-        if !pending.as_ref().is_some_and(|g| (g.world, g.press, g.record) == (world, press, record)) { return None; }
+        let gate = pending.as_mut()?;
+        if (gate.world, gate.press, gate.record) != (world, press, record) || gate.deciding
+            || self.store.has_overlay(record, self.schema.id("quantity")?) || !(gate.valid)(self) { return None; }
+        gate.deciding = true;
+        Some((gate.board, PlanarPermit { world, press, record, poster: self.poster() }))
+    }
+
+    fn confirm_planar_write(&self, permit: &PlanarPermit, mutation: crate::bus::MutationId) -> Option<()> {
+        let pending = self.ext::<PendingPlanarDrop>()?;
+        let mut pending = pending.0.borrow_mut();
+        let gate = pending.as_ref()?;
+        if (gate.world, gate.press, gate.record) != (permit.world, permit.press, permit.record) || !gate.deciding { return None; }
         let gate = pending.take()?;
-        (gate.valid)(self).then_some(gate.board)
+        let field = self.schema.id("quantity")?;
+        (!self.store.has_other_overlay(permit.record, field, mutation) && (gate.valid)(self)).then_some(())
+    }
+}
+
+/// The Cell's preview is asynchronous. The adapter asks the initiating Content
+/// world once more while it still holds that preview, immediately before apply.
+#[derive(Clone, Debug)]
+pub struct PlanarPermit {
+    world: WorldId,
+    press: u64,
+    record: u64,
+    poster: crate::jobs::Poster,
+}
+
+impl PartialEq for PlanarPermit {
+    fn eq(&self, other: &Self) -> bool {
+        (self.world, self.press, self.record) == (other.world, other.press, other.record)
+    }
+}
+
+impl PlanarPermit {
+    pub fn confirm(&self, mutation: crate::bus::MutationId, done: impl FnOnce(bool) + Send + 'static) {
+        let permit = self.clone();
+        self.poster.post(move |w| done(w.confirm_planar_write(&permit, mutation).is_some()));
     }
 }

@@ -614,12 +614,12 @@ impl Adapter {
                 }
             }
             Request::TextOps { record, field, from: _, ops } => self.text_ops(session, record, field, &ops).await,
-            Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev: _ } => {
+            Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev: _, planar } => {
                 // An Area's write (Content and Dynamics, `05z` §6): the quantity alone is journaled;
                 // with Assertions or people it is the Cell's Area transition, previewed and then
                 // applied (`areas`).
                 count(&self.stats.mutations, 1);
-                self.area_change(session, id, record, quantity, &assert, &retract, &assign, &unassign).await;
+                self.area_change(session, id, record, quantity, &assert, &retract, &assign, &unassign, planar).await;
             }
             Request::Create { id, values } => {
                 count(&self.stats.mutations, 1);

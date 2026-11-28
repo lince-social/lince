@@ -1784,13 +1784,7 @@ impl World {
         let settings = self.trigger_settings();
         let d = decide(&self.trig, &mv, &Book { rules: &self.rules, eligible_inside: &self.eligible_inside }, &settings);
         // Replaying a deferred layout drop would lose the live release scope.
-        if press.is_some() {
-            if matches!(d, Decision::Defer) { return; }
-            // The quantity-only edit uses a different journal path; a scoped
-            // Kanban drop needs the Cell's guarded transition receipt.
-            if let Decision::Write(c) = &d && c.assert.is_empty() && c.retract.is_empty()
-                && c.assign.is_empty() && c.unassign.is_empty() { return; }
-        }
+        if press.is_some() && matches!(d, Decision::Defer) { return; }
         self.trig.commit(&mv, &d, &settings);
         match d {
             Decision::Write(change) => out.content.push(match press {

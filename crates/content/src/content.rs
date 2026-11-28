@@ -466,15 +466,15 @@ impl Content {
     pub fn dynamics(&mut self, ev: DynContentEvent) {
         self.ran = true;
         match ev {
-            DynContentEvent::Write { world, change, .. } => { self.write_crossing(world, change); }
+            DynContentEvent::Write { world, change, .. } => { self.write_crossing(world, change, None); }
             DynContentEvent::PlanarWrite { world, press, change } => {
-                let Some(board) = self.w.take_planar_drop(world, press, change.record) else {
+                let Some((board, permit)) = self.w.begin_planar_write(world, press, change.record) else {
                     // The initiating scope or its membership disappeared. Clear
                     // the pending decision without pausing otherwise healthy rules.
                     self.w.dyn_out.push(DynCmd::Receipt { world, record: change.record, accepted: true });
                     return;
                 };
-                if let Some(id) = self.write_crossing(world, change) {
+                if let Some(id) = self.write_crossing(world, change, Some(permit)) {
                     self.w.on_receipt(id, move |w, result| {
                         if result.is_ok() && w.items.contains_key(&board) { w.report_operation(board, "move a task"); }
                     });
@@ -496,13 +496,17 @@ impl Content {
         }
     }
 
-    fn write_crossing(&mut self, world: WorldId, change: lince_wire::Change) -> Option<crate::bus::MutationId> {
+    fn write_crossing(&mut self, world: WorldId, change: lince_wire::Change, permit: Option<crate::place::PlanarPermit>) -> Option<crate::bus::MutationId> {
         let record = change.record;
         // The quantity field by name, from the Program's catalogue.
         let Some(qf) = self.w.schema.id("quantity") else {
             self.w.dyn_out.push(DynCmd::Receipt { world, record, accepted: false });
             return None;
         };
+        let guard = permit.map(|permit| crate::bus::PlanarTransition {
+            permit,
+            quantity: self.w.store.confirmed(record, qf), operation: change.quantity,
+        });
         let quantity = change.quantity.map(|op| {
             let cur = self.w.store.peek(record, qf);
             let cur = match cur {
@@ -521,7 +525,7 @@ impl Content {
             let value = if v.fract() == 0.0 && v.abs() < 9.0e15 { crate::bus::Value::Int(v as i64) } else { crate::bus::Value::Float(v) };
             (qf, value)
         });
-        let id = self.w.mutate_change(record, quantity, change.assert.into(), change.retract.into(), change.assign.into(), change.unassign.into());
+        let id = self.w.area_change(record, quantity, change.assert.into(), change.retract.into(), change.assign.into(), change.unassign.into(), guard);
         self.dyn_pending.insert(id, (world, record));
         Some(id)
     }

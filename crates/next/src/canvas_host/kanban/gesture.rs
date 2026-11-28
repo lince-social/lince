@@ -35,7 +35,7 @@ fn board_state(w: &World, ws: u8, board: Pid, p: &CardPoint) -> Option<BoardStat
     let workspace = crate::workspace::pid_of_stage(w, ws)?;
     if crate::workspace::active(w) != Some(workspace) || crate::practice::source(w, workspace).is_some()
         || !w.operation_allowed("move a task") || w.item_of_row(p.owner, p.key) != Some(p.item)
-        || w.cell_source(p.item).is_some() || w.store.has_overlay(p.record, crate::fields::QUANTITY) { return None; }
+        || w.cell_source(p.item).is_some() { return None; }
     let card = w.items.get(&p.item)?;
     if card.owner != Some(p.owner) || card.record != Some(p.record) { return None; }
     let item = live::board_item(w, board)?;
@@ -120,7 +120,8 @@ pub(super) fn attach(w: &mut World, item: ItemId, board: Pid, pid: Pid, ws: u8) 
 fn gesture(w: &mut World, ws: u8, board: Pid, event: CardGesture) {
     let Some(gates) = w.ext::<Gates>() else { return };
     let previous = gates.pickup.borrow_mut().take();
-    if Instant::now() >= event.deadline || !event.alive.load(Ordering::Acquire) { return; }
+    if Instant::now() >= event.deadline || !event.alive.load(Ordering::Acquire)
+        || w.store.has_overlay(event.point.record, crate::fields::QUANTITY) { return; }
     let Some(state) = board_state(w, ws, board, &event.point) else { return };
     let Some((column, bound)) = boundary(w, &state, &event.point) else { return };
     if !event.released {
@@ -134,7 +135,7 @@ fn gesture(w: &mut World, ws: u8, board: Pid, event: CardGesture) {
     if press != event.press || state != before || column == pickup.owner || pickup.item != event.point.item
         || pickup.row != event.point.row || pickup.key != event.point.key || pickup.record != event.point.record { return; }
     let Some((source, start)) = boundary(w, &before, &pickup) else { return };
-    if source != pickup.owner || start.2.leaving.is_none() || bound.2.entry.is_none() { return; }
+    if source != pickup.owner || (start.2.leaving.is_none() && bound.2.entry.is_none()) { return; }
     let Some(workspace) = crate::workspace::pid_of_stage(w, ws) else { return };
     let Some(service) = w.ext::<Service>() else { return };
     let source_pid = state.columns[&source].0;

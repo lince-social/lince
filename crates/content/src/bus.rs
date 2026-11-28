@@ -248,6 +248,15 @@ pub struct SubDemand {
     pub keys_only: bool,
 }
 
+/// Quantity and operation of the authenticated planar pickup. The adapter uses
+/// the same Area transition preview for quantity-only and compound changes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanarTransition {
+    pub quantity: Value,
+    pub operation: Option<lince_wire::QuantityOp>,
+    pub permit: crate::place::PlanarPermit,
+}
+
 /// Interface → backend.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -259,7 +268,7 @@ pub enum Request {
     Mutate { id: MutationId, record: RecordId, field: FieldId, value: Value, base_rev: u64 },
     /// One edit of an Area's rule (`05f` §8: quantity and concepts in one edit): the quantity
     /// change was already applied as an overlay under the same id.
-    Change { id: MutationId, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>, base_rev: u64 },
+    Change { id: MutationId, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>, base_rev: u64, planar: Option<PlanarTransition> },
     TextOps { record: RecordId, field: FieldId, from: u64, ops: Arc<[crate::text::session::TextOp]> },
     Summaries { records: Arc<[RecordId]>, watch: bool },
     /// A new Record with these values; its receipt carries the mutation id.

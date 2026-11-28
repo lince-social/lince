@@ -256,6 +256,11 @@ impl Store {
         self.records.get(&record).and_then(|e| e.find(field).ok().map(|i| e.cells[i].overlay.is_some())).unwrap_or(false)
     }
 
+    pub(crate) fn has_other_overlay(&self, record: RecordId, field: FieldId, id: MutationId) -> bool {
+        self.records.get(&record).and_then(|e| e.find(field).ok().and_then(|i| e.cells[i].overlay.as_ref()))
+            .is_some_and(|overlay| overlay.by != OverlayBy::Mutation(id))
+    }
+
     /// Readers of a field's cell (`05e` §3: "the cell knows exactly who reads it").
     pub fn signal_of(&self, record: RecordId, field: FieldId) -> Option<SignalId> {
         self.records.get(&record).and_then(|e| e.find(field).ok().and_then(|i| e.cells[i].signal))
@@ -414,6 +419,10 @@ impl World {
     /// An edit made by an Area's rule (`DynContentEvent::Write`): the quantity shows at once
     /// through an overlay, and the whole change goes to the backend as one edit.
     pub fn mutate_change(&mut self, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>) -> MutationId {
+        self.area_change(record, quantity, assert, retract, assign, unassign, None)
+    }
+
+    pub(crate) fn area_change(&mut self, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>, planar: Option<crate::bus::PlanarTransition>) -> MutationId {
         let since_ns = quantity.as_ref().map_or_else(lince_wire::now_ns, |(field, _)| self.scalar_dirty_since(record, *field));
         let id = self.next_mutation_id();
         let e = self.store.records.entry(record).or_default();
@@ -431,7 +440,7 @@ impl World {
         } else {
             self.store.pending.push_back(PendingMutation { id, record, field: FieldId::MAX, since_ns: lince_wire::now_ns(), journaled: false });
         }
-        self.queue_request(None, Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev });
+        self.queue_request(None, Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev, planar });
         id
     }
 

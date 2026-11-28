@@ -202,8 +202,9 @@ buffer or 150 ms; the window side is render's and the Compositor's); (h) Overvie
 item (OV27: `PreviewAt` gains the item); (i) elements anchored to points inside another element
 (the Time Castle's cards, TC39–46); tiled in 3D (the strip on a wall, `02c` §6.2 B); the strip
 snapping to a column after a swipe; tiles sliding to new slots (only the camera springs today);
-then measure a tiling switch, a column scroll and a resize of many windows (on time at 60 Hz, never
-two late in a row, nothing at rest) and compare a column scroll against Niri nested. 3. Then: a 3D strip during a slide
+measured on the null Stage (DS-85: a 300-element switch about 0.2–0.3 ms of Stage time, a column
+scroll 29–38 µs a frame with no late frame, nothing at rest); left: the same on the GPU nested
+under the hang watcher, and a column scroll against Niri nested. 3. Then: a 3D strip during a slide
 (agree render's compose lines), the nested host's touch, a touch press starting a preview drag, the
 other timed tests on `step_clock`.
 

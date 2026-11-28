@@ -2618,6 +2618,16 @@ differently from what it says; **interim** something that stands in until a late
     to new slots at once (only the camera springs).
   - **Cost.** Nothing at rest; per turn, one map test (and per tiled workspace a flag and the work
     rectangle); an arrangement is O(tiles) plus the configures of the members whose size changed.
+  - **Measured** (27 November, 21:11, under the lock after `wait-quiet`, load 6.2–9.9; the null
+    Stage at 60 Hz, 1920 × 1080, the `fast` profile; `tiling_null`
+    `measure_a_tiling_switch_a_column_scroll_and_a_resize_of_many`, three runs of three
+    repetitions; `target/next-shell/measure/tiling-1127/`): turning tiling on 48–66 µs of Stage
+    time for 30 elements (medians of the runs) and 201–299 µs for 300, each element configured;
+    every member resized at once (to a grid) 45–55 and 210–379 µs; turning it off (every element
+    given back) 39–50 and 197–330 µs; a column scroll across the strip 39 frames (30 elements) or
+    48 (300), each frame's Stage time median 29–38 µs, p95 42–59 µs, max 166 µs, no late frame;
+    nothing composed in 3 × 0.5 s at rest after it. The GPU side and the comparison with Niri nested
+    are not measured yet (a nested run under the hang watcher).
   - Tests: `tiling_null` (columns placed, configured and saved, the camera kept; focus scrolling the
     strip; the wheel keeping the zoom; the next width with the strip following; Free giving every
     element and the camera back; a new element after the focused column and a removed one closing

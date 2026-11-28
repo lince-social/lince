@@ -421,3 +421,110 @@ fn per_item_states_follow_their_flags_and_are_saved() {
     assert!(flags_saved(&mut r).is_empty(), "a replay saves nothing");
     r.stage.stop().expect("clean stop");
 }
+
+/// Measures the arrangement on the null Stage at 60 Hz, 1920 × 1080 (run under the measuring lock,
+/// `-- --ignored --nocapture`): the Stage's time to turn tiling on and off and to resize every
+/// member at once (to a grid), for 30 and 300 elements; a column scroll's frames (each frame's
+/// Stage time from latch to submission; frames for consecutive vblanks); and nothing composed at
+/// rest after it. Three repetitions each.
+#[test]
+#[ignore = "a measurement: run under the measuring lock"]
+fn measure_a_tiling_switch_a_column_scroll_and_a_resize_of_many() {
+    use lince_stage::host::headless::HeadlessOutput;
+    for n in [30usize, 300] {
+        let (ends, content, dynamics) = lince_wire::channels().expect("channels");
+        std::mem::forget(dynamics);
+        let fd = rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC | rustix::event::EventfdFlags::NONBLOCK).expect("eventfd");
+        let kick = fd.try_clone().expect("dup");
+        let calls: Arc<Mutex<VecDeque<Call>>> = Arc::default();
+        let ext = CallExt { fd, calls: calls.clone() };
+        let cfg = NullStageConfig { outputs: vec![HeadlessOutput { name: "M".into(), width: 1920, height: 1080, period_ns: 16_666_667, scale: 1.0, phase_offset_ns: 0 }], ..NullStageConfig::default() };
+        let (stage, _g, (items, ws)) = spawn_null_with(cfg, ends, move |s| {
+            let ws = s.add_workspace();
+            let v = s.add_view(0, ws);
+            s.set_camera(v, [0.0, 0.0], 1.0);
+            s.set_workspace_pid(ws, WS);
+            let items: Vec<ItemId> = (0..n).map(|k| s.add_item(ws, Pose::flat((k % 20) as f64 * 220.0 - 2000.0, (k / 20) as f64 * 120.0 - 500.0), [100.0, 50.0, 0.0], 0xFF20_2020, Authority::Authored).expect("item")).collect();
+            ((items, ws), ext)
+        })
+        .expect("stage");
+        let (tx, batches) = mpsc::channel::<Batch>();
+        drop(tx);
+        let mut r = Rig { stage, content, calls, kick, batches, turn: 0, items: [items[0], items[1], items[2]], ws };
+        let drain = |r: &mut Rig| while r.content.ui_rx.recv().is_some() {};
+        let arrangement = |mode| Arrangement { mode, ..Arrangement::default() };
+        let mut on = Vec::new();
+        let mut off = Vec::new();
+        let mut grid = Vec::new();
+        let mut scroll_frames = Vec::new();
+        let mut scroll_cpu: Vec<u64> = Vec::new();
+        let mut gaps = 0;
+        let mut late_run = 0;
+        let mut at_rest = 0;
+        for _ in 0..3 {
+            let a = arrangement(TileMode::Columns);
+            on.push(r.call(move |s| {
+                let t = Instant::now();
+                s.set_arrangement(ws, &a);
+                t.elapsed().as_secs_f64() * 1e6
+            }));
+            assert!(r.stage.settle(Duration::from_millis(50), PATIENCE));
+            drain(&mut r);
+            // A column scroll: focus the last member, the camera slides across the strip.
+            let before = r.call(|s| s.frame_records(0).len());
+            let last = items[n - 1];
+            r.focus(last);
+            assert!(r.stage.settle(Duration::from_millis(100), PATIENCE));
+            let recs = r.call(move |s| s.frame_records(0));
+            let new: Vec<_> = recs.iter().skip(before).collect();
+            scroll_frames.push(new.len());
+            scroll_cpu.extend(new.iter().map(|f| f.t_submitted.saturating_sub(f.t_latch)));
+            // Late: flipped after the vblank it was made for; the longest run of late frames.
+            let late: Vec<bool> = new.iter().map(|f| f.t_flip > f.target_vblank + 500_000).collect();
+            gaps += late.iter().filter(|&&l| l).count();
+            let mut run = 0;
+            for &l in &late {
+                run = if l { run + 1 } else { 0 };
+                late_run = late_run.max(run);
+            }
+            // Nothing at rest.
+            let quiet = r.call(|s| s.frame_records(0).len());
+            std::thread::sleep(Duration::from_millis(500));
+            at_rest += r.call(|s| s.frame_records(0).len()) - quiet;
+            let g = arrangement(TileMode::Grid);
+            grid.push(r.call(move |s| {
+                let t = Instant::now();
+                s.set_arrangement(ws, &g);
+                t.elapsed().as_secs_f64() * 1e6
+            }));
+            assert!(r.stage.settle(Duration::from_millis(50), PATIENCE));
+            drain(&mut r);
+            let f = arrangement(TileMode::Off);
+            off.push(r.call(move |s| {
+                let t = Instant::now();
+                s.set_arrangement(ws, &f);
+                t.elapsed().as_secs_f64() * 1e6
+            }));
+            assert!(r.stage.settle(Duration::from_millis(50), PATIENCE));
+            drain(&mut r);
+            r.stage.send(StageCtl::Focus { item: 0 });
+        }
+        let med = |v: &mut Vec<f64>| {
+            v.sort_by(f64::total_cmp);
+            (v[v.len() / 2], v[0], v[v.len() - 1])
+        };
+        scroll_cpu.sort_unstable();
+        let p = |q: f64| scroll_cpu.get(((scroll_cpu.len() as f64 - 1.0) * q) as usize).copied().unwrap_or(0) as f64 / 1e3;
+        println!(
+            "n={n}: tiling on {:?} µs, to a grid (every member resized) {:?} µs, off {:?} µs (median, min, max); column scroll {:?} frames, Stage time per frame median {:.1} µs p95 {:.1} µs max {:.1} µs, late frames {gaps} (longest run {late_run}); frames at rest in 3 × 0.5 s: {at_rest}",
+            med(&mut on),
+            med(&mut grid),
+            med(&mut off),
+            scroll_frames,
+            p(0.5),
+            p(0.95),
+            p(1.0)
+        );
+        r.stage.stop().expect("clean stop");
+    }
+}

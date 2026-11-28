@@ -76,6 +76,9 @@ pub enum Action {
     CreateMeaning { lingua: RecordId, name: Arc<str>, language: Arc<str>, definition: Arc<str> },
     /// Keeps a knowledge item as a reference Record (O71).
     KeepReference { source: Arc<str>, item: Arc<str> },
+    /// A change of the knowledge sources or of saved knowledge (O66, O71), as
+    /// `ontology::KnowledgeChange::json` writes it.
+    Knowledge { change: Arc<str> },
     /// A new group from `thread`'s call window, inviting `organs` (M47); the receipt names the group.
     InviteGroup { thread: RecordId, name: Arc<str>, organs: Vec<RecordId> },
 }
@@ -106,7 +109,7 @@ impl Action {
             Action::Withdraw { publication } | Action::Adopt { publication } => Some(*publication),
             Action::PreferTerm { concept, .. } | Action::UseWording { concept, .. } | Action::RestoreOriginal { concept } | Action::ResetWording { concept } | Action::BindFeature { concept, .. } => Some(*concept),
             Action::HideTerm { term, .. } => Some(*term),
-            Action::AdoptPackage { .. } | Action::ImportTranslations { .. } | Action::SetLanguage { .. } | Action::SetContext { .. } | Action::KeepReference { .. } => None,
+            Action::AdoptPackage { .. } | Action::ImportTranslations { .. } | Action::SetLanguage { .. } | Action::SetContext { .. } | Action::KeepReference { .. } | Action::Knowledge { .. } => None,
             Action::InviteGroup { thread, .. } => Some(*thread),
         }
     }
@@ -142,6 +145,7 @@ impl Action {
             Action::BindFeature { feature, concept, enabled, write } => json!({ "bind_feature": { "feature": &**feature, "concept": concept, "enabled": enabled, "write": write } }),
             Action::CreateMeaning { lingua, name, language, definition } => json!({ "create_meaning": { "lingua": lingua, "name": &**name, "language": &**language, "definition": &**definition } }),
             Action::KeepReference { source, item } => json!({ "keep_reference": { "source": &**source, "item": &**item } }),
+            Action::Knowledge { change } => json!({ "knowledge": { "change": &**change } }),
             Action::InviteGroup { thread, name, organs } => json!({ "invite_group": { "thread": thread, "name": &**name, "organs": organs } }),
         };
         v.to_string()
@@ -203,6 +207,7 @@ impl Action {
             "bind_feature" => Action::BindFeature { feature: text("feature")?, concept: id("concept")?, enabled: flag("enabled"), write: flag("write") },
             "create_meaning" => Action::CreateMeaning { lingua: id("lingua")?, name: text("name")?, language: text("language")?, definition: text("definition")? },
             "keep_reference" => Action::KeepReference { source: text("source")?, item: text("item")? },
+            "knowledge" => Action::Knowledge { change: text("change")? },
             "invite_group" => Action::InviteGroup { thread: id("thread")?, name: text("name")?, organs: a.get("organs")?.as_array()?.iter().map(Value::as_u64).collect::<Option<Vec<_>>>()? },
             _ => return None,
         })
@@ -290,6 +295,7 @@ mod tests {
             Action::BindFeature { feature: "thread".into(), concept: 5, enabled: true, write: true },
             Action::CreateMeaning { lingua: 3, name: "bank".into(), language: "en".into(), definition: "A river's edge.".into() },
             Action::KeepReference { source: "wikidata-en".into(), item: "Q42".into() },
+            Action::Knowledge { change: r#"{"clear_cache":{}}"#.into() },
             Action::InviteGroup { thread: 201, name: "Group conversation".into(), organs: vec![5, 6] },
         ];
         for a in all {

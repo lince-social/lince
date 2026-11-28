@@ -485,3 +485,22 @@ per-Record contributions (B-32) it costs the Record it touches: about ten times 
 assertion view parses every listed Record's assertions JSON and sorts all of them when the assertion is chosen
 (the backend's order and assertion rows remove both, B-15). Renumbering 1,000 Records is one action each, sent
 at once.
+
+## Chunk 5e's Records lines in Boards (28 November; written by the Records agent, never compiled or run)
+
+- **B-63 — The assertion input takes line breaks** (E6; `assertions/editor.rs`). The input is a multi-line
+  field, at least 100 × 28, as tall as its text. Enter adds what is typed, as before (once: not on key repeat,
+  not while an input method composes); Shift+Enter breaks the line, and a pasted text keeps its lines. A line
+  break separates assertions as a comma does (`syntax::is_sep` already read it so).
+- **B-64 — The knowledge tab's archives, imports, storage, previews and saving** (O66, O68, O71; B-49's
+  remainder; `ontology/knowledge.rs`). Changes are one action, `outbox::Action::Knowledge`, whose text is a
+  typed `ontology::KnowledgeChange` (install, replace or remove an archive, import a dump or portable
+  knowledge, clear the temporary content, save a previewed item, accept a source's update or fork it); what
+  answers with data is one inspection, `queries::Inspect::Knowledge`, whose text is a typed
+  `ontology::KnowledgeRead` (a cached item, a save preview, saved content, an export, a review), its rows
+  shown under the saved-knowledge form. The sources' query also carries the storage's rows.
+  - *Changed:* a saved or reference Record is named by its identity typed in a field (the product had a
+    chooser); a portable package exported lands in the package field; the product's one row of buttons is
+    grouped by what they act on, and removing or replacing an offline source is beside that source.
+  - *Not built:* "Open local knowledge file" (the package is pasted), meaning mapping ("Map as a predicate",
+    "Map as a unit"), related item ids offered from the item read (they are typed).

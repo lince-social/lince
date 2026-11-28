@@ -63,7 +63,7 @@ impl super::computed::Query for Board {
             BoardQuery::Notices => matches!(event, Event::Notices),
             BoardQuery::Calendar { .. } => event.data() || event.projection(),
             // A pasted package is its own input; the knowledge sources answer once per question.
-            BoardQuery::Inspect(Inspect::Package { .. } | Inspect::Translations { .. } | Inspect::KnowledgeItem { .. }) | BoardQuery::KnowledgeSources | BoardQuery::KnowledgeSearch { .. } => false,
+            BoardQuery::Inspect(Inspect::Package { .. } | Inspect::Translations { .. } | Inspect::KnowledgeItem { .. } | Inspect::Knowledge { .. }) | BoardQuery::KnowledgeSources | BoardQuery::KnowledgeSearch { .. } => false,
             // A finished call is a general change; the live call's presence has no signal (calls.rs).
             BoardQuery::Calls { .. } => matches!(event, Event::Sync(transport::SyncEvent::Refresh)) || self.target.as_deref().is_some_and(|t| touches(event, t)),
             _ => event.data(),
@@ -500,6 +500,23 @@ impl super::Adapter {
                     }
                     Err(e) => Err(Arc::from(e.to_string())),
                 }
+            }
+            A::Knowledge { change } => {
+                // A change of the knowledge sources or of saved knowledge (O66, O71; the boards'
+                // `KnowledgeChange`); portable knowledge is imported into this Cell's Organ.
+                use lince_tools_boards::ontology::KnowledgeChange as C;
+                use nucleus::knowledge::Command as K;
+                let request = match C::parse(&change).ok_or_else(|| Arc::<str>::from("This knowledge change could not be read"))? {
+                    C::InstallArchive { package } => K::InstallArchive { package: package.to_string() },
+                    C::ReplaceArchive { source, package } => K::ReplaceArchive { source: source.to_string(), package: package.to_string() },
+                    C::RemoveSource { source } => K::RemoveSource { source: source.to_string() },
+                    C::ImportDump { format, text, language } => K::ImportDump { format: format.to_string(), text: text.to_string(), language: language.to_string() },
+                    C::Import { package } => K::Import { package: package.to_string(), organ: self.local_organ().await? },
+                    C::ClearCache => K::ClearCache { source: None },
+                    C::Save { preview } => K::Save { preview: preview.to_string() },
+                    C::ApplyUpdate { review, fields, fork } => K::ApplyUpdate { review: review.to_string(), fields: fields.iter().filter_map(|f| serde_json::from_value(J::String(f.to_string())).ok()).collect(), fork },
+                };
+                self.act(E::Knowledge { request }).await
             }
             A::InviteGroup { thread, name, organs } => {
                 // The receipt names the group's root (M47).

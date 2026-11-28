@@ -174,3 +174,15 @@ messages and the ontology's lists are computed again on every fact batch while s
   `lince_tool_hosts::MediaPreview` and `lince_tool_hosts::Dictation` (the hooks in `threads/message.rs` and
   `threads/tools.rs`, the providers in `crates/next/src/media.rs` over the one audio service of
   `crates/next/src/media/devices.rs`): nothing of them was built twice here.
+
+## Chunk 5e's Records lines (28 November; written by the Records agent, never compiled or run)
+
+- **Line breaks in the assertion input (E6, B-63)**: `assertions/editor.rs`, the input is multi-line;
+  Enter adds, Shift+Enter breaks the line.
+- **The knowledge tab (O66, O68, O71; B-64)**: `ontology/knowledge.rs` (`KnowledgeChange`, `KnowledgeRead`,
+  `archives`, `saved`, the storage list), `outbox::Action::Knowledge`, `queries::Inspect::Knowledge`; the
+  adapter's `A::Knowledge` arm (`adapter/boards.rs`) and `knowledge_read`, `item_rows` and the storage rows of
+  `knowledge_sources` (`adapter/boards/ontology.rs`). The answers' shapes were read from the old interface's
+  use of them (`cached_items`, `cache_bytes`, `preview.estimated_bytes`, `preview.missing`, `preview.can_save`,
+  `review.saved_revision`, `review.source_revision`, `package`): check them against the backend when this is
+  first run. Next step 5 above is done but for "Open local knowledge file" and meaning mapping.

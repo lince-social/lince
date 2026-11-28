@@ -416,8 +416,10 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
         },
         move |w, parent, chip| chip_rows(w, parent, chip, &s2),
     );
-    // The input, always last (E5, E6).
-    let input = w.field(bx, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual::NONE, kit::text(16.0, kit::INK), lince_content::world::FieldBinding::Local, false);
+    // The input, always last (E5, E6): at least 100 × 28, as tall as its text, never scrolling;
+    // it takes line breaks — pasted, or typed with Shift+Enter — and a line break separates
+    // assertions as a comma does.
+    let input = w.field(bx, LayoutStyle { min: [100.0, 28.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0) }, Visual::NONE, kit::text(16.0, kit::INK), lince_content::world::FieldBinding::Local, true);
     w.semantics(input, Semantics { role: Role::TextInput, name: Some("Assertions".into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&input) {
         fs.field.max_chars = INPUT_MAX;
@@ -426,8 +428,25 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
     let s = st.clone();
     kit::on_submit(w, input, move |w| add(w, &s));
     let s = st.clone();
-    w.rows.handlers.entry(input).or_default().key_mods = Some(Rc::new(move |w: &mut World, n, ks, mods, _repeat| completion_key(w, &s, n, ks, mods)));
-    w.rows.handlers.entry(input).or_default().tooltip = Some(Arc::from("Assertions: #planned, #depends-on @project, #cost: 12.5 @unit. Enter adds; Tab completes."));
+    w.rows.handlers.entry(input).or_default().key_mods = Some(Rc::new(move |w: &mut World, n, ks, mods, repeat| {
+        if completion_key(w, &s, n, ks, mods) {
+            return true;
+        }
+        // Enter adds what is typed (E15), once: not on key repeat, and not while an input method
+        // composes (the key is the method's). With Shift it breaks the line (E6), which the
+        // field does itself.
+        if ks == keysym::RETURN && !mods.has(Mods::SHIFT) && !mods.has(Mods::CTRL) && !mods.has(Mods::ALT) {
+            if w.fields.get(&n).is_some_and(|f| f.field.is_composing()) {
+                return false;
+            }
+            if !repeat {
+                add(w, &s);
+            }
+            return true;
+        }
+        false
+    }));
+    w.rows.handlers.entry(input).or_default().tooltip = Some(Arc::from("Assertions: #planned, #depends-on @project, #cost: 12.5 @unit. Enter adds; Shift+Enter breaks the line; Tab completes."));
     // E44: a draft's host disables the input while it creates its Record.
     if let Src::Draft(d) = &st.src {
         let disabled = d.disabled;

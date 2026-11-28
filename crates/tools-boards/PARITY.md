@@ -1099,3 +1099,7 @@ boards' own suites above.
 | M | — | M15, M18 (Persons, admission), M5–M6 (no live call, no history yet) | M7 changed (presence: general changes only, B-56), M46–M49 (writes: admit, revoke, remove; InviteGroup) | M12, M14, M16, M19–M45, M51–M54, M58 (media core) |
 | O | — | O28–O30, O33 (publish, list, inspect, withdraw), O34 (export, preview), O54, O55 (definitions, terms; a term renamed), O58 (a meaning's origin), O63 (terminology), O64 (a feature, a reviewed change), O65 (history), O67–O70 (head search, sources, search, item), O45 changed (a parent link written) | O31, O32, O35, O36 (adopting, pasted packages, importing), O51, O62 (context, language), O56 (a new meaning), O71 (keep a reference), the term and Lingua deletions | O66's archives and imports (B-49) |
 | C (picker) | — | — | B-61: a day for its host (Records' creation form), tested on the double | — |
+
+After chunk 5e's Records lines (28 November; code only, never compiled): **E6** built (line breaks in the
+input, B-63); **O66**, **O68** and **O71** built but for "Open local knowledge file" and meaning mapping
+(B-64).

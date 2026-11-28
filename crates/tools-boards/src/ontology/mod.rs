@@ -27,7 +27,7 @@ use std::sync::Arc;
 mod knowledge;
 mod more;
 
-pub use knowledge::{EXAMPLE, MAX_SOURCES};
+pub use knowledge::{KnowledgeChange, KnowledgeRead, EXAMPLE, MAX_SOURCES, STORAGE_LIMIT};
 pub use more::{FEATURES, PACKAGE_TYPED, RESERVED};
 
 /// The refusal for publishing Local or Lince (O29).

@@ -40,6 +40,9 @@ pub enum Inspect {
     /// `visibility` its availability, `body` its content, `message` its license), then a `claim`
     /// row per claim (`head`).
     KnowledgeItem { source: Arc<str>, item: Arc<str> },
+    /// A question about temporary or saved knowledge (O68, O71), as
+    /// `ontology::KnowledgeRead::json` writes it: its rows are what that question documents.
+    Knowledge { read: Arc<str> },
 }
 
 impl Inspect {
@@ -54,6 +57,7 @@ impl Inspect {
             Inspect::Feature { feature } => json!({ "feature": &**feature }),
             Inspect::FeaturePreview { feature, concept, enabled, write } => json!({ "feature_preview": { "feature": &**feature, "concept": concept, "enabled": enabled, "write": write } }),
             Inspect::KnowledgeItem { source, item } => json!({ "knowledge_item": { "source": &**source, "item": &**item } }),
+            Inspect::Knowledge { read } => json!({ "knowledge": &**read }),
         }
     }
 
@@ -71,6 +75,7 @@ impl Inspect {
             "feature" => Inspect::Feature { feature: text(a)? },
             "feature_preview" => Inspect::FeaturePreview { feature: text(a.get("feature")?)?, concept: a.get("concept")?.as_u64()?, enabled: a.get("enabled")?.as_bool()?, write: a.get("write")?.as_bool()? },
             "knowledge_item" => Inspect::KnowledgeItem { source: text(a.get("source")?)?, item: text(a.get("item")?)? },
+            "knowledge" => Inspect::Knowledge { read: text(a)? },
             _ => return None,
         })
     }
@@ -279,6 +284,7 @@ mod tests {
             BoardQuery::Inspect(Inspect::Feature { feature: "assignment".into() }),
             BoardQuery::Inspect(Inspect::FeaturePreview { feature: "thread".into(), concept: 5, enabled: true, write: false }),
             BoardQuery::Inspect(Inspect::KnowledgeItem { source: "wikidata-en".into(), item: "Q42".into() }),
+            BoardQuery::Inspect(Inspect::Knowledge { read: r#"{"export":{"record":"r_1"}}"#.into() }),
             BoardQuery::HeadSearch { text: "kit".into() },
             BoardQuery::KnowledgeSources,
             BoardQuery::KnowledgeSearch { text: "Douglas Adams".into(), sources: vec!["example".into(), "wikidata-en".into()] },

@@ -90,11 +90,18 @@ struct Document {
     seen: u64,
 }
 
+/// The renderer owns the concrete mesh plan and the view that presents it.
+#[derive(Clone)]
+pub enum Embedded {
+    Stage(lince_content::effect_preview::Adapted),
+    Mesh { revision: u64, mount: Builder },
+}
+
 pub struct Host {
     pub preset: fn(bool) -> Value,
     pub selected: fn(&Value, &str, &str, &Readings) -> Result<String, String>,
     pub preview: fn(&mut World, ItemId, Target<'_>, &Value, &str, &str, &str, &Readings) -> Result<bool, String>,
-    pub embedded: fn(&Value, &str, &str, &str, [u32; 2], &Readings) -> Result<lince_content::effect_preview::Adapted, String>,
+    pub embedded: fn(&Value, &str, &str, &str, [u32; 2], &Readings) -> Result<Embedded, String>,
     pub preferences: fn(&mut World) -> (bool, bool),
     pub release: fn(&mut World, ItemId),
 }

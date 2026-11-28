@@ -2,26 +2,32 @@
 //! findings belong to this Castle's open Record and document.
 use super::*;
 use lince_content::{
-    effect_preview::{self, Adapted, Preview},
+    effect_preview::Preview,
     world::ShellEvent,
 };
 
 const SIZE: [u32; 2] = [384, 216];
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 struct Frame {
     preview: Preview,
-    adapted: Adapted,
+    embedded: Embedded,
     edited_program: bool,
+}
+
+impl PartialEq for Frame {
+    fn eq(&self, other: &Self) -> bool {
+        self.preview == other.preview && self.edited_program == other.edited_program
+            && match (&self.embedded, &other.embedded) {
+                (Embedded::Stage(a), Embedded::Stage(b)) => a == b,
+                (Embedded::Mesh { revision: a, .. }, Embedded::Mesh { revision: b, .. }) => a == b,
+                _ => false,
+            }
+    }
 }
 
 impl Castle {
     pub(super) fn preview_pane(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {
-        if !effect_preview::available() {
-            look::paragraph(w, parent, look::SMALL, look::MUTED,
-                "Embedded shader preview is unavailable in this session.");
-            return;
-        }
         let Some(doc) = self.document.borrow().as_ref().map(|d| d.doc.clone()) else { return };
         let pulse = editor::pulse(w, &doc);
         let note = w.signal(Arc::<str>::from(""));
@@ -64,19 +70,28 @@ impl Castle {
         });
         let holder = w.node(parent, NodeKind::Box,
             LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fit).clip(), Visual::NONE);
+        let item = self.item;
         w.effect(move |w| {
             let Some(f) = w.get(frame) else { return };
             let style = LayoutStyle::default().w(Sizing::Fill(1.)).max_w(SIZE[0] as f32)
                 .h(Sizing::Fixed(SIZE[1] as f32));
-            if w.effect_preview_adapted(holder, style, Visual::NONE, &f.preview, &f.adapted).is_none() {
-                w.set(note, Arc::from("The Stage could not open this preview."));
+            match f.embedded {
+                Embedded::Stage(adapted) => {
+                    if w.effect_preview_adapted(holder, style, Visual::NONE, &f.preview, &adapted).is_none() {
+                        w.set(note, Arc::from("The Stage could not open this preview."));
+                    }
+                }
+                Embedded::Mesh { mount, .. } => {
+                    w.set(note, Arc::from(""));
+                    mount(w, item, holder);
+                }
             }
         });
         let checked_doc = doc.clone();
         w.on_shell(Rc::new(move |w, ev| {
             let ShellEvent::EffectChecked { effect, revision, diagnostics } = ev else { return };
             let Some(f) = w.peek(frame).flatten() else { return };
-            if f.preview.report() != (*effect, *revision) {
+            if !matches!(f.embedded, Embedded::Stage(_)) || f.preview.report() != (*effect, *revision) {
                 return;
             }
             if f.edited_program && checked_doc.borrow().text() == f.preview.text.as_ref() {
@@ -115,15 +130,19 @@ impl Castle {
         let name = (self.host.selected)(&draft.catalog, &draft.effect, quantity, &readings)?;
         let text = draft.catalog["effects"][&draft.effect]["effect"]["programs"][&name]
             .as_str().ok_or("The selected program is missing.")?;
-        let adapted = (self.host.embedded)(&draft.catalog, &draft.effect, text, quantity, SIZE, &readings)?;
+        let embedded = (self.host.embedded)(&draft.catalog, &draft.effect, text, quantity, SIZE, &readings)?;
         // Retire a preceding check when the Record origin or the checked inputs change.
+        let source_id = match &embedded {
+            Embedded::Stage(a) => ("stage", a.steps, lince_wire::source_revision(&a.program)),
+            Embedded::Mesh { revision, .. } => ("mesh", 0, *revision),
+        };
         let identity = serde_json::json!([
             "embedded-castle", self.item, w.cell_source(self.item).map(|s| s.as_ref()),
-            draft.organ, uid, draft.effect, name, adapted.steps, lince_wire::source_revision(&adapted.program)
+            draft.organ, uid, draft.effect, name, source_id
         ]);
         let preview = Preview {
             text: text.into(), size: SIZE, frozen, effect: lince_wire::source_revision(&identity.to_string()),
         };
-        Ok(Frame { preview, adapted, edited_program: name == draft.program })
+        Ok(Frame { preview, embedded, edited_program: name == draft.program })
     }
 }

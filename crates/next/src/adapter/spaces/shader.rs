@@ -126,13 +126,28 @@ pub fn embedded(
     quantity: &str,
     size: [u32; 2],
     readings: &lince_tools_spaces::shader::Readings,
-) -> Result<lince_content::effect_preview::Adapted, String> {
+) -> Result<lince_tools_spaces::shader::Embedded, String> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let effect = ext.selected(Some(id)).ok_or("Select an effect.")?;
     let inputs = crate::effects::Inputs::new(size.map(|v| v as f32), nucleus::shader_effect::gpu_quantity(Some(quantity)))
         .with_numeric(&numeric_values(effect, readings)?);
     let (program, steps) = match &effect.mode {
+        Mode::Mesh(settings) => {
+            use crate::effects::mesh;
+            if !mesh::shown() { return Err("Mesh previews are unavailable in this session.".into()); }
+            let signature = serde_json::to_string(&(settings, inputs.quantity, inputs.numeric, inputs.numeric_present))
+                .map_err(|e| e.to_string())?;
+            let plan = mesh::Plan::of_effect(settings, &std::sync::Arc::from(source), inputs);
+            return Ok(lince_tools_spaces::shader::Embedded::Mesh {
+                revision: lince_wire::source_revision(&signature),
+                mount: std::rc::Rc::new(move |w, _, parent| {
+                    mesh::preview(w, parent, plan.clone(), size);
+                }),
+            });
+        }
+        _ if !lince_content::effect_preview::available() =>
+            return Err("Embedded shader preview is unavailable in this session.".into()),
         Mode::Surface => (crate::effects::program(source, inputs), 0),
         Mode::Mesh(_) => return Err("Preview this mesh on its Record in a spatial workspace.".into()),
         Mode::Volume(_) if !crate::effects::volume::shown() => {
@@ -142,7 +157,7 @@ pub fn embedded(
             (crate::effects::volume::program(source, inputs, v.density), v.quality.steps())
         }
     };
-    Ok(lince_content::effect_preview::Adapted { program: program.into(), steps, frozen: false })
+    Ok(lince_tools_spaces::shader::Embedded::Stage(lince_content::effect_preview::Adapted { program: program.into(), steps, frozen: false }))
 }
 
 pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, target: lince_tools_spaces::shader::Target<'_>,

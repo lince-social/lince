@@ -68,6 +68,14 @@ pub trait StageSide {
     /// delay, the keyboard and, through it, the host's touch and tablet preferences); what was
     /// refused, in words.
     fn apply(&mut self, s: &InputSettings) -> Vec<String>;
+    /// Gives the Stage an item's layout rules (`containers`; stage DS-123).
+    fn layout_rules(&mut self, item: lince_wire::ItemId, rules: Option<lince_wire::container::LayoutRules>);
+    /// Puts an item inside another (`None`: takes it out); why not, when the Stage refuses.
+    fn layout_parent(&mut self, item: lince_wire::ItemId, container: Option<lince_wire::ItemId>) -> Result<(), &'static str>;
+    /// The element under `item`'s centre that it could be put inside.
+    fn item_under(&self, item: lince_wire::ItemId) -> Option<lince_wire::ItemId>;
+    /// An item's persistent id, when its placement is saved.
+    fn saved_id(&self, item: lince_wire::ItemId) -> Option<lince_scene::Pid>;
     /// The outputs now.
     fn outputs(&self) -> Vec<Output>;
     /// Gives the Stage the user's one tiling window gap, logical px (`theme`, the Customization
@@ -102,6 +110,22 @@ impl<H: Host> StageSide for Stage<H> {
         }
         self.set_gesture_settings(s.gestures.unwrap_or_default());
         refused
+    }
+
+    fn layout_rules(&mut self, item: lince_wire::ItemId, rules: Option<lince_wire::container::LayoutRules>) {
+        self.set_layout_rules(item, rules);
+    }
+
+    fn layout_parent(&mut self, item: lince_wire::ItemId, container: Option<lince_wire::ItemId>) -> Result<(), &'static str> {
+        self.set_layout_parent(item, container)
+    }
+
+    fn item_under(&self, item: lince_wire::ItemId) -> Option<lince_wire::ItemId> {
+        self.layout_under(item)
+    }
+
+    fn saved_id(&self, item: lince_wire::ItemId) -> Option<lince_scene::Pid> {
+        self.item_pid(item)
     }
 
     fn take_tiling_gap(&mut self, px: u16) {

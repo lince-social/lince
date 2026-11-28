@@ -325,6 +325,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     crate::saving::forget(w, items);
     crate::areas::forget(w, items);
     crate::theme::forget(w, items);
+    crate::containers::forget(w, items);
     let Some(p) = w.ext::<Placing>() else { return };
     let before = p.sands.borrow().len();
     p.sands.borrow_mut().retain(|s| !items.contains(&s.item));
@@ -432,6 +433,9 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 p.sands.borrow_mut().push(Sand { ws: at, item, entry: *entry, size: n.placement.natural });
                 // Its Sand type's theme values, and its own as its placement saved them (`theme`).
                 crate::theme::declared(w, item, n.placement.pid, kind, &n.settings);
+                // Its layout rules and the item it is inside, as its placement saved them
+                // (`containers`).
+                crate::containers::declared(w, item, n.placement.pid, &n.settings);
                 if at == p.canvas.get() {
                     set_placed(w);
                 }

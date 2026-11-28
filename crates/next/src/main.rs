@@ -54,6 +54,7 @@ mod canvas_host;
 mod castles;
 mod commands;
 mod config;
+mod containers;
 mod cursor;
 mod desktop;
 mod desktop_settings;

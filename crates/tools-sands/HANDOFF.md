@@ -66,6 +66,8 @@ What is missing is a container of *authored* placements. It is the Stage's to bu
 
 Ask `main` for the wire type and the Stage part first; this crate's part is small once they exist.
 
+**Built on 28 November by the shell's agent, outside this crate** (stage DS-123; code only, never compiled): `lince_wire::container::LayoutRules`, the Stage's `shell/containers.rs` (membership, the solver, placing, a dragged container carrying its members), the Program's `crates/next/src/containers.rs` (the rules and the enclosing item saved as the placement's settings `layout.rules` and `layout.parent`, restored when a store item is declared) and the Layout panel's container rows (`crates/tools-workspace/src/layout_container.rs`). It differs from points 1, 2 and 4 above: any saved element can hold others, the rules are settings of the placement and not of `SandDef`, and nothing in this crate changed. Point 3 is not built: overflow is saved and every member shows whole.
+
 ## Waits on the backend
 
 - **A picture on the web over 4 MiB**: `engine::fetch_bytes` stops a remote source at 4 MiB (`REMOTE_LIMIT`); the old Image Sand read 64 MiB.

@@ -191,9 +191,9 @@ fn panel(w: &mut World, holder: NodeIdx, state: &Rc<LayoutPanel>, m: &Rc<Model>,
     }
     let message = state.message;
     look::status(w, card, "Layout status", move |w| w.get(message));
-    // What waits on a container Sand.
-    look::label(w, card, BODY, INK, CONTAINER);
-    look::paragraph(w, card, SMALL, MUTED, CONTAINER_NOTE);
+    // Its rules inside an enclosing item, and for the items inside it (`layout_container`; the
+    // Stage's container, stage DS-123).
+    crate::layout_container::section(w, card, item);
 }
 
 #[cfg(test)]

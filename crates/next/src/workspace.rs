@@ -805,6 +805,8 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     interface::install(w, &shared);
     // The Layout panel's sizes, carried out on the Stage thread (`layout_panel`).
     layout_panel::install(w, &adder);
+    // Its container rows: an item's rules and the item it is inside (`containers`).
+    crate::containers::install(w, Some(adder.clone()));
     let initial: Vec<_> = shared.feed.borrow().workspaces.iter()
         .filter(|space| space.stage.is_some() && space.trashed.is_none()).map(|space| space.pid).collect();
     if shared.feed.borrow().config_files.is_some() {

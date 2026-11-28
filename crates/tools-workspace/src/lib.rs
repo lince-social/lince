@@ -44,6 +44,7 @@ pub mod customization;
 pub mod edit;
 pub mod item;
 pub mod keys;
+pub mod layout_container;
 pub mod layout_panel;
 pub mod model;
 pub mod overview;

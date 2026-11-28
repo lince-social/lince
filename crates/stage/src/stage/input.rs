@@ -3209,6 +3209,12 @@ impl<H: Host> Stage<H> {
         let ws = self.shell.placements.workspace[row as usize] as usize;
         let now = now_ns();
         let Some(w) = self.shell.workspaces.get(ws) else {
+        // A placement on its way to its place is stepped again at its output's next refresh
+        // (DS-122).
+        let d = match (d, self.shell.slides.next) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
             return;
         };
         for k in 0..w.shown_by.len() {

@@ -1007,7 +1007,10 @@ impl<H: Host> Stage<H> {
                     let at = to_owner(at);
                     list.push(AnchoredCard { at, size, side: o.sides.get(&key).map(|&d| turned(d)) });
                     with.push((item, size, at, colour));
+            // The node carries its cards: they go with it, a sliding one's slide too (DS-122).
+            let was = std::mem::replace(&mut self.shell.slides.riding, true);
                 }
+            self.shell.slides.riding = was;
                 None => without.push(item),
             }
         }
@@ -1015,7 +1018,9 @@ impl<H: Host> Stage<H> {
         let centres = anchored(&rule, &list);
         let world = |p: [f32; 2]| [tl[0] + f64::from(p[0]) * s, tl[1] + f64::from(p[1]) * s];
         for item in without {
+            let was = std::mem::replace(&mut self.shell.slides.riding, true);
             if let Some(row) = self.item_row(item) {
+            self.shell.slides.riding = was;
                 self.set_hidden(row, true);
             }
         }
@@ -1029,9 +1034,18 @@ impl<H: Host> Stage<H> {
             if (2.0 * h[0] - size[0]).abs() > 0.01 || (2.0 * h[1] - size[1]).abs() > 0.01 {
                 self.resize_item(item, size);
             }
-            if !matches!(self.seat.grab, Grab::Move { row: r, .. } if r == row) {
+            if matches!(self.seat.grab, Grab::Move { row: r, .. } if r == row) {
+                self.stop_row_slide(row);
+            } else {
                 let c = world(*centre);
-                self.move_item(item, c[0], c[1]);
+                if layout.slide && !appears && !self.shell.slides.riding {
+                    self.slide_row_to(row, c);
+                } else if appears {
+                    self.stop_row_slide(row);
+                    self.move_item(item, c[0], c[1]);
+                } else {
+                    self.ride_row_to(row, c);
+                }
             }
             if let Some(style) = layout.string
                 && let Some(point) = self.string_row(owner, ws, n, world(at))
@@ -1067,6 +1081,9 @@ impl<H: Host> Stage<H> {
                     self.move_row(row, p[0], p[1]);
                     super::compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
                 }
+            // A card that was hidden appears at its place; one in view slides there when the
+            // layout says so, unless its owner is carrying it (DS-122).
+            let appears = self.shell.placements.flags[row as usize] & crate::shell::placements::pl_flags::HIDDEN != 0;
                 row
             }
             None => {

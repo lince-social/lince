@@ -24,6 +24,7 @@ pub(crate) mod scratch;
 pub(crate) mod screen;
 pub(crate) mod select;
 pub mod sizing;
+pub mod slides;
 pub mod spin;
 pub(crate) mod switcher;
 pub(crate) mod tabs;
@@ -199,6 +200,8 @@ pub struct Shell {
     pub(crate) spins: spin::Spins,
     /// The focus policy and what it waits for (DS-113).
     pub(crate) focus: focus::FocusRules,
+    /// The placements sliding to their places (DS-122).
+    pub(crate) slides: slides::RowSlides,
 }
 
 impl Shell {

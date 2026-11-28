@@ -1898,6 +1898,9 @@ impl<H: Host> Stage<H> {
         // The nodes the Stage turns: written when the turn would show (shell's DS-94; one branch
         // while there is none).
         any |= self.spins_due();
+        // The placements that slide to their places: stepped once per refresh while one is on
+        // its way (shell's DS-122; one branch while there is none).
+        any |= self.row_slides_due();
         if any {
             self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);
             self.arm_dirty(now_ns());

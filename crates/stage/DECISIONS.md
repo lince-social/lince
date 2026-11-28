@@ -3215,7 +3215,38 @@ differently from what it says; **interim** something that stands in until a late
   commits as before. Overview's edge scroll speed is Content's
   (`lince_tools_workspace::overview::set_edge_speed`), not the Stage's. **Never compiled or
   run.**
-- **Not built: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
+- **DS-122 — Placements slide to their places, stepped like a turning dial**
+  (`AnchoredLayout::slide`, `time_castle/motion.rs`, TC41; `shell/slides.rs`). The note below
+  left sliding for "a spring stepped at the frame latch". Reading: the Stage already moves
+  placements outside the frame path in two ways — a pointer's drag writes a root per motion
+  event, and a dial's turn writes a node at a deadline of the input tick (DS-94) — and a frame
+  shows whatever the roots hold when it latches. A slide is the same: two critically damped
+  springs in closed form (the camera's `Spring`, ω 12), evaluated at the clock's *now* at the end
+  of `on_mail` (`Stage::row_slides_due`), at most once per refresh of the fastest output that
+  shows the workspace; the next step is one more deadline of `input_deadline`. Nothing is
+  accumulated, so a late or skipped step costs nothing but that step. Nothing runs at rest, and a
+  placement nobody can see takes its place at once.
+  - **Who slides:** an anchored owner's cards when its layout says `slide` (the Time Castle's
+    "Card physics"): a changed point, a card's new size, a card dropped by the user. A card
+    that appears (it was hidden) appears at its place. A place under 1 unit away is taken at
+    once.
+  - **Who rides:** when the owner moves under the pointer or its node turns
+    (`anchors_ride`, `anchors_follow`), its cards go with it as before, and a card that is
+    sliding has its springs carried as far as its place moved (`ride_row_to`) — it keeps
+    sliding, relative to the owner.
+  - **The pointer wins:** a card the user picks up stops sliding.
+  - **What it is not:** card physics. The product let the cards push apart as bodies for 8 s; here
+    the arrangement (`shell::arrange::anchored`, DS-93) already keeps them apart and the slide
+    only carries each to its place. Tiles sliding to their slots can use `slide_row_to` the same
+    way; not done.
+  - **Not built: the bands' own motion** (TC37: a band falling in from 72 px and fading, falling
+    out over 700 ms, blending to a new lane). The bands are strokes of one node drawn by Content
+    (`crates/tools-life/src/castle/mod.rs`); moving one needs each band in a node of its own and
+    a node ease on the Stage (a `PropPatch` beside `Spin`: transform and opacity from one value
+    to another on a spring, stepped by the same look as a slide), with Content keeping a leaving
+    band's node for the 700 ms. No GPU-path code is needed; it is the Time Castle's drawing that
+    has to be split. **Never compiled or run.**
+- **Was not built before DS-122: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer
   in the input tick would step off the frame clock. Left for the round that builds that spring.

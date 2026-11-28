@@ -14,10 +14,24 @@
 //! first step) or a step (that step). Starting while a lesson runs discards that one first (TU2).
 //! Starting remembers
 //! the workspace shown and edit mode, creates the workspace "Instinct practice" and shows it (TU3).
-//! In this slice no step's operation is performed: Next or Perform on it says so, and Skip records it
-//! Unavailable; reading steps advance. Close shows the summary. Keep goes back and keeps the practice
+//! Reading steps advance. Close shows the summary. Keep goes back and keeps the practice
 //! workspace. Discard goes back and trashes it for good: purged at the next start, listed nowhere at
-//! once. A step has no target in this slice, so Assisted's gating (TU26–TU28) never applies yet.
+//! once. A step has no target yet, so Assisted's gating (TU26–TU28) never applies.
+//!
+//! **A step's operation** (the second slice, P-81). Tools report what the user did as named
+//! operations (`World::report_operation`: Boards' B-46, the Todo's); [`performs`] maps each name
+//! to the practice operation it performs. The reports are taken at the end of every Content turn,
+//! lesson or not, so the list never grows.
+//! - TU17: the user may do the operation in the practice workspace and then press Next; its
+//!   result was seen, so the step is Practiced without doing it again. Doing it without pressing
+//!   Next does not advance.
+//! - TU18: otherwise Next (or Perform, TU19) performs it where a sample can be made here — the
+//!   sample notice is shown and dismissed through the notice log — or waits for a tool to confirm
+//!   it; with no result within 30 s the failure line shows and Retry is offered.
+//! - TU20: off the practice workspace nothing counts, and Next says to return.
+//! - An operation no tool reports and no sample exists for stays as in the first slice: Next says
+//!   so, and Skip records it Unavailable. The samples that change Records wait for the sample Cell
+//!   (TU4), so that practising never touches personal Records.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -27,8 +41,10 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock, mpsc};
 
 use lince_content::reactive::RtExt;
+use lince_content::vocab::ItemId;
 use lince_content::world::{ShellEvent, World};
-use lince_practice::practice::{LearningProgress, Lesson, Mode as RunMode, Observation, Phase, Progress, Runner};
+use lince_practice::practice::{LearningProgress, Lesson, Mode as RunMode, Observation, Operation, Phase, Progress, Runner};
+use utils::diagnostics::Diagnostics;
 use lince_scene::Pid;
 use lince_tools_workspace::Workspace;
 use lince_tools_workspace::tutorial::{Lesson as Card, LessonPage, Mode as CardMode, TutorialOp};
@@ -39,7 +55,7 @@ use crate::adding::Adder;
 pub const WORKSPACE_NAME: &str = "Instinct practice";
 /// The saved progress, in the data directory (TU36: the product's name and format).
 pub const PROGRESS_FILE: &str = "instinct-progress.json";
-/// How long a performed operation may take to confirm (TU18). Nothing is performed in this slice.
+/// How long a performed operation may take to confirm (TU18).
 const TIMEOUT_MS: u64 = 30_000;
 /// The most a progress file may hold.
 const PROGRESS_LIMIT: u64 = 1 << 20;
@@ -50,10 +66,20 @@ pub const NO_INSTRUCTION: &str = "This instruction is unavailable. Skip, choose 
 pub const READY_READING: &str = "Use Next to continue. Skip leaves it unchanged.";
 /// A ready step that names an operation.
 pub const READY_OPERATION: &str = "Use Next to perform it. Skip leaves it unchanged.";
-/// Next or Perform on a step's operation, in this slice.
+/// A ready step whose operation a tool confirms (TU22, without the highlight yet).
+pub const READY_TRY: &str = "Try the action in this workspace, or use Next to perform it. Skip leaves it unchanged.";
+/// The same step once the user did it (TU17).
+pub const READY_SEEN: &str = "Its result was seen. Use Next to confirm it; Skip leaves it unchanged.";
+/// Next or Perform on an operation no tool reports and no sample exists for yet.
 pub const NOT_YET: &str = "This sample action is not on the new core yet. Skip records it as unavailable; Close is always available.";
-/// TU18's wait, for the next slice.
-const WAITING: &str = "Waiting for the feature to confirm the result. Skip, Free and Close remain available.";
+/// TU18's wait.
+pub const WAITING: &str = "Waiting for the feature to confirm the result. Skip, Free and Close remain available.";
+/// TU20.
+pub const RETURN: &str = "Return to the practice workspace, switch to Free or Close.";
+/// Dismissing the sample notice before it was shown.
+pub const NO_SAMPLE_NOTICE: &str = "Open the sample feedback first, or Skip.";
+/// The sample notice's message; its source is "Instinct practice {session}".
+pub const SAMPLE_NOTICE: &str = "The prepared sample action was confirmed.";
 /// TU21.
 pub const FINISHED: &str = "This page is finished. Choose another page or Close to review the practice samples.";
 /// TU29.
@@ -98,6 +124,40 @@ pub fn set_up_source(library_root: PathBuf, owner: Option<&Path>) -> Result<(), 
     lince_practice::content::set_library_root(library_root).map_err(|root| format!("the content library's root ({}) was set already or the handbook was loaded before", root.display()))?;
     let _ = SOURCE_SET_UP.set(());
     Ok(())
+}
+
+/// The practice operation a tool's named operation performs (`World::report_operation`): Boards'
+/// (B-46: the notifications, the calendar, the threads, the assertion editor, the ontology) and
+/// the Todo's (`05ah` #35). A step that names the operation is confirmed when a tool reports one
+/// of its names.
+pub fn performs(name: &str) -> Option<Operation> {
+    use lince_components::todo;
+    use lince_tools_boards::{assertions, calendar, notifications, ontology, threads};
+    const NAMES: [(&str, Operation); 15] = [
+        (notifications::OP_OPEN, Operation::ShowNotice),
+        (notifications::OP_CLOSE_TOAST, Operation::DismissNotice),
+        (notifications::OP_DELETE, Operation::DismissNotice),
+        (notifications::OP_DELETE_ALL, Operation::DismissNotice),
+        (calendar::OP_OPEN_DATED, Operation::OpenDatedRecord),
+        (threads::OP_SEND, Operation::SendPracticeMessage),
+        (assertions::editor::OP_ASSERT, Operation::ApplyAssertion),
+        (ontology::OP_CREATE_LINGUA, Operation::ReadVocabulary),
+        (ontology::OP_CREATE_CONCEPT, Operation::ReadVocabulary),
+        (ontology::OP_CONNECT_PARENT, Operation::ReadVocabulary),
+        (ontology::OP_ASSERT, Operation::ReadVocabulary),
+        (ontology::OP_IDENTITY, Operation::ReadVocabulary),
+        (todo::OP_COMPLETE, Operation::CompleteTask),
+        (todo::OP_UNDO, Operation::UndoTask),
+        // Life's Karma Castle: a Simulation of unsaved rules, reported once the run is confirmed.
+        (lince_tools_life::karma::sim::OP_SIMULATE, Operation::PreviewRule),
+    ];
+    NAMES.iter().find(|(named, _)| *named == name).map(|(_, operation)| *operation)
+}
+
+/// The practice operations some tool's named operation performs: those a step can be confirmed
+/// for by the user doing it.
+fn confirmable(operation: Operation) -> bool {
+    matches!(operation, Operation::ShowNotice | Operation::DismissNotice | Operation::OpenDatedRecord | Operation::SendPracticeMessage | Operation::ApplyAssertion | Operation::ReadVocabulary | Operation::CompleteTask | Operation::UndoTask | Operation::PreviewRule)
 }
 
 /// A page's text as a lesson shows it: without the triple quotes a long body is written in.
@@ -255,6 +315,89 @@ struct Running {
     stage: Option<u8>,
     /// Close was chosen: the summary with Keep and Discard (TU30).
     closed: bool,
+    /// The step whose operation a tool reported while it was the current one (TU17): its result
+    /// was seen.
+    seen: Option<usize>,
+    /// The sample notice this lesson reported (its id in the notice log), until it is dismissed.
+    notice: Option<u64>,
+}
+
+impl Running {
+    /// Whether the practice workspace is the one the canvas shows (TU20).
+    fn on_practice(&self, canvas: Option<u8>) -> bool {
+        self.stage.is_some() && self.stage == canvas
+    }
+
+    /// What Next (or Perform) observes of the current step (TU17–TU20): a reading step viewed; an
+    /// operation whose result was seen, complete; one a sample exists for here, performed through
+    /// `log` (the sample notice shown, or dismissed); one a tool confirms, waited for; off the
+    /// practice workspace, the line that says to return; any other, not on the new core yet.
+    fn observe(&mut self, canvas: Option<u8>, log: &Diagnostics) -> Observation {
+        let Some(operation) = self.runner.current().and_then(|s| s.operation) else {
+            return Observation::Viewed;
+        };
+        if !confirmable(operation) {
+            return Observation::Unavailable(NOT_YET.into());
+        }
+        if !self.on_practice(canvas) {
+            return Observation::Failed(RETURN.into());
+        }
+        if self.seen.take() == Some(self.runner.step) {
+            return Observation::Complete;
+        }
+        match operation {
+            Operation::ShowNotice => {
+                let source = format!("Instinct practice {}", self.runner.session);
+                log.report(&source, SAMPLE_NOTICE);
+                self.notice = log.snapshot().1.into_iter().find(|n| n.source == source).map(|n| n.id);
+                Observation::Complete
+            }
+            Operation::DismissNotice => match self.notice.take() {
+                Some(id) => {
+                    log.dismiss(id);
+                    Observation::Complete
+                }
+                None => Observation::Failed(NO_SAMPLE_NOTICE.into()),
+            },
+            _ => Observation::Waiting,
+        }
+    }
+
+    /// Tools reported `done` in this turn: one that performs the current step's operation, on the
+    /// practice workspace, is its result seen. A step waiting for it (or whose wait ran out) is
+    /// done at once; a ready one at its next Next (TU17). `None` when no report concerns the step;
+    /// else whether the step was done.
+    fn reported(&mut self, canvas: Option<u8>, done: &[(ItemId, Arc<str>)]) -> Option<bool> {
+        if self.closed || !self.on_practice(canvas) {
+            return None;
+        }
+        let wanted = self.runner.current().and_then(|s| s.operation)?;
+        if !done.iter().any(|(_, name)| performs(name) == Some(wanted)) {
+            return None;
+        }
+        let ticket = match &self.runner.phase {
+            Phase::Waiting { ticket, .. } => Some(*ticket),
+            Phase::Failed { ticket, .. } => *ticket,
+            _ => None,
+        };
+        match ticket {
+            Some(ticket) => {
+                self.runner.response(ticket, Observation::Complete);
+                Some(true)
+            }
+            None => {
+                self.seen = Some(self.runner.step);
+                Some(false)
+            }
+        }
+    }
+
+    /// The lesson ends or gives way: its sample notice goes (TU29).
+    fn clean(&mut self, log: &Diagnostics) {
+        if let Some(id) = self.notice.take() {
+            log.dismiss(id);
+        }
+    }
 }
 
 /// The lesson engine's state on the Content thread (a World extension).
@@ -275,6 +418,8 @@ pub struct Lessons {
     /// samples).
     #[expect(dead_code, reason = "the practice samples (TU4–TU5) are placed through it in the next slice")]
     adder: Adder,
+    /// The notice log the sample notice is reported to: the process's own.
+    log: Diagnostics,
 }
 
 /// The wall clock in Unix ms.
@@ -326,8 +471,26 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
         Ok(_) => Book::Loading,
         Err(e) => Book::Missing(Arc::from(format!("The handbook could not be read: {e}"))),
     };
-    let ls = Rc::new(Lessons { tools: tools.clone(), book: RefCell::new(book), progress: RefCell::default(), running: RefCell::new(None), sessions: Cell::new(0), canvas: Cell::new(None), saver: worker.is_ok().then_some(tx), last_start_ns: Cell::new(0), adder });
+    let ls = Rc::new(Lessons { tools: tools.clone(), book: RefCell::new(book), progress: RefCell::default(), running: RefCell::new(None), sessions: Cell::new(0), canvas: Cell::new(None), saver: worker.is_ok().then_some(tx), last_start_ns: Cell::new(0), adder, log: Diagnostics::global() });
     w.set_ext(ls);
+    // What tools report having done (`World::report_operation`), taken at the end of every turn —
+    // a turn without a report pays one emptiness test — so the list never grows; a running
+    // lesson's step whose operation one of them performs is confirmed (P-81).
+    w.on_turn_end(Rc::new(|w: &mut World| {
+        if w.ops.done.is_empty() {
+            return;
+        }
+        let done = std::mem::take(&mut w.ops.done);
+        let Some(ls) = w.ext::<Lessons>() else { return };
+        let canvas = ls.canvas.get();
+        let concerned = ls.running.borrow_mut().as_mut().and_then(|run| run.reported(canvas, &done));
+        if let Some(step_done) = concerned {
+            if step_done {
+                save_progress(&ls);
+            }
+            set_card(w, &ls);
+        }
+    }));
     // What the first output's canvas shows: the card says whether it is the practice workspace.
     w.on_shell(Rc::new(|w: &mut World, ev: &ShellEvent| {
         if let ShellEvent::WorkspaceShown { output: 0, workspace } = *ev
@@ -391,7 +554,8 @@ pub fn start(w: &mut World, page: &str, mode: RunMode) {
     // Its practice workspace goes while still shown: the new one is shown once placed.
     let old = ls.running.borrow_mut().take();
     let (left, edit) = match old {
-        Some(old) => {
+        Some(mut old) => {
+            old.clean(&ls.log);
             if let Some(p) = old.practice {
                 crate::workspace::discard(w, p);
             }
@@ -420,7 +584,7 @@ pub fn start(w: &mut World, page: &str, mode: RunMode) {
         w.notices.push(Arc::from(NO_WORKSPACE));
         crate::workspace::show(w, left);
     }
-    *ls.running.borrow_mut() = Some(Running { runner, left, edit, practice, stage: None, closed: false });
+    *ls.running.borrow_mut() = Some(Running { runner, left, edit, practice, stage: None, closed: false, seen: None, notice: None });
     save_progress(&ls);
     set_card(w, &ls);
     ls.last_start_ns.set(lince_wire::now_ns().saturating_sub(t0));
@@ -467,14 +631,12 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
                 run.runner.switch_mode(run_mode(m));
                 None
             }
-            // A step's operation is not performed in this slice; a reading step advances.
+            // A reading step advances; a step's operation is confirmed, performed or waited for
+            // (TU17–TU20).
             TutorialOp::Next | TutorialOp::Perform if open => {
-                let observation = match run.runner.current().and_then(|s| s.operation) {
-                    Some(_) => Observation::Unavailable(NOT_YET.into()),
-                    None => Observation::Viewed,
-                };
+                let observation = run.observe(ls.canvas.get(), &ls.log);
                 run.runner.next(observation, now_ms(), TIMEOUT_MS);
-                None
+                matches!(run.runner.phase, Phase::Waiting { .. }).then_some(Then::Wait(run.runner.session))
             }
             TutorialOp::Skip if open => {
                 run.runner.skip();
@@ -507,6 +669,19 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
                 start(w, page, mode);
             }
         }
+        // TU18: with no result within the time, the failure line; a timer that finds the lesson
+        // gone, or past this wait, does nothing.
+        Some(Then::Wait(session)) => {
+            w.after((TIMEOUT_MS + 50) * 1_000_000, move |w: &mut World| {
+                let Some(ls) = w.ext::<Lessons>() else { return };
+                let failed = ls.running.borrow_mut().as_mut().filter(|run| run.runner.session == session).is_some_and(|run| run.runner.tick(now_ms()));
+                if failed {
+                    set_card(w, &ls);
+                }
+            });
+            save_progress(&ls);
+            set_card(w, &ls);
+        }
         None => {
             save_progress(&ls);
             set_card(w, &ls);
@@ -520,13 +695,16 @@ enum Then {
     End(bool),
     /// The next page's lesson, in the same mode (TU11).
     Continue(&'static str, RunMode),
+    /// The step waits for a tool to confirm its operation (TU18): the lesson's session.
+    Wait(u64),
 }
 
 /// The lesson ends (Keep, Discard, the release): back to the workspace left with its edit mode;
 /// discarded, its practice workspace goes for good.
 fn end(w: &mut World, ls: &Lessons, discard: bool) {
     save_progress(ls);
-    let Some(run) = ls.running.borrow_mut().take() else { return };
+    let Some(mut run) = ls.running.borrow_mut().take() else { return };
+    run.clean(&ls.log);
     crate::workspace::show(w, run.left);
     if ls.tools.edit_mode(w) != run.edit {
         w.set_edit_mode(run.edit);
@@ -550,10 +728,11 @@ pub fn trashed(w: &mut World, pid: Pid) {
     if ends {
         save_progress(&ls);
         let run = ls.running.borrow_mut().take();
-        if let Some(run) = run
-            && ls.tools.edit_mode(w) != run.edit
-        {
-            w.set_edit_mode(run.edit);
+        if let Some(mut run) = run {
+            run.clean(&ls.log);
+            if ls.tools.edit_mode(w) != run.edit {
+                w.set_edit_mode(run.edit);
+            }
         }
         w.set(ls.tools.model().lesson, None);
     }
@@ -598,6 +777,9 @@ fn card(h: &Handbook, run: &Running, canvas: Option<u8>, sands: usize) -> Card {
     let subject = r.lesson.subject;
     let step = r.current();
     let status = match &r.phase {
+        Phase::Ready if step.and_then(|s| s.operation).is_some_and(confirmable) => {
+            if run.seen == Some(r.step) { READY_SEEN } else { READY_TRY }
+        }
         Phase::Ready if step.is_some_and(|s| s.operation.is_some()) => READY_OPERATION,
         Phase::Ready => READY_READING,
         Phase::Waiting { .. } => WAITING,
@@ -685,7 +867,7 @@ mod tests {
     fn the_card_follows_the_runner() {
         let h = handbook();
         let (lesson, _) = h.resolve("first").expect("a lesson");
-        let mut run = Running { runner: Runner::start(1, lesson, RunMode::Free, LearningProgress::default()), left: Pid::NIL, edit: false, practice: Some(Pid::generate()), stage: Some(4), closed: false };
+        let mut run = Running { runner: Runner::start(1, lesson, RunMode::Free, LearningProgress::default()), left: Pid::NIL, edit: false, practice: Some(Pid::generate()), stage: Some(4), closed: false, seen: None, notice: None };
         let c = card(&h, &run, Some(4), 0);
         assert_eq!((&*c.title, c.intro.as_deref(), &*c.instructions, &*c.status), ("First things", Some("Why the first things come first."), "Read this.", READY_READING));
         assert!(!c.can_perform && !c.can_retry && c.practice && c.next_page.is_none() && c.closed_summary.is_none() && c.target.is_none());
@@ -707,9 +889,121 @@ mod tests {
         assert!(!c.can_perform);
         // A step without its text, a subject without one: TU9's line, no introduction.
         let (second, _) = h.resolve("second").expect("a lesson");
-        let other = Running { runner: Runner::start(2, second, RunMode::Assisted, LearningProgress::default()), left: Pid::NIL, edit: false, practice: None, stage: None, closed: false };
+        let other = Running { runner: Runner::start(2, second, RunMode::Assisted, LearningProgress::default()), left: Pid::NIL, edit: false, practice: None, stage: None, closed: false, seen: None, notice: None };
         let c = card(&h, &other, Some(4), 0);
         assert_eq!((c.intro.as_deref(), &*c.instructions, c.mode, c.practice), (None, "Read that.", CardMode::Assisted, false));
+    }
+
+    /// A lesson of operations the tools confirm: showing and dismissing the sample notice, and
+    /// completing a task.
+    fn practice_handbook() -> Handbook {
+        static STEPS: [Step; 3] = [
+            Step { slug: "notice-show", subject: "notices", operation: Some(Operation::ShowNotice) },
+            Step { slug: "notice-dismiss", subject: "notices", operation: Some(Operation::DismissNotice) },
+            Step { slug: "task-complete", subject: "notices", operation: Some(Operation::CompleteTask) },
+        ];
+        static LESSONS: [Lesson; 1] = [Lesson { subject: "notices", prerequisites: &[], steps: &STEPS }];
+        Handbook::new(LESSONS.iter().collect(), HashMap::new(), vec![("notices", None)], HashMap::new())
+    }
+
+    fn practising(lesson: &'static Lesson) -> Running {
+        Running { runner: Runner::start(7, lesson, RunMode::Free, LearningProgress::default()), left: Pid::NIL, edit: false, practice: Some(Pid::generate()), stage: Some(4), closed: false, seen: None, notice: None }
+    }
+
+    fn report(name: &str) -> Vec<(ItemId, Arc<str>)> {
+        vec![(9, Arc::from(name))]
+    }
+
+    #[test]
+    fn the_tools_named_operations_perform_the_practice_operations() {
+        use lince_components::todo;
+        use lince_tools_boards::{assertions, calendar, notifications, ontology, threads};
+        assert_eq!(performs(notifications::OP_OPEN), Some(Operation::ShowNotice));
+        assert_eq!(performs(notifications::OP_DELETE), Some(Operation::DismissNotice));
+        assert_eq!(performs(notifications::OP_CLOSE), None, "closing the panel keeps every notice (N10)");
+        assert_eq!(performs(calendar::OP_OPEN_DATED), Some(Operation::OpenDatedRecord));
+        assert_eq!(performs(threads::OP_SEND), Some(Operation::SendPracticeMessage));
+        assert_eq!(performs(assertions::editor::OP_ASSERT), Some(Operation::ApplyAssertion));
+        assert_eq!(performs(ontology::OP_CREATE_CONCEPT), Some(Operation::ReadVocabulary));
+        assert_eq!(performs(todo::OP_COMPLETE), Some(Operation::CompleteTask));
+        assert_eq!(performs(todo::OP_UNDO), Some(Operation::UndoTask));
+        assert_eq!(performs(lince_tools_life::karma::sim::OP_SIMULATE), Some(Operation::PreviewRule));
+        assert_eq!(performs(lince_tools_life::castle::OP_COMPLETE), None, "Life: it performs none of the lessons' operations");
+        assert_eq!(performs("something else"), None);
+        // Every operation a name performs is one a step can be confirmed for.
+        for name in [notifications::OP_OPEN, notifications::OP_CLOSE_TOAST, notifications::OP_DELETE_ALL, calendar::OP_OPEN_DATED, threads::OP_SEND, assertions::editor::OP_ASSERT, ontology::OP_ASSERT, ontology::OP_IDENTITY, ontology::OP_CONNECT_PARENT, ontology::OP_CREATE_LINGUA, todo::OP_COMPLETE, todo::OP_UNDO, lince_tools_life::karma::sim::OP_SIMULATE] {
+            assert!(performs(name).is_some_and(confirmable), "{name}");
+        }
+        assert!(!confirmable(Operation::OpenEdit), "no tool reports it yet");
+    }
+
+    /// TU18 and TU20 on the runner (P-81): off the practice workspace nothing counts and Next says
+    /// to return; on it, Next shows the sample notice through the notice log and then dismisses
+    /// it, each step Practiced; an operation with no sample here waits until a tool reports it.
+    #[test]
+    fn next_performs_a_sample_or_waits_for_a_tool_to_confirm() {
+        use lince_components::todo;
+        use lince_tools_boards::notifications;
+        let h = practice_handbook();
+        let (lesson, _) = h.resolve("notices").expect("a lesson");
+        let log = Diagnostics::default();
+        let mut run = practising(lesson);
+        assert_eq!(&*card(&h, &run, Some(4), 0).status, READY_TRY);
+        assert_eq!(run.reported(Some(5), &report(notifications::OP_OPEN)), None, "TU20: another workspace is shown");
+        assert_eq!(run.observe(Some(5), &log), Observation::Failed(RETURN.into()));
+        assert!(log.snapshot().1.is_empty(), "nothing was shown");
+        // The sample notice, shown and then dismissed through the log.
+        let shown = run.observe(Some(4), &log);
+        assert_eq!(shown, Observation::Complete);
+        assert_eq!(log.snapshot().1.iter().map(|n| (n.source.as_str(), n.message.as_str())).collect::<Vec<_>>(), [("Instinct practice 7", SAMPLE_NOTICE)]);
+        run.runner.next(shown, 0, TIMEOUT_MS);
+        assert_eq!(run.runner.progress.0.get("notice-show"), Some(&Progress::Practiced));
+        let dismissed = run.observe(Some(4), &log);
+        assert_eq!(dismissed, Observation::Complete);
+        assert!(log.snapshot().1.is_empty(), "the sample notice went");
+        run.runner.next(dismissed, 0, TIMEOUT_MS);
+        // Completing a task has no sample here: Next waits, and the Todo's report confirms it.
+        let waits = run.observe(Some(4), &log);
+        assert_eq!(waits, Observation::Waiting);
+        run.runner.next(waits, 1_000, TIMEOUT_MS);
+        assert_eq!(&*card(&h, &run, Some(4), 0).status, WAITING);
+        assert_eq!(run.reported(Some(4), &report(todo::OP_UNDO)), None, "another operation confirms nothing");
+        assert_eq!(run.reported(Some(4), &report(todo::OP_COMPLETE)), Some(true));
+        assert_eq!(run.runner.progress.0.get("task-complete"), Some(&Progress::Practiced));
+        assert!(matches!(run.runner.phase, Phase::Complete));
+    }
+
+    /// TU17: done by the user before Next, the result is seen, the step does not advance, and Next
+    /// confirms it without doing it again. A wait that ran out is still confirmed by a late
+    /// report. Dismissing the sample notice before it was shown says to show it first. A lesson
+    /// that ends takes its sample notice with it (TU29).
+    #[test]
+    fn an_operation_done_before_next_is_confirmed_by_next() {
+        use lince_components::todo;
+        let h = practice_handbook();
+        let (lesson, _) = h.resolve("notices").expect("a lesson");
+        let log = Diagnostics::default();
+        let mut run = practising(lesson);
+        run.runner.select(lesson, 2);
+        assert_eq!(run.reported(Some(4), &report(todo::OP_COMPLETE)), Some(false), "seen, not advanced");
+        assert_eq!(run.runner.step, 2);
+        assert_eq!(&*card(&h, &run, Some(4), 0).status, READY_SEEN);
+        assert_eq!(run.observe(Some(4), &log), Observation::Complete);
+        assert_eq!(run.observe(Some(4), &log), Observation::Waiting, "a seen result confirms one Next");
+        // The wait runs out; the report comes late.
+        run.runner.next(Observation::Waiting, 1_000, TIMEOUT_MS);
+        assert!(run.runner.tick(1_000 + TIMEOUT_MS));
+        assert!(card(&h, &run, Some(4), 0).can_retry);
+        assert_eq!(run.reported(Some(4), &report(todo::OP_COMPLETE)), Some(true));
+        // Dismissing before showing; a shown notice goes with the lesson.
+        let mut run = practising(lesson);
+        run.runner.select(lesson, 1);
+        assert_eq!(run.observe(Some(4), &log), Observation::Failed(NO_SAMPLE_NOTICE.into()));
+        run.runner.select(lesson, 0);
+        assert_eq!(run.observe(Some(4), &log), Observation::Complete);
+        assert_eq!(log.snapshot().1.len(), 1);
+        run.clean(&log);
+        assert!(log.snapshot().1.is_empty());
     }
 
     #[test]

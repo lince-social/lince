@@ -14,6 +14,19 @@ By the owner's order of 28 November (`07` §0) the old modules are ported and **
 (`tests/frequency.rs`, `tests/karma_panels.rs`, the rewritten hint test in `tests/karma.rs`, unit tests in
 every new module and in the adapter's files) and have never run: run them first.
 
+Round 4's commits: `a0ba0e69` (the Karma Castle's remaining lines, the Frequency Castle, the adapter and the
+Program side), `cee0d754` (a list's own name and revision out of Records' cells; the stopwatch's operations),
+`ef1dc3da` (the older Karma tests brought in line: Tab counts 5, 9 and 6 in `tests/karma_null_stage.rs`, a
+keystroke's bound 12 in `tests/karma.rs`, Simulations' Stops only in `tests/karma_sim.rs` — all from the code,
+none run). Each was checked on a clean snapshot of itself (`cargo check --tests`, lince-next with the engine's
+wrapper). The old files of `karma_castle` (20) and `frequency_castle` (5) are ticked in
+`.agents/port-chunks.md`.
+
+**Simplified against the parity lists, on purpose** (each in `DECISIONS.md`): a device's Enable/Disable and a
+frequency's save show when the Cell confirms, not at once (K115, F48–F49 changed ask for an overlay); the
+Frequency Castle's delete question sits above the list (LF-42); a resolved local date is refused as changed by
+comparing the section's texts, not its parsed date (K77); "Refresh results" and "Refresh access" stay (LF-39).
+
 Trust and instinct are no longer here: `crates/tools-trust` and `crates/tools-instinct` (other agents). Life is
 the Time Castle, Karma and Frequency.
 

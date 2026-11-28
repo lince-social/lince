@@ -82,8 +82,21 @@ pub fn preview(w: &mut World, item: ItemId, path: &str, gain: f32, note: Signal<
 }
 fn play(w:&mut World,item:ItemId,path:&str,gain:f32,note:Signal<Arc<str>>,ticket:Option<Ticket>){
     let id = request(w, item, Request::Preview { path: path.to_owned(), gain, effects: None });
+    let reported = Rc::new(std::cell::Cell::new(false));
+    let observer = ticket.clone().map(|ticket| {
+        let reported = reported.clone();
+        w.scope(|w| w.effect(move |w| {
+            let playing = w.run_state(id)
+                .and_then(|s| s.progress()?.partial.clone())
+                .is_some_and(|r| r.get::<PlaybackStarted>().is_some());
+            if playing && !reported.replace(true) {
+                w.untrack(|w| ticket.report(w, practice::PREVIEW));
+            }
+        })).0
+    });
     w.on_run_end(id, move |w, end| {
-        if matches!(end,RunState::Done(Some(r)) if r.get::<PlaybackStarted>().is_some()) && let Some(ticket)=ticket {
+        if let Some(scope) = observer && w.rt.scope_alive(scope) { w.dispose(scope); }
+        if !reported.get() && matches!(end,RunState::Done(Some(r)) if r.get::<PlaybackStarted>().is_some()) && let Some(ticket)=ticket {
             ticket.report(w,practice::PREVIEW);
         }
         if let RunState::Failed(e) = end && w.rt.signal_alive(note.id) { w.set(note, e.clone()); }

@@ -1073,3 +1073,27 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 
 - **Columns another tool adds to an Area's cards** (Records' extension columns): `columns::Columns` (`src/columns.rs`), one signal of bindings per Area, set by the tool and read by `components::protein`'s card builder, which makes one 180 px cell per binding and hands it to `lince_tool_hosts::ExtensionColumn`.
 - **A point to a byte of a label** (a link opened in the text itself): `TextSys::byte_at` and `World::label_byte_at` lay the label's text out again with Parley on demand (a press), as `access_runs` does, and answer the character under the point; nothing is kept per label. `markdown` gives each text of a block with links a press handler (`md_link_press`) that opens the link under the point through `markdown::OpenLink`; the control per link under the text stays as the keyboard's way.
+
+## Made by Theme under main's one-off (28 November; Content paused; lince-content checked with `cargo check --tests`, nothing run)
+
+- **The theme** (`src/theme.rs`, new; `src/style.rs`): a colour in a style is a literal or a
+  reference to a slot of the theme (`theme::colour`, `mixed`, `faded`: constants; a `Visual`'s radius
+  and border may name a number slot, `theme::length`). `Styles` keeps each style as authored
+  (`v_src`, `t_src`, `l_src`) and as resolved against the theme of its scope (`v`, `t`, `l`, as
+  before). `World::set_theme` resolves the tables again in place and marks the rows (drawn again;
+  laid out again only when a gap, a padding or a text size changed): no tree is rebuilt.
+  `World::set_item_theme` gives one item a table of its own (its rows, built or not yet, take styles
+  resolved against it; template instances are moved to it when they are made).
+  `World::track_theme`, `theme_number`, `theme_colour` make a computation follow the theme.
+- Every authored gap, padding and text size is multiplied by the theme's ratio
+  (`Theme::spacing`, `padding`, `font`; 1 by default). `Styles::intern_text_fixed` keeps a text at
+  its authored size: the terminal and the code view use it (their cells are sized from the style).
+- A field keeps its style by value: resolved when it is made, and again on a change of theme
+  (`Styles::field_src`, `Field::set_style`, `Area::set_style`: a new colour keeps every layout, a
+  new size makes the paragraphs' heights estimates again).
+- Content's own defaults name the theme: the focus ring, the selection and the caret, the save
+  borders, the summary cards, the picture placeholder, `default_text`. A span's colour and a
+  stroke's are resolved where a prim takes them; `set_edges` resolves before the Stage.
+- Read-modify-intern sites start from the authored style now (`tint_instance`, `field_visual`).
+- Known: the Stage's style table is append-only, so each new border colour a theme brings takes a
+  slot for good (see "Theme" in `crates/controls/HANDOFF.md`).

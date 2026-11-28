@@ -629,3 +629,26 @@ The owner's order stopped every `cargo` run mid-round: **nothing below was compi
 - `tests/costs.rs` asserts computations per event: the item tools add one computation that follows the mode and the selection, so "entering edit mode" and a selection change run one more.
 - `tests/edit_panel.rs` and `null_stage.rs` index `toolbar::CONTROLS` by position: Focus was appended, so they hold.
 - No tests were written for `item` (they could not be run); the pure helpers to test first: `chooser::eligible`, `controls::member_line`, `item::sync` on the stage double (select in edit mode: the bar is anchored, the panel shown).
+
+## Made by Theme under main's one-off (2026-11-28, Elements ended; code only, never compiled)
+
+- `src/customization.rs` (new): the edit panel's Customization page (parity of the old
+  `customization.rs`, `customization/export.rs`, `canvas_colors.rs`, `customization/layout.rs`): the
+  colour scheme, Reset, "Export theme…" and "Copy theme"; Overrides (All Sands, a Sand type, the
+  workspace, a Sand) and a whole scheme for a type or a Sand; the tokens in four sections with their
+  controls and Reset; the canvas pattern; the workspace's canvas colours; the tiling window gap. In
+  `edit.rs` one arm (`Tab::Customization`), in `lib.rs` one `pub mod` line. Its state is a World
+  extension (`customization::state`): what the Program carries out leaves as `Ask`s
+  (`Customization::take_asks`: a workspace's canvas colours, Reset of them, the tiling gap); the
+  Program sets `gap` and gives `set_canvas_source`. The theme itself is
+  `lince_controls::theme::Themes`; see "Theme" in `crates/controls/HANDOFF.md` for the calls, the
+  limits and the remaining sweep.
+- The theme reaches these tools through `look`: its constants are references to the theme's tokens
+  now. Converted here: the corner mark (`toolbar::CORNER_COLOUR`, with its transparency token),
+  the overview's canvas, the drawn Areas' lines (`areas/view.rs`), the edit panel's width
+  ("Panel width"), the tooltip's width, corners and measuring.
+- Not built: the parts inside a Sand as levels of their own (a Sand is one level); the tiling gap
+  is saved, not applied (the Stage takes none on its own).
+- To check at the first compile and run: `tests/` that compare a colour of a style with a `look`
+  constant (compare with `w.theme().colour(look::INK)`); the edit panel's geometry test under a
+  theme whose Padding is not 8 (`RESERVE` is a padding, which the theme's ratio multiplies).

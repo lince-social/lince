@@ -13,8 +13,6 @@ use std::{
     process::{Command, Stdio},
 };
 
-use lince_host::testing::InterfaceSelection;
-
 mod ailuros;
 mod android;
 mod android_clean;
@@ -287,7 +285,7 @@ fn dispatch() -> Result<()> {
         Some("check") => {
             checked(cargo_command().arg("check").args(&extra))?;
             if extra.is_empty() {
-                test_interface(InterfaceSelection::All)?;
+                test_interface("all")?;
             }
             Ok(())
         }
@@ -299,13 +297,15 @@ fn dispatch() -> Result<()> {
         }
         Some("test-interface") => {
             let selection = match extra.as_slice() {
-                [] => InterfaceSelection::All,
+                [] => "all",
                 [selection] => selection
                     .to_str()
-                    .ok_or("Interface selection must be UTF-8")?
-                    .parse()?,
+                    .filter(|selection| !selection.is_empty() && !selection.starts_with('-'))
+                    .ok_or("Interface selection must be all, protein, edit, input or a tag")?,
                 _ => {
-                    return Err("usage: cargo xtask test-interface [all|protein|edit|input]".into());
+                    return Err(
+                        "usage: cargo xtask test-interface [all|protein|edit|input|TAG]".into(),
+                    );
                 }
             };
             test_interface(selection)
@@ -396,7 +396,7 @@ fn dispatch() -> Result<()> {
             );
             println!("One test: cargo xtask test -p <package> <test-name> -- --exact");
             println!(
-                "test-interface [all|protein|edit|input] runs the selected fast Laboratory rules with Protein Add filter first."
+                "test-interface [all|protein|edit|input|TAG] runs the selected Interface cases by the driver, the mandatory Protein case first, each on a temporary Cell (never Lince's data)."
             );
             println!(
                 "ship tests a snapshot, commits and pushes it, waits for its Linux workflow, and installs its verified Nix release; ship --help lists options."
@@ -429,24 +429,20 @@ fn checked(command: &mut Command) -> Result<()> {
     }
 }
 
-fn test_interface(selection: InterfaceSelection) -> Result<()> {
-    checked(
-        cargo_command()
-            .env(InterfaceSelection::ENV, selection.name())
-            .args([
-                "test",
-                "--locked",
-                "-p",
-                "lince-interface",
-                "--features",
-                "native-presentation",
-                "--lib",
-                "native::laboratory::interface::fast_interface_rules",
-                "--",
-                "--exact",
-                "--nocapture",
-            ]),
-    )
+/// The interface's cases, by the driver (`lince-next drive --suite`): the bundled cases of the
+/// selection, the mandatory Protein case first, each in a process of its own on a temporary data
+/// directory and Cell, on the Stage's null host (no GPU, no window).
+fn test_interface(selection: &str) -> Result<()> {
+    checked(cargo_command().args([
+        "run",
+        "--locked",
+        "-p",
+        "lince-next",
+        "--",
+        "drive",
+        "--suite",
+        selection,
+    ]))
 }
 
 fn check_instinct() -> Result<()> {

@@ -75,26 +75,34 @@ resolved colour with a reference: compare with `w.theme().colour(look::INK)`.
   setting a strip's gap is the Shell's).
 - *Per-item values* are saved for store items (what `next/src/store.rs` declares); a Record card
   inside an Area and the default elements take the shared theme.
-- *Sand tokens.* The Sand kinds in `crates/tools-sands` still draw with the shared look's colours;
-  `Sand background`, `Sand border`, `Sand text`, `Sand roundness`, `Sand border thickness`, `Sand
-  width` and `Sand height` are in every item's table but nothing reads them yet except the summary
-  cards and `components::look::CARD`.
+- *Sand tokens.* The Sand kinds in `crates/tools-sands` read `Sand background`, `Sand border` and
+  `Sand text` (`sand::SAND_FILL`, `SAND_EDGE`, `SAND_INK`, `SAND_MUTED`; the sweep of 28 November,
+  never compiled), as do the summary cards and `components::look::CARD`. `Sand roundness` and
+  `Sand border thickness` are not read: their defaults are 0, and a Square with no edge on a canvas
+  of its own colour would not show — the Squares keep 4 px corners and a 1 px edge until that is
+  decided. `Sand width` and `Sand height` are not read either (a new Sand's size is the store's).
 
-**The remaining sweep** (not done: seven workstreams were editing these crates). Literals left,
-by `grep -n 'rgba(' crates/<crate>/src`; each is a colour the theme does not reach yet, most of
-them light-scheme surfaces that now sit beside themed text:
-- `crates/tools-records` (17), `crates/tools-boards` (15), `crates/tools-instinct` (5),
-  `crates/tools-files` (3), `crates/tools-life` (2; and `castle/face.rs` `band_colour`, which takes
-  the alpha of a look colour: resolve it first), `crates/next` (5: `area_draw.rs` `LINE` and the
-  fixtures).
-- `crates/components`: `editor.rs` (its own light palette and syntax colours), `terminal.rs` (the
-  terminal's palette, to stay literal), `protein.rs` (a summary colour and an arrow colour that go
-  to the Stage: literals, to be resolved from tokens with `theme::literal`).
-- `crates/tools-sands`: the Sand tokens above.
-- `crates/controls/src/colour.rs`: the picker's white square, checkerboard and markers stay literal
-  by design.
-- `crates/tools-fiote`, `tools-spaces`, `tools-trust`, `tools-insight`, `tools-ide`, `tools-sync`,
-  `tools-media`: no colour literals found; they follow the theme through `look`.
+**The sweep of the literals** (done on 28 November, one commit a crate; code only, never
+compiled). What `grep -n 'rgba(' crates/<crate>/src` still finds is literal on purpose:
+
+| Crate | Done | Left literal, and why |
+| --- | --- | --- |
+| `tools-records` | `kit`'s colours are the shared look's references, with `EDGE`, `EMPHASIS`, `CODE_FILL`; the description's Markdown look and the Record card's border read them | the card's shadow (no token); `rules::literal` (a rule's colour is data) |
+| `tools-boards` | `kit` likewise (`EDGE`, `EMPHASIS`, `CODE`, `CODE_FILL`); the messages' Markdown look | the notification panel's two shadows |
+| `tools-instinct` | the reader's Markdown look | — |
+| `tools-files` | nothing to change | a document's page (white paper under rendered pixels); a run's output (a terminal's palette) |
+| `tools-life` | the Time Castle's face: `face::Look::themed(w, item)` gives the Clock tokens and the Sand background as literals (a tracked read: the drawing effects run again), `face::FACE`/`EVENTS`/`PRESENT`/`SECONDARY` are references for styles; `Ctx` carries no look | `Look::default()` (TC93's light values, for what has no World) and `from_hsl` (a computed colour) |
+| `next` | `area_draw` (`LINE` the accent, `VEIL` the accent at 10/255), `effect_editor::SMALL` | the two fixtures' ink in `programs.rs` (test programs); `canvas_host/native_parts.rs` (token values, codex's) |
+| `components` | `editor.rs`: text, page, find bar, file status, `FINDING` (the error colour); `protein.rs`: the Area's frame (Sand background, card's edge), a spawned card's colour (resolved for the Stage), the default arrow and its label (references; the effect follows the theme) | `editor.rs`'s syntax table and `terminal.rs`'s palette (data) |
+| `tools-sands` | the Sand tokens (see "Known limits") | — |
+| `tools-workspace` | — | the two scrims (`confirm::DIM`, `chooser::DIM`), the picker's swatch and an Area's own colour (data) |
+| `controls` | — | `look::SCRIM`, the shadows, `colour.rs`'s white square, checkerboard and markers |
+| `tools-ide`, `tools-insight`, `tools-trust`, `tools-desktop` | no literals | — |
+| codex's (`tools-fiote`, `tools-spaces`, `tools-sync`, `tools-media`) | not touched | — |
+
+Tests that compare a drawn colour with a constant must compare with the resolved colour:
+`crates/tools-life/tests/castle.rs` still expects `Look::default().present` and `look::INK` where
+the castle now draws `Theme::default().colour(face::PRESENT)` and the resolved ink.
 
 ## Round 4 (2026-11-28, Elements active again)
 
@@ -331,12 +339,17 @@ the sites (string literals equal to a catalogue text, outside tests):
 | --- | --- |
 | `controls` | done (the schedule editor's four; nothing else has a key) |
 | `tools-workspace` | done: edit panel, toolbar, confirmations, customization, overview, pickers, refusals, switcher, tutorial card, item bar's Delete, Areas page, shortcut editor (command names and the reference through `tr_text`). Left as English: `lib.rs`'s default elements' titles, `palette::STAGE_COMMANDS`, `areas::Tool::label`, `item::bar::ORDER` (tables of constants) |
-| `tools-boards` | notifications and ontology done; left: `calendar.rs` (Start, Apply), `date_picker.rs`, `communication.rs` (Close), `threads/` (Edit, Delete, Cancel, Remove, Stop, Message), `ontology/knowledge.rs` |
-| `tools-records` | the plain buttons and status lines done (`kit::tr`: Loading, Saving, Cancel, Back, Remove, Stop, Save); left: labels that are also names tests and lessons look for (the Protein editor's presses, `create::Input`, `view::Prop`, the query's field names), `body.rs` and `description.rs` (were being edited) |
+| `tools-boards` | done: notifications, ontology, the threads' Edit, Delete, Cancel, Remove and Stop, the call bar's Close, the calendar's Apply. Left as English: the calendar's and the date picker's "Start" (beside "End", which has no key; the catalogue's `Start` is the verb), the composer's accessible name "Message" (not shown), `ontology/knowledge.rs`'s `UPDATE_FIELDS` and `ontology::TABS` (tables of constants) |
+| `tools-records` | done: the plain buttons and status lines (`kit::tr`: Loading, Saving, Cancel, Back, Remove, Stop, Save), `body.rs`'s Cancel. Left as English: labels that are also names tests and lessons look for (the Protein editor's presses, `create::Input`, `view::Prop`, the query's field names, the description's accessible names "Description") |
 | `tools-life` | Karma's, Frequency's and the Time Castle's buttons, tips and status lines done; left: tables of column names, the fields' names, the confirmations' verbs, the Time Castle's title |
-| `tools-files` | the explorer's toolbar done; left: `document.rs` (Open, Previous, Next, Zoom), `drop.rs` (Cancel), `command.rs` (Stop), the explorer's "Ready" |
-| `tools-ide` | the toolbar and the closing question done (through `tr_text`); left: `lang.rs` (Disconnect), `state.rs` (Saving) |
-| `components` (36 sites), `tools-insight` (12), `tools-trust` (6), `tools-desktop` (5), `tools-sands` (2), `tools-instinct` (1) | not swept: English |
+| `tools-files` | done: the explorer's toolbar and "Ready", the viewer's Open, Previous and Next (`tr_text`), the chooser's Cancel, the command history's Stop. Left as English: the zoom buttons' accessible names (not shown) |
+| `tools-ide` | done: the toolbar and the closing question (through `tr_text`), Disconnect, "Saving…". Left as English: `lang.rs`'s table of diagnostic severities |
+| `components` | done (`look::tr`, `look::tr_text`, `look::Tr` re-exported by `components::look`): the castles' Add and Delete, the editor's "Saving…", the Kanban's Settings, Resume, Apply, Cancel, the organ's Delete, the Protein Area's "Loading…", its panel's Square, Edit, Up, Remove, Cancel, the Todo focus's title, "Use Protein", "Refresh", the ids toggle, "Undo completion", "Add task". Left as English: accessible names set apart from the label (tests and lessons look for them), `kanban::COLUMNS`, the "Due"/"Start" pair, the Todo focus's status constants (`CONNECTING`, `LOADING`: compared as text), `on`/`off` inside the panel's sentences |
+| `tools-insight` | done: Laboratory, "Download and restart", "Check for updates", the fallback title "Source", Pause/Resume of an Area, on/off of Inspection's toggles. Left: JSON keys, the revision "unknown" (data) |
+| `tools-trust` | done: Stop; the section tabs' labels through `tr_text` (`state::SECTIONS` stays the English names). Left: JSON keys and states inside result lines (data) |
+| `tools-desktop` | done: the opening rules' Edit and "Loading…". Left as English: the words inside `model.rs`'s summaries (the model is free of Content; the sentences have no key) |
+| `tools-sands` | done: `settings::RESET` shown through `tr_text`. `sand::SQUARE` is an accessible name: English |
+| `tools-instinct` | done: the reader's Find |
 | codex's: `tools-sync` (33), `tools-spaces` (25), `tools-fiote` (18), `tools-media` (4) | not touched; `tools-spaces` reads `Token::text()` (the language of the start) |
 
 Also not done: the lesson targets in `crates/next/src/instinct.rs` and the Program's command

@@ -81,6 +81,11 @@ pub fn direct(program: &str, arguments: &[String], directory: Option<&std::path:
     as_client(command, socket, x_display)
 }
 
+/// What a program started by Lince is told of its session (`XDG_SESSION_TYPE`,
+/// `XDG_CURRENT_DESKTOP`, `XDG_SESSION_DESKTOP`): the previous Park's values.
+pub const SESSION_TYPE: &str = "wayland";
+pub const DESKTOP: &str = "Lince";
+
 /// `command` as a client of the Stage's socket (see [`program`]).
 fn as_client(mut command: Command, socket: &str, x_display: Option<u32>) -> Command {
     match x_display {
@@ -93,6 +98,12 @@ fn as_client(mut command: Command, socket: &str, x_display: Option<u32>) -> Comm
         .env("GDK_BACKEND", "wayland")
         .env("QT_QPA_PLATFORM", "wayland")
         .env("SDL_VIDEODRIVER", "wayland")
+        // The session a program finds itself in is Lince's, on Wayland, whatever started Lince
+        // (a display manager, a terminal, another desktop): what the previous Park's launcher
+        // set per program, since nothing sets it for the whole process.
+        .env("XDG_SESSION_TYPE", SESSION_TYPE)
+        .env("XDG_CURRENT_DESKTOP", DESKTOP)
+        .env("XDG_SESSION_DESKTOP", DESKTOP)
         .stdin(Stdio::null());
     lince_stage::gpu::driver_env::remove_from(&mut command);
     command

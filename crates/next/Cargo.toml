@@ -28,14 +28,6 @@ harness = false
 cc = "1.2"
 
 [dependencies]
-lince-hand-input = { path = "../hand-input" }
-lince-tools-media = { path = "../tools-media" }
-lince-map = { path = "../map", default-features = false, features = ["software"] }
-futures.workspace = true
-zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
-lince-media = { workspace = true, features = ["native"] }
-tempfile = "=3.27.0"
-tempfile = "=3.27.0"
 # The saved scene and its journal.
 lince-scene = { path = "../scene" }
 lince-journal = { path = "../journal" }
@@ -52,6 +44,8 @@ transport = { workspace = true, features = ["terminal"] }
 utils = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 serde_json = { workspace = true }
+serde.workspace = true
+toml.workspace = true
 # The core: the Stage, Content and the rings between them.
 lince-content = { path = "../content" }
 lince-stage = { path = "../stage" }
@@ -68,38 +62,43 @@ lince-tools-boards = { path = "../tools-boards" }
 # The shapes of tools hosted in other tools' views (P-74): the Program adapts the providers into
 # them and installs them with `World::set_ext`.
 lince-tool-hosts = { path = "../tool-hosts" }
-lince-tools-spaces = { path = "../tools-spaces" }
-lince-tools-sync = { path = "../tools-sync" }
-schemars.workspace = true
-lince-tools-fiote = { path = "../tools-fiote" }
-lince-controls = { path = "../controls" }
-glam = "=0.30.10"
-gltf = { version = "=1.4.1", default-features = false, features = ["names", "utils"] }
-lince-av = { path = "../av", features = ["device"] }
-async-io = "=2.6.0"
-base64.workspace = true
-hound = "=3.5.1"
-pulldown-cmark = { version = "=0.13.6", default-features = false }
-resvg = { version = "=0.48.1", default-features = false }
-lince-i18n.workspace = true
-lince-ithkuil.workspace = true
-serde.workspace = true
-toml.workspace = true
 # The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
 # and actions the adapter answers.
 lince-tools-life = { path = "../tools-life" }
-# Instinct: the handbook reader, the handbook import and the daily habit helper.
-lince-tools-instinct = { path = "../tools-instinct" }
-# The Trust Castle, and the typed contract of the runs the adapter answers.
-lince-tools-trust = { path = "../tools-trust" }
-# The tools that explain the running program (Information, Inspection, the influence report, the
-# Source view), and the typed contract of their queries and actions the adapter answers.
-lince-tools-insight = { path = "../tools-insight" }
 # What reads Karma's rule language and the Frequency form for Life's adapter (`adapter/life/`): the
 # renderer-independent view models, used as they are.
 lince-presentation-models = { workspace = true, features = ["models"] }
 # The firmware project, serial ports and device setup behind the Karma Castle's Ailuros steps.
 lince-ailuros = { workspace = true }
+# The Trust Castle, and the typed contract of the runs the adapter answers.
+lince-tools-trust = { path = "../tools-trust" }
+# Instinct: the handbook reader, the handbook import and the daily habit helper.
+lince-tools-instinct = { path = "../tools-instinct" }
+# The tools that explain the running program (Information, Inspection, the influence report, the
+# Source view), and the typed contract of their queries and actions the adapter answers.
+lince-tools-insight = { path = "../tools-insight" }
+lince-tools-spaces = { path = "../tools-spaces" }
+lince-tools-sync = { path = "../tools-sync" }
+schemars.workspace = true
+lince-tools-fiote = { path = "../tools-fiote" }
+lince-hand-input = { path = "../hand-input" }
+lince-tools-media = { path = "../tools-media" }
+lince-map = { path = "../map", default-features = false, features = ["software"] }
+futures.workspace = true
+zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+lince-controls = { path = "../controls" }
+glam = "=0.30.10"
+gltf = { version = "=1.4.1", default-features = false, features = ["names", "utils"] }
+lince-av = { path = "../av", features = ["device"] }
+lince-media = { workspace = true, features = ["native"] }
+async-io = "=2.6.0"
+base64.workspace = true
+hound = "=3.5.1"
+tempfile = "=3.27.0"
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+resvg = { version = "=0.48.1", default-features = false }
+lince-i18n.workspace = true
+lince-ithkuil.workspace = true
 # The Record tools (a Record's full view, the Extension Editor), and the typed contract of their
 # queries and actions the adapter answers.
 lince-tools-records = { path = "../tools-records" }
@@ -124,10 +123,13 @@ image = { workspace = true }
 ksni = { version = "=0.3.7", default-features = false, features = ["async-io"] }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.
 lince-compositor = { path = "../compositor" }
+# Each calibrated projector is an ordinary xdg-shell client with opaque shared-memory buffers.
+wayland-client = "=0.31.15"
+wayland-protocols = { version = "=0.32.13", features = ["client", "staging"] }
 # The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.
 lince-host-drm = { path = "../host-drm" }
 # Thread priorities (P-28): nice values per thread, without unsafe code.
-rustix = { version = "=1.1.6", features = ["process", "thread", "fs"] }
+rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "event"] }
 # `SCHED_RESET_ON_FORK` on raised threads (P-67): `sched_setscheduler`, which rustix does not wrap.
 libc = "=0.2.191"
 # The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.
@@ -165,9 +167,6 @@ jemalloc = ["dep:tikv-jemallocator", "dep:tikv-jemalloc-sys"]
 
 [dev-dependencies]
 tempfile = "=3.27.0"
-# A real Wayland program for the program-window glue's tests.
-wayland-client = "=0.31.15"
-wayland-protocols = { version = "=0.32.13", features = ["client"] }
 
 [lints]
 workspace = true

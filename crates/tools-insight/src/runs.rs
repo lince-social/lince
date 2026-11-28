@@ -11,6 +11,9 @@ pub enum InsightRun {
     /// `.lingua` document with an optional fragment, a folder, or a Record's id or name. Answered
     /// with a [`SourceAnswer`]; a refusal carries the backend's reason (SV19).
     OpenSource { address: Arc<str> },
+    /// The source state of the Record the run is started on (`World::run`'s `record`; SV65):
+    /// answered with a [`RecordState`].
+    RecordState,
 }
 
 impl InsightRun {
@@ -18,14 +21,30 @@ impl InsightRun {
     pub fn spec(&self) -> String {
         match self {
             InsightRun::OpenSource { address } => format!("insight open source: {address}"),
+            InsightRun::RecordState => RECORD_STATE.to_string(),
         }
     }
 
     /// The Insight run `spec` names, if it is one.
     pub fn parse(spec: &str) -> Option<InsightRun> {
+        if spec == RECORD_STATE {
+            return Some(InsightRun::RecordState);
+        }
         spec.strip_prefix("insight open source: ").map(|address| InsightRun::OpenSource { address: address.into() })
     }
 }
+
+const RECORD_STATE: &str = "insight record state";
+
+/// A Record's source state (SV65–SV71), as the adapter gives it: `record` (its uid), `resource`
+/// (its media reference as the backend holds it, or null), `related` (each `{"uri","predicate",
+/// "direction"}` for an address or `{"uid","title","quantity","predicate","direction"}` for a
+/// Record, `direction` being `"out"` or `"in"`), and the controls the Record declares that a card
+/// may offer: `quantities` (each `{"label","index"}`) and `actions` (each `{"label","index"}`;
+/// only assertions, retractions and exact quantities, at most 32), `index` being the control's
+/// place in the Record's own list, which [`crate::actions::InsightAction::RecordControl`] names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RecordState(pub serde_json::Value);
 
 /// The backend's answer to opening a source, as it gives it: `records` with `documents` (a Lingua
 /// source or a text file), `files` (a folder), `entry` and `fragment` (the address it resolved),
@@ -42,6 +61,7 @@ mod tests {
     fn the_run_round_trips() {
         let run = InsightRun::OpenSource { address: "file:///trails/Lince.lingua#intro: a".into() };
         assert_eq!(InsightRun::parse(&run.spec()), Some(run));
+        assert_eq!(InsightRun::parse(&InsightRun::RecordState.spec()), Some(InsightRun::RecordState));
         assert_eq!(InsightRun::parse("life ask"), None);
     }
 }

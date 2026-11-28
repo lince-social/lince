@@ -1126,6 +1126,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // the Stage's own end; the main thread sleeps on it, so a session at rest wakes nothing.
     let (session_end, session_ended) = mpsc::channel::<()>();
     let stage_ended = session_end.clone();
+    // A restart after an update (insight, IF18–IF21): asked for on the Content thread once the
+    // user's work is saved; it ends the wait below as a logout does.
+    let restart = crate::insight::Restart::new(session_end.clone());
+    let content_restart = restart.clone();
     if opts.session {
         feed.logout = Some(session_end);
     }
@@ -1255,6 +1259,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::trust::install(&mut c.w, content_uids.clone());
         // Insight (P-69): the edit panel's Information page, Inspection's toggles and the influence report.
         crate::insight::install(&mut c.w, park_session, content_uids.clone());
+        crate::insight::hear_restart(&mut c.w, park_session, content_restart);
         crate::spaces::tools::install(&mut c.w, content_uids.clone());
         crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
         // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
@@ -2100,7 +2105,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     } else if !hold.is_zero() {
         let before = ProcSample::take();
         let start = now();
-        thread::sleep(hold);
+        // The hold ends early when the Stage ends by itself or a restart was asked for (insight).
+        let _ = session_ended.recv_timeout(hold);
         phases.push(Phase { name: "hold", start, end: now() });
         hold_cpu = Some(ProcSample::take().since(&before));
     }
@@ -2317,8 +2323,14 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     });
     practice.stop();
     if let Some(worker) = practice_worker { backend.block_on(worker).map_err(io::Error::other)?; }
+    // "Save and restart" (insight, IF18–IF21): the new program file, when the update service has
+    // installed one, once everything here has stopped and saved.
+    let restart_to = restart.wanted().then(|| backend.cell().information.as_ref().filter(|i| i.ready_to_restart()).map(|i| i.state.borrow().executable.clone())).flatten();
     backend.shutdown();
     journal.close();
+    if let Some(program) = restart_to {
+        return Err(crate::insight::start_again(&program));
+    }
     Ok(record)
 }
 

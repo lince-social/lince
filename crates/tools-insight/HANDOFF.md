@@ -5,18 +5,27 @@ the **influence report** (pages and sections of the edit panel, hosted through
 `crates/tool-hosts` keys) and the **Source view** (a canvas item). Built by
 `crates/components/PORTING.md`; what each line of the old modules became is `PARITY.md`.
 
-## State (28 November)
+## State (28 November, round 2)
 
-**Written and compiled, never run** (the owner's order: code and `cargo check` only). Unit tests
-are beside the code (`queries`, `actions`, `runs`, `information`, `influence`, `outline`,
-`outline/tree`, and in the Program `insight`, `adapter/insight`); none has run.
+**Written, never run.** What compiled: this crate (`cargo check --all-targets`, after the last
+edit here), `lince-tool-hosts`, and Content, Stage and Dynamics with the evaluation path.
+**The Program's side of round 2 was never type-checked** (`crates/next/src/insight.rs`,
+`adapter/insight.rs`, the four edits in `window.rs`): the shared tree did not compile for other
+workstreams' mid-edits — one pass got as far as lince-next's name resolution, with no error in
+these files — and then the owner ordered no more `cargo` (28 November); `main` makes one compile
+pass at the end. Unit tests
+are beside the code (`queries`, `actions`, `runs`, `information`, `influence`, `source_card`,
+`outline`, `outline/tree`; in Content `explain`; in the Program `insight`, `adapter/insight`);
+none has run.
 
 | Part | Crate side | Program side |
 | --- | --- | --- |
-| Information page, Sync activity | `src/information.rs`, `queries.rs`, `actions.rs`, `rows.rs` | `crates/next/src/insight.rs` (install lines), `adapter/insight.rs` (two computed queries, six actions) |
-| Inspection's toggles | `src/inspection.rs`, `selection.rs` | install line |
-| Influence report | `src/influence.rs` | install line; **no `Rules` given yet** |
+| Information page, Sync activity | `src/information.rs`, `queries.rs`, `actions.rs`, `rows.rs` | `crates/next/src/insight.rs` (install lines, the key `SyncActivity`), `adapter/insight.rs` (two computed queries, six actions) |
+| Inspection's toggles, Click and Hover | `src/inspection.rs`, `selection.rs` | install line |
+| Influence report | `src/influence.rs` | install line; the evaluation comes through Content (`lince_content::explain`); the rule settings are the Program's (`crates/next/src/workspace/config.rs`, codex's, `Insight::set_rules`) |
 | Source view | `src/source.rs`, `outline.rs`, `outline/tree.rs`, `runs.rs` | kind `insight.source` (`store::TOOLS`), events, `adapter/insight.rs` (`run`) |
+| Record source card | `src/source_card.rs` | the key `RecordSourceCard`; `adapter/insight.rs` (`InspectRecord`, `record_control`) |
+| The restart after an update | the button's event | `crates/next/src/insight.rs` (`Restart`, `hear_restart`, `start_again`), four exact edits in `window.rs` |
 
 Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
 
@@ -27,51 +36,53 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
   (`rows::hold`).
 - **Information** follows the Cell's information service: the adapter's query holds the service's
   watch and a task per subscription wakes the adapter's loop through the notice log's channel
-  (`computed::Event::Notices`), ending when the subscription does. No shared adapter code changed.
-- **Sync activity** is computed again at every sync event; `Insight::sync_activity` builds the
-  section alone for the Sync Castle (it needs a key in `crates/tool-hosts`).
-- **The selection** comes from `World::on_shell` (`ShellEvent::Selection`, `ShellEvent::Mode`), one
-  listener for the crate (`selection.rs`).
-- **Source view events** (`source.rs`): `open-source` (address; the Program places a view that
-  opens it), `open-record-uid` (uid; the Program interns it and emits the Record tools'
-  `open-record`), `open-link` and `open-resource` (nothing hears them yet), and from Information
-  `open-laboratory` and `restart-for-update` (nothing hears them yet).
+  (`computed::Event::Notices`), ending when the subscription does.
+- **The selection and the hover** come from `World::on_shell` (`ShellEvent::Selection`, `Mode`,
+  `Tooltip`), one listener for the crate (`selection.rs`).
+- **The influence report** asks `World::explain(subject)` from one effect per shown report (the
+  subject, the Areas' naming and states, the rule settings, "Evaluate again"); the path is
+  `ShellRequest::Explain` → the Stage → `DynCmd::Explain` → `DynContentEvent::Influence` →
+  `World::influence`. Dynamics answers a row with no body with no lines.
+- **Events the Program hears** (`crates/next/src/insight.rs`): `open-source` (a new Source
+  view), `open-record-uid` (the Record tools' `open-record`), `open-link` (the file tools'
+  chooser), `open-resource` (a Source view, the document viewer, or a notice for media),
+  `open-laboratory` (a notice), `restart-for-update` (the restart).
+- **The source card's controls** go as `InsightAction::RecordControl { record, control }`: the
+  adapter reads the Record's own `lince.controls` through the engine's inspection and applies
+  the control at that place; engine action JSON never passes through a tool.
 
 ## What is left, in order
 
-1. **The influence report's data.** `influence::Rules` (the evaluation of one element, the rule
-   settings, the changes) has no implementation. It needs, outside this crate:
-   - Content: a request that sends `DynCmd::Explain { row, query }` for an item and a tracked read
-     of `DynContentEvent::Influence` (today `Content::dynamics` drops it);
-   - the Program: the rule settings (`WorldSettings::rules_paused`, `cycle_limit`,
-     `pending_limit` exist in Dynamics; no `Setting` reaches them) and the Areas' names, forces
-     and pauses as `influence::Evaluation`;
-   - then `insight.set_rules(Rc::new(..))` in `crates/next/src/insight.rs`.
-   Old files still unticked for this: `influence_report.rs` (the evaluation reaching the report)
-   and `influence_report/ui/controls.rs` (the controls show only with `Rules`).
+1. **Hosts that must look the keys up** (not this crate's files): the Record card and Records'
+   full view for `lince_tool_hosts::RecordSourceCard` (`crates/tools-records`, another agent's);
+   the Sync Castle for `SyncActivity` and its own "Sources" section (SV5, SV37–SV55), when it is
+   ported. `source_view.rs` stays unticked until the Sources section and the media block exist.
 2. **Inspection's marks over the canvas** (IN11–IN28): outlines, connection lines, labels, hidden
    previews. Content knows no positions; it needs a Stage overlay fed with (item, control region)
-   pairs — GPU-path work, so `main`'s word first. Old files unticked: `inspection/drawing.rs`,
-   `inspection/preparation.rs`. "Hover" has nothing behind it for the same reason.
-3. **The rest of `source_view.rs`** (unticked): the Sync Castle's "Sources" section (SV5,
-   SV37–SV55: preview with inputs and options, add to Cell, updates, Karma, audit, extract,
-   export) — the same view with more controls, to build with the Sync Castle; the Record source
-   card (SV65–SV74), which belongs in the Record cards; the media block (SV60–SV64), which waits on
-   the media tools.
-4. **The restart after an update** (IF18–IF21): lince-next has no exit that waits for saved text
-   and starts the new program file; it belongs to the switch (`crates/lince/src/main.rs` has the
-   old one). The button emits `restart-for-update`.
-5. **Rich text in a previewed Record's body** (SV32): plain text until the description is ported
-   (chunk 2); then host it through a key.
-6. The tutorial's operations (`InspectInformation`, `InspectControl`), translations of the seven
-   Information labels, the Laboratory button's listener.
+   pairs — GPU-path work, so `main`'s word first. Old files unticked and untouched:
+   `inspection/drawing.rs`, `inspection/preparation.rs`. Hover over an element's bare body needs
+   the Stage to tell Content of items entered and left (input, not drawing).
+3. **The media block** (SV59–SV69) in the Source view and the source card, and audio, video,
+   pictures and models from `open-resource`: with the media tools.
+4. **The restart by itself** once an update is installed (IF19's first half): something must
+   follow the update service while the Information page is closed (a computed query held by the
+   Program, or the adapter posting to Content), then emit `restart-for-update`.
+5. **The report's richer lines** (forces, sorting slots, size multipliers: IR9, IR11, IR13) and a
+   user's pause of one Area (IR21): Dynamics' answer has neither; `influence::Pull`, `Sorting`,
+   `AreaEntry::pausable` and `Rules::evaluation` are ready for them. "Workspace physics is
+   off" (IR8) is not said: `RuleSettings` has no physics field (adding one changes codex's
+   `Report` in `workspace/config.rs`).
+6. **Rich text in a previewed Record's body** (SV32): plain text until the description is hosted
+   through a key.
+7. The tutorial's operations (`InspectInformation`, `InspectControl`), translations of the seven
+   Information labels, the Laboratory itself (chunk 8).
 
 ## Waits on the backend
 
 - A reference from a remote Organ's Record opens through the local Cell (SV8): the adapter has no
   Organ sessions.
-- Nothing else: the information service, the update commands, the sync overview, its policy and
-  the source commands are all used as they are.
+- Nothing else: the information service, the update commands, the sync overview, its policy, the
+  source commands and the inspection of a Record are all used as they are.
 
 ## Build
 
@@ -84,6 +95,17 @@ nix develop .#interface -c env RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/inte
 
 ## Known weak points (never run)
 
+- **The restart has never run** (`crates/next/src/insight.rs`): `work_saved` reads Content's
+  fields, pending changes and text sessions; `start_again` replaces the process (`exec`) after
+  `window::run` has stopped the Stage, Content, the adapter and the Cell and closed the journal.
+  It ends a windowed run's hold early through the session's end channel; whether every thread
+  has let go of what the new process needs (the instance lock, the display) is unproven.
+- The influence report asks Dynamics once per change it can hear; a card that moved (reach,
+  boundary) is evaluated again only at "Evaluate again". Each ask wakes the subject's world for
+  a step.
+- Hover follows `ShellEvent::Tooltip` only: an element with no control that has help text is
+  never hovered.
+- The source card keeps its state in its build scope: a card rebuilt asks again.
 - `rows::hold` relies on the edit panel building a page inside a scope that is disposed when the
   tab changes (EL-11); if a host builds a page outside such a scope the query stays open.
 - The Source view's list is measured (`estimate` 26 px a row); long bodies rely on the list

@@ -3,17 +3,29 @@
 //! (`lince_tool_hosts`, EL-57) — the Information page, Inspection's toggles and the influence
 //! report — and the Source view placed when a tool emits "open-source", saved with its address.
 //!
+//! What the tools ask of the program by events is heard here too: a web page a source names
+//! ("open-link") goes to the file tools' chooser as a dropped link does; a media file
+//! ("open-resource") opens in the tool that shows it, as far as that tool exists; "Save and
+//! restart" ("restart-for-update") ends the run once the user's work is saved, and the main thread
+//! starts the new program file ([`Restart`]); the Laboratory ("open-laboratory") is not in this
+//! program yet and says so.
+//!
 //! Insight has no default elements and no store entry (SV1: references open a Source view); its
 //! seeding only marks a workspace as seen.
 
+use std::cell::Cell;
+use std::path::Path;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
+use lince_content::text::session::SaveStatus;
+use lince_tools_insight::information;
 use lince_tools_insight::source::{self, SourceDef};
 use lince_tools_insight::{Insight, Kind};
 
@@ -71,13 +83,36 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     w.set_ext(Rc::new(lince_tool_hosts::InformationPage(Rc::new(move |w: &mut World, page: NodeIdx| information.information_page(w, page)))));
     w.set_ext(Rc::new(lince_tool_hosts::InspectionToggles(Rc::new(move |w: &mut World, row: NodeIdx, workspace: u8| inspection.inspection_toggles(w, row, workspace)))));
     w.set_ext(Rc::new(lince_tool_hosts::InfluenceReport(Rc::new(move |w: &mut World, section: NodeIdx, workspace: u8| influence.influence_report(w, section, workspace)))));
+    // Parts other tools host: a Record's source card (the Record card and the full view look it
+    // up) and "Sync activity" for the end of the Sync Castle.
+    let (card, sync) = (insight.clone(), insight.clone());
+    w.set_ext(Rc::new(lince_tool_hosts::RecordSourceCard(Rc::new(move |w: &mut World, parent: NodeIdx, record: u64| card.record_source_card(w, parent, record)))));
+    w.set_ext(Rc::new(lince_tool_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent)))));
     let installed = Rc::new(Installed { insight });
     w.set_ext(installed.clone());
     let root = w.rt.root();
     let open_source = w.rt.event_name(source::OPEN_SOURCE);
     let open_uid = w.rt.event_name(source::OPEN_RECORD_UID);
     let open_record = w.rt.event_name(lince_tools_records::view::OPEN_RECORD);
+    let open_link = w.rt.event_name(source::OPEN_LINK);
+    let open_resource = w.rt.event_name(source::OPEN_RESOURCE);
+    let open_laboratory = w.rt.event_name(information::OPEN_LABORATORY);
     w.within(root, |w| {
+        // A web page a source names (SV12): what a link dropped on the canvas becomes — the file
+        // tools' chooser, which says what can show it.
+        w.listen(open_link, |w, msg| {
+            if let Some(address) = msg.payload.downcast_ref::<Arc<str>>() {
+                crate::files::canvas_drop(w, "text/uri-list", address.as_bytes());
+            }
+        });
+        // A media file a source names (SV56–SV58).
+        w.listen(open_resource, |w, msg| {
+            if let Some(resource) = msg.payload.downcast_ref::<Arc<str>>() {
+                open_resource_in(w, resource);
+            }
+        });
+        // The Laboratory (IF4) is the test driver, not in this program yet.
+        w.listen(open_laboratory, |w, _| w.notices.push(Arc::from(NO_LABORATORY)));
         // Another source, in a view of its own that opens it (SV29, SV75).
         w.listen(open_source, |w, msg| {
             if let Some(address) = msg.payload.downcast_ref::<Arc<str>>() {
@@ -98,12 +133,136 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
 
 /// Adds a Source view for `address` at the centre of the view, as one user action.
 fn add_source(w: &mut World, address: &Arc<str>) {
+    place_source(w, address, true);
+}
+
+/// Adds a Source view for `address`; `open`: it opens the address when first built.
+fn place_source(w: &mut World, address: &str, open: bool) {
     if address.len() > source::MAX_SAVED_BYTES {
         return;
     }
     let placement = crate::adding::new_placement(Content::Native { kind: Text::from(SOURCE) }, [0.0, 0.0], source::SIZE, "Source");
-    let settings = vec![(Text::from(ADDRESS), Value::Text(Text::from(&**address))), (Text::from(OPEN), Value::Bool(true))];
+    let settings = vec![(Text::from(ADDRESS), Value::Text(Text::from(address))), (Text::from(OPEN), Value::Bool(open))];
     crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
+}
+
+pub const NO_LABORATORY: &str = "The Laboratory is not available in this program yet.";
+pub const NO_PLAYER: &str = "Audio, video, pictures and models a source names open in the media tools, which are not available here yet.";
+pub const NO_RESOURCE: &str = "This reference names no address to open.";
+
+/// Where a resource a source names opens (SV56–SV58), by its media type.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Opens {
+    /// A Lingua document: a new Source view, filled in and not opened (SV56).
+    Source,
+    /// Audio, video, a picture or a model (SV56, SV57): the media tools'.
+    Media,
+    /// A PDF, an EPUB and anything else (SV58): the document viewer.
+    Document,
+}
+
+fn opens(media_type: &str) -> Opens {
+    let t = media_type.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    match &*t {
+        "text/x-lingua" => Opens::Source,
+        _ if t.starts_with("audio/") || t.starts_with("video/") || t.starts_with("image/") || t.starts_with("model/") => Opens::Media,
+        _ => Opens::Document,
+    }
+}
+
+/// Opens the resource of an "open-resource" event — the backend's resource as JSON text, with
+/// its `uri` and `media_type` — at the centre of the view, as one user action.
+fn open_resource_in(w: &mut World, resource: &str) {
+    let data: serde_json::Value = serde_json::from_str(resource).unwrap_or_default();
+    let (Some(uri), media_type) = (data["uri"].as_str().filter(|u| !u.is_empty()), data["media_type"].as_str().unwrap_or("")) else {
+        return w.notices.push(Arc::from(NO_RESOURCE));
+    };
+    match opens(media_type) {
+        Opens::Source => place_source(w, uri, false),
+        Opens::Media => w.notices.push(Arc::from(NO_PLAYER)),
+        Opens::Document => {
+            use lince_tools_files::document;
+            let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::files::DOCUMENT) }, [0.0, 0.0], document::SIZE, data["title"].as_str().filter(|t| !t.is_empty()).unwrap_or("Document"));
+            let settings = vec![(Text::from(crate::files::key::DOC_SOURCE), Value::Text(Text::from(uri)))];
+            crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
+        }
+    }
+}
+
+/// The program's way out for a restart after an update (IF18–IF21): asked for on the Content
+/// thread once the user's work is saved, done by the main thread after its normal exit, so what
+/// is saved is saved. **Written and compiled, never run.**
+#[derive(Clone, Debug)]
+pub struct Restart {
+    wanted: Arc<AtomicBool>,
+    /// Ends the main thread's wait, as a logout does.
+    end: mpsc::Sender<()>,
+}
+
+impl Restart {
+    pub fn new(end: mpsc::Sender<()>) -> Restart {
+        Restart { wanted: Arc::default(), end }
+    }
+
+    /// The restart was asked for: after its normal exit the program starts its new file.
+    pub fn wanted(&self) -> bool {
+        self.wanted.load(Ordering::Acquire)
+    }
+
+    fn ask(&self) {
+        self.wanted.store(true, Ordering::Release);
+        let _ = self.end.send(());
+    }
+}
+
+/// How often the restart looks again while text is still being saved, and for how long.
+const RESTART_RETRY_NS: u64 = 250_000_000;
+const RESTART_TRIES: u32 = 240;
+pub const RESTART_WAITS: &str = "The restart is still waiting for text to be saved. Look at the fields that report an error, then choose \"Save and restart\" again.";
+
+/// The user's work is saved (IF19): no text field is composing, no change waits for the backend's
+/// answer, and every Record text is on disk (saved, or saved here and still syncing).
+fn work_saved(w: &World) -> bool {
+    w.fields.values().all(|f| !f.field.is_composing()) && w.store.pending_mutations() == 0 && w.store.sessions.values().all(|s| matches!(s.status, SaveStatus::Clean | SaveStatus::Journaled))
+}
+
+/// Hears "Save and restart" (IF18): once the user's work is saved the run ends and the main
+/// thread starts the program again from its new file. In a Park session nothing restarts: the new
+/// version runs after logging out (IF20). While text is still being saved it looks again four
+/// times a second, for a minute; then it says so and waits for the user.
+pub fn hear_restart(w: &mut World, session: bool, restart: Restart) {
+    let root = w.rt.root();
+    let name = w.rt.event_name(information::RESTART_FOR_UPDATE);
+    let waiting = Rc::new(Cell::new(false));
+    w.within(root, |w| {
+        w.listen(name, move |w, _| {
+            // One wait at a time; once asked, the program is on its way out.
+            if session || restart.wanted() || waiting.replace(true) {
+                return;
+            }
+            restart_when_saved(w, restart.clone(), waiting.clone(), RESTART_TRIES);
+        });
+    });
+}
+
+fn restart_when_saved(w: &mut World, restart: Restart, waiting: Rc<Cell<bool>>, tries: u32) {
+    if work_saved(w) {
+        waiting.set(false);
+        return restart.ask();
+    }
+    if tries == 0 {
+        waiting.set(false);
+        return w.notices.push(Arc::from(RESTART_WAITS));
+    }
+    w.after(RESTART_RETRY_NS, move |w| restart_when_saved(w, restart, waiting, tries - 1));
+}
+
+/// Starts the program again from `program` with this run's arguments, in this process's place
+/// (IF19). Called by the main thread after everything has stopped and saved; it returns only when
+/// the new file could not be started, with why.
+pub fn start_again(program: &Path) -> std::io::Error {
+    use std::os::unix::process::CommandExt;
+    std::process::Command::new(program).args(std::env::args_os().skip(1)).exec()
 }
 
 /// A Source view's settings as the saved scene holds them: a view that was saved never opens by
@@ -156,5 +315,27 @@ mod tests {
         assert!(!source_def(&source_settings(&def)).open, "SV83");
         let long = "x".repeat(source::MAX_SAVED_BYTES + 1);
         assert!(source_def(&[(Text::from(ADDRESS), Value::Text(Text::from(long.as_str())))]).address.is_empty(), "SV81");
+    }
+
+    #[test]
+    fn a_resource_opens_by_its_media_type() {
+        assert_eq!(opens("text/x-lingua"), Opens::Source, "SV56");
+        assert_eq!(opens("Text/X-Lingua; charset=utf-8"), Opens::Source);
+        for media in ["audio/mpeg", "video/webm", "image/png", "model/gltf-binary"] {
+            assert_eq!(opens(media), Opens::Media, "SV56, SV57: {media}");
+        }
+        for other in ["application/pdf", "application/epub+zip", "application/zip", ""] {
+            assert_eq!(opens(other), Opens::Document, "SV58: {other}");
+        }
+    }
+
+    #[test]
+    fn asking_for_the_restart_ends_the_wait_and_is_remembered() {
+        let (end, ended) = mpsc::channel();
+        let restart = Restart::new(end);
+        assert!(!restart.wanted() && ended.try_recv().is_err());
+        restart.clone().ask();
+        assert!(restart.wanted(), "the main thread's copy sees it");
+        assert!(ended.try_recv().is_ok(), "the wait ends as at a logout");
     }
 }

@@ -248,6 +248,33 @@ pub struct InspectionToggles(pub Rc<ForCanvas>);
 #[derive(Clone)]
 pub struct InfluenceReport(pub Rc<ForCanvas>);
 
+/// Insight's Record source card (Records' SV65–SV74), hosted by a Record's card and its full
+/// view: `(world, parent, record)` builds, for a Record that has them, its media reference with
+/// "Open source", the sources and Records related to it, its exact-quantity buttons and its
+/// declared changes, with "Refresh state" and one status line. It asks the backend when built and
+/// keeps nothing once its rows go. With none installed the host shows nothing there.
+#[derive(Clone)]
+pub struct RecordSourceCard(pub Rc<ForRecord>);
+
+/// Insight's "Sync activity" (Records' IF26–IF41), hosted at the end of the Sync Castle:
+/// `(world, parent)` builds the section — summary, limits, the history toggle, queues, pending
+/// items and the history — under `parent`. It is the section of the edit panel's Information
+/// page: both copies share one query, open while either shows.
+#[derive(Clone)]
+pub struct SyncActivity(pub Rc<ForPage>);
+
+impl std::fmt::Debug for RecordSourceCard {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RecordSourceCard")
+    }
+}
+
+impl std::fmt::Debug for SyncActivity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SyncActivity")
+    }
+}
+
 impl std::fmt::Debug for InspectionToggles {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("InspectionToggles")

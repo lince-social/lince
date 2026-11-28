@@ -736,6 +736,11 @@ snapshot, in that file only, so its dependents could not be checked again at tha
 hunks in `store.rs`, `window.rs` and `main.rs` were read against the new HEAD (every name they
 use exists there).
 
+## From Insight, round 2 (28 November; code only, never run)
+
+- `src/insight.rs` hears `open-link`, `open-resource`, `open-laboratory` and `restart-for-update`, and installs the keys `RecordSourceCard` and `SyncActivity`; `adapter/insight.rs` has the Record inspection run and the declared-control action.
+- `window.rs`, four exact edits for the restart after an update (`insight::Restart`): made beside the session's end channel, heard after `insight::install`, the hold ends early on it, and after `backend.shutdown()` the new program file is started. **Never run**: see `crates/tools-insight/HANDOFF.md`, "Known weak points".
+
 ## Build, test, measure
 
 All cargo commands go through the shared guard (07 §4); the scripts do it.

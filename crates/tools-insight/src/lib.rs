@@ -14,6 +14,7 @@
 //! | [`inspection`] | the five toggles and the inspected element's wiring |
 //! | [`influence`] | "Rules affecting a Sand": the report and its controls |
 //! | [`source`], [`outline`] | the Source view and its outline of documents |
+//! | [`source_card`] | a Record's source card: its resource, related sources and Records, declared controls |
 //! | [`queries`], [`actions`], [`runs`] | the typed contract with the Program's adapter |
 //!
 //! The Program installs the tools once ([`Insight::install`]) and gives the edit panel its pages
@@ -29,6 +30,7 @@ mod rows;
 pub mod runs;
 mod selection;
 pub mod source;
+pub mod source_card;
 
 /// Fields the tools read beyond the Program's Record fields, by name: the Program's catalogue must
 /// name them (`05x`: Content never hard-codes an id). Insight's range there is 500–539: what a row
@@ -76,7 +78,7 @@ impl Insight {
         let scope = w.new_scope_in(root);
         let (selection, information) = w.within(scope, |w| (selection::Selection::install(w), Rc::new(information::State::new(w))));
         let inspection = Rc::new(inspection::State::new(scope, selection.clone()));
-        let influence = Rc::new(influence::State::new(scope, selection));
+        let influence = Rc::new(influence::State::new(w, scope, selection));
         Insight { shared: Rc::new(Shared { sources: Rc::default(), information, inspection, influence }) }
     }
 
@@ -86,9 +88,15 @@ impl Insight {
         self.shared.information.set_park(w, on);
     }
 
-    /// The Program's rule evaluation and rule settings, for the influence report.
+    /// The Program's rule settings (and an evaluation of its own, if it has one) for the influence
+    /// report. Given before the first report is built; later, use [`Insight::give_rules`].
     pub fn set_rules(&self, rules: Rc<dyn influence::Rules>) {
         self.shared.influence.set_rules(rules);
+    }
+
+    /// As [`Insight::set_rules`], and a report already built shows its rule controls at once.
+    pub fn give_rules(&self, w: &mut World, rules: Rc<dyn influence::Rules>) {
+        self.shared.influence.give_rules(w, rules);
     }
 
     /// The edit panel's Information page (`lince_tool_hosts::InformationPage`).
@@ -109,6 +117,11 @@ impl Insight {
     /// The influence report on the General page (`lince_tool_hosts::InfluenceReport`).
     pub fn influence_report(&self, w: &mut World, section: NodeIdx, workspace: u8) {
         influence::report(w, &self.shared.influence, section, workspace);
+    }
+
+    /// The source card of `record` (`lince_tool_hosts::RecordSourceCard`), under `parent`.
+    pub fn record_source_card(&self, w: &mut World, parent: NodeIdx, record: lince_content::bus::RecordId) {
+        source_card::card(w, parent, record);
     }
 
     /// The builder of an item of `kind`.

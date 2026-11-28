@@ -12,14 +12,14 @@
 
 use std::sync::Arc;
 
-use lince_tools_insight::actions::InsightAction;
+use lince_tools_insight::actions::{Control, InsightAction};
 use lince_tools_insight::queries::{self, Availability, Info, InsightQuery, Line, Phase, SyncSummary};
 use nucleus::sync::{Destination, Direction, Instance, Outcome};
 use serde_json::{Value as J, json};
 
 use super::runs::{Run, RunCtx, Work};
 use crate::bus::{MutationId, MutationOk, Reply, SubId};
-use lince_tools_insight::runs::{InsightRun, SourceAnswer};
+use lince_tools_insight::runs::{InsightRun, RecordState, SourceAnswer};
 
 /// The Cell's information service as one row.
 pub struct Information {
@@ -172,10 +172,76 @@ async fn sync_rows(engine: &engine::Engine, pages: u32) -> Result<Vec<J>, String
 }
 
 /// Insight's run parser, for `runs::RUNNERS`: `None` for another tool's spec.
-pub fn run(spec: &str, _record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
+pub fn run(spec: &str, record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     Some(match InsightRun::parse(spec)? {
         InsightRun::OpenSource { address } => Ok(Box::new(OpenSource { address }) as Box<dyn Run>),
+        InsightRun::RecordState => match record {
+            Some(uid) => Ok(Box::new(InspectRecord { record: uid.to_string() }) as Box<dyn Run>),
+            None => Err("A Record's source state is asked for a Record.".into()),
+        },
     })
+}
+
+/// A Record's source state (SV65): the engine's own inspection through the local Cell, cut to
+/// what a card may show and offer (`runs::RecordState`).
+struct InspectRecord {
+    record: String,
+}
+
+impl Run for InspectRecord {
+    fn start(self: Box<Self>, engine: Arc<engine::Engine>, _ctx: RunCtx) -> Work {
+        Box::pin(async move {
+            let data = inspect(&engine, &self.record).await.map_err(Arc::<str>::from)?;
+            Ok(Some(Reply::new(RecordState(card_state(&data)))))
+        })
+    }
+}
+
+/// The engine's inspection of Record `record` as a source: its resource, what is related to it and
+/// the controls it declares, as far as the local session may read them.
+async fn inspect(engine: &engine::Engine, record: &str) -> Result<J, String> {
+    let request = engine::sources::Command::Inspect { record: record.to_string() };
+    let outcome = engine.act(engine::actions::Action::Sources { request }, None).await.map_err(|e| e.to_string())?;
+    Ok(outcome.data.unwrap_or(J::Null))
+}
+
+/// A declared change a card may apply (SV71): an assertion, a retraction or an exact quantity,
+/// nothing else of the engine's actions.
+fn declared_change(action: &J) -> Option<engine::actions::Action> {
+    use engine::actions::Action;
+    serde_json::from_value::<Action>(action.clone()).ok().filter(|a| matches!(a, Action::AssertRecord { .. } | Action::RetractRecord { .. } | Action::SetQuantityExact { .. }))
+}
+
+/// The inspection cut to a card's state: each offered control with its place in the Record's own
+/// list, which `InsightAction::RecordControl` names; the engine's action JSON never leaves here.
+fn card_state(data: &J) -> J {
+    let list = |v: &J| v.as_array().cloned().unwrap_or_default();
+    let controls = &data["controls"];
+    let quantities: Vec<J> = list(&controls["quantities"]).iter().enumerate().filter(|(_, c)| c["label"].is_string() && c["value"].is_string()).map(|(i, c)| json!({ "label": c["label"], "index": i })).collect();
+    let actions: Vec<J> = list(&controls["actions"]).iter().enumerate().filter(|(_, c)| declared_change(&c["action"]).is_some()).map(|(i, c)| json!({ "label": c["label"].as_str().unwrap_or(""), "index": i })).collect();
+    let related: Vec<J> = list(&data["related"])
+        .iter()
+        .map(|r| match r["uri"].as_str() {
+            Some(uri) => json!({ "uri": uri, "predicate": r["predicate"], "direction": r["direction"] }),
+            None => json!({ "uid": r["uid"], "title": r["title"], "quantity": r["quantity"], "predicate": r["predicate"], "direction": r["direction"] }),
+        })
+        .collect();
+    json!({ "record": data["record"], "resource": data["resource"], "related": related, "quantities": quantities, "actions": actions })
+}
+
+/// Applies the control Record `record` declares at that place of its own list (SV71): read again
+/// from the Record, so only what it declares now is done.
+async fn record_control(engine: &engine::Engine, record: &str, control: Control) -> Result<(), String> {
+    let data = inspect(engine, record).await?;
+    let uid = data["record"].as_str().unwrap_or(record);
+    let action = match control {
+        Control::Quantity(i) => {
+            let amount = data["controls"]["quantities"][i as usize]["value"].as_str().ok_or("This Record no longer declares that quantity.")?;
+            engine::actions::Action::SetQuantityExact { target: uid.to_string(), amount: amount.to_string() }
+        }
+        Control::Action(i) => declared_change(&data["controls"]["actions"][i as usize]["action"]).ok_or("This Record no longer declares that change.")?,
+    };
+    engine.act(action, None).await.map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Opening a source (SV7–SV19): the engine's own source command through the local Cell, its
@@ -236,6 +302,7 @@ impl super::Adapter {
             InsightAction::SyncKeep { days } => policy(&self.runtime.engine, |r| r.seconds = u64::from(days) * 86_400).await,
             InsightAction::SyncHistory { on } => policy(&self.runtime.engine, |r| r.enabled = on).await,
             InsightAction::SyncClear => store::sync_activity::clear(&self.runtime.engine.store.pool).await.map_err(|e| e.to_string()),
+            InsightAction::RecordControl { record, control } => record_control(&self.runtime.engine, &record, control).await,
         };
         self.receipt(id, result.map(|()| MutationOk { record_rev: 0, warnings: Vec::new(), created: None }).map_err(Arc::from));
     }
@@ -261,6 +328,28 @@ async fn policy(engine: &engine::Engine, change: impl FnOnce(&mut nucleus::sync:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cards_state_offers_only_what_a_card_may_do() {
+        let data = json!({
+            "record": "rec_1",
+            "resource": null,
+            "related": [
+                { "uri": "file:///a.lingua", "title": "file:///a.lingua", "predicate": "cites", "direction": "out" },
+                { "uid": "rec_2", "title": "Glass", "quantity": "3", "predicate": "part of", "direction": "in", "resource": { "uri": "x" } },
+            ],
+            "controls": {
+                "quantities": [{ "label": "Done", "value": "0" }, { "label": "No value" }, { "label": "Half", "value": "0.5" }],
+                "actions": [{ "label": "Not an action", "action": { "nothing": true } }, { "action": 7 }],
+            },
+        });
+        let state = card_state(&data);
+        assert_eq!(state["quantities"], json!([{ "label": "Done", "index": 0 }, { "label": "Half", "index": 2 }]), "SV71: the place in the Record's own list");
+        assert_eq!(state["actions"], json!([]), "what is not an assertion, a retraction or an exact quantity is not offered");
+        assert_eq!(state["related"][1], json!({ "uid": "rec_2", "title": "Glass", "quantity": "3", "predicate": "part of", "direction": "in" }));
+        assert!(state.get("controls").is_none(), "the engine's action JSON stays in the adapter");
+        assert_eq!(card_state(&J::Null)["quantities"], json!([]));
+    }
 
     #[test]
     fn the_information_row_says_what_the_service_holds() {

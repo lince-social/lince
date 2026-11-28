@@ -117,7 +117,14 @@ impl Plan {
             shade: self.shade.as_deref(),
             prelude: PRELUDE,
         };
-        let inputs = geometry::Inputs { size: self.inputs.size, time: 0.0, quantity: self.inputs.quantity, motion: true };
+        let inputs = geometry::Inputs {
+            size: self.inputs.size,
+            time: 0.0,
+            quantity: self.inputs.quantity,
+            numeric: self.inputs.numeric,
+            numeric_present: self.inputs.numeric_present,
+            motion: true,
+        };
         geometry::build(&recipe, &inputs).map_err(|found| {
             found
                 .iter()

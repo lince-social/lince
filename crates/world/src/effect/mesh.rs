@@ -23,7 +23,7 @@
 //! **Never compiled or run** (28 November, code only). No GPU code here; the Program calls
 //! [`build`] only behind the gate `mesh-effect` (`lince_wire::unvalidated`).
 
-use super::eval::{Machine, Stop, Value, zero};
+use super::eval::{Machine, S, Stop, Value, zero};
 use super::{Diagnostic, MAX_LINES, MAX_SOURCE_BYTES};
 use crate::math::Vec3;
 use naga::{Function, Handle, Module, ScalarKind, TypeInner};
@@ -87,6 +87,10 @@ pub struct Inputs {
     pub size: [f32; 2],
     pub time: f32,
     pub quantity: Option<f32>,
+    /// Eight authorized binding readings, in declaration order.
+    pub numeric: [f32; 8],
+    /// A missing reading is distinct from a numeric zero.
+    pub numeric_present: [u32; 8],
     /// Whether motion is allowed (`motion_allowed`).
     pub motion: bool,
 }
@@ -264,6 +268,12 @@ fn inputs_value(module: &Module, members: &[naga::StructMember], inputs: &Inputs
                 (Some("delta"), Some((0, ScalarKind::Float))) => Value::f(0.016),
                 (Some("quantity"), Some((0, ScalarKind::Float))) => Value::f(inputs.quantity.unwrap_or(0.0)),
                 (Some("quantity_present"), Some((0, ScalarKind::Uint))) => Value::u(inputs.quantity.is_some() as u32),
+                (Some("numeric0"), Some((4, ScalarKind::Float))) => Value::floats(&inputs.numeric[..4]),
+                (Some("numeric1"), Some((4, ScalarKind::Float))) => Value::floats(&inputs.numeric[4..]),
+                (Some("present0"), Some((4, ScalarKind::Uint))) =>
+                    Value::Vector(4, std::array::from_fn(|i| S::U(inputs.numeric_present[i]))),
+                (Some("present1"), Some((4, ScalarKind::Uint))) =>
+                    Value::Vector(4, std::array::from_fn(|i| S::U(inputs.numeric_present[4 + i]))),
                 (Some("effect_strength"), Some((0, ScalarKind::Float))) => Value::f(1.0),
                 (Some("motion_allowed"), Some((0, ScalarKind::Uint))) => Value::u(inputs.motion as u32),
                 _ => zero(module, m.ty)?,

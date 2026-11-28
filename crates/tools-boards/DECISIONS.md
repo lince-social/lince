@@ -291,6 +291,54 @@ workstream delivers; **reading**: a choice between possible readings.
   the adapter writes the new day with the old time and offset. Not built: following the field as it moves while
   open (the Stage keeps a popup by its control), closing with its row (the popup closes with its control's item).
 
+## Round 4 (27 November): the adapter's answers
+
+- **B-53 — The boards' answers are one plug-in of the adapter, in `adapter/boards.rs` and its
+  modules** (`adapter/boards/{threads,calls,ontology}.rs`, tests in `live_tests.rs` and
+  `flow_tests.rs`). mod.rs keeps one line per arm (`main`'s edit): `boards_subscribe` (every
+  `BoardQuery` on `computed.rs`, the Record it names resolved to its uid), `boards_action` (every
+  `outbox::Action`), `boards_write` (the fields `boards::writes` names), `boards_delete` (what
+  `boards::deletes` names) and `boards_fetch` (`message-attachment:`). No query falls back to "not
+  answered yet" any more; an unknown Record closes the subscription with "unknown Record".
+- **B-54 — A message row is read from the backend's extensions of the whole thread, one query
+  per extension** (reading): the lifecycle (`lince.message`: author, state), the content parts
+  (`lince.message-content`, sent as the stored array's JSON text in `parts`), an agent's plan
+  (`lince.message-progress`, sent as `{"state","steps"}`), a tool call (`lince.tool-call`: `tool`
+  as `{"status","preview","has_diff"}`, its thread in `transcript`), and in a private
+  conversation the signed copy (`lince.social.message`) and the delivery (`lince.social.delivery`:
+  `delivery` the product's sentence for its stage, T82, and `delivery_error`). `mentions` is the
+  body's `record:` links in the order `mentions::linked_labels` finds them, then the parts' Record
+  references. A thread is private when the root it is replicated under has participants; a
+  private message's author is "You (private identity)", the name the peer revealed, its alias or
+  "Anonymous participant" (T81).
+- **B-55 — A membership row carries its group's root in its uid** (gap): `call-person:{root}:{person}`
+  and `call-member:{root}:{organ}`, so a write of `personal` (`SetGroupPerson`) or of `visibility`
+  "removed" (`RemoveGroupOrgan`) needs nothing else; an `organ` row keeps the Organ's uid, which
+  `InviteGroup` (`ProposeGroup`, its receipt naming the group's root) names.
+- **B-56 — Live call presence has no signal in the backend** (interim; a need for the Backend
+  boundary): the coordinator keeps its participants in memory and says nothing when they change.
+  The calls query asks it (`call_for_session` with `Inspect`; nothing while this Cell's network is
+  not running) only when a general change arrives (a finished call is one) or the thread's own
+  facts do; there is no polling. Finished calls are the thread's `call_session` Records, newest
+  first, not on a private conversation (M6).
+- **B-57 — The ontology's identities decide what a write or a deletion means** (reading): the
+  backend's prefixes (`g_` a Lingua, `c_` a concept, `ct_` a term, `vp_` a publication). A whole
+  list written (`linguas`, `parents`) becomes the inclusions or parent links it adds and removes,
+  stopping at the first refusal; a term's edit goes at its current revision. **Deviation:** Publish,
+  BindFeature and ReviseDefinition go at the current revision, since the actions do not carry the
+  one the user saw; a change made meanwhile is published as it now stands.
+- **B-58 — A knowledge request is read to its end inside the computation** (reading of O69
+  changed): the engine ends every request within 20 s; the adapter reads its state every 100 ms
+  while it runs, only while a search or a read is open, and such queries never recompute on data
+  changes. The board names sources by their names (as it lists them); the adapter maps names to
+  the engine's ids.
+- **B-59 — Deleting what is not a Record** (a fix): a notice is dismissed from the log (in
+  lince-next a notice's deletion was a Record deletion the engine refused); a Lingua, a concept or
+  a term (retired at its current revision) by the ontology's commands.
+- **B-60 — The timestamp rule, as built** (B-52): Content sees a timestamp as its date part in its
+  own offset, so a day written to it replaces that part and keeps the time and offset
+  (`2026-11-24T10:30:00-03:00` moved to the 27th is `2026-11-27T10:30:00-03:00`); a plain date
+  stays a date, and a value that is not a date (clearing it) goes as before.
 ## Round 4: a day for a host, the streamed reply
 
 - **B-61 — The date picker can give a day to its host** (Records' request, through `main`):

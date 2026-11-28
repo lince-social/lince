@@ -1,27 +1,54 @@
-//! Boards' typed queries (`lince_tools_boards::queries::BoardQuery`), answered by the adapter.
+//! Boards' typed queries, actions and field writes (`lince_tools_boards::{queries, outbox}`),
+//! answered by the adapter (the Boards workstream's file while the Backend boundary waits).
 //!
-//! Each is a result the adapter computes from the Cell. The notice log comes from
-//! `utils::diagnostics`. A Record's assertions, with names resolved, come from store reads, since
-//! the backend's assertion source has no per-Record filter. Completions of concepts and Records
-//! are ranked here, since the backend has no ranked completion. A month of a Protein Area runs
-//! through the calendar source; a Record's threads and a thread's messages are Record queries.
-//! A `nucleus::rows::Feed` makes the snapshots and deltas a watched query would, so Content's
-//! windows, acknowledgements and resynchronisation work as for any subscription. Results are
+//! **Queries** are results the adapter computes from the Cell (`super::computed`): one
+//! `nucleus::rows::Feed` per subscription makes the snapshots and deltas a watched query would, so
+//! Content's windows, acknowledgements and resynchronisation work as for any subscription; each is
 //! computed on the Cell's runtime, off the adapter's loop, and again on each change that may
-//! concern them; an unchanged result sends nothing.
+//! concern it; an unchanged result sends nothing. The notice log comes from `utils::diagnostics`. A
+//! Record's assertions, with names resolved, come from store reads, since the backend's assertion
+//! source has no per-Record filter. Completions of concepts and Records are ranked here, since the
+//! backend has no ranked completion. A month of a Protein Area runs through the calendar source.
+//! Threads, messages, the mention search and attachments are in [`threads`].
+//!
+//! **Actions** (`outbox::Action`) become the engine's actions or journaled edits; their receipts
+//! name what they made. **Field writes** of the boards' rows ([`writes`]) map to the commands they
+//! mean: a message's `parts` to its content extension, and a date written to a field that holds a
+//! timestamp keeps its time (B-52).
+
+mod calls;
+#[cfg(test)]
+mod flow_tests;
+#[cfg(test)]
+mod live_tests;
+mod ontology;
+mod threads;
 
 use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
-use lince_tools_boards::queries::{BoardQuery, Complete};
+use lince_tools_boards::queries::{BoardQuery, Complete, Inspect};
 use serde_json::{Value as J, json};
 
 use super::computed::{Event, Rows};
+use super::lock;
+use crate::bus::{FetchId, FieldId, MutationId, MutationOk, RecordId, SubDemand, SubId, Value};
+use crate::fields;
 
 /// At most this many completions (E25).
 const COMPLETIONS: usize = 12;
 
-/// One of Boards' typed queries as a computed subscription (`super::computed`), with the Record
-/// it is about, as a uid (assertions, threads, messages).
+/// A message's content parts (B-37), written whole.
+static PARTS: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("parts"));
+/// A membership row's admission (a Person) and state (a member), B-51.
+static PERSONAL: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("personal"));
+static VISIBILITY: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("visibility"));
+/// The ontology's list fields (B-29): names, inclusions, parent links, a term's language and
+/// preference.
+static ONTOLOGY: LazyLock<[Option<FieldId>; 5]> = LazyLock::new(|| ["name", "linguas", "parents", "language", "preferred"].map(fields::id));
+
+/// One of Boards' typed queries as a computed subscription (`super::computed`), with the uid of the
+/// Record it names, if it names one (a Record, a thread, a concept, a Lingua, a publication).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Board {
     pub query: BoardQuery,
@@ -29,12 +56,16 @@ pub struct Board {
 }
 
 impl super::computed::Query for Board {
-    /// The notice log follows its own changes; a month of an Area follows facts and the forecast;
-    /// every other board, facts.
+    /// The notice log follows its own changes; a month of an Area follows facts and the forecast; a
+    /// pasted package's inspection never changes; every other board follows facts.
     fn concerns(&self, event: &Event<'_>, _rows: Option<&[J]>) -> bool {
         match &self.query {
             BoardQuery::Notices => matches!(event, Event::Notices),
             BoardQuery::Calendar { .. } => event.data() || event.projection(),
+            // A pasted package is its own input; the knowledge sources answer once per question.
+            BoardQuery::Inspect(Inspect::Package { .. } | Inspect::Translations { .. } | Inspect::KnowledgeItem { .. }) | BoardQuery::KnowledgeSources | BoardQuery::KnowledgeSearch { .. } => false,
+            // A finished call is a general change; the live call's presence has no signal (calls.rs).
+            BoardQuery::Calls { .. } => matches!(event, Event::Sync(transport::SyncEvent::Refresh)) || self.target.as_deref().is_some_and(|t| touches(event, t)),
             _ => event.data(),
         }
     }
@@ -48,9 +79,45 @@ impl super::computed::Query for Board {
     }
 }
 
-/// Whether the query is one the adapter answers (the ontology's queries are not yet).
-pub fn answered(query: &BoardQuery) -> bool {
-    matches!(query, BoardQuery::Notices | BoardQuery::Assertions { .. } | BoardQuery::Complete { .. } | BoardQuery::Calendar { .. } | BoardQuery::Threads { .. } | BoardQuery::Messages { .. } | BoardQuery::Linguas | BoardQuery::Concepts)
+/// Whether a change carries a fact about Record `uid`.
+fn touches(event: &Event<'_>, uid: &str) -> bool {
+    use transport::SyncEvent as E;
+    match event {
+        Event::Sync(E::Fact(f)) => f.record_uid == uid,
+        Event::Sync(E::Facts(fs)) => fs.iter().any(|f| f.record_uid == uid),
+        _ => false,
+    }
+}
+
+/// The Record a query names, if it names one.
+fn named(query: &BoardQuery) -> Option<RecordId> {
+    match query {
+        BoardQuery::Assertions { record } | BoardQuery::Threads { record } | BoardQuery::History { record } => Some(*record),
+        BoardQuery::Messages { thread } | BoardQuery::Calls { thread } | BoardQuery::CallMembership { thread } => Some(*thread),
+        BoardQuery::Terms { concept } | BoardQuery::Definitions { concept } => Some(*concept),
+        BoardQuery::Publications { lingua } => Some(*lingua),
+        BoardQuery::Inspect(Inspect::Publication { publication }) => Some(*publication),
+        BoardQuery::Inspect(Inspect::Export { lingua }) => Some(*lingua),
+        BoardQuery::Inspect(Inspect::Meaning { concept } | Inspect::FeaturePreview { concept, .. }) => Some(*concept),
+        _ => None,
+    }
+}
+
+/// Whether a write of `field` is one the boards' rows offer, answered by `boards_write`: a
+/// message's `parts`, a membership row's `personal` and `visibility`, and a date (B-52).
+pub fn writes(field: FieldId) -> bool {
+    matches!(field, fields::START_DATE | fields::DUE_DATE) || [*PARTS, *PERSONAL, *VISIBILITY].contains(&Some(field)) || ONTOLOGY.contains(&Some(field))
+}
+
+/// Whether a deletion of `uid` is the boards' (a notice, a Lingua, a concept, a term), answered by
+/// `boards_delete`; every other deletion is a Record's.
+pub fn deletes(uid: &str) -> bool {
+    ontology::deletes(uid)
+}
+
+/// The message and part an attachment fetch names (`message-attachment:{message}:{index}`, B-39).
+pub fn attachment(source: &str) -> Option<(RecordId, usize)> {
+    threads::attachment_source(source)
 }
 
 /// A board query's rows, with Boards' field names.
@@ -62,24 +129,35 @@ async fn board_rows(engine: &engine::Engine, query: &BoardQuery, target: Option<
         BoardQuery::Complete { kind: Complete::Concepts, text } => concepts(engine, text).await,
         BoardQuery::Complete { kind: Complete::Records, text } => records(engine, text).await,
         BoardQuery::Calendar { from, until, zone, area } => calendar(engine, *from, *until, zone, area).await,
-        BoardQuery::Threads { .. } => threads(engine, target()?).await,
-        BoardQuery::Messages { .. } => messages(engine, target()?).await,
+        BoardQuery::Threads { .. } => threads::threads(engine, target()?).await,
+        BoardQuery::Messages { .. } => threads::messages(engine, target()?).await,
+        BoardQuery::Mentions { text } => threads::mention_candidates(engine, text).await,
+        BoardQuery::Calls { .. } => calls::calls(engine, target()?).await,
+        BoardQuery::CallMembership { .. } => calls::membership(engine, target()?).await,
+        BoardQuery::AllAssertions => ontology::all_assertions(engine).await,
+        BoardQuery::Terms { .. } => ontology::terms(engine, target()?).await,
+        BoardQuery::Definitions { .. } => ontology::definitions(engine, target()?).await,
+        BoardQuery::History { .. } => ontology::history(engine, target()?).await,
+        BoardQuery::Publications { .. } => ontology::publications(engine, target()?).await,
+        BoardQuery::Inspect(inspection) => ontology::inspect(engine, inspection, target().ok()).await,
+        BoardQuery::HeadSearch { text } => ontology::head_search(engine, text).await,
+        BoardQuery::KnowledgeSources => ontology::knowledge_sources(engine).await,
+        BoardQuery::KnowledgeSearch { text, sources } => ontology::knowledge_search(engine, text, sources).await,
         BoardQuery::Linguas => linguas(engine).await,
         BoardQuery::Concepts => all_concepts(engine).await,
-        _ => Err("this board query is not answered yet".into()),
     }
 }
 
-fn failed(error: impl std::fmt::Display) -> String {
+pub(super) fn failed(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-async fn run(engine: &engine::Engine, query: J) -> Result<Vec<J>, String> {
+pub(super) async fn run(engine: &engine::Engine, query: J) -> Result<Vec<J>, String> {
     let protein: protein::Protein = serde_json::from_value(query).map_err(failed)?;
     protein::execute(&engine.store, &protein).await.map_err(failed)
 }
 
-fn text<'a>(row: &'a J, key: &str) -> &'a str {
+pub(super) fn text<'a>(row: &'a J, key: &str) -> &'a str {
     row.get(key).and_then(J::as_str).unwrap_or("")
 }
 
@@ -124,8 +202,13 @@ fn notices() -> Vec<J> {
 /// A Record's active assertions, names resolved (E9–E12): by the concept's display name, then the
 /// target, then the assertion.
 async fn assertions(engine: &engine::Engine, record: &str) -> Result<Vec<J>, String> {
+    assertion_rows(engine, &[record.to_string()]).await
+}
+
+/// The active assertions of `subjects` as assertion rows, names resolved, in display order.
+pub(super) async fn assertion_rows(engine: &engine::Engine, subjects: &[String]) -> Result<Vec<J>, String> {
     let pool = &engine.store.pool;
-    let found = store::assertions::for_subjects(pool, &[record.to_string()]).await.map_err(failed)?;
+    let found = store::assertions::for_subjects(pool, subjects).await.map_err(failed)?;
     let names = store::vocabulary::display_names(pool, None).await.map_err(failed)?;
     let targets: Vec<&str> = found.iter().filter_map(|a| a.object_uid.as_deref()).collect();
     let slugs: HashMap<String, String> = if targets.is_empty() {
@@ -252,44 +335,326 @@ async fn calendar(engine: &engine::Engine, from: i32, until: i32, zone: &str, ar
         .collect())
 }
 
-/// A Record's threads, oldest first (T6).
-async fn threads(engine: &engine::Engine, record: &str) -> Result<Vec<J>, String> {
-    let query = json!({
-        "source": "record",
-        "where": [{ "kind_eq": "thread" }, { "quantity_gt": "0" }, { "relation": { "kind": "feature:thread", "direction": "out", "other": record } }],
-        "fields": ["uid", "head", "created_at"],
-        "order": [{ "asc": "created_at" }],
-    });
-    Ok(run(engine, query).await?.iter().map(|r| json!({ "uid": r["uid"], "head": r.get("head") })).collect())
-}
+impl super::Adapter {
+    /// The uid of a Record Content names by id, if this run has seen it.
+    fn board_uid(&self, record: RecordId) -> Result<String, std::sync::Arc<str>> {
+        lock(&self.interner).uid(record).map(|u| u.to_string()).ok_or_else(|| Arc::from("unknown Record"))
+    }
 
-/// A thread's messages, newest first (T7); Content's window takes the newest it shows.
-async fn messages(engine: &engine::Engine, thread: &str) -> Result<Vec<J>, String> {
-    let query = json!({
-        "source": "record",
-        "where": [{ "kind_eq": "message" }, { "quantity_gt": "0" }, { "relation": { "kind": "feature:message", "direction": "out", "other": thread } }],
-        "fields": ["uid", "body", "created_at", "organ", "extension"],
-        "include": { "extension": { "namespace": "lince.message" } },
-        "order": [{ "desc": "created_at" }],
-    });
-    let rows = run(engine, query).await?;
-    let extension = |r: &J| r.get("extension").and_then(|e| e.get("lince.message").or(Some(e))).cloned().unwrap_or(J::Null);
-    // The author: the message's own, else its Organ (names of private conversations approximate).
-    let authors: Vec<String> = rows.iter().filter_map(|r| extension(r).get("author").and_then(J::as_str).map(str::to_string).or_else(|| r.get("organ").and_then(J::as_str).map(str::to_string))).collect();
-    let refs: Vec<&str> = authors.iter().map(String::as_str).collect();
-    let names = if refs.is_empty() { HashMap::new() } else { store::records::live_heads_for(&engine.store.pool, &refs).await.map_err(failed)? };
-    Ok(rows
-        .iter()
-        .map(|r| {
-            let ext = extension(r);
-            let author = ext.get("author").and_then(J::as_str).or_else(|| r.get("organ").and_then(J::as_str));
-            let state = match ext.get("state").and_then(J::as_str) {
-                Some(s @ ("writing" | "finished" | "interrupted")) => s,
-                _ => "finished",
+    /// A subscription to one of Boards' queries: computed here (`super::computed`), with the uid of
+    /// the Record it names.
+    pub(super) fn boards_subscribe(&mut self, sub: SubId, query: BoardQuery, demand: &SubDemand) {
+        let target = named(&query).and_then(|record| self.board_uid(record).ok());
+        self.computed_subscribe(sub, Arc::new(Board { query, target }), demand);
+    }
+
+    /// One of Boards' typed actions: assertions through the edit journal, a Stop to the assistant,
+    /// the rest as the engine's actions, whose receipts name what they made.
+    pub(super) async fn boards_action(&mut self, session: &mut transport::Session, id: MutationId, action: lince_tools_boards::outbox::Action) {
+        use engine::record_change::Mutation;
+        use lince_tools_boards::outbox::Action as A;
+        match action {
+            A::Assert { record, concept, pinned, target, address, amount, unit } => {
+                // The exact concept when pinned, else the name; a Record or an address.
+                let mutation = Mutation::Assertion {
+                    predicate: pinned.unwrap_or(concept).to_string(),
+                    object: target.or(address).map(|t| t.to_string()),
+                    quantity: amount.map(|a| a.to_string()),
+                    unit: unit.map(|u| u.to_string()),
+                };
+                self.journal(session, id, record, mutation, Vec::new()).await;
+            }
+            A::Retract { record, assertion } => match self.board_uid(assertion) {
+                Ok(assertion) => self.journal(session, id, record, Mutation::RetractAssertion { assertion }, Vec::new()).await,
+                Err(_) => self.receipt(id, Err(Arc::from("unknown assertion"))),
+            },
+            A::Number { record, concept, position } => {
+                self.journal(session, id, record, Mutation::NumberAssertion { predicate: concept.to_string(), position }, Vec::new()).await;
+            }
+            A::Stop { thread } => {
+                let Ok(thread) = self.board_uid(thread) else {
+                    return self.receipt(id, Err(Arc::from("unknown thread")));
+                };
+                let replies = session.handle(transport::ClientMessage::Fiote { id: nucleus::new_uid("stop"), request: cell::FioteRequest::Stop { thread } }).await;
+                let result = match replies.into_iter().next() {
+                    Some(transport::ServerMessage::Fiote { .. }) => Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None }),
+                    Some(transport::ServerMessage::Error { message, .. }) => Err(Arc::from(message)),
+                    _ => Err(Arc::from("the assistant did not answer")),
+                };
+                self.receipt(id, result);
+            }
+            other => {
+                let result = self.board_act(other).await;
+                self.receipt(id, result);
+            }
+        }
+    }
+
+    /// A typed action that is one of the engine's actions.
+    async fn board_act(&mut self, action: lince_tools_boards::outbox::Action) -> Result<MutationOk, Arc<str>> {
+        use engine::actions::Action as E;
+        use lince_tools_boards::outbox::Action as A;
+        use nucleus::vocabulary::Command as V;
+        match action {
+            A::CreateThread { record, title } => {
+                let target = self.board_uid(record)?;
+                self.act(E::CreateThread { target, head: title.to_string() }).await
+            }
+            A::CreateMessage { thread, body } => {
+                let thread = self.board_uid(thread).map_err(|_| Arc::<str>::from("unknown thread"))?;
+                self.act(E::CreateMessage { thread, body: body.to_string(), content: Vec::new(), author: None, state: nucleus::MessageState::Finished, parent: None, references: Vec::new() }).await
+            }
+            A::PostMessage { thread, body, mentions, parts, literal: _ } => {
+                // A literal message's text is already its first text part (T65).
+                let thread = self.board_uid(thread).map_err(|_| Arc::<str>::from("unknown thread"))?;
+                let body = {
+                    let interner = lock(&self.interner);
+                    threads::post_body(&body, &mentions, |r| interner.uid(r).map(|u| u.to_string()))
+                };
+                let content = threads::message_parts(parts).map_err(Arc::<str>::from)?;
+                self.act(E::CreateMessage { thread, body, content, author: None, state: nucleus::MessageState::Finished, parent: None, references: Vec::new() }).await
+            }
+            A::CreateLingua { name } => {
+                // A private Lingua, owned by and adopted into the Organ this Cell manages (O24).
+                let organ = self.local_organ().await?;
+                self.act(E::Vocabulary { request: nucleus::vocabulary::Command::CreateVocabulary { name: name.to_string(), organ } }).await
+            }
+            A::CreateConcept { lingua, name } => {
+                let lingua = self.board_uid(lingua).map_err(|_| Arc::<str>::from("unknown Lingua"))?;
+                self.act(E::CreateConcept { lingua, name: name.to_string(), parents: Vec::new() }).await
+            }
+            A::SetIdentity { record, concept } => {
+                let (subject, concept) = (self.board_uid(record)?, self.board_uid(concept)?);
+                self.act(E::SetIdentity { subject, predicate: Some(concept) }).await
+            }
+            A::AddTerm { concept, name, language, preferred, personal } => {
+                let concept = self.board_uid(concept).map_err(|_| Arc::<str>::from("unknown concept"))?;
+                self.act(E::Vocabulary { request: nucleus::vocabulary::Command::AddTerm { concept, name: name.to_string(), language: language.to_string(), preferred, personal } }).await
+            }
+            A::ReviseDefinition { concept, definition } => {
+                // Revises the newest version (the action does not carry the one the user read).
+                let concept = self.board_uid(concept).map_err(|_| Arc::<str>::from("unknown concept"))?;
+                let versions = store::vocabulary::definition_versions(&self.runtime.engine.store.pool).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+                let expected_revision = versions.get(&concept).and_then(|v| v.last()).map(|v| v.revision).ok_or_else(|| Arc::<str>::from("Choose a saved source Concept"))?;
+                self.act(E::Vocabulary { request: nucleus::vocabulary::Command::ReviseDefinition { concept, expected_revision, definition: definition.to_string() } }).await
+            }
+            A::Publish { lingua } => {
+                // At the Vocabulary's current revision (the action does not carry the one shown).
+                let vocabulary = self.board_uid(lingua).map_err(|_| Arc::<str>::from("Choose a published Vocabulary"))?;
+                let lingua = store::linguas::get(&self.runtime.engine.store.pool, &vocabulary).await.map_err(|e| Arc::<str>::from(e.to_string()))?.ok_or_else(|| Arc::<str>::from("Choose a published Vocabulary"))?;
+                self.vocabulary(V::Publish { vocabulary, expected_revision: lingua.revision }).await
+            }
+            A::Withdraw { publication } => {
+                let publication = self.board_uid(publication)?;
+                self.vocabulary(V::Withdraw { publication }).await
+            }
+            A::Adopt { publication } => {
+                let (publication, organ) = (self.board_uid(publication)?, self.local_organ().await?);
+                self.vocabulary(V::Adopt { publication, organ }).await
+            }
+            A::AdoptPackage { package } => {
+                let organ = self.local_organ().await?;
+                self.vocabulary(V::AdoptPackage { package: package.to_string(), organ }).await
+            }
+            A::ImportTranslations { package } => self.vocabulary(V::ImportTranslations { package: package.to_string() }).await,
+            A::SetLanguage { language } => self.vocabulary(V::SetLanguage { language: language.to_string() }).await,
+            A::SetContext { context } => self.vocabulary(V::SetTerminologyContext { context: context.to_string() }).await,
+            A::PreferTerm { concept, term } => {
+                let (concept, term) = (self.board_uid(concept)?, self.board_uid(term)?);
+                self.vocabulary(V::PreferTerm { concept, term }).await
+            }
+            A::UseWording { concept, wording } => {
+                let concept = self.board_uid(concept)?;
+                self.vocabulary(V::UseWording { concept, wording: wording.to_string() }).await
+            }
+            A::HideTerm { term, hidden } => {
+                let term = self.board_uid(term)?;
+                self.vocabulary(V::HideTerm { term, hidden }).await
+            }
+            A::RestoreOriginal { concept } => {
+                let concept = self.board_uid(concept)?;
+                self.vocabulary(V::RestoreOriginal { concept }).await
+            }
+            A::ResetWording { concept } => {
+                let concept = self.board_uid(concept)?;
+                self.vocabulary(V::ResetTerminology { concept }).await
+            }
+            A::BindFeature { feature, concept, enabled, write } => {
+                // At the feature's current revision, as the reviewed preview read it.
+                let concept = self.board_uid(concept)?;
+                let binding = store::vocabulary::feature_binding(&self.runtime.engine.store.pool, &feature).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+                self.vocabulary(V::BindFeature { feature: feature.to_string(), concept, enabled, write, expected_revision: binding.revision }).await
+            }
+            A::CreateMeaning { lingua, name, language, definition } => {
+                let vocabulary = self.board_uid(lingua).map_err(|_| Arc::<str>::from("unknown Lingua"))?;
+                self.vocabulary(V::CreateConcept { vocabulary, name: name.to_string(), language: language.to_string(), definition: definition.to_string(), derived_from: None }).await
+            }
+            A::KeepReference { source, item } => {
+                // A reference Record in this Cell's Organ; the receipt names it (O71).
+                let organ = self.local_organ().await?;
+                let request = nucleus::knowledge::Command::Reference { source: source.to_string(), item: item.to_string(), organ };
+                match self.runtime.engine.act(E::Knowledge { request }, None).await {
+                    Ok(outcome) => {
+                        let created = outcome.data.as_ref().and_then(|d| d["record_uid"].as_str()).map(|uid| lock(&self.interner).id(uid));
+                        Ok(MutationOk { record_rev: 0, warnings: outcome.warnings.into_iter().map(Arc::from).collect(), created })
+                    }
+                    Err(e) => Err(Arc::from(e.to_string())),
+                }
+            }
+            A::InviteGroup { thread, name, organs } => {
+                // The receipt names the group's root (M47).
+                let thread = self.board_uid(thread).map_err(|_| Arc::<str>::from("unknown thread"))?;
+                let organs = organs.into_iter().map(|o| self.board_uid(o)).collect::<Result<Vec<_>, _>>()?;
+                self.act(E::ProposeGroup { thread, title: name.to_string(), organs }).await
+            }
+            A::Assert { .. } | A::Retract { .. } | A::Number { .. } | A::Stop { .. } => Err(Arc::from("this action goes through the edit journal")),
+        }
+    }
+
+    /// One of the vocabulary's commands.
+    async fn vocabulary(&mut self, request: nucleus::vocabulary::Command) -> Result<MutationOk, Arc<str>> {
+        self.act(engine::actions::Action::Vocabulary { request }).await
+    }
+
+    /// The Organ this Cell manages.
+    async fn local_organ(&mut self) -> Result<String, Arc<str>> {
+        match store::cells::local(&self.runtime.engine.store.pool).await {
+            Ok(Some(cell)) => Ok(cell.organ_uid),
+            Ok(None) => Err(Arc::from("this Cell has no Organ to own the Lingua")),
+            Err(e) => Err(Arc::from(e.to_string())),
+        }
+    }
+
+    /// A write of a field the boards' rows offer ([`writes`]): a message's `parts` become its
+    /// content extension (B-37); a date written to a field that holds a timestamp keeps its time of
+    /// day and offset (B-52).
+    pub(super) async fn boards_write(&mut self, session: &mut transport::Session, id: MutationId, record: RecordId, field: FieldId, value: Value) {
+        use engine::record_change::{Mutation, WorkField};
+        if matches!(field, fields::START_DATE | fields::DUE_DATE) {
+            let Value::Date(day) = value else {
+                return self.edit(session, id, record, field, value, Vec::new()).await;
             };
-            json!({ "uid": r["uid"], "body": r.get("body"), "author_name": author.and_then(|a| names.get(a)), "message_state": state })
-        })
-        .collect())
+            let Ok(uid) = self.board_uid(record) else {
+                return self.receipt(id, Err(Arc::from("unknown Record")));
+            };
+            let work = store::records::get_extension(&self.runtime.engine.store.pool, &uid, "work").await.ok().flatten();
+            let (key, field) = if field == fields::START_DATE { ("start", WorkField::Start) } else { ("due", WorkField::Due) };
+            let value = threads::keep_time(work.as_ref().and_then(|w| w[key].as_str()), &super::rows::date(day));
+            return self.journal(session, id, record, Mutation::Work { field, value: J::String(value) }, Vec::new()).await;
+        }
+        let result = if let Some(r) = self.ontology_write(record, field, &value).await {
+            r
+        } else if Some(field) == *PERSONAL || Some(field) == *VISIBILITY {
+            self.membership_write(record, field, &value).await
+        } else if Some(field) == *PARTS {
+            match (&value, self.board_uid(record)) {
+                (Value::Text(t), Ok(target)) => match threads::content_extension(t) {
+                    Ok(fds) => self.act(engine::actions::Action::SetExtension { target, namespace: "lince.message-content".into(), fds }).await,
+                    Err(e) => Err(Arc::from(e)),
+                },
+                (_, Err(e)) => Err(e),
+                _ => Err(Arc::from("this field takes text")),
+            }
+        } else {
+            Err(Arc::from("this field cannot be edited here yet"))
+        };
+        self.receipt(id, result);
+    }
+
+    /// A write of the ontology's list fields on one of its rows (B-29), as the engine's actions in
+    /// order; `None` when the row is not the ontology's. A list write stops at its first refusal.
+    async fn ontology_write(&mut self, record: RecordId, field: FieldId, value: &Value) -> Option<Result<MutationOk, Arc<str>>> {
+        let name = fields::name(field)?;
+        if !ONTOLOGY.contains(&Some(field)) && Some(field) != *PERSONAL {
+            return None;
+        }
+        let uid = self.board_uid(record).ok()?;
+        let json = match value {
+            Value::Text(t) => J::String(t.to_string()),
+            Value::Bool(b) => J::Bool(*b),
+            Value::None => J::Null,
+            Value::Ids(ids) => {
+                let interner = lock(&self.interner);
+                match ids.iter().map(|id| interner.uid(*id).map(|u| J::String(u.to_string()))).collect::<Option<Vec<_>>>() {
+                    Some(uids) => J::Array(uids),
+                    None => return Some(Err(Arc::from("unknown Record"))),
+                }
+            }
+            other => J::String(other.display().to_string()),
+        };
+        let actions = match ontology::write(&self.runtime.engine, &uid, name, &json).await? {
+            Ok(actions) => actions,
+            Err(e) => return Some(Err(Arc::from(e))),
+        };
+        let mut done = Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None });
+        for action in actions {
+            done = self.act(action).await;
+            if done.is_err() {
+                break;
+            }
+        }
+        Some(done)
+    }
+
+    /// A deletion of a notice (dismissed from the log), a Lingua, a concept or a term (retired at
+    /// its current revision): hidden at once by the board, refused with its reason here.
+    pub(super) async fn boards_delete(&mut self, uid: &str) -> Result<MutationOk, Arc<str>> {
+        use engine::actions::Action as E;
+        let done = Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None });
+        if let Some(id) = uid.strip_prefix("notice:") {
+            let id = id.parse::<u64>().map_err(|_| Arc::<str>::from("unknown notice"))?;
+            utils::diagnostics::Diagnostics::global().dismiss(id);
+            return done;
+        }
+        if uid.starts_with("g_") {
+            return self.act(E::DeleteLingua { lingua: uid.into() }).await;
+        }
+        if uid.starts_with("c_") {
+            return self.act(E::DeleteConcept { concept: uid.into() }).await;
+        }
+        let term = store::vocabulary::get_term(&self.runtime.engine.store.pool, uid).await.map_err(|e| Arc::<str>::from(e.to_string()))?.ok_or_else(|| Arc::<str>::from("Term unavailable"))?;
+        self.vocabulary(nucleus::vocabulary::Command::RetireTerm { term: uid.into(), expected_revision: term.revision }).await
+    }
+
+    /// A membership row's write (B-51): a Person row's `personal` admits or revokes it, a member
+    /// row's `visibility` "removed" removes the member.
+    async fn membership_write(&mut self, record: RecordId, field: FieldId, value: &Value) -> Result<MutationOk, Arc<str>> {
+        use engine::actions::Action as E;
+        let uid = self.board_uid(record)?;
+        if Some(field) == *PERSONAL
+            && let Some((root, person)) = calls::person_of(&uid)
+        {
+            let Value::Bool(allowed) = value else { return Err(Arc::from("admission is yes or no")) };
+            return self.act(E::SetGroupPerson { root: root.into(), person: person.into(), allowed: *allowed }).await;
+        }
+        if Some(field) == *VISIBILITY
+            && let Some((root, organ)) = calls::member_of(&uid)
+        {
+            return match value {
+                Value::Text(t) if &**t == "removed" => self.act(E::RemoveGroupOrgan { root: root.into(), organ: organ.into() }).await,
+                _ => Err(Arc::from("A member can only be removed here")),
+            };
+        }
+        Err(Arc::from("this field cannot be edited here yet"))
+    }
+
+    /// An attachment's bytes (B-39), read on the Cell's runtime like any fetch (at most `FETCHES` at
+    /// once, cancellable); the answer comes back to the run loop.
+    pub(super) fn boards_fetch(&mut self, id: FetchId, (message, index): (RecordId, usize), max_bytes: u64) {
+        let engine = Arc::clone(&self.runtime.engine);
+        let answers = self.fetched.clone();
+        let turns = Arc::clone(&self.fetching);
+        let message = self.board_uid(message);
+        let task = tokio::spawn(async move {
+            let _turn = turns.acquire_owned().await;
+            let result = match message {
+                Ok(message) => threads::attachment_bytes(&engine, message, index, max_bytes).await,
+                Err(_) => Err(Arc::from("The attachment is unavailable or still syncing.")),
+            };
+            let _ = answers.send((id, result));
+        });
+        self.fetches.insert(id, task.abort_handle());
+    }
 }
 
 #[cfg(test)]
@@ -321,30 +686,36 @@ mod tests {
         assert!(!board(BoardQuery::Threads { record: 1 }).concerns(&ephemeral, None), "no data changed");
         let month = board(BoardQuery::Calendar { from: 0, until: 31, zone: "UTC".into(), area: "{}".into() });
         assert!(month.concerns(&projection, None) && month.concerns(&data, None) && !month.concerns(&Event::Notices, None));
-        assert!(answered(&BoardQuery::Linguas) && answered(&BoardQuery::Concepts));
-        assert!(!answered(&BoardQuery::History { record: 1 }));
+        assert!(!board(BoardQuery::Inspect(Inspect::Package { package: "{}".into() })).concerns(&data, None), "a pasted package is its own input");
         // This Organ's library follows its data; a contact's catalogue is fetched once.
         assert!(Resolved::List { organ: None, offset: 0 }.concerns(&data, None));
         assert!(!Resolved::List { organ: Some("r-contact".into()), offset: 0 }.concerns(&data, None));
     }
 
+    #[test]
+    fn every_query_that_names_a_record_says_which() {
+        assert_eq!(named(&BoardQuery::Calls { thread: 4 }), Some(4));
+        assert_eq!(named(&BoardQuery::Inspect(Inspect::FeaturePreview { feature: "thread".into(), concept: 5, enabled: true, write: false })), Some(5));
+        assert_eq!(named(&BoardQuery::Mentions { text: "a".into() }), None);
+        assert!(writes(fields::START_DATE) && writes(fields::id("parts").unwrap()) && !writes(fields::HEAD));
+    }
+
     /// The fields of the rows this module makes, beside `uid`: each must be in the Program's
     /// catalogue (`crate::fields`), or Content never sees it.
-    const FIELDS: [&str; 36] = [
+    const FIELDS: [&str; 46] = [
         "source", "message", "occurrences", "last_seen", "predicate", "predicate_id", "target", "address", "amount", "unit_name", "role", "name", "original_name",
         "concept_id", "origin", "source_record", "author_name", "message_state", "head", "slug",
         // Sand packages (`packages`; also `name` and `origin`).
         "kind", "author", "execution", "public", "origin_verified", "version", "permissions", "licenses", "credits", "payload",
         // The ontology's Linguas and concepts.
         "visibility", "concept_count", "organ_count", "permanent", "parents", "linguas",
+        // Threads and messages (round 3).
+        "privacy", "body", "parts", "plan", "tool", "transcript", "mentions", "delivery", "delivery_error", "created_at",
     ];
 
     #[test]
     fn every_field_of_the_rows_is_in_the_catalogue() {
-        for name in FIELDS {
-            assert!(crate::fields::id(name).is_some(), "{name} is in the catalogue");
-        }
-        for name in ["start_date", "due_date", "body"] {
+        for name in FIELDS.into_iter().chain(["start_date", "due_date"]) {
             assert!(crate::fields::id(name).is_some(), "{name} is in the catalogue");
         }
     }

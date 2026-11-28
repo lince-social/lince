@@ -106,7 +106,9 @@ pub fn value(field: FieldId, v: &serde_json::Value, interner: &mut Interner) -> 
             let mut ids: Vec<RecordId> = Vec::with_capacity(items.len());
             for uid in items.iter().filter_map(J::as_str) {
                 let id = interner.id(uid);
-                if !ids.contains(&id) {
+                // A message's mentions keep their order and repeats: the board pairs them with its
+                // body's links by position (Boards' B-36; main's one-off for Boards).
+                if !ids.contains(&id) || Some(field) == ID_LISTS[3] {
                     ids.push(id);
                 }
             }
@@ -173,6 +175,17 @@ mod tests {
         assert_eq!(got, Value::Ids(Arc::from([a, b])));
         let linguas = fields::id("linguas").expect("linguas");
         assert_eq!(value(linguas, &serde_json::json!([]), &mut interner), Value::Ids(Arc::from([])));
+    }
+
+    #[test]
+    fn a_messages_mentions_keep_their_order_and_repeats() {
+        let mut interner = Interner::default();
+        let mentions = fields::id("mentions").expect("mentions");
+        let got = value(mentions, &serde_json::json!(["r_a", "r_b", "r_a"]), &mut interner);
+        let (a, b) = (interner.id("r_a"), interner.id("r_b"));
+        assert_eq!(got, Value::Ids(Arc::from([a, b, a])), "one id per link, as the body has them");
+        let parents = fields::id("parents").expect("parents");
+        assert_eq!(value(parents, &serde_json::json!(["r_a", "r_a"]), &mut interner), Value::Ids(Arc::from([a])), "other lists stay sets");
     }
 
     #[test]

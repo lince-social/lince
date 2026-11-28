@@ -506,7 +506,7 @@ impl Adapter {
                     return;
                 }
                 if let Some(board) = lince_tools_boards::queries::parse(&query) {
-                    self.board_subscribe(sub, board, &demand);
+                    self.boards_subscribe(sub, board, &demand);
                     return;
                 }
                 // Life's queries: a Time Castle's schedule, a stopwatch's Record, the Karma rules.
@@ -572,6 +572,9 @@ impl Adapter {
                 // A pair's extension values (`records`): the backend's extension request.
                 if records::writes(field) {
                     self.records_write(id, record, value).await;
+                } else if boards::writes(field) {
+                    // The boards' rows' fields and the date rule (`boards`).
+                    self.boards_write(session, id, record, field, value).await;
                 } else {
                     self.edit(session, id, record, field, value, Vec::new()).await;
                 }
@@ -600,6 +603,8 @@ impl Adapter {
                 count(&self.stats.mutations, 1);
                 let uid = lock(&self.interner).uid(record).map(|u| u.to_string());
                 let result = match uid {
+                    // A notice, a Lingua, a concept or a term (`boards`); else a Record.
+                    Some(target) if boards::deletes(&target) => self.boards_delete(&target).await,
                     Some(target) => self.act(engine::actions::Action::DeleteRecord { target }).await,
                     None => Err(Arc::from("unknown Record")),
                 };
@@ -655,7 +660,7 @@ impl Adapter {
                     return;
                 }
                 match lince_tools_boards::outbox::Action::parse(&action) {
-                    Some(action) => self.board_action(session, id, action).await,
+                    Some(action) => self.boards_action(session, id, action).await,
                     None => self.receipt(id, Err(Arc::from("this action is not one the Program knows"))),
                 }
             }
@@ -666,7 +671,11 @@ impl Adapter {
                     self.emit(Body::Receipt(Receipt::Stopped { id, partial }));
                 }
             }
-            Request::Fetch { id, source, max_bytes } => self.fetch(id, source, max_bytes),
+            // A message's attachment (`boards`), else the engine's sources.
+            Request::Fetch { id, source, max_bytes } => match boards::attachment(&source) {
+                Some(attachment) => self.boards_fetch(id, attachment, max_bytes),
+                None => self.fetch(id, source, max_bytes),
+            },
             Request::SaveFile { id, target, bytes, expect } => self.save_file(id, target, bytes, expect),
             Request::CancelFetch { id } => {
                 if let Some(task) = self.fetches.remove(&id) {
@@ -968,144 +977,6 @@ impl Adapter {
             count(&self.stats.remote_text_ops, ops.len());
             self.emit(Body::TextOps { record, field, ops: Arc::from(ops) });
         }
-    }
-
-    /// One of Boards' typed actions (`lince_tools_boards::outbox::Action`): assertions through
-    /// the edit journal, threads and messages as engine actions (the receipt names what they
-    /// made), a Stop to the assistant.
-    async fn board_action(&mut self, session: &mut transport::Session, id: MutationId, action: lince_tools_boards::outbox::Action) {
-        use engine::record_change::Mutation;
-        use lince_tools_boards::outbox::Action as A;
-        let uid = |interner: &Arc<Mutex<Interner>>, record: RecordId| lock(interner).uid(record).map(|u| u.to_string());
-        match action {
-            A::Assert { record, concept, pinned, target, address, amount, unit } => {
-                // The exact concept when pinned, else the name; a Record or an address.
-                let mutation = Mutation::Assertion {
-                    predicate: pinned.unwrap_or(concept).to_string(),
-                    object: target.or(address).map(|t| t.to_string()),
-                    quantity: amount.map(|a| a.to_string()),
-                    unit: unit.map(|u| u.to_string()),
-                };
-                self.journal(session, id, record, mutation, Vec::new()).await;
-            }
-            A::Retract { record, assertion } => match uid(&self.interner, assertion) {
-                Some(assertion) => self.journal(session, id, record, Mutation::RetractAssertion { assertion }, Vec::new()).await,
-                None => self.receipt(id, Err(Arc::from("unknown assertion"))),
-            },
-            A::Number { record, concept, position } => {
-                self.journal(session, id, record, Mutation::NumberAssertion { predicate: concept.to_string(), position }, Vec::new()).await;
-            }
-            A::CreateThread { record, title } => {
-                let result = match uid(&self.interner, record) {
-                    Some(target) => self.act(engine::actions::Action::CreateThread { target, head: title.to_string() }).await,
-                    None => Err(Arc::from("unknown Record")),
-                };
-                self.receipt(id, result);
-            }
-            A::CreateMessage { thread, body } => {
-                let result = match uid(&self.interner, thread) {
-                    Some(thread) => {
-                        let action = engine::actions::Action::CreateMessage {
-                            thread,
-                            body: body.to_string(),
-                            content: Vec::new(),
-                            author: None,
-                            state: nucleus::MessageState::Finished,
-                            parent: None,
-                            references: Vec::new(),
-                        };
-                        self.act(action).await
-                    }
-                    None => Err(Arc::from("unknown thread")),
-                };
-                self.receipt(id, result);
-            }
-            A::Stop { thread } => {
-                let Some(thread) = uid(&self.interner, thread) else {
-                    return self.receipt(id, Err(Arc::from("unknown thread")));
-                };
-                let replies = session.handle(ClientMessage::Fiote { id: nucleus::new_uid("stop"), request: cell::FioteRequest::Stop { thread } }).await;
-                let result = match replies.into_iter().next() {
-                    Some(ServerMessage::Fiote { .. }) => Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None }),
-                    Some(ServerMessage::Error { message, .. }) => Err(Arc::from(message)),
-                    _ => Err(Arc::from("the assistant did not answer")),
-                };
-                self.receipt(id, result);
-            }
-            A::CreateLingua { name } => {
-                // A private Lingua, owned by and adopted into the Organ this Cell manages (O24).
-                let result = match store::cells::local(&self.runtime.engine.store.pool).await {
-                    Ok(Some(cell)) => {
-                        let request = nucleus::vocabulary::Command::CreateVocabulary { name: name.to_string(), organ: cell.organ_uid };
-                        self.act(engine::actions::Action::Vocabulary { request }).await
-                    }
-                    Ok(None) => Err(Arc::from("this Cell has no Organ to own the Lingua")),
-                    Err(e) => Err(Arc::from(e.to_string())),
-                };
-                self.receipt(id, result);
-            }
-            A::CreateConcept { lingua, name } => {
-                let result = match uid(&self.interner, lingua) {
-                    Some(lingua) => self.act(engine::actions::Action::CreateConcept { lingua, name: name.to_string(), parents: Vec::new() }).await,
-                    None => Err(Arc::from("unknown Lingua")),
-                };
-                self.receipt(id, result);
-            }
-            A::SetIdentity { record, concept } => {
-                let result = match (uid(&self.interner, record), uid(&self.interner, concept)) {
-                    (Some(subject), Some(concept)) => self.act(engine::actions::Action::SetIdentity { subject, predicate: Some(concept) }).await,
-                    _ => Err(Arc::from("unknown Record or concept")),
-                };
-                self.receipt(id, result);
-            }
-            A::AddTerm { concept, name, language, preferred, personal } => {
-                let result = match uid(&self.interner, concept) {
-                    Some(concept) => {
-                        let request = nucleus::vocabulary::Command::AddTerm { concept, name: name.to_string(), language: language.to_string(), preferred, personal };
-                        self.act(engine::actions::Action::Vocabulary { request }).await
-                    }
-                    None => Err(Arc::from("unknown concept")),
-                };
-                self.receipt(id, result);
-            }
-            A::ReviseDefinition { concept, definition } => {
-                // Revises the newest version (the action does not carry the one the user read).
-                let result = match uid(&self.interner, concept) {
-                    Some(concept) => match store::vocabulary::definition_versions(&self.runtime.engine.store.pool).await {
-                        Ok(versions) => match versions.get(&concept).and_then(|v| v.last()).map(|v| v.revision) {
-                            Some(expected_revision) => {
-                                let request = nucleus::vocabulary::Command::ReviseDefinition { concept, expected_revision, definition: definition.to_string() };
-                                self.act(engine::actions::Action::Vocabulary { request }).await
-                            }
-                            None => Err(Arc::from("Choose a saved source Concept")),
-                        },
-                        Err(e) => Err(Arc::from(e.to_string())),
-                    },
-                    None => Err(Arc::from("unknown concept")),
-                };
-                self.receipt(id, result);
-            }
-            // Actions Boards adds later, until the adapter maps them.
-            #[allow(unreachable_patterns, reason = "Boards' Action grows; a new variant must not break the build")]
-            _ => self.receipt(id, Err(Arc::from("this action is not answered yet"))),
-        }
-    }
-
-    /// A subscription to one of Boards' queries: its result is computed here and fed like a
-    /// watched query's.
-    fn board_subscribe(&mut self, sub: SubId, query: lince_tools_boards::queries::BoardQuery, demand: &crate::bus::SubDemand) {
-        use lince_tools_boards::queries::BoardQuery;
-        if !boards::answered(&query) {
-            count(&self.stats.closed, 1);
-            self.emit(Body::Closed { sub, reason: Arc::from("this board query is not answered yet") });
-            return;
-        }
-        let target = match &query {
-            BoardQuery::Assertions { record } | BoardQuery::Threads { record } => lock(&self.interner).uid(*record).map(|u| u.to_string()),
-            BoardQuery::Messages { thread } => lock(&self.interner).uid(*thread).map(|u| u.to_string()),
-            _ => None,
-        };
-        self.computed_subscribe(sub, Arc::new(boards::Board { query, target }), demand);
     }
 
     /// A subscription to Sand packages (`packages`): computed and fed like a board's.

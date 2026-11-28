@@ -62,8 +62,8 @@ pub const SEEDED: &str = "records.seeded";
 /// only with ids the adapter makes from uids, so it needs no uid of its own), and what a Record's
 /// views keep per Record (RV27, RV82): only its title shown, its accordion open.
 const RECORD: &str = "record.id";
-const UID: &str = "record.uid";
-const DELETE: &str = "record.delete";
+pub(crate) const UID: &str = "record.uid";
+pub(crate) const DELETE: &str = "record.delete";
 const SCHEMA: &str = "extensions.schema";
 const FIELD: &str = "extensions.field";
 const TITLE_ONLY: &str = "record.title-only";
@@ -75,24 +75,24 @@ pub(crate) const PROTEIN_QUERY: &str = "protein.query";
 /// A Record Castle whose form finds and creates Commands (RC2).
 const CASTLE_COMMAND: &str = "castle.command";
 /// A Protein Area's query, as the Program saves it (`tools::protein_def`).
-const AREA_PROTEIN: &str = "area.protein";
+pub(crate) const AREA_PROTEIN: &str = "area.protein";
 /// A relation Area's colour rules (RL70), as `lince_tools_records::relation::to_json` writes them.
-const AREA_RULES: &str = "area.relation-rules";
+pub(crate) const AREA_RULES: &str = "area.relation-rules";
 /// A Protein Area's extension columns (RX72), as `lince_tools_records::columns::to_json` writes them.
-const AREA_COLUMNS: &str = "area.extension-columns";
+pub(crate) const AREA_COLUMNS: &str = "area.extension-columns";
 /// A Protein Area's own settings — its view, its row template, its date order, whether it runs —
 /// as `lince_components::protein::to_json` writes them (`tools::protein_def_of` reads them).
-const AREA_PRESENTATION: &str = "area.presentation";
+pub(crate) const AREA_PRESENTATION: &str = "area.presentation";
 /// What a Protein Area saved before it had [`AREA_PRESENTATION`]; removed with its Protein.
 const AREA_LAYOUT: &str = "area.layout";
 const AREA_CARD: &str = "area.card";
 /// A window Record view's title and app id as last seen, and the identity its Record is created
 /// with while it does not exist (RV77).
-const WINDOW_TITLE: &str = "window.title";
-const WINDOW_APP: &str = "window.app-id";
-const WINDOW_IDENTITY: &str = "window.identity";
+pub(crate) const WINDOW_TITLE: &str = "window.title";
+pub(crate) const WINDOW_APP: &str = "window.app-id";
+pub(crate) const WINDOW_IDENTITY: &str = "window.identity";
 /// A Record view in its Fiote arrangement (the Fiote Castle, RV70).
-const FIOTE: &str = "record.fiote";
+pub(crate) const FIOTE: &str = "record.fiote";
 
 /// The installed Record tools, in Content's World.
 pub struct Installed {

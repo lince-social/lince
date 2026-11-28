@@ -190,7 +190,9 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
 ## Import of the previous interface's workspaces (28 November; code only, never run)
 
 **State: written and compile-checked (`-p lince-next --lib --bins --tests`, `-p lince`); nothing
-was run — not the product, not one of its 16 unit tests.** The format was read from the old
+was run — not the product, not one of its 22 unit tests.** (Round 2, the same day: Protein
+Areas, the Record Castles made of an Area, and a drawn Area's filter, Record changes and
+creation defaults.) The format was read from the old
 code only; no real `interface.json` was opened. Code: `src/import_old.rs` (the module's doc
 comment has the old document's shape), called from `window::run_on`.
 
@@ -230,17 +232,25 @@ why, and "Workspace 1" is made as before.
 | `proteins` | `records.protein-castle`, with the draft's name, slug and query (the backend's JSON, as text) |
 | `karma_castles`, `simulations`, `frequency_castles`, `transfer_castles`, `recorders`, `documents`, `demeters`, `drawings`, `extension_sands`, `editors`, `explorers`, `calendars`, `maps`, `kanbans`, `instincts`, `assertions`, `shaders` | `life.karma`, `spaces.simulation`, `life.frequency`, `sync.transfers`, `media.recorder`, `files.document`, `spaces.demeter`, `spaces.drawing`, `records.extensions`, `ide.castle`, `files.explorer`, `boards.calendar`, `spaces.map`, `kanban`, `instinct.reader`, `boards.assertions`, `spaces.shader` |
 | `media`: `Link` | `sands.link` with `link.url`; `Image`, `ImageSource`: `sands.image` without its source |
-| `areas` (not a Protein Area, not a Kanban's column) | a drawn Area (`areas::settings_of`, `areas::record_of`): name, shape (square, circle, polygon), reach, depth, on/off (off when paused), force (direction, law, strength), target, sorting, scale, immunity, background (colour and opacity), hole, the right edge |
+| `areas` (not a Kanban's column) | a drawn Area (`areas::settings_of`, `areas::record_of`): name, shape (square, circle, polygon), reach, depth, on/off (off when paused), force (direction, law, strength), target, sorting, scale, immunity, background (colour and opacity), hole, the right edge |
+| an Area's `filter` (a Protein filter, local, running) | the Area's filter (`area.filter`): the query compiled as the old Castle did, without its limit, fields, includes and aggregate (every match) |
+| an Area's `rules` + `match_all` (no Protein filter) | the Area's filter: a Protein (`all`/`any` of `slug_eq`, `kind_eq`, `quantity_eq`, `uid_eq`) when every rule is one of these; with a rule on the title, the adapter's own matcher of the rules (`adapter::kanban::spec` over every Record) |
+| an Area's `change_filter` | the same filter, when it is the Area's filter, or when the Area has no other filter and does nothing else (the new Area has one filter for what it moves and what it changes) |
+| an Area's `changes_enabled`, `changes.enter` / `.leave` (`quantity`, `assert`, `retract`, `assign`, `unassign`) | `area.changes.off`, the entry and exit crossings (same quantity syntax, same limits; refused whole when the new rules refuse them) |
+| an Area's `creation` (`file_origin`, `assertions`) | the creation defaults: the origin, each Assertion as the draft assertion editor's entry (`concept` = predicate; the object a `target` when it is a plain slug or identity, else an `address`; `amount`, `unit`); not "everywhere" |
+| an Area's `protein` (local, a query of Records) | **the drawn Area made a Protein Area in place** (`records::declare_drawn_protein`): `area.protein` (the draft compiled as the old Castle did, its fields dropped — the cards ask for theirs —, written without its defaults; a relation view asks for its links, `kinds: ["*"]`, both ways, depth 1), `area.presentation` (`lince_components::protein::to_json`'s form: `view` relation when `relations` and an enabled graph layout, else cards; `arrows` = `relations`; `listen` = `listen_record_selection`; `columns`, `gap`, `width` clamped to the new ranges; `group` from `grouping.horizontal/vertical.property` when the new cards have that field; `record` = `record_cards` without a presentation; `nearest` = `closest_end_date`; `effects` = `shader_effects`; `enabled`; `delete` = `delete_button`; `properties` from the presentation's `fields` — else the `bindings` — each with its binding's `square`, `editable`, width, height, overflow and the presentation's `fills` as its `local`) |
+| the Protein's `relation_styles` (a relation view) | `area.relation-rules` in `lince_tools_records::relation::to_json`'s form (tokens by their place in `relation::TOKENS`, the same 19 in the same order), refused whole when `relation::from_json` refuses them; none saved is `[]` |
+| a binding `schema:<schema>:<field>` (an extension column) | `area.extension-columns` (`columns::to_json`'s form) |
+| an Area whose Protein asked for one Record by identity (limit 1) shown as its Record card | that Record's tool, titled with the Area's name: `window_record` → `records.window-record` (`record.uid`, or `window.identity` while it was being created; `window.title`, `window.app-id`); `command` → `files.command` (`record.uid`, `command.cwd`, `command.show-output` when off); otherwise `records.record-view` (`record.uid`, `record.fiote` for a Fiote Castle, `record.delete`) |
 
 Every native item starts from its kind's starting settings (`store::starting_settings`) with the
 carried ones over them, and is titled with its store name.
 
 **Skipped, counted by kind and reason** (the list file says each):
 
-- **Protein Areas** (an Area with `protein`: a query's Records in an Area, and with it the
-  old Record Castle, Fiote Castle, Command Castle and Relation Castle Areas). **This is the
-  largest gap**: the old `protein_area::Config` (query, template, presentation, relations) and
-  the new Protein Area's settings (`area.protein`, `area.spawn`, the template) were not matched.
+- a Protein Area whose Protein reads another Organ (the new Protein Area reads the local Organ
+  only), whose query does not compile as the old Castle compiled it, or that is not a query of
+  Records (another source, an aggregate).
 - free Record cards (`records`): unreachable in the old interface since September; the new one
   has no free card, Records are shown by an Area or a Castle.
 - Sand `Overview` (a command now), source views and WGSL extension editors (opened from a
@@ -252,9 +262,18 @@ carried ones over them, and is titled with its store name.
 **Carried without** (listed too): the saved state of every kind not named above with a setting
 (it opens as a new one: a Karma Castle's filter, an IDE's or an explorer's folders and a
 document viewer's file — those need a grant in the new interface —, a calendar's month, a
-map's camera…); a Square's `properties` (name, event, toggles); an Area's filter rules (so its
-force moves nothing until a filter is set), Record changes, creation defaults, sound and graph
-layout; a workspace's tiling arrangement (mode, columns, rows: items come back at their free
+map's camera…); a Square's `properties` (name, event, toggles); an Area's sound, a filter
+that was stopped or reads another Organ, its filter's order by the nearest date, a filter of
+its Record changes alone that differs from its filter, Record changes or creation defaults the
+new rules refuse; of a Protein Area: a graph layout away from the defaults (the relation view
+takes the new one's) or on cards that are not a relation view, where its cards appear
+(matching Areas, physics), the direction of its groups and a grouping by a property the new
+cards do not have, its cards held in one group with the Area, its Records' dates on the
+calendar, hidden filled properties, field labels, a height limit, a presentation's spacing and
+labels, where its effects float, a card field the new cards do not have, and the Fiote,
+Command or window settings of an Area that showed more than one Record; of a Record's tool
+made from an Area: that it was stopped, and the Area's force, filter and Record changes (the
+new tool is not an Area); a workspace's tiling arrangement (mode, columns, rows: items come back at their free
 places on a free canvas). **Never carried**: the active workspace (the first opens), the 3D
 view and an item's elevation, rotation and material, workspace colours, the theme, the
 controls' settings, shortcuts, per-item token overrides, physical workspaces, Record layouts,
@@ -264,10 +283,12 @@ focus memory, the canvas state of backend components.
 structs, not from a file); whether the Stage places thousands of imported placements well at
 the first start; whether the notice shows (it is pushed before the first Content turn);
 whether an imported Area's polygon matches the old one's orientation; the pin's place on a
-real screen.
+real screen; whether an imported Protein Area's query, cards and colour rules show what the old
+one showed; whether an old Area's polygon or graph layout, read from a real file, falls within
+the new limits.
 
-**Next:** the Protein Areas; then the settings of the kinds that open as new; the tiling
-arrangement; a "Show the list" action on the notice.
+**Next:** the settings of the kinds that open as new; the tiling arrangement; a "Show the list"
+action on the notice.
 
 ## State (28 November, round 12; round 13's few changes are under "Round 13")
 

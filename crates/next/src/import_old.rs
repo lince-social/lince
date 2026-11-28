@@ -45,10 +45,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use lince_content::vocab::Immunity;
+use lince_presentation_models::queries::ProteinDraft;
 use lince_scene::{Area, Cameras, Content, FlatCamera, Group, MAX_SIZE, NewPlacement, NewWorkspace, Pid, Pin, Placement, PlacementFlags, Scene, SceneOp, Text, Value, Workspace, WorldPos, ZAt};
 use lince_tools_sands::sand::{self, TextArea, TextOverflow};
 use lince_tools_workspace::areas as ui;
-use serde_json::Value as Json;
+use nucleus::property_rule::{Property, PropertyRule};
+use serde_json::{Value as Json, json};
 
 /// The global setting that says the import ran: what it did, in a sentence.
 pub const DONE: &str = "import.previous-interface";
@@ -139,7 +141,7 @@ impl Report {
 }
 
 /// What no import carries, said once at the end of the list.
-const NEVER: &str = "\nNever carried over: which workspace was shown (the first one opens), a workspace's tiling arrangement (its items come back at their free places), its 3D view, its background colours, the theme, the controls' settings, the shortcuts, per-item appearance, an item's elevation and rotation in 3D, physical workspaces, and an Area's filter rules, Record changes, creation defaults, sound and graph layout.\n";
+const NEVER: &str = "\nNever carried over: which workspace was shown (the first one opens), a workspace's tiling arrangement (its items come back at their free places), its 3D view, its background colours, the theme, the controls' settings, the shortcuts, per-item appearance, an item's elevation and rotation in 3D, and physical workspaces.\n";
 
 /// What [`first_start`] gives the window: the operations it applied, to be saved as the journal's
 /// first batch, and the line to show.
@@ -470,13 +472,18 @@ struct Builder {
 }
 
 impl Builder {
-    /// `text` as a setting's value, while it and the import stay within their sizes.
-    fn text(&mut self, text: &str) -> Option<Value> {
+    /// Whether `text` is carried: it and the import stay within their sizes.
+    fn fits(&mut self, text: &str) -> bool {
         if text.len() > MAX_TEXT_BYTES || text.len() > self.budget || text.contains('\0') {
-            return None;
+            return false;
         }
         self.budget -= text.len();
-        Some(Value::Text(Text::from(text)))
+        true
+    }
+
+    /// `text` as a setting's value, while it and the import stay within their sizes.
+    fn text(&mut self, text: &str) -> Option<Value> {
+        self.fits(text).then(|| Value::Text(Text::from(text)))
     }
 
     /// Plans one item: `content` in the box of `f`, with `settings` over its kind's starting ones.
@@ -525,6 +532,11 @@ impl Builder {
 
     /// An item of native `kind`: its kind's starting settings, `carried` over them.
     fn native(&mut self, name: &'static str, kind: &'static str, f: Frame, carried: Vec<(Text, Value)>) {
+        self.native_titled(name, kind, f, title_of(kind), carried);
+    }
+
+    /// [`Builder::native`] for an item with a title of its own.
+    fn native_titled(&mut self, name: &'static str, kind: &'static str, f: Frame, title: &str, carried: Vec<(Text, Value)>) {
         let mut settings = crate::store::starting_settings(kind);
         for (key, value) in carried {
             match settings.iter_mut().find(|(k, _)| *k == key) {
@@ -532,7 +544,7 @@ impl Builder {
                 None => settings.push((key, value)),
             }
         }
-        self.place(name, f, Content::Native { kind: Text::from(kind) }, title_of(kind), None, settings);
+        self.place(name, f, Content::Native { kind: Text::from(kind) }, title, None, settings);
     }
 
     /// A Sand's text areas as the new Sands save them.
@@ -693,8 +705,247 @@ impl Builder {
         }
     }
 
-    /// The Areas of influence the user drew. A Kanban's columns were Areas of its own: they come
-    /// with the Kanban. A Protein Area (a query's Records in an Area) is not carried.
+    /// A castle of one Record — an Area whose Protein asked for that one Record, shown as its
+    /// Record card: the full Record view, the Fiote Castle, the Command Castle and a window's
+    /// Record view are tools of their own in the new interface, bound to the Record's identity.
+    fn castle(&mut self, name: &'static str, a: &Json, c: &Json, uid: &str, f: Frame) {
+        if !nucleus::valid_uid(uid, "r") {
+            self.report.skip(name, "its Record was not made yet");
+            return;
+        }
+        let Some(record) = self.text(uid) else {
+            self.report.skip(name, "more text than the import carries");
+            return;
+        };
+        let word = |v: Option<&Json>| v.and_then(Json::as_str).unwrap_or("").to_owned();
+        let mut carried = Vec::new();
+        let kind = if let Some(window) = c.get("window_record").filter(|w| w.is_object()) {
+            // A window whose Record was still to be made keeps the identity it is made with.
+            let key = if flag(window.get("creating")) { crate::records::WINDOW_IDENTITY } else { crate::records::UID };
+            carried.push((Text::from(key), record));
+            for (key, text) in [(crate::records::WINDOW_TITLE, word(window.get("title"))), (crate::records::WINDOW_APP, word(window.get("app_id")))] {
+                if !text.is_empty()
+                    && let Some(value) = self.text(&text)
+                {
+                    carried.push((Text::from(key), value));
+                }
+            }
+            crate::records::WINDOW
+        } else if let Some(command) = c.get("command").filter(|s| s.is_object()) {
+            carried.push((Text::from(crate::files::key::UID), record));
+            let cwd = word(command.get("cwd"));
+            if !cwd.is_empty()
+                && cwd.len() <= lince_tools_files::command::MAX_CWD_BYTES
+                && let Some(value) = self.text(&cwd)
+            {
+                carried.push((Text::from(crate::files::key::CWD), value));
+            }
+            if command.get("show_output").and_then(Json::as_bool) == Some(false) {
+                carried.push((Text::from(crate::files::key::SHOW_OUTPUT), Value::Bool(false)));
+            }
+            crate::files::COMMAND
+        } else {
+            carried.push((Text::from(crate::records::UID), record));
+            if flag(c.get("fiote")) {
+                carried.push((Text::from(crate::records::FIOTE), Value::Bool(true)));
+            }
+            if flag(c.get("delete_button")) {
+                carried.push((Text::from(crate::records::DELETE), Value::Bool(true)));
+            }
+            crate::records::RECORD_VIEW
+        };
+        if c.get("enabled").and_then(Json::as_bool) == Some(false) {
+            self.report.left(name, "that it was stopped");
+        }
+        if acts(a) {
+            self.report.left(name, "its Area's force, filter and Record changes (the new view is not an Area)");
+        }
+        let title: String = word(a.get("name")).trim().chars().take(ui::MAX_NAME).collect();
+        self.native_titled(name, kind, f, if title.is_empty() { name } else { &title }, carried);
+    }
+
+    /// The filter, the Record changes and the creation defaults of an Area, into `spec`.
+    fn behaviour(&mut self, name: &'static str, a: &Json, spec: &mut ui::Spec) {
+        let (filter, left) = filter_of(a, spec);
+        for what in left {
+            self.report.left(name, &what);
+        }
+        if let Some(filter) = filter {
+            if self.fits(&filter) {
+                spec.filter = Arc::from(filter);
+            } else {
+                self.report.left(name, "its filter (larger than the import carries)");
+            }
+        }
+        spec.changes_on = a.get("changes_enabled").and_then(Json::as_bool).unwrap_or(true);
+        if let Some(changes) = a.get("changes").filter(|c| c.is_object()) {
+            match (crossing_of(changes.get("enter")), crossing_of(changes.get("leave"))) {
+                (Some(enter), Some(leave)) if (ui::changes::Changes { enter: enter.clone(), leave: leave.clone() }).valid() => spec.changes = ui::changes::Changes { enter, leave },
+                _ => self.report.left(name, "its Record changes (they do not read in the new interface)"),
+            }
+        }
+        if let Some(creation) = a.get("creation").filter(|c| c.is_object()) {
+            let origin = creation.get("file_origin").and_then(Json::as_str).unwrap_or("");
+            let assertions: Option<Vec<Text>> = match creation.get("assertions") {
+                None | Some(Json::Null) => Some(Vec::new()),
+                Some(Json::Array(list)) if list.len() <= ui::creation::MAX_ASSERTIONS => list.iter().map(assertion_entry).collect(),
+                _ => None,
+            };
+            let defaults = assertions.map(|assertions| ui::creation::Defaults { origin: Arc::from(origin), assertions, everywhere: false }).filter(ui::creation::Defaults::valid);
+            match defaults {
+                Some(defaults) if self.fits(&defaults.assertions.concat()) => spec.creation = defaults,
+                _ => self.report.left(name, "its defaults for new Records (they do not read in the new interface)"),
+            }
+        }
+        if a.get("sound").is_some_and(|s| !s.is_null()) {
+            self.report.left(name, "its sound");
+        }
+    }
+
+    /// The Protein of an Area as the new Protein Area saves it: its query, its own settings (the
+    /// view, the cards, the order by date, whether it runs), its relation colour rules and its
+    /// extension columns. `None`: more text than the import carries.
+    fn protein(&mut self, name: &'static str, a: &Json, c: &Json, mut query: protein::Protein) -> Option<Vec<(Text, Value)>> {
+        let on = |key: &str| flag(c.get(key));
+        let number = |key: &str| c.get(key).and_then(Json::as_f64).filter(|x| x.is_finite());
+        let relations = on("relations");
+        let grouping = c.get("grouping");
+        let axis = |key: &str| grouping.and_then(|g| g.get(key)).filter(|x| x.is_object());
+        let group = |key: &str| axis(key).and_then(|x| x.get("property")).and_then(Json::as_str).filter(|p| crate::fields::id(p).is_some());
+        let grouped = on("group_with_source") || axis("horizontal").is_some() || axis("vertical").is_some();
+        // The graph layout was the Area's (older saves kept it with the Protein), and ran only
+        // while the cards were not grouped.
+        let graph = a.get("graph_layout").filter(|g| g.is_object()).or_else(|| c.get("motion").filter(|g| g.is_object())).filter(|g| flag(g.get("enabled")) && !grouped);
+        let relation_view = relations && graph.is_some();
+        if let Some(graph) = graph {
+            if !relations {
+                self.report.left(name, "its graph layout (the new one arranges a relation view only)");
+            } else if [("center", 1.6), ("repulsion", 3200.0), ("link_spacing", 110.0), ("clearance", 24.0), ("cooling", 0.48)].iter().any(|(key, default)| graph.get(*key).and_then(Json::as_f64).is_some_and(|v| (v - default).abs() > 1e-9)) {
+                self.report.left(name, "its graph layout's five settings (the relation view takes the new ones)");
+            }
+        }
+        // The query the Area ran: what was typed, with the links a relation view draws. The
+        // fields are the cards' to ask for.
+        query.fields = None;
+        if relations {
+            query.include.links.get_or_insert(protein::LinksInclude { kinds: vec!["*".into()], direction: protein::LinkDirection::Both, depth: 1 });
+        }
+        let query = query_text(&query).and_then(|q| self.text(&q))?;
+        // The cards: the fields of the presentation the Area was shown as, else its template's,
+        // each with its template's shape; an extension column is the Area's, not the card's.
+        let presentation = c.get("presentation").filter(|p| p.is_object());
+        let bindings: Vec<&Json> = c.get("bindings").and_then(Json::as_array).into_iter().flatten().take(32).collect();
+        let property = |b: &Json| b.get("property").and_then(Json::as_str).map(str::to_owned);
+        let fields: Vec<String> = match presentation.and_then(|p| p.get("fields")).and_then(Json::as_array) {
+            Some(list) => list.iter().take(32).filter_map(|f| f.as_str().map(str::to_owned)).collect(),
+            None => bindings.iter().filter_map(|b| property(b)).collect(),
+        };
+        let fills = presentation.and_then(|p| p.get("fills")).and_then(Json::as_object);
+        let (mut properties, mut columns): (Vec<Json>, Vec<Json>) = (Vec::new(), Vec::new());
+        for field in &fields {
+            if field.starts_with("schema:") {
+                if lince_tools_records::columns::parts(field).is_some() && columns.len() < lince_tools_records::columns::MAX && !columns.iter().any(|c| c.as_str() == Some(field.as_str())) {
+                    columns.push(Json::from(field.as_str()));
+                } else {
+                    self.report.left(name, "an extension column (it does not read in the new interface)");
+                }
+                continue;
+            }
+            if crate::fields::id(field).is_none() {
+                self.report.left(name, "a card field the new cards do not have");
+                continue;
+            }
+            let binding = bindings.iter().find(|b| property(b).as_deref() == Some(field.as_str()));
+            let side = |key: &str, default: f64| binding.and_then(|b| b.get(key)).and_then(Json::as_f64).filter(|x| x.is_finite()).unwrap_or(default).clamp(24.0, 4_000.0);
+            let fit = match binding.and_then(|b| b.get("overflow")).and_then(Json::as_str) {
+                Some("Clip") => "clip",
+                Some("ScrollRight") => "scroll-right",
+                Some("GrowDown") => "grow-down",
+                Some("GrowRight") => "grow-right",
+                _ => "scroll-down",
+            };
+            let local = fills.and_then(|f| f.get(field.as_str())).and_then(Json::as_str).filter(|l| l.chars().count() <= 4_096);
+            properties.push(json!({
+                "field": field,
+                "show": if binding.is_some_and(|b| flag(b.get("square"))) { "square" } else { "text" },
+                "mode": if binding.is_some_and(|b| flag(b.get("editable"))) { "edit" } else { "display" },
+                "size": [side("width", 280.0), side("height", if field == "body" { 100.0 } else { 40.0 })],
+                "fit": fit,
+                "local": local,
+            }));
+        }
+        // Record cards show every field; a presentation names its own.
+        let record_cards = on("record_cards") && presentation.is_none();
+        if !record_cards && properties.is_empty() {
+            self.report.left(name, "its card's fields (none is one the new cards have: they show the new ones)");
+        }
+        let mut own = json!({
+            "view": if relation_view { "relation" } else { "cards" },
+            "arrows": relations,
+            "listen": on("listen_record_selection"),
+            "columns": number("columns").unwrap_or(1.0).clamp(1.0, 32.0) as u16,
+            "gap": number("gap").unwrap_or(16.0).clamp(0.0, 400.0),
+            "group": [group("horizontal"), group("vertical")],
+            "record": record_cards,
+            "nearest": on("closest_end_date"),
+            "effects": on("shader_effects"),
+            "enabled": c.get("enabled").and_then(Json::as_bool).unwrap_or(true),
+            "width": number("width").unwrap_or(320.0).clamp(80.0, 8_000.0),
+            "delete": on("delete_button"),
+        });
+        if !properties.is_empty() {
+            own["properties"] = Json::Array(properties);
+        }
+        let mut settings = vec![(Text::from(crate::records::AREA_PROTEIN), query), (Text::from(crate::records::AREA_PRESENTATION), self.text(&own.to_string())?)];
+        // A relation view's colour rules: none saved is none, so that the view starts its links'
+        // names all the same.
+        if relations {
+            let rules = c.get("relation_styles").filter(|s| !s.is_null());
+            let saved = match rules.map(colour_rules) {
+                Some(None) => {
+                    self.report.left(name, "its colour rules (they do not read in the new interface)");
+                    None
+                }
+                Some(Some(text)) => self.text(&text),
+                None => None,
+            };
+            settings.push((Text::from(crate::records::AREA_RULES), saved.unwrap_or_else(|| Value::Text(Text::from("[]")))));
+        }
+        if !columns.is_empty()
+            && let Some(saved) = self.text(&Json::Array(columns).to_string())
+        {
+            settings.push((Text::from(crate::records::AREA_COLUMNS), saved));
+        }
+        // What the new Protein Area does not have.
+        let direction = |key: &str| axis(key).is_some_and(|x| flag(x.get("descending")) || flag(x.get("reverse")));
+        let unknown_group = |key: &str| axis(key).is_some() && group(key).is_none();
+        for (there, what) in [
+            (c.get("placement").and_then(Json::as_str).is_some_and(|p| p != "Source") || c.get("spawn_targets").and_then(Json::as_array).is_some_and(|t| !t.is_empty()), "where its cards appear (in matching Areas, or by physics: they appear in the Area)"),
+            (direction("horizontal") || direction("vertical"), "the direction of its groups"),
+            (unknown_group("horizontal") || unknown_group("vertical"), "a grouping by a property the new cards do not have"),
+            (on("group_with_source"), "its cards held in one group with the Area"),
+            (on("calendar_dates"), "its Records' dates on the calendar"),
+            (on("hide_filled") && record_cards, "its Record cards' filled properties hidden"),
+            (on("show_labels") && !record_cards, "its fields' labels"),
+            (number("max_height").is_some() || number("viewport_height").is_some(), "its cards' height limit"),
+            (presentation.and_then(|p| p.get("settings")).and_then(Json::as_object).is_some_and(|s| !s.is_empty()), "its presentation's spacing and labels"),
+            (on("shader_effects") && c.get("shader_placement").is_some_and(|p| !p.is_null()), "where its Records' effects float"),
+            (on("fiote"), "its Fiote conversations (it showed more than one Record: its cards are Record cards)"),
+            (c.get("command").is_some_and(|s| !s.is_null()), "its Command form (it showed more than one Record: its cards are Record cards)"),
+            (c.get("window_record").is_some_and(|w| !w.is_null()), "its window (it showed more than one Record)"),
+        ] {
+            if there {
+                self.report.left(name, what);
+            }
+        }
+        Some(settings)
+    }
+
+    /// The Areas of influence the user drew, with their filter, their Record changes and their
+    /// creation defaults. A Kanban's columns were Areas of its own: they come with the Kanban. An
+    /// Area with a Protein (a query's Records in it) comes as a drawn Area made a Protein Area in
+    /// place — the Relation Castle is one —, or, when it showed one Record as its card, as that
+    /// Record's view ([`Builder::castle`]).
     fn areas(&mut self, root: &serde_json::Map<String, Json>) {
         let Some(Json::Array(areas)) = root.get("areas") else { return };
         let mut owned: BTreeSet<&str> = BTreeSet::new();
@@ -704,23 +955,32 @@ impl Builder {
                 owned.extend(board.get("columns").and_then(Json::as_array).into_iter().flatten().filter_map(|c| c.get("area").and_then(Json::as_str)));
             }
         }
-        for (n, v) in areas.iter().enumerate() {
-            let name = "Area of influence";
-            if n >= ui::MAX_AREAS {
-                self.report.skip(name, "more Areas than the new interface keeps");
-                continue;
-            }
+        // The Areas planned: a Kanban's columns and a Record's view are not among them.
+        let mut kept = 0usize;
+        for v in areas {
             let Some(a) = v.get("area").filter(|a| a.is_object()) else {
-                self.report.skip(name, "it does not read");
+                self.report.skip("Area of influence", "it does not read");
                 continue;
             };
             if a.get("id").and_then(Json::as_str).is_some_and(|id| owned.contains(id)) {
                 continue;
             }
-            if a.get("protein").is_some_and(|p| !p.is_null()) {
-                self.report.skip("Protein Area", "its query and its Record template are saved in another way: add it again from the store");
-                continue;
-            }
+            // Its Protein, as the query the backend takes; what the Area was called follows it.
+            let config = a.get("protein").filter(|p| !p.is_null());
+            let query = match config.map(old_protein) {
+                Some(Ok(query)) => Some(query),
+                Some(Err(why)) => {
+                    self.report.skip("Protein Area", why);
+                    continue;
+                }
+                None => None,
+            };
+            let protein = config.zip(query);
+            let one = protein.as_ref().filter(|(c, _)| flag(c.get("record_cards"))).and_then(|(_, q)| one_record(q)).map(str::to_owned);
+            let name = match &protein {
+                Some((c, _)) => protein_name(c, one.is_some()),
+                None => "Area of influence",
+            };
             let f = match frame_at(v.get("workspace"), a.get("center"), a.get("size"), v.get("placement")) {
                 Ok(f) => f,
                 Err(why) => {
@@ -728,7 +988,15 @@ impl Builder {
                     continue;
                 }
             };
-            let spec = match area_spec(a) {
+            if let (Some((c, _)), Some(uid)) = (&protein, &one) {
+                self.castle(name, a, c, uid, f);
+                continue;
+            }
+            if kept >= ui::MAX_AREAS {
+                self.report.skip(name, "more Areas than the new interface keeps");
+                continue;
+            }
+            let mut spec = match area_spec(a) {
                 Ok((spec, defaults)) => {
                     if defaults {
                         self.report.left(name, "its settings (one was out of the new ranges: it keeps its shape and takes the defaults)");
@@ -740,15 +1008,328 @@ impl Builder {
                     continue;
                 }
             };
-            if a.get("rules").and_then(Json::as_array).is_some_and(|r| !r.is_empty()) || a.get("filter").is_some_and(|x| !x.is_null()) || a.get("change_filter").is_some_and(|x| !x.is_null()) {
-                self.report.left(name, "its filter (the force moves nothing until a filter is set)");
-            }
+            self.behaviour(name, a, &mut spec);
             let right_edge_outside = a.get("include_right_edge").and_then(Json::as_bool) == Some(false);
-            let settings = crate::areas::settings_of(&spec);
+            let mut settings = crate::areas::settings_of(&spec);
+            if let Some((c, query)) = protein {
+                match self.protein(name, a, c, query) {
+                    Some(more) => settings.extend(more),
+                    None => {
+                        self.report.skip(name, "its query or its cards hold more text than the import carries");
+                        continue;
+                    }
+                }
+            }
             let title = spec.name.clone();
+            kept += 1;
             self.place(name, f, Content::Area, &title, Some((spec, right_edge_outside)), settings);
         }
     }
+}
+
+/// Every Record, as the Areas' panel sets it: what the adapter's matcher of property rules reads.
+const EVERY_RECORD: &str = r#"{"source":"record","limit":null}"#;
+/// The previous interface's colour tokens, in the order of the new rules' theme colours
+/// (`lince_tools_records::relation::TOKENS`).
+const COLOUR_TOKENS: [&str; 19] = [
+    "Surface", "Ink", "Accent", "Warning", "Error", "CanvasBackground", "CanvasGrid", "TableGrid", "SandBackground", "SandBorder", "SandInk", "ClockTrack", "ClockEvent", "ClockOverlap", "ClockPresent", "ClockMuted", "Connections",
+    "ConnectionFill", "ControlsCornerColor",
+];
+
+/// Whether a Protein's settings name another Organ as the source of its Records.
+fn remote(c: &Json) -> bool {
+    c.get("source").is_some_and(|s| !s.is_null() && s.as_str() != Some("Local"))
+}
+
+/// The query a Protein's settings hold, as the backend takes it: the draft as typed, read and
+/// checked as the previous interface did before it ran it.
+fn old_query(c: &Json) -> Result<protein::Protein, &'static str> {
+    let draft = c.get("draft").filter(|d| d.is_object()).ok_or("its query does not read")?;
+    let query = draft.get("query").filter(|q| q.is_object()).ok_or("its query does not read")?;
+    let word = |key: &str| draft.get(key).and_then(Json::as_str).unwrap_or("").to_owned();
+    ProteinDraft { name: word("name"), slug: word("slug"), query: query.clone().into() }.compile().map_err(|_| "its query is incomplete or is not one the backend takes")
+}
+
+/// The Protein of an Area's settings: a local query of Records, one by one.
+fn old_protein(c: &Json) -> Result<protein::Protein, &'static str> {
+    if !c.is_object() {
+        return Err("it does not read");
+    }
+    if remote(c) {
+        return Err("it showed another Organ's Records: the new Protein Area reads the local Organ only");
+    }
+    let query = old_query(c)?;
+    if query.source != protein::Source::Record || query.aggregate.is_some() {
+        return Err("its query does not give Records, which a Protein Area shows");
+    }
+    Ok(query)
+}
+
+/// A query as the text an Area saves: the backend's JSON without what is at its default.
+fn query_text(query: &protein::Protein) -> Option<String> {
+    let mut value = serde_json::to_value(query).ok()?;
+    let empty = |v: &Json| v.is_null() || v == &Json::Bool(false) || v.as_array().is_some_and(Vec::is_empty) || v.as_object().is_some_and(serde_json::Map::is_empty);
+    let object = value.as_object_mut()?;
+    if let Some(Json::Object(include)) = object.get_mut("include") {
+        include.retain(|_, v| !empty(v));
+    }
+    object.retain(|key, v| key == "source" || !empty(v));
+    Some(value.to_string())
+}
+
+/// The Record a query asks for, when it asks for exactly one by its identity.
+fn one_record(query: &protein::Protein) -> Option<&str> {
+    fn only(predicates: &[protein::Predicate]) -> Option<&str> {
+        match predicates {
+            [protein::Predicate::UidEq(uid) | protein::Predicate::RecordEq(uid)] => Some(uid),
+            [protein::Predicate::All(children)] => only(children),
+            _ => None,
+        }
+    }
+    if query.limit != Some(1) {
+        return None;
+    }
+    only(&query.filter)
+}
+
+/// What an Area with the Protein settings `c` was called; `one`: it showed one Record as its card.
+fn protein_name(c: &Json, one: bool) -> &'static str {
+    let on = |key: &str| c.get(key).is_some_and(|v| !v.is_null() && v != &Json::Bool(false));
+    match one {
+        true if on("window_record") => "Window Record view",
+        true if on("command") => "Command Castle",
+        true if on("fiote") => "Fiote Castle",
+        true => "Record Castle",
+        false if on("relations") => "Relation Castle",
+        false => "Protein Area",
+    }
+}
+
+/// Whether an Area did something to the items in it: a force, a sorting, a size, an immunity, a
+/// filter or Record changes.
+fn acts(a: &Json) -> bool {
+    let set = |key: &str| a.get(key).is_some_and(|v| !v.is_null());
+    let filled = |key: &str| a.get(key).and_then(Json::as_array).is_some_and(|l| !l.is_empty());
+    let crossing = |key: &str| a.get("changes").and_then(|c| c.get(key)).and_then(crossing_of_ref).is_some_and(|c| !c.is_empty());
+    a.get("strength").and_then(Json::as_f64).is_some_and(|s| s > 0.0)
+        || set("sorting")
+        || set("filter")
+        || set("change_filter")
+        || filled("rules")
+        || a.get("immunity").and_then(Json::as_str).is_some_and(|i| i != "None")
+        || a.get("scale").and_then(Json::as_f64).is_some_and(|s| (s - 1.0).abs() > 1e-6)
+        || crossing("enter")
+        || crossing("leave")
+}
+
+fn crossing_of_ref(v: &Json) -> Option<ui::changes::Crossing> {
+    crossing_of(Some(v))
+}
+
+/// What a crossing changed, as the new Area holds it; `None` when it does not read.
+fn crossing_of(v: Option<&Json>) -> Option<ui::changes::Crossing> {
+    let Some(v) = v.filter(|v| !v.is_null()) else { return Some(ui::changes::Crossing::default()) };
+    let names = |key: &str| -> Option<Vec<String>> {
+        match v.get(key) {
+            None | Some(Json::Null) => Some(Vec::new()),
+            Some(Json::Array(list)) if list.len() <= ui::changes::MAX_NAMES => list.iter().map(|n| n.as_str().filter(|n| n.len() <= ui::changes::MAX_NAME).map(str::to_owned)).collect(),
+            _ => None,
+        }
+    };
+    let quantity = match v.get("quantity") {
+        None | Some(Json::Null) => String::new(),
+        Some(Json::String(q)) if q.len() <= ui::changes::MAX_NAME => q.clone(),
+        _ => return None,
+    };
+    Some(ui::changes::Crossing { quantity, assert: names("assert")?, retract: names("retract")?, assign: names("assign")?, unassign: names("unassign")? })
+}
+
+/// An Assertion of an Area's creation defaults as the entry the draft assertion editor gives
+/// (`{"concept","pinned","target","address","amount","unit"}`): the predicate is the concept;
+/// the object is another Record when it reads as a slug or an identity, else an address.
+fn assertion_entry(v: &Json) -> Option<Text> {
+    let text = |key: &str| -> Option<Option<&str>> {
+        match v.get(key) {
+            None | Some(Json::Null) => Some(None),
+            Some(Json::String(s)) if s.len() <= 4_096 => Some(Some(s.as_str())),
+            _ => None,
+        }
+    };
+    let predicate = text("predicate")?.filter(|p| !p.trim().is_empty())?;
+    let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    let (target, address) = match text("object")? {
+        Some(object) if plain(object) => (Some(object), None),
+        other => (None, other),
+    };
+    Some(Text::from(json!({ "concept": predicate, "pinned": null, "target": target, "address": address, "amount": text("quantity")?, "unit": text("unit")? }).to_string().as_str()))
+}
+
+/// A Protein filter's query: its Records' identities, every one of them, as the previous
+/// interface asked for a filter.
+fn filter_query(c: &Json) -> Result<String, &'static str> {
+    if remote(c) {
+        return Err("it reads another Organ");
+    }
+    let mut query = old_query(c)?;
+    if query.source != protein::Source::Record {
+        return Err("it is not a query of Records");
+    }
+    query.include = Default::default();
+    query.fields = None;
+    query.aggregate = None;
+    query.limit = None;
+    query_text(&query).ok_or("it does not read")
+}
+
+/// An Area's matching rules as its filter: a Protein when each rule is one of its conditions,
+/// else the adapter's own matcher of these rules over every Record (a rule on the title has no
+/// condition of a Protein). `None`: they do not read.
+fn rules_query(rules: &[Json], all: bool) -> Option<String> {
+    if rules.len() > 16 {
+        return None;
+    }
+    let rules: Vec<PropertyRule> = rules.iter().map(|r| serde_json::from_value(r.clone()).ok()).collect::<Option<_>>()?;
+    if !rules.iter().all(PropertyRule::validate) {
+        return None;
+    }
+    let conditions: Option<Vec<Json>> = rules
+        .iter()
+        .map(|r| match r.property {
+            Property::Slug => Some(json!({ "slug_eq": r.value })),
+            Property::Kind => Some(json!({ "kind_eq": r.value })),
+            Property::Quantity => Some(json!({ "quantity_eq": r.value })),
+            Property::Identity => Some(json!({ "uid_eq": r.value })),
+            Property::Title | Property::ApplicationId => None,
+        })
+        .collect();
+    if let Some(conditions) = conditions {
+        let mut group = serde_json::Map::new();
+        group.insert(if all { "all" } else { "any" }.to_owned(), Json::Array(conditions));
+        let text = json!({ "source": "record", "where": [group] }).to_string();
+        if serde_json::from_str::<protein::Protein>(&text).is_ok() {
+            return Some(text);
+        }
+    }
+    Some(crate::adapter::kanban::spec(EVERY_RECORD, all, &rules))
+}
+
+/// The filter of the Records an Area acts on — its Protein filter, else its matching rules —
+/// as the text the new Area saves, and what of its matching is not carried. The new Area has one
+/// filter, for what it moves and what it changes: a filter of the Record changes alone is taken
+/// only when it is the same, or when the Area does nothing else.
+fn filter_of(a: &Json, spec: &ui::Spec) -> (Option<String>, Vec<String>) {
+    let mut left = Vec::new();
+    let config = |key: &str| a.get(key).filter(|c| !c.is_null());
+    let rules = a.get("rules").and_then(Json::as_array).filter(|r| !r.is_empty());
+    let mut filter = None;
+    if let Some(c) = config("filter") {
+        if c.get("enabled").and_then(Json::as_bool) == Some(false) {
+            left.push("its Protein filter (it was stopped)".to_owned());
+        } else {
+            match filter_query(c) {
+                Ok(text) => {
+                    if flag(c.get("closest_end_date")) {
+                        left.push("its filter's order by the nearest date".to_owned());
+                    }
+                    filter = Some(text);
+                }
+                Err(why) => left.push(format!("its Protein filter ({why})")),
+            }
+        }
+    } else if let Some(rules) = rules {
+        match rules_query(rules, a.get("match_all").and_then(Json::as_bool).unwrap_or(true)) {
+            Some(text) => filter = Some(text),
+            None => left.push("its matching rules (they do not read)".to_owned()),
+        }
+    }
+    if let Some(c) = config("change_filter") {
+        let alone = config("filter").is_none() && rules.is_none() && spec.pull.is_none() && spec.sort.is_none() && (spec.scale - 1.0).abs() < 1e-6 && spec.immunity == Immunity::None;
+        match filter_query(c) {
+            Ok(text) if filter.as_deref() == Some(text.as_str()) => {}
+            Ok(text) if alone => filter = Some(text),
+            _ => left.push("the filter of its Record changes alone (the new Area has one filter, for what it moves and what it changes)".to_owned()),
+        }
+    }
+    (filter, left)
+}
+
+/// A relation view's colour rules in the form the new rules are saved in
+/// (`lince_tools_records::relation::to_json`); `None` when they do not read or the new rules
+/// refuse them.
+fn colour_rules(old: &Json) -> Option<String> {
+    let rules = old.get("rules")?.as_array()?;
+    let text = Json::Array(rules.iter().map(colour_rule).collect::<Option<Vec<_>>>()?).to_string();
+    lince_tools_records::relation::from_json(&text).map(|_| text)
+}
+
+fn colour_rule(r: &Json) -> Option<Json> {
+    let colours = r.get("colors")?;
+    let colour = |key: &str| -> Option<Json> {
+        match colours.get(key) {
+            None | Some(Json::Null) => Some(Json::Null),
+            Some(c) => match c.get("Token").and_then(Json::as_str) {
+                Some(token) => Some(json!({ "token": COLOUR_TOKENS.iter().position(|t| *t == token)? })),
+                None => Some(json!({ "rgba": c.get("Specific")?.as_array()? })),
+            },
+        }
+    };
+    Some(json!({
+        "name": r.get("name")?.as_str()?,
+        "enabled": r.get("enabled")?.as_bool()?,
+        "target": if r.get("target")?.as_str()? == "Link" { "link" } else { "card" },
+        "mode": if r.get("mode")?.as_str()? == "Any" { "any" } else { "all" },
+        "conditions": r.get("conditions")?.as_array()?.iter().map(colour_condition).collect::<Option<Vec<_>>>()?,
+        "colours": { "background": colour("background")?, "text": colour("text")?, "border": colour("border")?, "link": colour("link")? },
+    }))
+}
+
+fn colour_condition(c: &Json) -> Option<Json> {
+    let (key, v) = c.as_object()?.iter().next()?;
+    let side = |v: Option<&Json>| match v.and_then(Json::as_str) {
+        Some("Source") => "source",
+        Some("Destination") => "destination",
+        _ => "record",
+    };
+    let unit = |v: Option<&Json>| -> Option<Json> {
+        match v {
+            Some(Json::Object(exact)) => Some(json!({ "exact": exact.get("Exact")?.as_str()? })),
+            Some(Json::String(s)) if s == "Unitless" => Some(json!("unitless")),
+            _ => Some(json!("any")),
+        }
+    };
+    let comparison = |v: &Json| -> Option<Json> {
+        let operator = match v.get("operator")?.as_str()? {
+            "Equal" => "equal",
+            "NotEqual" => "not_equal",
+            "Greater" => "greater",
+            "AtLeast" => "at_least",
+            "Less" => "less",
+            "AtMost" => "at_most",
+            "Between" => "between",
+            _ => return None,
+        };
+        Some(json!({ "operator": operator, "value": v.get("value")?.as_str()?, "upper": v.get("upper")?.as_str()?, "include_lower": v.get("include_lower")?.as_bool()?, "include_upper": v.get("include_upper")?.as_bool()? }))
+    };
+    let quantity = |v: Option<&Json>| -> Option<Json> {
+        match v {
+            None | Some(Json::Null) => Some(Json::Null),
+            Some(q) => comparison(q),
+        }
+    };
+    let predicate = || v.get("predicate").and_then(Json::as_str);
+    Some(match key.as_str() {
+        "Quantity" => json!({ "quantity": { "record": side(v.get("record")), "comparison": comparison(v.get("comparison")?)?, "unit": unit(v.get("unit"))? } }),
+        "Assertion" => {
+            let direction = match v.get("direction").and_then(Json::as_str) {
+                Some("Outgoing") => "outgoing",
+                Some("Incoming") => "incoming",
+                _ => "either",
+            };
+            json!({ "assertion": { "record": side(v.get("record")), "predicate": predicate()?, "family": flag(v.get("family")), "direction": direction, "present": v.get("present").and_then(Json::as_bool).unwrap_or(true), "quantity": quantity(v.get("quantity"))?, "unit": unit(v.get("unit"))? } })
+        }
+        "Link" => json!({ "link": { "predicate": predicate()?, "family": flag(v.get("family")), "quantity": quantity(v.get("quantity"))?, "unit": unit(v.get("unit"))? } }),
+        _ => return None,
+    })
 }
 
 /// What a Sand of the previous store was called.
@@ -1143,7 +1724,7 @@ mod tests {
     }
 
     #[test]
-    fn a_kanbans_columns_and_a_protein_area_are_not_plain_areas() {
+    fn a_kanbans_columns_come_with_it_and_a_protein_that_does_not_read_is_counted() {
         let mut doc = document();
         doc["kanbans"] = serde_json::json!([{ "workspace": 1, "position": [0.0, 0.0], "size": [4760.0, 720.0], "board": { "source": "src", "columns": [{ "area": "aa" }] } }]);
         let mut protein = doc["areas"][0].clone();
@@ -1151,9 +1732,178 @@ mod tests {
         protein["area"]["protein"] = serde_json::json!({ "record_cards": true });
         doc["areas"].as_array_mut().expect("the Areas").push(protein);
         let (scene, report) = imported(&doc);
-        assert!(scene.areas.is_empty(), "the column comes with its Kanban; the Protein Area is left out");
+        assert!(scene.areas.is_empty(), "the column comes with its Kanban; the Protein without a query is left out");
         assert_eq!(report.skipped_of("Protein Area"), 1);
         assert!(scene.placements.values().any(|p| kind_of(p) == "kanban"));
+    }
+
+    const UID: &str = "r_01JABCDEFGHJKMNPQRSTVWXYZ0";
+
+    /// The document with its one Area given the Protein `protein` over the old defaults.
+    fn with_protein(protein: Json) -> Json {
+        let mut config = serde_json::json!({
+            "record_cards": false, "placement": "Source", "spawn_targets": [], "settling_ticks": 120, "closest_end_date": false,
+            "enabled": true, "source": "Local", "bindings": [], "width": 320.0, "gap": 16.0, "columns": 1, "delete_button": false,
+            "grouping": { "horizontal": null, "vertical": null },
+            "draft": { "name": "Tasks", "slug": "tasks", "query": { "source": "record", "where": [{ "all": [] }], "limit": 50 } }
+        });
+        for (key, value) in protein.as_object().expect("an object") {
+            config[key.as_str()] = value.clone();
+        }
+        let mut doc = document();
+        doc["areas"][0]["area"]["protein"] = config;
+        doc
+    }
+
+    fn only_area(scene: &Scene) -> (Pid, Vec<(Text, Value)>) {
+        let pid = *scene.areas.keys().next().expect("one Area");
+        (pid, scene.settings_of(pid).map(|(k, v)| (k.clone(), v.clone())).collect())
+    }
+
+    fn text_of<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
+        settings.iter().find(|(k, _)| &**k == key).and_then(|(_, v)| if let Value::Text(t) = v { Some(&**t) } else { None })
+    }
+
+    #[test]
+    fn a_protein_area_comes_as_a_drawn_area_made_a_protein_area() {
+        let column = format!("schema:{UID}:due");
+        let doc = with_protein(serde_json::json!({
+            "columns": 3, "gap": 8.0, "width": 400.0, "closest_end_date": true, "delete_button": true,
+            "grouping": { "horizontal": { "property": "kind" }, "vertical": null },
+            "bindings": [
+                { "property": "head", "square": true, "editable": false, "width": 200.0, "height": 40.0, "overflow": "Clip" },
+                { "property": column, "square": false, "editable": false, "width": 280.0, "height": 40.0, "overflow": "ScrollDown" },
+                { "property": "nonsense", "square": false, "editable": false, "width": 280.0, "height": 40.0, "overflow": "ScrollDown" }
+            ]
+        }));
+        let (scene, report) = imported(&doc);
+        let (pid, settings) = only_area(&scene);
+        let p = &scene.placements[&pid];
+        assert_eq!((p.pos.to_units(), p.natural, &*p.summary.title), ([0.0, 400.0, 0.0], [400.0, 300.0], "Inbox"));
+        assert!(crate::areas::is_drawn(&settings), "a drawn Area, with its force and shape");
+        let query: protein::Protein = serde_json::from_str(text_of(&settings, crate::records::AREA_PROTEIN).expect("its query")).expect("a query the backend takes");
+        assert_eq!((query.source, query.limit, query.fields), (protein::Source::Record, Some(50), None));
+        let def = crate::tools::protein_def_of(&p.summary.title, |key| settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 7, crate::fixtures::CARD).expect("a Protein Area");
+        assert_eq!((def.columns, def.gap, def.card.width, def.closest_date, def.card.delete, def.record_cards), (3, 8.0, 400.0, true, true, false));
+        assert_eq!((def.view, def.group_x.as_deref(), def.group_y), (lince_components::protein::View::Cards, Some("kind"), None));
+        assert_eq!(def.card.properties.len(), 1, "the extension column is the Area's, the unknown field is left out");
+        assert_eq!((&*def.card.properties[0].field, def.card.properties[0].size, def.card.properties[0].fit), ("head", [200.0, 40.0], lince_components::card::Fit::Clip));
+        assert_eq!(text_of(&settings, crate::records::AREA_COLUMNS), Some(format!("[\"{column}\"]").as_str()));
+        assert_eq!(text_of(&settings, crate::records::AREA_RULES), None, "not a relation view");
+        assert!(report.list(Path::new("x")).contains("1 × Protein Area: a card field the new cards do not have"), "{}", report.list(Path::new("x")));
+    }
+
+    #[test]
+    fn a_relation_castle_keeps_its_view_and_colour_rules() {
+        let rules = serde_json::json!({ "rules": [{
+            "name": "Heavy", "enabled": true, "target": "Card", "mode": "All",
+            "conditions": [{ "Quantity": { "record": "Record", "comparison": { "operator": "AtLeast", "value": "5", "upper": "10", "include_lower": true, "include_upper": true }, "unit": { "Exact": "kg" } } }],
+            "colors": { "background": { "Token": "Warning" }, "text": { "Specific": [1, 2, 3, 255] }, "border": null, "link": null }
+        }] });
+        let mut doc = with_protein(serde_json::json!({ "relations": true, "relation_styles": rules }));
+        doc["areas"][0]["area"]["graph_layout"] = serde_json::json!({ "enabled": true, "center": 1.6, "repulsion": 3200.0, "link_spacing": 110.0, "clearance": 24.0, "cooling": 0.48 });
+        let (scene, report) = imported(&doc);
+        let (pid, settings) = only_area(&scene);
+        let query: protein::Protein = serde_json::from_str(text_of(&settings, crate::records::AREA_PROTEIN).expect("its query")).expect("a query");
+        assert!(query.include.links.is_some(), "a relation view asks for its links");
+        let def = crate::tools::protein_def_of(&scene.placements[&pid].summary.title, |key| settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 7, crate::fixtures::CARD).expect("a Protein Area");
+        assert_eq!((def.view, def.arrows), (lince_components::protein::View::Relation, true));
+        let saved = lince_tools_records::relation::from_json(text_of(&settings, crate::records::AREA_RULES).expect("its rules")).expect("rules the new view takes");
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].colours.background, Some(lince_tools_records::relation::Colour::Token(3)), "Warning is the fourth theme colour");
+        assert_eq!(saved[0].colours.text, Some(lince_tools_records::relation::Colour::Specific([1, 2, 3, 255])));
+        assert!(!report.list(Path::new("x")).contains("graph layout"), "the default layout is the new one's");
+    }
+
+    #[test]
+    fn a_record_castle_comes_as_its_records_view() {
+        let one = serde_json::json!({ "source": "record", "where": [{ "uid_eq": UID }], "limit": 1 });
+        let mut doc = with_protein(serde_json::json!({ "record_cards": true, "fiote": true, "draft": { "name": "", "slug": "", "query": one } }));
+        let mut command = doc["areas"][0].clone();
+        command["area"]["id"] = "cc".into();
+        command["area"]["name"] = "Build".into();
+        command["area"]["protein"]["fiote"] = false.into();
+        command["area"]["protein"]["command"] = serde_json::json!({ "cwd": "/tmp/project", "show_output": false });
+        doc["areas"].as_array_mut().expect("the Areas").push(command);
+        let (scene, report) = imported(&doc);
+        assert!(scene.areas.is_empty(), "a Record's view is not an Area");
+        let home = scene.workspaces_in_order()[0];
+        let of = |kind: &str| home.z_order.iter().map(|pid| &scene.placements[pid]).find(|p| kind_of(p) == kind).expect(kind);
+        let fiote = of(crate::records::RECORD_VIEW);
+        assert_eq!((&*fiote.summary.title, fiote.natural), ("Inbox", [400.0, 300.0]));
+        assert_eq!(setting(&scene, fiote.pid, crate::records::UID), Some(&Value::Text(UID.into())));
+        assert_eq!(setting(&scene, fiote.pid, crate::records::FIOTE), Some(&Value::Bool(true)));
+        let command = of(crate::files::COMMAND);
+        assert_eq!(&*command.summary.title, "Build");
+        assert_eq!(setting(&scene, command.pid, crate::files::key::UID), Some(&Value::Text(UID.into())));
+        assert_eq!(setting(&scene, command.pid, crate::files::key::CWD), Some(&Value::Text("/tmp/project".into())));
+        assert_eq!(setting(&scene, command.pid, crate::files::key::SHOW_OUTPUT), Some(&Value::Bool(false)));
+        assert!(report.list(Path::new("x")).contains("Fiote Castle: its Area's force"), "{}", report.list(Path::new("x")));
+    }
+
+    #[test]
+    fn another_organs_protein_area_is_skipped_with_that_reason() {
+        let doc = with_protein(serde_json::json!({ "source": { "Organ": "o_far" } }));
+        let (scene, report) = imported(&doc);
+        assert!(scene.areas.is_empty());
+        assert_eq!(report.skipped_of("Protein Area"), 1);
+        assert!(report.list(Path::new("x")).contains("another Organ's Records"));
+    }
+
+    #[test]
+    fn a_drawn_areas_filter_changes_and_creation_defaults_come_with_it() {
+        let mut doc = document();
+        let a = &mut doc["areas"][0]["area"];
+        a["rules"] = serde_json::json!([{ "property": "Slug", "value": "inbox" }, { "property": "Kind", "value": "task" }]);
+        a["match_all"] = false.into();
+        a["changes_enabled"] = false.into();
+        a["changes"] = serde_json::json!({ "enter": { "quantity": "+=1", "assert": ["next"], "retract": [], "assign": ["ana"], "unassign": [] }, "leave": { "quantity": null, "assert": [], "retract": ["next"] } });
+        a["creation"] = serde_json::json!({ "file_origin": "personal", "assertions": [{ "predicate": "todo", "object": null, "quantity": "2", "unit": "h" }, { "predicate": "for", "object": "r_x", "quantity": null, "unit": null }] });
+        let mut titled = doc["areas"][0].clone();
+        titled["area"]["id"] = "dd".into();
+        titled["area"]["rules"] = serde_json::json!([{ "property": "Title", "value": "Groceries" }]);
+        titled["area"]["changes"] = serde_json::json!({ "enter": { "quantity": "/=0", "assert": [], "retract": [] }, "leave": { "quantity": null, "assert": [], "retract": [] } });
+        titled["area"]["creation"] = serde_json::json!({ "file_origin": "Not An Origin", "assertions": [] });
+        doc["areas"].as_array_mut().expect("the Areas").push(titled);
+        let (scene, report) = imported(&doc);
+        let home = scene.workspaces_in_order()[0];
+        let spec_of = |pid: &Pid| {
+            let settings: Vec<(Text, Value)> = scene.settings_of(*pid).map(|(k, v)| (k.clone(), v.clone())).collect();
+            crate::areas::from_saved(&scene.placements[pid].summary.title, scene.placements[pid].natural, scene.areas.get(pid), &settings)
+        };
+        let areas: Vec<&Pid> = home.z_order.iter().filter(|pid| scene.areas.contains_key(pid)).collect();
+        assert_eq!(areas.len(), 2);
+        let first = spec_of(areas[0]);
+        let filter: Json = serde_json::from_str(&first.filter).expect("a Protein");
+        assert_eq!(filter["where"], serde_json::json!([{ "any": [{ "slug_eq": "inbox" }, { "kind_eq": "task" }] }]));
+        assert!(!first.changes_on);
+        assert_eq!((first.changes.enter.quantity.as_str(), &first.changes.enter.assert[..], &first.changes.enter.assign[..]), ("+=1", &["next".to_owned()][..], &["ana".to_owned()][..]));
+        assert_eq!(first.changes.leave.retract, ["next"]);
+        assert_eq!(&*first.creation.origin, "personal");
+        let entries: Vec<Json> = first.creation.assertions.iter().map(|e| serde_json::from_str(e).expect("an entry")).collect();
+        assert_eq!((&entries[0]["concept"], &entries[0]["amount"], &entries[0]["unit"]), (&Json::from("todo"), &Json::from("2"), &Json::from("h")));
+        assert_eq!((&entries[1]["target"], &entries[1]["address"]), (&Json::from("r_x"), &Json::Null));
+        // A rule on the title has no condition of a Protein: the adapter's matcher of the rules.
+        let second = spec_of(areas[1]);
+        assert!(second.filter.starts_with("canvas.kanban.properties "), "{}", second.filter);
+        assert!(second.changes.is_empty() && second.creation.is_empty());
+        let list = report.list(Path::new("x"));
+        assert!(list.contains("its Record changes (they do not read") && list.contains("its defaults for new Records"), "{list}");
+    }
+
+    #[test]
+    fn a_protein_filter_is_the_areas_filter() {
+        let mut doc = document();
+        doc["areas"][0]["area"]["filter"] = serde_json::json!({
+            "enabled": true, "source": "Local", "closest_end_date": false,
+            "draft": { "name": "Area filter", "slug": "", "query": { "source": "record", "where": [{ "kind_eq": "task" }], "limit": 100 } }
+        });
+        let (scene, _) = imported(&doc);
+        let (pid, settings) = only_area(&scene);
+        let spec = crate::areas::from_saved(&scene.placements[&pid].summary.title, scene.placements[&pid].natural, scene.areas.get(&pid), &settings);
+        let filter: protein::Protein = serde_json::from_str(&spec.filter).expect("a query");
+        assert_eq!(filter.limit, None, "a filter asks for every match");
+        assert!(matches!(&filter.filter[..], [protein::Predicate::KindEq(k)] if k == "task") || matches!(&filter.filter[..], [protein::Predicate::All(c)] if matches!(&c[..], [protein::Predicate::KindEq(k)] if k == "task")));
     }
 
     #[test]

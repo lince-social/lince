@@ -201,6 +201,11 @@ impl Spaces {
         self.spaces.iter().find(|s| s.pid == pid).and_then(|s| s.stage)
     }
 
+    /// Whether Stage workspace `stage` has a World (it is, or was in this run, spatial).
+    pub fn has_world(&self, stage: u8) -> bool {
+        self.spaces.iter().any(|s| s.stage == Some(stage) && s.world.is_some())
+    }
+
     pub fn pid_of(&self, stage: u8) -> Option<Pid> {
         self.spaces.iter().find(|s| s.stage == Some(stage)).map(|s| s.pid).filter(|p| !p.is_nil())
     }

@@ -50,6 +50,15 @@ pub struct NewItem {
 /// the request's order (`None` where the Stage could not place one).
 pub type Done = Box<dyn FnOnce(&mut World, &[Option<ItemId>]) + Send>;
 
+/// The 3D records a request's items bring with them (a custom Castle's, P-83): the materials their
+/// slabs show, added to the workspace the items go to, and the items' own records — a light's, a
+/// terrain effect's, a model's — by the placements' ids.
+#[derive(Clone, Debug, Default)]
+pub struct World3d {
+    pub materials: Vec<lince_scene::spatial::MaterialSpec>,
+    pub records: Vec<(Pid, lince_scene::spatial::Spatial)>,
+}
+
 /// Placements to add as one user action (one undo group).
 pub struct Request {
     /// Bottom to top. An item that names another of the request (a member's owner, a reveal's
@@ -57,6 +66,8 @@ pub struct Request {
     pub items: Vec<NewItem>,
     /// Groups the items name, added first.
     pub groups: Vec<Group>,
+    /// The items' 3D records, saved in the same batch.
+    pub world: World3d,
     /// The view whose centre the offsets start from.
     pub view: u32,
     /// Content's poster: `done` runs through it.
@@ -614,13 +625,21 @@ impl Ext {
     }
 
     fn carry_out<H: Host>(&mut self, stage: &mut Stage<H>, request: Request) {
-        let Request { items, groups, view, poster, done } = request;
+        let Request { items, groups, view, poster, done, world } = request;
         let centre = stage.view_camera(view).map_or([0.0, 0.0], |(c, _)| c);
-        // Into the workspace the canvas shows (P-44).
+        // Into the workspace the canvas shows (P-44); in a spatial one each item stands at its 3D
+        // pose with its slab's depth, as it will after a restart (P-47).
         let canvas = stage.shown_workspace(0).or_else(|| self.spaces.first()).unwrap_or(0);
         let workspace = self.spaces.pid_of(canvas).unwrap_or(Pid::NIL);
-        let placed = place(stage, canvas, centre, &items);
+        let placed = place_in(stage, canvas, centre, &items, self.spaces.has_world(canvas));
         let mut ops: Vec<SceneOp> = groups.into_iter().map(|g| SceneOp::AddGroup { group: Box::new(g), settings: Vec::new() }).collect();
+        // The materials the items' slabs show, in the workspace they are added to (a material
+        // stays in its workspace): before the placements whose settings name them.
+        ops.extend(world.materials.into_iter().map(|mut m| {
+            m.workspace = workspace;
+            SceneOp::SetMaterial(Box::new(m))
+        }));
+        let mut added: Vec<Pid> = Vec::new();
         for (n, item) in items.into_iter().zip(&placed) {
             if item.is_none() {
                 eprintln!("lince-next: the Stage could not place “{}”", n.placement.summary.title);
@@ -632,29 +651,37 @@ impl Ext {
                 let off = placement.pos.to_units();
                 placement.pos = WorldPos::from_units([centre[0] + off[0], centre[1] + off[1], off[2]]);
             }
+            added.push(placement.pid);
             ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement, at: ZAt::Top, area, settings })));
         }
-        if let Some(sink) = self.sink.as_mut()
-            && ops.iter().any(|op| matches!(op, SceneOp::AddPlacement(_)))
-        {
-            let group = self.next_group;
-            self.next_group += 1;
-            sink.push(Batch { group, ops });
+        // Each placed item's own 3D record, after its placement.
+        ops.extend(world.records.into_iter().filter(|(pid, _)| added.contains(pid)).map(|(pid, record)| SceneOp::SetSpatial { pid, spatial: Some(Box::new(record)) }));
+        if ops.iter().any(|op| matches!(op, SceneOp::AddPlacement(_))) {
+            // A spatial workspace's World follows what is saved of its records (P-47).
+            self.spaces.world_changes(stage, &ops);
+            if let Some(sink) = self.sink.as_mut() {
+                let group = self.next_group;
+                self.next_group += 1;
+                sink.push(Batch { group, ops });
+            }
         }
         poster.post(move |w: &mut World| done(w, &placed));
     }
+}
+
+/// [`place_in`] on a flat workspace (the tests': an addition asks whether its workspace has a
+/// World, P-83).
+#[cfg(test)]
+pub fn place<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], items: &[NewItem]) -> Vec<Option<ItemId>> {
+    place_in(stage, canvas, centre, items, false)
 }
 
 /// Places `items` on the Stage, each an item of canvas workspace `canvas` with its persistent id:
 /// at `centre` plus its offset, or pinned to the screen; filling, layered and shown by its rule; a
 /// reveal whose trigger is not among them is shown always; a member is bound to its owner among
 /// them (its row's card is this item). The item ids in order, `None` where the Stage made none.
-pub fn place<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], items: &[NewItem]) -> Vec<Option<ItemId>> {
-    place_in(stage, canvas, centre, items, false)
-}
-
-/// [`place`]; in a `spatial` workspace each item that is not pinned stands at its 3D pose (its
-/// elevation and orientation) with its slab's depth (`half_ext[2] = depth / 2`, P-47).
+/// In a `spatial` workspace each item that is not pinned stands at its 3D pose (its elevation and
+/// orientation) with its slab's depth (`half_ext[2] = depth / 2`, P-47).
 pub fn place_in<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], items: &[NewItem], spatial: bool) -> Vec<Option<ItemId>> {
     place_with(stage, canvas, centre, items, spatial, &HashMap::new())
 }

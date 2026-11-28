@@ -365,6 +365,7 @@ pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {
     adder.send(Request {
         items,
         groups: Vec::new(),
+        world: Default::default(),
         view: p.view,
         poster: w.poster(),
         done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {

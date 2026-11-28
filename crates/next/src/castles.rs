@@ -13,6 +13,12 @@
 //! - **Add** `{ file }`: [`instantiate`] gives every placement, Area and group a new id, and the
 //!   references among them follow; the Stage places them at the centre of the view, one undo group
 //!   (P-36); Content declares their builders.
+//! - **3D records** (P-83): a Castle carries its items' own records — a light's, a terrain
+//!   effect's, a model's or splat cloud's — and the materials their slabs show (`3d.material`).
+//!   Added again, the materials get new ids in the workspace the items go to, the settings that
+//!   name them follow, and the records are saved with their placements in the same batch. A
+//!   model's file stays in this data directory's assets: a Castle file carried elsewhere brings
+//!   the record, not the model.
 //! - **Delete** `{ file }`, **Refresh**: the directory's list again.
 //!
 //! Limits: 256 items a Castle, 4 MiB a file, 256 files and 32 MiB in all. The Program names the
@@ -31,9 +37,10 @@ use lince_components::castles::{CastleEntry, CastleOp, Castles, MAX_ITEMS, check
 use lince_content::jobs::Poster;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
+use lince_scene::spatial::{MATERIAL_KEY, MaterialSpec};
 use lince_scene::{Content, Group, Pid, Placement, Scene, Text, Value, Visibility, Workspace, WorldPos};
 
-use crate::adding::{Adder, NewItem, Request};
+use crate::adding::{Adder, NewItem, Request, World3d};
 
 /// The directory of custom Castles, inside the data directory.
 pub const DIR: &str = "custom-castles";
@@ -184,7 +191,17 @@ pub fn capture(scene: &Scene, selected: &[Pid], name: &str) -> Result<Captured, 
         if let Some(a) = scene.areas.get(pid) {
             castle.areas.insert(*pid, a.clone());
         }
+        // Its own 3D record, and the material its slab shows, as the Castle's own.
+        if let Some(record) = scene.spatial.get(pid) {
+            castle.spatial.insert(*pid, record.clone());
+        }
         for (k, v) in scene.settings_of(*pid) {
+            if &**k == MATERIAL_KEY
+                && let Value::Pid(m) = v
+                && let Some(material) = scene.materials.get(m)
+            {
+                castle.materials.insert(*m, MaterialSpec { workspace: ws, ..material.clone() });
+            }
             castle.settings.insert((*pid, k.clone()), v.clone());
         }
         workspace.z_order.push(*pid);
@@ -246,13 +263,15 @@ pub fn decode(bytes: &[u8]) -> Result<Castle, String> {
     Ok(Castle { name, scene })
 }
 
-/// A Castle's items as new placements for the Stage (P-36): a new id for every placement, Area and
-/// group, the references among them following (a member's owner, a kept card's owner, a reveal's
-/// trigger, a group, a group's parent, an id in a setting), offsets from the centre kept; ordered
-/// bottom to top, an item after what it names. The groups come parents first.
-pub fn instantiate(castle: &Scene) -> (Vec<NewItem>, Vec<Group>) {
+/// A Castle's items as new placements for the Stage (P-36): a new id for every placement, Area,
+/// group and material, the references among them following (a member's owner, a kept card's
+/// owner, a reveal's trigger, a group, a group's parent, an id in a setting — a slab's material
+/// among them), offsets from the centre kept; ordered bottom to top, an item after what it names.
+/// The groups come parents first. With them, the items' 3D records by their new ids and the
+/// materials they name (P-83).
+pub fn instantiate(castle: &Scene) -> (Vec<NewItem>, Vec<Group>, World3d) {
     let mut new: HashMap<Pid, Pid> = HashMap::new();
-    for pid in castle.placements.keys().chain(castle.groups.keys()) {
+    for pid in castle.placements.keys().chain(castle.groups.keys()).chain(castle.materials.keys()) {
         new.insert(*pid, Pid::generate());
     }
     let map = |p: Pid| new.get(&p).copied();
@@ -297,6 +316,7 @@ pub fn instantiate(castle: &Scene) -> (Vec<NewItem>, Vec<Group>) {
         }
     }
     let mut items = Vec::with_capacity(sorted.len());
+    let mut world = World3d { materials: castle.materials.values().map(|m| MaterialSpec { pid: new[&m.pid], workspace: Pid::NIL, ..m.clone() }).collect(), records: Vec::new() };
     for pid in sorted {
         let Some(src) = castle.placements.get(&pid) else { continue };
         // A program window is brought back by starting its program, never by a Castle (a file
@@ -325,6 +345,9 @@ pub fn instantiate(castle: &Scene) -> (Vec<NewItem>, Vec<Group>) {
         p.group = src.group.and_then(map);
         let area = castle.areas.get(&pid).map(|a| lince_scene::Area { pid: p.pid, ..a.clone() });
         let settings = castle.settings_of(pid).map(|(k, v)| (k.clone(), remap_value(v))).collect();
+        if let Some(record) = castle.spatial.get(&pid) {
+            world.records.push((p.pid, record.clone()));
+        }
         items.push(NewItem { placement: p, area, settings });
     }
     // Groups, parents first.
@@ -348,7 +371,7 @@ pub fn instantiate(castle: &Scene) -> (Vec<NewItem>, Vec<Group>) {
             }
         }
     }
-    (items, groups)
+    (items, groups, world)
 }
 
 /// The Custom Castles directory.
@@ -539,13 +562,14 @@ impl Worker {
                     Job::Add { file } => match library.load(&file) {
                         Err(e) => Castles::post_done(&poster, Err(Arc::from(e))),
                         Ok(c) => {
-                            let (items, groups) = instantiate(&c.scene);
+                            let (items, groups, world) = instantiate(&c.scene);
                             let declare = declare.clone();
                             let name = c.name.clone();
                             let kept = items.clone();
                             let sent = adder.send(Request {
                                 items,
                                 groups,
+                                world,
                                 view,
                                 poster: poster.clone(),
                                 done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
@@ -715,6 +739,62 @@ mod tests {
         assert!(capture(&s, &[Pid::generate()], "None").is_err());
     }
 
+    /// P-83: a Castle of a spatial room's items carries their 3D records and the material a
+    /// card's slab shows; its file round-trips; added again, the material has a new id in the
+    /// workspace the items go to, the card's `3d.material` names it, each record is saved with
+    /// its new placement, and the scene stays consistent with the originals beside them.
+    #[test]
+    fn a_castle_carries_its_items_3d_records_and_materials() {
+        use lince_scene::spatial::Spatial;
+        let mut s = Scene::new();
+        let (room, batch, _) = crate::fixtures::room(0);
+        for op in &batch.ops {
+            s.apply(op).unwrap_or_else(|e| panic!("{op:?}: {e}"));
+        }
+        let material = *s.materials.keys().next().expect("the room's material");
+        let named = |s: &Scene, pid: Pid| matches!(s.settings.get(&(pid, Text::from(MATERIAL_KEY))), Some(Value::Pid(_)));
+        let card = *s.placements.keys().find(|p| named(&s, **p)).expect("the card in the room's material");
+        let carriers: Vec<Pid> = s.spatial.keys().copied().collect();
+        assert_eq!(carriers.len(), 3, "the lamp, the model, the hill");
+        let mut selected = carriers.clone();
+        selected.push(card);
+        let c = capture(&s, &selected, "Room corner").expect("captured");
+        assert_eq!((c.scene.placements.len(), c.scene.spatial.len(), c.scene.materials.len()), (4, 3, 1));
+        let back = decode(&encode(&c.scene)).expect("decoded");
+        assert_eq!(back.scene, c.scene, "the file keeps the records and the material");
+        let (items, groups, world) = instantiate(&back.scene);
+        assert!(groups.is_empty());
+        assert_eq!((items.len(), world.records.len(), world.materials.len()), (4, 3, 1));
+        let new_material = world.materials[0].pid;
+        assert_ne!(new_material, material, "a material of its own");
+        let new_card = items.iter().find(|n| matches!(&n.placement.content, Content::Native { kind } if &**kind == "composition")).expect("the card");
+        assert!(new_card.settings.iter().any(|(k, v)| &**k == MATERIAL_KEY && *v == Value::Pid(new_material)), "its slab names the new material");
+        assert!(world.records.iter().all(|(pid, _)| items.iter().any(|n| n.placement.pid == *pid) && !carriers.contains(pid)), "each record under its new placement");
+        assert_eq!(world.records.iter().filter(|(_, r)| matches!(r, Spatial::Light(_))).count(), 1);
+        // Saved as the Stage's extension saves it (materials, placements, records) into a second
+        // spatial workspace, beside the originals: everything applies and stays consistent.
+        let (other, more, _) = crate::fixtures::room(1);
+        for op in &more.ops {
+            s.apply(op).unwrap_or_else(|e| panic!("{op:?}: {e}"));
+        }
+        let lights_before = s.lights_of(other).count();
+        for m in &world.materials {
+            s.apply(&SceneOp::SetMaterial(Box::new(MaterialSpec { workspace: other, ..m.clone() }))).expect("the material");
+        }
+        for n in &items {
+            let mut p = n.placement.clone();
+            p.workspace = other;
+            s.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement: p, at: ZAt::Top, area: n.area.clone(), settings: n.settings.clone() }))).expect("added");
+        }
+        for (pid, record) in &world.records {
+            s.apply(&SceneOp::SetSpatial { pid: *pid, spatial: Some(Box::new(record.clone())) }).expect("its record");
+        }
+        s.check().expect("consistent");
+        assert_eq!(s.lights_of(other).count(), lights_before + 1);
+        assert_eq!(s.materials_of(other).count(), 2);
+        assert_eq!(s.materials_of(room).count(), 1, "the original workspace keeps its own");
+    }
+
     #[test]
     fn a_castle_file_round_trips_and_adds_with_new_ids() {
         let (s, _, [comp, _, area, member, g, t1, t2, _, _]) = scene();
@@ -723,9 +803,10 @@ mod tests {
         let back = decode(&bytes).expect("decoded");
         assert_eq!(&*back.name, "Room");
         assert_eq!(back.scene, c.scene);
-        let (items, groups) = instantiate(&back.scene);
+        let (items, groups, world) = instantiate(&back.scene);
         assert_eq!(items.len(), 5);
         assert_eq!(groups.len(), 1);
+        assert!(world.materials.is_empty() && world.records.is_empty(), "a flat Castle brings no 3D records");
         let old: BTreeSet<Pid> = [comp, area, member, t1, t2, g].into_iter().collect();
         assert!(items.iter().all(|n| !old.contains(&n.placement.pid)), "new ids");
         assert!(!old.contains(&groups[0].pid));

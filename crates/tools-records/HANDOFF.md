@@ -4,30 +4,35 @@ The Record tools of the new interface core — the full Record view with its ext
 the relation and Protein castles, the description editor, the source view, information, inspection and
 the influence report — built on `lince-content` only (`05x`), by `crates/components/PORTING.md`. Part of
 package G (the switch): each old module in `crates/interface/src/native/` is rebuilt natively against its
-parity list, then retired. What each tool can do is its parity list (`PARITY.md`, 719 lines over ten
-tools; what the content core already covers and the status table at its end); how it does it, and every
-departure from the design, is in `DECISIONS.md` (RE-1 onwards).
+parity list, then retired. What each tool can do is its parity list (`PARITY.md`, ten tools; the status
+tables at its end, rounds 1 and 2); how it does it, and every departure from the design, is in
+`DECISIONS.md` (RE-1 onwards).
 
 Workstream `records` (from 27 November); coordinator `main`. Message content is Boards' (RE-3).
 
-## State (27 November)
+## State (27 November, round 2)
 
 | Tool | Prefix | State |
 | --- | --- | --- |
-| The full Record view | RV | **core built and tested** (`src/view.rs`): its one live query, loading / missing / closed / invalid states with "Refresh Record", the title through its text session, the identity row, filled properties, the toolbar and the accordion in the product's four groups, title-only per Record (saved), one-line properties that save as they change (refusals in place), the three arrangements, the Record's actions as named events, "Delete this Record", hosted parts of Boards and Life (`src/host.rs`), the assignee picker (`src/assign.rs`, a popup of `lince-controls`). **Measured** (`DECISIONS.md` "Measurements"): card 417 µs, a title key 25.6 µs, a remote change 12.1 µs, a one-line edit 6.8 µs, a 2,000-block body about 1.15 ms of Content's time warm (over `05ai`'s 0.5 ms steps: open item). Not yet: extension columns, the application-window header, the Fiote variant |
-| Record extensions | RX | **the Extension Editor's core built and tested** (`src/ext.rs`): the schemas a Record may use (one live query, rows per pair of Record and schema), a filter as you type, a control per field type (text, number, checkbox, single and multiple choices with popup menus), the preset assertion preview, a draft applied at once (a write of the pair's `schema_values`), refusals keeping the draft, "Undo last change", "Discard draft", hiding, read-only schemas, the chosen schema saved (RE-17). Not yet: schema editing, the Record/concept picker, the reference field, the Dropdown Sand, extension columns (RE-18) |
-| Record creation and search | RC | parity list; **contracts committed** (`RecordQuery::Find`, `RecordAction::Create`, 16915213); the form's interface is the next item |
+| The full Record view | RV | **core built, tested, measured** (`src/view.rs`): one live query, loading / missing / closed / invalid states, the title through its text session, the identity row, filled properties, the toolbar and accordion, title-only per Record, one-line properties that save as they change, the three arrangements, named events, "Delete this Record", the assignee picker (`src/assign.rs`). Parts of other tools through the keys of `lince-tool-hosts` (RE-19): Boards' assertion editor, date picker (beside Start and Due), threads; Life's work timer and work logs. Measured round 1 (`DECISIONS.md` "Measurements"). Not yet: extension columns, the application-window header, the Fiote variant |
+| Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names. Not yet: schema editing, the Record/concept picker, the reference field, the Dropdown Sand, extension columns (RE-18) |
+| Record creation and search | RC | **the Record Castle built and tested** (`src/create.rs`, RE-22–RE-25): the form "Find or create a Record", the matches of one windowed query in a popup under Title or Slug (Up, Down, Enter, Escape), assignee and work-log rows, the hosted draft assertion editor, "Create" through `RecordAction::Create` (the Record shown in place), "Cancel". Not yet: the Command variant, Area defaults, "Date / time", conditions on assertions and rows, "100 of N"; not measured yet |
 | The relation Castle | RL | parity list (arrows and graph layout already in `components::protein`) |
 | The Protein Castle | PC | parity list |
-| The description | DE | **core built** (`src/description.rs`): Raw / Pretty / Side by side as one tab list, the body edited through its text session, blocks keyed by id (a long body as a virtual list), task items that tick (RE-7). Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…" |
+| The description | DE | **core built** (`src/description.rs`), round 1. Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…" |
 | The source view | SV | parity list |
 | Information, inspection, the influence report | IF, IN, IR | parity lists; edit-panel parts, to be hosted by Elements' panel through an extension (`main`, 27 November) |
 
-Tests: `tests/view.rs` (21 on the stage double, each naming its parity lines), `tests/assign.rs` (5: the
-picker), `tests/ext.rs` (8: the Extension Editor; popups placed as the Stage places them, `common::pump_popups`),
-`tests/null_stage.rs` (the
-Record view on the real Stage's null host: the keyboard through the Stage's focus and Tab into the title,
-an idle view composing nothing), unit tests (`queries`, `date`). Status per line: `PARITY.md`'s table.
+**In lince-next**: committed — the tools installed and saved (`crates/next/src/records.rs`, b0602326:
+Records saved by uid, RE-20), the Extension Editor in the store, "open-record" / "edit-extensions"; the
+parts of other tools through the tool-hosts keys (883e0ffb). **Uncommitted at the end of round 2** (see
+"Uncommitted or half-done"): the adapter (`crates/next/src/adapter/records.rs`, RE-21) and the Record
+Castle (`src/create.rs`, RE-22–RE-25).
+
+Tests: `tests/view.rs` (21), `tests/assign.rs` (5), `tests/ext.rs` (8), `tests/create.rs` (10: the castle),
+`tests/null_stage.rs` (2 on the real Stage's null host: the view and the castle take the keyboard; idle
+composes nothing), unit tests (5); 51 in all, clippy clean. The adapter's unit tests are in
+`crates/next/src/adapter/records.rs` (8) and the Program side's in `crates/next/src/records.rs` (2).
 
 ## Build, test, measure
 
@@ -35,130 +40,88 @@ an idle view composing nothing), unit tests (`queries`, `date`). Status per line
   (dev shell, `target/next-records`, two jobs, the shared measuring-lock guard). Check after every edit:
   `crates/tools-records/scripts/cargo.sh check -p lince-tools-records --tests`. Lint:
   `scripts/cargo.sh clippy -p lince-tools-records --all-targets --no-deps`.
+- lince-next (the wiring, the adapter): check with the rustc wrapper
+  (`RUSTC_WORKSPACE_WRAPPER=.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh`, 07 §3).
+- **A commit's own tree** is checked from a clean snapshot in its own target directory,
+  `target/next-records-snap`, never the shared tree's (07 §4: cargo shares artifacts between the two
+  otherwise). The round-2 scripts are in the session's temporary directory
+  (`/home/user/.claude/jobs/c9fcd6a7/tmp/records/`): `refresh-snap.sh <rev>` (archive, rsync, touch what
+  changed), `commit-onto-head.sh` (a private-index commit whose shared files are HEAD's with exact line
+  scripts applied: `apply-wiring.py`, `apply-adapter.py`, `apply-threads.py`, `apply-castle.py`,
+  `lock-add.py`).
 - The tests use `lince-stage` as a dev-dependency: when the Stage is mid-edit in the shared tree, test
   targets may not build; the library always does.
 - Measure: `scripts/cargo.sh build -p lince-tools-records --profile fast --example measure`, then
   `scripts/measure.sh <out-dir>` (takes the lock with `take-lock.sh`, waits for quiet, three runs with
-  ambient conditions, releases with `release-lock.sh`). Figures go in `DECISIONS.md`.
+  ambient conditions, releases with `release-lock.sh`). Figures go in `DECISIONS.md`. The castle is not in
+  the example yet.
 
 ## API
 
-- `Records::install(&mut World)`, then `Records::builder(Kind)` per native item; `Records::settings(item)`
-  (the `Kind` to save and rebuild with), `Records::close(w, item)`, `Records::views()` (per-Record state to
-  save: `ViewStore::snapshot` / `restore`, RV82).
-- `Kind::RecordView(view::ViewDef { record, sub, arrangement, delete })` and
-  `Kind::Extensions(ext::ExtensionsDef { record, sub, schema })`, plain data; `Records::settings(w, item)`.
-- `host::Hosted { assertions, threads, work_timer, work_logs }`: builders the Program installs with
-  `World::set_ext(Rc::new(..))` (Boards' and Life's parts; RE-6).
+- `Records::install(&mut World)`, then `Records::builder(Kind)` per native item; `Records::settings(w, item)`
+  (the `Kind` to save and rebuild with), `Records::close(w, item)`, `Records::forget(w, item)`,
+  `Records::views()` (per-Record state: `ViewStore::snapshot` / `restore`, RV82 — not saved by the Program
+  yet).
+- `Kind::RecordView(view::ViewDef { record, sub, arrangement, delete })`,
+  `Kind::Extensions(ext::ExtensionsDef { record, sub, schema })`,
+  `Kind::Castle(create::CastleDef { record, sub, find })` (none: the form), plain data.
+- Hosted parts: the keys of `lince-tool-hosts` (`host` re-exports them and looks them up).
 - Events (root scope by default, payload `RecordId`): `open-record` (`view::OPEN_RECORD`, also emitted by
   Boards), `edit-extensions` (`view::EDIT_EXTENSIONS`).
 
 ## Contracts with the Program (typed, one source of truth)
 
-- Queries: `queries::RecordQuery` (`to_query` writes a subscription's text; `queries::parse` reads it
-  back for the adapter, `crates/next/src/adapter/records.rs`, not written yet): `record {id}` (one
-  Record, the fields of `view::QUERY_FIELDS`), `people matching: {text}` (Records of kind person, by
-  title, windowed: `head`, `slug`), `extensions of record {id}` / `extension schemas` (one row per pair
-  of Record and schema: `name`, `schema`, `schema_values`; a write of `schema_values` applies or hides,
-  RE-17).
-- Actions: `actions::RecordAction` (`json` / `parse`, one JSON object under `"records"`):
-  `Assign { record, person, on }` (the assignment meaning's assertion, added or retracted).
-- The `assignees` field: the adapter adds each person's Record id to its rows (`[{"id", "head", ..}]`).
-- Field writes the adapter must map: `slug`, `quantity`, `start_date`, `due_date` (already mapped),
-  `estimate_min` (Life proposes it with its timer mappings), deletion (`Request::Delete`).
-- Fields beyond the Program's: `lince_tools_records::FIELDS` (`assignees`, `schema`, `schema_values`), numbered 63–79 in
-  `crates/next/src/fields.rs` (the Program applies the lines `main` relays). Life's work fields
-  (`estimate_min`, `spent_seconds`, `running_since`, `work_logs`) are 80–99, read here by name.
-- Installing in lince-next: mirror the Program's Boards wiring (store kinds, `tool_kind` arms, view
-  state) once it is committed; `main` says when.
+- Queries: `queries::RecordQuery` (`to_query` / `queries::parse`): `record {id}`, `people matching: {text}`,
+  `extensions of record {id}` / `extension schemas` (rows per pair: `name`, `schema` with preset names,
+  `schema_values`), `find records: {json}` (field and text pairs: `head`, `body`, `slug`, `quantity`,
+  `start_date`, `due_date`, `estimate_min`). Each variant documents its rows.
+- Actions: `actions::RecordAction` (`json` / `parse`, one object under `"records"`): `Assign`, `Create`
+  (with `actions::DraftAssertion`s from Boards' draft editor, `DraftAssertion::from_entry`).
+- Field writes: `schema_values` (`{"fields", "remove", "revision", "schema_revision"}`); the others are the
+  Program's and Life's mappings (`slug`, `quantity`, `start_date`, `due_date`, `estimate_min`), deletion
+  (`Request::Delete`).
+- Fields: `lince_tools_records::FIELDS` (`assignees`, `schema`, `schema_values`: 63–65 in
+  `crates/next/src/fields.rs`).
 
-## Agreed with `main` (27 November)
+## Uncommitted or half-done (end of round 2, 27 November ~21:15)
 
-- Hosted through `World::set_ext`, never a dependency: Boards' assertion editor, threads view and date
-  picker; Life's work timer. The shared controls (`lince-controls`: dropdown, schedule editor) are a
-  direct dependency.
-- IF, IN and IR are components Elements' edit panel hosts through an extension; the panel's hook is in
-  `crates/tools-workspace` (exact lines through `main`, a one-off).
+Both sets below are in the shared working tree, **checked clean from a clean snapshot** of HEAD
+(0a03a1f1) plus their files in `target/next-records-snap` (`check -p lince-tools-records -p lince-next
+--tests --examples`); the crate's 51 tests pass in the shared tree. Not committed only because
+lince-next's records unit tests could not be built: the shared tree's lince-next had other workstreams'
+mid-edits (adapter/mod.rs `simulation::karma_preview`, adapter/boards/flow_tests.rs).
 
-## Uncommitted or half-done (27 November, end of round 1)
-
-- `crates/next/src/records.rs` (committed **undeclared**, see "The Program wiring" below): the Record tools' wiring into lince-next on the Program's tool seam (P-69):
-  `is_kind`, `declare` (a Record view from `record.id`, an Extension Editor from `record.id` and
-  `extensions.schema`, settings watched through `saving::watch`), `forget`, `install` (with root listeners
-  that place a view or an editor through `store::add` when a tool emits `open-record` or
-  `edit-extensions`). Committed undeclared and never compiled: its five shared lines wait for Life's
-  commit, since Life's uncommitted wiring touches the same lines (array lengths); `main`'s order (27
-  November): the next Records agent applies them.
-- Nothing else: the crate is committed (`e613b57c`, `229ab608`, `2c442687`, `68e9366e`, `16915213`,
-  `ebd29042`).
-
-## The Program wiring: the five exact line sets (to apply after Life's wiring is committed)
-
-`crates/next/src/records.rs` is committed **undeclared** (no `mod` line, in no build, never compiled). The
-next Records agent applies these additive lines through a private index (07 §5), after Life has committed
-its own wiring in the same files, and checks lince-next with the rustc wrapper on the whole tree first
-(07 §3). Every array named here grows by one.
-
-1. `crates/next/Cargo.toml`, after `lince-tools-life = { path = "../tools-life" }`:
-   ```
-   lince-tools-records = { path = "../tools-records" }
-   ```
-2. `crates/next/src/main.rs`, after `mod programs;`:
-   ```
-   mod records;
-   ```
-3. `crates/next/src/fields.rs`, before the Life (80–99) comment, and in the tests' `TOOL_FIELDS`:
-   ```
-       // Records (63–79): a Record's assignees (the adapter adds each person's Record id); an extension schema's definition and a Record's values of it (rows of "extensions of record …").
-       (63, "assignees"),
-       (64, "schema"),
-       (65, "schema_values"),
-   ```
-   ```
-   ("lince-tools-records", &lince_tools_records::FIELDS)
-   ```
-4. `crates/next/src/store.rs`, in `KINDS` and in `TOOLS`:
-   ```
-       Entry { kind: crate::records::EXTENSIONS, name: "Extension Editor", description: "Schemas, fields and state labels", size: [660.0, 640.0], group: StoreGroup::Castles },
-   ```
-   ```
-   ToolKinds { is_kind: crate::records::is_kind, is_default: crate::records::is_default, declare: crate::records::declare, forget: crate::records::forget, starting: crate::records::starting_settings, seeded: crate::records::SEEDED, seed_ops: crate::records::seed_ops },
-   ```
-5. `crates/next/src/window.rs`, after `crate::boards::install(&mut c.w, first_shown);`:
-   ```
-   crate::records::install(&mut c.w);
-   ```
-
-**Until the adapter answers the Record tools' queries** (`crates/next/src/adapter/records.rs`, on the
-Program's `computed.rs` plug-in, P-73; next step 2), a Record view placed in lince-next shows "Loading
-Record…" and an Extension Editor "Loading schemas and fields…".
+1. **B, the adapter** (commit first): `crates/next/src/adapter/records.rs` (new), its four edits in
+   `adapter/mod.rs` and one line in `adapter/rows.rs` (both already applied in the working tree;
+   `apply-adapter.py` re-applies them to HEAD's files), and in this crate `src/actions.rs`
+   (`DraftAssertion`), `src/ext.rs` (schema revision, preset names), `src/queries.rs` (doc). Run
+   `test -p lince-next --bin lince-next -- records` (the adapter's 8 and the Program side's 2 tests) once
+   the shared tree compiles, then commit with
+   `commit-onto-head.sh msg-b.txt adapter -- crates/next/src/adapter/records.rs crates/tools-records/src/ext.rs crates/tools-records/src/queries.rs crates/tools-records/src/actions.rs`
+   (scripts and messages in `/home/user/.claude/jobs/c9fcd6a7/tmp/records/`; `main` approved the rows.rs
+   line and the mod.rs edits).
+2. **C, the Record Castle** (after B): `src/create.rs`, `src/lib.rs`, `tests/create.rs`,
+   `tests/null_stage.rs`, `examples/measure.rs`, `crates/next/src/records.rs` (the `records.record-castle`
+   kind), and the store line (`apply-castle.py`: not yet applied to the working tree's store.rs), with
+   DECISIONS (RE-19–RE-25), PARITY (round 2) and this file:
+   `commit-onto-head.sh msg-c.txt castle -- <those files> crates/tools-records/{DECISIONS,PARITY,HANDOFF}.md`;
+   re-check its snapshot first (create.rs changed slightly after the last check).
+3. Then measure the castle (`examples/measure.rs`, a fast build from a snapshot of C).
 
 ## Next steps, in order
 
-1. **The Program wiring** above, once Life's wiring is committed.
-2. **The adapter** (`crates/next/src/adapter/records.rs`, its `mod` line and the parse hooks in
-   `adapter/mod.rs`), on the Program's `computed.rs` plug-in (P-73) when `main` says it landed:
-   `record {id}` → a `uid_eq` watch with the demand's fields; `people matching: {text}` → Records of kind
-   person whose title or slug contains the text, by title, windowed; `extensions of record {id}` /
-   `extension schemas` → `RecordExtensions::Inspect`, one row per pair (intern `ext:{record}:{schema}`),
-   `name`, `schema`, `schema_values` as `queries.rs` documents; `find records: {json}` → the conditions;
-   field writes of `schema_values` → `RecordExtensions::Apply` with the revisions read (RE-17);
-   `RecordAction::Assign` → the assignment meaning's assertion added or retracted ("Assignment meaning
-   unavailable; inspect feature meanings"); `RecordAction::Create` → one creation with the given identity;
-   the `assignees` rows enriched with each person's Record id (RE-15). `estimate_min`, the timer and work
-   logs are Life's mappings.
-3. **Hosting keys:** switch `host::Hosted` to the Program's `crates/tool-hosts` keys when `main` says it
-   is committed (Boards' assertion editor, threads and date picker; Life's timer and logs); add the
-   assertion editor's draft (Boards' `editor::draft`) for the creation form.
-4. **Record creation (RC)**: the form (title, slug and quantity, the hosted assertion draft, description,
-   start and due with "Date / time", estimate, assignee and work-log rows), the matches of
-   `RecordQuery::Find` with Up, Down, Enter and Escape on Title and Slug (their key handlers run before the
-   field's editing), "Create" through `RecordAction::Create` (the receipt's Record shown in place as the
-   full view), "Cancel" (`World::remove` of the item); then measure it.
-5. **The rest, in the queue's order:** RX's schema editor, picker, Dropdown Sand and columns (RE-18); RV's
-   remaining lines (the application-window header, the Fiote variant, extension columns); the relation
-   and Protein castles (RL, PC) beyond what the Protein Area covers; the description's links, pictures,
-   Mermaid, transclusion, "Draw…" and "Transclude…" (DE); the source view (SV); IF, IN, IR hosted by
-   Elements' edit panel (exact lines through `main`).
+1. **Measure the castle** (`examples/measure.rs`: the form built, a key in Title re-issuing the query, a
+   result of 100 matches arriving, "Create" sent, the Record shown in place), under the lock.
+2. **The rest of RC**: "Date / time" (ask Boards, through `main`, for a date popup that hands the date to
+   a callback instead of writing a Record's field: one more tool-hosts key), conditions on assertions and
+   rows (extend `RecordQuery::Find` and the adapter's `found`), the "100 of N" line (a total in the computed
+   result), Area defaults (the Program knows the Areas at a castle's position: a hook it fills), the
+   Command variant.
+3. **RX**: the schema editor, the Record and concept picker, the Dropdown Sand, extension columns (RE-18).
+4. **RV**: the application-window header, the Fiote variant, extension columns; save `Records::views()`
+   per Record in the Program (RV82).
+5. **The relation and Protein castles** (RL, PC) beyond what the Protein Area covers; **DE**'s links,
+   pictures, Mermaid, transclusion, "Draw…", "Transclude…"; **SV**; **IF, IN, IR** as components Elements'
+   edit panel hosts (its hook in `crates/tools-workspace`: exact lines through `main`).
 6. **Waiting on Content** (queued by `main`): the long body's open in steps of at most 0.5 ms, an undo
-   stack for local fields (RV56), an incremental re-cut of an edited block.
+   stack for local fields (RV56), an incremental re-cut of an edited block (`PARITY.md`'s round-1 note).

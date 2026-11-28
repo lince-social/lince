@@ -19,6 +19,37 @@ pub type WindowId = u32;
 /// XKB keysym.
 pub type Keysym = u32;
 
+/// A placement named by what it shows: an element or a program window (a tile's member, a
+/// switcher entry, the target of `ShellRequest::Activate`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Placed {
+    Item(ItemId),
+    Window(WindowId),
+}
+
+/// One entry of the most-recently-used switcher (`UiEvent::Switcher`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SwitchEntry {
+    pub target: Placed,
+    /// The canvas workspace it is in (the Stage's index; `UiEvent::WorkspaceShown` names them).
+    pub workspace: u8,
+}
+
+/// The most-recently-used switcher's session, for the element that lists it
+/// (`screen::command::SWITCH_RECENT`, stage DS-89). The Stage runs the session whether or not any
+/// element shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SwitcherEvent {
+    /// A session began: the entries, the one used last first (those never used after them, in
+    /// stacking order), and the entry chosen so far.
+    Opened { entries: Vec<SwitchEntry>, selected: u32 },
+    /// Another entry of the open session is chosen.
+    Moved { selected: u32 },
+    /// The session ended: `chosen` was shown and has the keyboard, or nothing changed (`Escape`,
+    /// the session abandoned).
+    Closed { chosen: Option<SwitchEntry> },
+}
+
 /// Modifier state at the time of an event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct Mods(pub u32);
@@ -161,11 +192,15 @@ pub enum UiEvent {
     /// adjustment). Coalesced: only the newest per node is delivered. Content uses it to bring
     /// rows into existence ahead of the viewport, never to move what is drawn.
     Scroll { item: ItemId, slot: u32, offset: [f32; 2] },
-    /// A program asks for the native selection `id` as `mime`: answer with
-    /// `ShellRequest::SelectionData`.
+    /// A program — or a native element that pastes — asks for native selection `id`
+    /// (`ShellRequest::SetSelection`, `SetPrimary`) as `mime`, one of the types it offers: answer
+    /// with one `ShellRequest::SelectionData` (stage DS-90).
     SelectionRequest { id: u32, mime: Box<str> },
-    /// The data of a paste Content asked for (`ShellRequest::Paste`), read by a worker,
-    /// size-capped. `seq` is the input that asked.
+    /// The answer to a paste Content asked for (`ShellRequest::Paste`, `PastePrimary`), exactly
+    /// one per request: the data as `mime`, the type as the request named it — a program's read by
+    /// a worker, at most 64 MiB. An empty `mime` with no data: nothing to paste (the selection is
+    /// empty or offers none of the types asked, its owner did not answer in time, or the data is
+    /// larger). `seq` is the input that asked.
     Paste { seq: InputSeq, item: ItemId, mime: Box<str>, data: Arc<[u8]> },
     /// An assistive technology acts on a node (02f §16.2).
     Access { item: ItemId, node: NodeRef, action: AccessAction },
@@ -277,6 +312,15 @@ pub enum UiEvent {
     /// shown before keeps running. Content hands it to the tools: the code editor showing that
     /// revision of the effect's source marks the lines, and drops a report for an older revision.
     EffectChecked { effect: u64, revision: u64, diagnostics: Vec<crate::effects::EffectDiagnostic> },
+    /// A compact group — a tile of workspace `workspace` with several members, one shown, as tabs
+    /// (`05m` §3; stage DS-87): its members in order and the index of the one shown. Sent when a
+    /// group forms and whenever its members, their order or the shown one change; `members` empty:
+    /// the group ended (a tab strip placed for it is hidden, with `PopupDismissed`). `group` names
+    /// it while it lasts. For the element that shows the tabs (`ShellRequest::TabStrip`); the
+    /// group works without one.
+    TileGroup { workspace: u8, group: u32, members: Vec<Placed>, active: u32 },
+    /// The most-recently-used switcher's session (stage DS-89).
+    Switcher(SwitcherEvent),
 }
 
 /// Where a value drag is (`UiEvent::Value`).

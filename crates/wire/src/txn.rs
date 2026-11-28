@@ -222,15 +222,26 @@ pub enum ShellRequest {
     /// Content decided that a press on `node` became a drag (5 px of travel): the item follows
     /// the pointer until the release (`Grab::ContentDrag`).
     StartDrag { item: ItemId },
-    /// A native copy or cut: the Stage takes the selection, offering it as `mimes`. Programs'
-    /// requests come back as `UiEvent::SelectionRequest`.
+    /// A native copy or cut: native content holds the clipboard as Content's `id`, offering it
+    /// as `mimes` to programs and to native elements alike. Whoever pastes it asks for the data
+    /// with `UiEvent::SelectionRequest { id, mime }` (stage DS-90).
     SetSelection { id: u32, mimes: Vec<Box<str>> },
-    /// The data of selection `id` as `mime`, answering a `SelectionRequest`; a worker writes it
-    /// to the requester's pipe.
+    /// The data of selection `id` as `mime`, answering one `SelectionRequest` (the one that has
+    /// waited longest for that id and type): a worker writes it to the pipe of the program that
+    /// pasted, or it comes back as the `UiEvent::Paste` of the native element that did. A request
+    /// not answered within 2 s is given up (the program reads an empty pipe, the element an empty
+    /// paste).
     SelectionData { id: u32, mime: Box<str>, data: Arc<[u8]> },
-    /// Paste into native item `item` for input `seq` (Ctrl+V in a field): a worker reads the
-    /// current offer, size-capped, and the data comes back as `UiEvent::Paste`.
-    Paste { item: ItemId, seq: InputSeq },
+    /// Paste into native item `item` for input `seq` (Ctrl+V in a field, a "Paste image"
+    /// button): the clipboard as the first of `mimes` — in the order preferred, compared without
+    /// case — that its owner offers; no type named means text (`text/plain;charset=utf-8`,
+    /// `text/plain`, `UTF8_STRING`, `STRING`, `TEXT`). Answered exactly once with
+    /// `UiEvent::Paste { seq, item, mime, data }`, `mime` as this request named it; with an empty
+    /// `mime` and no data when the clipboard is empty or offers none of the types, its owner does
+    /// not answer in time, or the data passes 64 MiB. A program's data is read through a pipe on a
+    /// worker, never on the Stage thread; native content's comes from Content itself, with no pipe
+    /// (stage DS-90).
+    Paste { item: ItemId, seq: InputSeq, mimes: Vec<Box<str>> },
     /// Cards for result rows of `owner` (`crate::cards`): a placement per row, answered by
     /// `UiEvent::Spawned` with the new items, then `Configure` and `Demand` per item.
     Spawn { owner: ItemId, batch: u32, rows: Vec<SpawnRow>, mode: SpawnMode },
@@ -410,6 +421,28 @@ pub enum ShellRequest {
     /// [`crate::UiEvent::PreviewDragEnded`] — at once when it is not honoured — and the follower
     /// is hidden then (stage DS-81).
     PreviewDrag { item: ItemId, node: crate::hit::NodeRef, carry: ItemId, follower: Option<ItemId> },
+    /// Element `item` is the tab strip of compact group `group` (`UiEvent::TileGroup`; any
+    /// element, `05u` #38): the Stage keeps it in a band `height` logical px tall (at most half the
+    /// tile) at the top of the group's tile, as wide as the tile, in the group's workspace, the
+    /// shown member taking the rest of the tile; it follows the tile and scrolls with the strip
+    /// (nothing per frame), is hidden while the tile is not arranged, and when the group ends it
+    /// is hidden for good and Content hears `UiEvent::PopupDismissed` for it. One strip per
+    /// group: a new request replaces the old one's. A group the Stage does not have: ignored
+    /// (stage DS-87).
+    TabStrip { item: ItemId, group: u32, height: f32 },
+    /// Shows this element or program window and gives it the keyboard, as choosing it in the
+    /// most-recently-used switcher does: a minimised one is shown again, a parked scratch item
+    /// called, a compact group's member made the shown one, its workspace shown on the output with
+    /// the pointer, its column scrolled into view, the camera following. For a tab, a switcher
+    /// row, a dock or a window list (stage DS-89). An open switcher session ends with it.
+    Activate { target: crate::event::Placed },
+    /// What is selected now in native content is the primary selection, as Content's `id` (of the
+    /// same ids as `SetSelection`) offering `mimes`: a middle click in a program pastes it, the
+    /// data asked for with `UiEvent::SelectionRequest`. No types: nothing is selected any more
+    /// (stage DS-90).
+    SetPrimary { id: u32, mimes: Vec<Box<str>> },
+    /// As `Paste`, from the primary selection: a middle click in a field.
+    PastePrimary { item: ItemId, seq: InputSeq, mimes: Vec<Box<str>> },
 }
 
 /// A font instance the Stage must learn about.

@@ -585,7 +585,7 @@ impl StageDouble {
                 }
                 // The Stage reads the clipboard as the first type the paste asks for (C-127; the
                 // types are Content's until the wire carries them).
-                ShellRequest::Paste { item, seq } => {
+                ShellRequest::Paste { item, seq, .. } => {
                     let wanted = self.c.w.paste_mimes(seq).unwrap_or_else(|| crate::world::TEXT_MIMES.iter().map(|m| Arc::from(*m)).collect());
                     let found = wanted.iter().find_map(|m| self.clipboard.iter().find(|(t, _)| **t == **m).cloned());
                     let (mime, data) = found.unwrap_or_else(|| (Box::from(""), Arc::from([])));

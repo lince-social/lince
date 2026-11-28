@@ -196,6 +196,42 @@ pub mod command {
     pub const TOGGLE_FULLSCREEN: u32 = 0x0001_0413;
     pub const TOGGLE_WINDOWED_FULLSCREEN: u32 = 0x0001_0414;
     pub const MINIMISE: u32 = 0x0001_0415;
+    /// Compact groups (`01` "Layouts", `05m` §3; stage DS-87): several members share one tile, one
+    /// shown — the others wait hidden — as tabs. Each acts on the tile of the element or window
+    /// with the keyboard, in a tiled workspace, and is one undo step. The next (previous) member
+    /// of the tile is shown and takes the keyboard, round the tile.
+    pub const TAB_NEXT: u32 = 0x0001_0416;
+    pub const TAB_PREVIOUS: u32 = 0x0001_0417;
+    /// The focused member joins the tile left (right) of its own as its shown member: in scrolling
+    /// columns the tile at its height in the neighbouring column, else the neighbour in the order.
+    pub const TAB_JOIN_LEFT: u32 = 0x0001_0418;
+    pub const TAB_JOIN_RIGHT: u32 = 0x0001_0419;
+    /// The focused member leaves its compact group for a column of its own after it.
+    pub const TAB_DETACH: u32 = 0x0001_041A;
+    /// The focused member moves one place earlier (later) among its tile's members.
+    pub const TAB_MOVE_EARLIER: u32 = 0x0001_041B;
+    pub const TAB_MOVE_LATER: u32 = 0x0001_041C;
+    /// The focused member's compact group ends: each member takes a column of its own, in order.
+    pub const TAB_DISSOLVE: u32 = 0x0001_041D;
+    /// Scratch items (`05m` §3: "parked off to the side until called"; stage DS-88). The element
+    /// or window with the keyboard (else the one selected) becomes a scratch item and is parked —
+    /// hidden, out of the tiles — or, when it is one, stops being one. Saved as its placement
+    /// flags.
+    pub const TOGGLE_SCRATCH: u32 = 0x0001_041E;
+    /// Calls the scratch item parked longest ago: shown above everything on the canvas of the
+    /// output with the pointer, centred in its work rectangle (an element pinned to the screen:
+    /// where its pin puts it), with the keyboard. While a called scratch item has the keyboard,
+    /// parks it instead and gives the keyboard back. Nothing is saved.
+    pub const SCRATCH_CALL: u32 = 0x0001_041F;
+    /// The most-recently-used switcher (`01` "Layouts"; stage DS-89): the elements and windows of
+    /// every canvas workspace, the one used last first. Run by a chord with `Ctrl`, `Alt` or the
+    /// logo key held, it opens a session — `UiEvent::Switcher` — that each further command steps
+    /// (`SWITCH_RECENT` to the next older one, `SWITCH_RECENT_BACK` back; the arrow keys too) and
+    /// that ends when those modifiers are released, or at `Return` or `space`, by showing the
+    /// chosen one and giving it the keyboard (`ShellRequest::Activate`'s act); `Escape` ends it
+    /// with nothing changed. Run with no such modifier held (a button), it switches at once.
+    pub const SWITCH_RECENT: u32 = 0x0001_0420;
+    pub const SWITCH_RECENT_BACK: u32 = 0x0001_0421;
     /// `SELECT_WORKSPACE + k` shows the workspace at position `k` (from 0, below 256) of the user's
     /// order ("Select workspace k + 1", `Mod+1`…`Mod+9`); past the end, nothing.
     pub const SELECT_WORKSPACE: u32 = 0x0001_0100;

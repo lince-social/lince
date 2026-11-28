@@ -261,6 +261,19 @@ Round 6's queue is done but for item 3's end-to-end test through the real Stage 
 
 ## 7. Progress
 
+### Glue lines by Stage · shell under main's one-off (27 November, the Compositor paused)
+
+- **Copy and paste** (stage DS-90; nothing changed in this crate). In `crates/next/src/programs.rs`:
+  `Event::SelectionChanged` → `Stage::programs_selection` and `Event::SelectionRequested` →
+  `Stage::selection_requested` (the Stage asks Content for the data and one of its workers writes
+  the program's pipe); `ProgramEv::Selection` → `set_selection` / `clear_selection`;
+  `ProgramEv::SelectionRead` → `read_selection`: a pipe, `request_selection`, a worker
+  (`lince_stage::shell::clipboard::read_within`: at most 64 MiB, 5 s idle, 60 s in all) that wakes
+  the Stage's loop through the glue's wake pipe, then `Stage::selection_read`; `dispatch` calls
+  `Stage::share_selections` (native selections are announced once a glue is there). Both
+  selections, both ways; tests in `programs::tests::end_to_end`. Not built: the bridge to the
+  parent compositor's clipboard when lince-next runs nested.
+
 ### Round 6 (26 November, evening)
 
 - **Objects a program makes late** (queue item 1; V-01 item 5, approved by `main`; 75ae0d6e). A

@@ -209,6 +209,20 @@ pub enum ProgramEv {
     /// to save first; the window goes when it unmaps.
     #[non_exhaustive]
     Close {},
+    /// Native content holds the clipboard (`primary`: the primary selection) offering `mimes`
+    /// (a copy in a field), or let go of it (`None`): announce it to programs (`set_selection`,
+    /// `clear_selection`). A program that then pastes comes back through
+    /// `Stage::selection_requested`. Sent with [`NO_WINDOW`], once the glue called
+    /// `Stage::share_selections` (DS-90).
+    #[non_exhaustive]
+    Selection { primary: bool, mimes: Option<Arc<[Box<str>]>> },
+    /// Native content pastes what a program holds: ask the program for the clipboard (`primary`:
+    /// the primary selection) as `mime` into a pipe (`request_selection`), read the pipe on a
+    /// worker — `shell::clipboard::read_within`, at most `limit` bytes — and answer with
+    /// `Stage::selection_read(ticket, …)`: the data, or `None` when the program has nothing, the
+    /// read fails, passes the limit or runs out of time. Sent with [`NO_WINDOW`] (DS-90).
+    #[non_exhaustive]
+    SelectionRead { ticket: u64, primary: bool, mime: Box<str>, limit: usize },
 }
 
 /// One event for a program window, in the order the Stage decided.
@@ -2969,7 +2983,7 @@ impl<H: Host> Stage<H> {
         };
         // A revealed element that hides once its delay after the pointer left has passed, and a
         // tooltip whose time runs out.
-        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at, self.release_deadline()].into_iter().fold(d, |d, x| match (d, x) {
+        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at, self.release_deadline(), self.clipboard_deadline()].into_iter().fold(d, |d, x| match (d, x) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         });
@@ -3252,6 +3266,8 @@ impl<H: Host> Stage<H> {
         self.tiling_tick();
         // The streams of a workspace no view has shown for 2 s go back (DS-66).
         self.release_hidden(now_ns());
+        // A selection's owner that did not answer in time is given up on (DS-90).
+        self.clipboard_tick(now_ns());
         self.report_zoom();
         self.report_shown();
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {
@@ -3713,6 +3729,12 @@ impl<H: Host> Stage<H> {
     /// The input sequence the next ordered input takes (a bound command's key, DS-56).
     pub(crate) fn next_input_seq(&self) -> InputSeq {
         self.input_seq + 1
+    }
+
+    /// An event for the glue that concerns no window (a selection, DS-90), after the input
+    /// routed so far.
+    pub(crate) fn tell_glue(&mut self, ev: ProgramEv) {
+        self.seat.program.push(ProgramInput { seq: self.input_seq, window: NO_WINDOW, ev, time: now_ns() });
     }
 
     /// Output `o` is redrawn whole at its next frame.

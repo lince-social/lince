@@ -389,6 +389,9 @@ pub struct Programs {
     drop_on: Option<lince_wire::ItemId>,
     /// Files dropped onto elements, for the Program's grants (read only; [`Programs::take_dropped`]).
     dropped: Vec<lince_stage::shell::files::FileGesture>,
+    /// Programs' selections read by workers for native pastes (stage DS-90): the Stage's ticket
+    /// and what was read; a worker wakes the Stage's loop through `wake`.
+    pastes: (mpsc::Sender<SelectionRead>, mpsc::Receiver<SelectionRead>),
     /// Each toplevel's title, as its program set it.
     titles: HashMap<SurfaceId, Arc<str>>,
     /// The windows shown and their titles, for the workspace tools.
@@ -400,6 +403,15 @@ pub struct Programs {
     unresponsive: HashSet<comp::ClientId>,
     unresponsive_x11: HashSet<SurfaceId>,
     pub stats: ProgramStats,
+}
+
+/// A program's selection as a worker read it for a native paste: the Stage's ticket and the data,
+/// or `None` when the read failed, passed its limit or ran out of time.
+type SelectionRead = (u64, Option<Arc<[u8]>>);
+
+/// The Compositor's name for the clipboard or the primary selection.
+fn selection_kind(primary: bool) -> comp::SelectionKind {
+    if primary { comp::SelectionKind::Primary } else { comp::SelectionKind::Clipboard }
 }
 
 /// The data of a drop on the canvas, as a worker read it.
@@ -677,7 +689,7 @@ impl Programs {
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), pastes: mpsc::channel(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -935,6 +947,33 @@ impl Programs {
         });
         if spawned.is_err() {
             self.comp.cancel_drag();
+        }
+    }
+
+    /// Reads the clipboard (`primary`: the primary selection) a program holds, as `mime`, for a
+    /// native paste (stage DS-90): the program writes into a pipe and a worker reads it — never the
+    /// Stage thread —, at most `limit` bytes, giving up on a program that stops writing; the worker
+    /// wakes the Stage's loop, which answers the paste (`dispatch`). A selection nobody holds, or
+    /// not of that type, answers the paste with nothing at once.
+    fn read_selection<H: Host>(&mut self, stage: &mut Stage<H>, ticket: u64, primary: bool, mime: &str, limit: usize) {
+        use lince_stage::shell::clipboard::{PIPE_IDLE, PIPE_TOTAL, read_within};
+        let started = std::io::pipe().ok().and_then(|(reader, writer)| {
+            self.comp.request_selection(selection_kind(primary), mime.to_string(), OwnedFd::from(writer)).ok()?;
+            let wake = self.wake.1.try_clone().ok()?;
+            Some((reader, wake))
+        });
+        let Some((reader, mut wake)) = started else {
+            stage.selection_read(ticket, None);
+            return;
+        };
+        let tx = self.pastes.0.clone();
+        let spawned = std::thread::Builder::new().name("selection-read".into()).spawn(move || {
+            let data = read_within(OwnedFd::from(reader), limit, PIPE_IDLE, PIPE_TOTAL).map(Arc::<[u8]>::from);
+            let _ = tx.send((ticket, data));
+            let _ = wake.write_all(&[1]);
+        });
+        if spawned.is_err() {
+            stage.selection_read(ticket, None);
         }
     }
 
@@ -1219,6 +1258,12 @@ impl Programs {
                 self.canvas_offer = None;
                 stage.canvas_drag_finished(action.map(drop_action));
             }
+            // A program copied, selected or let go (stage DS-90): native fields paste what it
+            // holds. The Stage keeps who holds each selection; it never holds the data.
+            Event::SelectionChanged { kind, mime_types } => stage.programs_selection(kind == comp::SelectionKind::Primary, mime_types.map(|m| m.into_iter().map(String::into_boxed_str).collect())),
+            // A program pastes what native content holds: the Stage asks Content for the data and
+            // a worker writes the program's pipe.
+            Event::SelectionRequested { kind, mime_type, fd } => stage.selection_requested(kind == comp::SelectionKind::Primary, &mime_type, fd),
             Event::CaptureSessionStarted { .. } => self.stats.capture_sessions += 1,
             Event::CaptureRefused { .. } => self.stats.captures_refused += 1,
             Event::CaptureFrame(f) => self.capture(stage, f),
@@ -1257,9 +1302,15 @@ impl<H: Host> StageExtension<H> for Programs {
 
     fn dispatch(&mut self, stage: &mut Stage<H>, _now: lince_stage::time::Ns) {
         self.forward_keymap(stage);
+        // Programs hear of what native content copies from now on (stage DS-90).
+        stage.share_selections();
         // Drops the workers finished reading: the dragging program is told the drop is done.
         let mut buf = [0u8; 64];
         while matches!(self.wake.0.read(&mut buf), Ok(n) if n > 0) {}
+        // Selections the workers finished reading: the native pastes that asked are answered.
+        while let Ok((ticket, data)) = self.pastes.1.try_recv() {
+            stage.selection_read(ticket, data);
+        }
         while let Ok(read) = self.drops.1.try_recv() {
             self.comp.finish_canvas_drop();
             self.stats.drops += 1;
@@ -1326,6 +1377,20 @@ impl<H: Host> StageExtension<H> for Programs {
                     } else {
                         stage.set_program_drag(false);
                     }
+                    continue;
+                }
+                // Native content holds a selection, or let go of it (stage DS-90): programs are
+                // offered it; one that pastes comes back as `Event::SelectionRequested`.
+                ProgramEv::Selection { primary, mimes, .. } => {
+                    match mimes {
+                        Some(m) => self.comp.set_selection(selection_kind(*primary), m.iter().map(|t| t.to_string()).collect()),
+                        None => self.comp.clear_selection(selection_kind(*primary)),
+                    }
+                    continue;
+                }
+                // Native content pastes what a program holds.
+                ProgramEv::SelectionRead { ticket, primary, mime, limit, .. } => {
+                    self.read_selection(stage, *ticket, *primary, mime, *limit);
                     continue;
                 }
                 _ => {}
@@ -1618,6 +1683,7 @@ mod tests {
         // The unstable protocols come with the Stage's features of wayland-protocols (its nested
         // host locks the parent's pointer).
         use wayland_protocols::wp::pointer_constraints::zv1::client::{zwp_confined_pointer_v1, zwp_locked_pointer_v1, zwp_pointer_constraints_v1};
+        use wayland_protocols::wp::primary_selection::zv1::client::{zwp_primary_selection_device_manager_v1, zwp_primary_selection_device_v1, zwp_primary_selection_offer_v1, zwp_primary_selection_source_v1};
         use wayland_protocols::wp::relative_pointer::zv1::client::{zwp_relative_pointer_manager_v1, zwp_relative_pointer_v1};
         use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
@@ -1659,6 +1725,13 @@ mod tests {
             /// A hung program keeps its pings instead of answering them.
             ignore_pings: bool,
             pings: Vec<u32>,
+            /// The clipboard as the program is offered it (`wl_data_device.selection`).
+            selection: Option<wl_data_offer::WlDataOffer>,
+            /// The primary selection: its manager, the offer the program is told of and the types
+            /// that offer names.
+            primary_manager: Option<zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1>,
+            primary: Option<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1>,
+            primary_offered: Vec<String>,
         }
 
         impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Program {
@@ -1680,6 +1753,7 @@ mod tests {
                         "zwp_relative_pointer_manager_v1" => p.relative_manager = Some(registry.bind(name, 1, qh, ())),
                         "zwp_pointer_constraints_v1" => p.constraints = Some(registry.bind(name, 1, qh, ())),
                         "wl_data_device_manager" => p.ddm = Some(registry.bind(name, version.min(3), qh, ())),
+                        "zwp_primary_selection_device_manager_v1" => p.primary_manager = Some(registry.bind(name, 1, qh, ())),
                         _ => {}
                     }
                 }
@@ -1750,6 +1824,7 @@ mod tests {
                 match event {
                     wl_data_device::Event::Enter { serial, id: Some(offer), .. } => p.dnd = Some((serial, offer)),
                     wl_data_device::Event::Drop => p.dnd_dropped = true,
+                    wl_data_device::Event::Selection { id } => p.selection = id,
                     _ => {}
                 }
             }
@@ -1772,6 +1847,38 @@ mod tests {
                     wl_data_source::Event::DndFinished => p.source_events.push("finished".into()),
                     wl_data_source::Event::Cancelled => p.source_events.push("cancelled".into()),
                     _ => {}
+                }
+            }
+        }
+
+        delegate_noop!(Program: ignore zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1);
+
+        impl Dispatch<zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, ()> for Program {
+            fn event(p: &mut Self, _: &zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, event: zwp_primary_selection_device_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                if let zwp_primary_selection_device_v1::Event::Selection { id } = event {
+                    p.primary = id;
+                }
+            }
+
+            wayland_client::event_created_child!(Program, zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1, [
+                zwp_primary_selection_device_v1::EVT_DATA_OFFER_OPCODE => (zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, ()),
+            ]);
+        }
+
+        impl Dispatch<zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, ()> for Program {
+            fn event(p: &mut Self, _: &zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1, event: zwp_primary_selection_offer_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                if let zwp_primary_selection_offer_v1::Event::Offer { mime_type } = event {
+                    p.primary_offered.push(mime_type);
+                }
+            }
+        }
+
+        impl Dispatch<zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, ()> for Program {
+            fn event(p: &mut Self, _: &zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1, event: zwp_primary_selection_source_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+                if let zwp_primary_selection_source_v1::Event::Send { mime_type, fd } = event {
+                    p.source_events.push(format!("primary-send:{mime_type}"));
+                    let mut f = std::fs::File::from(fd);
+                    let _ = std::io::Write::write_all(&mut f, b"selected in a program");
                 }
             }
         }
@@ -2493,6 +2600,208 @@ mod tests {
             drop(queue);
             let _ = stage.stop();
             assert_eq!(content.join().expect("Content stops"), Some(String::new()), "the field gave its text away");
+        }
+
+        /// Copy and paste between native content and a program, both ways and for both
+        /// selections (stage DS-90): the real Stage on its null host, the Program's extension with
+        /// the Compositor, and a real Wayland program; the test plays Content. What native content
+        /// copied and selected is offered to the program that takes the keyboard, which pastes
+        /// both — Content is asked for the data, a worker of the Stage writes the program's pipes.
+        /// What the program then copies and selects is pasted into the element: the glue's worker
+        /// reads the program's pipes and the pastes are answered with what the program wrote. When
+        /// native content copies again, the program's source is cancelled.
+        #[test]
+        fn native_content_and_a_program_paste_from_each_other() {
+            use lince_wire::{ContentEnds, ShellRequest, Txn, UiEvent};
+            use std::sync::Arc;
+            const TEXT: &str = "text/plain;charset=utf-8";
+            let Some((Opened { mut stage, mut queue, mut p, qh, _keep, .. }, Some(mut d))) = open_window_with(true) else { return };
+            let (Some(ddm), Some(seat), Some(pm)) = (p.ddm.clone(), p.seat.clone(), p.primary_manager.clone()) else { panic!("the data device managers") };
+            let device = ddm.get_data_device(&seat, &qh, ());
+            let primary = pm.get_device(&seat, &qh, ());
+            let item = d.item;
+            let patience = Duration::from_secs(30);
+            let mut turn = 0;
+            let mut send = |content: &mut ContentEnds, req: ShellRequest| {
+                turn += 1;
+                content.txn_tx.send(Box::new(Txn { turn, shell: vec![req], ..Default::default() }));
+                content.txn_tx.flush();
+            };
+            // Content, asked for the data of selection `id`: it hands `data` over.
+            let answer = |content: &mut ContentEnds, send: &mut dyn FnMut(&mut ContentEnds, ShellRequest), id: u32, data: &[u8]| {
+                let deadline = Instant::now() + patience;
+                loop {
+                    while let Some(e) = content.ui_rx.recv() {
+                        if let UiEvent::SelectionRequest { id: asked, mime } = e {
+                            assert_eq!((asked, &*mime), (id, TEXT), "Content is asked for that selection as text");
+                            send(content, ShellRequest::SelectionData { id, mime, data: Arc::from(data) });
+                            return;
+                        }
+                    }
+                    assert!(Instant::now() < deadline, "Content is asked for selection {id}");
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+            };
+            // Content: a field copied "Buy milk" (its selection 1) and has "milk" selected (2).
+            send(&mut d.content, ShellRequest::SetSelection { id: 1, mimes: vec![TEXT.into()] });
+            send(&mut d.content, ShellRequest::SetPrimary { id: 2, mimes: vec![TEXT.into()] });
+            // The program takes the keyboard with a click on its window: it is offered both.
+            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Motion });
+            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            stage.send(StageCtl::Pointer { output: 0, pos: [290.0, 110.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| p.selection.is_some() && p.primary.is_some()), "the program is offered the clipboard and the primary selection");
+            assert_eq!((p.offered.clone(), p.primary_offered.clone()), (vec![TEXT.to_string()], vec![TEXT.to_string()]));
+            // It pastes the clipboard, then middle-clicks: each pipe carries Content's data.
+            let (mut read, write) = std::io::pipe().expect("a pipe");
+            p.selection.clone().expect("the clipboard's offer").receive(TEXT.into(), write.as_fd());
+            assert!(queue.roundtrip(&mut p).is_ok());
+            drop(write);
+            answer(&mut d.content, &mut send, 1, b"Buy milk");
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut read, &mut text).expect("the clipboard's text");
+            assert_eq!(text, "Buy milk");
+            let (mut read, write) = std::io::pipe().expect("a pipe");
+            p.primary.clone().expect("the primary selection's offer").receive(TEXT.into(), write.as_fd());
+            assert!(queue.roundtrip(&mut p).is_ok());
+            drop(write);
+            answer(&mut d.content, &mut send, 2, b"milk");
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut read, &mut text).expect("the selected text");
+            assert_eq!(text, "milk");
+            // The program copies and selects (it has the keyboard): the Stage hears who holds
+            // each selection before the program's round trip returns.
+            let serial = p.press_serial.expect("the click's serial");
+            p.send_bytes = Some(b"copied in a program".to_vec());
+            let source = ddm.create_data_source(&qh, ());
+            source.offer(TEXT.into());
+            device.set_selection(Some(&source), serial);
+            let selected = pm.create_source(&qh, ());
+            selected.offer(TEXT.into());
+            primary.set_selection(Some(&selected), serial);
+            assert!(queue.roundtrip(&mut p).is_ok());
+            // Content pastes into the element (Ctrl+V, then a middle click): each paste is
+            // answered with what the program wrote into the glue's pipe.
+            let pasted = |d: &mut Dropping, queue: &mut EventQueue<Program>, p: &mut Program, seq: u64| {
+                let deadline = Instant::now() + patience;
+                loop {
+                    // The program answers its source's `send` while the test waits.
+                    let _ = queue.roundtrip(p);
+                    while let Some(e) = d.content.ui_rx.recv() {
+                        if let UiEvent::Paste { seq: of, item: on, mime, data } = e {
+                            assert_eq!((of, on), (seq, item));
+                            return (mime.to_string(), data.to_vec());
+                        }
+                    }
+                    assert!(Instant::now() < deadline, "paste {seq} is answered");
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            };
+            send(&mut d.content, ShellRequest::Paste { item, seq: 77, mimes: Vec::new() });
+            assert_eq!(pasted(&mut d, &mut queue, &mut p, 77), (TEXT.to_string(), b"copied in a program".to_vec()));
+            send(&mut d.content, ShellRequest::PastePrimary { item, seq: 78, mimes: vec!["image/png".into(), TEXT.into()] });
+            assert_eq!(pasted(&mut d, &mut queue, &mut p, 78), (TEXT.to_string(), b"selected in a program".to_vec()));
+            assert!(p.source_events.iter().any(|e| e == &format!("send:{TEXT}")) && p.source_events.iter().any(|e| e == &format!("primary-send:{TEXT}")), "{:?}", p.source_events);
+            // A type the program does not offer: nothing to paste, answered at once.
+            send(&mut d.content, ShellRequest::Paste { item, seq: 79, mimes: vec!["image/png".into()] });
+            assert_eq!(pasted(&mut d, &mut queue, &mut p, 79), (String::new(), Vec::new()));
+            // Native content copies again: the program's source is cancelled.
+            send(&mut d.content, ShellRequest::SetSelection { id: 3, mimes: vec![TEXT.into()] });
+            assert!(until(&mut queue, &mut p, |p| p.source_events.iter().any(|e| e == "cancelled")), "the program's copy is replaced: {:?}", p.source_events);
+            drop(queue);
+            let _ = stage.stop();
+        }
+
+        /// Copy and paste through the whole program (stage DS-90): the real Stage on its null
+        /// host, the Program's extension with the Compositor, real Content with a field, and a
+        /// real Wayland program. Ctrl+C in the field puts its text on the clipboard and the
+        /// program, given the keyboard, pastes it; the program then copies, and Ctrl+V in the
+        /// field replaces its text with what the program copied.
+        #[test]
+        fn a_field_and_a_program_copy_and_paste_each_others_text() {
+            use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
+            use lince_content::world::{FieldBinding, World};
+            use lince_wire::{Kind, Mods};
+            use std::cell::Cell;
+            use std::rc::Rc;
+            const TEXT: &str = "text/plain;charset=utf-8";
+            let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
+            let Some((Opened { mut stage, mut queue, mut p, qh, _keep, .. }, Some(d))) = open_window_full(true, None, Some(std::sync::Arc::clone(&fonts))) else { return };
+            let Dropping { item, content: ends, grants, _data, .. } = d;
+            let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
+            let device = ddm.get_data_device(&seat, &qh, ());
+            // Content: the element (pixels 45..145 × 310..410) holds a field, 30 px high at its
+            // top, with "Buy milk"; it hands back the field's text when the Stage stops.
+            let content = std::thread::spawn(move || {
+                let mut c = lince_content::content::Content::new(grants, fonts).expect("content");
+                let field = Rc::new(Cell::new(None));
+                let made = Rc::clone(&field);
+                c.w.add_item(item, "Note", Rc::new(move |w: &mut World, _, root| {
+                    let ink = TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(20, 22, 28, 255) };
+                    let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(30.0)), Visual::NONE, ink, FieldBinding::Local, false);
+                    w.set_field_text(f, "Buy milk");
+                    made.set(Some(f));
+                }));
+                let c = c.run(ends, None);
+                field.get().and_then(|f| c.w.field_text(f).map(str::to_string))
+            });
+            let glyphs = |stage: &mut StageHandle| stage.probe(0).map_or(0, |v| v.prims.iter().filter(|p| p.kind_bits() == Kind::Glyph as u32).count());
+            let patience = Duration::from_secs(30);
+            let deadline = Instant::now() + patience;
+            while glyphs(&mut stage) == 0 && Instant::now() < deadline {
+                stage.send(StageCtl::Redraw { output: 0 });
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let before = glyphs(&mut stage);
+            assert!(before > 0, "the field's text reached the screen");
+            let click = |stage: &mut StageHandle, at: [f64; 2]| {
+                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
+                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+                stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            };
+            let chord = |stage: &mut StageHandle, keysym: u32, code: u32| {
+                for pressed in [true, false] {
+                    stage.send(StageCtl::KeyEvent { keysym, code, pressed, repeat: false, mods: Mods(Mods::CTRL), text: None, t_dev: lince_wire::now_ns() });
+                }
+            };
+            // A click on the field takes the keyboard; Ctrl+A selects its text, Ctrl+C copies it.
+            let (on_text, on_window) = ([65.0, 325.0], [290.0, 110.0]);
+            click(&mut stage, on_text);
+            std::thread::sleep(Duration::from_millis(300));
+            chord(&mut stage, 0x61, 30);
+            chord(&mut stage, 0x63, 46);
+            std::thread::sleep(Duration::from_millis(300));
+            // The program takes the keyboard and is offered the field's copy, which it pastes.
+            click(&mut stage, on_window);
+            assert!(until(&mut queue, &mut p, |p| p.selection.is_some()), "the program is offered the field's copy");
+            assert_eq!(p.offered, [TEXT]);
+            let (mut read, write) = std::io::pipe().expect("a pipe");
+            p.selection.clone().expect("the clipboard's offer").receive(TEXT.into(), write.as_fd());
+            assert!(queue.roundtrip(&mut p).is_ok());
+            drop(write);
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut read, &mut text).expect("the field's text");
+            assert_eq!(text, "Buy milk");
+            // The program copies; back in the field, Ctrl+A and Ctrl+V replace its text.
+            p.send_bytes = Some(b"Feed the cat".to_vec());
+            let source = ddm.create_data_source(&qh, ());
+            source.offer(TEXT.into());
+            device.set_selection(Some(&source), p.press_serial.expect("the click's serial"));
+            assert!(queue.roundtrip(&mut p).is_ok());
+            click(&mut stage, on_text);
+            std::thread::sleep(Duration::from_millis(300));
+            chord(&mut stage, 0x61, 30);
+            chord(&mut stage, 0x76, 47);
+            // The program answers its source's `send`; the field then shows the pasted text.
+            let deadline = Instant::now() + patience;
+            while (glyphs(&mut stage) == before || !p.source_events.iter().any(|e| e.starts_with("send:"))) && Instant::now() < deadline {
+                let _ = queue.roundtrip(&mut p);
+                stage.send(StageCtl::Redraw { output: 0 });
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(p.source_events.iter().any(|e| e == &format!("send:{TEXT}")), "the program was asked for its copy: {:?}", p.source_events);
+            drop(queue);
+            let _ = stage.stop();
+            assert_eq!(content.join().expect("Content stops"), Some("Feed the cat".to_string()), "the field took the program's copy");
         }
 
         /// A program that stops answering while someone uses it is not responding (the

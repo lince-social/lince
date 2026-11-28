@@ -5,6 +5,7 @@
 //! nothing).
 
 pub mod arrange;
+pub mod clipboard;
 pub(crate) mod declare;
 pub(crate) mod effects;
 pub mod files;
@@ -175,6 +176,8 @@ pub struct Shell {
     pub(crate) undo: Vec<undo::UndoRequest>,
     /// Each workspace's arrangement: Free or tiled (DS-85).
     pub(crate) tiling: tiling::Tiling,
+    /// Who holds the clipboard and the primary selection, and what waits on them (DS-90).
+    pub(crate) clipboard: clipboard::Clipboard,
 }
 
 impl Shell {

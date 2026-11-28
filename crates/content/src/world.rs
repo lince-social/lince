@@ -1699,7 +1699,7 @@ impl World {
     /// at the focused field, or at the focused node's text handler (`Handlers::text`), line breaks
     /// and all.
     pub fn paste(&mut self, item: ItemId) {
-        self.shell.push(ShellRequest::Paste { item, seq: self.input_seq });
+        self.shell.push(ShellRequest::Paste { item, seq: self.input_seq, mimes: Vec::new() });
     }
 
     /// Asks for the clipboard's content for control `n` (a "Paste image" button): the first of
@@ -1731,6 +1731,7 @@ impl World {
 
     fn ask_paste(&mut self, n: NodeIdx, mimes: Arc<[Arc<str>]>, then: Option<PasteFn>) {
         let (item, seq) = (self.rows.item[n as usize], self.input_seq);
+        let wanted: Vec<Box<str>> = mimes.iter().map(|m| Box::from(&**m)).collect();
         self.pastes.insert(seq, PendingPaste { node: n, ver: self.rows.ver[n as usize], mimes, then });
         // A paste never answered (the Stage gone) is not kept for ever: the newest few only.
         if self.pastes.len() > 16
@@ -1738,7 +1739,7 @@ impl World {
         {
             self.pastes.remove(&oldest);
         }
-        self.shell.push(ShellRequest::Paste { item, seq });
+        self.shell.push(ShellRequest::Paste { item, seq, mimes: wanted });
     }
 
     /// The types paste `seq` asked for, in preference order (the Stage double; the wire's when

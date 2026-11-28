@@ -87,7 +87,7 @@ pub use dynamics::{
     GroupId, Immunity, Influence, InfluenceLine, PauseReason, Pose, PoseSnapshot, QuantityOp, Reach, RecordKey, RecordSet, Row, Rule, Shape, Sort, StaticId, StaticShape, TICK_HZ, TICK_NS, Vel, WorldId, WorldSettings,
     body_flags,
 };
-pub use event::{AccessAction, FreeMsg, ImeEvent, ItemId, Keysym, Lod, Mods, PenSample, PointerKind, PointerSource, UiEvent, ValuePhase, WindowId, button};
+pub use event::{AccessAction, FreeMsg, ImeEvent, ItemId, Keysym, Lod, Mods, PenSample, Placed, PointerKind, PointerSource, SwitchEntry, SwitcherEvent, UiEvent, ValuePhase, WindowId, button};
 pub use drag::{DragActions, DragBytes, DragData, DropAction, DropAt, PreviewAt};
 pub use effects::{EffectDiagnostic, source_revision};
 pub use files::{FileGrant, FileMode, FileScope};

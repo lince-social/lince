@@ -2663,6 +2663,70 @@ differently from what it says; **interim** something that stands in until a late
     its slot kept, minimised and shown again by the Program, each toggle saved, replayed flags
     saving nothing).
 
+## Round 12: Stage · shell
+
+- **DS-90 — Copy and paste: the Stage keeps who holds each selection, never the data; a program's
+  pipe is read and written on a worker** (main's first item of round 12; `02e` §10.2, `01` §6
+  "clipboard and primary selection shared between programs and native editors"). Before it, the
+  Stage ignored `ShellRequest::SetSelection`, `SelectionData` and `Paste`, and the glue the
+  Compositor's `SelectionChanged` and `SelectionRequested`: copy and paste did nothing in
+  lince-next, between native fields included. `shell::clipboard`; `Stage::share_selections`,
+  `set_native_selection`, `programs_selection`, `paste`, `selection_requested`, `selection_data`,
+  `selection_read`, `clipboard_counts`; `ProgramEv::Selection`, `ProgramEv::SelectionRead`;
+  `ShellRequest::Paste { item, seq, mimes }` (Content's shape), `SetPrimary`, `PastePrimary`.
+  - **Two selections, three owners.** The clipboard and the primary selection are each held by
+    native content (Content's id and the types it offers), by a program (its types), or by nobody.
+    The Stage is where both sides meet, so it keeps that — it is what a paste is decided against —
+    and holds no data: Content keeps a native selection's text, a program its own.
+  - **A native paste of native data never touches a pipe** (a copy in one field pasted into
+    another, the common case inside Lince): the Stage asks Content for the data
+    (`UiEvent::SelectionRequest`, the event a program's paste already used) and answers the paste
+    with the same `Arc`. It works with no Compositor at all.
+  - **Programs through the glue**, which owns the Compositor: `ProgramEv::Selection` announces what
+    native content holds (`set_selection` / `clear_selection`) — only once the glue said it is
+    there (`share_selections`, at its first dispatch, which also announces what is held by then),
+    so a Stage with no glue queues nothing; `Event::SelectionChanged` → `programs_selection`;
+    `Event::SelectionRequested` → `selection_requested`, the pipe kept until Content's
+    `SelectionData`, then written by a worker thread of the Stage; `ProgramEv::SelectionRead` asks
+    the glue to read a program's selection: it makes the pipe, calls `request_selection` and reads
+    on a worker, which wakes the Stage's loop through the glue's wake pipe; `selection_read` answers
+    the paste. **Reading:** the events ride `ProgramEv` (as `CanvasDrag` and `Close` do) rather than
+    a new per-turn hook: `program_input` is already delegated by the Program's extension, so the
+    one-off stays inside `programs.rs`.
+  - **Limits** (main's rules). A read takes at most 64 MiB (`PASTE_LIMIT`, carried in the event; a
+    byte more fails the paste — a cut picture or text is worse than none), gives up when the
+    program writes nothing for 5 s (`PIPE_IDLE`) and after 60 s in all (`PIPE_TOTAL`); a write gives
+    up the same way (`read_within`, `write_within`: non-blocking descriptors and `poll`, no
+    `unsafe`). Content has 2 s to hand a native selection over; the Stage waits 70 s at most for the
+    glue's answer. The waits are deadlines of the input tick (one comparison while nothing waits).
+    The 64 MiB are never copied on the Stage thread: the worker makes the `Arc`.
+  - **Every paste is answered exactly once** with `UiEvent::Paste`: the type as the paste named it
+    and the data, or an empty type and no data when the selection is empty or offers none of the
+    types asked, its owner does not answer in time, the read fails or passes the limit. Types are
+    compared without case; the owner is asked with its own spelling. A paste that names no type asks
+    for text: `text/plain;charset=utf-8`, `text/plain`, `UTF8_STRING`, `STRING`, `TEXT`.
+  - **The primary selection** has the same machinery and two requests of its own (`SetPrimary`,
+    with no types when nothing is selected any more; `PastePrimary`, a middle click). The Stage and
+    the glue are complete for it; Content does not announce a field's selection nor paste on a
+    middle click yet (it took the shapes for after its current item), so until then only
+    programs exchange primary selections with each other.
+  - **Gaps.** The clipboard is not bridged to the parent compositor when lince-next runs nested in
+    a window (copy in Niri, paste in a field inside the nested lince-next: nothing; main's "not
+    now"). The Compositor reports no `SelectionChanged` when the program holding a selection
+    disconnects, as far as the Stage relies on it: a paste then asks the glue, whose
+    `request_selection` fails, and is answered with nothing. Text is taken as UTF-8 whatever the
+    type says.
+  - **Cost.** Nothing at rest and nothing per frame; a copy is one small event for the glue; a
+    paste one request and its answer; a worker thread lives for one pipe.
+  - Tests: `shell::clipboard` unit tests (the type choice; a pipe read to its end, past its limit,
+    left idle, past its whole time; a write to a reader, to one that never reads, to one that
+    went); `clipboard_null` (field to field with no pipe and no glue, both selections, the time-out;
+    the glue's part with a stand-in glue, a program's paste written to its pipe); in lince-next,
+    `programs` `end_to_end` `native_content_and_a_program_paste_from_each_other` (a real Wayland
+    program, the test as Content, both selections both ways, a missing type, the program's source
+    cancelled by a new native copy) and `a_field_and_a_program_copy_and_paste_each_others_text`
+    (real Content: Ctrl+C in a field pasted by the program, the program's copy pasted with Ctrl+V).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

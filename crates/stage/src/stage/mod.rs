@@ -1968,6 +1968,11 @@ impl<H: Host> Stage<H> {
                 ShellRequest::PinToWindow { item, window, anchor, offset } => self.pin_to_window(item, window, anchor, offset),
                 ShellRequest::Preview { item, key, slot, rect, clip, workspace } => self.set_preview(item, key, slot, rect, clip, workspace),
                 ShellRequest::PreviewDrag { item, node, carry, follower } => self.preview_drag(item, node, carry, follower),
+                ShellRequest::SetSelection { id, mimes } => self.set_native_selection(false, id, mimes),
+                ShellRequest::SetPrimary { id, mimes } => self.set_native_selection(true, id, mimes),
+                ShellRequest::SelectionData { id, mime, data } => self.selection_data(id, &mime, data),
+                ShellRequest::Paste { item, seq, mimes } => self.paste(false, item, seq, &mimes),
+                ShellRequest::PastePrimary { item, seq, mimes } => self.paste(true, item, seq, &mimes),
                 ShellRequest::Command { command } => {
                     if !self.run_command(command) {
                         self.counters.requests_ignored += 1;

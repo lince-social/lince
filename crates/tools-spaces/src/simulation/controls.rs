@@ -45,7 +45,7 @@ impl Castle {
         self.apply(w,update);
     }
     pub(super) fn apply(&self,w:&mut World,update:impl FnOnce(&mut Value)->Result<(),String>) -> bool {
-        let result=(|| {
+        let result: Result<(), String> = (|| {
             let mut v:Value=serde_json::from_str(&self.draft.borrow().scenario).map_err(|e|e.to_string())?;
             update(&mut v)?;
             (self.types.validate)(&v)?;

@@ -101,8 +101,8 @@ pub fn editor(title: String, start: Appearance, record_override: bool, submit: R
         lince_components::editor::editor(doc.clone(),w.mono_face,14.)(w,item,code);
         let apply=submit.clone();let d=draft.clone();let doc=doc.clone();
         look::button(w,page,if record_override{"Save Record override"}else{"Apply appearance"},move|w|{
-            let raw=|n|w.field_text(n).unwrap_or("").trim().to_owned();
             let result=(|| {
+                let raw=|n|w.field_text(n).unwrap_or("").trim().to_owned();
                 let mut next=d.borrow().clone();
                 next.organ=raw(organ);next.record=raw(reference);next.effect_id=raw(effect);next.quantity=raw(qty);next.source=doc.borrow().text();
                 let number=|n|raw(n).parse::<f32>().map_err(|_|"Enter numeric dimensions".to_string());

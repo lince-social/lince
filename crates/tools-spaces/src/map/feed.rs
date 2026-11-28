@@ -1,7 +1,7 @@
 //! The area or Record selection of one map. The adapter returns only permitted
 //! locations. A live marker expires locally even while another lookup is pending.
 use super::{castle::{Castle,Task,VIEW},*};
-use lince_map::{Bounds,Coordinate};
+use lince_map::{Bounds,Camera,Coordinate};
 use lince_content::{rows::NodeKind,style::Visual};
 use std::time::{Duration,Instant};
 

@@ -123,7 +123,9 @@ impl Plan {
             quantity: self.inputs.quantity,
             numeric: self.inputs.numeric,
             numeric_present: self.inputs.numeric_present,
-            motion: true,
+            task_state: self.inputs.mapped.task as u32,
+            progress: self.inputs.mapped.progress,
+            motion: !self.inputs.still,
         };
         geometry::build(&recipe, &inputs).map_err(|found| {
             found

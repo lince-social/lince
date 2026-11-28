@@ -76,6 +76,8 @@ pub struct Inputs {
     /// Authorized values in binding-slot order. A present zero is a reading.
     pub numeric: [f32; 8],
     pub numeric_present: [u32; 8],
+    pub mapped: nucleus::shader_effect::ResolvedInputs,
+    pub still: bool,
 }
 
 impl Inputs {
@@ -223,7 +225,7 @@ struct CastlePreview {
 
 impl CastlePreview {
     fn want(&self, size:[f32;2], frozen:bool)->Want {
-        let inputs = Inputs { size, ..self.inputs };
+        let inputs = Inputs { size, still: frozen, ..self.inputs };
         let source = match &self.mode {
             Mode::Volume(settings) => volume::marked(&volume::program(&self.source, inputs, settings.density), settings.quality.steps()),
             Mode::Surface | Mode::Mesh(_) => program(&self.source, inputs),
@@ -394,7 +396,11 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
     if let Some(bank)=&bank{bank.watch(w);}
     let mut previews=e.castles.borrow_mut();
     previews.retain(|p|w.items.contains_key(&p.owner) && p.cell.as_ref()==w.cell_source(p.owner));
-    let items:Vec<_>=w.items.iter().map(|(&id,it)|(id,it.record,it.size)).collect();
+    let (enabled,reduced)=w.ext::<crate::store::Placing>().map_or((true,false),|placing|{
+        let settings=w.get(placing.workspace.model().settings);
+        (settings.shader_effects,settings.reduced_motion)
+    });
+    let items:Vec<_>=if enabled {w.items.iter().map(|(&id,it)|(id,it.record,it.size)).collect()}else{Vec::new()};
     let mut by_cell=e.feeds.borrow_mut();
     for (item,record,size) in items {
         let appearance=bank.as_ref().and_then(|b|b.applied(w,item));
@@ -408,7 +414,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let (demand,scale)=w.item_demand(item);
         let distant=a.is_some_and(|a|feeds.at_distance(item,a.size*scale,a.min_pixels));
         if distant && a.is_some_and(|a|a.distance=="hide"){continue}
-        let frozen=a.is_some_and(|a|a.frozen || !a.motion || distant && a.distance=="thumbnail");
+        let frozen=reduced || a.is_some_and(|a|a.frozen || !a.motion || distant && a.distance=="thumbnail");
         let explicit=a.filter(|a|!a.record.is_empty()).map(|a|(a.organ.as_str(),a.record.as_str()));
         let reference=explicit.or_else(||practice.as_deref().map(|uid|("",uid)));
         if cell.is_none() && reference.is_none() && let Some(p)=local {
@@ -467,7 +473,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let Some(effect) = ext.selected(Some(chosen_id)) else { continue };
         let readings=if demand!=lince_wire::Lod::Hidden{feeds.readings(w,item,record,reference,effect)}else{Default::default()};
         let Ok(numbers)=crate::adapter::spaces::shader::numeric_values(effect,&readings)else{continue};
-        let inputs = inputs.with_numeric(&numbers);
+        let inputs = Inputs { mapped:effect.inputs.resolve(qty), still:frozen, ..inputs.with_numeric(&numbers) };
         let Some(chosen)=choose_effect(effect,qty,inputs,&numbers)else{continue};
         let mesh=chosen.placing==Placing::Material;
         let (text,program)=if let Some(edit)=edit.filter(|ed| ed.name == chosen.name && chosen_id == ext.default_effect.as_str()){

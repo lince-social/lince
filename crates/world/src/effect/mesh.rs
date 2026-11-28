@@ -91,6 +91,8 @@ pub struct Inputs {
     pub numeric: [f32; 8],
     /// A missing reading is distinct from a numeric zero.
     pub numeric_present: [u32; 8],
+    pub task_state: u32,
+    pub progress: Option<f32>,
     /// Whether motion is allowed (`motion_allowed`).
     pub motion: bool,
 }
@@ -265,9 +267,12 @@ fn inputs_value(module: &Module, members: &[naga::StructMember], inputs: &Inputs
             Ok(match (m.name.as_deref(), kind) {
                 (Some("size"), Some((2, ScalarKind::Float))) => Value::floats(&inputs.size),
                 (Some("time"), Some((0, ScalarKind::Float))) => Value::f(inputs.time),
-                (Some("delta"), Some((0, ScalarKind::Float))) => Value::f(0.016),
+                (Some("delta"), Some((0, ScalarKind::Float))) => Value::f(if inputs.motion { 0.016 } else { 0.0 }),
                 (Some("quantity"), Some((0, ScalarKind::Float))) => Value::f(inputs.quantity.unwrap_or(0.0)),
                 (Some("quantity_present"), Some((0, ScalarKind::Uint))) => Value::u(inputs.quantity.is_some() as u32),
+                (Some("task_state"), Some((0, ScalarKind::Uint))) => Value::u(inputs.task_state),
+                (Some("progress"), Some((0, ScalarKind::Float))) => Value::f(inputs.progress.unwrap_or(0.0)),
+                (Some("progress_present"), Some((0, ScalarKind::Uint))) => Value::u(inputs.progress.is_some() as u32),
                 (Some("numeric0"), Some((4, ScalarKind::Float))) => Value::floats(&inputs.numeric[..4]),
                 (Some("numeric1"), Some((4, ScalarKind::Float))) => Value::floats(&inputs.numeric[4..]),
                 (Some("present0"), Some((4, ScalarKind::Uint))) =>

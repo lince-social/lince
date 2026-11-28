@@ -101,7 +101,7 @@ pub struct Host {
     pub preset: fn(bool) -> Value,
     pub selected: fn(&Value, &str, &str, &Readings) -> Result<String, String>,
     pub preview: fn(&mut World, ItemId, Target<'_>, &Value, &str, &str, &str, &Readings) -> Result<bool, String>,
-    pub embedded: fn(&Value, &str, &str, &str, [u32; 2], &Readings) -> Result<Embedded, String>,
+    pub embedded: fn(&Value, &str, &str, &str, [u32; 2], &Readings, bool) -> Result<Embedded, String>,
     pub preferences: fn(&mut World) -> (bool, bool),
     pub release: fn(&mut World, ItemId),
 }

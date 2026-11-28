@@ -84,7 +84,7 @@ pub fn install(w: &mut World, settings: Signal<Settings>) {
             if kind(text) != Kind::Mesh || !w.peek(settings).is_none_or(|s| s.shader_effects) {
                 return None;
             }
-            let inputs = Inputs { size: [size[0] as f32, size[1] as f32], quantity: None, ..Default::default() };
+            let inputs = Inputs { size: [size[0] as f32, size[1] as f32], quantity: None, still:w.peek(settings).is_some_and(|s|s.reduced_motion), ..Default::default() };
             effects::mesh::preview(w, parent, effects::mesh::Plan::of_text(text, inputs), size)
         }))));
     }

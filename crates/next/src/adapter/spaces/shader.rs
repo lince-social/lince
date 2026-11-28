@@ -126,17 +126,19 @@ pub fn embedded(
     quantity: &str,
     size: [u32; 2],
     readings: &lince_tools_spaces::shader::Readings,
+    frozen: bool,
 ) -> Result<lince_tools_spaces::shader::Embedded, String> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let effect = ext.selected(Some(id)).ok_or("Select an effect.")?;
     let inputs = crate::effects::Inputs::new(size.map(|v| v as f32), nucleus::shader_effect::gpu_quantity(Some(quantity)))
         .with_numeric(&numeric_values(effect, readings)?);
+    let inputs = crate::effects::Inputs { mapped:effect.inputs.resolve(Some(quantity)), still:frozen, ..inputs };
     let (program, steps) = match &effect.mode {
         Mode::Mesh(settings) => {
             use crate::effects::mesh;
             if !mesh::shown() { return Err("Mesh previews are unavailable in this session.".into()); }
-            let signature = serde_json::to_string(&(settings, inputs.quantity, inputs.numeric, inputs.numeric_present))
+            let signature = serde_json::to_string(&(settings, inputs.quantity, inputs.numeric, inputs.numeric_present, inputs.mapped.task as u32, inputs.mapped.progress, inputs.still))
                 .map_err(|e| e.to_string())?;
             let plan = mesh::Plan::of_effect(settings, &std::sync::Arc::from(source), inputs);
             return Ok(lince_tools_spaces::shader::Embedded::Mesh {
@@ -174,6 +176,7 @@ pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, t
     // Each authorized placement supplies its own size when this draft is shown.
     let inputs = crate::effects::Inputs::new([0.0; 2], nucleus::shader_effect::gpu_quantity(Some(quantity)))
         .with_numeric(&numeric_values(draft, readings)?);
+    let inputs = crate::effects::Inputs { mapped:draft.inputs.resolve(Some(quantity)), ..inputs };
     use lince_tools_spaces::shader::Target;
     Ok(match target {
         Target::Local(record)=>fx.castle_preview(w,owner,Some((record,source.into(),inputs,mode))),

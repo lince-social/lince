@@ -130,7 +130,7 @@ impl Castle {
         let name = (self.host.selected)(&draft.catalog, &draft.effect, quantity, &readings)?;
         let text = draft.catalog["effects"][&draft.effect]["effect"]["programs"][&name]
             .as_str().ok_or("The selected program is missing.")?;
-        let embedded = (self.host.embedded)(&draft.catalog, &draft.effect, text, quantity, SIZE, &readings)?;
+        let embedded = (self.host.embedded)(&draft.catalog, &draft.effect, text, quantity, SIZE, &readings, frozen)?;
         // Retire a preceding check when the Record origin or the checked inputs change.
         let source_id = match &embedded {
             Embedded::Stage(a) => ("stage", a.steps, lince_wire::source_revision(&a.program)),

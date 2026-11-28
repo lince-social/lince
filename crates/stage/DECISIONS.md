@@ -5798,6 +5798,44 @@ differently from what it says; **interim** something that stands in until a late
   - The Program sends it from the effect that sends the Area's `AreaDef`
     (`crates/next/src/areas.rs`), for a drawn Area that is on.
 
+- **DR-103 — The user's shadow radius is a `Shadow` prim under every item and window, in a
+  stream of the Stage's, drawn by one more command a row** (28 November; code only, never
+  compiled or run; the old `topology/compositor.rs` shadows and `compositor/shadow_input.rs`).
+  - **The prim exists.** The ubershader draws `Kind::Shadow` (a Gaussian shadow of a rounded
+    box, only what lies outside the box) for Content's nodes; the Stage now encodes one per
+    placement, root-direct on the row's root, in stacking order — stream index = stacking rank,
+    as the proxy stream — so a shadow follows its row with nothing re-encoded and is hidden
+    with it (`scene::overlay::encode_shadows`, `Workspace::overlay.shadows`). It is encoded
+    again with the proxies (the stacking order or a size changed) and when the radius changes
+    (`shadows_stale`, `encode_shadows`, called from `encode_streams`; `Stage::set_appearance`
+    wakes the workspaces whose radius is another, `shadows_changed`).
+  - **The radius** is the user's (`Stage::appearance().shadow_radius`, DR-91), rounded to a
+    whole unit: 32 styles of the Stage's (ids 3 to 34, `SHADOW_STYLE_BASE + r`), each written
+    when a stream is first encoded with it — sigma a third of the radius, an offset of a quarter
+    of it downwards, black at about a third, corners of 4 units. World units: a shadow scales
+    with the zoom as its item does.
+  - **The draw list** pushes a row's shadow as one `quads` command of one instance before the
+    row's own commands, bounded by its box grown by the shadow's reach (1.25 radii), with the
+    row as its owner — so the damage filter, the cover of an opaque window and a row promoted
+    to an overlay plane treat it with the row. Rows drawn as proxies have none (a far view's
+    thousands of boxes stay one run). The governor's no-shadow tier switches every `Shadow`
+    prim off in the shader, as before.
+  - **Damage.** A row's damage is grown by the shadow's reach where the Stage damages a row's
+    box: `damage_row`, `damage_row_in`, and the two sites of `sample_dynamics`
+    (`shadow_pad_px`; 0 with no shadows, so nothing changes with the gate closed).
+  - **Changed from the old interface.** A shadow is its row's rounded box, never the outline
+    of a clipped item (`shadow_input.rs` kept a mesh of that outline; the Stage holds no
+    outline, and a clip on a prim clips *to* a shape, where a shadow lies outside it): dropped.
+    Nothing is refused per item (the old budget and "outline too complex" refusals had the
+    outline meshes and their textures as their reason); what switches shadows off is the
+    governor's tier, for the whole view.
+  - **Cost with shadows on:** one draw command more for each row shown at Summary or Live and
+    each window; the packed-summary fallback (`pack_summaries`) no longer joins neighbouring
+    summaries, since a shadow lies between them. Not measured.
+  - **Gated** (`unvalidated::path::SHADOW`): a root-direct `Shadow` prim has never been drawn,
+    and lists gain commands. With the gate closed the radius wanted is 0: no stream, no
+    command, no padding.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

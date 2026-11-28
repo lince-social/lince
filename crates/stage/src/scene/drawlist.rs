@@ -164,6 +164,24 @@ impl DrawList {
                 list.push(DrawCmd::rects(proxies.block, at, count), Rect::EMPTY, OWNER_MANY);
             }
         };
+        // A row's shadow (render's DR-103): one command over the shadow stream's prim of its
+        // stacking rank, pushed before the row's own commands and bounded by its box grown by the
+        // shadow's reach. Nothing while the workspace has no shadow stream (always, with the
+        // path's gate closed); rows drawn as proxies have none.
+        let shadows = ws.overlay.shadows.range;
+        let reach = ws.overlay.shadow_extent;
+        let shadow = |list: &mut DrawList, row: Row| {
+            if shadows.is_empty() {
+                return;
+            }
+            let i = row as usize;
+            if let (Some(&z), Some(h)) = (pl.z_rank.get(i), pl.half_ext.get(i))
+                && z < shadows.count
+                && let Some(at) = shadows.first.checked_add(z)
+            {
+                list.push(DrawCmd::quads(shadows.block, at, 1), Rect::from_xywh(-reach, -reach, 2.0 * h[0] + 2.0 * reach, 2.0 * h[1] + 2.0 * reach), row);
+            }
+        };
 
         for v in visible {
             if v.occluded {
@@ -175,6 +193,7 @@ impl DrawList {
                     if let Some((range, bounds)) = stage_row(v.row) {
                         if v.lod != Lod::Hidden && !range.is_empty() {
                             close(self, &mut run);
+                            shadow(self, v.row);
                             self.push(DrawCmd::quads(range.block, range.first, range.count), bounds, v.row);
                         }
                         // An item Content encoded to lie over its effect (every Live chunk flagged
@@ -200,6 +219,7 @@ impl DrawList {
                         && !range.is_empty()
                     {
                         close(self, &mut run);
+                        shadow(self, v.row);
                         self.push(DrawCmd::quads(range.block, range.first, range.count), bounds, v.row);
                     }
                     continue;
@@ -211,6 +231,7 @@ impl DrawList {
                 (Lod::Summary, Some(item)) => {
                     close(self, &mut run);
                     if let Some(chunk) = &item.summary_chunk {
+                        shadow(self, v.row);
                         let first = self.cmds.len() as u32;
                         self.push(DrawCmd::quads(chunk.range.block, chunk.range.first, chunk.range.count), chunk.bounds, v.row);
                         item.set_span(Span { view: view_id, first, count: 1, level: Lod::Summary });
@@ -218,6 +239,7 @@ impl DrawList {
                 }
                 (Lod::Live, Some(item)) => {
                     close(self, &mut run);
+                    shadow(self, v.row);
                     let first = self.cmds.len() as u32;
                     for chunk in &item.chunks {
                         self.push(DrawCmd::quads(chunk.range.block, chunk.range.first, chunk.range.count), chunk.bounds, v.row);
@@ -235,6 +257,7 @@ impl DrawList {
                         && !range.is_empty()
                     {
                         close(self, &mut run);
+                        shadow(self, v.row);
                         self.push(DrawCmd::quads(range.block, range.first, range.count), bounds, v.row);
                         continue;
                     }

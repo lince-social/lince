@@ -38,6 +38,9 @@ pub mod path {
     /// The overlay streams of a workspace: a relation's names on its arrows and Inspection's marks
     /// (`crates/stage/src/stage/overlay.rs`, render's DR-101).
     pub const OVERLAY: &str = "overlay";
+    /// The shadow under every item and window, from the user's shadow radius
+    /// (`crates/stage/src/stage/overlay.rs`, render's DR-103).
+    pub const SHADOW: &str = "shadow";
     /// The nested host's window unmapped under its live swapchain when it closes to the tray, and
     /// mapped again when it is shown (`crates/stage/src/host/nested.rs`, shell's DS-124).
     pub const WINDOW_UNMAP: &str = "window-unmap";
@@ -51,6 +54,7 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::VOLUME_EFFECT, "the volume tile program (a march loop around the user's function) in effect slices"),
     (path::EMBEDDED_EFFECT, "effect rings whose front image a Content image slot names"),
     (path::OVERLAY, "two more streams of Stage-encoded prims per workspace (lines and screen-sized glyphs on roots of the Stage's own, past the placement rows), drawn by the general pipeline"),
+    (path::SHADOW, "one root-direct Shadow prim per placement in a stream of the Stage's own, drawn by one more command for each row shown at Summary or Live and each window; the Stage's styles 3 to 34"),
     (path::WINDOW_UNMAP, "a swapchain whose window has no buffer attached while it is hidden: no frame is presented until the parent configured the window again"),
 ];
 
@@ -71,9 +75,9 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::WINDOW_UNMAP] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 7);
+        assert_eq!(PATHS.len(), 8);
     }
 }

@@ -58,6 +58,82 @@ pub(super) fn text_landed(shell: &Shell, outputs: &mut [OutputState], rows: &[Ro
     }
 }
 
+// ── shadows (DR-103) ─────────────────────────────────────────────────────────────────────────
+//
+// The user's shadow radius (`Stage::appearance`, DR-91) as a shadow under every item and window:
+// one `Shadow` prim per row of a workspace, in a stream encoded with the proxies (stacking order,
+// sizes) and when the radius changes; a draw list draws a row's shadow as one command before the
+// row's own (`DrawList::build`), and a row's damage is grown by the shadow's reach
+// (`scene::overlay::shadow_pad_px`). **Gated** (`unvalidated::path::SHADOW`): with the gate closed
+// the radius wanted is 0, no stream is encoded, no list gets a command and no damage grows.
+// Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use.
+
+impl<H: Host> Stage<H> {
+    /// The whole shadow radius to draw now: the user's, rounded; 0 for none (a radius under half
+    /// a unit, or the path's gate closed).
+    fn shadow_wanted(&self) -> u32 {
+        if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::SHADOW) {
+            return 0;
+        }
+        let r = self.appearance().shadow_radius;
+        if r.is_finite() { r.round().clamp(0.0, overlay::SHADOW_RADIUS_MAX as f32) as u32 } else { 0 }
+    }
+
+    /// Whether workspace `wsi`'s shadow stream must be encoded again: the radius wanted is not
+    /// the one it was encoded for, or — with shadows on — the proxies are (`proxies_dirty`: the
+    /// stacking order or a size changed, which the shadows follow prim for prim).
+    pub(super) fn shadows_stale(&self, wsi: usize, proxies_dirty: bool) -> bool {
+        let want = self.shadow_wanted();
+        let had = self.shell.workspaces[wsi].overlay.shadow_radius;
+        want != had || (want != 0 && proxies_dirty)
+    }
+
+    /// Encodes workspace `wsi`'s shadow stream for the radius wanted now (an empty stream for
+    /// none). A radius that changed redraws the workspace's outputs whole. If the Stage's arena
+    /// has no room the stream is marked for another try.
+    pub(super) fn encode_shadows(&mut self, wsi: usize) {
+        let mut want = self.shadow_wanted();
+        let had = self.shell.workspaces[wsi].overlay.shadow_radius;
+        self.scratch_prims.clear();
+        if want != 0 {
+            let style = overlay::shadow_style_id(want);
+            // The radius's style, written whenever a stream is encoded with it: the same bytes
+            // every time, so a published style never changes (G1).
+            if self.styles.write(style.0, &overlay::shadow_style(want)).is_ok() {
+                overlay::encode_shadows(&self.shell.placements, &self.shell.workspaces[wsi].z_list, style, &mut self.scratch_prims);
+            } else {
+                want = 0;
+            }
+        }
+        let old = self.shell.workspaces[wsi].overlay.shadows;
+        match self.publish_stream(old) {
+            Some(stream) => {
+                let o = &mut self.shell.workspaces[wsi].overlay;
+                o.shadows = stream;
+                o.shadow_radius = want;
+                o.shadow_extent = overlay::shadow_extent(want);
+            }
+            // A radius no stream has: `shadows_stale` asks again at the next frame.
+            None => self.shell.workspaces[wsi].overlay.shadow_radius = u32::MAX,
+        }
+        if want != had {
+            self.damage_workspace(wsi as u8);
+        }
+    }
+
+    /// The user's appearance changed (`Stage::set_appearance`): the outputs of every workspace
+    /// whose shadows were encoded for another radius compose once more, where the stream is
+    /// encoded again.
+    pub(crate) fn shadows_changed(&mut self) {
+        let want = self.shadow_wanted();
+        for wsi in 0..self.shell.workspaces.len() {
+            if self.shell.workspaces[wsi].overlay.shadow_radius != want {
+                self.damage_workspace(wsi as u8);
+            }
+        }
+    }
+}
+
 impl<H: Host> Stage<H> {
     /// `ShellRequest::SetOverlay`: replaces the shapes item `owner` has the Stage draw. They are
     /// drawn in `workspace`, or else in the workspace of the first item they name, or else in the

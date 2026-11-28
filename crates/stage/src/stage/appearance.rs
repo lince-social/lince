@@ -131,6 +131,9 @@ impl<H: Host> Stage<H> {
         if !self.appearance.fading() {
             self.end_fades();
         }
+        // The shadows follow the radius (render's DR-103: `stage::overlay`; nothing while their
+        // gate is closed).
+        self.shadows_changed();
         Ok(())
     }
 

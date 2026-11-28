@@ -19,7 +19,7 @@
 //! (`lince_wire::unvalidated::path::OVERLAY`): with the gate closed the Stage keeps no shapes, so
 //! nothing here runs and nothing is drawn.
 
-use super::types::{Prim, RootGpu, StyleId, prim_flags, root_flags};
+use super::types::{Kind, Prim, RootGpu, Style, StyleId, prim_flags, root_flags};
 use crate::shell::Stream;
 use crate::shell::placements::{Placements, Row, frame_of, pl_flags};
 use lince_wire::{GlyphUses, ItemId, OverlayShape};
@@ -131,6 +131,15 @@ pub struct Overlay {
     pub waiting: bool,
     /// The shapes changed since the streams were encoded.
     pub dirty: bool,
+    /// The shadows under the workspace's rows (render's DR-103): one `Shadow` prim per row, in
+    /// stacking order as the proxy stream is. Empty while the user's radius is 0 or the path's
+    /// gate is closed. Apart from the shapes above: `is_empty` does not look at it.
+    pub shadows: Stream,
+    /// The whole radius the shadow stream was encoded for; 0: none.
+    pub shadow_radius: u32,
+    /// How far a shadow reaches beyond its row's box, world units; 0 with no shadows. What the
+    /// damage of a row is grown by ([`shadow_pad_px`]).
+    pub shadow_extent: f32,
     /// Scratch of the per-frame pass, kept so it allocates nothing.
     pub segments: Vec<Segment>,
     pub points: Vec<LabelAt>,
@@ -198,6 +207,59 @@ impl RootPool {
         if own && !self.free.contains(&slot) {
             self.free.push(slot);
         }
+    }
+}
+
+// ── shadows (DR-103) ─────────────────────────────────────────────────────────────────────────
+
+/// The largest whole shadow radius (the edit panel's range, `stage::appearance`).
+pub const SHADOW_RADIUS_MAX: u32 = 32;
+/// The Stage's styles of the shadows: style `SHADOW_STYLE_BASE + r` for the whole radius `r`
+/// (1 to [`SHADOW_RADIUS_MAX`]), past the default style and the arrows', before the outlines'.
+pub const SHADOW_STYLE_BASE: u32 = 2;
+/// A shadow's colour: black at about a third, premultiplied.
+pub const SHADOW_COLOUR: u32 = 0x5900_0000;
+/// The corner radius a shadow is drawn with, units: the Stage does not know an item's own.
+pub const SHADOW_CORNER: f32 = 4.0;
+
+const _: () = assert!(SHADOW_STYLE_BASE > 1 && SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX < super::streams::OUTLINE_STYLE.0, "the shadows' styles are the Stage's, between the arrows' and the outlines'");
+
+/// The style of the shadow of whole radius `radius`: a third of the radius as the Gaussian's
+/// sigma (so the shadow has faded out one radius from the box), a quarter of it as the offset
+/// downwards, no spread.
+pub fn shadow_style(radius: u32) -> Style {
+    let r = radius.min(SHADOW_RADIUS_MAX) as f32;
+    Style { radii: [SHADOW_CORNER; 4], border: [0.0, 0.25 * r, r / 3.0, 0.0], colour2: SHADOW_COLOUR, ..Default::default() }
+}
+
+/// The style id of the shadow of whole radius `radius` (1 to [`SHADOW_RADIUS_MAX`]).
+pub fn shadow_style_id(radius: u32) -> StyleId {
+    StyleId(SHADOW_STYLE_BASE + radius.clamp(1, SHADOW_RADIUS_MAX))
+}
+
+/// How far the shadow of whole radius `radius` reaches beyond its box, units: three sigmas and
+/// the offset, as the shader grows the quad.
+pub fn shadow_extent(radius: u32) -> f32 {
+    let r = radius.min(SHADOW_RADIUS_MAX) as f32;
+    if radius == 0 { 0.0 } else { 1.25 * r }
+}
+
+/// What a row's damage is grown by for its shadow, device px, at `ppu` px per unit: 0 with no
+/// shadows.
+#[inline]
+pub fn shadow_pad_px(extent: f32, ppu: f64) -> i32 {
+    if extent > 0.0 && ppu.is_finite() { (extent as f64 * ppu).ceil().clamp(0.0, 4096.0) as i32 } else { 0 }
+}
+
+/// One `Shadow` prim per placement, in stacking order: stream index = stacking rank, as the proxy
+/// stream. A shadow follows its row's root and is hidden with it; the shader draws only what lies
+/// outside the box.
+pub fn encode_shadows(pl: &Placements, z_list: &[Row], style: StyleId, out: &mut Vec<Prim>) {
+    out.clear();
+    out.reserve(z_list.len());
+    for &r in z_list {
+        let h = pl.half_ext[r as usize];
+        out.push(Prim::rect(Kind::Shadow, [0.0, 0.0, 2.0 * h[0], 2.0 * h[1]], 0, prim_flags::ROOT_DIRECT, style, r, 0));
     }
 }
 
@@ -432,7 +494,6 @@ pub fn origin_of(segments: &[Segment]) -> [f64; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::types::Kind;
     use crate::shell::placements::{Authority, Pose};
     use lince_wire::OverlayAt;
 
@@ -523,6 +584,22 @@ mod tests {
         assert_eq!(prims.len(), 8);
         assert_eq!((prims[4].a, prims[4].node), ([0.0, 0.0, 0.0, 30.0], OVERLAY_ROOT_BASE + 1));
         assert_ne!(volumes_fingerprint(&volumes), volumes_fingerprint(&[]));
+    }
+
+    #[test]
+    fn a_shadow_per_row_in_stacking_order_reaching_a_radius_and_its_offset() {
+        let (pl, a, b) = table();
+        let mut out = Vec::new();
+        encode_shadows(&pl, &[b, a], shadow_style_id(12), &mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!((out[0].node, out[0].a, out[0].kind_bits()), (b, [0.0, 0.0, 40.0, 16.0], Kind::Shadow as u32));
+        assert_eq!(out[1].style_id(), StyleId(SHADOW_STYLE_BASE + 12));
+        let st = shadow_style(12);
+        assert_eq!((st.border, st.colour2), ([0.0, 3.0, 4.0, 0.0], SHADOW_COLOUR));
+        // What the shader grows the quad by: |offset| + 3 sigma.
+        assert_eq!(shadow_extent(12), 3.0 + 3.0 * 4.0);
+        assert_eq!((shadow_extent(0), shadow_pad_px(0.0, 2.0), shadow_pad_px(15.0, 2.0)), (0.0, 0, 30));
+        assert_eq!(shadow_style_id(99), StyleId(SHADOW_STYLE_BASE + SHADOW_RADIUS_MAX));
     }
 
     #[test]

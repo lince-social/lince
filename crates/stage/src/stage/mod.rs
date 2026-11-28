@@ -948,7 +948,9 @@ impl<H: Host> Stage<H> {
             let view = &self.shell.views[v as usize];
             let o = view.output as usize;
             let out = &mut self.outputs[o];
-            out.damage.add(view.device_rect(&world, 2).intersect(&view.target), rank);
+            // Grown by the row's shadow, when the workspace draws shadows (render's DR-103; 0 else).
+            let pad = 2 + crate::scene::overlay::shadow_pad_px(ws.overlay.shadow_extent, view.px_per_unit());
+            out.damage.add(view.device_rect(&world, pad).intersect(&view.target), rank);
             out.dirty = true;
         }
     }

@@ -83,7 +83,9 @@ pub(super) fn damage_row_in(shell: &Shell, outputs: &mut [OutputState], row: Row
     for &v in &ws.shown_by {
         let view = &shell.views[v as usize];
         let out = &mut outputs[view.output as usize];
-        out.damage.add(view.device_rect(&world, 2).intersect(&view.target), rank);
+        // Grown by the row's shadow, when the workspace draws shadows (render's DR-103; 0 else).
+        let pad = 2 + crate::scene::overlay::shadow_pad_px(ws.overlay.shadow_extent, view.px_per_unit());
+        out.damage.add(view.device_rect(&world, pad).intersect(&view.target), rank);
         out.dirty = true;
     }
 }
@@ -1460,8 +1462,11 @@ impl<H: Host> Stage<H> {
             let view = &self.shell.views[vi as usize];
             // Old ∪ new of the box and of its arrows, until the damage is full anyway.
             let rank = pl.z_rank[i];
+            // The box's damage reaches as far as its shadow, when the workspace draws shadows
+            // (render's DR-103; 2 px else).
+            let box_pad = 2 + crate::scene::overlay::shadow_pad_px(self.shell.workspaces.get(wsi as usize).map_or(0.0, |w| w.overlay.shadow_extent), view.px_per_unit());
             if !out.damage.current.is_full() {
-                out.damage.add(view.device_rect(&pl.bounds(row), 2).intersect(&view.target), rank);
+                out.damage.add(view.device_rect(&pl.bounds(row), box_pad).intersect(&view.target), rank);
                 damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
             }
             let pl = &mut self.shell.placements;
@@ -1477,7 +1482,7 @@ impl<H: Host> Stage<H> {
             let out = &mut self.outputs[o];
             if !out.damage.current.is_full() {
                 let view = &self.shell.views[vi as usize];
-                out.damage.add(view.device_rect(&self.shell.placements.bounds(row), 2).intersect(&view.target), rank);
+                out.damage.add(view.device_rect(&self.shell.placements.bounds(row), box_pad).intersect(&view.target), rank);
                 damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
             }
             moved += 1;
@@ -1533,8 +1538,14 @@ impl<H: Host> Stage<H> {
             let ws = &self.shell.workspaces[wsi];
             (ws.proxies.dirty, ws.edge_stream.dirty, ws.marks.dirty)
         };
-        if !proxies_dirty && !edges_dirty && !marks_dirty {
+        // The shadows under the rows (render's DR-103; gated): encoded again with the proxies and
+        // when the user's radius changes. False while the radius is 0 or the gate is closed.
+        let shadows_dirty = self.shadows_stale(wsi, proxies_dirty);
+        if !proxies_dirty && !edges_dirty && !marks_dirty && !shadows_dirty {
             return;
+        }
+        if shadows_dirty {
+            self.encode_shadows(wsi);
         }
         if proxies_dirty {
             let ws = &self.shell.workspaces[wsi];

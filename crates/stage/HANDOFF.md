@@ -1763,6 +1763,16 @@ before first real-GPU use, then on the GPU under the hang watcher; then take its
 | Path (`unvalidated::path`) | What reaches the GPU with the gate on | Where | With the gate off |
 | --- | --- | --- | --- |
 | `overlay` | two more streams of Stage-encoded prims per workspace, each one `quads` command of the general pipeline: root-direct `Line` prims of style 0 on one root per workspace, and screen-sized `Glyph` prims on a root per label; in a 3D view, an Area's depth as eight `Line` prims on three rotated roots derived from its placement's (DR-102), drawn by the spatial pipeline; those roots are slots past the placement rows and the live rectangles (`OVERLAY_ROOT_BASE`, up to 1,024 more slots of the roots table). No new shader, pass or device command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** | `stage/overlay.rs`, `scene/overlay.rs`, `scene/drawlist.rs` (`push_overlay`), `stage/compose.rs` (the pass, `text_landed`), `stage/titles.rs` (`want`, `shaped`, the root pool) | `set_overlay_of` keeps nothing: every overlay is empty, the pass is one branch, nothing is encoded |
+| `shadow` | one root-direct `Shadow` prim per placement of a workspace in a stream of the Stage's (the existing shadow fragment path, never yet drawn from a root-direct prim), drawn by one more `quads` command of one instance before each row shown at Summary or Live and each window; the Stage's styles 3 to 34, one per whole radius, written when first used. No new shader, pass or device command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** | `stage/overlay.rs` (`shadow_wanted`, `shadows_stale`, `encode_shadows`, `shadows_changed`), `scene/overlay.rs` (`encode_shadows`, `shadow_style`), `scene/drawlist.rs` (the `shadow` closure of `build`), `stage/compose.rs` (`encode_streams`, the damage pads), `stage/mod.rs` (`damage_row`'s pad), `stage/appearance.rs` (the hook in `set_appearance`) | the radius wanted is 0: no stream, no command, no damage padding; items and windows have no shadow, as before |
+
+**The shadows** (DR-103) read the user's radius (`Stage::appearance().shadow_radius`; the
+Program gives it, `crates/next/src/appearance.rs`). To validate: `drawlist` and `overlay` unit
+tests, then a GPU test beside `tests/picker_gpu.rs` with `LINCE_UNVALIDATED_GPU=1` — two
+overlapping items with a radius of 12, reading a pixel in the upper one's shadow over the lower
+one (darker), one outside every shadow (unchanged) and one inside the upper item (unchanged);
+then move the upper item and read the pixel its shadow left (restored: the damage pad). Check
+the fullscreen paths too (`direct_candidate`, `covering_surface`, the overlay planes): a covering
+window now has a shadow command of its own before its surface command.
 
 **The overlay** (DR-101) serves three tools: a relation's name on each arrow
 (`components::protein`'s arrows effect, `OverlayShape::EdgeLabel`, names from

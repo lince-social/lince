@@ -134,7 +134,7 @@ pub(super) fn plan(s:&Scene,i:&mut snapshot::Index,before:&api::Snapshot,after:&
             appearance(s,p,m,&mut ops)?;
         }
     }
-    ops.extend(room_removals);
+
     for w in &before.workspaces {
         if !after.workspaces.iter().any(|n|n.id==w.id) {
             let ws=i.spaces[&w.id];
@@ -142,6 +142,8 @@ pub(super) fn plan(s:&Scene,i:&mut snapshot::Index,before:&api::Snapshot,after:&
             ops.push(SceneOp::Setting{pid:ws,key:crate::workspace::TRASHED.into(),value:Some(Value::Int(nucleus::operation::now_ms() as i64))});
         }
     }
+    kanban::expand(s,i,before,after,&mut ops,&mut refresh_ids)?;
+    ops.extend(room_removals);
     let mut trial=s.clone();for op in &ops {trial.apply(op).map_err(|e|e.to_string())?;}
     Ok(Changes{ops,refresh:refresh_ids.into_iter().filter_map(|pid|saved(&trial,pid)).collect(),
         show:(before.active_workspace!=after.active_workspace).then(||i.spaces[&after.active_workspace])})

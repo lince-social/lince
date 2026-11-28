@@ -78,7 +78,7 @@ fn saved_key<'a>(kind:&str,key:&'a str)->&'a str{
         _=>key,
     }
 }
-fn references(v:&Json,ids:&mut BTreeSet<String>){
+pub(super) fn references(v:&Json,ids:&mut BTreeSet<String>){
     match v{Json::String(s) if nucleus::valid_uid(s,"r")=>{ids.insert(s.clone());},Json::Array(list)=>for v in list{references(v,ids);},
         Json::Object(map)=>for v in map.values(){references(v,ids);},_=>()}
 }
@@ -102,8 +102,18 @@ fn native(kind:&str,settings:BTreeMap<String,Json>,bindings:Vec<String>)->api::C
 
 pub(super) fn capture(s:&Scene,p:&Placement)->Result<api::Component,String>{
     if let Some(encoded)=setting(s,p.pid,COMPONENT) {
-        let component:api::Component=serde_json::from_str(encoded).map_err(|e|e.to_string())?;
-        if !matches!(component,api::Component::Native{..}) {return Ok(component);}
+        let mut component:api::Component=serde_json::from_str(encoded).map_err(|e|e.to_string())?;
+        if !matches!(component,api::Component::Native{..}) {
+            let mut base=&mut component;
+            while let api::Component::Authored{base:inner,..}=base{base=inner.as_mut();}
+            if let api::Component::Native{kind,settings,bindings}=base && kind=="kanban"
+                && let Some((state,refs))=kanban::capture(s,p)?{
+                settings.insert("state".into(),json!(state));
+                if let Some(query)=setting(s,p.pid,"kanban.query"){settings.insert("kanban.query".into(),json!(query));}
+                bindings.extend(refs);bindings.sort();bindings.dedup();
+            }
+            return Ok(component);
+        }
     }
     let value=match &p.content {
         Content::Record{record,..}|Content::Member{record,..} if nucleus::valid_uid(record,"r") =>
@@ -113,17 +123,19 @@ pub(super) fn capture(s:&Scene,p:&Placement)->Result<api::Component,String>{
                 && let Ok(doc)=component::Document::decode(body) {
                 return Ok(api::Component::Builtin{state:ComponentState::Composition{composition:doc.composition}});
             }
-            let settings:BTreeMap<String,Json>=keys(kind).iter().filter_map(|&key| {
+            let mut settings:BTreeMap<String,Json>=keys(kind).iter().filter_map(|&key| {
                 let saved_key=saved_key(kind,key);
                 let val=match s.settings.get(&(p.pid,saved_key.into()))? {
                     Value::Text(t) if t.len()<=65536=>json!(public_text(kind,key,t)?),Value::Float(f)=>json!(f),Value::Bool(b)=>json!(b),Value::Int(n)=>json!(n),_=>return None,
                 };
                 Some((key.to_owned(),val))
             }).collect();
+            let mut region_bindings=Vec::new();
+            if &**kind=="kanban"&&let Some((state,bindings))=kanban::capture(s,p)?{settings.insert("state".into(),json!(state));region_bindings=bindings;}
             let binding=if &**kind==crate::records::CASTLE {
                 setting(s,p.pid,"record.uid").filter(|u|nucleus::valid_uid(u,"r")).map(str::to_owned).into_iter().collect()
             } else {
-                let mut ids=BTreeSet::new();
+                let mut ids:BTreeSet<_>=region_bindings.into_iter().collect();
                 for value in settings.values(){if let Some(s)=value.as_str() && let Ok(v)=serde_json::from_str::<Json>(s){references(&v,&mut ids);}}
                 ids.into_iter().collect()
             };
@@ -175,7 +187,7 @@ pub(super) fn build(component:&api::Component,pid:Pid,ws:Pid,g:&api::Geometry)->
                         let mut text=raw.clone();
                         if key=="state" && raw=="{}"{continue;}
                         match (e.kind,key.as_str()){
-                            ("kanban","state")=>{kanban::regions(raw,p.natural)?;}
+                            ("kanban","state")=>{kanban::validate(raw,bindings)?;}
                             ("spaces.drawing","state")=>{let d:nucleus::drawing::Drawing=serde_json::from_str(raw).map_err(|e|e.to_string())?;d.validate()?;}
                             ("media.recorder","state")=>{let d:lince_tools_media::recorder::Settings=serde_json::from_str(raw).map_err(|e|e.to_string())?;if d.name.len()>180 || d.effects.values().any(|e|!e.valid()){return Err("Invalid Recorder settings.".into());}}
                             ("spaces.simulation","state")=>{let d:lince_tools_spaces::simulation::Draft=serde_json::from_str(raw).map_err(|e|e.to_string())?;

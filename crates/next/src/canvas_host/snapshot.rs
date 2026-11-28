@@ -22,7 +22,7 @@ impl Index {
         }
         let visible:BTreeSet<_>=spaces.values().copied().collect();
         let mut items=BTreeMap::new();
-        for p in s.placements.values().filter(|p| visible.contains(&p.workspace) && setting(s,p.pid,crate::practice::KEY).is_none()) {
+        for p in s.placements.values().filter(|p| visible.contains(&p.workspace) && kanban::owner(s,p.pid).is_none() && setting(s,p.pid,crate::practice::KEY).is_none()) {
             if items.insert(placement_id(s,p.pid),p.pid).is_some() {return Err("Duplicate placement identity.".into());}
         }
         for r in s.rooms.values().filter(|r|visible.contains(&r.workspace) && !s.placements.contains_key(&r.pid)) {

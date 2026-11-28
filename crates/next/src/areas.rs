@@ -402,6 +402,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
     let scope = w.kept_scope(item);
     let (pid, adder) = (p.pid, w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()));
     let first_record = n.area.clone();
+    let spatial_kanban=crate::canvas_host::kanban::spatial_region(p,&n.settings);
     w.within(scope, |w| {
         // The filter's query, issued when its text changes (an empty filter asks nothing; the
         // last query stays held until the Area goes).
@@ -420,7 +421,8 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         // Stage gave, and again when that, the settings or the matches change.
         let e = entry.clone();
         w.effect(move |w| {
-            let spec = w.get(e.spec);
+            let mut spec = w.get(e.spec);
+            if spatial_kanban{spec.enabled=false;}
             let size = w.item_size(item);
             let selector = if spec.filter.trim().is_empty() {
                 None
@@ -451,9 +453,13 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         // Its Record changes: the rules the physics thread decides its crossings with, for the
         // Records its filter matches, and where they stand (enabled, or why not). The Cell's
         // preview and application of each change are the adapter's (`adapter::areas`).
+        let changes_sub=if let Some(q)=text(&n.settings,"kanban.change-filter"){
+            let id=w.own_sub();w.hold_query(item,id,Arc::from(q),SubDemand {live:true,window:0..u32::MAX,fields:Arc::from([]),keys_only:true});id
+        }else{sub};
         ui::changes::follow(w, &entry, move |w| {
-            let keys = w.sub_keys(sub);
-            let records: Vec<u64> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
+            if spatial_kanban{return Some(Arc::new(RecordSet::from_query_order(std::iter::empty::<u64>())));}
+            let keys = w.sub_keys(changes_sub);
+            let records: Vec<u64> = keys.iter().map(|k| w.sub_record(changes_sub, *k).unwrap_or(*k)).collect();
             Some(Arc::new(RecordSet::from_query_order(records)))
         });
         // Its Area record, saved when the shape, the reach, the depth, whether it is on, or — for
@@ -466,7 +472,8 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
             if !(size[0] > 0.0 && size[1] > 0.0) {
                 return;
             }
-            let now = record_of(pid, &spec, size);
+            let mut now = record_of(pid, &spec, size);
+            now.right_edge_outside=saved.as_ref().is_some_and(|old|old.right_edge_outside);
             if saved.as_ref() == Some(&now) {
                 return;
             }

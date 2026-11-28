@@ -10,6 +10,7 @@
 //! local session, so the translation happens on Cell threads, never on Content's (`02b` §5.6).
 
 mod actions;
+pub mod areas;
 pub mod boards;
 pub mod computed;
 pub mod effects;
@@ -614,18 +615,11 @@ impl Adapter {
             }
             Request::TextOps { record, field, from: _, ops } => self.text_ops(session, record, field, &ops).await,
             Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev: _ } => {
-                // An Area's write (Content and Dynamics, `05z` §6): the quantity is journaled;
-                // concepts and assignees wait for the backend's change request (P-17).
+                // An Area's write (Content and Dynamics, `05z` §6): the quantity alone is journaled;
+                // with Assertions or people it is the Cell's Area transition, previewed and then
+                // applied (`areas`).
                 count(&self.stats.mutations, 1);
-                let refused = !(assert.is_empty() && retract.is_empty() && assign.is_empty() && unassign.is_empty());
-                match quantity {
-                    Some((field, value)) => {
-                        let warnings = if refused { vec![Arc::from("concept and assignee changes are not saved yet; the quantity was")] } else { Vec::new() };
-                        self.edit(session, id, record, field, value, warnings).await;
-                    }
-                    None if refused => self.receipt(id, Err(Arc::from("concept and assignee changes are not supported yet"))),
-                    None => self.receipt(id, Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None })),
-                }
+                self.area_change(session, id, record, quantity, &assert, &retract, &assign, &unassign).await;
             }
             Request::Create { id, values } => {
                 count(&self.stats.mutations, 1);

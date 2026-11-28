@@ -47,6 +47,20 @@ pub const SCALE: &str = "area.scale";
 pub const IMMUNITY: &str = "area.immunity";
 /// The Protein query of the Records the force moves.
 pub const FILTER: &str = "area.filter";
+/// `true`: its Record changes are switched off (absent: on).
+pub const CHANGES_OFF: &str = "area.changes.off";
+/// What a crossing changes, on entry and on exit: a list of five texts — the quantity
+/// operation, then the Assertions added, the Assertions removed, the people assigned and the
+/// people unassigned, each joined by ", ".
+pub const ENTER: &str = "area.changes.enter";
+pub const LEAVE: &str = "area.changes.leave";
+/// Its creation defaults for new Records: the file origin, the Assertions (a list of the draft
+/// assertion editor's entries), and `true` when they apply to every Record made in its workspace.
+pub const ORIGIN: &str = "area.creation.origin";
+pub const ASSERTIONS: &str = "area.creation.assertions";
+pub const EVERYWHERE: &str = "area.creation.everywhere";
+/// Its background: a list of four integers, red, green, blue and opacity (0–255).
+pub const BACKGROUND: &str = "area.background";
 
 fn setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a Value> {
     settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v)
@@ -63,6 +77,31 @@ fn number(v: &Value) -> Option<f32> {
     match v {
         Value::Float(f) => Some(*f as f32),
         Value::Int(i) => Some(*i as f32),
+        _ => None,
+    }
+}
+
+/// A crossing's changes from its saved list ([`ENTER`], [`LEAVE`]).
+fn crossing(settings: &[(Text, Value)], key: &str) -> ui::changes::Crossing {
+    let mut c = ui::changes::Crossing::default();
+    if let Some(Value::List(l)) = setting(settings, key) {
+        for (part, v) in ui::changes::Part::ALL.iter().zip(l.iter()) {
+            if let Value::Text(t) = v {
+                part.set(&mut c, t);
+            }
+        }
+    }
+    c
+}
+
+/// The list a crossing's changes are saved as.
+fn crossing_value(c: &ui::changes::Crossing) -> Value {
+    Value::List(ui::changes::Part::ALL.iter().map(|p| Value::Text(Text::from(p.text(c)))).collect::<Vec<_>>().into())
+}
+
+fn byte(v: &Value) -> Option<u8> {
+    match v {
+        Value::Int(i) => u8::try_from(*i).ok(),
         _ => None,
     }
 }
@@ -131,6 +170,26 @@ pub fn from_saved(title: &str, natural: [f32; 2], area: Option<&Area>, settings:
         spec.immunity = ui::IMMUNITIES.iter().map(|(m, _)| *m).find(|m| immunity_word(*m) == word).unwrap_or(Immunity::None);
     }
     spec.filter = Arc::from(text(settings, FILTER).unwrap_or(""));
+    spec.changes_on = !matches!(setting(settings, CHANGES_OFF), Some(Value::Bool(true)));
+    spec.changes.enter = crossing(settings, ENTER);
+    spec.changes.leave = crossing(settings, LEAVE);
+    spec.creation.origin = Arc::from(text(settings, ORIGIN).unwrap_or(""));
+    if let Some(Value::List(l)) = setting(settings, ASSERTIONS) {
+        spec.creation.assertions = l
+            .iter()
+            .filter_map(|v| match v {
+                Value::Text(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect();
+    }
+    spec.creation.everywhere = matches!(setting(settings, EVERYWHERE), Some(Value::Bool(true)));
+    if let Some(Value::List(l)) = setting(settings, BACKGROUND)
+        && let [r, g, b, a] = &l[..]
+        && let (Some(r), Some(g), Some(b), Some(a)) = (byte(r), byte(g), byte(b), byte(a))
+    {
+        spec.background = Some([r, g, b, a]);
+    }
     // A saved value out of its range: the Area keeps its shape and takes the defaults.
     if !spec.valid() {
         let mut plain = Spec::new(spec.outline.clone());
@@ -164,6 +223,26 @@ pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
     }
     if !spec.filter.trim().is_empty() {
         out.push((Text::from(FILTER), t(spec.filter.trim())));
+    }
+    if !spec.changes_on {
+        out.push((Text::from(CHANGES_OFF), Value::Bool(true)));
+    }
+    for (key, c) in [(ENTER, &spec.changes.enter), (LEAVE, &spec.changes.leave)] {
+        if !c.is_empty() {
+            out.push((Text::from(key), crossing_value(c)));
+        }
+    }
+    if !spec.creation.origin.is_empty() {
+        out.push((Text::from(ORIGIN), Value::Text(spec.creation.origin.clone())));
+    }
+    if !spec.creation.assertions.is_empty() {
+        out.push((Text::from(ASSERTIONS), Value::List(spec.creation.assertions.iter().map(|a| Value::Text(a.clone())).collect::<Vec<_>>().into())));
+    }
+    if spec.creation.everywhere {
+        out.push((Text::from(EVERYWHERE), Value::Bool(true)));
+    }
+    if let Some(c) = spec.background {
+        out.push((Text::from(BACKGROUND), Value::List(c.iter().map(|v| Value::Int(i64::from(*v))).collect::<Vec<_>>().into())));
     }
     out
 }
@@ -232,6 +311,28 @@ impl ui::Host for Program {
         let settings = settings_of(&area.spec);
         crate::store::add(w, vec![NewItem { placement, area: Some(record), settings }])
     }
+
+    /// An Assertion of an Area's creation defaults in words, from the draft assertion editor's
+    /// entry (`{"concept","pinned","target","address","amount","unit"}`): "#todo → @ana · 2 h".
+    fn assertion_label(&self, entry: &str) -> String {
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(entry) else { return entry.to_string() };
+        let text = |k: &str| v.get(k).and_then(serde_json::Value::as_str).filter(|t| !t.is_empty());
+        let Some(concept) = text("concept").or_else(|| text("pinned")) else { return entry.to_string() };
+        let mut out = format!("#{concept}");
+        if let Some(target) = text("target").or_else(|| text("address")) {
+            out.push_str(" → ");
+            out.push_str(target);
+        }
+        if let Some(amount) = text("amount") {
+            out.push_str(" · ");
+            out.push_str(amount);
+            if let Some(unit) = text("unit") {
+                out.push(' ');
+                out.push_str(unit);
+            }
+        }
+        out
+    }
 }
 
 /// The program's Areas, with the Program as their host and the drawing layer following the tool
@@ -242,6 +343,15 @@ pub fn install(w: &mut World) -> Rc<Areas> {
     }
     let areas = Areas::of(w);
     areas.set_host(Rc::new(Program));
+    // A creation form asks for the defaults of the Areas it is in before it creates its Record:
+    // the Assertions go back to the form, the file origin waits with the adapter for the
+    // creation of that identity (`adapter::areas`).
+    let a = areas.clone();
+    w.set_ext(Rc::new(lince_tool_hosts::CreationDefaults(Rc::new(move |w: &mut World, form: ItemId, identity: &str| -> Result<Vec<String>, Arc<str>> {
+        let defaults = ui::creation::for_form(w, &a, form).map_err(Arc::<str>::from)?;
+        crate::adapter::areas::set_origin(identity, (!defaults.origin.is_empty()).then_some(&*defaults.origin));
+        Ok(defaults.assertions.iter().map(|e| e.to_string()).collect())
+    }))));
     // Under the root: the drawing layer follows the tool whatever was running when this was
     // first called.
     let root = w.rt.root();
@@ -329,6 +439,14 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                 w.untrack(|w| w.areas(item, vec![def(&spec, size, selector)]));
             }
         });
+        // Its Record changes: the rules the physics thread decides its crossings with, for the
+        // Records its filter matches, and where they stand (enabled, or why not). The Cell's
+        // preview and application of each change are the adapter's (`adapter::areas`).
+        ui::changes::follow(w, &entry, move |w| {
+            let keys = w.sub_keys(sub);
+            let records: Vec<u64> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
+            Some(Arc::new(RecordSet::from_query_order(records)))
+        });
         // Its Area record, saved when the shape, the reach, the depth, whether it is on, or — for
         // a drawn outline, saved in units — its box changes. No undo step, like its settings.
         let e = entry.clone();
@@ -369,6 +487,11 @@ mod tests {
         s.scale = 1.5;
         s.immunity = Immunity::Containment;
         s.filter = Arc::from("{\"source\":\"record\"}");
+        s.changes.enter = ui::changes::Crossing { quantity: "-=1".into(), assert: vec!["next".into()], retract: vec!["todo".into()], assign: vec!["ana".into(), "bob".into()], unassign: Vec::new() };
+        s.changes.leave = ui::changes::Crossing { quantity: String::new(), retract: vec!["next".into()], ..Default::default() };
+        s.changes_on = false;
+        s.creation = ui::creation::Defaults { origin: Arc::from("personal"), assertions: vec![Arc::from("{\"concept\":\"todo\"}")], everywhere: true };
+        s.background = Some([51, 170, 255, 89]);
         s
     }
 

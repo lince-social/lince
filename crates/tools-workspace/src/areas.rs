@@ -17,11 +17,13 @@
 //! Nothing here knows a canvas position: a new Area is asked for as an offset from the view's
 //! centre ([`Host::create`]), and an Area's parts are laid out inside its own box.
 
+pub mod changes;
+pub mod creation;
 pub mod page;
 pub mod view;
 
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::vocab::{Immunity, ItemId};
+use lince_content::vocab::{AreaId, Immunity, ItemId};
 use lince_content::world::{ShellEvent, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -187,11 +189,37 @@ pub struct Spec {
     /// The Protein query of the Records the force moves (R44). Empty: no filter — the force
     /// moves nothing, while sorting, the size multiplier and immunity take every item.
     pub filter: Arc<str>,
+    /// What a matching Record's quantity, Assertions and people become when one of its Sands
+    /// crosses the outline (R40–R43; [`changes`]).
+    pub changes: changes::Changes,
+    /// Off: the Record changes are kept and do nothing.
+    pub changes_on: bool,
+    /// What a new Record made inside the Area starts with ([`creation`]).
+    pub creation: creation::Defaults,
+    /// The Area's background: straight-alpha sRGB, its alpha the opacity; the outline takes the
+    /// colour opaque. `None`: the theme's accent, lightly.
+    pub background: Option<[u8; 4]>,
 }
 
 impl Spec {
     pub fn new(outline: Outline) -> Spec {
-        Spec { name: Arc::from(UNNAMED), outline, reach: Reach::Unlimited, depth: None, enabled: true, pull: None, target: None, sort: None, scale: 1.0, immunity: Immunity::None, filter: Arc::from("") }
+        Spec {
+            name: Arc::from(UNNAMED),
+            outline,
+            reach: Reach::Unlimited,
+            depth: None,
+            enabled: true,
+            pull: None,
+            target: None,
+            sort: None,
+            scale: 1.0,
+            immunity: Immunity::None,
+            filter: Arc::from(""),
+            changes: changes::Changes::default(),
+            changes_on: true,
+            creation: creation::Defaults::default(),
+            background: None,
+        }
     }
 
     /// The label of the Area's effects, as it shows on the canvas beside its name: the force,
@@ -239,6 +267,8 @@ impl Spec {
             && self.target.is_none_or(|t| t.iter().all(|v| v.is_finite() && v.abs() <= *SIDE.end()))
             && self.sort.is_none_or(|s| finite(s.strength, &STRENGTH))
             && finite(self.scale, &SCALE)
+            && self.changes.valid()
+            && self.creation.valid()
             && match &self.outline {
                 Outline::Square | Outline::Circle => true,
                 Outline::Drawn(points) => outline_ok(points),
@@ -367,6 +397,12 @@ pub struct Entry {
     pub spec: Signal<Spec>,
     /// What the Program says of it: how many Records its filter matches, or why none.
     pub status: Signal<Arc<str>>,
+    /// Where its Record changes stand: enabled, or the reason they are inactive
+    /// ([`changes::follow`]).
+    pub standing: Signal<changes::Standing>,
+    /// The fields of its "Record changes" section that hold a text that was not accepted, one
+    /// bit each: the changes stay inactive while there is one.
+    pub bad_drafts: Signal<u16>,
 }
 
 /// A new Area the tools ask the Program for.
@@ -384,6 +420,12 @@ pub struct NewArea {
 pub trait Host {
     /// `false`: nothing can be added now (no saved scene to add to).
     fn create(&self, w: &mut World, area: NewArea) -> bool;
+    /// An Assertion of an Area's creation defaults in words, from the entry the draft assertion
+    /// editor gave ([`creation::Defaults::assertions`]). The entry itself when the host says
+    /// nothing better.
+    fn assertion_label(&self, entry: &str) -> String {
+        entry.to_string()
+    }
 }
 
 /// The Areas, a World extension ([`Areas::of`]).
@@ -409,6 +451,9 @@ pub struct Areas {
     shown: Cell<u8>,
     /// The target the Area had when its target tool was taken: Escape puts it back.
     target_before: Cell<Option<[f32; 2]>>,
+    /// The Areas each element is inside, as the physics thread reported its settled crossings
+    /// (an element it does not move is in none).
+    inside: RefCell<rustc_hash::FxHashMap<ItemId, Vec<AreaId>>>,
     scope: lince_content::reactive::ScopeId,
 }
 
@@ -441,6 +486,7 @@ impl Areas {
                 zooms: RefCell::new(Vec::new()),
                 shown: Cell::new(0),
                 target_before: Cell::new(None),
+                inside: RefCell::default(),
                 scope,
             })
         });
@@ -468,6 +514,21 @@ impl Areas {
                     // A tool in hand belongs to the workspace it was taken in.
                     w.set(heard.tool, None);
                     w.set(heard.targeting, None);
+                }
+                // A settled crossing: the Areas the element is inside (a held element only
+                // previews one).
+                ShellEvent::AreaCrossing { item, change } if !change.held => {
+                    let mut inside = heard.inside.borrow_mut();
+                    let now = inside.entry(*item).or_default();
+                    now.retain(|a| !change.left.contains(a));
+                    for a in change.entered.iter() {
+                        if !now.contains(a) {
+                            now.push(*a);
+                        }
+                    }
+                    if now.is_empty() {
+                        inside.remove(item);
+                    }
                 }
                 _ => {}
             }));
@@ -514,7 +575,7 @@ impl Areas {
             w.set(e.spec, spec);
             return e;
         }
-        let e = w.within(self.scope, |w| Entry { item, workspace, spec: w.signal(spec), status: w.signal(Arc::from("")) });
+        let e = w.within(self.scope, |w| Entry { item, workspace, spec: w.signal(spec), status: w.signal(Arc::from("")), standing: w.signal(changes::Standing::default()), bad_drafts: w.signal(0) });
         self.entries.borrow_mut().push(e.clone());
         w.update_generation(self.generation);
         e
@@ -524,6 +585,7 @@ impl Areas {
     pub fn forget(&self, w: &mut World, items: &[ItemId]) {
         let before = self.entries.borrow().len();
         self.entries.borrow_mut().retain(|e| !items.contains(&e.item));
+        self.inside.borrow_mut().retain(|i, _| !items.contains(i));
         if self.entries.borrow().len() == before {
             return;
         }
@@ -566,6 +628,22 @@ impl Areas {
 
     pub fn count(&self) -> usize {
         self.entries.borrow().len()
+    }
+
+    /// Every Area, in the order they came.
+    pub fn all(&self) -> Vec<Entry> {
+        self.entries.borrow().clone()
+    }
+
+    /// The Areas element `item` is inside, as the physics thread reported them.
+    pub fn inside(&self, item: ItemId) -> Vec<AreaId> {
+        self.inside.borrow().get(&item).cloned().unwrap_or_default()
+    }
+
+    /// An Assertion of an Area's creation defaults in words ([`Host::assertion_label`]).
+    pub fn assertion_label(&self, entry: &str) -> String {
+        let host = self.host.borrow().clone();
+        host.map_or_else(|| entry.to_string(), |h| h.assertion_label(entry))
     }
 
     /// Changes an Area: `f` edits a copy of its spec, which replaces it when it is valid and

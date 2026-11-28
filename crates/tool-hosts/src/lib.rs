@@ -573,3 +573,17 @@ pub struct ThreadsWithCatalog(pub Rc<CatalogThreadSection>);
 /// The capture controls in Edit mode and the sound cues attached to an Area.
 pub struct CapturePage(pub Rc<ForPage>);
 pub struct AreaSounds(pub Rc<ForArea>);
+
+/// The call that asks for the creation defaults of the Areas a form is in: `(world, form,
+/// identity)`, `form` being the form's own item and `identity` the identity of the Record it is
+/// about to make.
+pub type ForCreation = dyn Fn(&mut World, lince_content::vocab::ItemId, &str) -> Result<Vec<String>, Arc<str>>;
+
+/// An Area's creation defaults for new Records (Elements' AR100–AR106), asked by Records' "Find
+/// or create a Record" before it sends its creation. The answer is the Assertions to add, each an
+/// entry as the draft assertion editor gives them ([`AssertionDraftHandle::take_json`]); the file
+/// origin is noted with the Program for that identity. An error says, in words, why the Record
+/// cannot be made where the form stands (Areas with different file origins). With none installed
+/// a form creates what was typed.
+#[derive(Clone)]
+pub struct CreationDefaults(pub Rc<ForCreation>);

@@ -1306,12 +1306,12 @@ owner's order of 28 November).
 | AR8 | 256 Areas per canvas: "This Box already has 256 areas." | "This canvas already has 256 Areas." | built |
 | AR9 | the new Area is selected and named by its shape | it becomes the Area the tab shows; its name is "Area of influence" until named | **changed** |
 | AR10 | drawing in the 3D view on the Area plane | flat workspaces only: the offset from the view's centre assumes the flat camera | not built |
-| AR20 | the outline of each Area on the canvas, in its colour | the outline in the accent colour (grey when off), a light tint inside a Square | built; the Area's own colour and opacity are not (AR87) |
+| AR20 | the outline of each Area on the canvas, in its colour | the outline in the Area's colour, the accent when it has none (grey when off); its background at its opacity, a light tint inside a Square with none (AR87) | built |
 | AR21 | the label of its effects: force, sorting, immunity, size, sound | "{name} · Attract 800 · Sorting → · Immunity: Isolation · Size ×1.5 · Off" | built, without sound (media) |
 | AR22 | force arrows toward or away from the target | eight arrows around the target and its cross | built |
 | AR23 | the sorting direction with "Start" | an arrow along the axis in the sort's direction | **changed** |
 | AR24 | the selected Area's reach preview, "Force range · Unlimited" | the line in the summary; a limited reach also as a dashed outline — the square, or the shape grown by the radius. It is drawn from the Area's own element: whether strokes beyond an element's box show is the Stage's (not checked, nothing was run) | built |
-| AR25 | the behaviour summary on a selected Area: matching, quantity, assignments | reach, what it matches and how many Records, target, sorting, depth; Record changes are not part of a drawn Area yet (AR88) | built in part |
+| AR25 | the behaviour summary on a selected Area: matching, quantity, assignments | reach, what it matches and how many Records, target, sorting, depth, then its Record changes on entry and on exit (quantity, Assertions, assignments), whether they are enabled, and its creation defaults (AR106) | built |
 | AR26 | Areas in the 3D view with their depth as a volume | the Area's element stands on its plane like any item; the depth is said in the summary, no volume is drawn (it would need new GPU code) | not built |
 | AR27 | only the outline takes the pointer; the inside is canvas | a 10 px band along the box (`BodyHit::Band`), as a Protein Area | built |
 | AR28 | moved and resized on the canvas in edit mode; a Drawn outline resized with its box | the Stage's own move and resize of the element; the outline is kept as fractions of the box | built |
@@ -1338,9 +1338,26 @@ owner's order of 28 November).
 | AR80 | forces, sorting, the size multiplier and immunity act on items (R44–R47) | the Area reaches the physics thread with its shape, reach, force and target, sorting, multiplier, immunity, depth and matches (`AreaDef::drawn`, stage `inner_area`). The bodies of the physics are the cards an owner places (a relation view's, a Kanban's): other canvas items are not bodies on the new core yet, so only cards are moved, sorted and scaled | built for cards |
 | AR85 | Protein spawn from the panel ("Make this a Protein Area") | Records' (the Protein Castle makes one) | not here |
 | AR86 | hole | not built: needs the Stage's portal content | not built |
-| AR87 | the Area's colour and opacity | not built | not built |
-| AR88 | Record changes on entry and exit, creation defaults for new Records | not built (the backend's part is deferred) | not built |
+| AR87 | the Area's colour and opacity ("Area background") | the colour picker "Area background" with its opacity, and "Use the theme's color"; the background fills a Square's box and a Circle's box rounded by half its smaller side (a Circle in a box that is not square shows a stadium, not its ellipse), the outline and arrows take the colour opaque; a Drawn outline has the outline's colour only; saved as `area.background` | built (`page::background`, `view::background`) |
+| AR88 | Record changes on entry and exit, creation defaults for new Records | AR90–AR106 | built |
 | AR89 | graph layout of an ordinary Area | the relation view's (Records) | not here |
+| AR90 | "Record changes": on entry and on exit, a quantity operation, Assertions added and removed, people assigned and unassigned | the same ten fields (`areas::changes::section`); a field is applied on Enter, Escape puts the Area's value back | **changed**: applied on Enter, as every field of the tab (the old ones saved while typed) |
+| AR91 | the quantity's five operations (=, +, −, ×, ÷) rewrite the field around its number | the same five buttons, each applying the field | built |
+| AR92 | names separated by commas, sorted, each once; at most 16 on a crossing, none both added and removed; "Invalid value" under a field | the same checks; "Not saved. Use a decimal quantity and up to 16 Assertion names or people. …" under the field | built |
+| AR93 | an invalid draft blocks enabling the changes | the same: "Property changes inactive after an edit that was not saved. …" until the field is fixed, put back or gone with its rows | built |
+| AR94 | the status line: "Property changes inactive", "Preview", "Property changes enabled", the reason as its tooltip | "Record changes status" and "Record changes reason" as two lines (`changes::Standing`) | **changed**: the reason is a line, not a tooltip |
+| AR95 | configured changes are previewed and enabled by themselves; Records already inside stay unchanged until they cross | the same: the rules go to the physics thread once the Area is configured and named (`changes::follow`, `World::set_area_rules`); R43 is Dynamics' | built |
+| AR96 | each reason they are inactive: nothing configured, switched off, the Area off, no Cell, a conflict between overlapping Areas, a change the Cell did not confirm, a repeated boundary cycle, the crossing history full | one `Standing` each, in the old words where they exist | built; the old "after an Area edit or workspace change" has no state (rules are replaced in place) |
+| AR97 | a change is previewed by the Cell and then applied; a Record that changed in between refuses it | the adapter's (`crates/next/src/adapter/areas.rs`): `PreviewAreaTransition`, then `ApplyAreaTransition` under its own request identity; a change of the quantity alone is a journaled edit | built; the quantity goes as the value Content computed (set), not as the operation |
+| AR98 | overlapping Areas' changes merged, conflicts, the pending and repeat limits, deferring | Dynamics' triggers (`lince-dynamics`), unchanged | built there |
+| AR99 | resuming after a stop | "Resume Record changes" (`World::resume_area`) while stopped or paused | built |
+| AR100 | "File origin for new Records", with its help | the same field, checked as the backend writes origins | built |
+| AR101 | the Assertions of new Records in the assertion editor, the saved ones loaded into it | the saved ones as lines in words, each with "Remove"; the draft editor (`lince_tool_hosts::AssertionDraft`) for the ones to add | **changed**: the hosted editor cannot be filled, so saving adds |
+| AR102 | "Save creation defaults": "Creation defaults saved", "Use a file origin from Sync Castle and valid Assertions" | the same | built |
+| AR103 | a Record made by a form standing inside Areas takes their defaults: Assertions joined, one file origin | Records' form asks through `lince_tool_hosts::CreationDefaults`; the Areas a form is in are the ones the physics thread reported it entering — and only an owner's cards are bodies yet (AR80), so a form on the canvas is in none | built; waits on canvas items being bodies |
+| AR104 | — | "Every new Record in this workspace: On / Off": the Area's defaults for every Record a form makes in its workspace, wherever the form stands | **added**, so the defaults can be used before AR103's bodies exist |
+| AR105 | "This Record is inside Areas with different file origins. Move it into one of those Areas to create it." | the same, as the form's status; nothing is created | built |
+| AR106 | the behaviour summary names entry and exit changes ("On entry · quantity -1, +#next") | the same lines under the selected Area, with "Record changes · Property changes enabled" and "New Records · file origin personal, 2 Assertions" | built; "Remove behavior" on a line is not (the tab's fields do it) |
 
 ---
 

@@ -34,6 +34,11 @@ pub const RESET_DEPTH: &str = "Depth follows the smaller side";
 pub const EVERY_RECORD: &str = r#"{"source":"record","limit":null}"#;
 pub const EVERY_RECORD_LABEL: &str = "Move every Record";
 pub const NO_FILTER_LABEL: &str = "No filter";
+/// The colour picker of the Area's background and opacity.
+pub const BACKGROUND: &str = "Area background";
+pub const THEME_BACKGROUND: &str = "Use the theme's color";
+/// Where the picker starts for an Area with no colour of its own.
+pub const DEFAULT_BACKGROUND: [u8; 4] = [90, 150, 255, 128];
 
 /// The Area the page shows in Stage workspace `workspace`: the first selected one, else the
 /// chosen one, else none. Tracked.
@@ -198,6 +203,35 @@ fn choice(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry, name: &'
     });
 }
 
+/// The Area's background (AR87): the colour picker with its opacity, kept in step with the Area
+/// both ways, and the way back to the theme's colour. The picker starts at
+/// [`DEFAULT_BACKGROUND`] for an Area with none: only a change of it sets the Area's.
+fn background(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    let (spec, item) = (e.spec, e.item);
+    let start = w.peek(spec).and_then(|s| s.background).unwrap_or(DEFAULT_BACKGROUND);
+    let value = w.signal(start);
+    lince_controls::colour::colour_picker(w, parent, BACKGROUND, value, true);
+    // The Area's colour set elsewhere shows in the picker; with none, the picker's start.
+    w.effect(move |w| {
+        let c = w.with(spec, |s| s.background).unwrap_or(DEFAULT_BACKGROUND);
+        w.set(value, c);
+    });
+    let a = areas.clone();
+    w.effect(move |w| {
+        let c = w.get(value);
+        w.untrack(|w| {
+            let now = w.peek(spec).and_then(|s| s.background);
+            if now != Some(c) && (now.is_some() || c != DEFAULT_BACKGROUND) {
+                a.edit(w, item, |s| s.background = Some(c));
+            }
+        });
+    });
+    let a = areas.clone();
+    look::button(w, parent, THEME_BACKGROUND, move |w| {
+        a.edit(w, item, |s| s.background = None);
+    });
+}
+
 fn pull_of(s: &Spec) -> Pull {
     s.pull.unwrap_or(Pull { repel: false, newtonian: false, strength: 0.0 })
 }
@@ -235,6 +269,7 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
         true
     });
     flag(w, col, areas, &e, |s| format!("Area: {}", if s.enabled { "On" } else { "Off" }), |s| s.enabled = !s.enabled);
+    background(w, col, areas, &e);
     // Shape and geometry: the box is the canvas's.
     look::label(w, col, BODY, INK, "Shape");
     let spec = e.spec;
@@ -391,6 +426,11 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
     look::button(w, col, RESET_SCALE, move |w| {
         a.edit(w, item, |s| s.scale = 1.0);
     });
+    // Its Record changes on entry and on exit, and what a new Record made inside it starts with.
+    let section = look::column(w, col, 6.0);
+    super::changes::section(w, section, areas, &e);
+    let section = look::column(w, col, 6.0);
+    super::creation::section(w, section, areas, &e);
     // The relation colour rules of this Area, built by the tool that owns them.
     if let Some(rules) = w.ext::<lince_tool_hosts::RelationRules>() {
         let section = look::column(w, col, 4.0);

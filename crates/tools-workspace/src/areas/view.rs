@@ -10,7 +10,7 @@
 use super::{Areas, Entry, Outline, Reach, Spec};
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, ValueHandler, ValueSpec};
-use lince_content::style::{Dir, LayoutStyle, Sizing, Visual};
+use lince_content::style::{rgba, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, Stroke, World};
@@ -143,7 +143,12 @@ pub fn lines(spec: &Spec, size: [f32; 2], selected: bool) -> Vec<Stroke> {
     if !(size[0] > 0.0 && size[1] > 0.0) {
         return out;
     }
-    let colour = if spec.enabled { LINE } else { LINE_OFF };
+    // The Area's own colour, opaque (its opacity is its background's); grey while it is off.
+    let colour = match (spec.enabled, spec.background) {
+        (false, _) => LINE_OFF,
+        (true, Some(c)) => rgba(c[0], c[1], c[2], 255),
+        (true, None) => LINE,
+    };
     closed(&mut out, &spec.outline.points(size), if selected { 3.0 } else { 2.0 }, colour);
     let centre = [size[0] * 0.5, size[1] * 0.5];
     let small = size[0].min(size[1]);
@@ -203,7 +208,29 @@ pub fn summary(spec: &Spec, status: &str, size: [f32; 2]) -> String {
         lines.push(format!("Sorting · {} {} · strength {}", if s.vertical { "Vertical" } else { "Horizontal" }, super::sort_arrow(s), super::number(s.strength)));
     }
     lines.push(format!("Depth · {}", super::number(spec.depth.unwrap_or(size[0].min(size[1])).clamp(*super::DEPTH.start(), *super::DEPTH.end()))));
+    // Its Record changes on entry and on exit (quantity, Assertions, assignments), and what a
+    // new Record made inside it starts with.
+    lines.extend(super::changes::summary(spec));
+    let creation = spec.creation.describe();
+    if !creation.is_empty() {
+        lines.push(format!("New Records · {creation}"));
+    }
     lines.join("\n")
+}
+
+/// The fill of an Area's box and its corner radius, in a box of `size` (AR87): the Area's
+/// background at its opacity — a Square's box, a Circle's box rounded by half its smaller side
+/// — or, with none set, the light tint a Square has. A drawn outline and an Area that is off
+/// have no fill.
+pub fn background(spec: &Spec, size: [f32; 2]) -> (u32, f32) {
+    let radius = if spec.outline == Outline::Circle { size[0].min(size[1]).max(0.0) * 0.5 } else { 0.0 };
+    let fill = match (&spec.outline, spec.enabled, spec.background) {
+        (Outline::Drawn(_), _, _) | (_, false, _) => 0,
+        (_, true, Some(c)) => rgba(c[0], c[1], c[2], c[3]),
+        (Outline::Square, true, None) => TINT,
+        (Outline::Circle, true, None) => 0,
+    };
+    (fill, radius)
 }
 
 /// Where the target handle's corner is in a box of `size` for a target offset.
@@ -235,10 +262,10 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
             let size = w.item_size(item);
             let selected = w.with(a.selection, |s| s.contains(&item));
             let strokes: Rc<[Stroke]> = lines(&spec, size, selected).into();
-            let tint = if spec.outline == Outline::Square && spec.enabled { TINT } else { 0 };
+            let (tint, radius) = background(&spec, size);
             w.untrack(|w| {
                 w.set_strokes(frame, strokes);
-                w.set_visual(frame, Visual { fill: tint, ..Visual::NONE });
+                w.set_visual(frame, Visual { fill: tint, radius, ..Visual::NONE });
             });
         });
         // The label: the name and the effects; under it, while selected, the summary.
@@ -253,7 +280,16 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
             }
             let size = w.item_size(item);
             let status = w.get(e.status);
-            w.with(e.spec, |s| summary(s, &status, size).into())
+            let standing = w.get(e.standing);
+            w.with(e.spec, |s| {
+                let mut text = summary(s, &status, size);
+                // Whether its Record changes are enabled, in the status line's words.
+                if s.changes_on && !s.changes.is_empty() {
+                    text.push_str("\nRecord changes · ");
+                    text.push_str(standing.title());
+                }
+                text.into()
+            })
         });
         w.semantics(more, Semantics { role: Role::Label, name: Some("Area behaviour".into()), ..Default::default() });
         // The target's handle, while this Area's target is being placed (AR40–AR43): a track over

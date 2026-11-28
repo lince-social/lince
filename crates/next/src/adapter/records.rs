@@ -518,7 +518,11 @@ impl super::Adapter {
             },
             RecordAction::Create { identity, head, body, slug, quantity, start, due, estimate, assertions, assignees, logs } => {
                 let result = match draft(&identity, &head, &body, slug.as_deref(), quantity.as_deref(), start.as_deref(), due.as_deref(), estimate.as_deref(), &assertions, &assignees, &logs) {
-                    Ok(draft) => self.act(engine::actions::Action::CreateRecordDraft { draft }).await,
+                    // The file origin an Area's creation defaults gave this Record (`areas`).
+                    Ok(mut draft) => {
+                        draft.file_origin = super::areas::take_origin(&draft.uid);
+                        self.act(engine::actions::Action::CreateRecordDraft { draft }).await
+                    }
                     Err(reason) => Err(reason),
                 };
                 self.receipt(id, result);

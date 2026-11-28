@@ -805,6 +805,38 @@ card code, `lince-tools-workspace` and the Program. **Nothing was run**: `cargo 
    say), `topology/areas.rs` (the depth as a volume in 3D). Chunk 5c is taken by claude; its other
    files are not this round's.
 
+**Record changes, creation defaults, the summary and the colour (28 November evening; written,
+never compiled — the owner's order of no cargo).** Items 3 and 6 above are superseded for these:
+- **Record changes** (`area_mutation.rs`, `area_mutation_panel.rs`; parity AR90–AR99). The model,
+  the status and the panel's section are `lince_tools_workspace::areas::changes`; they are part
+  of the Area's `Spec` (`changes`, `changes_on`), saved as `area.changes.off`,
+  `area.changes.enter` and `area.changes.leave`. `changes::follow`, called in `areas::declare`,
+  sends the rules to the physics thread (`World::set_area_rules`, key 0, the filter's matches as
+  the change filter) and keeps `Entry::standing` (enabled, or the reason not). Deciding a
+  crossing stays Dynamics'. **The Cell's part is `src/adapter/areas.rs`:** `Request::Change` with
+  an Assertion or a person is `PreviewAreaTransition` then `ApplyAreaTransition` (the quantity
+  alone is still journaled); a refusal is the receipt's reason and stops the Area until "Resume
+  Record changes". This also changes the Kanban's columns: their concepts are now asserted and
+  retracted, and a concept the Organ does not have refuses the change.
+- **Creation defaults** (`area/creation.rs`; AR100–AR106): `areas::creation` (`Spec::creation`;
+  `area.creation.origin`, `.assertions`, `.everywhere`). Records' form asks
+  `lince_tool_hosts::CreationDefaults` (installed in `areas::install`) before it creates: the
+  Assertions join the form's, the file origin waits in `adapter::areas::set_origin` for the
+  creation of that identity (`adapter/records.rs` takes it). The Areas a form is in are the ones
+  the physics thread reported it entering (`Areas::inside`): a form on the canvas is no body yet
+  (item 1), so today only "Every new Record in this workspace: On" applies an Area's defaults.
+- **The summary** (`topology/area_summary.rs`): the selected Area's lines name its entry and exit
+  changes, whether they are enabled and its creation defaults. "Remove behavior" on a line is not
+  built.
+- **The colour** (`area_panel.rs`): "Area background" with its opacity (`Spec::background`,
+  `area.background`). **`area_panel.rs` is not ticked: its hole control is another agent's.**
+- **Not checked, nothing was run:** that the Stage names a drawn Area to Content
+  (`UiEvent::AreaOf` for key 0 of `World::areas`), on which the rules and "Preview" → "enabled"
+  depend; that a card of a Protein Area crossing a drawn Area is reported with its Record; the
+  hosted draft editor inside the edit panel; a `Visual` fill given as plain `rgba`.
+- **Waits on the backend:** nothing. Waits on the Stage and Dynamics: every canvas item a body
+  (item 1), for a form to be inside an Area.
+
 **How the commit was checked.** The tree of 81539b69's hunks on b40923a1 passed `cargo check`
 from a clean snapshot (`lince-wire`, `lince-stage`, `lince-tools-workspace`, `lince-next`, with
 `--bins --tests`, no warnings). By the time it was committed HEAD had moved to 8251eae6, whose

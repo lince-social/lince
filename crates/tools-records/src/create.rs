@@ -928,7 +928,7 @@ fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     // The draft editor's chips and whatever parses in its text (RC52); its syntax errors refuse
     // (RC57).
     let draft = fm.draft.borrow().clone();
-    let assertions = match &draft {
+    let mut assertions: Vec<DraftAssertion> = match &draft {
         Some(h) => match h.take_json(w) {
             Ok(entries) => entries.iter().filter_map(|e| DraftAssertion::from_entry(e)).collect(),
             Err(reason) => {
@@ -938,6 +938,24 @@ fn create(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         },
         None => Vec::new(),
     };
+    // The creation defaults of the Areas the form is in (`lince_tool_hosts::CreationDefaults`):
+    // their Assertions join the form's, their file origin goes with the Program; Areas that
+    // disagree refuse the creation, in their words.
+    if let Some(defaults) = w.ext::<lince_tool_hosts::CreationDefaults>() {
+        match (defaults.0)(w, fm.item, &st.identity) {
+            Ok(entries) => {
+                for a in entries.iter().filter_map(|e| DraftAssertion::from_entry(e)) {
+                    if !assertions.contains(&a) {
+                        assertions.push(a);
+                    }
+                }
+            }
+            Err(reason) => {
+                w.set(st.message, Some(reason));
+                return;
+            }
+        }
+    }
     let keys = w.peek(st.rows).unwrap_or_default();
     let assignees: Vec<Arc<str>> = keys.iter().filter(|k| !k.log).filter_map(|k| given(fm.text(w, Slot::Row(k.id, 0)))).collect();
     let logs: Vec<(Arc<str>, Option<Arc<str>>)> = keys

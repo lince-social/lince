@@ -1,0 +1,175 @@
+//! An Area's Record changes at the Cell (`Request::Change`, `05z` §6, R40–R43; the old
+//! interface's `area_mutation`).
+//!
+//! Dynamics decides a crossing and Content asks for one change of one Record: its quantity as
+//! the value the rule gives, and the Assertions and people the rule adds and removes. A change
+//! of the quantity alone is an ordinary journaled edit (`Adapter::edit`). A change that names an
+//! Assertion or a person is the Cell's Area transition, in its two steps: the Cell's **preview**
+//! of the change against the Record as it stands (`PreviewAreaTransition`: names resolved, the
+//! quantity checked, the Record's present state read), then that preview **applied** under a
+//! request identity of its own (`ApplyAreaTransition`), which the Cell refuses when the Record
+//! changed in between. Either step's refusal is the receipt's reason: Content hands it to
+//! Dynamics, which stops the Area until the user resumes it (R22).
+//!
+//! An Area's creation defaults for new Records (the old `area/creation.rs`) pass here too: the
+//! file origin a creation form found for the Record it is about to make ([`set_origin`]) is taken
+//! by the creation when it builds the Cell's draft ([`take_origin`]).
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+use engine::actions::Action;
+use engine::area_transition::{RecordChanges, TransitionPreview};
+
+use crate::bus::{FieldId, MutationId, MutationOk, RecordId, Value};
+
+/// File origins waiting for their creation, by the new Record's identity. A form that is never
+/// submitted leaves its entry: the map is cut to its newest entries at [`ORIGINS_KEPT`].
+static ORIGINS: OnceLock<Mutex<HashMap<String, (u64, String)>>> = OnceLock::new();
+/// Entries kept at most.
+const ORIGINS_KEPT: usize = 256;
+
+fn origins() -> std::sync::MutexGuard<'static, HashMap<String, (u64, String)>> {
+    ORIGINS.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The file origin the Record of identity `identity` is created with (an Area's creation
+/// default); `None` forgets one set before.
+pub fn set_origin(identity: &str, origin: Option<&str>) {
+    let mut map = origins();
+    match origin.map(str::trim).filter(|o| !o.is_empty()) {
+        Some(origin) => {
+            let stamp = map.values().map(|(s, _)| *s).max().unwrap_or(0) + 1;
+            map.insert(identity.to_string(), (stamp, origin.to_string()));
+            if map.len() > ORIGINS_KEPT {
+                // The oldest half goes: forms opened long ago and never submitted.
+                let mut stamps: Vec<u64> = map.values().map(|(s, _)| *s).collect();
+                stamps.sort_unstable();
+                let cut = stamps[stamps.len() / 2];
+                map.retain(|_, (s, _)| *s >= cut);
+            }
+        }
+        None => {
+            map.remove(identity);
+        }
+    }
+}
+
+/// Takes the file origin set for the creation of `identity`, if any.
+pub fn take_origin(identity: &str) -> Option<String> {
+    origins().remove(identity).map(|(_, origin)| origin)
+}
+
+/// A quantity as the Cell's transition takes it: set to exactly this value.
+fn quantity_text(value: &Value) -> Result<String, Arc<str>> {
+    match value {
+        Value::Int(i) => Ok(format!("={i}")),
+        Value::Float(f) if f.is_finite() => Ok(format!("={f}")),
+        _ => Err(Arc::from("Property changes inactive. The quantity of this change is not a number.")),
+    }
+}
+
+/// The Cell's change request of one crossing. Names are trimmed, sorted and unique, as the Cell
+/// keeps them; `None` when the change names nothing (the quantity alone is a journaled edit).
+pub fn transition(quantity: Option<&Value>, assert: &[String], retract: &[String], assign: &[String], unassign: &[String]) -> Result<Option<RecordChanges>, Arc<str>> {
+    let names = |all: &[String]| {
+        let mut out: Vec<String> = all.iter().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect();
+        out.sort();
+        out.dedup();
+        out
+    };
+    let changes = RecordChanges { quantity: None, assert: names(assert), retract: names(retract), assign: names(assign), unassign: names(unassign) };
+    if changes.is_empty() {
+        return Ok(None);
+    }
+    let changes = RecordChanges { quantity: quantity.map(quantity_text).transpose()?, ..changes };
+    if !changes.validate() {
+        return Err(Arc::from("Property changes inactive. Use up to 16 Assertion names or people, and do not add and remove the same name on one crossing."));
+    }
+    Ok(Some(changes))
+}
+
+impl super::Adapter {
+    /// One change an Area's rule asked for (`Request::Change`), answered by `id`'s receipt.
+    #[expect(clippy::too_many_arguments, reason = "the fields of Request::Change, destructured")]
+    pub(super) async fn area_change(&mut self, session: &mut transport::Session, id: MutationId, record: RecordId, quantity: Option<(FieldId, Value)>, assert: &[String], retract: &[String], assign: &[String], unassign: &[String]) {
+        let changes = match transition(quantity.as_ref().map(|(_, v)| v), assert, retract, assign, unassign) {
+            Ok(Some(changes)) => changes,
+            // The quantity alone: journaled, as any edit of it.
+            Ok(None) => {
+                match quantity {
+                    Some((field, value)) => self.edit(session, id, record, field, value, Vec::new()).await,
+                    None => self.receipt(id, Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None })),
+                }
+                return;
+            }
+            Err(why) => {
+                self.receipt(id, Err(why));
+                return;
+            }
+        };
+        let Some(target) = super::lock(&self.interner).uid(record).map(|u| u.to_string()) else {
+            self.receipt(id, Err(Arc::from("Property changes inactive. Boundary changes require a local Record.")));
+            return;
+        };
+        let result = self.area_transition(target, changes).await;
+        self.receipt(id, result);
+    }
+
+    /// The Cell's preview of `changes` on `target`, then that preview applied.
+    async fn area_transition(&mut self, target: String, changes: RecordChanges) -> Result<MutationOk, Arc<str>> {
+        let preview = Action::PreviewAreaTransition { target, changes, constraints: RecordChanges::default() };
+        let outcome = self.runtime.engine.act(preview, None).await.map_err(|e| Arc::<str>::from(format!("Property changes inactive. Change was not confirmed: {e}")))?;
+        let preview: TransitionPreview = outcome
+            .data
+            .and_then(|data| serde_json::from_value(data).ok())
+            .ok_or_else(|| Arc::<str>::from("Property changes inactive. The Cell did not return a valid change preview."))?;
+        let apply = Action::ApplyAreaTransition { request_id: nucleus::new_uid("area"), preview };
+        match self.runtime.engine.act(apply, None).await {
+            Ok(outcome) => Ok(MutationOk { record_rev: 0, warnings: outcome.warnings.into_iter().map(Arc::from).collect(), created: None }),
+            Err(e) => Err(Arc::from(format!("Property changes inactive. Change was not confirmed: {e}"))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(all: &[&str]) -> Vec<String> {
+        all.iter().map(|n| n.to_string()).collect()
+    }
+
+    /// A change that names an Assertion or a person is the Cell's transition, its quantity set
+    /// to the value Content computed; names are trimmed, sorted and unique.
+    #[test]
+    fn a_change_with_names_is_the_cells_transition() {
+        let changes = transition(Some(&Value::Int(-4)), &names(&[" review ", "next", "review"]), &names(&["todo"]), &[], &names(&["ana"])).expect("valid").expect("a transition");
+        assert_eq!(changes.quantity.as_deref(), Some("=-4"));
+        assert_eq!(changes.assert, names(&["next", "review"]));
+        assert_eq!((changes.retract, changes.unassign), (names(&["todo"]), names(&["ana"])));
+        assert!(changes.validate());
+        let half = transition(Some(&Value::Float(0.5)), &names(&["next"]), &[], &[], &[]).expect("valid").expect("a transition");
+        assert_eq!(half.quantity.as_deref(), Some("=0.5"));
+    }
+
+    /// The quantity alone is not a transition (it is journaled); a name both added and removed
+    /// is refused before the Cell is asked.
+    #[test]
+    fn a_quantity_alone_is_journaled_and_a_contradiction_is_refused() {
+        assert_eq!(transition(Some(&Value::Int(1)), &[], &names(&[" "]), &[], &[]), Ok(None));
+        assert!(transition(None, &names(&["next"]), &names(&["next"]), &[], &[]).is_err());
+        assert!(transition(Some(&Value::Float(f64::NAN)), &names(&["next"]), &[], &[], &[]).is_err());
+    }
+
+    /// A file origin waits for the creation of its Record and is taken once.
+    #[test]
+    fn a_file_origin_is_taken_once_by_its_creation() {
+        set_origin("r_area_origin_test", Some(" personal "));
+        assert_eq!(take_origin("r_area_origin_test").as_deref(), Some("personal"));
+        assert_eq!(take_origin("r_area_origin_test"), None);
+        set_origin("r_area_origin_test", Some("shared"));
+        set_origin("r_area_origin_test", None);
+        assert_eq!(take_origin("r_area_origin_test"), None);
+    }
+}

@@ -73,7 +73,7 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
                 w.set(live_revision,rev);w.set(current,data.clone());
             });
         });
-        let revision=live_revision;let reviewed=w.signal(None::<(i64,Value)>);let confirm=toggle(w,root,"Confirm deletion",false);
+        let revision=live_revision;let reviewed=w.signal(None::<(i64,Value)>);let reviewed_proposal=w.signal(None::<(String,i64)>);let confirm=toggle(w,root,"Confirm deletion",false);
         w.effect(move|w|{let d=w.get(draft);if !d.is_null(){w.set_field_text(change,&pretty(&d["change"]));w.set(draft_base,d["base_revision"].as_i64());}});
         for (label,op) in [("Inspect hosted replica","inspect"),("Preview proposed change","preview"),("Submit reviewed change","propose"),("Preview policy","preview_policy"),("Save draft locally","save_draft"),("History","history"),("Review proposal","preview_proposal"),("Approve proposal","approve"),("Reject proposal","reject"),("Delete hosted workspace","delete")]{
             let p=p.clone();let workspace=workspace.clone();let host=host.clone();
@@ -87,13 +87,17 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
                     }
                     "preview_policy"=>{let Ok(parsed)=serde_json::from_str(&value(w,policy))else{return;};v["policy"]=parsed;}
                     "preview_proposal"=>v["proposal"]=json!(value(w,proposal)),
-                    "approve"|"reject"=>{v["operation"]=json!("review");v["proposal"]=json!(value(w,proposal));v["expected_revision"]=json!(base);v["approve"]=json!(op=="approve");}
+                    "approve"|"reject"=>{let uid=value(w,proposal);let revision=w.get(revision);
+                        if w.get(reviewed_proposal)!=Some((uid.clone(),revision)){w.set(p.status,"Review this proposal at the current host revision first".into());return;}
+                        v["operation"]=json!("review");v["proposal"]=json!(uid);v["expected_revision"]=json!(revision);v["approve"]=json!(op=="approve");}
                     "delete"=>{if !w.get(confirm){return;}v["expected_revision"]=json!(base);}
                     _=>{}
                 }
-                let change=v["change"].clone();p.call(w,Request::Workspace(Command::Operation{host:target,op:v}),move|w,v|{
+                let proposal=v["proposal"].as_str().map(str::to_owned);let change=v["change"].clone();p.call(w,Request::Workspace(Command::Operation{host:target,op:v}),move|w,v|{
                     if !w.rt.signal_alive(current.id){return;}if op=="inspect"{if let Some(r)=v["revision"].as_i64().or(v["workspace"]["revision"].as_i64()){w.set(revision,r);}w.set(current,v.clone());}
-                    if op=="preview"{w.set(reviewed,Some((base,change.clone())));}w.set(result,v.clone());
+                    if op=="preview"{let rev=v["base_revision"].as_i64().unwrap_or(base);w.set(reviewed,Some((rev,change.clone())));w.set(draft_base,Some(rev));}
+                    if op=="preview_proposal"&&let Some(uid)=&proposal&&let Some(r)=v["base_revision"].as_i64(){w.set(reviewed_proposal,Some((uid.clone(),r)));}
+                    w.set(result,v.clone());
                 });
             });
         }

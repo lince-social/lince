@@ -43,11 +43,11 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
         info(w,root,&row["effective_permissions"]);let username=field(w,root,"Username",string(&row,"username"),256);let name=field(w,root,"Name",string(&row,"name"),500);let password=secret(w,root,"Password");
         let roles:Vec<_>=catalog.borrow().iter().filter(|r|r["kind"]=="role").map(|r|{let role=string(r,"name");(role.to_owned(),toggle(w,root,role,rows(&row,"roles").iter().any(|v|v==role)))}).collect();
         let panel=p.clone();let user=uid.clone();let assigned=roles.clone();
-        button(w,root,if create{"Create account"}else{"Update account"},move|w|{
+        if create||row["has_credentials"]==true{button(w,root,if create{"Create account"}else{"Update account"},move|w|{
             let username=value(w,username);let name=value(w,name);let pw=value(w,password);w.set_field_text(password,"");
             let v=if create{let chosen:Vec<_>=assigned.iter().filter(|(_,s)|w.get(*s)).collect();if chosen.len()!=1{w.set(panel.status,"Choose one initial Role".into());return;}json!({"action":"create-user","username":username,"name":name,"password":pw,"role":chosen[0].0})}
             else{json!({"action":"update-user","user":user,"username":username,"name":name,"password":pw})};send(&panel,w,v);
-        });
+        });}else{note(w,root,"This Actor signs in through an Organ grant.");}
         if !create{
             let panel=p.clone();let id=uid.clone();let rev=row["access_revision"].as_i64().unwrap_or(0);
             button(w,root,"Save assigned Roles",move|w|{let roles:Vec<_>=roles.iter().filter(|(_,s)|w.get(*s)).map(|(r,_)|r).collect();send(&panel,w,json!({"action":"assign-roles","person":id,"roles":roles,"expected_revision":rev}));});

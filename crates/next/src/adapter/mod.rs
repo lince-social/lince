@@ -17,6 +17,7 @@ mod life;
 #[cfg(test)]
 mod live_tests;
 mod packages;
+mod records;
 pub mod rows;
 pub mod terminal;
 #[cfg(test)]
@@ -520,6 +521,15 @@ impl Adapter {
                     }
                     return;
                 }
+                // The Record tools' queries (`records`): one Record through the watched path
+                // below, the others computed.
+                let query = match lince_tools_records::queries::parse(&query) {
+                    Some(q) => match self.records_subscribe(sub, q, &demand) {
+                        Some(watched) => watched,
+                        None => return,
+                    },
+                    None => query,
+                };
                 let (protein, arrange) = match translate::split_arrange(&query) {
                     Ok(p) => p,
                     Err(e) => {
@@ -556,7 +566,12 @@ impl Adapter {
             }
             Request::Mutate { id, record, field, value, base_rev: _ } => {
                 count(&self.stats.mutations, 1);
-                self.edit(session, id, record, field, value, Vec::new()).await;
+                // A pair's extension values (`records`): the backend's extension request.
+                if records::writes(field) {
+                    self.records_write(id, record, value).await;
+                } else {
+                    self.edit(session, id, record, field, value, Vec::new()).await;
+                }
             }
             Request::TextOps { record, field, from: _, ops } => self.text_ops(session, record, field, &ops).await,
             Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev: _ } => {
@@ -629,6 +644,11 @@ impl Adapter {
                         (None, Some(m), Some(r)) => self.journal(session, id, r, m, Vec::new()).await,
                         (None, _, _) => self.receipt(id, Err(Arc::from("a work timer change needs its Record"))),
                     }
+                    return;
+                }
+                // The Record tools' typed actions (`records`).
+                if let Some(action) = lince_tools_records::actions::RecordAction::parse(&action) {
+                    self.records_action(session, id, action).await;
                     return;
                 }
                 match lince_tools_boards::outbox::Action::parse(&action) {

@@ -121,6 +121,13 @@ fn text_of(j: &J, k: &str) -> String {
     j.get(k).and_then(J::as_str).unwrap_or("").to_string()
 }
 
+/// A preset as a `schema` cell holds it: each part by its name when the adapter names it
+/// (`predicate_name`, `object_name`, `unit_name`), else as stored.
+fn preset_of(p: &J) -> Preset {
+    let part = |k: &str| p.get(format!("{k}_name")).or_else(|| p.get(k)).and_then(J::as_str).map(str::to_string);
+    Preset { concept: part("predicate").unwrap_or_default(), object: part("object"), quantity: p.get("quantity").and_then(J::as_str).map(str::to_string), unit: part("unit") }
+}
+
 /// The schema of a `schema` cell, if it holds one.
 pub fn schema_of(v: &Value) -> Option<Schema> {
     let Value::Text(t) = v else { return None };
@@ -153,7 +160,7 @@ pub fn schema_of(v: &Value) -> Option<Schema> {
                             presets: c
                                 .get("assertions")
                                 .and_then(J::as_array)
-                                .map(|ps| ps.iter().map(|p| Preset { concept: text_of(p, "predicate"), object: p.get("object").and_then(J::as_str).map(str::to_string), quantity: p.get("quantity").and_then(J::as_str).map(str::to_string), unit: p.get("unit").and_then(J::as_str).map(str::to_string) }).collect())
+                                .map(|ps| ps.iter().map(preset_of).collect())
                                 .unwrap_or_default(),
                         })
                         .collect()
@@ -756,19 +763,19 @@ fn apply(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, schema: M
         return;
     }
     let before = w.untrack(|w| w.read(values)).unwrap_or_default();
-    let _ = w.untrack(|w| w.read(schema));
+    let schema_revision = w.untrack(|w| w.read(schema)).map(|s| s.revision);
     let draft = w.peek(st.draft).unwrap_or_default();
     let mut fields = before.fields.clone();
     for (k, v) in &draft {
         fields.insert(k.clone(), v.clone());
     }
-    let next = json!({ "attached": !remove, "revision": before.revision, "writable": before.writable, "fields": fields, "remove": remove });
+    let next = json!({ "attached": !remove, "revision": before.revision, "schema_revision": schema_revision, "writable": before.writable, "fields": fields, "remove": remove });
     write(w, st, row, vf, next, before, if remove { "Hidden values are kept. Manual assertions remain." } else { "Saved values and preset assertions" });
 }
 
 /// "Undo last change": the values before it, the schema hidden again when it was not attached
 /// (RX48).
-fn undo(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, _schema: Memo<Option<Schema>>, values: Memo<Option<Values>>) {
+fn undo(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, schema: Memo<Option<Schema>>, values: Memo<Option<Values>>) {
     if w.peek(st.draft).is_some_and(|d| !d.is_empty()) {
         w.set(st.message, Some(Arc::from("Apply or discard your draft before undoing")));
         return;
@@ -778,7 +785,8 @@ fn undo(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, _schema: M
         return;
     };
     let before = w.untrack(|w| w.read(values)).unwrap_or_default();
-    let next = json!({ "attached": was_attached, "revision": before.revision, "writable": before.writable, "fields": fields, "remove": !was_attached });
+    let schema_revision = w.untrack(|w| w.read(schema)).map(|s| s.revision);
+    let next = json!({ "attached": was_attached, "revision": before.revision, "schema_revision": schema_revision, "writable": before.writable, "fields": fields, "remove": !was_attached });
     w.set(st.undo, None);
     write(w, st, row, vf, next, before, "Saved values and preset assertions");
 }

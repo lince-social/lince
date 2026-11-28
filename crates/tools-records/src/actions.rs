@@ -17,10 +17,32 @@ pub enum RecordAction {
     Assign { record: RecordId, person: RecordId, on: bool },
     /// Creates a plain Record from a creation form (RC49–RC54): the title and description as
     /// typed, the slug and quantity trimmed (no quantity: 0), start, due and estimate when given,
-    /// the assignees (slugs or identities) and work logs (start, end) of its rows. `identity` is
-    /// fixed when the form opens, so a repeated request returns the first Record (RC54). The
-    /// receipt names the Record made.
-    Create { identity: Arc<str>, head: Arc<str>, body: Arc<str>, slug: Option<Arc<str>>, quantity: Option<Arc<str>>, start: Option<Arc<str>>, due: Option<Arc<str>>, estimate: Option<Arc<str>>, assignees: Vec<Arc<str>>, logs: Vec<(Arc<str>, Option<Arc<str>>)> },
+    /// its assertions (the hosted draft editor's, RC52), the assignees (slugs or identities) and
+    /// work logs (start, end) of its rows. `identity` is fixed when the form opens, so a repeated
+    /// request returns the first Record (RC54). The receipt names the Record made.
+    Create { identity: Arc<str>, head: Arc<str>, body: Arc<str>, slug: Option<Arc<str>>, quantity: Option<Arc<str>>, start: Option<Arc<str>>, due: Option<Arc<str>>, estimate: Option<Arc<str>>, assertions: Vec<DraftAssertion>, assignees: Vec<Arc<str>>, logs: Vec<(Arc<str>, Option<Arc<str>>)> },
+}
+
+/// An assertion a new Record is created with (RC52): the concept (an identity or a name), the
+/// target (a Record's identity or slug, or an address), the amount and the unit, as the
+/// backend's creation takes them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DraftAssertion {
+    pub predicate: Arc<str>,
+    pub object: Option<Arc<str>>,
+    pub quantity: Option<Arc<str>>,
+    pub unit: Option<Arc<str>>,
+}
+
+impl DraftAssertion {
+    /// An entry of Boards' draft assertion editor (`lince_tool_hosts::AssertionDraftHandle`:
+    /// `{"concept","pinned","target","address","amount","unit"}`): the pinned concept when there
+    /// is one, else its name; the target Record, else the address.
+    pub fn from_entry(entry: &str) -> Option<DraftAssertion> {
+        let v: J = serde_json::from_str(entry).ok()?;
+        let text = |k: &str| v.get(k).and_then(J::as_str).filter(|t| !t.is_empty()).map(Arc::from);
+        Some(DraftAssertion { predicate: text("pinned").or_else(|| text("concept"))?, object: text("target").or_else(|| text("address")), quantity: text("amount"), unit: text("unit") })
+    }
 }
 
 impl RecordAction {
@@ -28,9 +50,10 @@ impl RecordAction {
     pub fn json(&self) -> String {
         let v = match self {
             RecordAction::Assign { record, person, on } => json!({ "records": { "assign": { "record": record, "person": person, "on": on } } }),
-            RecordAction::Create { identity, head, body, slug, quantity, start, due, estimate, assignees, logs } => json!({ "records": { "create": {
+            RecordAction::Create { identity, head, body, slug, quantity, start, due, estimate, assertions, assignees, logs } => json!({ "records": { "create": {
                 "identity": &**identity, "head": &**head, "body": &**body, "slug": slug.as_deref(), "quantity": quantity.as_deref(),
                 "start": start.as_deref(), "due": due.as_deref(), "estimate": estimate.as_deref(),
+                "assertions": assertions.iter().map(|a| json!({ "predicate": &*a.predicate, "object": a.object.as_deref(), "quantity": a.quantity.as_deref(), "unit": a.unit.as_deref() })).collect::<Vec<_>>(),
                 "assignees": assignees.iter().map(|a| &**a).collect::<Vec<_>>(),
                 "logs": logs.iter().map(|(s, e)| json!([&**s, e.as_deref()])).collect::<Vec<_>>(),
             } } }),
@@ -56,6 +79,14 @@ impl RecordAction {
                 start: text("start"),
                 due: text("due"),
                 estimate: text("estimate"),
+                assertions: args
+                    .get("assertions")
+                    .and_then(J::as_array)
+                    .map(|all| {
+                        let part = |a: &J, k: &str| a.get(k).and_then(J::as_str).map(Arc::from);
+                        all.iter().filter_map(|a| Some(DraftAssertion { predicate: part(a, "predicate")?, object: part(a, "object"), quantity: part(a, "quantity"), unit: part(a, "unit") })).collect()
+                    })
+                    .unwrap_or_default(),
                 assignees: args.get("assignees")?.as_array()?.iter().filter_map(|a| a.as_str().map(Arc::from)).collect(),
                 logs: args.get("logs")?.as_array()?.iter().filter_map(|l| Some((Arc::from(l.get(0)?.as_str()?), l.get(1).and_then(J::as_str).map(Arc::from)))).collect(),
             }),
@@ -70,12 +101,22 @@ mod tests {
 
     #[test]
     fn every_action_round_trips() {
-        let create = RecordAction::Create { identity: "r_new".into(), head: " Buy milk ".into(), body: "".into(), slug: Some("milk".into()), quantity: None, start: Some("2026-11-28".into()), due: None, estimate: Some("30".into()), assignees: vec!["@ana".into()], logs: vec![("2026-11-27T09:00:00-03:00".into(), None)] };
+        let needs = DraftAssertion { predicate: "c_needs".into(), object: Some("r_dairy".into()), quantity: Some("2".into()), unit: None };
+        let create = RecordAction::Create { identity: "r_new".into(), head: " Buy milk ".into(), body: "".into(), slug: Some("milk".into()), quantity: None, start: Some("2026-11-28".into()), due: None, estimate: Some("30".into()), assertions: vec![needs], assignees: vec!["@ana".into()], logs: vec![("2026-11-27T09:00:00-03:00".into(), None)] };
         let all = [RecordAction::Assign { record: 7, person: u64::MAX, on: true }, RecordAction::Assign { record: 7, person: 9, on: false }, create];
         for a in all {
             assert_eq!(RecordAction::parse(&a.json()), Some(a.clone()), "{}", a.json());
         }
         assert_eq!(RecordAction::parse(r#"{"assert":{"record":7}}"#), None, "another crate's action");
         assert_eq!(RecordAction::parse("not json"), None);
+    }
+
+    #[test]
+    fn a_draft_editors_entry_is_an_assertion_to_create_with() {
+        let pinned = DraftAssertion::from_entry(r#"{"concept":"needs","pinned":"c_needs","target":"r_dairy","address":null,"amount":"2","unit":null}"#);
+        assert_eq!(pinned, Some(DraftAssertion { predicate: "c_needs".into(), object: Some("r_dairy".into()), quantity: Some("2".into()), unit: None }));
+        let named = DraftAssertion::from_entry(r#"{"concept":"see","pinned":null,"target":null,"address":"https://example.org","amount":null,"unit":null}"#);
+        assert_eq!(named.map(|a| (a.predicate, a.object)), Some(("see".into(), Some("https://example.org".into()))));
+        assert_eq!(DraftAssertion::from_entry(r#"{"concept":"","pinned":null}"#), None, "no concept: nothing to assert");
     }
 }

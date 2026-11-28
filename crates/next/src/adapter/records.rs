@@ -1,0 +1,466 @@
+//! The Record tools' typed queries and actions (`lince_tools_records::{queries, actions}`), answered
+//! by the adapter (`main`'s one-off for the Records workstream, 27 November).
+//!
+//! - **`record {id}`**: one Record, live, through the adapter's ordinary watched path: a Protein of
+//!   `uid_eq` asking for the subscription's fields, so the backend's revisioned rows, windows and
+//!   patches serve it like any Area's query (transport DECISIONS-BUS D3).
+//! - **`people matching: {text}`**: People — Records of kind person — whose title or slug contains
+//!   the text, ignoring case, by title, at most `queries::PEOPLE` (RV41 changed). Computed
+//!   (`super::computed`).
+//! - **`extensions of record {id}` / `extension schemas`**: the backend's extension inspection, one
+//!   row per pair of Record and schema with an identity of its own (`ext:{record}:{schema}`, or
+//!   `ext:{schema}` without a Record), so two Records' values never share a cell (RE-17). Computed.
+//! - **`find records: {json}`**: the Records a creation form's fields match (RC25, RC30): for each
+//!   condition the field's text (trimmed, lower-cased) appears in the Record's value; by title, at
+//!   most `queries::FIND`. Computed.
+//! - **Writes of `schema_values`**: `RecordExtensions::Apply` with the revisions the editor read
+//!   (RX46, RX49).
+//! - **`RecordAction::Assign`**: the assignment meaning's assertion added or retracted through the
+//!   edit journal (RV42); **`RecordAction::Create`**: one creation from the form's draft, its
+//!   identity fixed when the form opened (RC49–RC54).
+//! - **The `assignees` field** of every row: each person's Record id added, since Content keys
+//!   people by id (RE-15).
+//!
+//! A Record query names its Records by Content's ids; a Record this run has not seen yet has no
+//! uid here, and its query answers with no rows (the view shows the Record unavailable). The
+//! Program interns a saved view's uid when it declares it (`crate::records`).
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock, Mutex};
+
+use lince_tools_records::actions::{DraftAssertion, RecordAction};
+use lince_tools_records::queries::{self, RecordQuery};
+use serde_json::{Value as J, json};
+
+use super::computed::{Event, Query, Rows};
+use super::lock;
+use super::rows::Interner;
+use crate::bus::{FieldId, MutationId, MutationOk, RecordId, SubDemand, SubId, Value};
+use crate::fields;
+
+/// The `assignees` field (the Records' range, 63–79).
+pub static ASSIGNEES: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("assignees"));
+/// The `schema_values` field: a write of it applies or hides a schema's values (RE-17).
+static SCHEMA_VALUES: LazyLock<Option<FieldId>> = LazyLock::new(|| fields::id("schema_values"));
+
+/// Refused when the assignment meaning is not bound (RV42).
+const NO_ASSIGNMENT: &str = "Assignment meaning unavailable; inspect feature meanings";
+
+/// A query of the Record tools the adapter computes.
+pub enum Computed {
+    /// No rows: a Record this run has not seen.
+    Empty,
+    /// People whose title or slug contains `text` (lower-cased, trimmed).
+    People { text: String },
+    /// The schemas a Record (its uid) may use, or every schema without one; `uids` makes the
+    /// schemas' ids.
+    Extensions { record: Option<String>, uids: Arc<Mutex<Interner>> },
+    /// A creation form's conditions: field name and its text (lower-cased, trimmed, not blank).
+    Find { conditions: Vec<(String, String)> },
+}
+
+impl Query for Computed {
+    /// Every computed result follows the data; nothing changes an empty one.
+    fn concerns(&self, event: &Event<'_>, _rows: Option<&[J]>) -> bool {
+        !matches!(self, Computed::Empty) && event.data()
+    }
+
+    fn rows<'a>(&'a self, engine: &'a engine::Engine) -> Rows<'a> {
+        Box::pin(async move {
+            match self {
+                Computed::Empty => Ok(Vec::new()),
+                Computed::People { text } => Ok(people(&records(engine, &json!([{ "kind_eq": "person" }]), &["slug"]).await?, text)),
+                Computed::Extensions { record, uids } => {
+                    let inspection = engine.inspect_extensions(record.as_deref(), true, &[], None).await.map_err(|e| e.to_string())?;
+                    let mut uids = lock(uids);
+                    Ok(extension_rows(&inspection, |uid| uids.id(uid)))
+                }
+                Computed::Find { conditions } => {
+                    // A title or description condition narrows in the backend first: its text
+                    // predicate reads both, so it keeps every match.
+                    let filter = match conditions.iter().find(|(f, _)| f == "head" || f == "body") {
+                        Some((_, text)) => json!([{ "text_contains": text }]),
+                        None => json!([]),
+                    };
+                    let mut asked: Vec<&str> = vec!["slug"];
+                    asked.extend(conditions.iter().map(|(f, _)| f.as_str()).filter(|f| FIND_FIELDS.contains(f)));
+                    Ok(found(&records(engine, &filter, &asked).await?, conditions))
+                }
+            }
+        })
+    }
+}
+
+/// The fields a creation form's conditions may name (RC25).
+const FIND_FIELDS: [&str; 7] = ["head", "body", "slug", "quantity", "start_date", "due_date", "estimate_min"];
+
+/// Records matching `filter`, by title, with `head` and the `fields` asked.
+async fn records(engine: &engine::Engine, filter: &J, fields: &[&str]) -> Result<Vec<J>, String> {
+    let mut asked = vec!["uid", "head"];
+    for f in fields {
+        if !asked.contains(f) {
+            asked.push(f);
+        }
+    }
+    let protein: protein::Protein = serde_json::from_value(json!({ "source": "record", "where": filter, "fields": asked, "order": [{ "asc": "head" }] })).map_err(|e| e.to_string())?;
+    protein::execute(&engine.store, &protein).await.map_err(|e| format!("Records unavailable: {e}"))
+}
+
+/// A value as a condition reads it: text lower-cased, numbers as written (RC25).
+fn text_of(v: Option<&J>) -> Option<String> {
+    match v? {
+        J::String(s) => Some(s.to_lowercase()),
+        J::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// A row as the Record tools' lists show it: identity, title, slug.
+fn listed(r: &J) -> J {
+    json!({ "uid": r.get("uid"), "head": r.get("head"), "slug": r.get("slug") })
+}
+
+/// People whose title or slug contains `text`, at most [`queries::PEOPLE`] (RV41).
+fn people(rows: &[J], text: &str) -> Vec<J> {
+    let hit = |r: &J, k: &str| text_of(r.get(k)).is_some_and(|v| v.contains(text));
+    rows.iter().filter(|r| text.is_empty() || hit(r, "head") || hit(r, "slug")).take(queries::PEOPLE as usize).map(listed).collect()
+}
+
+/// The rows every condition matches, in the query's order, at most [`queries::FIND`] (RC25, RC30,
+/// RC34). A condition on a field the form does not offer matches nothing.
+fn found(rows: &[J], conditions: &[(String, String)]) -> Vec<J> {
+    let matches = |r: &J| conditions.iter().all(|(f, t)| FIND_FIELDS.contains(&f.as_str()) && text_of(r.get(f)).is_some_and(|v| v.contains(t.as_str())));
+    rows.iter().filter(|r| matches(r)).take(queries::FIND as usize).map(listed).collect()
+}
+
+/// One row per schema of `inspection` (RE-17): `name`, the definition as JSON in `schema` (its
+/// `id` from `id_of`; each preset with the names of its concept, target and unit) and the
+/// Record's values as JSON in `schema_values` (null without a Record).
+fn extension_rows(inspection: &nucleus::record_extension::Inspection, mut id_of: impl FnMut(&str) -> RecordId) -> Vec<J> {
+    let label = |uid: Option<&str>| uid.and_then(|u| inspection.labels.get(u)).cloned();
+    inspection
+        .schemas
+        .iter()
+        .map(|d| {
+            let fields: Vec<J> = d
+                .schema
+                .fields
+                .iter()
+                .map(|f| {
+                    let choices: Vec<J> = f
+                        .choices
+                        .iter()
+                        .map(|c| {
+                            let presets: Vec<J> = c
+                                .assertions
+                                .iter()
+                                .map(|p| json!({ "predicate": p.predicate, "predicate_name": label(Some(&p.predicate)), "object": p.object, "object_name": label(p.object.as_deref()), "quantity": p.quantity, "unit": p.unit, "unit_name": label(p.unit.as_deref()) }))
+                                .collect();
+                            json!({ "id": c.id, "name": c.name, "archived": c.archived, "assertions": presets })
+                        })
+                        .collect();
+                    json!({ "id": f.id, "name": f.name, "kind": f.kind, "archived": f.archived, "choices": choices })
+                })
+                .collect();
+            let schema = json!({ "id": id_of(&d.uid), "revision": d.revision, "editable": d.editable, "fields": fields });
+            let values = inspection.record.as_ref().map(|_| {
+                let v = inspection.values.get(&d.uid);
+                json!({ "attached": v.is_some_and(|v| v.attached), "revision": v.map_or(0, |v| v.revision), "writable": inspection.writable.contains(&d.uid), "fields": v.map(|v| v.fields.clone()).unwrap_or_default() })
+            });
+            let uid = match &inspection.record {
+                Some(r) => format!("ext:{r}:{}", d.uid),
+                None => format!("ext:{}", d.uid),
+            };
+            json!({ "uid": uid, "name": d.schema.name, "schema": schema, "schema_values": values })
+        })
+        .collect()
+}
+
+/// Whether `field` is one the Record tools write themselves (`Adapter::records_write`).
+pub fn writes(field: FieldId) -> bool {
+    Some(field) == *SCHEMA_VALUES
+}
+
+/// The Record and schema of a pair's row identity (`ext:{record}:{schema}`).
+fn pair_of(uid: &str) -> Option<(&str, &str)> {
+    uid.strip_prefix("ext:")?.split_once(':')
+}
+
+/// The Protein of one Record (RV8), asking for `demand`'s fields (every field when it names none).
+fn record_protein(uid: &str, demand: &SubDemand) -> Arc<str> {
+    let mut q = json!({ "source": "record", "where": [{ "uid_eq": uid }], "limit": 1 });
+    if !demand.fields.is_empty() {
+        let mut asked = vec!["uid", "kind"];
+        asked.extend(demand.fields.iter().filter_map(|f| fields::name(*f)).filter(|n| *n != "uid" && *n != "kind"));
+        q["fields"] = json!(asked);
+    }
+    Arc::from(q.to_string())
+}
+
+/// The people of an `assignees` value, each with its Record id (`id`) beside its uid (RE-15).
+pub fn assignees(items: &[J], interner: &mut Interner) -> Value {
+    let list: Vec<J> = items
+        .iter()
+        .map(|a| {
+            let mut a = a.clone();
+            if let Some(id) = a.get("uid").and_then(J::as_str).map(|uid| interner.id(uid))
+                && let Some(o) = a.as_object_mut()
+            {
+                o.insert("id".into(), J::from(id));
+            }
+            a
+        })
+        .collect();
+    Value::Text(Arc::from(J::Array(list).to_string()))
+}
+
+/// What a write of a pair's `schema_values` asks (RX46, RX49): its values (none when hiding), whether
+/// to hide, the values' revision the editor read and the schema's, when it says.
+fn extension_write(text: &str) -> Result<(BTreeMap<String, J>, bool, u64, Option<u64>), Arc<str>> {
+    let j: J = serde_json::from_str(text).map_err(|_| Arc::<str>::from("These values could not be read"))?;
+    let remove = j.get("remove").and_then(J::as_bool).unwrap_or(false);
+    // The backend hides a schema without editing its values.
+    let values = match remove {
+        true => BTreeMap::new(),
+        false => j.get("fields").and_then(J::as_object).map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default(),
+    };
+    Ok((values, remove, j.get("revision").and_then(J::as_u64).unwrap_or(0), j.get("schema_revision").and_then(J::as_u64)))
+}
+
+/// The creation of a form's draft (RC49–RC54): title and description as typed, slug and quantity
+/// trimmed (no quantity: 0), start, due and estimate when given (an estimate that is not a number
+/// refuses; NaN and infinities are no estimate, RC56), the work logs; its assertions, then one
+/// assignment per assignee (RC52).
+#[expect(clippy::too_many_arguments, reason = "the fields of RecordAction::Create, destructured")]
+fn draft(identity: &str, head: &str, body: &str, slug: Option<&str>, quantity: Option<&str>, start: Option<&str>, due: Option<&str>, estimate: Option<&str>, assertions: &[DraftAssertion], assignees: &[Arc<str>], logs: &[(Arc<str>, Option<Arc<str>>)]) -> Result<engine::record_creation::Draft, Arc<str>> {
+    if !nucleus::valid_uid(identity, "r") {
+        return Err(Arc::from("The new Record's identity is invalid; reopen the form"));
+    }
+    let given = |v: Option<&str>| v.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+    let mut work = serde_json::Map::new();
+    if let Some(start) = given(start) {
+        work.insert("start".into(), J::String(start));
+    }
+    if let Some(due) = given(due) {
+        work.insert("due".into(), J::String(due));
+    }
+    if let Some(estimate) = given(estimate) {
+        let minutes: f64 = estimate.parse().map_err(|_| Arc::<str>::from("Enter an estimate in minutes"))?;
+        if minutes.is_finite() {
+            work.insert("estimate_min".into(), json!(minutes));
+        }
+    }
+    let logs: Vec<J> = logs.iter().filter(|(s, _)| !s.trim().is_empty()).map(|(s, e)| json!({ "start": s.trim(), "end": given(e.as_deref()) })).collect();
+    if !logs.is_empty() {
+        work.insert("logs".into(), J::Array(logs));
+    }
+    let owned = |a: &Option<Arc<str>>| a.as_deref().map(str::to_string);
+    let assertions = assertions
+        .iter()
+        .map(|a| engine::record_creation::Assertion { predicate: a.predicate.to_string(), object: owned(&a.object), quantity: owned(&a.quantity), unit: owned(&a.unit) })
+        .chain(assignees.iter().filter_map(|a| given(Some(a))).map(|a| engine::record_creation::Assertion { predicate: "feature:assignment".into(), object: Some(a), quantity: None, unit: None }))
+        .collect();
+    Ok(engine::record_creation::Draft { uid: identity.to_string(), head: head.to_string(), body: body.to_string(), slug: given(slug), quantity: given(quantity).unwrap_or_else(|| "0".into()), assertions, work: J::Object(work), file_origin: None })
+}
+
+impl super::Adapter {
+    /// A subscription to one of the Record tools' queries: the Protein to watch for one Record,
+    /// or `None` when it is computed here (or closed).
+    pub(super) fn records_subscribe(&mut self, sub: SubId, query: RecordQuery, demand: &SubDemand) -> Option<Arc<str>> {
+        let uid = |interner: &Arc<Mutex<Interner>>, record: RecordId| lock(interner).uid(record).map(|u| u.to_string());
+        let computed = match query {
+            RecordQuery::Record { record } => match uid(&self.interner, record) {
+                Some(uid) => return Some(record_protein(&uid, demand)),
+                None => Computed::Empty,
+            },
+            RecordQuery::People { text } => Computed::People { text: text.trim().to_lowercase() },
+            RecordQuery::Extensions { record: None } => Computed::Extensions { record: None, uids: Arc::clone(&self.interner) },
+            RecordQuery::Extensions { record: Some(record) } => match uid(&self.interner, record) {
+                Some(uid) => Computed::Extensions { record: Some(uid), uids: Arc::clone(&self.interner) },
+                None => Computed::Empty,
+            },
+            RecordQuery::Find { conditions } => Computed::Find { conditions: conditions.iter().map(|(f, t)| (f.to_string(), t.trim().to_lowercase())).filter(|(_, t)| !t.is_empty()).collect() },
+        };
+        self.computed_subscribe(sub, Arc::new(computed), demand);
+        None
+    }
+
+    /// A write of a pair's `schema_values`: the backend's `RecordExtensions::Apply` with the
+    /// revisions the editor read (RX46, RX49); its answer is `id`'s receipt.
+    pub(super) async fn records_write(&mut self, id: MutationId, pair: RecordId, value: Value) {
+        let result = self.extension_apply(pair, &value).await;
+        self.receipt(id, result);
+    }
+
+    async fn extension_apply(&mut self, pair: RecordId, value: &Value) -> Result<MutationOk, Arc<str>> {
+        let uid = lock(&self.interner).uid(pair).cloned().ok_or_else(|| Arc::<str>::from("unknown Record"))?;
+        let (record, schema) = pair_of(&uid).ok_or_else(|| Arc::<str>::from("These fields are read only or unavailable"))?;
+        let Value::Text(text) = value else { return Err(Arc::from("These values could not be read")) };
+        let (values, remove, expected_revision, schema_revision) = extension_write(text)?;
+        // The schema's revision the editor read, else the newest result's.
+        let expected_schema_revision = schema_revision
+            .or_else(|| self.computed.values().filter_map(|c| c.result.as_ref()).flat_map(|r| r.rows().iter()).find(|r| r.get("uid").and_then(J::as_str) == Some(&*uid)).and_then(|r| r.get("schema")?.get("revision")?.as_u64()))
+            .ok_or_else(|| Arc::<str>::from("Reload the schema before applying your draft"))?;
+        let request = nucleus::record_extension::Request::Apply { id: nucleus::new_uid("op"), schema: schema.to_string(), expected_revision, expected_schema_revision, values, remove };
+        self.act(engine::actions::Action::RecordExtensions { target: Some(record.to_string()), request }).await
+    }
+
+    /// One of the Record tools' typed actions; its answer is `id`'s receipt.
+    pub(super) async fn records_action(&mut self, session: &mut transport::Session, id: MutationId, action: RecordAction) {
+        match action {
+            RecordAction::Assign { record, person, on } => match self.assignment(record, person, on).await {
+                Ok(Some(mutation)) => self.journal(session, id, record, mutation, Vec::new()).await,
+                Ok(None) => self.receipt(id, Ok(MutationOk { record_rev: 0, warnings: Vec::new(), created: None })),
+                Err(reason) => self.receipt(id, Err(reason)),
+            },
+            RecordAction::Create { identity, head, body, slug, quantity, start, due, estimate, assertions, assignees, logs } => {
+                let result = match draft(&identity, &head, &body, slug.as_deref(), quantity.as_deref(), start.as_deref(), due.as_deref(), estimate.as_deref(), &assertions, &assignees, &logs) {
+                    Ok(draft) => self.act(engine::actions::Action::CreateRecordDraft { draft }).await,
+                    Err(reason) => Err(reason),
+                };
+                self.receipt(id, result);
+            }
+        }
+    }
+
+    /// The change that makes `person` assigned to `record` (`on`) or not: the assignment meaning's
+    /// assertion added or retracted (RV42); `None` when it already is as asked.
+    async fn assignment(&mut self, record: RecordId, person: RecordId, on: bool) -> Result<Option<engine::record_change::Mutation>, Arc<str>> {
+        use engine::record_change::Mutation;
+        let (record, person) = {
+            let interner = lock(&self.interner);
+            (interner.uid(record).map(|u| u.to_string()), interner.uid(person).map(|u| u.to_string()))
+        };
+        let (Some(record), Some(person)) = (record, person) else { return Err(Arc::from("unknown Record")) };
+        let pool = &self.runtime.engine.store.pool;
+        let binding = match store::vocabulary::feature_binding(pool, "assignment").await {
+            Ok(b) if !b.write_concept_uid.is_empty() => b,
+            _ => return Err(Arc::from(NO_ASSIGNMENT)),
+        };
+        let assertions = store::assertions::for_subjects(pool, std::slice::from_ref(&record)).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+        let held = assertions.into_iter().find(|a| binding.concept_uids.contains(&a.predicate_uid) && a.object_uid.as_deref() == Some(person.as_str()));
+        Ok(match (on, held) {
+            (true, None) => Some(Mutation::Assertion { predicate: binding.write_concept_uid, object: Some(person), quantity: None, unit: None }),
+            (false, Some(a)) => Some(Mutation::RetractAssertion { assertion: a.uid }),
+            _ => None,
+        })
+    }
+
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nucleus::record_extension::{Choice, Definition, Field, FieldKind, Inspection, Preset, Schema, Values};
+
+    #[test]
+    fn a_record_is_one_uid_watch_asking_for_its_fields() {
+        let demand = |names: &[&str]| SubDemand { live: true, window: 0..u32::MAX, fields: names.iter().filter_map(|n| fields::id(n)).collect(), keys_only: false };
+        let q: J = serde_json::from_str(&record_protein("r_A", &demand(&["head", "assignees", "start_date"]))).expect("json");
+        assert_eq!(q["where"], json!([{ "uid_eq": "r_A" }]));
+        assert_eq!(q["fields"], json!(["uid", "kind", "head", "assignees", "start_date"]), "uid and kind first, then the demand's");
+        assert_eq!(q["limit"], 1);
+        let (protein, arrange) = super::super::translate::split_arrange(&record_protein("r_A", &demand(&[]))).expect("a Protein");
+        assert!(protein.fields.is_none() && arrange.is_none(), "no fields asked: every field");
+    }
+
+    #[test]
+    fn people_match_title_or_slug_ignoring_case_at_most_a_hundred() {
+        let rows: Vec<J> = (0..150).map(|i| json!({ "uid": format!("r_{i}"), "head": format!("Person {i}"), "slug": if i == 7 { json!("ana.maria") } else { J::Null }, "kind": "person" })).collect();
+        assert_eq!(people(&rows, "").len(), 100, "RV41: at most 100");
+        let ana = people(&rows, "maria");
+        assert_eq!(ana, vec![json!({ "uid": "r_7", "head": "Person 7", "slug": "ana.maria" })]);
+        assert_eq!(people(&rows, "person 14").len(), 11, "14 and 140–149");
+    }
+
+    #[test]
+    fn found_rows_match_every_condition_in_the_querys_order() {
+        let rows = vec![
+            json!({ "uid": "r_1", "head": "Buy milk", "slug": "milk", "quantity": "2", "estimate_min": 30 }),
+            json!({ "uid": "r_2", "head": "Buy bread", "slug": null, "quantity": "-1", "estimate_min": 15.5 }),
+            json!({ "uid": "r_3", "head": "Sell milk", "slug": "sell", "quantity": "2" }),
+        ];
+        let c = |pairs: &[(&str, &str)]| pairs.iter().map(|(f, t)| (f.to_string(), t.to_string())).collect::<Vec<_>>();
+        let uids = |v: Vec<J>| v.iter().map(|r| r["uid"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+        assert_eq!(uids(found(&rows, &c(&[]))), ["r_1", "r_2", "r_3"], "no condition: every Record");
+        assert_eq!(uids(found(&rows, &c(&[("head", "milk")]))), ["r_1", "r_3"]);
+        assert_eq!(uids(found(&rows, &c(&[("head", "milk"), ("quantity", "2"), ("slug", "mil")]))), ["r_1"]);
+        assert_eq!(uids(found(&rows, &c(&[("estimate_min", "15.5")]))), ["r_2"], "numbers as written");
+        assert_eq!(uids(found(&rows, &c(&[("slug", "s")]))), ["r_3"], "a Record without the value does not match");
+        assert!(found(&rows, &c(&[("kind", "plain")])).is_empty(), "a field the form does not offer matches nothing");
+        assert_eq!(found(&rows, &c(&[("head", "milk")]))[0], json!({ "uid": "r_1", "head": "Buy milk", "slug": "milk" }));
+    }
+
+    fn inspection(record: Option<&str>) -> Inspection {
+        let preset = Preset { predicate: "c_need".into(), object: Some("r_dairy".into()), quantity: Some("2".into()), unit: None };
+        let field = Field { id: "state".into(), name: "State".into(), kind: FieldKind::Select, archived: false, choices: vec![Choice { id: "open".into(), name: "Open".into(), archived: false, assertions: vec![preset] }] };
+        let mut i = Inspection { record: record.map(String::from), schemas: vec![Definition { uid: "r_S".into(), revision: 3, schema: Schema { name: "Task".into(), fields: vec![field] }, editable: true }], ..Default::default() };
+        i.labels.insert("c_need".into(), "needs".into());
+        i.labels.insert("r_dairy".into(), "Dairy".into());
+        if record.is_some() {
+            i.values.insert("r_S".into(), Values { revision: 5, attached: true, fields: BTreeMap::from([("state".into(), json!("open"))]) });
+            i.writable.push("r_S".into());
+        }
+        i
+    }
+
+    #[test]
+    fn extension_rows_are_one_per_pair_with_the_editors_shapes() {
+        let rows = extension_rows(&inspection(Some("r_A")), |uid| if uid == "r_S" { 42 } else { 0 });
+        assert_eq!(rows.len(), 1);
+        let r = &rows[0];
+        assert_eq!((r["uid"].clone(), r["name"].clone()), (json!("ext:r_A:r_S"), json!("Task")));
+        assert_eq!(pair_of(r["uid"].as_str().unwrap_or("")), Some(("r_A", "r_S")));
+        assert_eq!((r["schema"]["id"].clone(), r["schema"]["revision"].clone(), r["schema"]["editable"].clone()), (json!(42), json!(3), json!(true)));
+        let field = &r["schema"]["fields"][0];
+        assert_eq!(field["kind"], "select", "the editor's kinds: text, number, boolean, select, multi_select");
+        let preset = &field["choices"][0]["assertions"][0];
+        assert_eq!((preset["predicate_name"].clone(), preset["object_name"].clone(), preset["unit_name"].clone()), (json!("needs"), json!("Dairy"), J::Null));
+        assert_eq!(r["schema_values"], json!({ "attached": true, "revision": 5, "writable": true, "fields": { "state": "open" } }));
+        let none = extension_rows(&inspection(None), |_| 42);
+        assert_eq!((none[0]["uid"].clone(), none[0]["schema_values"].clone()), (json!("ext:r_S"), J::Null), "without a Record: schemas only");
+        assert_eq!(pair_of("ext:r_S"), None, "no Record to write to");
+    }
+
+    #[test]
+    fn an_extension_write_hides_without_values() {
+        let (values, remove, rev, srev) = extension_write(r#"{"attached":true,"revision":5,"writable":true,"fields":{"state":"done"},"remove":false,"schema_revision":3}"#).expect("a write");
+        assert_eq!((values, remove, rev, srev), (BTreeMap::from([("state".into(), json!("done"))]), false, 5, Some(3)));
+        let (values, remove, _, srev) = extension_write(r#"{"fields":{"state":"done"},"remove":true}"#).expect("a write");
+        assert!(values.is_empty() && remove && srev.is_none(), "the backend refuses values with a removal");
+        assert!(extension_write("not json").is_err());
+    }
+
+    #[test]
+    fn assignees_carry_each_persons_record_id() {
+        let mut interner = Interner::default();
+        let Value::Text(t) = assignees(&[json!({ "uid": "r_P", "head": "Ana", "assertion": "a_1" })], &mut interner) else { panic!("text") };
+        let v: J = serde_json::from_str(&t).expect("json");
+        assert_eq!(v[0]["id"].as_u64(), Some(interner.id("r_P")));
+        assert_eq!(v[0]["head"], "Ana");
+        // Every row the adapter translates carries them: the Record query's assignees as a row's
+        // value (`rows::value`), as Content's people picker reads them.
+        let field = fields::id("assignees").expect("the catalogue names assignees");
+        let Value::Text(t) = super::super::rows::value(field, &json!([{ "uid": "r_Q", "head": "Bia" }, { "uid": "r_P", "head": "Ana" }]), &mut interner) else { panic!("text") };
+        let v: J = serde_json::from_str(&t).expect("json");
+        assert_eq!((v[0]["id"].as_u64(), v[1]["id"].as_u64()), (Some(interner.id("r_Q")), Some(interner.id("r_P"))));
+    }
+
+    #[test]
+    fn a_creation_is_one_draft_with_the_forms_identity() {
+        let id = nucleus::new_uid("r");
+        let logs = [(Arc::from(" 2026-11-27T09:00:00-03:00 "), None), (Arc::from("  "), Some(Arc::from("x")))];
+        let needs = DraftAssertion { predicate: "c_needs".into(), object: Some("r_dairy".into()), quantity: Some("2".into()), unit: None };
+        let d = draft(&id, " Buy milk ", "", Some(" milk "), Some(" 3.125 "), Some("2026-11-28"), Some(" "), Some("30"), &[needs], &[Arc::from("@ana"), Arc::from(" ")], &logs).expect("a draft");
+        assert_eq!((d.uid.as_str(), d.head.as_str(), d.slug.as_deref(), d.quantity.as_str()), (id.as_str(), " Buy milk ", Some("milk"), "3.125"), "RC49: the title as typed, slug and quantity trimmed");
+        assert_eq!(d.work, json!({ "start": "2026-11-28", "estimate_min": 30.0, "logs": [{ "start": "2026-11-27T09:00:00-03:00", "end": null }] }));
+        assert_eq!(d.assertions.len(), 2, "RC52: its assertions, then one assignment per assignee row that is not blank");
+        assert_eq!((d.assertions[0].predicate.as_str(), d.assertions[0].object.as_deref(), d.assertions[0].quantity.as_deref()), ("c_needs", Some("r_dairy"), Some("2")));
+        assert_eq!((d.assertions[1].predicate.as_str(), d.assertions[1].object.as_deref()), ("feature:assignment", Some("@ana")));
+        assert!(d.validate().is_ok(), "the backend's own checks pass");
+        let none = draft(&id, "", "", None, None, None, None, Some("NaN"), &[], &[], &[]).expect("a draft");
+        assert_eq!((none.quantity.as_str(), none.work.clone()), ("0", json!({})), "RC49: no quantity is 0; RC56: NaN is no estimate");
+        assert_eq!(draft(&id, "", "", None, None, None, None, Some("soon"), &[], &[], &[]).err().as_deref(), Some("Enter an estimate in minutes"));
+        assert!(draft("r_new", "", "", None, None, None, None, None, &[], &[], &[]).is_err(), "an identity that is not a Record uid");
+    }
+}

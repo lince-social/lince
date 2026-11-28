@@ -24,10 +24,13 @@ pub enum RecordQuery {
     /// may see (at most 256 saved ones, plus those attached to the Record). One row per pair of
     /// Record and schema — its own id, so two Records' values never share a cell — with `name`, the
     /// schema's definition as JSON in `schema` (`{"id", "revision", "editable", "fields": [{"id",
-    /// "name", "kind", "archived", "choices": [{"id", "name", "archived", "assertions": [..]}]}]}`)
-    /// and the Record's values as JSON in `schema_values` (`{"attached", "revision", "writable",
-    /// "fields": {field id: value}}`; null without a Record). A write of `schema_values`
-    /// (`{"fields": {..}, "remove": bool}`) applies them (RX46) or hides the schema (RX49).
+    /// "name", "kind", "archived", "choices": [{"id", "name", "archived", "assertions":
+    /// [{"predicate", "predicate_name", "object", "object_name", "quantity", "unit",
+    /// "unit_name"}]}]}]}`, the names when the backend has them) and the Record's values as JSON in
+    /// `schema_values` (`{"attached", "revision", "writable", "fields": {field id: value}}`; null
+    /// without a Record). A write of `schema_values` (`{"fields": {..}, "remove": bool, "revision":
+    /// the values' revision read, "schema_revision": the schema's}`) applies them (RX46) or hides
+    /// the schema (RX49).
     Extensions { record: Option<RecordId> },
     /// Records that match a creation form's fields (RC20–RC30, changed: one windowed query
     /// re-issued as the fields change, `05k`): for each condition, the field's text (trimmed,

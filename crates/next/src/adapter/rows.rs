@@ -100,6 +100,8 @@ pub fn value(field: FieldId, v: &serde_json::Value, interner: &mut Interner) -> 
         J::String(s) if field == fields::QUANTITY => s.parse::<f64>().map_or_else(|_| Value::Text(Arc::from(s.as_str())), Value::Float),
         J::String(s) if Some(field) == *SOURCE_RECORD => Value::Ids(Arc::from([interner.id(s)])),
         J::String(s) => Value::Text(Arc::from(s.as_str())),
+        // A Record's assignees, each with its person's Record id (`records`, RE-15).
+        J::Array(items) if Some(field) == *super::records::ASSIGNEES => super::records::assignees(items, interner),
         J::Array(items) if ID_LISTS.contains(&Some(field)) => {
             let mut ids: Vec<RecordId> = Vec::with_capacity(items.len());
             for uid in items.iter().filter_map(J::as_str) {

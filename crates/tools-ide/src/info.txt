@@ -1,0 +1,18 @@
+The IDE edits local text files in tabs, on the code editor. A file is opened through the interface's file picker (Open…), or from a project folder you add under Folders. Lince reaches only the files and folders you picked: opening a folder creates no File Records and no copies.
+
+Saving writes the file only if it still holds what was read. A file that changed on disk is read again when it has no unsaved edits; with unsaved edits you review the disk version and keep one. Autosave (Settings) saves a file 2 or 5 seconds after its last edit.
+
+Keys: Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+O opens, Ctrl+W closes the tab, Ctrl+Tab goes to the next tab. Ctrl+F finds, Ctrl+H replaces, Ctrl+G goes to a line, F3 and Shift+F3 go to the next and previous match, Ctrl+Shift+F searches the project's files on disk. Tab and Shift+Tab indent and outdent the selected lines. Ctrl+Z undoes, Ctrl+Y redoes.
+
+Language tools use programs installed on this machine; connecting is manual and downloads nothing. Open a file, then Language tools, and check the three fields of its language. Each is a JSON list: the executable, then its arguments. Use PATH names or full paths; "~", "$HOME", aliases and pipes are not expanded. [] disables a command. Connecting or running keeps the fields as that language's settings.
+
+Language | Server | Formatter | Linter
+Bash (.sh) | ["bash-language-server","start"] | ["shfmt"] | ["shellcheck","-"]
+Nix (.nix) | ["nixd"] | ["nixfmt"] | ["statix","check","--stdin"]
+Rust (.rs) | ["rust-analyzer"] | ["rustfmt","--emit","stdout"] | none
+
+Press Connect / Restart and wait for Connected. Ctrl+Space asks for completions; press a diagnostic to go to its line. Ctrl+Shift+I (Format) uses the server when it can format, otherwise the formatter. Format with command always uses the formatter; Run linter shows what the linter writes. Formatting is one undo step and reaches the disk through Save or autosave. Disconnect leaves editing and colours as they are.
+
+If a tool is missing, run "command -v" with its name in a terminal, then start Lince from that environment or enter the full path: a running Lince does not see later changes of the environment. With Nix, for example: nix shell nixpkgs#bash-language-server nixpkgs#shfmt nixpkgs#shellcheck --command lince.
+
+The tools take files up to 2 MiB, with at most four servers per IDE. Completion is plain text. Servers run with their default settings.

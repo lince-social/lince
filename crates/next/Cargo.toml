@@ -78,6 +78,7 @@ lince-tools-records = { path = "../tools-records" }
 # The file tools (the file explorer, the Operation Sand, the Command Castle, the document viewer),
 # and the typed contract of the runs the adapter carries out.
 lince-tools-files = { path = "../tools-files" }
+lince-tools-ide = { path = "../tools-ide" }
 # Folders as capabilities, listings, path search, changes of files and watching, for the file
 # tools' runs (`adapter/files.rs`): the engine-free crate the product's editor uses.
 lince-editor = { path = "../editor" }

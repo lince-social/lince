@@ -194,4 +194,4 @@ Figures and the split are in `DECISIONS.md`, "Measurements (28 November, round 3
    animations (the Stage's); band drag (TC106: the owner's decision).
 
 **Blocked, noted:** sound cues (TC82–TC87: the media core's audio; the settings are kept and saved); a
-Simulation's progress (the backend's runner reports none: the panel's bar shows when it does).
+Simulation's progress (the backend's runner reports each step since `869f9396`, 28 November, and the adapter's run passes it on; written and compiled only, never run — check that the panel's bar shows).

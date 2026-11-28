@@ -217,6 +217,9 @@ struct Router {
     batch_world: FxHashMap<BatchId, WorldId>,
     record_log: bool,
     tuning: Option<Tuning>,
+    /// Influence reports asked of a row no world holds a body at: answered with no lines, so
+    /// every `DynCmd::Explain` gets its `DynContentEvent::Influence`.
+    unexplained: Vec<(Row, u32)>,
 }
 
 impl Router {
@@ -295,7 +298,10 @@ impl Router {
                 let w = self.batch_world.remove(&batch);
                 self.push(w, WorldCmd::CancelBatch { batch });
             }
-            DynCmd::Explain { row, query } => self.by_row(row, WorldCmd::Explain { row, query }),
+            DynCmd::Explain { row, query } => match self.row_world.get(&row).copied().filter(|w| self.worlds.contains_key(w)) {
+                Some(w) => self.push(Some(w), WorldCmd::Explain { row, query }),
+                None => self.unexplained.push((row, query)),
+            },
             DynCmd::Receipt { world, record, accepted } => self.push(Some(world), WorldCmd::Receipt { record, accepted }),
             DynCmd::Resume { area } => {
                 let w = self.area_world.get(&area).copied();
@@ -328,7 +334,7 @@ fn run(config: Config, mut links: Links) -> Report {
         s.register();
     }
     let mut report = Report::default();
-    let mut r = Router { worlds: BTreeMap::new(), row_world: FxHashMap::default(), area_world: FxHashMap::default(), batch_world: FxHashMap::default(), record_log: config.record_log, tuning: config.tuning };
+    let mut r = Router { worlds: BTreeMap::new(), row_world: FxHashMap::default(), area_world: FxHashMap::default(), batch_world: FxHashMap::default(), record_log: config.record_log, tuning: config.tuning, unexplained: Vec::new() };
     let mut out = Outbox::default();
     let mut rows: Vec<(Row, Pose, Vel)> = Vec::new();
     let mut scratch: Vec<(Row, Pose, Vel)> = Vec::new();
@@ -357,6 +363,9 @@ fn run(config: Config, mut links: Links) -> Report {
         }
         if stop {
             break;
+        }
+        for (row, query) in r.unexplained.drain(..) {
+            out.content.push(DynContentEvent::Influence { row, query, lines: Box::default() });
         }
 
         // Worlds.

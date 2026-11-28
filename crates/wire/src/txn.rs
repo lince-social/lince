@@ -327,6 +327,10 @@ pub enum ShellRequest {
     /// for an element pinned to the screen, the canvas under that screen (`05u` #38: an element
     /// does not know its output; the Stage finds it).
     Camera { item: ItemId, op: crate::screen::CameraOp },
+    /// The influence report of element `item` (`05z` §3): the Stage asks Dynamics for the body at
+    /// the item's placement ([`crate::DynCmd::Explain`]), which answers Content with
+    /// [`crate::DynContentEvent::Influence`] naming `query`; no lines for an item that is no body.
+    Explain { item: ItemId, query: u32 },
     /// Shows element `item` as the tooltip of control `node` of `anchor` (`slot` and `rect` as
     /// its hit region names it): in the screen layer of the output that shows the control,
     /// centred above it by [`crate::screen::place_tooltip`] and following it, in the tooltip

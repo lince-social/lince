@@ -481,6 +481,8 @@ impl Content {
                 self.areas.insert(area, AreaStatus::Paused(reason));
                 self.w.set_area_status(area, AreaStatus::Paused(reason));
             }
+            // The influence report a tool asked for (`World::explain`).
+            DynContentEvent::Influence { query, lines, .. } => self.w.influence_answer(query, lines),
             _ => {}
         }
     }

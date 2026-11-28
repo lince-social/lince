@@ -1521,3 +1521,8 @@ DR-88).
    exact lines go to main first, with the matrix and range taken from the stream's own tags;
    lavapipe with validation before the GPU (main's ruling of 27 November).
 2. *One wake-up less a video frame*: render's next steps, item 3.
+
+## From Insight, round 2 (28 November; additive, code only, never run)
+
+- `stage/mod.rs`, the request loop: `ShellRequest::Explain { item, query }` sends `DynCmd::Explain` for the item's placement row (`NO_ROW` for an item with none).
+- Dynamics answers Content itself (`DynContentEvent::Influence`); the Stage keeps nothing.

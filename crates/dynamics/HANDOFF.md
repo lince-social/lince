@@ -526,3 +526,8 @@ per second) if it wants the drawn box to follow it.
    blocked would free them.
    - The broad-phase split between sleeping and moving cards: measured not worth it (7 % of the
    step); only if the step grows elsewhere.
+
+## From Insight, round 2 (28 November; additive, code only, never run)
+
+- `thread.rs`: a `DynCmd::Explain` for a row no world holds a body at is answered at once with `DynContentEvent::Influence` and no lines (`Router::unexplained`), so every query gets its answer.
+- The evaluation itself (`Areas::explain`) is unchanged.

@@ -1958,6 +1958,12 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Fill { item, fill } => self.set_item_fill(item, fill),
                 ShellRequest::Layer { item, layer } => self.set_layer(item, layer),
                 ShellRequest::Camera { item, op } => self.camera_op_for(item, op),
+                // The influence report of an element (insight): Dynamics answers Content itself, with no
+                // lines for a row that is no body (an item with no placement asks for that row).
+                ShellRequest::Explain { item, query } => {
+                    let row = self.item_row(item).unwrap_or(crate::shell::placements::NO_ROW);
+                    self.links.dyn_cmd.send(DynCmd::Explain { row, query });
+                }
                 ShellRequest::Tooltip { item, anchor, node, slot, rect, size, anchored } => self.show_tooltip(item, anchor, node, slot, rect, size, anchored),
                 ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),

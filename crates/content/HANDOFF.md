@@ -1023,6 +1023,11 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
    (`ShellRequest::FilePicker`, `UiEvent::FileGranted` / `FileRefused`; shell b0178abc) — a
    granted file's source then goes to `DocStore::open_file` (C-92).
 
+## From Insight, round 2 (28 November; additive, code only, never run)
+
+- `src/explain.rs`: `World::explain(item)` asks Dynamics for an element's influence report through the Stage (`ShellRequest::Explain`), `World::influence(item)` reads the newest answer (tracked), `World::area_owner(area)` names an Area by its owner; `Content::dynamics` passes `DynContentEvent::Influence` on (`World::influence_answer`).
+- State is one `World::ext` entry (`explain::Reports`); nothing is asked unless a tool asks, and nothing repeats by itself.
+
 ## Components
 
 - `src/composition.rs`: user compositions (`PARITY-compositions.md`: CC1–CC10, CC14–CC18 built;

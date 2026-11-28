@@ -2018,6 +2018,19 @@ requirement needs it).
     A locker's request counts as locked (`Compositor::is_locked`). The glue still never answers
     `Event::LockRequested` (no lock surface is shown, `confirm_lock` is never called): the
     Compositor's.
+  - **Round 15, the rest of Park's file** (`crates/park/src/commands.rs`): its `keyboard` and
+    `devices` apply at start where the interface document names none
+    (`desktop::with_park_input`: the new interface keeps both in `interface.lingua`, so a
+    copied `park.json` is the fallback, checked by the same rules). Its `outputs` are the
+    displays' (`desktop_settings::apply_displays`: scale, place, adaptive sync). **Dropped, with
+    the reason:** an output's mode, refresh, rotation, colour mode and "disabled" are not
+    applied from the file — a mode set at start has no Keep or Revert, and a wrong one leaves
+    the owner without a picture; magnification waits for a host that magnifies (render's).
+  - **Round 15, hardware keys** (`crates/park/src/external_commands.rs`): the brightness,
+    volume, mute, media and capture keys now reach their commands whatever has the keyboard
+    (stage DS-118, `bindings::hardware_key`); before they ran only while nothing was focused.
+    The product's "not while a program inhibits shortcuts" is not checked: the Stage's binding
+    table does not hear `ShortcutsInhibitChanged`.
 
 - **P-89 — The canvas background is settings of the scene, and the Stage thread holds a copy**
   (round 15; chunk 5b, `canvas_background.rs`). `src/background.rs`, `adding.rs`, `window.rs`.

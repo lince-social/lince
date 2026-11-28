@@ -620,6 +620,10 @@ read first. Expect small compile errors in this round's hunks; each decision is 
   exclusion, the command that starts it again.
 - **A Terminal from the store** (P-92; `src/terminal.rs`): saved and restored, its own shell
   session, the user's shell; removing it ends the shell.
+- **Park's settings file at start** (`desktop::with_park_input`): `park.json`'s `keyboard` and
+  `devices` where `interface.lingua` names none. Dropped with the reason (DECISIONS, P-88): an
+  output's mode, refresh, rotation, colour mode and "disabled". **Hardware keys** (brightness,
+  volume, media, Print) pass keyboard focus to their commands (stage DS-118).
 - **"Window properties"** also opens the Record a selected item shows
   (`records::window_properties`); an item with no Record is the Item properties panel's
   (elements', chunk 5d).

@@ -1578,6 +1578,8 @@ DR-88).
 
 - `Stage::workspace_of_pid(pid)` (`shell/saved.rs`) and `Stage::ask_window_move(cmd, window, to)` (`shell/moves.rs`, a wrapper of `ask_workspace_move`): the Program's opening rules send a new window to a workspace and move one when the rules are applied again (the Program's P-90).
 
+- `input/bindings.rs`, `desktop_chord`: a hardware key (`hardware_key`: XF86's block, `Print`) passes keyboard focus to the binding table with any modifiers (DS-118): the Program's brightness, volume, media and capture commands ran only while nothing had the keyboard.
+
 ## From Areas (28 November; additive, code only, never run)
 
 - `crates/wire/src/cards.rs`: `AreaDef::drawn: Option<Box<DrawnArea>>` (default `None`) — the drawn shape, reach, forces, size multiplier, depth, matches and on/off of an Area the user drew, with `DrawnArea::apply(&mut AreaSpec, scale)`; re-exported from the crate root.

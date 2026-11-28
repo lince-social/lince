@@ -3182,7 +3182,10 @@ differently from what it says; **interim** something that stands in until a late
   repeat never outlives its key, whatever the modifiers did to the keysym meanwhile. With the
   keyboard on native content the key's own repeat runs the chord again as before and re-arms
   this one, which then never comes due: one command per repeat, not two. Rate 0 repeats nothing.
-  **Never run.**
+  **Hardware keys are the desktop's whatever has the keyboard** (`bindings::hardware_key`:
+  XF86's block and `Print`, in `desktop_chord`): before, a brightness, volume, media or
+  `Print` key without the logo key went to the focused element or program and its bound
+  command never ran. Unbound, such a key still goes on to the focus. **Never run.**
 - **DS-119 — A workspace's background is set by the Program** (`Stage::set_background`, the old
   `canvas_background.rs`; same round). It sets `Workspace::background` (spacing, thickness, two
   colours) and damages the outputs that show the workspace when something changed; a value that

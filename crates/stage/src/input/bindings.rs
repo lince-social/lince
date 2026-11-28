@@ -39,12 +39,24 @@ pub const CHORD_MODS: u32 = Mods::SHIFT | Mods::CTRL | Mods::ALT | Mods::SUPER;
 /// key and is not a chord `05d` §6 reserves for text editing (the logo key with A, C, X, V, Z, Y,
 /// BackSpace, Delete, Home, End or an arrow, without Alt).
 pub fn desktop_chord(mods: Mods, keysym: Keysym) -> bool {
+    // A hardware key is the desktop's with any modifiers (DS-118): brightness, volume and the
+    // media keys must run whatever has the keyboard. Unbound, it still goes on to the focus.
+    if hardware_key(keysym) {
+        return true;
+    }
     if mods.0 & Mods::SUPER == 0 {
         return false;
     }
     let editing = matches!(keysym, 0x61 | 0x63 | 0x76 | 0x78 | 0x79 | 0x7a | 0x41 | 0x43 | 0x56 | 0x58 | 0x59 | 0x5a | keysym::BACKSPACE | keysym::DELETE | keysym::HOME | keysym::END)
         || (keysym::LEFT..=keysym::DOWN).contains(&keysym);
     !editing || mods.0 & Mods::ALT != 0
+}
+
+/// Whether a keysym is a hardware key: XF86's block (brightness, volume, mute, the media keys)
+/// or `Print`. No text field types with them, so a chord bound to one is the desktop's whatever
+/// has the keyboard ([`desktop_chord`]).
+pub fn hardware_key(keysym: Keysym) -> bool {
+    (0x1008_ff00..=0x1008_ffff).contains(&keysym) || keysym == 0xff61
 }
 
 /// Modifiers and a keysym.

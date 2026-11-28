@@ -1126,7 +1126,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         groups: crate::adding::saved_groups(&scene, workspace),
         chords: stage_chords,
         repeating: crate::commands::repeating(&feed.table, opts.session),
-        input: crate::input_settings::read(&crate::commands::bindings_path(&config.data_dir)),
+        // The interface document's, then a copied `park.json`'s keyboard and devices where the
+        // document names none (P-88).
+        input: crate::desktop::with_park_input(crate::input_settings::read(&crate::commands::bindings_path(&config.data_dir)), &config.data_dir),
         arrow: crate::cursor::default_arrow(1.0),
         cameras: shown_cameras,
         arrangement: scene.workspaces.get(&workspace).map(|w| w.arrangement.clone()).unwrap_or_default(),

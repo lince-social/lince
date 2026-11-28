@@ -497,6 +497,49 @@ pub fn update(data: &Path, edit: impl FnOnce(&mut serde_json::Map<String, serde_
     Ok(settings)
 }
 
+/// Park's file also held the keyboard and the touch and tablet preferences (`keyboard`,
+/// `devices`; `crates/park/src/commands.rs`); the new interface keeps them in the interface
+/// document (`input_settings`). A `park.json` copied over still applies at start where the
+/// document names none: `input`, with the file's keyboard when the document has no keyboard and
+/// the file's devices when the document has none. The same rules check them
+/// (`input_settings::decode`); a file that does not read changes nothing. The file's `outputs`
+/// are the displays' (`desktop_settings::apply_displays`).
+pub fn with_park_input(mut input: crate::input_settings::InputSettings, data: &Path) -> crate::input_settings::InputSettings {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    let read = std::fs::File::open(data.join(FILE)).and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes));
+    if !read.is_ok_and(|n| n as u64 <= MAX_BYTES) {
+        return input;
+    }
+    let Ok(serde_json::Value::Object(file)) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return input };
+    let mut doc = serde_json::Map::new();
+    if input.keyboard.is_none()
+        && let Some(keyboard) = file.get("keyboard")
+    {
+        doc.insert("keyboard".into(), keyboard.clone());
+    }
+    if input.absolute.is_empty()
+        && let Some(devices) = file.get("devices")
+    {
+        doc.insert("absolute".into(), devices.clone());
+    }
+    if doc.is_empty() {
+        return input;
+    }
+    let park = crate::input_settings::decode(&doc);
+    if park.keyboard.is_some() {
+        input.keyboard = park.keyboard;
+    }
+    if !park.absolute.is_empty() {
+        input.absolute = park.absolute;
+    }
+    for why in park.refused {
+        eprintln!("lince-next: {FILE}: {why}");
+        input.refused.push(why);
+    }
+    input
+}
+
 /// Whether table command `id` starts a program of these settings.
 pub fn starts_program(id: &str) -> bool {
     Action::of_command(id).is_some() || Program::of_command(id).is_some()

@@ -634,6 +634,8 @@ impl Adapter {
                             Some((None, _)) => Err(Arc::from("this package is already in this Organ's library")),
                             None => Err(Arc::from("unknown package: list the catalogue first")),
                         },
+                        // One program of the Record's effect (`effects`; F5's editor).
+                        Ok(actions::Mapped::SaveEffect(save)) => self.effect_save(record, save).await,
                         Err(refusal) => Err(Arc::from(refusal)),
                     };
                     self.receipt(id, result);

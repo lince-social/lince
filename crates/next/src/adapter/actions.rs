@@ -10,6 +10,7 @@
 //! | `{"action":"create-record","kind":"sand","head":…,"body":…}` | `CreateCustomComponent`: the Organ's component library saves a composition document (`body`, named `head`), which the engine checks, as a Sand Record |
 //! | `{"action":"create-record","kind":"plain","head":…,"body":…}` | `CreateRecord` of kind Plain |
 //! | `{"action":"sand-package","operation":"receive","package":<row id>}` | `SandPackage` `Receive`: the package a row of a contact's catalogue stands for (`packages`), kept private |
+//! | `{"action":"save-effect","program":…,"text":…,"base":<revision>,"effect":…,"replace":…}` on a Record | `SetExtension` of `lince.wgsl`: the Record's stored effect with that one program replaced (`effects::Save`; F5's editor) |
 //!
 //! The receipt names the Record made (`MutationOk::created`), when one is.
 
@@ -25,6 +26,8 @@ pub enum Mapped {
     Engine(Action),
     /// Receive the package a catalogue row stands for (the adapter knows where it was listed).
     ReceivePackage { package: RecordId },
+    /// Save one program of the action's Record's effect (the adapter reads the stored extension).
+    SaveEffect(super::effects::Save),
 }
 
 /// What an allowlisted action maps to, or why it is refused; `None` when `json` names no action
@@ -35,6 +38,7 @@ pub fn parse(json: &str) -> Option<Result<Mapped, String>> {
     match object.get("action")?.as_str()? {
         "create-record" => Some(create_record(object).map(Mapped::Engine)),
         "sand-package" => Some(sand_package(object)),
+        "save-effect" => Some(save_effect(object).map(Mapped::SaveEffect)),
         _ => None,
     }
 }
@@ -49,6 +53,25 @@ fn sand_package(object: &Map<String, Value>) -> Result<Mapped, String> {
         Some(operation) => Err(format!("packages are not {operation}d by an action")),
         None => Err("operation is missing".into()),
     }
+}
+
+fn save_effect(object: &Map<String, Value>) -> Result<super::effects::Save, String> {
+    only(object, &["action", "effect", "program", "text", "base", "replace"])?;
+    let effect = match object.get("effect") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(id)) => Some(id.clone()),
+        Some(_) => return Err("effect must be text".into()),
+    };
+    let base = match object.get("base") {
+        None | Some(Value::Null) => None,
+        Some(revision) => Some(revision.as_u64().ok_or("base must be a text's revision")?),
+    };
+    let replace = match object.get("replace") {
+        None => false,
+        Some(Value::Bool(replace)) => *replace,
+        Some(_) => return Err("replace must be true or false".into()),
+    };
+    Ok(super::effects::Save { effect, program: text(object, "program", true)?, text: text(object, "text", true)?, base, replace })
 }
 
 /// Refuses fields an action does not have.
@@ -92,6 +115,18 @@ mod tests {
         assert!(matches!(plain, Some(Ok(Mapped::Engine(Action::CreateRecord { kind: nucleus::RecordKind::Plain, ref head, ref body, .. }))) if head == "Milk" && body.is_empty()));
         let receive = parse(r#"{"action":"sand-package","operation":"receive","package":42}"#);
         assert!(matches!(receive, Some(Ok(Mapped::ReceivePackage { package: 42 }))));
+        // A revision is any u64: it is read exactly.
+        let effect = parse(r#"{"action":"save-effect","program":"high","text":"fn shade() {}","base":18446744073709551615}"#);
+        assert!(matches!(effect, Some(Ok(Mapped::SaveEffect(ref s))) if *s == crate::adapter::effects::Save { effect: None, program: "high".into(), text: "fn shade() {}".into(), base: Some(u64::MAX), replace: false }));
+        let first = parse(r#"{"action":"save-effect","effect":"main","program":"main","text":"","base":null,"replace":true}"#);
+        assert!(matches!(first, Some(Ok(Mapped::SaveEffect(ref s))) if s.effect.as_deref() == Some("main") && s.base.is_none() && s.replace));
+        // What the editor sends is read back whole.
+        for save in [
+            crate::adapter::effects::Save { effect: None, program: "low".into(), text: "fn shade() {}\n// \"quoted\"".into(), base: Some(0xcbf2_9ce4_8422_2325), replace: false },
+            crate::adapter::effects::Save { effect: Some("glow".into()), program: "main".into(), text: String::new(), base: None, replace: true },
+        ] {
+            assert!(matches!(parse(&save.action()), Some(Ok(Mapped::SaveEffect(ref s))) if *s == save), "{save:?}");
+        }
         for refused in [
             r#"{"action":"create-record","kind":"rule","head":"x"}"#,
             r#"{"action":"create-record","kind":"organ","head":"x"}"#,
@@ -104,6 +139,12 @@ mod tests {
             r#"{"action":"sand-package","operation":"receive"}"#,
             r#"{"action":"sand-package","operation":"receive","package":1,"organ":"r-x"}"#,
             r#"{"action":"sand-package","operation":"receive","package":"r-1"}"#,
+            r#"{"action":"save-effect","text":"x"}"#,
+            r#"{"action":"save-effect","program":"high"}"#,
+            r#"{"action":"save-effect","program":"high","text":"x","base":"7"}"#,
+            r#"{"action":"save-effect","program":"high","text":"x","base":-1}"#,
+            r#"{"action":"save-effect","program":"high","text":"x","replace":1}"#,
+            r#"{"action":"save-effect","program":"high","text":"x","mode":"volume"}"#,
         ] {
             assert!(matches!(parse(refused), Some(Err(_))), "{refused}");
         }

@@ -20,10 +20,11 @@
 //!   item's size as constants (until the Stage takes inputs; a quantity change is then a new
 //!   program). Every show and edit carries `report: (record, source_revision(user text))`, so the
 //!   code editor showing that text marks the check's findings at the user's own lines.
-//! - **Editing** (next): the selected program opened in a code editor item
-//!   (`editor::effect_doc(record)`), each edit going to the Stage as the effect's candidate source
-//!   (shown once it is ready, R33), so the findings follow the typing (`Installed::edited` holds
-//!   the edited text).
+//! - **Editing** (`effect_editor`, P-78): a program open in a code editor item
+//!   (`editor::effect_doc(record)`) shows in place of the saved one wherever it is the selected
+//!   program ([`Installed::preview`]); each edit goes to the Stage as the effect's candidate
+//!   source (shown once it is ready, R33), so the findings follow the typing. A Record with no
+//!   effect yet shows the one being written.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -48,6 +49,8 @@ pub enum Placing {
 /// user's text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Chosen {
+    /// The selected program's name among the effect's programs.
+    pub name: Arc<str>,
     /// The text the user wrote (the editor shows it; its revision is the report's).
     pub text: Arc<str>,
     /// The program the Stage checks.
@@ -79,7 +82,17 @@ pub fn choose(extension: &str, quantity: Option<&str>, inputs: Inputs, spatial_m
         Mode::Mesh(_) => Placing::Item,
         Mode::Volume(_) => return None,
     };
-    Some(Chosen { program: Arc::from(program(&text, inputs)), text, placing })
+    Some(Chosen { name: Arc::from(name), program: Arc::from(program(&text, inputs)), text, placing })
+}
+
+/// The program of a Record's extension an editor opens (F5's editor): program `name` of its
+/// default effect when it has one of that name, else the one its quantity selects; its name and
+/// text. `None` when the extension does not read or names no such program.
+pub fn program_text(extension: &str, quantity: Option<&str>, name: Option<&str>) -> Option<(Arc<str>, Arc<str>)> {
+    let ext: nucleus::shader_effect::Extension = serde_json::from_str(extension).ok()?;
+    let effect = ext.selected(None)?;
+    let name = name.filter(|n| effect.programs.contains_key(*n)).unwrap_or_else(|| effect.selected(quantity.and_then(nucleus::shader_effect::quantity_text)));
+    Some((Arc::from(name), Arc::from(effect.programs.get(name)?.as_str())))
 }
 
 /// The name a product program's own `shade` takes in the program the Stage checks.
@@ -139,6 +152,25 @@ pub enum Change {
     Hide { item: ItemId },
 }
 
+/// A program open in an editor (F5's editor): its name among the Record's default effect's
+/// programs, and the text as it is typed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Edited {
+    pub name: Arc<str>,
+    pub text: Arc<str>,
+}
+
+/// What the effects query holds of a Record.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Held {
+    /// The query has not answered yet.
+    Waiting,
+    /// The Record has no effect.
+    Absent,
+    /// Its extension (the JSON text) and its quantity as the rules read it.
+    Effect { extension: Arc<str>, quantity: Option<Arc<str>> },
+}
+
 /// The effects on Content's thread, a World extension.
 pub struct Installed {
     sub: SubId,
@@ -146,9 +178,60 @@ pub struct Installed {
     quantity: Option<FieldId>,
     /// What the Stage shows now: item → (program, report).
     shown: RefCell<HashMap<ItemId, (Arc<str>, (u64, u64))>>,
-    /// Programs being edited, by Record: shown in place of the saved one (the live preview).
-    edited: RefCell<HashMap<RecordId, Arc<str>>>,
+    /// Programs open in editors, by Record: shown in place of the saved one of that name (the
+    /// live preview); a Record with no effect yet shows the one being written.
+    edited: RefCell<HashMap<RecordId, Edited>>,
     send: Rc<dyn Fn(Vec<Change>)>,
+}
+
+impl Installed {
+    /// What the effects query holds of `record`, tracked: the query's answer and the Record's
+    /// extension and quantity.
+    pub fn held(&self, w: &mut World, record: RecordId) -> Held {
+        let keys = w.sub_keys(self.sub);
+        let Some(sub) = w.store.subs.get(&self.sub) else { return Held::Waiting };
+        // The feed's first answer is revision 1.
+        let answered = sub.rev > 0;
+        if !keys.iter().any(|key| sub.records.get(key).copied().unwrap_or(*key) == record) {
+            return if answered { Held::Absent } else { Held::Waiting };
+        }
+        let (extension, quantity) = cells(w, self, record);
+        Held::Effect { extension, quantity }
+    }
+
+    /// The live preview (F5's editor): while `edit` is some, that program of `record`'s effect
+    /// shows the edited text wherever it is the selected one, and a Record with no effect shows
+    /// it; `None` shows what is saved again. What changed goes to the Stage at once, each program
+    /// with the report that names its text. Whether some item now shows the edited text: the
+    /// Stage then checks it and Content hears the findings (stage DS-83).
+    pub fn preview(&self, w: &mut World, record: RecordId, edit: Option<Edited>) -> bool {
+        let report = edit.as_ref().map(|e| report(record, &e.text));
+        match edit {
+            Some(e) => self.edited.borrow_mut().insert(record, e),
+            None => self.edited.borrow_mut().remove(&record),
+        };
+        let wanted = w.untrack(|w| wanted(w, self));
+        self.show(wanted);
+        report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown)| *shown == r))
+    }
+
+    /// Tells the Stage what takes it from what it shows to `wanted`.
+    fn show(&self, wanted: HashMap<ItemId, (Arc<str>, (u64, u64))>) {
+        let changes = changes(&self.shown.borrow(), &wanted);
+        if !changes.is_empty() {
+            *self.shown.borrow_mut() = wanted;
+            (self.send)(changes);
+        }
+    }
+}
+
+/// A Record's extension and quantity as the effects query's row holds them (tracked): the
+/// extension's JSON text, the quantity as the rules read it.
+fn cells(w: &mut World, e: &Installed, record: RecordId) -> (Arc<str>, Option<Arc<str>>) {
+    let ext = e.extension.map(|f| w.cell(record, f).display()).unwrap_or_default();
+    // Content shows a minus as U+2212; the rules read decimals.
+    let qty: Option<Arc<str>> = e.quantity.map(|f| w.cell(record, f).display()).filter(|q| !q.is_empty()).map(|q| Arc::from(q.replace('\u{2212}', "-")));
+    (ext, qty)
 }
 
 impl std::fmt::Debug for Installed {
@@ -174,11 +257,7 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
     w.within(root, |w| {
         w.effect(move |w| {
             let wanted = wanted(w, &installed);
-            let changes = changes(&installed.shown.borrow(), &wanted);
-            if !changes.is_empty() {
-                *installed.shown.borrow_mut() = wanted;
-                (installed.send)(changes);
-            }
+            installed.show(wanted);
         });
     });
 }
@@ -191,10 +270,14 @@ fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, (Arc<str>, (u64, u64)
     let mut by_record: HashMap<RecordId, (Arc<str>, Option<Arc<str>>)> = HashMap::new();
     for key in keys {
         let record = w.store.subs.get(&e.sub).and_then(|s| s.records.get(&key).copied()).unwrap_or(key);
-        let ext = e.extension.map(|f| w.cell(record, f).display()).unwrap_or_default();
-        // Content shows a minus as U+2212; the rules read decimals.
-        let qty: Option<Arc<str>> = e.quantity.map(|f| w.cell(record, f).display()).filter(|q| !q.is_empty()).map(|q| Arc::from(q.replace('\u{2212}', "-")));
-        by_record.insert(record, (ext, qty));
+        by_record.insert(record, cells(w, e, record));
+    }
+    // A Record with no effect whose first program is being written shows it.
+    let edited = e.edited.borrow();
+    let unsaved: Vec<RecordId> = edited.keys().copied().filter(|r| !by_record.contains_key(r)).collect();
+    for record in unsaved {
+        let (_, qty) = cells(w, e, record);
+        by_record.insert(record, (Arc::from(""), qty));
     }
     let mut out = HashMap::new();
     if by_record.is_empty() {
@@ -204,15 +287,23 @@ fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, (Arc<str>, (u64, u64)
     for (item, record, size) in items {
         let Some((ext, qty)) = by_record.get(&record) else { continue };
         let quantity = qty.as_deref().and_then(|q| q.parse::<f32>().ok());
-        let Some(chosen) = choose(ext, qty.as_deref(), Inputs { size, quantity }, false) else { continue };
-        // A material's effects (the albedo rule) go through the World of a spatial workspace,
-        // once the Stage maps a material's id to its slot.
-        if chosen.placing != Placing::Item {
-            continue;
-        }
-        let (text, program) = match e.edited.borrow().get(&record) {
-            Some(t) => (t.clone(), Arc::from(program(t, Inputs { size, quantity }))),
-            None => (chosen.text.clone(), chosen.program.clone()),
+        let inputs = Inputs { size, quantity };
+        let (text, program) = match (ext.is_empty(), edited.get(&record)) {
+            // No effect yet: the one being written, on the item.
+            (true, Some(edit)) => (edit.text.clone(), Arc::from(program(&edit.text, inputs))),
+            (true, None) => continue,
+            (false, edit) => {
+                let Some(chosen) = choose(ext, qty.as_deref(), inputs, false) else { continue };
+                // A material's effects (the albedo rule) go through the World of a spatial
+                // workspace, once the Stage maps a material's id to its slot.
+                if chosen.placing != Placing::Item {
+                    continue;
+                }
+                match edit.filter(|edit| edit.name == chosen.name) {
+                    Some(edit) => (edit.text.clone(), Arc::from(program(&edit.text, inputs))),
+                    None => (chosen.text, chosen.program),
+                }
+            }
         };
         out.insert(item, (program, report(record, &text)));
     }

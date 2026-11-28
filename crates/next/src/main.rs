@@ -51,6 +51,7 @@ mod config;
 mod cursor;
 mod drafts;
 mod e2e;
+mod effect_editor;
 mod effects;
 mod elements;
 mod fields;

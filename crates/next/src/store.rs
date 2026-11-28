@@ -90,7 +90,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 4] = [ToolKinds {
+pub const TOOLS: [ToolKinds; 5] = [ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -124,6 +124,16 @@ pub const TOOLS: [ToolKinds; 4] = [ToolKinds {
     starting: crate::records::starting_settings,
     seeded: crate::records::SEEDED,
     seed_ops: crate::records::seed_ops,
+}, ToolKinds {
+    // F5's editor (P-78): the Program's own tool on the same seam; opened for a Record, never
+    // from the store.
+    is_kind: crate::effect_editor::is_kind,
+    is_default: crate::effect_editor::is_default,
+    declare: crate::effect_editor::declare,
+    forget: crate::effect_editor::forget,
+    starting: crate::effect_editor::starting_settings,
+    seeded: crate::effect_editor::SEEDED,
+    seed_ops: crate::effect_editor::seed_ops,
 }];
 
 /// The ops that give saved workspace `workspace` the default elements of every tool crate that has
@@ -370,9 +380,9 @@ pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {
 /// The placements of workspace `ws` restored through the additions' path (P-36), bottom to top:
 /// native items of the kinds the store adds and of every kind a tool crate builds — its default
 /// elements (the boards' notification elements, P-69) and what its events place (a Record's full
-/// view; P-78) —, Protein Areas other than `skip` (the relation Area, placed its own way with the
-/// default elements) and those Areas' saved members. Positions are where they were saved: place
-/// them from the origin.
+/// view, an effect's editor; P-78) —, Protein Areas other than `skip` (the relation Area, placed
+/// its own way with the default elements) and those Areas' saved members. Positions are where
+/// they were saved: place them from the origin.
 pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
     let Some(w) = scene.workspaces.get(&ws) else { return Vec::new() };
     let protein = |pid: Pid| pid != skip && matches!(scene.settings.get(&(pid, Text::from("area.protein"))), Some(Value::Text(_)));
@@ -429,15 +439,15 @@ mod tests {
     }
 
     /// A restart brings back what a tool crate's events placed, not only the store's kinds and the
-    /// default elements (P-78): a Record's full view is a saved placement like any other; a kind
-    /// nobody builds stays out.
+    /// default elements (P-78): a Record's full view and an effect's editor are saved placements
+    /// like any other; a kind nobody builds stays out.
     #[test]
     fn what_a_tools_event_placed_is_restored_with_the_stores_kinds() {
         use lince_scene::{NewPlacement, NewWorkspace, Placement, Workspace as SavedWorkspace, WorldPos, ZAt};
         let mut scene = Scene::new();
         let ws = Pid::generate();
         scene.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(ws, "Canvas", 0), settings: Vec::new() }))).expect("a workspace");
-        let kinds = [crate::records::RECORD_VIEW, "composition", "nobody-builds-this"];
+        let kinds = [crate::effect_editor::KIND, crate::records::RECORD_VIEW, "composition", "nobody-builds-this"];
         for kind in kinds {
             let placement = Placement::new(Pid::generate(), ws, Content::Native { kind: Text::from(kind) }, WorldPos::from_units([0.0, 0.0, 0.0]), [200.0, 100.0]);
             scene.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement, at: ZAt::Top, area: None, settings: Vec::new() }))).expect("a placement");

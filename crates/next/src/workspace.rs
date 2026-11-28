@@ -882,6 +882,15 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
             let on = tools.edit_mode(w);
             w.set_edit_mode(!on);
         }
+        // F5's editor for the first selected item that shows a Record (P-78).
+        "effect.edit" => {
+            let m = tools.model();
+            let selected = w.peek(m.selection).unwrap_or_default();
+            match selected.iter().find_map(|item| w.items.get(item).and_then(|it| it.record)) {
+                Some(record) => crate::effect_editor::add(w, record),
+                None => lince_tools_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a Record's card first: its effect opens in an editor.")),
+            }
+        }
         _ => {}
     }
 }

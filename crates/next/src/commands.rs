@@ -14,7 +14,7 @@ use lince_tools_workspace::palette::CommandRow;
 
 /// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
 /// order (the editor lists them so).
-const TABLE: [(&str, &str, Scope, &str, bool); 145] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 146] = [
     ("view.overview", "Overview", Scope::Desktop, "Mod+Shift+Space", false),
     ("view.tiled", "Tiled view", Scope::Desktop, "Mod+Space", false),
     // The shown workspace in 3D or flat, as its View control turns it (P-60; not in the product's
@@ -36,6 +36,9 @@ const TABLE: [(&str, &str, Scope, &str, bool); 145] = [
     ("selection.delete", "Delete selected Sands or Castles", Scope::Interface, "Delete", false),
     ("edit.toggle-native", "Toggle edit mode", Scope::Interface, "Alt+E", false),
     ("operation.open-native", "Open Operation", Scope::Interface, "Ctrl+K", false),
+    // F5's editor for the selected Record card (P-78; not in the product's table, whose shader
+    // editor opens from the Record's own view).
+    ("effect.edit", "Edit the selected Record's effect", Scope::Interface, "", false),
     ("camera.forward", "Move forward in 3D", Scope::Canvas3d, "W", false),
     ("camera.backward", "Move backward in 3D", Scope::Canvas3d, "S", false),
     ("camera.left", "Move left in 3D", Scope::Canvas3d, "A", false),
@@ -257,7 +260,7 @@ pub fn unavailable(id: &str, scope: Scope) -> Option<&'static str> {
     if held(id) {
         return Some("Hold its key while the pointer is over the 3D view.");
     }
-    if stage_command(id).is_some() || matches!(id, "view.zoom-in" | "view.zoom-out" | "view.spatial" | "view.flat" | "edit.toggle" | "edit.toggle-native") {
+    if stage_command(id).is_some() || matches!(id, "view.zoom-in" | "view.zoom-out" | "view.spatial" | "view.flat" | "edit.toggle" | "edit.toggle-native" | "effect.edit") {
         return None;
     }
     Some(match scope {
@@ -449,18 +452,20 @@ pub fn write(table: &[CommandDef], path: &Path, b: &Bindings) -> Result<(), Stri
 mod tests {
     use super::*;
 
-    /// The table is the product's 121 commands and the new core's eleven (`view.spatial`,
-    /// `view.flat`, P-60; `item.move-to-workspace-1`…`9`, P-61): unique ids, the scopes' counts of
-    /// SK24 (eleven more on the desktop), every default a combination the rules accept for its
-    /// command.
+    /// The table is the product's 121 commands and the new core's own (`view.spatial`,
+    /// `view.flat`, P-60; `item.move-to-workspace-1`…`9`, P-61; undo and redo, P-71; shell's C2,
+    /// P-77; `effect.edit`, P-78): unique ids, the scopes' counts of SK24 with the new ones on
+    /// the desktop and one in the interface, every default a combination the rules accept for
+    /// its command.
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 145);
+        assert_eq!(t.len(), 146);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 145, "unique ids");
+        assert_eq!(ids.len(), 146, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
-        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [3, 10, 93, 39]);
+        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [4, 10, 93, 39]);
+        assert!(unavailable("effect.edit", Scope::Interface).is_none(), "it runs");
         assert_eq!(stage_command("item.move-to-workspace-1"), Some(lince_wire::screen::command::move_to_workspace(0)));
         assert_eq!(stage_command("item.move-to-workspace-9"), Some(lince_wire::screen::command::move_to_workspace(8)));
         assert_eq!(stage_command("item.move-to-workspace-10"), None);

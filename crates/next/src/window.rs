@@ -1158,6 +1158,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let content_trimmer = trimmer.clone();
     // The Record tools save their Records by uid, through the adapter's map (`records`).
     let content_uids = Arc::clone(&interner);
+    let effect_uids = Arc::clone(&interner);
     // Content's poster, for the scripted runs that use a tool's own path (the palette's command).
     let (poster_tx, poster_rx) = mpsc::channel::<lince_content::jobs::Poster>();
     let content_join = thread::Builder::new().name("content".into()).spawn(move || -> Result<u64, String> {
@@ -1210,6 +1211,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             }
             tools
         };
+        // F5's editor (P-78): a Record's effect program in a code editor of the tools' documents,
+        // previewed as it is typed and saved into the Record's extension.
+        crate::effect_editor::install(&mut c.w, tools.docs.clone(), effect_uids);
         // A terminal session made by Content starts its program through the Backend's terminal
         // module, on this thread's call; `start` returns at once (P-33).
         tools.sessions.set_on_open(Box::new(move |_key, def, io| {

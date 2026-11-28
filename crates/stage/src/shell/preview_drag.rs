@@ -249,7 +249,7 @@ impl<H: Host> Stage<H> {
         if self.screen_canvas(w).unwrap_or(w) == p.workspace || self.is_screen_workspace(p.workspace) {
             return false;
         }
-        if self.is_graph_body(row) {
+        if self.is_graph_card(row) {
             self.send_ui(UiEvent::CommandRefused { command: command::PREVIEW_MOVE, reason: "A card of a graph stays with its owner.".into() });
             return false;
         }

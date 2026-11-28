@@ -4,6 +4,7 @@
 //! placement with a size, here), and view (a camera on a workspace; any number, they own
 //! nothing).
 
+pub(crate) mod area_bodies;
 pub mod arrange;
 pub mod clipboard;
 pub mod containers;
@@ -209,6 +210,8 @@ pub struct Shell {
     pub(crate) slides: slides::RowSlides,
     /// The containers of authored placements: rules, membership, the members' places (DS-123).
     pub(crate) layouts: containers::Layouts,
+    /// The elements drawn Areas made bodies of their workspace's world (DS-125).
+    pub(crate) area_bodies: area_bodies::AreaBodies,
 }
 
 impl Shell {

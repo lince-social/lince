@@ -223,6 +223,14 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Operations that are no user action (where a drawn Area's physics left elements, DS-125):
+    /// one batch outside every undo group; nothing for none.
+    pub(crate) fn save_unattended(&mut self, ops: Vec<SceneOp>) {
+        if !ops.is_empty() {
+            self.saved.push(Batch { group: 0, ops });
+        }
+    }
+
     /// Row `row` was removed (DS-36): its persistent id, forgotten, so that nothing saves an
     /// operation on it again.
     pub(crate) fn forget_pid(&mut self, row: Row) -> Option<Pid> {

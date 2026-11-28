@@ -100,11 +100,12 @@ impl<H: Host> Stage<H> {
     /// Whether the switcher lists `row`: an element or a program window of a canvas workspace —
     /// not a card (its owner's), a graph body, a tab strip, anything pinned to the screen (always
     /// at hand) or that ignores input — that shows, or that showing it would bring back
-    /// (minimised, a parked scratch item, a compact group's waiting member).
+    /// (minimised, a parked scratch item, a compact group's waiting member). An element a drawn
+    /// Area made a body is still the user's element (DS-125).
     pub(crate) fn switch_target(&self, row: Row) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;
-        if i >= pl.flags.len() || pl.flags[i] & pl_flags::REMOVED != 0 || pl.authority[i] == Authority::Physics || self.is_screen_workspace(pl.workspace[i]) {
+        if i >= pl.flags.len() || pl.flags[i] & pl_flags::REMOVED != 0 || (pl.authority[i] == Authority::Physics && !self.shell.area_bodies.rows.contains_key(&row)) || self.is_screen_workspace(pl.workspace[i]) {
             return false;
         }
         let bits = self.shell.tiling.bits(row);

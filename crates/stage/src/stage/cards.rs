@@ -671,12 +671,78 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Whether the placement is a card of a graph owner: a body of its world.
+    /// Whether the placement is a body of its workspace's world: a card of a graph owner, or an
+    /// element a drawn Area made one (DS-125). The pointer holds, releases and resizes both the
+    /// same way, and the row of either waits for Dynamics before it is given back.
     pub(crate) fn is_graph_body(&self, row: Row) -> bool {
+        self.is_graph_card(row) || self.shell.area_bodies.is_body(row)
+    }
+
+    /// Whether the placement is a card of a graph owner: its layout's, never the user's to pin
+    /// to the screen, tile or send to another workspace.
+    pub(crate) fn is_graph_card(&self, row: Row) -> bool {
         let Some(crate::shell::placements::ContentRef::Native(item)) = self.shell.placements.content.get(row as usize).copied() else {
             return false;
         };
         self.cards.owner_of.get(&item).and_then(|o| self.cards.owners.get(o)).is_some_and(|o| o.graph.is_some())
+    }
+
+    /// Where the drawn Areas of `workspace` that are on can move or sort items (DS-125): a box
+    /// in world units per Area, `None` for one that reaches everywhere; empty when the workspace
+    /// has none. O(the owners).
+    pub(crate) fn drawn_reaches(&self, workspace: u8) -> Vec<Option<[f64; 4]>> {
+        let mut out = Vec::new();
+        for (&owner, o) in &self.cards.owners {
+            if !o.areas.iter().any(|(_, _, def)| def.drawn.as_ref().is_some_and(|d| d.active)) {
+                continue;
+            }
+            if self.item_row(owner).is_none_or(|row| self.shell.placements.workspace[row as usize] != workspace) {
+                continue;
+            }
+            let Some((tl, s)) = self.owner_frame(owner) else {
+                continue;
+            };
+            for (_, _, def) in &o.areas {
+                let Some(drawn) = def.drawn.as_ref().filter(|d| d.active) else {
+                    continue;
+                };
+                let [x, y, w, h] = def.rect.map(f64::from);
+                out.push(crate::shell::area_bodies::reach_box([tl[0] + (x + w * 0.5) * s, tl[1] + (y + h * 0.5) * s], [w * 0.5 * s, h * 0.5 * s], drawn.reach, s));
+            }
+        }
+        out
+    }
+
+    /// An element a drawn Area reaches becomes a body of its workspace's world (DS-125): moved by
+    /// Dynamics from now on, like a graph's card.
+    pub(crate) fn body_enrolled(&mut self, row: Row, body: BodySpec) {
+        let world = self.ensure_world(self.shell.placements.workspace[row as usize]);
+        self.shell.placements.authority[row as usize] = Authority::Physics;
+        self.links.dyn_cmd.send(DynCmd::AddBody { world, row, body });
+    }
+
+    /// Such an element stops being a body (DS-125): an authored placement again — once the
+    /// pointer lets it go, if it has it.
+    pub(crate) fn body_dismissed(&mut self, row: Row) {
+        self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
+        match self.cards.held.get_mut(&row) {
+            Some(was) => {
+                *was = Authority::Authored;
+                self.cards.hold_targets.remove(&row);
+                self.cards.resize_targets.retain(|&r| r != row);
+            }
+            None => self.shell.placements.authority[row as usize] = Authority::Authored,
+        }
+    }
+
+    /// The Stage put such a body somewhere itself: Dynamics places it there, at rest.
+    pub(crate) fn body_placed(&mut self, row: Row) {
+        self.links.dyn_cmd.send(DynCmd::Move { row, pose: self.shell.placements.resolved[row as usize] });
+    }
+
+    /// The Record such a body shows changed (`Stage::set_item_record`).
+    pub(crate) fn body_record(&mut self, row: Row, record: Option<u64>) {
+        self.links.dyn_cmd.send(DynCmd::SetBody { row, change: lince_wire::BodyChange::Record(record) });
     }
 
     /// A graph card's collision group in Dynamics (`05al` §7, DS-50): members of one group never

@@ -97,7 +97,7 @@ impl<H: Host> Stage<H> {
 
     /// Why `row` cannot be pinned to the screen by the user, if it cannot.
     fn pin_refusal(&self, row: Row) -> Option<&'static str> {
-        if self.is_graph_body(row) || self.is_anchored_card(row) {
+        if self.is_graph_card(row) || self.is_anchored_card(row) {
             return Some("A card of a graph stays with its owner: it cannot be pinned to the screen.");
         }
         if self.screen.fills.contains_key(&row) || self.shell.tiling.bits(row) & (lince_scene::PlacementFlags::FULLSCREEN | lince_scene::PlacementFlags::MAXIMISED) != 0 {

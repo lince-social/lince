@@ -100,7 +100,7 @@ impl<H: Host> Stage<H> {
             refuse(self, "Select an item to move it to another workspace.");
             return false;
         }
-        if rows.iter().any(|&r| self.is_graph_body(r)) {
+        if rows.iter().any(|&r| self.is_graph_card(r)) {
             refuse(self, "A card of a graph stays with its owner.");
             return false;
         }

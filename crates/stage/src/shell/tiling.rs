@@ -408,7 +408,7 @@ impl<H: Host> Stage<H> {
         }
         match pl.content[i] {
             ContentRef::Window(_) => true,
-            ContentRef::Native(item) => !self.cards.is_card(item) && !self.is_graph_body(row),
+            ContentRef::Native(item) => !self.cards.is_card(item) && !self.is_graph_card(row),
             ContentRef::None => false,
         }
     }

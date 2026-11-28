@@ -295,6 +295,15 @@ pub enum Request {
     Stop { id: MutationId },
 }
 
+/// Optional Program routing for native items attached to another Cell. The Program returns
+/// an ordinary request to the default backend, or delivers it to its own source.
+pub type RouteRequest = dyn Fn(Option<&str>, Request) -> Option<Request>;
+pub struct CellRoute(pub std::rc::Rc<RouteRequest>);
+
+impl std::fmt::Debug for CellRoute {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str("CellRoute") }
+}
+
 /// What became of a [`Request::SaveFile`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SaveOutcome {

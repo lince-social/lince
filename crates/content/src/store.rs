@@ -182,6 +182,11 @@ pub struct Store {
     pub subs: FxHashMap<SubId, SubState>,
     /// Requests for the backend; the Program drains them at the end of each turn.
     pub out: Vec<Request>,
+    /// Explicit secondary Cell of a tool. Children inherit their owner's source.
+    pub cell_sources: FxHashMap<lince_wire::ItemId, Arc<str>>,
+    pub(crate) cell_scopes:FxHashMap<ScopeId,lince_wire::ItemId>,
+    pub(crate) outgoing_sources: FxHashMap<usize, Arc<str>>,
+    pub(crate) input_item: Option<lince_wire::ItemId>,
     /// Messages for the user (receipt errors, warnings), newest last.
     pub messages: Vec<Arc<str>>,
     /// The last error of an edit, per field, until the next edit of it.
@@ -223,7 +228,7 @@ pub const OWN_SUBS: SubId = 0x8000_0000;
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), saved_waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), keep_rows: Default::default(), next_own_sub: OWN_SUBS, runs: crate::runs::Runs::default(), stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), cell_sources: Default::default(), cell_scopes:Default::default(), outgoing_sources: Default::default(), input_item: None, messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), saved_waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), keep_rows: Default::default(), next_own_sub: OWN_SUBS, runs: crate::runs::Runs::default(), stats: StoreStats::default() }
     }
 }
 
@@ -345,6 +350,33 @@ impl World {
         }
     }
 
+    /// The item's backend source at issue time. An item can disappear before the turn flushes.
+    pub fn cell_source(&self, item: lince_wire::ItemId) -> Option<&Arc<str>> {
+        let mut candidate = Some(item);
+        while let Some(i) = candidate {
+            if let Some(source) = self.store.cell_sources.get(&i) { return Some(source); }
+            candidate = self.items.get(&i)?.owner.filter(|parent| *parent != i);
+        }
+        None
+    }
+
+    pub(crate) fn queue_request(&mut self, owner: Option<lince_wire::ItemId>, request: Request) {
+        if !self.store.cell_sources.is_empty() {
+            let item=owner.or(self.building).or_else(||{
+                let mut scope=Some(self.rt.executing_scope());
+                while let Some(s)=scope {
+                    if let Some(&item)=self.store.cell_scopes.get(&s){return Some(item);}
+                    scope=self.rt.parent_scope(s);
+                }
+                self.store.input_item
+            });
+            if let Some(source)=item.and_then(|i|self.cell_source(i)).cloned(){
+                self.store.outgoing_sources.insert(self.store.out.len(),source);
+            }
+        }
+        self.store.out.push(request);
+    }
+
     /// A scalar edit (`02b` §4.2 "Write path, scalar fields"): shown at once through an
     /// overlay, sent to the backend with the revision it is based on.
     pub fn mutate(&mut self, record: RecordId, field: FieldId, value: Value) -> MutationId {
@@ -358,7 +390,7 @@ impl World {
         c.overlay = Some(Overlay { value: value.clone(), by: OverlayBy::Mutation(id) });
         self.store.pending.push_back(PendingMutation { id, record, field, since_ns, journaled: false });
         self.session_status_changed(record, field);
-        self.store.out.push(Request::Mutate { id, record, field, value, base_rev });
+        self.queue_request(None, Request::Mutate { id, record, field, value, base_rev });
         if changed {
             self.notify_cell(record, field);
         }
@@ -368,14 +400,14 @@ impl World {
     /// Asks the backend for a new Record; its id arrives with the row changes.
     pub fn create_record(&mut self, values: Vec<(FieldId, Value)>) -> MutationId {
         let id = self.next_mutation_id();
-        self.store.out.push(Request::Create { id, values });
+        self.queue_request(None, Request::Create { id, values });
         id
     }
 
     /// Asks the backend to delete a Record.
     pub fn delete_record(&mut self, record: RecordId) -> MutationId {
         let id = self.next_mutation_id();
-        self.store.out.push(Request::Delete { id, record });
+        self.queue_request(None, Request::Delete { id, record });
         id
     }
 
@@ -399,7 +431,7 @@ impl World {
         } else {
             self.store.pending.push_back(PendingMutation { id, record, field: FieldId::MAX, since_ns: lince_wire::now_ns(), journaled: false });
         }
-        self.store.out.push(Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev });
+        self.queue_request(None, Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev });
         id
     }
 
@@ -449,7 +481,7 @@ impl World {
     /// made ([`World::receipt`]).
     pub fn action(&mut self, record: Option<RecordId>, action: &str) -> MutationId {
         let id = self.next_mutation_id();
-        self.store.out.push(Request::Action { id, record, action: Arc::from(action) });
+        self.queue_request(None, Request::Action { id, record, action: Arc::from(action) });
         id
     }
 
@@ -458,7 +490,7 @@ impl World {
     /// stands is [`World::receipt`]; what became of it, [`World::on_saved`].
     pub fn save_file(&mut self, target: &str, bytes: Arc<[u8]>, expect: Option<u64>) -> MutationId {
         let id = self.next_mutation_id();
-        self.store.out.push(Request::SaveFile { id, target: Arc::from(target), bytes, expect });
+        self.queue_request(None, Request::SaveFile { id, target: Arc::from(target), bytes, expect });
         id
     }
 
@@ -472,7 +504,7 @@ impl World {
         let id = self.store.next_fetch;
         self.store.next_fetch += 1;
         self.store.fetched.insert(id, None);
-        self.store.out.push(Request::Fetch { id, source: Arc::from(source), max_bytes });
+        self.queue_request(None, Request::Fetch { id, source: Arc::from(source), max_bytes });
         id
     }
 
@@ -698,6 +730,10 @@ impl World {
     /// its rows ([`World::keep_rows_on_reissue`]), with the previous answer shown until the new
     /// one lands.
     pub fn subscribe(&mut self, sub: SubId, query: Arc<str>, demand: SubDemand) {
+        self.issue_query(None, sub, query, demand);
+    }
+
+    fn issue_query(&mut self, owner: Option<lince_wire::ItemId>, sub: SubId, query: Arc<str>, demand: SubDemand) {
         let signal = self.sub_signal(sub);
         self.store.early.remove(&sub);
         let keep = self.store.keep_rows.contains(&sub);
@@ -727,7 +763,7 @@ impl World {
                 self.store.subs.insert(sub, fresh);
             }
         }
-        self.store.out.push(Request::Subscribe { sub, query, demand });
+        self.queue_request(owner, Request::Subscribe { sub, query, demand });
     }
 
     /// Subscription `sub` keeps showing its rows when it is issued again — a window that slides,
@@ -776,9 +812,9 @@ impl World {
                     self.store.out.push(Request::SetDemand { sub, demand });
                 }
             }
-            Some(_) => self.subscribe(sub, query, demand),
+            Some(_) => self.issue_query(Some(item), sub, query, demand),
             None => {
-                self.subscribe(sub, query, demand);
+                self.issue_query(Some(item), sub, query, demand);
                 if let Some(s) = self.store.subs.get_mut(&sub) {
                     s.owner = Some(item);
                     s.pause_with_rows = pause_with_rows;

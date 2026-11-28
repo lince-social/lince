@@ -327,6 +327,9 @@ fn add(w: &mut World, kind: &str, record: u64, size: [f32; 2], title: &str) {
     let uid = w.ext::<Installed>().and_then(|i| i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(record).cloned());
     let placement = crate::adding::new_placement(Content::Native { kind: Text::from(kind) }, [0.0, 0.0], size, title);
     let mut settings = vec![(Text::from(RECORD), Value::Int(record as i64))];
+    if let Some(source) = w.ext::<Installed>().and_then(|i| i.uids.lock().unwrap_or_else(PoisonError::into_inner).source(record).cloned()) {
+        settings.push((crate::practice::KEY.into(), Value::Text(source)));
+    }
     if let Some(uid) = uid {
         settings.push((Text::from(UID), Value::Text(uid)));
     }
@@ -409,7 +412,9 @@ fn uid_of(i: &Installed, item: ItemId, record: u64) -> Option<Text> {
 /// the tools are installed). A Record view without a Record is not declared.
 pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
     let Some(i) = w.ext::<Installed>() else { return false };
-    let record = record_of(&i.uids, settings);
+    let record = if let Some(source) = w.cell_source(item) {
+        text(settings, UID).map(|uid| (i.uids.lock().unwrap_or_else(PoisonError::into_inner).scoped_id(source, uid), Some(uid.clone())))
+    } else { record_of(&i.uids, settings) };
     let kind = match kind {
         RECORD_VIEW => {
             let Some((record, _)) = record else { return false };

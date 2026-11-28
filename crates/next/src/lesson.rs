@@ -158,7 +158,7 @@ pub fn performs(name: &str) -> Option<Operation> {
 /// The practice operations some tool's named operation performs: those a step can be confirmed
 /// for by the user doing it.
 fn confirmable(operation: Operation) -> bool {
-    matches!(operation, Operation::ShowNotice | Operation::DismissNotice | Operation::OpenDatedRecord | Operation::SendPracticeMessage | Operation::ApplyAssertion | Operation::ReadVocabulary | Operation::CompleteTask | Operation::UndoTask | Operation::PreviewRule) || crate::instinct::confirmable(operation)
+    matches!(operation, Operation::ReadRecord | Operation::ShowNotice | Operation::DismissNotice | Operation::OpenDatedRecord | Operation::SendPracticeMessage | Operation::ApplyAssertion | Operation::ReadVocabulary | Operation::CompleteTask | Operation::UndoTask | Operation::PreviewRule) || crate::instinct::confirmable(operation)
 }
 
 /// A page's text as a lesson shows it: without the triple quotes a long body is written in.
@@ -417,7 +417,6 @@ pub struct Lessons {
     pub last_start_ns: Cell<u64>,
     /// The Stage's thread, for the practice workspace's placement (kept for the next slice's
     /// samples).
-    #[expect(dead_code, reason = "the practice samples (TU4–TU5) are placed through it in the next slice")]
     adder: Adder,
     /// The notice log the sample notice is reported to: the process's own.
     log: Diagnostics,
@@ -426,6 +425,29 @@ pub struct Lessons {
 /// A running lesson's workspace keeps its settings in memory until it is kept.
 pub fn temporary_workspace(w: &World, pid: Pid) -> bool {
     w.ext::<Lessons>().is_some_and(|ls| ls.running.borrow().as_ref().is_some_and(|run| run.practice == Some(pid)))
+}
+
+fn open_waiting_record(w: &mut World, ls: &Lessons) {
+    let pid = ls.running.borrow().as_ref().filter(|run| run.on_practice(ls.canvas.get())
+        && !run.closed && matches!(run.runner.phase, Phase::Waiting { .. })
+        && run.runner.current().and_then(|s| s.operation) == Some(Operation::ReadRecord)).and_then(|run| run.practice);
+    if let Some(pid) = pid { crate::practice::open_record(w, pid); }
+}
+
+pub fn practice_ready(w: &mut World, source: &str) {
+    let Some(ls) = w.ext::<Lessons>() else { return };
+    let active = ls.running.borrow().as_ref().and_then(|r| r.practice).and_then(|p| crate::practice::source(w,p));
+    if active.as_deref() == Some(source) { open_waiting_record(w, &ls); }
+}
+
+pub fn practice_failed(w: &mut World, source: &str, detail: String) {
+    let Some(ls) = w.ext::<Lessons>() else { return };
+    if let Some(run) = ls.running.borrow_mut().as_mut()
+        && run.practice.and_then(|pid| crate::practice::source(w,pid)).as_deref() == Some(source) {
+        run.runner.phase = Phase::Unavailable(detail.clone());
+    }
+    w.notices.push(format!("Instinct practice: {detail}").into());
+    set_card(w, &ls);
 }
 
 /// The wall clock in Unix ms.
@@ -500,8 +522,12 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
         if w.ops.done.is_empty() {
             return;
         }
-        let done = std::mem::take(&mut w.ops.done);
+        let mut done = std::mem::take(&mut w.ops.done);
         let Some(ls) = w.ext::<Lessons>() else { return };
+        let source = ls.running.borrow().as_ref().and_then(|run| run.practice).and_then(|pid| crate::practice::source(w,pid));
+        if let Some(source) = source {
+            done.retain(|(item, name)| performs(name).is_none_or(|op| !op.needs_cell()) || w.cell_source(*item) == Some(&source));
+        }
         let canvas = ls.canvas.get();
         let concerned = ls.running.borrow_mut().as_mut().and_then(|run| run.reported(canvas, &done));
         if let Some(step_done) = concerned {
@@ -578,6 +604,7 @@ pub fn start(w: &mut World, page: &str, mode: RunMode) {
         Some(mut old) => {
             old.clean(&ls.log);
             if let Some(p) = old.practice {
+                crate::practice::discard(w, p);
                 crate::workspace::discard(w, p);
             }
             (old.left, old.edit)
@@ -606,6 +633,9 @@ pub fn start(w: &mut World, page: &str, mode: RunMode) {
         crate::workspace::show(w, left);
     }
     *ls.running.borrow_mut() = Some(Running { runner, left, edit, practice, stage: None, closed: false, seen: None, notice: None });
+    if let Some(pid) = practice && lesson.steps.iter().filter_map(|s| s.operation).any(Operation::needs_cell) {
+        crate::practice::prepare(w, &ls.adder, pid, lesson.subject == "learn-fiote");
+    }
     save_progress(&ls);
     set_card(w, &ls);
     ls.last_start_ns.set(lince_wire::now_ns().saturating_sub(t0));
@@ -664,9 +694,10 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
                 None
             }
             TutorialOp::Retry if open => {
+                let retry_cell = run.practice.filter(|pid| crate::practice::source(w,*pid).is_some() && !crate::practice::ready(w,*pid));
                 let (lesson, step) = (run.runner.lesson, run.runner.step);
                 run.runner.select(lesson, step);
-                None
+                retry_cell.map(|pid| Then::Prepare(pid, lesson.subject == "learn-fiote"))
             }
             TutorialOp::Close if open => {
                 run.runner.close();
@@ -680,7 +711,21 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
         }
     };
     match then {
-        Some(Then::End(discard)) => end(w, &ls, discard),
+        Some(Then::Prepare(pid, assistant)) => { crate::practice::prepare(w, &ls.adder, pid, assistant); set_card(w,&ls); }
+        Some(Then::End(false)) => {
+            let active = ls.running.borrow().as_ref().and_then(|r| r.practice.map(|pid| (r.runner.session, pid)));
+            if let Some((session, pid)) = active {
+                crate::practice::keep(w, pid, Box::new(move |w, result| {
+                    let Some(ls) = w.ext::<Lessons>() else { return };
+                    if !ls.running.borrow().as_ref().is_some_and(|r| r.runner.session == session) { return; }
+                    match result {
+                        Ok(()) => { end(w, &ls, false); crate::workspace::keep_settings(w, pid); }
+                        Err(reason) => w.notices.push(format!("Could not keep the practice Cell: {reason}").into()),
+                    }
+                }));
+            } else { end(w, &ls, false); }
+        }
+        Some(Then::End(true)) => end(w, &ls, true),
         Some(Then::Continue(subject, mode)) => {
             let next = match &*ls.book.borrow() {
                 Book::Ready(h) => h.next_page(subject),
@@ -693,6 +738,7 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
         // TU18: with no result within the time, the failure line; a timer that finds the lesson
         // gone, or past this wait, does nothing.
         Some(Then::Wait(session)) => {
+            open_waiting_record(w, &ls);
             w.after((TIMEOUT_MS + 50) * 1_000_000, move |w: &mut World| {
                 let Some(ls) = w.ext::<Lessons>() else { return };
                 let failed = ls.running.borrow_mut().as_mut().filter(|run| run.runner.session == session).is_some_and(|run| run.runner.tick(now_ms()));
@@ -712,6 +758,7 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
 
 /// What a card command leads to beyond the runner.
 enum Then {
+    Prepare(Pid, bool),
     /// The lesson ends: discarded, or kept.
     End(bool),
     /// The next page's lesson, in the same mode (TU11).
@@ -732,6 +779,7 @@ fn end(w: &mut World, ls: &Lessons, discard: bool) {
     }
     if discard {
         if let Some(p) = run.practice {
+            crate::practice::discard(w, p);
             crate::workspace::discard(w, p);
         }
         w.notices.push(Arc::from(DISCARDED));
@@ -747,6 +795,7 @@ pub fn trashed(w: &mut World, pid: Pid) {
     let Some(ls) = w.ext::<Lessons>() else { return };
     let ends = ls.running.borrow().as_ref().is_some_and(|run| run.practice == Some(pid));
     if ends {
+        crate::practice::discard(w, pid);
         save_progress(&ls);
         let run = ls.running.borrow_mut().take();
         if let Some(mut run) = run {

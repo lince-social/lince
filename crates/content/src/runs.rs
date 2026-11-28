@@ -144,7 +144,7 @@ impl World {
         let id = self.store.take_id();
         self.store.runs.map.insert(id, Entry { state: RunState::Running(Progress::default()), owner, signal: None, stop_sent: false, ended: None, on_end: Vec::new() });
         self.store.runs.stats.started += 1;
-        self.store.out.push(Request::Run { id, record, spec: Arc::from(spec) });
+        self.queue_request(owner, Request::Run { id, record, spec: Arc::from(spec) });
         id
     }
 

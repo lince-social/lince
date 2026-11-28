@@ -368,8 +368,8 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<V
     w.effect(move |w| {
         let a = w.read(avail);
         w.untrack(|w| {
-            if a == Avail::Shown {
-                st2.loaded.set(true);
+            if a == Avail::Shown && !st2.loaded.replace(true) {
+                w.report_operation(item, "read a Record");
             }
             if a != Avail::Loading && w.peek(st2.refreshing).unwrap_or(false) {
                 w.set(st2.refreshing, false);

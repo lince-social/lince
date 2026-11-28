@@ -17,25 +17,62 @@ use crate::fields;
 #[derive(Debug, Default)]
 pub struct Interner {
     by_uid: HashMap<Arc<str>, RecordId>,
+    /// Secondary Cells share the public id space, while their private lookup tables expose
+    /// only their own Records. The same uid in two Cells must have two scalar/text stores.
+    namespace: Option<(Arc<str>, Arc<std::sync::Mutex<Interner>>)>,
+    origins: HashMap<RecordId, Arc<str>>,
+    cells: HashMap<Arc<str>, HashMap<Arc<str>, RecordId>>,
     uids: HashMap<RecordId, Arc<str>>,
     /// Two uids with one key (about 2⁻⁶⁴ per pair): the later one takes the next free number.
     pub clashes: u64,
 }
 
 impl Interner {
+    pub fn in_cell(source: Arc<str>, primary: Arc<std::sync::Mutex<Interner>>) -> Self {
+        Self { namespace: Some((source, primary)), ..Self::default() }
+    }
+
+    pub fn source(&self, record: RecordId) -> Option<&Arc<str>> {
+        self.origins.get(&record)
+    }
+
+    pub fn scoped_id(&mut self, source: &Arc<str>, uid: &str) -> RecordId {
+        if let Some(&id) = self.cells.get(source).and_then(|uids| uids.get(uid)) {
+            return id;
+        }
+        let id = self.free_id(&format!("practice/{source}/{uid}"));
+        let uid: Arc<str> = uid.into();
+        self.uids.insert(id, uid.clone());
+        self.origins.insert(id, source.clone());
+        self.cells.entry(source.clone()).or_default().insert(uid, id);
+        id
+    }
+
     /// The id of `uid`.
     pub fn id(&mut self, uid: &str) -> RecordId {
         if let Some(id) = self.by_uid.get(uid) {
             return *id;
         }
-        let mut id = nucleus::rows::key_of(uid).0;
+        if let Some((source, primary)) = &self.namespace {
+            let id = primary.lock().unwrap_or_else(std::sync::PoisonError::into_inner).scoped_id(source, uid);
+            let uid: Arc<str> = uid.into();
+            self.by_uid.insert(uid.clone(), id);
+            self.uids.insert(id, uid);
+            return id;
+        }
+        let id = self.free_id(uid);
+        let uid: Arc<str> = Arc::from(uid);
+        self.uids.insert(id, Arc::clone(&uid));
+        self.by_uid.insert(uid, id);
+        id
+    }
+
+    fn free_id(&mut self, key: &str) -> RecordId {
+        let mut id = nucleus::rows::key_of(key).0;
         while self.uids.contains_key(&id) {
             self.clashes += 1;
             id = id.wrapping_add(1);
         }
-        let uid: Arc<str> = Arc::from(uid);
-        self.uids.insert(id, Arc::clone(&uid));
-        self.by_uid.insert(uid, id);
         id
     }
 

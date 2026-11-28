@@ -63,6 +63,7 @@ mod headless;
 mod heap_audit;
 mod launch;
 mod lesson;
+mod practice;
 mod licences;
 mod insight;
 mod instinct;

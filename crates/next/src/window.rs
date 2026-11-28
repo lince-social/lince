@@ -977,6 +977,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         })
         .collect();
     let saved_members = members.len();
+    let practice_workspaces = crate::practice::saved(&scene);
     let scene_restored_ms = since();
 
     let fonts = crate::heap_audit::scope("fonts", font_db).map_err(io::Error::other)?;
@@ -1165,6 +1166,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let acks: Arc<OnceLock<Arc<adapter::Acks>>> = Arc::default();
     let content_held = Arc::clone(&held);
     let content_acks = Arc::clone(&acks);
+    let combined_bus = crate::practice::route::Output::new(bus_tx);
+    let (practice, practice_server) = crate::practice::channel(config.data_dir.clone(), interner.clone(), combined_bus.clone());
+    let content_practice = practice.clone();
+    let practice_acks = practice.clone();
     let access_sink = access.as_ref().map(Access::sink);
     let grants = started.grants;
     let (area_item, echo_item) = (started.area_item, started.echo_item);
@@ -1213,6 +1218,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
         let mut c = Content::new(grants, fonts)?;
         let _ = poster_tx.send(c.w.poster());
+        crate::practice::install(&mut c.w, content_practice, practice_workspaces);
         // What the Stage thread tells Content of its own accord (Overview after a move, DS-81).
         adder.content(c.w.poster());
         c.w.mono_face = MONO_FACE;
@@ -1424,9 +1430,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 }
             }),
             acked: Some(Arc::new(move |sub, rev| {
-                if let Some(a) = content_acks.get() {
-                    a.set(sub, rev);
-                }
+                practice_acks.ack(sub, rev, content_acks.get());
             })),
             access_actions: access_sink.is_some().then_some(actions_rx),
             access: access_sink,
@@ -1495,7 +1499,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         let _ = slot.set(backend.cell().engine.file_grants.clone());
     }
     started.minter.engine_ready(backend.cell().engine.file_grants.clone());
-    let link = adapter::start(&backend.handle(), backend.cell().clone(), Box::new(bus_tx), Arc::clone(&interner));
+    let practice_worker = content_poster.clone().map(|poster| backend.handle().spawn(practice_server.serve(poster)));
+    let link = adapter::start(&backend.handle(), backend.cell().clone(), Box::new(combined_bus), Arc::clone(&interner));
     let _ = acks.set(Arc::clone(&link.acks));
     held.lock().map_err(|_| io::Error::other("the held requests' lock is poisoned"))?.connect(link.requests.clone());
 
@@ -2265,6 +2270,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         "programs": program_stats.map(|p| p.json()),
         "status_txns": status.txns.load(Ordering::Relaxed),
     });
+    practice.stop();
+    if let Some(worker) = practice_worker { backend.block_on(worker).map_err(io::Error::other)?; }
     backend.shutdown();
     journal.close();
     Ok(record)

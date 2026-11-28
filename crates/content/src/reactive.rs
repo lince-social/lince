@@ -419,6 +419,15 @@ impl<W: Host> Rt<W> {
         LiveCounts { signals: self.signals.live, comps: self.comps.live, scopes: self.scopes.live, listeners: self.listeners.live }
     }
 
+    /// Scope that owns the executing callback. Reading it never creates a child scope.
+    pub(crate) fn executing_scope(&self) -> ScopeId {
+        self.owner_comp.and_then(|c|self.comps.get(c.idx,c.ver)).map_or(self.owner,|c|c.scope)
+    }
+
+    pub(crate) fn parent_scope(&self, scope:ScopeId)->Option<ScopeId>{
+        self.scopes.get(scope.idx,scope.ver)?.parent
+    }
+
     pub fn scope_alive(&self, s: ScopeId) -> bool {
         self.scopes.get(s.idx, s.ver).is_some()
     }

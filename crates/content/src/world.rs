@@ -785,6 +785,7 @@ impl World {
         };
         let root_scope = self.rt.root();
         let scope = self.new_scope_in(root_scope);
+        if self.cell_source(id).is_some(){self.store.cell_scopes.insert(scope,id);}
         let saved = self.building.replace(id);
         let root = self.within(scope, |w| {
             let root = w.owner_node(NIL, NodeKind::Box, LayoutStyle::column().w(crate::style::Sizing::Fill(1.0)).h(crate::style::Sizing::Fill(1.0)), Visual::NONE);
@@ -813,6 +814,7 @@ impl World {
         };
         it.root = NIL;
         self.dispose(scope);
+        self.store.cell_scopes.remove(&scope);
         self.layout_dirty.remove(&id);
         self.hit_dirty.insert(id);
         self.stats.items_released += 1;
@@ -842,6 +844,7 @@ impl World {
         }
         let root = self.rt.root();
         let s = self.new_scope_in(root);
+        if self.cell_source(item).is_some(){self.store.cell_scopes.insert(s,item);}
         self.kept.insert(item, s);
         s
     }
@@ -854,6 +857,7 @@ impl World {
         self.release_item(id);
         if let Some(s) = self.kept.remove(&id) {
             self.dispose(s);
+            self.store.cell_scopes.remove(&s);
         }
         if let Some(keys) = self.placed.get(&id).map(|o| o.items.keys().copied().collect::<Vec<u64>>()) {
             self.despawn(id, keys);
@@ -866,6 +870,7 @@ impl World {
         }
         // The runs it started: stopped if under way, and forgotten (C-122).
         self.runs_owner_removed(id);
+        self.store.cell_sources.remove(&id);
         self.items.remove(&id);
         self.items_gen += 1;
         self.early.remove(&id);

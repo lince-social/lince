@@ -335,6 +335,9 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
 pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     let Some(p) = w.ext::<Placing>() else { return };
     let title = n.placement.summary.title.to_string();
+    if let Some(source) = crate::practice::item_source(w, n.placement.workspace, &n.settings) {
+        w.store.cell_sources.insert(item, source);
+    }
     match &n.placement.content {
         Content::Native { kind } if &**kind == "editor" => {
             // A file in the code editor (C-92): opened through its grant, saved back with Ctrl+S
@@ -413,11 +416,24 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
 
 /// Adds `items` at the centre of the view through the Stage thread; Content declares each once it
 /// is placed.
-pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {
+pub fn add(w: &mut World, mut items: Vec<NewItem>) -> bool {
+    add_at(w, items, None)
+}
+
+/// [`add`], with the items' offsets starting from `at` of the canvas's world (where something was
+/// dropped) instead of the view's centre.
+pub fn add_at(w: &mut World, mut items: Vec<NewItem>, at: Option<[f64; 2]>) -> bool {
     let Some(p) = w.ext::<Placing>() else { return false };
     let Some(adder) = p.adder.clone() else { return false };
+    if let Some(source) = crate::workspace::active(w).and_then(|pid| crate::practice::source(w, pid)) {
+        for item in &mut items {
+            if !item.settings.iter().any(|(key,_)| &**key == crate::practice::KEY) {
+                item.settings.push((crate::practice::KEY.into(), Value::Text(source.clone())));
+            }
+        }
+    }
     let kept = items.clone();
-    adder.send(Request {
+    adder.send_at(at, Request {
         items,
         groups: Vec::new(),
         world: Default::default(),

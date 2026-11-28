@@ -183,10 +183,18 @@ impl Content {
     /// both with keys sent at once).
     pub fn handle(&mut self, ev: UiEvent) {
         let input = matches!(ev, UiEvent::Key { .. } | UiEvent::Ime { .. } | UiEvent::Pointer { .. } | UiEvent::Paste { .. } | UiEvent::Access { .. });
+        let previous = self.w.store.input_item;
+        self.w.store.input_item = match &ev {
+            UiEvent::Key { item, .. } | UiEvent::Ime { item, .. } | UiEvent::Paste { item, .. } =>
+                self.w.focus.map(|(focused, _)| focused).or(Some(*item)),
+            UiEvent::Pointer { item, .. } | UiEvent::Access { item, .. } => Some(*item),
+            _ => None,
+        };
         self.handle_event(ev);
         if input {
             self.w.flush();
         }
+        self.w.store.input_item = previous;
     }
 
     fn handle_event(&mut self, ev: UiEvent) {
@@ -1190,8 +1198,15 @@ impl Content {
             ends.dyn_tx.send(c);
         }
         if let Some(b) = bus {
-            for r in self.w.store.out.drain(..) {
-                (b.req)(r);
+            if !self.w.store.out.is_empty() {
+                let route = self.w.ext::<crate::bus::CellRoute>();
+                for (index, r) in self.w.store.out.drain(..).enumerate() {
+                    if let Some(route) = &route {
+                        let source = self.w.store.outgoing_sources.remove(&index);
+                        if let Some(r) = (route.0)(source.as_deref(), r) { (b.req)(r); }
+                    } else { (b.req)(r); }
+                }
+                self.w.store.outgoing_sources.clear();
             }
             for (sub, rev) in self.w.store.acked.drain(..) {
                 if let Some(a) = &b.acked {
@@ -1226,6 +1241,12 @@ impl Content {
         if matches!(req.action, accesskit::Action::Click | accesskit::Action::Focus | accesskit::Action::SetValue | accesskit::Action::ReplaceSelectedText | accesskit::Action::SetTextSelection) && !self.w.gate_allows(n) {
             return;
         }
+        let previous = self.w.store.input_item.replace(item);
+        self.access_request_at(req, item, n, value);
+        self.w.store.input_item = previous;
+    }
+
+    fn access_request_at(&mut self, req: accesskit::ActionRequest, item: ItemId, n: NodeIdx, value: Option<Box<str>>) {
         match req.action {
             accesskit::Action::Click => {
                 // The Stage takes it as a confirm gesture on an open picker's PICK control.

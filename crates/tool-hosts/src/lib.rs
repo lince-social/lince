@@ -17,6 +17,10 @@
 //! handle trait when the host keeps talking to the part), one install line in the Program, and one
 //! lookup in the host. Tool workstreams add their keys through `main`; the crate is the Program's
 //! (07 §2: the wiring of components into the program).
+//!
+//! **The calls' shapes have names** ([`ForRecord`] and the others below). A key with a new shape
+//! names it the same way: written out inside the key, such a type is over clippy's
+//! `type_complexity` limit, which the workspace denies.
 
 use lince_content::bus::RecordId;
 use lince_content::rows::NodeIdx;
@@ -24,18 +28,40 @@ use lince_content::world::World;
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// The call of a part built for one Record: `(world, parent, record)` builds it under `parent`.
+pub type ForRecord = dyn Fn(&mut World, NodeIdx, RecordId);
+
+/// The call of a part built for one Record with one choice of its host's: `(world, parent,
+/// record, choice)`. Each key says what its choice is.
+pub type ForRecordWith = dyn Fn(&mut World, NodeIdx, RecordId, bool);
+
+/// The call of the draft-mode assertion editor: `(world, parent)` builds it under `parent` and
+/// gives the host its handle.
+pub type ForDraft = dyn Fn(&mut World, NodeIdx) -> Rc<dyn AssertionDraftHandle>;
+
+/// What a date field shows now, read by the date picker when it opens: a day (days since
+/// 1970-01-01), or none.
+pub type DayNow = dyn Fn(&mut World) -> Option<i32>;
+
+/// The day clicked in the date picker (days since 1970-01-01), given to its host.
+pub type DayChosen = dyn Fn(&mut World, i32);
+
+/// The call of the date picker that gives a day to its host: `(world, parent, name, current,
+/// chosen)`.
+pub type ForDateChoice = dyn Fn(&mut World, NodeIdx, &str, Rc<DayNow>, Rc<DayChosen>);
+
 /// The assertion editor in saved mode (Boards' E1–E48), hosted by the Record card and the full
 /// Record view: `(world, parent, record, editable)` builds it under `parent` for `record` — one
 /// line per assertion when not `editable` (E3). Its queries are of Content's own range and end
 /// with the host's scope.
 #[derive(Clone)]
-pub struct AssertionEditor(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId, bool)>);
+pub struct AssertionEditor(pub Rc<ForRecordWith>);
 
 /// The assertion editor in draft mode (Boards' E4, E39, E42–E44), hosted by "Find or create a
 /// Record" and an Area's creation defaults: `(world, parent)` builds it under `parent` and gives
 /// the host its handle. Nothing is sent until the host takes the chips.
 #[derive(Clone)]
-pub struct AssertionDraft(pub Rc<dyn Fn(&mut World, NodeIdx) -> Rc<dyn AssertionDraftHandle>>);
+pub struct AssertionDraft(pub Rc<ForDraft>);
 
 /// What a host reads and sets of a draft-mode assertion editor. Entries are plain data, each a
 /// JSON object `{"concept","pinned","target","address","amount","unit"}` (strings or null): the
@@ -57,15 +83,14 @@ pub trait AssertionDraftHandle {
 /// `parent` that opens a month popup writing the Record's start date (its due date when `due`) at
 /// once.
 #[derive(Clone)]
-pub struct DatePicker(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId, bool)>);
+pub struct DatePicker(pub Rc<ForRecordWith>);
 
 /// The date picker giving a day to its host (Boards' B-61), for a date field whose Record does not
 /// exist yet (Records' creation form): `(world, parent, name, current, chosen)` builds a "▦" button
 /// named `name` under `parent`; its month popup opens on the day `current` gives (else this month),
 /// gives the day clicked (days since 1970-01-01) to `chosen` and closes. Nothing is written.
 #[derive(Clone)]
-#[allow(clippy::type_complexity, reason = "the call's shape is the key")]
-pub struct DateChoice(pub Rc<dyn Fn(&mut World, NodeIdx, &str, Rc<dyn Fn(&mut World) -> Option<i32>>, Rc<dyn Fn(&mut World, i32)>)>);
+pub struct DateChoice(pub Rc<ForDateChoice>);
 
 impl std::fmt::Debug for DateChoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -76,7 +101,7 @@ impl std::fmt::Debug for DateChoice {
 /// Boards' threads of a Record (T1–T91), hosted by the full Record view (RV47): `(world, parent,
 /// record)` builds them under `parent`; their queries belong to `parent`'s item.
 #[derive(Clone)]
-pub struct Threads(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId)>);
+pub struct Threads(pub Rc<ForRecord>);
 
 impl std::fmt::Debug for Threads {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -107,13 +132,13 @@ impl std::fmt::Debug for AssertionDraft {
 /// `record`, whose `work_logs` the host's query reads; Start and Pause go to the backend as Life's
 /// typed actions. Its running total re-encodes once a second only while it is shown.
 #[derive(Clone)]
-pub struct WorkTimer(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId)>);
+pub struct WorkTimer(pub Rc<ForRecord>);
 
 /// Life's work-log list (WT16–WT21), hosted by the full Record view (Records' RV44–RV45): `(world,
 /// parent, record)` builds `record`'s intervals — newest first, each with its Start and End fields and
 /// "Delete this time entry" — and the "New entry" box.
 #[derive(Clone)]
-pub struct WorkLogs(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId)>);
+pub struct WorkLogs(pub Rc<ForRecord>);
 
 impl std::fmt::Debug for WorkTimer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

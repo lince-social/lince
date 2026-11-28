@@ -1706,6 +1706,31 @@ both stages, flat and spatial), then a GPU test beside `tests/picker_gpu.rs` dra
 `Prim::rect(Kind::Gradient, …)` with a style of `colour2` and `params[0]` and reading the two
 ends and the middle, on lavapipe with `LINCE_UNVALIDATED_GPU=1`.
 
+## From the hosts' port (28 November evening; additive, code only, never compiled or run)
+
+The tray, display magnification, display modes and the font taken while running; decisions
+DS-124 on. Each bullet is additive; nothing here was compiled or run.
+
+- **A close reaches the Program; a host hides and shows its windows** (DS-124).
+  `Stage::take_close_request` (`stage/input.rs`) hands `HostEvent::Close` over once;
+  `Stage::set_host_shown(shown, token)` calls `Host::set_shown` (`host/mod.rs`, default
+  `Shown::Unsupported`). The Program's side is `crates/next/src/tray.rs`.
+- **The nested host** (`host/nested.rs`): `set_shown`, `Visibility`, `Out::in_present`,
+  `unmap_when_drained`, `remap_round_trip`; events of its own wait in `queued` and make
+  `before_block` answer true. `gpu/wsi.rs`: the activation global on the tap
+  (`WaylandTap::activate`), `WaylandTap::sync`, `REMAP_OUTPUT`, `SurfaceTap::unmap` and
+  `remap`. `Cargo.toml`: `wayland-protocols`' `staging` feature (the activation protocol).
+
+**Gated path of this port** (`lince_wire::unvalidated`, `LINCE_UNVALIDATED_GPU=1`):
+
+| Path | What runs with the gate on | Where | With the gate off |
+| --- | --- | --- | --- |
+| `window-unmap` | the nested host's windows unmapped under their live swapchains when the window closes to the tray (a commit with no buffer once no present is on its way), and mapped again for "Show" (three round trips before the first present). No shader, pass or device command; the swapchain's surface loses and regains its role state. **Validate on lavapipe before first real-GPU use**, inside a nested parent compositor that is not the owner's session: hide and show twenty times, with a frame in flight at each hide, and read the parent's log for `unconfigured_buffer` | `host/nested.rs` (`set_shown`), `gpu/wsi.rs` (`SurfaceTap::unmap`, `remap`) | the parent is asked to minimise the window and the Stage goes on presenting; a parent without minimised windows leaves it where it is |
+
+Not checked anywhere: that Mesa's Wayland swapchain presents again to a surface that was
+unmapped and mapped under it (its buffers are released by the parent at the unmapping; the
+present after the new configure attaches one again).
+
 ## From Areas (28 November; additive, code only, never run)
 
 - `crates/wire/src/cards.rs`: `AreaDef::drawn: Option<Box<DrawnArea>>` (default `None`) — the drawn shape, reach, forces, size multiplier, depth, matches and on/off of an Area the user drew, with `DrawnArea::apply(&mut AreaSpec, scale)`; re-exported from the crate root.

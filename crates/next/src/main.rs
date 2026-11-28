@@ -105,6 +105,7 @@ mod theme;
 mod tool_settings;
 mod tools;
 mod trash;
+mod tray;
 mod trust;
 mod undo;
 mod window;

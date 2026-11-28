@@ -171,6 +171,9 @@ enum Job {
     /// What the desktop settings do on the Stage thread (`desktop_settings`): give the Stage
     /// what it keeps of a saved setting, name the outputs.
     Desktop(crate::desktop_settings::StageJob),
+    /// The tray's, a second launch's or the run's own word for the window's decision (`tray`):
+    /// show it, quit, the tray came or left, the run's facts.
+    Window(crate::tray::Message),
     Capture(crate::media::capture::Job),
     Hand(crate::media::hand::Job),
     CaptureSource(ItemId,Option<u32>),
@@ -296,6 +299,12 @@ impl Adder {
     /// Runs a desktop-settings job on the Stage thread; false when the Stage has stopped.
     pub fn desktop(&self, job: crate::desktop_settings::StageJob) -> bool {
         self.job(Job::Desktop(job))
+    }
+
+    /// Tells the window's decision on the Stage thread (`tray::Window`); false when the Stage
+    /// has stopped.
+    pub fn window(&self, message: crate::tray::Message) -> bool {
+        self.job(Job::Window(message))
     }
 
     /// Binds or unbinds the Stage's key chords (the shortcut editor's saved bindings).
@@ -531,6 +540,8 @@ pub struct Ext {
     mesh: MeshEffects,
     /// The canvas backgrounds: the theme's and each workspace's own (P-89).
     canvas: crate::background::Looks,
+    /// The window closed to the tray, shown again, or the run ended by a close (`tray`).
+    window: crate::tray::Window,
     /// Whether the session is locked, for Content's commands (P-88), once Content gave its flag.
     locked: Option<Arc<std::sync::atomic::AtomicBool>>,
     /// The glue's count of mapped windows when their saved placements were last looked at (P-91).
@@ -612,7 +623,7 @@ impl Ext {
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder { tx, wake: Arc::new(write) };
-        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, mesh: MeshEffects::default(), canvas: crate::background::Looks::default(), locked: None, mapped_seen: 0, moves_checking: 0, undos_held: Vec::new() }, adder))
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, mesh: MeshEffects::default(), canvas: crate::background::Looks::default(), locked: None, window: crate::tray::Window::default(), mapped_seen: 0, moves_checking: 0, undos_held: Vec::new() }, adder))
     }
 
     /// A move was carried out: Overview's items and live previews from what each saved workspace
@@ -913,6 +924,7 @@ impl Ext {
                 Job::Hand(job) => crate::media::hand::apply(stage,self.programs.as_ref().is_some_and(|p| p.locked()),job),
                 Job::Capture(job) => crate::media::capture::apply(stage, self.programs.as_mut(), job),
                 Job::Desktop(job) => job(stage),
+                Job::Window(message) => self.window.take(stage, message),
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {
                         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
@@ -1328,6 +1340,11 @@ impl<H: Host> StageExtension<H> for Ext {
     /// be kept goes with its requester's persistent id (P-39); an unsaved requester keeps it for
     /// this run only.
     fn file_gestures(&mut self, stage: &mut Stage<H>) {
+        // The host asked the session to end (its window closed, the session's exit chord): the
+        // window goes to the tray, or the run ends (`tray`). One relaxed swap a turn.
+        if stage.take_close_request() {
+            self.window.take(stage, crate::tray::Message::Close);
+        }
         for m in stage.take_workspace_moves() {
             self.workspace_move(stage, m);
         }

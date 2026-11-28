@@ -36,7 +36,7 @@ winit = { version = "=0.30.13", default-features = false, features = ["rwh_06", 
 raw-window-handle = "=0.6.2"
 wayland-client = "=0.31.15"
 wayland-backend = { version = "=0.3.17", features = ["client_system"] }
-wayland-protocols = { version = "=0.32.13", features = ["client", "unstable"] }
+wayland-protocols = { version = "=0.32.13", features = ["client", "unstable", "staging"] }
 # the keyboard: the Stage's xkb state, keymap and compose (input::keyboard)
 xkbcommon = { version = "=0.8.0", default-features = false }
 # labels: shaping and exact-size hinted raster

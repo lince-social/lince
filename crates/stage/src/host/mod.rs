@@ -99,6 +99,19 @@ pub enum HostConstraint<'a> {
     Confine(&'a [[f64; 4]]),
 }
 
+/// What a host did when asked to hide or show its windows ([`Host::set_shown`], DS-124).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown {
+    /// The host has no window of its own to hide (the displays themselves, a host without
+    /// pictures), or its window is gone: nothing was done.
+    Unsupported,
+    /// The parent compositor was asked — to minimise the windows, or to bring them to the user —
+    /// and may not obey: the windows may still be where they were.
+    Asked,
+    /// Done for certain: the windows are off the user's desktop, or on their way back to it.
+    Done,
+}
+
 /// A cursor image the Program loads from the cursor theme (`Stage::set_cursor_image`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CursorImage {
@@ -378,6 +391,16 @@ pub trait Host {
     /// [`CursorUpdate`] instead.
     fn set_cursor_image(&mut self, o: OutputId, image: Option<&CursorImage>) {
         let _ = (o, image);
+    }
+
+    /// Takes the host's windows off the user's desktop, or brings them back (DS-124: the window
+    /// closed to the tray, the tray's "Show", a second launch). `token`: an activation token the
+    /// desktop gave with the user's click (`xdg-activation`), for a host that can pass it on when
+    /// it shows. A host whose windows are hidden reports its outputs unpresentable
+    /// ([`HostEvent::Presentable`]) until they are back. The default has no window: nothing.
+    fn set_shown(&mut self, shown: bool, token: Option<&str>) -> Shown {
+        let _ = (shown, token);
+        Shown::Unsupported
     }
 
     /// The time of the output's most recent vblank, when the host can ask for it without a

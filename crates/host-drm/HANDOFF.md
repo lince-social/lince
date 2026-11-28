@@ -248,3 +248,14 @@ machine: the live desktop owns the display.
   `a_program_that_accepts_tearing_gets_async_flips_where_the_driver_offers_them`,
   `the_scan_out_tranche_is_the_primary_planes_in_formats_on_the_device_node`, and a bit of
   `kms::commit`'s flag test.
+
+## Never run
+
+What the port of 28 November changed on the physical session's path. **None of it was compiled
+or run**; each line is for the owner's check on a TTY (`TRY-ON-A-TTY.md`), one at a time.
+
+1. **Ctrl+Alt+Backspace now ends the session.** The host's code is unchanged (it sent
+   `HostEvent::Close` and printed a line, and nothing read the request). The Program now takes
+   the request after every turn (`Stage::take_close_request`, `crates/next/src/tray.rs`) and
+   ends the main thread's wait, as "Log out of Park" does. To check: start the session, press
+   the chord, and see the terminal come back with the session's record printed.

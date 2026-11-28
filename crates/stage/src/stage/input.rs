@@ -3715,6 +3715,21 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Whether the host asked the session to end since this was last asked (`HostEvent::Close`:
+    /// its window was closed, the physical session's exit chord). The Program decides what that
+    /// means: closing to the tray, or the end of the run (DS-124). Asking takes the request.
+    pub fn take_close_request(&mut self) -> bool {
+        self.status.close_requested.swap(false, Ordering::Relaxed)
+    }
+
+    /// Takes the host's windows off the user's desktop or brings them back (`Host::set_shown`,
+    /// DS-124), with the activation token the desktop gave for the user's click, if any; what
+    /// the host did. A host that really hides them reports its outputs unpresentable until they
+    /// are back, so nothing is composed for a window nobody sees.
+    pub fn set_host_shown(&mut self, shown: bool, token: Option<&str>) -> crate::host::Shown {
+        self.host.set_shown(shown, token)
+    }
+
     /// P-1: an output can or cannot present. While it cannot, its clock is disarmed and nothing
     /// arms it (no wake-up per period, C10); its damage is kept. When it can again, all of it is
     /// redrawn: its targets may be new, and what it showed is unknown.

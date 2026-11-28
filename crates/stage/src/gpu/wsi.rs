@@ -23,6 +23,7 @@ use wayland_backend::sys::client::{Backend, ObjectId};
 use wayland_client::protocol::{wl_callback, wl_registry, wl_surface};
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
+use wayland_protocols::xdg::activation::v1::client::xdg_activation_v1;
 use winit::window::Window;
 
 /// A window and its raw Wayland handles. Holding the window keeps the handles valid.
@@ -103,17 +104,26 @@ pub struct WlState {
     presentation: Option<wp_presentation::WpPresentation>,
     /// Clock of presentation timestamps (`clockid_t`); 1 is `CLOCK_MONOTONIC`.
     pub clock_id: Option<u32>,
+    /// The parent's activation global, where it has one: a token the desktop gave with the user's
+    /// click brings a window to the user (the nested host's `set_shown`, shell's DS-124).
+    activation: Option<xdg_activation_v1::XdgActivationV1>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for WlState {
     fn event(state: &mut Self, registry: &wl_registry::WlRegistry, event: wl_registry::Event, _: &(), _: &Connection, qh: &QueueHandle<Self>) {
-        if let wl_registry::Event::Global { name, interface, .. } = event
-            && interface == "wp_presentation"
-            && state.presentation.is_none()
-        {
-            state.presentation = Some(registry.bind::<wp_presentation::WpPresentation, _, _>(name, 1, qh, ()));
+        if let wl_registry::Event::Global { name, interface, .. } = event {
+            if interface == "wp_presentation" && state.presentation.is_none() {
+                state.presentation = Some(registry.bind::<wp_presentation::WpPresentation, _, _>(name, 1, qh, ()));
+            } else if interface == "xdg_activation_v1" && state.activation.is_none() {
+                state.activation = Some(registry.bind::<xdg_activation_v1::XdgActivationV1, _, _>(name, 1, qh, ()));
+            }
         }
     }
+}
+
+impl Dispatch<xdg_activation_v1::XdgActivationV1, ()> for WlState {
+    // The global has no events.
+    fn event(_: &mut Self, _: &xdg_activation_v1::XdgActivationV1, _: xdg_activation_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
 }
 
 impl Dispatch<wp_presentation::WpPresentation, ()> for WlState {
@@ -187,6 +197,10 @@ impl SurfaceTap {
 
 /// Tag of the callbacks no frame waits for (the measurements' parent events).
 const STOP_OUTPUT: usize = usize::MAX;
+
+/// Tag of the round trips the nested host counts while its windows are mapped again
+/// ([`WaylandTap::sync`], shell's DS-124): they come back as [`WlEvent::Latched`] with this output.
+pub const REMAP_OUTPUT: usize = usize::MAX - 1;
 
 impl WaylandTap {
     /// Attaches to the connection of `window`'s display and binds `wp_presentation`.
@@ -275,6 +289,24 @@ impl WaylandTap {
     pub fn flush(&self) {
         let _ = self.conn.flush();
     }
+
+    /// One round trip on this queue (`wl_display.sync`): its answer comes back from `dispatch` as
+    /// [`WlEvent::Latched`] with `tag`, after everything the parent sent before it (DS-124).
+    pub fn sync(&self, tag: FrameTag) {
+        let _ = self.conn.display().sync(&self.queue.handle(), tag);
+        let _ = self.conn.flush();
+    }
+
+    /// Asks the parent to bring `surface`'s window to the user with an activation token the
+    /// desktop gave (`xdg_activation_v1.activate`); false when the parent has no such global.
+    pub fn activate(&self, token: &str, surface: &wl_surface::WlSurface) -> bool {
+        let Some(activation) = &self.state.activation else {
+            return false;
+        };
+        activation.activate(token.to_owned(), surface);
+        let _ = self.conn.flush();
+        true
+    }
 }
 
 impl SurfaceTap {
@@ -290,6 +322,25 @@ impl SurfaceTap {
 
     /// Sends buffered requests. The present call flushes too; this covers a failed present.
     pub fn flush(&self) {
+        let _ = self.conn.flush();
+    }
+
+    /// Takes the window off the parent's desktop: a commit with no buffer attached, which unmaps
+    /// an `xdg_toplevel` and puts it back to the state before its first configure (shell's
+    /// DS-124). **Only while no present is on its way**: a buffer committed after this, before
+    /// [`SurfaceTap::remap`] and the parent's new configure, is a protocol error that ends the
+    /// connection. The swapchain keeps its images; the parent releases the one it showed.
+    pub fn unmap(&self) {
+        self.surface.attach(None, 0, 0);
+        self.surface.commit();
+        let _ = self.conn.flush();
+    }
+
+    /// Asks the parent to map the window again: the commit without a buffer that an unmapped
+    /// toplevel starts with. The parent answers with a configure, which the toolkit acknowledges
+    /// when it is next pumped; only after that may a frame be presented (DS-124).
+    pub fn remap(&self) {
+        self.surface.commit();
         let _ = self.conn.flush();
     }
 }

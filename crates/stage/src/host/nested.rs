@@ -60,6 +60,32 @@ use winit::window::{Fullscreen, Window, WindowId};
 /// (the window is hidden): the clock must not wait for it forever.
 const LATCH_TIMEOUT_NS: u64 = NS_PER_SEC;
 
+/// Round trips with the parent between asking it to map the windows again and the first frame
+/// presented (DS-124). The parent answers the commit that asks with a configure, which the
+/// toolkit acknowledges when it is pumped; a buffer committed before that acknowledgement is a
+/// protocol error. The toolkit tells nobody that it acknowledged, so the host counts round trips
+/// instead: each is followed by a pump, and a parent sends that configure within one turn of its
+/// own loop (niri, wlroots and KWin from an idle or zero timer of the turn that read the commit).
+const REMAP_ROUND_TRIPS: u8 = 3;
+
+/// The title of window `i`.
+fn window_title(i: usize) -> String {
+    format!("Lince Stage — output {i}")
+}
+
+/// Whether the windows are on the user's desktop (DS-124).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Visibility {
+    Shown,
+    /// Asked to hide: the Stage is told that no output can present, then the windows are unmapped
+    /// once no present is on its way to the window system.
+    Hiding,
+    /// Unmapped: no buffer attached, nothing presented.
+    Hidden,
+    /// Asked to map again: this many round trips have come back.
+    Remapping { round_trips: u8 },
+}
+
 /// Device px rectangles (x0, y0, x1, y1) as the window's surface-local logical px (x, y, w, h),
 /// rounded inwards so the parent never lets the pointer outside them; at least 1 × 1 each.
 fn logical_rects(rects: &[[f64; 4]], scale: f64) -> Vec<[i32; 4]> {
@@ -163,7 +189,7 @@ impl ApplicationHandler for App {
         let monitors: Vec<_> = el.available_monitors().collect();
         for i in 0..self.opts.outputs {
             let (w, h) = if i == 0 { self.opts.size } else { self.opts.other_size };
-            let mut attrs = Window::default_attributes().with_title(format!("Lince Stage — output {i}")).with_inner_size(PhysicalSize::new(w, h)).with_decorations(false);
+            let mut attrs = Window::default_attributes().with_title(window_title(i)).with_inner_size(PhysicalSize::new(w, h)).with_decorations(false);
             if self.opts.fullscreen && (i == 0 || i < monitors.len()) {
                 // The largest monitor first; a further window takes a further monitor.
                 let mut sorted = monitors.clone();
@@ -225,6 +251,9 @@ struct Out {
     /// Events of the present thread taken by `acquire` before `poll` could turn them into host
     /// events.
     later: Vec<PresentEvt>,
+    /// A frame was handed to the present thread and its present call may not have been made yet:
+    /// cleared by the acquisition that follows a present, or by its refusal (DS-124).
+    in_present: bool,
 }
 
 /// What the Stage read of the parent connection (DR-59): batches read when it woke, and the
@@ -296,6 +325,17 @@ pub struct NestedHost {
     event_loop: EventLoop<()>,
     /// The parent events made on purpose for measurements (`NestedOptions::parent_noise_hz`).
     noise: Option<(Arc<std::sync::atomic::AtomicBool>, JoinHandle<()>)>,
+    /// Whether the windows are on the user's desktop (DS-124).
+    shown: Visibility,
+    /// `Hiding`: the Stage was told in an earlier `poll` that no output can present.
+    hide_told: bool,
+    /// Events for the next `poll` that no source announces (`set_shown`'s, a frame refused while
+    /// hidden).
+    queued: Vec<HostEvent>,
+    /// The activation token given with "show", used once the windows are mapped again.
+    activation: Option<String>,
+    /// A present thread reported its surface gone: nothing can be hidden or shown any more.
+    lost: bool,
 }
 
 impl std::fmt::Debug for NestedHost {
@@ -396,7 +436,7 @@ impl NestedHost {
             let acquire = Arc::new(crate::gpu::swapchain::AcquireStats::default());
             start_tx.send(PresentLinks { wake: present_wake, rx: cmd_rx, tx: evt_tx, stage: wake.clone(), acquire: acquire.clone() }).map_err(|_| platform("present thread did not start"))?;
             helper_stats.push((format!("present{i}"), stats.clone()));
-            outs.push(Out { tx, rx, join: Some(join), acquired: None, generation: 0, frame_no: 0, image_frame: vec![0; sc.images as usize], pending: None, last_presented: None, period_ns, stats, counts: OutCounts::default(), acquire, awaiting: false, later: Vec::new() });
+            outs.push(Out { tx, rx, join: Some(join), acquired: None, generation: 0, frame_no: 0, image_frame: vec![0; sc.images as usize], pending: None, last_presented: None, period_ns, stats, counts: OutCounts::default(), acquire, awaiting: false, later: Vec::new(), in_present: false });
         }
 
         // The seat, on a queue of its own on the toolkit's connection.
@@ -435,6 +475,11 @@ impl NestedHost {
             app,
             event_loop,
             noise,
+            shown: Visibility::Shown,
+            hide_told: false,
+            queued: Vec::new(),
+            activation: None,
+            lost: false,
         })
     }
 
@@ -450,6 +495,7 @@ impl NestedHost {
                 PresentEvt::Acquired { target, wait, generation } if generation >= out.generation => {
                     out.generation = generation;
                     out.acquired = Some((target, wait));
+                    out.in_present = false;
                     took = true;
                 }
                 PresentEvt::Acquired { .. } => {}
@@ -478,6 +524,45 @@ impl NestedHost {
         let at = earliest.unwrap_or(0);
         let spec = Itimerspec { it_interval: Timespec { tv_sec: 0, tv_nsec: 0 }, it_value: Timespec { tv_sec: (at / NS_PER_SEC) as i64, tv_nsec: (at % NS_PER_SEC) as i64 } };
         let _ = timerfd_settime(&self.timer, TimerfdTimerFlags::ABSTIME, &spec);
+    }
+
+    /// `Hiding`: unmaps every window once the Stage has been told and no present is on its way
+    /// (DS-124). Until then the present threads' next acquisitions wake the Stage (`awaiting`).
+    fn unmap_when_drained(&mut self) {
+        if self.shown != Visibility::Hiding || !self.hide_told {
+            return;
+        }
+        if self.outs.iter().any(|o| o.in_present) {
+            for out in self.outs.iter_mut().filter(|o| o.in_present) {
+                out.awaiting = true;
+            }
+            return;
+        }
+        for tap in &self.surface_taps {
+            tap.unmap();
+        }
+        self.shown = Visibility::Hidden;
+    }
+
+    /// One more round trip came back while the windows are mapped again (DS-124): after
+    /// [`REMAP_ROUND_TRIPS`] of them the outputs can present, and the token given with "show"
+    /// asks the parent to bring the first window to the user.
+    fn remap_round_trip(&mut self, events: &mut Vec<HostEvent>) {
+        let Visibility::Remapping { round_trips } = self.shown else {
+            return;
+        };
+        if round_trips + 1 < REMAP_ROUND_TRIPS {
+            self.shown = Visibility::Remapping { round_trips: round_trips + 1 };
+            self.tap.sync(crate::gpu::wsi::FrameTag { output: crate::gpu::wsi::REMAP_OUTPUT, serial: 0 });
+            return;
+        }
+        self.shown = Visibility::Shown;
+        for o in 0..self.outs.len() {
+            events.push(HostEvent::Presentable { output: o, presentable: true });
+        }
+        if let (Some(token), Some(first)) = (self.activation.take(), self.surface_taps.first()) {
+            self.tap.activate(&token, first.wl_surface());
+        }
     }
 }
 
@@ -558,6 +643,8 @@ impl Host for NestedHost {
     /// there are any; otherwise the connection's read guard is held for the wait.
     fn before_block(&mut self) -> bool {
         let mut queued = !self.seat_events.is_empty() || !self.wl_events.is_empty();
+        // What `set_shown` left for the next `poll`, and the unmapping that waits for one (DS-124).
+        queued |= !self.queued.is_empty() || (self.shown == Visibility::Hiding && self.hide_told && !self.outs.iter().any(|o| o.in_present));
         if let Some(seat) = self.seat.as_mut() {
             queued |= seat.dispatch(&mut self.seat_events) > 0;
         }
@@ -633,6 +720,15 @@ impl Host for NestedHost {
         let Some(wait) = frame.present_wait else {
             return;
         };
+        // Unmapped (DS-124): a buffer committed now would end the parent connection. The Stage
+        // presents nothing to an unpresentable output, so this only guards the contract: the
+        // frame is reported as never shown, and its image stays acquired for the next one.
+        if matches!(self.shown, Visibility::Hidden | Visibility::Remapping { .. }) {
+            out.counts.refused += 1;
+            self.queued.push(HostEvent::Discarded { output: o, serial: frame.serial });
+            return;
+        }
+        out.in_present = true;
         out.acquired = None;
         out.frame_no += 1;
         if let Some(slot) = out.image_frame.get_mut(frame.target.index as usize) {
@@ -647,6 +743,84 @@ impl Host for NestedHost {
     }
 
     fn frame_completed(&mut self, _o: OutputId, _serial: u64, _t_done: Ns) {}
+
+    /// Closing to the tray and coming back (DS-124).
+    ///
+    /// With the gate of unvalidated GPU paths open (`window-unmap`): hiding tells the Stage that
+    /// no output can present, waits for the presents on their way and unmaps the windows (a
+    /// commit with no buffer; the swapchains stay); showing asks the parent to map them again and
+    /// lets the Stage present after [`REMAP_ROUND_TRIPS`] round trips.
+    ///
+    /// With the gate closed, the plain way: hiding asks the parent to minimise the windows (a
+    /// parent without minimised windows leaves them where they are) and the Stage goes on
+    /// presenting; showing passes the desktop's activation token on, or asks for the user's
+    /// attention where there is none.
+    fn set_shown(&mut self, shown: bool, token: Option<&str>) -> super::Shown {
+        if self.lost {
+            return super::Shown::Unsupported;
+        }
+        let unmap = lince_wire::unvalidated::allows(lince_wire::unvalidated::path::WINDOW_UNMAP);
+        match (shown, self.shown) {
+            (false, Visibility::Shown) if unmap => {
+                self.shown = Visibility::Hiding;
+                self.hide_told = false;
+                for o in 0..self.outs.len() {
+                    self.queued.push(HostEvent::Presentable { output: o, presentable: false });
+                }
+                super::Shown::Done
+            }
+            // Hidden again before it was back: nothing was presented since, and the windows have
+            // no buffer.
+            (false, Visibility::Remapping { .. }) => {
+                self.shown = Visibility::Hidden;
+                self.activation = None;
+                super::Shown::Done
+            }
+            (false, Visibility::Hiding | Visibility::Hidden) => super::Shown::Done,
+            (false, Visibility::Shown) => {
+                for window in &self.app.windows {
+                    window.set_minimized(true);
+                }
+                self.tap.flush();
+                super::Shown::Asked
+            }
+            (true, Visibility::Hidden) => {
+                for (i, tap) in self.surface_taps.iter().enumerate() {
+                    // An unmapped toplevel lost its title with its other attributes.
+                    if let Some(window) = self.app.windows.get(i) {
+                        window.set_title(&window_title(i));
+                    }
+                    tap.remap();
+                }
+                self.activation = token.map(str::to_owned);
+                self.shown = Visibility::Remapping { round_trips: 0 };
+                self.tap.sync(crate::gpu::wsi::FrameTag { output: crate::gpu::wsi::REMAP_OUTPUT, serial: 0 });
+                super::Shown::Done
+            }
+            // Not unmapped yet: the outputs can present again.
+            (true, Visibility::Hiding) => {
+                self.shown = Visibility::Shown;
+                for o in 0..self.outs.len() {
+                    self.queued.push(HostEvent::Presentable { output: o, presentable: true });
+                }
+                super::Shown::Done
+            }
+            (true, Visibility::Remapping { .. }) => super::Shown::Done,
+            // On the desktop already (or minimised by the plain way): brought to the user where
+            // the parent allows it.
+            (true, Visibility::Shown) => {
+                let activated = match (token, self.surface_taps.first()) {
+                    (Some(token), Some(first)) => self.tap.activate(token, first.wl_surface()),
+                    _ => false,
+                };
+                if !activated && let Some(window) = self.app.windows.first() {
+                    window.request_user_attention(Some(winit::window::UserAttentionType::Informational));
+                    self.tap.flush();
+                }
+                super::Shown::Asked
+            }
+        }
+    }
 
     fn take_keymap(&mut self) -> Option<String> {
         self.keymap.take()
@@ -686,6 +860,11 @@ impl Host for NestedHost {
         // `None` with the Poll flow set at start: the same zero-wait pump, without winit's notifier
         // thread (render's round 12).
         let _ = self.event_loop.pump_app_events(None, &mut self.app);
+        // What `set_shown` and a frame refused while hidden left (DS-124). The windows are
+        // unmapped only in a later `poll` than the one that tells the Stage it cannot present.
+        let told_before = self.hide_told;
+        events.append(&mut self.queued);
+        self.hide_told = self.shown == Visibility::Hiding;
         for ev in self.app.events.drain(..) {
             match ev {
                 AppEvent::Close => events.push(HostEvent::Close),
@@ -744,6 +923,7 @@ impl Host for NestedHost {
                             out.generation = generation;
                             out.acquired = Some((target, wait));
                             out.awaiting = false;
+                            out.in_present = false;
                             events.push(HostEvent::TargetReady { output: o });
                         }
                     }
@@ -753,6 +933,7 @@ impl Host for NestedHost {
                             if out.pending.as_ref().is_some_and(|p| p.serial == serial) {
                                 out.pending = None;
                             }
+                            out.in_present = false;
                             out.counts.refused += 1;
                             events.push(HostEvent::Discarded { output: o, serial });
                         }
@@ -765,7 +946,13 @@ impl Host for NestedHost {
                         self.descs[o].height = height;
                         events.push(HostEvent::Resized { output: o, width, height });
                     }
-                    PresentEvt::Lost => events.push(HostEvent::Close),
+                    PresentEvt::Lost => {
+                        // Nothing of this window can be hidden or shown again (DS-124): the
+                        // Program ends the session instead of closing to the tray.
+                        self.lost = true;
+                        out.in_present = false;
+                        events.push(HostEvent::Close);
+                    }
                 }
             }
             out.later = later;
@@ -774,6 +961,7 @@ impl Host for NestedHost {
         // The host compositor's word on our commits.
         for ev in std::mem::take(&mut self.wl_events) {
             match ev {
+                WlEvent::Latched { tag, .. } if tag.output == crate::gpu::wsi::REMAP_OUTPUT => self.remap_round_trip(events),
                 WlEvent::Latched { tag, t } => {
                     let Some(out) = self.outs.get_mut(tag.output) else {
                         continue;
@@ -820,6 +1008,10 @@ impl Host for NestedHost {
             }
         }
         self.arm_timeout();
+        // Asked to hide and told in an earlier `poll`: unmapped once no present is on its way.
+        if told_before {
+            self.unmap_when_drained();
+        }
         self.await_targets();
     }
 }

@@ -120,6 +120,8 @@ lince-document = { path = "../document" }
 # Media references as the backend holds them: read for a source's preview (`adapter/insight.rs`).
 lince-resources = { workspace = true }
 image = { workspace = true }
+# The tray icon (`tray`): a StatusNotifierItem on the session bus, as the old interface's.
+ksni = { version = "=0.3.7", default-features = false, features = ["async-io"] }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.
 lince-compositor = { path = "../compositor" }
 # The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.

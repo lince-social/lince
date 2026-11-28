@@ -668,6 +668,36 @@ read first. Expect small compile errors in this round's hunks; each decision is 
     Stage calls named from memory of one reading (`Stage::workspace_camera`,
     `Stage::selected_windows`, `Collection::append_fallbacks`).
 
+### The hosts' port (28 November evening; code only, never compiled or run)
+
+The lines of `port-chunks.md` about the hosts, the tray and a font, by one agent. Nothing was
+compiled or run; expect small compile errors in these hunks.
+
+- **The tray, the window closed to it, one Lince per data directory** (`src/tray.rs`; stage
+  DS-124). A run the user drives in a window of its own (`--host nested`, no script, no
+  record, not driven, not back to back) claims its data directory before anything of it is
+  opened: a second launch asks the first to show its window and ends (the lock and socket of
+  the old interface, same names and request, std only). Once the Stage runs, the tray's thread
+  starts (`ksni` `=0.3.7` on a one-thread tokio runtime of its own, asleep in the bus).
+  - The decision is `tray::Window`, on the Stage thread in the Program's extension
+    (`adding.rs`: `Job::Window`, `Adder::window`, `Ext::window`, and one swap a turn in
+    `file_gestures`): a close while the tray shows the icon hides the window
+    (`Stage::set_host_shown`), "Show Lince" or a second launch brings it back with the
+    desktop's activation token, "Quit Lince" and any close without a tray end the main
+    thread's wait.
+  - **In every other run a close now ends the run** (the hold or the session): the nested
+    window closed during a measured run, and Ctrl+Alt+Backspace on the displays, which only
+    printed a line before.
+  - **A normal start asks the parent to minimise the window**; on a parent without minimised
+    windows (niri) the window stays where it is and Lince keeps running. Really hiding it is
+    behind `LINCE_UNVALIDATED_GPU=1` (`window-unmap`, the Stage's hand-off).
+  - Differs from the old interface: a tray that leaves while the window is hidden brings the
+    window back instead of ending Lince; there is no setting for "close minimises".
+  - `--session --host drm` claims nothing: its start is not changed.
+  - Likely first errors: `ksni`'s `StandardItem::activate` closure type, `File::try_lock`'s
+    error type, the `async-io` and `tokio` features of `zbus` together (as in the old
+    interface, which spawned the tray from a tokio task the same way).
+
 ## Uncommitted or half-done
 
 - Round 15: nothing of the Program's is uncommitted at the round's end.

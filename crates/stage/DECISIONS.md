@@ -3276,6 +3276,37 @@ differently from what it says; **interim** something that stands in until a late
     `layout_solve`, moved by the wheel over the container (`pointer_axis`). Program windows are
     not members (their size is asked, not set: DS-91's wait would join the solve).
   - **Never compiled or run**; the solver's cases are unit tests in the file.
+- **DS-124 — A host's close reaches the Program, and a host can hide and show its windows**
+  (`tray.rs`: the window closed to the tray; `Host::set_shown`, `host::Shown`,
+  `Stage::take_close_request`, `Stage::set_host_shown`). `HostEvent::Close` only set a flag
+  nothing read, so a closed window and the physical session's exit chord did nothing.
+  - **The close is the Program's to decide.** The Stage keeps the flag and hands it over once
+    (`take_close_request`); the Program's extension asks after every turn (one relaxed swap)
+    and either hides the window or ends the run (`crates/next/src/tray.rs`).
+  - **Hiding is the host's.** `set_shown(false)` answers `Unsupported` (no window: the
+    displays, a host without pictures, a lost surface), `Asked` (the parent may not obey) or
+    `Done`. A host that really hides reports its outputs unpresentable until they are back,
+    so nothing is composed for a window nobody sees.
+  - **The nested host, gate closed (a normal start):** the toolkit cannot hide a Wayland
+    window, so it asks the parent to minimise (`xdg_toplevel.set_minimized`) and goes on
+    presenting; a parent without minimised windows (niri) leaves the window where it is.
+    Showing passes on the activation token the desktop gave with the user's click
+    (`xdg_activation_v1.activate`, bound on the tap's queue), else asks for attention.
+  - **The nested host, gate open (`window-unmap`):** the window is unmapped by a commit with
+    no buffer, under its live swapchain — no window, swapchain, present thread or seat is
+    made again (the interface this replaces destroyed its window; here that would be the
+    swapchain). Two orders matter, and both are the host's: no buffer may be committed after
+    the unmapping commit, so the Stage is told first, in one `poll`, and the windows are
+    unmapped in a later one, once every present on its way was followed by its acquisition
+    (`Out::in_present`); and none may be committed before the parent's new configure is
+    acknowledged, which the toolkit does when pumped and tells nobody, so the host counts
+    three round trips after the commit that asks (`REMAP_ROUND_TRIPS`) before the outputs can
+    present. A frame presented while unmapped would be a protocol error that ends the
+    connection: `present` refuses it as never shown.
+  - **Not done:** destroying and re-making the window (no need); the decoration mode and the
+    app id are not set again after an unmapping (the window has neither).
+  - **Never compiled or run.** The gated path must be validated on lavapipe, and on a parent
+    compositor that is not the owner's session, before its first use on the real GPU.
 - **Was not built before DS-122: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer

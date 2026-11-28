@@ -947,6 +947,15 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let start_unix_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1e3);
     let since = || t_start.elapsed().as_secs_f64() * 1e3;
     let after_start = |t: Ns| t.saturating_sub(t_start_ns) as f64 / 1e6;
+    // A run the user drives in a window of its own (not scripted, recorded, driven or back to
+    // back) is one Lince per data directory with a tray icon (`tray`): a second launch shows the
+    // running one and ends here, before anything of the directory is opened.
+    let interactive = opts.host == crate::config::Host::Nested && !opts.script && opts.record.is_none() && opts.drive.is_none() && !opts.back_to_back;
+    let instance = match interactive.then(|| crate::tray::claim(&config.data_dir)).transpose()? {
+        Some(crate::tray::Claim::Shown) => return Ok(serde_json::json!({ "already_running": true, "shown": true })),
+        Some(crate::tray::Claim::Owned(instance)) => Some(instance),
+        None => None,
+    };
     // The saved scene, at once: the window shows it before the Cell answers (`05h` §5).
     let (journal, recovered, mut senders) = Journal::open(&config.scene_dir(), Options { senders: 3, ..Options::default() })?;
     let mut scene = recovered.scene;
@@ -1176,6 +1185,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // the Stage's own end; the main thread sleeps on it, so a session at rest wakes nothing.
     let (session_end, session_ended) = mpsc::channel::<()>();
     let stage_ended = session_end.clone();
+    // A close that ends the run, and the tray's "Quit Lince", end the same wait (`tray`).
+    let window_end = session_end.clone();
     // A restart after an update (insight, IF18–IF21): asked for on the Content thread once the
     // user's work is saved; it ends the wait below as a logout does.
     let restart = crate::insight::Restart::new(session_end.clone());
@@ -1240,6 +1251,14 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     })?;
     let started = started_rx.recv_timeout(Duration::from_secs(60)).map_err(|_| io::Error::other("the Stage did not start: is a Wayland compositor running?"))?;
     let stage_started_ms = since();
+    // The window's decision on the Stage thread hears what ends this run and whether it keeps a
+    // tray icon; then the icon's thread starts and the second launches' listener reaches the
+    // Stage (`tray`). Both last until this function returns.
+    let _ = started.adder.window(crate::tray::Message::Start { end: window_end, tray: interactive });
+    let _tray = interactive.then(|| crate::tray::start(started.adder.clone())).flatten();
+    if let Some(instance) = &instance {
+        instance.attach(started.adder.clone());
+    }
     let rest = RestWatch::start(Arc::clone(&status))?;
 
     // Content from the start (P-32): the field catalogue, the tools, the default elements, the

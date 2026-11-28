@@ -164,8 +164,14 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
   and since the import's round `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=Lince` and
   `XDG_SESSION_DESKTOP=Lince` too (`launch::as_client`, the old `lince_park::launch` values;
   set for every program Lince starts, in a session or in a window, as the old launcher did).
-  Still not done per launch, which the old launcher did: removing `XAUTHORITY`,
-  `XDG_ACTIVATION_TOKEN`, `NIRI_SOCKET` and `SWAYSOCK`. A terminal session's program
+  Since the import's second round `launch::as_client` also removes `XAUTHORITY`,
+  `XDG_ACTIVATION_TOKEN`, `NIRI_SOCKET` and `SWAYSOCK` (`launch::INHERITED_ONLY`) for every
+  program it starts, in a session or in a window, as the old launcher did in both its modes:
+  `DISPLAY` is Lince's Xwayland or none (no authority file is made for it), the token was the
+  one Lince was started with, and the sockets are another compositor's; one unit test, not
+  run. The old launcher's other removals (`I3SOCK`, `HYPRLAND_INSTANCE_SIGNATURE`,
+  `WAYFIRE_SOCKET`, `LINCE_PARK_UWSM`, `WAYLAND_SOCKET`) were not asked for and are not
+  done. A terminal session's program
   (`adapter::terminal`, which builds no `Command`) and commands the engine runs inherit the
   process's environment.
 - The old window's size (800 × 640) and its `interface-assets` directory: the window opens at

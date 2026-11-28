@@ -103,10 +103,33 @@ fn as_client(mut command: Command, socket: &str, x_display: Option<u32>) -> Comm
         // set per program, since nothing sets it for the whole process.
         .env("XDG_SESSION_TYPE", SESSION_TYPE)
         .env("XDG_CURRENT_DESKTOP", DESKTOP)
-        .env("XDG_SESSION_DESKTOP", DESKTOP)
-        .stdin(Stdio::null());
+        .env("XDG_SESSION_DESKTOP", DESKTOP);
+    // What belongs to whatever started Lince, never to a program on Lince's own displays (the
+    // previous Park's launcher, in a session and nested alike): the host X server's authority
+    // (`DISPLAY` is Xwayland's or none), the activation token Lince itself was started with (it
+    // was for Lince's window), and another compositor's control sockets.
+    for name in INHERITED_ONLY {
+        command.env_remove(name);
+    }
+    command.stdin(Stdio::null());
     lince_stage::gpu::driver_env::remove_from(&mut command);
     command
+}
+
+/// The variables of Lince's own environment a program it starts never inherits.
+pub const INHERITED_ONLY: [&str; 4] = ["XAUTHORITY", "XDG_ACTIVATION_TOKEN", "NIRI_SOCKET", "SWAYSOCK"];
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_program_inherits_neither_the_hosts_authority_nor_its_token_nor_its_compositors_sockets() {
+        for command in [super::program("true", "wayland-9", Some(3)), super::direct("true", &[], None, "wayland-9", None)] {
+            for name in super::INHERITED_ONLY {
+                assert!(command.get_envs().any(|(k, v)| k == name && v.is_none()), "{name} is removed");
+            }
+            assert!(command.get_envs().any(|(k, v)| k == "XDG_CURRENT_DESKTOP" && v == Some(std::ffi::OsStr::new(super::DESKTOP))));
+        }
+    }
 }
 
 /// The variables the Stage set in this process for its GPU driver (none of the user's): for a

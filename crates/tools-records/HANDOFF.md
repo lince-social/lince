@@ -50,13 +50,21 @@ hunk correctly.
 - **`description/assets.rs`**: "Draw…", native drawings, "Edit drawing…" (RE-63): the Drawing
   tool (`drawing`, spaces) is not on the new core. Stored pictures already show.
 - **`record_extensions.rs`, `record_extensions/ui.rs`**: extension columns (RX70–RX72, RX3,
-  RX4). Plan: a card property named `schema:<schema uid>:<field id>` (the backend's binding)
-  becomes a template part (`TemplateDef::part`) that `components::card` hands to a hosted key
-  (one field's control for the card's Record: the editor's form narrowed as the Dropdown Sand is,
-  with a state per item and binding, its query the card item's); the adapter's schema rows need
-  the schema's `uid` beside its `id`; "Add extension column…" belongs with the Area's template
-  settings (`protein_area/ui.rs`, unported) and needs the Area declared again when its card
-  changes, which the Program cannot do yet.
+  RX4). The plan, the same shape as the colours (no Area is declared again):
+  1. Content: beside `tint::Tints`, a store of an Area's column bindings (one signal per Area;
+     a binding is the backend's `schema:<schema uid>:<field id>`).
+  2. `components::protein`'s card builder: an effect that, for each binding, builds a 180 px cell
+     under the card and hands it to a new key, `lince_tool_hosts::ExtensionColumn`
+     (`(world, cell, record, binding)`).
+  3. Here: `ext::column` — the editor's `form` narrowed to that field (as the Dropdown Sand is,
+     without its choice-only test), a state per item and binding, its query
+     (`RecordQuery::Extensions`) the card item's; "Schema unavailable or not attached. Open
+     Extensions to attach it." and "Field unavailable" (RX71). The adapter's schema rows need the
+     schema's `uid` beside its `id` (`adapter/records.rs`, `extension_rows`).
+  4. "Add extension column…" as a third button of `rules::area_controls`: a popup listing every
+     schema's fields that are not archived (RX27); a choice adds the binding to the store (at
+     most 32, none twice) and emits an event the Program saves as an Area setting and gives back
+     in `records::area_declared`, as it does the rules.
 - **`full_record.rs`, `full_record/window.rs`, `full_record/window/creation.rs`**: the
   application-window header and the window Record's creation (RV73–RV77) need window Records,
   which the new core does not make yet (Park's "Record actions"; the Program's `programs.rs`

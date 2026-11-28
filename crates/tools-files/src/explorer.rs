@@ -368,7 +368,7 @@ fn add_root(w: &mut World, k: &Kept, root: Root) {
     let mut expanded = w.peek(k.expanded).map(|e| (*e).clone()).unwrap_or_default();
     expanded.insert(source);
     w.set(k.expanded, Rc::new(expanded));
-    say(w, k, "Ready");
+    say(w, k, look::tr(look::Tr::Ready));
 }
 
 /// "×" on a root's row (FE4): the root leaves the explorer with everything read under it.
@@ -823,7 +823,7 @@ fn follow_listings(w: &mut World, cx: &Cx) {
                         if truncated {
                             say(w, &k, "Folder limited to 20,000 entries; use path search");
                         } else if w.peek(k.status).is_some_and(|s| &*s == "Opening folders…") {
-                            say(w, &k, "Ready");
+                            say(w, &k, look::tr(look::Tr::Ready));
                         }
                     });
                     (changed, ended) = (true, true);

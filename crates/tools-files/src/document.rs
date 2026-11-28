@@ -384,7 +384,7 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     };
     let submit = open_address.clone();
     look::on_submit(w, address, submit);
-    look::button(w, row, "Open", open_address);
+    look::button(w, row, look::tr(look::Tr::Open), open_address);
     let k3 = k.clone();
     look::button(w, row, "Browse…", move |w| {
         // Reading only; kept across restarts when the viewer is pinned.
@@ -395,7 +395,7 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     let bar = look::row(w, col, 6.0);
     for (name, forward) in [("Previous", false), ("Next", true)] {
         let k = k.clone();
-        look::button(w, bar, name, move |w| {
+        look::button(w, bar, look::tr_text(name), move |w| {
             let Some(info) = w.peek(k.info).flatten() else { return };
             let section = w.peek(k.section).unwrap_or(0);
             if forward && section + 1 < info.sections {

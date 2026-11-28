@@ -514,7 +514,7 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
         }
         let (k, id) = (k4.clone(), id4.clone());
         w.untrack(|w| {
-            look::button(w, stop_host, "Stop", move |w| stop(w, &k, &id));
+            look::button(w, stop_host, look::tr(look::Tr::Stop), move |w| stop(w, &k, &id));
         });
     });
     // Its output, while it is open. The reading (the screen and its playback) arrives with its

@@ -311,7 +311,7 @@ fn chooser(st: Rc<Chooser>) -> Builder {
         }
         let s = st.clone();
         // Cancelling it is an operation the tutorial names (`World::report_operation`).
-        let cancel = look::boxed_button(w, card, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(8.0), "Cancel", move |w| {
+        let cancel = look::boxed_button(w, card, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(8.0), look::tr(look::Tr::Cancel), move |w| {
             close(w, &s);
             w.report_operation(0, "cancel the file chooser");
         });

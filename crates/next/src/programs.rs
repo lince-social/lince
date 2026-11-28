@@ -2444,6 +2444,12 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(10));
             }
             assert_eq!(stage.probe(0).map(|v| (v.visible.len(), v.centre)), Some((0, [0.0, 0.0])), "Notes shown, Graph's window not on it");
+            // Graph's window lost the keyboard with its workspace, and its program is told so: a
+            // configure of its own, with its size and no longer active (stage DS-91). It is heard
+            // before the next window opens, whose first configure is then the next one.
+            const ACTIVATED: u32 = 4;
+            assert!(until(&mut queue, &mut p, |p| p.states.last().is_some_and(|s| !s.contains(&ACTIVATED))), "Graph's window is told it is not active: {:?}", p.states.last());
+            assert_eq!(p.sizes.last(), Some(&(900, 600)), "with the size it has");
             let sizes = p.sizes.len();
             let _second = open(&mut queue, &mut p, &mut stage, Some("lince.places"), 1);
             assert_eq!(p.sizes.get(sizes), Some(&(400, 300)), "configured to its saved size");
@@ -2524,6 +2530,11 @@ mod tests {
             let token = d.table.mint(&file, Mode::Read, Scope::File, Origin::Picked, false).expect("a grant");
             let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
             let _device = ddm.get_data_device(&seat, &qh, ());
+            // The Compositor knows the program's data device before anything is offered to it or
+            // dragged over its window: the request by itself goes out only at the next round trip,
+            // and what reached the window first would find no device to tell — a drag then
+            // enters silently and the program hears motion with no enter.
+            assert!(queue.roundtrip(&mut p).is_ok());
             let send = |content: &mut lince_wire::ContentEnds, turn: u64, f: &dyn Fn(&mut Txn)| {
                 let mut txn = Box::new(Txn { turn, ..Default::default() });
                 f(&mut txn);
@@ -2640,6 +2651,11 @@ mod tests {
             // The program's data device: a drag can only enter a program that has one.
             let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
             let _device = ddm.get_data_device(&seat, &qh, ());
+            // The Compositor knows the program's data device before anything is offered to it or
+            // dragged over its window: the request by itself goes out only at the next round trip,
+            // and what reached the window first would find no device to tell — a drag then
+            // enters silently and the program hears motion with no enter.
+            assert!(queue.roundtrip(&mut p).is_ok());
             // Content: the element (pixels 45..145 × 310..410) holds a field, 30 px high at its
             // top, with "Buy milk"; it hands back the field's text when the Stage stops.
             let content = std::thread::spawn(move || {
@@ -2733,6 +2749,11 @@ mod tests {
             let (Some(ddm), Some(seat), Some(pm)) = (p.ddm.clone(), p.seat.clone(), p.primary_manager.clone()) else { panic!("the data device managers") };
             let device = ddm.get_data_device(&seat, &qh, ());
             let primary = pm.get_device(&seat, &qh, ());
+            // The Compositor knows the program's data device before anything is offered to it or
+            // dragged over its window: the request by itself goes out only at the next round trip,
+            // and what reached the window first would find no device to tell — a drag then
+            // enters silently and the program hears motion with no enter.
+            assert!(queue.roundtrip(&mut p).is_ok());
             let item = d.item;
             let patience = Duration::from_secs(30);
             let mut turn = 0;
@@ -2843,6 +2864,11 @@ mod tests {
             let Dropping { item, content: ends, grants, _data, .. } = d;
             let (Some(ddm), Some(seat)) = (p.ddm.clone(), p.seat.clone()) else { panic!("a data device manager") };
             let device = ddm.get_data_device(&seat, &qh, ());
+            // The Compositor knows the program's data device before anything is offered to it or
+            // dragged over its window: the request by itself goes out only at the next round trip,
+            // and what reached the window first would find no device to tell — a drag then
+            // enters silently and the program hears motion with no enter.
+            assert!(queue.roundtrip(&mut p).is_ok());
             // Content: the element (pixels 45..145 × 310..410) holds a field, 30 px high at its
             // top, with "Buy milk"; it hands back the field's text when the Stage stops.
             let content = std::thread::spawn(move || {
@@ -2860,13 +2886,41 @@ mod tests {
             });
             let glyphs = |stage: &mut StageHandle| stage.probe(0).map_or(0, |v| v.prims.iter().filter(|p| p.kind_bits() == Kind::Glyph as u32).count());
             let patience = Duration::from_secs(30);
+            let probe = |stage: &mut StageHandle| {
+                let (tx, rx) = std::sync::mpsc::channel();
+                stage.send(StageCtl::HitProbe { item, reply: tx });
+                rx.recv_timeout(patience).expect("the Stage answers")
+            };
+            // The field is on the screen with its hit map: a press is tested against the map the
+            // screen shows, so one sent earlier would land on the element's bare body.
             let deadline = Instant::now() + patience;
-            while glyphs(&mut stage) == 0 && Instant::now() < deadline {
+            loop {
                 stage.send(StageCtl::Redraw { output: 0 });
+                let h = probe(&mut stage);
+                let mapped = h.maps.first().is_some_and(|(turn, map)| !map.is_empty() && h.flipped_turn.first().is_some_and(|flipped| flipped >= turn));
+                if mapped && glyphs(&mut stage) > 0 {
+                    break;
+                }
+                assert!(Instant::now() < deadline, "the field and its hit map reached the screen");
                 std::thread::sleep(Duration::from_millis(10));
             }
             let before = glyphs(&mut stage);
-            assert!(before > 0, "the field's text reached the screen");
+            // Content has handled every key and button sent to it so far — its transactions cover
+            // them, what they caused included (the field focused, the copy held) — and, when
+            // asked, the element has the keyboard.
+            let settled = |stage: &mut StageHandle, on_item: bool| {
+                let deadline = Instant::now() + patience;
+                loop {
+                    let h = probe(stage);
+                    if h.in_flight == 0 && h.held == 0 && (!on_item || h.focus_item == Some(item)) {
+                        return true;
+                    }
+                    if Instant::now() >= deadline {
+                        return false;
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            };
             let click = |stage: &mut StageHandle, at: [f64; 2]| {
                 stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Motion });
                 stage.send(StageCtl::Pointer { output: 0, pos: at, kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
@@ -2880,10 +2934,10 @@ mod tests {
             // A click on the field takes the keyboard; Ctrl+A selects its text, Ctrl+C copies it.
             let (on_text, on_window) = ([65.0, 325.0], [290.0, 110.0]);
             click(&mut stage, on_text);
-            std::thread::sleep(Duration::from_millis(300));
+            assert!(settled(&mut stage, true), "the field has the keyboard");
             chord(&mut stage, 0x61, 30);
             chord(&mut stage, 0x63, 46);
-            std::thread::sleep(Duration::from_millis(300));
+            assert!(settled(&mut stage, true), "Content handled the copy");
             // The program takes the keyboard and is offered the field's copy, which it pastes.
             click(&mut stage, on_window);
             assert!(until(&mut queue, &mut p, |p| p.selection.is_some()), "the program is offered the field's copy");
@@ -2902,7 +2956,7 @@ mod tests {
             device.set_selection(Some(&source), p.press_serial.expect("the click's serial"));
             assert!(queue.roundtrip(&mut p).is_ok());
             click(&mut stage, on_text);
-            std::thread::sleep(Duration::from_millis(300));
+            assert!(settled(&mut stage, true), "the field has the keyboard again");
             chord(&mut stage, 0x61, 30);
             chord(&mut stage, 0x76, 47);
             // The program answers its source's `send`; the field then shows the pasted text.
@@ -2972,7 +3026,18 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(10));
             }
             assert_eq!(item_box(&mut stage), Some(([-320.0, 0.0], [640.0, 720.0])), "the element in the first column");
-            // Pixel (700, 100) is 60 px into the second column: the window's surface point (60, 100).
+            // Pixel (700, 100) is 60 px into the second column: the window's surface point (60, 100)
+            // — once a frame that shows the window in its slot has flipped: a press acts on what
+            // the screen shows (a motion does not: it follows the placement at once), and until
+            // then the window is under the pointer where it was. Three flips from here: one may
+            // be of a frame composed before the members were placed.
+            let flips = stage.status.flips[0].load(std::sync::atomic::Ordering::Relaxed);
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while stage.status.flips[0].load(std::sync::atomic::Ordering::Relaxed) < flips + 3 && Instant::now() < deadline {
+                stage.send(StageCtl::Redraw { output: 0 });
+                let _ = queue.roundtrip(&mut p);
+                std::thread::sleep(Duration::from_millis(5));
+            }
             let n = p.pressed.len();
             stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 100.0], kind: PointerCtl::Motion });
             stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 100.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });

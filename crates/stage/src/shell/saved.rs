@@ -178,6 +178,9 @@ impl<H: Host> Stage<H> {
             self.change_ops(row, resized, &mut ops);
             // A called scratch item the user moved keeps that place as its own (DS-88).
             self.scratch_moved(row);
+            // A card that rests beside a point of its owner takes the side it was dropped on
+            // (DS-93).
+            self.card_dropped(row);
         }
         self.save_action(ops);
     }
@@ -265,7 +268,9 @@ impl<H: Host> Stage<H> {
         let ContentRef::Native(item) = pl.content[row as usize] else {
             return;
         };
-        if self.is_graph_body(row) {
+        // A graph's cards are its layout's, and a card beside a point of its owner is never saved
+        // (TC46, DS-93).
+        if self.is_graph_body(row) || self.is_anchored_card(row) {
             return;
         }
         let Some(card) = self.cards.make_member(item) else {

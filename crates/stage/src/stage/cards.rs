@@ -36,7 +36,7 @@
 
 use super::Stage;
 use crate::host::Host;
-use crate::shell::arrange::{Card, arrange, graph_seeds};
+use crate::shell::arrange::{AnchoredCard, AnchoredRule, Card, anchored, arrange, graph_seeds};
 use crate::shell::placements::{Authority, Pose, Row};
 use crate::shell::DynState;
 use lince_wire::{AreaDef, AreaId, AreaSpec, Arrangement, BatchId, BodyKind, BodySpec, DynCmd, Force, ForceKind, ForceLaw, GraphLayout, ItemId, Reach, SpawnMode, SpawnRow, UiEvent, WorldId, WorldSettings};
@@ -81,6 +81,13 @@ pub(crate) struct Owner {
     graph: Option<GraphOwner>,
     /// Areas inside the owner: (Content's key, the Area's id, its definition).
     areas: Vec<(u32, AreaId, AreaDef)>,
+    /// Under an anchored arrangement (DS-93): each card's point in the layout's node and its
+    /// string's colour, by row key; the side of its point a card the user dropped rests on (a unit
+    /// direction in the node's space); and the rows of the strings' ends at the points — rows of
+    /// the Stage's own, with no size and no content.
+    points: HashMap<u64, ([f32; 2], u32)>,
+    sides: HashMap<u64, [f32; 2]>,
+    strings: Vec<Row>,
 }
 
 /// The Dynamics side of a graph owner.
@@ -163,7 +170,7 @@ impl Cards {
 }
 
 fn new_owner() -> Owner {
-    Owner { arrangement: Arrangement::grid(3, 220.0, 16.0), cards: Vec::new(), graph: None, areas: Vec::new() }
+    Owner { arrangement: Arrangement::grid(3, 220.0, 16.0), cards: Vec::new(), graph: None, areas: Vec::new(), points: HashMap::new(), sides: HashMap::new(), strings: Vec::new() }
 }
 
 /// The body of a card: dynamic, or pinned where the user placed it (a member, R27).
@@ -767,9 +774,10 @@ impl<H: Host> Stage<H> {
             }
             self.place_cards(owner);
         }
-        let Some(o) = self.cards.owners.remove(&item) else {
+        let Some(mut o) = self.cards.owners.remove(&item) else {
             return Vec::new();
         };
+        self.drop_strings(item, std::mem::take(&mut o.strings));
         let cards: Vec<ItemId> = o.cards.iter().map(|c| c.item).collect();
         for &c in &cards {
             self.cards.owner_of.remove(&c);
@@ -814,6 +822,15 @@ impl<H: Host> Stage<H> {
             _ => None,
         };
         o.arrangement = arrangement;
+        // An owner that is no longer anchored loses its strings, and its hidden cards show.
+        let strings = if matches!(o.arrangement, Arrangement::Anchored(_)) { Vec::new() } else { std::mem::take(&mut o.strings) };
+        let cards: Vec<ItemId> = if strings.is_empty() { Vec::new() } else { o.cards.iter().map(|c| c.item).collect() };
+        self.drop_strings(owner, strings);
+        for item in cards {
+            if let Some(row) = self.item_row(item) {
+                self.set_hidden(row, false);
+            }
+        }
         match layout {
             Some(l) => self.graph_start(owner, l),
             None => self.graph_stop(owner),
@@ -862,6 +879,199 @@ impl<H: Host> Stage<H> {
         self.place_cards(owner);
     }
 
+    /// The edge set of an anchored owner's strings: apart from the owner's own (`SetEdges`).
+    fn strings_key(owner: ItemId) -> u32 {
+        owner | 1 << 31
+    }
+
+    /// `ShellRequest::CardAnchors` (DS-93): the points of `owner`'s anchored cards, replaced
+    /// whole. A side is kept while its card keeps a point.
+    pub fn set_card_anchors(&mut self, owner: ItemId, points: &[lince_wire::CardPoint]) {
+        let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
+        o.points = points.iter().map(|p| (p.key, (p.at, p.colour))).collect();
+        let Owner { points, sides, .. } = o;
+        sides.retain(|key, _| points.contains_key(key));
+        self.place_cards(owner);
+    }
+
+    /// Whether `row` is a card of an owner whose cards rest beside its points.
+    pub(crate) fn is_anchored_card(&self, row: Row) -> bool {
+        let Some(crate::shell::placements::ContentRef::Native(item)) = self.shell.placements.content.get(row as usize).copied() else {
+            return false;
+        };
+        self.cards.owner_of.get(&item).and_then(|o| self.cards.owners.get(o)).is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(_)))
+    }
+
+    /// The user dropped `row` (a move's end): an anchored card rests from now on on the side of
+    /// its point it was dropped on, and its owner's cards take their places again. Nothing is
+    /// saved and it is no member (TC42, TC46).
+    pub(crate) fn card_dropped(&mut self, row: Row) {
+        let Some(crate::shell::placements::ContentRef::Native(item)) = self.shell.placements.content.get(row as usize).copied() else {
+            return;
+        };
+        let Some(&owner) = self.cards.owner_of.get(&item) else {
+            return;
+        };
+        let Some(Arrangement::Anchored(layout)) = self.cards.owners.get(&owner).map(|o| o.arrangement.clone()) else {
+            return;
+        };
+        let (Some((tl, s)), Some(o)) = (self.owner_frame(owner), self.cards.owners.get(&owner)) else {
+            return;
+        };
+        let Some(key) = o.cards.iter().find(|c| c.item == item).map(|c| c.key) else {
+            return;
+        };
+        if let Some(&(at, _)) = o.points.get(&key) {
+            let xf = if layout.node == 0 { None } else { self.nodes.composed(layout.node) };
+            let at = xf.as_ref().map_or(at, |x| crate::scene::nodes::apply(x, at));
+            let p = self.shell.placements.resolved[row as usize].pos;
+            // From the point to where the card lies, in the owner's space, then in the node's (the
+            // transpose turns a direction back through a turn and a uniform scale).
+            let d = [((p[0] - tl[0]) / s) as f32 - at[0], ((p[1] - tl[1]) / s) as f32 - at[1]];
+            let d = xf.as_ref().map_or(d, |x| [x[0] * d[0] + x[1] * d[1], x[2] * d[0] + x[3] * d[1]]);
+            let l = (d[0] * d[0] + d[1] * d[1]).sqrt();
+            if l > 1e-3
+                && let Some(o) = self.cards.owners.get_mut(&owner)
+            {
+                o.sides.insert(key, [d[0] / l, d[1] / l]);
+            }
+        }
+        self.place_cards(owner);
+    }
+
+    /// Something of `item`'s inner nodes changed: when it is an owner whose cards rest beside
+    /// points of one of its nodes, they follow the node. One map lookup for any other item.
+    pub(crate) fn anchors_follow(&mut self, item: ItemId) {
+        if self.cards.owners.get(&item).is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(l) if l.node != 0)) {
+            self.place_cards(item);
+        }
+    }
+
+    /// `item` moves under the pointer: when its cards rest beside its points, they move with it
+    /// in the same turn (a few dozen cards at most). One map lookup for any other item.
+    pub(crate) fn anchors_ride(&mut self, item: ItemId) {
+        if self.cards.owners.get(&item).is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(_))) {
+            self.place_cards(item);
+        }
+    }
+
+    /// The cards of an anchored owner take their places beside their points (DS-93): the points
+    /// through the layout's node into the owner's space, the places by `shell::arrange::anchored`
+    /// in the order of the keys, each card shown at its natural size (one with no point hidden),
+    /// and each string's end moved to its point. A card the pointer holds stays under it.
+    fn place_anchored(&mut self, owner: ItemId, layout: lince_wire::AnchoredLayout) {
+        use crate::scene::nodes::apply;
+        use crate::stage::input::Grab;
+        let (Some((tl, s)), Some(owner_row)) = (self.owner_frame(owner), self.item_row(owner)) else {
+            return;
+        };
+        let ws = self.shell.placements.workspace[owner_row as usize];
+        let xf = if layout.node == 0 { None } else { self.nodes.composed(layout.node) };
+        let to_owner = |p: [f32; 2]| xf.as_ref().map_or(p, |x| apply(x, p));
+        let turned = |v: [f32; 2]| xf.as_ref().map_or(v, |x| [x[0] * v[0] + x[2] * v[1], x[1] * v[0] + x[3] * v[1]]);
+        let k = xf.as_ref().map_or(1.0, |x| (x[0] * x[0] + x[1] * x[1]).sqrt());
+        let Some(o) = self.cards.owners.get(&owner) else {
+            return;
+        };
+        let mut cards: Vec<(u64, ItemId, [f32; 2])> = o.cards.iter().map(|c| (c.key, c.item, c.card.size)).collect();
+        cards.sort_unstable_by_key(|c| c.0);
+        // The cards that have a point (item, size, point in the owner's space, colour), and the
+        // ones that have none.
+        let mut with: Vec<(ItemId, [f32; 2], [f32; 2], u32)> = Vec::new();
+        let mut without: Vec<ItemId> = Vec::new();
+        let mut list: Vec<AnchoredCard> = Vec::new();
+        for (key, item, size) in cards {
+            match o.points.get(&key) {
+                Some(&(at, colour)) => {
+                    let at = to_owner(at);
+                    list.push(AnchoredCard { at, size, side: o.sides.get(&key).map(|&d| turned(d)) });
+                    with.push((item, size, at, colour));
+                }
+                None => without.push(item),
+            }
+        }
+        let rule = AnchoredRule { centre: to_owner(layout.centre), radius: layout.radius * k, clearance: layout.clearance, reach: layout.reach, gap: layout.gap };
+        let centres = anchored(&rule, &list);
+        let world = |p: [f32; 2]| [tl[0] + f64::from(p[0]) * s, tl[1] + f64::from(p[1]) * s];
+        for item in without {
+            if let Some(row) = self.item_row(item) {
+                self.set_hidden(row, true);
+            }
+        }
+        let mut edges: Vec<crate::shell::EdgeRec> = Vec::new();
+        for (n, (&(item, size, at, colour), centre)) in with.iter().zip(&centres).enumerate() {
+            let Some(row) = self.item_row(item) else {
+                continue;
+            };
+            self.set_hidden(row, false);
+            let h = self.shell.placements.half_ext[row as usize];
+            if (2.0 * h[0] - size[0]).abs() > 0.01 || (2.0 * h[1] - size[1]).abs() > 0.01 {
+                self.resize_item(item, size);
+            }
+            if !matches!(self.seat.grab, Grab::Move { row: r, .. } if r == row) {
+                let c = world(*centre);
+                self.move_item(item, c[0], c[1]);
+            }
+            if let Some(style) = layout.string
+                && let Some(point) = self.string_row(owner, ws, n, world(at))
+            {
+                edges.push(crate::shell::EdgeRec { a: point, b: row, style, colour, flags: 0 });
+            }
+        }
+        // The strings: one edge per card with a point; the ends no longer used hide. Moved ends
+        // damaged their strings themselves; a string that comes or goes redraws the workspace.
+        let used = edges.len();
+        let spare: Vec<Row> = self.cards.owners.get(&owner).map_or(Vec::new(), |o| o.strings.iter().skip(used).copied().collect());
+        let had = self.shell.workspaces.get(ws as usize).and_then(|w| w.edge_sets.iter().find(|(k, _)| *k == Some(Self::strings_key(owner)))).map_or(0, |(_, e)| e.len());
+        for row in spare {
+            self.set_hidden(row, true);
+        }
+        self.shell.set_edge_set(ws, Some(Self::strings_key(owner)), edges);
+        if had != used {
+            self.damage_workspace(ws);
+        }
+    }
+
+    /// The row of `owner`'s `n`-th string end, at world point `p`: one of its string rows, made
+    /// when there is none yet (no size, no content: it draws nothing and is never hit).
+    fn string_row(&mut self, owner: ItemId, ws: u8, n: usize, p: [f64; 2]) -> Option<Row> {
+        let have = self.cards.owners.get(&owner)?.strings.get(n).copied();
+        let row = match have {
+            Some(row) => {
+                self.set_hidden(row, false);
+                let at = self.shell.placements.resolved[row as usize].pos;
+                if at[0] != p[0] || at[1] != p[1] {
+                    // The string where it was and where it is now.
+                    super::compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
+                    self.move_row(row, p[0], p[1]);
+                    super::compose::damage_edges_in(&self.shell, &mut self.outputs, row, self.edge_width);
+                }
+                row
+            }
+            None => {
+                let row = self.shell.add_placement(ws, Pose::flat(p[0], p[1]), [0.0, 0.0, 0.0], 0, Authority::Authored)?;
+                self.tables.roots.write(row, self.shell.placements.root(row));
+                self.cards.owners.get_mut(&owner)?.strings.push(row);
+                row
+            }
+        };
+        Some(row)
+    }
+
+    /// An owner stops being anchored, or goes: its strings go, and their rows go back.
+    fn drop_strings(&mut self, owner: ItemId, rows: Vec<Row>) {
+        let Some(&first) = rows.first() else {
+            return;
+        };
+        let ws = self.shell.placements.workspace[first as usize];
+        self.shell.set_edge_set(ws, Some(Self::strings_key(owner)), Vec::new());
+        self.damage_workspace(ws);
+        for row in rows {
+            self.shell.free_row(row);
+            self.tables.roots.write(row, self.shell.placements.root(row));
+        }
+    }
+
     /// Moves (and resizes) every card of `owner` to its target: O(cards of the owner).
     fn place_cards(&mut self, owner: ItemId) {
         let Some(owner_row) = self.item_row(owner) else {
@@ -870,6 +1080,11 @@ impl<H: Host> Stage<H> {
         let Some(o) = self.cards.owners.get(&owner) else {
             return;
         };
+        // Cards beside the owner's points have their own rule (DS-93).
+        if let Arrangement::Anchored(layout) = o.arrangement {
+            self.place_anchored(owner, layout);
+            return;
+        }
         // Members keep where the user left them; derived cards fill the arrangement — the
         // owner's box, or each card's Area's rectangle (DS-57), one arrangement per Area.
         let mut parts: Vec<(Option<AreaId>, [f32; 2], Vec<&CardRec>)> = Vec::new();

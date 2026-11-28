@@ -443,6 +443,11 @@ pub enum ShellRequest {
     SetPrimary { id: u32, mimes: Vec<Box<str>> },
     /// As `Paste`, from the primary selection: a middle click in a field.
     PastePrimary { item: ItemId, seq: InputSeq, mimes: Vec<Box<str>> },
+    /// The points of `owner`'s anchored cards (`Arrangement::Anchored`), replaced whole: each
+    /// spawned card rests beside its point; a card with none is hidden, a point with no card waits
+    /// for it. Sent again when points move in their node's space, not when the node itself moves
+    /// (stage DS-93).
+    CardAnchors { owner: ItemId, points: Vec<crate::cards::CardPoint> },
 }
 
 /// A font instance the Stage must learn about.

@@ -65,7 +65,8 @@ pub fn arrange(arrangement: &Arrangement, cards: &[Card]) -> Vec<Option<Slot>> {
             }
             out
         }
-        Arrangement::Graph(_) => vec![None; cards.len()],
+        // A graph's cards are Dynamics', anchored ones are placed by their points (`anchored`).
+        Arrangement::Graph(_) | Arrangement::Anchored(_) => vec![None; cards.len()],
     }
 }
 
@@ -138,6 +139,169 @@ pub fn gather_offsets(sizes: &[[f64; 2]]) -> Vec<[f64; 2]> {
         p[1] -= c[1];
     }
     pos
+}
+
+/// One card of an anchored arrangement (`Arrangement::Anchored`): its point and its size, in the
+/// owner's space, and its side — the unit direction from its point to the card (`None`: away from
+/// the owner's centre).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AnchoredCard {
+    pub at: [f32; 2],
+    pub size: [f32; 2],
+    pub side: Option<[f32; 2]>,
+}
+
+/// The owner's disc and the distances of an anchored arrangement, in the owner's space.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AnchoredRule {
+    pub centre: [f32; 2],
+    pub radius: f32,
+    /// Least distance between a card's box and the disc.
+    pub clearance: f32,
+    /// Distance from a card's point to the card, along its side.
+    pub reach: f32,
+    /// Least distance between two cards.
+    pub gap: f32,
+}
+
+/// The centres of anchored cards, in their input order (the product's rule, without its per-frame
+/// simulation): each card rests on its side of its point, `reach` from it, pushed away from the
+/// owner's centre until its box is `clearance` beyond the disc; then, in order, a card that comes
+/// within `gap` of one placed before it steps away along the axis of least overlap, and one that
+/// finds no place in 32 steps takes the first free place on a spiral around it. The same input
+/// gives the same places. O(n²) box tests for n cards (a few dozen).
+pub fn anchored(rule: &AnchoredRule, cards: &[AnchoredCard]) -> Vec<[f32; 2]> {
+    let norm = |v: [f32; 2]| {
+        let l = (v[0] * v[0] + v[1] * v[1]).sqrt();
+        (l > 1e-6).then(|| [v[0] / l, v[1] / l])
+    };
+    // The nearest point of the box (centre `c`, half extents `h`) to the disc's centre is at
+    // least `clear` from it: pushed outward until it is.
+    let clear = rule.radius + rule.clearance;
+    let off_disc = |mut c: [f32; 2], h: [f32; 2]| {
+        for _ in 0..8 {
+            let d = [c[0] - rule.centre[0], c[1] - rule.centre[1]];
+            let near = [d[0] - d[0].clamp(-h[0], h[0]), d[1] - d[1].clamp(-h[1], h[1])];
+            let dist = (near[0] * near[0] + near[1] * near[1]).sqrt();
+            if dist >= clear {
+                break;
+            }
+            let out = norm(d).unwrap_or([0.0, 1.0]);
+            let step = clear - dist + 0.01;
+            c = [c[0] + out[0] * step, c[1] + out[1] * step];
+        }
+        c
+    };
+    let on_disc = |c: [f32; 2], h: [f32; 2]| {
+        let d = [c[0] - rule.centre[0], c[1] - rule.centre[1]];
+        let near = [d[0] - d[0].clamp(-h[0], h[0]), d[1] - d[1].clamp(-h[1], h[1])];
+        (near[0] * near[0] + near[1] * near[1]).sqrt() < clear - 0.02
+    };
+    let mut placed: Vec<([f32; 2], [f32; 2])> = Vec::with_capacity(cards.len());
+    // The step that takes box (c, h) out of the first placed box it comes within `gap` of.
+    let step_off = |placed: &[([f32; 2], [f32; 2])], c: [f32; 2], h: [f32; 2]| {
+        placed.iter().find_map(|&(pc, ph)| {
+            let d = [c[0] - pc[0], c[1] - pc[1]];
+            let over = [h[0] + ph[0] + rule.gap - d[0].abs(), h[1] + ph[1] + rule.gap - d[1].abs()];
+            (over[0] > 0.0 && over[1] > 0.0).then(|| {
+                let k = usize::from(over[1] < over[0]);
+                let mut push = [0.0, 0.0];
+                push[k] = (over[k] + 0.1) * if d[k] < 0.0 { -1.0 } else { 1.0 };
+                push
+            })
+        })
+    };
+    for card in cards {
+        let h = [card.size[0] * 0.5, card.size[1] * 0.5];
+        let side = card.side.and_then(norm).or_else(|| norm([card.at[0] - rule.centre[0], card.at[1] - rule.centre[1]])).unwrap_or([0.0, 1.0]);
+        let along = h[0] * side[0].abs() + h[1] * side[1].abs() + rule.reach;
+        let mut c = off_disc([card.at[0] + side[0] * along, card.at[1] + side[1] * along], h);
+        let mut free = false;
+        for _ in 0..32 {
+            match step_off(&placed, c, h) {
+                Some(push) => c = off_disc([c[0] + push[0], c[1] + push[1]], h),
+                None => {
+                    free = true;
+                    break;
+                }
+            }
+        }
+        if !free {
+            // Crowded: the first free place on a golden-angle spiral around where it stopped.
+            let from = c;
+            let stride = (card.size[1] + rule.gap).max(32.0);
+            for k in 1..4096u32 {
+                let (a, r) = (k as f32 * 2.399_963_1, (k as f32).sqrt() * stride);
+                let p = [from[0] + a.cos() * r, from[1] + a.sin() * r];
+                if !on_disc(p, h) && step_off(&placed, p, h).is_none() {
+                    c = p;
+                    break;
+                }
+            }
+        }
+        placed.push((c, h));
+    }
+    placed.into_iter().map(|(c, _)| c).collect()
+}
+
+#[cfg(test)]
+mod anchored_tests {
+    use super::*;
+
+    const RULE: AnchoredRule = AnchoredRule { centre: [200.0, 200.0], radius: 150.0, clearance: 18.0, reach: 30.0, gap: 8.0 };
+
+    fn apart(a: ([f32; 2], [f32; 2]), b: ([f32; 2], [f32; 2]), gap: f32) -> bool {
+        (a.0[0] - b.0[0]).abs() >= (a.1[0] + b.1[0]) * 0.5 + gap - 0.01 || (a.0[1] - b.0[1]).abs() >= (a.1[1] + b.1[1]) * 0.5 + gap - 0.01
+    }
+
+    /// The least distance from the disc's centre to the box.
+    fn from_disc(c: [f32; 2], size: [f32; 2]) -> f32 {
+        let d = [c[0] - RULE.centre[0], c[1] - RULE.centre[1]];
+        let near = [d[0] - d[0].clamp(-size[0] * 0.5, size[0] * 0.5), d[1] - d[1].clamp(-size[1] * 0.5, size[1] * 0.5)];
+        (near[0] * near[0] + near[1] * near[1]).sqrt()
+    }
+
+    #[test]
+    fn a_card_rests_outside_the_face_on_the_side_of_its_point() {
+        // A point on the rim to the right of the centre: the card goes right, 30 px past the point
+        // along its half width — already clear of the disc by more than 18.
+        let card = AnchoredCard { at: [350.0, 200.0], size: [200.0, 60.0], side: None };
+        assert_eq!(anchored(&RULE, &[card]), vec![[350.0 + 100.0 + 30.0, 200.0]]);
+        // A point inside the face (a band near the centre): pushed out until 18 px beyond the rim.
+        let inner = AnchoredCard { at: [230.0, 200.0], size: [200.0, 60.0], side: None };
+        let c = anchored(&RULE, &[inner])[0];
+        assert!((from_disc(c, inner.size) - 168.0).abs() < 0.05 && c[1] == 200.0, "{c:?}");
+        // A point below the face: outward is down; dropped to its right, the card rests on that
+        // side of its point instead.
+        let under = AnchoredCard { at: [200.0, 420.0], size: [200.0, 60.0], side: None };
+        assert_eq!(anchored(&RULE, &[under]), vec![[200.0, 420.0 + 30.0 + 30.0]]);
+        let beside = AnchoredCard { side: Some([2.0, 0.0]), ..under };
+        assert_eq!(anchored(&RULE, &[beside]), vec![[200.0 + 100.0 + 30.0, 420.0]]);
+        // A point at the very centre goes down.
+        let middle = AnchoredCard { at: [200.0, 200.0], size: [100.0, 40.0], side: None };
+        assert!(anchored(&RULE, &[middle])[0][1] > 200.0 + 150.0);
+    }
+
+    #[test]
+    fn cards_never_overlap_and_the_same_points_give_the_same_places() {
+        // Two cards at the same point: the second steps off the first by the gap.
+        let card = AnchoredCard { at: [350.0, 200.0], size: [200.0, 60.0], side: None };
+        let two = anchored(&RULE, &[card, card]);
+        assert!(apart((two[0], card.size), (two[1], card.size), RULE.gap), "{two:?}");
+        // Sixty-four cards on points round the rim, crowded: none overlaps another or the face.
+        let cards: Vec<AnchoredCard> = (0..64).map(|k| {
+            let a = k as f32 * 0.31;
+            AnchoredCard { at: [200.0 + 140.0 * a.cos(), 200.0 + 140.0 * a.sin()], size: [180.0 + (k % 3) as f32 * 20.0, 44.0 + (k % 4) as f32 * 12.0], side: None }
+        }).collect();
+        let places = anchored(&RULE, &cards);
+        for (i, a) in places.iter().enumerate() {
+            assert!(from_disc(*a, cards[i].size) >= 168.0 - 0.05, "card {i} keeps clear of the face: {a:?}");
+            for (j, b) in places.iter().enumerate().skip(i + 1) {
+                assert!(apart((*a, cards[i].size), (*b, cards[j].size), RULE.gap), "cards {i} and {j} overlap: {a:?} {b:?}");
+            }
+        }
+        assert_eq!(places, anchored(&RULE, &cards), "deterministic");
+    }
 }
 
 #[cfg(test)]

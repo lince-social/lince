@@ -18,6 +18,7 @@
 //! ```
 
 use crate::dynamics::{AreaId, GraphLayout, Immunity, Sort};
+use crate::gpu::StyleId;
 use std::sync::Arc;
 
 /// `SpawnRow::group` on an axis with no grouping.
@@ -81,6 +82,57 @@ pub enum Arrangement {
     /// The relation view: the cards become Dynamics bodies with the graph forces of the owner's
     /// Area, and the owner's `SetEdges` become their links.
     Graph(GraphLayout),
+    /// Each card rests beside one point of the owner (`ShellRequest::CardAnchors`), clear of the
+    /// owner's disc and of the other cards, and goes with the owner (the Time Castle's floating
+    /// cards; stage DS-93).
+    Anchored(AnchoredLayout),
+}
+
+/// How the cards of an [`Arrangement::Anchored`] owner are placed (stage DS-93). Content gives
+/// each card's point ([`CardPoint`]), never its place: the Stage puts the card on its *side* of
+/// the point — away from the owner's centre at first; where the user drops it, from then on —
+/// `reach` from it, pushes it out until its box is `clearance` beyond the disc, and keeps the
+/// cards `gap` apart, in the order of their keys. The places are found again only when the points,
+/// a card's size, the owner's box or the node change: nothing runs at rest. The cards are never
+/// saved and never become members; a card with no point is hidden.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AnchoredLayout {
+    /// The owner's inner node the points, the centre and the radius are given in (0: the owner's
+    /// own space). When the node's transform changes, the points go with it and the cards follow,
+    /// each keeping its side as the node turns.
+    pub node: u32,
+    /// The owner's disc the cards stay clear of: its centre and radius.
+    pub centre: [f32; 2],
+    pub radius: f32,
+    /// Least distance between a card's box and the disc, px.
+    pub clearance: f32,
+    /// Distance from a card's point to the card, along its side, px.
+    pub reach: f32,
+    /// Least distance between two cards, px.
+    pub gap: f32,
+    /// Cards slide to their places (the Stage's spring) instead of jumping.
+    pub slide: bool,
+    /// The line style of a string from each point to the nearest edge of its card, in the point's
+    /// colour; `None`: no strings. Drawn by the Stage: nothing is encoded when a card moves.
+    pub string: Option<StyleId>,
+}
+
+impl Default for AnchoredLayout {
+    /// The product's distances: 18 px clear of the face, 30 px from the point, 8 px apart.
+    fn default() -> Self {
+        AnchoredLayout { node: 0, centre: [0.0, 0.0], radius: 0.0, clearance: 18.0, reach: 30.0, gap: 8.0, slide: true, string: None }
+    }
+}
+
+/// The point of the owner a card rests beside (`ShellRequest::CardAnchors`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardPoint {
+    /// The card's row key (`SpawnRow::key`).
+    pub key: u64,
+    /// In the space of [`AnchoredLayout::node`].
+    pub at: [f32; 2],
+    /// The colour of the card's string, a premultiplied literal.
+    pub colour: u32,
 }
 
 impl Arrangement {

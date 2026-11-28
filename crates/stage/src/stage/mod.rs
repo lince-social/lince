@@ -1970,6 +1970,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::PreviewDrag { item, node, carry, follower } => self.preview_drag(item, node, carry, follower),
                 ShellRequest::TabStrip { item, group, height } => self.set_tab_strip(item, group, height),
                 ShellRequest::Activate { target } => self.activate(target),
+                ShellRequest::CardAnchors { owner, points } => self.set_card_anchors(owner, &points),
                 ShellRequest::SetSelection { id, mimes } => self.set_native_selection(false, id, mimes),
                 ShellRequest::SetPrimary { id, mimes } => self.set_native_selection(true, id, mimes),
                 ShellRequest::SelectionData { id, mime, data } => self.selection_data(id, &mime, data),
@@ -2079,6 +2080,11 @@ impl<H: Host> Stage<H> {
                 // The scrolled content moved inside the item: its box is redrawn.
                 let bounds = self.row_text_bounds(row);
                 self.damage_row(row, &bounds);
+            }
+            // An owner's cards that rest beside points of one of its nodes follow the node
+            // (shell's DS-93).
+            if !upd.props.is_empty() {
+                self.anchors_follow(upd.item);
             }
             let it = &mut self.items[upd.item as usize];
             if upd.size_serial != 0 {

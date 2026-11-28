@@ -2890,6 +2890,50 @@ differently from what it says; **interim** something that stands in until a late
     configure with the tiled states, shown in its slot after its commit, told when it is no longer
     active).
 
+- **DS-93 — Cards anchored to points of their owner (C2 i): Content gives each card's point, the
+  Stage its place, clear of the owner's disc and of the other cards** (the Time Castle's floating
+  cards, Life's TC39–TC46; `05ab`; agreed with Life and Content). `Arrangement::Anchored
+  (AnchoredLayout)`; `ShellRequest::CardAnchors { owner, points: Vec<CardPoint> }`;
+  `shell::arrange::anchored`; `stage/cards.rs` (`set_card_anchors`, `place_anchored`).
+  - **The rule** (the product's, without its per-frame simulation): each card rests on its *side*
+    of its point — away from the owner's centre at first — `reach` from it (30 px), pushed out
+    until its box is `clearance` beyond the owner's disc (18 px), and `gap` from the cards placed
+    before it (8 px), in the order of the row keys: a card that comes too near another steps away
+    along the axis of least overlap, and one that finds no place in 32 steps takes the first free
+    place on a spiral. Plain arithmetic, O(n²) box tests for a few dozen cards; the same input
+    gives the same places. **Changed from the product (TC41), agreed with Life:** no Dynamics
+    bodies and no forces running each frame — the places are computed, and nothing runs at rest.
+  - **When the places are found again:** when the points change (`CardAnchors`, the whole set),
+    when a card's size changes (its content's natural size: a card that grows makes room), when
+    the owner's box changes, when the layout's node changes, and — in the same turn, a few dozen
+    moves — while the owner is dragged, so the cards ride with it. A card with no point is hidden;
+    a point with no card waits for it.
+  - **The points live in a node of the owner** (`AnchoredLayout::node`; 0: the owner's own space):
+    Content sends them once, in that node's space, and a node that turns carries them — the cards
+    go round with it, each keeping its side relative to the node. `PropPatch::SetLocal` does it
+    today; a node the Stage turns itself (DS-94) does it with no transaction at all.
+  - **Dropped by the user** (a move of a card): it rests from then on on the side of its point it
+    was dropped on, kept while it keeps a point. Nothing is saved and the card never becomes a
+    member (TC42, TC46: `make_member` and the save both leave an anchored card alone).
+  - **Strings** (TC43): with `AnchoredLayout::string`, one `Edge` from each point to its card in
+    the point's colour — the Stage's edges, so nothing is encoded when a card moves. Their ends at
+    the points are rows of the Stage's own, with no size and no content (never drawn, never hit),
+    in an edge set apart from the owner's `SetEdges` (`owner | 1 << 31`); they go back to the
+    table when the owner stops being anchored or goes.
+  - **Not yet:** `AnchoredLayout::slide` is carried and not honoured — cards jump to their places;
+    the Stage's row springs are the next step (Life agreed the first cut may jump). TC42's 5 px
+    drag out of a card is the Stage's own move gesture (`ShellRequest::StartDrag` is still not
+    handled). No opacity ramp (Life dropped it).
+  - **Content's side, under main's one-off (Content paused):** `World::card_anchors(owner,
+    points)`, `World::inner_slot(node)` for `AnchoredLayout::node`, the types re-exported from
+    `content::place` (with DS-94's commit).
+  - **Cost.** Nothing at rest or per frame. A placement pass: the arithmetic above and one row
+    move per card whose place changed; a string's moved end damages its line's box.
+  - Tests: `anchored_null` (cards beside their points and clear of the face and of each other, one
+    with no point hidden, a card that grows, the points replaced, the owner dragged with its cards
+    riding and only the owner saved; a node that turns, the side a card was dropped on kept and
+    nothing saved); `shell::arrange` unit tests of the rule.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

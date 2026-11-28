@@ -1,0 +1,407 @@
+//! The Scene document inspector of the edit panel's Workspaces page (parity EM57–EM62; EL-64):
+//! a workspace's model document — parts, their placements in exact metres, the definitions they
+//! pin — opened from a folder, edited as a draft, saved, undone and redone.
+//!
+//! The tools keep no document and know no backend: the document, its folder and every rule of
+//! it are the Program's, reached through [`Host`] (a World extension). The Program gives the open
+//! workspace's document as plain data ([`View`]) and its status line; what the user asks leaves
+//! as a [`Command`] with what was typed. The inspector is rows over that view, built again when
+//! the view changes and only then: a refused command changes the status line alone, so what is
+//! typed in the fields stays.
+//!
+//! **No path is typed here** (`05u` #40): "Open directory", a first "Save scene" and "Save to a
+//! new directory" ask for the folder through the interface's file picker, and the inspector
+//! shows the folder by its own name.
+//!
+//! | Module | Contents |
+//! | --- | --- |
+//! | [`accepted`] | "Accepted edits and measurements": receipts and distance measurements |
+//! | [`bridge`] | the link of a placement to a canvas item in a Room |
+//! | [`library`] | the Definition library |
+//!
+//! What is shown and what is collapsed is view state ([`Shown`]), kept apart from the rows; the
+//! draft itself lasts with the Program until Lince closes and is written only by Save.
+
+pub mod accepted;
+pub mod bridge;
+pub mod library;
+
+use crate::model::Model;
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::NodeIdx;
+use lince_content::style::{LayoutStyle, Sizing};
+use lince_content::vocab::ItemId;
+use lince_content::world::World;
+use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+pub const HEADING: &str = "Scene document";
+pub const CLOSE: &str = "Close scene inspector";
+pub const NEW: &str = "New scene";
+pub const OPEN: &str = "Open directory";
+pub const DISCARD_AND_OPEN: &str = "Discard scene edits and open directory";
+pub const SAVE: &str = "Save scene";
+pub const SAVE_COPY: &str = "Save to a new directory";
+pub const UNDO: &str = "Undo scene edit";
+pub const REDO: &str = "Redo scene edit";
+pub const PARTS: &str = "Parts and placements";
+pub const PART_NAME: &str = "New part name";
+pub const ADD: &str = "Create part and place it";
+pub const SELECTED: &str = "Selected placement";
+pub const PLACE: &str = "Place another copy of this part";
+pub const AXES: [&str; 3] = ["X (m)", "Y (m)", "Z (m)"];
+pub const RECORD: &str = "Record UID (optional)";
+pub const APPLY: &str = "Apply to selected placement";
+pub const NO_DIRECTORY: &str = "Scene directory: none yet. Save chooses it.";
+/// Said without the Program's part.
+pub const UNAVAILABLE: &str = "Scene documents are not available yet.";
+
+// The status line's messages (EM60); the Program says them.
+pub const NEW_SCENE: &str = "New scene. Add a part, then save.";
+pub const OPENED: &str = "Opened the published scene.";
+pub const OTHER_LOCATION: &str = "Use Save to a new directory for another location.";
+pub const NO_SCENE: &str = "Create or open a scene first.";
+pub const SAVED: &str = "Saved the scene.";
+pub const EDITING: &str = "Editing this placement.";
+pub const NO_PLACEMENT: &str = "Placement is unavailable.";
+pub const UNSAVED: &str = "Unsaved scene edit.";
+pub const SELECT_FIRST: &str = "Select a placement.";
+pub const NO_NAME: &str = "Missing part name.";
+pub const NOTHING_TO_RESTORE: &str = "No scene edit to restore.";
+pub const RESTORED: &str = "Restored the scene edit.";
+pub const WORKING: &str = "Still working on the last request.";
+pub const NOT_OPEN: &str = "Open a workspace first.";
+/// The longest text a coordinate, a Record UID or a part name takes in its field.
+pub const MAX_FIELD: usize = 160;
+/// The undo steps a draft keeps.
+pub const UNDO_STEPS: usize = 16;
+
+/// "Opened the scene. Canvas binding unavailable: {reason}".
+pub fn opened_without_binding(reason: &str) -> String {
+    format!("Opened the scene. Canvas binding unavailable: {reason}")
+}
+
+/// "Opened the scene. Saved measurement unavailable: {reason}".
+pub fn opened_without_measurement(reason: &str) -> String {
+    format!("Opened the scene. Saved measurement unavailable: {reason}")
+}
+
+/// A part of the document and its placements, as the list shows them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Part {
+    pub name: Arc<str>,
+    pub placements: Vec<Placement>,
+}
+
+/// One placement of a part: its slot's identity and whether it is the selected one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placement {
+    pub slot: Arc<str>,
+    pub selected: bool,
+}
+
+/// The selected placement's details and values.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Selected {
+    pub root: Arc<str>,
+    pub slot: Arc<str>,
+    pub definition: Arc<str>,
+    pub source: Arc<str>,
+    pub revision: Arc<str>,
+    /// The local origin element of the pinned definition.
+    pub origin: u32,
+    /// Exact metres in the root frame, as text.
+    pub metres: [Arc<str>; 3],
+    /// The Record's UID, empty when none is bound.
+    pub record: Arc<str>,
+    pub link: bridge::Link,
+}
+
+/// The open workspace's scene document, as the inspector shows it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct View {
+    /// A document is open: a new draft or one read from a folder.
+    pub open: bool,
+    /// Its folder's own name, once it has one.
+    pub directory: Option<Arc<str>>,
+    /// It holds edits no Save wrote.
+    pub dirty: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub parts: Vec<Part>,
+    pub selected: Option<Selected>,
+    /// Accepted edits, once the document was saved or opened (it has a published revision).
+    pub accepted: Option<accepted::View>,
+    pub library: library::View,
+}
+
+/// What the user asked of the open workspace's document, with what was typed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    New,
+    /// Ask for a folder and open the document published there, dropping the draft.
+    Open,
+    /// Write the draft to its folder; a draft with none asks for one.
+    Save,
+    /// Ask for another folder and publish the draft there.
+    SaveCopy,
+    /// A new part named `name`, placed once at the origin.
+    Add { name: String },
+    /// Another placement of the selected one's part.
+    Place,
+    Select { slot: Arc<str> },
+    /// The selected placement's coordinates and Record.
+    Apply { metres: [String; 3], record: String },
+    /// Link the one selected canvas item, a member of a Room, to the selected placement.
+    Link,
+    Undo,
+    Redo,
+    Accepted(accepted::Action),
+    Library(library::Action),
+}
+
+/// The document as shown, tracked: the inspector follows it.
+pub type ViewOf = dyn Fn(&mut World) -> Arc<View>;
+/// The document's status line, tracked.
+pub type StatusOf = dyn Fn(&mut World) -> Arc<str>;
+/// Carries out a command for the open workspace's document; the item is the element that asks
+/// (a folder is asked for in its name).
+pub type Run = dyn Fn(&mut World, ItemId, Command);
+
+/// The Program's part: the open workspace's document and what carries its commands out. With
+/// none installed the inspector says scene documents are not available.
+#[derive(Clone)]
+pub struct Host {
+    pub view: Rc<ViewOf>,
+    pub status: Rc<StatusOf>,
+    pub run: Rc<Run>,
+}
+
+impl std::fmt::Debug for Host {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("scene::Host")
+    }
+}
+
+/// What of the inspector is open, apart from its rows (a World extension, made at first use):
+/// the inspector itself, its two sections, the library's full pins; and what the tools say in
+/// the status line themselves, until the next command.
+#[derive(Clone, Copy, Debug)]
+pub struct Shown {
+    pub inspector: Signal<bool>,
+    pub accepted: Signal<bool>,
+    pub library: Signal<bool>,
+    pub pins: Signal<bool>,
+    pub said: Signal<Arc<str>>,
+}
+
+/// The inspector's view state, made under the root scope the first time it is asked for.
+pub fn shown(w: &mut World) -> Shown {
+    if let Some(s) = w.ext::<Shown>() {
+        return *s;
+    }
+    let root = w.rt.root();
+    let s = w.within(root, |w| Shown { inspector: w.signal(false), accepted: w.signal(false), library: w.signal(false), pins: w.signal(false), said: w.signal(Arc::from("")) });
+    w.set_ext(Rc::new(s));
+    s
+}
+
+/// What a control of the inspector needs to send a command.
+#[derive(Clone)]
+pub struct Cx {
+    pub host: Rc<Host>,
+    pub st: Shown,
+    /// The element the inspector is in.
+    pub item: ItemId,
+    /// The list of workspaces: the status line follows the open one.
+    pub workspaces: Signal<Vec<crate::model::WorkspaceRow>>,
+    /// The coordinate fields of the selected placement, once built ("Publish placement
+    /// coordinates" reads them too).
+    pub location: Rc<Cell<Option<[NodeIdx; 3]>>>,
+}
+
+impl Cx {
+    /// Sends `command`; what the tools said themselves leaves the status line.
+    pub fn send(&self, w: &mut World, command: Command) {
+        w.set(self.st.said, Arc::from(""));
+        (self.host.run)(w, self.item, command);
+    }
+
+    /// The tools say `text` in the status line, until the next command.
+    pub fn say(&self, w: &mut World, text: &str) {
+        w.set(self.st.said, Arc::from(text));
+    }
+
+    /// A button that sends `command`.
+    pub fn button(&self, w: &mut World, parent: NodeIdx, caption: &str, command: Command) -> NodeIdx {
+        let cx = self.clone();
+        look::button(w, parent, caption, move |w| cx.send(w, command.clone()))
+    }
+
+    /// What the coordinate fields hold now, trimmed (empty without them).
+    pub fn coordinates(&self, w: &World) -> [String; 3] {
+        match self.location.get() {
+            Some(fields) => fields.map(|f| look::field_text(w, f)),
+            None => Default::default(),
+        }
+    }
+}
+
+/// The line that names the document's folder.
+pub fn directory_line(view: &View) -> String {
+    match &view.directory {
+        Some(name) => format!("Scene directory: {name}"),
+        None => NO_DIRECTORY.to_string(),
+    }
+}
+
+/// A placement's button: "Selected {slot}" or "Placement {slot}".
+pub fn placement_caption(p: &Placement) -> String {
+    format!("{} {}", if p.selected { "Selected" } else { "Placement" }, p.slot)
+}
+
+/// The selected placement's details (EM59).
+pub fn details(s: &Selected) -> String {
+    format!("Root {}\nSlot {}\nDefinition {}\nSource document {}\nRevision {}\nLocal origin element {}", s.root, s.slot, s.definition, s.source, s.revision, s.origin)
+}
+
+/// Builds the inspector under `page` (the Workspaces page), for the element `item`: collapsed it
+/// is one button, "Scene document". It shows the document of the open workspace, and follows
+/// the list of workspaces to know when another one is opened.
+pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
+    let st = shown(w);
+    let holder = look::column(w, page, 6.0);
+    let Some(host) = w.ext::<Host>() else {
+        look::label(w, holder, BODY, INK, HEADING);
+        look::paragraph(w, holder, SMALL, MUTED, UNAVAILABLE);
+        return;
+    };
+    // The view as a derived value: its readers run again only when it differs.
+    let (h, m) = (host.clone(), model.clone());
+    let view = w.memo(move |w| {
+        w.with(m.workspaces, |_| ());
+        (h.view)(w)
+    });
+    let workspaces = model.workspaces;
+    w.effect(move |w| {
+        if !w.get(st.inspector) {
+            w.untrack(|w| {
+                look::button(w, holder, HEADING, move |w| w.set(st.inspector, true));
+            });
+            return;
+        }
+        let v = w.read(view);
+        let open = Sections { accepted: w.get(st.accepted), library: w.get(st.library), pins: w.get(st.pins) };
+        let cx = Cx { host: host.clone(), st, item, workspaces, location: Rc::new(Cell::new(None)) };
+        w.untrack(|w| draw(w, holder, &cx, &v, open));
+    });
+}
+
+/// Which sections of the inspector are open.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sections {
+    pub accepted: bool,
+    pub library: bool,
+    /// The library shows source documents and full revisions.
+    pub pins: bool,
+}
+
+fn draw(w: &mut World, holder: NodeIdx, cx: &Cx, v: &View, open: Sections) {
+    let st = cx.st;
+    look::heading(w, holder, HEADING);
+    look::button(w, holder, CLOSE, move |w| w.set(st.inspector, false));
+    look::label(w, holder, SMALL, MUTED, &directory_line(v));
+    if !v.dirty {
+        cx.button(w, holder, NEW, Command::New);
+    }
+    cx.button(w, holder, if v.dirty { DISCARD_AND_OPEN } else { OPEN }, Command::Open);
+    // The status: what the tools said last, else the Program's line.
+    let (host, workspaces) = (cx.host.clone(), cx.workspaces);
+    look::status(w, holder, "Scene document status", move |w| {
+        w.with(workspaces, |_| ());
+        let said = w.get(st.said);
+        if said.is_empty() { (host.status)(w) } else { said }
+    });
+    if !v.open {
+        return;
+    }
+    cx.button(w, holder, SAVE, Command::Save);
+    cx.button(w, holder, SAVE_COPY, Command::SaveCopy);
+    if let Some(a) = &v.accepted {
+        accepted::controls(w, holder, cx, a, open.accepted);
+    }
+    library::controls(w, holder, cx, &v.library, open);
+    if v.can_undo {
+        cx.button(w, holder, UNDO, Command::Undo);
+    }
+    if v.can_redo {
+        cx.button(w, holder, REDO, Command::Redo);
+    }
+    look::label(w, holder, BODY, INK, PARTS);
+    let name = look::input(w, holder, LayoutStyle::default().w(Sizing::Fill(1.0)), PART_NAME, "", MAX_FIELD);
+    let add = cx.clone();
+    look::on_submit(w, name, {
+        let add = add.clone();
+        move |w| {
+            let name = look::field_text(w, name);
+            add.send(w, Command::Add { name });
+        }
+    });
+    look::button(w, holder, ADD, move |w| {
+        let name = look::field_text(w, name);
+        add.send(w, Command::Add { name });
+    });
+    for part in &v.parts {
+        look::label(w, holder, BODY, INK, &part.name);
+        for p in &part.placements {
+            cx.button(w, holder, &placement_caption(p), Command::Select { slot: p.slot.clone() });
+        }
+    }
+    let Some(s) = &v.selected else { return };
+    look::label(w, holder, BODY, INK, SELECTED);
+    look::paragraph(w, holder, SMALL, MUTED, &details(s));
+    cx.button(w, holder, PLACE, Command::Place);
+    bridge::controls(w, holder, cx, &s.link);
+    let mut fields = [0 as NodeIdx; 3];
+    for (i, axis) in AXES.iter().enumerate() {
+        look::label(w, holder, SMALL, MUTED, axis);
+        fields[i] = look::input(w, holder, LayoutStyle::default().w(Sizing::Fill(1.0)), axis, &s.metres[i], MAX_FIELD);
+    }
+    cx.location.set(Some(fields));
+    look::label(w, holder, SMALL, MUTED, RECORD);
+    let record = look::input(w, holder, LayoutStyle::default().w(Sizing::Fill(1.0)), RECORD, &s.record, MAX_FIELD);
+    let apply = cx.clone();
+    look::button(w, holder, APPLY, move |w| {
+        let metres = apply.coordinates(w);
+        let record = look::field_text(w, record);
+        apply.send(w, Command::Apply { metres, record });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_folder_is_named_or_said_missing() {
+        let mut v = View::default();
+        assert_eq!(directory_line(&v), NO_DIRECTORY);
+        v.directory = Some(Arc::from("bracket.workspace"));
+        assert_eq!(directory_line(&v), "Scene directory: bracket.workspace");
+    }
+
+    #[test]
+    fn a_placement_reads_selected_or_placement() {
+        let p = Placement { slot: Arc::from("slot_1"), selected: false };
+        assert_eq!(placement_caption(&p), "Placement slot_1");
+        assert_eq!(placement_caption(&Placement { selected: true, ..p }), "Selected slot_1");
+    }
+
+    #[test]
+    fn the_details_name_every_identity() {
+        let s = Selected { root: "root_1".into(), slot: "slot_1".into(), definition: "part_1".into(), source: "doc_1".into(), revision: "sha256:ab".into(), origin: 0, metres: ["0".into(), "0".into(), "0".into()], record: "".into(), link: bridge::Link::Free };
+        assert_eq!(details(&s), "Root root_1\nSlot slot_1\nDefinition part_1\nSource document doc_1\nRevision sha256:ab\nLocal origin element 0");
+    }
+}

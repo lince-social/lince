@@ -90,6 +90,7 @@ mod programs;
 mod records;
 mod sands;
 mod saving;
+mod scene_doc;
 mod spaces;
 mod store;
 mod terminal;

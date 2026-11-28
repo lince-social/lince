@@ -281,7 +281,11 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
     look::heading(w, page, t.heading());
     match t {
         Tab::General => general(w, page, m, workspace),
-        Tab::Workspaces => workspaces(w, page, m, st),
+        Tab::Workspaces => {
+            workspaces(w, page, m, st);
+            // The open workspace's scene document (`scene`).
+            crate::scene::section(w, page, m, st.item.get());
+        }
         Tab::Store => store(w, page, m, st),
         Tab::Licenses => licences(w, page, m),
         Tab::Park => {

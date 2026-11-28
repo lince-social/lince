@@ -365,6 +365,8 @@ fn fill_member_records(batch: &mut Batch, uids: &Mutex<Interner>) {
 impl BatchSink for SceneSink {
     fn push(&mut self, mut batch: Batch) {
         fill_member_records(&mut batch, &self.uids);
+        // A scene document's linked canvas item, when one is moved (`scene_doc::bridge`).
+        crate::scene_doc::bridge::saw(&batch);
         self.tx.push(batch);
         self.pushed.fetch_add(1, Ordering::Relaxed);
     }
@@ -1332,6 +1334,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // The file tools (P-69): the file explorer, the Operation Sand, the Command Castle and the
         // document viewer from the store; a file the explorer opens placed in what shows it.
         crate::files::install(&mut c.w, effect_uids.clone());
+        // The scene documents of the workspaces (the edit panel's Scene document inspector).
+        crate::scene_doc::install(&mut c.w, content_carry_grants.clone(), Some(adder.clone()));
         // What one tool asks of another by a named event that no tool's own side hears (P-87).
         crate::carry::install(&mut c.w, content_carry_grants);
         // The session programs and external commands the table's commands start (P-88).

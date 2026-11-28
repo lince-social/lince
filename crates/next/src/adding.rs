@@ -110,6 +110,14 @@ enum Job {
     /// The grants minted for a component's file gesture (DS-42), or why there are none.
     Granted { requester: ItemId, grants: Vec<lince_wire::files::FileGrant> },
     Refused { requester: ItemId, reason: Box<str> },
+    /// What a scene document's command reads of the canvas (`scene_doc::bridge`): the selected
+    /// elements with their persistent ids, the element of placement `want`, and the journal's
+    /// copy of the saved scene on its way, handed to the closure on the Stage thread.
+    SceneFacts { want: Option<Pid>, then: crate::scene_doc::bridge::Facts },
+    /// Scene operations of the Program's that the Stage must show too (a scene document moved
+    /// its linked item): replayed onto the Stage, then saved as one batch of the Program's
+    /// undo range.
+    Carry(Vec<SceneOp>),
     /// Scene operations of one user action of the Program's (the workspace model's, P-41): one
     /// batch of its undo range, through the Stage's own sink lane.
     Save(Vec<SceneOp>),
@@ -228,6 +236,18 @@ impl Adder {
     /// Answers a file gesture with why nothing was granted (`Stage::file_refused`).
     pub fn refused(&self, requester: ItemId, reason: Box<str>) -> bool {
         self.job(Job::Refused { requester, reason })
+    }
+
+    /// Hands `then`, on the Stage thread, what a scene document's command reads of the canvas:
+    /// the selection, the element of placement `want`, and the journal's copy on its way.
+    pub fn scene_facts(&self, want: Option<Pid>, then: crate::scene_doc::bridge::Facts) -> bool {
+        self.job(Job::SceneFacts { want, then })
+    }
+
+    /// Carries scene operations out on the Stage and saves them as one batch of the Program's
+    /// undo range (a scene document's linked item, moved to where the document says).
+    pub fn carry(&self, ops: Vec<SceneOp>) -> bool {
+        !ops.is_empty() && self.job(Job::Carry(ops))
     }
 
     /// Saves scene operations as one batch of the Program's undo range, ordered with the Stage's
@@ -667,6 +687,29 @@ impl Ext {
                 Job::Pids { items, then } => then(items.iter().map(|&i| stage.item_pid(i)).collect()),
                 Job::Granted { requester, grants } => stage.file_granted(requester, grants),
                 Job::Refused { requester, reason } => stage.file_refused(requester, reason),
+                Job::SceneFacts { want, then } => {
+                    let selected = stage.selection().into_iter().map(|item| (item, stage.item_pid(item))).collect();
+                    let linked = want.and_then(|pid| {
+                        let pl = &stage.shell().placements;
+                        (0..pl.len() as usize).find_map(|row| match pl.content[row] {
+                            lince_stage::shell::placements::ContentRef::Native(item) if stage.item_pid(item) == Some(pid) => Some(item),
+                            _ => None,
+                        })
+                    });
+                    let scene = self.sink.as_mut().and_then(BatchSink::read_scene);
+                    then(crate::scene_doc::bridge::StageFacts { selected, linked, scene });
+                }
+                Job::Carry(ops) => {
+                    self.spaces.world_changes(stage, &ops);
+                    // Shown first, as an undo's ops are; what the Stage does not hold is saved all
+                    // the same and shows from the next start.
+                    let _ = crate::undo::replay(stage, &|ws| self.spaces.stage_of(ws), &ops);
+                    if let Some(sink) = self.sink.as_mut() {
+                        let group = self.next_group;
+                        self.next_group += 1;
+                        sink.push(Batch { group, ops });
+                    }
+                }
                 Job::Save(ops) => {
                     // A spatial workspace's World follows what is saved of its records (P-47).
                     self.spaces.world_changes(stage, &ops);

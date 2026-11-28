@@ -1,0 +1,715 @@
+//! A workspace's scene document (the workspace tools' Scene document inspector, parity
+//! EM57–EM66): the Program's part, installed as `lince_tools_workspace::scene::Host`.
+//!
+//! A document is the backend's model scene (`nucleus::canvas::scene`): parts, their placements
+//! in exact metres, the definitions they pin; published to a folder by `store::workspace_scene`
+//! and edited there through accepted edits with receipts. Each saved workspace has one
+//! [`Session`]: the draft, its folder, its 16 undo steps, what is selected, the accepted edits
+//! ([`accepted`]) and the Definition library ([`library`]). It lasts until Lince closes and is
+//! written only by Save.
+//!
+//! **How a command runs.** The tools send a `Command` for the workspace the canvas shows.
+//! - A command that names a folder (Open, a first Save, Save to a new directory, the library's
+//!   Browse) first asks for it through the interface's file picker, in the name of the element
+//!   that asked; the folder granted is read from the Cell's grants. No path is typed (`05u` #40).
+//! - A command that reads the canvas (Link, Open, anything on a document linked to a canvas
+//!   item) first gets what is selected and the journal's copy of the saved scene from the Stage
+//!   thread ([`bridge::StageFacts`]).
+//! - The command then runs on a worker (`World::job`): the session leaves Content with it, so
+//!   every file read and write, and the wait for the journal's copy, happen off the Content
+//!   thread; a command that arrives meanwhile is told the last one is still working.
+//! - What comes back is the session, the status line, the view the inspector shows, and the
+//!   moves of the linked canvas item, which the Stage carries out and saves (`Adder::carry`).
+//!
+//! **Not here:** the Showoff's examples (the Showoff workbench is the test driver's), and an
+//! agent's requests on the open document (inspect, receipts, submit: the canvas host's).
+
+mod accepted;
+pub mod bridge;
+mod library;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
+
+use engine::file_grants::{FileGrants, GrantToken};
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::vocab::{FileMode, FileScope, ItemId, Placed};
+use lince_content::world::{ShellEvent, World};
+use lince_scene::{Pid, PlacementValue, SceneOp};
+use lince_tools_workspace::scene::{self as ui, Command};
+use nucleus::canvas::scene::{Handle, PART_ORIGIN, Scene};
+use nucleus::karma::{CanonicalHash, DecimalValue};
+use store::workspace_scene;
+
+use crate::adding::Adder;
+use crate::carry::GrantsSlot;
+
+/// Said when a command that needs a folder got none.
+pub const NO_FOLDER: &str = "Choose the scene's folder first.";
+/// Said when the folder chosen cannot be read from the Cell's grants.
+pub const NO_GRANT: &str = "The folder chosen is not available. Choose it again in a moment.";
+/// How long a command waits for the journal's copy of the saved scene.
+const JOURNAL_WAIT: Duration = Duration::from_secs(5);
+
+/// A folder the user chose: where it is, and its own name to show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Folder {
+    path: PathBuf,
+    name: Arc<str>,
+}
+
+/// One workspace's document and everything kept with it.
+#[derive(Default)]
+pub(crate) struct Session {
+    accepted: accepted::State,
+    library: library::State,
+    directory: Option<Folder>,
+    scene: Option<Scene>,
+    /// The revision the folder holds of it, once saved or opened.
+    revision: Option<CanonicalHash>,
+    selected: Option<Handle>,
+    undo: Vec<Scene>,
+    redo: Vec<Scene>,
+    dirty: bool,
+}
+
+/// What a session is asked.
+enum Ask {
+    Ui(Command),
+    /// The linked canvas item was moved on the canvas.
+    Dragged,
+}
+
+/// A command with the folder chosen for it.
+struct Input {
+    ask: Ask,
+    folder: Option<Folder>,
+}
+
+/// What a command leaves beside the session: the status line (`None`: unchanged) and the moves
+/// of the linked canvas item.
+struct Outcome {
+    said: Option<Result<String, String>>,
+    moves: Vec<bridge::Move>,
+}
+
+/// What Content gathered of the canvas for a command; the journal's copy is waited for on the
+/// worker.
+struct Gathered {
+    active: Option<Pid>,
+    selected: Vec<Option<Pid>>,
+    scene: Option<mpsc::Receiver<lince_scene::Scene>>,
+    attached: Vec<(Pid, Arc<str>)>,
+}
+
+/// Three coordinates as typed, as exact decimals.
+fn coordinates(text: &[String; 3]) -> Result<[DecimalValue; 3], String> {
+    let mut out = [DecimalValue::from_integer(0); 3];
+    for (value, text) in out.iter_mut().zip(text) {
+        *value = DecimalValue::parse_inferred(text.trim()).map_err(|e| e.to_string())?;
+    }
+    Ok(out)
+}
+
+impl Session {
+    /// The draft changed: `previous` becomes an undo step, and what was measured or awaited of
+    /// the published revision no longer stands.
+    fn remember(&mut self, previous: Scene) {
+        if self.undo.len() == ui::UNDO_STEPS {
+            self.undo.remove(0);
+        }
+        self.accepted.invalidate();
+        self.undo.push(previous);
+        self.redo.clear();
+        self.dirty = true;
+    }
+
+    /// Whether `command` needs a folder chosen first, and how it is opened; `Err` when the
+    /// command cannot run at all (the picker is not opened in vain).
+    fn folder_for(&self, command: &Command) -> Result<Option<FileMode>, &'static str> {
+        match command {
+            Command::Open => Ok(Some(FileMode::ReadWrite)),
+            Command::Save | Command::SaveCopy if self.scene.is_none() => Err(ui::NO_SCENE),
+            Command::Save if self.directory.is_none() => Ok(Some(FileMode::ReadWrite)),
+            Command::SaveCopy => Ok(Some(FileMode::ReadWrite)),
+            Command::Library(ui::library::Action::Browse) if self.scene.is_none() => Err(ui::library::NO_DESTINATION),
+            Command::Library(ui::library::Action::Browse) => Ok(Some(FileMode::Read)),
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether a command reads the canvas.
+    fn reads_canvas(&self, ask: &Ask) -> bool {
+        matches!(ask, Ask::Dragged | Ask::Ui(Command::Link | Command::Open)) || self.scene.as_ref().is_some_and(|s| s.canvas.is_some())
+    }
+
+    /// Selects the placement the canvas binding names; whether the selection changed.
+    fn select_linked(&mut self) -> bool {
+        let Some(handle) = self.scene.as_ref().and_then(|s| s.canvas.as_ref()).map(|b| b.handle.clone()) else { return false };
+        if self.selected.as_ref() == Some(&handle) {
+            return false;
+        }
+        self.accepted.invalidate();
+        self.selected = Some(handle);
+        true
+    }
+
+    /// Carries `input` out (on a worker: files are read and written here).
+    fn run(&mut self, input: Input, canvas: Option<&bridge::Canvas>) -> Outcome {
+        let mut moves = Vec::new();
+        let said = match input.ask {
+            Ask::Dragged => self.dragged(canvas).transpose(),
+            Ask::Ui(command) => Some(self.command(&command, input.folder, canvas, &mut moves)),
+        };
+        Outcome { said, moves }
+    }
+
+    /// The linked item was moved on the canvas: its placement takes its new place, as one scene
+    /// edit.
+    fn dragged(&mut self, canvas: Option<&bridge::Canvas>) -> Result<Option<String>, String> {
+        let (Some(scene), Some(canvas)) = (self.scene.as_ref(), canvas) else { return Ok(None) };
+        if scene.canvas.is_none() {
+            return Ok(None);
+        }
+        let Some(next) = bridge::dragged(canvas, scene).map_err(|_| ui::bridge::SUPERSEDED.to_string())? else { return Ok(None) };
+        let handle = next.canvas.as_ref().map(|b| b.handle.clone());
+        if let Some(previous) = self.scene.replace(next) {
+            self.remember(previous);
+        }
+        self.selected = handle;
+        Ok(Some(ui::bridge::MOVED.into()))
+    }
+
+    fn command(&mut self, command: &Command, folder: Option<Folder>, canvas: Option<&bridge::Canvas>, moves: &mut Vec<bridge::Move>) -> Result<String, String> {
+        match command {
+            Command::Accepted(action) => accepted::run(self, action, canvas, moves),
+            Command::Library(action) => library::run(self, action, folder),
+            Command::New => {
+                *self = Session { scene: Some(Scene::default()), dirty: true, ..Session::default() };
+                Ok(ui::NEW_SCENE.into())
+            }
+            Command::Open => {
+                let folder = folder.ok_or(NO_FOLDER)?;
+                let opened = workspace_scene::open(&folder.path).map_err(|e| e.to_string())?;
+                let (scene, revision) = (opened.scene, opened.revision);
+                // The linked item goes where the opened scene says, when the binding holds.
+                let projection = bridge::projection(canvas, &scene);
+                let selected = scene.canvas.as_ref().map(|b| b.handle.clone()).or_else(|| scene.slots.first().map(|s| scene.handle(s)));
+                let mut accepted = accepted::State::opened(opened.last_receipt);
+                // A derived sidecar cannot prevent access to the authored scene.
+                let recovered = match &selected {
+                    Some(handle) => accepted.recover_measurement(&folder.path, &scene, &revision, handle),
+                    None => Ok(()),
+                };
+                *self = Session { accepted, directory: Some(folder), scene: Some(scene), revision: Some(revision), selected, ..Session::default() };
+                match projection {
+                    Err(reason) => return Ok(ui::opened_without_binding(&reason)),
+                    Ok(Some(mv)) => moves.push(mv),
+                    Ok(None) => {}
+                }
+                if let Err(reason) = recovered {
+                    return Ok(ui::opened_without_measurement(&reason));
+                }
+                Ok(ui::OPENED.into())
+            }
+            Command::Save | Command::SaveCopy => {
+                let copy = matches!(command, Command::SaveCopy);
+                let scene = self.scene.as_ref().ok_or(ui::NO_SCENE)?;
+                // A later save names the revision it edited; a copy and a first save publish to
+                // the folder chosen, which must hold no scene yet.
+                let (target, expected) = match (&self.directory, copy) {
+                    (Some(directory), false) => (directory.clone(), self.revision.as_ref()),
+                    _ => (folder.ok_or(NO_FOLDER)?, None),
+                };
+                let revision = workspace_scene::save(&target.path, scene, expected).map_err(|e| e.to_string())?;
+                if self.directory.as_ref() != Some(&target) || self.revision.as_ref() != Some(&revision) {
+                    self.accepted.invalidate();
+                }
+                if copy {
+                    self.accepted = accepted::State::default();
+                }
+                self.revision = Some(revision);
+                self.directory = Some(target);
+                self.dirty = false;
+                Ok(ui::SAVED.into())
+            }
+            Command::Select { slot } => {
+                let scene = self.scene.as_ref().ok_or(ui::NO_PLACEMENT)?;
+                let handle = scene.slots.iter().find(|s| s.id.as_str() == &**slot).map(|s| scene.handle(s)).ok_or(ui::NO_PLACEMENT)?;
+                if self.selected.as_ref() != Some(&handle) {
+                    self.accepted.invalidate();
+                }
+                self.selected = Some(handle);
+                Ok(ui::EDITING.into())
+            }
+            Command::Undo | Command::Redo => {
+                let (from, to) = if matches!(command, Command::Undo) { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
+                let next = from.last().ok_or(ui::NOTHING_TO_RESTORE)?;
+                // The linked item follows the restored scene, checked before anything changes.
+                if let Some(binding) = &next.canvas
+                    && self.scene.as_ref().is_none_or(|s| s.canvas != next.canvas || s.slot(&binding.handle) != next.slot(&binding.handle))
+                    && let Some(mv) = bridge::projection(canvas, next)?
+                {
+                    moves.push(mv);
+                }
+                let next = from.pop().ok_or(ui::NOTHING_TO_RESTORE)?;
+                let scene = self.scene.as_mut().ok_or("Scene is unavailable.")?;
+                to.push(std::mem::replace(scene, next));
+                if self.selected.as_ref().is_none_or(|h| scene.slot(h).is_none()) {
+                    self.selected = scene.slots.first().map(|s| scene.handle(s));
+                }
+                self.accepted.invalidate();
+                self.dirty = true;
+                Ok(ui::RESTORED.into())
+            }
+            Command::Add { .. } | Command::Place | Command::Apply { .. } | Command::Link => {
+                let scene = self.scene.as_mut().ok_or(ui::NO_SCENE)?;
+                let previous = scene.clone();
+                match command {
+                    Command::Add { name } => self.selected = Some(scene.add_part(name.trim())?),
+                    Command::Place => self.selected = Some(scene.place_again(self.selected.as_ref().ok_or(ui::SELECT_FIRST)?)?),
+                    Command::Link => bridge::bind(canvas.ok_or(ui::bridge::NO_CANVAS)?, scene, self.selected.as_ref().ok_or(ui::SELECT_FIRST)?)?,
+                    Command::Apply { metres, record } => {
+                        let metres = coordinates(metres)?;
+                        let record = record.trim();
+                        let handle = self.selected.as_ref().ok_or(ui::SELECT_FIRST)?;
+                        let mut next = scene.clone();
+                        next.edit(handle, metres, (!record.is_empty()).then(|| record.to_owned()))?;
+                        if next.canvas.as_ref().is_some_and(|b| &b.handle == handle)
+                            && let Some(mv) = bridge::projection(canvas, &next)?
+                        {
+                            moves.push(mv);
+                        }
+                        *scene = next;
+                    }
+                    _ => {}
+                }
+                self.remember(previous);
+                Ok(ui::UNSAVED.into())
+            }
+        }
+    }
+
+    /// The document as the inspector shows it.
+    fn view(&self) -> ui::View {
+        let Some(scene) = &self.scene else { return ui::View::default() };
+        let parts = scene
+            .parts
+            .iter()
+            .map(|part| {
+                let pin = part.pin(&scene.document).ok();
+                let placements = scene
+                    .slots
+                    .iter()
+                    .filter(|s| Some(s.pin(&scene.document)) == pin)
+                    .map(|s| ui::Placement { slot: s.id.as_str().into(), selected: self.selected.as_ref().is_some_and(|h| *h == scene.handle(s)) })
+                    .collect();
+                ui::Part { name: part.name.as_str().into(), placements }
+            })
+            .collect();
+        let selected = self.selected.as_ref().and_then(|h| scene.slot(h)).map(|slot| {
+            let handle = scene.handle(slot);
+            let link = match &scene.canvas {
+                Some(b) if b.handle == handle => ui::bridge::Link::Linked { placement: b.placement.as_str().into(), room: b.room.as_str().into() },
+                Some(_) => ui::bridge::Link::Elsewhere,
+                None => ui::bridge::Link::Free,
+            };
+            ui::Selected {
+                root: scene.root.as_str().into(),
+                slot: slot.id.as_str().into(),
+                definition: slot.part.as_str().into(),
+                source: slot.source.as_ref().unwrap_or(&scene.document).as_str().into(),
+                revision: slot.revision.as_str().into(),
+                origin: PART_ORIGIN.0,
+                metres: slot.metres.map(|d| Arc::from(d.to_string())),
+                record: slot.record.as_deref().unwrap_or_default().into(),
+                link,
+            }
+        });
+        ui::View {
+            open: true,
+            directory: self.directory.as_ref().map(|d| d.name.clone()),
+            dirty: self.dirty,
+            can_undo: !self.undo.is_empty(),
+            can_redo: !self.redo.is_empty(),
+            parts,
+            selected,
+            accepted: accepted::view(self),
+            library: library::view(self),
+        }
+    }
+}
+
+/// A workspace's document on the Content thread.
+struct Slot {
+    /// `None` while a command runs on a worker with it.
+    session: Option<Box<Session>>,
+    /// A command waits for the Stage thread's facts.
+    waiting: bool,
+    view: Arc<ui::View>,
+    status: Arc<str>,
+    /// The linked canvas placement, and its element once the Stage named it.
+    linked: Option<(Pid, Option<ItemId>)>,
+    /// The elements the Stage named last, by placement.
+    elements: Vec<(Pid, ItemId)>,
+    /// The linked item was moved while a command ran: looked at when it ends.
+    dragged: bool,
+}
+
+impl Default for Slot {
+    fn default() -> Self {
+        Slot { session: Some(Box::default()), waiting: false, view: Arc::default(), status: Arc::from(""), linked: None, elements: Vec::new(), dragged: false }
+    }
+}
+
+/// A command waiting for the folder the picker was asked for.
+struct Asking {
+    item: ItemId,
+    workspace: Pid,
+    command: Command,
+    /// Requests of the same element this one replaced: each is refused as cancelled, which is
+    /// not this request's answer.
+    stale: u32,
+}
+
+/// The documents of the saved workspaces, as a World extension.
+pub struct Docs {
+    grants: GrantsSlot,
+    adder: Option<Adder>,
+    slots: RefCell<HashMap<Pid, Slot>>,
+    /// Counts the changes of any document's view or status: what the inspector follows.
+    tick: Signal<u64>,
+    asking: RefCell<Option<Asking>>,
+}
+
+/// The path behind a grant's source (`file:<32 hexadecimal digits>`, nothing after it).
+fn granted_path(grants: &FileGrants, source: &str) -> Option<PathBuf> {
+    let token = GrantToken::parse(source.strip_prefix("file:")?)?;
+    Some(grants.grant(token)?.path)
+}
+
+fn bump(w: &mut World, d: &Docs) {
+    let n = w.peek(d.tick).unwrap_or(0);
+    w.set(d.tick, n.wrapping_add(1));
+}
+
+/// Says `text` in the status line of `workspace`'s document.
+fn say(w: &mut World, d: &Docs, workspace: Pid, text: &str) {
+    d.slots.borrow_mut().entry(workspace).or_default().status = Arc::from(text);
+    bump(w, d);
+}
+
+/// Installs the documents and the inspector's host; `grants` is set when the backend is open,
+/// `adder` is the way to the Stage thread (without it no command reads or moves the canvas).
+pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>) {
+    let root = w.rt.root();
+    let tick = w.within(root, |w| w.signal(0u64));
+    let docs = Rc::new(Docs { grants, adder, slots: RefCell::default(), tick, asking: RefCell::default() });
+    w.set_ext(docs.clone());
+    let (shown, said, run_for) = (docs.clone(), docs.clone(), docs.clone());
+    w.set_ext(Rc::new(ui::Host {
+        view: Rc::new(move |w: &mut World| -> Arc<ui::View> {
+            w.with(shown.tick, |_| ());
+            crate::workspace::active(w).and_then(|ws| shown.slots.borrow().get(&ws).map(|s| s.view.clone())).unwrap_or_default()
+        }),
+        status: Rc::new(move |w: &mut World| -> Arc<str> {
+            w.with(said.tick, |_| ());
+            crate::workspace::active(w).and_then(|ws| said.slots.borrow().get(&ws).map(|s| s.status.clone())).unwrap_or_else(|| Arc::from(""))
+        }),
+        run: Rc::new(move |w: &mut World, item: ItemId, command: Command| run(w, &run_for, item, command)),
+    }));
+    w.within(root, |w| {
+        let d = docs.clone();
+        w.on_shell(Rc::new(move |w: &mut World, ev: &ShellEvent| match ev {
+            // The folder chosen for the command that asked.
+            ShellEvent::FileGranted { item, grants } => {
+                let asking = {
+                    let mut a = d.asking.borrow_mut();
+                    if a.as_ref().is_some_and(|a| a.item == *item) { a.take() } else { None }
+                };
+                let Some(asking) = asking else { return };
+                let folder = grants.iter().find(|g| g.scope == FileScope::Folder).and_then(|g| {
+                    let path = granted_path(d.grants.get()?, &g.source)?;
+                    Some(Folder { path, name: Arc::from(&*g.name) })
+                });
+                match folder {
+                    Some(folder) => start(w, &d, asking.workspace, Ask::Ui(asking.command), Some(folder)),
+                    None => say(w, &d, asking.workspace, NO_GRANT),
+                }
+            }
+            ShellEvent::FileRefused { item, reason } => {
+                let cancelled = &**reason == lince_content::files::CANCELLED;
+                let workspace = {
+                    let mut asking = d.asking.borrow_mut();
+                    let Some(a) = asking.as_mut().filter(|a| a.item == *item) else { return };
+                    if cancelled && a.stale > 0 {
+                        a.stale -= 1;
+                        return;
+                    }
+                    let workspace = a.workspace;
+                    *asking = None;
+                    workspace
+                };
+                if !cancelled {
+                    say(w, &d, workspace, reason);
+                }
+            }
+            // Selecting the linked canvas item selects its placement.
+            ShellEvent::Selection { items, .. } => {
+                if let [item] = items[..] {
+                    selected(w, &d, item);
+                }
+            }
+            _ => {}
+        }));
+    });
+}
+
+/// A command of the tools, for the document of the workspace the canvas shows.
+fn run(w: &mut World, d: &Rc<Docs>, item: ItemId, command: Command) {
+    let Some(ws) = crate::workspace::active(w) else { return w.notices.push(Arc::from(ui::NOT_OPEN)) };
+    let needs = {
+        let mut slots = d.slots.borrow_mut();
+        let slot = slots.entry(ws).or_default();
+        match slot.session.as_ref().filter(|_| !slot.waiting) {
+            Some(session) => session.folder_for(&command),
+            None => Err(ui::WORKING),
+        }
+    };
+    match needs {
+        Err(why) => say(w, d, ws, why),
+        Ok(None) => start(w, d, ws, Ask::Ui(command), None),
+        Ok(Some(mode)) => {
+            if w.pick_file(item, mode, FileScope::Folder, false).is_none() {
+                return say(w, d, ws, lince_content::files::NO_PICKER);
+            }
+            let mut asking = d.asking.borrow_mut();
+            let stale = asking.as_ref().filter(|a| a.item == item).map_or(0, |a| a.stale + 1);
+            *asking = Some(Asking { item, workspace: ws, command, stale });
+        }
+    }
+}
+
+/// Starts `ask` for `ws`'s document: through the Stage thread when it reads the canvas, then on
+/// a worker.
+fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>) {
+    let (reads_canvas, bound) = {
+        let mut slots = d.slots.borrow_mut();
+        let slot = slots.entry(ws).or_default();
+        match slot.session.as_ref().filter(|_| !slot.waiting) {
+            Some(session) => (session.reads_canvas(&ask), session.scene.as_ref().and_then(bridge::linked)),
+            None => {
+                // A command is running: a drag is looked at when it ends, a command is refused.
+                match ask {
+                    Ask::Dragged => slot.dragged = true,
+                    Ask::Ui(_) => slot.status = Arc::from(ui::WORKING),
+                }
+                drop(slots);
+                return bump(w, d);
+            }
+        }
+    };
+    let input = Input { ask, folder };
+    let adder = match &d.adder {
+        Some(adder) if reads_canvas => adder,
+        _ => return work(w, d, ws, input, None),
+    };
+    if let Some(slot) = d.slots.borrow_mut().get_mut(&ws) {
+        slot.waiting = true;
+    }
+    // The Stage thread names what is selected and asks the journal for its copy; Content takes
+    // the command up again with that.
+    let held = Arc::new(Mutex::new(Some(input)));
+    let (theirs, poster) = (Arc::clone(&held), w.poster());
+    let sent = adder.scene_facts(
+        bound,
+        Box::new(move |facts: bridge::StageFacts| {
+            if let Some(input) = theirs.lock().ok().and_then(|mut held| held.take()) {
+                poster.post(move |w: &mut World| with_facts(w, ws, input, facts));
+            }
+        }),
+    );
+    if !sent {
+        // The Stage has stopped: the command runs without the canvas.
+        if let Some(input) = held.lock().ok().and_then(|mut held| held.take()) {
+            work(w, d, ws, input, None);
+        }
+    }
+}
+
+/// The Stage thread's facts arrived: the Records attached to the elements it named are read
+/// here, and the command goes to a worker.
+fn with_facts(w: &mut World, ws: Pid, input: Input, facts: bridge::StageFacts) {
+    let Some(d) = w.ext::<Docs>() else { return };
+    let bridge::StageFacts { selected, linked, scene } = facts;
+    let bound = d.slots.borrow().get(&ws).and_then(|s| s.session.as_ref()).and_then(|s| s.scene.as_ref()).and_then(bridge::linked);
+    let mut elements: Vec<(Pid, ItemId)> = selected.iter().filter_map(|(item, pid)| pid.map(|pid| (pid, *item))).collect();
+    if let (Some(pid), Some(item)) = (bound, linked) {
+        elements.push((pid, item));
+    }
+    let mut attached = Vec::new();
+    if let Some(host) = w.ext::<lince_tool_hosts::ItemRecords>() {
+        for (pid, item) in &elements {
+            if let Some(uid) = w.untrack(|w| (host.attached)(w, Placed::Item(*item))) {
+                attached.push((*pid, uid));
+            }
+        }
+    }
+    if let Some(slot) = d.slots.borrow_mut().get_mut(&ws) {
+        slot.elements = elements;
+    }
+    let gathered = Gathered { active: Some(ws), selected: selected.iter().map(|(_, pid)| *pid).collect(), scene, attached };
+    work(w, &d, ws, input, Some(gathered));
+}
+
+/// Runs the command on a worker with the session, and takes both back when it ends.
+fn work(w: &mut World, d: &Rc<Docs>, ws: Pid, input: Input, gathered: Option<Gathered>) {
+    let session = d.slots.borrow_mut().get_mut(&ws).and_then(|slot| {
+        slot.waiting = false;
+        slot.session.take()
+    });
+    let Some(mut session) = session else { return };
+    let _ = w.job(
+        move || {
+            let canvas = gathered.map(|g| bridge::Canvas { active: g.active, selected: g.selected, scene: g.scene.and_then(|copy| copy.recv_timeout(JOURNAL_WAIT).ok()), attached: g.attached });
+            let outcome = session.run(input, canvas.as_ref());
+            let view = session.view();
+            (session, outcome, view)
+        },
+        move |w: &mut World, (session, outcome, view): (Box<Session>, Outcome, ui::View)| finish(w, ws, session, outcome, view),
+    );
+}
+
+/// A command ended: the session is back, the inspector follows, the linked item moves.
+fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view: ui::View) {
+    let Some(d) = w.ext::<Docs>() else { return };
+    let bound = session.scene.as_ref().and_then(bridge::linked);
+    let dragged = {
+        let mut slots = d.slots.borrow_mut();
+        let slot = slots.entry(ws).or_default();
+        slot.session = Some(session);
+        slot.view = Arc::new(view);
+        if let Some(Ok(said) | Err(said)) = outcome.said {
+            slot.status = Arc::from(said);
+        }
+        slot.linked = bound.map(|pid| (pid, slot.elements.iter().find(|e| e.0 == pid).map(|e| e.1)));
+        std::mem::take(&mut slot.dragged)
+    };
+    // The linked items of every document are watched for drags.
+    let watched: Vec<Pid> = d.slots.borrow().values().filter_map(|s| s.linked.map(|l| l.0)).collect();
+    bridge::watch(w.poster(), &watched);
+    // What the document moved on the canvas: the Stage carries it out and saves it.
+    if let Some(adder) = &d.adder {
+        for mv in outcome.moves {
+            bridge::expect(mv.placement, mv.pos);
+            adder.carry(vec![SceneOp::SetPlacement { pid: mv.placement, value: PlacementValue::Pos(mv.pos) }]);
+        }
+    }
+    bump(w, &d);
+    if dragged {
+        start(w, &d, ws, Ask::Dragged, None);
+    }
+}
+
+/// The linked canvas item of a document was moved on the canvas (`bridge::saw`).
+pub(crate) fn moved(w: &mut World, placement: Pid) {
+    let Some(d) = w.ext::<Docs>() else { return };
+    let ws = d.slots.borrow().iter().find(|(_, s)| s.linked.is_some_and(|l| l.0 == placement)).map(|(ws, _)| *ws);
+    if let Some(ws) = ws {
+        start(w, &d, ws, Ask::Dragged, None);
+    }
+}
+
+/// The canvas selection is `item` alone: when it is the linked item of the shown workspace's
+/// document, its placement is selected.
+fn selected(w: &mut World, d: &Docs, item: ItemId) {
+    let Some(ws) = crate::workspace::active(w) else { return };
+    {
+        let mut slots = d.slots.borrow_mut();
+        let Some(slot) = slots.get_mut(&ws) else { return };
+        if slot.waiting || !slot.linked.is_some_and(|l| l.1 == Some(item)) {
+            return;
+        }
+        let Some(session) = slot.session.as_mut() else { return };
+        if !session.select_linked() {
+            return;
+        }
+        slot.view = Arc::new(session.view());
+    }
+    bump(w, d);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ui_run(s: &mut Session, command: Command) -> Result<String, String> {
+        s.run(Input { ask: Ask::Ui(command), folder: None }, None).said.expect("a command says something")
+    }
+
+    #[test]
+    fn a_new_scene_takes_parts_placements_and_coordinates() {
+        let mut s = Session::default();
+        assert_eq!(ui_run(&mut s, Command::Add { name: "Bracket".into() }), Err(ui::NO_SCENE.to_string()));
+        assert_eq!(ui_run(&mut s, Command::New), Ok(ui::NEW_SCENE.to_string()));
+        assert_eq!(ui_run(&mut s, Command::Add { name: " Bracket ".into() }), Ok(ui::UNSAVED.to_string()));
+        assert_eq!(ui_run(&mut s, Command::Place), Ok(ui::UNSAVED.to_string()));
+        let v = s.view();
+        assert!(v.open && v.dirty && v.can_undo && !v.can_redo && v.directory.is_none() && v.accepted.is_none());
+        assert_eq!((v.parts.len(), &*v.parts[0].name, v.parts[0].placements.len()), (1, "Bracket", 2));
+        assert!(v.parts[0].placements[1].selected, "the new copy is the selected one");
+        let apply = Command::Apply { metres: ["1.50".into(), "-2".into(), "0".into()], record: String::new() };
+        assert_eq!(ui_run(&mut s, apply), Ok(ui::UNSAVED.to_string()));
+        let selected = s.view().selected.expect("a selected placement");
+        assert_eq!(selected.metres.map(|m| m.to_string()), ["1.5".to_string(), "-2".to_string(), "0".to_string()]);
+        assert_eq!(selected.link, ui::bridge::Link::Free);
+        // A refused edit changes nothing.
+        let bad = Command::Apply { metres: ["one".into(), "0".into(), "0".into()], record: String::new() };
+        assert!(ui_run(&mut s, bad).is_err());
+        assert_eq!(s.view().selected.map(|p| p.metres[0].to_string()), Some("1.5".to_string()));
+    }
+
+    #[test]
+    fn undo_and_redo_walk_the_drafts_steps() {
+        let mut s = Session::default();
+        assert_eq!(ui_run(&mut s, Command::Undo), Err(ui::NOTHING_TO_RESTORE.to_string()));
+        ui_run(&mut s, Command::New).unwrap();
+        ui_run(&mut s, Command::Add { name: "Bracket".into() }).unwrap();
+        ui_run(&mut s, Command::Add { name: "Bolt".into() }).unwrap();
+        assert_eq!(ui_run(&mut s, Command::Undo), Ok(ui::RESTORED.to_string()));
+        assert_eq!(s.view().parts.len(), 1);
+        assert!(s.view().can_redo);
+        assert_eq!(ui_run(&mut s, Command::Redo), Ok(ui::RESTORED.to_string()));
+        assert_eq!(s.view().parts.len(), 2);
+    }
+
+    #[test]
+    fn a_folder_is_asked_for_only_where_one_is_needed() {
+        let mut s = Session::default();
+        assert_eq!(s.folder_for(&Command::Open), Ok(Some(FileMode::ReadWrite)));
+        assert_eq!(s.folder_for(&Command::Save), Err(ui::NO_SCENE));
+        assert_eq!(s.folder_for(&Command::Library(ui::library::Action::Browse)), Err(ui::library::NO_DESTINATION));
+        ui_run(&mut s, Command::New).unwrap();
+        assert_eq!(s.folder_for(&Command::Save), Ok(Some(FileMode::ReadWrite)), "a first save chooses the folder");
+        assert_eq!(s.folder_for(&Command::SaveCopy), Ok(Some(FileMode::ReadWrite)));
+        assert_eq!(s.folder_for(&Command::Library(ui::library::Action::Browse)), Ok(Some(FileMode::Read)));
+        assert_eq!(s.folder_for(&Command::Undo), Ok(None));
+        s.directory = Some(Folder { path: PathBuf::from("/nonexistent/scene"), name: "scene".into() });
+        assert_eq!(s.folder_for(&Command::Save), Ok(None), "a later save writes where it was opened");
+        // Without the folder a command that needs one says so.
+        assert_eq!(ui_run(&mut s, Command::SaveCopy), Err(NO_FOLDER.to_string()));
+    }
+
+    #[test]
+    fn linking_needs_the_canvas() {
+        let mut s = Session::default();
+        ui_run(&mut s, Command::New).unwrap();
+        ui_run(&mut s, Command::Add { name: "Bracket".into() }).unwrap();
+        assert_eq!(ui_run(&mut s, Command::Link), Err(ui::bridge::NO_CANVAS.to_string()));
+        assert!(!s.select_linked(), "nothing is linked");
+    }
+}

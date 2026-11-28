@@ -29,6 +29,7 @@
 //! | [`tabs`] | the tabs of a compact group, in the band at the top of its tile |
 //! | [`switcher`] | the list of the most-recently-used switcher |
 //! | [`item`] | the selected item's tools: the action bar, Item controls, Record properties, the choosers |
+//! | [`scene`] | the Scene document inspector of the Workspaces page |
 //!
 //! The Program installs the tools once ([`Workspace::install`]), seeds a new workspace's saved
 //! scene with [`Workspace::defaults`], gives each item the builder of its kind
@@ -48,6 +49,7 @@ pub mod palette;
 pub mod picker;
 pub mod refused;
 pub mod responding;
+pub mod scene;
 pub mod shortcuts;
 pub mod switcher;
 pub mod tabs;

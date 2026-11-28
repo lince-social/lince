@@ -101,8 +101,9 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
 - the relation view is needed only by the workloads (a script, a record, `--backend-load`);
   any other run shows the saved scene as it is. `rel` and `def` are options there;
 - **an empty saved scene (a first start) gets one workspace, "Workspace 1"**, saved first, then
-  its default elements like any other. The old interface's saved workspaces (`interface.json`)
-  are **not imported**;
+  its default elements like any other. Since the import (below, "Import of the previous
+  interface's workspaces") the product first imports the old interface's saved workspaces when
+  the directory has them; "Workspace 1" is made when it has none or they do not read;
 - the workspace this function places itself is the relation Area's, else the first not in the
   trash and not spatial. **Known limit:** that workspace is placed flat; if every kept workspace
   is spatial, the first one's World is not installed (the others go through `spaces::loads`);
@@ -137,9 +138,14 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
 - `mkBinaryPackage` copies `share/lince/fonts` when the release has it; `.github/workflows/build.yml`
   puts the font into the release archive.
 - **Still needed:**
-  - `.github/workflows/build.yml` builds `--example park-responsiveness` of `lince`, which is
-    gone with the dependency on `lince-park` (the "Build Park measurement probe" step and the
-    jobs that consume its archive): that step fails as it is;
+  - (done with the import, **edited, never run in CI**) `.github/workflows/build.yml` no longer
+    builds `--example park-responsiveness`: the "Build Park measurement probe" step, the
+    upload of its archive, the `park-measurement` job that verified and packaged it, the
+    `park-probe` matrix entry and the three `needs: … park-measurement` were **removed**, not
+    pointed at `lince drive --suite stress --host headless` (that is a run of the application,
+    not a second binary to build and package). Left: the `tooling` job still checks the
+    `matching_park_probe` filter of `institute/packaging/linux/build-info.jq` against a
+    fixture; both are now without a user;
   - the binary package does not declare `clearsInheritedCapabilities` (it may be an older
     release): declare it once a release from after the switch is pinned;
   - `xwayland-satellite` and the licences of `bevy-ui` and `smithay-capture` are still installed
@@ -154,9 +160,14 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
 
 - `--park-power` (above): no display-power protocol in `crates/compositor`.
 - `lince_park::session::reexec_environment`: no process-wide session environment. Programs the
-  session starts get `WAYLAND_DISPLAY`, `DISPLAY` and the toolkit variables from `launch.rs`;
-  nothing sets `XDG_CURRENT_DESKTOP` or `XDG_SESSION_TYPE` for them, and commands the engine
-  runs inherit the process's environment.
+  session starts get `WAYLAND_DISPLAY`, `DISPLAY` and the toolkit variables from `launch.rs`,
+  and since the import's round `XDG_SESSION_TYPE=wayland`, `XDG_CURRENT_DESKTOP=Lince` and
+  `XDG_SESSION_DESKTOP=Lince` too (`launch::as_client`, the old `lince_park::launch` values;
+  set for every program Lince starts, in a session or in a window, as the old launcher did).
+  Still not done per launch, which the old launcher did: removing `XAUTHORITY`,
+  `XDG_ACTIVATION_TOKEN`, `NIRI_SOCKET` and `SWAYSOCK`. A terminal session's program
+  (`adapter::terminal`, which builds no `Command`) and commands the engine runs inherit the
+  process's environment.
 - The old window's size (800 × 640) and its `interface-assets` directory: the window opens at
   1,600 × 900 and uses `assets/`.
 - A lowered backend on a thread the Cell starts later from a frontend thread: none known, not
@@ -175,6 +186,88 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
 | `crates/next` (files, not a dependency) | `crates/interface/src/native/freedoom/` (`build.rs`, `spaces/tools/freedoom*`: the engine's C sources, `doom1.wad`, credits) | Freedoom |
 | `crates/cell`, `crates/store` (tests, files) | `crates/interface/tests/fixtures/fiote/*`, `crates/interface/fixtures/showoff-parts.json` | test fixtures |
 | `crates/lince`, `crates/facade` | none | — |
+
+## Import of the previous interface's workspaces (28 November; code only, never run)
+
+**State: written and compile-checked (`-p lince-next --lib --bins --tests`, `-p lince`); nothing
+was run — not the product, not one of its 16 unit tests.** The format was read from the old
+code only; no real `interface.json` was opened. Code: `src/import_old.rs` (the module's doc
+comment has the old document's shape), called from `window::run_on`.
+
+**When.** The product's run only (`Lent`), on a scene with no workspace and without the global
+setting `import.previous-interface`, in a data directory that holds the old interface's state.
+The old writer saved snapshots, `interface.snapshots/<20 digits>.json`, and its loader read
+`interface.json` only when there was no snapshot: the import does the same (the 8 newest
+snapshots are tried, newest first; with snapshots present `interface.json` is not used). The
+old files are opened for reading only. The operations go to the journal as the first batch,
+before the purge of the trash (the order of those two batches was swapped: the purge may now
+take an imported workspace) and before the default elements, which every imported workspace
+gets like any other. `import.previous-interface` (owner `Pid::NIL`) then holds a sentence
+("imported N workspaces and M items; K not carried over", or "nothing: why"), so the import
+never runs twice. The notice is one line through `World::notices`; the full list is
+`previous-interface-import.txt` in the data directory, beside `scene/`.
+
+**A document that does not read imports nothing**: not JSON, not an object, a `version` or
+`format` key (no old version wrote one), `workspaces`, `sands` or `records` missing, no
+workspace that reads, larger than 64 MiB. The scene stays empty, the mark and the notice say
+why, and "Workspace 1" is made as before.
+
+**Mapped.**
+
+| Old | New |
+| --- | --- |
+| workspace: name, order in the file, `center`, `zoom` | `Workspace` name, `order`, the flat camera |
+| `deleted_workspaces` (Unix s) | `workspace.trashed` (ms); the retention then applies at once |
+| an item's `position` (centre), `size` | `pos`, `natural` |
+| `placement.order` | the stacking order, bottom to top (equal orders: Areas first, then file order) |
+| `placement.pinned` (the fraction of the screen its centre sat at, its scale) | `Pin`: the same anchor kept inside the screen, the offset that puts the box's centre there, the scale |
+| `placement.group` | one `Group` per old group |
+| `placement.spatial.world_pinned`, `follow_slope` | the `WORLD_PINNED`, `FOLLOW_SLOPE` flags |
+| `desktop.minimized`, `.maximized`, an item's `floating` and `free` box | the `MINIMISED`, `MAXIMISED`, `FLOATING` flags; in a tiled workspace, or maximised, the item comes back at its free box |
+| Sand `Square` (`Kamalie`), `Text`, `EditableText` | `sands.square`, `sands.text`, `sands.editable`, with `texts` as `sand.areas` |
+| Sand `Todo` | `todo`, with `todo.protein`, `todo.show-ids`, `todo.new-task` |
+| Sand `Operation`, `WorkTimer`, `AccessControl`, `Visibility`, `Trust`, `HandCamera`, `Video`, `Sync`, `Freedoom`, `Terminal`, `Configuration`, `Organ`, `Ontology` | `files.operation`, `life.time-castle`, `sync.access`, `spaces.visibility`, `trust.castle`, `media.hand-camera`, `media.video`, `sync.castle`, `spaces.freedoom`, `terminal`, `spaces.configuration`, `sync.organs`, `boards.ontology` |
+| `proteins` | `records.protein-castle`, with the draft's name, slug and query (the backend's JSON, as text) |
+| `karma_castles`, `simulations`, `frequency_castles`, `transfer_castles`, `recorders`, `documents`, `demeters`, `drawings`, `extension_sands`, `editors`, `explorers`, `calendars`, `maps`, `kanbans`, `instincts`, `assertions`, `shaders` | `life.karma`, `spaces.simulation`, `life.frequency`, `sync.transfers`, `media.recorder`, `files.document`, `spaces.demeter`, `spaces.drawing`, `records.extensions`, `ide.castle`, `files.explorer`, `boards.calendar`, `spaces.map`, `kanban`, `instinct.reader`, `boards.assertions`, `spaces.shader` |
+| `media`: `Link` | `sands.link` with `link.url`; `Image`, `ImageSource`: `sands.image` without its source |
+| `areas` (not a Protein Area, not a Kanban's column) | a drawn Area (`areas::settings_of`, `areas::record_of`): name, shape (square, circle, polygon), reach, depth, on/off (off when paused), force (direction, law, strength), target, sorting, scale, immunity, background (colour and opacity), hole, the right edge |
+
+Every native item starts from its kind's starting settings (`store::starting_settings`) with the
+carried ones over them, and is titled with its store name.
+
+**Skipped, counted by kind and reason** (the list file says each):
+
+- **Protein Areas** (an Area with `protein`: a query's Records in an Area, and with it the
+  old Record Castle, Fiote Castle, Command Castle and Relation Castle Areas). **This is the
+  largest gap**: the old `protein_area::Config` (query, template, presentation, relations) and
+  the new Protein Area's settings (`area.protein`, `area.spawn`, the template) were not matched.
+- free Record cards (`records`): unreachable in the old interface since September; the new one
+  has no free card, Records are shown by an Area or a Castle.
+- Sand `Overview` (a command now), source views and WGSL extension editors (opened from a
+  Record), imported 3D models (their files stay with the old interface), topology effects.
+- an item whose workspace, position or size does not read or is out of range, a workspace
+  whose id, name or camera does not read, anything past 256 workspaces, 8,192 items or 256
+  Areas, an Area whose outline the new limits refuse, and anything the scene itself refuses.
+
+**Carried without** (listed too): the saved state of every kind not named above with a setting
+(it opens as a new one: a Karma Castle's filter, an IDE's or an explorer's folders and a
+document viewer's file — those need a grant in the new interface —, a calendar's month, a
+map's camera…); a Square's `properties` (name, event, toggles); an Area's filter rules (so its
+force moves nothing until a filter is set), Record changes, creation defaults, sound and graph
+layout; a workspace's tiling arrangement (mode, columns, rows: items come back at their free
+places on a free canvas). **Never carried**: the active workspace (the first opens), the 3D
+view and an item's elevation, rotation and material, workspace colours, the theme, the
+controls' settings, shortcuts, per-item token overrides, physical workspaces, Record layouts,
+focus memory, the canvas state of backend components.
+
+**Never run, so unknown:** whether a real document reads (optional fields were taken from the
+structs, not from a file); whether the Stage places thousands of imported placements well at
+the first start; whether the notice shows (it is pushed before the first Content turn);
+whether an imported Area's polygon matches the old one's orientation; the pin's place on a
+real screen.
+
+**Next:** the Protein Areas; then the settings of the kinds that open as new; the tiling
+arrangement; a "Show the list" action on the notice.
 
 ## State (28 November, round 12; round 13's few changes are under "Round 13")
 

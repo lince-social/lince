@@ -188,6 +188,22 @@ impl std::fmt::Debug for SoundCue {
     }
 }
 
+/// The call of a part that stands against a row of an Area: `(world, anchor, area)`.
+pub type ForAreaRow = dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId);
+
+/// Life's projection preview (Life's TC62), hosted by a Protein Area that listens for selections
+/// ("Record selected listener: on"): `(world, anchor, area)` listens, in the scope it is called in,
+/// for the Time Castle's "Projection selected" and opens the read-only preview against `anchor`, a
+/// row of the Area. With none installed a selected projection shows nothing in the Area.
+#[derive(Clone)]
+pub struct ProjectionPreview(pub Rc<ForAreaRow>);
+
+impl std::fmt::Debug for ProjectionPreview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProjectionPreview")
+    }
+}
+
 /// The named event the Program sends from the root after a file or a folder was moved or renamed
 /// (the file explorer's "file-moved", passed on in a shape no tool crate has to depend on another
 /// for), carrying a [`SourceMoved`]: whoever shows a file at or under `from` follows it to `to`.

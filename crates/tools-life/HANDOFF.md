@@ -186,6 +186,29 @@ deleted: the next agent's first build is a full one.
   `life.frequency` (filter and draft saved); `store.rs`: the "Frequency Castle" entry; `fields.rs`: 97, 98;
   `Cargo.toml`: `lince-presentation-models` (models) and `lince-ailuros`.
 
+## Chunk 5e's life and media lines (28 November evening; written only, never compiled or run)
+
+- **Sound cues (TC82–TC87)**, `src/castle/cues.rs`: one service for every clock (`castle::cues::Cues`, made by
+  `Life::install`, reached through `castle::Store::cues`). A clock whose sound is on hands it the cues of its
+  entries from an effect in `castle::castle`; the service keeps them by clock (`Queue`: each occurrence once,
+  at most 5 s late, simultaneous blips merged, the spoken one over the blip), waits with one `World::after`
+  timer (at most a minute) and sounds what is due: a blip through `lince_tool_hosts::SoundCue` (this crate now
+  depends on `lince-tool-hosts`; `Cargo.lock` gets the line at the first build), a title through the Program's
+  `Speech` (`Life::set_speech`), one run after another. The Sound tab's "Next voice", "Test sound" and error
+  line are the service's. Program side: `crates/next/src/life/cues.rs` (the `fiote.input` `Read` run); the
+  audio service is `crates/next/src/media/devices.rs`'s, never a second one.
+- **The projection preview (TC62)**, `src/castle/preview.rs`: a selected preview entry emits "Projection
+  selected" (JSON text) instead of "Record selected"; a Protein Area with the listener on hosts
+  `Life::projection_preview()` under `lince_tool_hosts::ProjectionPreview` (the hook is the last lines of the
+  Area's builder in `crates/components/src/protein.rs`) and opens the panel as a popup against its status
+  line, with "Close preview" and "Open originating rule". TC62 changed: the Area's cards are not hidden.
+- **The schedule source editor (TC88–TC90)**, `crates/next/src/life/source.rs`: `edit-schedule-source` opens
+  the Protein Castle as the clock's query editor (Records' "edit-query", `Scope::Clock`, starting from the
+  clock's filters and order: two hunks in `crates/next/src/records.rs`); each run of the editor
+  ("query-run") reaches `Life::set_castle_schedule` (filters, work order, name), or `Life::castle_say` with
+  why not. TC90 changed: the editor stays open, as every query editor does.
+- Tests are written beside the code (`cues`, `preview`, `source`); none has run.
+
 ## Waits on the backend
 
 - A signal when a command's run ends and when a device's reading arrives (until then the lists are computed
@@ -193,7 +216,9 @@ deleted: the next agent's first build is a full one.
 - A question's Stop ends it at its next await: the engine's own work of one reading, one history or one date
   resolution is not interrupted (they are short); the firmware steps are cancelled at their next check.
 - Windowed completion: suggestions read every Record of the Cell at most once a second while asked (LF-36).
-- Sound cues (TC82–TC87): the media core's audio; the call sites say so and do nothing.
+- A choice of voices and a volume for spoken titles (TC82, TC86): the Cell has one voice, read at its own
+  level; "Next voice" finds an empty list and the volume applies to blips only.
+- A schedule source in another Cell (TC89, "Cell organ UID"): the adapter's Schedule runs on the local Cell.
 
 ## Next steps
 

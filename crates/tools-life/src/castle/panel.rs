@@ -305,14 +305,19 @@ fn agenda_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     });
 }
 
-/// The sound's line (TC81): "{mode · }volume {N}% · {voice}".
+/// The sound's line (TC81): "{mode · }volume {N}% · {voice}", the voice by its id.
 pub fn sound_line(s: &super::SoundDef) -> String {
+    let voice = if s.voice.is_empty() { "system voice" } else { &s.voice };
+    sound_line_named(s, voice)
+}
+
+/// The sound's line with the voice's name.
+fn sound_line_named(s: &super::SoundDef, voice: &str) -> String {
     let mode = match s.mode {
         SoundMode::Off => "Sound off · ",
         SoundMode::Blip => "Blip · ",
         SoundMode::Speak => "Spoken titles · ",
     };
-    let voice = if s.voice.is_empty() { "system voice" } else { &s.voice };
     format!("{mode}volume {}% · {voice}", s.volume)
 }
 
@@ -332,11 +337,24 @@ fn sound_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
             w.set_visual(b, if on { Visual { fill: look::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
         });
     }
-    let k3 = k.clone();
-    w.bound_label(body, LayoutStyle::default(), look::text(look::SMALL, INK), move |w| sound_line(&w.get(k3.sound)).into());
-    // The last sound error (TC87): cues wait for the core's audio (DECISIONS LF-9).
+    let (k3, cues) = (k.clone(), cx.cues.clone());
+    w.bound_label(body, LayoutStyle::default(), look::text(look::SMALL, INK), move |w| {
+        let s = w.get(k3.sound);
+        match &cues {
+            Some(cues) => {
+                let voice = cues.voice_name(w, &s.voice);
+                sound_line_named(&s, &voice).into()
+            }
+            None => sound_line(&s).into(),
+        }
+    });
+    // The last sound error (TC87): the cue service's, or this panel's when there is no service.
     let err = w.signal(Arc::<str>::from(""));
-    w.bound_label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), move |w| w.get(err));
+    let cues = cx.cues.clone();
+    look::status(w, body, "sound status", move |w| match &cues {
+        Some(cues) => cues.error(w),
+        None => w.get(err),
+    });
     let r2 = look::row(w, body, 8.0);
     for (name, step) in [("Volume −", -10i32), ("Volume +", 10)] {
         let k4 = k.clone();
@@ -346,8 +364,24 @@ fn sound_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
             w.set(k4.sound, s);
         });
     }
-    look::button(w, r2, "Next voice", move |w| w.set(err, Arc::from("Title speech is unavailable: the interface has no speech output yet")));
-    look::button(w, r2, "Test sound", move |w| w.set(err, Arc::from("Interface sound is unavailable: the interface has no audio output yet")));
+    // "Next voice" (TC86): the first press loads the voices, then each in turn.
+    let (k5, cues) = (k.clone(), cx.cues.clone());
+    look::button(w, r2, "Next voice", move |w| {
+        let Some(cues) = &cues else { return w.set(err, Arc::from("Title speech is unavailable: no speech output is installed")) };
+        let mut s = w.peek(k5.sound).unwrap_or_default();
+        let next = cues.next_voice(w, &s.voice);
+        if next != s.voice {
+            s.voice = next;
+            w.set(k5.sound, s);
+        }
+    });
+    // "Test sound" (TC86): the current mode once, a blip when the sound is off.
+    let (k6, cues) = (k.clone(), cx.cues.clone());
+    look::button(w, r2, "Test sound", move |w| {
+        let Some(cues) = &cues else { return w.set(err, Arc::from("Interface sound is unavailable: no sound output is installed")) };
+        let s = w.peek(k6.sound).unwrap_or_default();
+        cues.test(w, &s);
+    });
 }
 
 #[cfg(test)]

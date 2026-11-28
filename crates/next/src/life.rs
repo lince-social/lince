@@ -23,6 +23,11 @@ use nucleus::schedule::Tz;
 
 use crate::saving::Settings;
 
+/// The Time Castle's spoken titles: the Program's speech.
+mod cues;
+/// The editor of a clock's schedule source.
+pub mod source;
+
 /// The saved scene's kind of a Time Castle (`Content::Native`).
 pub const TIME_CASTLE: &str = "life.time-castle";
 /// The saved scene's kind of a Karma Castle (K1).
@@ -127,10 +132,14 @@ pub fn install(w: &mut World) -> Rc<Installed> {
     // The Record views' work timer and work log (P-74): Life's rows under the shared keys.
     w.set_ext(Rc::new(lince_tool_hosts::WorkTimer(life.work_timer_row())));
     w.set_ext(Rc::new(lince_tool_hosts::WorkLogs(life.work_logs_row())));
+    // A listening Area's projection preview (TC62), and the speech of the clock's cues (TC82–TC87).
+    w.set_ext(Rc::new(lince_tool_hosts::ProjectionPreview(life.projection_preview())));
+    cues::install(&life);
     let installed = Rc::new(Installed { life, opening: std::cell::RefCell::new(None) });
     w.set_ext(installed.clone());
     // The events that open a Karma Castle (K132, K133 changed; instinct's "Open Karma", I61): at
     // the centre of the view, as one user action.
+    source::install(w);
     let root = w.rt.root();
     let (open_rule, open_draft, open_karma) = (w.rt.event_name(lince_tools_life::castle::OPEN_RULE), w.rt.event_name(lince_tools_life::karma::OPEN_RULE_DRAFT), w.rt.event_name(lince_tools_life::karma::OPEN_KARMA));
     w.within(root, |w| {

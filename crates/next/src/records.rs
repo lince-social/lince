@@ -304,6 +304,9 @@ fn edit_query(w: &mut World, owner: ItemId) {
         settings.push((Text::from(PROTEIN_QUERY), Value::Text(Text::from(&*query))));
     } else if let Some((_, query, _)) = protein::owner_query(w, owner) {
         settings.push((Text::from(PROTEIN_QUERY), Value::Text(Text::from(query.to_string().as_str()))));
+    } else if let Some(query) = crate::life::source::query_of(w, owner) {
+        // A Time Castle's schedule source (Life's TC88): its filters and its work order.
+        settings.push((Text::from(PROTEIN_QUERY), Value::Text(Text::from(&*query))));
     }
     i.editors.borrow_mut().insert(placement.pid, owner);
     if !crate::store::add(w, vec![NewItem { placement, area: None, settings }]) {
@@ -729,6 +732,10 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             def.owner = i.editors.borrow_mut().remove(&pid);
             if let Some(owner) = def.owner {
                 i.editing.borrow_mut().insert(item, owner);
+                // A clock's editor asks only what a schedule source may (Life's TC88).
+                if crate::life::source::is_clock(w, owner) {
+                    def.scope = protein::Scope::Clock;
+                }
             }
             Kind::Protein(def)
         }

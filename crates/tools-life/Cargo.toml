@@ -12,6 +12,8 @@ description = "Time and habit tools on the content core: the Time Castle with th
 [dependencies]
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
+# The cue output the Program installs (`SoundCue`): a key looked up with `World::ext`, no logic.
+lince-tool-hosts = { path = "../tool-hosts" }
 rustc-hash = "=2.1.3"
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 

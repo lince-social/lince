@@ -13,7 +13,7 @@
 //! | [`clock`] | the shared second, armed only while read |
 //! | [`civil`] | civil time without a zone database; the countdown text |
 //! | [`draw`] | curves as strokes, joints closed at any zoom |
-//! | [`castle`] | the Time Castle: its face, schedule, countdowns, work timer and time limits |
+//! | [`castle`] | the Time Castle: its face, schedule, countdowns, sound cues, work timer and time limits |
 //! | [`karma`] | the Karma Castle: its rule table and its panels |
 //! | [`frequency`] | the Frequency Castle: the shared frequencies and their form |
 //! | [`form`] | what panels share: kept form texts, questions asked of the Cell, live lists |
@@ -117,7 +117,11 @@ impl Life {
         let scope = w.new_scope_in(root);
         let clock = w.within(scope, clock::Clock::new);
         let zones: Rc<RefCell<Rc<dyn Zones>>> = Rc::new(RefCell::new(Rc::new(UtcOnly)));
-        Life { shared: Rc::new(Shared { scope, clock, zones, castles: Rc::new(castle::Store::default()), karmas: Rc::new(karma::Store::default()), frequencies: Rc::new(frequency::Store::default()) }) }
+        let castles = Rc::new(castle::Store::default());
+        // The cue service of every clock (TC82–TC87): its signals live in the tools' scope.
+        let cues = w.within(scope, |w| castle::cues::Cues::new(w, clock.clone()));
+        castles.set_cues(cues);
+        Life { shared: Rc::new(Shared { scope, clock, zones, castles, karmas: Rc::new(karma::Store::default()), frequencies: Rc::new(frequency::Store::default()) }) }
     }
 
     /// The shared second (a test replaces its wall clock with [`clock::Clock::set_source`]).
@@ -129,6 +133,20 @@ impl Life {
     /// now on; without one only UTC is known.
     pub fn set_zones(&self, zones: Rc<dyn Zones>) {
         *self.shared.zones.borrow_mut() = zones;
+    }
+
+    /// The Program's speech for the Time Castle's spoken titles (TC82, TC86): without one, a
+    /// spoken cue reports "Title speech is unavailable".
+    pub fn set_speech(&self, speech: castle::cues::Speech) {
+        if let Some(cues) = self.shared.castles.cues() {
+            cues.set_speech(speech);
+        }
+    }
+
+    /// The projection preview a listening Area hosts (TC62): `(world, anchor, area)`, for the
+    /// Program to install under `lince_tool_hosts::ProjectionPreview`.
+    pub fn projection_preview(&self) -> Rc<dyn Fn(&mut World, NodeIdx, ItemId)> {
+        castle::preview::listener()
     }
 
     /// The builder of an item of `kind`.
@@ -149,6 +167,18 @@ impl Life {
     /// `castle::EDIT_SCHEDULE_SOURCE` event: the Protein's filters and its name.
     pub fn set_castle_source(&self, w: &mut World, item: ItemId, source: Arc<str>, name: Arc<str>) {
         self.shared.castles.set_source(w, item, source, name);
+    }
+
+    /// The schedule source and the work order the clock's query editor ran (TC88–TC90), after its
+    /// `castle::EDIT_SCHEDULE_SOURCE` event: a Protein's filters as JSON text (empty: every
+    /// Record), its assertion sorts ("#task desc, …") and the source's name.
+    pub fn set_castle_schedule(&self, w: &mut World, item: ItemId, source: Arc<str>, order: Arc<str>, name: Arc<str>) {
+        self.shared.castles.set_schedule(w, item, source, order, name);
+    }
+
+    /// A message on a Time Castle's status line (why its source editor's query was not taken).
+    pub fn castle_say(&self, w: &mut World, item: ItemId, text: &str) {
+        self.shared.castles.say(w, item, text);
     }
 
     /// A Karma Castle's settings to save with the workspace (K26).

@@ -16,10 +16,12 @@
 //! it back with its reason (TC54 changed).
 
 pub mod cards;
+pub mod cues;
 pub mod entries;
 pub mod face;
 pub mod geometry;
 pub mod panel;
+pub mod preview;
 pub mod timer;
 
 use crate::civil::{self, DAY, MINUTE, SECOND};
@@ -81,7 +83,7 @@ pub enum SoundMode {
     Speak,
 }
 
-/// The sound settings (TC81, TC94): saved; cues wait for the core's audio (DECISIONS LF-9).
+/// The sound settings (TC81, TC94): saved; the cues they ask for are [`cues`]' (TC82–TC87).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundDef {
     pub mode: SoundMode,
@@ -205,6 +207,8 @@ pub(crate) type Hits = Vec<(RowKey, Vec<[f32; 2]>)>;
 #[derive(Default)]
 pub struct Store {
     kept: PerItem<Kept>,
+    /// The cue service every clock hands its cues to (TC82–TC87), once the tools are installed.
+    cues: std::cell::OnceCell<Rc<cues::Cues>>,
 }
 
 impl std::fmt::Debug for Store {
@@ -244,6 +248,16 @@ impl Store {
         })
     }
 
+    /// The cue service the clocks built from now on hand their cues to; the first one stays.
+    pub fn set_cues(&self, cues: Rc<cues::Cues>) {
+        let _ = self.cues.set(cues);
+    }
+
+    /// The cue service, if one was given.
+    pub fn cues(&self) -> Option<Rc<cues::Cues>> {
+        self.cues.get().cloned()
+    }
+
     /// The settings to save with the workspace (TC94).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<CastleDef> {
         let k = self.kept.get(w, item)?;
@@ -277,11 +291,30 @@ impl Store {
         }
     }
 
+    /// A new schedule source with its work order (TC88–TC90): the editor's filters, its
+    /// assertion sorts ("#task desc, …"; empty: "#task" descending) and the source's name.
+    pub fn set_schedule(&self, w: &mut World, item: ItemId, source: Arc<str>, order: Arc<str>, name: Arc<str>) {
+        if let Some(k) = self.kept.get(w, item) {
+            w.set(k.order, order);
+        }
+        self.set_source(w, item, source, name);
+    }
+
+    /// A message on the clock's status line (the source editor's refusal, TC90).
+    pub fn say(&self, w: &mut World, item: ItemId, text: &str) {
+        if let Some(k) = self.kept.get(w, item) {
+            w.set(k.status, Arc::from(text));
+        }
+    }
+
     /// The clock was closed: its cards and its kept state go with it (TC46, TC101).
     pub fn forget(&self, w: &mut World, item: ItemId) {
         if let Some(k) = self.kept.get(w, item) {
             k.floating.clear(w, item);
             k.floating.unhover(w);
+        }
+        if let Some(cues) = self.cues() {
+            cues.cancel(w, item);
         }
         self.kept.forget(w, item);
     }
@@ -466,6 +499,8 @@ pub(crate) struct Ctx {
     pub customise: EventName,
     pub edit_source: EventName,
     pub quantity: Option<FieldId>,
+    /// The cue service (TC82–TC87); none in a store that was given none.
+    pub cues: Option<Rc<cues::Cues>>,
     /// The frame: the clock's focusable node.
     pub frame: Option<NodeIdx>,
 }
@@ -475,10 +510,18 @@ impl Ctx {
         w.set(self.k.status, Arc::from(msg));
     }
 
-    /// Selects an entry (TC57–TC58): "Record selected" with its Record, in the clock's scope.
+    /// Selects an entry (TC57–TC58): "Record selected" with its Record, in the clock's scope. A
+    /// projection preview has no Record yet: "Projection selected" goes instead, with what a
+    /// listening Area's preview panel says (TC62, [`preview`]).
     pub fn select(&self, w: &mut World, e: &Entry) {
         w.set(self.k.selected, Some((e.key, e.record)));
         w.set(self.k.peek_closed, false);
+        if e.preview {
+            let offset = w.read(self.offset).unwrap_or(0);
+            let name = w.rt.event_name(preview::PROJECTION_SELECTED);
+            w.emit(self.scope, name, Rc::new(preview::payload(e, offset)));
+            return;
+        }
         w.emit(self.scope, self.selected_event, Rc::new(e.record));
     }
 
@@ -590,8 +633,25 @@ pub fn castle(store: Rc<Store>, clock: Rc<Clock>, zones: Rc<RefCell<Rc<dyn Zones
             customise: w.rt.event_name(CUSTOMISE_ITEM),
             edit_source: w.rt.event_name(EDIT_SCHEDULE_SOURCE),
             quantity: f.quantity,
+            cues: store.cues(),
             frame: None,
         });
+        // The cues (TC82–TC85): while the sound is on, the entries' starts go to the cue service
+        // each time the schedule or the sound settings change; "Sound off" takes them back. They
+        // stay with the service while the clock is not shown, and go when it is closed.
+        if let Some(cues) = cx.cues.clone() {
+            let cx2 = cx.clone();
+            w.effect(move |w| {
+                let sound = w.get(cx2.k.sound);
+                if sound.mode == SoundMode::Off {
+                    w.untrack(|w| cues.cancel(w, item));
+                    return;
+                }
+                let es = w.read(cx2.entries);
+                let list = cues::of_entries(&es, &sound);
+                w.untrack(|w| cues.refresh(w, item, list));
+            });
+        }
         // The selection follows its occurrence (TC59): a projection that became its real Record
         // stays selected, and the event goes again for the real Record.
         let cx1 = cx.clone();
@@ -922,6 +982,7 @@ fn clone_ctx(c: &Ctx) -> Ctx {
         customise: c.customise,
         edit_source: c.edit_source,
         quantity: c.quantity,
+        cues: c.cues.clone(),
         frame: c.frame,
     }
 }

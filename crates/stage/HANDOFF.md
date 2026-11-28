@@ -1710,3 +1710,36 @@ ends and the middle, on lavapipe with `LINCE_UNVALIDATED_GPU=1`.
 
 - `crates/wire/src/cards.rs`: `AreaDef::drawn: Option<Box<DrawnArea>>` (default `None`) — the drawn shape, reach, forces, size multiplier, depth, matches and on/off of an Area the user drew, with `DrawnArea::apply(&mut AreaSpec, scale)`; re-exported from the crate root.
 - `stage/cards.rs`, `inner_area`: one `if let` applies it after the rectangle's own fields, so the Area follows its item through `owner_moved` like a column. The Program's side is `crates/next/src/areas.rs`.
+
+## Render's drawing lines of the port (second render agent, 28 November; code only, never compiled or run)
+
+Decisions DR-100 onwards in [`DECISIONS.md`](DECISIONS.md) (numbered from 100 so they never
+meet the first render agent's). Nothing here was compiled, run or validated: `main` makes one
+compile pass.
+
+**Built, no gate (data through existing drawing):**
+
+- **The canvas pattern's strength** (DR-100): `shell::Background::strength`, multiplied into
+  `GridParams::strength` in `compose.rs`; the Program's `Canvas::pattern`
+  (`crates/next/src/background.rs`, the Customization page's pattern slider).
+
+**Built, gated — each path: validate on lavapipe (validation and GPU-assisted validation)
+before first real-GPU use, then on the GPU under the hang watcher; then take its name out of
+`unvalidated::PATHS` and its test out of the code:**
+
+| Path (`unvalidated::path`) | What reaches the GPU with the gate on | Where | With the gate off |
+| --- | --- | --- | --- |
+| `overlay` | two more streams of Stage-encoded prims per workspace, each one `quads` command of the general pipeline: root-direct `Line` prims of style 0 on one root per workspace, and screen-sized `Glyph` prims on a root per label; those roots are slots past the placement rows and the live rectangles (`OVERLAY_ROOT_BASE`, up to 1,024 more slots of the roots table). No new shader, pass or device command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** | `stage/overlay.rs`, `scene/overlay.rs`, `scene/drawlist.rs` (`push_overlay`), `stage/compose.rs` (the pass, `text_landed`), `stage/titles.rs` (`want`, `shaped`, the root pool) | `set_overlay_of` keeps nothing: every overlay is empty, the pass is one branch, nothing is encoded |
+
+**The overlay** (DR-101) serves two tools: a relation's name on each arrow
+(`components::protein`'s arrows effect, `OverlayShape::EdgeLabel`, names from
+`tools-records`' `rules::tints`) and Inspection's marks (`tools-insight`'s `inspection::marks`).
+Content's call is `World::set_overlay(owner, workspace, shapes)`; `World::overlay_drawn()` says
+whether the gate is open. To validate: a null-host test first (send `SetOverlay` with an
+`EdgeLabel` between two declared items and a `Line`, compose, read `Stage::view_prims` for the
+`Line` and `Glyph` prims and the roots table at `OVERLAY_ROOT_BASE`; move an end and see the
+label's root follow with no new arena range), then the same on lavapipe with
+`LINCE_UNVALIDATED_GPU=1`, reading the pixels at the arrow's middle.
+
+**Known gaps of the overlay:** listed in DR-101 (atlas eviction, rotated cameras, spatial
+views, no culling).

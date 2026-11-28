@@ -5649,6 +5649,62 @@ differently from what it says; **interim** something that stands in until a late
   - **Gated** (`volume-effect`): `show_volume_effect` shows nothing and the worker refuses a
     volume as ever ("Volume effects are not available yet.") unless the gate is open.
 
+- **DR-100 — The canvas pattern's strength is a workspace's own number, multiplied into the
+  grid's fade** (28 November; render's second agent of the port, whose decisions start at 100
+  so they never meet the first agent's; code only, never compiled or run).
+  `shell::Background::strength` (0 to 1, default 1) multiplies `GridParams::strength` in
+  `compose.rs`, which the grid shader already took for its fade with zoom; `Stage::set_background`
+  takes a finite value, clamped. The Program keeps it as `Canvas::pattern` (0 to 100 %, the old
+  `CanvasPattern` token; the scene's setting `canvas.grid-pattern`). Data through the existing
+  shader: no new GPU path, no gate.
+
+- **DR-101 — The overlay: shapes an item has the Stage draw around a workspace's items, placed
+  every frame from the placement table** (28 November; code only, never compiled or run; the old
+  Relation Castle's arrow labels and Inspection's marks, `inspection/drawing.rs` and
+  `preparation.rs`).
+  - **Why the Stage.** Content knows no positions (cards under Dynamics move without it), and an
+    `Edge` prim carries no text. So Content sends what to draw and which items it hangs on
+    (`ShellRequest::SetOverlay { owner, workspace, shapes }`, `lince_wire::OverlayShape`:
+    `EdgeLabel`, `Outline`, `Outlines`, `Line`, `Label`; `World::set_overlay`), one owner's
+    shapes replaced whole, and the Stage resolves them (`scene::overlay::resolve`, O(shapes))
+    for every view it composes, before the frame is judged quiet, so their damage is this
+    frame's.
+  - **Existing prims only.** Lines are `Line` prims of style 0 (the shader's floor of one device
+    px), on one root per workspace placed at their first point; a label's glyphs are `Glyph`
+    prims with the Stage's `SCREEN_SIZED` flag on a root of its own at the label's point, as a
+    stand-in summary's are (DR-63), shaped through the titles' queue (`Titles::want`, `shaped`)
+    in the Stage's own glyph slots. Two more streams per workspace (`Workspace::overlay`):
+    `under` after the edge stream (arrow labels lie on the arrows, under the items), `over`
+    after the marks; each one `DrawCmd::quads` command of the general pipeline with
+    `OWNER_MANY`, as a packed-summary run is, so a damage-filtered frame keeps it whole.
+  - **What moving costs.** A label whose point moved: its root written again and its old and
+    new boxes damaged (`overlay_move_labels`); no prim is touched, so a relation view settling
+    under Dynamics re-encodes nothing. Lines whose geometry changed, or a text that changed:
+    both streams are encoded again and the workspace's outputs are damaged whole — Inspection's
+    marks are few and change when the user acts. The pass is one branch per view while the
+    overlay holds nothing.
+  - **Roots.** `OVERLAY_ROOT_BASE` = the live rectangles' base + 256 (past every workspace's),
+    1,024 slots shared by all workspaces through a free list (`RootPool`, kept in `Titles`);
+    at most 512 labels a workspace, 2,048 line segments, 4,096 prims a stream (one arena range,
+    inside a block), 96 glyphs a label; a label with no root left is not drawn. A root is not
+    marked for captures: a label shows content.
+  - **Text.** The labels' glyphs are ensured at each showing view's label context once after an
+    encode (`overlay_ensure_text`), in the name of a placement a label hangs on; when rasters
+    land for that placement the workspace's outputs are damaged whole (`text_landed`, called in
+    `record` and `record_null` where the rows themselves are damaged), since a label lies
+    anywhere, not in that row's box. A text not shaped yet is asked for and its label left out;
+    the answer (`titles_shaped` → `overlay_texts_shaped`) encodes the workspace again.
+  - **Gated** (`unvalidated::path::OVERLAY`), although every prim kind is one the shader draws
+    today: the roots past the placement rows grow the roots table by up to 1,024 slots, a
+    root-direct `Line` and a screen-sized glyph on a root with no placement have never been
+    drawn, and nothing of this was compiled. With the gate closed `set_overlay_of` keeps
+    nothing: no prim, root or glyph of the overlay reaches the GPU.
+  - **Gaps:** a set of the labels' context evicted from the atlas is not ensured again until
+    the next encode (a stand-in has the same gap between list rebuilds); a label on a rotated
+    camera is damaged by its unrotated box; in a spatial view the roots lie on the ground plane
+    and nothing damages by them (a spatial view redraws whole); labels are not culled to the
+    view (a stream is one command).
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

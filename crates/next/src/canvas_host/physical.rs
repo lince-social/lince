@@ -134,6 +134,7 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
         Op::Output(id,pattern)=>{
             output::open(host,s,&id,pattern)?;
             s.output_error=None;
+            if !pattern && s.pattern.as_ref()==Some(&id){s.pattern=None;}
             s.model.blank(false);
             if pattern {s.model.pointers.clear();s.drags.clear();}
         }

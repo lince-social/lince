@@ -70,7 +70,24 @@ fn local(surface:&projection::Surface,quad:&model::Quad,dims:[u32;2])->Result<ti
         let _=write!(svg,r##"<circle cx="{x}" cy="{y}" r="7" fill="#191d20" stroke="#fff399" stroke-width="3"/>"##);
     }
     svg.push_str("</svg>");
-    let tree=usvg::Tree::from_str(&svg,&options()).map_err(|e|e.to_string())?;
+    rasterize(&svg,dims)
+}
+
+fn calibration_labels([width,height]:[u32;2])->Result<tiny_skia::Pixmap,String>{
+    let mut svg=format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}">"#);
+    let font=(f64::from(width.min(height))*0.043).clamp(8.,24.);
+    for (u,v,anchor,label) in [(0.02,0.19,"start","TOP LEFT"),(0.98,0.19,"end","TOP RIGHT"),
+        (0.98,0.83,"end","BOTTOM RIGHT"),(0.02,0.83,"start","BOTTOM LEFT"),(0.5,0.61,"middle","CENTER")] {
+        let x=u*f64::from(width);
+        let y=v*f64::from(height);
+        let _=write!(svg,r##"<text x="{x}" y="{y}" text-anchor="{anchor}" font-family="Lato" font-size="{font}" fill="#ffffff">{label}</text>"##);
+    }
+    svg.push_str("</svg>");
+    rasterize(&svg,[width,height])
+}
+
+fn rasterize(svg:&str,[w,h]:[u32;2])->Result<tiny_skia::Pixmap,String>{
+    let tree=usvg::Tree::from_str(svg,&options()).map_err(|e|e.to_string())?;
     let mut pixels=tiny_skia::Pixmap::new(w,h).ok_or("Invalid calibrated surface size.")?;
     resvg::render(&tree,tiny_skia::Transform::identity(),&mut pixels.as_mut());
     Ok(pixels)
@@ -80,8 +97,8 @@ pub(super) fn render(picture:&Picture,size:[u32;2],meters:[f64;2],quad:model::Qu
     let longest=meters[0].max(meters[1]);
     let dims=meters.map(|m|(m/longest*1024.).round().clamp(64.,1024.) as u32);
     let local=match picture {
-        Picture::Content(surface)=>Some(local(surface,&quad,dims)?),
-        Picture::Pattern=>None,
+        Picture::Content(surface)=>local(surface,&quad,dims)?,
+        Picture::Pattern=>calibration_labels(dims)?,
     };
     let matrix=quad.matrix()?.inverse().to_cols_array_2d();
     let [width,height]=size;
@@ -98,13 +115,17 @@ pub(super) fn render(picture:&Picture,size:[u32;2],meters:[f64;2],quad:model::Qu
             let a=(matrix[0][0]*u+start[0])/weight;
             let b=(matrix[0][1]*u+start[1])/weight;
             if !(0.0..=1.0).contains(&a) || !(0.0..=1.0).contains(&b){continue}
-            if let Some(local)=&local {
-                let x=(a*f64::from(dims[0]-1)).round() as usize;
-                let y=(b*f64::from(dims[1]-1)).round() as usize;
-                let offset=(y*dims[0] as usize+x)*4;
-                rgba[..3].copy_from_slice(&local.data()[offset..offset+3]);
+            let x=(a*f64::from(dims[0]-1)).round() as usize;
+            let y=(b*f64::from(dims[1]-1)).round() as usize;
+            let offset=(y*dims[0] as usize+x)*4;
+            let pixel=&local.data()[offset..offset+4];
+            if pixel[3]==255 {
+                rgba[..3].copy_from_slice(&pixel[..3]);
             }else{
-                rgba[..3].copy_from_slice(&calibration::colour(a,b));
+                let background=calibration::colour(a,b);
+                for i in 0..3 {
+                    rgba[i]=pixel[i]+((255-u16::from(pixel[3]))*u16::from(background[i])/255) as u8;
+                }
             }
         }
     }

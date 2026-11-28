@@ -126,6 +126,10 @@ playing.stop(); // with the next buffer; playing.set_gain(..); playing.playing()
 The output opens for the first sound and closes two seconds after the last. A tool that
 replaces its own sound (a preview, a spoken reply) keeps the `ClipHandle` and stops the one
 before. `Mixer::play` returns `AudioError::Busy` when 64 sounds wait: show `to_string()`.
+Cues that other tool crates ask for (the Time Castle's blip and spoken titles, `tools-life`'s
+LF-9; an Area's sound on crossing) need a key in `crates/tool-hosts` (through main): the
+Program installs a function there that calls `Mixer::play`, and the asking tool looks it up
+with `World::ext`, as hosted parts do.
 
 **A recording.** A take is gathered by the audio thread from the one acquisition of the
 microphone; other consumers (speech, a call) share it.

@@ -20,7 +20,7 @@ pub fn line(index: usize, title: &str, state: &RuleState) -> String {
     let (enabled, status) = match state {
         RuleState::Rule { revision, rule } => (rule.enabled, format!("revision {revision}")),
         RuleState::Invalid(why) => (false, why.to_string()),
-        RuleState::Loading => (false, "Loading…".to_string()),
+        RuleState::Loading => (false, look::tr(look::Tr::Loading).to_string()),
     };
     format!("{}. {title} · {} · {status}", index + 1, if enabled { "enabled" } else { "disabled" })
 }
@@ -38,7 +38,7 @@ pub fn row(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, key: &(Arc<str>, Arc
     });
     let actions = look::row(w, col, 8.0);
     let (s, id) = (sh.clone(), uid.clone());
-    ui::button(w, actions, "Edit", &format!("Edit rule {title}"), move |w| editor::open(w, &s, &id));
+    ui::button(w, actions, look::tr(look::Tr::Edit), &format!("Edit rule {title}"), move |w| editor::open(w, &s, &id));
     let (s, id) = (sh.clone(), uid.clone());
     ui::button(w, actions, "Open Record", &format!("Open the Record of rule {title}"), move |w| s.send(w, Change::Opening(Ask::OpenRecord(id.clone()))));
     // Enabling is the Record's: stored at once, at its next revision.

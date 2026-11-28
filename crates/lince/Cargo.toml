@@ -9,20 +9,26 @@ homepage.workspace = true
 readme = "README.md"
 keywords = ["registry", "automation", "self-hosted"]
 
-[[example]]
-name = "park-responsiveness"
-path = "../park/examples/responsiveness.rs"
-required-features = ["park"]
-
 [features]
 default = ["ui"]
-stuff = ["lince-sandbox?/stuff"]
-instinct = ["cell/instinct", "lince-sandbox?/instinct"]
-# The native window. Off for a headless server build:
-# `cargo build -p lince --no-default-features`.
-ui = ["dep:lince-sandbox", "lince-sandbox/native-media"]
-park = ["dep:lince-park", "lince-park/session"]
+# Kept so builds that name it still resolve: it selected extras of the interface this program
+# no longer starts, and the interface it starts now has no counterpart.
+stuff = []
+# The handbook's backend (the import, the daily habit helper). The interface's Instinct tools
+# are always part of it.
+instinct = ["cell/instinct"]
+# The native window (Linux: the interface is `lince-next`'s library). Off for a headless server
+# build: `cargo build -p lince --no-default-features`.
+ui = ["dep:lince-next"]
+# Park: the same interface as the desktop session (`--park`) and that session inside the
+# running desktop (`--park-nested`). Linux only.
+park = ["dep:lince-next"]
 facade = ["dep:lince-facade"]
+
+# The interface: one for every mode. Its library opens no Cell of its own here: the product
+# lends it the one it opened (`lince_next::product`).
+[target.'cfg(target_os = "linux")'.dependencies]
+lince-next = { path = "../next", optional = true }
 
 [dependencies]
 lingua = { workspace = true }
@@ -32,9 +38,8 @@ cell = { workspace = true }
 engine = { workspace = true }
 simulation = { workspace = true }
 lince-facade = { workspace = true, optional = true }
-lince-sandbox = { workspace = true, optional = true }
-lince-interface = { workspace = true, features = ["activation"] }
-lince-park = { path = "../park", optional = true }
+# The languages the interface speaks, for `--language`.
+lince-i18n = { workspace = true }
 utils = { workspace = true, features = ["update-net"] }
 store = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "process", "time", "macros", "signal"] }

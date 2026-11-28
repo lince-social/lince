@@ -22,6 +22,16 @@ pub async fn dispatch(args: &[String]) -> Option<Result<(), Error>> {
     }
 }
 
+/// Whether `args` name one of the administration commands [`dispatch`] carries out: such a run
+/// shows no interface.
+#[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+pub fn is_command(args: &[String]) -> bool {
+    matches!(
+        positional(args).first(),
+        Some(&("credentials" | "ailuros" | "organ" | "discovery"))
+    )
+}
+
 const VALUE_FLAGS: [&str; 7] = [
     "--directory",
     "--port",

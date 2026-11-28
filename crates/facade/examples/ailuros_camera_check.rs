@@ -405,8 +405,7 @@ async fn main() -> Result<(), io::Error> {
         && mode == "--direct"
     {
         let peer = peer.parse::<PeerId>().map_err(io::Error::other)?;
-        let _instance =
-            lince_interface::activation::claim_headless(std::path::Path::new(directory))?;
+        let _instance = utils::instance::claim_headless(std::path::Path::new(directory))?;
         return verify_direct(directory, signal, peer, samples).await;
     }
     let (directory, signal, origin) = match arguments.as_slice() {
@@ -414,7 +413,7 @@ async fn main() -> Result<(), io::Error> {
         [directory, signal, origin] => (directory, signal, Some(origin)),
         _ => return Err(io::Error::other(USAGE)),
     };
-    let _instance = lince_interface::activation::claim_headless(std::path::Path::new(directory))?;
+    let _instance = utils::instance::claim_headless(std::path::Path::new(directory))?;
     let cell = cell::Cell::open_mobile(cell::CellOptions {
         data_dir: Some(PathBuf::from(directory)),
         ..Default::default()

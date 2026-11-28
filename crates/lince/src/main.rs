@@ -14,7 +14,6 @@
 
 mod admin;
 mod build_info;
-#[cfg(feature = "ui")]
 mod fiote_laboratory;
 mod lingua;
 
@@ -23,9 +22,35 @@ use std::{env, io::Error, net::SocketAddr, path::PathBuf};
 use utils::desktop_setup::{read_staged_setup, remove_staged_setup};
 use utils::logging::{init, set_quiet};
 
+// The interface is one, for the window and for Park: `lince-next`'s library, Linux only. It works
+// on this program's data directory and on the Cell this program opens (`lince_next::product`).
+
+/// The Laboratory's driver: the interface's cases, each in a process of its own on a temporary
+/// data directory and Cell, never this program's. `arguments` are the driver's own.
+#[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+fn drive(arguments: Vec<String>) -> Result<(), Error> {
+    if lince_next::product::drive(arguments) == std::process::ExitCode::SUCCESS {
+        Ok(())
+    } else {
+        std::process::exit(1)
+    }
+}
+
+#[cfg(not(all(target_os = "linux", any(feature = "ui", feature = "park"))))]
+fn drive(_: Vec<String>) -> Result<(), Error> {
+    Err(Error::other(
+        "Laboratory requires a Lince executable with the interface included.",
+    ))
+}
+
 fn main() -> Result<(), Error> {
     utils::build_info::set_revision(option_env!("LINCE_REVISION").unwrap_or("unknown"));
     let mut args = env::args().collect::<Vec<String>>();
+    // `lince drive …`: before anything else, while the process has one thread (the driver starts
+    // this program again, once with the network kept to this machine and once per case).
+    if args.get(1).is_some_and(|argument| argument == "drive") {
+        return drive(args.split_off(2));
+    }
     let application = if has_arg(&args, "--park") || has_arg(&args, "--park-nested") {
         args.iter()
             .position(|argument| argument == "--")
@@ -42,23 +67,18 @@ fn main() -> Result<(), Error> {
     }
     if has_arg(&args, "--park-performance-check") {
         if args.len() != 2 { return Err(Error::other("Use lince --park-performance-check without a personal data directory")); }
+        // The Laboratory's stress cases on the headless host, on a temporary Cell: the
+        // interface's own bounded performance check.
         #[cfg(all(target_os = "linux", feature = "park"))]
-        return std::thread::Builder::new().name("park-performance-check".into()).stack_size(32 * 1024 * 1024).spawn(lince_park::responsiveness::run)?.join().map_err(|_| Error::other("Park performance suite panicked"))?;
+        return drive(["--suite", "stress", "--host", "headless"].map(String::from).to_vec());
         #[cfg(not(all(target_os = "linux", feature = "park")))]
         return Err(Error::other("Park performance checks require Linux and the park feature"));
     }
     if has_arg(&args, "--park-power") {
-        if args.len() != 3 || args[1] != "--park-power" || !matches!(args[2].as_str(), "on" | "off")
-        {
-            return Err(Error::other(
-                "Use lince --park-power on|off through an authorized Park helper",
-            ));
-        }
-        #[cfg(all(target_os = "linux", feature = "park"))]
-        return lince_park::power_client::run(args[2] == "on");
-        #[cfg(not(all(target_os = "linux", feature = "park")))]
+        // The session's compositor offers no display-power protocol yet, so there is nothing
+        // for a helper to ask: said plainly instead of pretending it worked.
         return Err(Error::other(
-            "Display-power helpers require Linux and the park feature",
+            "Display power is not available in this Park session yet: its compositor has no display-power protocol.",
         ));
     }
     if args.get(1).is_some_and(|argument| argument == "lingua") {
@@ -116,62 +136,54 @@ fn main() -> Result<(), Error> {
     {
         return Err(Error::other("Pass an application executable after --."));
     }
-    #[cfg(all(target_os = "linux", feature = "park"))]
-    if has_arg(&args, "--park")
-        && !has_arg(&args, "--park-nested")
-        && !lince_park::session::environment_ready()
-    {
-        return Err(lince_park::session::reexec_environment());
-    }
     #[cfg(not(feature = "facade"))]
     if has_arg(&args, "--facade") {
         return Err(Error::other(
             "Facade is not included in this executable. Run `cargo xtask facade` or compile with `--features facade`.",
         ));
     }
-    #[cfg(not(feature = "ui"))]
-    if has_arg(&args, "--laboratory-headless") || has_arg(&args, "--laboratory-fiote") {
+    // The real Fiote conversation test without a window is the backend's own work.
+    if has_arg(&args, "--laboratory-fiote") && has_arg(&args, "--laboratory-headless") {
+        return fiote_laboratory::headless(&args);
+    }
+    // The interface's cases without a window: the driver's whole suite, each case on a temporary
+    // Cell of its own (`lince drive --suite all`).
+    if has_arg(&args, "--laboratory-headless") {
+        let mut arguments = vec!["--suite".to_string(), "all".to_string()];
+        if let Some(path) = arg_value(&args, "--laboratory-output") {
+            arguments.extend(["--report".to_string(), path]);
+        }
+        return drive(arguments);
+    }
+    #[cfg(not(all(target_os = "linux", feature = "ui")))]
+    if has_arg(&args, "--laboratory-fiote") {
         return Err(Error::other(
             "Laboratory requires a Lince executable with the interface included.",
         ));
     }
-    #[cfg(feature = "ui")]
-    if has_arg(&args, "--laboratory-fiote") && has_arg(&args, "--laboratory-headless") {
-        return fiote_laboratory::headless(&args);
-    }
-    #[cfg(feature = "ui")]
-    if has_arg(&args, "--laboratory-headless") {
-        let mut config = lince_sandbox::laboratory::StressConfig::default();
-        if let Some(value) = arg_value(&args, "--laboratory-max-sands") {
-            config.max_sands = value.parse().map_err(Error::other)?;
-        }
-        let report = lince_sandbox::laboratory::run_headless(config)?;
-        let bytes = serde_json::to_vec_pretty(&report).map_err(Error::other)?;
-        if let Some(path) = arg_value(&args, "--laboratory-output") {
-            use std::io::Write;
-            let mut file = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(path)?;
-            file.write_all(&bytes)?;
-        } else {
-            println!("{}", String::from_utf8_lossy(&bytes));
-        }
-        return if report.behavior.iter().any(|result| result.error.is_some()) {
-            Err(Error::other(
-                "Laboratory behavior checks failed; see the report",
-            ))
-        } else {
-            Ok(())
-        };
-    }
+    let server_mode = !park_mode
+        && (has_arg(&args, "--server") || cfg!(not(all(target_os = "linux", feature = "ui"))));
+    // A run that shows the interface: what can only be done while the process has one thread
+    // (the Stage's driver settings, the session's capability, the nice value programs start
+    // at), and whether the backend's threads are to be lowered because the frontend's cannot be
+    // raised here.
+    #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+    let backend_priority = if !server_mode && !admin::is_command(&args) {
+        lince_next::product::start_of_process();
+        Some(lince_next::product::backend_priority())
+    } else {
+        None
+    };
     set_quiet(has_arg(&args, "--quiet"));
     init()?;
 
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .thread_stack_size(32 * 1024 * 1024)
-        .build()?;
+    let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    runtime.enable_all().thread_stack_size(32 * 1024 * 1024);
+    #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+    if let Some(priority) = backend_priority {
+        runtime.on_thread_start(priority.on_thread_start());
+    }
+    let runtime = runtime.build()?;
 
     if let Some(data_dir) = arg_value(&args, "--directory") {
         utils::config::set_lince_data_dir_override(PathBuf::from(data_dir))?;
@@ -187,31 +199,32 @@ fn main() -> Result<(), Error> {
         };
     }
 
-    let server_mode = !park_mode && (has_arg(&args, "--server") || cfg!(not(feature = "ui")));
+    // One running Lince per data directory (`utils::instance`): the server holds the lock; a
+    // window asks the Lince that owns the directory to show itself and ends; Park must own it.
     let _storage_host = if server_mode {
         let data_dir = utils::config::lince_data_dir()
             .ok_or_else(|| Error::other("Cannot find the Lince data directory"))?;
-        Some(lince_interface::activation::claim_headless(&data_dir)?)
+        Some(utils::instance::claim_headless(&data_dir)?)
     } else {
         None
     };
-    #[cfg(any(feature = "ui", all(target_os = "linux", feature = "park")))]
+    #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
     let instance = if !server_mode {
         let data_dir = utils::config::lince_data_dir()
             .ok_or_else(|| Error::other("Cannot find the Lince data directory"))?;
         let claimed = if park_mode {
-            Some(runtime.block_on(lince_interface::activation::claim_session(&data_dir))?)
+            utils::instance::Claim::Owned(utils::instance::claim_session(&data_dir)?)
         } else {
-            runtime.block_on(lince_interface::activation::claim(&data_dir))?
+            utils::instance::claim(&data_dir)?
         };
         match claimed {
-            Some(instance) => Some(instance),
-            None if has_arg(&args, "--laboratory-fiote") => {
+            utils::instance::Claim::Owned(instance) => Some(instance),
+            utils::instance::Claim::Shown if has_arg(&args, "--laboratory-fiote") => {
                 return Err(Error::other(
                     "Lince is already running. Open Laboratory and choose Test real Fiote conversation in that window.",
                 ));
             }
-            None => return Ok(()),
+            utils::instance::Claim::Shown => return Ok(()),
         }
     } else {
         None
@@ -252,18 +265,28 @@ fn main() -> Result<(), Error> {
         remove_staged_setup()?;
     }
 
-    let mut cell = runtime
-        .block_on(cell::Cell::open(cell::CellOptions {
-            data_dir: None,
-            local_base_url: listen_addr.as_ref().map(|addr| format!("http://{addr}")),
-            language,
-            peer_port: arg_value(&args, "--peer-port")
-                .map(|port| {
-                    port.parse::<u16>()
-                        .map_err(|error| Error::other(format!("Invalid peer port: {error}")))
-                })
-                .transpose()?,
-        }))
+    let options = cell::CellOptions {
+        data_dir: None,
+        local_base_url: listen_addr.as_ref().map(|addr| format!("http://{addr}")),
+        language,
+        peer_port: arg_value(&args, "--peer-port")
+            .map(|port| {
+                port.parse::<u16>()
+                    .map_err(|error| Error::other(format!("Invalid peer port: {error}")))
+            })
+            .transpose()?,
+    };
+    // The Cell is opened once, here, for every mode; the interface is lent it. Before an
+    // interface run it opens at the backend's priority, so the threads it starts take it too.
+    let open = || runtime.block_on(cell::Cell::open(options));
+    #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+    let opened = match backend_priority {
+        Some(priority) => priority.run(open)?,
+        None => open(),
+    };
+    #[cfg(not(all(target_os = "linux", any(feature = "ui", feature = "park"))))]
+    let opened = open();
+    let mut cell = opened
         .map_err(|error| {
             diagnostics.report(
                 "cell::startup",
@@ -347,98 +370,53 @@ fn main() -> Result<(), Error> {
         return Ok(());
     }
 
-    #[cfg(all(target_os = "linux", feature = "park"))]
-    if park_mode {
+    // The interface, one for every mode: Lince's window, Park inside the running desktop, Park
+    // as the session. It works on this data directory and on the Cell opened above, lent for
+    // the run; when it returns, everything of it has stopped and saved, and the Cell is stopped
+    // here, as it was opened here.
+    #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
+    {
+        use lince_next::product::{Interface, Mode};
         let data_dir = utils::config::lince_data_dir()
-            .expect("Park data directory was resolved before opening the Cell");
-        let applications = application
-            .map(|arguments| {
-                let mut application = lince_park::launch::Application::new(&arguments[0])?;
-                for argument in &arguments[1..] {
-                    application = application.arg(argument);
-                }
-                Ok::<_, Error>(application)
-            })
-            .transpose()?
-            .into_iter()
-            .collect();
-        let result = {
-            let _entered = runtime.enter();
-            let configuration = lince_park::runtime::Configuration {
-                showoff: has_arg(&args, "--showoff"),
-                size: [1280, 720],
-                directory: data_dir,
-                runtime: runtime.handle().clone(),
-                cell: Some(lince_interface::native::app::CellHandle(
-                    cell.runtime().clone(),
-                )),
-            };
-            if has_arg(&args, "--park-nested") {
-                lince_park::nested::run(
-                    configuration,
-                    applications,
-                    lince_park::nested::Options {
-                        duration: arg_value(&args, "--park-duration")
-                            .map(|seconds| {
-                                seconds.parse::<u64>().map(std::time::Duration::from_secs)
-                            })
-                            .transpose()
-                            .map_err(Error::other)?,
-                        outputs: arg_value(&args, "--park-outputs")
-                            .map(|count| count.parse::<usize>())
-                            .transpose()
-                            .map_err(Error::other)?
-                            .unwrap_or(1),
-                        ready_hook: true,
-                        activation: instance.as_ref().map(|instance| instance.events()),
-                        smoke: false,
-                    },
-                )
-                .map(|_| ())
-            } else {
-                lince_park::session::run(
-                    configuration,
-                    instance
-                        .as_ref()
-                        .expect("Park claimed its Cell before startup"),
-                    applications,
-                )
+            .expect("the data directory was resolved before opening the Cell");
+        let number = |flag: &str| {
+            arg_value(&args, flag)
+                .map(|value| value.parse::<u64>())
+                .transpose()
+                .map_err(|error| Error::other(format!("{flag}: {error}")))
+        };
+        let mode = if has_arg(&args, "--park-nested") {
+            Mode::ParkNested {
+                outputs: number("--park-outputs")?.unwrap_or(1) as usize,
+                seconds: number("--park-duration")?,
+            }
+        } else if park_mode {
+            Mode::ParkSession
+        } else {
+            Mode::Window {
+                tray: !has_arg(&args, "--no-tray"),
             }
         };
+        let ended = lince_next::product::run(Interface {
+            data_dir: data_dir.clone(),
+            runtime: runtime.handle().clone(),
+            cell: cell.runtime().clone(),
+            instance: instance.as_ref(),
+            mode,
+            applications: application.into_iter().collect(),
+            showoff: has_arg(&args, "--showoff"),
+            laboratory: has_arg(&args, "--laboratory-fiote"),
+        });
         runtime.block_on(cell.shutdown());
-        drop(instance);
-        return result;
-    }
-
-    #[cfg(feature = "ui")]
-    {
-        let cell_runtime = cell.runtime().clone();
-        let data_dir = utils::config::lince_data_dir()
-            .expect("UI data directory was resolved before opening the Cell");
-        let backup_handoff = lince_sandbox::owner_backup::BackupHandoff::default();
-        let result = {
-            let _guard = runtime.enter();
-            lince_sandbox::run_native_interface(
-                cell_runtime,
-                instance
-                    .as_ref()
-                    .expect("UI instance was claimed before opening the Cell"),
-                &data_dir,
-                !has_arg(&args, "--no-tray"),
-                backup_handoff.clone(),
-                if has_arg(&args, "--laboratory-fiote") {
-                    Some(fiote_laboratory::options(&args)?)
-                } else {
-                    None
-                },
-                has_arg(&args, "--showoff"),
-            )
-        };
-        runtime.block_on(cell.shutdown());
-        result?;
+        let ended = ended?;
+        // Park ends when its session ends: nothing restarts in its place.
+        if park_mode {
+            drop(instance);
+            return Ok(());
+        }
         #[cfg(feature = "facade")]
         drop(_facade);
-        if let Some(request) = backup_handoff.take()? {
+        if let Some(request) = ended.backup {
             let executable = information.state.borrow().executable.clone();
             drop(_journal);
             drop(information);
@@ -463,12 +441,12 @@ fn main() -> Result<(), Error> {
             eprintln!("{message}");
             drop(journal);
             drop(instance);
-            utils::self_update::net::restart_program(&executable)?;
-            return Ok(());
+            return Err(lince_next::product::restart(&executable));
         }
         drop(instance);
         if information.ready_to_restart() {
-            utils::self_update::net::restart_program(&information.state.borrow().executable)?;
+            let executable = information.state.borrow().executable.clone();
+            return Err(lince_next::product::restart(&executable));
         }
     }
     Ok(())
@@ -496,7 +474,7 @@ fn print_help() {
     );
     println!();
     println!("Runs this Lince Cell — Karma, Transfers, sync, file sync and the peer");
-    println!("endpoint. Without --server it also opens the native interface window;");
+    println!("endpoint. Without --server it also opens the interface's window (Linux);");
     println!("closing the window keeps the Cell running (recover it from the tray).");
     println!();
     println!("Options:");
@@ -504,18 +482,18 @@ fn print_help() {
     println!("  lingua FILE          Run a Lingua script; check, fmt, and eval are also available");
     println!("      --directory <path> Override the Lince data directory");
     println!("      --language <en|pt-BR|art-x-ithkuil> Choose the interface language at startup");
-    println!("      --park           Run the native Wayland desktop (Linux, park feature)");
+    println!("      --park           Run Lince as the desktop session, on the displays themselves");
+    println!("                       (Linux, park feature; from a free virtual terminal)");
     println!(
-        "      --park-power on|off  Confirm display power through an authorized helper connection"
+        "      --park-nested    Run the same desktop session inside the current desktop, in a window"
     );
     println!(
-        "      --park-nested    Run the same Cell-backed compositor inside the current desktop"
+        "      --park-performance-check  Run the Laboratory's stress cases on a temporary Cell"
     );
-    println!("      --park-performance-check  Run isolated, strict native responsiveness checks");
     println!("      --park-duration N  Limit a nested session to N seconds");
     println!("      --park-outputs N   Simulate N outputs in a nested session");
     println!("      --showoff        Open the saved Laboratory showoff workspace");
-    println!("                       Pass -- PROGRAM ARGUMENTS to open an application");
+    println!("                       Pass -- PROGRAM ARGUMENTS to open an application in Park");
     println!("      --port <port>     Override the local HTTP listen port");
     println!(
         "      --peer-port <port> Save the peer UDP port for this Cell (default 6175; 0 automatic)"
@@ -526,7 +504,7 @@ fn print_help() {
     println!("      --cases <count>      Stop a generated campaign after this many cases");
     println!("      --simulation --replay <run>  Verify a saved deterministic run");
     println!("      --simulation-output <path>  Save run bundles in this directory");
-    #[cfg(feature = "ui")]
+    #[cfg(all(target_os = "linux", feature = "ui"))]
     println!("      --no-tray        Skip the tray icon and quit when the window closes");
     #[cfg(feature = "facade")]
     {
@@ -538,18 +516,25 @@ fn print_help() {
     }
     println!();
     println!("Server mode:");
-    #[cfg(feature = "ui")]
+    #[cfg(all(target_os = "linux", any(feature = "ui", feature = "park")))]
     {
         println!(
-            "      --laboratory-headless    Run Interface behavior and CPU stress checks without a window"
+            "      --laboratory-headless    Run the Interface cases without a window, each on a temporary Cell"
         );
-        println!("      --laboratory-max-sands N Limit each stress workload (default 8192)");
-        println!("      --laboratory-output PATH Save the JSON report to a new file");
+        println!("      --laboratory-output PATH Save the JSON report to this file");
         println!(
-            "      --laboratory-fiote     Guided real Fiote conversation test (uses provider usage)"
+            "  lince drive [--suite all|protein|edit|input|TAG] [--host null|headless] [--report FILE] [FILE.case]..."
         );
         println!(
-            "      --laboratory-fiote --laboratory-headless  Run the same workflow without a window"
+            "                       The same driver with its own options; never on this Cell's data"
+        );
+        println!(
+            "      --laboratory-fiote     Open Laboratory, where the real Fiote conversation test starts"
+        );
+    }
+    {
+        println!(
+            "      --laboratory-fiote --laboratory-headless  Real Fiote conversation test without a window (uses provider usage)"
         );
         println!("      --laboratory-record UID  Existing Fiote to test");
         println!("      --laboratory-separate    Create a test Fiote with the chosen connection");
@@ -591,7 +576,7 @@ fn startup_language(args: &[String]) -> Result<Option<String>, Error> {
     }
     let tag = arg_value(args, "--language")
         .ok_or_else(|| Error::other("Pass en, pt-BR or art-x-ithkuil after --language"))?;
-    let language = lince_interface::i18n::Language::from_tag(&tag)
+    let language = lince_i18n::Language::from_tag(&tag)
         .ok_or_else(|| Error::other("Choose en, pt-BR or art-x-ithkuil for --language"))?;
     Ok(Some(language.tag().into()))
 }

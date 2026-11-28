@@ -100,8 +100,7 @@ tnil = "=0.1.3"
 utils = { version = "=0.8.0", path = "crates/utils", package = "lince-utils" }
 cell = { version = "=0.8.0", path = "crates/cell", package = "lince-cell" }
 simulation = { version = "=0.8.0", path = "crates/simulation", package = "lince-simulation" }
-lince-sandbox = { version = "=0.8.0", path = "crates/sandbox" }
-lince-interface = { version = "=0.8.0", path = "crates/interface", default-features = false }
+lince-interface ={ version = "=0.8.0", path = "crates/interface", default-features = false }
 lince-host = { version = "=0.8.0", path = "crates/host" }
 lince-instrumentation = { version = "=0.8.0", path = "crates/instrumentation" }
 lince-wgsl = { version = "=0.8.0", path = "crates/wgsl", default-features = false }

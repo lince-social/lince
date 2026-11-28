@@ -23,7 +23,6 @@ sensei = { workspace = true }
 
 [dev-dependencies]
 iroh = { workspace = true }
-lince-interface = { workspace = true, default-features = false, features = ["activation"] }
 image = { workspace = true }
 chrono = { workspace = true }
 p256 = { version = "=0.13.2", features = ["ecdsa"] }

@@ -35,7 +35,7 @@ pub(super) async fn dispatch(verbs: &[&str]) -> Result<(), Error> {
     }
     let directory = utils::config::lince_data_dir()
         .ok_or_else(|| oops("Cannot find the Lince data directory"))?;
-    let _instance = lince_interface::activation::claim_headless(&directory)?;
+    let _instance = utils::instance::claim_headless(&directory)?;
     let store = open().await?;
     let engine = Engine::new(store).await.map_err(Error::other)?;
     let data = match verbs {

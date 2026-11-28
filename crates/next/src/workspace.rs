@@ -13,6 +13,8 @@
 //! switched (the panel, a bound command, the touchpad's swipe); the workspace's own settings
 //! (physics, tiling, "Always show controls") and default elements follow the shown one.
 
+pub mod config;
+
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -62,6 +64,9 @@ pub struct Saved {
     pub trashed: Option<i64>,
     /// Its Dynamics and tiling.
     pub physics: bool,
+    config: config::Config,
+    config_error: Option<Arc<str>>,
+    config_requested: bool,
     pub tiling: bool,
     /// Its default elements' corner mark and toolbar (persistent ids), and whether the toolbar
     /// shows always ("Always show controls" sets the toolbar's rule).
@@ -91,6 +96,9 @@ impl Saved {
                 _ => None,
             },
             physics: ws.physics,
+            config: config::Config::new(ws.physics),
+            config_error: None,
+            config_requested: false,
             tiling: matches!(scene.settings.get(&(ws.pid, Text::from(key::TILING))), Some(Value::Bool(true))),
             corner: pid_of(lince_tools_workspace::Kind::CornerMark).map(|(p, _)| p),
             toolbar: toolbar.map(|(p, _)| p),
@@ -153,6 +161,7 @@ pub struct Feed {
     pub bindings: Bindings,
     /// Where the bindings are written.
     pub bindings_path: PathBuf,
+    pub config_files: Option<config::Files>,
     /// Why the bindings file could not be read at start, if it could not.
     pub bindings_error: Option<Arc<str>>,
     /// The folder each picker's requester last chose in (EL-49, P-59), read at start, and the
@@ -225,7 +234,7 @@ impl Feed {
             Ok(b) => (b, None),
             Err(e) => (Bindings::default(), Some(Arc::from(format!("The shortcuts file could not be read: {e}")))),
         };
-        Feed { outputs: Vec::new(), save_outputs: false, workspaces, active, settings, table, bindings, bindings_path, bindings_error, folders: crate::folders::Kept::default(), folders_writer: None, undo: None, undo_shown: Default::default(), logout: None }
+        Feed { config_files: None, outputs: Vec::new(), save_outputs: false, workspaces, active, settings, table, bindings, bindings_path, bindings_error, folders: crate::folders::Kept::default(), folders_writer: None, undo: None, undo_shown: Default::default(), logout: None }
     }
 
     /// Output `o` shows Stage workspace `stage` now: its record follows, and the operation that
@@ -240,6 +249,17 @@ impl Feed {
     /// The workspace the window shows.
     fn shown(&self) -> Option<&Saved> {
         self.workspaces.iter().find(|w| w.pid == self.active)
+    }
+
+    fn show_config(&mut self) {
+        if let Some(space) = self.shown() {
+            let (physics, error) = (space.physics, space.config_error.clone());
+            self.settings.physics = physics;
+            self.settings.settings_error = error;
+        }
+        if let Some(files) = &self.config_files {
+            self.settings.settings_path = files.path(self.active);
+        }
     }
 
     fn shown_mut(&mut self) -> Option<&mut Saved> {
@@ -272,6 +292,7 @@ impl Feed {
         self.settings.always_controls = always;
         self.settings.physics = physics;
         self.settings.tiling = tiling;
+        self.show_config();
         Some(old)
     }
 
@@ -494,6 +515,13 @@ pub struct Shared {
     adder: Adder,
 }
 
+/// A temporary lesson's in-memory values become its editable workspace file on Keep.
+pub fn keep_settings(w: &mut World, pid: Pid) {
+    if let Some(shared) = w.ext::<Shared>() && shared.feed.borrow().config_files.is_some() {
+        config::request(w, &shared, pid, config::Change::Reload);
+    }
+}
+
 /// The saved workspace the first output's canvas shows.
 pub fn active(w: &World) -> Option<Pid> {
     w.ext::<Shared>().map(|sh| sh.feed.borrow().active)
@@ -656,6 +684,10 @@ fn shown(w: &mut World, sh: &Shared, output: usize, ws: u8, adder: &Adder) {
         if let Some(p) = w.ext::<crate::store::Placing>() {
             p.canvas.set(ws);
         }
+        let load = sh.feed.borrow().shown().filter(|s| !s.config_requested).map(|s| s.pid);
+        if sh.feed.borrow().config_files.is_some() && let Some(pid) = load {
+            config::request(w, sh, pid, config::Change::Reload);
+        }
         // The panel's `placed` follows (P-48).
         crate::store::set_placed(w);
         set_workspaces(w, sh);
@@ -707,6 +739,9 @@ pub fn refresh_overview(w: &mut World, held: Vec<crate::overview::Held>) {
 fn placed(w: &mut World, placed: crate::spaces::Placed) {
     let Some(sh) = w.ext::<Shared>() else { return };
     sh.feed.borrow_mut().placed(placed.pid, placed.stage, placed.items());
+    if sh.feed.borrow().config_files.is_some() {
+        config::request(w, &sh, placed.pid, config::Change::Reload);
+    }
     // Placed spatial (restored from the trash in 3D): the View controls say so (P-55, P-60).
     let (stage, spatial) = (placed.stage, placed.world.is_some());
     crate::spaces::hold(w, placed);
@@ -732,6 +767,12 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     }
     let shared = Rc::new(Shared { feed: RefCell::new(feed), tools: tools.clone(), adder: adder.clone() });
     w.set_ext(shared.clone());
+    config::install(w);
+    let initial: Vec<_> = shared.feed.borrow().workspaces.iter()
+        .filter(|space| space.stage.is_some() && space.trashed.is_none()).map(|space| space.pid).collect();
+    if shared.feed.borrow().config_files.is_some() {
+        for pid in initial { config::request(w, &shared, pid, config::Change::Reload); }
+    }
     set_commands(w);
     if shared.feed.borrow().undo.is_some() {
         let names = shared.clone();
@@ -757,7 +798,6 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
         f.table.iter().enumerate().filter_map(|(i, c)| crate::commands::program_command(i, &c.id, c.scope, session).map(|id| (id, Arc::from(crate::commands::path_of(&c.id))))).collect()
     };
     let carry_out: Rc<dyn Fn(&mut World, Op)> = Rc::new(move |w: &mut World, op: Op| {
-        let m = shared.tools.model();
         match op {
             Op::RunCommand(path) => {
                 // The shown workspace in 3D or flat (P-60), as its View control turns it.
@@ -786,9 +826,12 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
                 }
             }
             Op::ReloadWorkspaceSettings => {
-                let mut s = shared.feed.borrow().settings.clone();
-                s.settings_error = None;
-                w.set(m.settings, s);
+                let pid = shared.feed.borrow().active;
+                config::request(w, &shared, pid, config::Change::Reload);
+            }
+            Op::Set(Setting::Physics(enabled)) if shared.feed.borrow().config_files.is_some() => {
+                let pid = shared.feed.borrow().active;
+                config::request(w, &shared, pid, config::Change::Physics(enabled));
             }
             // The lesson engine (P-50).
             Op::Tutorial(t) => crate::lesson::tutorial(w, t),

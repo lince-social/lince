@@ -115,6 +115,7 @@ pub(crate) struct Cards {
     bound: HashMap<(ItemId, u64), ItemId>,
     /// The workspaces whose Dynamics world the Stage made, by workspace.
     worlds: Vec<bool>,
+    configured: HashMap<u8, WorldSettings>,
     next_area: AreaId,
     next_batch: BatchId,
     /// Batches settling in Dynamics: their owner.
@@ -131,7 +132,7 @@ pub(crate) struct Cards {
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { owners: HashMap::new(), owner_of: HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
+        Cards { owners: HashMap::new(), owner_of: HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
     }
 }
 
@@ -500,14 +501,29 @@ impl<H: Host> Stage<H> {
         }
         if !self.cards.worlds[i] {
             self.cards.worlds[i] = true;
-            self.links.dyn_cmd.send(DynCmd::World { world: WorldId::from(workspace), settings: WorldSettings { physics: true, ..WorldSettings::default() } });
+            let settings = self.cards.configured.get(&workspace).cloned().unwrap_or_default();
+            self.links.dyn_cmd.send(DynCmd::World { world: WorldId::from(workspace), settings });
         }
         if let Some(ws) = self.shell.workspaces.get_mut(i)
             && ws.dynamics == DynState::Off
+            && self.cards.configured.get(&workspace).is_none_or(|settings| settings.physics)
         {
             ws.dynamics = DynState::Settled;
         }
         WorldId::from(workspace)
+    }
+
+    /// Configures the workspace immediately if its world exists, or when it gets its first body.
+    pub fn configure_dynamics(&mut self, workspace: u8, settings: WorldSettings) {
+        let current = self.cards.configured.entry(workspace).or_default();
+        current.physics = settings.physics;
+        current.rules_paused = settings.rules_paused;
+        current.pending_limit = settings.pending_limit;
+        current.cycle_limit = settings.cycle_limit;
+        if self.cards.worlds.get(workspace as usize) == Some(&true) {
+            let updated = current.clone();
+            self.set_world_settings(workspace, updated);
+        }
     }
 
     /// The settings of a workspace's Dynamics world (creates it if needed). World `w` is
@@ -518,6 +534,7 @@ impl<H: Host> Stage<H> {
             self.cards.worlds.resize(i + 1, false);
         }
         self.cards.worlds[i] = true;
+        self.cards.configured.insert(workspace, settings.clone());
         if let Some(ws) = self.shell.workspaces.get_mut(i)
             && ws.dynamics == DynState::Off
             && settings.physics

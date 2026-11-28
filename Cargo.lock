@@ -9698,6 +9698,7 @@ dependencies = [
  "tikv-jemalloc-sys",
  "tikv-jemallocator",
  "tokio",
+ "toml",
  "transport",
  "wayland-client",
  "wayland-protocols",

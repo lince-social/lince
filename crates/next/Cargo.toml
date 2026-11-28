@@ -61,6 +61,7 @@ lince-tools-spaces = { path = "../tools-spaces" }
 lince-i18n.workspace = true
 lince-ithkuil.workspace = true
 serde.workspace = true
+toml.workspace = true
 # The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
 # and actions the adapter answers.
 lince-tools-life = { path = "../tools-life" }
@@ -95,7 +96,7 @@ lince-compositor = { path = "../compositor" }
 # The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.
 lince-host-drm = { path = "../host-drm" }
 # Thread priorities (P-28): nice values per thread, without unsafe code.
-rustix = { version = "=1.1.6", features = ["process", "thread"] }
+rustix = { version = "=1.1.6", features = ["process", "thread", "fs"] }
 # `SCHED_RESET_ON_FORK` on raised threads (P-67): `sched_setscheduler`, which rustix does not wrap.
 libc = "=0.2.191"
 # The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.

@@ -423,6 +423,11 @@ pub struct Lessons {
     log: Diagnostics,
 }
 
+/// A running lesson's workspace keeps its settings in memory until it is kept.
+pub fn temporary_workspace(w: &World, pid: Pid) -> bool {
+    w.ext::<Lessons>().is_some_and(|ls| ls.running.borrow().as_ref().is_some_and(|run| run.practice == Some(pid)))
+}
+
 /// The wall clock in Unix ms.
 fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)

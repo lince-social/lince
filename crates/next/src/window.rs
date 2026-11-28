@@ -957,6 +957,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The workspace tools' model (P-41): workspaces, the trash, settings, the command table and
     // the bindings file; the Stage binds the commands it carries out to the same chords.
     let mut feed = crate::workspace::Feed::from_scene(&scene, workspace, crate::commands::table(), crate::commands::bindings_path(&config.data_dir));
+    feed.config_files = Some(crate::workspace::config::Files::open(&config.data_dir)?);
     // The picker's last folders (P-59): read here, off the Content thread.
     let folders_file = config.data_dir.join(crate::folders::KEPT_FILE);
     feed.folders = crate::folders::Kept::read(&folders_file);

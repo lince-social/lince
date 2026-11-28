@@ -122,6 +122,7 @@ enum Job {
     Restore { workspace: Pid, poster: Poster, done: SpaceDone },
     /// Save the camera of a saved workspace the canvas left, if it moved (not an undoable action).
     SaveCamera(Pid),
+    WorkspaceDynamics(Pid, lince_wire::WorldSettings),
     /// Scene operations that are no user action (an output's record, P-45): one batch of group 0,
     /// never undone.
     Record(Vec<SceneOp>),
@@ -193,6 +194,10 @@ impl Adder {
     /// Binds or unbinds the Stage's key chords (the shortcut editor's saved bindings).
     pub fn bind(&self, chords: Vec<(u32, u32, Option<u32>)>) -> bool {
         !chords.is_empty() && self.job(Job::Bind(chords))
+    }
+
+    pub fn workspace_dynamics(&self, workspace: Pid, settings: lince_wire::WorldSettings) -> bool {
+        self.job(Job::WorkspaceDynamics(workspace, settings))
     }
 
     /// Shows saved workspace `workspace` on the first output's canvas, then focuses `item` there.
@@ -673,6 +678,11 @@ impl Ext {
                             programs.set_saved_places(p.stage, saved);
                         }
                         poster.post(move |w: &mut World| done(w, Some(p)));
+                    }
+                }
+                Job::WorkspaceDynamics(pid, settings) => {
+                    if let Some(ws) = self.spaces.stage_of(pid) {
+                        stage.configure_dynamics(ws, settings);
                     }
                 }
                 Job::SaveCamera(pid) => {

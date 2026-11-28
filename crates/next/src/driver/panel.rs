@@ -9,7 +9,8 @@
 //!   under it, the stress run's frame budget and Sand limit, whether the resources show, their
 //!   sort and their page.
 //! - **Its rows**: the heading and "Remove"; the selections ("Run all", "Interface checks",
-//!   "Protein checks", "Edit checks", "Input checks", "Lifecycle checks", "Components", "Stress"),
+//!   "Protein checks", "Edit checks", "Input checks", "Lifecycle checks", "Components",
+//!   "Assistant check", "Stress"),
 //!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Sand resources"
 //!   with "Sort resources" and "Next Sands"; the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-next drive` as a process of its own at the base
@@ -103,6 +104,9 @@ pub enum Selection {
     Input,
     Lifecycle,
     Components,
+    /// The assistant's request form driven by its controls (`cases/fiote-request.case`; the old
+    /// Laboratory's "Test real Fiote conversation").
+    Fiote,
     Stress,
 }
 
@@ -117,6 +121,7 @@ impl Selection {
             Selection::Input => "Input checks",
             Selection::Lifecycle => "Lifecycle checks",
             Selection::Components => "Components",
+            Selection::Fiote => "Assistant check",
             Selection::Stress => "Stress",
         }
     }
@@ -139,12 +144,13 @@ impl Selection {
             Selection::Input => Some("input"),
             Selection::Lifecycle => Some("lifecycle"),
             Selection::Components => Some("components"),
+            Selection::Fiote => Some("fiote"),
             Selection::Stress => None,
         }
     }
 }
 
-const SELECTIONS: [Selection; 8] = [Selection::All, Selection::Interface, Selection::Protein, Selection::Edit, Selection::Input, Selection::Lifecycle, Selection::Components, Selection::Stress];
+const SELECTIONS: [Selection; 9] = [Selection::All, Selection::Interface, Selection::Protein, Selection::Edit, Selection::Input, Selection::Lifecycle, Selection::Components, Selection::Fiote, Selection::Stress];
 
 /// The stress case for a frame budget (ms) and a limit of Sands: the bundled one with the panel's
 /// two values.

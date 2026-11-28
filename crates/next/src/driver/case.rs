@@ -107,6 +107,9 @@ pub enum State {
     Absent,
     /// A field's text, a value control's value, else the first text it shows.
     Value(String),
+    /// `other "…"`: it shows some text, and not this one — a status line that moved on from a
+    /// line the case knows to an answer it cannot know (`other ""`: it shows anything at all).
+    Other(String),
     Focused,
     Checked(bool),
     Expanded(bool),
@@ -332,6 +335,7 @@ impl Reader {
             "shown" => State::Shown,
             "absent" => State::Absent,
             "value" => State::Value(self.text("the value")?),
+            "other" => State::Other(self.text("the text it must no longer show")?),
             "focused" => State::Focused,
             "checked" => State::Checked(true),
             "unchecked" => State::Checked(false),
@@ -558,6 +562,8 @@ mod tests {
         assert_eq!(renamed.steps[0].step, Step::Retitle("Lifecycle cedar".into(), "Lifecycle cedar updated".into()));
         let measured = parse("m.case", "expect group \"Edit panel\" width 420 within 0.1\n").expect("a measure");
         assert_eq!(measured.steps[0].step, Step::Expect(group("Edit panel"), State::Measure(2, 420.0, 0.1)));
+        let moved = parse("o.case", "wait for label \"Assistant request status\" in \"Fiotes\" other \"\"\n").expect("another text");
+        assert_eq!(moved.steps[0].step, Step::Expect(Target { role: Some(Role::Label), name: "Assistant request status".into(), nth: None, within: Some("Fiotes".into()) }, State::Other(String::new())));
     }
 
     #[test]

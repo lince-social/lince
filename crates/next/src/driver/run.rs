@@ -321,6 +321,12 @@ impl Run<'_> {
             match state {
                 State::Shown => is(true, String::new()),
                 State::Value(v) => is(s.found.value.as_deref() == Some(v.as_str()), format!("{t} shows “{}”, not “{v}”", s.found.value.as_deref().unwrap_or(""))),
+                // What it shows instead goes into the step's record: the answer the case could
+                // not know beforehand.
+                State::Other(v) => match s.found.value.as_deref().map(str::trim).filter(|shown| !shown.is_empty() && *shown != v.as_str()) {
+                    Some(shown) => Ok(Some(json!({ "box": at, "shows": shown }))),
+                    None => Err(format!("{t} still shows “{}”", s.found.value.as_deref().unwrap_or(""))),
+                },
                 State::Focused => is(s.found.focused, format!("{t} does not have the keyboard")),
                 State::Checked(on) => is(s.found.checked == Some(*on), format!("{t} is {}", if *on { "not checked" } else { "checked" })),
                 State::Expanded(on) => is(s.found.expanded == Some(*on), format!("{t} is {}", if *on { "not expanded" } else { "expanded" })),

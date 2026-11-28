@@ -1591,8 +1591,32 @@ beside the code: `driver::case::tests` (2), `input::tests` (2), `requirements::t
 - the fixture scene with zero Records (`fixtures::generate` with `records: 0`).
 
 **Not ported, with the reason** (its line stays unticked in `port-chunks.md`):
-- `laboratory/fiote.rs`: a case that talks to the assistant needs its control names (codex's
-  `crates/tools-fiote`) and `cell::fiote::laboratory`'s preparation of a real conversation.
+- `laboratory/fiote.rs`, **half built (28 November night; code only, never compiled or run)**:
+  - **Built: the assistant driven by a case.** `cases/fiote-request.case` (tag `fiote`:
+    `drive --suite fiote`; the panel's "Assistant check", `Selection::Fiote`) places the store's
+    "Fiotes", opens its "Assistant" page and drives codex's request form by its names (the field
+    "Assistant request", the buttons "Send assistant request" and "Inspect last request", the
+    status "Assistant request status"): an empty request is refused with "Write or attach an
+    assistant request", the greeting (`cell::fiote::laboratory::HELLO`'s words) is typed, sent,
+    and the status line must then say something else. New state for that: **`other "…"`**
+    (`State::Other`, `driver/case.rs`, `run.rs`): the control shows some text and not this one
+    (`other ""`: anything at all); what it shows goes into the step's record (`shows`), so the
+    report holds the assistant's answer. Guesses a first run will settle: that the page's first
+    "Inspect" leaves a text in the status ("No previous request in this view"); that a case's
+    Cell has the assistant's host at all (else every line reads "Fiote is unavailable in this
+    Cell" and step 1 says so).
+  - **Not built: the greeting through the user's own connection, with its report** (the old
+    panel's "Test real Fiote conversation": target, model and reasoning choices, "Run",
+    "Cancel", the report with provider, model, elapsed time, the reply and whether it was
+    kept). A case's Cell holds no Fiote and no connection, so this cannot be a case: it runs in
+    the user's Cell. The backend has all of it (`cell::fiote::laboratory`: `laboratory_choices`,
+    `laboratory_prepare`, `laboratory_verify`; no backend change). What is needed here: a run of
+    the adapter that reaches `CellRuntime::fiote` (the `Run` trait only gets the engine: the
+    family handlers that get the runtime are methods of `Adapter`, as `adapter/media.rs` and
+    codex's `adapter/fiote.rs` are, so one line in the adapter's run dispatch), and a section of
+    the Laboratory panel (`driver/panel.rs`) with the choices, "Run", "Cancel" and the report's
+    lines. A connection that is not set up is the Fiotes element's to set up ("Connections"),
+    not a browser opened from here.
 
 **Added the same evening (code only, never compiled, never run)**
 - **`cases/protein-lifecycle.case`** (`drive --suite lifecycle`): preview in a Protein Castle,

@@ -142,6 +142,7 @@ pub const BUNDLED: &[(&str, &str)] = &[
     ("showoff.case", include_str!("../../cases/showoff.case")),
     ("stress.case", include_str!("../../cases/stress.case")),
     ("resources.case", include_str!("../../cases/resources.case")),
+    ("fiote-request.case", include_str!("../../cases/fiote-request.case")),
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.
@@ -376,7 +377,7 @@ mod tests {
         let (edit, _) = select(&all, "edit").expect("edit");
         assert!(edit.iter().any(|c| c.name == "edit_panel_usable_bounds"));
         assert!(select(&all, "nothing-tagged-so").is_err());
-        for tag in ["lifecycle", "components", "showoff", "stress", "resources"] {
+        for tag in ["lifecycle", "components", "showoff", "stress", "resources", "fiote"] {
             assert!(select(&all, tag).is_ok_and(|(chosen, rules)| !chosen.is_empty() && rules.is_empty()), "{tag}");
         }
     }

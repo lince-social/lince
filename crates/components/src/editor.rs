@@ -357,6 +357,9 @@ pub struct Doc {
     /// The lines (from 0) the last check of an effect's program found something on, with what
     /// (stage DS-83): drawn in the error colour while the text is the one checked.
     findings: Vec<(u32, Arc<str>)>,
+    /// Its key in the editors' store: a document of its own (no file) is saved by its owner
+    /// through [`SAVE_DOCUMENT`].
+    key: Option<Arc<str>>,
 }
 
 /// The colour of a line the check of an effect's program found something on (stage DS-83).
@@ -366,6 +369,37 @@ pub const FINDING: u32 = rgba(196, 40, 40, 255);
 /// check of each text it shows (`ShellEvent::EffectChecked`, stage DS-83).
 pub fn effect_doc(effect: u64) -> Arc<str> {
     Arc::from(format!("effect:{effect}"))
+}
+
+/// The named event an editor sends from the root on Ctrl+S for a document of its own (no file
+/// grant), carrying a [`SaveDocument`]: the tool that owns the document saves it, showing
+/// [`set_status`] and then the receipt (the Program saves an effect's source, F5). A document
+/// nobody owns is not saved and says nothing.
+pub const SAVE_DOCUMENT: &str = "save-document";
+
+/// What [`SAVE_DOCUMENT`] carries: the document's key and its text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SaveDocument {
+    pub key: Arc<str>,
+    pub text: Arc<str>,
+}
+
+/// The status line of the editors of document `key` ("Saving…"; `None` clears it).
+pub fn set_status(w: &mut World, docs: &DocStore, key: &str, text: Option<Arc<str>>) {
+    let status = docs.doc(key).and_then(|d| d.borrow().status);
+    if let Some(s) = status {
+        w.set(s, text);
+    }
+}
+
+/// The receipt of a [`SAVE_DOCUMENT`] on the status line: "Saved", or "Not saved:" and why, the
+/// text kept as it is for the user to fix.
+pub fn saved(w: &mut World, docs: &DocStore, key: &str, result: Result<(), Arc<str>>) {
+    let message = match result {
+        Ok(()) => Arc::from("Saved"),
+        Err(why) => Arc::from(format!("Not saved: {why}")),
+    };
+    set_status(w, docs, key, Some(message));
 }
 
 /// The effect a document key names, if it is an effect's source.
@@ -406,6 +440,7 @@ impl Doc {
             saving: None,
             status: None,
             findings: Vec::new(),
+            key: None,
         }))
     }
 
@@ -487,7 +522,15 @@ impl std::fmt::Debug for DocStore {
 impl DocStore {
     /// The document of `def`, opened from its text the first time.
     pub fn open(&self, def: &EditorDef) -> Rc<RefCell<Doc>> {
-        self.docs.borrow_mut().entry(def.doc.clone()).or_insert_with(|| Doc::new(&def.text, def.syntax, def.tab)).clone()
+        self.docs
+            .borrow_mut()
+            .entry(def.doc.clone())
+            .or_insert_with(|| {
+                let doc = Doc::new(&def.text, def.syntax, def.tab);
+                doc.borrow_mut().key = Some(def.doc.clone());
+                doc
+            })
+            .clone()
     }
 
     /// An open document.
@@ -599,6 +642,15 @@ fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     let (file, bytes, expect, status) = {
         let d = doc.borrow();
         let Some(file) = d.file.clone() else {
+            // A document of its own: its owner saves it (`SAVE_DOCUMENT`, delivered after this
+            // turn).
+            let Some(key) = d.key.clone() else {
+                return;
+            };
+            let text = Arc::from(d.rope.to_string());
+            drop(d);
+            let (root, name) = (w.rt.root(), w.rt.event_name(SAVE_DOCUMENT));
+            w.emit(root, name, Rc::new(SaveDocument { key, text }));
             return;
         };
         let text = d.rope.to_string();
@@ -801,8 +853,9 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
                 find.step(w, &dk, item, !mods.has(Mods::SHIFT));
                 return true;
             }
-            // Ctrl+S writes a document opened from a file back to it.
-            if mods.has(Mods::CTRL) && (ks == keysym::LOWER_S || ks == 0x53) && dk.borrow().file.is_some() {
+            // Ctrl+S writes a document opened from a file back to it, and asks a document's
+            // owner to save it (`SAVE_DOCUMENT`).
+            if mods.has(Mods::CTRL) && (ks == keysym::LOWER_S || ks == 0x53) && (dk.borrow().file.is_some() || dk.borrow().key.is_some()) {
                 save(w, &dk);
                 return true;
             }

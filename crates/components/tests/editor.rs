@@ -417,3 +417,40 @@ fn an_effects_check_marks_the_lines_of_the_text_it_checked() {
     assert!(!finding(&mut d, 1));
     assert_eq!(status(&mut d), None);
 }
+
+/// A document of its own (no file) is saved by its owner: Ctrl+S sends `save-document` from the
+/// root with its key and text, and the owner's answer shows on the status line.
+#[test]
+fn ctrl_s_asks_the_owner_of_a_document_of_its_own_to_save_it() {
+    use lince_components::editor::{editor_in, saved, set_status, DocStore, SaveDocument, SAVE_DOCUMENT};
+    use lince_content::reactive::RtExt;
+    let mut d = double();
+    let docs = Rc::new(DocStore::default());
+    let def = EditorDef { doc: Arc::from("effect:7"), text: Arc::from("fn shade() {}\n"), syntax: Syntax::for_name("a.wgsl"), tab: 4, face: 0, size: 14.0 };
+    let heard: Rc<RefCell<Vec<SaveDocument>>> = Rc::default();
+    let h = heard.clone();
+    let (root, name) = (d.w().rt.root(), d.w().rt.event_name(SAVE_DOCUMENT));
+    d.w().within(root, |w| {
+        w.listen(name, move |_, msg| {
+            if let Some(s) = msg.payload.downcast_ref::<SaveDocument>() {
+                h.borrow_mut().push(s.clone());
+            }
+        });
+    });
+    d.w().add_item(1, "Editor", editor_in(def, docs.clone()));
+    d.place(1, [0.0, 0.0], [760.0, 600.0], Lod::Live);
+    d.pump();
+    d.pump();
+    let p = at(&mut d, 0.0, 0, 13.0);
+    d.click_at(p);
+    d.pump();
+    d.type_keys("x");
+    d.press_key(keysym::LOWER_S, Mods(Mods::CTRL));
+    d.pump();
+    assert_eq!(heard.borrow().as_slice(), [SaveDocument { key: Arc::from("effect:7"), text: Arc::from("fn shade() {}x\n") }]);
+    let doc = docs.doc("effect:7").expect("open");
+    set_status(d.w(), &docs, "effect:7", Some(Arc::from("Saving…")));
+    saved(d.w(), &docs, "effect:7", Err(Arc::from("the rule changed meanwhile")));
+    d.pump();
+    assert_eq!(doc.borrow().text(), "fn shade() {}x\n", "the text is kept as it is");
+}

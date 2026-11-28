@@ -554,3 +554,34 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         "failure": failure,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_stands_out_from_its_background_and_an_empty_box_does_not() {
+        assert!(contrast([255, 255, 255], [0, 0, 0]) > 20.9);
+        assert!(contrast([120, 120, 120], [128, 128, 128]) < 1.2);
+        // A dark box with 40 light pixels of text.
+        let mut crop = vec![[30u8, 30, 34]; 400];
+        for p in crop.iter_mut().take(40) {
+            *p = [230, 230, 235];
+        }
+        let (background, standing_out) = ink(&crop);
+        assert_eq!((background, standing_out), ([24, 24, 32], 40));
+        // The same box with text in nearly its own colour: nothing readable.
+        let mut faint = vec![[30u8, 30, 34]; 400];
+        for p in faint.iter_mut().take(40) {
+            *p = [44, 44, 48];
+        }
+        assert_eq!(ink(&faint).1, 0);
+        assert_eq!(ink(&[]), ([0, 0, 0], 0));
+    }
+
+    #[test]
+    fn boxes_meet_where_they_overlap() {
+        assert_eq!(meets([0.0, 0.0, 10.0, 10.0], [5.0, 5.0, 10.0, 10.0]), Some([5.0, 5.0, 5.0, 5.0]));
+        assert_eq!(meets([0.0, 0.0, 10.0, 10.0], [10.0, 0.0, 5.0, 5.0]), None);
+    }
+}

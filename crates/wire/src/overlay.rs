@@ -49,13 +49,17 @@ pub enum OverlayShape {
     Line { a: OverlayAt, b: OverlayAt, colour: u32, arrow: bool },
     /// `text` on one line whose top-left corner is `offset` logical px from the point `at`.
     Label { at: OverlayAt, offset: [f32; 2], text: Arc<str>, colour: u32 },
+    /// In a 3D view, the edges of the box that reaches `depth` of the item's units below `item`'s
+    /// face: its bottom outline and its four upright edges (an Area's reach in depth). Nothing in
+    /// a flat view, where the face is all there is to see.
+    Volume { item: ItemId, depth: f32, colour: u32 },
 }
 
 impl OverlayShape {
     /// The shape's colour, to resolve a reference to the theme into a literal.
     pub fn colour_mut(&mut self) -> &mut u32 {
         match self {
-            OverlayShape::EdgeLabel { colour, .. } | OverlayShape::Outline { colour, .. } | OverlayShape::Outlines { colour, .. } | OverlayShape::Line { colour, .. } | OverlayShape::Label { colour, .. } => colour,
+            OverlayShape::EdgeLabel { colour, .. } | OverlayShape::Outline { colour, .. } | OverlayShape::Outlines { colour, .. } | OverlayShape::Line { colour, .. } | OverlayShape::Label { colour, .. } | OverlayShape::Volume { colour, .. } => colour,
         }
     }
 
@@ -67,6 +71,7 @@ impl OverlayShape {
             OverlayShape::Outlines { .. } => None,
             OverlayShape::Line { a, .. } => Some(a.item),
             OverlayShape::Label { at, .. } => Some(at.item),
+            OverlayShape::Volume { item, .. } => Some(*item),
         }
     }
 

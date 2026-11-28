@@ -436,7 +436,16 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
             };
             w.set(e.status, status);
             if size[0] > 0.0 && size[1] > 0.0 {
-                w.untrack(|w| w.areas(item, vec![def(&spec, size, selector)]));
+                w.untrack(|w| {
+                    let area = def(&spec, size, selector);
+                    let depth = area.drawn.as_ref().map_or(0.0, |d| d.depth as f32);
+                    w.areas(item, vec![area]);
+                    // Its depth, in a 3D view: the edges of the box below its face, drawn by the
+                    // Stage's overlay (the old `topology/areas.rs` volume). Nothing in a flat
+                    // view, and nothing while the Stage draws no overlays (its gate).
+                    let volume = if spec.enabled && depth > 0.0 { vec![lince_content::vocab::OverlayShape::Volume { item, depth, colour: lince_controls::look::MUTED }] } else { Vec::new() };
+                    w.set_overlay(item, None, volume);
+                });
             }
         });
         // Its Record changes: the rules the physics thread decides its crossings with, for the

@@ -1754,11 +1754,14 @@ before first real-GPU use, then on the GPU under the hang watcher; then take its
 
 | Path (`unvalidated::path`) | What reaches the GPU with the gate on | Where | With the gate off |
 | --- | --- | --- | --- |
-| `overlay` | two more streams of Stage-encoded prims per workspace, each one `quads` command of the general pipeline: root-direct `Line` prims of style 0 on one root per workspace, and screen-sized `Glyph` prims on a root per label; those roots are slots past the placement rows and the live rectangles (`OVERLAY_ROOT_BASE`, up to 1,024 more slots of the roots table). No new shader, pass or device command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** | `stage/overlay.rs`, `scene/overlay.rs`, `scene/drawlist.rs` (`push_overlay`), `stage/compose.rs` (the pass, `text_landed`), `stage/titles.rs` (`want`, `shaped`, the root pool) | `set_overlay_of` keeps nothing: every overlay is empty, the pass is one branch, nothing is encoded |
+| `overlay` | two more streams of Stage-encoded prims per workspace, each one `quads` command of the general pipeline: root-direct `Line` prims of style 0 on one root per workspace, and screen-sized `Glyph` prims on a root per label; in a 3D view, an Area's depth as eight `Line` prims on three rotated roots derived from its placement's (DR-102), drawn by the spatial pipeline; those roots are slots past the placement rows and the live rectangles (`OVERLAY_ROOT_BASE`, up to 1,024 more slots of the roots table). No new shader, pass or device command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** | `stage/overlay.rs`, `scene/overlay.rs`, `scene/drawlist.rs` (`push_overlay`), `stage/compose.rs` (the pass, `text_landed`), `stage/titles.rs` (`want`, `shaped`, the root pool) | `set_overlay_of` keeps nothing: every overlay is empty, the pass is one branch, nothing is encoded |
 
-**The overlay** (DR-101) serves two tools: a relation's name on each arrow
+**The overlay** (DR-101) serves three tools: a relation's name on each arrow
 (`components::protein`'s arrows effect, `OverlayShape::EdgeLabel`, names from
-`tools-records`' `rules::tints`) and Inspection's marks (`tools-insight`'s `inspection::marks`).
+`tools-records`' `rules::tints`), Inspection's marks (`tools-insight`'s `inspection::marks`) and
+a drawn Area's depth in a 3D view (`OverlayShape::Volume`, DR-102, sent by
+`crates/next/src/areas.rs`; validate it in a spatial view on lavapipe: the eight edges of the box
+below a declared Area, following it as it is moved and turned).
 Content's call is `World::set_overlay(owner, workspace, shapes)`; `World::overlay_drawn()` says
 whether the gate is open. To validate: a null-host test first (send `SetOverlay` with an
 `EdgeLabel` between two declared items and a `Line`, compose, read `Stage::view_prims` for the

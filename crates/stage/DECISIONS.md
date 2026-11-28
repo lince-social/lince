@@ -5736,6 +5736,29 @@ differently from what it says; **interim** something that stands in until a late
     and nothing damages by them (a spatial view redraws whole); labels are not culled to the
     view (a stream is one command).
 
+- **DR-102 — An Area's depth in a 3D view is the edges of a box, drawn by the overlay on three
+  roots derived from the placement's own** (28 November; code only, never compiled or run; the
+  old `topology/areas.rs`, whose volume was a translucent mesh).
+  - `OverlayShape::Volume { item, depth, colour }`: for a workspace shown in 3D
+    (`Workspace::spatial`), eight `Line` prims of style 0 in the `over` stream — the bottom's
+    outline and the four upright edges. A line lies in its root's plane, so a volume has three
+    roots (`scene::overlay::volume_roots`): the bottom's plane (the face's axes, `depth` below
+    it along its normal `m2`), and the planes of the two box faces through the top and the
+    bottom edge of the item's face (x along the face, y = −normal). They carry the placement's
+    `HIDDEN` flag, `ROTATED`, and its scale; not its clip, glide or capture flags.
+  - **When the placement moves** its root changes; the pass compares it with the root the
+    three were written from and writes them again (`overlay_move_volumes`), damaging the
+    workspace's outputs whole (a 3D view redraws whole when anything in it moves). A resize or a
+    new depth encodes the streams again.
+  - **Why lines and not the old fill:** a translucent volume is a blended mesh in the world
+    pass (new pipeline state in the 3D workstream's code); edges are prims the spatial pipeline
+    draws today. In a flat view nothing is drawn: the Area's face is Content's.
+  - At most 64 volumes a workspace; a volume with no three roots left is not drawn. Gated with
+    the overlay (`unvalidated::path::OVERLAY`): root-direct lines on rotated roots of the
+    Stage's own have never been drawn by the spatial pipeline.
+  - The Program sends it from the effect that sends the Area's `AreaDef`
+    (`crates/next/src/areas.rs`), for a drawn Area that is on.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

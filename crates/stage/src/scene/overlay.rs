@@ -19,7 +19,7 @@
 //! (`lince_wire::unvalidated::path::OVERLAY`): with the gate closed the Stage keeps no shapes, so
 //! nothing here runs and nothing is drawn.
 
-use super::types::{Prim, RootGpu, StyleId, prim_flags};
+use super::types::{Prim, RootGpu, StyleId, prim_flags, root_flags};
 use crate::shell::Stream;
 use crate::shell::placements::{Placements, Row, frame_of, pl_flags};
 use lince_wire::{GlyphUses, ItemId, OverlayShape};
@@ -39,6 +39,8 @@ pub const MAX_STREAM_PRIMS: usize = 4096;
 pub const MAX_SEGMENTS: usize = 2048;
 /// Glyphs drawn of one label at most.
 pub const MAX_LABEL_GLYPHS: usize = 96;
+/// Volumes drawn of one workspace at most (three roots each).
+pub const MAX_VOLUMES: usize = 64;
 /// The height of a label's line, logical px: what is damaged around a label, and how far a
 /// centred label's top lies above its point (half of it).
 pub const LABEL_LINE_PX: f32 = 15.0;
@@ -78,6 +80,29 @@ pub struct LabelRec {
     pub px: [f32; 4],
 }
 
+/// A volume the overlay draws in a 3D view: the box below a placement's face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VolumeAt {
+    pub row: Row,
+    /// The face's size, item units.
+    pub size: [f32; 2],
+    /// How far below the face the box reaches, item units.
+    pub depth: f32,
+    pub colour: u32,
+}
+
+/// A volume as it was encoded: its three roots (the bottom's plane, the planes of the two faces
+/// through the top and the bottom edge of the item's face) and the placement's root they were
+/// last written from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct VolumeRec {
+    pub row: Row,
+    pub roots: [u32; 3],
+    pub from: RootGpu,
+    pub size: [f32; 2],
+    pub depth: f32,
+}
+
 /// The overlay of one workspace.
 #[derive(Debug, Default)]
 pub struct Overlay {
@@ -89,6 +114,8 @@ pub struct Overlay {
     pub over: Stream,
     /// The labels encoded, one root each.
     pub labels: Vec<LabelRec>,
+    /// The volumes encoded (3D views only), three roots each.
+    pub volumes: Vec<VolumeRec>,
     /// The root of the lines; 0 while there is none.
     pub line_root: u32,
     /// What the streams were encoded from: the lines' world geometry and the labels' texts.
@@ -107,13 +134,14 @@ pub struct Overlay {
     /// Scratch of the per-frame pass, kept so it allocates nothing.
     pub segments: Vec<Segment>,
     pub points: Vec<LabelAt>,
+    pub boxes: Vec<VolumeAt>,
 }
 
 impl Overlay {
     /// Whether nothing is kept: the per-frame pass is one branch.
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.sets.is_empty() && self.labels.is_empty() && self.under.range.is_empty() && self.over.range.is_empty()
+        self.sets.is_empty() && self.labels.is_empty() && self.volumes.is_empty() && self.under.range.is_empty() && self.over.range.is_empty()
     }
 
     /// Replaces `owner`'s shapes (at most [`MAX_SHAPES`]); an empty list removes its entry.
@@ -258,11 +286,98 @@ pub fn resolve(pl: &Placements, z_list: &[Row], sets: &[(ItemId, Vec<OverlayShap
                         labels.push(LabelAt { at: p, text: text.clone(), colour: *colour, offset: Some(*offset), under: false, row });
                     }
                 }
+                // Drawn in 3D views only, from the placement's own root (`resolve_volumes`).
+                OverlayShape::Volume { .. } => {}
             }
         }
     }
     // A label needs a root of its own, and the roots are shared by every workspace.
     labels.truncate(OVERLAY_ROOTS as usize / 2);
+}
+
+/// The volumes of the shapes (cleared first), for a workspace shown in 3D: each
+/// [`OverlayShape::Volume`] whose item is a placement of the workspace, with a finite positive
+/// depth and size. At most [`MAX_VOLUMES`].
+pub fn resolve_volumes(pl: &Placements, sets: &[(ItemId, Vec<OverlayShape>)], row_of: &dyn Fn(ItemId) -> Option<Row>, volumes: &mut Vec<VolumeAt>) {
+    volumes.clear();
+    for (_, shapes) in sets {
+        for shape in shapes {
+            let OverlayShape::Volume { item, depth, colour } = shape else { continue };
+            let Some(row) = row_of(*item) else { continue };
+            let h = pl.half_ext[row as usize];
+            let size = [2.0 * h[0], 2.0 * h[1]];
+            if volumes.len() < MAX_VOLUMES && depth.is_finite() && *depth > 0.0 && size.iter().all(|s| s.is_finite() && *s > 0.0) {
+                volumes.push(VolumeAt { row, size, depth: *depth, colour: *colour });
+            }
+        }
+    }
+}
+
+/// The volumes' part of what the streams are encoded from (not where their placements are: a
+/// volume that moves has its roots written again).
+pub fn volumes_fingerprint(volumes: &[VolumeAt]) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    volumes.len().hash(&mut h);
+    for v in volumes {
+        (v.row, v.size[0].to_bits(), v.size[1].to_bits(), v.depth.to_bits(), v.colour).hash(&mut h);
+    }
+    h.finish()
+}
+
+/// A root at world point `origin` with the given axes (each scaled as a placement's are) and
+/// scale: the origin split into cell and offset on all three axes.
+fn root_at(origin: [f64; 3], flags: u32, m0: [f32; 3], m1: [f32; 3], m2: [f32; 3], scale: f32) -> RootGpu {
+    let (cx, fx) = crate::geom::split_cell(origin[0]);
+    let (cy, fy) = crate::geom::split_cell(origin[1]);
+    let (cz, fz) = crate::geom::split_cell(origin[2]);
+    RootGpu { cell: [cx, cy, cz], flags, off: [fx, fy, fz], opacity: 1.0, m0: [m0[0], m0[1], m0[2], 0.0], m1: [m1[0], m1[1], m1[2], scale], m2: [m2[0], m2[1], m2[2], 0.0] }
+}
+
+/// The three roots of a volume below the face whose root is `base` (a placement's, in a 3D
+/// view), `height` the face's height and `depth` the box's, in item units:
+///
+/// 0. the bottom's plane: the face's own axes, `depth` below it along its normal;
+/// 1. the plane of the box's face through the top edge of the item's face: x along the face, y
+///    down into the depth;
+/// 2. the same through the bottom edge of the item's face.
+///
+/// `None` when the root is not finite. A hidden placement hides its volume; the roots are not
+/// marked for captures, glide or scaling (their lines are drawn where they are written).
+pub fn volume_roots(base: &RootGpu, height: f32, depth: f32) -> Option<[RootGpu; 3]> {
+    let (x, y, n) = ([base.m0[0], base.m0[1], base.m0[2]], [base.m1[0], base.m1[1], base.m1[2]], [base.m2[0], base.m2[1], base.m2[2]]);
+    let scale = base.m1[3];
+    let all = [x, y, n];
+    if !all.iter().flatten().all(|c| c.is_finite()) || !base.off.iter().all(|c| c.is_finite()) || !scale.is_finite() || !height.is_finite() || !depth.is_finite() {
+        return None;
+    }
+    let cell = crate::geom::CELL;
+    let origin = [base.cell[0] as f64 * cell + base.off[0] as f64, base.cell[1] as f64 * cell + base.off[1] as f64, base.cell[2] as f64 * cell + base.off[2] as f64];
+    let along = |v: [f32; 3], d: f32| [origin[0] + (v[0] * d) as f64, origin[1] + (v[1] * d) as f64, origin[2] + (v[2] * d) as f64];
+    let flags = (base.flags & root_flags::HIDDEN) | root_flags::ROTATED | if scale != 1.0 { root_flags::SCALED } else { 0 };
+    let down = [-n[0], -n[1], -n[2]];
+    Some([root_at(along(n, -depth), flags, x, y, n, scale), root_at(origin, flags, x, down, y, scale), root_at(along(y, height), flags, x, down, y, scale)])
+}
+
+/// A volume's lines on its three roots (`volume_roots`): the bottom's outline, then the two
+/// upright edges of each of the two faces. Appended to `out`, at most up to
+/// [`MAX_STREAM_PRIMS`] prims in it.
+pub fn encode_volume(v: &VolumeAt, roots: [u32; 3], out: &mut Vec<Prim>) {
+    let [w, h] = v.size;
+    let d = v.depth;
+    let line = |a: [f32; 2], b: [f32; 2], root: u32| Prim::line(a, b, v.colour, prim_flags::ROOT_DIRECT, StyleId(0), root, 0);
+    let prims = [
+        line([0.0, 0.0], [w, 0.0], roots[0]),
+        line([w, 0.0], [w, h], roots[0]),
+        line([w, h], [0.0, h], roots[0]),
+        line([0.0, h], [0.0, 0.0], roots[0]),
+        line([0.0, 0.0], [0.0, d], roots[1]),
+        line([w, 0.0], [w, d], roots[1]),
+        line([0.0, 0.0], [0.0, d], roots[2]),
+        line([w, 0.0], [w, d], roots[2]),
+    ];
+    if out.len() + prims.len() <= MAX_STREAM_PRIMS {
+        out.extend_from_slice(&prims);
+    }
 }
 
 /// What the streams are encoded from, as one number: the lines' geometry, and each label's text,
@@ -383,6 +498,31 @@ mod tests {
         resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
         assert_ne!(fingerprint(&segs, &labels), before, "an outlined item moved");
         assert_eq!(fingerprint(&[], &labels), only_labels, "a label that moved keeps its prims");
+    }
+
+    #[test]
+    fn a_volume_hangs_below_its_face_on_three_roots() {
+        let (pl, a, _) = table();
+        let sets = vec![(9, vec![OverlayShape::Volume { item: 1, depth: 30.0, colour: 5 }, OverlayShape::Volume { item: 1, depth: f32::NAN, colour: 5 }])];
+        let row_of = |item: ItemId| (item == 1).then_some(a);
+        let mut volumes = Vec::new();
+        resolve_volumes(&pl, &sets, &row_of, &mut volumes);
+        assert_eq!(volumes, vec![VolumeAt { row: a, size: [20.0, 10.0], depth: 30.0, colour: 5 }], "a depth that is no number is left out");
+        // The face lies flat at z = 0 with its top-left corner at (90, 95): the bottom is 30 below.
+        let base = pl.root(a);
+        let roots = volume_roots(&base, 10.0, 30.0).expect("a finite root");
+        let z = |r: &RootGpu| r.cell[2] as f64 * crate::geom::CELL + r.off[2] as f64;
+        let xy = |r: &RootGpu| [r.cell[0] as f64 * crate::geom::CELL + r.off[0] as f64, r.cell[1] as f64 * crate::geom::CELL + r.off[1] as f64];
+        assert_eq!((xy(&roots[0]), z(&roots[0])), ([90.0, 95.0], -30.0));
+        assert_eq!((xy(&roots[1]), z(&roots[1])), ([90.0, 95.0], 0.0));
+        assert_eq!((xy(&roots[2]), z(&roots[2])), ([90.0, 105.0], 0.0));
+        // The upright faces' y runs down into the depth.
+        assert_eq!([roots[1].m1[0], roots[1].m1[1], roots[1].m1[2]], [0.0, 0.0, -1.0]);
+        let mut prims = Vec::new();
+        encode_volume(&volumes[0], [OVERLAY_ROOT_BASE, OVERLAY_ROOT_BASE + 1, OVERLAY_ROOT_BASE + 2], &mut prims);
+        assert_eq!(prims.len(), 8);
+        assert_eq!((prims[4].a, prims[4].node), ([0.0, 0.0, 0.0, 30.0], OVERLAY_ROOT_BASE + 1));
+        assert_ne!(volumes_fingerprint(&volumes), volumes_fingerprint(&[]));
     }
 
     #[test]

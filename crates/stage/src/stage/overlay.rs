@@ -9,6 +9,8 @@
 //!                                    workspace's outputs damaged whole
 //!                                else a label whose point moved → its root written again,
 //!                                    its old and new boxes damaged
+//!                                a volume (3D views) whose placement moved → its three roots
+//!                                    written again, the workspace's outputs damaged whole
 //!                                the labels' glyphs ensured at each view's label context, once
 //! a text not shaped yet          asked of the raster worker (the titles' queue, `stage::titles`);
 //!                                    its answer encodes the workspace again
@@ -23,7 +25,7 @@
 use super::{OutputState, Stage};
 use crate::geom::{DRect, IRect};
 use crate::host::Host;
-use crate::scene::overlay::{self, LABEL_LINE_PX, LabelAt, LabelRec, MAX_LABEL_GLYPHS, MAX_STREAM_PRIMS, Segment};
+use crate::scene::overlay::{self, LABEL_LINE_PX, LabelAt, LabelRec, MAX_LABEL_GLYPHS, MAX_STREAM_PRIMS, Segment, VolumeAt, VolumeRec};
 use crate::scene::types::{Kind, Prim, prim_flags, stage_prim_flags};
 use crate::shell::Shell;
 use crate::shell::placements::{NO_ROW, Row, pl_flags};
@@ -122,9 +124,9 @@ impl<H: Host> Stage<H> {
         if self.shell.workspaces.get(wsi).is_none_or(|ws| ws.overlay.is_empty()) {
             return;
         }
-        let (mut segments, mut points) = {
+        let (mut segments, mut points, mut boxes) = {
             let o = &mut self.shell.workspaces[wsi].overlay;
-            (std::mem::take(&mut o.segments), std::mem::take(&mut o.points))
+            (std::mem::take(&mut o.segments), std::mem::take(&mut o.points), std::mem::take(&mut o.boxes))
         };
         {
             let ws = &self.shell.workspaces[wsi];
@@ -137,27 +139,37 @@ impl<H: Host> Stage<H> {
                 (pl.workspace.get(i).copied() == Some(wsi as u8) && pl.flags.get(i).is_some_and(|f| f & pl_flags::REMOVED == 0) && i < pl.resolved.len() && i < pl.half_ext.len()).then_some(row)
             };
             overlay::resolve(pl, &ws.z_list, &ws.overlay.sets, &row_of, &mut segments, &mut points);
+            // A volume shows in a 3D view only: in a flat one the face is all there is to see.
+            if ws.spatial.is_some() {
+                overlay::resolve_volumes(pl, &ws.overlay.sets, &row_of, &mut boxes);
+            } else {
+                boxes.clear();
+            }
         }
-        let print = overlay::fingerprint(&segments, &points);
-        let (dirty, encoded, labels) = {
+        // Never 0 (a fresh overlay's): `fingerprint` sets the lowest bit, which the volumes' part
+        // leaves alone.
+        let print = overlay::fingerprint(&segments, &points) ^ (overlay::volumes_fingerprint(&boxes) << 1);
+        let (dirty, encoded, labels, volumes) = {
             let o = &self.shell.workspaces[wsi].overlay;
-            (o.dirty, o.encoded, o.labels.len())
+            (o.dirty, o.encoded, o.labels.len(), o.volumes.len())
         };
-        if dirty || print != encoded || points.len() != labels {
-            self.overlay_encode(wsi, &segments, &points, print);
+        if dirty || print != encoded || points.len() != labels || boxes.len() != volumes {
+            self.overlay_encode(wsi, &segments, &points, &boxes, print);
         } else {
             self.overlay_move_labels(wsi, &points);
+            self.overlay_move_volumes(wsi);
         }
         self.overlay_ensure_text(wsi);
         let o = &mut self.shell.workspaces[wsi].overlay;
         o.segments = segments;
         o.points = points;
+        o.boxes = boxes;
     }
 
     /// Encodes both streams of workspace `wsi` from its lines and labels as they are now. A label
     /// whose text is not shaped yet is asked for and left out until the answer. Published prims
     /// are never modified: each stream is a fresh range, the old one retired (G1).
-    fn overlay_encode(&mut self, wsi: usize, segments: &[Segment], points: &[LabelAt], print: u64) {
+    fn overlay_encode(&mut self, wsi: usize, segments: &[Segment], points: &[LabelAt], boxes: &[VolumeAt], print: u64) {
         // What was drawn and what will be: the workspace whole (a set replaced, an outlined item
         // moved — rare beside a label following its arrow, which re-encodes nothing).
         self.damage_workspace(wsi as u8);
@@ -179,6 +191,35 @@ impl<H: Host> Stage<H> {
         }
         labels.truncate(points.len());
         labels.resize(points.len(), LabelRec { root: 0, at: [0.0; 2], px: [0.0; 4] });
+        // The volumes: the old ones' roots go back, each new one takes three (one whose roots
+        // cannot be had, or whose placement's root is not finite, keeps a record with no roots
+        // and draws nothing).
+        let mut volumes = std::mem::take(&mut self.shell.workspaces[wsi].overlay.volumes);
+        for rec in volumes.drain(..) {
+            for root in rec.roots {
+                if root != 0 {
+                    self.titles.overlay_roots.give(root);
+                }
+            }
+        }
+        for v in boxes {
+            let from = self.shell.placements.root(v.row);
+            let mut roots = [0u32; 3];
+            if let Some(written) = overlay::volume_roots(&from, v.size[1], v.depth) {
+                let taken = [self.titles.overlay_roots.take(), self.titles.overlay_roots.take(), self.titles.overlay_roots.take()];
+                if let [Some(a), Some(b), Some(c)] = taken {
+                    roots = [a, b, c];
+                    for k in 0..3 {
+                        self.tables.roots.write(roots[k], written[k]);
+                    }
+                } else {
+                    for root in taken.into_iter().flatten() {
+                        self.titles.overlay_roots.give(root);
+                    }
+                }
+            }
+            volumes.push(VolumeRec { row: v.row, roots, from, size: v.size, depth: v.depth });
+        }
 
         let mut uses: Vec<(u32, Vec<u32>)> = Vec::new();
         let mut give_back: Vec<u32> = Vec::new();
@@ -192,6 +233,13 @@ impl<H: Host> Stage<H> {
                 let origin = overlay::origin_of(segments);
                 self.tables.roots.write(line_root, overlay::overlay_root(origin[0], origin[1]));
                 overlay::encode_segments(segments, origin, line_root, &mut self.scratch_prims);
+            }
+            if !under {
+                for (v, rec) in boxes.iter().zip(volumes.iter()) {
+                    if rec.roots[0] != 0 {
+                        overlay::encode_volume(v, rec.roots, &mut self.scratch_prims);
+                    }
+                }
             }
             for (k, p) in points.iter().enumerate() {
                 if p.under != under {
@@ -255,6 +303,7 @@ impl<H: Host> Stage<H> {
         let uses: GlyphUses = uses.into_iter().map(|(fi, s)| (fi, s.into_boxed_slice())).collect();
         let o = &mut self.shell.workspaces[wsi].overlay;
         o.labels = labels;
+        o.volumes = volumes;
         o.line_root = line_root;
         o.encoded = print;
         o.dirty = failed;
@@ -283,6 +332,35 @@ impl<H: Host> Stage<H> {
             self.overlay_damage_label(wsi, p.at, rec.px);
             self.tables.roots.write(rec.root, overlay::overlay_root(p.at[0], p.at[1]));
             self.shell.workspaces[wsi].overlay.labels[k].at = p.at;
+        }
+    }
+
+    /// The volumes whose placement's root changed since their roots were written (it moved, turned,
+    /// was hidden or shown): their three roots are written again from it and the workspace's
+    /// outputs are damaged whole (a 3D view redraws whole whenever anything in it moves). No prim
+    /// is touched.
+    fn overlay_move_volumes(&mut self, wsi: usize) {
+        let mut moved = false;
+        for k in 0..self.shell.workspaces[wsi].overlay.volumes.len() {
+            let rec = self.shell.workspaces[wsi].overlay.volumes[k];
+            if rec.roots[0] == 0 || rec.row as usize >= self.shell.placements.resolved.len() {
+                continue;
+            }
+            let from = self.shell.placements.root(rec.row);
+            if from == rec.from {
+                continue;
+            }
+            self.shell.workspaces[wsi].overlay.volumes[k].from = from;
+            let Some(written) = overlay::volume_roots(&from, rec.size[1], rec.depth) else {
+                continue;
+            };
+            for j in 0..3 {
+                self.tables.roots.write(rec.roots[j], written[j]);
+            }
+            moved = true;
+        }
+        if moved {
+            self.damage_workspace(wsi as u8);
         }
     }
 

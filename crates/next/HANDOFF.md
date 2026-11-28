@@ -817,9 +817,13 @@ card code, `lince-tools-workspace` and the Program. **Nothing was run**: `cargo 
 3. **Not built:** the Area's colour and opacity; a hole (`Content::Portal` is never placed);
    Record changes on entry and exit and creation defaults (`area_mutation*.rs`,
    `area/creation.rs`: the backend is deferred); position and size as panel fields (Content has no
-   request that moves or resizes an element); the depth as a volume in the 3D view and drawing in
-   a 3D workspace (new GPU code; the offset assumes the flat camera); polygon by clicks (the Drawn
-   tool is freehand); sound.
+   request that moves or resizes an element); drawing in a 3D workspace (the offset assumes the
+   flat camera); polygon by clicks (the Drawn tool is freehand); sound. **The depth in a 3D view
+   is written** (render, 28 November evening; code only, never compiled): the effect that sends
+   the Area's `AreaDef` also sends `OverlayShape::Volume { item, depth }` (`World::set_overlay`)
+   and the Stage draws the edges of the box below the Area's face in a 3D view
+   (`crates/stage/src/stage/overlay.rs`, DR-102) — behind `LINCE_UNVALIDATED_GPU=1` until the
+   overlay's lavapipe run; the old translucent fill of the volume is not built.
 4. **Not checked, because nothing was run:** whether strokes beyond an element's box show (the
    reach preview's dashed line); that a value region with no thumb reports the pointer's fraction
    of its box (the drawing layer and the target handle rely on it); that `CORNER − 1` is a layer

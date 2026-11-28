@@ -102,13 +102,24 @@ fn shared(w:&mut World,item:ItemId,pid:Pid,host:&str)->Rc<State>{
 fn columns(w:&mut World,state:&State)->BTreeMap<usize,Column>{
     state.columns.iter().enumerate().filter_map(|(slot,&signal)|Some((slot,w.get(signal)?))).collect()
 }
-fn slot_for(columns:&BTreeMap<usize,Column>,cfg:&Json,session:&str,uid:&str,row:&Json)->usize{
-    if cfg["placement"]=="Source"{return 0;}
+fn slot_for(columns:&BTreeMap<usize,Column>,cfg:&Json,session:&str,uid:&str,row:&Json)->Option<usize>{
+    if cfg["placement"]=="Source"{return Some(0)}
     let targets=cfg["spawn_targets"].as_array().filter(|ids|!ids.is_empty());
-    columns.iter().filter(|(_,col)|targets.is_none_or(|ids|ids.iter().any(|id|id.as_str()==Some(col.id.as_str()))))
-        .filter(|(_,col)|match &col.selector{Selector::Properties(all,rules)=>!rules.is_empty()&&if *all{rules.iter().all(|r|r.matches(row))}else{rules.iter().any(|r|r.matches(row))},Selector::Matches(g,ids)=>g==session&&ids.contains(uid),Selector::Unavailable=>false})
-        .min_by(|(_,a),(_,b)|a.id.cmp(&b.id)).map_or(0,|(slot,_)|*slot)
+    let mut chosen:Option<(usize,&str)>=None;
+    for (&slot,col) in columns {
+        if targets.is_some_and(|ids|!ids.iter().any(|id|id.as_str()==Some(&*col.id))){continue}
+        let matches=match &col.selector {
+            Selector::Properties(all,rules)=>!rules.is_empty() && if *all {
+                rules.iter().all(|r|r.matches(row))
+            }else{rules.iter().any(|r|r.matches(row))},
+            Selector::Matches(origin,ids) if origin==session=>ids.contains(uid),
+            Selector::Matches(..)|Selector::Unavailable=>return None,
+        };
+        if matches && chosen.is_none_or(|(_,id)|col.id.as_str()<id){chosen=Some((slot,col.id.as_str()));}
+    }
+    Some(chosen.map_or(0,|(slot,_)|slot))
 }
+
 fn cards(w:&mut World,root:NodeIdx,panel:&Rc<Panel>,state:&Rc<State>,host:&str,slot:Option<usize>){
     let selection=w.signal(None::<(String,String)>);
     let shown=state.clone();w.effect(move|w|{
@@ -116,7 +127,7 @@ fn cards(w:&mut World,root:NodeIdx,panel:&Rc<Panel>,state:&Rc<State>,host:&str,s
         let columns=columns(w,&shown);let cfg=w.get(shown.config);
         for row in &feed.rows{
             let Some(uid)=row["uid"].as_str()else{continue};
-            if slot.is_some_and(|s|s!=slot_for(&columns,&cfg,&feed.session,uid,row)){continue;}
+            if slot.is_some_and(|s|Some(s)!=slot_for(&columns,&cfg,&feed.session,uid,row)){continue;}
             let label=row["head"].as_str().filter(|s|!s.trim().is_empty()).unwrap_or(uid);
             let choice=(feed.lease.clone(),uid.to_owned());
             ui::button(w,root,&format!("Open {label}"),move|w|w.set(selection,Some(choice.clone())));
@@ -129,7 +140,7 @@ fn cards(w:&mut World,root:NodeIdx,panel:&Rc<Panel>,state:&Rc<State>,host:&str,s
         if lease!=feed.lease{return None;}
         let columns=columns(w,&shown);let cfg=w.get(shown.config);
         let row=feed.rows.iter().find(|r|r["uid"].as_str()==Some(uid.as_str()))?;
-        if slot.is_some_and(|s|s!=slot_for(&columns,&cfg,&feed.session,&uid,row)){return None;}
+        if slot.is_some_and(|s|Some(s)!=slot_for(&columns,&cfg,&feed.session,&uid,row)){return None;}
         Some((lease,row.clone(),cfg["bindings"].clone()))
     });
     let panel=panel.clone();let host=host.to_owned();w.effect(move|w|{
@@ -237,9 +248,12 @@ pub(super) fn area(w:&mut World,item:ItemId,n:&NewItem,owner:Pid,slot:usize,r:&R
                 let update={let id=id.clone();move|w:&mut World,selector|{
                     w.set(column,Some(Column{id:id.clone(),selector}));
                 }};
+                if !enabled || origin.is_empty() || filter.as_ref().is_some_and(|f|
+                    f["enabled"]==false || organ(f).ok().flatten()!=Some(origin.as_str())) {
+                    w.set(column,None);return;
+                }
                 update(w,Selector::Unavailable);
-                if !enabled||version.is_none()||origin.is_empty(){return;}
-                if let Some(f)=&filter && (f["enabled"]==false||organ(f).ok().flatten()!=Some(origin.as_str())){return;}
+                if version.is_none(){return;}
                 if filter_text.trim().is_empty(){
                     if filter.is_none(){update(w,Selector::Properties(match_all,rules.clone()));}return;
                 }

@@ -1461,3 +1461,22 @@ beside the code: `driver::case::tests` (2), `input::tests` (2), `requirements::t
 **Next:** compile; run `drive --suite all` (null host) and fix the names it reports; a lavapipe
 run with `--host headless` for the three paint checks; then the panel, as an ordinary element
 listing `suite::BUNDLED` with a button per selection and the report's rows.
+
+## Chunk 5e's life, files and media lines (28 November evening; written only, never compiled or run)
+
+- **The Time Castle's sound** (`src/life/cues.rs`): Life's speech is the `fiote.input` `Read` run (the Cell's
+  one voice); a blip goes through `lince_tool_hosts::SoundCue`, installed by `media::install` on the one
+  audio service of `src/media/devices.rs`. Nothing here creates a service.
+- **The clock's schedule source** (`src/life/source.rs`): `edit-schedule-source` emits Records'
+  "edit-query" for the clock; `records::edit_query` starts the editor from `life::source::query_of`, and a
+  clock's editor is declared with `protein::Scope::Clock`; "query-run" on a clock sets its filters and work
+  order (`Life::set_castle_schedule`).
+- **A listening Area's projection preview**: `lince_tool_hosts::ProjectionPreview`, installed in
+  `life::install`, looked up at the end of the Protein Area's builder (`crates/components/src/protein.rs`).
+- **A run's saved output** (`src/adapter/files.rs`, `Commands::output`): the reader obeys the tool's
+  `Playback` and no longer ends by itself.
+- **A source's preview** (`src/adapter/insight.rs`, `PreviewResource`; `lince_tool_hosts::SourcePreview`
+  installed in `src/insight.rs`); `Cargo.toml` names `lince-resources`, and `crates/tools-life` names
+  `lince-tool-hosts`: `Cargo.lock` gets both lines at the first build.
+- Not done: `message_content/attachments.rs` (a WAV attachment's playing is codex's `MediaPreview`; its
+  adapter refuses `message-attachment:` sources).

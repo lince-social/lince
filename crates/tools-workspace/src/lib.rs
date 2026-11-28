@@ -30,6 +30,7 @@
 //! | [`switcher`] | the list of the most-recently-used switcher |
 //! | [`item`] | the selected item's tools: the action bar, Item controls, Record properties, the choosers |
 //! | [`scene`] | the Scene document inspector of the Workspaces page |
+//! | [`component`] | the "Native component" inspector |
 //!
 //! The Program installs the tools once ([`Workspace::install`]), seeds a new workspace's saved
 //! scene with [`Workspace::defaults`], gives each item the builder of its kind
@@ -37,6 +38,7 @@
 //! what [`model::Model::take_ops`] hands it.
 
 pub mod areas;
+pub mod component;
 pub mod confirm;
 pub mod customization;
 pub mod edit;

@@ -701,3 +701,25 @@ buttons in the old panel (SK3–SK6: the editor is the page).
 outside while a draft is open (the status line, then the review); the desktop settings' own
 saves coming back through the watcher as a revision with nothing re-applied twice in a way that
 shows; `tests/shortcuts.rs` and `tests/edit_panel.rs` against the page's new rows.
+
+## Round 6 (2026-11-28 evening, Elements; code only — written against the code read, never compiled or run)
+
+Commits 48cae86c (the scene document), 92921373 (the scratch list) and the one that adds these lines (the component inspector).
+
+- **`src/scene.rs`, `src/scene/{accepted,bridge,library}.rs`** (EM57–EM66; EL-64): the Scene document inspector under the Workspaces page (`edit.rs`, one arm). Rows over a plain view: the document, its folder and its rules are the Program's (`scene::Host`, installed by `crates/next/src/scene_doc.rs`; its module comment says how a command runs: folder through the picker, canvas facts from the Stage thread, then a worker). No path is typed: Open, a first Save, "Save to a new directory" and the library's Browse ask the file picker for a folder.
+- **The canvas bridge** (`crates/next/src/scene_doc/bridge.rs`): a binding names the Room and the member by their persistent ids written as backend placement identities. Apply, undo, redo, Open and an accepted edit move the linked item (`Adder::carry`: replayed on the Stage, saved as one batch); a drag of it is heard where the Stage's sink takes a batch (`bridge::saw`, one line in `window.rs`) and recorded as a scene edit; selecting the item selects its placement.
+- **`src/item/chooser.rs`**: "Show a scratch item here" lists the Stage's scratch items (`ShellEvent::Scratch`, new: `UiEvent::Scratch` from `Stage::scratch_tell`); Item controls' line follows the same list.
+- **`src/component.rs`** (EL-65): the "Native component" inspector, opened by `Op::EditComponent` (`component::open`, one arm in `crates/next/src/workspace.rs`). It lists the parts the element exposes — its live rows with a role and a name — a page at a time, and shows the chosen one's role, name, size and text.
+
+**Not built, and why**
+- **Every edit of the component inspector** (Apply changes, Reset part, Remove part, Duplicate, Undo, Save component, Part properties) says it is not available yet: they are the canvas host's (authored edits with receipts, the component library; `crates/next/src/canvas_host/`, the other half). The host installs `component::Host { run }` as a World extension and each button then sends its `component::Command`; nothing else changes here.
+- The Showoff's scene controls ("Try the bracket example", "Browse the example parts library", "Publish a copy and interrupt its reply", "Hold a distance measurement", and so "Retry the same request", "Finish / Cancel the held measurement"): the Showoff workbench is the test driver's (chunk 5e).
+- An agent's requests on the open document (EM67: inspect, receipts, submit): the canvas host's. `crates/next/src/scene_doc.rs` now holds a `canvas` module line and `scene_doc/accepted.rs` hunks that are the other agent's, uncommitted when this was written.
+- Selecting a placement does not select its canvas item: Content has no request that selects an element.
+- A scene saved by the old interface names old placement identities: its binding reads "Linked canvas placement is missing from this workspace."
+
+**To check at the first compile and run**
+- `scene_doc`: the borrow of `self.undo` / `self.redo` beside `self.scene` in Undo; `Session: Send` (it crosses to a worker); `bridge::tests` and `scene_doc::tests` are pure and run without a Stage.
+- The inspector keeps what is typed only while its view is equal: a refused command must change the status line alone (`scene::section`'s memo over `Host::view`).
+- `UiEvent::Scratch` sent while a saved scene loads: whether Content hears the first one (`crates/stage/HANDOFF.md`, "From Elements").
+- `component::parts` reads `World::rows.semantics` in arbitrary order and sorts by row: the list's order is the order rows were made, which may differ from reading order after rows are reused.

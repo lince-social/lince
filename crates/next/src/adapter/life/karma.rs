@@ -123,12 +123,12 @@ fn schedule_row(s: &J) -> Option<J> {
             })
         })
         .collect();
-    let mut data = json!({ "cancelled": s.get("cancelled") == Some(&J::Bool(true)), "boundaries": boundaries });
+    let mut data = json!({ "name": s.get("name").and_then(J::as_str).unwrap_or("Schedule"), "revision": s.get("revision").and_then(J::as_i64).unwrap_or(0), "cancelled": s.get("cancelled") == Some(&J::Bool(true)), "boundaries": boundaries });
     match model::schedules::Draft::from_value(s).and_then(|d| serde_json::to_value(d).map_err(|e| e.to_string())) {
         Ok(draft) => data["edit"] = draft,
         Err(why) => data["edit_error"] = J::String(why),
     }
-    Some(json!({ "uid": uid, "name": s.get("name").and_then(J::as_str).unwrap_or("Schedule"), "revision": s.get("revision").and_then(J::as_i64).unwrap_or(0), "life_data": data }))
+    Some(json!({ "uid": uid, "life_data": data }))
 }
 
 /// The saved commands with their last runs (K100).
@@ -154,9 +154,9 @@ fn command_row(c: &J) -> Option<J> {
         "uid": uid,
         "slug": c.get("slug").and_then(J::as_str),
         "head": c.get("head").and_then(J::as_str),
-        "revision": c.get("revision").and_then(J::as_i64).unwrap_or(0),
         "life_data": {
             "uid": uid,
+            "revision": c.get("revision").and_then(J::as_i64).unwrap_or(0),
             "shell": text(&configuration, "kind") == "shell",
             "script": configuration.get("script").and_then(J::as_str),
             "program": configuration.get("program").and_then(J::as_str),
@@ -183,9 +183,9 @@ async fn device_rows(engine: &engine::Engine) -> Result<Vec<J>, String> {
 pub fn device_row(e: &store::signal_endpoints::Endpoint, now: i64) -> J {
     json!({
         "uid": e.uid,
-        "name": e.name,
-        "revision": e.revision,
         "life_data": {
+            "name": e.name,
+            "revision": e.revision,
             "uid": e.uid,
             "public_key": e.public_key,
             "signal_uid": e.signal_uid,
@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn schedules_commands_and_devices_become_rows() {
         let s = schedule_row(&json!({"uid":"s_1","name":"Winter","revision":2,"cancelled":false,"boundaries":[{"uid":"b_1","input":{"purpose":"start"},"intended_at_ms":0,"status":"failed","reason":"no price","rule":"k_1","current":true}]})).expect("a row");
-        assert_eq!((s["name"].as_str(), s["revision"].as_i64()), (Some("Winter"), Some(2)));
+        assert_eq!((s["life_data"]["name"].as_str(), s["life_data"]["revision"].as_i64()), (Some("Winter"), Some(2)));
         let b = &s["life_data"]["boundaries"][0];
         assert_eq!((b["purpose"].as_str(), b["at"].as_str(), b["retry"].as_bool(), b["rule"].as_str()), (Some("start"), Some("1970-01-01T00:00:00+00:00"), Some(true), Some(id_text("k_1").as_str())));
         assert!(s["life_data"]["edit_error"].is_string(), "a boundary without its input cannot be edited");

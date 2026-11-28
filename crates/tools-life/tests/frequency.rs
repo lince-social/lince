@@ -19,7 +19,7 @@ const SUB: u32 = 90;
 
 fn data(schedule: &str, next_at_ms: Option<i64>, slug: &str, name: &str) -> Value {
     let edit = json!({"uid": format!("r_{slug}"), "revision": 3, "original": {"slug": slug}, "fields": [slug, name, "1 minute", "2026-11-27T10:01:00.000Z"], "original_fields": [slug, name, "1 minute", "2026-11-27T10:01:00.000Z"], "cadence_editable": true, "weekdays": [], "original_weekdays": []});
-    Value::Text(json!({"status": "active", "schedule": schedule, "next_at_ms": next_at_ms, "next": next_at_ms.map(|_| "2026-11-27 10:01:00.000 +00:00"), "edit": edit, "edit_date": "2026-11-27T10:01:00.000Z", "zone": null}).to_string().into())
+    Value::Text(json!({"name": name, "revision": 3, "status": "active", "schedule": schedule, "next_at_ms": next_at_ms, "next": next_at_ms.map(|_| "2026-11-27 10:01:00.000 +00:00"), "edit": edit, "edit_date": "2026-11-27T10:01:00.000Z", "zone": null}).to_string().into())
 }
 
 fn castle() -> (StageDouble, Life, common::FakeClock) {
@@ -29,7 +29,7 @@ fn castle() -> (StageDouble, Life, common::FakeClock) {
     d.pump();
     let now = clock.now();
     let f = |id: u64, slug: &str, name: &str, quantity: f64, next: Option<i64>| {
-        row(id, &[("slug", Value::Text(slug.into())), ("head", Value::Text(name.into())), ("quantity", Value::Float(quantity)), ("revision", Value::Int(3)), ("life_data", data("Every 1 minute", next, slug, name))])
+        row(id, &[("slug", Value::Text(slug.into())), ("quantity", Value::Float(quantity)), ("life_data", data("Every 1 minute", next, slug, name))])
     };
     snapshot(&mut d, SUB, 1, vec![f(21, "practice-clock", "A one-minute practice clock", 1.0, Some(now + 60_000)), f(22, "weekly", "Weekly review", 0.0, None)]);
     d.pump();

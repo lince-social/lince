@@ -23,8 +23,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The live list of scheduled changes: one row per schedule, with `name`, `revision` and
-/// `life_data`: `{"cancelled": bool, "boundaries": [{"uid", "purpose" ("once" | "start" | "end"),
+/// The live list of scheduled changes: one row per schedule, whose `life_data` is `{"name",
+/// "revision", "cancelled": bool, "boundaries": [{"uid", "purpose" ("once" | "start" | "end"),
 /// "at" (the date in UTC, RFC 3339, or null), "status", "reason", "rule" (the boundary's rule as
 /// Content's Record id, text, or null), "retry": bool}], "edit": the draft that edits it, or
 /// "edit_error": why it cannot be edited}`. One more row, without a name, carries `{"new": a new

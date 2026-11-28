@@ -25,6 +25,9 @@ use std::sync::Arc;
 
 /// The most intervals a log holds (WT9, the backend's `MAX_WORK_LOGS`).
 pub const MAX_LOGS: usize = 4096;
+/// The operations reported when the stopwatch was started, and when it was stopped (WT25).
+pub const OP_START: &str = "start the stopwatch";
+pub const OP_STOP: &str = "stop the stopwatch";
 /// The longest timestamp, in bytes (WT9).
 pub const MAX_TIMESTAMP_BYTES: usize = 64;
 /// The longest interval id, in bytes (WT9).
@@ -263,7 +266,8 @@ fn body(w: &mut World, col: NodeIdx, k: Rc<Kept>, clock: Rc<Clock>, offset: linc
     }, move |w| {
         let off = w.untrack(|w| w.read(offset)).unwrap_or(0);
         let (t, l) = w.untrack(|w| (w.read(target), w.read(logs)));
-        start_or_pause(w, &k2, &c2, off, t, l);
+        let item = w.rows.item[col as usize];
+        start_or_pause(w, &k2, &c2, off, t, l, item);
     });
     // The status (WT7, WT10, WT12–WT14): a message, else where the intervals are.
     let k3 = k.clone();
@@ -482,9 +486,11 @@ fn receipt(w: &mut World, k: &Rc<Kept>, id: lince_content::bus::MutationId) {
     });
 }
 
-fn start_or_pause(w: &mut World, k: &Rc<Kept>, clock: &Rc<Clock>, offset: i64, target: Target, logs: Rc<Vec<Interval>>) {
+fn start_or_pause(w: &mut World, k: &Rc<Kept>, clock: &Rc<Clock>, offset: i64, target: Target, logs: Rc<Vec<Interval>>, item: lince_content::vocab::ItemId) {
     let now = clock.now_ms();
     let on = logs.iter().any(running);
+    // WT25: what the tutorial confirms, reported once the change stands.
+    let op = if on { OP_STOP } else { OP_START };
     match target {
         Target::Standalone => {
             let mut l = (*logs).clone();
@@ -502,6 +508,7 @@ fn start_or_pause(w: &mut World, k: &Rc<Kept>, clock: &Rc<Clock>, offset: i64, t
             }
             w.set(k.local, Rc::new(l));
             w.set(k.status, Arc::from("Saved locally"));
+            w.report_operation(item, op);
         }
         Target::Loading => w.set(k.status, Arc::from("Wait for the selected Record to load")),
         Target::Missing => w.set(k.status, Arc::from("Record not found; clear its reference for standalone timing")),
@@ -516,7 +523,10 @@ fn start_or_pause(w: &mut World, k: &Rc<Kept>, clock: &Rc<Clock>, offset: i64, t
                 }
                 w.set(k.pending, None);
                 match result {
-                    Ok(()) => w.set(k.status, Arc::from("Saved")),
+                    Ok(()) => {
+                        w.set(k.status, Arc::from("Saved"));
+                        w.report_operation(item, op);
+                    }
                     Err(reason) => w.set(k.status, reason),
                 }
             });

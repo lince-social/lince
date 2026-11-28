@@ -31,7 +31,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 /// The live list of frequencies the viewer may read, by slug (F7–F8): one row each, with `slug`,
-/// `head` (its name), `quantity`, `revision` and `life_data`: `{"status", "schedule" (its
+/// `quantity` and `life_data`: `{"name", "revision", "status", "schedule" (its
 /// schedule in words, F18–F19), "next_at_ms" (null: no scheduled beat), "next" (the beat in the
 /// device's time, "2026-09-20 09:00:00.000 -03:00"; null: out of range), "edit" (the draft that
 /// edits it), "edit_date" (what "Next date" holds for it now, F41–F42, F46), "zone" (a calendar
@@ -246,7 +246,7 @@ pub fn frequency(store: Rc<Store>, clock: Rc<Clock>, def: FrequencyDef) -> Build
             let ids = form::row_ids(w, c.k.sub);
             Rc::new(ids.into_iter().filter(|id| !hidden.contains(id)).filter(|id| {
                 let r = form::row(w, &c.fields, *id);
-                matches(&filter, &r.slug, &r.head, form::jstr(&r.data, "status"))
+                matches(&filter, &r.slug, &r.name, form::jstr(&r.data, "status"))
             }).collect::<Vec<RecordId>>())
         });
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
@@ -412,7 +412,7 @@ fn save(w: &mut World, cx: &Rc<Ctx>) {
 /// The delete question (F52–F55).
 fn question(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, id: RecordId) {
     let k = &cx.k;
-    let name = w.untrack(|w| form::row(w, &cx.fields, id)).head;
+    let name = w.untrack(|w| form::row(w, &cx.fields, id)).name;
     let row = look::row(w, parent, 8.0);
     look::label(w, row, look::BODY, INK, &if name.is_empty() { QUESTION.to_string() } else { format!("{name}: {QUESTION}") });
     let k1 = k.clone();
@@ -491,7 +491,7 @@ fn frequency_row(w: &mut World, row: NodeIdx, cx: &Rc<Ctx>, r: &form::Row, activ
     let state = if active { "Active" } else { "Inactive · quantity 0" };
     w.semantics(circle, Semantics { role: Role::Image, name: Some(state.into()), ..Default::default() });
     look::tip(w, circle, state, false);
-    let title = if r.slug.is_empty() { r.head.to_string() } else { format!("{} @{}", r.head, r.slug) };
+    let title = if r.slug.is_empty() { r.name.to_string() } else { format!("{} @{}", r.name, r.slug) };
     let name = w.label(line, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), look::text(17.0, INK), &title);
     w.semantics(name, Semantics { role: Role::Label, name: Some(title.as_str().into()), ..Default::default() });
     let (k1, data) = (k.clone(), r.data.clone());
@@ -507,17 +507,17 @@ fn frequency_row(w: &mut World, row: NodeIdx, cx: &Rc<Ctx>, r: &form::Row, activ
         w.set(k1.drafting, true);
         say(w, &k1, "");
     });
-    w.semantics(edit, Semantics { role: Role::Button, name: Some(format!("Edit {}", r.head).into()), ..Default::default() });
+    w.semantics(edit, Semantics { role: Role::Button, name: Some(format!("Edit {}", r.name).into()), ..Default::default() });
     look::tip(w, edit, "Edit", false);
     let k2 = k.clone();
     let del = look::button(w, line, "🗑", move |w| w.set(k2.asking, Some(id)));
-    w.semantics(del, Semantics { role: Role::Button, name: Some(format!("Delete {}", r.head).into()), ..Default::default() });
+    w.semantics(del, Semantics { role: Role::Button, name: Some(format!("Delete {}", r.name).into()), ..Default::default() });
     look::tip(w, del, "Delete", false);
     // F21 changed: the countdown reads the shared second only while this row exists and has a
     // beat; a row without one never ticks.
     let (k3, data) = (k.clone(), r.data.clone());
     let ticking = form::jint(&data, "next_at_ms").is_some() && data.get("next").is_some_and(J::is_string);
-    look::value_label(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), 13.0, MUTED, &format!("Schedule of {}", r.head), move |w| {
+    look::value_label(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), 13.0, MUTED, &format!("Schedule of {}", r.name), move |w| {
         let now = if ticking { k3.clock.second(w) * civil::SECOND } else { 0 };
         details(&data, now).into()
     });

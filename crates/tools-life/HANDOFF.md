@@ -117,8 +117,8 @@ deleted: the next agent's first build is a full one.
   (`u64` Signal), `choose-folder` (`u64` item; answered by `folder-chosen`, JSON text). The Program opens a
   Karma Castle for `open-rule` (the Time Castle's, a rule's uid), `karma::OPEN_RULE_DRAFT` and
   `karma::OPEN_KARMA`. The Frequency Castle emits `frequency-saved` (`Arc<str>` slug).
-- Operations reported: `karma::OP_SAVE_RULE`, `karma::OP_PAUSE_RULE`, `frequency::OP_SAVE` (the Program's
-  lesson engine does not map them yet: tell it the names).
+- Operations reported: `karma::OP_SAVE_RULE`, `karma::OP_PAUSE_RULE`, `frequency::OP_SAVE`,
+  `castle::timer::{OP_START, OP_STOP}` (the Program's lesson engine does not map them yet).
 - Every question, change and live list is named by a constant in the tool's module, with what it sends
   and reads: `karma::{EXECUTION, suggest::SUGGEST, hint::NAMES, history::HISTORY, schedules::*,
   commands::*, ailuros::*, firmware::FIRMWARE}`, `frequency::{FREQUENCIES, SAVE, DELETE}`.
@@ -189,8 +189,8 @@ deleted: the next agent's first build is a full one.
    failures where a test's expectation was written without running it; the code's intent is in PARITY's
    status table and LF-33–LF-42.
 2. Both castles and the Frequency Castle in the running program (round 3's step 1, never done).
-3. The Program's lesson engine: map `karma::OP_SAVE_RULE`, `karma::OP_PAUSE_RULE`, `frequency::OP_SAVE`; the
-   stopwatch's Start and Stop are not reported (its handler has no item at hand).
+3. The Program's lesson engine: map `karma::OP_SAVE_RULE`, `karma::OP_PAUSE_RULE`, `frequency::OP_SAVE` and
+   the stopwatch's `castle::timer::{OP_START, OP_STOP}` (WT25) to its operations.
 4. The Time Castle's remaining lines: TC62 (the projection preview's panel), TC37 and TC41 (cards that slide:
    the Stage's `slide`), band animations (the Stage's), TC106 (band drag: the owner's decision).
 5. For speed, if the Time Castle's tick is looked at again: see `DECISIONS.md`, "Measurements (28 November,

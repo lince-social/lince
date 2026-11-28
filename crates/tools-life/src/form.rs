@@ -97,7 +97,8 @@ impl Texts {
         }
         let t = self.clone();
         w.effect(move |w| {
-            let now: Arc<str> = w.field_value(f).map(|(t, _)| t).unwrap_or_default();
+            // A field that is gone says nothing: its text stays as it was last typed.
+            let Some((now, _)) = w.field_value(f) else { return };
             if t.get(i) != now {
                 if let Some(c) = t.cells.borrow_mut().get_mut(i) {
                     *c = now;
@@ -350,6 +351,7 @@ impl RowFields {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
     pub id: RecordId,
+    /// The row's name: its `life_data`'s, else its `name` cell.
     pub name: Arc<str>,
     pub slug: Arc<str>,
     pub head: Arc<str>,
@@ -379,15 +381,25 @@ fn cell_text(w: &mut World, r: RecordId, f: Option<FieldId>) -> Arc<str> {
     }
 }
 
-/// One row of a live list, tracked: the computation that calls it follows that row's cells.
+/// One row of a live list, tracked: the computation that calls it follows that row's cells. Its
+/// name and revision are those its `life_data` gives (`"name"`, `"revision"`), else its cells': a
+/// list whose rows are Records other tools show keeps what is the list's own out of the Record's
+/// cells, so two queries never write one cell differently.
 pub fn row(w: &mut World, f: &RowFields, id: RecordId) -> Row {
-    let revision = match f.revision.map(|f| w.cell(id, f)) {
-        Some(Value::Int(i)) => i,
-        Some(Value::Float(x)) => x as i64,
-        _ => 0,
+    let data: J = serde_json::from_str(&cell_text(w, id, f.data)).unwrap_or(J::Null);
+    let revision = match data.get("revision").and_then(J::as_i64) {
+        Some(r) => r,
+        None => match f.revision.map(|f| w.cell(id, f)) {
+            Some(Value::Int(i)) => i,
+            Some(Value::Float(x)) => x as i64,
+            _ => 0,
+        },
     };
-    let data = cell_text(w, id, f.data);
-    Row { id, name: cell_text(w, id, f.name), slug: cell_text(w, id, f.slug), head: cell_text(w, id, f.head), revision, data: Rc::new(serde_json::from_str(&data).unwrap_or(J::Null)) }
+    let name = match data.get("name").and_then(J::as_str) {
+        Some(n) => Arc::from(n),
+        None => cell_text(w, id, f.name),
+    };
+    Row { id, name, slug: cell_text(w, id, f.slug), head: cell_text(w, id, f.head), revision, data: Rc::new(data) }
 }
 
 /// The Records of a live list, in its order, tracked on its membership only.

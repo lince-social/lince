@@ -21,8 +21,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The live list of saved commands: one row per command, with `slug`, `head`, `revision` and
-/// `life_data`: `{"uid", "shell": bool, "script" or "program", "arguments": [text], "host": text
+/// The live list of saved commands: one row per command, with `slug`, `head` and `life_data`:
+/// `{"uid", "revision", "shell": bool, "script" or "program", "arguments": [text], "host": text
 /// or null, "unlimited": bool, "sample": text or null, "history": [{"at", "status", "text" (its
 /// error, value or output), "stderr"}]}`, newest run first.
 pub const COMMANDS: &str = "karma.commands";

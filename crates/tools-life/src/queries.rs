@@ -28,8 +28,9 @@ pub enum LifeQuery {
     /// the three, as JSON text `[[uid, revision], …]` (K33, K44).
     KarmaRules,
     /// A list a tool shows whole and live: `what` names it (each tool's module names its own, with
-    /// what its rows hold) and `arg` narrows it. Its rows carry `name`, `slug`, `revision` and
-    /// `quantity` where they have them, and `life_data`: JSON text of everything else.
+    /// what its rows hold) and `arg` narrows it. A row carries `life_data`: JSON text of what the
+    /// list says of it, its `"name"` and `"revision"` included; and, where the row is a Record,
+    /// the Record's own `slug`, `head` and `quantity` as its cells.
     Rows { what: Arc<str>, arg: Arc<str> },
 }
 

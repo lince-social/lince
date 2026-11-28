@@ -431,8 +431,10 @@ code and run later.
   can be stopped, a newer one drops an older answer, and with `follow` the answer comes again when the Cell's
   data changes — three changes at once, then one a second, LF-28); a **change** (`actions::LifeAction::Do { what,
   form }`, answered by a receipt, on the Record it is sent on); a **live list** (`queries::LifeQuery::Rows {
-  what }`: rows with `name`, `slug`, `head`, `revision`, `quantity` and `life_data`, the JSON text of
-  everything else — one field id, 98, for every list). `crate::form` holds what the panels share: kept form
+  what }`: each row's `life_data` is the JSON text of what the list says of it, its name and revision
+  included — one field id, 98, for every list; `slug`, `head` and `quantity` are cells only where the row is
+  a Record and they are the Record's own, so a list never writes a Record's cell differently from the
+  Record's other queries). `crate::form` holds what the panels share: kept form
   texts (`Texts`), the latest question of a kind (`Latest`), a list's rows. The adapter builds the engine's
   typed requests from a form (`crates/next/src/adapter/life/{karma,frequency,firmware}.rs`), so the compiler
   checks every field the backend is given; an answer's JSON is shaped by the adapter — ids named, numbers

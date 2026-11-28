@@ -22,7 +22,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The live list of devices: one row per device, with `name`, `revision` and `life_data`: `{"uid",
+/// The live list of devices: one row per device, whose `life_data` is `{"name", "revision", "uid",
 /// "public_key", "signal_uid", "enabled": bool, "expired": bool, "credential_epoch",
 /// "cooldown_seconds", "minimum", "maximum", "expires_at" (RFC 3339), "last_sequence",
 /// "last_received" (RFC 3339, or null)}`. One more row, without a name, carries `{"audience": the

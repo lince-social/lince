@@ -45,10 +45,12 @@ fn row(r: &J) -> Result<J, String> {
     Ok(json!({
         "uid": f.uid,
         "slug": f.slug,
-        "head": f.definition.purpose,
         "quantity": f.quantity.to_string(),
-        "revision": f.handle_revision,
+        // The frequency's name and revision are the list's own: its Record has a head and a
+        // revision of its own, which other queries show.
         "life_data": {
+            "name": f.definition.purpose,
+            "revision": f.handle_revision,
             "status": f.status,
             "schedule": model::schedule(&f),
             "next_at_ms": f.next_at_ms,

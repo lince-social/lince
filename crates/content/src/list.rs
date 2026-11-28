@@ -636,6 +636,7 @@ fn build_owed(w: &mut World, list: NodeIdx, seen: u32) -> bool {
         };
         let width = w.rows.lbox[list as usize].w;
         crate::layout::layout_subtree(w, row.root, width, fixed);
+        warm_glyphs(w, row.root);
         if let Some(l) = w.lists.get_mut(&list) {
             l.rows.insert(i, row);
         }
@@ -661,6 +662,29 @@ fn build_owed(w: &mut World, list: NodeIdx, seen: u32) -> bool {
         }
     }
     built
+}
+
+/// Defines the glyphs a just-built row's text draws — their outlines' boxes in the glyph table,
+/// the font instances at their sizes — while the step's clock runs, so a cold row's encoding
+/// costs what a warm one does and the step's budget sees the difference (C-123).
+fn warm_glyphs(w: &mut World, root: NodeIdx) {
+    let mut stack = vec![root];
+    while let Some(n) = stack.pop() {
+        if let Some(td) = w.rows.text.get(&n)
+            && let Some(l) = td.layout.clone()
+        {
+            let size = w.styles.t(td.style).size;
+            let mut face = None;
+            for g in &l.glyphs {
+                let _ = w.text.glyph_slot(g.face, g.gid);
+                if face != Some(g.face) {
+                    face = Some(g.face);
+                    let _ = w.text.font_inst(g.face, size);
+                }
+            }
+        }
+        stack.extend(w.rows.children(n));
+    }
 }
 
 impl World {

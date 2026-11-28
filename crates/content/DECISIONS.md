@@ -1213,6 +1213,29 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   clipboard (`StageDouble::clipboard`). Test `protocol`
   `a_field_takes_a_pasted_picture_and_a_button_asks_for_one`.
 
+- **C-128 — A streamed reply's growing block is updated in place, in a chunk of its own; a built
+  list row's glyphs are defined within its step** (queue item 5, agreed with Boards; `05aa`: each
+  update re-parses the open block, shapes the last word, re-breaks the last line and re-encodes
+  one chunk, 20–50 µs; Boards measured 131 µs, its growing block getting a new id at every word, so
+  its rows were made again and the whole message row's 229 primitives encoded). **Reading:**
+  `World::md_block_update(row, was, now, look) -> bool` shows `now` in the rows `md_block` made
+  for `was` when only the text and inline styles changed (the same kind — a paragraph, a heading of
+  the same level, an item of the same number and task state, raw HTML — and nesting): the label
+  takes the new text, colour spans, faces and name, a task's checkbox its new name; anything else
+  answers false, to be made again. `World::md_block_owned` makes the block's row a chunk owner, so
+  an update re-encodes that block alone. With `markdown::recut` (C-126) for the cut, an update costs
+  (`load stream_reply`, a paragraph growing by a word 200 times to about 1,000 characters, fast
+  profile, unlocked and loaded): in place a median of 61–67 µs — the cut and the update 13 µs, the
+  label's layout 30 µs, its encoding 22 µs, 0 nodes made, 472 primitives a chunk — against 47–84 µs
+  made again (2 nodes, 559 primitives). **What is left** of `05aa`'s figure is the label's whole
+  layout and its whole chunk for a long paragraph: a layout that resumes at the last line when a
+  text only grew (Boards' first ask) would take the layout from about 30 to about 5 µs; it is the
+  next step (not built). **C-123's cold first step:** a built row's glyphs are now defined in the
+  glyph table, and its font instances made, as part of building it (`list::warm_glyphs`), so the
+  step's clock sees a cold row's cost and its encoding costs what a warm one does: the cold first
+  step went from 425–640 µs to 320–390 µs (unlocked). Test `markdown`
+  `a_growing_block_is_updated_in_place_in_a_chunk_of_its_own`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

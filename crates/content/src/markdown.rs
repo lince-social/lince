@@ -713,10 +713,50 @@ impl World {
     /// monospace lines on its background, a list marker or a task's checkbox before an item's
     /// text, a rule, a table row's cells, a picture shown by demand. Lists and quotes indent.
     pub fn md_block(&mut self, parent: NodeIdx, b: &Block, look: &MdLook, on_task: Option<TaskFn>) -> NodeIdx {
+        self.md_block_in(parent, b, look, on_task, false)
+    }
+
+    /// [`World::md_block`] with its row as a chunk owner: a change of it re-encodes it alone, not
+    /// what holds it (a streamed reply's growing last block in a message, C-128).
+    pub fn md_block_owned(&mut self, parent: NodeIdx, b: &Block, look: &MdLook, on_task: Option<TaskFn>) -> NodeIdx {
+        self.md_block_in(parent, b, look, on_task, true)
+    }
+
+    /// Shows block `now` in the rows [`World::md_block`] made for `was`, when only its text and
+    /// inline styles changed — the same kind (a paragraph, a heading of the same level, an item of
+    /// the same number and task state, or raw HTML), list and quote nesting: its label takes the
+    /// new text, colours, faces and name, and nothing is made again (a streamed reply's growing
+    /// block, `05aa`). `false` when the block must be made again (C-128).
+    pub fn md_block_update(&mut self, row: NodeIdx, was: &Block, now: &Block, look: &MdLook) -> bool {
+        let same_shape = was.kind == now.kind && was.indent == now.indent && was.quote == now.quote;
+        if !same_shape || !matches!(now.kind, BlockKind::Paragraph | BlockKind::Html | BlockKind::Heading(_) | BlockKind::Item { .. }) || !self.rows.is_live(row) {
+            return false;
+        }
+        // The label is the row's last child; an item's marker comes before it.
+        let kids: Vec<NodeIdx> = self.rows.children(row).collect();
+        let Some(&label) = kids.last() else { return false };
+        if !self.rows.text.contains_key(&label) {
+            return false;
+        }
+        self.set_rich_text(label, now.text.clone(), colours(now, look));
+        self.set_text_faces(label, faces(now, matches!(now.kind, BlockKind::Heading(_))));
+        match &now.kind {
+            BlockKind::Heading(_) => self.semantics(label, Semantics { role: Role::Label, name: Some(now.text.clone()), ..Default::default() }),
+            BlockKind::Item { task: Some(done), .. } => {
+                if let Some(&mark) = kids.get(kids.len().wrapping_sub(2)) {
+                    self.semantics(mark, Semantics { role: Role::CheckBox, name: Some(now.text.clone()), checked: Some(*done), ..Default::default() });
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    fn md_block_in(&mut self, parent: NodeIdx, b: &Block, look: &MdLook, on_task: Option<TaskFn>, owned: bool) -> NodeIdx {
         let indent = b.indent.saturating_sub(1) as f32 * look.body.size * 1.2;
         let mut row_l = LayoutStyle::row().w(Sizing::Fill(1.0)).gap(look.body.size * 0.4);
         row_l.padding[0] = indent;
-        let row = self.node(parent, NodeKind::Box, row_l, Visual::NONE);
+        let row = if owned { self.owner_node(parent, NodeKind::Box, row_l, Visual::NONE) } else { self.node(parent, NodeKind::Box, row_l, Visual::NONE) };
         for _ in 0..b.quote.min(4) {
             self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(3.0)).h(Sizing::Fill(1.0)), Visual { fill: look.rule, radius: 1.5, ..Visual::NONE });
         }

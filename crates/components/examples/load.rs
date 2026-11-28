@@ -632,6 +632,88 @@ fn markdown_open() -> String {
     format!("A 2,000-block body opened in a 480 px list (its blocks landing): {}", out.join("; "))
 }
 
+/// A streamed reply (`05aa`: 20–50 µs per update; Boards measured 131 µs): a message of three
+/// paragraphs whose last one grows by a word at each update, its blocks cut again with
+/// `markdown::recut`. Before: the growing block made again (its id changes with its text); after:
+/// its row updated in place (`World::md_block_update`), a row with its own chunk
+/// (`World::md_block_owned`), so neither the message's other rows nor its chunk are touched.
+fn stream_reply() -> String {
+    use lince_content::markdown::{parse, recut, Block};
+    let mut d = double([1280.0, 800.0]);
+    let mut out = Vec::new();
+    for (k, in_place) in [(1u32, false), (2, true)] {
+        let text = d.w().signal(String::from("First paragraph of the reply, with *some* style.\n\nA second one, a little longer than the first, about the question.\n\nThe answer"));
+        d.w().add_item(k, "Message", Rc::new(move |w: &mut World, _, root| {
+            let look = lince_components::card::md_look(w);
+            let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+            let first: Arc<[Block]> = Arc::from(parse(&w.peek(text).unwrap_or_default()));
+            for b in &first[..first.len() - 1] {
+                w.md_block(col, b, &look, None);
+            }
+            // The open last block: made again at each change, or made once and updated in place.
+            let held: Rc<std::cell::RefCell<(String, Vec<Block>, NodeIdx)>> = Rc::new(std::cell::RefCell::new((String::new(), first.to_vec(), lince_content::rows::NIL)));
+            let tail = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+            if in_place {
+                let row = w.md_block_owned(tail, first.last().unwrap(), &look, None);
+                held.borrow_mut().2 = row;
+                held.borrow_mut().0 = w.peek(text).unwrap_or_default();
+                let h = held.clone();
+                w.effect(move |w| {
+                    let now_src = w.get(text);
+                    let (was_src, was, row) = h.borrow().clone();
+                    if now_src == was_src {
+                        return;
+                    }
+                    let now = recut(&was_src, &was, &now_src);
+                    if let (Some(a), Some(b)) = (was.last(), now.last())
+                        && !w.md_block_update(row, a, b, &look)
+                    {
+                        panic!("the growing paragraph keeps its shape");
+                    }
+                    *h.borrow_mut() = (now_src, now, row);
+                });
+            } else {
+                w.effect(move |w| {
+                    let now_src = w.get(text);
+                    let (was_src, was, _) = held.borrow().clone();
+                    let now = if was_src.is_empty() { was.clone() } else { recut(&was_src, &was, &now_src) };
+                    if let Some(b) = now.last() {
+                        w.md_block(tail, b, &look, None);
+                    }
+                    *held.borrow_mut() = (now_src, now, lince_content::rows::NIL);
+                });
+            }
+        }));
+        d.place(k, [(k as f32 - 1.0) * 700.0, 0.0], [640.0, 400.0], Lod::Live);
+        d.pump();
+        let (n0, p0, c0) = (d.c.w.stats.nodes_built, d.c.w.stats.prims_encoded, d.c.w.stats.chunks_encoded);
+        let r0 = d.c.records.len();
+        let mut t = Vec::new();
+        for i in 0..200 {
+            let (us, _) = timed(&mut d, |d| {
+                let mut s = d.c.w.peek(text).unwrap_or_default();
+                s.push_str(if i % 7 == 6 { " **bold** word" } else { " word" });
+                d.c.w.set(text, s);
+            });
+            t.push(us);
+        }
+        let (m, p95, max) = spread(t);
+        let per = |a: u64, b: u64| (b - a) as f64 / 200.0;
+        // The turns' parts, medians: dependents (the re-cut and the update), layout, encoding.
+        let recs: Vec<_> = d.c.records.get(r0..).unwrap_or(&[]).iter().filter(|r| r.chunks > 0).copied().collect();
+        let part = |f: &dyn Fn(&lince_content::content::TurnRec) -> u64| spread(recs.iter().map(|r| f(r) as f64 / 1e3).collect()).0;
+        let (dep, lay, enc) = if recs.is_empty() { (0.0, 0.0, 0.0) } else { (part(&|r| r.t_flush - r.t_handlers), part(&|r| r.t_layout - r.t_flush), part(&|r| r.t_publish - r.t_layout)) };
+        out.push(format!(
+            "{}: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per update (dependents {dep:.1}, layout {lay:.1}, encoding {enc:.1}); {:.1} nodes built, {:.1} chunks and {:.1} primitives encoded per update",
+            if in_place { "updated in place" } else { "made again" },
+            per(n0, d.c.w.stats.nodes_built),
+            per(c0, d.c.w.stats.chunks_encoded),
+            per(p0, d.c.w.stats.prims_encoded),
+        ));
+    }
+    format!("A streamed reply's growing paragraph, 200 updates of a word: {}", out.join("; "))
+}
+
 /// 1,000 cards that show their Record's description as Markdown blocks: Content time per card
 /// built, memory per card.
 fn markdown_cards() -> String {
@@ -1179,7 +1261,7 @@ type Scenario = (&'static str, fn() -> String);
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 21] = [
+    let scenarios: [Scenario; 22] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
@@ -1198,6 +1280,7 @@ fn main() {
         ("pictures_landing", pictures_landing),
         ("markdown_document", markdown_document),
         ("markdown_open", markdown_open),
+        ("stream_reply", stream_reply),
         ("markdown_cards", markdown_cards),
         ("summary_pictures", summary_pictures),
         ("thumbs_from_live", thumbs_from_live),

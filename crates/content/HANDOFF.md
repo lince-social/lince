@@ -54,6 +54,13 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`�
   compositor's clipboard yet, text included) and `ShellRequest::Paste { mimes }`; when it lands, fill
   `mimes` from `World::paste_mimes(seq)` in `ask_paste`.
 
+- **A streamed reply's block in place** (C-128, item 5 with Boards): `World::md_block_update(row,
+  was, now, look) -> bool`, `World::md_block_owned`; `load stream_reply` measures it (61–67 µs per
+  update for a paragraph growing to about 1,000 characters, unlocked: cut and update 13, layout 30,
+  encoding 22). Next: a label layout that resumes at its last line when its text only grew. Also a
+  built list row's glyphs are defined within its step (`list::warm_glyphs`): C-123's cold first
+  step 320–390 µs.
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

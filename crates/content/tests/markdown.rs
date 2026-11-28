@@ -161,3 +161,50 @@ fn strong_and_emphasis_are_set_in_their_faces() {
     assert_eq!(line, [vec![0; 3], vec![2; 4], vec![0; 3], vec![3; 5], vec![0; 6]].concat());
     assert!(faces_of(&d, "Plan").iter().all(|f| *f == 2), "a heading in the bold face");
 }
+
+/// C-128 (Boards' streamed replies, `05aa`): a block that only grew — the same kind, nesting,
+/// number and task state — is shown in the rows made for it before: its label takes the new
+/// text, styles and name, and nothing is made again; in a row of its own chunk, only that chunk
+/// is encoded again. Another shape is refused, to be made again.
+#[test]
+fn a_growing_block_is_updated_in_place_in_a_chunk_of_its_own() {
+    let mut d = double();
+    let row: Rc<std::cell::Cell<lince_content::rows::NodeIdx>> = Rc::new(std::cell::Cell::new(lince_content::rows::NIL));
+    let r2 = row.clone();
+    d.w().add_item(1, "Message", Rc::new(move |w: &mut World, _, root| {
+        let blocks = parse("A first paragraph.\n\nThe answer is");
+        w.md_block(root, &blocks[0], &look(), None);
+        r2.set(w.md_block_owned(root, &blocks[1], &look(), None));
+    }));
+    d.place(1, [0.0, 0.0], [500.0, 300.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let was = parse("A first paragraph.\n\nThe answer is").pop().unwrap();
+    let (built, chunks) = (d.c.w.stats.nodes_built, d.c.w.stats.chunks_encoded);
+    let now = parse("A first paragraph.\n\nThe answer is **forty-two**").pop().unwrap();
+    assert!(d.w().md_block_update(row.get(), &was, &now, &look()));
+    d.pump();
+    assert_eq!(texts(&d, 1), vec!["A first paragraph.".to_string(), "The answer is forty-two".to_string()]);
+    assert_eq!(d.c.w.stats.nodes_built, built, "nothing made again");
+    assert_eq!(d.c.w.stats.chunks_encoded - chunks, 1, "the block's own chunk alone");
+    // The new text's styles: "forty-two" is bold.
+    let label = d.c.w.rows.children(row.get()).last().unwrap();
+    assert!(d.c.w.rows.text[&label].faces.as_ref().is_some_and(|f| f.iter().any(|(r, b)| r.start == 14 && *b == lince_content::text::face_bits::BOLD)));
+    // A block that became a heading must be made again.
+    let heading = parse("# The answer").pop().unwrap();
+    assert!(!d.w().md_block_update(row.get(), &now, &heading, &look()));
+    // A task item's checkbox keeps its name with the text.
+    let item = parse("- [ ] buy").pop().unwrap();
+    let grown = parse("- [ ] buy milk").pop().unwrap();
+    let r3: Rc<std::cell::Cell<lince_content::rows::NodeIdx>> = Rc::new(std::cell::Cell::new(lince_content::rows::NIL));
+    let r4 = r3.clone();
+    let it = item.clone();
+    d.w().add_item(2, "Task", Rc::new(move |w: &mut World, _, root| {
+        r4.set(w.md_block(root, &it, &look(), None));
+    }));
+    d.place(2, [0.0, 400.0], [500.0, 100.0], Lod::Live);
+    d.pump();
+    assert!(d.w().md_block_update(r3.get(), &item, &grown, &look()));
+    d.pump();
+    assert!(d.find(Role::CheckBox, "buy milk").is_some(), "the checkbox is named by the new text");
+}

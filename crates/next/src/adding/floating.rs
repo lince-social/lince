@@ -143,7 +143,10 @@ impl Placed{
             if shape.is_none() && row.slot.is_some(){row.unbind(stage);}
             let same=match (&row.geometry,&shape){(Some(a),Some(b))=>Arc::ptr_eq(a,b),(None,None)=>true,_=>false};
             if !same || shape.is_some() && !stage.has_effect_mesh(ws,row.pid){
-                if stage.set_effect_mesh(ws,row.pid,shape.as_deref()){row.geometry=shape.clone();}
+                // Mesh programs use the product's Y-up axes. The Stage's
+                // elevation is Z, the same basis change as a Canvas pose.
+                let geometry=shape.as_deref().map(stage_geometry);
+                if stage.set_effect_mesh(ws,row.pid,geometry.as_ref()){row.geometry=shape.clone();}
             }
             let body=shape.is_some()&&row.geometry.is_some();
             let textured=body && !volume && face.program.contains("fn shade(");
@@ -167,4 +170,16 @@ fn placement(record:Pose,half:[f32;3],face:&Face,camera:Option<Quat>,solid:bool)
     let offset=centre+facing.rotate(Vec3::Z)*(depth*record.scale);
     (Pose{pos:[record.pos[0]+f64::from(offset.x),record.pos[1]+f64::from(offset.y),record.pos[2]+f64::from(offset.z)],
         rot:facing.to_array(),scale:record.scale},[side,side,depth])
+}
+
+fn stage_geometry(source:&Geometry)->Geometry{
+    let mut geometry=source.clone();
+    for vertex in &mut geometry.vertices{
+        vertex.position.swap(1,2);
+        vertex.normal.swap(1,2);
+    }
+    // Exchanging two axes reverses handedness. Keep the outward face and
+    // its authored UVs together for each triangle.
+    for triangle in geometry.indices.chunks_exact_mut(3){triangle.swap(1,2);}
+    geometry
 }

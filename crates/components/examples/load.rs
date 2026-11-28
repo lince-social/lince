@@ -559,12 +559,21 @@ fn markdown_document() -> String {
     let t1 = std::time::Instant::now();
     let next: Arc<[Block]> = Arc::from(parse(&edited));
     let reparse_us = t1.elapsed().as_secs_f64() * 1e6;
+    // The same edit re-cut around the change (C-126), as a typed key's: median of 20.
+    let mut recuts = Vec::new();
+    for _ in 0..20 {
+        let t2 = std::time::Instant::now();
+        let again = lince_content::markdown::recut(&src, &blocks, &edited);
+        recuts.push(t2.elapsed().as_secs_f64() * 1e6);
+        assert_eq!(again.len(), next.len());
+    }
+    let (recut_us, _, _) = spread(recuts);
     let built = d.c.w.stats.nodes_built;
     let s = sig.get().unwrap();
     let (edit_us, _) = timed(&mut d, |d| d.c.w.set(s, next));
     let rows = d.c.w.lists[&list].rows.len();
     format!(
-        "Markdown document of 2,000 blocks ({} KB): cut in {parse_us:.0} µs (a worker's part), shown in {first_us:.0} µs of Content time; read upward, 300 steps of 240 px: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per step, {rows} rows exist; one block edited: cut again in {reparse_us:.0} µs, {edit_us:.1} µs of Content time, {} nodes made again",
+        "Markdown document of 2,000 blocks ({} KB): cut in {parse_us:.0} µs (a worker's part), shown in {first_us:.0} µs of Content time; read upward, 300 steps of 240 px: median {m:.1} µs, p95 {p95:.1} µs, max {max:.1} µs per step, {rows} rows exist; one block edited: cut again in {reparse_us:.0} µs (re-cut around the edit {recut_us:.1} µs), {edit_us:.1} µs of Content time, {} nodes made again",
         src.len() / 1024,
         d.c.w.stats.nodes_built - built
     )

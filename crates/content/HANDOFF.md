@@ -41,6 +41,12 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`�
   (`FieldState::history`); Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y (`Edit::Redo`); `World::hold_field_history`;
   `set_field_text` restarts the history except for a refused undo's reset. `Splice::removed`.
 
+- **A body re-cut around an edit** (C-126, item 3 with Records): `markdown::recut(old_src, &old,
+  new_src)` re-cuts from the last top-level block after a blank line before the change to the first
+  one after it that comes back unchanged; other blocks keep ids; whole cut as the fallback. 54–92 µs
+  against a whole cut's 2.3–6.6 ms for one edit in 2,000 blocks (loaded machine). Records uses it
+  in the description (inline small, worker large).
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

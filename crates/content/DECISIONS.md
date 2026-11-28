@@ -1168,6 +1168,28 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   steps too. Tests: `text::undo::tests` (3), protocol
   `a_local_field_undoes_and_redoes_its_own_text`, `a_session_field_undoes_step_by_step_and_redoes`.
 
+- **C-126 — A body is cut again only around an edit** (queue item 3's second half, agreed with
+  Records; `05ai` §3: typing in a paragraph re-cuts that paragraph, Enter makes two blocks with
+  their neighbours untouched; Records' RE-16 cut the whole body again on a worker at every edit,
+  about 0.95 ms of its CPU for 2,000 blocks). **Reading:** `markdown::recut(old_src, &old, new_src)`
+  finds the change (common prefix and suffix, compared 64 bytes at a time) and cuts again only a
+  window: it begins at the last block at or before the change that starts at the top level right
+  after a blank line (nothing is open there, and the text before it did not change), and ends at
+  the first such block after the change — whose blank line is after the change too — that the
+  window's cut gives back unchanged, at its old place moved by the edit (then the parser was at the
+  top level there, and what follows is the same text: the old blocks, moved). Up to four ends are
+  tried; past them, or with link reference definitions (they reach across the document), or near
+  the block limit, the whole text is cut. Blocks outside the window keep their ids; a window block
+  that did not change keeps its id too (matched at its old place); a changed one gets an id made
+  from the edit, unique in the document. **Checked** against whole cuts over 400 random edits of a
+  body with every kind of block (fences and tables opened and closed, lists, quotes, setext
+  headings, lazy lines, blank lines added and removed): the same blocks every time, ids unique, and
+  most edits windowed. **Measured** (`load markdown_document`, fast profile, not under the lock — a
+  loaded machine): one block edited in a 2,000-block body (132 KB), the whole cut 2.3–6.6 ms, the
+  re-cut around the edit 54–92 µs (the scans of the two texts and a new vector of 2,000 blocks; the
+  window itself is a few µs). Records calls it inline for small edits, on its worker for large ones.
+  Test `markdown::tests::a_recut_matches_a_whole_cut_and_keeps_the_ids_it_did_not_change`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

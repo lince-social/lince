@@ -396,6 +396,189 @@ pub fn parse(src: &str) -> Vec<Block> {
     out
 }
 
+/// The blocks of `new_src`, an edit of `old_src` whose blocks are `old` (C-126; `05ai` §3: typing
+/// in a paragraph cuts that paragraph again, Enter in it makes two blocks, their neighbours
+/// untouched). Only the blocks around the change are cut again: from the last block at or before
+/// it that starts at the top level after a blank line, to the first such block after it that the
+/// new cut gives back unchanged; every other block keeps its id and moves by the edit's length, and
+/// a block of the window that did not change keeps its id too. The whole text is cut again when the
+/// window cannot be bounded: link reference definitions (they reach across the document), a fence
+/// or a table left open past the next few blocks, a body at the block limit.
+pub fn recut(old_src: &str, old: &[Block], new_src: &str) -> Vec<Block> {
+    recut_counted(old_src, old, new_src).0
+}
+
+/// [`recut`], and whether it cut only a window (false: the whole text).
+fn recut_counted(old_src: &str, old: &[Block], new_src: &str) -> (Vec<Block>, bool) {
+    if old.is_empty() || old.len() + 64 >= MAX_BLOCKS || has_link_definitions(old_src) || has_link_definitions(new_src) {
+        return (parse(new_src), false);
+    }
+    let (a, b) = (old_src.as_bytes(), new_src.as_bytes());
+    // The change: old[p..old_end] became new[p..new_end].
+    let mut p = common_prefix(a, b);
+    while !old_src.is_char_boundary(p) || !new_src.is_char_boundary(p) {
+        p -= 1;
+    }
+    let mut s = common_suffix(a, b, (a.len() - p).min(b.len() - p));
+    while !old_src.is_char_boundary(a.len() - s) || !new_src.is_char_boundary(b.len() - s) {
+        s -= 1;
+    }
+    let (old_end, new_end) = (a.len() - s, b.len() - s);
+    if p == old_end && p == new_end {
+        return (old.to_vec(), true);
+    }
+    let delta = new_end as i64 - old_end as i64;
+    // The restart: the last block starting at the top level after a blank line, at or before the
+    // first block the change reaches (a change in the gap after a block reaches it: it may join it
+    // to the next).
+    let touched = old.partition_point(|x| (x.source.end as usize) < p).min(old.len() - 1);
+    let restart = (0..=touched).rev().find(|&k| old[k].source.start as usize <= p && top_level_start(old_src, &old[k]).is_some());
+    let (r, start) = restart.map_or((0, 0), |k| (k, old[k].source.start as usize));
+    let shift = |x: &Block| -> Block {
+        let mut y = x.clone();
+        let m = |v: u32| (v as i64 + delta) as u32;
+        y.source = m(y.source.start)..m(y.source.end);
+        y.task_at = y.task_at.map(m);
+        y
+    };
+    // The sync: a block after the change, starting at the top level after a blank line that is
+    // after the change too, which the window's cut ends with unchanged.
+    let mut tries = 0;
+    let mut j = touched + 1;
+    while j < old.len() && tries < 4 {
+        let x = &old[j];
+        let blank = top_level_start(old_src, x);
+        if (x.source.start as usize) < old_end || blank.is_none_or(|at| at < old_end) {
+            j += 1;
+            continue;
+        }
+        tries += 1;
+        let end = (x.source.end as i64 + delta) as usize;
+        if end > new_src.len() || end < start || !new_src.is_char_boundary(end) {
+            break;
+        }
+        let mut window = parse(&new_src[start..end]);
+        for w in &mut window {
+            let m = |v: u32| v + start as u32;
+            w.source = m(w.source.start)..m(w.source.end);
+            w.task_at = w.task_at.map(m);
+        }
+        let want = shift(x);
+        if window.last().is_some_and(|w| same_block(w, &want) && w.source == want.source && w.task_at == want.task_at) {
+            window.pop();
+            return (assemble(old, r, j, window, p, new_end, delta, new_src.len(), shift), true);
+        }
+        j += 1;
+    }
+    if j >= old.len() {
+        // No block after the change to meet again: the window runs to the end.
+        let mut window = parse(&new_src[start..]);
+        for w in &mut window {
+            let m = |v: u32| v + start as u32;
+            w.source = m(w.source.start)..m(w.source.end);
+            w.task_at = w.task_at.map(m);
+        }
+        return (assemble(old, r, old.len(), window, p, new_end, delta, new_src.len(), shift), true);
+    }
+    (parse(new_src), false)
+}
+
+/// `old[..r]`, the window's blocks, then `old[j..]` moved by `delta`. A window block that did not
+/// change keeps its old id (one before the change at its old place, one after it at its old place
+/// moved by `delta`); a changed one gets an id made from the edit, unique in the document.
+#[expect(clippy::too_many_arguments, reason = "the parts of one splice")]
+fn assemble(old: &[Block], r: usize, j: usize, mut window: Vec<Block>, p: usize, new_end: usize, delta: i64, len: usize, shift: impl Fn(&Block) -> Block) -> Vec<Block> {
+    let mid = &old[r..j];
+    for (k, w) in window.iter_mut().enumerate() {
+        let (ws, we) = (w.source.start as usize, w.source.end as usize);
+        let was = if we <= p {
+            mid.iter().find(|o| o.source == w.source && same_block(o, w))
+        } else if ws >= new_end {
+            let at = (ws as i64 - delta) as u32;
+            mid.iter().find(|o| o.source.start == at && same_block(o, w))
+        } else {
+            None
+        };
+        w.id = match was {
+            Some(o) => o.id,
+            None => {
+                let mut h = FxHasher::default();
+                w.kind.hash(&mut h);
+                w.text.hash(&mut h);
+                (p, len, k, ws).hash(&mut h);
+                h.finish()
+            }
+        };
+    }
+    let mut out = Vec::with_capacity(r + window.len() + old.len() - j);
+    out.extend_from_slice(&old[..r]);
+    out.extend(window);
+    out.extend(old[j..].iter().map(shift));
+    out
+}
+
+/// Two blocks show the same thing (their ids and places aside).
+fn same_block(a: &Block, b: &Block) -> bool {
+    a.kind == b.kind && a.indent == b.indent && a.quote == b.quote && a.text == b.text && a.spans == b.spans
+}
+
+/// Where the blank line before block `b` begins, when `b` starts at the top level (not in a list or
+/// a quote, not a table's body row) right after a blank line or at the start: there a cut can begin
+/// with nothing open. `None` otherwise.
+fn top_level_start(src: &str, b: &Block) -> Option<usize> {
+    if b.indent != 0 || b.quote != 0 || matches!(b.kind, BlockKind::TableRow { head: false, .. }) {
+        return None;
+    }
+    let at = b.source.start as usize;
+    if at == 0 {
+        return Some(0);
+    }
+    let before = src.as_bytes().get(..at)?;
+    let nl = before.iter().rposition(|&c| c == b'\n')?;
+    if !before[nl + 1..].iter().all(|c| *c == b' ' || *c == b'\t') {
+        return None;
+    }
+    let line = before[..nl].iter().rposition(|&c| c == b'\n').map_or(0, |i| i + 1);
+    before[line..nl].iter().all(|c| matches!(c, b' ' | b'\t' | b'\r')).then_some(line)
+}
+
+/// Whether a text holds a link reference definition (`[label]: destination` at a line's start).
+fn has_link_definitions(src: &str) -> bool {
+    if !src.contains("]:") {
+        return false;
+    }
+    src.lines().any(|l| {
+        let t = l.trim_start_matches(' ');
+        l.len() - t.len() <= 3 && t.starts_with('[') && t.contains("]:")
+    })
+}
+
+/// How many bytes two texts share at their start (compared 64 at a time).
+fn common_prefix(a: &[u8], b: &[u8]) -> usize {
+    let n = a.len().min(b.len());
+    let mut i = 0;
+    while i + 64 <= n && a[i..i + 64] == b[i..i + 64] {
+        i += 64;
+    }
+    while i < n && a[i] == b[i] {
+        i += 1;
+    }
+    i
+}
+
+/// How many bytes, at most `max`, two texts share at their end.
+fn common_suffix(a: &[u8], b: &[u8], max: usize) -> usize {
+    let (la, lb) = (a.len(), b.len());
+    let mut i = 0;
+    while i + 64 <= max && a[la - i - 64..la - i] == b[lb - i - 64..lb - i] {
+        i += 64;
+    }
+    while i < max && a[la - i - 1] == b[lb - i - 1] {
+        i += 1;
+    }
+    i
+}
+
 /// The leaf of a paragraph or of text that starts: a list item's first one when an item is open.
 fn item_leaf(item: Option<OpenItem>, at: u32) -> Leaf {
     match item {
@@ -737,6 +920,74 @@ mod tests {
         let mut t = src.to_string();
         t.replace_range(r, s);
         assert_eq!(t, "- [ ] buy milk\n- [ ] call\n");
+    }
+
+    /// C-126: a re-cut around an edit gives what a whole cut gives (ids aside), over hundreds of
+    /// random edits of a body with every kind of block — fences and tables opened and closed, lists,
+    /// quotes, blank lines added and removed — and the blocks it did not change keep their ids.
+    #[test]
+    fn a_recut_matches_a_whole_cut_and_keeps_the_ids_it_did_not_change() {
+        let mut text = String::new();
+        for i in 0..60 {
+            text.push_str(match i % 12 {
+                0 => "# Heading\n\n",
+                1 => "A paragraph with *emphasis* and `code`.\n\n",
+                2 => "- one\n- [ ] two\n  - nested\n\n",
+                3 => "```rust\nfn main() {}\n```\n\n",
+                4 => "> quoted\n> more\n\n",
+                5 => "| a | b |\n|---|---|\n| 1 | 2 |\n\n",
+                6 => "---\n\n",
+                7 => "1. first\n2. second\n\n",
+                8 => "![a cat](cat.png)\n\n",
+                9 => "Setext\n===\n\n",
+                10 => "Lazy line\ncontinued here\n\n",
+                _ => "Plain words again.\n\n",
+            });
+        }
+        let snippets = ["x", " ", "\n", "\n\n", "```", "- ", "# ", "> ", "|", "*", "1. ", "---\n", "[ ] ", "é", "===\n", "    "];
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let mut blocks = parse(&text);
+        let mut windowed = 0u32;
+        for step in 0..400 {
+            let mut at = next(text.len() + 1);
+            while !text.is_char_boundary(at) {
+                at -= 1;
+            }
+            let mut new = text.clone();
+            if next(3) == 0 && at < text.len() {
+                let mut end = (at + 1 + next(20)).min(text.len());
+                while !text.is_char_boundary(end) {
+                    end += 1;
+                }
+                new.replace_range(at..end, "");
+            } else {
+                new.insert_str(at, snippets[next(snippets.len())]);
+            }
+            let (got, w) = recut_counted(&text, &blocks, &new);
+            windowed += w as u32;
+            let want = parse(&new);
+            assert_eq!(got.len(), want.len(), "step {step}: block count after editing at {at}");
+            for (g, w) in got.iter().zip(&want) {
+                assert!(same_block(g, w) && g.source == w.source && g.task_at == w.task_at, "step {step}: {g:?} != {w:?}");
+            }
+            let ids: std::collections::HashSet<u64> = got.iter().map(|b| b.id).collect();
+            assert_eq!(ids.len(), got.len(), "step {step}: ids stay unique");
+            // Blocks well before the change are the same blocks, with their ids.
+            if w {
+                for (g, o) in got.iter().zip(&blocks).take_while(|(_, o)| (o.source.end as usize) + 2 < at) {
+                    assert!(g.id == o.id || !same_block(g, o), "step {step}: an unchanged block before the change kept its id");
+                }
+            }
+            text = new;
+            blocks = got;
+        }
+        assert!(windowed > 200, "most edits re-cut only around the change: {windowed}");
     }
 
     /// Nested lists indent; quotes count their depth.

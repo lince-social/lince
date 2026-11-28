@@ -2665,6 +2665,111 @@ differently from what it says; **interim** something that stands in until a late
 
 ## Round 12: Stage · shell
 
+- **DS-87 — Compact groups (C2 d): a tile's members share its slot, one shown; the tabs are an
+  ordinary element in a band the Stage keeps** (`01` "Layouts", `02c` §6.1–6.2, `05m` §3; the
+  scene's `Tile::members` and `active`). `shell::tabs`; `Stage::set_tab_strip`;
+  `command::TAB_NEXT`, `TAB_PREVIOUS`, `TAB_JOIN_LEFT`, `TAB_JOIN_RIGHT`, `TAB_DETACH`,
+  `TAB_MOVE_EARLIER`, `TAB_MOVE_LATER`, `TAB_DISSOLVE`; `UiEvent::TileGroup`;
+  `ShellRequest::TabStrip`.
+  - **The members that are not shown hide and stay members.** In a tiled workspace a tile with
+    several members places the one at `active`; the others are hidden by the Stage (no frame
+    callbacks, never hit) and kept apart from rows hidden for a reason of their own
+    (`Tiling::tab_hidden`), so membership — which leaves out hidden rows — keeps them. Their own
+    visibility rule cannot show them meanwhile, and they show again when they leave the tile,
+    become the shown member, or tiling ends (on a free canvas every member shows at its own place;
+    the tiles are kept, so the group is back when tiling is). The keyboard never stays on a member
+    that hides: the shown one takes it.
+  - **The keyboard coming to a waiting member shows it** (`tile_focus`): a click cannot reach a
+    hidden member, but the switcher, `ShellRequest::Activate`, the Program's focus and the tab
+    strip's request do.
+  - **The tab strip is not the Stage's drawing** (deviation from `02c` §6.2 "a tab strip prim is
+    drawn above the slot"; `05u` #38, the owner's rule: no separate class of interface elements).
+    The Stage tells Content each group — a name that lasts while the tile holds several members,
+    its members in order, the one shown — when it forms, changes or ends (`UiEvent::TileGroup`, sent
+    only on a change). An element that asks (`ShellRequest::TabStrip { item, group, height }`) is
+    kept in a band at the top of the group's tile, as wide as the tile and `height` tall (at most
+    half the tile), the shown member taking the rest; it is a canvas row in strip coordinates,
+    placed when the tile is arranged, so scrolling the strip moves it with the camera at no cost
+    per frame. It takes no tile of its own, waits hidden while the shown member fills the output,
+    and is hidden and dismissed (`PopupDismissed`) when the group ends. With no such element the
+    member has the whole tile and the group works by commands and by focus: the Stage's part is
+    whole without it. The default tab strip (titles as buttons that send `ShellRequest::Activate`)
+    is an ordinary element for Elements or the Program to make.
+  - **Commands** act on the tile of the element or window with the keyboard (else the strip's
+    focus): the next or previous member, round the tile; joining the tile to the left or right (in
+    scrolling columns the tile at the same height in the neighbouring column, else the neighbour in
+    the order) as its shown member; leaving for a column of its own after it; moving one place among
+    the members; ending the group, each member in a column of its own, in order. **Reading:** which
+    member shows is not a saved action by itself — it is the tile's focus, as the strip's scroll and
+    focus are the workspace's, and a tab switch should not be an undo step; the next saved action
+    of the arrangement carries it (`Tile::active`). The other commands are one saved action each.
+  - `Strip::take` keeps the shown member shown when a member before it leaves (it showed the next
+    one).
+  - Not yet: joining a group by dropping a tile onto another (a drop reorders columns), a member
+    dragged out of the strip, the default tab strip element.
+  - **Cost.** Nothing at rest or per frame; an arrangement pass also walks the tiles' members once.
+  - Tests: `groups_null` `members_of_a_compact_group_share_a_tile_and_one_shows`,
+    `a_tab_strip_is_an_element_kept_in_a_band_above_its_groups_tile`; `tiling` unit test (a member
+    taken from before the shown one).
+
+- **DS-88 — Scratch items (C2 d): parked until called, to wherever the user is** (`05m` §3 "parked
+  off to the side until called"; the scene's `PlacementFlags::SCRATCH`). `shell::scratch`;
+  `command::TOGGLE_SCRATCH`, `SCRATCH_CALL`.
+  - **The flag is saved, the call is not.** `TOGGLE_SCRATCH` makes the element or window with the
+    keyboard a scratch item — parked at once: hidden, out of the tiles, the keyboard back to what
+    had it — or an ordinary one again, saved as its flags (DS-86's rule: only for rows whose whole
+    flags the Program gave). At load every scratch item is parked.
+  - **A call brings it to the canvas the user is at** (`SCRATCH_CALL`): the workspace of the output
+    with the pointer — moved there on the Stage alone when it lives in another —, centred in the
+    work rectangle (an element pinned to the screen: where its pin puts it, in that canvas's screen
+    layer), above everything, with the keyboard. Called again while it has the keyboard, it is
+    parked, back in the workspace and at the place it had, and the keyboard returns; several scratch
+    items are called in turn, the one parked longest ago first. **Reading:** nothing of a call is
+    saved — not the workspace, not the place: a parked item is in no particular place, and saving
+    every call would fill the journal and the undo history with moves the user did not make. A
+    called scratch item the user moves by hand keeps that place as its own.
+  - A parked scratch item's visibility rule cannot show it; the switcher lists it and calls it.
+  - Not handled: a scratch owner's cards do not hide with it (as a minimised owner's); the product's
+    chooser of scratch items is an element's to make (the switcher lists them meanwhile).
+  - Tests: `groups_null` `a_scratch_item_is_parked_until_called`.
+
+- **DS-89 — The most-recently-used switcher (C2 d), and showing a placement on request** (`01`
+  "Layouts"; the product's recent switcher). `shell::switcher`; `Stage::activate`;
+  `command::SWITCH_RECENT`, `SWITCH_RECENT_BACK`; `UiEvent::Switcher`; `ShellRequest::Activate`.
+  - **The order of use** is kept at every change of keyboard focus (one list of at most 256 rows
+    reordered). The entries are the elements and windows of every canvas workspace by last use,
+    then the ones never used from the top of each stacking order: not cards (their owner's), graph
+    bodies, tab strips, anything pinned to the screen (always at hand) or that ignores input;
+    hidden ones only when showing them brings them back — minimised, a parked scratch item, a
+    compact group's waiting member.
+  - **A session lasts while the chord's modifiers are held.** Run by a chord with `Ctrl`, `Alt` or
+    the logo key, the command opens a session on the entry after the one with the keyboard (before
+    it for `SWITCH_RECENT_BACK`); each further command or arrow key moves the choice; letting a
+    held modifier go — or `Return` or `space` — shows the chosen one; `Escape` ends it with
+    nothing changed, and so does the host losing the keyboard or a modal taking the keys. While it
+    is open the Stage takes every key (the binding table first sees the session). Run with no such
+    modifier (a button, the palette) it switches at once. Default chords: the logo key with `Tab`,
+    and with `Shift+Tab` back (only chords with the logo key reach the table while something has
+    the keyboard, DS-56).
+  - **The list is an element's to show** (`05u` #38): `UiEvent::Switcher(Opened { entries, selected
+    } | Moved { selected } | Closed { chosen })`; the session runs whether or not anything shows
+    it. Content forwards it to tools as a shell event when one wants it.
+  - **Showing the chosen one** (`Stage::activate`, `ShellRequest::Activate` — also for a tab, a
+    dock, a window list): no longer minimised (saved as its flags, the user's act); a parked
+    scratch item called; its workspace shown on the output with the pointer when no output shows
+    it; its workspace's tiles taken again at once, so a row just shown has its column before the
+    keyboard comes; then the keyboard, which shows a waiting member and scrolls the strip, the
+    camera following.
+  - Also: `MINIMISE` no longer leaves the keyboard on the element it hid (it goes back to what
+    had it), and clearing the minimised flag does not show a waiting member or a parked scratch
+    item. An element shown again joins the strip as any row does, in a new column after the one
+    with the keyboard (`tiling_null`'s per-item-states test expected it last: that came from the
+    keyboard staying on the hidden element, whose column no longer existed).
+  - **Cost.** One short list reordered per focus change; a pass over the canvas workspaces' rows
+    when a session opens; nothing otherwise.
+  - Tests: `groups_null` `the_switcher_steps_through_what_was_used_last_and_shows_the_one_chosen`;
+    `switcher` and `bindings` unit tests.
+
 - **DS-90 — Copy and paste: the Stage keeps who holds each selection, never the data; a program's
   pipe is read and written on a worker** (main's first item of round 12; `02e` §10.2, `01` §6
   "clipboard and primary selection shared between programs and native editors"). Before it, the

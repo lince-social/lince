@@ -104,6 +104,8 @@ impl<H: Host> Stage<H> {
             self.drop_window_pin(item);
             self.forget_pid(row);
             self.shell.tiling.forget_row(row);
+            self.shell.scratch.forget(row);
+            self.shell.recent.forget(row);
             self.shell.free_row(row);
             if let Some(it) = self.items.get_mut(item as usize) {
                 it.row = NO_ROW;

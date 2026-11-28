@@ -3,7 +3,8 @@
 //! [`lince_wire::screen::command`].
 //!
 //! The table holds what the shell runs itself; by default `Delete` (and the keypad's) deletes the
-//! selection (`05ac` §6), `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes (DS-84). The
+//! selection (`05ac` §6), `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes (DS-84), and the
+//! logo key with `Tab` steps the most-recently-used switcher (`Shift` back; DS-89). The
 //! Program can rebind (`Stage::set_binding`), as the shortcut editor's saved table will. The Stage
 //! consults it only while no capture, no modal and no keyboard focus would take the key (DS-35): a
 //! field types its own `Delete` and undoes its own text. A chord's letter compares case-free, so
@@ -24,6 +25,9 @@ pub mod keysym {
     pub const END: u32 = 0xff57;
     pub const Y: u32 = 0x79;
     pub const Z: u32 = 0x7a;
+    pub const TAB: u32 = 0xff09;
+    /// What `Shift+Tab` types.
+    pub const ISO_LEFT_TAB: u32 = 0xfe20;
 }
 
 /// The modifiers a chord compares: Shift, Ctrl, Alt and the logo key; locks do not count.
@@ -79,6 +83,11 @@ impl Default for Bindings {
         map.insert(Chord::new(Mods(Mods::CTRL), keysym::Z), command::UNDO);
         map.insert(Chord::new(Mods(Mods::CTRL | Mods::SHIFT), keysym::Z), command::REDO);
         map.insert(Chord::new(Mods(Mods::CTRL), keysym::Y), command::REDO);
+        // The most-recently-used switcher (DS-89): held by the logo key, `Shift` goes back.
+        map.insert(Chord::new(Mods(Mods::SUPER), keysym::TAB), command::SWITCH_RECENT);
+        for k in [keysym::TAB, keysym::ISO_LEFT_TAB] {
+            map.insert(Chord::new(Mods(Mods::SUPER | Mods::SHIFT), k), command::SWITCH_RECENT_BACK);
+        }
         Bindings { map }
     }
 }

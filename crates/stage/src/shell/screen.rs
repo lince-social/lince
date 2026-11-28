@@ -674,10 +674,24 @@ impl<H: Host> Stage<H> {
             Visible::EditMode => self.screen.edit,
             Visible::Shown(b) => b,
         };
-        // An element pinned to a hidden window hides with it whatever its rule (DS-74).
-        let shown = shown && !self.hidden_with_window(row);
+        // An element pinned to a hidden window hides with it whatever its rule (DS-74); so does a
+        // compact group's waiting member and a parked scratch item (DS-87, DS-88).
+        let shown = shown && !self.hidden_with_window(row) && !self.held_hidden(row);
         if self.shell.placements.hidden(row) == shown {
             self.set_hidden(row, !shown);
+        }
+    }
+
+    /// Shows `row` again after the Stage stopped hiding it for a reason of its own (a compact
+    /// group's member shown again, a scratch item called): its visibility rule decides when it has
+    /// one, else it shows.
+    pub(crate) fn show_row(&mut self, row: Row) {
+        if self.screen.visible.contains_key(&row) {
+            self.apply_visible(row);
+        } else if self.screen.reveals.contains_key(&row) {
+            self.update_reveals(now_ns());
+        } else {
+            self.set_hidden(row, false);
         }
     }
 
@@ -750,7 +764,7 @@ impl<H: Host> Stage<H> {
                 self.screen.reveals.insert(row, r);
             }
             let keyboard = focus.is_some() && (focus == item || focus == Some(r.trigger) || sibling == Some(r.trigger));
-            let shown = (self.screen.edit || keyboard || r.over || r.until.is_some()) && !self.hidden_with_window(row);
+            let shown = (self.screen.edit || keyboard || r.over || r.until.is_some()) && !self.hidden_with_window(row) && !self.held_hidden(row);
             if (row as usize) < self.shell.placements.flags.len() && self.shell.placements.hidden(row) == shown {
                 self.set_hidden(row, !shown);
             }
@@ -789,6 +803,10 @@ impl<H: Host> Stage<H> {
     /// Keyboard focus moved from `from` to native item `to` (the Stage's decision or Content's):
     /// `to` remembers where to give it back when it is dismissed.
     pub(crate) fn note_focus_taken(&mut self, from: Target, to: Target) {
+        // What takes the keyboard is the latest used (the switcher's order, DS-89).
+        if from != to {
+            self.recent_used(to);
+        }
         if let Target::Native(item) = to
             && from != to
         {
@@ -1297,7 +1315,7 @@ impl<H: Host> Stage<H> {
 
     /// The pin to a window of the element at row `row`, if it has one, goes (a pin to the screen,
     /// a fill, a popup or a tooltip replaces it, or the element was removed).
-    fn unpin_from_window(&mut self, row: Row) {
+    pub(crate) fn unpin_from_window(&mut self, row: Row) {
         let pl = &self.shell.placements;
         if pl.flags.get(row as usize).is_some_and(|f| f & pl_flags::ANCHORED != 0)
             && let Some(&ContentRef::Native(item)) = pl.content.get(row as usize)

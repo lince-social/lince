@@ -396,13 +396,19 @@ fn per_item_states_follow_their_flags_and_are_saved() {
     r.command(command::TOGGLE_FULLSCREEN);
     r.wait_box(a, "A back in its slot", ([-200.0, 0.0], [400.0, 480.0]));
     assert_eq!(flags_saved(&mut r), vec![(PIDS[0], F::MAXIMISED), (PIDS[0], 0), (PIDS[0], F::FULLSCREEN), (PIDS[0], 0)]);
-    // C minimised: hidden and out of the strip, B closing up; the Program's flags show it again.
+    // C minimised: hidden and out of the strip, B closing up, the keyboard back with what had it
+    // before C (A: nothing hidden keeps it, DS-87). The Program's flags show it again: a new
+    // column after the one with the keyboard, as any row that joins.
     r.focus(c);
     r.command(command::MINIMISE);
     r.wait_box(b, "B in column 2", ([200.0, 0.0], [400.0, 480.0]));
     assert_eq!(flags_saved(&mut r), vec![(PIDS[2], F::MINIMISED)]);
+    let (tx, rx) = mpsc::channel();
+    r.stage.send(StageCtl::HitProbe { item: a, reply: tx });
+    assert_eq!(rx.recv_timeout(PATIENCE).expect("probe").focus_item, Some(a), "the keyboard went back to A");
     r.call(move |s| s.set_item_flags(c, F(0)));
-    r.wait_box(c, "C shown and tiled again", ([600.0, 0.0], [400.0, 480.0]));
+    r.wait_box(c, "C shown and tiled again, after A", ([200.0, 0.0], [400.0, 480.0]));
+    r.wait_box(b, "B after it", ([600.0, 0.0], [400.0, 480.0]));
     // On a free canvas, maximised fills the work rectangle and gives the element back; an undo's
     // replayed flags do the same.
     r.command(command::LAYOUT_FREE);

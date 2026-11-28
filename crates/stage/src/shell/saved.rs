@@ -176,6 +176,8 @@ impl<H: Host> Stage<H> {
         let mut ops = Vec::new();
         for &(row, resized) in rows {
             self.change_ops(row, resized, &mut ops);
+            // A called scratch item the user moved keeps that place as its own (DS-88).
+            self.scratch_moved(row);
         }
         self.save_action(ops);
     }

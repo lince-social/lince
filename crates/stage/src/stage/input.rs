@@ -2933,8 +2933,10 @@ impl<H: Host> Stage<H> {
     /// The host lost the keyboard (its window was unfocused): every held key is released to
     /// whoever has the focus, so nothing keeps repeating.
     pub fn host_keyboard_left(&mut self, t_dev: Ns) {
-        // The window losing the keyboard interrupts a live rectangle (`05al` §1).
+        // The window losing the keyboard interrupts a live rectangle (`05al` §1), and abandons a
+        // switcher session: the releases below are not the user's choice (DS-89).
         self.cancel_live_rect();
+        self.switcher_end(false);
         for r in self.seat.keyboard.release_all() {
             self.seat.mods = r.mods;
             self.route_key(InputClass::Key, r.keysym, r.code, false, false, r.mods, None, t_dev);

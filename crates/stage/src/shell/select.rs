@@ -484,6 +484,10 @@ impl<H: Host> Stage<H> {
         if !pressed && self.camera_key_released(keysym) {
             return true;
         }
+        // An open switcher session takes every key but its own commands' chords (DS-89).
+        if self.switcher_key(keysym, pressed, mods) == Some(true) {
+            return true;
+        }
         // `Escape` during a live rectangle gives back the selection it replaced (`05al` §1).
         if keysym == KEY_ESCAPE && self.seat.select_before.is_some() {
             if pressed {
@@ -519,10 +523,17 @@ impl<H: Host> Stage<H> {
             return pressed && self.camera_key_pressed(keysym, bit);
         }
         // A command the Stage does not run itself is Content's (`02e` §10.2 step 4: content
-        // commands as `UiEvent::Command`, in input order): Overview, the palette (DS-56).
-        if pressed && !self.run_command(cmd) {
-            let seq = self.next_input_seq();
-            self.send_ui(UiEvent::Command { seq, item: None, command: cmd });
+        // commands as `UiEvent::Command`, in input order): Overview, the palette (DS-56). The
+        // chord's modifiers are known while it runs: the switcher's session lasts while they are
+        // held (DS-89).
+        if pressed {
+            self.shell.recent.chord = mods.0;
+            let ran = self.run_command(cmd);
+            self.shell.recent.chord = 0;
+            if !ran {
+                let seq = self.next_input_seq();
+                self.send_ui(UiEvent::Command { seq, item: None, command: cmd });
+            }
         }
         true
     }

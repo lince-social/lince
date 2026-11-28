@@ -17,8 +17,11 @@ pub(crate) mod previews;
 pub(crate) mod recycle;
 pub(crate) mod remove;
 pub(crate) mod saved;
+pub(crate) mod scratch;
 pub(crate) mod screen;
 pub(crate) mod select;
+pub(crate) mod switcher;
+pub(crate) mod tabs;
 pub(crate) mod tiling;
 pub(crate) mod traverse;
 pub mod undo;
@@ -178,6 +181,10 @@ pub struct Shell {
     pub(crate) tiling: tiling::Tiling,
     /// Who holds the clipboard and the primary selection, and what waits on them (DS-90).
     pub(crate) clipboard: clipboard::Clipboard,
+    /// The scratch items: parked, or called (DS-88).
+    pub(crate) scratch: scratch::Scratch,
+    /// The order in which rows last had the keyboard, and the switcher's session (DS-89).
+    pub(crate) recent: switcher::Recent,
 }
 
 impl Shell {

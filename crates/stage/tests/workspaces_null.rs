@@ -491,8 +491,12 @@ fn a_canvas_in_3d_leaves_it_for_a_flat_workspace_and_comes_back_through_the_came
     assert_eq!(p.views[0].0, r.ws_c);
     let (world, c) = p.views[0].2.expect("C shows in 3D");
     assert_eq!((world, c.pos, c.aspect), (r.world, cam(0.0).pos, 800.0 / 480.0));
-    // The 3D camera moves; the command shows the previous workspace, A, flat.
+    // The 3D camera moves; the command shows the previous workspace, A, flat. (The probe answers
+    // once the camera is set: a control message and a transaction travel in two rings, and this
+    // view composes all the time, so a frame could apply the transaction before the turn that
+    // reads the camera.)
     r.stage.send(StageCtl::Workspaces(WorkspacesCtl::SpatialCamera { view: 0, camera: cam(250.0) }));
+    assert_eq!(in_3d(&ws_probe(&mut r.stage), 0), Some((r.world, cam(250.0).pos)));
     send(&mut r.content, 1, |t| t.shell.push(ShellRequest::Command { command: command::WORKSPACE_PREVIOUS }));
     shown(&mut r.content, r.ws_a);
     let p = ws_probe(&mut r.stage);

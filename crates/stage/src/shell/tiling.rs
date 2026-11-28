@@ -33,10 +33,11 @@
 use crate::host::Host;
 use crate::input::route::Target;
 use crate::shell::placements::{Authority, ContentRef, Row, pl_flags};
+use crate::shell::tabs::TabStripRec;
 use crate::stage::Stage;
 use lince_scene::{Arrangement, HeightSpec, Pid, PlacementFlags, PlacementValue, SceneOp, TileMode, WidthSpec, WorkspaceValue, WorldPos};
 use lince_wire::screen::command;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The largest side of a slot, px.
 const SLOT_LIMIT: f32 = 65_536.0;
@@ -57,6 +58,16 @@ pub(crate) struct TileRec {
     pub members: Vec<Row>,
     pub active: usize,
     pub height: HeightSpec,
+    /// The compact group's name for Content while the tile holds several members in a tiled
+    /// workspace (`UiEvent::TileGroup`; DS-87), else 0.
+    pub group: u32,
+}
+
+impl TileRec {
+    /// A tile of one member, sharing its column's height by weight.
+    pub fn one(row: Row) -> TileRec {
+        TileRec { members: vec![row], active: 0, height: HeightSpec::Auto(1.0), group: 0 }
+    }
 }
 
 /// One column of the strip.
@@ -134,7 +145,7 @@ impl Strip {
     }
 
     /// The column and tile that hold `row`.
-    fn find(&self, row: Row) -> Option<(usize, usize)> {
+    pub(crate) fn find(&self, row: Row) -> Option<(usize, usize)> {
         self.columns.iter().enumerate().find_map(|(c, col)| col.tiles.iter().position(|t| t.members.contains(&row)).map(|t| (c, t)))
     }
 
@@ -143,14 +154,17 @@ impl Strip {
     }
 
     /// Takes `row` out of its tile; a tile or column left empty goes.
-    fn take(&mut self, row: Row) -> bool {
+    pub(crate) fn take(&mut self, row: Row) -> bool {
         let Some((c, t)) = self.find(row) else {
             return false;
         };
         let tile = &mut self.columns[c].tiles[t];
         let k = tile.members.iter().position(|&m| m == row).unwrap_or(0);
         tile.members.remove(k);
-        if tile.active >= tile.members.len() {
+        // The member shown stays the one shown; when it is the one that left, the next takes over.
+        if k < tile.active {
+            tile.active -= 1;
+        } else if tile.active >= tile.members.len() {
             tile.active = tile.members.len().saturating_sub(1);
         }
         if tile.members.is_empty() {
@@ -182,6 +196,18 @@ pub(crate) struct Tiling {
     /// Rows that fill the output or the work rectangle because of their flags, and what to give
     /// back when they stop.
     pub flag_fills: HashMap<Row, FlagFill>,
+    /// Members of compact groups that wait hidden behind their tile's shown member (DS-87): hidden
+    /// by the Stage, and still members of their tile.
+    pub tab_hidden: HashSet<Row>,
+    /// The last compact group's name given.
+    pub next_group: u32,
+    /// The element kept in the band above each compact group's tile, by group
+    /// (`ShellRequest::TabStrip`), and those elements' rows: they take no tile of their own.
+    pub tab_strips: HashMap<u32, TabStripRec>,
+    pub strip_rows: HashSet<Row>,
+    /// What Content was last told of each compact group: its workspace, its members in order and
+    /// the one shown.
+    pub groups_told: HashMap<u32, (u8, Vec<Row>, usize)>,
 }
 
 /// A row's placement flags as the Stage knows them.
@@ -209,9 +235,13 @@ impl Tiling {
         self.fits.remove(&row);
         self.flags.remove(&row);
         self.flag_fills.remove(&row);
+        self.tab_hidden.remove(&row);
+        if self.strip_rows.remove(&row) {
+            self.tab_strips.retain(|_, t| t.row != row);
+        }
     }
 
-    fn bits(&self, row: Row) -> u32 {
+    pub(crate) fn bits(&self, row: Row) -> u32 {
         self.flags.get(&row).map_or(0, |f| f.bits)
     }
 
@@ -345,7 +375,7 @@ pub(crate) fn next_width(presets: &[WidthSpec], now: f32, w: f32, g: f32, step: 
 const NEW_COLUMN: WidthSpec = WidthSpec::Half;
 
 fn new_column(row: Row) -> Col {
-    Col { width: NEW_COLUMN, tiles: vec![TileRec { members: vec![row], active: 0, height: HeightSpec::Auto(1.0) }] }
+    Col { width: NEW_COLUMN, tiles: vec![TileRec::one(row)] }
 }
 
 impl<H: Host> Stage<H> {
@@ -353,15 +383,20 @@ impl<H: Host> Stage<H> {
 
     /// Whether `row` takes a slot when its workspace is tiled: a shown element or program window
     /// of the canvas — not a card (its owner places it), a body of a graph, a removed or hidden
-    /// row, nor anything pinned to the screen (a screen workspace is never tiled).
+    /// row, a compact group's tab strip, nor anything pinned to the screen (a screen workspace is
+    /// never tiled). A member that waits hidden behind its tile's shown member stays one (DS-87).
     fn tile_eligible(&self, row: Row) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;
-        if i >= pl.flags.len() || pl.flags[i] & (pl_flags::REMOVED | pl_flags::HIDDEN) != 0 || pl.authority[i] == Authority::Physics {
+        if i >= pl.flags.len() || pl.flags[i] & pl_flags::REMOVED != 0 || pl.authority[i] == Authority::Physics {
             return false;
         }
-        // Floating keeps its own geometry above the tiles; minimised is not shown (C2 b).
-        if self.shell.tiling.bits(row) & (PlacementFlags::FLOATING | PlacementFlags::MINIMISED) != 0 {
+        if pl.flags[i] & pl_flags::HIDDEN != 0 && !self.shell.tiling.tab_hidden.contains(&row) {
+            return false;
+        }
+        // Floating keeps its own geometry above the tiles; minimised is not shown (C2 b); a
+        // scratch item is parked or shown above the tiles (DS-88).
+        if self.shell.tiling.bits(row) & (PlacementFlags::FLOATING | PlacementFlags::MINIMISED | PlacementFlags::SCRATCH) != 0 || self.shell.tiling.strip_rows.contains(&row) {
             return false;
         }
         match pl.content[i] {
@@ -433,7 +468,7 @@ impl<H: Host> Stage<H> {
                 .iter()
                 .filter_map(|t| {
                     let members: Vec<Row> = t.members.iter().filter_map(|&p| self.saved.row_of(p)).filter(|&r| self.shell.placements.workspace.get(r as usize) == Some(&ws)).collect();
-                    (!members.is_empty()).then(|| TileRec { active: usize::from(t.active).min(members.len() - 1), members, height: t.height })
+                    (!members.is_empty()).then(|| TileRec { active: usize::from(t.active).min(members.len() - 1), members, height: t.height, group: 0 })
                 })
                 .collect();
             if !tiles.is_empty() {
@@ -483,14 +518,30 @@ impl<H: Host> Stage<H> {
     }
 
     /// The arrangement commands (`command::LAYOUT_*`, `TOGGLE_TILING`, the column widths, the
-    /// Tiled view, directional focus and move); whether `cmd` is one.
+    /// Tiled view, directional focus and move, the per-item states, compact groups, scratch
+    /// items, the switcher); whether `cmd` is one.
     pub(crate) fn tiling_command(&mut self, cmd: u32) -> bool {
-        if !(command::LAYOUT_FREE..=command::MINIMISE).contains(&cmd) {
+        if !(command::LAYOUT_FREE..=command::SWITCH_RECENT_BACK).contains(&cmd) {
             return false;
         }
-        if cmd >= command::TOGGLE_FLOATING {
-            self.item_state_command(cmd);
-            return true;
+        match cmd {
+            command::TOGGLE_FLOATING..=command::MINIMISE | command::TOGGLE_SCRATCH => {
+                self.item_state_command(cmd);
+                return true;
+            }
+            command::TAB_NEXT..=command::TAB_DISSOLVE => {
+                self.tab_command(cmd);
+                return true;
+            }
+            command::SCRATCH_CALL => {
+                self.scratch_call();
+                return true;
+            }
+            command::SWITCH_RECENT | command::SWITCH_RECENT_BACK => {
+                self.switch_recent(cmd == command::SWITCH_RECENT_BACK);
+                return true;
+            }
+            _ => {}
         }
         let Some(view) = self.canvas_view(self.seat.output) else {
             return true;
@@ -591,6 +642,8 @@ impl<H: Host> Stage<H> {
         if let (Some((centre, zoom, rot)), Some(w)) = (camera, self.shell.workspaces.get_mut(ws as usize)) {
             w.camera = Some(crate::shell::view::FlatCamera { centre, zoom, rot });
         }
+        // On a free canvas every member of a compact group shows, at its own place (DS-87).
+        self.sync_tabs(ws);
     }
 
     /// Puts `row` back as it was before tiling placed it, and forgets that.
@@ -616,7 +669,8 @@ impl<H: Host> Stage<H> {
         self.tile_owner_moved(row);
     }
 
-    /// `row` leaves `ws`'s strip; with `restore` it takes its own geometry back.
+    /// `row` leaves `ws`'s strip; with `restore` it takes its own geometry back, and shows again
+    /// if it waited hidden behind its tile's shown member.
     fn untile_row(&mut self, ws: u8, row: Row, restore: bool) {
         if let Some(s) = self.shell.tiling.strips.get_mut(&ws) {
             s.take(row);
@@ -624,8 +678,21 @@ impl<H: Host> Stage<H> {
         }
         if restore {
             self.restore_authored(ws, row);
-        } else if let Some(s) = self.shell.tiling.strips.get_mut(&ws) {
-            s.authored.remove(&row);
+            self.tab_show(row);
+        } else {
+            self.shell.tiling.tab_hidden.remove(&row);
+            if let Some(s) = self.shell.tiling.strips.get_mut(&ws) {
+                s.authored.remove(&row);
+            }
+        }
+    }
+
+    /// `row` leaves the tiles of its workspace, if it is in one, with its own geometry back (it
+    /// became a compact group's tab strip).
+    pub(crate) fn leave_tiles(&mut self, row: Row) {
+        if self.tiled_member(row) {
+            let ws = self.shell.placements.workspace[row as usize];
+            self.untile_row(ws, row, true);
         }
     }
 
@@ -640,17 +707,28 @@ impl<H: Host> Stage<H> {
         }
         let spaces: Vec<u8> = self.shell.tiling.strips.iter().filter(|(_, s)| s.tiled()).map(|(&w, _)| w).collect();
         for ws in spaces {
-            let dirty = self.shell.tiling.strips.get(&ws).is_some_and(|s| s.dirty);
-            let rect = self.output_of_workspace(ws).and_then(|o| self.work_rect(o).map(|r| (o, r)));
-            let moved = rect.is_some() && self.shell.tiling.strips.get(&ws).is_some_and(|s| s.arranged_for != rect);
-            if dirty {
-                self.reconcile(ws);
-            }
-            if dirty || moved {
-                self.arrange_ws(ws);
-                if moved {
-                    self.follow_strip(ws);
-                }
+            self.tiling_look(ws);
+        }
+    }
+
+    /// The tick's look at one workspace, also made at once where its result is needed in the same
+    /// turn (a row shown again that takes the keyboard, DS-89): when something touched it while
+    /// tiled its members are taken again, and when that or its output's work rectangle changed
+    /// it is arranged again.
+    pub(crate) fn tiling_look(&mut self, ws: u8) {
+        if !self.shell.tiling.strips.get(&ws).is_some_and(|s| s.tiled()) {
+            return;
+        }
+        let dirty = self.shell.tiling.strips.get(&ws).is_some_and(|s| s.dirty);
+        let rect = self.output_of_workspace(ws).and_then(|o| self.work_rect(o).map(|r| (o, r)));
+        let moved = rect.is_some() && self.shell.tiling.strips.get(&ws).is_some_and(|s| s.arranged_for != rect);
+        if dirty {
+            self.reconcile(ws);
+        }
+        if dirty || moved {
+            self.arrange_ws(ws);
+            if moved {
+                self.follow_strip(ws);
             }
         }
     }
@@ -703,8 +781,10 @@ impl<H: Host> Stage<H> {
     /// Places `ws`'s members in their slots for the work rectangle of the output that shows it
     /// (nothing while no output does): each keeps its own geometry aside the first time, takes
     /// its slot's box (unscaled and unturned), and is stacked under the workspace's other rows; the
-    /// strip's scroll stays inside the strip.
-    fn arrange_ws(&mut self, ws: u8) {
+    /// strip's scroll stays inside the strip. A compact group's tab strip, when an element is one,
+    /// takes a band at the top of its tile and the shown member the rest; the members that are
+    /// not shown hide (DS-87).
+    pub(crate) fn arrange_ws(&mut self, ws: u8) {
         let Some(o) = self.output_of_workspace(ws) else {
             return;
         };
@@ -725,8 +805,6 @@ impl<H: Host> Stage<H> {
             None => self.strip_origin(ws, o, rect),
         };
         let view_w = f64::from(rect[2]) / f64::from(s.zoom.max(1e-3));
-        let shown: Vec<Row> = s.shown();
-        let hidden: Vec<Row> = s.columns.iter().flat_map(|c| c.tiles.iter().flat_map(|t| t.members.iter().enumerate().filter(|(k, _)| *k != t.active).map(|(_, &m)| m))).collect();
         {
             let s = self.shell.tiling.strips.get_mut(&ws).expect("strip");
             s.origin = Some(origin);
@@ -740,10 +818,25 @@ impl<H: Host> Stage<H> {
         }
         for &(row, slot, _) in &slots {
             self.keep_authored(ws, row);
-            // A member filling the output (or the work rectangle) keeps its slot for its return.
+            let band = self.tab_band(ws, row);
+            // A member filling the output (or the work rectangle) keeps its slot for its return;
+            // its tab strip waits hidden meanwhile.
             if self.shell.tiling.flag_fills.contains_key(&row) {
+                if let Some((group, ..)) = band {
+                    self.tab_strip_shown(group, false);
+                }
                 continue;
             }
+            // The tab strip's band, at most half the tile; the member has the rest.
+            let slot = match band {
+                Some((group, strip, height)) => {
+                    let b = height.clamp(1.0, (slot[3] * 0.5).max(1.0));
+                    self.tab_strip_shown(group, true);
+                    self.place_tiled(strip, [slot[2], b], [origin[0] + f64::from(slot[0] + slot[2] * 0.5), origin[1] + f64::from(slot[1] + b * 0.5)]);
+                    [slot[0], slot[1] + b, slot[2], (slot[3] - b).max(1.0)]
+                }
+                None => slot,
+            };
             let fit = self.shell.tiling.fits.get(&row).copied().unwrap_or_default();
             let size = match fit {
                 Fit::Fill => [slot[2], slot[3]],
@@ -755,8 +848,9 @@ impl<H: Host> Stage<H> {
             let centre = [origin[0] + f64::from(slot[0] + size[0] * 0.5), origin[1] + f64::from(slot[1] + size[1] * 0.5)];
             self.place_tiled(row, size, centre);
         }
-        // Compact groups' other members wait hidden behind their tile (C2 d); none yet hide.
-        let _ = (shown, hidden);
+        // Compact groups' other members wait hidden behind their tile, and Content hears what
+        // changed of the groups (DS-87).
+        self.sync_tabs(ws);
     }
 
     /// The world point at the top-left of output `o`'s work rectangle `rect` under the camera
@@ -806,7 +900,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// An owner's Areas and cards follow its box.
-    fn tile_owner_moved(&mut self, row: Row) {
+    pub(crate) fn tile_owner_moved(&mut self, row: Row) {
         if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
             && self.is_owner(item)
         {
@@ -832,7 +926,7 @@ impl<H: Host> Stage<H> {
 
     /// The canvases of `ws` show its strip: they slide there following its focused member, or are
     /// put there at once when nothing is focused.
-    fn follow_strip(&mut self, ws: u8) {
+    pub(crate) fn follow_strip(&mut self, ws: u8) {
         let focus = self.shell.tiling.strips.get(&ws).and_then(|s| s.focus).filter(|&r| self.tiled_member(r));
         if let Some(row) = focus {
             self.follow_row(row);
@@ -868,6 +962,16 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let ws = self.shell.placements.workspace[row as usize];
+        // A member that waits behind its tile's shown member becomes the one shown (DS-87).
+        let waiting = self.shell.tiling.strips.get_mut(&ws).and_then(|s| {
+            let (c, t) = s.find(row)?;
+            let tile = &mut s.columns[c].tiles[t];
+            let k = tile.members.iter().position(|&m| m == row)?;
+            (k != tile.active).then(|| tile.active = k)
+        });
+        if waiting.is_some() {
+            self.arrange_ws(ws);
+        }
         let Some(s) = self.shell.tiling.strips.get_mut(&ws) else {
             return false;
         };
@@ -985,7 +1089,7 @@ impl<H: Host> Stage<H> {
             s.columns.remove(c0)
         } else {
             s.take(row);
-            Col { width, tiles: vec![TileRec { members: vec![row], active: 0, height: HeightSpec::Auto(1.0) }] }
+            Col { width, tiles: vec![TileRec::one(row)] }
         };
         if alone && at > c0 {
             at -= 1;
@@ -1204,11 +1308,23 @@ impl<H: Host> Stage<H> {
         let changed = old ^ bits;
         let ws = self.shell.placements.workspace[row as usize];
         if changed & PlacementFlags::MINIMISED != 0 {
-            self.set_hidden(row, bits & PlacementFlags::MINIMISED != 0);
+            if bits & PlacementFlags::MINIMISED != 0 {
+                // The keyboard does not stay on what is no longer shown: back to what had it.
+                let before = self.seat.before;
+                self.focus_away(row, before);
+                self.set_hidden(row, true);
+            } else if !self.held_hidden(row) {
+                // A compact group's waiting member and a parked scratch item stay hidden.
+                self.set_hidden(row, false);
+            }
         }
         if changed & PlacementFlags::FLOATING != 0 && bits & PlacementFlags::FLOATING != 0 {
             // Above the tiles.
             self.restack(row);
+        }
+        // A scratch item is parked at once; one that stops being one shows where it was (DS-88).
+        if changed & PlacementFlags::SCRATCH != 0 {
+            self.scratch_changed(row, bits & PlacementFlags::SCRATCH != 0);
         }
         let tiled_columns = self.shell.tiling.strips.get(&ws).is_some_and(|s| s.mode == TileMode::Columns) && self.tiled_member(row);
         let want = if bits & PlacementFlags::FULLSCREEN != 0 {
@@ -1276,9 +1392,9 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// `TOGGLE_FLOATING`, `TOGGLE_MAXIMISED`, `TOGGLE_FULLSCREEN`, `TOGGLE_WINDOWED_FULLSCREEN` and
-    /// `MINIMISE` for the element or window with the keyboard (else the one selected): one saved
-    /// action when its flags are the scene's.
+    /// `TOGGLE_FLOATING`, `TOGGLE_MAXIMISED`, `TOGGLE_FULLSCREEN`, `TOGGLE_WINDOWED_FULLSCREEN`,
+    /// `MINIMISE` and `TOGGLE_SCRATCH` for the element or window with the keyboard (else the one
+    /// selected): one saved action when its flags are the scene's.
     fn item_state_command(&mut self, cmd: u32) {
         let row = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item),
@@ -1298,9 +1414,16 @@ impl<H: Host> Stage<H> {
             command::TOGGLE_MAXIMISED => old ^ PlacementFlags::MAXIMISED,
             command::TOGGLE_FULLSCREEN => old ^ PlacementFlags::FULLSCREEN,
             command::TOGGLE_WINDOWED_FULLSCREEN => old ^ PlacementFlags::WINDOWED_FULLSCREEN,
+            command::TOGGLE_SCRATCH => old ^ PlacementFlags::SCRATCH,
             _ => old | PlacementFlags::MINIMISED,
         };
-        if new == old {
+        self.user_flags(row, new);
+    }
+
+    /// The user changed `row`'s flags to `new`: applied, and one saved action when its flags are
+    /// the scene's.
+    pub(crate) fn user_flags(&mut self, row: Row, new: u32) {
+        if new == self.shell.tiling.bits(row) {
             return;
         }
         self.apply_scene_flags(row, new, false);
@@ -1347,7 +1470,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// One user action on `ws`'s arrangement, saved when the workspace is.
-    fn save_arrangement(&mut self, ws: u8) {
+    pub(crate) fn save_arrangement(&mut self, ws: u8) {
         let (Some(pid), Some(a)) = (self.saved.ws_pid(ws), self.arrangement_of(ws)) else {
             return;
         };
@@ -1378,7 +1501,7 @@ mod tests {
         assert!((w(WidthSpec::Full) - 1904.0).abs() < 0.01);
         assert_eq!(w(WidthSpec::Px(500.0)), 500.0);
         // Three thirds and their gaps fill the usable width exactly.
-        let cols: Vec<Col> = (0..3).map(|k| Col { width: WidthSpec::Third, tiles: vec![TileRec { members: vec![k], active: 0, height: HeightSpec::Auto(1.0) }] }).collect();
+        let cols: Vec<Col> = (0..3).map(|k| Col { width: WidthSpec::Third, tiles: vec![TileRec::one(k)] }).collect();
         let (slots, extent) = arrange(TileMode::Columns, &cols, 8.0, [1920.0, 1048.0], &[]);
         assert!((extent - 1920.0).abs() < 0.01);
         assert_eq!(slots[0].1[0], 8.0);
@@ -1401,7 +1524,7 @@ mod tests {
 
     #[test]
     fn a_row_a_column_and_a_grid_force_equal_slots_and_never_scroll() {
-        let cols: Vec<Col> = (0..5).map(|k| Col { width: WidthSpec::Px(900.0), tiles: vec![TileRec { members: vec![k], active: 0, height: HeightSpec::Auto(1.0) }] }).collect();
+        let cols: Vec<Col> = (0..5).map(|k| Col { width: WidthSpec::Px(900.0), tiles: vec![TileRec::one(k)] }).collect();
         let (row, e) = arrange(TileMode::Row, &cols, 0.0, [1000.0, 500.0], &[]);
         assert_eq!((row[4].1, e), ([800.0, 0.0, 200.0, 500.0], 1000.0));
         let (col, _) = arrange(TileMode::Column, &cols, 0.0, [1000.0, 500.0], &[]);
@@ -1432,9 +1555,14 @@ mod tests {
 
     #[test]
     fn a_member_taken_out_leaves_no_empty_tile_or_column() {
-        let mut s = Strip { columns: vec![new_column(1), Col { width: WidthSpec::Half, tiles: vec![TileRec { members: vec![2, 3], active: 1, height: HeightSpec::Auto(1.0) }] }], focus: Some(3), ..Strip::default() };
+        let mut s = Strip { columns: vec![new_column(1), Col { width: WidthSpec::Half, tiles: vec![TileRec { members: vec![2, 3], active: 1, height: HeightSpec::Auto(1.0), group: 0 }] }], focus: Some(3), ..Strip::default() };
         assert!(s.take(3));
         assert_eq!((s.columns[1].tiles[0].members.clone(), s.columns[1].tiles[0].active, s.focus), (vec![2], 0, None));
+        // A member taken from before the one shown leaves that one shown.
+        let mut tabs = Strip { columns: vec![Col { width: WidthSpec::Half, tiles: vec![TileRec { members: vec![4, 5, 6], active: 2, height: HeightSpec::Auto(1.0), group: 0 }] }], ..Strip::default() };
+        assert!(tabs.take(4));
+        assert_eq!((tabs.columns[0].tiles[0].members.clone(), tabs.columns[0].tiles[0].active), (vec![5, 6], 1));
+        assert_eq!(tabs.shown(), vec![6]);
         assert!(s.take(1));
         assert_eq!(s.columns.len(), 1);
         assert_eq!(s.shown(), vec![2]);

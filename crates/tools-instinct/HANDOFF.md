@@ -42,9 +42,13 @@ until then the card says the sample action is not on the new core yet.
 
 ## Waits on the backend (or on the adapter)
 
-1. **A second, disposable Cell per lesson** (I63–I71, TU4): the adapter serves one Cell. Until it
-   can open sample Cells, a lesson prepares no samples, "Next" performs nothing on them, and the
-   reader inside a lesson works on the user's own Cell (I43, I62).
+1. **A second, disposable Cell per lesson** (I63–I71, TU4): the adapter served one Cell when this
+   was written. Another workstream is building the sample Cell now (`crates/next/src/practice.rs`
+   and `practice/`, with its own hunks in `lesson.rs`, uncommitted on 28 November); nothing here
+   uses it yet. Until a reader inside a lesson is pointed at the sample Cell, it works on the
+   user's own Cell (I43, I62), which is why no lesson waits for the reader's writes
+   (`instinct::confirmable`). Once it is, add `ImportHabit`, `CompleteHabit` and
+   `ImportPreparedRecords` there.
 2. **A Record opened by its slug** (I18): `open-record` and the Record view take a uid. A link to a
    Record named by its slug says it is not available yet.
 3. **Progress of an import** ("{n} of {N} Records checked"): the engine's `PreviewInstinct` and
@@ -57,6 +61,17 @@ until then the card says the sample action is not on the new core yet.
 - The cut-out and Assisted's gating for a step's control (TU13–TU15, TU26–TU28): the Program names
   no target yet; the old `practice/input.rs` table of controls is the reference.
 - The Laboratory's tutorial panel (TU38): with the test driver.
+- "Recall {title}" on the lesson card (TU8): the card (`tools-workspace`) has no such rows; the
+  reader's "Earlier idea" buttons open the same pages.
+
+## The ledger
+
+Ticked in `.agents/port-chunks.md` (not tracked by git): `instinct.rs`, `reader.rs`,
+`import_ui.rs`, `habit_ui.rs`, `persistence.rs`. **Not ticked: `practice.rs` and the 13
+`practice/*.rs` files.** What they gave the user is a lesson's steps performed and confirmed, tool
+by tool; today 17 of the 97 operations are reported and 14 of them waited for (`PARITY.md` P4, P5). Each file can be ticked
+when its operations are reported by their tools and, for `practice.rs`, `cleanup.rs` and
+`input.rs`, when the sample Cell, its stopping and the cut-out's control table exist.
 
 ## Next steps, in order
 

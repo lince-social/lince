@@ -104,8 +104,8 @@ pub(super) fn refresh(w: &mut World) {
 /// workspaces a rule can name — a rule names a workspace by a number, so those whose id is one
 /// (the product's workspaces; `Stage::workspace_of_pid`, P-90).
 pub(super) fn choices(w: &mut World, me: &Installed) {
-    let properties = Property::ALL.iter().map(|p| Arc::from(p.name())).collect();
-    let workspaces = crate::workspace::named(w).into_iter().filter_map(|(pid, name)| Some((u64::try_from(pid.0).ok().filter(|n| *n > 0)?, name))).collect();
+    let properties: Vec<Arc<str>> = Property::ALL.iter().map(|p| Arc::from(p.name())).collect();
+    let workspaces: Vec<(u64, Arc<str>)> = crate::workspace::named(w).into_iter().filter_map(|(pid, name)| Some((u64::try_from(pid.0).ok().filter(|n| *n > 0)?, name))).collect();
     me.tool.set_opening_choices(w, page::Choices { properties, application: place(Property::ApplicationId), workspaces });
 }
 

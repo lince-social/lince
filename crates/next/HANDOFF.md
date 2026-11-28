@@ -1582,7 +1582,7 @@ run with `--host headless` for the paint checks; open the panel and run "Edit ch
 
 The local Cell registers the Canvas Actions endpoint when the workspace opens. The worker reads the journal and Stage selection and applies accepted changes in a single guarded batch. The open scene inspector shares its published revisions, drafts and receipts with that endpoint. The Store hosts topology controls and physical installation controls. Spatial creation and rectangle selection use the saved working plane and selection depth.
 
-Three tracked files remain open in this slice. Kanban blueprints accept coplanar regions with explicit rectangles. Tilted or independently nested regions need support from the Stage's Area representation. Physical Workspace can assign placements, preview calibrated polygons and pointer markers, and report calibrated corner coordinates. Dedicated projector outputs still need a warped projection of the approved placements, pointer markers and projected Kanban card targets. The adapter, camera observation path and scoped Fiote queue use the installed Cell. No build or runtime verification was performed.
+Physical Workspace follows the active installation’s assigned placements, live Kanban columns, cards and pointer markers. Selecting a card captures its identity and revision. Releasing it requests a Cell transition after the current column rules and Record filters have been applied. The calibration preview displays a grid, centre and four corner markers and disables placement gestures on that surface. The installation still needs a dedicated projector window for its calibrated output.
 
 ### Shader Castle and Sand surfaces
 

@@ -263,6 +263,15 @@ fn draft(identity: &str, head: &str, body: &str, slug: Option<&str>, quantity: O
     Ok(engine::record_creation::Draft { uid: identity.to_string(), head: head.to_string(), body: body.to_string(), slug: given(slug), quantity: given(quantity).unwrap_or_else(|| "0".into()), assertions, work: J::Object(work), file_origin: None })
 }
 
+/// The backend's request that saves a schema whole (RX63): a creation for a new one, else a save
+/// checked against the revision the form read.
+fn schema_request(new: bool, revision: u64, definition: &str) -> Result<nucleus::record_extension::Request, Arc<str>> {
+    use nucleus::record_extension::Request;
+    let schema: nucleus::record_extension::Schema = serde_json::from_str(definition).map_err(|e| Arc::<str>::from(format!("This schema could not be read: {e}")))?;
+    let id = nucleus::new_uid("op");
+    Ok(if new { Request::Create { id, schema } } else { Request::Save { id, expected_revision: revision, schema } })
+}
+
 impl super::Adapter {
     /// A subscription to one of the Record tools' queries: the Protein to watch for one Record,
     /// or `None` when it is computed here (or closed).
@@ -316,6 +325,21 @@ impl super::Adapter {
             RecordAction::Create { identity, head, body, slug, quantity, start, due, estimate, assertions, assignees, logs } => {
                 let result = match draft(&identity, &head, &body, slug.as_deref(), quantity.as_deref(), start.as_deref(), due.as_deref(), estimate.as_deref(), &assertions, &assignees, &logs) {
                     Ok(draft) => self.act(engine::actions::Action::CreateRecordDraft { draft }).await,
+                    Err(reason) => Err(reason),
+                };
+                self.receipt(id, result);
+            }
+            RecordAction::SaveSchema { schema, revision, definition } => {
+                // A saved schema is named by the id the extension rows gave it.
+                let target = match schema {
+                    Some(id) => match lock(&self.interner).uid(id).map(|u| u.to_string()) {
+                        Some(uid) => Ok(Some(uid)),
+                        None => Err(Arc::<str>::from("Schema unavailable")),
+                    },
+                    None => Ok(None),
+                };
+                let result = match target.and_then(|target| Ok((schema_request(target.is_none(), revision, &definition)?, target))) {
+                    Ok((request, target)) => self.act(engine::actions::Action::RecordExtensions { target, request }).await,
                     Err(reason) => Err(reason),
                 };
                 self.receipt(id, result);
@@ -444,6 +468,23 @@ mod tests {
         let Value::Text(t) = super::super::rows::value(field, &json!([{ "uid": "r_Q", "head": "Bia" }, { "uid": "r_P", "head": "Ana" }]), &mut interner) else { panic!("text") };
         let v: J = serde_json::from_str(&t).expect("json");
         assert_eq!((v[0]["id"].as_u64(), v[1]["id"].as_u64()), (Some(interner.id("r_Q")), Some(interner.id("r_P"))));
+    }
+
+    #[test]
+    fn a_schema_is_saved_whole_as_a_creation_or_a_checked_save() {
+        use nucleus::record_extension::Request;
+        let definition = r#"{"name":"Task","fields":[{"id":"state","name":"State","kind":"select","archived":false,"choices":[{"id":"open","name":"Open","archived":false,"assertions":[{"predicate":"needs","object":"r_dairy","quantity":"2","unit":null}]}]},{"id":"done","name":"Done","kind":"boolean","archived":true,"choices":[]}]}"#;
+        let Request::Create { id, schema } = schema_request(true, 0, definition).expect("a creation") else { panic!("a creation") };
+        assert!(id.starts_with("op_"));
+        assert_eq!((schema.name.as_str(), schema.fields.len()), ("Task", 2));
+        assert_eq!((schema.fields[0].kind, schema.fields[1].kind, schema.fields[1].archived), (FieldKind::Select, FieldKind::Boolean, true));
+        let preset = &schema.fields[0].choices[0].assertions[0];
+        assert_eq!((preset.predicate.as_str(), preset.object.as_deref(), preset.quantity.as_deref(), preset.unit.as_deref()), ("needs", Some("r_dairy"), Some("2"), None), "names and identities as the form sent them: the backend resolves them");
+        assert!(schema.validate().is_ok(), "the backend's own checks pass");
+        let Request::Save { expected_revision, schema, .. } = schema_request(false, 3, definition).expect("a save") else { panic!("a save") };
+        assert_eq!((expected_revision, schema.fields[0].choices[0].id.as_str()), (3, "open"));
+        assert!(schema_request(true, 0, r#"{"name":"Task","fields":[{"id":"x","name":"X","kind":"date","choices":[]}]}"#).is_err(), "a kind the backend does not know");
+        assert!(schema_request(true, 0, "not json").is_err());
     }
 
     #[test]

@@ -21,6 +21,14 @@ pub enum RecordAction {
     /// work logs (start, end) of its rows. `identity` is fixed when the form opens, so a repeated
     /// request returns the first Record (RC54). The receipt names the Record made.
     Create { identity: Arc<str>, head: Arc<str>, body: Arc<str>, slug: Option<Arc<str>>, quantity: Option<Arc<str>>, start: Option<Arc<str>>, due: Option<Arc<str>>, estimate: Option<Arc<str>>, assertions: Vec<DraftAssertion>, assignees: Vec<Arc<str>>, logs: Vec<(Arc<str>, Option<Arc<str>>)> },
+    /// Saves an extension schema whole (RX63): a new one (`schema` none), or the saved one of that
+    /// id as it was read at `revision`. `definition` is the schema as JSON: `{"name", "fields":
+    /// [{"id", "name", "kind", "archived", "choices": [{"id", "name", "archived", "assertions":
+    /// [{"predicate", "object", "quantity", "unit"}]}]}]}`, kinds as the backend names them
+    /// (`text`, `number`, `boolean`, `select`, `multi_select`); a preset's concept, target and unit
+    /// are identities or names, which the backend resolves (RX61). The receipt names a new
+    /// schema's Record: its id is the id the extension rows give that schema.
+    SaveSchema { schema: Option<u64>, revision: u64, definition: Arc<str> },
 }
 
 /// An assertion a new Record is created with (RC52): the concept (an identity or a name), the
@@ -57,6 +65,7 @@ impl RecordAction {
                 "assignees": assignees.iter().map(|a| &**a).collect::<Vec<_>>(),
                 "logs": logs.iter().map(|(s, e)| json!([&**s, e.as_deref()])).collect::<Vec<_>>(),
             } } }),
+            RecordAction::SaveSchema { schema, revision, definition } => json!({ "records": { "save_schema": { "schema": schema, "revision": revision, "definition": &**definition } } }),
         };
         v.to_string()
     }
@@ -90,6 +99,7 @@ impl RecordAction {
                 assignees: args.get("assignees")?.as_array()?.iter().filter_map(|a| a.as_str().map(Arc::from)).collect(),
                 logs: args.get("logs")?.as_array()?.iter().filter_map(|l| Some((Arc::from(l.get(0)?.as_str()?), l.get(1).and_then(J::as_str).map(Arc::from)))).collect(),
             }),
+            "save_schema" => Some(RecordAction::SaveSchema { schema: id("schema"), revision: id("revision")?, definition: text("definition")? }),
             _ => None,
         }
     }
@@ -103,7 +113,9 @@ mod tests {
     fn every_action_round_trips() {
         let needs = DraftAssertion { predicate: "c_needs".into(), object: Some("r_dairy".into()), quantity: Some("2".into()), unit: None };
         let create = RecordAction::Create { identity: "r_new".into(), head: " Buy milk ".into(), body: "".into(), slug: Some("milk".into()), quantity: None, start: Some("2026-11-28".into()), due: None, estimate: Some("30".into()), assertions: vec![needs], assignees: vec!["@ana".into()], logs: vec![("2026-11-27T09:00:00-03:00".into(), None)] };
-        let all = [RecordAction::Assign { record: 7, person: u64::MAX, on: true }, RecordAction::Assign { record: 7, person: 9, on: false }, create];
+        let new_schema = RecordAction::SaveSchema { schema: None, revision: 0, definition: r#"{"name":"Task","fields":[]}"#.into() };
+        let saved_schema = RecordAction::SaveSchema { schema: Some(42), revision: 3, definition: r#"{"name":"Task \"2\"","fields":[]}"#.into() };
+        let all = [RecordAction::Assign { record: 7, person: u64::MAX, on: true }, RecordAction::Assign { record: 7, person: 9, on: false }, create, new_schema, saved_schema];
         for a in all {
             assert_eq!(RecordAction::parse(&a.json()), Some(a.clone()), "{}", a.json());
         }

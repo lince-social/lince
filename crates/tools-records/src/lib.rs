@@ -22,6 +22,7 @@
 //! | [`description`] | a Record's body: Raw, Pretty, Side by side (DE) |
 //! | [`view`] | the full Record view (RV) |
 //! | [`ext`] | Record extensions: the Extension Editor (RX) |
+//! | [`schema`] | editing an extension schema: the editor's schema form (RX55–RX65) |
 //! | [`create`] | Record creation and search: the Record Castle (RC) |
 //!
 //! The Program installs the tools once ([`Records::install`]) and gives each native item the
@@ -37,6 +38,7 @@ pub mod ext;
 pub mod host;
 pub mod kit;
 pub mod queries;
+pub mod schema;
 pub mod view;
 
 use lince_content::vocab::ItemId;

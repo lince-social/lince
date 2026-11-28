@@ -15,6 +15,7 @@
 
 use crate::kit;
 use crate::queries::RecordQuery;
+use crate::schema;
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
 use lince_content::list::ListDef;
 use lince_content::reactive::{Memo, RtExt, Signal};
@@ -56,13 +57,17 @@ pub enum Kind {
     Multiple,
 }
 
-/// A preset assertion of a choice (RX42).
+/// A preset assertion of a choice (RX42): its parts as shown — a name when the adapter names
+/// the part — and as stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preset {
     pub concept: String,
     pub object: Option<String>,
     pub quantity: Option<String>,
     pub unit: Option<String>,
+    /// The concept, the target and the unit as stored (identities): what a schema saved again
+    /// sends back for a part that was not retyped (RX61).
+    pub stored: (String, Option<String>, Option<String>),
 }
 
 impl Preset {
@@ -121,11 +126,27 @@ fn text_of(j: &J, k: &str) -> String {
     j.get(k).and_then(J::as_str).unwrap_or("").to_string()
 }
 
-/// A preset as a `schema` cell holds it: each part by its name when the adapter names it
-/// (`predicate_name`, `object_name`, `unit_name`), else as stored.
+/// A preset as a `schema` cell holds it: each part as stored, and as shown — its name when the
+/// adapter names it (`predicate_name`, `object_name`, `unit_name`); for a part without a name,
+/// "Selected concept" or "Selected Record" when it is an identity, the reference as written
+/// otherwise (RX43).
 fn preset_of(p: &J) -> Preset {
-    let part = |k: &str| p.get(format!("{k}_name")).or_else(|| p.get(k)).and_then(J::as_str).map(str::to_string);
-    Preset { concept: part("predicate").unwrap_or_default(), object: part("object"), quantity: p.get("quantity").and_then(J::as_str).map(str::to_string), unit: part("unit") }
+    let stored = |k: &str| p.get(k).and_then(J::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+    let shown = |k: &str, unknown: &str| -> Option<String> {
+        let s = stored(k)?;
+        Some(match p.get(format!("{k}_name")).and_then(J::as_str).filter(|n| !n.is_empty()) {
+            Some(name) => name.to_string(),
+            None if is_identity(&s) => unknown.to_string(),
+            None => s,
+        })
+    };
+    Preset { concept: shown("predicate", "Selected concept").unwrap_or_default(), object: shown("object", "Selected Record"), quantity: stored("quantity"), unit: shown("unit", "Selected concept"), stored: (stored("predicate").unwrap_or_default(), stored("object"), stored("unit")) }
+}
+
+/// Whether a stored part is an identity — lower-case letters, "_" and the 26 characters of a
+/// ULID — rather than a reference as it was written.
+fn is_identity(s: &str) -> bool {
+    s.split_once('_').is_some_and(|(prefix, id)| !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_lowercase()) && id.len() == 26 && id.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 /// The schema of a `schema` cell, if it holds one.
@@ -242,6 +263,10 @@ pub struct ExtState {
     message: Signal<Option<Arc<str>>>,
     /// A change on its way (RX50 changed: the panel stays usable; only the same change waits).
     waiting: Signal<bool>,
+    /// The schema form (RX55–RX65), when one is open.
+    pub schema_form: Rc<schema::FormState>,
+    /// A schema just saved, chosen before its row arrived (RX63).
+    expecting: Cell<Option<u64>>,
 }
 
 /// The editors' state, kept apart from their rows.
@@ -253,7 +278,7 @@ pub struct ExtStore {
 impl ExtStore {
     fn state(&self, w: &mut World, item: ItemId, def: &ExtensionsDef) -> Rc<ExtState> {
         let (record, schema) = (def.record, def.schema);
-        self.items.get_or_make(w, item, |w| ExtState { record, chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false) })
+        self.items.get_or_make(w, item, |w| ExtState { record, chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None) })
     }
 
     /// What an editor saves: its settings with the schema chosen now (RX73).
@@ -301,6 +326,16 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
         });
     }
     let bar = kit::row(w, col, 8.0);
+    // "New schema" (RX55): the schema form on a new schema.
+    let s1 = st.clone();
+    kit::button(w, bar, "New schema", move |w| {
+        if w.peek(s1.draft).is_some_and(|d| !d.is_empty()) || s1.schema_form.edited() {
+            w.set(s1.message, Some(Arc::from(schema::UNSAVED)));
+            return;
+        }
+        w.set(s1.message, None);
+        s1.schema_form.start(w, schema::Draft::new());
+    });
     let s2 = st.clone();
     kit::button(w, bar, "Reload", move |w| {
         // Reads again and redrafts (RX54).
@@ -339,20 +374,62 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
     });
     let s5 = st.clone();
     w.effect(move |w| {
-        let chosen = w.get(s5.chosen).is_some();
+        let editing = w.get(s5.schema_form.open);
+        let _ = w.get(s5.schema_form.opened);
+        let chosen = w.get(s5.chosen);
         let row = w.read(row_of);
-        w.untrack(|w| match (chosen, row) {
-            (false, _) => list(w, item, body, sub, cells, &s5),
-            (true, Some(r)) => form(w, item, body, r, cells, &s5),
-            (true, None) if w.store.subs.get(&sub).is_some_and(|s| s.rev > 0) => {
-                // RX30.
-                kit::label(w, body, 13.0, kit::DANGER, "Schema unavailable; reload or choose another schema.");
+        w.untrack(|w| {
+            if editing {
+                // The schema form in place of the list or the values (RX56).
                 let s = s5.clone();
-                kit::button(w, body, "Choose schema", move |w| w.set(s.chosen, None));
+                let done: schema::OnDone = Rc::new(move |w: &mut World, done| {
+                    if let schema::Done::Saved(Some(id)) = done {
+                        // The panel uses the saved schema (RX63); its row may come after the receipt.
+                        s.expecting.set(Some(id));
+                        w.set(s.chosen, Some(id));
+                    }
+                });
+                schema::form(w, body, &s5.schema_form, s5.message, done);
+                return;
             }
-            (true, None) => {}
+            match (chosen, row) {
+                (None, _) => list(w, item, body, sub, cells, &s5),
+                (Some(_), Some(r)) => {
+                    s5.expecting.set(None);
+                    form(w, item, body, r, cells, &s5);
+                }
+                (Some(_), None) if s5.expecting.get() == chosen => {
+                    kit::label(w, body, 13.0, kit::MUTED, "Loading schemas and fields…");
+                }
+                (Some(_), None) if w.store.subs.get(&sub).is_some_and(|s| s.rev > 0) => {
+                    // RX30.
+                    kit::label(w, body, 13.0, kit::DANGER, "Schema unavailable; reload or choose another schema.");
+                    let s = s5.clone();
+                    kit::button(w, body, "Choose schema", move |w| w.set(s.chosen, None));
+                }
+                (Some(_), None) => {}
+            }
         });
     });
+}
+
+/// "Edit schema" (RX55): the schema form on the saved schema of row `row`.
+fn edit_schema(w: &mut World, st: &Rc<ExtState>, row: RecordId, cells: Cells) {
+    if w.peek(st.draft).is_some_and(|d| !d.is_empty()) || st.schema_form.edited() {
+        w.set(st.message, Some(Arc::from(schema::UNSAVED)));
+        return;
+    }
+    let Some(sch) = cells.schema.and_then(|f| schema_of(&w.store.peek(row, f))) else {
+        w.set(st.message, Some(Arc::from("Schema unavailable")));
+        return;
+    };
+    if !sch.editable {
+        w.set(st.message, Some(Arc::from("This schema is read only")));
+        return;
+    }
+    let name = cells.name.map(|f| w.store.peek(row, f).display().to_string()).unwrap_or_default();
+    w.set(st.message, None);
+    st.schema_form.start(w, schema::Draft::of(&sch, &name));
 }
 
 /// The schemas to choose from (RX23–RX26): a filter that narrows as it is typed (RX23 changed), one
@@ -403,6 +480,23 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
                 w.set(s2.chosen, id);
             },
         );
+        // "Edit schema", where the schema may be edited (RX26).
+        let editable = w.memo(move |w| w.read(record).and_then(|r| cells.schema.and_then(|f| schema_of(&w.cell(r, f)))).is_some_and(|s| s.editable));
+        let holder = w.node(row, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+        let s3 = s.clone();
+        w.effect(move |w| {
+            if !w.read(editable) {
+                return;
+            }
+            let s4 = s3.clone();
+            w.untrack(|w| {
+                kit::button(w, holder, "Edit schema", move |w| {
+                    if let Some(r) = w.untrack(|w| w.read(record)) {
+                        edit_schema(w, &s4, r, cells);
+                    }
+                });
+            });
+        });
         row
     });
     let mut ll = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(420.0));
@@ -496,6 +590,7 @@ fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cell
         let can = w.read(writable);
         let has_undo = w.get(s.undo).is_some();
         let is_attached = w.read(attached);
+        let editable = w.read(schema).is_some_and(|s| s.editable);
         w.untrack(|w| {
             let r = kit::row(w, commands, 8.0);
             if !can {
@@ -526,6 +621,10 @@ fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cell
                 }
                 w.set(s2.chosen, None);
             });
+            if editable {
+                let s2 = s.clone();
+                kit::button(w, r2, "Edit schema", move |w| edit_schema(w, &s2, row, cells));
+            }
         });
     });
 }
@@ -742,7 +841,7 @@ fn menu(w: &mut World, _item: ItemId, root: NodeIdx, st: &Rc<ExtState>, values: 
         w.untrack(|w| w.set_list_count(l, n));
     });
     let o3 = open.clone();
-    kit::escape_closes(
+    popup::escape_closes(
         w,
         root,
         Rc::new(move |w: &mut World| {

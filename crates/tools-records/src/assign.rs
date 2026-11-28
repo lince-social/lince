@@ -331,6 +331,6 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
         }
     });
     let s6 = st.clone();
-    kit::escape_closes(w, root, Rc::new(move |w: &mut World| s6.close(w)));
+    popup::escape_closes(w, root, Rc::new(move |w: &mut World| s6.close(w)));
     w.set_focus(Some(filter));
 }

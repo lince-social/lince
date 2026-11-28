@@ -230,12 +230,13 @@ between possible readings.
   under while the keyboard is in their popup (the press finds its row), and an effect hands the
   keyboard back to that field. Found when Content's C-129 made the order of input events the order
   of their effects: the popup closed on the focus change, before the press reached its row.
-- **RE-30 — Escape closes a popup from any of its rows** (RV43, RX38). `kit::escape_closes` wraps
-  the controls a popup holds when it is built (`lince_controls::popup::escape_closes`) and also
-  puts the handler on the popup's root: a list's rows are built as they come into view, and the
-  keys a focused control leaves go to its item's root. Before, Escape on a person's row (where a
-  press leaves the keyboard) only took the focus away. For Elements: `popup::escape_closes` could
-  set the root's handler itself.
+- **RE-30 — Escape closes a popup from any of its rows** (RV43, RX38). Escape on a person's row
+  (where a press leaves the keyboard) only took the focus away: `lince_controls::popup::
+  escape_closes` wrapped the controls a popup held when it was built, and a list's rows are built
+  as they come into view. Fixed at its source under `main`'s one-off (12c82bfd, Elements paused):
+  `escape_closes` also puts one handler on the root of the popup's item, which hears the keys a
+  focused control leaves. The Record tools call it as before; the workaround this crate carried
+  for one commit (3db2c1e4, `kit::escape_closes`) is gone.
 - **RE-31 — What a Record's views keep is saved by every item showing it** (RV27, RV82).
   `record.title-only` and `record.properties-open` (true only) among the settings of a view's or a
   castle's placement (`crates/next/src/records.rs`), read from `ViewStore::saved` and restored when
@@ -249,6 +250,38 @@ between possible readings.
   writes the commit's files to a directory for `snapshot.sh <rev> --over <dir>`, which checks a
   commit's own tree from a clean snapshot in `target/next-records-snap` — `cargo check` only (07
   §4). Measured binaries are built in the shared tree's directory and `measure.sh` records the tree.
+
+## Schema editing (RX55–RX65, round 3)
+
+- **RE-33 — The schema form is a draft saved whole** (`src/schema.rs`; gap: the design names no
+  shape for it). "New schema" and "Edit schema" open the form in the editor, in place of the list
+  or the values (RX56); the keyboard goes to "Schema name". The draft (`schema::Draft`) is plain
+  data changed in place; rows follow counters of what they show (`FormState`: the fields' list
+  and names, the selected field, its type, its choices, the selected choice, its presets), so a
+  typed name rebuilds nothing and selecting another field rebuilds that field's part only. The
+  form's state is the editor's, apart from its rows and never saved (RX74); a form opened over
+  another is built again. "Save schema" checks the draft as the backend does (RX62, RX64: names of
+  1–160 characters without control characters, 1–64 fields, at most 512 choices and 16 presets, a
+  preset's concept, the 512 KiB bound) and sends `RecordAction::SaveSchema { schema, revision,
+  definition }`: the adapter makes `RecordExtensions` `Create` (no target) or `Save` (the schema's
+  Record, checked against the revision read). One save at a time; a refusal shows the backend's
+  reason and keeps the form and its draft; success closes the form with "Schema saved. Labels
+  changed without changing selection IDs." and chooses the saved schema — a new one by the id its
+  receipt names, which is the id the extension rows give it; "Loading schemas and fields…" until
+  its row arrives. Identities: a new field or choice gets `field_` or `choice_` and a ULID
+  (`kit::new_id`), as the product's did; renaming, moving and archiving keep them (RX65); nothing
+  is removed, since the backend refuses a schema that loses an identity. A saved field shows no
+  "Field type" (RX58), with the reason in place. **Changed** (RX59): the choices are one list that
+  filters as "Find choice" is typed, no pages and no "Search".
+- **RE-34 — A preset's parts are text; a part that is not retyped goes back as stored** (RX61,
+  RX43). The `schema` cell carries each part's identity and, when the adapter knows it, its name.
+  The form shows the name (`schema::Part`): saved untouched, the identity goes back; retyped, the
+  text goes as typed and the backend resolves it (a concept by name or identity, a Record by
+  identity or slug) or refuses ("Choose an existing assertion concept", …). A part without a name
+  reads "Selected concept" or "Selected Record" when it is an identity, the reference as written
+  otherwise (`ext::preset_of`; before, a part whose name was null showed nothing). **Not built:**
+  the pickers "Choose assertion concept", "Choose object Record", "Choose unit concept"
+  (RX66–RX68), which fill a part with what was picked.
 
 ## Measurements
 

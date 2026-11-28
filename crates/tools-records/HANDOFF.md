@@ -15,7 +15,7 @@ Workstream `records` (from 27 November); coordinator `main`. Message content is 
 | Tool | Prefix | State |
 | --- | --- | --- |
 | The full Record view | RV | **core built, tested, measured** (`src/view.rs`): one live query, loading / missing / closed / invalid states, the title through its text session, the identity row, filled properties, the toolbar and accordion, title-only per Record, one-line properties that save as they change, the three arrangements, named events, "Delete this Record", the assignee picker (`src/assign.rs`). Parts of other tools through the keys of `lince-tool-hosts` (RE-19): Boards' assertion editor, date picker (beside Start and Due), threads; Life's work timer and work logs. Round 3: undo and redo in the one-line properties and the assignees (RV56, RE-26), the title-only and accordion choices saved by the Program (RV82, RE-31). Measured round 1 (`DECISIONS.md` "Measurements"). Not yet: extension columns, the application-window header, the Fiote variant |
-| Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names. Not yet: schema editing, the Record/concept picker, the reference field, the Dropdown Sand, extension columns (RE-18) |
+| Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names; round 3: **schema editing** (`src/schema.rs`, RE-33, RE-34: "New schema", "Edit schema", fields, choices, preset assertions, saved whole through `RecordAction::SaveSchema`). Not yet: the Record/concept picker, the reference field, the Dropdown Sand, extension columns (RE-18) |
 | Record creation and search | RC | **the Record Castle built and tested** (`src/create.rs`, RE-22–RE-25): the form "Find or create a Record", the matches of one windowed query in a popup under Title or Slug (Up, Down, Enter, Escape), assignee and work-log rows, the hosted draft assertion editor, "Create" through `RecordAction::Create` (the Record shown in place), "Cancel"; round 3: the matches kept while their query is issued again, a press on a match with the keyboard handed back (RE-28, RE-29). Not yet: the Command variant, Area defaults, "Date / time", conditions on assertions and rows, "100 of N" |
 | The relation Castle | RL | parity list (arrows and graph layout already in `components::protein`) |
 | The Protein Castle | PC | parity list |
@@ -29,11 +29,12 @@ Records saved by uid, RE-20), the Extension Editor and the Record Castle in the 
 (`crates/next/src/adapter/records.rs`, RE-21, 05997438); the `records.record-castle` kind and its store
 line (with the castle's commit).
 
-Tests: `tests/view.rs` (23), `tests/assign.rs` (6), `tests/ext.rs` (8), `tests/create.rs` (10: the castle),
-`tests/null_stage.rs` (2 on the real Stage's null host: the view and the castle take the keyboard; idle
-composes nothing), unit tests (6); 55 in all, clippy clean. The adapter's unit tests are in
-`crates/next/src/adapter/records.rs` (7) and the Program side's in `crates/next/src/records.rs` (2):
-`test -p lince-next --bin lince-next -- records` (with the rustc wrapper).
+Tests: `tests/view.rs` (23), `tests/assign.rs` (6), `tests/ext.rs` (11: the editor and its schema form),
+`tests/create.rs` (10: the castle), `tests/null_stage.rs` (3 on the real Stage's null host: the view, the
+castle and the editor's schema form take the keyboard; idle composes nothing), unit tests (10); 63 in
+all, clippy clean. The adapter's unit tests are in `crates/next/src/adapter/records.rs` (8) and the
+Program side's in `crates/next/src/records.rs` (2): `test -p lince-next --bin lince-next -- records`
+(with the rustc wrapper).
 
 ## Build, test, measure
 
@@ -80,7 +81,8 @@ composes nothing), unit tests (6); 55 in all, clippy clean. The adapter's unit t
   `schema_values`), `find records: {json}` (field and text pairs: `head`, `body`, `slug`, `quantity`,
   `start_date`, `due_date`, `estimate_min`). Each variant documents its rows.
 - Actions: `actions::RecordAction` (`json` / `parse`, one object under `"records"`): `Assign`, `Create`
-  (with `actions::DraftAssertion`s from Boards' draft editor, `DraftAssertion::from_entry`).
+  (with `actions::DraftAssertion`s from Boards' draft editor, `DraftAssertion::from_entry`), `SaveSchema`
+  (a schema's whole definition; its receipt names a new schema's Record).
 - Field writes: `schema_values` (`{"fields", "remove", "revision", "schema_revision"}`); the others are the
   Program's and Life's mappings (`slug`, `quantity`, `start_date`, `due_date`, `estimate_min`), deletion
   (`Request::Delete`).
@@ -89,12 +91,14 @@ composes nothing), unit tests (6); 55 in all, clippy clean. The adapter's unit t
 
 ## Uncommitted or half-done
 
-- `src/schema.rs` — the schema form (RX55–RX65: its draft model with unit tests, and its rows) — is in
-  the working tree and **not declared in `lib.rs` yet**, so nothing compiles it. To finish: declare it,
-  give `ext::Preset` its stored parts, open the form from the editor ("New schema", "Edit schema"), add
-  `RecordAction::SaveSchema` and its adapter branch (`crates/next/src/adapter/records.rs`:
-  `RecordExtensions` with `Request::Create` or `Request::Save`), tests on the stage double.
-- The castle and the long body's figures are not measured yet with Content's C-123 and C-126.
+Nothing in the tree. Not measured yet: the castle, the schema form, and the long body's figures with
+Content's C-123 and C-126 (`examples/measure.rs` covers all three).
+
+**Changing a shared file or a wide part of this crate:** develop it in a private copy and apply it
+whole. Lay the changed files in a directory with the repository's paths and run
+`scripts/snapshot.sh HEAD --over <that directory> -p lince-tools-records --tests`; when it compiles,
+copy the files into the tree, then test there. The schema form was wired this way; the shared tree
+never held a half-wired state (07 §3).
 
 ## Next steps, in order
 
@@ -102,10 +106,11 @@ composes nothing), unit tests (6); 55 in all, clippy clean. The adapter's unit t
    re-issuing the query, 100 matches arriving, Down, "Create" sent, the Record shown in place), and the
    Record view again — the 2,000-block body's open in steps (Content's C-123) and a key typed in it with
    the re-cut in the same turn (C-126).
-2. **RX**: finish the schema form (above); then the Record and concept picker (RX66–RX68: a windowed
-   query re-issued as the text changes; "Browse Records", the presets' "Choose …"), "Record reference"
-   (RX20), the Dropdown Sand (RX69), extension columns (RX70–RX72, RV48: needs a field kind in Content's
-   template card).
+2. **RX**: the Record and concept picker (RX66–RX68: a windowed query re-issued as the text changes —
+   a `RecordQuery` for Records and one for concepts, computed in the adapter; "Browse Records", the
+   presets' "Choose …", which fill a `schema::Part`), "Record reference" (RX20), the Dropdown Sand
+   (RX69: the editor narrowed to one choice field), extension columns (RX70–RX72, RV48: needs a field
+   kind in Content's template card).
 3. **The rest of RC**: "Date / time" beside Start and Due with Boards' `lince_tool_hosts::DateChoice`
    (in Boards' working tree on 27 November 21:45, to use once it is in HEAD: `(world, parent, name,
    current, chosen)`), conditions on assertions and rows (extend `RecordQuery::Find` and the adapter's

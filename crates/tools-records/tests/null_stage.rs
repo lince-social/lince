@@ -11,6 +11,7 @@ use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
 use lince_tools_records::create::CastleDef;
+use lince_tools_records::ext::ExtensionsDef;
 use lince_tools_records::view::ViewDef;
 use lince_tools_records::{Kind, Records};
 use std::sync::atomic::Ordering;
@@ -43,6 +44,8 @@ struct Facts {
     title: Value,
     /// The text of the first field named "Title" (a castle's form).
     typed: Option<String>,
+    /// The text of the field named "Schema name" (an Extension Editor's schema form).
+    schema_name: Option<String>,
 }
 
 /// One Record view on the null host's 800 × 480 output (world = device: the camera at the
@@ -83,8 +86,8 @@ fn start_with(kind: Kind) -> Rig {
         c.w.add_item(item, "Record", records.builder(kind));
         let ends = BusEnds { rx: bus_rx, req: Box::new(move |r| r2.lock().unwrap().push(r)), acked: None, access: None, access_actions: None };
         let c = c.run(content_ends, Some(ends));
-        let title = c.w.rows.semantics.iter().find(|(_, s)| s.role == lince_content::rows::Role::TextInput && s.name.as_deref() == Some("Title")).map(|(n, _)| *n);
-        Facts { title: c.w.store.peek(R, common::field("head")), typed: title.and_then(|n| c.w.field_text(n)).map(str::to_string) }
+        let field = |name: &str| c.w.rows.semantics.iter().find(|(_, s)| s.role == lince_content::rows::Role::TextInput && s.name.as_deref() == Some(name)).and_then(|(n, _)| c.w.field_text(*n)).map(str::to_string);
+        Facts { title: c.w.store.peek(R, common::field("head")), typed: field("Title"), schema_name: field("Schema name") }
     });
     Rig { stage, content, bus, requests, item, _dynamics: dynamics }
 }
@@ -165,4 +168,35 @@ fn the_record_castle_takes_the_keyboard_through_the_real_stage_and_narrows_its_q
     assert_eq!(rig.frames(), f1, "idle again: nothing composed");
     let (facts, _) = rig.stop();
     assert_eq!(facts.typed.as_deref(), Some("milk"));
+}
+
+#[test]
+fn the_extension_editor_opens_its_schema_form_from_the_keyboard_through_the_real_stage() {
+    // RX55 ("New schema" from the keyboard: Tab reaches it, Enter presses it), RX56 (the form's
+    // name field takes what is typed), RX11 and RX13 changed (nothing composed at rest: no polling)
+    let mut rig = start_with(Kind::Extensions(ExtensionsDef { record: None, sub: SUB, schema: None }));
+    let asked = || rig.requests.lock().unwrap().iter().any(|r| matches!(r, Request::Subscribe { sub: SUB, query, .. } if &**query == "extension schemas"));
+    assert!(wait(asked), "the editor's query is open");
+    rig.bus.send(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: SUB, rev: 1, total: 0, keys: Arc::from(Vec::<u64>::new()), window: 0..0, rows: Arc::from(Vec::new()) })) });
+    rig.settle();
+    let before = glyphs(&mut rig.stage);
+    assert!(before > 20, "the editor was drawn: {before} glyphs");
+    let f0 = rig.frames();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rig.frames(), f0, "an idle editor composes nothing");
+    // Tab enters the editor at its first control, "New schema"; Enter presses it.
+    rig.stage.send(StageCtl::Focus { item: rig.item });
+    rig.stage.send(StageCtl::Key { code: 0xff09, t_dev: lince_wire::now_ns() });
+    rig.stage.send(StageCtl::Key { code: 0xff0d, t_dev: lince_wire::now_ns() });
+    assert!(rig.stage.wait_until(Duration::from_secs(10), |s| s.frames[0].load(Ordering::Relaxed) > f0), "the form caused a frame");
+    rig.settle();
+    assert!(glyphs(&mut rig.stage) > before, "the schema form shows more than the empty list did");
+    // The keyboard is in "Schema name" now: what is typed goes into it.
+    rig.stage.send(StageCtl::Key { code: '!' as u32, t_dev: lince_wire::now_ns() });
+    rig.settle();
+    let f1 = rig.frames();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rig.frames(), f1, "idle again: nothing composed");
+    let (facts, _) = rig.stop();
+    assert!(facts.schema_name.as_deref().is_some_and(|n| n.contains('!')), "the typed character reached the schema's name: {:?}", facts.schema_name);
 }

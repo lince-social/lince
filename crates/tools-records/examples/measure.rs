@@ -11,6 +11,9 @@
 //! Under the stage double jobs run inline, so the first cut of the long body into blocks — a
 //! worker's in the program — is timed alone as well, and each open's steps are listed.
 //!
+//! The Extension Editor (RX): the editor built; its schema form opened; a key typed in a field's
+//! name; a choice added; the schema saved.
+//!
 //! The Record Castle (RC, `05k`): the form built; a key typed in Title (its matches' query issued
 //! again); 100 matches arriving; Down moving the highlight; "Create" sent; the created Record shown
 //! in place of the form.
@@ -29,6 +32,7 @@ use lince_content::bus::{Body, Envelope, MutationOk, Receipt, Request};
 use lince_content::text::keys::keysym;
 use lince_tools_records::actions::RecordAction;
 use lince_tools_records::create::CastleDef;
+use lince_tools_records::ext::ExtensionsDef;
 use lince_tools_records::view::ViewDef;
 use lince_tools_records::{Kind, Records};
 
@@ -319,7 +323,53 @@ fn castle() {
     report("record castle: the created Record shown in place of the form (its view, loading)", shown, Some(shown_runs));
 }
 
+/// The Extension Editor and its schema form (RX): the editor built; "New schema" opening the
+/// form; a key typed in "Field name" (the field's button follows it); "Add choice"; "Save schema"
+/// (the draft checked and sent whole).
+fn extensions() {
+    let (mut build, mut open, mut keys, mut adds, mut saves) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut build_runs, mut key_runs) = (0, 0);
+    for _ in 0..20 {
+        let (mut d, r) = setup();
+        d.w().add_item(1, "Extension Editor", r.builder(Kind::Extensions(ExtensionsDef { record: None, sub: SUB, schema: None })));
+        d.place(1, [0.0, 0.0], lince_tools_records::ext::SIZE, Lod::Live);
+        d.focus = Some(1);
+        let (us, runs) = timed_popups(&mut d);
+        build.push(us);
+        build_runs = build_runs.max(runs);
+        d.attach();
+        // From the keyboard, as the tests do: the form is taller than the panel.
+        let press = |d: &mut StageDouble, name: &str| -> f64 {
+            let n = d.find(Role::Button, name).unwrap_or_else(|| panic!("no {name}"));
+            d.w().set_focus(Some(n));
+            d.key(keysym::RETURN, lince_content::vocab::Mods(0), None);
+            timed_popups(d).0
+        };
+        open.push(press(&mut d, "New schema"));
+        let name = d.find(Role::TextInput, "Field name").expect("the selected field's name");
+        d.w().set_focus(Some(name));
+        timed_popups(&mut d);
+        for k in 0..10 {
+            let ch = (b'a' + (k % 26) as u8) as char;
+            d.type_keys(&ch.to_string());
+            let (us, runs) = timed_popups(&mut d);
+            keys.push(us);
+            key_runs = key_runs.max(runs);
+        }
+        for _ in 0..5 {
+            adds.push(press(&mut d, "Add choice"));
+        }
+        saves.push(press(&mut d, "Save schema"));
+    }
+    report("extension editor: built (no Record, no schema yet)", build, Some(build_runs));
+    report("extension editor: New schema pressed (the schema form built)", open, None);
+    report("extension editor: a key typed in Field name (its button follows)", keys, Some(key_runs));
+    report("extension editor: Add choice pressed (one more row in the choices' list)", adds, None);
+    report("extension editor: Save schema pressed (the draft checked and sent)", saves, None);
+}
+
 fn main() {
     record_view();
     castle();
+    extensions();
 }

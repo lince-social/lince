@@ -4,11 +4,14 @@
 mod common;
 
 use common::*;
-use lince_content::bus::{Request, Row, Value};
+use lince_content::bus::{Body, Envelope, MutationOk, Receipt, Request, Row, Value};
 use lince_content::harness::StageDouble;
 use lince_content::rows::Role;
+use lince_content::text::keys::keysym;
 use lince_content::vocab::Lod;
+use lince_tools_records::actions::RecordAction;
 use lince_tools_records::ext::{values_of, ExtensionsDef};
+use lince_tools_records::schema;
 use lince_tools_records::{Kind, Records};
 
 const SUB: u32 = 50;
@@ -234,4 +237,187 @@ fn the_chosen_schema_is_saved_with_the_editor() {
     d.click(Role::Button, "Choose schema or field").unwrap();
     pump_popups(&mut d, 1);
     assert!(d.find(Role::TextInput, "Find schema").is_some(), "back to the list");
+}
+
+// ── the schema form (RX55–RX65) ───────────────────────────────────────────────────────────────
+
+/// Activates the named control from the keyboard: the form is taller than the panel, so a
+/// control may be scrolled out of the reach of a press.
+fn activate(d: &mut StageDouble, role: Role, name: &str) {
+    let n = d.find(role, name).unwrap_or_else(|| panic!("no {role:?} named {name:?}"));
+    d.focus = Some(1);
+    d.w().set_focus(Some(n));
+    d.press(keysym::RETURN);
+    pump_popups(d, 1);
+}
+
+/// Sets the text of the named field, as typing would.
+fn fill(d: &mut StageDouble, name: &str, text: &str) {
+    let n = d.find(Role::TextInput, name).unwrap_or_else(|| panic!("no field named {name:?}"));
+    d.w().set_field_text(n, text);
+    pump_popups(d, 1);
+}
+
+/// Chooses `choice` in the dropdown named `name`.
+fn choose(d: &mut StageDouble, name: &str, choice: &str) {
+    activate(d, Role::ComboBox, name);
+    d.click(Role::Button, choice).unwrap_or_else(|e| panic!("{choice}: {e}"));
+    pump_popups(d, 1);
+}
+
+/// Every schema save sent: (mutation, schema, revision, definition).
+fn schema_saves(d: &StageDouble) -> Vec<(u64, Option<u64>, u64, serde_json::Value)> {
+    d.c.w
+        .store
+        .out
+        .iter()
+        .filter_map(|q| match q {
+            Request::Action { id, action, .. } => match RecordAction::parse(action) {
+                Some(RecordAction::SaveSchema { schema, revision, definition }) => Some((*id, schema, revision, serde_json::from_str(&definition).expect("a definition"))),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn new_schema_opens_the_form_and_saves_the_schema_whole() {
+    // RX55, RX56, RX57, RX58, RX59 changed, RX60, RX61, RX63
+    let (mut d, r) = answered(true);
+    activate(&mut d, Role::Button, "New schema");
+    assert_eq!(field_text(&d, Role::TextInput, "Schema name").as_deref(), Some(schema::NEW_SCHEMA));
+    assert_eq!(d.c.w.focus.map(|f| f.1), d.find(Role::TextInput, "Schema name"), "the keyboard goes to the name");
+    assert!(d.find(Role::Button, "Single choice").is_some(), "one field, named after its type");
+    assert_eq!(field_text(&d, Role::TextInput, "Field name").as_deref(), Some("Single choice"), "it is selected");
+    assert_eq!(label_text(&d, "Field type shown").as_deref(), Some("Type: Single choice"));
+    assert!(d.find(Role::Button, "New choice · 0 assertions").is_some(), "holding one choice");
+    // Names follow as they are typed: the field's button, without the form being built again.
+    fill(&mut d, "Schema name", "Task");
+    let field_name = d.find(Role::TextInput, "Field name").unwrap();
+    fill(&mut d, "Field name", "State");
+    assert!(d.find(Role::Button, "State").is_some());
+    assert_eq!(d.find(Role::TextInput, "Field name"), Some(field_name), "the field's part kept its rows");
+    // "Add field": a checkbox, named after its type and selected; it has no choices.
+    choose(&mut d, "Add field", "Checkbox");
+    assert_eq!(field_text(&d, Role::TextInput, "Field name").as_deref(), Some("Checkbox"));
+    assert!(d.find(Role::Button, "Add choice").is_none());
+    // A field not yet saved changes its type: a choice type starts with one choice.
+    choose(&mut d, "Field type", "Multiple choices");
+    assert_eq!(label_text(&d, "Field type shown").as_deref(), Some("Type: Multiple choices"));
+    assert!(d.find(Role::Button, "New choice · 0 assertions").is_some());
+    choose(&mut d, "Field type", "Checkbox");
+    assert!(d.find(Role::Button, "Add choice").is_none(), "a type without choices drops them");
+    // The first field's choice: a label and a preset assertion.
+    activate(&mut d, Role::Button, "State");
+    activate(&mut d, Role::Button, "New choice · 0 assertions");
+    fill(&mut d, "Choice label", "Open");
+    assert!(d.find(Role::Button, "Open · 0 assertions").is_some());
+    activate(&mut d, Role::Button, "Add preset assertion");
+    fill(&mut d, "Assertion concept", "needs");
+    fill(&mut d, "Object Record (optional)", " Dairy ");
+    fill(&mut d, "Quantity (optional)", "2");
+    assert!(d.find(Role::Button, "Open · 1 assertions").is_some());
+    // "Save schema": one request holding the whole schema, as a new one.
+    activate(&mut d, Role::Button, "Save schema");
+    let saves = schema_saves(&d);
+    assert_eq!(saves.len(), 1);
+    assert_eq!((saves[0].1, saves[0].2), (None, 0), "a new schema");
+    let def = &saves[0].3;
+    assert_eq!((def["name"].clone(), def["fields"].as_array().map(Vec::len)), (serde_json::json!("Task"), Some(2)));
+    let state = &def["fields"][0];
+    assert_eq!((state["name"].clone(), state["kind"].clone(), state["archived"].clone()), (serde_json::json!("State"), serde_json::json!("select"), serde_json::json!(false)));
+    assert!(state["id"].as_str().is_some_and(|id| id.starts_with("field_")), "an identity of its own");
+    assert_eq!(state["choices"][0]["name"], "Open");
+    assert_eq!(state["choices"][0]["assertions"], serde_json::json!([{ "predicate": "needs", "object": "Dairy", "quantity": "2", "unit": null }]), "names as typed, trimmed: the backend resolves them");
+    assert_eq!((def["fields"][1]["kind"].clone(), def["fields"][1]["choices"].clone()), (serde_json::json!("boolean"), serde_json::json!([])));
+    assert_eq!(status(&d), "Saving…");
+    // Pressing it again while the save waits sends nothing more.
+    activate(&mut d, Role::Button, "Save schema");
+    assert_eq!(schema_saves(&d).len(), 1);
+    // Saved: the form closes and the panel uses the new schema, named by the receipt.
+    d.c.bus.push_back(Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id: saves[0].0, result: Ok(MutationOk { record_rev: 2, warnings: Vec::new(), created: Some(777) }) }) });
+    pump_popups(&mut d, 1);
+    assert_eq!(status(&d), schema::SAVED);
+    assert!(d.find(Role::TextInput, "Schema name").is_none(), "the form closed");
+    assert_eq!(r.settings(d.w(), 1), Some(Kind::Extensions(ExtensionsDef { record: Some(R), sub: SUB, schema: Some(777) })), "the saved schema is the chosen one");
+    assert!(d.find(Role::Label, "Loading schemas and fields…").is_some(), "until its row arrives");
+}
+
+#[test]
+fn edit_schema_keeps_identities_and_saved_types_and_a_refusal_keeps_the_draft() {
+    // RX26, RX55, RX56, RX58, RX61, RX63, RX64, RX65
+    let (mut d, _r) = answered(true);
+    // Groceries may be edited, Travel may not: one "Edit schema".
+    activate(&mut d, Role::Button, "Edit schema");
+    assert_eq!(field_text(&d, Role::TextInput, "Schema name").as_deref(), Some("Groceries"));
+    for name in ["Store", "Budget", "Urgent", "Aisle", "Tags", "Old (archived)"] {
+        assert!(d.find(Role::Button, name).is_some(), "{name} is listed");
+    }
+    // A saved field keeps its type: no "Field type", and the form says why.
+    assert!(d.find(Role::ComboBox, "Field type").is_none());
+    assert!(d.find(Role::Label, schema::FIXED_TYPE).is_some());
+    // "Back" before any change closes the form.
+    activate(&mut d, Role::Button, "Back");
+    assert!(d.find(Role::TextInput, "Schema name").is_none());
+    activate(&mut d, Role::Button, "Edit schema");
+    // Archive the first field and move it down one place.
+    activate(&mut d, Role::Button, "Archive field");
+    assert!(d.find(Role::Button, "Store (archived)").is_some());
+    assert!(d.find(Role::Button, "Restore field").is_some(), "the button now restores it");
+    activate(&mut d, Role::Button, "Move field down");
+    // A choice's preset shows its parts; one that is not retyped goes back as stored.
+    activate(&mut d, Role::Button, "Aisle");
+    activate(&mut d, Role::Button, "Dairy · 1 assertions");
+    assert_eq!(field_text(&d, Role::TextInput, "Assertion concept").as_deref(), Some("section"));
+    fill(&mut d, "Choice label", "Dairy and eggs");
+    // With edits, "Back" refuses.
+    activate(&mut d, Role::Button, "Back");
+    assert_eq!(status(&d), schema::UNSAVED);
+    assert!(d.find(Role::TextInput, "Schema name").is_some());
+    activate(&mut d, Role::Button, "Save schema");
+    let saves = schema_saves(&d);
+    assert_eq!((saves.len(), saves[0].1, saves[0].2), (1, Some(501), 2), "the saved schema, at the revision read");
+    let def = &saves[0].3;
+    let ids: Vec<&str> = def["fields"].as_array().expect("fields").iter().filter_map(|f| f["id"].as_str()).collect();
+    assert_eq!(ids, ["f_budget", "f_store", "f_urgent", "f_aisle", "f_tags", "f_old"], "moved, every identity kept");
+    assert_eq!((def["fields"][1]["archived"].clone(), def["fields"][1]["kind"].clone()), (serde_json::json!(true), serde_json::json!("text")));
+    let aisle = &def["fields"][3];
+    assert_eq!((aisle["choices"][0]["id"].clone(), aisle["choices"][0]["name"].clone()), (serde_json::json!("c_dairy"), serde_json::json!("Dairy and eggs")), "renamed, its identity kept");
+    assert_eq!(aisle["choices"][0]["assertions"], serde_json::json!([{ "predicate": "section", "object": "Dairy", "quantity": null, "unit": null }]));
+    // Refused: the reason shows and the form stays with its draft.
+    receipt(&mut d, 2, saves[0].0, Some("The schema changed. Reload it before saving your draft"));
+    pump_popups(&mut d, 1);
+    assert_eq!(status(&d), "The schema changed. Reload it before saving your draft");
+    assert_eq!(field_text(&d, Role::TextInput, "Choice label").as_deref(), Some("Dairy and eggs"));
+    // "Discard draft" drops it.
+    activate(&mut d, Role::Button, "Discard draft");
+    assert_eq!(status(&d), "Draft discarded");
+    assert!(d.find(Role::TextInput, "Schema name").is_none());
+    assert!(d.find(Role::Button, "Edit Record values").is_some(), "the list again");
+}
+
+#[test]
+fn a_schema_is_checked_before_it_is_sent_and_a_values_draft_keeps_the_form_closed() {
+    // RX55 (with draft edits), RX62, RX64
+    let (mut d, _r) = answered(true);
+    activate(&mut d, Role::Button, "New schema");
+    fill(&mut d, "Schema name", "   ");
+    activate(&mut d, Role::Button, "Save schema");
+    assert_eq!(status(&d), "Give the schema a name and 1–64 fields");
+    assert!(schema_saves(&d).is_empty(), "refused before sending");
+    fill(&mut d, "Schema name", "Task");
+    activate(&mut d, Role::Button, "New choice · 0 assertions");
+    activate(&mut d, Role::Button, "Add preset assertion");
+    activate(&mut d, Role::Button, "Save schema");
+    assert_eq!(status(&d), "Invalid preset assertion", "a preset needs its concept");
+    activate(&mut d, Role::Button, "Remove preset");
+    assert!(d.find(Role::TextInput, "Assertion concept").is_none());
+    activate(&mut d, Role::Button, "Discard draft");
+    // With a draft of values, a schema form does not open.
+    choose_groceries(&mut d);
+    fill(&mut d, "Store", "Market");
+    activate(&mut d, Role::Button, "New schema");
+    assert_eq!(status(&d), schema::UNSAVED);
+    assert!(d.find(Role::TextInput, "Schema name").is_none());
 }

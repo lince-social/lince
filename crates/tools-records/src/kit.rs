@@ -134,23 +134,6 @@ pub fn on_submit(w: &mut World, f: NodeIdx, action: impl Fn(&mut World) + 'stati
     }
 }
 
-/// Escape anywhere in a popup runs `f` (close it, the keyboard back on its button): on the
-/// controls it holds now, before their own keys (`lince_controls::popup::escape_closes`), and,
-/// through the popup's root, on the ones made later — a list's rows are built as they come into
-/// view, and the keys a focused control leaves go to its item's root.
-pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
-    lince_controls::popup::escape_closes(w, root, f.clone());
-    let h = w.rows.handlers.entry(root).or_default();
-    let old = h.key.take();
-    h.key = Some(Rc::new(move |w: &mut World, node, ks, repeat| {
-        if ks == lince_content::text::keys::keysym::ESCAPE {
-            f(w);
-            return true;
-        }
-        old.as_ref().is_some_and(|o| o(w, node, ks, repeat))
-    }));
-}
-
 /// A new identity as the backend writes them: `prefix`, "_" and a ULID (the time in milliseconds
 /// and 80 random bits, Crockford base 32): a Record's (`r`), a schema field's or a choice's.
 pub fn new_id(prefix: &str) -> Arc<str> {

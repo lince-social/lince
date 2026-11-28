@@ -1,6 +1,7 @@
 //! A measured physical surface is registered explicitly. Connections, evidence,
 //! bytes, Fiote turns and adapter secrets live only while its local owner is active.
 mod adapter;
+mod calibration;
 mod inference;
 mod media;
 mod panel;
@@ -32,20 +33,25 @@ struct Saved{configuration:model::Configuration,bindings:Vec<Binding>}
 struct Drag{id:String,room:Option<String>,position:[f64;2],local:[f64;2],span:[f64;2],revision:u64,frame:Option<api::Pose>}
 pub(super) struct Session{
     model:model::Runtime,bindings:Vec<Binding>,owner:Pid,ws:u64,workspace:Pid,
+    pattern:Option<String>,
+    watch:Option<calibration::Watch>,
     drags:BTreeMap<String,Drag>,receipts:Vec<String>,frames:BTreeMap<String,nucleus::message::MessagePart>,
     endpoints:BTreeMap<String,adapter::Endpoint>,turns:BTreeMap<String,inference::Turn>,
 }
 impl Session{
-    pub(super) fn active(&self) -> bool { !self.model.connections.is_empty() || !self.turns.is_empty() || !self.frames.is_empty() }
+    fn released(&self) -> bool {
+        self.watch.as_ref().is_some_and(|watch| !watch.alive.load(std::sync::atomic::Ordering::Acquire))
+    }
+    pub(super) fn active(&self) -> bool { self.released() || !self.model.connections.is_empty() || !self.turns.is_empty() || !self.frames.is_empty() }
     fn saved(&self)->Result<Value,String>{
         let body=serde_json::to_string(&Saved{configuration:self.model.configuration.clone(),bindings:self.bindings.clone()}).map_err(|e|e.to_string())?;
         Ok(Value::Text(body.into()))
     }
 }
 pub(crate) struct Request{owner:Pid,op:Op,reply:Box<dyn FnOnce(Result<Answer,String>)+Send>}
-enum Op{Show,Close,Configure(String),Bind(String),Connect(String),Disconnect(String),Capture(String,bool),Blank(bool),Sample(String,u32),StartAdapter(String,Mail),StopAdapter,Input(adapter::Input),Ask{surface:String,thread:String,prompt:String,frame:bool},Cancel(String),Dismiss(String),Undo}
+enum Op{Show,Close,Watch(calibration::Watch),Calibration(String),Configure(String),Bind(String),Connect(String),Disconnect(String),Capture(String,bool),Blank(bool),Sample(String,u32),StartAdapter(String,Mail),StopAdapter,Input(adapter::Input),Ask{surface:String,thread:String,prompt:String,frame:bool},Cancel(String),Dismiss(String),Undo}
 #[derive(Default)]
-struct Answer{preview:Option<Arc<[u8]>>,status:String,configuration:String,workspace:u64,projections:Vec<String>,descriptor:Option<String>,now_ms:u64,receipt:Option<String>}
+struct Answer{status:String,configuration:String,workspace:u64,descriptor:Option<String>,now_ms:u64,receipt:Option<String>}
 fn at(host:&Host)->u64{host.clock.elapsed().as_millis() as u64}
 fn surface_pose(p:&api::Placement,snap:&api::Snapshot)->(api::Pose,Option<api::Pose>,Option<String>){
     let pose=api::Pose{position:[p.geometry.position[0],p.metadata.spatial.elevation,p.geometry.position[1]],rotation:p.metadata.spatial.rotation};
@@ -64,9 +70,10 @@ pub(super) fn handle(host:&mut Host,req:Request){
         let index=snapshot::Index::new(&scene)?;
         let ws_id=*index.spaces.iter().find(|(_,p)|**p==ws).ok_or("Physical surfaces require a local workspace.")?.0;
         let snapshot=snapshot::capture(&scene,&index,&view)?;
+        if host.physical.get(&ws).is_some_and(Session::released) { host.physical.remove(&ws); }
         let mut session=match host.physical.remove(&ws){Some(session)=>session,None=>{
             let saved:Saved=setting(&scene,ws,SAVED).map(serde_json::from_str).transpose().map_err(|e|e.to_string())?.unwrap_or_default();
-            Session{model:model::Runtime::new(saved.configuration)?,bindings:saved.bindings,owner:owner.pid,ws:ws_id,workspace:ws,drags:Default::default(),receipts:vec![],frames:Default::default(),endpoints:Default::default(),turns:Default::default()}
+            Session{model:model::Runtime::new(saved.configuration)?,bindings:saved.bindings,owner:owner.pid,ws:ws_id,workspace:ws,pattern:None,watch:None,drags:Default::default(),receipts:vec![],frames:Default::default(),endpoints:Default::default(),turns:Default::default()}
         }};
         if session.owner!=req.owner{host.physical.insert(ws,session);return Err("Close the installation controls already open in this workspace.".into());}
         let result=command(host,&mut session,req.op,version,&scene,&snapshot);
@@ -80,6 +87,17 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
     let preview=!matches!(&op,Op::Input(_));
     match op{
         Op::Show|Op::Close=>(),
+        Op::Watch(watch)=>s.watch=Some(watch),
+        Op::Calibration(id)=>{
+            let surface = s.model.surface(&id,s.ws)?;
+            if !s.model.connections.contains_key(&surface.projector) {
+                return Err("Connect the projector before displaying its calibration pattern.".into());
+            }
+            s.model.blank(false);
+            s.model.pointers.clear();
+            s.drags.clear();
+            s.pattern=Some(id);
+        }
         Op::Configure(raw)=>{
             if raw.len()>65536{return Err("Calibration exceeds 64 KiB.".into());}
             let config:model::Configuration=serde_json::from_str(&raw).map_err(|e|e.to_string())?;
@@ -90,11 +108,11 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
             host.commit(version,vec![SceneOp::Setting{pid:s.workspace,key:SAVED.into(),value:Some(Value::Text(value.into()))}],vec![],scene,Box::new(||true))?;
             s.endpoints.clear();s.turns.clear();s.frames.clear();s.drags.clear();model.cancel_all();model.blank(true);
             for dev in model.connections.keys().cloned().collect::<Vec<_>>(){model.disconnect(&dev);}
-            s.model=model;s.bindings=bindings;
+            s.model=model;s.bindings=bindings;s.pattern=None;
         }
         Op::Connect(id)=>s.model.connect(&id,&nucleus::new_uid("device"))?,
-        Op::Disconnect(id)=>{s.model.disconnect(&id);s.endpoints.remove(&id);s.frames.retain(|id,_|s.model.observations.contains_key(id));}
-        Op::Blank(b)=>{s.model.blank(b);if b{s.drags.clear();}}
+        Op::Disconnect(id)=>{s.pattern=None;s.model.disconnect(&id);s.endpoints.remove(&id);s.frames.retain(|id,_|s.model.observations.contains_key(id));}
+        Op::Blank(b)=>{s.pattern=None;s.model.blank(b);if b{s.drags.clear();}}
         Op::Capture(id,enabled)=>{s.model.capture(&id,enabled)?;if !enabled{s.endpoints.remove(&id);s.frames.retain(|id,_|s.model.observations.contains_key(id));}}
         Op::Sample(surface,index)=>media::sample(host,s,&surface,index)?,
         Op::StartAdapter(surface,sender)=>{let descriptor=adapter::start(host,s,&surface,sender)?;reply.descriptor=Some(descriptor);}
@@ -121,14 +139,36 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
         Op::Undo=>{let id=s.receipts.last().ok_or("No surface edit to undo.")?.clone();let rev=revision(host,s.ws)?;
             host.apply_request(api::Request::Mutate{request_id:nucleus::new_uid("request"),expected_revision:rev,mutation:api::Mutation::Undo{receipt:id}},Box::new(||true))?;s.receipts.pop();}
     }
-    let mut surfaces:BTreeMap<String,projection::Surface>=BTreeMap::new();
-    if preview && !s.model.blanked{
+    if preview { update_preview(s,snap); }
+    reply.configuration=serde_json::to_string_pretty(&s.model.configuration).map_err(|e|e.to_string())?;
+    let requests=s.model.requests.values().map(|r|format!("{} · {:?}{}",r.id,r.status,r.result.as_ref().map(|t|format!(" · {t}")).unwrap_or_default())).collect::<Vec<_>>().join("\n");
+    reply.status=format!("{} connected · {} assigned · {} observations{}{}",s.model.connections.len(),s.bindings.len(),s.model.observations.len(),if requests.is_empty(){""}else{"\n"},requests);
+    Ok(reply)
+}
+
+fn update_preview(s:&mut Session,snap:&api::Snapshot) {
+    if s.watch.is_none(){return}
+    let frame=projected(s,snap);
+    if let Some(watch)=&mut s.watch {watch.present(frame);}
+}
+
+fn projected(s:&Session,snap:&api::Snapshot)->calibration::Frame {
+    let mut frame=calibration::Frame::default();
+    if let Some(surface)=s.pattern.as_ref().and_then(|id|s.model.surface(id,s.ws).ok()) {
+        if !s.model.blanked && s.model.connections.contains_key(&surface.projector) {
+            frame.pattern=Some(surface.projector_quad);
+            frame.captions.push(format!("{} · calibration · red top left, green top right, blue bottom right, yellow bottom left",surface.name));
+        }
+        return frame;
+    }
+    let surfaces=&mut frame.surfaces;
+    if !s.model.blanked{
         for surface in s.model.configuration.surfaces.iter().filter(|su|su.workspace==s.ws && s.model.connections.contains_key(&su.projector)){
             let canvas=surfaces.entry(surface.id.clone()).or_default();
             canvas.pointers.extend(s.model.pointers.values().filter(|p|p.surface==surface.id).filter_map(|p|surface.projector_quad.map(p.local,false).ok()));
         }
     }
-    if preview && !s.model.blanked{for b in &s.bindings{
+    if !s.model.blanked{for b in &s.bindings{
         let Some(p)=snap.placements.iter().find(|p|p.id==b.placement && p.workspace==s.ws)else{continue};
         let (point,_,room)=surface_pose(p,snap);if room!=b.room{continue;}
         let Some(surface)=s.model.configuration.surfaces.iter().find(|su|su.id==b.surface)else{continue};
@@ -138,14 +178,11 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
         if let [Ok(a),Ok(b),Ok(c),Ok(d)]=corners{
             let points=[a,b,c,d];
             surfaces.entry(surface.id.clone()).or_default().bounds.push(points);
-            reply.projections.push(format!("{} · {} · {:.2?}",surface.name,p.id,points));
+            frame.captions.push(format!("{} · {} · {:.2?}",surface.name,p.id,points));
         }
     }}
-    reply.preview=projection::preview(&surfaces);
-    reply.configuration=serde_json::to_string_pretty(&s.model.configuration).map_err(|e|e.to_string())?;
-    let requests=s.model.requests.values().map(|r|format!("{} · {:?}{}",r.id,r.status,r.result.as_ref().map(|t|format!(" · {t}")).unwrap_or_default())).collect::<Vec<_>>().join("\n");
-    reply.status=format!("{} connected · {} assigned · {} observations{}{}",s.model.connections.len(),s.bindings.len(),s.model.observations.len(),if requests.is_empty(){""}else{"\n"},requests);
-    Ok(reply)
+    frame
+
 }
 fn revision(host:&mut Host,ws:u64)->Result<u64,String>{
     host.apply_request(api::Request::Inspect{workspace:Some(ws),selected_only:false,offset:0,limit:1},Box::new(||true))?;
@@ -153,12 +190,15 @@ fn revision(host:&mut Host,ws:u64)->Result<u64,String>{
 }
 pub(super) fn tick(host:&mut Host){
     let Ok((view,_,scene))=host.read()else{host.physical.clear();return};
-    host.physical.retain(|&ws,s|view.active==Some(ws)&&scene.placements.get(&s.owner).is_some_and(|p|p.workspace==ws));
+    host.physical.retain(|&ws,s|!s.released() && view.active==Some(ws)&&scene.placements.get(&s.owner).is_some_and(|p|p.workspace==ws));
+    let snapshot=snapshot::Index::new(&scene).and_then(|index|snapshot::capture(&scene,&index,&view)).ok();
     let now=at(host);let cell=host.cell.clone();
     for s in host.physical.values_mut(){
         if s.model.advance(now).is_err(){continue;}
         s.frames.retain(|id,_|s.model.observations.contains_key(id));
         s.drags.retain(|id,_|s.model.pointers.contains_key(id));
         inference::poll(&cell,s,&scene,now);
+        if let Some(snap)=&snapshot {update_preview(s,snap);}
+        else if let Some(watch)=&mut s.watch {watch.present(Default::default());}
     }
 }

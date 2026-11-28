@@ -84,6 +84,9 @@ pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,snap:&api::Snapsho
         Message::Clock=>(),
         Message::Observation(e,media)=>{if media.is_some(){media::store(s,e,media,now)?;}else{s.model.observe(s.ws,e,now)?;}}
         Message::Interaction(i)=>{
+            if s.pattern.as_deref()==Some(input.surface.as_str()) {
+                return Err("End surface calibration before interacting with a placement.".into());
+            }
             let id=i.pointer.clone();let phase=i.phase;let surf=i.evidence.surface.clone();
             let point=s.model.interact(s.ws,i,now)?;
             if phase==model::Phase::Cancel{s.drags.remove(&id);return Ok(None);}

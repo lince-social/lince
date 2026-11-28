@@ -58,10 +58,12 @@ pub(crate) fn start(rt: &Handle, cell:cell::CellRuntime, adder: Adder, home: Pid
     let mut presentations = cell.engine.subscribe_components();
     let mut host = Host { adder, writer, registry, assets,cell,clock:std::time::Instant::now(),physical:Default::default(),state:None };
     Ok(rt.spawn(async move {
+        let mut physical_ticks = tokio::time::interval(Duration::from_millis(175));
+        physical_ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             let request = tokio::select! {
                 Some(job) = panel.recv() => Input::Ui(job),
-                _ = tokio::time::sleep(Duration::from_millis(175)), if host.physical.values().any(physical::Session::active)=>Input::Tick,
+                _ = physical_ticks.tick(), if host.physical.values().any(physical::Session::active)=>Input::Tick,
                 call = receiver.recv() => match call {
                     Some(call) => Input::Action(Arc::new(call)),
                     None => return,

@@ -8,14 +8,12 @@ impl Controls{
     fn send(self,w:&mut World,op:Op){
         if w.peek(self.busy)==Some(true){return;}
         let Some(tx)=w.ext::<Service>()else{return};
-        let load=matches!(op,Op::Show|Op::Configure(_));let poster=w.poster();
+        let load=matches!(op,Op::Show|Op::Watch(_)|Op::Configure(_));let poster=w.poster();
         let reply=Box::new(move|result|poster.post(move|w:&mut World|{
             if !w.rt.signal_alive(self.status.id){return;}
             w.set(self.busy,false);match result{
-                Ok(Answer{status,workspace,projections,configuration,descriptor,preview,..})=>{
-                    let key=preview.map(|bytes|w.image_from_bytes(bytes));w.set(self.image,key);
+                Ok(Answer{status,workspace,configuration,descriptor,..})=>{
                     w.set(self.status,format!("Workspace {workspace} · {status}").into());
-                    w.set(self.projection,projections.join("\n").into());
                     if load{w.set_field_text(self.config,&configuration);}
                     if let Some(d)=descriptor{w.set(self.descriptor,d.into());}
                 }
@@ -41,6 +39,7 @@ pub(super) fn open(w:&mut World,parent:NodeIdx,owner:Pid){
         look::button(w,body,label,move|w|{let d=look::field_text(w,dev);p.send(w,match action{0=>Op::Connect(d),1=>Op::Disconnect(d),2=>Op::Capture(d,true),_=>Op::Capture(d,false)});});
     }
     look::button(w,body,"Assign selected placements",move|w|{let s=look::field_text(w,surf);p.send(w,Op::Bind(s));});
+    look::button(w,body,"Preview calibration pattern",move|w|{let surface=look::field_text(w,surf);p.send(w,Op::Calibration(surface));});
     let index=input(w,body,"Camera index","0");
     look::button(w,body,"Capture one frame",move|w|{let surface=look::field_text(w,surf);match look::field_text(w,index).parse(){Ok(i)=>p.send(w,Op::Sample(surface,i)),Err(_)=>w.set(p.status,"Enter a camera index.".into())}});
     look::button(w,body,"Start local hardware adapter",move|w|{let Some(service)=w.ext::<Service>()else{return};let s=look::field_text(w,surf);p.send(w,Op::StartAdapter(s,service.0.clone()));});
@@ -61,5 +60,16 @@ pub(super) fn open(w:&mut World,parent:NodeIdx,owner:Pid){
     }
     look::button(w,body,"Undo last physical edit",move|w|p.send(w,Op::Undo));
     if let Some(service)=w.ext::<Service>(){w.on_cleanup(move|_|{let _=service.0.try_send(topology::Job::Physical(Request{owner,op:Op::Close,reply:Box::new(|_|{})}));});}
-    p.send(w,Op::Show);
+    let alive=Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let lease=alive.clone();
+    w.on_cleanup(move|_|lease.store(false,std::sync::atomic::Ordering::Release));
+    let poster=w.poster();
+    let changed=Box::new(move|frame:Option<Arc<[u8]>>,caption:String|poster.post(move|w|{
+        if w.rt.signal_alive(p.image.id) {
+            let key=frame.map(|bytes|w.image_from_bytes(bytes));
+            w.set(p.image,key);
+            w.set(p.projection,caption.into());
+        }
+    }));
+    p.send(w,Op::Watch(calibration::Watch {alive,changed,previous:None}));
 }

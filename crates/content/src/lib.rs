@@ -72,4 +72,5 @@ pub mod vocab {
     pub use lince_wire::files::{FileGrant, FileMode, FileScope};
     pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt, PreviewAt};
     pub use lince_wire::effects::{source_revision, EffectDiagnostic};
+    pub use lince_wire::overlay::{OverlayAt, OverlayShape};
 }

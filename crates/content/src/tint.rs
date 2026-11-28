@@ -19,6 +19,10 @@ use std::rc::Rc;
 pub struct AreaTints {
     pub cards: FxHashMap<RecordId, InstanceTint>,
     pub links: FxHashMap<(RecordId, RecordId), u32>,
+    /// The relation's name of each link (source, destination), in its own direction only: the
+    /// Area's binding writes it on the arrow (`World::set_overlay`). Several links between the
+    /// same two Records are named together, separated by commas.
+    pub names: FxHashMap<(RecordId, RecordId), std::sync::Arc<str>>,
 }
 
 /// The store: one signal per Area that was ever read or set, made in the root scope.

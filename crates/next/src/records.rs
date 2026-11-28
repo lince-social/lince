@@ -492,8 +492,12 @@ fn save_area_setting(w: &mut World, owner: ItemId, key: &'static str, value: Tex
 /// its cards and arrows again (RL70), and its saved extension columns show under its cards
 /// (RX72).
 pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
-    if let Some(saved) = text(settings, AREA_RULES) {
-        restore_rules(w, item, saved);
+    match text(settings, AREA_RULES) {
+        Some(saved) => restore_rules(w, item, saved),
+        // A relation view with no rules restores none: the run that starts with them asks for
+        // its links' names, written on its arrows (`AreaTints::names`).
+        None if text(settings, AREA_LAYOUT).is_some_and(|layout| &**layout == "relation") => restore_rules(w, item, &Text::from("")),
+        None => {}
     }
     if let Some(saved) = text(settings, AREA_COLUMNS) {
         columns::restore(w, item, saved);
@@ -595,10 +599,13 @@ pub fn declare_drawn_protein(w: &mut World, item: ItemId, n: &NewItem, ws: u8, s
 }
 
 /// The saved colour rules of the Area placed as `area` in `scene`, for an Area the Program
-/// declares itself (the workspace's relation Area, at start).
+/// declares itself (the workspace's relation Area, at start). A relation view with none saved
+/// answers with empty rules, which colour nothing: restoring them starts the run that asks for
+/// its links' names, written on its arrows (`AreaTints::names`).
 pub fn area_rules(scene: &lince_scene::Scene, area: Pid) -> Option<Text> {
     match scene.settings.get(&(area, Text::from(AREA_RULES))) {
         Some(Value::Text(rules)) if !rules.is_empty() => Some(rules.clone()),
+        _ if matches!(scene.settings.get(&(area, Text::from(AREA_LAYOUT))), Some(Value::Text(layout)) if &**layout == "relation") => Some(Text::from("")),
         _ => None,
     }
 }

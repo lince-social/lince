@@ -100,8 +100,15 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
 `full_record/window/creation.rs`.
 
 **Left, and what each waits on:**
-- **`relation_castle.rs`**: the arrows' labels (RE-57): the Stage's edges carry no text; a
-  render agent's.
+- **`relation_castle.rs`**: the arrows' labels (RE-57) are written (render, 28 November; code
+  only): `rules::tints` gives every member link's name (`AreaTints::names`, from the links'
+  `kind`), the Protein's arrows effect sends them as `OverlayShape::EdgeLabel`
+  (`World::set_overlay`) and the Stage draws each at its arrow's middle
+  (`crates/stage/src/stage/overlay.rs`, DR-101). A relation view with no rules restores empty
+  ones (`records::area_declared`, `area_rules`), so the run that asks for the links starts for
+  it too (`rules::colour`). Shown only with `LINCE_UNVALIDATED_GPU=1` until the overlay has
+  passed its lavapipe run. RL23's 180 × 32 box and clipping are dropped: one line at the UI
+  label size, centred.
 - **`description/assets.rs`**: "Draw…", native drawings, "Edit drawing…" (RE-63): the Drawing
   tool is not on the new core.
 - **`description/shader*`**: a render agent's (`main`, 28 November).

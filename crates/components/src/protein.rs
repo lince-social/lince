@@ -337,6 +337,7 @@ impl Areas {
         a.bound.forget(w, item);
         w.despawn(item, keys);
         w.set_edges_coloured(item, &[]);
+        w.set_overlay(item, None, Vec::new());
         if w.store.subs.get(&b.sub).is_some_and(|s| s.owner == Some(item)) {
             w.unsubscribe(b.sub);
         }
@@ -573,6 +574,7 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef, today: Signal<i32>, views
             if !gone.is_empty() {
                 w.despawn(item, gone);
                 w.set_edges_coloured(item, &[]);
+                w.set_overlay(item, None, Vec::new());
             }
             if !def.enabled {
                 // Stopped: its own query ends; one the Program opened stays the Program's.
@@ -867,25 +869,35 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             // A link another tool coloured (the relation colour rules) is drawn in that colour.
             let tints = lince_content::tint::Tints::of(w, item);
             let tints = w.get(tints);
-            let pairs: Vec<(ItemId, ItemId, u32)> = w.untrack(|w| {
+            let (pairs, labels): (Vec<(ItemId, ItemId, u32)>, Vec<lince_content::vocab::OverlayShape>) = w.untrack(|w| {
                 let records: FxHashMap<RowKey, RecordId> = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
                 let by_record: FxHashMap<RecordId, RowKey> = records.iter().map(|(k, r)| (*r, *k)).collect();
                 let mut out = Vec::new();
+                let mut labels = Vec::new();
                 for &k in &keys {
                     let r = records.get(&k).copied().unwrap_or(k);
                     if let Value::Ids(ids) = w.store.peek(r, lf) {
                         for to in ids.iter() {
                             // Only links whose two ends are members (R28).
                             if let (Some(a), Some(b)) = (w.item_of_row(item, k), by_record.get(to).and_then(|kb| w.item_of_row(item, *kb))) {
-                                out.push((a, b, tints.links.get(&(r, *to)).copied().unwrap_or(rgba(120, 130, 160, 255))));
+                                let colour = tints.links.get(&(r, *to)).copied();
+                                out.push((a, b, colour.unwrap_or(rgba(120, 130, 160, 255))));
+                                // The relation's name on the arrow (the old Relation Castle's
+                                // arrow label), where the link runs this way round: once a link.
+                                if let Some(name) = tints.names.get(&(r, *to)) {
+                                    labels.push(lince_content::vocab::OverlayShape::EdgeLabel { a, b, text: name.clone(), colour: colour.unwrap_or(rgba(190, 196, 212, 255)) });
+                                }
                             }
                         }
                     }
                 }
-                out
+                (out, labels)
             });
             let _ = p3.borrow().rows.len();
             w.set_edges_coloured(item, &pairs);
+            // Drawn by the Stage at each arrow's middle (`World::set_overlay`); nothing shows
+            // while the Stage draws no overlays.
+            w.set_overlay(item, None, labels);
         });
     }
 }

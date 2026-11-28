@@ -299,16 +299,14 @@ pub fn colour_query(query: &Value, rules: &[Rule]) -> Option<Value> {
 
 /// Starts, replaces or ends the colours' run of Area `area` for the rules applied (RL13 changed:
 /// only what the rules read is asked for, beside the Area's own query; RL14: no rules, no
-/// colours).
+/// colours). With no rule applied the run still asks for the links: their names are written on
+/// the arrows (`AreaTints::names`, the old Relation Castle's arrow labels).
 fn colour(w: &mut World, st: &RuleState, area: ItemId) {
     end_run(w, st);
     let rules = st.saved.borrow().clone();
-    if !rules.iter().any(|r| r.enabled) {
-        w.set(st.notice, Arc::from(""));
-        return Tints::set(w, area, AreaTints::default());
-    }
+    let any = rules.iter().any(|r| r.enabled);
     let Some(query) = protein::owner_query(w, area).and_then(|(_, q, _)| colour_query(&q, &rules)) else {
-        w.set(st.notice, Arc::from(NO_QUERY));
+        w.set(st.notice, Arc::from(if any { NO_QUERY } else { "" }));
         return Tints::set(w, area, AreaTints::default());
     };
     w.set(st.notice, Arc::from(""));
@@ -356,6 +354,29 @@ pub fn tints(rules: &[Rule], rows: &RelationRows) -> AreaTints {
         let c = relation::evaluate(rules, Target::Card, row, &null, &null, &null);
         if c.background.is_some() || c.text.is_some() || c.border.is_some() {
             out.cards.insert(*id, InstanceTint { background: c.background.map(literal), text: c.text.map(literal), border: c.border.map(literal) });
+        }
+    }
+    // The relation's name of every link whose two ends are members, in the link's own direction,
+    // each link once (a Record lists its links of both directions): written on its arrow whatever
+    // the rules are.
+    let mut named: rustc_hash::FxHashSet<&str> = Default::default();
+    for row in rows.rows.iter() {
+        for link in row["links"].as_array().into_iter().flatten() {
+            let (Some(uid), Some(from), Some(to), Some(kind)) = (link["uid"].as_str(), link["from"].as_str(), link["to"].as_str(), link["kind"].as_str()) else { continue };
+            let (Some(a), Some(b)) = (ids.get(from), ids.get(to)) else { continue };
+            if from == to || kind.is_empty() || !named.insert(uid) {
+                continue;
+            }
+            match out.names.get_mut(&(*a, *b)) {
+                Some(name) => {
+                    if !name.split(", ").any(|k| k == kind) {
+                        *name = format!("{name}, {kind}").into();
+                    }
+                }
+                None => {
+                    out.names.insert((*a, *b), Arc::from(kind));
+                }
+            }
         }
     }
     if !rules.iter().any(|r| r.enabled && r.target == Target::Link) {
@@ -917,6 +938,9 @@ mod tests {
         let accent = literal(Colour::Token(2));
         assert_eq!(tints.links.len(), 2);
         assert_eq!((tints.links[&(1, 2)], tints.links[&(2, 1)]), (accent, accent));
+        // Its name, once, in its own direction (the label on its arrow).
+        assert_eq!(tints.names.len(), 1);
+        assert_eq!(&*tints.names[&(1, 2)], "supplies");
     }
 
     #[test]

@@ -77,7 +77,7 @@ impl<H: Host> Stage<H> {
                 (offset[axis] >= 2.*h[axis] || offset[axis]+size[axis] <= 0.)));
         let hidden = pl.hidden(parent) || outside;
         self.stop_row_slide(row);
-        self.place_presentation(item, pose, [size[0]*0.5, size[1]*0.5, 0.]);
+        self.place_row_box(row, pose, [size[0]*0.5, size[1]*0.5, 0.]);
         self.set_hidden(row, hidden);
         true
     }

@@ -755,7 +755,7 @@ impl<H: Host> Stage<H> {
                 let root_plane = if nodes[i].parent.is_none() { self.resized_plane(items[i],size) } else { None };
                 self.resize_item(items[i], size);
                 if let Some((frame,half)) = root_plane {
-                    self.place_presentation(items[i],frame,half);
+                    self.place_row_box(row,frame,half);
                     continue;
                 }
             }

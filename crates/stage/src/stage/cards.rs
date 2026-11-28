@@ -976,7 +976,7 @@ impl<H: Host> Stage<H> {
             if let Some(row) = self.item_row(item) {
                 let pos = self.shell.placements.resolved[row as usize].pos;
                 let half = self.shell.placements.half_ext[row as usize];
-                self.place_presentation(item, Pose::flat(pos[0],pos[1]), half);
+                self.place_row_box(row, Pose::flat(pos[0],pos[1]), half);
                 self.set_hidden(row,false);
             }
         }

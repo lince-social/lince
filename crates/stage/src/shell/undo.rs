@@ -322,6 +322,14 @@ impl<H: Host> Stage<H> {
         self.damage_row(row, &b);
     }
 
+    /// Applies a resolved box from an already authorized Stage placement operation.
+    pub(crate) fn place_row_box(&mut self, row: Row, pose: crate::shell::placements::Pose, half: [f32;3]) {
+        let i = row as usize;
+        if self.shell.placements.resolved[i] != pose || self.shell.placements.half_ext[i] != half {
+            self.repose_row(row, |p, h| { *p = pose; *h = half; });
+        }
+    }
+
     /// A placement joins its saved group (made on the Stage when the first member comes back), or
     /// leaves the group it is in.
     fn replay_group(&mut self, row: Row, group: Option<Pid>) {
@@ -432,8 +440,6 @@ impl<H:Host> Stage<H>{
         let Some(row)=self.item_row(item)else{return};
         let i=row as usize;
         if self.shell.placements.flags[i]&crate::shell::placements::pl_flags::PRESENTATION==0{return;}
-        if self.shell.placements.resolved[i]!=pose || self.shell.placements.half_ext[i]!=half{
-            self.repose_row(row,|p,h|{*p=pose;*h=half;});
-        }
+        self.place_row_box(row,pose,half);
     }
 }

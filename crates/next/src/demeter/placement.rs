@@ -10,6 +10,7 @@ struct Ticket {
     session: String,
     kind: Reply,
     target_run: Option<String>,
+    read: Option<String>,
     writes: bool,
 }
 
@@ -134,14 +135,22 @@ impl Castle {
             Ok(body) if body.len() <= transport::MAX_BODY => body,
             _ => { w.set(self.note, "The meal plan exceeds the supported size.".into()); return; }
         };
-        let id = w.run(Some(self.item), None, &format!("{}{body}", transport::PREFIX));
-        // The newest read of each kind supersedes older reads. A committed mutation always
-        // receives its own receipt, even when it happens to return the same kind of page.
-        if !writes {
-            self.pending.borrow_mut().retain(|_, old| old.writes || old.session != session
-                || std::mem::discriminant(&old.kind) != std::mem::discriminant(&kind));
+        let same_page = |old: &Ticket| old.session == session
+            && std::mem::discriminant(&old.kind) == std::mem::discriminant(&kind);
+        if !writes && self.pending.borrow().values().any(|old| same_page(old)
+            && (old.writes || old.read.as_deref() == Some(body.as_str()))) {
+            return;
         }
-        self.pending.borrow_mut().insert(id, Ticket { session, kind, target_run, writes });
+        // A read that began before the new request must not overwrite its result.
+        // In particular, a shopping read can overlap completing a shopping need.
+        let obsolete: Vec<_> = self.pending.borrow().iter()
+            .filter(|(_, old)| !old.writes && same_page(old)).map(|(&id, _)| id).collect();
+        for id in obsolete {
+            self.pending.borrow_mut().remove(&id);
+            w.stop(id);
+        }
+        let id = w.run(Some(self.item), None, &format!("{}{body}", transport::PREFIX));
+        self.pending.borrow_mut().insert(id, Ticket { session, kind, target_run, read: (!writes).then_some(body), writes });
         let c = self.clone();
         w.on_run_end(id, move |w, result| {
             let pending = c.pending.borrow_mut().remove(&id);

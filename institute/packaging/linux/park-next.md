@@ -1,5 +1,12 @@
 # The new interface core as the Park session (a trial)
 
+> **Since the switch (28 November), this trial is no longer the way to Park on the new
+> interface.** `lince` itself starts it: `lince --park` (the `lince-park` package's
+> `lince-park-session`) is the session on Lince's own data directory and Cell, and
+> `lince --park-nested` the same inside a window. This package stays the interface's
+> development program (`lince-next window --session`) on development data of its own, which is
+> what the rest of this page describes. Neither has been run yet.
+
 `lince-next-park` is a package of the new interface core (`lince-next`) that the Park module
 (`park-module.nix`) takes in place of today's `lince-park`. It is prepared, not switched to:
 nothing selects it by default, and today's Park stays the session until you change one line.

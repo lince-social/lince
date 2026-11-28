@@ -89,7 +89,35 @@
         [ pkgs.bash pkgs.dbus pkgs.coreutils pkgs.ffmpeg ]
         ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.grim pkgs.slurp pkgs.wl-clipboard ];
 
-      parkRuntimeTools = pkgs: runtimeTools pkgs ++ [ pkgs.xwayland-satellite ];
+      # Xwayland is started by the interface's own compositor (crates/compositor) for X11
+      # programs, in Park and when a window opens other programs. xwayland-satellite served the
+      # Park this interface replaced and goes with it.
+      parkRuntimeTools = pkgs: runtimeTools pkgs ++ [ pkgs.xwayland pkgs.xwayland-satellite ];
+
+      # Workspace crates are compiled with -Zhigher-ranked-assumptions (rust-lang/rust#110338), as
+      # CI (.github/actions/linux-build) does: without it `engine` does not compile.
+      rustcWorkspaceWrapper = pkgs: pkgs.writeShellScript "lince-rustc-wrapper" ''
+        set -euo pipefail
+        compiler=$1
+        shift
+        previous=
+        for argument; do
+          if [[ "$previous" == --crate-name ]]; then
+            RUSTC_BOOTSTRAP="$argument" exec "$compiler" "$@" -Zhigher-ranked-assumptions=yes
+          fi
+          previous=$argument
+        done
+        exec "$compiler" "$@"
+      '';
+
+      # The CJK face the interface loads from the installation at run time (crates/next/src/cjk.rs
+      # looks in share/lince/fonts beside bin/), with its licence.
+      installInterfaceFonts = ''
+        install -Dm644 institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf \
+          "$out/share/lince/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf"
+        install -Dm644 institute/assets/fonts/NotoSansMonoCJK/OFL.txt "$out/share/licenses/lince/fonts/NotoSansMonoCJK/OFL.txt"
+        install -Dm644 institute/assets/fonts/NotoSansMonoCJK/CREDITS.txt "$out/share/licenses/lince/fonts/NotoSansMonoCJK/CREDITS.txt"
+      '';
 
       graphicsRuntime = pkgs: libraries: {
         schema_version = 1;
@@ -178,6 +206,16 @@
               --replace-fail "Exec=lince-park-session" "Exec=$out/bin/lince-park-session"
             cp -r share/licenses/lince-smithay-capture "$out/share/licenses/"
             cp -r share/licenses/smithay "$out/share/licenses/"
+            # The interface's CJK face, in releases packaged since the interface was switched
+            # (crates/next/src/cjk.rs looks in share/lince/fonts beside bin/).
+            if [ -d share/lince/fonts ]; then
+              mkdir -p "$out/share/lince"
+              cp -r share/lince/fonts "$out/share/lince/"
+            fi
+            if [ -d share/licenses/lince ]; then
+              mkdir -p "$out/share/licenses"
+              cp -r share/licenses/lince "$out/share/licenses/"
+            fi
             install -Dm644 ${./institute/packaging/linux/ufw/lince} "$out/etc/ufw/applications.d/lince"
             install -Dm644 ${./institute/packaging/linux/firewalld/lince.xml} "$out/lib/firewalld/services/lince.xml"
             install -Dm644 ${./institute/packaging/linux/firewalld/lince-test.xml} "$out/lib/firewalld/services/lince-test.xml"
@@ -1029,6 +1067,8 @@
 
               LINCE_REVISION = self.rev or self.dirtyRev or "unknown";
 
+              RUSTC_WORKSPACE_WRAPPER = rustcWorkspaceWrapper pkgs;
+
               RUSTFLAGS = "-D warnings" + lib.optionalString (system == "x86_64-linux")
                 " -C linker=${pkgs.clang}/bin/clang -C link-arg=-fuse-ld=${pkgs.wild-unwrapped}/bin/wild";
               LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";
@@ -1066,7 +1106,7 @@
                 install -Dm644 institute/packaging/linux/ufw/lince "$out/etc/ufw/applications.d/lince"
                 install -Dm644 institute/packaging/linux/firewalld/lince.xml "$out/lib/firewalld/services/lince.xml"
                 install -Dm644 institute/packaging/linux/firewalld/lince-test.xml "$out/lib/firewalld/services/lince-test.xml"
-              '' + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && ui) (installGraphicsRuntime pkgs interfaceLinuxRuntimeLibraries)
+              '' + lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && ui) (installGraphicsRuntime pkgs interfaceLinuxRuntimeLibraries + installInterfaceFonts)
               + lib.optionalString ui ''
                 install -Dm644 crates/vendor/bevy-ui/LICENSE-MIT "$out/share/licenses/bevy-ui/LICENSE-MIT"
                 install -Dm644 crates/vendor/bevy-ui/LICENSE-APACHE "$out/share/licenses/bevy-ui/LICENSE-APACHE"
@@ -1077,7 +1117,15 @@
                 install -Dm644 crates/vendor/smithay/LICENSE.txt "$out/share/licenses/smithay/LICENSE.txt"
               '' + installParkSession pkgs);
 
-              passthru = lib.optionalAttrs withPark { providedSessions = [ "lince" ]; };
+              # Built from this source, `lince --park` clears the capability the session's wrapper
+              # hands it before it starts a thread or a program (lince_next::product::start_of_process),
+              # so the Park module's `gpu.priority` leaves the capability with it. The binary
+              # package (mkBinaryPackage) does not declare this: it may be a release from before
+              # the interface was switched.
+              passthru = lib.optionalAttrs withPark {
+                providedSessions = [ "lince" ];
+                lincePark.clearsInheritedCapabilities = true;
+              };
 
               postFixup = lib.optionalString (pkgs.stdenv.hostPlatform.isLinux && (ui || system == "x86_64-linux")) ''
                 wrapProgram "$out/bin/lince" ${
@@ -1107,7 +1155,7 @@
               meta = {
                 description =
                   if ui then
-                    "Lince: the Cell runtime and its native interface, one process"
+                    "Lince: the Cell runtime and its interface (the window and Park), one process"
                   else
                     "Lince, headless: the Cell runtime with no window";
                 mainProgram = "lince";
@@ -1164,8 +1212,11 @@
             lince-ui-source = mkLince { pname = "lince-ui"; ui = true; };
           } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             lince-park = lince-ui;
-            # The new interface core as the Park session's program, for a trial. Nothing selects
-            # it: `programs.lince-park.package` keeps its default (institute/packaging/linux/park-next.md).
+            # `lince-park` above is the Park session: its launcher starts `lince --park`, and
+            # `lince` starts the one interface (lince-next's library) on Lince's own data.
+            # This package is the interface's development program (`lince-next`) as a session
+            # on development data of its own, from before the switch; nothing selects it
+            # (institute/packaging/linux/park-next.md).
             lince-next-park = pkgs.callPackage ./institute/packaging/linux/park-next.nix {
               inherit rustPlatform version graphicsWrapperArgs;
               src = cleanSrc;

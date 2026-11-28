@@ -204,6 +204,9 @@ jobs:
               'crates/vendor/smithay-capture/LICENSE.txt:share/licenses/lince-smithay-capture/LICENSE.txt' \
               'crates/vendor/smithay-capture/CREDITS.md:share/licenses/lince-smithay-capture/CREDITS.md' \
               'crates/vendor/smithay/LICENSE.txt:share/licenses/smithay/LICENSE.txt' \
+              'institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf:share/lince/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf' \
+              'institute/assets/fonts/NotoSansMonoCJK/OFL.txt:share/licenses/lince/fonts/NotoSansMonoCJK/OFL.txt' \
+              'institute/assets/fonts/NotoSansMonoCJK/CREDITS.txt:share/licenses/lince/fonts/NotoSansMonoCJK/CREDITS.txt' \
               'institute/packaging/linux/ufw/lince:etc/ufw/applications.d/lince' \
               'institute/packaging/linux/firewalld/lince.xml:lib/firewalld/services/lince.xml' \
               'institute/packaging/linux/firewalld/lince-test.xml:lib/firewalld/services/lince-test.xml'; do

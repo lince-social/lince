@@ -2,8 +2,9 @@
 //! `store::TOOLS`): installed once in Content; a Record's full view placed at the centre of the
 //! view when a tool asks for it ("open-record": Boards' assertion view and calendar, the Record
 //! view's "Edit Record data…"; RV2–RV3 changed); the Extension Editor added from the store (RX2)
-//! or for a Record ("edit-extensions", RX1 changed); their settings saved with their placements.
-//! They have no default elements.
+//! or for a Record ("edit-extensions", RX1 changed); the Record Castle from the store ("Find or
+//! create a Record", RC1), which shows the Record it opens or creates in place; their settings
+//! saved with their placements. They have no default elements.
 //!
 //! **A Record is saved by its uid** (`record.uid`) beside its id (`record.id`). An id is the
 //! backend's fixed row key of the uid (`adapter::rows::Interner`): the same in every run, but the
@@ -20,6 +21,7 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
+use lince_tools_records::create::CastleDef;
 use lince_tools_records::ext::{self, ExtensionsDef};
 use lince_tools_records::view::{self, ViewDef};
 use lince_tools_records::{Kind, Records};
@@ -31,6 +33,7 @@ use crate::saving::Settings;
 /// The saved scene's kinds of the Record tools' items (`Content::Native`).
 pub const RECORD_VIEW: &str = "records.record-view";
 pub const EXTENSIONS: &str = "records.extensions";
+pub const CASTLE: &str = "records.record-castle";
 
 /// The workspace setting that says its default elements were seeded (it has none).
 pub const SEEDED: &str = "records.seeded";
@@ -48,12 +51,13 @@ pub struct Installed {
     pub records: Records,
     /// The adapter's uid ↔ id map, shared with the program.
     uids: Arc<Mutex<Interner>>,
-    /// The Record uid of each declared item, read when its settings are saved (no lock then).
-    saved: RefCell<HashMap<ItemId, Text>>,
+    /// The Record and its uid of each item, read when its settings are saved: a castle's Record
+    /// changes (RC47, RC66), and its uid is then looked up once.
+    saved: RefCell<HashMap<ItemId, (u64, Text)>>,
 }
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == RECORD_VIEW || kind == EXTENSIONS
+    kind == RECORD_VIEW || kind == EXTENSIONS || kind == CASTLE
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -117,12 +121,18 @@ fn add(w: &mut World, kind: &str, record: u64, size: [f32; 2], title: &str) {
     crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
 }
 
-/// The settings to save of a Record tool's item whose Record has uid `uid`.
-fn settings_of(kind: &Kind, uid: Option<&Text>) -> Settings {
-    let record = match kind {
+/// The Record a Record tool's item shows, if any.
+fn record_in(kind: &Kind) -> Option<u64> {
+    match kind {
         Kind::RecordView(d) => Some(d.record),
         Kind::Extensions(d) => d.record,
-    };
+        Kind::Castle(d) => d.record,
+    }
+}
+
+/// The settings to save of a Record tool's item whose Record has uid `uid`.
+fn settings_of(kind: &Kind, uid: Option<&Text>) -> Settings {
+    let record = record_in(kind);
     let mut s = Vec::new();
     if let Some(r) = record {
         s.push((Text::from(RECORD), Value::Int(r as i64)));
@@ -146,6 +156,18 @@ fn record_of(uids: &Mutex<Interner>, settings: &[(Text, Value)]) -> Option<(u64,
     }
 }
 
+/// The uid of `record`, shown by `item`: the one kept for it, else looked up once and kept.
+fn uid_of(i: &Installed, item: ItemId, record: u64) -> Option<Text> {
+    if let Some((r, uid)) = i.saved.borrow().get(&item)
+        && *r == record
+    {
+        return Some(uid.clone());
+    }
+    let uid = i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(record).cloned()?;
+    i.saved.borrow_mut().insert(item, (record, uid.clone()));
+    Some(uid)
+}
+
 /// Declares item `item` of a Record tool's kind, the placement `pid` with `settings`: its builder
 /// from its kind and settings, its settings watched for saving; false for another kind (or before
 /// the tools are installed). A Record view without a Record is not declared.
@@ -158,10 +180,11 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             Kind::RecordView(ViewDef { delete: flag(settings, DELETE), ..ViewDef::new(record, w.own_sub()) })
         }
         EXTENSIONS => Kind::Extensions(ExtensionsDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), schema: int(settings, SCHEMA).map(|s| s as u64) }),
+        CASTLE => Kind::Castle(CastleDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), find: w.own_sub() }),
         _ => return false,
     };
-    if let Some((_, Some(uid))) = record {
-        i.saved.borrow_mut().insert(item, uid);
+    if let Some((r, Some(uid))) = record {
+        i.saved.borrow_mut().insert(item, (r, uid));
     }
     // What it saves follows its view state once it is built (an editor's chosen schema), and is
     // what was declared until then.
@@ -173,7 +196,8 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         settings,
         Rc::new(move |w: &mut World, item| {
             let kind = installed.records.settings(w, item).unwrap_or_else(|| declared.clone());
-            settings_of(&kind, installed.saved.borrow().get(&item))
+            let uid = record_in(&kind).and_then(|r| uid_of(&installed, item, r));
+            settings_of(&kind, uid.as_ref())
         }),
     );
     w.add_item(item, title, i.records.builder(kind));
@@ -220,6 +244,11 @@ mod tests {
         assert_eq!(text(&saved, UID).map(|t| &**t), Some("r_B"));
         let empty = Kind::Extensions(ExtensionsDef { record: None, sub: 1, schema: None });
         assert!(settings_of(&empty, None).is_empty(), "a new editor from the store saves nothing (RX2)");
-        assert!(is_kind(RECORD_VIEW) && is_kind(EXTENSIONS) && !is_kind("boards.calendar"));
+        assert!(is_kind(RECORD_VIEW) && is_kind(EXTENSIONS) && is_kind(CASTLE) && !is_kind("boards.calendar"));
+        // A castle saves nothing while its form is open (RC74), its Record once it shows one.
+        let form = Kind::Castle(CastleDef { record: None, sub: 1, find: 2 });
+        assert!(settings_of(&form, None).is_empty());
+        let shown = Kind::Castle(CastleDef { record: Some(9), sub: 1, find: 2 });
+        assert_eq!(text(&settings_of(&shown, Some(&Text::from("r_C"))), UID).map(|t| &**t), Some("r_C"));
     }
 }

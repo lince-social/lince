@@ -10,6 +10,7 @@ use lince_content::content::Content;
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::proto::StageCtl;
+use lince_tools_records::create::CastleDef;
 use lince_tools_records::view::ViewDef;
 use lince_tools_records::{Kind, Records};
 use std::sync::atomic::Ordering;
@@ -40,6 +41,8 @@ fn glyphs(stage: &mut StageHandle) -> usize {
 #[derive(Debug)]
 struct Facts {
     title: Value,
+    /// The text of the first field named "Title" (a castle's form).
+    typed: Option<String>,
 }
 
 /// One Record view on the null host's 800 × 480 output (world = device: the camera at the
@@ -54,6 +57,11 @@ struct Rig {
 }
 
 fn start() -> Rig {
+    start_with(Kind::RecordView(ViewDef::new(R, SUB)))
+}
+
+/// One item of `kind` on the null host, as [`start`].
+fn start_with(kind: Kind) -> Rig {
     let fonts = lince_stage::text::font::ui_font_db().unwrap();
     let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
     let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
@@ -72,10 +80,11 @@ fn start() -> Rig {
         let mut c = Content::new(grants, fonts).expect("content");
         c.w.schema = common::catalogue();
         let records = Records::install(&mut c.w);
-        c.w.add_item(item, "Record", records.builder(Kind::RecordView(ViewDef::new(R, SUB))));
+        c.w.add_item(item, "Record", records.builder(kind));
         let ends = BusEnds { rx: bus_rx, req: Box::new(move |r| r2.lock().unwrap().push(r)), acked: None, access: None, access_actions: None };
         let c = c.run(content_ends, Some(ends));
-        Facts { title: c.w.store.peek(R, common::field("head")) }
+        let title = c.w.rows.semantics.iter().find(|(_, s)| s.role == lince_content::rows::Role::TextInput && s.name.as_deref() == Some("Title")).map(|(n, _)| *n);
+        Facts { title: c.w.store.peek(R, common::field("head")), typed: title.and_then(|n| c.w.field_text(n)).map(str::to_string) }
     });
     Rig { stage, content, bus, requests, item, _dynamics: dynamics }
 }
@@ -128,4 +137,32 @@ fn the_record_view_takes_the_keyboard_through_the_real_stage_and_an_idle_view_co
     let (facts, requests) = rig.stop();
     assert_eq!(facts.title, Value::Text("Buy milk!".into()), "the typed text reached the title");
     assert!(requests.iter().any(|r| matches!(r, Request::TextOps { record: R, field: 1, .. })), "the title's operation left for the backend");
+}
+
+#[test]
+fn the_record_castle_takes_the_keyboard_through_the_real_stage_and_narrows_its_query() {
+    // RC15, RC20 and RC25 changed (the query re-issued as Title changes), RC78 changed (nothing
+    // composed at rest)
+    let find = SUB + 1;
+    let mut rig = start_with(Kind::Castle(CastleDef { record: None, sub: SUB, find }));
+    let first = || rig.requests.lock().unwrap().iter().any(|r| matches!(r, Request::Subscribe { sub, query, .. } if *sub == find && &**query == "find records: {}"));
+    assert!(wait(first), "the form's query is open");
+    rig.settle();
+    assert!(glyphs(&mut rig.stage) > 40, "the form was drawn");
+    let f0 = rig.frames();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rig.frames(), f0, "an idle form composes nothing");
+    // The keyboard is in Title from the start: the Stage focuses the castle and the keys type there.
+    rig.stage.send(StageCtl::Focus { item: rig.item });
+    for ch in "milk".chars() {
+        rig.stage.send(StageCtl::Key { code: ch as u32, t_dev: lince_wire::now_ns() });
+    }
+    let narrowed = || rig.requests.lock().unwrap().iter().any(|r| matches!(r, Request::Subscribe { sub, query, .. } if *sub == find && &**query == r#"find records: {"head":"milk"}"#));
+    assert!(wait(narrowed), "the matches follow what is typed in Title");
+    rig.settle();
+    let f1 = rig.frames();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rig.frames(), f1, "idle again: nothing composed");
+    let (facts, _) = rig.stop();
+    assert_eq!(facts.typed.as_deref(), Some("milk"));
 }

@@ -134,6 +134,71 @@ between possible readings.
   Dropdown Sand (RX69) and extension columns (RX70–RX72), "Retry same change" (RX9: with edits shown
   at once a refused change is retried by applying again).
 
+## Hosted parts, saving and the adapter (round 2)
+
+- **RE-19 — Hosted parts through the keys of `lince-tool-hosts`** (RE-4 and RE-6 made concrete,
+  the Program's P-74). Boards' assertion editor (`AssertionEditor`, editable in the full view, and
+  `AssertionDraft` in the creation form), its date picker (`DatePicker`, a "▦" beside the captions
+  of Start and Due, RV37), its threads (`Threads`, a key added under `main`'s one-off: the Program
+  reuses a view's two subscriptions when the view is built again, so they resume rather than pile
+  up) and Life's work timer and work-log editor (`WorkTimer`, `WorkLogs`, agreed with Life). A part
+  the Program did not install is not shown; `host::Hosted` is gone.
+- **RE-20 — A Record is saved by its uid beside its id** (`crates/next/src/records.rs`, b0602326).
+  An id is the backend's row key of a uid: the same in every run, but the adapter turns it back into
+  the uid only once a result of this run named that Record. A view, an editor or a castle restored
+  from the saved scene interns its saved uid when it is declared, so its query finds its Record
+  from the first answer. Ids of schemas are compared only with ids the adapter makes from uids, so
+  they need no uid of their own.
+- **RE-21 — The adapter** (`crates/next/src/adapter/records.rs`, on the Program's computed
+  plug-ins, P-73). `record {id}` goes through the ordinary watched path (a Protein of `uid_eq` with
+  the subscription's fields); people, extension schemas and the creation form's matches are computed
+  results, recomputed on each data change (an unchanged result sends nothing). A Record this run has
+  not seen answers with no rows (the view says it is unavailable) instead of closing. A write of a
+  pair's `schema_values` becomes `RecordExtensions::Apply` with the revisions the editor read (the
+  editor now sends the schema's, `schema_revision`), its values emptied when it hides the schema (the
+  backend refuses values with a removal). `Assign` adds the assignment meaning's assertion through
+  the edit journal, or retracts the one held; nothing is sent when the Record already is as asked.
+  `Create` is one `CreateRecordDraft` with the form's identity, its assertions first, then one
+  assignment per assignee (RC52). The `assignees` rows gain each person's Record id (one line in
+  `rows::value`, `main`'s one-off). Presets name their concept, target and unit
+  (`predicate_name`, `object_name`, `unit_name`, from the inspection's labels), and the editor shows
+  the names.
+
+## Record creation (RC)
+
+- **RE-22 — The Record Castle is one item: the form, then the Record in place** (RC1, RC47, RC66;
+  RC17, RC18 and RC75 changed). While it shows no Record it is "Find or create a Record"; opening a
+  match or creating a Record makes the same item show that Record's full view (the form's rows go,
+  its query ends, RC76). Its settings then name the Record, so it comes back as that view. Nothing of
+  the form is saved (RC74); a castle saved without a Record comes back with an empty form (the
+  product's came back stopped, showing nothing). "Cancel" removes it for good (`World::remove`,
+  RC72).
+- **RE-23 — The matches** (RC20–RC42, changed: one windowed query re-issued as the fields change).
+  The conditions are each non-blank field's text, trimmed and lower-cased; a change that leaves them
+  equal (spaces at the ends, letter case) issues nothing (RC36). They show in a popup of the shared
+  controls under Title or Slug while either has the keyboard, which stays in the field; the list
+  lies over the fields under it, as RC32 says, so Tab moves on. The highlight goes back to the first
+  row on every new result, change of the conditions or move between Title and Slug. Escape hides the
+  list and does nothing else (RC40, RC73); a press outside hides it the same way. **Not built:**
+  conditions on assertions and on assignee and work-log rows (RC27–RC29: the contract carries field
+  and text pairs only) and the "100 of N matches" line (RC34: the computed result stops at 100 rows
+  without a total).
+- **RE-24 — Creating** (RC49–RC67). The identity is an `r_` ULID made when the form opens (RC54:
+  Content makes it, since every "Create" of one form must carry the same identity). Before sending:
+  a field still composing (RC55) and an estimate that is not a number (RC56) refuse at once. The
+  hosted draft editor's chips go through `take_json` (its syntax errors refuse, RC57) as
+  `actions::DraftAssertion`s; a work-log row with only its end goes too, so the backend refuses it
+  (RC60). While waiting: "Creating…", every field and the draft editor take no key but Tab, and
+  "Create" and "Cancel" do nothing (RC62). A refusal shows the backend's text with every value kept
+  (RC63); success shows the Record the receipt names (`World::receipt`) in place (RC66). **Gaps:**
+  Area defaults (RC53: the Program knows the Areas at the castle's position, not this crate) and
+  RC9's "Date / time" buttons (Boards' date picker writes a Record's field; a form has no Record yet:
+  an unbound picker is asked of Boards). The Command variant (RC2, RC3, RC11, RC26, RC68–RC71) and a
+  form over an existing castle (RC4, RC48) are not built.
+- **RE-25 — The form's sizes are the Record tools'** (reading): 15 px field text and 13 px captions
+  instead of RC12's 22 and 14 px, one look across the Record view, the editor and the form; fields
+  at least 32 px tall, the description at least 100 px (RC12).
+
 ## Measurements
 
 - **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in

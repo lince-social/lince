@@ -1,0 +1,304 @@
+//! The Record Castle (RC): "Find or create a Record" through the stage double and the test
+//! protocol. Popups are placed as the Stage places them; the matches never take the keyboard.
+//! Each test names the parity lines it checks.
+
+mod common;
+
+use common::*;
+use lince_content::bus::{Body, Envelope, MutationOk, Receipt, Request};
+use lince_content::harness::StageDouble;
+use lince_content::rows::Role;
+use lince_content::text::keys::keysym;
+use lince_content::vocab::Lod;
+use lince_tools_records::actions::RecordAction;
+use lince_tools_records::create::{self, CastleDef};
+use lince_tools_records::queries::{self, RecordQuery};
+use lince_tools_records::{Kind, Records};
+use std::sync::Arc;
+
+const CASTLE: u32 = 1;
+const VIEW_SUB: u32 = 40;
+const FIND: u32 = 41;
+const MILK: u64 = 7;
+const BREAD: u64 = 8;
+
+/// Runs Content to rest, placing popups as the Stage does; the keyboard stays in the castle.
+fn pump(d: &mut StageDouble) {
+    pump_popups(d, CASTLE);
+    d.focus = Some(CASTLE);
+}
+
+/// A new castle, its form open.
+fn opened() -> (StageDouble, Records) {
+    let (mut d, r) = setup();
+    d.w().add_item(CASTLE, "Record Castle", r.builder(Kind::Castle(CastleDef { record: None, sub: VIEW_SUB, find: FIND })));
+    d.place(CASTLE, [0.0, 0.0], create::SIZE, Lod::Live);
+    d.focus = Some(CASTLE);
+    pump(&mut d);
+    d.attach();
+    (d, r)
+}
+
+/// The castle with two matches answered.
+fn matched() -> (StageDouble, Records) {
+    let (mut d, r) = opened();
+    snapshot(&mut d, FIND, 1, vec![row(MILK, &[("head", text("Buy milk")), ("slug", text("milk"))]), row(BREAD, &[("head", text("Buy bread"))])]);
+    pump(&mut d);
+    (d, r)
+}
+
+/// Every Find query sent, as its conditions.
+fn finds(d: &StageDouble) -> Vec<Vec<(String, String)>> {
+    subscriptions(d)
+        .into_iter()
+        .filter(|(s, _)| *s == FIND)
+        .filter_map(|(_, q)| match queries::parse(&q) {
+            Some(RecordQuery::Find { conditions }) => Some(conditions.iter().map(|(f, t)| (f.to_string(), t.to_string())).collect()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn actions(d: &StageDouble) -> Vec<(u64, RecordAction)> {
+    d.c.w.store.out.iter().filter_map(|r| if let Request::Action { id, action, .. } = r { RecordAction::parse(action).map(|a| (*id, a)) } else { None }).collect()
+}
+
+fn status(d: &StageDouble) -> String {
+    label_text(d, "status").unwrap_or_default()
+}
+
+fn focused(d: &StageDouble) -> Option<u32> {
+    d.c.w.focus.map(|f| f.1)
+}
+
+/// The receipt of a creation that made `record`.
+fn created(d: &mut StageDouble, stamp: u64, id: u64, record: u64) {
+    d.c.bus.push_back(Envelope { stamp, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: stamp, warnings: Vec::new(), created: Some(record) }) }) });
+}
+
+fn pair(f: &str, t: &str) -> (String, String) {
+    (f.to_string(), t.to_string())
+}
+
+#[test]
+fn the_form_opens_on_title_and_every_field_narrows_one_query() {
+    // RC8, RC9, RC14, RC15, RC19 changed, RC20 and RC25 changed (one windowed query re-issued as
+    // the fields change), RC36 (spaces at the ends and letter case change nothing)
+    let (mut d, _r) = opened();
+    assert!(d.find(Role::Label, create::HEADING).is_some());
+    assert_eq!(status(&d), create::READY);
+    for i in create::Input::ALL {
+        assert!(d.find(Role::TextInput, i.label()).is_some(), "{} is named", i.label());
+    }
+    assert_eq!(focused(&d), d.find(Role::TextInput, "Title"), "the keyboard is in Title");
+    assert_eq!(finds(&d), vec![Vec::<(String, String)>::new()], "with every field blank, every Record matches");
+    assert!(d.c.w.store.out.iter().any(|q| matches!(q, Request::Subscribe { sub, demand, .. } if *sub == FIND && demand.window == (0..queries::FIND))), "at most 100 at once");
+    d.text("Milk");
+    pump(&mut d);
+    assert_eq!(finds(&d).last(), Some(&vec![pair("head", "milk")]));
+    let sent = finds(&d).len();
+    d.text("  ");
+    pump(&mut d);
+    assert_eq!(finds(&d).len(), sent, "trailing spaces change no condition");
+    // Tab to Slug: the matches lie over the fields under Title (RC32).
+    d.press(keysym::TAB);
+    pump(&mut d);
+    assert_eq!(focused(&d), d.find(Role::TextInput, "Slug"));
+    assert!(d.find(Role::List, "Matches").is_some(), "the matches follow the keyboard to Slug");
+    d.text("Buy");
+    pump(&mut d);
+    assert_eq!(finds(&d).last(), Some(&vec![pair("head", "milk"), pair("slug", "buy")]));
+    d.press(keysym::ESCAPE);
+    pump(&mut d);
+    d.click(Role::TextInput, "Estimate (minutes)").unwrap();
+    d.focus = Some(CASTLE);
+    d.text("30");
+    pump(&mut d);
+    assert_eq!(finds(&d).last(), Some(&vec![pair("head", "milk"), pair("slug", "buy"), pair("estimate_min", "30")]), "every field narrows, whichever is typed in");
+}
+
+#[test]
+fn matches_show_under_title_and_enter_opens_the_highlighted_one_in_place() {
+    // RC31, RC33, RC35, RC36, RC37, RC38, RC47, RC76
+    let (mut d, _r) = matched();
+    assert!(d.find(Role::List, "Matches").is_some(), "shown while Title has the keyboard");
+    assert!(d.find(Role::Button, "Buy milk  @milk").is_some());
+    assert!(d.find(Role::Button, "Buy bread").is_some());
+    assert_eq!(focused(&d), d.find(Role::TextInput, "Title"), "the matches never take the keyboard");
+    d.press(keysym::DOWN);
+    pump(&mut d);
+    d.press(keysym::DOWN);
+    pump(&mut d);
+    // Stopping at the last row; Enter opens it, in place of the form.
+    d.press(keysym::RETURN);
+    pump(&mut d);
+    assert!(d.find(Role::Label, create::HEADING).is_none(), "the form went");
+    assert!(d.find(Role::List, "Matches").is_none());
+    assert!(subscriptions(&d).iter().any(|(s, q)| *s == VIEW_SUB && q == &format!("record {BREAD}")), "the castle shows Buy bread's full view");
+    assert!(d.c.w.store.out.iter().any(|q| matches!(q, Request::Unsubscribe { sub } if *sub == FIND)), "the matches' query ends");
+    assert!(actions(&d).is_empty(), "nothing is created or changed");
+}
+
+#[test]
+fn escape_hides_the_matches_until_the_conditions_change() {
+    // RC40, RC73 (Escape never closes the form)
+    let (mut d, _r) = matched();
+    d.press(keysym::ESCAPE);
+    pump(&mut d);
+    assert!(d.find(Role::List, "Matches").is_none(), "hidden");
+    assert!(d.find(Role::Label, create::HEADING).is_some(), "the form stays");
+    d.press(keysym::ESCAPE);
+    pump(&mut d);
+    assert!(d.find(Role::Label, create::HEADING).is_some());
+    d.text("b");
+    pump(&mut d);
+    assert!(d.find(Role::List, "Matches").is_some(), "a change to the conditions shows them again");
+    d.press(keysym::ESCAPE);
+    pump(&mut d);
+    d.press(keysym::DOWN);
+    pump(&mut d);
+    assert!(d.find(Role::List, "Matches").is_some(), "Down shows them again");
+}
+
+#[test]
+fn a_press_on_a_match_opens_it() {
+    // RC41, RC47
+    let (mut d, _r) = matched();
+    d.click(Role::Button, "Buy milk  @milk").unwrap();
+    pump(&mut d);
+    assert!(subscriptions(&d).iter().any(|(s, q)| *s == VIEW_SUB && q == &format!("record {MILK}")));
+    assert!(d.find(Role::Label, create::HEADING).is_none());
+}
+
+#[test]
+fn the_query_says_what_it_holds() {
+    // RC23, RC24, RC33
+    let (mut d, _r) = opened();
+    assert_eq!(label_text(&d, "Matches status").as_deref(), Some(create::LOADING));
+    snapshot(&mut d, FIND, 1, vec![]);
+    pump(&mut d);
+    assert_eq!(label_text(&d, "Matches status").as_deref(), Some(create::NO_MATCHES));
+    closed(&mut d, 2, FIND, "the query could not be read");
+    pump(&mut d);
+    assert_eq!(label_text(&d, "Matches status").as_deref(), Some("the query could not be read"));
+}
+
+#[test]
+fn create_sends_one_creation_and_shows_the_new_record_in_place() {
+    // RC49, RC50, RC51, RC54, RC62, RC66
+    let (mut d, _r) = opened();
+    d.text(" Buy milk ");
+    d.press(keysym::TAB);
+    pump(&mut d);
+    d.text(" milk ");
+    d.press(keysym::ESCAPE);
+    pump(&mut d);
+    d.click(Role::TextInput, "Estimate (minutes)").unwrap();
+    d.focus = Some(CASTLE);
+    d.text("30");
+    d.click(Role::Button, "Add assignee").unwrap();
+    pump(&mut d);
+    d.click(Role::TextInput, "Assignee (slug or identity)").unwrap();
+    d.focus = Some(CASTLE);
+    d.text("@ana");
+    pump(&mut d);
+    d.click(Role::Button, "Create").unwrap();
+    pump(&mut d);
+    let a = actions(&d);
+    assert_eq!(a.len(), 1);
+    let RecordAction::Create { identity, head, slug, estimate, assignees, quantity, .. } = &a[0].1 else { panic!("a creation") };
+    assert!(identity.starts_with("r_") && identity.len() == 28, "an identity fixed when the form opened");
+    assert_eq!((&**head, slug.as_deref(), estimate.as_deref(), quantity.as_deref()), (" Buy milk ", Some("milk"), Some("30"), None), "the title as typed, the slug trimmed, no quantity");
+    assert_eq!(assignees, &vec![Arc::<str>::from("@ana")]);
+    assert_eq!(status(&d), create::CREATING);
+    // Pressing it again while waiting creates once; keys are dropped.
+    d.click(Role::Button, "Create").unwrap();
+    pump(&mut d);
+    assert_eq!(actions(&d).len(), 1);
+    created(&mut d, 2, a[0].0, 99);
+    pump(&mut d);
+    assert!(subscriptions(&d).iter().any(|(s, q)| *s == VIEW_SUB && q == "record 99"), "the new Record's full view, in place");
+    assert!(d.find(Role::Label, create::HEADING).is_none());
+}
+
+#[test]
+fn a_refusal_keeps_every_value_and_the_same_identity_is_sent_again() {
+    // RC54, RC56, RC63
+    let (mut d, _r) = opened();
+    d.text("Buy milk");
+    d.click(Role::TextInput, "Estimate (minutes)").unwrap();
+    d.focus = Some(CASTLE);
+    d.text("soon");
+    pump(&mut d);
+    d.click(Role::Button, "Create").unwrap();
+    pump(&mut d);
+    assert_eq!(status(&d), create::BAD_ESTIMATE);
+    assert!(actions(&d).is_empty(), "refused before sending");
+    d.click(Role::TextInput, "Estimate (minutes)").unwrap();
+    d.focus = Some(CASTLE);
+    for _ in 0..4 {
+        d.press(keysym::BACKSPACE);
+    }
+    pump(&mut d);
+    d.click(Role::Button, "Create").unwrap();
+    pump(&mut d);
+    let first = actions(&d);
+    receipt(&mut d, 2, first[0].0, Some("store: encountered unexpected or invalid data: invalid slug `bad slug`"));
+    pump(&mut d);
+    assert_eq!(status(&d), "store: encountered unexpected or invalid data: invalid slug `bad slug`");
+    assert_eq!(field_text(&d, Role::TextInput, "Title").as_deref(), Some("Buy milk"), "every value kept");
+    d.click(Role::Button, "Create").unwrap();
+    pump(&mut d);
+    let again = actions(&d);
+    let id = |a: &RecordAction| if let RecordAction::Create { identity, .. } = a { identity.clone() } else { Arc::from("") };
+    assert_eq!(id(&again[1].1), id(&first[0].1), "the same identity: a repeated creation returns the first Record");
+}
+
+#[test]
+fn rows_are_added_and_removed_and_at_most_forty_of_each() {
+    // RC10, RC43, RC44, RC45
+    let (mut d, _r) = opened();
+    d.click(Role::Button, "Add work log").unwrap();
+    pump(&mut d);
+    assert!(d.find(Role::TextInput, "Work started (date, time and timezone)").is_some());
+    assert!(d.find(Role::TextInput, "Work ended (optional)").is_some());
+    d.click(Role::Button, "Remove").unwrap();
+    pump(&mut d);
+    assert!(d.find(Role::TextInput, "Work started (date, time and timezone)").is_none());
+    // The keyboard on "Add assignee" (its rows push it down the scrolling column), Enter 41 times.
+    let add = d.find(Role::Button, "Add assignee").expect("the button");
+    d.c.w.set_focus(Some(add));
+    for _ in 0..41 {
+        d.press(keysym::RETURN);
+        pump(&mut d);
+    }
+    let n = d.c.w.rows.semantics.values().filter(|s| s.role == Role::TextInput && s.name.as_deref() == Some("Assignee (slug or identity)")).count();
+    assert_eq!(n, create::ROWS_MAX, "further presses do nothing");
+}
+
+#[test]
+fn cancel_removes_the_castle() {
+    // RC72
+    let (mut d, _r) = opened();
+    d.text("Buy milk");
+    pump(&mut d);
+    d.click(Role::Button, "Cancel").unwrap();
+    pump(&mut d);
+    assert!(!d.c.w.items.contains_key(&CASTLE), "the castle went, unsaved");
+    assert!(actions(&d).is_empty());
+}
+
+#[test]
+fn a_castle_built_again_keeps_what_was_typed() {
+    // RC74 (kept while the castle lives; never saved)
+    let (mut d, r) = opened();
+    d.text("Buy milk");
+    pump(&mut d);
+    d.demand(CASTLE, Lod::Hidden);
+    pump(&mut d);
+    d.demand(CASTLE, Lod::Live);
+    pump(&mut d);
+    d.attach();
+    assert_eq!(field_text(&d, Role::TextInput, "Title").as_deref(), Some("Buy milk"));
+    assert_eq!(r.settings(d.w(), CASTLE), Some(Kind::Castle(CastleDef { record: None, sub: VIEW_SUB, find: FIND })), "nothing of the form is saved");
+}

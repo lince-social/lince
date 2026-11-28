@@ -10,6 +10,10 @@
 //! in that body's editor in "Side by side". Under the stage double jobs run inline, so the cut of
 //! the long body into blocks — a worker's in the program — is timed alone as well.
 //!
+//! The Record Castle (RC, `05k`): the form built; a key typed in Title (its matches' query issued
+//! again); 100 matches arriving; Down moving the highlight; "Create" sent; the created Record shown
+//! in place of the form.
+//!
 //! `crates/tools-records/scripts/cargo.sh build -p lince-tools-records --profile fast --example measure`
 
 #[path = "../tests/common/mod.rs"]
@@ -20,6 +24,10 @@ use lince_content::bus::{Row, Value};
 use lince_content::harness::StageDouble;
 use lince_content::rows::Role;
 use lince_content::vocab::Lod;
+use lince_content::bus::{Body, Envelope, MutationOk, Receipt, Request};
+use lince_content::text::keys::keysym;
+use lince_tools_records::actions::RecordAction;
+use lince_tools_records::create::CastleDef;
 use lince_tools_records::view::ViewDef;
 use lince_tools_records::{Kind, Records};
 
@@ -202,6 +210,98 @@ fn record_view() {
     report("record view: a key typed in a 2,000-block body (Side by side; Content's own part)", body_keys, None);
 }
 
+const FIND: u32 = 41;
+
+/// A castle with its form open; the keyboard stays in it.
+fn castle_open(d: &mut StageDouble, r: &Records) {
+    d.w().add_item(1, "Record Castle", r.builder(Kind::Castle(CastleDef { record: None, sub: SUB, find: FIND })));
+    d.place(1, [0.0, 0.0], lince_tools_records::create::SIZE, Lod::Live);
+    d.focus = Some(1);
+}
+
+/// Runs the queued work, placing popups as the Stage does, and returns (Content µs, computations).
+fn timed_popups(d: &mut StageDouble) -> (f64, u64) {
+    let (c0, r0) = (d.content_ns, d.c.w.rt.stats.runs);
+    pump_popups(d, 1);
+    d.focus = Some(1);
+    ((d.content_ns - c0) as f64 / 1e3, d.c.w.rt.stats.runs - r0)
+}
+
+fn matches(n: u64) -> Vec<Row> {
+    (0..n).map(|k| row(100 + k, &[("head", text(&format!("Buy milk {k}"))), ("slug", text(&format!("milk-{k}")))])).collect()
+}
+
+fn castle() {
+    // The form built (a fresh double each time).
+    let (mut build, mut build_runs) = (Vec::new(), 0);
+    for _ in 0..20 {
+        let (mut d, r) = setup();
+        castle_open(&mut d, &r);
+        let (us, runs) = timed_popups(&mut d);
+        build.push(us);
+        build_runs = build_runs.max(runs);
+    }
+    report("record castle: the form built", build, Some(build_runs));
+
+    let (mut d, r) = setup();
+    castle_open(&mut d, &r);
+    timed_popups(&mut d);
+    d.attach();
+    snapshot(&mut d, FIND, 1, matches(100));
+    timed_popups(&mut d);
+    // A key in Title: the conditions change, the query is issued again, the matches follow.
+    let (mut keys, mut key_runs) = (Vec::new(), 0);
+    for k in 0..60 {
+        let ch = (b'a' + (k % 26) as u8) as char;
+        d.type_keys(&ch.to_string());
+        let (us, runs) = timed_popups(&mut d);
+        keys.push(us);
+        key_runs = key_runs.max(runs);
+    }
+    report("record castle: a key typed in Title (the matches' query issued again)", keys, Some(key_runs));
+    // 100 matches arriving (the answer to the newest query).
+    let (mut answers, mut answer_runs) = (Vec::new(), 0);
+    for k in 0..30u64 {
+        snapshot(&mut d, FIND, 2 + k, matches(100));
+        let (us, runs) = timed_popups(&mut d);
+        answers.push(us);
+        answer_runs = answer_runs.max(runs);
+    }
+    report("record castle: 100 matches arriving", answers, Some(answer_runs));
+    // Down moving the highlight.
+    let (mut downs, mut down_runs) = (Vec::new(), 0);
+    for _ in 0..60 {
+        d.key(keysym::DOWN, lince_content::vocab::Mods(0), None);
+        let (us, runs) = timed_popups(&mut d);
+        downs.push(us);
+        down_runs = down_runs.max(runs);
+    }
+    report("record castle: Down moving the highlight", downs, Some(down_runs));
+
+    // "Create" sent, and the created Record shown in place (a fresh double each time).
+    let (mut create, mut shown, mut shown_runs) = (Vec::new(), Vec::new(), 0);
+    for k in 0..20u64 {
+        let (mut d, r) = setup();
+        castle_open(&mut d, &r);
+        timed_popups(&mut d);
+        d.attach();
+        d.text("Buy milk");
+        timed_popups(&mut d);
+        d.key(keysym::ESCAPE, lince_content::vocab::Mods(0), None);
+        timed_popups(&mut d);
+        create.push(click(&mut d, Role::Button, "Create"));
+        timed_popups(&mut d);
+        let id = d.c.w.store.out.iter().rev().find_map(|q| if let Request::Action { id, action, .. } = q { RecordAction::parse(action).map(|_| *id) } else { None }).expect("the creation");
+        d.c.bus.push_back(Envelope { stamp: 2, body: Body::Receipt(Receipt::Mutation { id, result: Ok(MutationOk { record_rev: 2, warnings: Vec::new(), created: Some(500 + k) }) }) });
+        let (us, runs) = timed_popups(&mut d);
+        shown.push(us);
+        shown_runs = shown_runs.max(runs);
+    }
+    report("record castle: Create pressed (the creation sent)", create, None);
+    report("record castle: the created Record shown in place of the form (its view, loading)", shown, Some(shown_runs));
+}
+
 fn main() {
     record_view();
+    castle();
 }

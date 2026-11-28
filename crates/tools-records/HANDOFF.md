@@ -5,34 +5,35 @@ the relation and Protein castles, the description editor, the source view, infor
 the influence report — built on `lince-content` only (`05x`), by `crates/components/PORTING.md`. Part of
 package G (the switch): each old module in `crates/interface/src/native/` is rebuilt natively against its
 parity list, then retired. What each tool can do is its parity list (`PARITY.md`, ten tools; the status
-tables at its end, rounds 1 and 2); how it does it, and every departure from the design, is in
+tables at its end, one per round); how it does it, and every departure from the design, is in
 `DECISIONS.md` (RE-1 onwards).
 
 Workstream `records` (from 27 November); coordinator `main`. Message content is Boards' (RE-3).
 
-## State (27 November, round 2)
+## State (27 November, round 3)
 
 | Tool | Prefix | State |
 | --- | --- | --- |
 | The full Record view | RV | **core built, tested, measured** (`src/view.rs`): one live query, loading / missing / closed / invalid states, the title through its text session, the identity row, filled properties, the toolbar and accordion, title-only per Record, one-line properties that save as they change, the three arrangements, named events, "Delete this Record", the assignee picker (`src/assign.rs`). Parts of other tools through the keys of `lince-tool-hosts` (RE-19): Boards' assertion editor, date picker (beside Start and Due), threads; Life's work timer and work logs. Measured round 1 (`DECISIONS.md` "Measurements"). Not yet: extension columns, the application-window header, the Fiote variant |
 | Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names. Not yet: schema editing, the Record/concept picker, the reference field, the Dropdown Sand, extension columns (RE-18) |
-| Record creation and search | RC | **the Record Castle built and tested** (`src/create.rs`, RE-22–RE-25): the form "Find or create a Record", the matches of one windowed query in a popup under Title or Slug (Up, Down, Enter, Escape), assignee and work-log rows, the hosted draft assertion editor, "Create" through `RecordAction::Create` (the Record shown in place), "Cancel". Not yet: the Command variant, Area defaults, "Date / time", conditions on assertions and rows, "100 of N"; not measured yet |
+| Record creation and search | RC | **the Record Castle built and tested** (`src/create.rs`, RE-22–RE-25): the form "Find or create a Record", the matches of one windowed query in a popup under Title or Slug (Up, Down, Enter, Escape), assignee and work-log rows, the hosted draft assertion editor, "Create" through `RecordAction::Create` (the Record shown in place), "Cancel". Not yet: the Command variant, Area defaults, "Date / time", conditions on assertions and rows, "100 of N" |
 | The relation Castle | RL | parity list (arrows and graph layout already in `components::protein`) |
 | The Protein Castle | PC | parity list |
 | The description | DE | **core built** (`src/description.rs`), round 1. Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…" |
 | The source view | SV | parity list |
 | Information, inspection, the influence report | IF, IN, IR | parity lists; edit-panel parts, to be hosted by Elements' panel through an extension (`main`, 27 November) |
 
-**In lince-next**: committed — the tools installed and saved (`crates/next/src/records.rs`, b0602326:
-Records saved by uid, RE-20), the Extension Editor in the store, "open-record" / "edit-extensions"; the
-parts of other tools through the tool-hosts keys (883e0ffb). **Uncommitted at the end of round 2** (see
-"Uncommitted or half-done"): the adapter (`crates/next/src/adapter/records.rs`, RE-21) and the Record
-Castle (`src/create.rs`, RE-22–RE-25).
+**In lince-next**, all committed: the tools installed and saved (`crates/next/src/records.rs`, b0602326:
+Records saved by uid, RE-20), the Extension Editor and the Record Castle in the store, "open-record" /
+"edit-extensions"; the parts of other tools through the tool-hosts keys (883e0ffb); the adapter
+(`crates/next/src/adapter/records.rs`, RE-21, 05997438); the `records.record-castle` kind and its store
+line (with the castle's commit).
 
 Tests: `tests/view.rs` (21), `tests/assign.rs` (5), `tests/ext.rs` (8), `tests/create.rs` (10: the castle),
 `tests/null_stage.rs` (2 on the real Stage's null host: the view and the castle take the keyboard; idle
 composes nothing), unit tests (5); 51 in all, clippy clean. The adapter's unit tests are in
-`crates/next/src/adapter/records.rs` (8) and the Program side's in `crates/next/src/records.rs` (2).
+`crates/next/src/adapter/records.rs` (7) and the Program side's in `crates/next/src/records.rs` (2):
+`test -p lince-next --bin lince-next -- records` (with the rustc wrapper).
 
 ## Build, test, measure
 
@@ -83,30 +84,10 @@ composes nothing), unit tests (5); 51 in all, clippy clean. The adapter's unit t
 - Fields: `lince_tools_records::FIELDS` (`assignees`, `schema`, `schema_values`: 63–65 in
   `crates/next/src/fields.rs`).
 
-## Uncommitted or half-done (end of round 2, 27 November ~21:15)
+## Uncommitted or half-done
 
-Both sets below are in the shared working tree, **checked clean from a clean snapshot** of HEAD
-(0a03a1f1) plus their files in `target/next-records-snap` (`check -p lince-tools-records -p lince-next
---tests --examples`); the crate's 51 tests pass in the shared tree. Not committed only because
-lince-next's records unit tests could not be built: the shared tree's lince-next had other workstreams'
-mid-edits (adapter/mod.rs `simulation::karma_preview`, adapter/boards/flow_tests.rs).
-
-1. **B, the adapter** (commit first): `crates/next/src/adapter/records.rs` (new), its four edits in
-   `adapter/mod.rs` and one line in `adapter/rows.rs` (both already applied in the working tree;
-   `apply-adapter.py` re-applies them to HEAD's files), and in this crate `src/actions.rs`
-   (`DraftAssertion`), `src/ext.rs` (schema revision, preset names), `src/queries.rs` (doc). Run
-   `test -p lince-next --bin lince-next -- records` (the adapter's 8 and the Program side's 2 tests) once
-   the shared tree compiles, then commit with
-   `commit-onto-head.sh msg-b.txt adapter -- crates/next/src/adapter/records.rs crates/tools-records/src/ext.rs crates/tools-records/src/queries.rs crates/tools-records/src/actions.rs`
-   (scripts and messages in `/home/user/.claude/jobs/c9fcd6a7/tmp/records/`; `main` approved the rows.rs
-   line and the mod.rs edits).
-2. **C, the Record Castle** (after B): `src/create.rs`, `src/lib.rs`, `tests/create.rs`,
-   `tests/null_stage.rs`, `examples/measure.rs`, `crates/next/src/records.rs` (the `records.record-castle`
-   kind), and the store line (`apply-castle.py`: not yet applied to the working tree's store.rs), with
-   DECISIONS (RE-19–RE-25), PARITY (round 2) and this file:
-   `commit-onto-head.sh msg-c.txt castle -- <those files> crates/tools-records/{DECISIONS,PARITY,HANDOFF}.md`;
-   re-check its snapshot first (create.rs changed slightly after the last check).
-3. Then measure the castle (`examples/measure.rs`, a fast build from a snapshot of C).
+Nothing. Round 2's two sets were committed at the start of round 3, each checked from a clean snapshot
+of its own tree first: the adapter (05997438) and the Record Castle (the commit after it).
 
 ## Next steps, in order
 
@@ -123,5 +104,8 @@ mid-edits (adapter/mod.rs `simulation::karma_preview`, adapter/boards/flow_tests
 5. **The relation and Protein castles** (RL, PC) beyond what the Protein Area covers; **DE**'s links,
    pictures, Mermaid, transclusion, "Draw…", "Transclude…"; **SV**; **IF, IN, IR** as components Elements'
    edit panel hosts (its hook in `crates/tools-workspace`: exact lines through `main`).
-6. **Waiting on Content** (queued by `main`): the long body's open in steps of at most 0.5 ms, an undo
-   stack for local fields (RV56), an incremental re-cut of an edited block (`PARITY.md`'s round-1 note).
+6. **Delivered by Content, to use** (its round 10): a long list's rows in steps within a budget (C-123:
+   the 2,000-block body's open, measure it again); every field's own undo and redo (C-125: RV56 for the
+   one-line properties, with `World::hold_field_history` while a change waits); a body cut again only
+   around an edit (C-126: `markdown::recut` in `src/description.rs`, inline for small edits, on the
+   worker for large ones).

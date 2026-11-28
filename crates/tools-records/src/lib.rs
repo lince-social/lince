@@ -22,6 +22,7 @@
 //! | [`description`] | a Record's body: Raw, Pretty, Side by side (DE) |
 //! | [`view`] | the full Record view (RV) |
 //! | [`ext`] | Record extensions: the Extension Editor (RX) |
+//! | [`create`] | Record creation and search: the Record Castle (RC) |
 //!
 //! The Program installs the tools once ([`Records::install`]) and gives each native item the
 //! builder of its kind ([`Records::builder`]); it reads what to save with [`Records::settings`]
@@ -29,6 +30,7 @@
 
 pub mod actions;
 pub mod assign;
+pub mod create;
 pub mod date;
 pub mod description;
 pub mod ext;
@@ -55,11 +57,14 @@ pub enum Kind {
     RecordView(view::ViewDef),
     /// The Extension Editor (RX1–RX78).
     Extensions(ext::ExtensionsDef),
+    /// The Record Castle: "Find or create a Record", then the Record in place (RC1–RC79).
+    Castle(create::CastleDef),
 }
 
 struct Shared {
     views: Rc<view::ViewStore>,
     extensions: Rc<ext::ExtStore>,
+    castles: Rc<create::CastleStore>,
     /// The Extension Editors' settings, as declared (the chosen schema is read at save time).
     ext_defs: std::cell::RefCell<rustc_hash::FxHashMap<ItemId, ext::ExtensionsDef>>,
 }
@@ -81,7 +86,7 @@ impl Records {
     /// (`World::schema`) should name [`FIELDS`] before the first tool is built.
     pub fn install(w: &mut World) -> Records {
         let views = Rc::new(view::ViewStore::new(w));
-        Records { shared: Rc::new(Shared { views, extensions: Rc::default(), ext_defs: Default::default() }) }
+        Records { shared: Rc::new(Shared { views, extensions: Rc::default(), castles: Rc::default(), ext_defs: Default::default() }) }
     }
 
     /// The Record views' state: per Record, what to save ([`view::ViewStore::snapshot`]).
@@ -93,6 +98,7 @@ impl Records {
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {
             Kind::RecordView(def) => view::view(def, self.shared.views.clone()),
+            Kind::Castle(def) => create::castle(def, self.shared.castles.clone(), self.shared.views.clone()),
             Kind::Extensions(def) => {
                 let shared = self.shared.clone();
                 let b = ext::editor(def.clone(), self.shared.extensions.clone());
@@ -107,6 +113,10 @@ impl Records {
     /// What an item saves with the workspace, as the kind to rebuild it with; `None` for an item
     /// these tools did not build.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<Kind> {
+        // A castle first: once it shows a Record, its view's settings are kept under the same item.
+        if let Some(d) = self.shared.castles.settings(w, item) {
+            return Some(Kind::Castle(d));
+        }
         if let Some(d) = self.shared.views.def(item) {
             return Some(Kind::RecordView(d));
         }
@@ -125,6 +135,7 @@ impl Records {
     pub fn forget(&self, w: &mut World, item: ItemId) {
         self.shared.views.forget(w, item);
         self.shared.extensions.forget(w, item);
+        self.shared.castles.forget(w, item);
         self.shared.ext_defs.borrow_mut().remove(&item);
     }
 }

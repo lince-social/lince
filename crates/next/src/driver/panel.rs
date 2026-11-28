@@ -10,7 +10,9 @@
 //!   sort and their page.
 //! - **Its rows**: the heading and "Remove"; the selections ("Run all", "Interface checks",
 //!   "Protein checks", "Edit checks", "Input checks", "Lifecycle checks", "Components",
-//!   "Assistant check", "Stress"),
+//!   "Assistant check", "Stress"), "Test real Fiote conversation" and "Cancel conversation test"
+//!   (one greeting through the user's own connection, in the user's Cell: a run of the adapter,
+//!   not a case),
 //!   "Stop", "Frame budget", "Sand limit", "Export results", "Showoff workspace", "Sand resources"
 //!   with "Sort resources" and "Next Sands"; the status line; the lines, scrolling.
 //! - **Its handlers**: a selection starts `lince-next drive` as a process of its own at the base
@@ -34,8 +36,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use lince_content::bus::MutationId;
 use lince_content::jobs::Poster;
 use lince_content::reactive::{RtExt, Signal};
+use lince_content::runs::RunState;
 use lince_content::rows::{NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::vocab::ItemId;
@@ -274,6 +278,77 @@ pub struct Lab {
     stop: RefCell<Option<PathBuf>>,
     /// Every report of this session, for "Export results".
     reports: RefCell<Vec<serde_json::Value>>,
+    /// The greeting through the user's own assistant that is under way ([`GREETING`]).
+    greeting: Cell<Option<MutationId>>,
+}
+
+/// The run of one greeting through the user's own assistant, in the user's Cell (the old
+/// Laboratory's "Test real Fiote conversation"; answered by `adapter::insight`'s
+/// `laboratory_run` with a [`Greeting`]). Unlike the selections it is not a case: a case's Cell
+/// holds no Fiote and no connection.
+pub const GREETING: &str = "laboratory fiote greeting";
+
+/// The backend's report of that greeting (`cell::fiote::laboratory::Report`) as JSON: `outcome`
+/// ("passed", "failed", "cancelled"), `stage`, `detail`, `provider`, `model`, `reasoning`,
+/// `tools_enabled`, `elapsed_ms`, `reply`, `persisted`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Greeting(pub serde_json::Value);
+
+const GREETING_NOTE: &str = "“Test real Fiote conversation” sends one greeting through your chosen AI connection, in this Cell. Model tools are disabled for the test thread. The conversation is retained.";
+
+/// The status and the lines a greeting's report reads as.
+pub fn greeting_lines(report: &serde_json::Value) -> (String, Vec<Arc<str>>) {
+    let text = |key: &str| report[key].as_str().unwrap_or("");
+    let status = format!("Fiote conversation: {} · {}", text("outcome"), text("detail"));
+    let mut lines: Vec<Arc<str>> = vec![
+        format!("Connection: {} · {}{}", text("provider"), text("model"), report["reasoning"].as_str().map(|r| format!(" · reasoning {r}")).unwrap_or_default()).into(),
+        format!("Stage: {} · {} ms", text("stage"), report["elapsed_ms"].as_u64().unwrap_or(0)).into(),
+        format!("Model tools: {} · reply kept in the conversation: {}", if report["tools_enabled"] == true { "enabled" } else { "disabled" }, if report["persisted"] == true { "yes" } else { "no" }).into(),
+    ];
+    if !text("reply").is_empty() {
+        lines.push(format!("Reply: {}", text("reply")).into());
+    }
+    (status, lines)
+}
+
+/// "Test real Fiote conversation": one greeting at a time; the report shows as the panel's
+/// status and lines and is kept for "Export results".
+fn greet(w: &mut World, lab: &Rc<Lab>, item: ItemId) {
+    if lab.greeting.get().is_some() {
+        return;
+    }
+    let id = w.run(Some(item), None, GREETING);
+    lab.greeting.set(Some(id));
+    w.set(lab.status, Arc::from("Fiote conversation: sending one greeting through your connection…"));
+    let lab = lab.clone();
+    w.on_run_end(id, move |w, state| {
+        if lab.greeting.get() != Some(id) {
+            return;
+        }
+        lab.greeting.set(None);
+        match state {
+            RunState::Done(Some(reply)) => match reply.get::<Greeting>() {
+                Some(Greeting(report)) => {
+                    let (status, lines) = greeting_lines(report);
+                    w.set(lab.status, Arc::from(status));
+                    w.set(lab.lines, Arc::<[Arc<str>]>::from(lines));
+                    w.set(lab.page, Page::Results);
+                    lab.reports.borrow_mut().push(json!({ "selection": "Fiote conversation", "report": report }));
+                }
+                None => w.set(lab.status, Arc::from("Fiote conversation: the report could not be read.")),
+            },
+            RunState::Failed(why) => w.set(lab.status, Arc::from(format!("Fiote conversation: {why}"))),
+            _ => w.set(lab.status, Arc::from("Fiote conversation: stopped. The conversation is retained.")),
+        }
+        w.forget_run(id);
+    });
+}
+
+/// "Cancel conversation test": the greeting under way is stopped.
+fn stop_greeting(w: &mut World, lab: &Lab) {
+    if let Some(id) = lab.greeting.get() {
+        w.stop(id);
+    }
 }
 
 impl std::fmt::Debug for Lab {
@@ -303,6 +378,7 @@ fn lab(w: &mut World) -> Rc<Lab> {
             seen: RefCell::new(Seen::default()),
             stop: RefCell::new(None),
             reports: RefCell::new(Vec::new()),
+            greeting: Cell::new(None),
         })
     });
     w.set_ext(lab.clone());
@@ -549,6 +625,14 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let l = lab.clone();
         look::button(w, line, "Export results", move |w| export(w, &l));
 
+        // The assistant's own connection, tried with one greeting in the user's Cell.
+        let line = look::row(w, frame, 6.0);
+        let l = lab.clone();
+        look::button(w, line, "Test real Fiote conversation", move |w| greet(w, &l, item));
+        let l = lab.clone();
+        look::button(w, line, "Cancel conversation test", move |w| stop_greeting(w, &l));
+        look::paragraph(w, frame, look::SMALL, look::MUTED, GREETING_NOTE);
+
         let line = look::row(w, frame, 6.0);
         look::button(w, line, "Showoff workspace", super::showoff::open);
         let (page, l) = (lab.page, lab.clone());
@@ -640,6 +724,18 @@ mod tests {
             "Kept for reading: /tmp/lince-drive-1-2",
         ]);
         assert_eq!(report_lines("Run", &json!({})), ("Run: 0 / 0 · 0 failed".to_string(), Vec::new()));
+    }
+
+    #[test]
+    fn a_greetings_report_reads_as_a_status_and_lines() {
+        let report = json!({ "outcome": "passed", "stage": "persistence", "detail": "Completed assistant reply and user message read back from storage", "provider": "local", "model": "small", "reasoning": "low", "tools_enabled": false, "elapsed_ms": 1200, "reply": "Hello!", "persisted": true });
+        let (status, lines) = greeting_lines(&report);
+        assert_eq!(status, "Fiote conversation: passed · Completed assistant reply and user message read back from storage");
+        assert_eq!(&*lines[0], "Connection: local · small · reasoning low");
+        assert_eq!(&*lines[1], "Stage: persistence · 1200 ms");
+        assert_eq!(&*lines[2], "Model tools: disabled · reply kept in the conversation: yes");
+        assert_eq!(&*lines[3], "Reply: Hello!");
+        assert_eq!(greeting_lines(&json!({ "outcome": "failed" })).1.len(), 3, "no reply, no reply line");
     }
 
     #[test]

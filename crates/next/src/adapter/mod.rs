@@ -710,7 +710,7 @@ impl Adapter {
             }
             Request::Run { id, record, spec } => {
                 // The Files tools' runs (`files`), else a run of the tools' table (`runs`).
-                if !self.sync_run(id, &spec) && !self.media_run(id, &spec) && !self.remote_shader_run(id, &spec) && !self.shader_reference(id, &spec) && !self.numeric_run(id, record, &spec) && !self.simulation_run(id, &spec) && !self.map_run(id, &spec) && !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
+                if !self.sync_run(id, &spec) && !self.media_run(id, &spec) && !self.remote_shader_run(id, &spec) && !self.shader_reference(id, &spec) && !self.numeric_run(id, record, &spec) && !self.simulation_run(id, &spec) && !self.map_run(id, &spec) && !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.laboratory_run(id, &spec) && !self.files_run(id, record, &spec) {
                     self.run_start(id, record, &spec);
                 }
             }

@@ -1591,7 +1591,24 @@ beside the code: `driver::case::tests` (2), `input::tests` (2), `requirements::t
 - the fixture scene with zero Records (`fixtures::generate` with `records: 0`).
 
 **Not ported, with the reason** (its line stays unticked in `port-chunks.md`):
-- `laboratory/fiote.rs`, **half built (28 November night; code only, never compiled or run)**:
+- `laboratory/fiote.rs`, **built in two parts and ticked (28 November night; code only, never
+  compiled or run)** — the second part, written after the paragraph "Not built" below, replaces
+  it: **"Test real Fiote conversation"** and **"Cancel conversation test"** in the Laboratory
+  panel (`driver/panel.rs`, `greet`) start the run `panel::GREETING` in the user's own Cell;
+  `Adapter::laboratory_run` (`adapter/insight.rs`, one call added to the run dispatch in
+  `adapter/mod.rs`) reaches the Cell's assistant: `laboratory_prepare` on the first Fiote with
+  its chosen connection (tools off for the test thread), the greeting sent as any user message
+  (`CreateMessage`), `laboratory_verify` (the finished reply read back, two minutes at most).
+  The report shows as the panel's status and lines (outcome and detail; connection; stage and
+  time; whether the reply was kept; the reply) and goes into "Export results". **Changed** from
+  the old panel: no choice of target, model or reasoning (the first Fiote, as it is set up); a
+  connection that is not set up is refused with the backend's line and set up in the Fiotes
+  element, not through a browser opened here; the conversation is not shown inside the panel
+  (it is retained: the Fiotes element shows it). To check first: that a user message made with
+  `CreateMessage` in the test thread starts the Fiote's turn (the old view sent it through the
+  thread view's own send), and that "Cancel" (the run's Stop aborts the wait) leaves the turn
+  to finish by itself.
+- The first part, as written before that:
   - **Built: the assistant driven by a case.** `cases/fiote-request.case` (tag `fiote`:
     `drive --suite fiote`; the panel's "Assistant check", `Selection::Fiote`) places the store's
     "Fiotes", opens its "Assistant" page and drives codex's request form by its names (the field

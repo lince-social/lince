@@ -383,7 +383,42 @@ impl Run for OpenSource {
     }
 }
 
+/// One greeting through the user's own assistant (the Laboratory panel's "Test real Fiote
+/// conversation", `driver::panel::GREETING`): the backend prepares a test thread on the first
+/// Fiote with its chosen connection (model tools off for that thread), the greeting goes in as
+/// any message of the user's does, and the backend waits for the finished reply and reads it
+/// back from storage (two minutes at most). A connection that is not set up is refused with the
+/// backend's own line; setting it up is the Fiotes element's. The run's Stop ends the wait; the
+/// conversation is retained either way.
+async fn greeting(cell: cell::CellRuntime) -> super::runs::Outcome {
+    use cell::fiote::laboratory::{HELLO, Options, Preparation};
+    let host = cell.fiote.as_ref().ok_or_else(|| Arc::<str>::from("Fiote is unavailable in this Cell"))?;
+    let prepared = match host.laboratory_prepare(&Options::default()).await.map_err(Arc::<str>::from)? {
+        Preparation::Setup { detail, .. } => return Err(Arc::<str>::from(detail)),
+        Preparation::Ready(prepared) => prepared,
+    };
+    let thread = prepared.report.thread.clone().ok_or_else(|| Arc::<str>::from("The test conversation was not made."))?;
+    let send = engine::actions::Action::CreateMessage { thread, body: HELLO.to_string(), content: Vec::new(), author: None, state: nucleus::MessageState::Finished, parent: None, references: Vec::new() };
+    cell.engine.act(send, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+    // Kept for the whole wait: the check ends by itself when its sender goes.
+    let (_waiting, cancel) = tokio::sync::watch::channel(false);
+    let report = host.laboratory_verify(prepared.report, cancel).await;
+    let report = serde_json::to_value(&report).map_err(|e| Arc::<str>::from(e.to_string()))?;
+    Ok(Some(Reply::new(crate::driver::panel::Greeting(report))))
+}
+
 impl super::Adapter {
+    /// The Laboratory's greeting through the user's own assistant ([`greeting`]): it needs the
+    /// Cell's assistant, which a run of the tools' table does not get. `false`: another run.
+    pub(super) fn laboratory_run(&mut self, id: MutationId, spec: &str) -> bool {
+        if spec != crate::driver::panel::GREETING {
+            return false;
+        }
+        let cell = self.runtime.clone();
+        self.runs.start(id, false, move |_ctx| Box::pin(greeting(cell)));
+        true
+    }
+
     /// Opens Insight query `query` as computed subscription `sub`.
     pub(super) fn insight_subscribe(&mut self, sub: SubId, query: InsightQuery, demand: &crate::bus::SubDemand) {
         match query {

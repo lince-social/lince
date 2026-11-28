@@ -3,7 +3,8 @@
 use crate::adapter::{Adapter, lock, runs::RunCtx, sync::Sessions};
 use crate::bus::{MutationId, Progress, RecordId, Reply};
 use futures::{StreamExt, stream::{self, BoxStream, SelectAll}};
-use lince_tools_spaces::shader::{READINGS, Readings};
+use lince_tools_spaces::shader::{READINGS, REMOTE_LOOKUP, REMOTE_PUBLISH, Readings, RemoteRecord};
+use nucleus::shader_effect::Extension;
 use nucleus::shader_effect::bindings::{self, NumericBinding};
 use protein::{Include, Predicate, Protein, Source, shader_inputs};
 use serde_json::Value;
@@ -109,18 +110,11 @@ impl Adapter {
         self.runs.start(id,false,move|ctx|Box::pin(async move{
             let (organ,uid)=source.map_err(|e|e.to_string())?;
             if !nucleus::valid_uid(&uid,"r") || !organ.is_empty()&&!nucleus::valid_uid(&organ,"r"){return Err("Invalid effect reference".into())}
-            let query:Protein=serde_json::from_value(serde_json::json!({
-                "source":"record","where":[{"uid_eq":uid}],"fields":["uid","extension","quantity"],
-                "include":{"extension":{"namespace":nucleus::shader_effect::NAMESPACE}},"limit":1
-            })).map_err(|e|e.to_string())?;
+            let query=effect_query(Predicate::UidEq(uid.clone()));
             let mut stream=if organ.is_empty(){local(cell.engine.clone(),query,ctx.clone())}else{remote(sessions,organ,query)};
             let mut last=None;
             while let Some((_,rows))=stream.next().await {
-                let value=rows.iter().find(|r|r["uid"].as_str()==Some(uid.as_str())).and_then(|r|{
-                    if !r["extension"].is_object(){return None}
-                    let quantity=match &r["quantity"]{Value::String(q)=>Some(q.clone()),Value::Number(q)=>Some(q.to_string()),_=>None};
-                    Some(Reference{extension:r["extension"].to_string(),quantity})
-                });
+                let value=rows.iter().find(|r|r["uid"].as_str()==Some(uid.as_str())).map(effect_fields);
                 if last.as_ref()!=Some(&value){
                     last=Some(value.clone());
                     ctx.progress(Progress{partial:Some(Reply::new(value)),..Default::default()});
@@ -128,5 +122,78 @@ impl Adapter {
             }
             Ok(None)
         }));true
+    }
+}
+
+fn effect_query(filter: Predicate) -> Protein {
+    Protein {
+        source: Source::Record,
+        filter: vec![filter],
+        fields: Some(["uid", "slug", "quantity", "shader_effect"].map(str::to_owned).into()),
+        include: Include { shader_effect: true, ..Default::default() },
+        limit: Some(1),
+        aggregate: None,
+        order: vec![],
+    }
+}
+
+fn effect_fields(row: &Value) -> Reference {
+    let extension = row.get("shader_effect").filter(|v| !v.is_null()).map(Value::to_string).unwrap_or_default();
+    // Protein projects DecimalValue directly to a string. Keep its precision and scale.
+    let quantity = row["quantity"].as_str().and_then(nucleus::shader_effect::quantity_text).map(str::to_owned);
+    Reference { extension, quantity }
+}
+
+impl Adapter {
+    pub(in crate::adapter) fn remote_shader_run(&mut self, id: MutationId, spec: &str) -> bool {
+        if let Some(body) = spec.strip_prefix(REMOTE_LOOKUP) {
+            let request = (|| -> Result<_, String> {
+                if body.len() > 4096 { return Err("Remote shader lookup is too long".into()); }
+                let (organ, token): (String, String) = serde_json::from_str(body).map_err(|e| e.to_string())?;
+                if !nucleus::valid_uid(&organ,"r") || token.is_empty() || token.chars().count() > 256 || token.chars().any(char::is_control) {
+                    return Err("Choose an Organ and a Record UID or slug".into());
+                }
+                Ok((organ,token))
+            })();
+            let sessions=self.sharing.clone();
+            self.runs.start(id,false,move |ctx|Box::pin(async move {
+                let (organ,token)=request?;
+                let by_uid=nucleus::valid_uid(&token,"r");
+                let filter=if by_uid {Predicate::UidEq(token.clone())} else {Predicate::SlugEq(token.clone())};
+                let mut stream=remote(sessions,organ,effect_query(filter));
+                let mut last=None;
+                while let Some((_,rows))=stream.next().await {
+                    let found=rows.iter().find(|row| row[if by_uid {"uid"} else {"slug"}].as_str()==Some(token.as_str())).and_then(|row|{
+                        let uid=row["uid"].as_str().filter(|id|nucleus::valid_uid(id,"r"))?.to_owned();
+                        let Reference { extension, quantity }=effect_fields(row);
+                        Some(RemoteRecord {uid,extension,quantity:quantity.unwrap_or_default()})
+                    });
+                    if last.as_ref()!=Some(&found) {
+                        last=Some(found.clone());
+                        ctx.progress(Progress {partial:Some(Reply::new(found)),..Default::default()});
+                    }
+                }
+                Ok(None)
+            }));
+            return true;
+        }
+        let Some(body)=spec.strip_prefix(REMOTE_PUBLISH) else{return false};
+        let request=(|| -> Result<_,String>{
+            const CATALOG_BYTES:usize=196_608;
+            if body.len()>CATALOG_BYTES+2048{return Err("The complete shader catalog is limited to 192 KiB".into());}
+            let (organ,uid,catalog):(String,String,Extension)=serde_json::from_str(body).map_err(|e|e.to_string())?;
+            if !nucleus::valid_uid(&organ,"r")||!nucleus::valid_uid(&uid,"r"){return Err("Choose the Organ and Record before publishing".into());}
+            if catalog.revision==0 || !catalog.bounded() || nucleus::json::encoded_len(&catalog).map_err(|e|e.to_string())?>CATALOG_BYTES {
+                return Err("Use a bounded, revisioned shader catalog".into());
+            }
+            Ok((organ,uid,catalog))
+        })();
+        let sessions=self.sharing.clone();
+        self.runs.start(id,false,move |_|Box::pin(async move {
+            let (organ,uid,catalog)=request?;
+            let revision=sessions.publish_shader(&organ,uid,catalog).await?;
+            Ok(Some(Reply::new(revision)))
+        }));
+        true
     }
 }

@@ -17,6 +17,11 @@ use tokio::sync::Mutex;
 pub(crate) struct Sessions(Arc<Mutex<workspace::Connections>>);
 pub(crate) use workspace::RemoteRows;
 impl Sessions {
+    /// Publishes through the session authenticated for this Organ in this Cell.
+    pub(in crate::adapter) async fn publish_shader(&self, organ:&str, uid:String, catalog:nucleus::shader_effect::Extension)->Result<u64,String>{
+        workspace::publish_shader(self,organ,uid,catalog).await
+    }
+
     /// The Organ's signed live session, shared by remote Protein readers.
     pub(crate) async fn subscribe(&self, organ:&str, query:protein::Protein)->Result<RemoteRows,String>{
         workspace::subscribe(self,organ,query).await

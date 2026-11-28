@@ -151,6 +151,14 @@ impl RemoteRows{
         }
     }
 }
+pub(super) async fn publish_shader(sessions:&Sessions,organ:&str,uid:String,catalog:nucleus::shader_effect::Extension)->Result<u64,String>{
+    let connection=get(sessions,organ).await?;
+    let revision=catalog.revision;
+    let update=Action::SetExtension{target:uid,namespace:nucleus::shader_effect::NAMESPACE.into(),fds:json!(catalog)};
+    connection.once(move|id|ClientMessage::Act{id,action:update},false).await?;
+    Ok(revision)
+}
+
 pub(super) async fn subscribe(sessions:&Sessions,organ:&str,query:protein::Protein)->Result<RemoteRows,String>{
     let conn=get(sessions,organ).await?;
     let(guard,values)=conn.open(move|id|ClientMessage::Subscribe{id,protein:query},true).await?;

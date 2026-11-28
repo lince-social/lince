@@ -105,7 +105,7 @@ fn owner_cli_rejects_duplicate_enrollment_and_keeps_failed_camera_setup_disabled
 #[test]
 fn owner_cli_refuses_an_active_cell_before_opening_its_database() {
     let directory = tempfile::tempdir().unwrap();
-    let lock = lince_interface::activation::claim_headless(directory.path()).unwrap();
+    let lock = utils::instance::claim_headless(directory.path()).unwrap();
     let output = command(directory.path(), &["inspect"]);
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("Another Lince instance"));

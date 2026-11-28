@@ -3,7 +3,7 @@
 mod commands;
 mod draft;
 mod render;
-#[cfg(any(test, feature = "native-presentation"))]
+#[cfg(test)]
 mod tests;
 
 use std::{
@@ -212,9 +212,4 @@ pub fn set_target(world: &mut World, entity: Entity, record: &str, data: Data) {
     );
     world.entity_mut(entity).insert(panel);
     draw(world, entity);
-}
-
-#[cfg(feature = "native-presentation")]
-pub(crate) fn laboratory_cases(cases: &mut Vec<crate::native::laboratory::Case>) {
-    tests::laboratory_cases(cases);
 }

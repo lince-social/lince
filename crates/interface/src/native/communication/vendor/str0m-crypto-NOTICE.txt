@@ -1,2 +1,0 @@
-str0m-rust-crypto 0.6.0 by Martin Algesten and contributors.
-https://github.com/algesten/str0m

@@ -59,7 +59,7 @@ fn draft_reuses_the_policy_until_an_editor_field_changes() {
     assert_eq!(edited.include[0].upper.unwrap().value, 3);
 }
 
-#[cfg_attr(test, test)]
+#[test]
 fn location_editor_saves_user_area_size_and_rejects_invalid_sizes() {
     let mut world = World::new();
     world.insert_resource(Typography(Handle::default()));
@@ -124,7 +124,7 @@ fn location_editor_saves_user_area_size_and_rejects_invalid_sizes() {
     );
 }
 
-#[cfg_attr(test, test)]
+#[test]
 fn editor_previews_composed_rules_and_saves_the_loaded_revision() {
     let mut world = World::new();
     world.insert_resource(Typography(Handle::default()));
@@ -231,10 +231,4 @@ fn editor_previews_composed_rules_and_saves_the_loaded_revision() {
             .notice
             .contains("refresh")
     );
-}
-
-#[cfg(feature = "native-presentation")]
-crate::native::laboratory_cases! {
-    location_editor_saves_user_area_size_and_rejects_invalid_sizes,
-    editor_previews_composed_rules_and_saves_the_loaded_revision,
 }

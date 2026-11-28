@@ -125,7 +125,8 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
         }
         let s=shared.clone();w.on_cleanup(move|w|{let mut m=w.peek(s.members).unwrap_or_default();if m.placements.get(&slot)!=Some(&item){return;}m.placements.remove(&slot);if slot==0{m.source=false;}else{m.columns.remove(&slot);}w.set(s.members,m);});
         let width=cfg["protein"]["width"].as_f64().unwrap_or(320.).clamp(80.,8000.) as f32;
-        region::arrange_cards(w, item, width, layout);
+        region::arrange_cards(w, item, width, layout, slot != 0 && !spatial,
+            r.layout.is_some() || saved(n,crate::containers::RULES_KEY).is_some());
         let views=Rc::new(card::ViewStore::new(w));let builder=card::record_card(views);
         let mut prior=BTreeMap::new();let head=w.schema.id("head");let shared=shared.clone();
         let listener=shared.clone();

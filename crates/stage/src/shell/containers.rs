@@ -33,6 +33,8 @@
 //! drawn with yet (render's path), and a scroll offset comes with it. Program windows are not
 //! members.
 
+mod rows;
+
 use std::collections::HashMap;
 
 use crate::host::Host;

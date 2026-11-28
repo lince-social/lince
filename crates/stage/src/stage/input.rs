@@ -1028,6 +1028,7 @@ impl<H: Host> Stage<H> {
                 self.seat.grab=Grab::Move{row,view,offset:[world[0]-origin[0],world[1]-origin[1]],start:[origin[0],origin[1]]};
                 self.seat.hand_owner=Some(item);self.seat.drag_button=0;
                 self.seat.moving=self.companions(output,row);
+                self.lift_result_rows(row);
                 if self.is_graph_body(row) { self.hold_body(row); }
                 for k in 0..self.seat.moving.len() {
                     let r=self.seat.moving[k].0;
@@ -2540,6 +2541,7 @@ impl<H: Host> Stage<H> {
                 // The rest of the selection moves with it (`05al` §5, DS-44).
                 self.seat.moving = self.companions(o, row);
                 if btn == button::LEFT { self.kanban_pressed(row, view, seq); }
+                self.lift_result_rows(row);
                 // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4);
                 // so is every graph card among its companions, which move with it (DS-62).
                 if self.is_graph_body(row) {
@@ -2560,6 +2562,7 @@ impl<H: Host> Stage<H> {
                 // The rest of the selection, or its group, is resized as one figure (`05al` §6).
                 let pl = &self.shell.placements;
                 self.seat.resizing = self.companions(o, row).into_iter().map(|(r, v, c0)| (r, v, c0, [2.0 * pl.half_ext[r as usize][0], 2.0 * pl.half_ext[r as usize][1]])).collect();
+                self.lift_result_rows(row);
                 // Its graph cards are held in Dynamics while it is resized, so the layout does not
                 // move them under the pointer; their colliders follow (DS-69).
                 if self.is_graph_body(row) {
@@ -2671,6 +2674,7 @@ impl<H: Host> Stage<H> {
                 }
                 self.tiles_disturbed(&tiled);
                 self.placements_changed_by_user(&changed);
+                self.drop_result_rows();
             }
             Grab::Resize { row, size, pos, edges, .. } => {
                 self.counters.gestures_ended += 1;
@@ -2717,6 +2721,7 @@ impl<H: Host> Stage<H> {
                 }
                 self.tiles_disturbed(&tiled);
                 self.placements_changed_by_user(&changed);
+                self.drop_result_rows();
             }
             Grab::Select { row, view, .. } => {
                 // The live rectangle's end: Content hears the selection once (`05al` §4). A click
@@ -2802,6 +2807,7 @@ impl<H: Host> Stage<H> {
             self.release_body(r);
         }
         self.tiles_disturbed(&rows);
+        self.drop_result_rows();
     }
 
     /// A scroll frame (`05d` §5, §9; `02e` §10.2 wheel rule): a native scroll region scrolls,

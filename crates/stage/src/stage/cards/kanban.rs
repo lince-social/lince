@@ -96,7 +96,7 @@ impl<H: Host> Stage<H> {
 
     fn kanban_point(&self, row: Row, view: u32) -> Option<(Pid, CardPoint)> {
         let view_data = self.shell.views.get(view as usize)?;
-        if self.is_spatial(view) || view_data.preview || view_data.is_overlay()
+        if self.is_spatial(view) || view_data.preview || view_data.is_hole() || view_data.is_overlay()
             || !self.seat.moving.is_empty() || self.is_graph_body(row) || self.tiled_member(row) {
             return None;
         }

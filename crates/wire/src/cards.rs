@@ -73,6 +73,9 @@ pub mod groups {
 /// How an owner's cards are laid out.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Arrangement {
+    /// The owner's saved placement layout arranges its query rows as actual
+    /// members. They fill the column width and fit the content height.
+    Container(crate::container::LayoutRules),
     /// Rows of `columns` cards in result order; each line as tall as its tallest card, clamped
     /// to `[min_height, max_height]`.
     Grid { columns: u16, card_width: f32, gap: f32, inset: f32, min_height: f32, max_height: f32 },

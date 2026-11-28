@@ -57,13 +57,16 @@ pub(super) fn declare_layout(
         if LayoutRules::from_text(text) != Some(rules) {
             settings.to_mut()[index].1 = Value::Text(rules.to_text().into());
         }
+    } else if let Some(rules) = authored {
+        settings.to_mut().retain(|(k, _)| k.as_ref() != crate::containers::RULES_KEY);
+        settings.to_mut().push((crate::containers::RULES_KEY.into(), Value::Text(rules.to_text().into())));
     }
     crate::containers::declared(w, item, n.placement.pid, &settings);
     initial
 }
 
 pub(super) fn arrange_cards(
-    w: &mut lince_content::world::World, item: lince_wire::ItemId, width: f32, initial: LayoutRules,
+    w: &mut lince_content::world::World, item: lince_wire::ItemId, width: f32, initial: LayoutRules, planar_column: bool, has_layout: bool,
 ) {
     use lince_content::{place::Arrangement, reactive::RtExt};
     let container = lince_tools_workspace::layout_container::Containers::of(w);
@@ -71,8 +74,10 @@ pub(super) fn arrange_cards(
     w.effect(move |w| {
         let rules = container.current(w, item).unwrap_or(initial);
         let columns = match rules.flow { Flow::Row => u16::MAX, Flow::Grid => rules.columns, _ => 1 };
-        let arrangement = Arrangement::Grid {
-            columns, card_width: width, gap: rules.gap, inset: rules.padding, min_height: 48., max_height: 4000.,
+        let arrangement = if planar_column && (has_layout || rules != LayoutRules::default()) {
+            Arrangement::Container(rules)
+        } else {
+            Arrangement::Grid { columns, card_width: width, gap: rules.gap, inset: rules.padding, min_height: 48., max_height: 4000. }
         };
         if previous.as_ref() != Some(&arrangement) {
             w.arrange(item, arrangement.clone());

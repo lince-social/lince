@@ -76,6 +76,8 @@ struct CardRec {
 #[derive(Debug)]
 pub(crate) struct Owner {
     arrangement: Arrangement,
+    /// The derived members last given to the placement layout, in query order.
+    layout_rows: Vec<ItemId>,
     /// In spawn order.
     cards: Vec<CardRec>,
     /// Under a graph arrangement: the owner's own Area in its workspace's world.
@@ -111,6 +113,9 @@ pub(crate) struct NewMember {
 #[derive(Debug)]
 pub(crate) struct Cards {
     kanban: kanban::Watch,
+    /// Held result rows and their original unscrolled offsets. On Escape or a
+    /// click without travel the free layout recovers its precise original place.
+    lifted_layout_rows: HashMap<ItemId, (ItemId, [f32; 2])>,
     owners: HashMap<ItemId, Owner>,
     owner_of: HashMap<ItemId, ItemId>,
     window_sources: HashMap<ItemId, Option<u32>>,
@@ -135,7 +140,7 @@ pub(crate) struct Cards {
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { kanban: kanban::Watch::default(), owners: HashMap::new(), owner_of: HashMap::new(), window_sources:HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
+        Cards { kanban: kanban::Watch::default(), lifted_layout_rows: HashMap::new(), owners: HashMap::new(), owner_of: HashMap::new(), window_sources:HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
     }
 }
 
@@ -174,7 +179,7 @@ impl Cards {
 }
 
 fn new_owner() -> Owner {
-    Owner { arrangement: Arrangement::grid(3, 220.0, 16.0), cards: Vec::new(), graph: None, areas: Vec::new(), points: HashMap::new(), sides: HashMap::new(), strings: Vec::new() }
+    Owner { arrangement: Arrangement::grid(3, 220.0, 16.0), layout_rows: Vec::new(), cards: Vec::new(), graph: None, areas: Vec::new(), points: HashMap::new(), sides: HashMap::new(), strings: Vec::new() }
 }
 
 /// The body of a card: dynamic, or pinned where the user placed it (a member, R27).
@@ -947,11 +952,15 @@ impl<H: Host> Stage<H> {
             Arrangement::Graph(l) => Some(*l),
             _ => None,
         };
+        let container = if let Arrangement::Container(rules) = &arrangement { Some(*rules) } else { None };
+        let old_layout = if container.is_none() { std::mem::take(&mut o.layout_rows) } else { Vec::new() };
         o.arrangement = arrangement;
         // An owner that is no longer anchored loses its strings, and its hidden cards show.
         let strings = if matches!(o.arrangement, Arrangement::Anchored(_)) { Vec::new() } else { std::mem::take(&mut o.strings) };
         let cards: Vec<ItemId> = if strings.is_empty() { Vec::new() } else { o.cards.iter().map(|c| c.item).collect() };
         self.drop_strings(owner, strings);
+        if !old_layout.is_empty() { self.layout_result_rows(owner, &old_layout, &[]); }
+        if let Some(rules) = container { self.set_layout_rules(owner, Some(rules)); }
         for item in cards {
             if let Some(row) = self.item_row(item) {
                 self.set_hidden(row, false);
@@ -1266,6 +1275,33 @@ impl<H: Host> Stage<H> {
     }
 
     /// Moves (and resizes) every card of `owner` to its target: O(cards of the owner).
+    /// A card leaving a scrolled column is picked up at its visible pose.
+    /// While held, neither reflow nor a scroll can take the pointer's placement.
+    pub(crate) fn lift_result_rows(&mut self, row: Row) {
+        let mut owners = std::collections::BTreeSet::new();
+        let rows = std::iter::once(row).chain(self.seat.moving.iter().map(|r| r.0))
+            .chain(self.seat.resizing.iter().map(|r| r.0));
+        for row in rows {
+            let Some(crate::shell::placements::ContentRef::Native(item)) = self.shell.placements.content.get(row as usize).copied() else { continue };
+            let Some(&owner) = self.cards.owner_of.get(&item) else { continue };
+            if !self.cards.owners.get(&owner).is_some_and(|o| matches!(o.arrangement, Arrangement::Container(_))) { continue; }
+            if let Some(offset) = self.layout_result_offset(owner, item) {
+                self.cards.lifted_layout_rows.insert(item, (owner, offset));
+                owners.insert(owner);
+            }
+        }
+        for owner in owners { self.place_cards(owner); }
+    }
+
+    pub(crate) fn drop_result_rows(&mut self) {
+        let rows = std::mem::take(&mut self.cards.lifted_layout_rows);
+        let owners: std::collections::BTreeSet<_> = rows.values().map(|(owner, _)| *owner).collect();
+        for owner in owners {
+            self.place_cards(owner);
+            self.restore_free_result_offsets(owner, &rows);
+        }
+    }
+
     fn place_cards(&mut self, owner: ItemId) {
         let Some(owner_row) = self.item_row(owner) else {
             return;
@@ -1273,6 +1309,20 @@ impl<H: Host> Stage<H> {
         let Some(o) = self.cards.owners.get(&owner) else {
             return;
         };
+        if matches!(o.arrangement, Arrangement::Container(_)) {
+            if self.layout_reflowing() { return; }
+            let mut order: Vec<_> = o.cards.iter()
+                .filter(|c| !c.member && !self.cards.lifted_layout_rows.contains_key(&c.item))
+                .map(|c| (c.card.order, c.key, c.item)).collect();
+            order.sort_unstable();
+            let rows: Vec<_> = order.into_iter().map(|(_, _, item)| item).collect();
+            if rows != o.layout_rows {
+                let o = self.cards.owners.get_mut(&owner).expect("the owner of these rows");
+                let previous = std::mem::replace(&mut o.layout_rows, rows.clone());
+                self.layout_result_rows(owner, &previous, &rows);
+            }
+            return;
+        }
         // Cards beside the owner's points have their own rule (DS-93).
         if let Arrangement::Anchored(layout) = o.arrangement {
             self.place_anchored(owner, layout);

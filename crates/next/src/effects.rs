@@ -186,6 +186,28 @@ pub enum Held {
     Effect { extension: Arc<str>, quantity: Option<Arc<str>> },
 }
 
+#[derive(Clone, PartialEq, Eq)]
+enum PreviewTarget {
+    Local(RecordId),
+    Organ { organ: Arc<str>, uid: Arc<str> },
+}
+
+struct CastlePreview {
+    owner: ItemId,
+    cell: Option<Arc<str>>,
+    target: PreviewTarget,
+    source: Arc<str>,
+    quantity: Option<f32>,
+    mesh: bool,
+    report: (u64,u64),
+}
+
+impl CastlePreview {
+    fn want(&self, size:[f32;2], frozen:bool)->Want {
+        (program(&self.source,Inputs {size,quantity:self.quantity}).into(),self.report,self.mesh,frozen)
+    }
+}
+
 /// The effects on Content's thread, a World extension.
 pub struct Installed {
     sub: SubId,
@@ -197,8 +219,8 @@ pub struct Installed {
     /// live preview); a Record with no effect yet shows the one being written.
     edited: RefCell<HashMap<RecordId, Edited>>,
     /// Explicit previews from open Castles, most recently requested last.
-    castles: RefCell<Vec<(ItemId, RecordId, Arc<str>, Option<f32>, bool)>>,
-    feeds: RefCell<feeds::Feeds>,
+    castles: RefCell<Vec<CastlePreview>>,
+    feeds: RefCell<HashMap<Option<Arc<str>>,feeds::Feeds>>,
     send: Rc<dyn Fn(Vec<Change>)>,
 }
 
@@ -228,22 +250,42 @@ impl Installed {
             Some(e) => self.edited.borrow_mut().insert(record, e),
             None => self.edited.borrow_mut().remove(&record),
         };
-        let wanted = w.untrack(|w| wanted(w, self));
+        let (wanted,_) = w.untrack(|w| wanted(w, self, None));
         self.show(wanted);
         report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown, _, _)| *shown == r))
     }
 
-    pub fn castle_preview(&self, w: &mut World, owner: ItemId, draft: Option<(RecordId, Arc<str>, Option<f32>, bool)>) -> bool {
-        let was = self.castles.borrow().len();
-        self.castles.borrow_mut().retain(|(item, ..)| *item != owner);
-        let record = draft.as_ref().map(|d| d.0);
-        if let Some((record, source, quantity, mesh)) = draft {
-            self.castles.borrow_mut().push((owner, record, source, quantity, mesh));
-        } else if was == self.castles.borrow().len() {
-            return false;
-        }
-        self.show(w.untrack(|w| wanted(w, self)));
-        record.is_some_and(|id| self.shown.borrow().values().any(|(_, (r, _), _, _)| *r == id))
+    pub fn castle_preview(&self, w:&mut World, owner:ItemId, draft:Option<(RecordId,Arc<str>,Option<f32>,bool)>)->bool {
+        self.replace_castle(w,owner,draft.map(|(id,source,quantity,mesh)|(PreviewTarget::Local(id),source,quantity,mesh)))
+    }
+
+    pub fn remote_castle_preview(&self,w:&mut World,owner:ItemId,organ:&str,uid:&str,source:Arc<str>,quantity:Option<f32>,mesh:bool)->bool {
+        let target=PreviewTarget::Organ {organ:organ.into(),uid:uid.into()};
+        self.replace_castle(w,owner,Some((target,source,quantity,mesh)))
+    }
+
+    fn replace_castle(&self,w:&mut World,owner:ItemId,draft:Option<(PreviewTarget,Arc<str>,Option<f32>,bool)>)->bool {
+        let mut castles=self.castles.borrow_mut();
+        let before=castles.len();
+        castles.retain(|p|p.owner!=owner);
+        if let Some((target,source,quantity,mesh))=draft.filter(|_|w.items.contains_key(&owner)) {
+            let cell=w.cell_source(owner).cloned();
+            let record=match &target {
+                PreviewTarget::Local(id)=>*id,
+                PreviewTarget::Organ{organ,uid}=> {
+                    // Length-delimited source identity is independent of the authored program text.
+                    // The revision in the second report slot still names the exact text checked.
+                    let key=serde_json::json!(["shader.remote",cell.as_deref(),organ.as_ref(),uid.as_ref()]);
+                    lince_wire::source_revision(&key.to_string())
+                }
+            };
+            let report=report(record,&source);
+            castles.push(CastlePreview {owner,cell,target,source,quantity,mesh,report});
+        } else if before==castles.len() {return false;}
+        drop(castles);
+        let (wanted,shown)=w.untrack(|w|wanted(w,self,Some(owner)));
+        self.show(wanted);
+        shown
     }
 
     /// Tells the Stage what takes it from what it shows to `wanted`.
@@ -296,7 +338,7 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
     let root = w.rt.root();
     w.within(root, |w| {
         w.effect(move |w| {
-            let wanted = wanted(w, &installed);
+            let (wanted,_) = wanted(w, &installed, None);
             installed.show(wanted);
         });
     });
@@ -304,7 +346,8 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
 
 /// Every item showing a Record with an effect, with the program it should show: tracked (the
 /// effect rows, their cells, the Stage's placements).
-fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, Want> {
+fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<ItemId, Want>,bool) {
+    let mut shown=false;
     let _ = w.placed_signal();
     let keys = w.sub_keys(e.sub);
     let mut by_record: HashMap<RecordId, (Arc<str>, Option<Arc<str>>)> = HashMap::new();
@@ -322,25 +365,28 @@ fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, Want> {
     let mut out = HashMap::new();
     let bank = w.ext::<crate::spaces::tools::surface::Bank>();
     if let Some(bank)=&bank{bank.watch(w);}
-    let castles=e.castles.borrow();
+    let mut previews=e.castles.borrow_mut();
+    previews.retain(|p|w.items.contains_key(&p.owner) && p.cell.as_ref()==w.cell_source(p.owner));
     let items:Vec<_>=w.items.iter().map(|(&id,it)|(id,it.record,it.size)).collect();
-    let mut feeds=e.feeds.borrow_mut();
+    let mut by_cell=e.feeds.borrow_mut();
     for (item,record,size) in items {
         let appearance=bank.as_ref().and_then(|b|b.applied(w,item));
         let a=appearance.as_deref();
         if a.is_some_and(|a|!a.enabled){continue}
         let practice = record.filter(|_|w.cell_source(item).is_some()).and_then(|r|bank.as_ref()?.uid(r));
-        if a.is_none() && practice.is_none() && !record.is_some_and(|r|by_record.contains_key(&r) || castles.iter().any(|c|c.1==r)){continue}
+        let cell=w.cell_source(item).cloned();
+        let local=record.and_then(|id| previews.iter().rev().find(|p|p.cell==cell && p.target==PreviewTarget::Local(id)));
+        if a.is_none() && practice.is_none() && !record.is_some_and(|r|by_record.contains_key(&r)) && local.is_none(){continue}
+        let feeds=by_cell.entry(cell.clone()).or_default();
         let (demand,scale)=w.item_demand(item);
         let distant=a.is_some_and(|a|feeds.at_distance(item,a.size*scale,a.min_pixels));
         if distant && a.is_some_and(|a|a.distance=="hide"){continue}
         let frozen=a.is_some_and(|a|a.frozen || !a.motion || distant && a.distance=="thumbnail");
-        if let Some(record)=record && let Some((_,_,source,quantity,mesh))=castles.iter().rev().find(|c|c.1==record){
-            let inputs=Inputs{size,quantity:*quantity};
-            out.insert(item,(Arc::from(program(source,inputs)),report(record,source),*mesh,frozen));continue
-        }
         let explicit=a.filter(|a|!a.record.is_empty()).map(|a|(a.organ.as_str(),a.record.as_str()));
         let reference=explicit.or_else(||practice.as_deref().map(|uid|("",uid)));
+        if reference.is_none() && let Some(p)=local {
+            shown|=requested==Some(p.owner);out.insert(item,p.want(size,frozen));continue;
+        }
         let manual=a.and_then(|a|(!a.quantity.is_empty()).then_some(a.quantity.as_str()));
         if explicit.is_none() && let Some(local)=a.filter(|v|!v.source.is_empty()){
             let inputs=Inputs{size,quantity:manual.and_then(|q|q.parse().ok())};
@@ -351,6 +397,16 @@ fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, Want> {
         let (ext,qty)=if let Some((organ,uid))=reference {
             if demand==lince_wire::Lod::Hidden {continue}
             let Some(value)=feeds.reference(w,item,organ,uid)else{continue};
+            // Only an affirmative reply for this placement's own Cell and exact reference grants
+            // a draft preview. A readable Record can legitimately have no extension yet.
+            let preview=if !organ.is_empty() && explicit.is_some() {
+                previews.iter().rev().find(|p|p.cell==cell && matches!(&p.target,PreviewTarget::Organ{organ:o,uid:r} if o.as_ref()==organ && r.as_ref()==uid))
+            } else if organ.is_empty() {
+                previews.iter().rev().find(|p|p.cell==cell && matches!(&p.target,PreviewTarget::Local(id) if bank.as_ref().and_then(|b|b.uid(*id)).as_deref()==Some(uid)))
+            } else {None};
+            if let Some(p)=preview {
+                shown|=requested==Some(p.owner);out.insert(item,p.want(size,frozen));continue;
+            }
             remote=value;
             (remote.extension.as_str(),remote.quantity.as_deref())
         }else{
@@ -379,8 +435,14 @@ fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, Want> {
         }else{(chosen.text,chosen.program)};
         out.insert(item,(program,report(report_id,&text),mesh,frozen));
     }
-    feeds.finish(w);
-    out
+    for feeds in by_cell.values_mut(){feeds.finish(w);}
+    // Drop empty Cell buckets once no placement can use them. Their orphaned runs have
+    // already been withdrawn by finish.
+    if by_cell.len()>1 {
+        let active:std::collections::HashSet<_>=w.items.keys().map(|id|w.cell_source(*id).cloned()).collect();
+        by_cell.retain(|cell,_|active.contains(cell));
+    }
+    (out,shown)
 }
 
 /// What to tell the Stage to take `shown` to `wanted`.

@@ -118,7 +118,7 @@ pub(crate) fn numeric_values(effect: &Effect, readings: &lince_tools_spaces::sha
     })
 }
 
-pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, record: crate::bus::RecordId,
+pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, target: lince_tools_spaces::shader::Target<'_>,
     catalog: &Json, effect: &str, source: &str, quantity: &str) -> Result<bool, String> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
@@ -127,7 +127,12 @@ pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, r
         Mode::Volume(_) => return Err("This view supports surface and mesh previews".into()),
     };
     let fx = w.ext::<crate::effects::Installed>().ok_or("The effect preview is unavailable")?;
-    Ok(fx.castle_preview(w, owner, Some((record, Arc::from(source), quantity.parse::<f32>().ok().filter(|v| v.is_finite()), mesh))))
+    let value = quantity.parse::<f32>().ok().filter(|v|v.is_finite());
+    use lince_tools_spaces::shader::Target;
+    Ok(match target {
+        Target::Local(record)=>fx.castle_preview(w,owner,Some((record,source.into(),value,mesh))),
+        Target::Organ(organ,uid)=>fx.remote_castle_preview(w,owner,organ,uid,source.into(),value,mesh),
+    })
 }
 
 struct Publish {

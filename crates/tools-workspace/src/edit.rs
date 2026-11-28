@@ -273,8 +273,9 @@ fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, rep
 }
 
 /// The panel's height (its usable rectangle) from which the Shortcuts page is fixed with its list
-/// filling it: the frame's head and tabs, the page's other rows, and two command rows.
-pub const SHORTCUTS_FIXED_H: f32 = 680.0;
+/// filling it: the frame's head and tabs, the page's other rows (the file's status and the
+/// views' tabs among them), and two command rows.
+pub const SHORTCUTS_FIXED_H: f32 = 800.0;
 
 fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<PanelState>, fixed: bool, workspace: u8) {
     look::heading(w, page, t.heading());
@@ -294,7 +295,9 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
                 look::button(w, page, "Revoke automation connections", move |_| (a.revoke)());
             }
         }
-        Tab::Shortcuts => crate::shortcuts::editor(w, page, m, &st.editor, st.item.get(), if fixed { None } else { Some(4.0 * crate::shortcuts::ROW_H) }),
+        // The file's status, then the commands, the window layout or the interaction reference
+        // (`shortcuts::page`).
+        Tab::Shortcuts => crate::shortcuts::page::page(w, page, m, &st.editor, st.item.get(), fixed),
         // Records' Information page, when the Program installed it (`lince_tool_hosts`: the
         // provider is never a dependency); without it the page shows its heading only.
         Tab::Information => {

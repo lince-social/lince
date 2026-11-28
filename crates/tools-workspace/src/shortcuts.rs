@@ -20,6 +20,13 @@ use lince_content::world::World;
 use std::rc::Rc;
 use std::sync::Arc;
 
+pub mod file;
+pub mod layout;
+pub mod page;
+pub mod pointer;
+pub mod reference;
+pub mod review;
+
 /// The search field's limit (SK25).
 pub const MAX_SEARCH: usize = 120;
 
@@ -50,6 +57,8 @@ pub struct EditorState {
     pub search: Signal<Arc<str>>,
     /// The item the editor is shown in, for the Stage's key capture.
     pub item: std::cell::Cell<ItemId>,
+    /// The draft reviewed against the changed file, while that review is open (SK81–SK90).
+    pub review: Rc<review::ReviewState>,
 }
 
 impl EditorState {
@@ -63,6 +72,7 @@ impl EditorState {
             affected: w.signal(Vec::new()),
             search: w.signal(Arc::from("")),
             item: std::cell::Cell::new(0),
+            review: Rc::new(review::ReviewState::new(w)),
         }
     }
 
@@ -72,6 +82,8 @@ impl EditorState {
         w.set(self.base, active);
         w.set(self.affected, Vec::new());
         w.set(self.capturing, None);
+        // A review compared the draft that is gone.
+        self.review.close(w);
     }
 }
 
@@ -355,7 +367,9 @@ pub fn editor(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>,
     w.effect(move |w| {
         let Some((id, cand)) = w.get(s.capturing) else { return };
         let name = w.with(m1.command_table, |v| v.iter().find(|c| c.id == id).map(|c| c.name.clone())).unwrap_or_default();
-        let shown = cand.as_ref().map_or_else(|| "press a key combination…".to_string(), Chord::text);
+        // A mouse command takes a mouse button with its modifiers (SK42–SK44).
+        let mouse = w.with(m1.command_table, |v| v.iter().any(|c| c.id == id && c.mouse));
+        let shown = cand.as_ref().map_or_else(|| pointer::prompt(mouse).to_string(), Chord::text);
         look::label(w, cap, BODY, INK, &format!("{name}: {shown}"));
         let r = look::row(w, cap, 6.0);
         let (s2, m2) = (s.clone(), m1.clone());
@@ -370,6 +384,9 @@ pub fn editor(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>,
             end_capture(w, &s3);
             say(w, &s3, CANCELLED);
         });
+        if mouse {
+            pointer::choices(w, cap, &s, &m1);
+        }
     });
     // The status: the draft's problem, then the last message (SK53).
     let (s, m1) = (st.clone(), m.clone());
@@ -392,6 +409,8 @@ pub fn editor(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>,
         }
         t.into()
     });
+    // The draft reviewed against the changed file, while that review is open (SK81–SK90).
+    review::section(w, page, &st.review);
     // The commands: a virtual list filling the page (EL-24), so only the rows in view exist and a
     // search key rebinds those alone. Each row holds the command its position shows; when the list
     // changes, one computation hands each row in view its command, and only a row whose command
@@ -472,6 +491,8 @@ pub fn editor(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<EditorState>,
         s.begin(w, active);
         say(w, &s, RELOADED);
     });
+    let (s, m1) = (st.clone(), m.clone());
+    look::button(w, row, "Review draft against file", move |w| review::bindings(w, &s, &m1));
     let (s, m1) = (st.clone(), m.clone());
     look::button(w, row, "Cancel draft", move |w| {
         end_capture(w, &s);

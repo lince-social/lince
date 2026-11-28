@@ -14,6 +14,7 @@
 //! (physics, tiling, "Always show controls") and default elements follow the shown one.
 
 pub mod config;
+pub mod interface;
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -780,6 +781,9 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     let shared = Rc::new(Shared { feed: RefCell::new(feed), tools: tools.clone(), adder: adder.clone() });
     w.set_ext(shared.clone());
     config::install(w);
+    // The interface configuration file: its status, the window layout, read again when it
+    // changes elsewhere (`interface`).
+    interface::install(w, &shared);
     let initial: Vec<_> = shared.feed.borrow().workspaces.iter()
         .filter(|space| space.stage.is_some() && space.trashed.is_none()).map(|space| space.pid).collect();
     if shared.feed.borrow().config_files.is_some() {

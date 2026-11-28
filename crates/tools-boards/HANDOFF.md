@@ -3,10 +3,10 @@
 The boards of the new interface core: notifications, the assertion view and editor, the calendar and
 its date picker, threads with message content, communication, and the ontology, built on
 `lince-content` (and the shared controls of `lince-controls`) only (`05x`). What each tool can do is its
-parity list (`PARITY.md`; status tables at its end, rounds 1 and 3); how it does it, and every departure
+parity list (`PARITY.md`; status tables at its end, rounds 1, 3 and 4); how it does it, and every departure
 from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
 
-## State (27 November, round 4)
+## State (28 November, end of round 4)
 
 | Tool | Module | State |
 | --- | --- | --- |
@@ -15,12 +15,24 @@ from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measu
 | Assertion editor | `src/assertions/{editor,syntax}.rs` | saved mode, draft mode (`draft`), undo and redo, `hosted` for the Record card and the full Record view (B-43–B-45); tested, measured (saved mode) |
 | Calendar | `src/calendar.rs` | built, tested, measured; "open a dated Record" operation |
 | Date picker | `src/date_picker.rs` | built, tested (B-52); its hosts reach it through the Program |
-| Threads | `src/threads/` | built without media (B-33–B-42): tabs, messages as Markdown, mentions, private conversations, drafts, the message tools, content parts, plans, tool transcripts; tested; measured (round 3: a keystroke 32 µs, a streamed reply's update 131 µs, a send 318 µs) |
+| Threads | `src/threads/` | built without media (B-33–B-42): tabs, messages as Markdown, mentions, private conversations, drafts, the message tools, content parts, plans, tool transcripts; a streamed reply's growing block updated in place (B-62); tested; measured (round 4: a streamed reply's update 31.0 µs, a keystroke 19.9 µs, a send 189.2 µs) |
 | Communication | `src/communication.rs` | the call bar and the call window without media (B-51); tested |
 | Ontology | `src/ontology/` | six tabs; publishing and packages, wording, meanings, feature meanings, reduced knowledge sources (B-47–B-50); tested |
 | Calls (M) with media | — | blocked: media surfaces and audio are not on the core (queued by `main` as a core item) |
 | The adapter's answers | `crates/next/src/adapter/boards.rs`, `adapter/boards/` | round 4: every query, action, write, deletion and fetch of the boards answered in lince-next (below) |
 | A day for its host | `src/date_picker.rs` (`date_choice`) | round 4 (B-61): Records' creation form's date, through `lince_tool_hosts::DateChoice` |
+
+## Round 4 in short (27–28 November)
+
+- **The adapter answers the boards** (B-53–B-60, `crates/next/src/adapter/boards*`, 1a836e61): every query,
+  action, field write, deletion and fetch of round 3, on the Program's `computed.rs`; 30 adapter tests, among
+  them end-to-end flows through the adapter's loop and a Cell; deleting a notice works in lince-next now.
+- **The streamed reply** (B-62, 94d1b520): Content's `recut`, `md_block_update` and `md_block_owned`; 31.0 µs
+  per update (was 130.8).
+- **The panel's 1.5×** of round 3 was the test protocol's screen-reader text runs (Content's C-130 fixed the
+  protocol); measured beside 24 November's build, the same cost for the same work.
+- **A day for its host** (B-61): Records' creation form's date through `lince_tool_hosts::DateChoice`.
+- **End to end, measured** (debug build, under the lock): DECISIONS, session 6.
 
 ## Round 3 in short (27 November)
 
@@ -136,8 +148,10 @@ messages and the ontology's lists are computed again on every fact batch while s
    session 5.) If long replies matter: Content's next step is a layout that resumes at the last line (its
    C-128 notes: a 1,000-character paragraph costs about 61–67 µs per update in place on the double).
 2. (Done.)
-3. End to end, measured: `adapter/boards/flow_tests.rs` can carry an ignored measurement of a send to its
-   row and a date write to the calendar's patch (a draft is in the round's notes); run it under the lock.
+3. End to end, measured (round 4, debug build): a send to its row 53.8 ms p50, a date write to the calendar's
+   patch 27.0 ms p50 (DECISIONS, session 6). Measure the release build of the backend
+   (`adapter::boards::flow_tests::measure_a_send_and_a_date_move_end_to_end`, ignored, under the lock; the
+   test binary needs the dev shell's libraries: `nix develop .#interface -c <binary> … --ignored`).
 4. The adapter's finer rules: a thread's messages and the ontology's lists recompute on every fact batch
    while shown; a rule on the result's members (as `effects.rs`) would skip unrelated batches.
 5. The ontology's knowledge archives and imports, previews and saving (B-49); the pasted-package

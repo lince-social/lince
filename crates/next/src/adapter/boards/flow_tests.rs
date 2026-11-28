@@ -79,6 +79,8 @@ impl Flow {
         while let Ok(env) = self.rx.pop() {
             match env.body {
                 Body::Snapshot(s) => {
+                    // Acknowledged as Content does: a feed holds back past eight unacknowledged (D7).
+                    self.link.acks.set(s.sub, s.rev);
                     let rows = self.held.entry(s.sub).or_default();
                     rows.clear();
                     for r in s.rows.iter() {
@@ -86,6 +88,7 @@ impl Flow {
                     }
                 }
                 Body::Delta(d) => {
+                    self.link.acks.set(d.sub, d.rev);
                     let rows = self.held.entry(d.sub).or_default();
                     for op in &d.list {
                         if let ListOp::Insert { row: Some(r), .. } = op {

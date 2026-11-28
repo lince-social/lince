@@ -453,6 +453,23 @@ together today, the panel costs what it cost on 24 November for the same work (w
 screen reader the runs still cost about 12 µs per changed label until Content reuses a label's layout for
 them. The round-3 figures above that include text layouts (the panel's, the send's) carried the same charge.
 
+**Round 4, end to end (28 November, 00:45, session 6)**: lince-next's adapter loop and a Cell in a temporary
+directory (`adapter::boards::flow_tests::measure_a_send_and_a_date_move_end_to_end`, 40 sends and 40 date
+writes per run, the requests as the boards make them), the **debug** test binary (an unoptimised backend: not
+gate figures), three runs under the lock, launched directly; results in
+`target/next-boards/measure/20261128-004541-e2e/`. **Conditions:** quiet, load average 7.1–11.4, package
+81–89 °C. Median of the run medians (range):
+
+| From the request to the bus message Content applies | p50 | p95 |
+| --- | --- | --- |
+| A send (`PostMessage`) to its row in the thread's message list | 53.8 ms (47.6–60.3) | 62–320 ms |
+| A date write (`Mutate` of `start_date`) to the calendar's patch | 27.0 ms (27.0–35.3) | 33–120 ms |
+
+Readings: a send pays the engine's message (its Record, assertion, extensions and facts) and the thread's
+message list computed again whole (one Record query and four extension reads); a date write pays the edit
+journal and the month computed again. Both recompute on every fact batch while shown (HANDOFF next steps:
+finer rules); a release build of the backend is the gate figure, not measured this round.
+
 Idle: no computation and no transaction (asserted in the notification tests); on the real Stage an idle scene
 composes no frame (`tests/null_stage.rs`).
 

@@ -451,8 +451,25 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
   table, Overview after a move (P-70), Boards' round-3 field ids and uid lists, render's run
   record line (2ee940db), the threads' drafts (P-72), the journal's undo receipts (P-71, undo's
   part 2), the tool hosts (P-74), Todo and Kanban (P-75), F5's Content side and undo's part 3
-  (P-73, P-71), runs (P-76), shell's C2 at load and its commands (P-77). Next: F5's editor
-  (`effect_doc`, live preview, saving through `SetExtension`), then the queue below.
+  (P-73, P-71), runs (P-76), shell's C2 at load and its commands (P-77), components' generic
+  save hook (`editor::SAVE_DOCUMENT`, main's one-off). Next: F5's editor (queue item 3, its plan
+  approved), then the queue below.
+  - **Commits of round 11:** 795163f9, 24a79fb4, f05e6732, c4416a06, 1f3aae70 (F5's Content side,
+    undo part 3), c47d2f95 (runs), fbd6451b (C2), 4303759f (fbd6451b had taken another
+    workstream's native-paste hunks in `programs.rs`: put back), e2fa2cdb (components' save hook,
+    main's one-off; its 11 editor tests pass). All re-checked or checked from clean snapshots
+    (07 §4).
+  - **Not run yet:** lince-next's full test suite on this round's commits. The test build was
+    stopped for disk (27 November, 40 GB free). Run it in `target/next-program` when the tree is
+    quiet and list the uncommitted hunks it carried. The new tests: `effects::tests`,
+    `undo::tests`, `undo::content_tests`, `adapter::runs::tests`, `commands::tests`,
+    `elements::tests`, `tool_settings::tests`.
+  - **Snapshot checks** (`/home/user/.claude/jobs/c9fcd6a7/tmp/program-r11/snap-check.sh`):
+    `cargo check` only, in `target/next-program-snap`, refreshed with `rsync --checksum`. A shared
+    file goes in as `path=<file with only my hunks>`. Commit a shared file through a private
+    index built from that file, never `--only` on a whole file others may be editing.
+  - Life adds its `runs::RUNNERS` line and removes runs.rs's two `allow(dead_code)` lines (agreed
+    with Life).
 - Round 10: committed — 849ece69 (P-62, `overview_spaces`), 6b139576 (P-63 DR-79 and the
   terminal one-off, P-64 the audit's rest sample and heap pairs), and the round's last commit (P-65
   `set_on_created`, the figures, this hand-off). Measured: the trim, DR-79 and the C heap split
@@ -682,14 +699,28 @@ owner's desktop runs at 0.
    command runner (`crates/engine/src/commands/runner.rs` spawns with `tokio::process::Command`:
    one line, `lince_stage`-free, for example a hook lince-next sets at start that removes
    `driver_env::names()` through `command.as_std_mut()`).
-3. **F5 effects from their records** (round 11's queue item 3; `main` approved the plan): an
-   adapter query of the Records with a `lince.wgsl` extension (`adapter/effects.rs`, `main`'s
-   one-off; recomputed only for batches that touch such an extension or a member's quantity), the
-   items showing those Records given their effect on the canvas views (`show_effect` with
-   `report: Some((record, source_revision))`, matched in a Content effect, never per frame), the
-   `edit-effect` event opening the source in a code editor (`effect_doc(record)`, live preview as
-   the candidate source), saving through the engine's `SetExtension` if the adapter can carry it,
-   and the albedo rule (a placement naming a material in a spatial workspace).
+3. **F5's editor** (approved by `main` in round 11; F5's Content side is committed, P-73):
+   - **A store kind `effect-editor`**, its setting `effect.record` (the Record's uid) saved, so a
+     saved one comes back. Its `EditorDef` has `doc: editor::effect_doc(record)`, the selected
+     program's text (`effects::choose` over the effects query's rows) and WGSL syntax. Any tool
+     opens one for a Record through a named event (planned name `edit-effect`, payload the
+     `RecordId`).
+   - **Live preview at Content's turn end** (`World::on_turn_end`): when an effect doc's
+     `revision` moved, its text goes through `effects::program` and is sent as
+     `Change::Show { program, report: (record, source_revision(user text)) }` to every item
+     showing that Record (`Installed::shown`). Use `set_effect_source` (a candidate, shown once
+     ready, R33) rather than `show_effect`, which needs an extension job beside `Job::Effects`.
+     The findings reach the editor through the existing `ShellEvent::EffectChecked` path.
+   - **Saving**: components' generic hook (main's one-off, round 11) sends
+     `editor::SAVE_DOCUMENT` from the root with `SaveDocument { key, text }` on Ctrl+S for a
+     document with no file. The Program listens at the root and answers an effect doc with
+     `editor::set_status("Saving…")`. It sends a typed adapter action `SaveEffect { record, rule,
+     text }`, mapped in `adapter/actions.rs` to the engine's
+     `Action::SetExtension { target, namespace: "lince.wgsl", fds }` with the revision current
+     + 1, and shows the receipt with `editor::saved`. A refusal keeps the text and shows the
+     reason. A text the check refused may be saved, but it is never applied to items.
+   - Then the albedo rule (a World accessor from material id to slot; ask render and world), and
+     mesh and volume effects.
 4. (Done in round 11: Overview after a move between previews, P-70.)
 5. **Undo** (designed and approved by `main` in round 11): the journal thread keeps the receipts
    beside its scene copy (`UndoHistory`, ≤ 16 receipts, ≤ 16 MiB, group 0 never undone, each

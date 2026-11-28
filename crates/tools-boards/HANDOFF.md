@@ -161,3 +161,16 @@ messages and the ontology's lists are computed again on every fact batch while s
    signal from the call coordinator: live participants as they change (B-56).
 7. Waiting on others: the assertion view's parse and sort (assertion rows and ordering from the backend,
    B-15).
+
+## Chunk 5e's media lines in the threads (28 November evening; written only, never compiled or run)
+
+- **"Paste image" (T49)** is in the message tools (`src/threads/tools.rs`, `paste_image`): the button asks the
+  Stage for the clipboard as `image/png` (`World::paste_as`), checks the PNG's header ("Clipboard
+  unavailable.", "Clipboard image has no pixels.", "The clipboard image exceeds 16 million pixels."; a
+  clipboard that offers no PNG reads "Clipboard unavailable.") and attaches it as "pasted-image.png" through
+  the same limits as a chosen file. Ctrl+V of a picture in the composer field (`World::on_paste`) is not
+  wired.
+- **A WAV attachment's playing (T72) and dictation into the draft (T55)** are codex's, through
+  `lince_tool_hosts::MediaPreview` and `lince_tool_hosts::Dictation` (the hooks in `threads/message.rs` and
+  `threads/tools.rs`, the providers in `crates/next/src/media.rs` over the one audio service of
+  `crates/next/src/media/devices.rs`): nothing of them was built twice here.

@@ -4,9 +4,12 @@
 //! references, a step list and a question to the draft, lists the attached items, offers the
 //! commands and the literal-text switch. A private conversation offers attaching only (T54).
 //!
-//! Not here (DECISIONS B-35): pasting an image (Content has no clipboard images), referencing a
-//! local file (the picker never names a path, `05u` #40), dictation (no speech on the core) and
-//! an agent's own commands (the Fiote's catalogue is not a query yet).
+//! "Paste image" (T49) attaches the clipboard's picture, read by the Stage (`World::paste_as`), as
+//! "pasted-image.png". Dictation (T55) is the speech tool's part, hosted here when the Program
+//! installed it (`lince_tool_hosts::Dictation`).
+//!
+//! Not here (DECISIONS B-35): referencing a local file (the picker never names a path, `05u`
+//! #40) and an agent's own commands (the Fiote's catalogue is not a query yet).
 
 use super::composer::save;
 use super::parts::{self, Part};
@@ -52,6 +55,10 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         let r = kit::row(w, p, 8.0);
         let s2 = s.clone();
         kit::button(w, r, "Attach files", move |w| attach(w, &s2));
+        // "Paste image" (T49): the button is the control the clipboard is asked for.
+        let (s3, paste) = (s.clone(), Rc::new(std::cell::Cell::new(lince_content::rows::NIL)));
+        let asked_from = paste.clone();
+        paste.set(kit::button(w, r, "Paste image", move |w| paste_image(w, &s3, asked_from.get())));
         if !private {
             reference(w, p, &s);
             step_list(w, p, &s);
@@ -179,6 +186,48 @@ fn files(w: &mut World, st: &Rc<St>) {
             }
             save(w, &s);
         });
+    });
+}
+
+/// The clipboard type a pasted picture comes as (T49).
+const IMAGE_MIMES: [&str; 1] = ["image/png"];
+/// The most pixels a pasted picture may have (T49).
+const MAX_PASTED_PIXELS: u64 = 16_000_000;
+/// The name a pasted picture is attached under (T49).
+const PASTED_NAME: &str = "pasted-image.png";
+
+/// A PNG's width and height, from its header; `None` for anything else.
+fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    if bytes.len() < 24 || bytes[..8] != SIGNATURE || &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    let side = |at: usize| u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+    Some((side(16), side(20)))
+}
+
+/// Why a pasted picture is not attached (T49); `None`: it may be.
+fn pasted_refusal(mime: &str, bytes: &[u8]) -> Option<&'static str> {
+    if mime.is_empty() || bytes.is_empty() {
+        return Some("Clipboard unavailable.");
+    }
+    match png_size(bytes) {
+        None => Some("Clipboard image is not a PNG picture."),
+        Some((0, _) | (_, 0)) => Some("Clipboard image has no pixels."),
+        Some((width, height)) if u64::from(width) * u64::from(height) > MAX_PASTED_PIXELS => Some("The clipboard image exceeds 16 million pixels."),
+        Some(_) => None,
+    }
+}
+
+/// "Paste image" (T49): the clipboard's picture, attached as "pasted-image.png" within the
+/// message's limits; the composer's note says why not.
+fn paste_image(w: &mut World, st: &Rc<St>, button: NodeIdx) {
+    let s = st.clone();
+    w.paste_as(button, &IMAGE_MIMES, move |w, mime, bytes| {
+        if let Some(why) = pasted_refusal(mime, &bytes) {
+            return w.set(s.composer.note, Arc::from(why));
+        }
+        add(w, &s, Part::Attachment { name: Arc::from(PASTED_NAME), media_type: Arc::from("image/png"), size: bytes.len(), bytes: Some(bytes) });
     });
 }
 
@@ -432,4 +481,27 @@ fn choose(w: &mut World, st: &Rc<St>, command: &str, open: Signal<bool>) {
     w.set(st.composer.literal, false);
     w.set(open, false);
     w.set_focus(Some(field));
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use super::*;
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut b = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+        b.extend_from_slice(b"IHDR");
+        b.extend_from_slice(&width.to_be_bytes());
+        b.extend_from_slice(&height.to_be_bytes());
+        b
+    }
+
+    #[test]
+    fn a_pasted_picture_is_checked_by_its_header() {
+        assert_eq!(pasted_refusal("", &[]), Some("Clipboard unavailable."));
+        assert_eq!(pasted_refusal("image/png", b"not a picture, only some text"), Some("Clipboard image is not a PNG picture."));
+        assert_eq!(pasted_refusal("image/png", &png(0, 10)), Some("Clipboard image has no pixels."));
+        assert_eq!(pasted_refusal("image/png", &png(4001, 4000)), Some("The clipboard image exceeds 16 million pixels."));
+        assert_eq!(pasted_refusal("image/png", &png(4000, 4000)), None);
+        assert_eq!(png_size(&png(640, 480)), Some((640, 480)));
+    }
 }

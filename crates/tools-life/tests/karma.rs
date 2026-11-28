@@ -184,7 +184,8 @@ fn tokens_are_accented_and_typing_re_makes_no_cell() {
     d.attach();
     assert_eq!(d.find(Role::TextInput, "Edit"), Some(ed), "the same editor");
     assert_eq!(d.c.w.rows.live.iter().filter(|l| **l).count(), rows0, "no row was made or disposed");
-    assert!(ran <= 10, "a keystroke ran {ran} computations");
+    // Round 4: the editor's suggestions follow the text too (one effect more per keystroke).
+    assert!(ran <= 12, "a keystroke ran {ran} computations");
     assert_eq!(d.c.w.focus.map(|f| f.1), Some(ed), "the keyboard stays in the editor");
     // The other cells of the edited rule show its draft; the editor closes when another opens.
     d.click(Role::Button, "Edit threshold for Weekly pay").unwrap();

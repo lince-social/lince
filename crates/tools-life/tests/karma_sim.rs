@@ -95,8 +95,11 @@ fn runs(d: &StageDouble) -> Vec<(u64, SimRequest)> {
     }).collect()
 }
 
+/// The Simulations stopped so far (an editor's suggestions are questions of their own, stopped
+/// when a newer text asks again: they are not counted here).
 fn stops(d: &StageDouble) -> Vec<u64> {
-    d.c.w.store.out.iter().filter_map(|r| if let Request::Stop { id } = r { Some(*id) } else { None }).collect()
+    let simulations: Vec<u64> = runs(d).into_iter().map(|r| r.0).collect();
+    d.c.w.store.out.iter().filter_map(|r| if let Request::Stop { id } = r { Some(*id) } else { None }).filter(|id| simulations.contains(id)).collect()
 }
 
 fn answer(d: &mut StageDouble, body: Body) {

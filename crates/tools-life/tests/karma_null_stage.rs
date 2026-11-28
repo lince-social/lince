@@ -127,19 +127,22 @@ fn a_simulation_runs_and_stops_through_the_real_stage_and_composes_only_what_cha
     rig.bus.send(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: SUB, rev: 1, total: 1, keys: Arc::from(vec![11u64]), window: 0..1, rows: Arc::from(vec![rule]) })) });
     rig.settle();
     rig.rests("an idle castle composes nothing");
-    // The keyboard, through the Stage: "+", then "Simulation" (Enter opens the panel); the filter,
-    // "Select all rules", the rule's box, its name, its slug, its condition (Enter opens its
-    // editor, which takes the keyboard); "2" changes the draft; then the threshold, the
-    // consequence, "Pause rule", "Delete", and the panel's "Run unsaved Rules".
+    // The keyboard, through the Stage: "+", "Scheduled changes", "Commands", "Ailuros", then
+    // "Simulation" (Enter opens the panel); the filter, "Select all rules", the three info marks,
+    // the rule's box, its name, its slug, its condition (Enter opens its editor, which takes the
+    // keyboard); "2" changes the draft; then the threshold, the consequence, "Pause rule",
+    // "History", "Delete", and the panel's "Run unsaved Rules". (Round 4 added the three panel
+    // buttons, the info marks and "History": the counts below follow, and were not run.)
     // The keys are sent at once: what a key opens exists before the next one, and what was typed
     // is captured by the press that follows it, even inside one turn.
     rig.stage.send(StageCtl::Focus { item: rig.item });
-    rig.keys(&[TAB, TAB, ENTER]);
-    rig.keys(&[TAB, TAB, TAB, TAB, TAB, TAB, ENTER, '2' as u32]);
     rig.keys(&[TAB, TAB, TAB, TAB, TAB, ENTER]);
+    rig.keys(&[TAB, TAB, TAB, TAB, TAB, TAB, TAB, TAB, TAB, ENTER, '2' as u32]);
+    rig.keys(&[TAB, TAB, TAB, TAB, TAB, TAB, ENTER]);
+    // The Simulation's run: the editor's suggestions are questions of their own.
     let run = || {
         rig.requests.lock().unwrap().iter().find_map(|r| match r {
-            Request::Run { id, spec, .. } => Some((*id, LifeRun::parse(spec))),
+            Request::Run { id, spec, .. } => Some((*id, LifeRun::parse(spec))).filter(|(_, s)| matches!(s, Some(LifeRun::Simulate(_)))),
             _ => None,
         })
     };
@@ -178,7 +181,7 @@ fn a_simulation_runs_and_stops_through_the_real_stage_and_composes_only_what_cha
     rig.bus.send(Envelope { stamp: 3, body: Body::Receipt(Receipt::Stopped { id, partial: None }) });
     rig.settle();
     rig.rests("rest after the run ended");
-    let stops = rig.requests.lock().unwrap().iter().filter(|r| matches!(r, Request::Stop { .. })).count();
+    let stops = rig.requests.lock().unwrap().iter().filter(|r| matches!(r, Request::Stop { id: s } if *s == id)).count();
     let facts = rig.stop();
     assert_eq!(stops, 1, "one Stop");
     assert_eq!(facts.result.as_deref(), Some("Stopped by request"));

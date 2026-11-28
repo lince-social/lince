@@ -385,7 +385,7 @@ impl<H: Host> Stage<H> {
     /// of the canvas — not a card (its owner places it), a body of a graph, a removed or hidden
     /// row, a compact group's tab strip, nor anything pinned to the screen (a screen workspace is
     /// never tiled). A member that waits hidden behind its tile's shown member stays one (DS-87).
-    fn tile_eligible(&self, row: Row) -> bool {
+    pub(crate) fn tile_eligible(&self, row: Row) -> bool {
         let pl = &self.shell.placements;
         let i = row as usize;
         if i >= pl.flags.len() || pl.flags[i] & pl_flags::REMOVED != 0 || pl.authority[i] == Authority::Physics {
@@ -625,8 +625,10 @@ impl<H: Host> Stage<H> {
         s.mode = TileMode::Off;
         s.slots.clear();
         s.arranged_for = None;
-        // No slots wait for programs any more (DS-91).
+        // No slots wait for programs any more (DS-91), and the trees kept for them go through
+        // (DS-92).
         self.shell.sizing.release(ws);
+        self.release_window_trees(ws);
         let Some(s) = self.shell.tiling.strips.get_mut(&ws) else {
             return;
         };
@@ -865,6 +867,8 @@ impl<H: Host> Stage<H> {
     /// (DS-87). Called at once when no program has to resize, else when the last one asked has
     /// answered or its time is up (DS-91).
     pub(crate) fn place_members(&mut self, ws: u8) {
+        // The windows that resized early show their new trees and buffers now (DS-92).
+        self.release_window_trees(ws);
         let Some(s) = self.shell.tiling.strips.get(&ws).filter(|s| s.tiled()) else {
             return;
         };

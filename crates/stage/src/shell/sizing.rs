@@ -28,6 +28,7 @@ use crate::host::Host;
 use crate::shell::placements::{ContentRef, Row};
 use crate::stage::Stage;
 use crate::stage::input::{Grab, ProgramEv};
+use crate::surfaces::TreeSurface;
 use crate::time::{Ns, now_ns};
 use lince_scene::PlacementFlags;
 use lince_wire::WindowId;
@@ -88,6 +89,14 @@ pub(crate) struct Sizing {
     held: HashMap<u8, Held>,
     /// Transactions begun, and those that ended at their deadline.
     counts: [u64; 2],
+    /// The trees of windows that resized while their workspace's tiles still wait for other
+    /// programs (DS-92): each window's workspace, the size and the tree its program committed
+    /// last, kept until the wait ends — its box, its surfaces' sizes and its new buffers show with
+    /// the others'.
+    trees: HashMap<WindowId, (u8, [f32; 2], Vec<TreeSurface>)>,
+    /// The surfaces whose commits the latch passed by meanwhile: queued for it again when a wait
+    /// ends.
+    passed: Vec<u64>,
 }
 
 impl Sizing {
@@ -104,6 +113,13 @@ impl Sizing {
     /// Workspace `ws`'s tiles wait for no program any more (tiling ended).
     pub fn release(&mut self, ws: u8) {
         self.held.remove(&ws);
+    }
+
+    /// Whether any workspace's tiles wait for programs: the one test a frame and a window's tree
+    /// change pay while none does.
+    #[inline]
+    pub fn transacting(&self) -> bool {
+        !self.held.is_empty()
     }
 
     /// Row `row`'s window went: nothing waits for it.
@@ -152,7 +168,8 @@ impl<H: Host> Stage<H> {
         let states = self.window_states(row);
         let h = self.shell.placements.half_ext[row as usize];
         let sizing = &mut self.shell.sizing;
-        let own = whole([2.0 * h[0], 2.0 * h[1]]);
+        // The size its program has: the kept tree's while the window is held (DS-92).
+        let own = whole(sizing.trees.get(&window).map_or([2.0 * h[0], 2.0 * h[1]], |t| t.1));
         match sizing.asks.get_mut(&row) {
             // The same as the last ask, not answered yet, or answered and the program still at
             // the size it chose then: nothing new to say. (A program that changed its size since —
@@ -281,12 +298,14 @@ impl<H: Host> Stage<H> {
         let Some(row) = self.window_row(window) else {
             return;
         };
+        // The size its program chose: the kept tree's while the window is held (DS-92).
         let h = self.shell.placements.half_ext[row as usize];
+        let got = self.shell.sizing.trees.get(&window).map_or([2.0 * h[0], 2.0 * h[1]], |t| t.1);
         let Some(a) = self.shell.sizing.asks.get_mut(&row).filter(|a| a.serial == serial) else {
             return;
         };
         a.answered = true;
-        a.got = whole([2.0 * h[0], 2.0 * h[1]]);
+        a.got = whole(got);
         let corner = a.corner;
         let ws = self.shell.placements.workspace[row as usize];
         let canvas = self.screen_canvas(ws).unwrap_or(ws);
@@ -346,6 +365,16 @@ impl<H: Host> Stage<H> {
     pub(crate) fn sizing_tick(&mut self, now: Ns) {
         self.flush_window_asks(false);
         if self.shell.sizing.held.is_empty() {
+            // A tree kept for a window whose workspace waits no more (it moved away meanwhile)
+            // goes through.
+            if !self.shell.sizing.trees.is_empty() || !self.shell.sizing.passed.is_empty() {
+                let mut spaces: Vec<u8> = self.shell.sizing.trees.values().map(|t| t.0).collect();
+                spaces.push(0);
+                spaces.dedup();
+                for ws in spaces {
+                    self.release_window_trees(ws);
+                }
+            }
             return;
         }
         let mut late: Vec<u8> = Vec::new();
@@ -362,8 +391,73 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// Render's `set_window_tree` asks, while some workspace's tiles wait for programs: whether
+    /// window `window`'s new tree is kept aside (DS-92). It is for a window that takes a tile of a
+    /// workspace whose tiles wait, when the tree changes its size, is its first, or a tree is
+    /// kept for it already (the newest wins): its box and its surfaces keep what they show until
+    /// the wait ends. Any other window's tree passes.
+    pub(crate) fn hold_window_tree(&mut self, window: WindowId, size: [f32; 2], tree: &[TreeSurface]) -> bool {
+        let Some(row) = self.window_row(window) else {
+            return false;
+        };
+        let ws = self.shell.placements.workspace[row as usize];
+        if !self.shell.sizing.holds(ws) || !self.tile_eligible(row) {
+            return false;
+        }
+        let h = self.shell.placements.half_ext[row as usize];
+        let first = self.surfaces.windows.get(window as usize).is_some_and(|w| w.tree.is_empty()) && !tree.is_empty();
+        if !first && !self.shell.sizing.trees.contains_key(&window) && whole(size) == whole([2.0 * h[0], 2.0 * h[1]]) {
+            return false;
+        }
+        self.shell.sizing.trees.insert(window, (ws, size, tree.to_vec()));
+        true
+    }
+
+    /// Render's `latch_surfaces` asks, while some workspace's tiles wait for programs: whether
+    /// `surface`'s commit stays pending (DS-92). It does when its window's tree is kept aside, and
+    /// when its buffer has another size than the one the surface shows and its window takes a
+    /// tile of a workspace that waits: a program's resize may reach the Stage commit first, tree
+    /// after, and a window no output shows is latched at its commit. The surface is noted, to be
+    /// queued again when a wait ends.
+    pub(crate) fn latch_held(&mut self, surface: u64) -> bool {
+        let Some(window) = self.surfaces.window_of(surface) else {
+            return false;
+        };
+        let held = self.shell.sizing.trees.contains_key(&window)
+            || (self.surfaces.pending_resizes(surface)
+                && self.window_row(window).is_some_and(|row| self.shell.sizing.holds(self.shell.placements.workspace[row as usize]) && self.tile_eligible(row)));
+        if held && !self.shell.sizing.passed.contains(&surface) {
+            self.shell.sizing.passed.push(surface);
+        }
+        held
+    }
+
+    /// Workspace `ws`'s wait ended: the trees kept for its windows go through, and the commits
+    /// that stayed pending are latched by the next frame — the one that shows every member in its
+    /// slot.
+    pub(crate) fn release_window_trees(&mut self, ws: u8) {
+        if self.shell.sizing.trees.is_empty() && self.shell.sizing.passed.is_empty() {
+            return;
+        }
+        let windows: Vec<WindowId> = self.shell.sizing.trees.iter().filter(|(_, t)| t.0 == ws).map(|(&w, _)| w).collect();
+        for window in windows {
+            let Some((_, size, tree)) = self.shell.sizing.trees.remove(&window) else {
+                continue;
+            };
+            self.set_window_tree(window, size, &tree);
+        }
+        // Every commit the latch passed by is looked at again by the next frame's latch — the one
+        // that shows the members in their slots (one still held for another workspace's wait is
+        // passed by, and noted, again).
+        let passed = std::mem::take(&mut self.shell.sizing.passed);
+        self.surfaces.to_latch.extend(passed);
+    }
+
     /// Row `row`'s window unmapped: nothing is asked of it or waits for it any more.
     pub(crate) fn sizing_forget(&mut self, row: Row) {
+        if let Some(ContentRef::Window(window)) = self.shell.placements.content.get(row as usize) {
+            self.shell.sizing.trees.remove(window);
+        }
         for ws in self.shell.sizing.forget(row) {
             self.shell.sizing.held.remove(&ws);
             self.place_members(ws);

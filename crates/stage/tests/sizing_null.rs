@@ -251,10 +251,10 @@ fn tiled_programs_are_asked_once_and_every_member_takes_its_slot_together() {
     r.nothing_asked("asked once");
     assert_eq!(r.item_box(r.item), ([-300.0, 0.0], [200.0, 100.0]));
     assert_eq!((r.window_box(w1), r.window_box(w2)), (([0.0, 0.0], [300.0, 200.0]), ([300.0, 0.0], [300.0, 200.0])));
-    // W1's program commits its new size: W1 has that size, and still nothing moves — W2 is
-    // awaited.
+    // W1's program commits its new size: nothing moves and nothing changes size — W2 is awaited,
+    // and W1's new size waits with its new picture (DS-92).
     r.answer(w1, asked[0].serial, SLOT);
-    assert_eq!(r.window_box(w1), ([0.0, 0.0], SLOT), "its own new size, where it was");
+    assert_eq!(r.window_box(w1), ([0.0, 0.0], [300.0, 200.0]), "as it was, until every member takes its slot");
     assert_eq!(r.item_box(r.item), ([-300.0, 0.0], [200.0, 100.0]), "the element waits for W2's program too");
     // W2's program commits: every member takes its slot in that turn.
     r.answer(w2, asked[1].serial, SLOT);

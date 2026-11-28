@@ -605,6 +605,15 @@ impl Surfaces {
         self.surfaces.get(&surface)?.window
     }
 
+    /// Whether `surface` shows a buffer and its pending one has another size: its program is
+    /// resizing it (shell's DS-92, which holds such a commit while a layout waits).
+    pub(crate) fn pending_resizes(&self, surface: u64) -> bool {
+        let Some(s) = self.surfaces.get(&surface) else {
+            return false;
+        };
+        s.tex != 0 && s.pending.as_ref().and_then(|p| self.buffers.get(&p.buffer)).is_some_and(|b| b.size != s.size)
+    }
+
     /// A surface's record slot.
     pub(crate) fn slot_of(&self, surface: u64) -> Option<u32> {
         self.surfaces.get(&surface).map(|s| s.slot)
@@ -1430,6 +1439,11 @@ impl<H: Host> Stage<H> {
     /// Replaces a window's surface tree (a popup opened, a subsurface moved) and its size.
     /// Re-encodes its Surface prims: O(surfaces of the tree).
     pub fn set_window_tree(&mut self, window: u32, size: [f32; 2], tree: &[TreeSurface]) {
+        // A window resized for a layout that still waits for other programs keeps its tree — its
+        // box and its surfaces' sizes — until every member takes its slot (shell's DS-92).
+        if self.shell.sizing.transacting() && self.hold_window_tree(window, size, tree) {
+            return;
+        }
         let Some(win) = self.surfaces.windows.get(window as usize) else {
             return;
         };
@@ -1856,7 +1870,12 @@ impl<H: Host> Stage<H> {
         let mut latched = std::mem::take(&mut self.surfaces.to_latch);
         latched.sort_unstable();
         latched.dedup();
+        let holding = self.shell.sizing.transacting();
         for &surface in &latched {
+            // Its window is held for a layout transaction: its commit stays pending (DS-92).
+            if holding && self.latch_held(surface) {
+                continue;
+            }
             // A commit held for this latch: its fence looked at once more (DR-61).
             if let Some(PendState::Held(i)) = self.surfaces.surfaces.get(&surface).and_then(|s| s.pending.as_ref()).map(|p| p.state) {
                 self.recheck_held(surface, i);

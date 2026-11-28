@@ -1188,7 +1188,7 @@ impl<H: Host> Stage<H> {
 
     /// The control's box in the logical px of output `o`: through its node, its item and the view
     /// that shows it there.
-    pub(crate) fn control_on_screen(&self, o: usize, anchor: ItemId, slot: u32, rect: [f32; 4]) -> Option<[f32; 4]> {
+    pub fn control_on_screen(&self, o: usize, anchor: ItemId, slot: u32, rect: [f32; 4]) -> Option<[f32; 4]> {
         use crate::scene::nodes::apply;
         let row = self.item_row(anchor)?;
         let xf = if slot == 0 { None } else { self.nodes.composed(slot) };

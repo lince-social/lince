@@ -3037,6 +3037,64 @@ differently from what it says; **interim** something that stands in until a late
     `a_tab_strip_is_an_element_kept_in_a_band_above_its_groups_tile` a right-button drag on the
     strip that leaves it in its band.
 
+- **DS-92 — The latch hold (C2 g, part 3): a window that resized early for a layout keeps its old
+  picture in its old place until every member takes its slot** (`05m` §3 "Several windows
+  resized at once"; approved by main, with its test cases). `shell::sizing`
+  (`hold_window_tree`, `latch_held`, `release_window_trees`); two hooks in render's
+  `stage/windows.rs` under main's one-off.
+  - **What part 1 left.** In a layout transaction (DS-91) a program that committed its new size
+    before the others showed its new buffer at once, in its old place, at its new size: a window
+    that jumped in size a few frames before it moved.
+  - **Both are held: the tree and the latch.** While a workspace's tiles wait for programs, a
+    tiled window's new tree — its size, its surfaces' sizes and offsets — is kept aside when it
+    changes the window's size, is its first, or one is kept already (the newest wins): the box,
+    the prims and the surfaces stay as they show. And the commits of that window's surfaces stay
+    pending: the latch passes them by, so the old buffer stays current and on screen. When the
+    wait ends — the last program answered, or the 150 ms are up — the kept trees go through, the
+    passed-by surfaces are queued for the latch again, and the frame that places every member
+    latches every new buffer: sizes, places and pictures change together.
+  - **Whichever comes first, the commit or the tree.** A commit is also passed by when its
+    buffer has another size than the one its surface shows and its window takes a tile of a
+    workspace that waits (`Surfaces::pending_resizes`, a read-only accessor added in render's
+    file): a program's resize can reach the Stage commit first and tree after, and a window no
+    output shows is latched at its commit, not at a frame. The test found this: with the commit
+    first and the window not yet counted on a view, the new buffer showed in the old box.
+    `ask_window` reads a held window's size from its kept tree, so a re-arrangement during the
+    hold does not ask its program twice.
+  - **Nothing is lost while held.** A second commit during the hold replaces the pending one as
+    any commit does (`supersede_pending`): the superseded buffer goes back to its program, the
+    newest shows at the end. A window mapped while its workspace waits has its first tree kept:
+    it draws nothing until the wait ends, then appears with the others (it joins the tiles and is
+    asked for its slot like any member, with its own 150 ms). A window that leaves the workspace
+    or the tiles meanwhile, or whose workspace stops tiling, has its tree put through at once (a
+    sweep in the tick when no workspace waits any more).
+  - **Input matches what is shown.** The box and the tree are the old ones while held, so a press
+    hits the window where and as large as it shows; after the release, the new ones.
+  - **A held program is not told its frame was shown** until it is: its frame callback and
+    presentation feedback wait with its commit — at most the transaction's 150 ms. A program that
+    paces itself by frame callbacks draws nothing more meanwhile; one that does not has its
+    commits superseded, each superseded buffer released.
+  - **The cost while no transaction is open** (main's condition) is one test: `transacting()` —
+    whether any workspace waits — read once per latch pass and once per tree change; nothing is
+    added per surface. While one is open: a map lookup per latched surface.
+  - **The hooks (render's file, main's one-off; render paused):** `set_window_tree` begins with
+    `if self.shell.sizing.transacting() && self.hold_window_tree(window, size, tree) { return; }`;
+    `latch_surfaces` reads `let holding = self.shell.sizing.transacting();` before its loop and,
+    in it, `if holding && self.latch_held(surface) { continue; }`. A note is in the render section
+    of the HANDOFF.
+  - **Tested and not.** `latch_null` (3 tests: two windows that resize at different times, one
+    commit-first and one tree-first, shown together, with presses hitting what is shown before
+    and after; a program that never commits holding the other 150 ms, two commits during the
+    hold, the superseded buffer released and the shown one kept; a window mapped while a layout
+    waits) and `sizing_null` passed with this code, `latch_null` 20 of 20 alone and 20 of 20
+    beside eight burners. **Not run** (the owner stopped testing and measuring on 28 November):
+    the shell's other suites with the hold in the tree, clippy on the final test file, lince-next
+    with it, and the cost measurement main asked for — `latch_null`'s ignored
+    `measure_windows_committing_every_frame_with_and_without_a_transaction_open` is written
+    (30 windows committing every frame, free and with a transaction held open) and has never
+    run; a fast-profile binary of the test from before the hooks was built for the comparison
+    and is gone with the build output.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

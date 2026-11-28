@@ -446,6 +446,13 @@ pub enum ShellEvent {
     /// `lince_wire::source_revision` is `revision` (F5; stage DS-83): no findings, it passed; else
     /// each with its line and column. The code editor showing that text marks the lines.
     EffectChecked { effect: u64, revision: u64, diagnostics: Vec<lince_wire::EffectDiagnostic> },
+    /// A compact group of tiles on `workspace` has these members, `active` the one shown (an
+    /// index of `members`); no members: the group ended. For the element that shows its tabs
+    /// ([`World::tab_strip`]; stage DS-87).
+    TileGroup { workspace: u8, group: u32, members: Vec<lince_wire::Placed>, active: u32 },
+    /// The most-recently-used switcher's session opened, moved or closed, for the element that
+    /// lists it (stage DS-89).
+    Switcher(lince_wire::SwitcherEvent),
 }
 
 /// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).
@@ -1638,6 +1645,21 @@ impl World {
     pub fn pin_to_window(&mut self, item: ItemId, window: lince_wire::WindowId, anchor: [f32; 2], offset: [f32; 2]) {
         self.immediate.insert(item);
         self.shell.push(ShellRequest::PinToWindow { item, window, anchor, offset });
+    }
+
+    /// Makes element `item` the tab strip of compact group `group` (`ShellEvent::TileGroup`): the
+    /// Stage keeps it in a band `height` logical px tall at the top of the group's tile and hides
+    /// it for good when the group ends (tools hear `ShellEvent::PopupDismissed` for it). It is
+    /// built as soon as it is asked for: a strip is pressed the moment it shows (stage DS-87).
+    pub fn tab_strip(&mut self, item: ItemId, group: u32, height: f32) {
+        self.immediate.insert(item);
+        self.shell.push(ShellRequest::TabStrip { item, group, height });
+    }
+
+    /// Shows an element or a program window and gives it the keyboard, as choosing it in the
+    /// switcher does (a tab, a switcher's row, a window list; stage DS-89).
+    pub fn activate(&mut self, target: lince_wire::Placed) {
+        self.shell.push(ShellRequest::Activate { target });
     }
 
     /// The element's box fills the usable rectangle or the whole output (`None`: its own box).

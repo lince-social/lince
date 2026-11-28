@@ -1278,6 +1278,42 @@ fn the_selection_reaches_tools_and_a_stage_command_goes_out() {
     assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Command { command } if *command == lince_wire::screen::command::DELETE_SELECTION)));
 }
 
+/// A compact group's members and the switcher's session reach tools as shell events, and a tool
+/// names its tab strip and activates a placement through the World (stage DS-87, DS-89; Elements'
+/// tab strip and switcher list).
+#[test]
+fn tile_groups_and_the_switcher_reach_tools_and_a_tab_strip_is_asked_for() {
+    use lince_content::vocab::{Placed, SwitchEntry, SwitcherEvent};
+    use lince_content::world::ShellEvent;
+    let mut d = double();
+    let heard: Rc<RefCell<Vec<ShellEvent>>> = Rc::default();
+    let h = heard.clone();
+    d.w().on_shell(Rc::new(move |_w: &mut World, ev: &ShellEvent| {
+        if matches!(ev, ShellEvent::TileGroup { .. } | ShellEvent::Switcher(_)) {
+            h.borrow_mut().push(ev.clone());
+        }
+    }));
+    let members = vec![Placed::Item(7), Placed::Window(3)];
+    let entry = SwitchEntry { target: Placed::Item(7), workspace: 2 };
+    d.send(UiEvent::TileGroup { workspace: 2, group: 9, members: members.clone(), active: 1 });
+    d.send(UiEvent::Switcher(SwitcherEvent::Opened { entries: vec![entry], selected: 0 }));
+    d.send(UiEvent::Switcher(SwitcherEvent::Closed { chosen: Some(entry) }));
+    d.pump();
+    assert_eq!(
+        *heard.borrow(),
+        vec![ShellEvent::TileGroup { workspace: 2, group: 9, members, active: 1 }, ShellEvent::Switcher(SwitcherEvent::Opened { entries: vec![entry], selected: 0 }), ShellEvent::Switcher(SwitcherEvent::Closed { chosen: Some(entry) })]
+    );
+    d.w().add_item(40, "Tabs", Rc::new(|w: &mut World, _, root| {
+        w.label(root, LayoutStyle::default(), ink(12.0), "tabs");
+    }));
+    d.w().tab_strip(40, 9, 28.0);
+    d.w().activate(Placed::Window(3));
+    d.pump();
+    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::TabStrip { item: 40, group: 9, height } if *height == 28.0)), "{:?}", d.shell);
+    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Activate { target: Placed::Window(3) })));
+    assert!(d.c.w.immediate.contains(&40), "a tab strip is built as soon as it is asked for");
+}
+
 /// A frame marked as the element's body in edit mode carries `EDIT_BODY` in its region, beneath
 /// the controls drawn over it (stage DS-38).
 #[test]

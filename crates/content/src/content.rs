@@ -419,6 +419,10 @@ impl Content {
             UiEvent::PreviewDrag { item, over, at } => self.w.preview_drag_over(item, over, at),
             UiEvent::PreviewDragEnded { item, carry, moved } => self.w.preview_drag_ended(item, carry, moved),
             UiEvent::EffectChecked { effect, revision, diagnostics } => self.w.shell_event(&crate::world::ShellEvent::EffectChecked { effect, revision, diagnostics }),
+            // A compact group's members and the switcher's session, for the elements that show
+            // them (stage DS-87, DS-89).
+            UiEvent::TileGroup { workspace, group, members, active } => self.w.shell_event(&crate::world::ShellEvent::TileGroup { workspace, group, members, active }),
+            UiEvent::Switcher(ev) => self.w.shell_event(&crate::world::ShellEvent::Switcher(ev)),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }

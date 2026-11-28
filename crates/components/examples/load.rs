@@ -570,6 +570,59 @@ fn markdown_document() -> String {
     )
 }
 
+/// A long body opened (`05ai` §6: the blocks near the top in steps of at most 0.5 ms; Records'
+/// RE-16 measured about 1.15 ms in one step): the blocks of a 2,000-block body, cut beforehand (a
+/// worker's part), land in a view whose list is 480 px tall; every Content step is timed (a turn
+/// with its events, or a deferred unit with its turn). Cold: the first view (its words shaped);
+/// warm: a second view of the same body.
+fn markdown_open() -> String {
+    use lince_content::markdown::{parse, Block};
+    type Blocks = lince_content::reactive::Signal<Arc<[Block]>>;
+    let mut d = double([1280.0, 800.0]);
+    let blocks: Arc<[Block]> = Arc::from(parse(&md_body(2_000, 0)));
+    let mut out = Vec::new();
+    for (k, name) in [(1u32, "cold"), (2, "warm")] {
+        let sig: Rc<std::cell::Cell<Option<Blocks>>> = Rc::default();
+        let s2 = sig.clone();
+        d.w().add_item(k, "Body", Rc::new(move |w: &mut World, _, root| {
+            let s = w.signal(Arc::<[Block]>::from([]));
+            s2.set(Some(s));
+            let look = lince_components::card::md_look(w);
+            // As a Record view does: the list is made when the blocks arrive.
+            w.effect(move |w| {
+                if !w.get(s).is_empty() {
+                    w.markdown_list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(480.0)), Visual::NONE, s, look, None);
+                }
+            });
+        }));
+        d.place(k, [(k as f32 - 1.0) * 600.0, 0.0], [520.0, 640.0], Lod::Live);
+        d.pump();
+        let s = sig.get().unwrap();
+        d.steps.clear();
+        let (c0, r0) = (d.content_ns, d.c.records.len());
+        // The cut lands.
+        d.w().set_always(s, blocks.clone());
+        d.pump();
+        let total = (d.content_ns - c0) as f64 / 1e3;
+        let steps: Vec<f64> = d.steps.iter().map(|n| *n as f64 / 1e3).filter(|us| *us >= 20.0).collect();
+        let longest = steps.iter().copied().fold(0.0, f64::max);
+        // The longest turn's parts: dependents and builds, layout, encoding and publication.
+        let worst = d.c.records.get(r0..).unwrap_or(&[]).iter().max_by_key(|r| r.t_publish - r.t_handlers).copied().unwrap_or_default();
+        let part = |a: u64, b: u64| b.saturating_sub(a) as f64 / 1e3;
+        let rows: usize = d.c.w.lists.iter().filter(|(n, _)| d.c.w.rows.item[**n as usize] == k).map(|(_, l)| l.rows.len()).sum();
+        let shown: Vec<String> = steps.iter().map(|us| format!("{us:.0}")).collect();
+        out.push(format!(
+            "{name}: {total:.0} µs in {} steps over 20 µs [{}], the longest {longest:.0} µs; the longest turn: dependents {:.0}, layout {:.0}, encoding {:.0} µs; {rows} rows",
+            steps.len(),
+            shown.join(", "),
+            part(worst.t_handlers, worst.t_flush),
+            part(worst.t_flush, worst.t_layout),
+            part(worst.t_layout, worst.t_publish),
+        ));
+    }
+    format!("A 2,000-block body opened in a 480 px list (its blocks landing): {}", out.join("; "))
+}
+
 /// 1,000 cards that show their Record's description as Markdown blocks: Content time per card
 /// built, memory per card.
 fn markdown_cards() -> String {
@@ -1117,7 +1170,7 @@ type Scenario = (&'static str, fn() -> String);
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 20] = [
+    let scenarios: [Scenario; 21] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
@@ -1135,6 +1188,7 @@ fn main() {
         ("access_text", access_text),
         ("pictures_landing", pictures_landing),
         ("markdown_document", markdown_document),
+        ("markdown_open", markdown_open),
         ("markdown_cards", markdown_cards),
         ("summary_pictures", summary_pictures),
         ("thumbs_from_live", thumbs_from_live),

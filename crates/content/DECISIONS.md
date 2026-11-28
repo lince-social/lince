@@ -1101,6 +1101,37 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   progress and Stop, forgetting and owners, an action's data), `tests/runs.rs`
   `stop_shows_in_the_turn_it_is_pressed_and_the_run_outlives_a_rebuild`.
 
+- **C-123 — A list's rows come over steps within a budget; a list grows in one pass** (queue
+  item 2; `05ai` §6: "the blocks near the top, in steps of at most 0.5 ms"; `05n` §4: a typed
+  character waits for at most one Content step of 0.5 ms). Records measured a 2,000-block body's
+  open at about 1.15 ms of Content time in one step. Content's own scenario (`load markdown_open`:
+  the blocks landing in a 480 px list) found two things. **A list grown at once cost O(n²):**
+  `set_list_count` and `list_splice` inserted rows into the sum tree one at a time, each insert
+  rebuilding the sums — 2.5 ms for 2,000 rows landing in a list that had none; `SumTree::splice`
+  does it in one pass (and `markdown_list` no longer estimates the blocks it was made with a second
+  time). **All rows of the wanted range were built in one turn:** about 35 block rows (the 480 px
+  view and one view of overscan), each built, shaped, broken and encoded, 0.5–1.0 ms. **Reading:**
+  a step (a turn with the input before it) builds list rows only while it stays within
+  `list::STEP_NS` (350 µs, a margin under 0.5 ms for what the turn does besides): the rows in view
+  first, top down, then the overscan nearest the view; each row is laid out as it is built
+  (`layout::layout_subtree`), so the step's own clock counts its shaping (a cold word cache's
+  share), and what encoding will cost is estimated per row from the steps before (`World::
+  row_post_ns`, an average, at least 8 µs: a cold row's glyph definitions cost about 19 µs, a warm
+  row about 5). What the budget leaves is owed (`ListState::owed`); owed rows are deferred work —
+  the loop keeps stepping while no input waits, each step publishing what it built — and a list
+  whose item is not laid out owes nothing. A step always builds one row, so a list always comes
+  forward. The painted range is the rows built without a gap around the first in view. Deferred
+  units (item builds) no longer report owed rows as more units, so the real loop's gathering of
+  units does not spin on them. **Measured** (the stage double, fast profile, not under the lock — a
+  loaded machine; the figures under the lock are in the HANDOFF): before, 3.0–4.7 ms in one step
+  (the O(n²) growth), then 0.5–1.0 ms in one step with the list made when the blocks arrive; after,
+  warm 240–340 µs per step in 2–3 steps, cold 180–300 µs per step after a first step of 425–640 µs
+  (the first cold step's encoding is estimated, not yet measured). **Not done:** a cache of cuts
+  shared by two views of one body (RE-16's second cut, a worker's 0.95 ms; low value now that the
+  cut is off the thread). Test `protocol`
+  `a_long_lists_rows_come_in_steps_those_in_view_first`; the stage double records each step's time
+  (`StageDouble::steps`).
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

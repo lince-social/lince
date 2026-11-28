@@ -23,6 +23,15 @@ use std::rc::Rc;
 
 /// Rows per leaf of the sum tree.
 const LEAF: usize = 64;
+/// How long a step may take (C-123; `05ai` §6, `05n` §4: steps of at most 0.5 ms, with a
+/// margin): a list row is built (and laid out) only while the time the step has used, with the
+/// encoding of the rows it built and of this one ([`World::row_post_ns`]), stays within it. A step
+/// always builds one row, so a list always comes forward.
+pub const STEP_NS: u64 = 350_000;
+/// What a list row's encoding costs before any was measured (a cold one, with its glyphs' first
+/// definitions), and the least it is taken to cost after (a warm one costs about 5 µs).
+pub const ROW_POST_NS: u64 = 20_000;
+pub const ROW_POST_MIN_NS: u64 = 8_000;
 /// Longest overscan on each side, in logical px.
 const MAX_OVERSCAN: f32 = 2000.0;
 
@@ -133,6 +142,15 @@ impl SumTree {
             self.rebuild_sums();
         }
     }
+
+    /// Rows `at..at + removed` become `inserted`, with one pass over the sums (a body's blocks
+    /// landing in a list that had none: 2,000 rows one by one cost 2.5 ms, C-123).
+    pub fn splice(&mut self, at: usize, removed: usize, inserted: impl IntoIterator<Item = f32>) {
+        let at = at.min(self.vals.len());
+        let end = (at + removed).min(self.vals.len());
+        self.vals.splice(at..end, inserted);
+        self.rebuild_sums();
+    }
 }
 
 /// Row heights.
@@ -188,6 +206,9 @@ pub struct ListState {
     /// [`World::set_list_estimate`] gave, for rows added later too.
     pub estimate: Option<Rc<dyn Fn(u32) -> f32>>,
     pub row_h: f32,
+    /// Rows of the wanted range not built yet, the next to build last (C-123): the visible ones
+    /// top down, then the overscan nearest the viewport first. Built a few each step.
+    pub owed: Vec<u32>,
 }
 
 impl ListState {
@@ -248,7 +269,7 @@ impl World {
         };
         let scope = self.current_scope();
         let scope = self.new_scope_in(scope);
-        self.lists.insert(n, ListState { node: n, count, extents, rows: FxHashMap::default(), pool: Vec::new(), build, offset: 0.0, painted: (0.0, 0.0), adjusts: Vec::new(), painted_sent: (-1.0, -1.0), stick_end: None, scroll_to: None, scope, stats: ListStats::default(), estimate: None, row_h });
+        self.lists.insert(n, ListState { node: n, count, extents, rows: FxHashMap::default(), pool: Vec::new(), build, offset: 0.0, painted: (0.0, 0.0), adjusts: Vec::new(), painted_sent: (-1.0, -1.0), stick_end: None, scroll_to: None, scope, stats: ListStats::default(), estimate: None, row_h, owed: Vec::new() });
         n
     }
 
@@ -264,15 +285,13 @@ impl World {
         l.count = count;
         let (estimate, row_h) = (l.estimate.clone(), l.row_h);
         if let Extents::Measured { tree, measured } = &mut l.extents {
-            while tree.len() < count as usize {
-                let i = tree.len();
-                tree.insert(i, estimate.as_ref().map_or(row_h, |f| f(i as u32)));
-                measured.push(false);
+            let (old, new) = (tree.len(), count as usize);
+            if new > old {
+                tree.splice(old, 0, (old..new).map(|i| estimate.as_ref().map_or(row_h, |f| f(i as u32))));
+            } else {
+                tree.splice(new, old - new, std::iter::empty());
             }
-            while tree.len() > count as usize {
-                tree.remove(tree.len() - 1);
-                measured.pop();
-            }
+            measured.resize(new, false);
         }
         // Rows past the end go to the pool; the painted range is recomputed.
         let gone: Vec<u32> = l.rows.keys().copied().filter(|i| *i >= count).collect();
@@ -311,17 +330,10 @@ impl World {
         l.count = l.count - removed + inserted;
         let (estimate, row_h) = (l.estimate.clone(), l.row_h);
         if let Extents::Measured { tree, measured } = &mut l.extents {
-            for _ in 0..removed {
-                tree.remove(at as usize);
-                if (at as usize) < measured.len() {
-                    measured.remove(at as usize);
-                }
-            }
-            for k in 0..inserted {
-                let i = at + k;
-                tree.insert(i as usize, estimate.as_ref().map_or(row_h, |f| f(i)));
-                measured.insert((i as usize).min(measured.len()), false);
-            }
+            tree.splice(at as usize, removed as usize, (at..at + inserted).map(|i| estimate.as_ref().map_or(row_h, |f| f(i))));
+            let m = (at as usize).min(measured.len());
+            let end = (m + removed as usize).min(measured.len());
+            measured.splice(m..end, std::iter::repeat_n(false, inserted as usize));
         }
         let old: Vec<(u32, Row)> = l.rows.drain().collect();
         let mut pooled = Vec::new();
@@ -498,28 +510,33 @@ pub fn take_scroll_props(w: &mut World, list: NodeIdx, slot: u32, out: &mut Vec<
 }
 
 /// Brings the rows around the offset into existence and sends the far ones to the pool.
-/// Returns whether rows changed.
+/// Returns whether rows changed. The rows that enter are built a few each step (C-123): those
+/// in view first, top down, then the overscan nearest the view; what the step's budget leaves is
+/// owed ([`ListState::owed`]) and built in the next steps.
 pub fn materialise(w: &mut World, list: NodeIdx) -> bool {
     let viewport = w.rows.lbox[list as usize].h;
     let Some(l) = w.lists.get_mut(&list) else {
         return false;
     };
     if viewport <= 0.0 || l.count == 0 {
+        l.owed.clear();
         return false;
     }
     let overscan = viewport.min(MAX_OVERSCAN);
     let half = overscan * 0.5;
     let (a, b) = l.painted;
     let top = l.offset;
-    // Inside the painted range shrunk by half the overscan: nothing to do (`02c` §6.2).
+    // Inside the painted range shrunk by half the overscan, with nothing owed: nothing to do
+    // (`02c` §6.2).
     let total = l.total();
-    let covered = !l.rows.is_empty() && (top - half >= a || a <= 0.0) && (top + viewport + half <= b || b >= total - 0.5) && b > a;
+    let covered = l.owed.is_empty() && !l.rows.is_empty() && (top - half >= a || a <= 0.0) && (top + viewport + half <= b || b >= total - 0.5) && b > a;
     if covered {
         return false;
     }
     l.stats.materialisations += 1;
     let first = l.index_at(top - overscan);
     let last = l.index_at(top + viewport + overscan);
+    let (seen_a, seen_b) = (l.index_at(top), l.index_at(top + viewport));
     // Rows leaving: to the pool.
     let leaving: Vec<u32> = l.rows.keys().copied().filter(|i| *i < first || *i > last).collect();
     let mut pooled = Vec::new();
@@ -529,15 +546,61 @@ pub fn materialise(w: &mut World, list: NodeIdx) -> bool {
         }
     }
     l.stats.pooled += pooled.len() as u64;
-    let entering: Vec<u32> = (first..=last).filter(|i| !l.rows.contains_key(i)).collect();
-    let scope = l.scope;
-    let build = l.build.clone();
+    // What is owed, in the order it is built (kept reversed: the next one last).
+    let mut order: Vec<u32> = (seen_a..=seen_b).collect();
+    let (mut below, mut above) = (seen_b + 1, seen_a);
+    while below <= last || above > first {
+        if below <= last {
+            order.push(below);
+            below += 1;
+        }
+        if above > first {
+            above -= 1;
+            order.push(above);
+        }
+    }
+    order.retain(|i| !l.rows.contains_key(i));
+    order.reverse();
+    l.owed = order;
+    let changed = !pooled.is_empty();
     for r in &pooled {
         w.rows.detach(r.root);
     }
-    let mut pool: Vec<Row> = w.lists.get_mut(&list).map(|l| std::mem::take(&mut l.pool)).unwrap_or_default();
-    pool.extend(pooled);
-    for i in entering {
+    if let Some(l) = w.lists.get_mut(&list) {
+        l.pool.extend(pooled);
+    }
+    let built = build_owed(w, list, seen_a);
+    if changed || built {
+        let item = w.rows.item[list as usize];
+        w.rows.mark(list, dirty::STRUCT | dirty::MEASURE);
+        w.layout_dirty.insert(item);
+        w.hit_dirty.insert(item);
+        w.moved_owners.insert(list);
+    }
+    changed || built
+}
+
+/// Builds owed rows of `list` while the step's budget lasts ([`STEP_NS`]; at least one when the
+/// step has built none), pooled rows first; then the painted range is the rows built without a gap
+/// around row `seen` (the first in view). Returns whether it built any.
+fn build_owed(w: &mut World, list: NodeIdx, seen: u32) -> bool {
+    let Some(l) = w.lists.get_mut(&list) else {
+        return false;
+    };
+    let (scope, build, count) = (l.scope, l.build.clone(), l.count);
+    let mut pool = std::mem::take(&mut l.pool);
+    let mut built = false;
+    loop {
+        let t = lince_wire::now_ns();
+        if w.step_rows > 0 && w.step_started != 0 && t.saturating_sub(w.step_started) + (w.step_rows as u64 + 1) * w.row_post_ns > STEP_NS {
+            break;
+        }
+        let Some(i) = w.lists.get_mut(&list).and_then(|l| l.owed.pop()) else {
+            break;
+        };
+        if i >= count || w.lists.get(&list).is_some_and(|l| l.rows.contains_key(&i)) {
+            continue;
+        }
         let row = match pool.pop() {
             Some(r) => {
                 // Rebound to another row: its bindings re-run; old presses cannot land (C12.3).
@@ -565,21 +628,46 @@ pub fn materialise(w: &mut World, list: NodeIdx) -> bool {
                 Row { root, scope: rs, index }
             }
         };
+        // Laid out at once, so the step's clock counts what the row cost to shape and break (a
+        // cold word cache's share); the list's own pass finds it clean.
+        let fixed = match w.lists.get(&list).map(|l| &l.extents) {
+            Some(Extents::Uniform(h)) => Some(*h),
+            _ => None,
+        };
+        let width = w.rows.lbox[list as usize].w;
+        crate::layout::layout_subtree(w, row.root, width, fixed);
         if let Some(l) = w.lists.get_mut(&list) {
             l.rows.insert(i, row);
         }
+        w.step_rows += 1;
+        w.step_build_ns += lince_wire::now_ns().saturating_sub(t);
+        built = true;
     }
-    let item = w.rows.item[list as usize];
     if let Some(l) = w.lists.get_mut(&list) {
         l.pool = pool;
-        let (pa, pb) = (l.offset_of(first), l.offset_of(last + 1));
-        l.painted = (pa, pb);
+        let (mut a, mut b) = (seen, seen);
+        if l.rows.contains_key(&seen) {
+            while a > 0 && l.rows.contains_key(&(a - 1)) {
+                a -= 1;
+            }
+            while b + 1 < count && l.rows.contains_key(&(b + 1)) {
+                b += 1;
+            }
+            let (pa, pb) = (l.offset_of(a), l.offset_of(b + 1));
+            l.painted = (pa, pb);
+        } else {
+            let y = l.offset_of(seen);
+            l.painted = (y, y);
+        }
     }
-    w.rows.mark(list, dirty::STRUCT | dirty::MEASURE);
-    w.layout_dirty.insert(item);
-    w.hit_dirty.insert(item);
-    w.moved_owners.insert(list);
-    true
+    built
+}
+
+impl World {
+    /// Whether a list owes rows to the next steps (C-123).
+    pub fn lists_owe(&self) -> bool {
+        self.lists.values().any(|l| !l.owed.is_empty())
+    }
 }
 
 /// Lays out a list's rows (from pass 4 of the list node): each row takes the list's width and

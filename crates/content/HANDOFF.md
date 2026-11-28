@@ -21,6 +21,15 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`�
   through `Receipt::Done`). A run is its owner item's: it outlives a release and a rebuild and goes
   with the item's removal. Module `src/runs.rs`. Tests: `runs::tests` (3), `tests/runs.rs`.
 
+- **A list's rows in steps** (C-123, queue item 2): a step builds list rows only within
+  `list::STEP_NS` (350 µs), the rows in view first, each laid out as it is built, encoding
+  estimated per row from the steps before (`World::row_post_ns`); the rest is owed
+  (`ListState::owed`) and built by the next steps while no input waits (`World::lists_owe`,
+  `Content::deferred_due`). A list growing by many rows is one pass over its sum tree
+  (`SumTree::splice`; it was O(n²): 2.5 ms for 2,000 rows). `StageDouble::steps` records each
+  step's time; `load markdown_open` measures a 2,000-block body opening. Test `protocol`
+  `a_long_lists_rows_come_in_steps_those_in_view_first`.
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

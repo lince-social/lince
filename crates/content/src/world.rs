@@ -228,6 +228,15 @@ pub struct World {
     /// the Stage a request the core has not vetted (a picker's choice, a gate, a removal).
     pub(crate) shell: Vec<ShellRequest>,
     pub now_ns: u64,
+    /// The step in progress (a turn with the input before it, C-123): when it began (0: no step,
+    /// no limit), the list rows it built and the time building them took.
+    pub step_started: u64,
+    pub step_rows: u32,
+    pub step_build_ns: u64,
+    /// What a list row has cost lately after it was built and laid out (its encoding), per row,
+    /// averaged over steps: how many rows a step can still build within
+    /// [`crate::list::STEP_NS`].
+    pub row_post_ns: u64,
     pub stats: WorldStats,
     /// Messages for a status line (refusals, warnings).
     pub notices: Vec<Arc<str>>,
@@ -550,6 +559,10 @@ impl World {
             next_selection: 1,
             shell: Vec::new(),
             now_ns: 0,
+            step_started: 0,
+            step_rows: 0,
+            step_build_ns: 0,
+            row_post_ns: crate::list::ROW_POST_NS,
             stats: WorldStats::default(),
             notices: Vec::new(),
             status_signal: None,

@@ -167,8 +167,19 @@ impl Content {
 
     // ── step 1: input ────────────────────────────────────────────────────────────────────────
 
+    /// Opens a step if none is open (C-123): the input of a turn and the turn are one step, and
+    /// list rows are built in it only while it stays within [`crate::list::STEP_NS`].
+    fn open_step(&mut self) {
+        if self.w.step_started == 0 {
+            self.w.step_started = now_ns();
+            self.w.step_rows = 0;
+            self.w.step_build_ns = 0;
+        }
+    }
+
     /// Handles one event from the Stage.
     pub fn handle(&mut self, ev: UiEvent) {
+        self.open_step();
         // Everything but the Stage's bookkeeping reaches tool code.
         if !matches!(ev, UiEvent::Configure { .. } | UiEvent::Demand { .. } | UiEvent::Block { .. } | UiEvent::ImageFailed { .. } | UiEvent::Frame { .. } | UiEvent::ItemBlock { .. } | UiEvent::Stop) {
             self.ran = true;
@@ -818,6 +829,18 @@ impl Content {
     /// existence; repeats while that creates new work (rows built this turn are laid out this
     /// turn).
     fn layout(&mut self) {
+        // Lists owing rows (C-123) are laid out again so this step builds the next ones; a list
+        // whose item is not laid out owes nothing.
+        if self.w.lists_owe() {
+            let owing: Vec<(NodeIdx, ItemId)> = self.w.lists.iter().filter(|(_, l)| !l.owed.is_empty()).map(|(n, _)| (*n, self.w.rows.item[*n as usize])).collect();
+            for (n, item) in owing {
+                if self.w.items.get(&item).is_some_and(|it| it.root != NIL && it.size[0] > 0.0) {
+                    self.w.layout_dirty.insert(item);
+                } else if let Some(l) = self.w.lists.get_mut(&n) {
+                    l.owed.clear();
+                }
+            }
+        }
         for _ in 0..4 {
             let items: Vec<ItemId> = self.w.layout_dirty.drain().collect();
             if items.is_empty() {
@@ -859,6 +882,7 @@ impl Content {
     /// One turn after the input of this turn was handled (`05e` §1 steps 2–7). Returns the
     /// transaction, if anything changed or input must be acknowledged.
     pub fn turn(&mut self) -> Option<Box<Txn>> {
+        self.open_step();
         self.take_wanted();
         self.turn += 1;
         self.w.prune_receipts(self.turn);
@@ -953,6 +977,13 @@ impl Content {
         self.records.push(rec);
         // The next turn's demands go to the front again.
         self.front = 0;
+        // The step ends with its transaction (C-123); what its rows cost to lay out and encode
+        // tells the next steps how many they can build.
+        if self.w.step_rows > 0 {
+            let post = rec.t_publish.saturating_sub(rec.t_flush).saturating_sub(self.w.step_build_ns) / self.w.step_rows as u64;
+            self.w.row_post_ns = ((self.w.row_post_ns * 3 + post) / 4).clamp(crate::list::ROW_POST_MIN_NS, 200_000);
+        }
+        self.w.step_started = 0;
         if txn.is_empty() && self.covers_input <= self.published_input {
             self.txn_pool.push(txn);
             return None;
@@ -965,7 +996,7 @@ impl Content {
     }
 
     /// One unit of deferred work (step 8): builds waiting items until 0.5 ms have passed.
-    /// Returns whether more remains.
+    /// Returns whether more items wait.
     pub fn unit(&mut self) -> bool {
         self.take_wanted();
         let t0 = now_ns();
@@ -991,7 +1022,8 @@ impl Content {
         for item in waiting.into_iter().rev() {
             self.deferred.push_front(item);
         }
-        self.deferred_due()
+        // Owed list rows are the next turn's (C-123), not a unit's: gathering stops for them.
+        self.items_due()
     }
 
     /// Whether `item` should be built at `now`: `None` if it is no longer demanded Live,
@@ -1002,9 +1034,15 @@ impl Content {
     }
 
     /// Whether some deferred item can be built (or dropped) now.
-    pub fn deferred_due(&self) -> bool {
+    fn items_due(&self) -> bool {
         let now = now_ns();
         self.deferred.iter().any(|&i| self.due(i, now) != Some(false))
+    }
+
+    /// Whether deferred work can be done now: an item to build, or list rows owed (C-123), which
+    /// the next turn builds.
+    pub fn deferred_due(&self) -> bool {
+        self.items_due() || self.w.lists_owe()
     }
 
     /// When the next waiting item's dwell ends.

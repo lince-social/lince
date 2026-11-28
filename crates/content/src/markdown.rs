@@ -634,9 +634,14 @@ impl World {
             row
         });
         let list = self.list(parent, l, v, crate::list::ListDef { count: now.len() as u32, row_h: line * 2.0, estimate: Some(&est_now) }, build);
-        // The count, and the estimates of blocks not laid out yet, follow the blocks.
+        // The count, and the estimates of blocks not laid out yet, follow the blocks (not the
+        // blocks the list was made with: their estimates are in, C-123).
+        let made = std::cell::Cell::new(Some(now));
         self.effect(move |w| {
             let b = w.get(blocks);
+            if made.take().is_some_and(|m| Arc::ptr_eq(&m, &b)) {
+                return;
+            }
             w.set_list_count(list, b.len() as u32);
             let est = estimate(line);
             let b2 = b.clone();

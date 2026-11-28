@@ -119,6 +119,10 @@ pub struct StageDouble {
     pub glyph_lists: Vec<(ItemId, lince_wire::GlyphUses)>,
     /// Time spent in Content (its event handlers, turns and deferred units), not in the double.
     pub content_ns: u64,
+    /// Content's steps, as the real loop runs them between two looks at input: a turn with the
+    /// events before it, or a deferred unit with the turn that publishes it (ns each; `05ai` §6,
+    /// `05n` §4: at most 0.5 ms). Cleared by whoever reads them.
+    pub steps: Vec<u64>,
     /// Whether `place` says its demand comes from motion (a card a layout or a pan brings in).
     pub moving: bool,
     /// View scale of the double's one flat view (zoom): device px per logical px.
@@ -144,7 +148,7 @@ pub struct StageDouble {
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), glyph_lists: Vec::new(), content_ns: 0, moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default(), hovered: None }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), glyph_lists: Vec::new(), content_ns: 0, steps: Vec::new(), moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default(), hovered: None }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -189,13 +193,18 @@ impl StageDouble {
     /// transaction. Returns the number of transactions applied.
     pub fn pump(&mut self) -> usize {
         let mut n = 0;
+        if self.steps.len() > 1 << 16 {
+            self.steps.drain(..1 << 15);
+        }
         for _ in 0..10_000 {
             let t0 = lince_wire::now_ns();
             while let Some(ev) = self.queue.pop_front() {
                 self.c.handle(ev);
             }
             let t = self.c.turn();
-            self.content_ns += lince_wire::now_ns() - t0;
+            let step = lince_wire::now_ns() - t0;
+            self.content_ns += step;
+            self.steps.push(step);
             if let Some(t) = t {
                 self.apply(t);
                 n += 1;
@@ -208,7 +217,9 @@ impl StageDouble {
                 let t0 = lince_wire::now_ns();
                 more = self.c.unit();
                 let t = self.c.turn();
-                self.content_ns += lince_wire::now_ns() - t0;
+                let step = lince_wire::now_ns() - t0;
+                self.content_ns += step;
+                self.steps.push(step);
                 if let Some(t) = t {
                     self.apply(t);
                     n += 1;

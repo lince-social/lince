@@ -498,6 +498,51 @@ fn a_refilled_list_builds_only_what_it_shows() {
     assert!(rows > 0 && rows <= 40, "rows near the viewport only, at 60 px each: {rows}");
 }
 
+/// C-123: rows that enter a list come over several steps within the step's budget — the rows in
+/// view first, top down, then the overscan — and every step builds at least one; the whole range
+/// is there once Content is quiet, with no blank frame (`05ai` §6: a long body's blocks in steps
+/// of at most 0.5 ms).
+#[test]
+fn a_long_lists_rows_come_in_steps_those_in_view_first() {
+    let mut d = double();
+    let list = Rc::new(Cell::new(0));
+    let l2 = list.clone();
+    d.w().add_item(1, "Body", Rc::new(move |w: &mut World, _, root| {
+        let build: RowBuilder = Rc::new(|w: &mut World, list: NodeIdx, index| {
+            let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(4.0), Visual::NONE);
+            w.bound_label(row, LayoutStyle::default(), ink(13.0), move |w| format!("block {} of a long body", w.get(index)).into());
+            row
+        });
+        let est = |_: u32| 24.0;
+        l2.set(w.list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(480.0)), panel(), ListDef { count: 0, row_h: 24.0, estimate: Some(&est) }, build));
+    }));
+    d.place(1, [0.0, 0.0], [400.0, 480.0], Lod::Live);
+    d.pump();
+    let l = list.get();
+    // Rows taken to cost a lot to encode, so a step builds only a few, however fast this build.
+    d.w().row_post_ns = 150_000;
+    d.w().set_list_count(l, 2_000);
+    if let Some(t) = d.c.turn() {
+        d.apply(t);
+    }
+    let first: Vec<u32> = {
+        let mut v: Vec<u32> = d.c.w.lists[&l].rows.keys().copied().collect();
+        v.sort_unstable();
+        v
+    };
+    assert!(!first.is_empty() && first.len() < 20, "one step built a few rows: {first:?}");
+    assert_eq!(first, (0..first.len() as u32).collect::<Vec<_>>(), "the rows in view, top down");
+    assert!(!d.c.w.lists[&l].owed.is_empty(), "the rest is owed");
+    assert!(d.c.deferred_due(), "owed rows are deferred work");
+    let steps = d.steps.len();
+    d.pump();
+    let rows = d.c.w.lists[&l].rows.len();
+    assert!(d.c.w.lists[&l].owed.is_empty());
+    assert!((30..=60).contains(&rows), "the view and its overscan, at about 24 px a row: {rows}");
+    assert!(d.steps.len() - steps >= 3, "over several steps: {}", d.steps.len() - steps);
+    assert_eq!(d.stats.blank_frames, 0);
+}
+
 /// C7: a plain scroll node (a stack of notices) stays at its end as its content grows.
 #[test]
 fn a_plain_scroll_node_sticks_to_its_end() {

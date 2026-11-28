@@ -50,6 +50,7 @@ pub mod over_effect;
 pub mod place;
 pub mod previews;
 pub mod reactive;
+pub mod remote_cursors;
 pub mod rows;
 pub mod runs;
 mod save_feedback;

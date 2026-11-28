@@ -503,11 +503,17 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
         }
         NodeKind::Editable => {
             let (selection, caret) = (w.styles.colour(SELECTION), w.styles.colour(CARET));
-            let World { fields, text, .. } = &mut *w;
+            let World { fields, text, remote_cursors, styles, .. } = &mut *w;
             let Some(fs) = fields.get_mut(&n) else {
                 return;
             };
             let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
+            // Other editors' marks in the text it shows (`remote_cursors`): under the glyphs, in
+            // each session's colour, whether or not this field has the keyboard.
+            let remote: &[crate::remote_cursors::RemoteCursor] = match fs.binding {
+                crate::world::FieldBinding::Cell { record, field } => remote_cursors.of(record, field),
+                crate::world::FieldBinding::Local => &[],
+            };
             if let Some(view) = &fs.rows {
                 // A multi-line field (C-131): its paragraphs are rows of their own and its caret
                 // a node above them; its own chunk holds the selection, under the rows.
@@ -518,6 +524,12 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                         out.push(Prim::rect(Kind::Rect, r, selection, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
                     }
                 }
+                if !remote.is_empty() && first <= last {
+                    for (s, colour) in crate::remote_cursors::drawn(remote, fs.field.area_mut(), first, last) {
+                        let r = [o[0] + s[0], o[1] + s[1], s[2], s[3]];
+                        out.push(Prim::rect(Kind::Rect, r, styles.colour(colour), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                    }
+                }
                 return;
             }
             let tl = fs.field.layout(text);
@@ -525,6 +537,13 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             if fs.field.focused {
                 for s in fs.field.selection(text) {
                     out.push(Prim::rect(Kind::Rect, [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]], selection, 0, StyleId(0), slot, clip), Rect::from_xywh(o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]));
+                }
+            }
+            if !remote.is_empty() {
+                let last = fs.field.area().para_count().saturating_sub(1);
+                for (s, colour) in crate::remote_cursors::drawn(remote, fs.field.area_mut(), 0, last) {
+                    let r = [o[0] + s[0], o[1] + s[1], s[2], s[3]];
+                    out.push(Prim::rect(Kind::Rect, r, styles.colour(colour), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
                 }
             }
             let mut inst = FontInsts::new(st.size);

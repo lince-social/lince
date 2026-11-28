@@ -127,6 +127,24 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
 
 ## Waits on the backend
 
+- **Remote collaborators' cursors in a Record's text** (chunk 5b, `record_binding/cursors.rs`;
+  28 November, code only, never compiled or run). The display side is in Content
+  (`crates/content/src/remote_cursors.rs`): `World::set_remote_cursors(record, field, list)`
+  takes the whole list of a text (bytes of its text; at most 256), every field bound to that
+  text draws each session's selection and caret in its colour (`encode`, the editable row;
+  `text::area::Area::mark_rects`), and the marks follow edits made here until the next list.
+  **The feed is missing:** the adapter's session already produces
+  `ServerMessage::CollabCursors { record_uid, cursors }` on presence events
+  (`crates/next/src/adapter/mod.rs`, `server`: dropped by its `_ => {}` arm), but each cursor's
+  `anchor` and `focus` are Loro cursors in base64 and `transport::text_replica::TextReplica`
+  keeps its document private: it needs a method that gives a cursor's byte in a field
+  (`position(field, cursor_base64) -> Option<usize>`, as the old interface asked its `LoroDoc`).
+  With it, the arm resolves each cursor against the Record's replica (`docs`) and posts
+  `set_remote_cursors` for the title and the body; the name is `person`, else `organ`. This
+  side's own cursor is not announced either (`ClientMessage::CollabPresence` carries it as Loro
+  cursors too; the adapter never sends it), so other Cells do not see where this one edits. The backend lets a
+  cursor go after 20 s and keeps 256 a Record (`engine::presence`): Content follows its lists
+  and has no timer of its own.
 - A Protein Area reading another Organ's data ("Data source: Organ", with its login and
   sessions): the Area's controls say it is not available yet.
 - The local Organ's Fiotes (RV71), for the store's "Fiote Castle".

@@ -1572,6 +1572,12 @@ beside the code: `driver::case::tests` (2), `input::tests` (2), `requirements::t
 run with `--host headless` for the paint checks; open the panel and run "Edit checks", then
 "Stop" during "Run all".
 
+**The adapter, from the same agent (chunk 5b, `record_binding/cursors.rs`):** Content can show
+remote collaborators' cursors (`lince_content::remote_cursors`, `World::set_remote_cursors`), and
+nothing feeds it: `adapter/mod.rs`'s `server` drops `ServerMessage::CollabCursors`. What the arm
+needs from the backend, and what it then does, is in `crates/tools-records/HANDOFF.md`, "Waits on
+the backend".
+
 ## Chunk 5e's life, files and media lines (28 November evening; written only, never compiled or run)
 
 - **The Time Castle's sound** (`src/life/cues.rs`): Life's speech is the `fiote.input` `Read` run (the Cell's

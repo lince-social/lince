@@ -374,6 +374,8 @@ pub struct World {
     pub code_views: FxHashMap<NodeIdx, crate::code::CodeView>,
     /// The caret and selection a monospace line draws, by its text node.
     pub line_marks: FxHashMap<NodeIdx, crate::code::LineMarks>,
+    /// Other editors' cursors and selections in the texts shown (`remote_cursors`).
+    pub remote_cursors: crate::remote_cursors::RemoteCursors,
     pub code_stats: crate::code::CodeStats,
     /// Work off the Content thread (`World::job`).
     pub jobs: crate::jobs::Jobs,
@@ -712,6 +714,7 @@ impl World {
             immediate: FxHashSet::default(),
             code_views: FxHashMap::default(),
             line_marks: FxHashMap::default(),
+            remote_cursors: Default::default(),
             code_stats: Default::default(),
             jobs: Default::default(),
             input_seq: 0,

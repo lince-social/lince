@@ -1279,6 +1279,43 @@ impl Area {
         Some([b.x0 as f32, top + y0, b.x1 as f32, top + y1])
     }
 
+    /// The rectangles of a mark another editor holds between committed bytes `anchor` and `focus`
+    /// (`remote_cursors`), in content coordinates, over the paragraphs of `first..=last` that are
+    /// laid out: its caret at `focus`, and the range between the two when they differ. Nothing of
+    /// the area's own caret or selection changes, and nothing is laid out for it.
+    pub fn mark_rects(&mut self, anchor: usize, focus: usize, first: u32, last: u32) -> (Option<[f32; 4]>, Vec<[f32; 4]>) {
+        let end = self.text.len();
+        let at = |s: &Self, b: usize| {
+            let b = (0..=b.min(end)).rev().find(|i| s.text.is_char_boundary(*i)).unwrap_or(0);
+            s.place(b, if b >= end { Affinity::Upstream } else { Affinity::Downstream })
+        };
+        let (a, f) = (at(self, anchor), at(self, focus));
+        let caret = if f.para >= first && f.para <= last && self.laid(f.para) {
+            let top = self.top(f.para);
+            let lay = self.lay(f.para as usize);
+            let b = self.cursor(f).geometry(lay, 1.5);
+            let (y0, y1) = if lay.is_empty() { (0.0, self.line_h) } else { (b.y0 as f32, b.y1 as f32) };
+            Some([b.x0 as f32, top + y0, b.x1 as f32, top + y1])
+        } else {
+            None
+        };
+        let mut range = Vec::new();
+        let (from, to) = if a.key() <= f.key() { (a, f) } else { (f, a) };
+        if from.key() != to.key() {
+            for i in from.para.max(first)..=to.para.min(last).min(self.para_count().saturating_sub(1)) {
+                if !self.laid(i) {
+                    continue;
+                }
+                let top = self.top(i);
+                let lay = self.lay(i as usize);
+                let start = if i == from.para { Cursor::from_byte_index(lay, from.index as usize, from.aff) } else { Cursor::from_byte_index(lay, 0, Affinity::Downstream) };
+                let stop = if i == to.para { Cursor::from_byte_index(lay, to.index as usize, to.aff) } else { Cursor::from_byte_index(lay, usize::MAX, Affinity::Upstream) };
+                Selection::new(start, stop).geometry_with(lay, |r, _| range.push([r.x0 as f32, top + r.y0 as f32, r.x1 as f32, top + r.y1 as f32]));
+            }
+        }
+        (caret, range)
+    }
+
     /// The selection's rectangles inside paragraph `i`, in the paragraph's own coordinates
     /// (its top is y 0); a selection that goes on past the paragraph covers its line break.
     pub fn selection_in(&self, i: u32, out: &mut Vec<[f32; 4]>) {

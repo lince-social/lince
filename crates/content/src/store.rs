@@ -636,6 +636,8 @@ impl World {
         let e = self.store.records.entry(record).or_default();
         e.cell_mut(field).overlay = Some(Overlay { value: Value::Text(text), by: OverlayBy::Session });
         self.notify_cell(record, field);
+        // Other editors' marks in this text stay on the characters they were on.
+        self.remote_cursors_follow(record, field, at, delete, insert.len());
         if !was_dirty {
             self.session_status_changed(record, field);
         }

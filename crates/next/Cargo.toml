@@ -60,6 +60,9 @@ lince-tool-hosts = { path = "../tool-hosts" }
 # The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
 # and actions the adapter answers.
 lince-tools-life = { path = "../tools-life" }
+# The tools that explain the running program (Information, Inspection, the influence report, the
+# Source view), and the typed contract of their queries and actions the adapter answers.
+lince-tools-insight = { path = "../tools-insight" }
 # What reads Karma's rule language and the Frequency form for Life's adapter (`adapter/life/`): the
 # renderer-independent view models, used as they are.
 lince-presentation-models = { workspace = true, features = ["models"] }

@@ -98,7 +98,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 6] = [ToolKinds {
+pub const TOOLS: [ToolKinds; 7] = [ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -152,6 +152,15 @@ pub const TOOLS: [ToolKinds; 6] = [ToolKinds {
     starting: crate::files::starting_settings,
     seeded: crate::files::SEEDED,
     seed_ops: crate::files::seed_ops,
+}, ToolKinds {
+    // Insight: the Source view, opened by references, never from the store (SV1).
+    is_kind: crate::insight::is_kind,
+    is_default: crate::insight::is_default,
+    declare: crate::insight::declare,
+    forget: crate::insight::forget,
+    starting: crate::insight::starting_settings,
+    seeded: crate::insight::SEEDED,
+    seed_ops: crate::insight::seed_ops,
 }];
 
 /// The ops that give saved workspace `workspace` the default elements of every tool crate that has

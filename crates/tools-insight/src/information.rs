@@ -1,0 +1,503 @@
+//! Information (IF1–IF54): the edit panel's Information page — the running build, the state of
+//! published updates with their actions, and the "Sync activity" section.
+//!
+//! The page is rows over two queries (`queries::InsightQuery`), opened while a copy of it shows
+//! and let go when the last copy's rows go: nothing is asked or timed while it is hidden. A line
+//! that did not change keeps its row, so keyboard focus stays on a button while the state around
+//! it changes (IF22, IF41). A toggle shows its new value at once and goes back with the reason
+//! when the backend refuses it (IF14, IF37).
+
+use crate::actions::InsightAction;
+use crate::queries::{self, Availability, Info, InsightQuery, Line, Phase, SyncSummary};
+use crate::rows;
+use lince_content::bus::{RecordId, SubId};
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::{Live, NodeIdx, Role, Semantics};
+use lince_content::style::{LayoutStyle, Sizing};
+use lince_content::world::World;
+use lince_controls::look::{self, BODY, DANGER, INK, MUTED, SMALL};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// The event the page's "Laboratory" button emits (IF4): the Program opens the Laboratory.
+pub const OPEN_LABORATORY: &str = "open-laboratory";
+/// The event "Save and restart" emits (IF18): the Program closes by its normal exit once nothing
+/// is unsaved, and the new program file starts.
+pub const RESTART_FOR_UPDATE: &str = "restart-for-update";
+
+pub const NOT_CONNECTED: &str = "The Cell information service is not connected.";
+pub const PARK_WAITS: &str = "Log out of Park before installing an update that restarts Lince.";
+pub const CHECKS_DISABLED: &str = "Checks disabled by LINCE_UPDATE_CHECK.";
+pub const SYNC: &str = "Sync activity";
+pub const SYNC_LOADING: &str = "Loading sync activity…";
+pub const NO_HISTORY: &str = "No recent sync activity.";
+pub const MORE_PENDING: &str = "Only the first pending items are shown.";
+
+/// What the page keeps apart from its rows, one for every copy of it (IF36).
+pub struct State {
+    sub: SubId,
+    sync_sub: SubId,
+    holders: Rc<Cell<u32>>,
+    sync_holders: Rc<Cell<u32>>,
+    /// The program runs as a Park session: an update never restarts it (IF16, IF20).
+    park: Signal<bool>,
+    /// Why the last update action was refused.
+    refused: Signal<Arc<str>>,
+    /// The automatic toggle as pressed, until the service shows it or refuses it.
+    automatic: Signal<Option<bool>>,
+    /// The history pages read: one more with each "Show older activity", for every copy.
+    pages: Signal<u32>,
+    /// Why the last sync action was refused.
+    sync_refused: Signal<Arc<str>>,
+    /// The history's age limit and its on/off as pressed, until the backend shows them.
+    keep_days: Signal<Option<u64>>,
+    history: Signal<Option<bool>>,
+}
+
+impl State {
+    /// Made once, in the scope that outlives every page.
+    pub fn new(w: &mut World) -> State {
+        State {
+            sub: w.own_sub(),
+            sync_sub: w.own_sub(),
+            holders: Rc::default(),
+            sync_holders: Rc::default(),
+            park: w.signal(false),
+            refused: w.signal(Arc::from("")),
+            automatic: w.signal(None),
+            pages: w.signal(1),
+            sync_refused: w.signal(Arc::from("")),
+            keep_days: w.signal(None),
+            history: w.signal(None),
+        }
+    }
+
+    pub fn set_park(&self, w: &mut World, on: bool) {
+        w.set(self.park, on);
+    }
+}
+
+/// The lines about the running build (IF6), in order.
+pub fn build_lines(i: &Info) -> Vec<Arc<str>> {
+    let or = |v: &Option<Arc<str>>, none: &str| v.as_deref().unwrap_or(none).to_string();
+    let commit = if &*i.revision == "unknown" { "Unstamped build — updates cannot be compared" } else { &*i.revision };
+    vec![
+        format!("Version: {}", i.version).into(),
+        format!("Commit: {commit}").into(),
+        format!("Port / address: {}", or(&i.address, "Not listening for browser connections")).into(),
+        format!("Lince directory: {}", i.directory).into(),
+        format!("Program: {}", i.executable).into(),
+        format!("Last updated (file date): {}", or(&i.last_updated, "Unknown")).into(),
+        format!("Last checked: {}", or(&i.last_checked, "Not checked yet")).into(),
+    ]
+}
+
+/// The update status (IF8): the first that applies.
+pub fn status(i: &Info, park: bool) -> &'static str {
+    match i.phase {
+        Phase::Checking => "Checking for updates…",
+        Phase::Downloading => "Downloading and verifying the update…",
+        Phase::Installed if park => "Update installed. Log out of Park to use it in your next session.",
+        Phase::Installed => "Update installed. Restarting after your work is saved…",
+        Phase::Idle => match i.availability {
+            Some(Availability::UpToDate) => "Lince is up to date.",
+            Some(Availability::Unstamped) => "This build has no commit stamp, so it cannot be compared.",
+            Some(Availability::Available) => "An update is available.",
+            None => "Check for a published update.",
+        },
+    }
+}
+
+/// The lines under the status (IF9–IF11): what the last check found, the note on installing, the
+/// last error.
+pub fn details(i: &Info) -> Vec<(Arc<str>, bool)> {
+    let mut out: Vec<(Arc<str>, bool)> = Vec::new();
+    if i.availability == Some(Availability::Available) {
+        out.push((format!("Available: {} ({})", i.new_version, i.new_revision).into(), false));
+    }
+    if !i.note.is_empty() {
+        out.push((i.note.clone(), false));
+    }
+    if let Some(e) = &i.error {
+        out.push((e.clone(), true));
+    }
+    out
+}
+
+/// A control of the update part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    /// "Save and restart" (IF18).
+    Restart,
+    /// The line that takes "Download and restart"'s place in a Park session (IF16).
+    ParkWaits,
+    Download,
+    Check,
+    Automatic,
+    /// The line that takes the place of "Check for updates" and the automatic toggle (IF12).
+    ChecksDisabled,
+}
+
+/// The controls the update part offers now (IF12–IF18), in order.
+pub fn controls(i: &Info, park: bool) -> Vec<Control> {
+    let busy = matches!(i.phase, Phase::Checking | Phase::Downloading);
+    let installed = i.phase == Phase::Installed;
+    let mut out = Vec::new();
+    if installed && !park {
+        out.push(Control::Restart);
+    }
+    if i.availability == Some(Availability::Available) && i.can_apply && !busy && !installed {
+        out.push(if park { Control::ParkWaits } else { Control::Download });
+    }
+    if !i.checks_enabled {
+        out.push(Control::ChecksDisabled);
+        return out;
+    }
+    if !busy && !installed {
+        out.push(Control::Check);
+    }
+    if !i.server {
+        out.push(Control::Automatic);
+    }
+    out
+}
+
+/// The row of the information service, tracked: `None` until the first answer.
+fn info(w: &mut World, sub: SubId) -> Option<Rc<Info>> {
+    rows::read(w, sub).iter().find(|r| &*r.kind == queries::INFORMATION).map(|r| Rc::new(Info::from_json(&r.data)))
+}
+
+fn live(w: &mut World, n: NodeIdx, name: &str) {
+    w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), live: Some(Live::Polite), ..Default::default() });
+}
+
+/// Sends an update action; a refusal shows on the page.
+fn update(w: &mut World, st: &Rc<State>, action: InsightAction) {
+    w.set(st.refused, Arc::from(""));
+    let id = w.action(None, &action.to_json());
+    let st = st.clone();
+    w.on_receipt(id, move |w, result| {
+        if let Err(why) = result {
+            w.set(st.automatic, None);
+            w.set(st.refused, why);
+        }
+    });
+}
+
+/// Builds the Information page's rows under `page` (below the panel's heading), then the sync
+/// section.
+pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
+    rows::hold(w, st.sub, &st.holders, |_| InsightQuery::Information.to_query());
+    let scope = w.current_scope();
+    let laboratory = w.rt.event_name(OPEN_LABORATORY);
+    look::button(w, page, "Laboratory", move |w| w.emit(scope, laboratory, Rc::new(())));
+    let sub = st.sub;
+    let info = w.memo(move |w| info(w, sub));
+    // The service showed the automatic setting as pressed, or said why not: the press is settled.
+    let st1 = st.clone();
+    w.effect(move |w| {
+        let Some(i) = w.read(info) else { return };
+        let pressed = w.untrack(|w| w.get(st1.automatic));
+        if pressed.is_some_and(|on| on == i.automatic || i.error.is_some()) {
+            w.set(st1.automatic, None);
+        }
+    });
+    // The build (IF5, IF6): a line that did not change keeps its row.
+    let build = look::column(w, page, 2.0);
+    look::keyed(
+        w,
+        build,
+        move |w| match w.read(info) {
+            Some(i) if i.connected => build_lines(&i),
+            Some(_) => vec![Arc::from(NOT_CONNECTED)],
+            None => Vec::new(),
+        },
+        |w, parent, line: &Arc<str>| look::paragraph(w, parent, BODY, INK, line),
+    );
+    // The update status (IF8), announced.
+    let st1 = st.clone();
+    let line = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(15.0, INK), move |w| {
+        let park = w.get(st1.park);
+        w.read(info).filter(|i| i.connected).map(|i| Arc::from(status(&i, park))).unwrap_or_default()
+    });
+    live(w, line, "Update status");
+    let st1 = st.clone();
+    let under = look::column(w, page, 2.0);
+    look::keyed(
+        w,
+        under,
+        move |w| {
+            let mut lines = w.read(info).filter(|i| i.connected).map(|i| details(&i)).unwrap_or_default();
+            let refused = w.get(st1.refused);
+            if !refused.is_empty() {
+                lines.push((refused, true));
+            }
+            lines
+        },
+        |w, parent, (line, error): &(Arc<str>, bool)| {
+            let n = look::paragraph(w, parent, BODY, if *error { DANGER } else { MUTED }, line);
+            if *error {
+                live(w, n, line);
+            }
+            n
+        },
+    );
+    // The actions (IF12–IF18).
+    let actions = look::row(w, page, 8.0);
+    let (st1, st2) = (st.clone(), st.clone());
+    look::keyed(
+        w,
+        actions,
+        move |w| {
+            let park = w.get(st1.park);
+            w.read(info).filter(|i| i.connected).map(|i| controls(&i, park)).unwrap_or_default()
+        },
+        move |w, parent, control: &Control| {
+            let st = st2.clone();
+            match control {
+                Control::Restart => {
+                    let (scope, restart) = (w.current_scope(), w.rt.event_name(RESTART_FOR_UPDATE));
+                    look::button(w, parent, "Save and restart", move |w| w.emit(scope, restart, Rc::new(())))
+                }
+                Control::ParkWaits => look::label(w, parent, BODY, MUTED, PARK_WAITS),
+                Control::ChecksDisabled => look::label(w, parent, BODY, MUTED, CHECKS_DISABLED),
+                Control::Download => look::button(w, parent, "Download and restart", move |w| update(w, &st, InsightAction::DownloadUpdate)),
+                Control::Check => look::button(w, parent, "Check for updates", move |w| update(w, &st, InsightAction::CheckUpdates)),
+                Control::Automatic => {
+                    let st1 = st.clone();
+                    let shown = move |w: &mut World| w.get(st1.automatic).unwrap_or_else(|| w.read(info).is_some_and(|i| i.automatic));
+                    let now = shown.clone();
+                    look::toggle(w, parent, move |w| Arc::from(if shown(w) { "Automatic updates: On" } else { "Automatic updates: Off" }), move |w| {
+                        let on = !w.untrack(|w| now(w));
+                        w.set(st.automatic, Some(on));
+                        update(w, &st, InsightAction::AutomaticUpdates { on });
+                    })
+                }
+            }
+        },
+    );
+    sync_activity(w, st, page);
+}
+
+/// The summary line (IF28).
+pub fn summary_line(s: &SyncSummary) -> String {
+    format!("{} running · {} waiting to send · {} waiting to apply · {} need attention", s.running, s.outgoing, s.incoming, s.held)
+}
+
+/// The limits line (IF29): whole days, rounded down.
+pub fn limits_line(seconds: u64, entries: u64) -> String {
+    format!("History limits: {} days, up to {entries} entries. Pending work is kept separately.", seconds / 86_400)
+}
+
+/// Sends a sync action; its answer brings the section's rows again, and a refusal shows under the
+/// heading with what was pressed taken back.
+fn sync(w: &mut World, st: &Rc<State>, action: InsightAction) {
+    w.set(st.sync_refused, Arc::from(""));
+    let id = w.action(None, &action.to_json());
+    let st = st.clone();
+    w.on_receipt(id, move |w, result| {
+        if let Err(why) = result {
+            w.set(st.keep_days, None);
+            w.set(st.history, None);
+            w.set(st.sync_refused, why);
+        }
+        // The answer brings the newest state (IF37), while a copy of the section shows.
+        if st.sync_holders.get() > 0 {
+            let pages = w.untrack(|w| w.get(st.pages));
+            rows::open(w, st.sync_sub, InsightQuery::Sync { pages }.to_query());
+        }
+    });
+}
+
+/// A line of the section: its row, its text and its detail.
+type Entry = (RecordId, Arc<str>, Arc<str>);
+
+fn entries(all: &[rows::Row], kind: &str) -> Vec<Entry> {
+    all.iter()
+        .filter(|r| &*r.kind == kind)
+        .map(|r| {
+            let l = Line::from_json(&r.data);
+            (r.id, l.text, l.detail)
+        })
+        .collect()
+}
+
+fn entry(w: &mut World, parent: NodeIdx, (_, text, detail): &Entry) -> NodeIdx {
+    if detail.is_empty() {
+        return look::paragraph(w, parent, BODY, INK, text);
+    }
+    let col = look::column(w, parent, 0.0);
+    look::paragraph(w, col, BODY, INK, text);
+    look::paragraph(w, col, SMALL, MUTED, detail);
+    col
+}
+
+/// The "Sync activity" section (IF26–IF41) under `parent`: the Information page ends with it, and
+/// the Sync Castle may host the same section (one state for every copy).
+pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
+    let st0 = st.clone();
+    rows::hold(w, st.sync_sub, &st.sync_holders, move |w| InsightQuery::Sync { pages: w.untrack(|w| w.get(st0.pages)) }.to_query());
+    w.keep_rows_on_reissue(st.sync_sub);
+    let sub = st.sync_sub;
+    let all = w.memo(move |w| Rc::new(rows::read(w, sub)));
+    let summary = w.memo(move |w| w.read(all).iter().find(|r| &*r.kind == queries::SUMMARY).map(|r| Rc::new(SyncSummary::from_json(&r.data))));
+    // The backend shows what was pressed: the presses are settled.
+    let st1 = st.clone();
+    w.effect(move |w| {
+        let Some(s) = w.read(summary) else { return };
+        let (days, on) = w.untrack(|w| (w.get(st1.keep_days), w.get(st1.history)));
+        if days == Some(s.seconds / 86_400) {
+            w.set(st1.keep_days, None);
+        }
+        if on == Some(s.enabled) {
+            w.set(st1.history, None);
+        }
+    });
+    let n = w.label(parent, LayoutStyle::default(), look::text(22.0, INK), SYNC);
+    w.semantics(n, Semantics { role: Role::Label, name: Some(SYNC.into()), ..Default::default() });
+    // An error shows under the heading, above the last data loaded, which stays (IF27, IF38).
+    let st1 = st.clone();
+    let error = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, DANGER), move |w| {
+        let refused = w.get(st1.sync_refused);
+        if refused.is_empty() { rows::closed(w, sub).unwrap_or_default() } else { refused }
+    });
+    live(w, error, "Sync error");
+    let st1 = st.clone();
+    let head = look::column(w, parent, 2.0);
+    look::keyed(
+        w,
+        head,
+        move |w| match w.read(summary) {
+            None => vec![Arc::from(SYNC_LOADING)],
+            Some(s) => {
+                let days = w.get(st1.keep_days).map_or(s.seconds, |d| d * 86_400);
+                vec![Arc::from(summary_line(&s)), Arc::from(limits_line(days, s.entries))]
+            }
+        },
+        |w, parent, line: &Arc<str>| look::paragraph(w, parent, BODY, INK, line),
+    );
+    // The history's on/off (IF30), once something is loaded.
+    let (st1, st2) = (st.clone(), st.clone());
+    let stored = move |w: &mut World| w.get(st1.history).or_else(|| w.read(summary).map(|s| s.enabled));
+    let now = stored.clone();
+    look::toggle(
+        w,
+        parent,
+        move |w| match stored(w) {
+            Some(true) => "Save sync history: on".into(),
+            Some(false) => "Save sync history: off".into(),
+            None => "Save sync history: …".into(),
+        },
+        move |w| {
+            let Some(on) = w.untrack(|w| now(w)) else { return };
+            w.set(st2.history, Some(!on));
+            sync(w, &st2, InsightAction::SyncHistory { on: !on });
+        },
+    );
+    let failed = look::column(w, parent, 0.0);
+    look::keyed(
+        w,
+        failed,
+        move |w| w.read(summary).and_then(|s| s.history_error.as_ref().map(|e| Arc::<str>::from(format!("History could not be saved: {e}")))).into_iter().collect(),
+        |w, parent, line: &Arc<str>| look::paragraph(w, parent, BODY, DANGER, line),
+    );
+    // The history's age limit, and clearing it (IF31, IF37).
+    let buttons = look::row(w, parent, 8.0);
+    for days in [1u32, 7, 30] {
+        let st = st.clone();
+        look::button(w, buttons, &format!("Keep {days} day{}", if days == 1 { "" } else { "s" }), move |w| {
+            w.set(st.keep_days, Some(u64::from(days)));
+            sync(w, &st, InsightAction::SyncKeep { days });
+        });
+    }
+    let st1 = st.clone();
+    look::button(w, buttons, "Clear recent history", move |w| sync(w, &st1, InsightAction::SyncClear));
+    // Queues, pending items and the history, one row each (IF32–IF35).
+    let lists = look::column(w, parent, 2.0);
+    look::keyed(
+        w,
+        lists,
+        move |w| {
+            let all = w.read(all);
+            let Some(s) = w.read(summary) else { return Vec::new() };
+            let mut out = entries(&all, queries::QUEUE);
+            out.extend(entries(&all, queries::PENDING));
+            if s.more_pending {
+                out.push((RecordId::MAX, Arc::from(MORE_PENDING), Arc::from("")));
+            }
+            let history = entries(&all, queries::HISTORY);
+            if history.is_empty() {
+                out.push((RecordId::MAX - 1, Arc::from(NO_HISTORY), Arc::from("")));
+            }
+            out.extend(history);
+            out
+        },
+        entry,
+    );
+    // Older entries are read as the user asks for them: the list grows, it never turns a page.
+    let older = look::column(w, parent, 0.0);
+    let st1 = st.clone();
+    look::keyed(
+        w,
+        older,
+        move |w| if w.read(summary).is_some_and(|s| s.more_history) { vec![()] } else { Vec::new() },
+        move |w, parent, _: &()| {
+            let st = st1.clone();
+            look::button(w, parent, "Show older activity", move |w| {
+                let pages = (w.untrack(|w| w.get(st.pages)) + 1).min(queries::MAX_PAGES);
+                w.set(st.pages, pages);
+                rows::open(w, st.sync_sub, InsightQuery::Sync { pages }.to_query());
+            })
+        },
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base() -> Info {
+        Info { connected: true, version: "0.7.0".into(), revision: "unknown".into(), directory: "/data/lince".into(), executable: "/bin/lince".into(), checks_enabled: true, ..Default::default() }
+    }
+
+    #[test]
+    fn the_build_lines_name_what_is_missing() {
+        let lines = build_lines(&base());
+        assert_eq!(&*lines[0], "Version: 0.7.0");
+        assert_eq!(&*lines[1], "Commit: Unstamped build — updates cannot be compared", "IF6");
+        assert_eq!(&*lines[2], "Port / address: Not listening for browser connections");
+        assert_eq!(&*lines[5], "Last updated (file date): Unknown");
+        assert_eq!(&*lines[6], "Last checked: Not checked yet");
+    }
+
+    #[test]
+    fn only_the_supported_actions_are_offered() {
+        let mut i = base();
+        assert_eq!(controls(&i, false), [Control::Check, Control::Automatic], "IF13, IF14");
+        i.availability = Some(Availability::Available);
+        i.can_apply = true;
+        assert_eq!(controls(&i, false), [Control::Download, Control::Check, Control::Automatic], "IF15, IF49");
+        assert_eq!(controls(&i, true), [Control::ParkWaits, Control::Check, Control::Automatic], "IF16");
+        i.phase = Phase::Downloading;
+        assert_eq!(controls(&i, false), [Control::Automatic], "IF49: neither while downloading");
+        assert_eq!(status(&i, false), "Downloading and verifying the update…");
+        i.phase = Phase::Installed;
+        assert_eq!(controls(&i, false), [Control::Restart, Control::Automatic], "IF18");
+        assert_eq!(controls(&i, true), [Control::Automatic], "IF20");
+        assert_eq!(status(&i, true), "Update installed. Log out of Park to use it in your next session.");
+        i.phase = Phase::Idle;
+        i.checks_enabled = false;
+        assert_eq!(controls(&i, false), [Control::Download, Control::ChecksDisabled], "IF12");
+        i.checks_enabled = true;
+        i.server = true;
+        assert_eq!(controls(&i, false), [Control::Download, Control::Check], "IF14: a server has no toggle");
+    }
+
+    #[test]
+    fn the_sync_lines_read_as_the_product_writes_them() {
+        let s = SyncSummary { running: 0, outgoing: 3, incoming: 0, held: 1, seconds: 7 * 86_400 + 5, entries: 1000, ..Default::default() };
+        assert_eq!(summary_line(&s), "0 running · 3 waiting to send · 0 waiting to apply · 1 need attention", "IF51");
+        assert_eq!(limits_line(s.seconds, s.entries), "History limits: 7 days, up to 1000 entries. Pending work is kept separately.", "IF29");
+    }
+}

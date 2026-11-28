@@ -64,6 +64,7 @@ mod heap_audit;
 mod launch;
 mod lesson;
 mod licences;
+mod insight;
 mod life;
 mod memory;
 mod mirror;

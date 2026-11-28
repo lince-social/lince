@@ -1191,6 +1191,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let content_trimmer = trimmer.clone();
     // The Record tools save their Records by uid, through the adapter's map (`records`).
     let content_uids = Arc::clone(&interner);
+    // Whether the program runs as the desktop session, for Information (IF16).
+    let park_session = opts.session;
     let effect_uids = Arc::clone(&interner);
     // Content's poster, for the scripted runs that use a tool's own path (the palette's command).
     let (poster_tx, poster_rx) = mpsc::channel::<lince_content::jobs::Poster>();
@@ -1210,6 +1212,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::boards::install(&mut c.w, first_shown);
         // Life (P-69): the Time Castle and its stopwatch, with the time-zone database.
         crate::life::install(&mut c.w);
+        // Insight (P-69): the edit panel's Information page, Inspection's toggles and the influence report.
+        crate::insight::install(&mut c.w, park_session, content_uids.clone());
         // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
         // emits "open-record" or "edit-extensions"; the Extension Editor from the store too.
         crate::records::install(&mut c.w, content_uids);

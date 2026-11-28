@@ -1,0 +1,290 @@
+//! Insight's typed queries and actions (`lince_tools_insight::{queries, actions}`), answered by
+//! the adapter.
+//!
+//! Both queries are computed results (`super::computed`, P-73): an unchanged result sends nothing.
+//! Information is the Cell's information service as one row; it follows the service's own state,
+//! not the Cell's data, so a task per subscription waits on that state and wakes the adapter's
+//! loop through the channel the notice log uses (`Event::Notices`: the Program's own state
+//! changed), and ends with the subscription. Sync activity is the engine's sync overview, read
+//! again at each sync event, its history read page by page up to the pages asked for. The update
+//! commands go to the update service's queue; the history policy and clearing go to the engine
+//! and the store, as the local session's sync administration does.
+
+use std::sync::Arc;
+
+use lince_tools_insight::actions::InsightAction;
+use lince_tools_insight::queries::{self, Availability, Info, InsightQuery, Line, Phase, SyncSummary};
+use nucleus::sync::{Destination, Direction, Instance, Outcome};
+use serde_json::{Value as J, json};
+
+use super::runs::{Run, RunCtx, Work};
+use crate::bus::{MutationId, MutationOk, Reply, SubId};
+use lince_tools_insight::runs::{InsightRun, SourceAnswer};
+
+/// The Cell's information service as one row.
+pub struct Information {
+    state: Option<tokio::sync::watch::Receiver<cell::information::Information>>,
+    /// Dropped with the subscription: the task that follows the service ends.
+    _alive: tokio::sync::oneshot::Sender<()>,
+}
+
+impl super::computed::Query for Information {
+    /// The service's state changed (its follower wakes the loop as the notice log does).
+    fn concerns(&self, event: &super::computed::Event<'_>, _rows: Option<&[J]>) -> bool {
+        matches!(event, super::computed::Event::Notices)
+    }
+
+    fn rows<'a>(&'a self, _engine: &'a engine::Engine) -> super::computed::Rows<'a> {
+        let info = self.state.as_ref().map(|s| info(&s.borrow())).unwrap_or_default();
+        Box::pin(async move { Ok(vec![row("insight:information", queries::INFORMATION, info.to_json())]) })
+    }
+}
+
+/// This Cell's sync activity.
+pub struct Sync {
+    pages: u32,
+}
+
+impl super::computed::Query for Sync {
+    fn concerns(&self, event: &super::computed::Event<'_>, _rows: Option<&[J]>) -> bool {
+        matches!(event, super::computed::Event::Sync(_))
+    }
+
+    fn rows<'a>(&'a self, engine: &'a engine::Engine) -> super::computed::Rows<'a> {
+        Box::pin(sync_rows(engine, self.pages))
+    }
+}
+
+fn row(uid: &str, kind: &str, data: J) -> J {
+    json!({ "uid": uid, "insight_kind": kind, "insight_data": data.to_string() })
+}
+
+/// The information service's state in the tools' words.
+fn info(i: &cell::information::Information) -> Info {
+    use cell::information::{Availability as A, UpdatePhase as P};
+    let text = |s: &str| Arc::<str>::from(s);
+    Info {
+        connected: true,
+        version: text(&i.version),
+        revision: text(&i.revision),
+        address: i.address.as_deref().map(text),
+        directory: text(&i.directory.display().to_string()),
+        executable: text(&i.executable.display().to_string()),
+        last_updated: i.last_updated.as_deref().map(text),
+        last_checked: i.last_checked.as_deref().map(text),
+        automatic: i.automatic,
+        server: i.server,
+        checks_enabled: i.checks_enabled,
+        phase: match i.phase {
+            P::Idle => Phase::Idle,
+            P::Checking => Phase::Checking,
+            P::Downloading => Phase::Downloading,
+            P::ReadyToRestart => Phase::Installed,
+        },
+        availability: i.update.as_ref().map(|u| match u.availability {
+            A::Unstamped => Availability::Unstamped,
+            A::UpToDate => Availability::UpToDate,
+            A::Available => Availability::Available,
+        }),
+        new_version: i.update.as_ref().map(|u| text(&u.version)).unwrap_or_default(),
+        new_revision: i.update.as_ref().map(|u| text(&u.revision)).unwrap_or_default(),
+        can_apply: i.update.as_ref().is_some_and(|u| u.can_self_apply),
+        // The last check's note on installing, else this build's own (IF10).
+        note: text(i.update.as_ref().map_or(&i.note, |u| &u.self_apply_note)),
+        error: i.error.as_deref().map(text),
+    }
+}
+
+fn destination(instance: &Instance) -> String {
+    match &instance.destination {
+        Destination::Directory { path, .. } => format!("Files: {path}"),
+        Destination::Organ { uid } => format!("Organ: {uid}"),
+        Destination::Interface { .. } => "Interface".into(),
+        Destination::Plugin { provider, .. } => format!("Plugin: {provider}"),
+    }
+}
+
+fn outcome(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Applied => "Applied",
+        Outcome::Delivered => "Delivered",
+        Outcome::Refreshed => "Refreshed",
+        Outcome::Pending => "Waiting",
+        Outcome::Conflict => "Needs attention",
+        Outcome::Failed => "Failed",
+    }
+}
+
+fn direction(direction: Direction) -> &'static str {
+    match direction {
+        Direction::Incoming => "Incoming",
+        Direction::Outgoing => "Outgoing",
+        Direction::Both => "Both ways",
+    }
+}
+
+fn also(part: Option<&String>) -> String {
+    part.map(|p| format!(" · {p}")).unwrap_or_default()
+}
+
+/// The sync section's rows (IF28–IF35): the summary, the queues, the pending items, then the
+/// history newest first, `pages` pages of it at most. A history entry carries when it happened
+/// (UTC), which stays true while the row is shown.
+async fn sync_rows(engine: &engine::Engine, pages: u32) -> Result<Vec<J>, String> {
+    let failed = |e: engine::EngineError| e.to_string();
+    let mut overview = engine.sync_overview(None).await.map_err(failed)?;
+    let page = queries::PAGE as usize;
+    let mut more = overview.history.len() >= page;
+    for _ in 1..pages {
+        let Some(before) = overview.history.last().map(|c| c.seq).filter(|_| more) else { break };
+        let older = engine.sync_overview(Some(before)).await.map_err(failed)?.history;
+        more = older.len() >= page;
+        overview.history.extend(older);
+    }
+    let buffered: u64 = overview.queues.iter().map(|q| q.outgoing).sum();
+    let summary = SyncSummary {
+        running: overview.active.len() as u64,
+        outgoing: overview.outgoing,
+        incoming: overview.incoming,
+        held: overview.held,
+        seconds: overview.retention.seconds,
+        entries: u64::from(overview.retention.max_entries),
+        enabled: overview.retention.enabled,
+        history_error: overview.history_error.as_deref().map(Arc::from),
+        more_pending: (overview.pending.len() as u64) < overview.outgoing.saturating_sub(buffered) + overview.held,
+        more_history: more,
+    };
+    let mut rows = vec![row("insight:sync:summary", queries::SUMMARY, summary.to_json())];
+    for (i, q) in overview.queues.iter().enumerate() {
+        let text = format!("{} · {} incoming · {} outgoing", destination(&q.instance), q.incoming, q.outgoing);
+        rows.push(row(&format!("insight:sync:queue:{i}"), queries::QUEUE, Line { text: text.into(), detail: "".into() }.to_json()));
+    }
+    for p in &overview.pending {
+        let text = format!("{} · {} · {}{}{}", direction(p.direction), destination(&p.instance), outcome(p.outcome), also(p.subject.as_ref()), also(p.message.as_ref()));
+        rows.push(row(&format!("insight:sync:pending:{}", p.id), queries::PENDING, Line { text: text.into(), detail: "".into() }.to_json()));
+    }
+    for c in &overview.history {
+        let at = chrono::DateTime::from_timestamp(c.at, 0).map(|t| t.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default();
+        let text = format!("{} · {} · {} · {} items · {at}{}", direction(c.activity.direction), destination(&c.activity.instance), outcome(c.summary.outcome), c.summary.count, also(c.summary.message.as_ref()));
+        rows.push(row(&format!("insight:sync:history:{}", c.seq), queries::HISTORY, Line { text: text.into(), detail: c.summary.subjects.join(", ").into() }.to_json()));
+    }
+    Ok(rows)
+}
+
+/// Insight's run parser, for `runs::RUNNERS`: `None` for another tool's spec.
+pub fn run(spec: &str, _record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
+    Some(match InsightRun::parse(spec)? {
+        InsightRun::OpenSource { address } => Ok(Box::new(OpenSource { address }) as Box<dyn Run>),
+    })
+}
+
+/// Opening a source (SV7–SV19): the engine's own source command through the local Cell, its
+/// answer handed to the view as it is.
+struct OpenSource {
+    address: Arc<str>,
+}
+
+impl Run for OpenSource {
+    fn start(self: Box<Self>, engine: Arc<engine::Engine>, _ctx: RunCtx) -> Work {
+        Box::pin(async move {
+            let failed = |e: &dyn std::fmt::Display| Arc::<str>::from(e.to_string());
+            // The reference as the backend reads one: its target alone, resolved by the engine.
+            let reference = serde_json::from_value(json!({ "target": &*self.address })).map_err(|e| failed(&e))?;
+            let request = engine::sources::Command::Open { reference, record: None };
+            let outcome = engine.act(engine::actions::Action::Sources { request }, None).await.map_err(|e| failed(&e))?;
+            Ok(Some(Reply::new(SourceAnswer(outcome.data.unwrap_or(J::Null)))))
+        })
+    }
+}
+
+impl super::Adapter {
+    /// Opens Insight query `query` as computed subscription `sub`.
+    pub(super) fn insight_subscribe(&mut self, sub: SubId, query: InsightQuery, demand: &crate::bus::SubDemand) {
+        match query {
+            InsightQuery::Information => {
+                let state = self.runtime.information.as_ref().map(|c| c.state.clone());
+                let (alive, mut gone) = tokio::sync::oneshot::channel::<()>();
+                if let Some(mut follow) = state.clone() {
+                    let changed = self.notices_changed.clone();
+                    tokio::spawn(async move {
+                        loop {
+                            tokio::select! {
+                                _ = &mut gone => return,
+                                r = follow.changed() => {
+                                    if r.is_err() || changed.send(()).is_err() {
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+                self.computed_subscribe(sub, Arc::new(Information { state, _alive: alive }), demand);
+            }
+            InsightQuery::Sync { pages } => self.computed_subscribe(sub, Arc::new(Sync { pages }), demand),
+        }
+    }
+
+    /// Does Insight action `action` and answers its receipt; a refusal carries the reason the
+    /// page shows (IF11, IF17, IF38).
+    pub(super) async fn insight_action(&mut self, id: MutationId, action: InsightAction) {
+        use cell::information::UpdateCommand;
+        let result = match action {
+            InsightAction::CheckUpdates => self.insight_update(UpdateCommand::Check),
+            InsightAction::AutomaticUpdates { on } => self.insight_update(UpdateCommand::Automatic(on)),
+            InsightAction::DownloadUpdate => self.insight_update(UpdateCommand::DownloadAndRestart),
+            InsightAction::SyncKeep { days } => policy(&self.runtime.engine, |r| r.seconds = u64::from(days) * 86_400).await,
+            InsightAction::SyncHistory { on } => policy(&self.runtime.engine, |r| r.enabled = on).await,
+            InsightAction::SyncClear => store::sync_activity::clear(&self.runtime.engine.store.pool).await.map_err(|e| e.to_string()),
+        };
+        self.receipt(id, result.map(|()| MutationOk { record_rev: 0, warnings: Vec::new(), created: None }).map_err(Arc::from));
+    }
+
+    fn insight_update(&self, command: cell::information::UpdateCommand) -> Result<(), String> {
+        match &self.runtime.information {
+            Some(channel) => channel.request(command),
+            None => Err("The update service is not connected.".into()),
+        }
+    }
+}
+
+/// Changes the sync history's policy, keeping what `change` leaves (IF37, IF39).
+async fn policy(engine: &engine::Engine, change: impl FnOnce(&mut nucleus::sync::Retention)) -> Result<(), String> {
+    let mut policy = engine.sync_overview(None).await.map_err(|e| e.to_string())?.retention;
+    change(&mut policy);
+    if !policy.valid() {
+        return Err("Invalid sync history limits".into());
+    }
+    engine.set_sync_history_policy(policy).await.map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_information_row_says_what_the_service_holds() {
+        let i = cell::information::Information {
+            version: "0.7.0".into(),
+            revision: "unknown".into(),
+            directory: "/data/lince".into(),
+            executable: "/bin/lince".into(),
+            address: Some("127.0.0.1:6174".into()),
+            last_updated: None,
+            last_checked: None,
+            automatic: false,
+            server: false,
+            checks_enabled: true,
+            phase: cell::information::UpdatePhase::ReadyToRestart,
+            update: None,
+            note: "This build can replace itself.".into(),
+            error: None,
+        };
+        let info = info(&i);
+        assert!(info.connected && info.phase == Phase::Installed && info.availability.is_none());
+        assert_eq!(&*info.note, "This build can replace itself.", "IF10: before any check, the build's own note");
+        let r = row("insight:information", queries::INFORMATION, info.to_json());
+        let data: J = serde_json::from_str(r["insight_data"].as_str().unwrap_or_default()).unwrap_or(J::Null);
+        assert_eq!(Info::from_json(&data), info);
+    }
+}

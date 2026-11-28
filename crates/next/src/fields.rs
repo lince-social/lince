@@ -11,7 +11,7 @@ use crate::bus::FieldId;
 /// library's rows 18–62, Records 63–79, Life 80–99, the next tool crate from 100. Ids may have
 /// gaps: `id` finds a field by name and fields travel as lists of ids, so nothing assumes
 /// density. Each name and each id appears once.
-pub const FIELDS: [(FieldId, &str); 84] = [
+pub const FIELDS: [(FieldId, &str); 86] = [
     (1, "head"),
     (2, "body"),
     (3, "quantity"),
@@ -109,6 +109,9 @@ pub const FIELDS: [(FieldId, &str); 84] = [
     // Life (97–139): a rule's shared fields; the JSON text of a live list's row (`LifeQuery::Rows`).
     (97, "karma_links"),
     (98, "life_data"),
+    // Insight (500–539): what a row of its queries is, and the JSON text of everything else it holds.
+    (500, "insight_kind"),
+    (501, "insight_data"),
 ];
 
 pub const HEAD: FieldId = 1;
@@ -134,7 +137,7 @@ mod tests {
     /// The fields each tool crate the Program installs reads beyond the Record fields (its own
     /// `FIELDS`, by name: Content never hard-codes an id, `05x`). Every name must have an id in
     /// [`super::FIELDS`]; a tool crate wired into the Program adds its line here (P-69).
-    const TOOL_FIELDS: [(&str, &[&str]); 3] = [("lince-tools-boards", &lince_tools_boards::FIELDS), ("lince-tools-life", &lince_tools_life::FIELDS), ("lince-tools-records", &lince_tools_records::FIELDS)];
+    const TOOL_FIELDS: [(&str, &[&str]); 4] = [("lince-tools-boards", &lince_tools_boards::FIELDS), ("lince-tools-life", &lince_tools_life::FIELDS), ("lince-tools-records", &lince_tools_records::FIELDS), ("lince-tools-insight", &lince_tools_insight::FIELDS)];
 
     #[test]
     fn ids_and_names_agree() {

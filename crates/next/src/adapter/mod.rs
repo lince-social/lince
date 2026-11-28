@@ -14,6 +14,7 @@ pub mod boards;
 pub mod computed;
 pub mod effects;
 mod files;
+mod insight;
 mod life;
 #[cfg(test)]
 mod live_tests;
@@ -510,6 +511,11 @@ impl Adapter {
                     self.boards_subscribe(sub, board, &demand);
                     return;
                 }
+                // Insight's queries: the information service and the sync activity.
+                if let Some(q) = lince_tools_insight::queries::parse(&query) {
+                    self.insight_subscribe(sub, q, &demand);
+                    return;
+                }
                 // Life's queries: a Time Castle's schedule, a stopwatch's Record, the Karma rules.
                 if let Some(q) = lince_tools_life::queries::parse(&query) {
                     self.computed_subscribe(sub, Arc::new(life::Computed(q)), &demand);
@@ -642,6 +648,11 @@ impl Adapter {
                         Err(refusal) => Err(Arc::from(refusal)),
                     };
                     self.receipt(id, result);
+                    return;
+                }
+                // Insight's actions: the update service's commands and the sync history's policy.
+                if let Some(a) = lince_tools_insight::actions::InsightAction::parse(&action) {
+                    self.insight_action(id, a).await;
                     return;
                 }
                 // Life's actions: Karma's are engine actions on the rule; the stopwatch's are journaled

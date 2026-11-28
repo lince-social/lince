@@ -226,7 +226,7 @@ fn theme_canvas(themes: &theme::Themes) -> crate::background::Canvas {
         TokenValue::Number(n) => Some(n),
         TokenValue::Color(_) => None,
     };
-    crate::background::Canvas { background: colour(Token::CanvasBackground), grid: colour(Token::CanvasGrid), spacing: number(Token::GridSpacing), thickness: number(Token::GridThickness) }
+    crate::background::Canvas { background: colour(Token::CanvasBackground), grid: colour(Token::CanvasGrid), spacing: number(Token::GridSpacing), thickness: number(Token::GridThickness), pattern: number(Token::CanvasPattern) }
 }
 
 /// Saved workspace `pid`'s own background and grid colours (its other choices stay).

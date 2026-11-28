@@ -12,9 +12,8 @@
 //! id ([`key`]). The Stage thread gets them at start with the saved workspaces
 //! (`adding::Ext::set_canvas`), so the first frame shows them.
 //!
-//! Not here: the grid's pattern strength (the old `CanvasPattern` token, 0 to 100). The grid
-//! shader already takes a `strength` the Stage fades with zoom; multiplying a workspace's own into
-//! it is a field of `shell::Background` and one line of `stage/compose.rs` (render's).
+//! The grid's pattern strength (the old `CanvasPattern` token, 0 to 100 %) is [`Canvas::pattern`]:
+//! the Stage multiplies it into the grid's fade with zoom (`shell::Background::strength`).
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -36,11 +35,14 @@ pub mod key {
     pub const SPACING: &str = "canvas.grid-spacing";
     /// The grid's line thickness in world units.
     pub const THICKNESS: &str = "canvas.grid-thickness";
+    /// How much of the grid shows, 0 to 100 %.
+    pub const PATTERN: &str = "canvas.grid-pattern";
 }
 
-/// The bounds of the grid's spacing and thickness (the old theme's tokens).
+/// The bounds of the grid's spacing, thickness and pattern strength (the old theme's tokens).
 pub const SPACING: (f32, f32) = (8.0, 128.0);
 pub const THICKNESS: (f32, f32) = (0.5, 4.0);
+pub const PATTERN: (f32, f32) = (0.0, 100.0);
 
 /// What is chosen of a canvas's look; `None` leaves a value to what stands behind it (the theme
 /// behind a workspace, the Stage's default behind the theme).
@@ -50,6 +52,8 @@ pub struct Canvas {
     pub grid: Option<[u8; 3]>,
     pub spacing: Option<f32>,
     pub thickness: Option<f32>,
+    /// How much of the grid shows, 0 to 100 %.
+    pub pattern: Option<f32>,
 }
 
 fn colour(v: Option<&Value>) -> Option<[u8; 3]> {
@@ -75,14 +79,14 @@ impl Canvas {
     /// What `scene` holds for `owner` (`Pid::NIL`: the theme). What does not read is not chosen.
     pub fn of(scene: &Scene, owner: Pid) -> Canvas {
         let get = |k: &str| scene.settings.get(&(owner, Text::from(k)));
-        Canvas { background: colour(get(key::BACKGROUND)), grid: colour(get(key::GRID)), spacing: number(get(key::SPACING), SPACING), thickness: number(get(key::THICKNESS), THICKNESS) }
+        Canvas { background: colour(get(key::BACKGROUND)), grid: colour(get(key::GRID)), spacing: number(get(key::SPACING), SPACING), thickness: number(get(key::THICKNESS), THICKNESS), pattern: number(get(key::PATTERN), PATTERN) }
     }
 
     /// The same choices with the numbers inside their bounds; a number that is not finite is not
     /// chosen.
     pub fn bounded(self) -> Canvas {
         let within = |v: Option<f32>, (min, max): (f32, f32)| v.filter(|v| v.is_finite()).map(|v| v.clamp(min, max));
-        Canvas { spacing: within(self.spacing, SPACING), thickness: within(self.thickness, THICKNESS), ..self }
+        Canvas { spacing: within(self.spacing, SPACING), thickness: within(self.thickness, THICKNESS), pattern: within(self.pattern, PATTERN), ..self }
     }
 
     /// Whether nothing is chosen.
@@ -92,7 +96,7 @@ impl Canvas {
 
     /// These choices over `under`'s.
     pub fn over(self, under: Canvas) -> Canvas {
-        Canvas { background: self.background.or(under.background), grid: self.grid.or(under.grid), spacing: self.spacing.or(under.spacing), thickness: self.thickness.or(under.thickness) }
+        Canvas { background: self.background.or(under.background), grid: self.grid.or(under.grid), spacing: self.spacing.or(under.spacing), thickness: self.thickness.or(under.thickness), pattern: self.pattern.or(under.pattern) }
     }
 
     /// What the Stage draws: the choices over the Stage's default. Colours are the screen's
@@ -100,7 +104,7 @@ impl Canvas {
     pub fn background(self) -> Background {
         let rgba = |c: [u8; 3]| [f32::from(c[0]) / 255.0, f32::from(c[1]) / 255.0, f32::from(c[2]) / 255.0, 1.0];
         let d = Background::default();
-        Background { spacing: self.spacing.map_or(d.spacing, f64::from), thickness: self.thickness.unwrap_or(d.thickness), bg: self.background.map_or(d.bg, rgba), line: self.grid.map_or(d.line, rgba) }
+        Background { spacing: self.spacing.map_or(d.spacing, f64::from), thickness: self.thickness.unwrap_or(d.thickness), bg: self.background.map_or(d.bg, rgba), line: self.grid.map_or(d.line, rgba), strength: self.pattern.map_or(d.strength, |p| (p / 100.0).clamp(0.0, 1.0)) }
     }
 
     /// The scene operations that turn the saved choices `old` of `owner` into these.
@@ -115,6 +119,7 @@ impl Canvas {
         put(key::GRID, self.grid != old.grid, self.grid.map(colour_value));
         put(key::SPACING, self.spacing != old.spacing, self.spacing.map(|v| Value::Float(f64::from(v))));
         put(key::THICKNESS, self.thickness != old.thickness, self.thickness.map(|v| Value::Float(f64::from(v))));
+        put(key::PATTERN, self.pattern != old.pattern, self.pattern.map(|v| Value::Float(f64::from(v))));
         ops
     }
 }
@@ -232,7 +237,7 @@ mod tests {
     fn the_saved_settings_read_back_and_only_what_changed_is_written() {
         let mut scene = Scene::default();
         let ws = Pid(9);
-        let new = Canvas { background: Some([0x12, 0x34, 0x56]), grid: None, spacing: Some(500.0), thickness: Some(f32::NAN) }.bounded();
+        let new = Canvas { background: Some([0x12, 0x34, 0x56]), grid: None, spacing: Some(500.0), thickness: Some(f32::NAN), pattern: None }.bounded();
         assert_eq!(new.spacing, Some(SPACING.1));
         assert_eq!(new.thickness, None);
         let ops = new.ops(Canvas::default(), ws);

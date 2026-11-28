@@ -479,8 +479,9 @@ impl<H: Host> Stage<H> {
                 phase: [(view.camera.centre[0] / bg.spacing).rem_euclid(1.0) as f32, (view.camera.centre[1] / bg.spacing).rem_euclid(1.0) as f32],
                 spacing_px,
                 thickness_px: (bg.thickness * ppu as f32).max(1.0),
-                // Fade out when the spacing falls under 4 device px.
-                strength: ((spacing_px - 2.0) * 0.5).clamp(0.0, 1.0),
+                // Fade out when the spacing falls under 4 device px; the workspace's own pattern
+                // strength (0 to 1) multiplies it.
+                strength: ((spacing_px - 2.0) * 0.5).clamp(0.0, 1.0) * bg.strength.clamp(0.0, 1.0),
                 pad: 0.0,
             };
             views[k] = Some(ViewFrame { id: vi, gpu, grid, target: view.target });

@@ -79,11 +79,14 @@ pub struct Background {
     pub bg: [f32; 4],
     /// Line colour, premultiplied RGBA.
     pub line: [f32; 4],
+    /// How much of the grid shows, 0 (none) to 1 (the old `CanvasPattern` token ÷ 100). It
+    /// multiplies the grid's fade with zoom (`stage/compose.rs`).
+    pub strength: f32,
 }
 
 impl Default for Background {
     fn default() -> Self {
-        Background { spacing: 64.0, thickness: 1.0, bg: [0.075, 0.08, 0.095, 1.0], line: [0.14, 0.15, 0.18, 1.0] }
+        Background { spacing: 64.0, thickness: 1.0, bg: [0.075, 0.08, 0.095, 1.0], line: [0.14, 0.15, 0.18, 1.0], strength: 1.0 }
     }
 }
 

@@ -875,8 +875,8 @@ impl<H: Host> Stage<H> {
     /// colours; `canvas_background.rs` of the old interface) and redraws every output that shows
     /// it. A spacing or thickness that is no positive finite number keeps the value it has, and
     /// so does a colour with a component that is not finite: the grid divides by the spacing.
-    /// False for a workspace the Stage does not hold. The grid's pattern strength is not here:
-    /// it needs the grid's shader (render's).
+    /// False for a workspace the Stage does not hold. The grid's pattern strength (0 to 1) is
+    /// taken when it is finite, brought inside its bounds.
     pub fn set_background(&mut self, workspace: u8, background: crate::shell::Background) -> bool {
         let Some(ws) = self.shell.workspaces.get_mut(workspace as usize) else { return false };
         let mut new = ws.background;
@@ -891,6 +891,9 @@ impl<H: Host> Stage<H> {
         }
         if background.line.iter().all(|c| c.is_finite()) {
             new.line = background.line;
+        }
+        if background.strength.is_finite() {
+            new.strength = background.strength.clamp(0.0, 1.0);
         }
         if new != ws.background {
             ws.background = new;

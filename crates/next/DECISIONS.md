@@ -2162,3 +2162,29 @@ requirement needs it).
     and adding a face later needs `TextSys` (Content's) and the raster worker (render's) to
     take one while running. `FALLBACK_FAMILIES` already names its family and scripts for the
     day the face can be added.
+
+- **P-94 — The product starts this interface on its own data and its own Cell** (the switch,
+  28 November; code and compile checks only, never run). `lib.rs`, `product.rs`, `window.rs`,
+  `backend.rs`, `config.rs`; `crates/lince`; `utils::instance`. The whole account is in
+  `HANDOFF.md`, "The switch".
+  - **A library with two faces.** `product` is what `crates/lince` calls; `development(args)` is
+    the `lince-next` binary's former `main`, unchanged, and holds everything that keeps this
+    program off the owner's data (the refusal, the development directory, the networking
+    re-exec). The product's path has none of that: there the owner's directory is the one to
+    work on. The driver's cases keep their temporary Cells either way.
+  - **The Cell is opened once, by the product, and lent** (`Backend::lent`): the product's
+    start-up around the Cell (options, admin bootstrap, facade, information service, the claim
+    made first) stays the product's, as the old path's `CellHandle` had it. The cost: the
+    window shows only after the Cell is open, not while it opens (`05h` §5 holds for
+    `lince-next`, not yet for the product). Opening the Cell inside the window's `cell-open`
+    thread with the product's steps as a closure would give that back.
+  - **The data directory is the product's, flat**: the Cell's files and the interface's lie in
+    one directory, the scene in `scene/`. The files the port already reads in the product's
+    shape (`interface.lingua`, `park.json`) are then the product's own.
+  - **The relation view is a workload's need, not the window's** (it was the window's since
+    round 1): any other run shows whatever the saved scene holds, and an empty scene gets one
+    workspace. No starting content is invented for a first start beyond the default elements.
+  - **What ends a run is the caller's to carry out** (`window::After`): an owner backup and a
+    restart need the Cell stopped, and only its owner stops it.
+  - **One claim mechanism, outside the interface** (`utils::instance`), so the server, the
+    administration commands and the facade's checks claim without linking the interface.

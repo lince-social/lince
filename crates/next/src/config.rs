@@ -473,6 +473,18 @@ mod tests {
         assert!(check_separate(Path::new("/home/someone/.local/share/lince-next/dev"), Some(owner)).is_ok());
     }
 
+    /// The product's layout: the Cell's data is the data directory itself, the scene `scene/` in
+    /// it; `lince-next`'s keeps the Cell in `cell/`.
+    #[test]
+    fn the_products_cell_is_its_data_directory() {
+        let product = Config::product(PathBuf::from("/home/someone/.config/lince"));
+        assert_eq!(product.cell_dir(), PathBuf::from("/home/someone/.config/lince"));
+        assert_eq!(product.scene_dir(), PathBuf::from("/home/someone/.config/lince/scene"));
+        let development = parse(["--data", "/tmp/x", "help"].map(String::from)).expect("parse");
+        assert_eq!(development.cell_dir(), PathBuf::from("/tmp/x/cell"));
+        assert_eq!(development.scene_dir(), PathBuf::from("/tmp/x/scene"));
+    }
+
     #[test]
     fn arguments() {
         let c = parse(["--data", "/tmp/x", "fixtures", "--records", "50", "--fresh-scene"].map(String::from)).expect("parse");

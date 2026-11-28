@@ -18,6 +18,163 @@ November; its section is below), `crates/journal`, `crates/scene`.
 > (`lesson::set_up_source`, P-51), and `lesson::Handbook::load` refuses to run before that. Tests
 > never load the handbook: they give the engine a handbook of their own. The same holds for any
 > crate that resolves Lince's default directories (P-01: the data directory).
+>
+> Since the switch (below) this is the rule of the **`lince-next` binary and of every test and
+> driven case**. The product (`lince`) runs the same interface on Lince's own data directory, on
+> purpose; nothing in the workstreams ever starts the product.
+
+## The switch (28 November): `lince` starts this interface
+
+**State: written and compile-checked; nothing of it was run** — not the product, not
+`lince-next`, no test. `crates/lince` no longer depends on `lince-sandbox`, `lince-park` or
+`lince-interface`; nothing was deleted (the old crates are still on disk and workspace members).
+
+Compile-checked in the `.#interface` shell, warnings denied: `-p lince` (default features;
+`--no-default-features`; `--features park`; `--no-default-features --features
+park,instinct,facade`), `-p lince-next --lib --bins --tests`, `-p lince-facade --lib --examples`,
+`-p xtask --bins --tests`. No system library was missing. Commits: `782f2857` (claims),
+`bdfe5507` (the library face), `19369961` (the product), `0675ca36` (xtask), `c1abd393`
+(packaging).
+
+### What `lince` starts
+
+| `lince …` | Before | Now |
+| --- | --- | --- |
+| (no mode), `--no-tray` | `lince_sandbox::run_native_interface` | `lince_next::product::run`, `Mode::Window { tray }`: `window::run_on` on the nested host, no script, until the window ends; the tray icon and close-to-tray of `tray.rs` |
+| `--park-nested` (`--park-outputs N`, `--park-duration N`, `-- PROGRAM ARGS`) | `lince_park::nested::run` | `Mode::ParkNested`: `window --session --host nested` (the Compositor, Xwayland, the session's commands), 1,280 × 720, N windows, ended by itself after N seconds when asked |
+| `--park` | `lince_park::session::run`, after `session::reexec_environment` | `Mode::ParkSession`: `window --session` on the displays (`--host drm`), until "Log out of Park". No environment re-exec: each program the session starts gets its environment from `launch.rs` |
+| `-- PROGRAM ARGS` (Park) | `lince_park::launch::Application` | `WindowOptions::applications`: `launch::direct`, literal arguments, no shell |
+| `--showoff` | the old Showoff resource | `Opens::showoff`: `driver::showoff::open` posted to Content once the adapter runs |
+| `--laboratory-fiote` | the old guided test in the window | `Opens::laboratory`: the Laboratory's panel opens; its "Test real Fiote conversation" is the test. The `--laboratory-record/-profile/-model/-reasoning/-separate` options are not carried into the panel |
+| `--laboratory-fiote --laboratory-headless` | the old interface headless (`laboratory::fiote::run_headless`) | backend only, in `crates/lince/src/fiote_laboratory.rs`: `laboratory_prepare`, the greeting as a message, `laboratory_verify`; the options are honoured. Works in a headless build too |
+| `--laboratory-headless` (`--laboratory-output FILE`) | `laboratory::run_headless(StressConfig)` | the driver: `drive --suite all [--report FILE]`. `--laboratory-max-sands` is not read |
+| `drive …` (new) | — | `lince_next::product::drive` → `development(["drive", …])`: the driver starts the calling program again per case, so the product routes `drive` first thing in `main` |
+| `--park-performance-check` | `lince_park::responsiveness::run` | the driver's stress cases on the headless host (`drive --suite stress --host headless`): the nearest counterpart, **not** the same measurements |
+| `--park-power on\|off` | `lince_park::power_client::run` | **not replaced**: the new Compositor has no display-power protocol (no `wlr-output-power-management`). The flag answers with that sentence |
+| `--language TAG` | `lince_interface::i18n` | `lince_i18n::Language::from_tag` |
+| `--server`, admin commands, `lingua`, `--simulation`, `--mcp-stdio` | — | unchanged; their instance claims are `utils::instance::claim_headless` |
+
+The `ui` and `park` features both mean "with `lince-next`" now (a Linux-only dependency): `ui` is
+the window, `park` the two Park modes. On another system `ui` builds a headless program (the
+old window was portable; this interface is not). `instinct` is `cell/instinct` only (the Instinct
+tools are always in the interface); `stuff` is kept as an empty feature (no counterpart).
+
+### The data directory and the Cell
+
+- **The data directory is the product's**, resolved by `crates/lince` exactly as before
+  (`utils::config::lince_data_dir()`, `--directory`). `product::run` builds `Config::product(dir)`:
+  `data_dir` is that directory, `cell_dir()` is the directory itself (not `cell/`), the scene
+  journal is `<data>/scene/`, and the interface's other files lie beside the Cell's:
+  `interface.lingua`, `park.json`, `custom-castles/`, `assets/`, `file-grants.kept`,
+  `picker-folders.json`, `thread-drafts.json`, `ide-drafts/`. The Stage's pipeline cache goes to
+  `utils::config::lince_cache_dir()/stage`. The handbook is the product's own
+  (`lesson::use_product_source`: `LINCE_CONTENT` or Lince's default, the library's catalogue where
+  Lince keeps it).
+- **The Cell is opened once, by `crates/lince`**, as before (`cell::Cell::open` with the
+  product's options, then the admin bootstrap, the facade, `start_information`). The interface
+  is lent it: `Backend::lent(runtime handle, cell.runtime().clone())`, which is what the old path
+  did with `CellHandle`. `window::run_on` takes the lent backend in place of opening one;
+  `Backend::shutdown` stops nothing for a lent Cell; `crates/lince` stops its Cell after
+  `product::run` returns. **Cost:** the product's window shows only once the Cell is open, not
+  while it opens as `lince-next`'s does (`05h` §5; P-94 says how to get that back).
+- **The refusal of the owner's directory** (`config::check_separate`, the `LINCE_DISCOVERY_INTERNET`
+  re-exec, the development data directory) is in `development()` only: the `lince-next` binary
+  and `drive`. It is not on the product's path.
+- **What is left to do after the run** comes back instead of being done inside the window
+  (`window::After`): the owner backup (`Ended::backup`, captured by `crates/lince` with the Cell
+  stopped, as before) and a restart. `lince` restarts through `product::restart`, which keeps the
+  Stage's driver settings out of the new process's environment.
+- **Before any thread**, `crates/lince` calls `product::start_of_process` in a run that shows
+  the interface (the Stage's driver settings, P-66's capability, P-67's base nice value), and
+  `product::backend_priority`: when the frontend cannot be raised, the product's runtime threads
+  take the lowered nice value as they start and the Cell opens on a lowered thread (P-28).
+- **Claims: one mechanism, `utils::instance`** (`claim`, `claim_session`, `claim_headless`), moved
+  out of `tray.rs`. `crates/lince` claims before it opens its Cell and hands the claim to the
+  window, which attaches its listener to the Stage (`tray::attach`). The facade's example and
+  `admin/ailuros.rs` use `claim_headless`. `lince-next` alone still claims inside `window::run_on`.
+
+### What the window had to learn
+
+`window::run` opened on the fixture's relation view and failed without one ("run `lince-next
+fixtures` first"), which a user's data directory never has. Now (`window::run_on`):
+
+- the relation view is needed only by the workloads (a script, a record, `--backend-load`);
+  any other run shows the saved scene as it is. `rel` and `def` are options there;
+- **an empty saved scene (a first start) gets one workspace, "Workspace 1"**, saved first, then
+  its default elements like any other. The old interface's saved workspaces (`interface.json`)
+  are **not imported**;
+- the workspace this function places itself is the relation Area's, else the first not in the
+  trash and not spatial. **Known limit:** that workspace is placed flat; if every kept workspace
+  is spatial, the first one's World is not installed (the others go through `spaces::loads`);
+- the product's run waits for nothing of the workloads (`until_end`) and starts at the saved
+  zoom.
+
+### xtask
+
+- `test-interface [all|protein|edit|input|TAG]` and `check` now run the driver
+  (`cargo run -p lince-next -- drive --suite …`) instead of the old Laboratory's rules.
+- `park session` is unchanged (`lince --park`); `park nested` runs `lince --park-nested`;
+  `park ci` checks `lince` (three feature sets) and `lince-next`, and tests `utils::instance`;
+  `park release` is unchanged.
+- **Removed from `park`** (they only served the old Park; no counterpart was wired):
+  `validate`, `control`, `showoff`, `showoff-ready`, `screenshot`, `clipboard-check`,
+  `protocol-check`, `input-check`, `graphics-check`, `graphics-gate`, `native-check`,
+  `policy-check`, `native-client-check`, `worker-check`, `sync-check`. Their sources
+  (`crates/xtask/src/park/validation.rs`, `park/validation/**`, `park/showoff.rs`) are **left on
+  disk, unreferenced and uncompiled**, for the old interface's removal.
+- Left as they were, still naming the old crates as cargo packages: `check-instinct`
+  (`lince-interface` tests), `design native` and `workspace` (`lince-sandbox` examples).
+  `ui-test` and `android-smoke` drive the mobile app and keep `lince-host`'s `testing`.
+
+### Packaging (edited; **no nix build was made, nothing was evaluated beyond the dev shell**)
+
+- `flake.nix`, `mkLince`: `RUSTC_WORKSPACE_WRAPPER` (the `-Zhigher-ranked-assumptions` wrapper,
+  as CI and `park-next.nix`); the CJK face installed to
+  `share/lince/fonts/NotoSansMonoCJK/` with its licence; `xwayland` on the wrapper's `PATH`
+  (`parkRuntimeTools`); `passthru.lincePark.clearsInheritedCapabilities = true` for the Park
+  build from source. The Park session package was already the product (`lince-park = lince-ui`,
+  whose `lince-park-session` runs `lince --park`).
+- `mkBinaryPackage` copies `share/lince/fonts` when the release has it; `.github/workflows/build.yml`
+  puts the font into the release archive.
+- **Still needed:**
+  - `.github/workflows/build.yml` builds `--example park-responsiveness` of `lince`, which is
+    gone with the dependency on `lince-park` (the "Build Park measurement probe" step and the
+    jobs that consume its archive): that step fails as it is;
+  - the binary package does not declare `clearsInheritedCapabilities` (it may be an older
+    release): declare it once a release from after the switch is pinned;
+  - `xwayland-satellite` and the licences of `bevy-ui` and `smithay-capture` are still installed
+    though the product no longer uses them. The packaging checks (`park-checks.nix`,
+    `launch-checks.nix`) exercise the launcher and the module with fixtures and were left as
+    they are; `park-module.nix`'s comments and `park-validation.md` (not reread) still speak of
+    the Park this replaced, and `park-validation.md` of the removed `cargo xtask park validate`;
+  - `lince-next-park` / `park-next.nix` are now a development package only;
+  - on macOS the `lince-ui` package builds a headless program.
+
+### Not replaced, and why
+
+- `--park-power` (above): no display-power protocol in `crates/compositor`.
+- `lince_park::session::reexec_environment`: no process-wide session environment. Programs the
+  session starts get `WAYLAND_DISPLAY`, `DISPLAY` and the toolkit variables from `launch.rs`;
+  nothing sets `XDG_CURRENT_DESKTOP` or `XDG_SESSION_TYPE` for them, and commands the engine
+  runs inherit the process's environment.
+- The old window's size (800 × 640) and its `interface-assets` directory: the window opens at
+  1,600 × 900 and uses `assets/`.
+- A lowered backend on a thread the Cell starts later from a frontend thread: none known, not
+  checked.
+
+### What still depends on the old crates
+
+| Crate | Depends on | For |
+| --- | --- | --- |
+| `crates/mobile` | `lince-interface` (`ui`, `models`, `images`, `map-presentation`), through it `lince-host` and `lince-presentation-models` | the mobile app: stays |
+| `crates/sandbox` | `lince-interface` | the old window host and its examples: nothing depends on it |
+| `crates/park` | `lince-interface`, `lince-host` | the old Park: nothing depends on it but `park-clients` |
+| `crates/park-clients` | the files `crates/park/examples/{session_probe,capture_probe}.rs` | two client probes |
+| `crates/interface` | `lince-host` | — |
+| `crates/xtask` | `lince-host` (`testing`, for `ui-test` and `android-smoke`); by package name `lince-interface` and `lince-sandbox` (above) | — |
+| `crates/next` (files, not a dependency) | `crates/interface/src/native/freedoom/` (`build.rs`, `spaces/tools/freedoom*`: the engine's C sources, `doom1.wad`, credits) | Freedoom |
+| `crates/cell`, `crates/store` (tests, files) | `crates/interface/tests/fixtures/fiote/*`, `crates/interface/fixtures/showoff-parts.json` | test fixtures |
+| `crates/lince`, `crates/facade` | none | — |
 
 ## State (28 November, round 12; round 13's few changes are under "Round 13")
 

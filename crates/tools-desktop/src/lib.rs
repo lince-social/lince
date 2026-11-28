@@ -19,6 +19,7 @@
 //! | [`tablets`] | touch screens and tablets |
 //! | [`commands`] | external commands and session programs |
 //! | [`displays`] | the displays' arrangement and magnification |
+//! | [`opening`] | the application opening rules: their order, and each rule's editor |
 //!
 //! The pages are hosted by the Customization page of the edit panel through a key the Program
 //! installs ([`Desktop::page`]); the tool has no item of its own.
@@ -27,6 +28,7 @@ pub mod commands;
 pub mod displays;
 pub mod input;
 pub mod model;
+pub mod opening;
 pub mod state;
 pub mod tablets;
 pub mod ui;
@@ -35,7 +37,7 @@ use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
 use lince_controls::look;
-use model::{Change, DisplayRow, ExternalRow, ProgramRow, Section, Tablet};
+use model::{Change, Device, DisplayRow, ExternalRow, ProgramRow, Section, Tablet};
 use state::{Notes, Shared, Sink};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -97,6 +99,35 @@ impl Desktop {
         w.set(self.shared.notes, notes);
     }
 
+    /// The touch screens and tablets connected now, as the host names them; `None` where the
+    /// host names no devices (a window host: the devices are its parent desktop's).
+    pub fn set_devices(&self, w: &mut World, devices: Option<Vec<Device>>) {
+        w.set(self.shared.devices, devices);
+    }
+
+    /// The opening-rule Records as the Program read them: those of the saved order, in order,
+    /// and the others.
+    pub fn set_opening_rules(&self, w: &mut World, rules: opening::model::Rules) {
+        opening::load(w, &self.shared, rules);
+    }
+
+    /// The workspaces and properties an opening rule's editor chooses among.
+    pub fn set_opening_choices(&self, w: &mut World, choices: opening::model::Choices) {
+        w.set(self.shared.opening.choices, choices);
+    }
+
+    /// What the opening rules decide now for each selected program window; `None` where no
+    /// program window can be asked about.
+    pub fn set_opening_matched(&self, w: &mut World, matched: Option<Vec<opening::model::Matched>>) {
+        w.set(self.shared.opening.matched, matched);
+    }
+
+    /// The Program's answer to an opening rule's save: the Record and the revision stored, or
+    /// why nothing was.
+    pub fn opening_saved(&self, w: &mut World, result: Result<(Arc<str>, u64), String>) {
+        opening::editor::saved(w, &self.shared, result);
+    }
+
     /// The Program's answer to a change, in the section's status line.
     pub fn say(&self, w: &mut World, section: Section, text: &str) {
         self.shared.say(w, section, text);
@@ -115,6 +146,7 @@ impl Desktop {
             Section::External => commands::external(w, parent, sh),
             Section::Programs => commands::programs(w, parent, sh),
             Section::Displays => displays::displays(w, parent, sh),
+            Section::Opening => opening::section(w, parent, sh),
         }
     }
 

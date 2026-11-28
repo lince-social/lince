@@ -46,6 +46,8 @@ use crate::adding::Adder;
 use crate::desktop::{Action, Program};
 use crate::input_settings::InputSettings;
 
+mod rules;
+
 /// A settings file's keys.
 type Doc = Map<String, Value>;
 /// A change to a settings file's keys.
@@ -78,6 +80,9 @@ pub trait StageSide {
     fn saved_id(&self, item: lince_wire::ItemId) -> Option<lince_scene::Pid>;
     /// The outputs now.
     fn outputs(&self) -> Vec<Output>;
+    /// The touch screens and tablets the host reads now; `None` where the host reads none of its
+    /// own (a window host: they are its parent desktop's).
+    fn devices(&self) -> Option<Vec<model::Device>>;
     /// Gives the Stage the user's one tiling window gap, logical px (`theme`, the Customization
     /// page's; stage DS-120).
     fn take_tiling_gap(&mut self, px: u16);
@@ -142,6 +147,11 @@ impl<H: Host> StageSide for Stage<H> {
             .map(|d| Output { refresh_mhz: 1_000_000_000_000u64.checked_div(d.period_ns).and_then(|mhz| u32::try_from(mhz).ok()).unwrap_or(0), name: d.name, width: d.width, height: d.height, scale: d.scale })
             .collect()
     }
+
+    fn devices(&self) -> Option<Vec<model::Device>> {
+        let devices = self.absolute_devices()?;
+        Some(devices.into_iter().map(|d| model::Device { identity: Arc::from(d.identity), touch: d.touch, tablet: d.tablet }).collect())
+    }
 }
 
 /// What the program keeps of the desktop settings in Content (`World::ext`).
@@ -204,6 +214,18 @@ pub fn install(w: &mut World, adder: Option<Adder>, data: &Path, physical: bool)
     let installed = Rc::new(Installed { tool, adder, data: data.to_path_buf(), physical, input: RefCell::default() });
     w.set_ext(installed.clone());
     work(w, &installed, Write::Nothing, Answer::Quiet);
+    rules::refresh(w);
+}
+
+/// The opening-rule Records changed, or their order did (`crate::opening`): the list shows them.
+pub fn opening_changed(w: &mut World) {
+    rules::refresh(w);
+}
+
+/// The Stage thread's answer to "which rule matches the selected application" (`Adder::opening_probe`);
+/// `None` with no compositor.
+pub fn opening_probed(w: &mut World, found: Option<Vec<crate::opening::Probe>>) {
+    rules::probed(w, found);
 }
 
 fn interface(edit: impl FnOnce(&mut Doc) + Send + 'static) -> Write {
@@ -223,6 +245,8 @@ fn carry_out(w: &mut World, change: Change) {
     let section = change.section();
     let (write, said) = match change {
         Change::Reload => return work(w, &me, Write::Nothing, Answer::Reloaded),
+        // The opening rules are Records and a list of the interface document (`rules`).
+        Change::Opening(ask) => return rules::carry_out(w, &me, ask),
         Change::Focus(f) => {
             let said = if f.warp && !me.physical { "Saved. Click and pointer focus apply now; cursor warping needs a physical Park session." } else { "Saved. Applies now." };
             (interface(move |doc: &mut Doc| drop(doc.insert("focus".into(), json!({ "click": f.click, "pointer_follow": f.pointer_follow, "warp": f.warp })))), said)
@@ -534,19 +558,19 @@ fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
         let read = read(&data);
         let apply = apply && written.is_ok();
         let input = read.input.clone();
-        let show = move |outputs: Vec<Output>, refused: Vec<String>| {
-            poster.post(move |w: &mut World| shown(w, read, &outputs, replaced, written, &refused, answer));
+        let show = move |outputs: Vec<Output>, devices: Option<Vec<model::Device>>, refused: Vec<String>| {
+            poster.post(move |w: &mut World| shown(w, read, &outputs, devices, replaced, written, &refused, answer));
         };
         match adder {
             Some(adder) => {
                 let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
                     let refused = if apply { stage.apply(&input) } else { Vec::new() };
-                    show(stage.outputs(), refused);
+                    show(stage.outputs(), stage.devices(), refused);
                 });
                 // A Stage that has stopped takes no job: the program is ending.
                 let _ = adder.desktop(job);
             }
-            None => show(Vec::new(), Vec::new()),
+            None => show(Vec::new(), None, Vec::new()),
         }
     });
     if spawned.is_err()
@@ -558,12 +582,17 @@ fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
 
 /// On the Content thread: the editors show what the files hold, the session programs and
 /// external commands just saved are Content's, and `answer` is said.
-fn shown(w: &mut World, read: Read, outputs: &[Output], replaced: Option<crate::desktop::Settings>, written: Result<(), String>, refused: &[String], answer: Answer) {
+#[allow(clippy::too_many_arguments, reason = "what one read of the files and one turn of the Stage thread found, shown in one step")]
+fn shown(w: &mut World, read: Read, outputs: &[Output], devices: Option<Vec<model::Device>>, replaced: Option<crate::desktop::Settings>, written: Result<(), String>, refused: &[String], answer: Answer) {
     let Some(me) = w.ext::<Installed>() else { return };
     if let Some(settings) = replaced {
         crate::desktop::replace(w, settings);
     }
     me.show(w, &read, outputs);
+    // The touch screens and tablets connected now, and what an opening rule's editor chooses
+    // among (the outputs are the displays' rows).
+    me.tool.set_devices(w, devices);
+    rules::choices(w, &me);
     // Overview's lists scroll at their edges at the speed the file holds, from the next drag step.
     lince_tools_workspace::overview::set_edge_speed(w, read.edge_scroll);
     match (answer, written) {

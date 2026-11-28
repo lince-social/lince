@@ -183,6 +183,9 @@ enum Job {
     /// "Reapply opening rules" for the selected program windows (P-90): what was done comes back
     /// through the poster as lines; `command` names the command for a move the Stage refuses.
     ReapplyOpening { command: u32, poster: Poster },
+    /// What the opening rules decide now for the selected program windows (the opening rules'
+    /// list, chunk 5d): answered through the poster; nothing is applied.
+    OpeningProbe(Poster),
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -364,6 +367,12 @@ impl Adder {
     /// say what was done are said through `poster`.
     pub fn reapply_opening(&self, command: u32, poster: Poster) -> bool {
         self.job(Job::ReapplyOpening { command, poster })
+    }
+
+    /// Asks which opening rule matches each selected program window; the desktop settings'
+    /// list hears the answer through `poster`.
+    pub fn opening_probe(&self, poster: Poster) -> bool {
+        self.job(Job::OpeningProbe(poster))
     }
 
     /// Gives the Stage thread the flag that says whether the session is locked (P-88): it sets
@@ -945,6 +954,10 @@ impl Ext {
                         None => vec![crate::desktop::NO_COMPOSITOR.to_string()],
                     };
                     poster.post(move |w: &mut World| w.notices.extend(lines.into_iter().map(Arc::<str>::from)));
+                }
+                Job::OpeningProbe(poster) => {
+                    let found = self.programs.as_ref().map(|p| p.opening_selected(stage));
+                    poster.post(move |w: &mut World| crate::desktop_settings::opening_probed(w, found));
                 }
                 Job::Locked(flag) => {
                     if let Some(p) = self.programs.as_ref() {

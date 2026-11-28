@@ -25,7 +25,7 @@ use lince_stage::stage::Stage;
 use nucleus::window_opening::{Dimension, Properties};
 
 use super::Programs;
-use crate::opening::{Catalog, Decision};
+use crate::opening::{Catalog, Decision, Probe};
 
 /// What the glue keeps of the opening rules.
 #[derive(Debug, Default)]
@@ -50,6 +50,24 @@ impl Programs {
     /// The rules in the user's order (Content's, through `Adder::opening`).
     pub fn set_opening(&mut self, catalog: Catalog) {
         self.opening.catalog = catalog;
+    }
+
+    /// What the rules decide now for each selected program window, by its app id and title as
+    /// they are now. Nothing is applied.
+    pub fn opening_selected<H: Host>(&self, stage: &Stage<H>) -> Vec<Probe> {
+        stage
+            .selected_windows()
+            .into_iter()
+            .filter_map(|id| {
+                let surface = *self.by_stage.get(&id)?;
+                let w = self.windows.get(&surface)?;
+                let title = self.titles.get(&surface).cloned();
+                let name = title.as_deref().map_or_else(|| format!("Window {id}"), str::to_string);
+                let dialog = w.parent.is_some();
+                let decision = if dialog { Decision::default() } else { self.opening.catalog.decide(w.app_id.as_deref(), title.as_deref()) };
+                Some(Probe { name, app_id: w.app_id.clone().unwrap_or_default(), dialog, decision })
+            })
+            .collect()
     }
 
     /// The usable area of the first output, logical px.

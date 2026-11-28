@@ -142,6 +142,11 @@ fn key(dev: &input::Device) -> u64 {
     super::device_key_of(dev.name().as_ref(), dev.id_vendor(), dev.id_product())
 }
 
+/// A device's identity, as its preference is saved under (`device_identity`).
+fn identity(dev: &input::Device) -> String {
+    super::device_identity(dev.name().as_ref(), dev.id_vendor(), dev.id_product())
+}
+
 fn norm(x: f64, y: f64) -> [f64; 2] {
     [x / f64::from(GRID), y / f64::from(GRID)]
 }
@@ -154,9 +159,12 @@ pub fn convert(event: input::Event, cfg: &InputConfig) -> Option<RawInput> {
         E::Device(DeviceEvent::Added(e)) => {
             let mut dev = e.device();
             configure(&mut dev, cfg);
-            RawInput::DeviceAdded { name: dev.name().to_string(), caps: caps_of(&dev) }
+            RawInput::DeviceAdded { name: dev.name().to_string(), identity: identity(&dev), caps: caps_of(&dev) }
         }
-        E::Device(DeviceEvent::Removed(e)) => RawInput::DeviceRemoved { name: e.device().name().to_string() },
+        E::Device(DeviceEvent::Removed(e)) => {
+            let dev = e.device();
+            RawInput::DeviceRemoved { name: dev.name().to_string(), identity: identity(&dev) }
+        }
         E::Keyboard(KeyboardEvent::Key(k)) => RawInput::Key { code: k.key(), pressed: k.key_state() == KeyState::Pressed, seat_count: k.seat_key_count(), t: us(k.time_usec()) },
         E::Pointer(PointerEvent::Motion(m)) => RawInput::Motion { delta: [m.dx(), m.dy()], unaccel: [m.dx_unaccelerated(), m.dy_unaccelerated()], t: us(m.time_usec()) },
         E::Pointer(PointerEvent::MotionAbsolute(m)) => RawInput::MotionAbsolute { norm: norm(m.absolute_x_transformed(GRID), m.absolute_y_transformed(GRID)), t: us(m.time_usec()) },

@@ -1420,6 +1420,12 @@ impl Host for DrmHost {
         self.map_absolute();
     }
 
+    /// The touch screens and tablets libinput has now, at start and after every hot-plug (the
+    /// seat keeps the list from libinput's device events).
+    fn absolute_devices(&self) -> Option<Vec<lince_stage::host::AbsoluteDevice>> {
+        Some(self.seat.absolute_devices())
+    }
+
     fn set_leds(&mut self, caps: bool, num: bool, scroll: bool) {
         if let Some(i) = &mut self.input {
             i.set_leds(caps, num, scroll);

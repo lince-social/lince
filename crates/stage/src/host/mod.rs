@@ -31,6 +31,18 @@ use std::os::fd::BorrowedFd;
 /// The preferences of touch screens and tablets, for hosts (DS-117).
 pub use lince_wire::input::{AbsolutePreference, AbsolutePreferences};
 
+/// A touch screen or tablet a host reads now, as the settings page lists it (the desktop
+/// tools' "Touch and tablets"): data only, nothing is decided from it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AbsoluteDevice {
+    /// The identity its preference is saved under: its name with its vendor and product ids.
+    pub identity: String,
+    /// It is a touch screen.
+    pub touch: bool,
+    /// It is a tablet (a tool or a pad).
+    pub tablet: bool,
+}
+
 /// Index of an output within its host.
 pub type OutputId = usize;
 
@@ -325,6 +337,13 @@ pub trait Host {
     /// none (the default: nothing).
     fn set_absolute_preferences(&mut self, prefs: &AbsolutePreferences) {
         let _ = prefs;
+    }
+
+    /// The touch screens and tablets the host reads now, in the order they were connected, for
+    /// the settings page that lists them. `None` (the default): the host reads no such device
+    /// itself (a window host: they are its parent desktop's).
+    fn absolute_devices(&self) -> Option<Vec<AbsoluteDevice>> {
+        None
     }
 
     /// The top-left corner of output `o` in the host's plane of outputs, logical px, for a host

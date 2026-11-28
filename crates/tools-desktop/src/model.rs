@@ -18,10 +18,12 @@ pub enum Section {
     External,
     Programs,
     Displays,
+    /// The application opening rules: their order, and each rule's editor.
+    Opening,
 }
 
 impl Section {
-    pub const ALL: [Section; 9] = [Section::Displays, Section::Keyboard, Section::Pointer, Section::Tablets, Section::Focus, Section::Gestures, Section::Overview, Section::External, Section::Programs];
+    pub const ALL: [Section; 10] = [Section::Displays, Section::Keyboard, Section::Pointer, Section::Tablets, Section::Focus, Section::Gestures, Section::Overview, Section::External, Section::Programs, Section::Opening];
 
     /// Its place in the per-section arrays.
     pub fn index(self) -> usize {
@@ -35,6 +37,7 @@ impl Section {
             Section::External => 6,
             Section::Programs => 7,
             Section::Displays => 8,
+            Section::Opening => 9,
         }
     }
 
@@ -49,6 +52,7 @@ impl Section {
             Section::External => "External programs",
             Section::Programs => "Session programs",
             Section::Displays => "Displays",
+            Section::Opening => "Application opening rules",
         }
     }
 
@@ -64,6 +68,7 @@ impl Section {
             Section::External => "external programs",
             Section::Programs => "session programs",
             Section::Displays => "display settings",
+            Section::Opening => "opening rules",
         }
     }
 }
@@ -332,6 +337,28 @@ impl Setting for Tablet {
     }
 }
 
+/// A touch screen or tablet connected now, as the host names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Device {
+    /// Its identity: its name with its vendor and product ids, the key of its preference.
+    pub identity: Arc<str>,
+    /// It is a touch screen.
+    pub touch: bool,
+    /// It is a tablet (a tool or a pad).
+    pub tablet: bool,
+}
+
+impl Device {
+    /// What it is, in words.
+    pub fn kind(&self) -> &'static str {
+        match (self.touch, self.tablet) {
+            (true, true) => "touch screen and tablet",
+            (true, false) => "touch screen",
+            _ => "tablet",
+        }
+    }
+}
+
 /// A program to start: an executable, literal arguments (never a shell line) and a working
 /// directory. An empty program is "none chosen".
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -484,6 +511,8 @@ pub enum Change {
     /// Session program `id`; one not chosen removes it.
     Program { id: Arc<str>, command: Command },
     Display { name: Arc<str>, choice: DisplayChoice },
+    /// What the opening rules' list and editor ask ([`crate::opening`]).
+    Opening(crate::opening::model::Ask),
     /// Read both settings files again.
     Reload,
 }
@@ -501,6 +530,7 @@ impl Change {
             Change::External { .. } => Section::External,
             Change::Program { .. } => Section::Programs,
             Change::Display { .. } => Section::Displays,
+            Change::Opening(_) => Section::Opening,
             Change::Reload => return None,
         })
     }

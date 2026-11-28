@@ -72,8 +72,9 @@ pub struct DeviceCaps {
 /// absolute positions are normalised to 0…1 of the device's area.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RawInput {
-    DeviceAdded { name: String, caps: DeviceCaps },
-    DeviceRemoved { name: String },
+    /// `identity`: the device's name with its vendor and product ids ([`device_identity`]).
+    DeviceAdded { name: String, identity: String, caps: DeviceCaps },
+    DeviceRemoved { name: String, identity: String },
     /// `seat_count`: keys of this code held on the whole seat after the event.
     Key { code: u32, pressed: bool, seat_count: u32, t: Ns },
     Motion { delta: [f64; 2], unaccel: [f64; 2], t: Ns },
@@ -165,6 +166,8 @@ pub struct SeatInput {
     /// Tablet tools in reach: the tool, its output and its last point (device px), where its
     /// buttons press.
     tools: Vec<(u64, OutputId, [f64; 2])>,
+    /// The devices libinput has now, in the order they came: identity and what each can do.
+    devices: Vec<(String, DeviceCaps)>,
     pub counts: InputCounts,
 }
 
@@ -217,7 +220,7 @@ pub fn tool_pointer_button(button: u32) -> Option<u32> {
 
 impl SeatInput {
     pub fn new(vt_keys: bool, emergency_exit: bool) -> SeatInput {
-        SeatInput { vt_keys, emergency_exit, held: Vec::new(), kept: Vec::new(), pointer: [0.0, 0.0], buttons: Vec::new(), touches: Vec::new(), absolute_output: None, absolute: Vec::new(), tools: Vec::new(), counts: InputCounts::default() }
+        SeatInput { vt_keys, emergency_exit, held: Vec::new(), kept: Vec::new(), pointer: [0.0, 0.0], buttons: Vec::new(), touches: Vec::new(), absolute_output: None, absolute: Vec::new(), tools: Vec::new(), devices: Vec::new(), counts: InputCounts::default() }
     }
 
     fn ctrl_alt(&self) -> bool {
@@ -259,6 +262,16 @@ impl SeatInput {
     /// (stage DS-117): they apply from the next event.
     pub fn set_absolute(&mut self, maps: Vec<AbsoluteMap>) {
         self.absolute = maps;
+    }
+
+    /// The touch screens and tablets connected now, each with the identity its preference is
+    /// saved under (the settings page lists them; nothing is decided from this).
+    pub fn absolute_devices(&self) -> Vec<lince_stage::host::AbsoluteDevice> {
+        self.devices
+            .iter()
+            .filter(|(_, caps)| caps.touch || caps.tablet_tool || caps.tablet_pad)
+            .map(|(identity, caps)| lince_stage::host::AbsoluteDevice { identity: identity.clone(), touch: caps.touch, tablet: caps.tablet_tool || caps.tablet_pad })
+            .collect()
     }
 
     /// The point of device `device` at `norm`: calibrated by its preference, on the output its
@@ -451,7 +464,13 @@ impl SeatInput {
             }
             RawInput::Switch { kind: SwitchKind::Lid, on, .. } => out.push(HostEvent::Lid { closed: on }),
             RawInput::Switch { .. } => self.counts.dropped += 1,
-            RawInput::DeviceAdded { .. } | RawInput::DeviceRemoved { .. } => {}
+            // The devices there are, for the settings page that lists touch screens and tablets.
+            RawInput::DeviceAdded { ref identity, caps, .. } => self.devices.push((identity.clone(), caps)),
+            RawInput::DeviceRemoved { ref identity, .. } => {
+                if let Some(at) = self.devices.iter().position(|(known, _)| known == identity) {
+                    self.devices.remove(at);
+                }
+            }
         }
     }
 

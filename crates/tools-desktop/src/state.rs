@@ -2,7 +2,7 @@
 //! and its draft (what the user typed and switched), in signals of Content's root scope, so a
 //! page built again starts from the draft it had.
 
-use crate::model::{Command, DisplayChoice, DisplayRow, Draft, ExternalRow, Focus, Gestures, Keyboard, Overview, Pointer, ProgramRow, Section, Setting, Tablet};
+use crate::model::{Command, Device, DisplayChoice, DisplayRow, Draft, ExternalRow, Focus, Gestures, Keyboard, Overview, Pointer, ProgramRow, Section, Setting, Tablet};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::world::World;
 use std::cell::RefCell;
@@ -18,7 +18,7 @@ pub struct Form {
 }
 
 impl Form {
-    fn new(w: &mut World, d: &Draft) -> Form {
+    pub(crate) fn new(w: &mut World, d: &Draft) -> Form {
         let texts = d.texts.iter().map(|t| w.signal(t.clone())).collect();
         let flags = d.flags.iter().map(|f| w.signal(*f)).collect();
         Form { texts, flags, reset: w.signal(0u32) }
@@ -88,6 +88,24 @@ impl<T: Setting> Kept<T> {
     /// The value the draft stands for now, or the rule it breaks.
     pub fn parse(&self, w: &World) -> Result<T, String> {
         T::of(&self.form.peek(w))
+    }
+
+    /// Another value takes the place of the saved one and of the draft, whatever the draft held
+    /// (an editor opened on another thing).
+    pub fn replace(&self, w: &mut World, v: T) {
+        self.form.load(w, &v.draft());
+        w.set(self.saved, v);
+    }
+
+    /// The draft was saved as it stands: it is the saved value now. False when it does not read.
+    pub fn accept(&self, w: &mut World) -> bool {
+        match self.parse(w) {
+            Ok(v) => {
+                w.set(self.saved, v);
+                true
+            }
+            Err(_) => false,
+        }
     }
 }
 
@@ -162,9 +180,13 @@ pub struct Shared {
     pub editing_external: Signal<Arc<str>>,
     pub editing_program: Signal<Arc<str>>,
     /// Each section's status line, by [`Section::index`].
-    pub status: [Signal<Arc<str>>; 9],
+    pub status: [Signal<Arc<str>>; 10],
     /// Whether each section's editor shows.
-    pub open: [Signal<bool>; 9],
+    pub open: [Signal<bool>; 10],
+    /// The opening rules' list and editor.
+    pub opening: crate::opening::State,
+    /// The touch screens and tablets connected now; none while the host names no devices.
+    pub devices: Signal<Option<Vec<Device>>>,
     pub notes: Signal<Notes>,
     pub sink: Sink,
 }
@@ -184,6 +206,7 @@ impl Shared {
         let overview = Kept::new(w, Overview::default());
         let gestures = Kept::new(w, Gestures::default());
         let new_tablet = Kept::new(w, Tablet::default());
+        let opening = crate::opening::State::new(w);
         w.within(root, |w| {
             let empty: Arc<str> = Arc::from("");
             Rc::new(Shared {
@@ -204,6 +227,8 @@ impl Shared {
                 editing_program: w.signal(empty.clone()),
                 status: std::array::from_fn(|_| w.signal(empty.clone())),
                 open: std::array::from_fn(|_| w.signal(false)),
+                opening,
+                devices: w.signal(None),
                 notes: w.signal(Notes::default()),
                 sink,
             })

@@ -38,7 +38,7 @@ use crate::adding::Adder;
 pub const REAPPLY: &str = "window.reapply-opening";
 /// The most rules the order names (the product's limit).
 pub const MAX_RULES: usize = nucleus::window_opening::MAX_RULES;
-const NOT_LOADED: &str = "is loading or is not a Record of this Cell";
+pub(crate) const NOT_LOADED: &str = "is loading or is not a Record of this Cell";
 
 /// One rule of the user's order.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +66,18 @@ pub struct Decision {
     pub matched: Option<Match>,
     /// Why the rules after this point were not asked.
     pub warning: Option<String>,
+}
+
+/// A selected program window and what the rules decide for it now (the opening rules' list:
+/// which rule matches the selected application; `Programs::opening_selected`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Probe {
+    /// The window's title, else "Window" and its number.
+    pub name: String,
+    pub app_id: String,
+    /// A dialog takes no rule: its place is its parent's.
+    pub dialog: bool,
+    pub decision: Decision,
 }
 
 /// The rules in the user's order, as the glue decides with them.
@@ -172,6 +184,8 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, order: Vec<Arc<str>>, 
         w.effect(move |w| {
             let rows = read(w, &installed);
             installed.took(rows);
+            // The opening rules' list shows them (chunk 5d).
+            w.untrack(crate::desktop_settings::opening_changed);
         });
     });
 }
@@ -236,6 +250,27 @@ pub fn save(w: &mut World, record: RecordId, rule: &Rule) -> Result<lince_conten
     rule.validate()?;
     let action = serde_json::json!({ "action": "save-opening", "namespace": crate::adapter::opening::RULE, "extension": rule });
     Ok(w.action(Some(record), &action.to_string()))
+}
+
+/// Asks for the rule Records again (the list's "Refresh rule Records"): an empty result until the
+/// snapshot comes.
+pub fn refresh(w: &mut World) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    let fields: Arc<[FieldId]> = [i.extension, i.head].into_iter().flatten().collect();
+    w.subscribe(i.sub, Arc::from(crate::adapter::opening::query(crate::adapter::opening::RULE)), SubDemand { live: true, window: 0..MOST, fields, keys_only: false });
+}
+
+/// Content's id of the Record `uid` names (the list and the editor name a rule by its uid);
+/// none before the rules are installed.
+pub fn record_of(w: &World, uid: &str) -> Option<RecordId> {
+    let i = w.ext::<Installed>()?;
+    Some(i.uids.lock().unwrap_or_else(PoisonError::into_inner).id(uid))
+}
+
+/// The uid of Record `record` (a rule Record just made), once the adapter named it.
+pub fn uid_of(w: &World, record: RecordId) -> Option<Arc<str>> {
+    let i = w.ext::<Installed>()?;
+    i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(record).cloned()
 }
 
 /// "Reapply opening rules": the glue decides again for the selected program windows and says

@@ -760,6 +760,12 @@ pub fn names_of(w: &World, stages: &[u8]) -> Vec<String> {
     stages.iter().filter_map(|s| f.workspaces.iter().find(|x| x.stage == Some(*s)).map(|x| x.name.to_string())).collect()
 }
 
+/// Every saved workspace out of the trash, with its name, in the model's order (an opening
+/// rule's editor chooses the workspace a new window goes to among them; `desktop_settings`).
+pub fn named(w: &World) -> Vec<(Pid, Arc<str>)> {
+    w.ext::<Shared>().map(|sh| sh.feed.borrow().workspaces.iter().filter(|x| x.trashed.is_none()).map(|x| (x.pid, x.name.clone())).collect()).unwrap_or_default()
+}
+
 /// Overview's items and live previews again after a move the Stage carried out (stage DS-81): the
 /// moved item's button shows in its new card.
 pub fn refresh_overview(w: &mut World, held: Vec<crate::overview::Held>) {

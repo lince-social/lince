@@ -1,7 +1,7 @@
 //! "Touch and tablets": for each touch screen or tablet, the output it is mapped to, its
 //! calibration and its tool buttons, by the device's identity.
 
-use crate::model::{Change, Section};
+use crate::model::{Change, Device, Section, Setting, Tablet};
 use crate::state::{Form, Shared};
 use crate::ui;
 use lince_content::reactive::RtExt;
@@ -35,6 +35,29 @@ fn device(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, key: &Arc<str>) -> No
     col
 }
 
+/// A connected device: what it is and the mapping that applies to it now — its saved preference,
+/// or the host's own mapping when it has none — and a way to start a preference from its
+/// identity.
+fn connected_device(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, d: &Device) -> NodeIdx {
+    let col = look::column(w, parent, 2.0);
+    let (keys, s, shown) = (sh.tablets.keys, sh.clone(), d.clone());
+    look::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, INK, &format!("Connected device {}", d.identity), move |w| {
+        // The preferences' keys are read so the line follows one that is saved or forgotten.
+        let _ = w.with(keys, Vec::len);
+        let effective = match s.tablets.get(&shown.identity) {
+            Some(kept) => w.with(kept.saved, Tablet::summary),
+            None => format!("{} (no saved preference)", Tablet { device: shown.identity.to_string(), ..Tablet::default() }.summary()),
+        };
+        Arc::from(format!("Connected {} · {effective}", shown.kind()))
+    });
+    let (s, identity) = (sh.clone(), d.identity.clone());
+    look::button(w, col, &format!("Write a preference for {}", d.identity), move |w| {
+        s.new_tablet.form.load(w, &Tablet { device: identity.to_string(), ..Tablet::default() }.draft());
+        s.say(w, Section::Tablets, "The device's identity is in “Add a device” below: choose its output, calibration or tool buttons, then save.");
+    });
+    col
+}
+
 pub fn tablets(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     let (keys, notes) = (sh.tablets.keys, sh.notes);
     let s = sh.clone();
@@ -47,13 +70,24 @@ pub fn tablets(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
     };
     ui::section(w, parent, sh, Section::Tablets, summary, move |w, body| {
         ui::note(w, body, "A preference belongs to a device by its identity: its name followed by its vendor and product ids (Wacom One 056a:037a). Two devices of one model share a preference. The calibration is libinput's matrix on the device's 0–1 coordinates: x' = a·x + b·y + c, y' = d·x + e·y + f.");
+        let devices = s.devices;
         look::value_label(w, body, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, look::MUTED, "Touch and tablet availability", move |w| {
-            Arc::from(if w.get(notes).physical {
-                "Preferences apply at once to the devices of this session. The list of connected devices is not available yet: name a device by its identity."
-            } else {
-                "This window host reads no touch screen or tablet of its own. Saved preferences apply in a physical Park session. The list of connected devices is not available yet."
+            let connected = w.with(devices, |d| d.as_ref().map(Vec::len));
+            Arc::from(match (w.get(notes).physical, connected) {
+                (true, Some(0)) => "Preferences apply at once to the devices of this session. No touch screen or tablet is connected now; saved preferences are kept.".to_string(),
+                (true, Some(1)) => "Preferences apply at once to the devices of this session. 1 touch screen or tablet is connected.".to_string(),
+                (true, Some(n)) => format!("Preferences apply at once to the devices of this session. {n} touch screens and tablets are connected."),
+                (true, None) => "Preferences apply at once to the devices of this session. The list of connected devices is not available: name a device by its identity.".to_string(),
+                (false, _) => "This window host reads no touch screen or tablet of its own: they belong to the desktop that shows the window. Saved preferences apply in a physical Park session.".to_string(),
             })
         });
+        // The devices connected now, each with the mapping that applies to it.
+        let connected = look::column(w, body, 4.0);
+        let built = s.clone();
+        look::keyed(w, connected, move |w| w.get(devices).unwrap_or_default(), move |w, p, d: &Device| connected_device(w, p, &built, d));
+        // The list is read with the settings: a device plugged in since shows after this.
+        let refresh = s.clone();
+        look::button(w, body, "Refresh connected devices", move |w| refresh.send(w, Change::Reload));
         let list = look::column(w, body, 8.0);
         let (listed, built) = (s.clone(), s.clone());
         look::keyed(w, list, move |w| w.get(listed.tablets.keys), move |w, p, key: &Arc<str>| device(w, p, &built, key));

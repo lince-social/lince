@@ -3196,6 +3196,12 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 
+    /// The touch screens and tablets the host reads now (the settings page that lists them);
+    /// `None` where the host reads none of its own.
+    pub fn absolute_devices(&self) -> Option<Vec<crate::host::AbsoluteDevice>> {
+        self.host.absolute_devices()
+    }
+
     /// When the input part of the loop must run next: the barrier's deadline or the next key
     /// repeat.
     pub(crate) fn input_deadline(&self) -> Option<Ns> {

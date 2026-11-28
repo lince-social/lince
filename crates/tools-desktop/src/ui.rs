@@ -17,6 +17,14 @@ pub fn note(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     look::paragraph(w, parent, SMALL, MUTED, s)
 }
 
+/// A text button that reads `caption` and is named `name`: a short word in a row of a list
+/// ("Edit"), named after the row it belongs to ("Edit rule Terminals").
+pub fn button(w: &mut World, parent: NodeIdx, caption: &str, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle::default().pad(4.0), look::text(look::BODY, look::ACCENT), caption);
+    look::make_button(w, n, Some(name.into()), f);
+    n
+}
+
 /// A section: its heading, `summary` (what is saved now, kept current), a switch that shows or
 /// hides its editor, the editor's rows from `body` while it shows, and its status line.
 pub fn section(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, s: Section, summary: impl FnMut(&mut World) -> Arc<str> + 'static, body: impl Fn(&mut World, NodeIdx) + 'static) -> NodeIdx {

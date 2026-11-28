@@ -382,10 +382,15 @@ pub fn confirmable(operation: Operation) -> bool {
         // IDE, the document viewer, the terminal, a drop's chooser.
         | O::StepSimulation | O::StopSimulation | O::OpenPracticeFile | O::EditSavePracticeFile | O::InspectLanguageTools | O::NextDocumentPage
         | O::InspectTerminal | O::InspectFileChoices | O::CancelFileChoices
-        // `practice/community.rs`, `practice/disk.rs`: a thread's call bar; file copies
-        // (`tools-sync::blobs`). The Organ, access, mail, discovery, transfers and folder sync
-        // are not reported yet (`tools-instinct/HANDOFF.md`).
+        // Confirmations from the issuing Cell's Organ, sharing, transfer and folder sync controls.
         | O::InspectCalls | O::SendPracticeCopy | O::AcceptPracticeCopy
+        | O::InspectOrgan | O::SwitchOrgan | O::PairContact | O::InspectAccess | O::ShareRecords
+        | O::InspectDevices | O::InspectMail | O::SearchDiscovery | O::PrepareAnnouncement
+        | O::OpenDiscoveryRequest | O::InspectBackup | O::CheckTransfer | O::AgreeTransfer
+        | O::ActivateTransfer | O::PauseTransferRule | O::ExportPracticeFiles | O::EditPracticeFile | O::StopPracticeSync
+        // Recorder playback and a drawn Area's boundary sounds.
+        | O::PreviewRecording | O::StopRecordingPlayback | O::EnableAreaSound
+        | O::AssignAreaSound | O::PreviewAreaSound
         // `practice/visual.rs`, `practice/laboratory_practice.rs`: the view's mode, custom
         // Castles (`castles`), Inspection and the Information page (`tools-insight`), the credits.
         | O::SwitchSpatialView | O::ReturnFlatView | O::SaveCustomCastle | O::AddCustomCastle | O::InspectControl | O::InspectInformation
@@ -440,6 +445,29 @@ pub fn target(operation: Operation) -> Option<lince_tools_workspace::tutorial::T
         O::InspectLanguageTools => (Role::Button, "Language tools"),
         O::SetOperation => (Role::TextInput, lince_tools_files::operation::FIELD_NAME),
         O::SendPracticeMessage => (Role::Button, "Send message"),
+        O::InspectOrgan => (Role::Button, "Inspect this Organ"),
+        O::SwitchOrgan => (Role::Button, "Switch to Organ"),
+        O::PairContact => (Role::Button, "Add known Organ"),
+        O::InspectAccess => (Role::Button, "Inspect effective authority"),
+        O::ShareRecords => (Role::Button, "Sync and inspect shared Record"),
+        O::InspectDevices => (Role::Button, "Inspect devices"),
+        O::InspectMail => (Role::Button, "Inspect outgoing mail"),
+        O::SearchDiscovery => (Role::Button, "Search discovery"),
+        O::PrepareAnnouncement => (Role::Button, "Save announcement draft"),
+        O::OpenDiscoveryRequest => (Role::Button, "Open discovery request"),
+        O::InspectBackup => (Role::Button, "Inspect owner backup"),
+        O::CheckTransfer => (Role::Button, "Check transfer"),
+        O::AgreeTransfer => (Role::Button, "Agree to transfer"),
+        O::ActivateTransfer => (Role::Button, "Activate occurrence"),
+        O::PauseTransferRule => (Role::Button, "Pause transfer rule"),
+        O::ExportPracticeFiles => (Role::Button, "Export practice Records"),
+        O::EditPracticeFile => (Role::Button, "Apply the example file edit"),
+        O::StopPracticeSync => (Role::Button, "Stop file sync"),
+        O::PreviewRecording => (Role::Button, "Play saved"),
+        O::StopRecordingPlayback => (Role::Button, "Stop playback"),
+        O::EnableAreaSound => (Role::Button, "Enable boundary sounds"),
+        O::AssignAreaSound => (Role::Button, "Assign enter sound · recordings/instinct-demo.wav"),
+        O::PreviewAreaSound => (Role::Button, "Preview enter sound"),
         O::SaveCustomCastle => (Role::Button, "Save the selection"),
         O::InspectLaboratory => (Role::Button, "Laboratory"),
         _ => return None,
@@ -471,9 +499,9 @@ mod tests {
             // The tool crates' constants are `lesson::performs`'s: the two lists never overlap.
             assert_eq!(crate::lesson::performs(name), Some(*operation), "{name} reaches the lesson engine");
         }
-        // 74 of the 97 are waited for: 14 in `lesson::confirmable`, 60 here.
-        assert_eq!(NAMES.iter().filter(|(_, o)| confirmable(*o)).count(), 60);
-        assert!(!confirmable(Operation::InspectOrgan) && !confirmable(Operation::CheckTransfer) && !confirmable(Operation::PreviewRecording), "no tool reports these yet");
+        // The remaining 14 operations are confirmed directly by the lesson runner.
+        assert_eq!(NAMES.iter().filter(|(_, o)| confirmable(*o)).count(), 83);
+        assert!(confirmable(Operation::InspectOrgan) && confirmable(Operation::CheckTransfer) && confirmable(Operation::PreviewRecording));
         assert_eq!(performs("complete a task"), None, "the Todo's is the lesson engine's own");
     }
 

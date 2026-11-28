@@ -587,16 +587,63 @@ pub struct ClientCaps {
     /// Screenshots and screen sharing (`ext-image-copy-capture-v1`, `wlr-screencopy-unstable-v1`)
     /// and the list of windows allowed for capture (`ext-foreign-toplevel-list-v1`).
     pub capture: bool,
+    /// Desktop automation (`lince_park_control_v1`, X-11): what the session's owner granted this
+    /// connection. Never part of [`ClientCaps::all`]: a helper gets it by name, one connection at
+    /// a time ([`crate::Compositor::insert_client`]).
+    pub automation: Automation,
 }
 
 impl ClientCaps {
+    /// Every shell global; no desktop automation (see [`ClientCaps::automation`]).
     pub const fn all() -> Self {
-        Self { layer_shell: true, session_lock: true, input_method: true, capture: true }
+        Self { layer_shell: true, session_lock: true, input_method: true, capture: true, automation: Automation::NONE }
     }
 
     pub const fn none() -> Self {
-        Self { layer_shell: false, session_lock: false, input_method: false, capture: false }
+        Self { layer_shell: false, session_lock: false, input_method: false, capture: false, automation: Automation::NONE }
     }
+}
+
+/// What a helper's connection may do through desktop automation (the product's launch
+/// capabilities that the control protocol reads).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Automation(pub u8);
+
+impl Automation {
+    pub const NONE: Automation = Automation(0);
+    /// Read the desktop's state and subscribe to its changes.
+    pub const WINDOW_LIST: Automation = Automation(1);
+    /// Commands that act on windows and items.
+    pub const WINDOW_CONTROL: Automation = Automation(1 << 1);
+    /// Commands that act on outputs.
+    pub const OUTPUT_CONTROL: Automation = Automation(1 << 2);
+    /// Commands that capture the screen.
+    pub const CAPTURE: Automation = Automation(1 << 3);
+    /// Invoke commands at all.
+    pub const DESKTOP_CONTROL: Automation = Automation(1 << 4);
+    /// Commands that start programs.
+    pub const LAUNCH: Automation = Automation(1 << 5);
+
+    pub const fn contains(self, other: Automation) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub const fn with(self, other: Automation) -> Automation {
+        Automation(self.0 | other.0)
+    }
+}
+
+/// A helper's request the caller has to answer ([`crate::Compositor::automation_reply`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct AutomationRequest(pub u64);
+
+/// Who is connected for desktop automation: helpers that may read, helpers that may invoke
+/// commands, and requests not yet answered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AutomationStatus {
+    pub readers: u16,
+    pub controllers: u16,
+    pub pending: u16,
 }
 
 /// A graphics tablet as the host reports it.

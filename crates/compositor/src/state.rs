@@ -220,6 +220,11 @@ pub(crate) struct State {
     /// What the caller asked to focus; the keyboard may be redirected to a grabbing popup.
     pub keyboard_target: Option<SurfaceId>,
     pub pointer_target: Option<SurfaceId>,
+    /// The pointer buttons held, as the caller reported them: released on the seat's own record
+    /// when the caller takes the pointer for a gesture of its own ([`State::pointer_taken`]).
+    pub pointer_buttons: Vec<u32>,
+    /// Desktop automation: the helpers bound to `lince_park_control_v1` (`control`).
+    pub control: crate::control::Control,
     /// Surfaces with an active pointer constraint, with the constraint as last reported.
     pub active_constraints: HashMap<SurfaceId, crate::types::PointerConstraintKind>,
     /// Surfaces a program made a pointer constraint for (it may have destroyed it since): a
@@ -366,6 +371,8 @@ impl State {
             dh.create_global::<State, wlr::zwlr_screencopy_manager_v1::ZwlrScreencopyManagerV1, _>(3, crate::capture::CaptureGlobal);
         }
 
+        // Desktop automation for external helpers (`control`).
+        let control = crate::control::Control::new(&dh);
         Ok(State {
             dh,
             config,
@@ -420,6 +427,8 @@ impl State {
             lock: LockState::Unlocked,
             keyboard_target: None,
             pointer_target: None,
+            pointer_buttons: Vec::new(),
+            control,
             active_constraints: HashMap::new(),
             constrained: HashSet::new(),
             confine_rects: None,

@@ -369,6 +369,7 @@ impl State {
         if self.drag_by_pointer() {
             if !pressed {
                 // No program has the pointer during a drag: Smithay only records the release.
+                self.pointer_buttons.retain(|b| *b != button);
                 ptr.button(self, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time: time_ms, button, state: ButtonState::Released });
                 ptr.frame(self);
                 self.drag_drop();
@@ -384,8 +385,34 @@ impl State {
         let serial = SERIAL_COUNTER.next_serial();
         let client = self.pointer_target.and_then(|t| self.client_of_surface(t));
         self.remember_serial(serial, client);
+        self.pointer_buttons.retain(|b| *b != button);
+        if pressed {
+            self.pointer_buttons.push(button);
+        }
         let state = if pressed { ButtonState::Pressed } else { ButtonState::Released };
         ptr.button(self, &ButtonEvent { serial, time: time_ms, button, state });
+        ptr.frame(self);
+    }
+
+    /// The caller took the pointer from the programs for a gesture of its own — an interactive
+    /// move or resize a program asked for (W-10). The press's implicit grab ends, the program with
+    /// the pointer hears `leave` (a surface holding the active lock keeps it, I-11), and the
+    /// buttons held are released on the seat's record only: no program hears a release, as under
+    /// any compositor, and the next press starts a new implicit grab.
+    pub(crate) fn pointer_taken(&mut self, time_ms: u32) {
+        if self.drag_by_pointer() {
+            return;
+        }
+        let Some(ptr) = self.seat.get_pointer() else { return };
+        ptr.unset_grab(self, SERIAL_COUNTER.next_serial(), time_ms);
+        self.move_pointer(None, time_ms, false);
+        // Still on a surface: a lock kept it, and its program keeps its buttons.
+        if self.pointer_target.is_some() {
+            return;
+        }
+        for button in std::mem::take(&mut self.pointer_buttons) {
+            ptr.button(self, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time: time_ms, button, state: ButtonState::Released });
+        }
         ptr.frame(self);
     }
 

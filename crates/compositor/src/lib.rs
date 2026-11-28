@@ -14,6 +14,7 @@
 
 mod buffer;
 mod capture;
+pub mod control;
 mod datadevice;
 mod event;
 mod geom;
@@ -584,6 +585,31 @@ impl Compositor {
         self.state.drag_cancel();
     }
 
+    // ── desktop automation (`lince_park_control_v1`, X-11) ──────────────────────────────────────
+
+    /// Answers a helper's request ([`Event::AutomationSnapshot`], [`Event::AutomationInvoke`])
+    /// with the reply's JSON, at most [`control::RESPONSE_LIMIT`] bytes. A request that no longer
+    /// waits (its helper left, it was cancelled) takes nothing.
+    pub fn automation_reply(&mut self, request: AutomationRequest, json: &str) {
+        self.state.automation_reply(request, json);
+    }
+
+    /// The desktop's state as helpers read it changed in `scope` (the contract's change bits) and
+    /// is at `revision` now: subscribers are told.
+    pub fn automation_changed(&mut self, revision: u64, scope: u32) {
+        self.state.automation_changed(revision, scope);
+    }
+
+    /// Ends every helper's automation binding ("Revoke automation connections").
+    pub fn automation_revoke(&mut self) {
+        self.state.automation_revoke();
+    }
+
+    /// Helpers bound for automation now, and their unanswered requests.
+    pub fn automation_status(&self) -> AutomationStatus {
+        self.state.automation_status()
+    }
+
     // ── capture (`05u` #14: nothing is captured until allowed) ──────────────────────────────────
 
     /// Allows or forbids capturing a window. Allowed windows are listed for capture clients;
@@ -766,6 +792,14 @@ impl Compositor {
     /// A button (evdev code, e.g. `BTN_LEFT` = 0x110) changed on the surface under the pointer.
     pub fn pointer_button(&mut self, button: u32, pressed: bool, time_ms: u32) {
         self.state.pointer_button(button, pressed, time_ms);
+    }
+
+    /// The caller takes the pointer for a gesture of its own: the interactive move or resize a
+    /// program asked for ([`Event::MoveRequested`], [`Event::ResizeRequested`]). The program with
+    /// the pointer hears `leave`; the buttons held are released on the seat's record, heard by no
+    /// program (W-10). Motion and buttons go nowhere until the caller routes the pointer again.
+    pub fn pointer_taken(&mut self, time_ms: u32) {
+        self.state.pointer_taken(time_ms);
     }
 
     /// A scroll over the surface under the pointer.

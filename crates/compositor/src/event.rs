@@ -259,6 +259,20 @@ pub enum Event {
     /// A frame given earlier is no longer wanted: drop it without answering.
     CaptureFrameCancelled { frame: CaptureFrameId },
 
+    // ── desktop automation (`lince_park_control_v1`, X-11) ──────────────────────────────────────
+    /// A helper asks for a page of the desktop's state: `revision` 0 starts anew, else the one a
+    /// page before gave; `cursor` is where that page ended. Answer with
+    /// [`crate::Compositor::automation_reply`].
+    AutomationSnapshot { request: AutomationRequest, revision: u64, cursor: u32 },
+    /// A helper invokes a command: `body` is the invocation's JSON (at most 16 KiB, not yet
+    /// parsed), `grants` what its connection may do. The session is not locked, and no program's
+    /// popup or input method holds the keyboard. Answer with
+    /// [`crate::Compositor::automation_reply`] in this turn: a request unanswered for 10 s is
+    /// cancelled.
+    AutomationInvoke { request: AutomationRequest, grants: Automation, body: String },
+    /// Helpers connected or left, or requests wait: what the session's owner is shown.
+    AutomationStatusChanged { status: AutomationStatus },
+
     // ── session lock ─────────────────────────────────────────────────────────────────────────
     /// A locker asks to lock. Show lock surfaces (or black) on every presentable output, then
     /// call [`crate::Compositor::confirm_lock`] (`01b` R2).

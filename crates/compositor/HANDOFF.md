@@ -51,6 +51,11 @@ Hot-path costs measured in round 2 (`fast` profile, under the lock, desktop in u
 
 ## 3. Rounds
 
+**Round 7 (28 November; the port to completion: code and `cargo check` only, nothing run).** The
+compositor lines of chunk 5b of `.agents/port-chunks.md`: dialogs and their parents, a program's
+own move, resize, maximise and minimise, desktop automation for helpers, the display settings.
+State of each in §7 "Round 7".
+
 **Round 6 (26 November, evening), queue in order (`main`'s brief): the remaining correctness gaps
 that real programs hit, in park mode.** A late `wl_pointer`'s enter (and the keyboard's and
 selection devices' state for objects made late); a confinement activated mid-batch; a move, not
@@ -160,6 +165,11 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
   `CanvasDragFinished` (X-09); `confirm_lock`,
   `create_activation_token`, `set_capture_allowed`, `capture_done`/`capture_failed`.
 - Xwayland: `start_xwayland` → `XwaylandReady { display }`.
+- A program's own gestures: `MoveRequested` / `ResizeRequested` → the caller's grab, then
+  `pointer_taken` (W-10).
+- Desktop automation (X-11): `ClientCaps::automation` at `insert_client`;
+  `Event::AutomationSnapshot` / `AutomationInvoke` → `automation_reply`; `automation_changed`,
+  `automation_revoke`, `automation_status`; `control::failed_json` and the limits.
 
 ## 6. Known issues and open questions
 
@@ -239,6 +249,14 @@ nix develop .#interface -c env CARGO_TARGET_DIR=/home/user/git/lince-social/linc
 Round 6's queue is done but for item 3's end-to-end test through the real Stage and item 5
 (§7 "Round 6"). Round 5's list was done before it.
 
+0. **Round 7's leftovers** (28 November):
+   - Run round 7's tests and try it nested when testing is allowed again (the list above).
+   - Automation: workspace names and the native item of a context need the Program to tell the
+     glue (as `WindowList` goes the other way); the session programs' launcher should call
+     `AutomationLink::helper` for helpers with capabilities, and `--helper` can go then.
+   - `crates/host/src/display.rs` (display settings: modes, Test, Preview, Keep, Revert,
+     Identify): see §6c.
+
 1. ~~**The field's move, end to end**~~ (done in shell's round 10: the test's program had no data
    device; it passes now, not ignored).
 2. **Recheck game input nested after changes**: `crates/compositor/scripts/next-build.sh build`,
@@ -259,7 +277,63 @@ Round 6's queue is done but for item 3's end-to-end test through the real Stage 
    synchronous round trips when a window maps or changes (§6); XDND adds round trips only when a
    drag reaches or leaves an X11 window, never per motion.
 
+## 6c. Display settings: what is there, and the design for the rest (round 7, not built)
+
+`crates/host/src/display.rs` is the contract of the old display page: heads with their modes,
+position, scale, rotation and adaptive sync; a request (`Test`, `Preview`, `Keep`, `Revert`,
+`Identify`) and its response; a preview that reverts by itself after a timeout unless kept.
+
+- **What the new hosts offer today.** The Stage's `Host` trait gives `OutputDesc` (name, size,
+  period, scale) and nothing that changes a mode. `crates/host-drm` picks each connector's mode
+  when it starts — the one its configuration names (`OutputConfig::mode`, `position`), else the
+  preferred one, tried with a test-only modeset — and has no call to set another while it runs.
+  The nested host's output is its window: its size is the parent compositor's, and there is
+  nothing to set.
+- **So nothing can be built through the existing interfaces** but a read-only list — which
+  desktop automation's snapshot already gives (`Entry::Output`). A mode change needs a new call
+  on the `Host` trait and its KMS implementation: host and GPU-path code (a modeset replaces the
+  swapchain's buffers), which this round may not add and which only the owner can check, on a
+  TTY.
+- **The design, for when it may be built.** (1) `Host::output_modes(o) -> Vec<Mode>` and
+  `Host::set_output(o, OutputSettings) -> Result<(), String>` (mode, scale, rotation, position,
+  adaptive sync), atomic test-only first (`DRM_MODE_ATOMIC_TEST_ONLY`): `Test` is exactly that
+  commit and changes nothing. (2) The Stage owns the Keep-or-Revert timer, not the page: a
+  `Preview` applies the settings, records the previous ones and arms a deadline on the Stage's
+  own timer (15 s, as the old page); `Keep` disarms it and saves; `Revert`, the deadline, a
+  failed first flip, or the Stage's shutdown put the previous settings back. No path applies a
+  mode without the deadline armed, so a mode the display cannot show can never stay. (3)
+  `Identify` is ordinary content: a label pinned to each output's screen layer for a few
+  seconds — no host call. (4) The page is a tool on the content core (a view over the contract's
+  `DisplaySnapshot`, copied as it is), reached from the edit panel; requests go to the Stage as
+  `ShellRequest`s and the snapshot comes back as the window list does. (5) Nested, the page
+  shows the one output read-only and says its size is the parent's.
+
 ## 7. Progress
+## 7. Progress
+
+### Round 7 (28 November; code only, never run)
+
+Every line here was checked with `cargo check --tests` and nothing else: no test ran, on any
+host. The tests written beside the code state what is expected.
+
+- **Dialogs and their parents** (DECISIONS, the glue section; stage DS-96). Built: the glue's
+  `Window::parent`, `Programs::adopt`; the Stage's `shell/program_asks.rs`
+  (`set_window_parent`, the per-turn `window_children_tick`, the follow in `move_row`).
+- **A program's own move, resize, maximise, minimise** (W-10 and the glue section). Built:
+  `Compositor::pointer_taken`; the Stage's `program_move`, `program_resize`,
+  `program_maximise`, `program_minimise`; the glue's four event arms and `maximised_first`.
+- **Desktop automation** (X-11 and the glue section). Built: `src/control.rs` and
+  `protocols/lince-park-control-v1.xml` here; `crates/next/src/programs/automation.rs` (the
+  contract, the snapshot, the permissions, the invocation, `AutomationLink`); the edit panel's
+  Park page shows who is connected and "Revoke automation connections"
+  (`lince_tool_hosts::ParkAutomation`); `lince-next window --helper GRANTS=CMD` starts a helper with
+  grants.
+- **Untested, in order of risk:** `pointer_taken` against Smithay's grab (a click after a
+  program-asked move must reach the window under the pointer); a dialog over a fullscreen
+  parent (pinned over it, back on the canvas when the parent leaves fullscreen); a dialog
+  following a tiled parent to a new slot; the automation protocol end to end with a real client
+  (the old runtime's client is `crates/park/src/control_client.rs`); the Park page's rows.
+- **Not built, with why:** see "Next steps" below.
 
 ### Glue lines by Stage · shell under main's one-off (27 November, the Compositor paused)
 

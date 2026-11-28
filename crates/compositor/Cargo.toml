@@ -43,7 +43,9 @@ demo = ["dep:wayland-client", "dep:wayland-protocols", "dep:wayland-protocols-wl
 
 [dependencies]
 smithay = { version = "=0.7.0", default-features = false, features = ["wayland_frontend", "xwayland"] }
-rustix = { version = "=1.1.6", features = ["event", "fs", "net", "pipe", "process", "time"] }
+rustix = { version = "=1.1.6", features = ["event", "fs", "net", "pipe", "process", "rand", "time"] }
+# The bindings of the desktop-automation protocol (`protocols/lince-park-control-v1.xml`).
+wayland-scanner = "=0.31.11"
 # demo only
 wayland-client = { version = "=0.31.15", optional = true }
 wayland-protocols = { version = "=0.32.13", features = ["client", "staging", "unstable"], optional = true }

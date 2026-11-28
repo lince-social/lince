@@ -259,6 +259,19 @@ something that stands in until a later round.
   itself. The compositor's own process and Xwayland's are never killed. The glue maps a close
   of a not-responding window to it (G-05).
 
+- **W-10 — A program's own move and resize: the caller takes the pointer** (round 7; gap).
+  `xdg_toplevel.move` and `.resize` (and X11's `_NET_WM_MOVERESIZE`) were reported
+  (`MoveRequested`, `ResizeRequested`) and nothing could act on them: Smithay's implicit grab of
+  the press kept the pointer on the program, and the release of a gesture the caller ran itself
+  never reached Smithay, so its record kept the button pressed and the next click's grab never
+  ended. `Compositor::pointer_taken(time)` is what a caller that starts its own move or resize
+  calls: the press's grab ends, the program hears `leave` (a surface holding the active lock keeps
+  the pointer, I-11, and then nothing else happens), and the buttons the caller reported pressed
+  are released on the seat's record with no program focused — no program hears a release, as
+  under wlroots and Mutter. The compositor keeps the pressed buttons itself (`pointer_buttons`):
+  Smithay's handle does not give them. Maximise, minimise and a parent were already reported;
+  the glue now carries them (below). Not run: checked by `cargo check` only.
+
 ## Input
 
 - **I-01 — Coordinates are surface-local; the Stage keeps the implicit grab** (reading of `02e`
@@ -516,6 +529,27 @@ something that stands in until a later round.
   `an_x11_drag_drops_into_a_wayland_program`, `an_x11_drag_drops_on_the_canvas` and
   `an_x11_drag_drops_into_another_x11_program` (real X11 programs, an x11rb source and target).
 
+- **X-11 — Desktop automation: the product's control protocol, its transport here** (round 7;
+  the port of `crates/host/src/control.rs` and the old park-mode runtime's `server/control*`).
+  `lince_park_control_v1` (`protocols/lince-park-control-v1.xml`, the product's file as it is;
+  bindings by `wayland-scanner`) is offered to connections granted `Automation::WINDOW_LIST` or
+  `DESKTOP_CONTROL` and to no other (`ClientCaps::automation`; `ClientCaps::all()` leaves it
+  empty on purpose: every program on the socket would otherwise drive the desktop). `control.rs`
+  keeps the connection's rules with the product's numbers: one binding per connection, 64
+  requests a second with a burst of 32, 16 invocations in flight per binding and 128 in all, 256
+  unacknowledged events (a helper that does not acknowledge is disconnected, never queued for),
+  16 KiB per invocation, 48 KiB per reply in a sealed memory file, a 10 s deadline. It refuses
+  what it can judge alone — permission to read or to invoke, the session locked, a program's
+  popup grab or the input method holding the keyboard — with the product's failure codes and
+  texts. What a snapshot holds and what a command does is the caller's (P-03: text crosses, no
+  schema): `Event::AutomationSnapshot` and `AutomationInvoke`, answered with
+  `automation_reply(request, json)`; `automation_changed(revision, scope)` tells subscribers;
+  `automation_revoke()`; `AutomationStatusChanged` for the owner's view.
+  **Differences from the old runtime:** no worker thread, so no cancellation guards — the caller
+  answers in the turn the request arrives, and the deadline is checked when anything else
+  happens on the display, with no timer of its own; the old runtime's host effects (launch,
+  close, magnification) are commands of the Program's table now.
+
 ## Capture
 
 - **C-01 — Nothing is captured until allowed** (`05u` #14, `01b` R5, `04c` C7.5, `02d` K3).
@@ -594,6 +628,40 @@ something that stands in until a later round.
   `Stage::canvas_drag_finished`, and Content hears `UiEvent::DragOutFinished { item, action }`,
   so a move removes what moved. The release over a program no longer ends the drag for Content.
   The canvas offers copy and move only, so a program's `ask` is taken as copy.
+
+- **Dialogs and their parents** (round 7; the port of `layout/desktop/transients*`). The glue
+  keeps each toplevel's parent (`ToplevelNeedsConfigure`, `ParentChanged`; xdg-shell and X11's
+  `WM_TRANSIENT_FOR` arrive the same way) and tells the Stage once both are shown
+  (`Stage::set_window_parent`, stage DS-96), again when either maps later or the parent changes.
+  The Stage does the rest: the dialog is put over its parent's centre, floats, stays above it,
+  moves as far as it moves, goes to its workspace and — a fullscreen or maximised parent is
+  pinned to the screen — over it in its layer, and is hidden while it is. A dialog takes no
+  saved placement and no place of the cascade in view. **Differences from the old desktop:** the
+  dialog keeps its distance from its parent rather than being re-centred at every layout, and
+  nothing restores a saved dialog to its saved owner (dialogs are not saved).
+- **A program's own requests** (round 7). Move and resize: `Stage::program_move` /
+  `program_resize` turn the press the window holds into the Stage's move or resize grab — the
+  same grab as the user's gesture, so saving, tiles and the program's resize asks (DS-91) are
+  the same code — then `pointer_taken` (W-10). Only a pointer's press starts one; a touch's or a
+  key's request is ignored, and so is one from a window that fills the screen. Maximise:
+  `Stage::program_maximise`, the flag the user's command toggles (the Stage then asks the
+  program for the size, DS-91); asked before the window is shown, it is kept for its map; one
+  that changes nothing is still answered with a configure (xdg-shell wants one). Minimise:
+  `Stage::program_minimise`. An X11 window's requests arrive as the same events.
+- **Desktop automation's contract** (round 7; `crates/next/src/programs/automation.rs`). The
+  JSON types are the product's, copied as they are. The snapshot is what the Stage thread knows:
+  the session, the context (the first output's shown workspace and the program window with the
+  keyboard), the desktop and Park commands of the Program's table with the reason each cannot
+  run, the canvas workspaces in the user's order, the outputs, the shown program windows. It is
+  rebuilt once per dispatch while a helper is bound, never otherwise. An invocation is checked
+  in the product's order (schema, command, permissions, session, captured context, the user's
+  own gesture or edit mode, availability, arguments) and run through `Stage::asked_command`:
+  `applied` for the Stage's own commands, `dispatched` for the Program's. **Gaps, each a plain
+  value rather than a guess:** workspace names are empty (Content has them, not the Stage
+  thread); a context names no native item, only a program window; outputs list their current
+  mode only, at position 0,0; `session.logout` is reported unavailable (the glue is not told
+  whether the program is the session). Grants reach a connection through `AutomationLink::helper`
+  (`--helper GRANTS=CMD` today; the session programs' launcher when the Program ports it).
 
 ## Vendored Smithay
 

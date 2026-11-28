@@ -404,6 +404,11 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
     let first_record = n.area.clone();
     let spatial_kanban=crate::canvas_host::kanban::spatial_region(p,&n.settings);
     w.within(scope, |w| {
+        if spatial_kanban {
+            w.set_area_rules(item, 0, None);
+            w.areas(item, Vec::new());
+            w.set(entry.standing, ui::changes::Standing::UnsupportedPlane);
+        }
         // The filter's query, issued when its text changes (an empty filter asks nothing; the
         // last query stays held until the Area goes).
         let sub = w.own_sub();
@@ -411,7 +416,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         let mut asked: Arc<str> = Arc::from("");
         w.effect(move |w| {
             let filter = w.with(e.spec, |s| Arc::<str>::from(s.filter.trim()));
-            if filter.is_empty() || filter == asked {
+            if spatial_kanban || filter.is_empty() || filter == asked {
                 return;
             }
             asked = filter.clone();
@@ -421,10 +426,9 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         // Stage gave, and again when that, the settings or the matches change.
         let e = entry.clone();
         w.effect(move |w| {
-            let mut spec = w.get(e.spec);
-            if spatial_kanban{spec.enabled=false;}
+            let spec = w.get(e.spec);
             let size = w.item_size(item);
-            let selector = if spec.filter.trim().is_empty() {
+            let selector = if spatial_kanban || spec.filter.trim().is_empty() {
                 None
             } else {
                 let keys = w.sub_keys(sub);
@@ -441,7 +445,9 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                 w.untrack(|w| {
                     let area = def(&spec, size, selector);
                     let depth = area.drawn.as_ref().map_or(0.0, |d| d.depth as f32);
-                    w.areas(item, vec![area]);
+                    if !spatial_kanban {
+                        w.areas(item, vec![area]);
+                    }
                     // Its depth, in a 3D view: the edges of the box below its face, drawn by the
                     // Stage's overlay (the old `topology/areas.rs` volume). Nothing in a flat
                     // view, and nothing while the Stage draws no overlays (its gate).
@@ -453,15 +459,16 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         // Its Record changes: the rules the physics thread decides its crossings with, for the
         // Records its filter matches, and where they stand (enabled, or why not). The Cell's
         // preview and application of each change are the adapter's (`adapter::areas`).
+        if !spatial_kanban {
         let changes_sub=if let Some(q)=text(&n.settings,"kanban.change-filter"){
             let id=w.own_sub();w.hold_query(item,id,Arc::from(q),SubDemand {live:true,window:0..u32::MAX,fields:Arc::from([]),keys_only:true});id
         }else{sub};
         ui::changes::follow(w, &entry, move |w| {
-            if spatial_kanban{return Some(Arc::new(RecordSet::from_query_order(std::iter::empty::<u64>())));}
             let keys = w.sub_keys(changes_sub);
             let records: Vec<u64> = keys.iter().map(|k| w.sub_record(changes_sub, *k).unwrap_or(*k)).collect();
             Some(Arc::new(RecordSet::from_query_order(records)))
         });
+        }
         // Its Area record, saved when the shape, the reach, the depth, whether it is on, or — for
         // a drawn outline, saved in units — its box changes. No undo step, like its settings.
         let e = entry.clone();

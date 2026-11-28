@@ -174,7 +174,12 @@ pub(super) fn expand(scene:&Scene,index:&snapshot::Index,before:&api::Snapshot,a
                 changed!(pos,Pos);changed!(orientation,Orientation);changed!(room,Room);changed!(depth,Depth);changed!(natural,Natural);changed!(group,Group);changed!(flags,Flags);changed!(summary,Summary);
                 if let Some(ar)=item.area.filter(|ar|scene.areas.get(&pid)!=Some(ar)){ops.push(SceneOp::SetArea(Box::new(ar)));}
                 for op in crate::saving::diff(pid,&scene.settings_of(pid).map(|(k,v)|(k.clone(),v.clone())).collect::<Vec<_>>(),&item.settings){ops.push(op);}
-                if b.is_none_or(|old|old.component!=a.component) || spatial_region(old,&item.settings)!=spatial_region(&item.placement,&item.settings){refresh.push(pid);}
+                if old.workspace != item.placement.workspace
+                    || b.is_none_or(|old| old.component != a.component)
+                    || spatial_region(old, &item.settings) != spatial_region(&item.placement, &item.settings)
+                {
+                    refresh.push(pid);
+                }
             }else{
                 ops.push(SceneOp::AddPlacement(Box::new(NewPlacement{placement:item.placement,area:item.area,settings:item.settings,at:ZAt::Top})));
             }
@@ -228,10 +233,10 @@ pub(super) fn capture(s:&Scene,p:&Placement)->Result<Option<(String,Vec<String>)
     Ok(Some((raw,ids.into_iter().collect())))
 }
 
-/// The existing Dynamics plane carries XY position and scale. An off-plane
-/// region keeps its saved transform without registering a flat crossing.
+/// The Stage registers and arranges cards in a world-aligned XY frame. Check
+/// the resolved world pose, including a turn about Z and screen pinning.
 pub(crate) fn spatial_region(p:&Placement,settings:&[(Text,Value)])->bool{
     if !settings.iter().any(|(k,_)|k.as_ref()==OWNER){return false;}
     let [x,y,z,_]=p.orientation.unwrap_or(lince_scene::IDENTITY);
-    p.pos.to_units()[2].abs()>0.0001 || [x,y,z].into_iter().any(|v|v.abs()>0.00001)
+    p.pin.is_some() || p.pos.to_units()[2] != 0.0 || [x,y,z] != [0.0; 3]
 }

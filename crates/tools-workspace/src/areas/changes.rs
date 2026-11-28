@@ -239,6 +239,8 @@ pub enum Standing {
     SwitchedOff,
     /// The Area itself is off.
     AreaOff,
+    /// The authored Kanban Area is outside the frame its crossing solver can use.
+    UnsupportedPlane,
     /// A field of the section holds a text that was not accepted.
     Draft,
     /// The Program has no Cell to save a change to.
@@ -291,7 +293,7 @@ impl Standing {
 
     /// Whether the physics thread holds the Area's rules in this state.
     pub fn configured(self) -> bool {
-        !matches!(self, Standing::Unconfigured | Standing::SwitchedOff | Standing::AreaOff | Standing::Draft | Standing::NoCell)
+        !matches!(self, Standing::Unconfigured | Standing::SwitchedOff | Standing::AreaOff | Standing::UnsupportedPlane | Standing::Draft | Standing::NoCell)
     }
 
     /// Whether "Resume Record changes" applies.
@@ -315,6 +317,7 @@ impl Standing {
             Standing::Unconfigured => "Choose a filter and at least one valid entry or exit change.",
             Standing::SwitchedOff => "Boundary changes switched off.",
             Standing::AreaOff => "Property changes inactive. The Area is off; turn it on to change Records.",
+            Standing::UnsupportedPlane => "Record crossings need an unpinned Area aligned with the workspace canvas at elevation zero.",
             Standing::Draft => "Property changes inactive after an edit that was not saved. Fix the marked field, or press Escape in it.",
             Standing::NoCell => "Connect to a Cell to enable property changes.",
             Standing::Preview => "Preview ready. Enabled property changes allow future crossings to change matching Records. Records already inside stay unchanged until they cross a boundary.",

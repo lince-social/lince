@@ -14,6 +14,7 @@ pub mod moves;
 pub mod placements;
 pub(crate) mod preview_drag;
 pub(crate) mod previews;
+pub(crate) mod program_asks;
 pub(crate) mod recycle;
 pub(crate) mod remove;
 pub(crate) mod saved;

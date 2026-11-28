@@ -1526,3 +1526,8 @@ DR-88).
 
 - `stage/mod.rs`, the request loop: `ShellRequest::Explain { item, query }` sends `DynCmd::Explain` for the item's placement row (`NO_ROW` for an item with none).
 - Dynamics answers Content itself (`DynContentEvent::Influence`); the Stage keeps nothing.
+
+## From the Compositor workstream (28 November; additive, code only, never run)
+
+- `shell/program_asks.rs` (new, DS-96): what a program asks about its own window — `set_window_parent` (a dialog over its parent, above it, moving with it, in its workspace and screen layer, hidden with it), `program_move` / `program_resize` (the press a window holds becomes the Stage's move or resize grab), `program_maximise` / `program_minimise` (the user's flags), and for desktop automation `asked_command`, `asked_command_busy`, `canvas_workspaces`.
+- Hooks, one line each: `Screen::parents` (`shell/screen.rs`), `window_parents_unmapped` in `input_window_unmapped`, `window_children_follow` in `move_row`'s window branch, `window_children_tick` in `input_tick` (`stage/input.rs`); no GPU-path code, nothing per frame while no window has a parent.

@@ -128,6 +128,8 @@ pub(crate) struct Screen {
     /// Elements placed against program windows (`ShellRequest::PinToWindow`, DS-74); a few at
     /// most.
     window_pins: Vec<WindowPinRec>,
+    /// Program windows that belong to another (a dialog and its parent; DS-96, `program_asks`).
+    pub(crate) parents: Vec<crate::shell::program_asks::ParentRec>,
     /// Something that can move a window with an element pinned to it, as it shows, changed since
     /// the elements were last placed: such a window's or element's box or visibility (rows with
     /// `pl_flags::ANCHORED`, seen by `damage_row`), the camera, rectangle or workspace of a view

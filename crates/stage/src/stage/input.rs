@@ -1513,6 +1513,8 @@ impl<H: Host> Stage<H> {
         }
         // The elements pinned to it lose their pin, as a popup its control (DS-74).
         self.window_pins_unmapped(window);
+        // It has no parent any more, and its dialogs belong to none (DS-96).
+        self.window_parents_unmapped(window);
         self.seat.constraints.remove(&window);
         self.seat.program_cursors.remove(&window);
         if matches!(self.seat.grab, Grab::Program { window: w, .. } if w == window) {
@@ -2824,6 +2826,8 @@ impl<H: Host> Stage<H> {
             _ => {
                 // The corner a window keeps while its program resizes goes with it (DS-91).
                 self.window_moved(row, x, y);
+                // The windows that belong to it move as far (DS-96).
+                self.window_children_follow(row, x, y);
                 self.hold_back_row(row);
                 let h = self.shell.placements.half_ext[row as usize];
                 let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
@@ -3294,6 +3298,8 @@ impl<H: Host> Stage<H> {
         self.tiling_tick();
         // Layouts that waited long enough for programs to resize take their slots (DS-91).
         self.sizing_tick(now_ns());
+        // Windows that belong to another are where their parents put them (DS-96).
+        self.window_children_tick();
         // The streams of a workspace no view has shown for 2 s go back (DS-66).
         self.release_hidden(now_ns());
         // A selection's owner that did not answer in time is given up on (DS-90).

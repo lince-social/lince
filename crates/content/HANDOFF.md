@@ -83,6 +83,15 @@ invocations of three runs each: the median of nine, range in brackets):
 | One block edited in a 2,000-block body (C-126) | re-cut around the edit 42.9 µs [38.7–61.5]; the whole cut 2.10 ms [1.65–3.78] |
 | The 2,000-block document read upward, 300 wheel steps of 240 px | median 0.3–0.5 µs, p95 262–459 µs per wheel step (round 4: p95 299–491) |
 
+## Made by the Program under main's one-off (27 November, round 11)
+
+- **components/src/editor.rs:** a document with no file grant is saved by its owner. Ctrl+S sends
+  `editor::SAVE_DOCUMENT` ("save-document") from the root with `SaveDocument { key, text }`. The
+  owner shows `editor::set_status` ("Saving…") and then `editor::saved` (the receipt: "Saved" or
+  "Not saved: why", the text kept). A document nobody owns says nothing. `Doc` keeps its store key
+  (`DocStore::open` sets it). The Program answers effect documents (`editor::effect_doc`) with
+  `SaveEffect` for F5's editor. Test: `ctrl_s_asks_the_owner_of_a_document_of_its_own_to_save_it`.
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

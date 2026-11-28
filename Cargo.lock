@@ -9963,6 +9963,7 @@ dependencies = [
  "lince-content",
  "lince-controls",
  "lince-stage",
+ "lince-tool-hosts",
  "lince-wire",
  "rustc-hash 2.1.3",
  "smallvec",

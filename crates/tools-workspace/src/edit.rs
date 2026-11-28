@@ -277,7 +277,14 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
             look::paragraph(w, page, SMALL, MUTED, "Session status, sharing and desktop automation. Desktop settings are in Customization.");
         }
         Tab::Shortcuts => crate::shortcuts::editor(w, page, m, &st.editor, st.item.get(), if fixed { None } else { Some(4.0 * crate::shortcuts::ROW_H) }),
-        Tab::Customization | Tab::Information | Tab::Areas => {}
+        // Records' Information page, when the Program installed it (`lince_tool_hosts`: the
+        // provider is never a dependency); without it the page shows its heading only.
+        Tab::Information => {
+            if let Some(build) = w.ext::<lince_tool_hosts::InformationPage>() {
+                (build.0)(w, page);
+            }
+        }
+        Tab::Customization | Tab::Areas => {}
     }
 }
 

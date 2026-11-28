@@ -50,6 +50,10 @@ pub type DayChosen = dyn Fn(&mut World, i32);
 /// chosen)`.
 pub type ForDateChoice = dyn Fn(&mut World, NodeIdx, &str, Rc<DayNow>, Rc<DayChosen>);
 
+/// The call of a page of a panel that belongs to no Record: `(world, page)` builds the page's
+/// rows under `page`.
+pub type ForPage = dyn Fn(&mut World, NodeIdx);
+
 /// The assertion editor in saved mode (Boards' E1–E48), hosted by the Record card and the full
 /// Record view: `(world, parent, record, editable)` builds it under `parent` for `record` — one
 /// line per assertion when not `editable` (E3). Its queries are of Content's own range and end
@@ -139,6 +143,20 @@ pub struct WorkTimer(pub Rc<ForRecord>);
 /// "Delete this time entry" — and the "New entry" box.
 #[derive(Clone)]
 pub struct WorkLogs(pub Rc<ForRecord>);
+
+/// Records' Information (IF1–IF54), hosted by the edit panel as its Information tab's page:
+/// `(world, page)` builds the page's rows under the panel's page, below the page's heading. The
+/// page is built each time the tab is chosen and its rows go when another is; what it keeps
+/// (its queries, what the user typed) lives outside those rows, as every tool's view state does.
+/// With none installed the page shows its heading only.
+#[derive(Clone)]
+pub struct InformationPage(pub Rc<ForPage>);
+
+impl std::fmt::Debug for InformationPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("InformationPage")
+    }
+}
 
 impl std::fmt::Debug for WorkTimer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

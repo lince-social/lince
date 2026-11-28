@@ -527,6 +527,47 @@ fn em_the_panel_lists_selected_windows_and_the_dialog_closes_them() {
 /// Group, Ungroup and Detach run the Stage's commands (stage DS-50), under main's one-off for
 /// Content; a refusal's reason shows in the panel until the selection changes.
 #[test]
+fn em_the_information_tab_hosts_the_page_another_tool_builds() {
+    // The Information tab's page is another tool crate's (Records' IF), built through the key the
+    // Program installs (`lince_tool_hosts::InformationPage`); the panel depends on no tool crate
+    // (EL-57).
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let (mut rig, ws, _items) = start([1000.0, 900.0], 1.0);
+    rig.w().set_edit_mode(true);
+    rig.pump();
+    // With no page installed the tab shows its heading only.
+    rig.click(Role::Button, "Information");
+    assert_eq!(Some(rig.d.c.w.peek(ws.panel_state().tab)), Some(Some(Tab::Information)));
+    assert!(rig.has(Role::Label, "Information"));
+    assert!(!rig.has(Role::Label, "Version 1.2.3"));
+    rig.click(Role::Button, "General");
+    // Installed: the page's rows are the provider's, under the heading, inside the panel.
+    let built = Rc::new(Cell::new(0u32));
+    let pressed = Rc::new(Cell::new(0u32));
+    let (b, p) = (built.clone(), pressed.clone());
+    rig.w().set_ext(Rc::new(lince_tool_hosts::InformationPage(Rc::new(move |w: &mut lince_content::world::World, page| {
+        b.set(b.get() + 1);
+        lince_controls::look::label(w, page, 14.0, lince_controls::look::INK, "Version 1.2.3");
+        let p = p.clone();
+        lince_controls::look::button(w, page, "Check for updates", move |_w| p.set(p.get() + 1));
+    }))));
+    rig.click(Role::Button, "Information");
+    assert_eq!(built.get(), 1);
+    let (heading, version, frame) = (rect(&rig, Role::Label, "Information"), rect(&rig, Role::Label, "Version 1.2.3"), rect(&rig, Role::Group, "Edit panel"));
+    assert!(heading[1] + heading[3] <= version[1], "the page's rows come under its heading: {heading:?} {version:?}");
+    assert!(version[0] >= frame[0] && version[0] + version[2] <= frame[0] + frame[2], "inside the panel's frame: {version:?} in {frame:?}");
+    rig.click(Role::Button, "Check for updates");
+    assert_eq!(pressed.get(), 1, "its controls take presses like the panel's own");
+    // Another tab: its rows go. Back: it is built again (a page is built when its tab is chosen).
+    rig.click(Role::Button, "General");
+    assert!(!rig.has(Role::Label, "Version 1.2.3"));
+    rig.click(Role::Button, "Information");
+    assert_eq!(built.get(), 2);
+    assert!(rig.has(Role::Button, "Check for updates"));
+}
+
+#[test]
 fn em_group_buttons_run_the_stages_commands_and_say_why_one_was_refused() {
     use lince_content::vocab::command;
     let (mut rig, _ws, _items) = start([1280.0, 1600.0], 1.0);

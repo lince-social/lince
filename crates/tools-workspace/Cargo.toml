@@ -11,6 +11,9 @@ description = "Tools that act on the workspace, built on the content core as ord
 [dependencies]
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
+# The keys of the parts other tool crates build inside the edit panel (its Information page):
+# looked up with `World::ext`, never a dependency on the crate that provides them.
+lince-tool-hosts = { path = "../tool-hosts" }
 rustc-hash = "=2.1.3"
 
 [dev-dependencies]

@@ -239,6 +239,20 @@ pub fn stage_command(id: &str) -> Option<u32> {
     }
 }
 
+/// The first id of the Program's own commands (P-84): a command of the table the Program runs
+/// and the Stage does not — zoom, the edit mode's toggles, the 3D and flat views, an effect's
+/// editor, the session's end — is bound on the Stage as this plus its place in the table. The
+/// Stage runs none of them, so it delivers a bound chord to Content (stage DS-56), where the
+/// workspace model runs the command as the palette does. A stand-in until the wire names the
+/// range: every id of `lince_wire::screen::command` is 0x0001_xxxx or above 0x8000_0000.
+pub const PROGRAM_BASE: u32 = 0x0002_0000;
+
+/// The Program's own command of the table's `index`-th entry `id`, when the Program runs it and
+/// the Stage does not; `session` as [`unavailable`] takes it.
+pub fn program_command(index: usize, id: &str, scope: Scope, session: bool) -> Option<u32> {
+    (stage_command(id).is_none() && unavailable(id, scope, session).is_none()).then(|| PROGRAM_BASE + index as u32)
+}
+
 /// Whether a command is a held key the Stage reads while it is down (the 3D camera's, DS-68).
 pub fn held(id: &str) -> bool {
     stage_command(id).is_some_and(|c| lince_wire::screen::command::camera_bit(c).is_some())
@@ -320,12 +334,13 @@ fn keysyms(key: &str) -> Vec<u32> {
     out
 }
 
-/// The Stage's bindings for a set of bindings: each command the Stage carries out, with every
-/// keysym of its chord (mods as the wire's bits). Mouse chords are not the Stage's key bindings.
-pub fn stage_bindings(table: &[CommandDef], b: &Bindings) -> Vec<(u32, u32, u32)> {
+/// The Stage's bindings for a set of bindings: each command the Stage carries out, and each the
+/// Program runs itself under its own id ([`program_command`]), with every keysym of its chord
+/// (mods as the wire's bits). Mouse chords are not the Stage's key bindings.
+pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<(u32, u32, u32)> {
     let mut out = Vec::new();
-    for c in table {
-        let (Some(cmd), Some(ch)) = (stage_command(&c.id), b.of(c)) else { continue };
+    for (index, c) in table.iter().enumerate() {
+        let (Some(cmd), Some(ch)) = (stage_command(&c.id).or_else(|| program_command(index, &c.id, c.scope, session)), b.of(c)) else { continue };
         if ch.is_mouse() {
             continue;
         }
@@ -545,8 +560,20 @@ mod tests {
     #[test]
     fn the_stage_binds_the_chords_of_its_commands() {
         let t = table();
-        let d = stage_bindings(&t, &Bindings::default());
+        let d = stage_bindings(&t, &Bindings::default(), false);
         use lince_wire::screen::command;
+        // The Program's own commands (P-84) are bound under their own ids, which the Stage
+        // delivers: Mod+E toggles edit mode; "Log out of Park" (Mod+Shift+E) only in a session.
+        let own = |id: &str, session: bool| t.iter().position(|c| &*c.id == id).and_then(|i| program_command(i, id, t[i].scope, session));
+        let toggle = own("edit.toggle", false).expect("the Program runs it");
+        assert!(d.contains(&(8, 0x65, toggle)) && d.contains(&(8, 0x45, toggle)), "Mod+E, e and E");
+        assert!(toggle >= PROGRAM_BASE && &*t[(toggle - PROGRAM_BASE) as usize].id == "edit.toggle", "its place in the table");
+        assert_eq!(own("view.overview", false), None, "the Stage's own command keeps its id");
+        assert_eq!(own("launch.terminal", true), None, "a command that cannot run is not bound");
+        assert_eq!(own("session.logout", false), None);
+        let logout = own("session.logout", true).expect("it runs in a session");
+        assert!(stage_bindings(&t, &Bindings::default(), true).contains(&(9, 0x65, logout)), "Mod+Shift+E");
+        assert!(!d.iter().any(|b| b.2 == logout), "not outside a session");
         // Delete (and the keypad's) deletes the selection; Ctrl+K opens the palette (k and K).
         assert!(d.contains(&(0, 0xffff, command::DELETE_SELECTION)) && d.contains(&(0, 0xff9f, command::DELETE_SELECTION)));
         assert!(d.contains(&(2, 0x6b, command::OPEN_OPERATION)) && d.contains(&(2, 0x4b, command::OPEN_OPERATION)));
@@ -568,7 +595,7 @@ mod tests {
         assert!(unavailable("camera.forward", Scope::Canvas3d, false).is_some());
         let mut b = Bindings { mod_key: ModKey::Alt, ..Bindings::default() };
         b.set.insert(Arc::from("selection.delete"), None);
-        let a = stage_bindings(&t, &b);
+        let a = stage_bindings(&t, &b, false);
         assert!(a.contains(&(5, 0x20, command::OPEN_OVERVIEW)), "Mod is Alt (4) now");
         assert!(!a.iter().any(|x| x.2 == command::DELETE_SELECTION), "unbound");
     }

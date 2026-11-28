@@ -965,7 +965,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The threads' drafts (P-72), likewise; written by a lowered writer of their own.
     let drafts_file = config.data_dir.join(crate::drafts::FILE);
     let saved_drafts = crate::drafts::read(&drafts_file);
-    let stage_chords = crate::commands::rebind(&crate::commands::stage_bindings(&feed.table, &Default::default()), &crate::commands::stage_bindings(&feed.table, &feed.bindings));
+    let stage_chords = crate::commands::rebind(&crate::commands::stage_bindings(&feed.table, &Default::default(), opts.session), &crate::commands::stage_bindings(&feed.table, &feed.bindings, opts.session));
     let members: Vec<SavedMember> = scene
         .members_of(rel.area)
         .map(|(key, p)| {

@@ -738,7 +738,14 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     w.on_command(lince_wire::screen::command::OPEN_OVERVIEW, Rc::new(move |w: &mut World, _item, _seq| {
         a.held(w.poster(), Box::new(set_overview));
     }));
-    Rc::new(move |w: &mut World, op: Op| {
+    // The Program's own commands by their keys (P-84): the Stage delivers a bound chord of a
+    // command it does not run, and the command runs as the palette runs it.
+    let own: Vec<(u32, Arc<str>)> = {
+        let f = shared.feed.borrow();
+        let session = f.logout.is_some();
+        f.table.iter().enumerate().filter_map(|(i, c)| crate::commands::program_command(i, &c.id, c.scope, session).map(|id| (id, Arc::from(crate::commands::path_of(&c.id))))).collect()
+    };
+    let carry_out: Rc<dyn Fn(&mut World, Op)> = Rc::new(move |w: &mut World, op: Op| {
         let m = shared.tools.model();
         match op {
             Op::RunCommand(path) => {
@@ -878,7 +885,12 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
                 set_workspaces(w, &shared);
             }
         }
-    })
+    });
+    for (command, path) in own {
+        let run = carry_out.clone();
+        w.on_command(command, Rc::new(move |w: &mut World, _item, _seq| run(w, Op::RunCommand(path.clone()))));
+    }
+    carry_out
 }
 
 /// Turns Stage workspace `ws` to 3D or flat (P-55): the Stage thread turns it and saves its mode;
@@ -947,15 +959,15 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
 /// once written, the Stage rebinds and the model takes them; on failure the old ones stay and a
 /// notice says why.
 fn save_bindings(w: &mut World, shared: &Shared, b: Bindings, adder: Adder) {
-    let (table, path, before) = {
+    let (table, path, before, session) = {
         let f = shared.feed.borrow();
-        (f.table.clone(), f.bindings_path.clone(), f.bindings.clone())
+        (f.table.clone(), f.bindings_path.clone(), f.bindings.clone(), f.logout.is_some())
     };
     let poster = w.poster();
     let spawned = std::thread::Builder::new().name("bindings-save".into()).spawn(move || {
         let written = crate::commands::write(&table, &path, &b);
         if written.is_ok() {
-            let (old, new) = (crate::commands::stage_bindings(&table, &before), crate::commands::stage_bindings(&table, &b));
+            let (old, new) = (crate::commands::stage_bindings(&table, &before, session), crate::commands::stage_bindings(&table, &b, session));
             adder.bind(crate::commands::rebind(&old, &new));
         }
         poster.post(move |w: &mut World| {

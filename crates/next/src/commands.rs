@@ -255,10 +255,14 @@ pub fn id_of(path: &str) -> Option<&'static str> {
 }
 
 /// Why a command cannot run in the new core yet, if it cannot (the palette shows it, SK4). The 3D
-/// camera's commands are held keys: bound, never run once from the palette.
-pub fn unavailable(id: &str, scope: Scope) -> Option<&'static str> {
+/// camera's commands are held keys: bound, never run once from the palette. `session`: the
+/// program runs as the desktop session (`window --session`), where "Log out of Park" runs.
+pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str> {
     if held(id) {
         return Some("Hold its key while the pointer is over the 3D view.");
+    }
+    if session && id == "session.logout" {
+        return None;
     }
     if stage_command(id).is_some() || matches!(id, "view.zoom-in" | "view.zoom-out" | "view.spatial" | "view.flat" | "edit.toggle" | "edit.toggle-native" | "effect.edit") {
         return None;
@@ -284,8 +288,9 @@ fn shown_name(c: &CommandDef, undo: &UndoNames) -> Arc<str> {
 }
 
 /// The palette's desktop commands (OP14–OP16): every command with its binding in physical keys,
-/// its scope and why it cannot run now; Undo and Redo named by what they would do (`undo`).
-pub fn rows(table: &[CommandDef], b: &Bindings, undo: &UndoNames) -> Vec<CommandRow> {
+/// its scope and why it cannot run now; Undo and Redo named by what they would do (`undo`);
+/// `session`: as [`unavailable`] takes it.
+pub fn rows(table: &[CommandDef], b: &Bindings, undo: &UndoNames, session: bool) -> Vec<CommandRow> {
     table
         .iter()
         .map(|c| CommandRow {
@@ -293,7 +298,7 @@ pub fn rows(table: &[CommandDef], b: &Bindings, undo: &UndoNames) -> Vec<Command
             label: shown_name(c, undo),
             binding: Arc::from(b.of(c).map_or_else(|| "Unbound".to_string(), |ch| ch.physical_text(b.mod_key))),
             scope: Arc::from(c.scope.label()),
-            unavailable: unavailable(&c.id, c.scope).map(Arc::from),
+            unavailable: unavailable(&c.id, c.scope, session).map(Arc::from),
         })
         .collect()
 }
@@ -478,9 +483,12 @@ mod tests {
         assert_eq!(ids.len(), 146, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
         assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [4, 10, 93, 39]);
-        assert!(unavailable("effect.edit", Scope::Interface).is_none(), "it runs");
+        assert!(unavailable("effect.edit", Scope::Interface, false).is_none(), "it runs");
+        // "Log out of Park" runs in the desktop session only (P-82); the other Park commands wait.
+        assert!(unavailable("session.logout", Scope::Park, false).is_some() && unavailable("session.logout", Scope::Park, true).is_none());
+        assert!(unavailable("session.lock", Scope::Park, true).is_some());
         // Undo and Redo are named by what they would do, when there is something (P-71).
-        let name = |id: &str, undo: &UndoNames| rows(&t, &Bindings::default(), undo).into_iter().find(|r| &*r.path == path_of(id)).map(|r| r.label.to_string());
+        let name = |id: &str, undo: &UndoNames| rows(&t, &Bindings::default(), undo, false).into_iter().find(|r| &*r.path == path_of(id)).map(|r| r.label.to_string());
         let nothing: UndoNames = (None, None);
         assert_eq!(name("edit.undo", &nothing).as_deref(), Some("Undo"));
         let both: UndoNames = (Some(Arc::from("move of 'Kanban'")), Some(Arc::from("removal of 3 items")));
@@ -496,7 +504,7 @@ mod tests {
         assert_eq!(stage_command("item.move-up-arrow"), Some(lince_wire::screen::command::MOVE_UP));
         assert_eq!(stage_command("item.minimize"), Some(lince_wire::screen::command::MINIMISE));
         assert_eq!(stage_command("edit.undo"), Some(lince_wire::screen::command::UNDO));
-        assert!(unavailable("view.spatial", Scope::Desktop).is_none() && unavailable("view.flat", Scope::Desktop).is_none(), "both run");
+        assert!(unavailable("view.spatial", Scope::Desktop, false).is_none() && unavailable("view.flat", Scope::Desktop, false).is_none(), "both run");
         for (c, raw) in t.iter().zip(TABLE.iter()) {
             assert_eq!(c.default.is_some(), !raw.3.is_empty(), "{}'s default reads", c.id);
             if let Some(d) = &c.default {
@@ -550,14 +558,14 @@ mod tests {
         assert_eq!(stage_command("workspace.previous"), Some(command::WORKSPACE_PREVIOUS));
         assert_eq!(stage_command("workspace.select-9"), Some(command::select_workspace(8)));
         assert_eq!(stage_command("workspace.select-0"), None);
-        assert!(unavailable("workspace.next", Scope::Desktop).is_none(), "the palette runs it");
+        assert!(unavailable("workspace.next", Scope::Desktop, false).is_none(), "the palette runs it");
         // The 3D camera's held keys (DS-68): W forward (w and W), the arrows turn, no modifier; the
         // palette does not run them once.
         assert!(d.contains(&(0, 0x77, command::CAMERA_FORWARD)) && d.contains(&(0, 0x57, command::CAMERA_FORWARD)));
         assert!(d.contains(&(0, 0x71, command::CAMERA_DOWN)) && d.contains(&(0, 0x65, command::CAMERA_UP)));
         assert!(d.contains(&(0, 0xff51, command::CAMERA_TURN_LEFT)) && d.contains(&(0, 0xff52, command::CAMERA_TURN_UP)));
         assert!(held("camera.forward") && held("camera.look-down") && !held("workspace.next"));
-        assert!(unavailable("camera.forward", Scope::Canvas3d).is_some());
+        assert!(unavailable("camera.forward", Scope::Canvas3d, false).is_some());
         let mut b = Bindings { mod_key: ModKey::Alt, ..Bindings::default() };
         b.set.insert(Arc::from("selection.delete"), None);
         let a = stage_bindings(&t, &b);

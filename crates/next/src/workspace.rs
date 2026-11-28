@@ -163,6 +163,9 @@ pub struct Feed {
     /// the labels the palette's Undo and Redo show; without a journal, the plain names.
     pub undo: Option<lince_journal::UndoLabels>,
     pub undo_shown: crate::commands::UndoNames,
+    /// The desktop session's end (`window --session`, P-82): "Log out of Park" tells the main
+    /// thread through it; `None` in any other run, where that command does not run.
+    pub logout: Option<std::sync::mpsc::Sender<()>>,
 }
 
 fn bool_of(scene: &Scene, k: &str, default: bool) -> bool {
@@ -222,7 +225,7 @@ impl Feed {
             Ok(b) => (b, None),
             Err(e) => (Bindings::default(), Some(Arc::from(format!("The shortcuts file could not be read: {e}")))),
         };
-        Feed { outputs: Vec::new(), save_outputs: false, workspaces, active, settings, table, bindings, bindings_path, bindings_error, folders: crate::folders::Kept::default(), folders_writer: None, undo: None, undo_shown: Default::default() }
+        Feed { outputs: Vec::new(), save_outputs: false, workspaces, active, settings, table, bindings, bindings_path, bindings_error, folders: crate::folders::Kept::default(), folders_writer: None, undo: None, undo_shown: Default::default(), logout: None }
     }
 
     /// Output `o` shows Stage workspace `stage` now: its record follows, and the operation that
@@ -557,7 +560,7 @@ pub fn set_commands(w: &mut World) {
     let Some(sh) = w.ext::<Shared>() else { return };
     let rows = {
         let f = sh.feed.borrow();
-        crate::commands::rows(&f.table, &f.bindings, &f.undo_shown)
+        crate::commands::rows(&f.table, &f.bindings, &f.undo_shown, f.logout.is_some())
     };
     w.set(sh.tools.model().commands, rows);
 }
@@ -917,6 +920,15 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
         "edit.toggle" | "edit.toggle-native" => {
             let on = tools.edit_mode(w);
             w.set_edit_mode(!on);
+        }
+        // The desktop session ends (P-82): the main thread stops the Stage as at the end of
+        // any run, so what is saved is saved.
+        "session.logout" => {
+            if let Some(sh) = w.ext::<Shared>()
+                && let Some(logout) = &sh.feed.borrow().logout
+            {
+                let _ = logout.send(());
+            }
         }
         // F5's editor for the first selected item that shows a Record (P-78).
         "effect.edit" => {

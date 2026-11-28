@@ -775,6 +775,16 @@ struct StageSetup {
 /// The size a new program window without a saved placement is configured to, logical px (P-19).
 const NEW_WINDOW: [f32; 2] = [900.0, 600.0];
 
+/// Tells a session's wait that the Stage thread ended, however it ended (its closure returning,
+/// an early error, a panic unwinding).
+struct Ended(mpsc::Sender<()>);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        let _ = self.0.send(());
+    }
+}
+
 /// The relation Area, a saved placement, and its saved members (R27) on the Stage: the Area's
 /// item, with every one placed added to `placed` by its persistent id.
 /// - Content declares the Area a Protein Area; its graph arrangement makes the workspace's
@@ -1086,10 +1096,19 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
     let on_displays = opts.host == crate::config::Host::Drm;
+    // The desktop session's end (`--session`, P-82): "Log out of Park" on the Content thread, or
+    // the Stage's own end; the main thread sleeps on it, so a session at rest wakes nothing.
+    let (session_end, session_ended) = mpsc::channel::<()>();
+    let stage_ended = session_end.clone();
+    if opts.session {
+        feed.logout = Some(session_end);
+    }
     let stage_join = thread::Builder::new().name("stage".into()).spawn(move || -> Result<(lince_stage::stage::StageReport, Option<programs::ProgramStats>), String> {
         if let Some(plan) = plan {
             let _ = plan.apply(crate::priority::Class::Stage);
         }
+        // Whatever ends the Stage ends a session's wait.
+        let _ended = Ended(stage_ended);
         match back_to_back {
             // Back to back: a headless output at 1000 Hz, so that frames follow each other at
             // once: their cost, and the headroom under the display's rate.
@@ -1991,7 +2010,14 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         phases.push(Phase { name: "element removal", start, end: now() });
         elements_removed = Some(serde_json::json!({ "selected_by": "edit mode, a press on its body between its controls", "keyboard_when_selected": focus_selected, "dialog_by": if by_key { "Delete key" } else { "Delete selection (the Stage command)" }, "dialog_has_keyboard": dialog_shown, "keys": keys, "batches_saved": pushed.load(Ordering::Relaxed) - before }));
     }
-    if !hold.is_zero() {
+    if opts.session {
+        // The desktop session: until the user logs out, or the Stage ends by itself.
+        let before = ProcSample::take();
+        let start = now();
+        let _ = session_ended.recv();
+        phases.push(Phase { name: "session", start, end: now() });
+        hold_cpu = Some(ProcSample::take().since(&before));
+    } else if !hold.is_zero() {
         let before = ProcSample::take();
         let start = now();
         thread::sleep(hold);

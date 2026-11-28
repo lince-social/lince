@@ -7,9 +7,18 @@ use std::io::Cursor;
 const WIDTH:u32=320;
 const HEIGHT:u32=180;
 
-#[derive(Default)]
+#[derive(PartialEq)]
+pub(super) struct Part {
+    pub owner: usize,
+    pub points: [[f64;2];4],
+    pub card: bool,
+    pub caption: String,
+}
+
+#[derive(Default,PartialEq)]
 pub(super) struct Surface {
     pub bounds: Vec<[[f64;2];4]>,
+    pub parts: Vec<Part>,
     pub pointers:Vec<[f64;2]>,
 }
 
@@ -33,7 +42,14 @@ pub(super) fn preview(surfaces:&BTreeMap<String,Surface>)->Option<Arc<[u8]>>{
     let palette=[Rgb([82,171,177]),Rgb([229,154,99]),Rgb([142,127,186]),Rgb([137,166,105])];
     for (index,surface) in surfaces.values().take(8).enumerate(){
         let oy=index as u32*HEIGHT;
-        for (i,corners) in surface.bounds.iter().enumerate(){paint(&mut frame,oy,corners,palette[i%palette.len()]);}
+        let mut parts=surface.parts.iter().peekable();
+        for (i,corners) in surface.bounds.iter().enumerate(){
+            paint(&mut frame,oy,corners,palette[i%palette.len()]);
+            while parts.peek().is_some_and(|part|part.owner==i) {
+                let Some(part)=parts.next() else {break};
+                paint(&mut frame,oy,&part.points,if part.card {Rgb([140,185,193])}else{Rgb([38,54,69])});
+            }
+        }
         for &[x,y] in &surface.pointers{
             if !(0.0..=1.0).contains(&x)||!(0.0..=1.0).contains(&y){continue;}
             let cx=(x*f64::from(WIDTH-1)).round() as i32;

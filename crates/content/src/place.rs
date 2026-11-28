@@ -91,6 +91,11 @@ impl World {
         self.placed.get(&owner).and_then(|o| o.items.get(&key).copied())
     }
 
+    /// The rules most recently sent to Dynamics for this placement's named Area.
+    pub fn area_rules(&self, owner: ItemId, key: u32) -> Option<&AreaRules> {
+        self.placed.get(&owner)?.rules_sent.get(&key)?.as_ref()
+    }
+
     /// Entry and leaving rules, and the match-only filter, of one of `owner`'s Areas (`05z`,
     /// `05y` §9). Sent once the Stage has named the Area, and again only when they change.
     /// Returns whether the Area is named.

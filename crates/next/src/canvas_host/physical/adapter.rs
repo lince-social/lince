@@ -3,6 +3,13 @@
 use super::*;
 use base64::{Engine,prelude::BASE64_STANDARD};
 use tokio::io::{AsyncReadExt,AsyncWriteExt};
+#[derive(Serialize)]
+#[serde(tag="outcome", rename_all="kebab-case")]
+pub(super) enum Outcome {
+    Placement { receipt: String },
+    TaskTransitionRequested { record: String, column: usize, receipt: String },
+}
+
 pub(super) struct Endpoint{task:JoinHandle<()>,descriptor:String}
 impl Drop for Endpoint{fn drop(&mut self){self.task.abort();}}
 #[derive(Deserialize)]
@@ -65,7 +72,7 @@ pub(super) fn start(host:&Host,s:&mut Session,surface:&str,sender:Mail)->Result<
                     }
                     Ok(Err(e))=>Err(e),Err(_)=>break,
                 };
-                let out=match result{Ok(r)=>serde_json::json!({"sequence":sequence,"now_ms":r.now_ms,"error":null,"outcome":r.receipt.map(|id|serde_json::json!({"outcome":"placement","receipt":id}))}),
+                let out=match result{Ok(r)=>serde_json::json!({"sequence":sequence,"now_ms":r.now_ms,"error":null,"outcome":r.receipt}),
                     Err(error)=>serde_json::json!({"sequence":sequence,"now_ms":0,"error":error,"outcome":null})};
                 let Ok(body)=serde_json::to_vec(&out)else{break};
                 if socket.write_u32(body.len() as u32).await.is_err() || socket.write_all(&body).await.is_err(){break;}
@@ -75,7 +82,7 @@ pub(super) fn start(host:&Host,s:&mut Session,surface:&str,sender:Mail)->Result<
     s.endpoints.insert(device,Endpoint{task,descriptor:descriptor.clone()});Ok(descriptor)
 }
 
-pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,snap:&api::Snapshot)->Result<Option<String>,String>{
+pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,scene:&Scene,snap:&api::Snapshot)->Result<Option<Outcome>,String>{
     let now=at(host);
     let surface=s.model.surface(&input.surface,s.ws)?;
     if surface.camera.as_deref()!=Some(&input.device)||surface.calibration_revision!=input.revision ||
@@ -87,6 +94,7 @@ pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,snap:&api::Snapsho
             if s.pattern.as_deref()==Some(input.surface.as_str()) {
                 return Err("End surface calibration before interacting with a placement.".into());
             }
+            if s.pattern.is_some() {return Err("Finish calibration before selecting a placement.".into())}
             let id=i.pointer.clone();let phase=i.phase;let surf=i.evidence.surface.clone();
             let point=s.model.interact(s.ws,i,now)?;
             if phase==model::Phase::Cancel{s.drags.remove(&id);return Ok(None);}
@@ -95,8 +103,13 @@ pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,snap:&api::Snapsho
                 for binding in s.bindings.iter().rev().filter(|b|b.surface==surf){
                     let Some(p)=snap.placements.iter().find(|p|p.id==binding.placement && p.workspace==s.ws)else{continue};
                     let (pose,frame,room)=surface_pose(p,snap);let [x,y,w,h]=binding.rect(&pose);
-                    if binding.room==room && local[0]>=x && local[0]<=x+w && local[1]>=y && local[1]<=y+h{
-                        s.drags.insert(id,Drag{id:p.id.clone(),room,position:[pose.position[0],pose.position[2]],local,span:binding.canvas_span,revision:revision(host,s.ws)?,frame});return Ok(None);
+                    if binding.room==room && local[0]>=x && local[0]<=x+w && local[1]>=y && local[1]<=y+h
+                        && board::corners(&s.model.surface(&surf,s.ws)?.projector_quad,[x,y,w,h]).is_some() {
+                        let task=s.boards.get(&(surf.clone(),p.id.clone())).and_then(|board|
+                            board.pick([x,y,w,h],local).map(|(column,card)|board::Selection::begin(&host.cell,board,column,card))).transpose();
+                        let task=match task {Ok(task)=>task,Err(why)=>{s.model.pointers.remove(&id);return Err(why)}};
+                        let revision=revision(host,s.ws)?;
+                        s.drags.insert(id,Drag{id:p.id.clone(),room,position:[pose.position[0],pose.position[2]],local,span:binding.canvas_span,revision,frame,task});return Ok(None);
                     }
                 }
                 s.model.pointers.remove(&id);return Err("Select an assigned placement.".into());
@@ -106,6 +119,24 @@ pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,snap:&api::Snapsho
                 let p=snap.placements.iter().find(|p|p.id==drag.id && p.workspace==s.ws).ok_or("Placement moved out of this workspace.")?;
                 let (mut pose,frame,room)=surface_pose(p,snap);
                 if room!=drag.room || frame!=drag.frame{return Err("Room frame changed during the gesture.".into());}
+                if let Some(task)=drag.task {
+                    if revision(host,s.ws)?!=drag.revision {return Err("The canvas changed during the gesture.".into())}
+                    let quad=s.model.surface(&surf,s.ws)?.projector_quad;
+                    let destination=s.bindings.iter().rev().filter(|b|b.surface==surf).find_map(|b| {
+                        let p=snap.placements.iter().find(|p|p.workspace==s.ws && p.id==b.placement)?;
+                        let (pose,_,room)=surface_pose(p,snap);
+                        let rect=b.rect(&pose);
+                        let [x,y,w,h]=rect;
+                        (room==b.room && point.local[0]>=x && point.local[0]<=x+w && point.local[1]>=y && point.local[1]<=y+h
+                            && board::corners(&quad,rect).is_some()).then_some((b.placement.clone(),rect))
+                    });
+                    let (board_id,rect)=destination.filter(|(id,_)|id==&drag.id).ok_or("Release over a column of the same projected board.")?;
+                    board::refresh(&host.adder,s,scene);
+                    let board=s.boards.get(&(surf,board_id)).ok_or("The board is no longer projected.")?;
+                    let column=board.column(rect,point.local).ok_or("Release over a column of this board.")?;
+                    if s.released(){return Err("The installation was closed.".into())}
+                    return task.apply(&host.cell,board,column).map(Some);
+                }
                 pose.position[0]=drag.position[0]+(point.local[0]-drag.local[0])*drag.span[0];
                 pose.position[2]=drag.position[1]+(point.local[1]-drag.local[1])*drag.span[1];
                 if let Some(frame)=&frame{pose=api::room::compose(frame,&pose);}
@@ -118,7 +149,7 @@ pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,snap:&api::Snapsho
                     api::Mutation::SetMetadata{placement:drag.id,metadata}
                 }else{api::Mutation::Move{placement:drag.id,workspace:s.ws,position:[pose.position[0],pose.position[2]]}};
                 host.apply_request(api::Request::Mutate{request_id:request_id.clone(),expected_revision:drag.revision,mutation},Box::new(||true))?;
-                if s.receipts.len()==64{s.receipts.remove(0);}s.receipts.push(request_id.clone());return Ok(Some(request_id));
+                if s.receipts.len()==64{s.receipts.remove(0);}s.receipts.push(request_id.clone());return Ok(Some(Outcome::Placement{receipt:request_id}));
             }
         }
     }

@@ -139,6 +139,7 @@ enum Job {
     /// batch of its undo range, through the Stage's own sink lane.
     Save(Vec<SceneOp>),
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
+    PhysicalBoards(crate::canvas_host::physical::board::Read),
     CanvasDocument(crate::scene_doc::canvas::Task),
     CanvasCall(Pid,nucleus::component::CallStart),
     CanvasParts(Pid, mpsc::Sender<Vec<nucleus::canvas::authoring::PartInfo>>),
@@ -299,6 +300,10 @@ impl Adder {
     }
 
     pub(crate) fn canvas_document(&self, task: crate::scene_doc::canvas::Task) -> bool {self.job(Job::CanvasDocument(task))}
+
+    pub(crate) fn physical_boards(&self, read: crate::canvas_host::physical::board::Read) -> bool {
+        self.job(Job::PhysicalBoards(read))
+    }
 
     pub(crate) fn canvas_call(&self,pid:Pid,call:nucleus::component::CallStart)->bool{self.job(Job::CanvasCall(pid,call))}
 
@@ -829,6 +834,18 @@ impl Ext {
                     } else if let Some(poster) = self.content.as_ref() {
                         poster.post(move |w| crate::scene_doc::canvas::dispatch(w, task));
                     }
+                }
+                Job::PhysicalBoards(read) => {
+                    let active = stage.canvas_view(0).and_then(|v| self.spaces.pid_of(stage.shell().views[v as usize].workspace));
+                    let locked = self.locked.as_ref().is_some_and(|l|l.load(std::sync::atomic::Ordering::Acquire));
+                    if active != Some(read.workspace) || locked { continue; }
+                    let Some(poster) = &self.content else { continue };
+                    let owners = stage.shell().placements.content.iter().filter_map(|c| {
+                        let lince_stage::shell::placements::ContentRef::Native(item) = c else { return None };
+                        let pid = stage.item_pid(*item)?;
+                        read.placements.get(&pid).map(|id| (id.clone(), *item))
+                    }).collect();
+                    poster.post(move |w| read.answer(w, owners));
                 }
                 Job::CanvasCall(pid,call)=>{
                     if self.locked.as_ref().is_some_and(|l|l.load(std::sync::atomic::Ordering::Acquire)){continue;}

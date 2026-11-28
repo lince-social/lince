@@ -616,6 +616,53 @@ actions reach far wider than any tool needs (slugs, permissions, deletions, peer
    ids. Terms, definitions, every assertion and a Record's history are still closed with "not
    answered yet", and so are the field writes these lists offer (renames, inclusions, parents).
 
+## The approved backend fixes (28 November; code only, nothing run)
+
+Owner decision #42, written under the owner's directive of 28 November to write the code and not
+run it. Where each change stands, what was compiled, what to run first and what is parked:
+[HANDOFF.md](HANDOFF.md), "Approved by the owner on 27 November". The decisions and their reasons:
+
+1. **The Store trims its own idle connections, and sqlx's reaper is off** (3ad4c459).
+   - sqlx's reaper cannot keep one warm connection: it closes every idle connection past the
+     timeout and reopens up to `min_connections`, cold. So both of its timers are unset and the
+     Store has one task per file-backed pool, which rests on a `Notify`, acts 30 s after the last
+     release and keeps one connection. Nothing is timed while the Store is not used.
+   - **The task never holds the pool at rest.** Stores are often dropped without being closed
+     (tests, Simulation worlds, the schedule projection), and a task that held the pool would
+     keep such a Store's connections and file open for ever. The task holds a `Weak` of what the
+     Store's handles hold, and the pool's close event, so it ends with the pool.
+   - **Its own release is passed over by count**, not by a flag held over a moment: a user's
+     release at the same moment is then never lost, because one of the two is always counted.
+   - **`PRAGMA shrink_memory`** on the connection that stays, rather than the raw
+     `sqlite3_db_release_memory`: it is the same call without unsafe code. Only pages SQLite can
+     read again go; the schema and the statements stay, so the next read is not a cold open.
+   - **An in-memory database gets no trimmer** and keeps every connection: it lives only while
+     one is open, and with the reaper off it is now safer than it was.
+2. **The speech engine's threads exist only around a use; a loaded model stays loaded**
+   (0890ec97).
+   - The model's own unloading is as it was: at shutdown and after a panic. Phonon's container
+     is about 177 MB; unloading it when idle would make the next use pay the cold load, which is
+     the owner's choice to make, not a default to change here.
+   - The idle timer is a tokio `sleep`, not a thread: at most one is pending per pool and none
+     at rest. A use that ends on a thread of no runtime (a rayon thread) uses the runtime the
+     recognizer was made on.
+   - A `Lease` holds a second handle to the pool while work runs, so the timer and `unload` can
+     drop the recognizer's handle at any moment without ending work in progress.
+3. **The blob store's eight threads are parked.** An environment variable for tokio's worker
+   count is inherited by every program started from the process, a first-use open moves the
+   stale-tag sweep, the store's own collection and a failed open, and a worker count needs a
+   vendored iroh-blobs. None was taken without a run. The hand-off gives each way's cost.
+4. **The command runner's hook is one function the host installs once** (25b06612). The first
+   one stays, so a later caller cannot replace the host's. It runs before the runner's own
+   settings, so the working directory, `LINCE_COMMAND_UNLIMITED` and the pipes are the runner's
+   whatever a hook does. Only the engine's runner has it; the other spawners found are listed in
+   the hand-off.
+5. **A Simulation's progress travels as a task-local** (869f9396). The request is a serialised
+   type that denies unknown fields and is built by literal in several crates, and `Runner::run`
+   is a trait others implement: a task-local changes neither, and the engine already awaits the
+   Simulation service in the caller's task. The adapter reports Rule evaluations of their limit,
+   the unit the Simulation panel writes, and the simulated day as the note.
+
 ## Not built in this round
 
 - **Relation views (C13).** A watch with `window: None` and a summary field mask already sends every

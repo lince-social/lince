@@ -1062,6 +1062,25 @@ each of these. The live harness points the engine's file grants at its temporary
 **never let a test use the default table**, which without a data-directory override is the
 owner's `~/.config/lince`. Decisions and details: transport's DECISIONS-BUS and HANDOFF "Round 4".
 
+**Round 6 (28 November; the owner's wrap-up: code only, nothing run):**
+
+- **A Simulation's progress** (`life/karma_runs.rs`, `869f9396`; the file is Life's, edited on
+  `main`'s word for this round). A Simulation's run wraps the engine's `act` in
+  `engine::karma_preview::with_progress`. Its observer (`step_progress`) hears the Simulation
+  service after each step and makes at most one `Progress` per 16 ms (`runs::PROGRESS_EVERY`):
+  `done` evaluations of `total`, the run's evaluation limit, with the simulated day reached as
+  the note (`sim_progress`). It carries no partial result. Test written and never run:
+  `adapter::life::karma_runs::tests::a_simulations_step_is_evaluations_of_the_limit_and_the_day_reached`.
+- **The Stage's driver settings and the engine's commands** (`25b06612`; the line is in
+  `src/main.rs`, under `main`'s one-off). The engine's command runner is one more place where the
+  Stage's driver settings are kept out of a child program, beside the three that the Program's
+  state row for P-63 names (`--program` children, the start-up re-exec, terminal sessions): the
+  program's `main` function installs `lince_stage::gpu::driver_env::remove_from` as the engine's
+  `commands::set_child_env` hook. That row is the Program's and was not edited.
+- Both are described, with the backend's other changes of the round (the Store's idle
+  connections, the speech threads; the blob store's threads parked) and what to run first, in
+  [crates/transport/HANDOFF.md](../transport/HANDOFF.md), "Approved by the owner on 27 November".
+
 ### Build and test
 
 The adapter lives in the `lince-next` binary crate; through the guard (see transport's hand-off for

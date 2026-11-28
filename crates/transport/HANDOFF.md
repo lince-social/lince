@@ -95,92 +95,177 @@ benchmarks are ignored tests, run under the measuring lock:
   to every few hundred milliseconds or idle, with recovery from the edit journal.
 - D8 (remeasurement in an optimised build) is not done.
 
-## Approved by the owner on 27 November, waiting until the interface work is done
+## Approved by the owner on 27 November: what round 6 wrote, and what is parked
 
 Owner decision #42 (`05u-decisions-for-the-owner.md`), approved in full on 27 November: "I approve
-the backend fixes, those you said and any others you might find" — the five items below, plus
-others of the same kind (memory or idle threads the desktop does not need at rest). Round 5
-started on them and was stopped by `main` the same day, before any edit: the interface work comes
-first, until it is done. **Nothing was changed, built or measured.** What round 5 learned by
-reading the code, for whoever resumes:
+the backend fixes, those you said and any others you might find" — the items below, plus others
+of the same kind (memory or idle threads the desktop does not need at rest). Round 5 read the
+code and left notes here without changing anything. **Round 6 (28 November) wrote the code**,
+under the owner's directive of that day: "Wrap things up as quick as possible on the interface
+related work, and its dependencies that also need fixing. Dont test, just write the best code
+possible for all things needed then stop."
 
-- **Baseline** (the Program's audit, `crates/next/HANDOFF.md` rounds 9–10, P-57 to P-64): about
-  215 MB resident at rest in the 1,000-card session; SQLite about 30–41 MB of C heap (the arenas
-  `sqlx-sqlite-worker` used first); the Cell runtime's arena about 7 MB of C; 55 threads at rest,
-  the backend's about 25: `iroh-blob-store` ×8, `fiote-recognition` ×4, `fiote-speech-0…3`,
-  `sqlx-sqlite-worker` ×4, `backend` ×3, `lince-edit-journal`, `blocking-1`, `async-io`.
-- **How to work** (the round's brief): measure before and after with
-  `crates/next/scripts/memory-audit.sh` (three runs, under the lock: resident at rest, the C heap
-  by thread with `memory-heaps.py`, threads at rest). The script takes the lock as `program`: run
-  a copy that takes it as `backend`, or ask `main`. Also measure the backend's own latency (a
-  keystroke journaled about 6 ms, the first read after an open about 9 ms, a query refresh), so
-  nothing gets slower. One small change per commit, with its figure. Each crate's tests before and
-  after. Never the owner's data or config.
+**Nothing below was run or measured.** Each change was compiled with `cargo check --tests` on
+the shared tree (the engine, the store, fiote, and lince-next with the Simulation crate and the
+Cell as its dependencies) and read again. The tests written with them have never run. Whoever
+continues runs them first ("What to run first"), then measures ("What to measure").
 
-1. **SQLite** (`crates/store/src/database.rs`).
-   - The Cell has one pool: `connect_file` sets `max_connections(FILE_CONNECTIONS = 4)`, WAL,
-     `synchronous = FULL`, and otherwise sqlx 0.9.1's defaults: `min_connections` 0,
-     `idle_timeout` 10 minutes, `max_lifetime` 30 minutes, `test_before_acquire`, and a cache of
-     100 statements per connection. There is no `cache_size` pragma, so each connection gets
-     SQLite's default of −2000 (2 MB). SQLite is 3.54.1, bundled by libsqlite3-sys 0.40.0.
-     `.cargo/config.toml` sets `SQLITE_DEFAULT_MEMSTATUS=0`, so the global `sqlite3_memory_used`
-     that the audit reads stays at 0.
-   - Any connection both reads and writes (`write_tx` runs `BEGIN IMMEDIATE` on whichever
-     connection it gets), so there are no separate read connections. A "smaller cache on read
-     connections" first needs a choice of which connections read: for example a second,
-     read-only pool, or a smaller cache on every connection but one.
-   - The four `sqlx-sqlite-worker` threads at rest belong to this pool's four connections (one
-     worker thread each). The audit samples 10 s after start, long before sqlx's 10-minute
-     reaper runs.
-   - **Not measured yet:** the split per connection. `sqlite3_db_status` with
-     `SQLITE_DBSTATUS_CACHE_USED`, `SCHEMA_USED` and `STMT_USED` works with memstatus off. Reach
-     the handle through `PoolConnection` → `lock_handle().await` → `as_raw_handle()`
-     (sqlx-sqlite 0.9.1). Visit each idle connection once with `Pool::try_acquire` (synchronous)
-     and keep them all until every one is read. Dropping a `PoolConnection` spawns a task on
-     tokio, so run the whole visit on the Cell's runtime. lince-next already links
-     `libsqlite3_sys` (`memory.rs`'s `sqlite()`), but putting the figure in the audit needs a
-     line in the Program's `memory.rs`: a one-off through `main`.
-   - **A trap in "keep one connection open, close idle ones after about 30 s":** sqlx's reaper
-     runs every min(`idle_timeout`, `max_lifetime`). It closes *every* idle connection past the
-     timeout, then reopens up to `min_connections`. So `min_connections(1)` with
-     `idle_timeout(30 s)` would close and reopen the last connection about every 60 s, and each
-     reopened connection starts cold: no schema, no statements. Instead, set
-     `idle_timeout(None)` and `max_lifetime(None)`, which turns sqlx's reaper off, and give the
-     Store a trimmer of its own. `after_release` stamps the time. A task waiting on a `Notify`
-     wakes about 30 s after the last release and closes idle connections (`try_acquire`, then
-     `close()`) while `size() > 1`, so nothing wakes at rest. The idle queue is a FIFO
-     (`crossbeam` `ArrayQueue`), so the least recently used connections close first and the
-     warm one stays. The same FIFO rotates through the connections in use. In WAL mode, a
-     connection resets its cache when another connection has committed since its last read, so
-     four caches are often cold anyway.
-   - To release memory after bursts, call `sqlite3_db_release_memory` on each connection through
-     the same locked handle, or run `PRAGMA shrink_memory`, from the trimmer.
-2. **The speech engine** (`crates/fiote/src/communication/speech/`).
-   - Two pools are built eagerly at every Cell open, from `cell::speech::Host::open_with_credentials`
-     (`crates/cell/src/speech.rs:184`): `recognition::Recognizer::selected` builds
-     `fiote-recognition` (min(cores, 4) threads), and `local::Recognizer::with_threads` builds
-     `fiote-speech`, for the Phonon driver, which the measured session had selected.
-   - The pools are used only in `submit` and `run` (`pool.install`). Make each one a
-     `Mutex<Option<Arc<ThreadPool>>>` that is built on its first `install`. A `OnceLock` cannot
-     be dropped, so it does not fit. Drop the pools in `unload` and after an idle period, with
-     a one-shot timer after each use and no timer at rest.
-   - `unload()` exists on both and today runs only at shutdown and after a panic. Unloading the
-     model itself after idle (Phonon's container is about 177 MB) is a separate choice: the next
-     use would pay the cold load again. Record it as a decision.
-   - Tests: fiote's speech tests, and the Cell's `speech::` local and wake tests. The ignored
-     real-model test needs `LINCE_SPEECH_TEST_CACHE` and `LINCE_SPEECH_TEST_WAV`.
-3. **The blob store** (`crates/engine/src/blob_sync.rs`, `BlobSync::open`).
+| # | Item | State | Commit |
+| --- | --- | --- | --- |
+| 1 | SQLite's idle connections and memory | written, compiled, not run | `3ad4c459` |
+| 2 | The speech engine's thread pools | written, compiled, not run | `0890ec97` |
+| 3 | The blob store's eight runtime threads | **parked**: no way is clearly safe without a run | — |
+| 4 | Machine-learning and network crates behind features | parked (not for round 6) | — |
+| 5 | The engine's command runner | written, compiled, not run | `25b06612` |
+| 6 | Other idle threads and bounded caches | parked (not for round 6) | — |
+| 7 | lingua's build script | done on 28 November by the Program, measured | see 7 |
+| — | A Simulation's progress (not part of #42; found on 27 and 28 November) | written, compiled, not run | `869f9396` |
+
+Also parked, from the round's brief: a signal for live call presence.
+
+1. **SQLite** (`crates/store/src/trim.rs`, `database.rs`, `lib.rs`; `3ad4c459`).
+   - **What changed.**
+     - The pool of `Store::open`, `open_durable` and `open_existing_durable` (`connect_file`) has
+       sqlx's reaper off: `idle_timeout(None)`, `max_lifetime(None)`, `min_connections` 0 as
+       before. sqlx starts no maintenance task for such a pool.
+     - `trim.rs` is the Store's own trimmer. The pool's `after_release` stamps and counts each
+       release. One task per pool rests on a `Notify`. A release wakes it; it waits until 30 s
+       have passed since the last release, closes idle connections while `size() > 1`
+       (`try_acquire`, then `close()`), then runs `PRAGMA shrink_memory` on the connection that
+       stays, if it is idle. Then it rests again, with no timer.
+     - The trimmer's own release of the connection it shrank is passed over by `after_release`
+       (a count of releases to pass over), so the trimmer does not wake itself. If a user's
+       release takes the pass, the trimmer's own release is counted in its place: one of the two
+       always is, so a use is never missed.
+     - The task holds the pool only weakly. `Store` has one private field more,
+       `_idle_trim: Option<Arc<trim::Trim>>`, shared by the handles that come from the three
+       openers; the task holds a `Weak` of it and the pool's `CloseEvent`. The task ends when the
+       pool is closed, when the pool's last handle is dropped (sqlx marks the pool closed then)
+       or, at its next wake, when the last handle from an opener is gone.
+     - An in-memory database opened through `open` (`store/tests/seed.rs` does) gets no trimmer,
+       and with the reaper off it keeps every connection for the pool's life: such a database
+       lives only while a connection is open. For that, `open` now asks the pool whether it has a
+       file (`file_backed_pool`, the query the durable openers already made). The durable
+       openers refuse a database without a file with the same error as before.
+     - Untouched: `synchronous`, WAL, `busy_timeout`, `write_tx` and every transaction,
+       `FILE_CONNECTIONS = 4`, `open_readonly` and `open_memory` (one connection each, no
+       trimmer), and pools made elsewhere and wrapped with `Store::from_pool`.
+   - **What it means for behaviour** (by design; none of it measured).
+     - After 30 idle seconds one connection is open instead of up to four: one
+       `sqlx-sqlite-worker` thread, one page cache, and that cache given back.
+     - The first read after a trim reads its pages again, from the system's file cache. A burst
+       that needs a second connection after 30 idle seconds opens a cold one, whose first query
+       reads the schema again (the first read after an open was about 9 ms in round 4).
+     - A connection is no longer closed after 30 minutes of life or 10 idle minutes: the last
+       one lives as long as the pool.
+     - A Cell that uses the Store at least every 30 s is never trimmed: each release restarts
+       the wait. "The Cell at rest" below says its workers wait for changes, so a resting Cell
+       should reach the trim. Confirm that first.
+     - A handle made with `Store::from_pool(store.pool.clone())` does not keep the trimmer
+       working. Once every handle from an opener is gone, the pool keeps what connections it has.
+     - Simulation worlds, the Simulation preview and the schedule projection's snapshot open
+       file-backed Stores too. Each has its own resting task, which ends with its pool.
+       lince-next's live test of a Simulation counts the runtime's alive tasks
+       (`adapter::life::live_tests`, `tasks_until`): by reading, the trimmers do not disturb it,
+       but that test has not run.
+   - **Traps, from round 5's notes and still true.**
+     - sqlx's reaper runs every min(`idle_timeout`, `max_lifetime`), closes *every* idle
+       connection past the timeout, then reopens up to `min_connections`. With
+       `min_connections(1)` and `idle_timeout(30 s)` it would close and reopen the last
+       connection every minute, cold each time. Hence the reaper off and a task of the Store's.
+     - The idle queue is a FIFO (`crossbeam` `ArrayQueue`): the trimmer closes the connections
+       released longest ago and the one used last stays. The same FIFO rotates through the
+       connections in use. In WAL mode a connection resets its cache when another connection has
+       committed since its last read, so four caches were often cold anyway.
+     - Dropping a `PoolConnection` spawns a task on the current tokio runtime. The trimmer runs
+       on the runtime that opened the Store, like sqlx's own tasks.
+     - `.cargo/config.toml` sets `SQLITE_DEFAULT_MEMSTATUS=0`, so `sqlite3_memory_used`, which
+       the audit reads, stays at 0. SQLite is 3.54.1, bundled by libsqlite3-sys 0.40.0.
+   - **Not done.**
+     - The split of the memory per connection. `sqlite3_db_status` with
+       `SQLITE_DBSTATUS_CACHE_USED`, `SCHEMA_USED` and `STMT_USED` works with memstatus off.
+       Reach the handle through `PoolConnection` → `lock_handle().await` → `as_raw_handle()`,
+       visit each idle connection once with `Pool::try_acquire` and keep them all until every
+       one is read. Putting the figure in the audit needs a line in the Program's `memory.rs`: a
+       one-off through `main`.
+     - A smaller `cache_size` (none is set: SQLite's default of 2 MB per connection), fewer
+       cached statements (sqlx keeps 100 per connection), and a read-only pool. Any connection
+       both reads and writes (`write_tx` runs `BEGIN IMMEDIATE` on whichever it gets), so
+       smaller caches for readers first need a choice of which connections read.
+2. **The speech engine** (`crates/fiote/src/communication/speech/threads.rs`, `local.rs`,
+   `recognition.rs`; `0890ec97`).
+   - **What changed.**
+     - Before, two pools were built at every Cell open, from
+       `cell::speech::Host::open_with_credentials`: `recognition::Recognizer::selected` built
+       `fiote-recognition` (min(cores, 4) threads) and, for the Phonon driver,
+       `local::Recognizer::with_threads` built `fiote-speech`.
+     - `threads.rs`: `Threads` holds a `Mutex` over `Option<Arc<rayon::ThreadPool>>` and the
+       time of the last use. `lease()` builds the pool when there is none and gives a `Lease`, a
+       second handle to it. Dropping the lease ends the use and arms the idle timer.
+       `release()` drops the pool.
+     - `recognition::Recognizer` leases inside `submit`'s blocking closure, so the threads are
+       never started on an async thread. `local::Recognizer` leases in `run`, after the checks
+       that can refuse the audio or the model: once for the load, once for the recognition.
+       Both release in `unload`.
+     - The idle timer is a tokio `sleep` of 30 s, armed when a lease is dropped, at most one
+       pending per pool. It runs on the runtime of the thread where the use ended, else on the
+       runtime the recognizer was made on: a Phonon recognition ends on a rayon thread, which
+       belongs to no runtime. When it wakes, a pool in use gets another 30 s, a pool used since
+       gets the rest of its 30 s, and otherwise the pool is dropped and the timer ends. Nothing
+       is timed at rest.
+     - A recognizer made and used outside a runtime (plain tests, the evaluation's worker) arms
+       no timer and keeps its pool until `unload` or its own drop, as before.
+   - **Decision: only the threads go.** The model's own unloading is as it was: `unload()` runs
+     at shutdown and after a panic. Unloading the model when idle (Phonon's container is about
+     177 MB) would make the next use pay the cold load again; that is a separate choice, left to
+     the owner. A loaded model does not depend on which threads run it, so a new pool can run a
+     model that an older pool loaded.
+   - **What it means for behaviour** (by design; none of it measured). No `fiote-recognition` or
+     `fiote-speech` thread exists until the first local recognition, and they go 30 s after the
+     last one. The first recognition, and each one after 30 idle seconds, starts its threads
+     first. A thread the system refuses is now that recognition's error, where it was the
+     recognizer's at Cell open.
+   - **Known limit.** If a timer's runtime ends while the timer is pending, no later timer is
+     armed for that pool, which then stays until `unload`. Only a recognizer that outlives its
+     runtime sees this.
+   - **Not checked:** the Cell's `speech::` local and wake tests, and the ignored real-model
+     test, which needs `LINCE_SPEECH_TEST_CACHE` and `LINCE_SPEECH_TEST_WAV`.
+3. **The blob store's eight runtime threads: parked** (`crates/engine/src/blob_sync.rs`,
+   `BlobSync::open`).
    - iroh-blobs 0.105.0's `FsStore::load_with_opts` builds its own `new_multi_thread` tokio
      runtime without a worker count, so it gets one worker per logical CPU (8 here), named
-     `iroh-blob-store-N`. Its `Options` have no thread setting.
-   - Ways forward:
-     - patch iroh-blobs to take a worker count (the root `[patch]` is the coordinator's);
-     - `TOKIO_WORKER_THREADS`, which tokio reads for every runtime built without a count: safe
-       only if set before any thread starts, and it changes those other runtimes too;
-     - open the store on first use. It serves peers' gets and the blob-copy worker, and
-       `initialize_blob_sync` sweeps tags at open, so this touches more code.
-   - Check transfer speed before and after (engine's `blob_sync` tests).
-4. **Machine-learning and network crates behind features.**
+     `iroh-blob-store-N`. Its `Options` have no thread setting. Its own collection of unused
+     data also wakes that runtime every 60 s (`options.gc`).
+   - Round 6 took none of the three ways, because none is clearly safe without a run:
+     - **`TOKIO_WORKER_THREADS`, set in lince-next's start-up.** In lince-next's process every
+       runtime of the workspace's own sets its worker count (the Cell's, the Simulation
+       worker's, the editor's), so in our code the variable would reach only this one. Two
+       things stop it from being one safe line:
+       - The variable is in the process environment, so every program started from lince-next
+         inherits it, and a user's own tokio program would then run with that many workers.
+         Each launcher would have to remove it, as they do the Stage's driver settings. The
+         launchers are in four crates (the list is under 5), two of the files the Program's.
+       - It reaches every runtime built later without a count, in dependencies too:
+         `async-compat`'s fallback runtime and `zbus`'s blocking runtime are in `Cargo.lock`.
+     - **Opening the store on first use** (the engine only). `BlobSync` would keep its channels
+       and open `blobs` through an async getter (a `tokio::sync::OnceCell`): about 15 call
+       sites in `blob_sync.rs` and `blob_sync/{files,worker,network}.rs`, and 8 in its tests.
+       Three things move to the first blob operation:
+       - the sweep of stale tags (`initialize_blob_sync`), which must still finish before the
+         first tag is made, so it belongs inside the getter's initialiser;
+       - the store's own collection of unused data: what a transfer left when it ended just
+         before a shutdown would stay on disk until blob sync is next used;
+       - a failed open: today the Cell refuses to start, then the first operation would fail.
+
+       A guard keeps today's behaviour for every Cell that ever had a transfer: open at start
+       when the `blob_sync` table has any row (no code deletes its rows).
+     - **A worker count in iroh-blobs.** One line (`.worker_threads(n)` on the builder in its
+       `store/fs.rs`), but it needs a vendored copy under `crates/vendor` and the root
+       `[patch.crates-io]`, which is the coordinator's. It is the only way that changes
+       nothing else.
+   - Recommended order: the vendored patch, with `main`; else the first-use open with the
+     guard. Check transfer speed before and after (the engine's `blob_sync` tests).
+4. **Machine-learning and network crates behind features: parked** (not for round 6).
    - ML is all in `fiote`: `tract-onnx`, `phonon-rs`, `candle-core`, `candle-nn`,
      `candle-transformers` and `tokenizers`. They are used by
      `communication/speech/{local,moonshine,wake/features}.rs` and
@@ -200,13 +285,31 @@ reading the code, for whoever resumes:
      `openidconnect`.
    - Default features must keep the product's behaviour. Show which builds drop what by running
      `crates/next/scripts/memory-code.py` on each binary.
-5. **The engine's command runner** (`crates/engine/src/commands/runner.rs`, `run_with_timeout`).
-   - Both arms of its `match` build a `tokio::process::Command`. The hook goes right after the
-     match, for example `engine::commands::set_child_env(fn(&mut std::process::Command))` kept in
-     a `OnceLock` and applied through `command.as_std_mut()`.
-   - lince-next sets the hook at start-up to `lince_stage::gpu::driver_env::remove_from` (DR-79).
-     That call goes under `main`'s one-off in `crates/next`, with a test like `tests/driver_env.rs`.
-6. **Others of the same kind**, still to measure:
+5. **The engine's command runner** (`crates/engine/src/commands/runner.rs`, `commands.rs`, and
+   one line in `crates/next/src/main.rs`; `25b06612`).
+   - **What changed.** `engine::commands::set_child_env(fn(&mut std::process::Command)) -> bool`
+     keeps a hook in a `OnceLock`; the first one stays. `run_with_timeout` applies it to every
+     child right after the command is built, through `command.as_std_mut()`, and before the
+     runner's own settings (the working directory, `LINCE_COMMAND_UNLIMITED`, the pipes), which
+     therefore win. With no hook nothing changes, and today's program installs none.
+   - lince-next installs `lince_stage::gpu::driver_env::remove_from` in `main`, right after the
+     Stage's settings are written (under `main`'s one-off; the Program was told the exact
+     line). A command a user runs no longer inherits `ANV_DEBUG=no-slab`; a value the user set
+     is inherited as before.
+   - There is no test of the installed line in `crates/next`. `tests/driver_env.rs` shows the
+     shape: a process of its own with one thread, where `set_for_process` runs.
+   - **Found and not changed: other backend spawners pass the process environment on**, and
+     so, inside lince-next, the Stage's driver variable:
+     - fiote's cub (`cub.rs`) and its command tool (`tools/command.rs`);
+     - the ACP agents and their terminals (`communication/acp.rs`, `acp/terminal.rs`);
+     - transport's own terminal sessions (`terminal.rs`, `terminal/commands.rs`); lince-next's
+       sessions go through the adapter's `PtyCommand` and already drop it;
+     - the Cell's `xdg-open` (`cell/src/fiote/laboratory.rs`).
+
+     fiote's provider driver clears the environment (`communication/driver.rs`). One hook for
+     all of them belongs below the three crates, in `utils`: fiote does not depend on the
+     engine.
+6. **Others of the same kind: parked** (not for round 6), still to measure:
    - `backend` ×3, the Cell's runtime workers;
    - `lince-edit-journal`, the journal's one writer thread (needed);
    - `async-io`, the `async-io` crate's reactor thread, and `blocking-1`: which dependency
@@ -245,7 +348,77 @@ reading the code, for whoever resumes:
    - A touched `parser.c` with the same text runs the script and compiles nothing: the stamp
      holds the text.
 
+**A Simulation's progress** (`crates/engine/src/karma_preview.rs`,
+`crates/simulation/src/karma_preview.rs`, `crates/next/src/adapter/life/karma_runs.rs`;
+`869f9396`). Not part of decision #42.
+
+- **Why.** Life's Simulation panel shows a bar and a text from a run's `Progress`, and the
+  backend's runner reported none, so the bar never showed.
+- **What changed.**
+  - The engine: `karma_preview::Progress` (Rule evaluations so far and their limit, simulated
+    time covered and the span asked for), `with_progress(observer, future)` and
+    `report_progress(progress)`. The observer travels as a task-local. `Engine::act` awaits the
+    Simulation service in the caller's own task (`act_at_with_authorship`,
+    `preview_karma_proposal`, `Runner::run`, with no spawn between them), so the request (a
+    serialised type that denies unknown fields), `Runner::run` and every other caller are
+    unchanged. Without an observer a run reports nothing, as before.
+  - The Simulation crate: `karma_preview::run` reports after each `session.step()`, beside its
+    `yield_now`.
+  - The adapter: a Simulation's run wraps its `act` in `with_progress`. Its observer makes at
+    most one `Progress` per 16 ms (`runs::PROGRESS_EVERY`), since a run can take millions of
+    steps: `done` is the evaluations, `total` the run's evaluation limit (the unit
+    `lince_tools_life::karma::sim::progress_text` writes) and `note` the simulated day reached
+    ("day 12"). It carries no partial result, so Stop still returns none.
+- **Known limits.**
+  - If the engine ever runs the Simulation service in another task than the caller's, the
+    task-local no longer reaches it and the bar stops showing. Nothing else breaks.
+  - Nothing is reported before the first step: the copy of the Cell's data and the opening of
+    the session.
+  - The bar is evaluations of their limit, as the panel's text says. A run that reaches its
+    chosen end early ends with a short bar. `elapsed_ms` and `horizon_ms` are there for a tool
+    that wants simulated time instead.
+- The live test `adapter::life::live_tests::a_simulation_runs_on_a_copy_and_stop_ends_its_work`
+  has not run with it. It does not look at progress.
+
+### What to run first
+
+None of round 6's code has run. Through the guard (the command is under "Build, test, measure"):
+
+| Command | What it covers |
+| --- | --- |
+| `test -p store --lib trim::` | the trimmer's own test (a 200 ms idle period) |
+| `test -p store --tests` | `durable_open` closes and replaces every connection; `seed` opens an in-memory database through `open` |
+| `test -p engine --lib commands::` | the runner's hook; it installs one hook for the whole test process, which adds a variable no other test reads |
+| `test -p engine --tests` | the tests that close a Store and open it again (`record_edit_recovery`, `karma_schedule_recovery` and others) |
+| `test -p lince-fiote --lib speech::` | the thread pools' two tests and the recognizers' |
+| `test -p lince-cell --lib speech::` | the Cell's local and wake tests, and its shutdown |
+| `test -p lince-simulation --test karma_preview` | the runner with its report in the loop |
+| `test -p lince-next --bin lince-next -- adapter::` | the Simulation's step as progress; the Simulation on a Cell, which counts the runtime's alive tasks |
+
+### What to measure
+
+- **Baseline** (the Program's audit, `crates/next/HANDOFF.md` rounds 9–10, P-57 to P-64): about
+  215 MB resident at rest in the 1,000-card session; SQLite about 30–41 MB of C heap (the arenas
+  `sqlx-sqlite-worker` used first); the Cell runtime's arena about 7 MB of C; 55 threads at rest,
+  the backend's about 25: `iroh-blob-store` ×8, `fiote-recognition` ×4, `fiote-speech-0…3`,
+  `sqlx-sqlite-worker` ×4, `backend` ×3, `lince-edit-journal`, `blocking-1`, `async-io`.
+- **Method:** `crates/next/scripts/memory-audit.sh` (three runs, under the lock: resident at
+  rest, the C heap by thread with `memory-heaps.py`, threads at rest). The script takes the lock
+  as `program`: run a copy that takes it as `backend`, or ask `main`. Never the owner's data or
+  config.
+- **The audit samples 10 s after start, and the trim comes 30 s after the last release.**
+  Sample again after 40 s of rest, or it still shows four connections.
+- **Expected at rest, to confirm:** `sqlx-sqlite-worker` ×1 (was ×4) and less SQLite heap; no
+  `fiote-recognition` or `fiote-speech` thread (were 4 and 4); `iroh-blob-store` ×8 unchanged.
+- **Latency, so nothing got slower:** a keystroke journaled (about 6 ms before), the first read
+  after an open (about 9 ms), a query refresh; and two new cases: the first read after a trim,
+  and four reads at once after 40 s of rest.
+
 ## Next steps, in order
+
+**First (28 November, round 6):** run and then measure what round 6 wrote without running it:
+"Approved by the owner on 27 November" above, "What to run first" and "What to measure". Then the
+parked items there, in the order that section gives.
 
 State at the hand-off (26 November, round 4): see "Round 4" below for what landed and how it was
 checked. Then, in order (agreed with `main`):

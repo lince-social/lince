@@ -36,7 +36,7 @@
 //! uid here, and its query answers with no rows (the view shows the Record unavailable). The
 //! Program interns a saved view's uid when it declares it (`crate::records`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use lince_tools_records::actions::{DraftAssertion, RecordAction};
@@ -68,8 +68,9 @@ pub enum Computed {
     /// The schemas a Record (its uid) may use, or every schema without one; `uids` makes the
     /// schemas' ids.
     Extensions { record: Option<String>, uids: Arc<Mutex<Interner>> },
-    /// A creation form's conditions: field name and its text (lower-cased, trimmed, not blank).
-    Find { conditions: Vec<(String, String)> },
+    /// A creation form's conditions: field name and its text (lower-cased, trimmed, not blank);
+    /// and what else narrows its matches (RC26–RC29).
+    Find { conditions: Vec<(String, String)>, narrow: queries::Narrow },
     /// A picker's Records or concepts whose name contains `text` (lower-cased, trimmed).
     Pick { what: Pick, text: String },
     /// The Record a typed reference names (trimmed, without a leading "@").
@@ -108,16 +109,29 @@ impl Query for Computed {
                     let mut uids = lock(uids);
                     Ok(extension_rows(&inspection, |uid| uids.id(uid)))
                 }
-                Computed::Find { conditions } => {
-                    // A title or description condition narrows in the backend first: its text
-                    // predicate reads both, so it keeps every match.
-                    let filter = match conditions.iter().find(|(f, _)| f == "head" || f == "body") {
-                        Some((_, text)) => json!([{ "text_contains": text }]),
-                        None => json!([]),
-                    };
+                Computed::Find { conditions, narrow } => {
+                    // The Command form finds Commands only (RC26). A title or description
+                    // condition narrows in the backend first: its text predicate reads both, so
+                    // it keeps every match.
+                    let mut filter: Vec<J> = Vec::new();
+                    if narrow.commands {
+                        filter.push(json!({ "kind_eq": "command" }));
+                    }
+                    if let Some((_, text)) = conditions.iter().find(|(f, _)| f == "head" || f == "body") {
+                        filter.push(json!({ "text_contains": text }));
+                    }
                     let mut asked: Vec<&str> = vec!["slug"];
                     asked.extend(conditions.iter().map(|(f, _)| f.as_str()).filter(|f| FIND_FIELDS.contains(f)));
-                    Ok(found(&records(engine, &filter, &asked).await?, conditions))
+                    // What the form's assertions and rows read of each Record (RC27–RC29).
+                    for (field, wanted) in [("assertions", !narrow.assertions.is_empty()), ("assignees", !narrow.assignees.is_empty()), ("work_logs", !narrow.logs.is_empty())] {
+                        if wanted {
+                            asked.push(field);
+                        }
+                    }
+                    // A target, a unit or an assignee may be typed by its name: the names of
+                    // every Record and concept, by identity.
+                    let names = if narrow.assertions.is_empty() && narrow.assignees.is_empty() { HashMap::new() } else { labels(engine).await? };
+                    Ok(narrowed(&records(engine, &J::Array(filter), &asked).await?, conditions, narrow, &names))
                 }
             }
         })
@@ -176,9 +190,54 @@ fn concepts(rows: &[J], text: &str) -> Vec<J> {
 /// The rows every condition matches, in the query's order (RC25, RC30): every one of them, so
 /// the form can say how many there are; its window takes the first hundred in full (RC34). A
 /// condition on a field the form does not offer matches nothing.
+#[cfg(test)]
 fn found(rows: &[J], conditions: &[(String, String)]) -> Vec<J> {
-    let matches = |r: &J| conditions.iter().all(|(f, t)| FIND_FIELDS.contains(&f.as_str()) && text_of(r.get(f)).is_some_and(|v| v.contains(t.as_str())));
-    rows.iter().filter(|r| matches(r)).map(listed).collect()
+    narrowed(rows, conditions, &queries::Narrow::default(), &HashMap::new())
+}
+
+/// [`found`], narrowed also by the form's assertions and its assignee and work-log rows
+/// (RC27–RC29); `names` gives a Record's title and slug, or a concept's name, by identity, in
+/// lower case.
+fn narrowed(rows: &[J], conditions: &[(String, String)], narrow: &queries::Narrow, names: &HashMap<String, String>) -> Vec<J> {
+    let fields = |r: &J| conditions.iter().all(|(f, t)| FIND_FIELDS.contains(&f.as_str()) && text_of(r.get(f)).is_some_and(|v| v.contains(t.as_str())));
+    rows.iter().filter(|r| fields(r) && related(r, narrow, names)).map(listed).collect()
+}
+
+/// Whether `value` contains `query` (text ignoring case, numbers as written); a blank query asks
+/// nothing.
+fn holds(value: Option<&J>, query: &str) -> bool {
+    query.is_empty() || text_of(value).is_some_and(|v| v.contains(query))
+}
+
+/// [`holds`], or the thing the identity in `value` names contains `query` ("@" ignored).
+fn names_it(value: Option<&J>, query: &str, names: &HashMap<String, String>) -> bool {
+    holds(value, query) || value.and_then(J::as_str).and_then(|uid| names.get(uid)).is_some_and(|name| name.contains(query.trim_start_matches('@')))
+}
+
+/// Whether Record row `r` has, for each assertion asked, one of its own matching every part
+/// given (RC27); for each assignee text, an assignee whose identity, title or slug contains it
+/// (RC28); for each work-log row, a work log whose start and end contain its texts (RC29).
+fn related(r: &J, narrow: &queries::Narrow, names: &HashMap<String, String>) -> bool {
+    let list = |key: &str| r.get(key).and_then(J::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    narrow.assertions.iter().all(|[predicate, object, quantity, unit]| {
+        let predicate = predicate.trim_start_matches('#');
+        list("assertions").iter().any(|a| (holds(a.get("predicate"), predicate) || names_it(a.get("predicate_uid"), predicate, names)) && names_it(a.get("object"), object, names) && holds(a.get("quantity"), quantity) && names_it(a.get("unit"), unit, names))
+    }) && narrow.assignees.iter().all(|query| list("assignees").iter().any(|person| names_it(person.get("uid"), query, names) || holds(person.get("head"), query)))
+        && narrow.logs.iter().all(|(start, end)| list("work_logs").iter().any(|log| holds(log.get("start"), start) && holds(log.get("end"), end)))
+}
+
+/// The title and slug of every Record and the name of every concept, by identity, in lower case:
+/// what a target, a unit or an assignee typed by name is found by (RC27, RC28).
+async fn labels(engine: &engine::Engine) -> Result<HashMap<String, String>, String> {
+    let mut names: HashMap<String, String> = records(engine, &json!([]), &["slug"])
+        .await?
+        .iter()
+        .filter_map(|r| Some((r.get("uid")?.as_str()?.to_string(), format!("{} {}", r.get("head").and_then(J::as_str).unwrap_or(""), r.get("slug").and_then(J::as_str).unwrap_or("")).to_lowercase())))
+        .collect();
+    let concepts: protein::Protein = serde_json::from_value(json!({ "source": "concept" })).map_err(|e| e.to_string())?;
+    let rows = protein::execute(&engine.store, &concepts).await.map_err(|e| format!("Concepts unavailable: {e}"))?;
+    names.extend(rows.iter().filter_map(|r| Some((r.get("uid")?.as_str()?.to_string(), r.get("name")?.as_str()?.to_lowercase()))));
+    Ok(names)
 }
 
 /// One row per schema of `inspection` (RE-17): `name`, the definition as JSON in `schema` (its
@@ -423,7 +482,7 @@ impl super::Adapter {
                 Some(uid) => Computed::Extensions { record: Some(uid), uids: Arc::clone(&self.interner) },
                 None => Computed::Empty,
             },
-            RecordQuery::Find { conditions } => Computed::Find { conditions: conditions.iter().map(|(f, t)| (f.to_string(), t.trim().to_lowercase())).filter(|(_, t)| !t.is_empty()).collect() },
+            RecordQuery::Find { conditions, narrow } => Computed::Find { conditions: conditions.iter().map(|(f, t)| (f.to_string(), t.trim().to_lowercase())).filter(|(_, t)| !t.is_empty()).collect(), narrow },
         };
         self.computed_subscribe(sub, Arc::new(computed), demand);
         None
@@ -462,6 +521,12 @@ impl super::Adapter {
                     Ok(draft) => self.act(engine::actions::Action::CreateRecordDraft { draft }).await,
                     Err(reason) => Err(reason),
                 };
+                self.receipt(id, result);
+            }
+            RecordAction::CreateCommand { head, slug, script } => {
+                // A Command: a Record of kind command, its script its description (RC68).
+                let slug = slug.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+                let result = self.act(engine::actions::Action::CreateRecord { slug, kind: nucleus::RecordKind::Command, head: head.to_string(), body: script.to_string(), quantity: 0.0 }).await;
                 self.receipt(id, result);
             }
             RecordAction::SaveSchema { schema, revision, definition } => {

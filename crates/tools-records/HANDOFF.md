@@ -29,6 +29,13 @@ This round also owned `crates/components/src/protein.rs` (the Protein Area).
   `save_owner_query` (a drawn Area's filter takes the query its editor ran). `tools::protein_def_of`
   reads `area.presentation`.
 
+- **The creation form** (`src/create.rs`, RE-75 to RE-77): the Command form (`Mode::Command`,
+  `RecordAction::CreateCommand`, the event `command-chosen` → `records::command_chosen` places the
+  files tools' Command Castle), "Find another Record" over a castle's Record, and the matches
+  narrowed by the draft editor's chips and the assignee and work-log rows (`queries::Narrow`; the
+  adapter's `narrowed`, `related`, `labels`). `CastleDef` has a `mode`; `RecordQuery::Find` a
+  `narrow`.
+
 **First things to look at when it is compiled** (written against the code read, never checked):
 `components/src/protein.rs` (`Areas`, `bind`, `run`), `components/src/protein/panel.rs`, the new
 functions of `next/src/records.rs`. Tests written, never run: `components::protein::tests` (3).

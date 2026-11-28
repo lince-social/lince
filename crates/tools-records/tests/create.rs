@@ -31,7 +31,7 @@ fn pump(d: &mut StageDouble) {
 /// A new castle, its form open.
 fn opened() -> (StageDouble, Records) {
     let (mut d, r) = setup();
-    d.w().add_item(CASTLE, "Record Castle", r.builder(Kind::Castle(CastleDef { record: None, sub: VIEW_SUB, find: FIND })));
+    d.w().add_item(CASTLE, "Record Castle", r.builder(Kind::Castle(CastleDef { record: None, sub: VIEW_SUB, find: FIND, mode: Default::default() })));
     d.place(CASTLE, [0.0, 0.0], create::SIZE, Lod::Live);
     d.focus = Some(CASTLE);
     pump(&mut d);
@@ -53,7 +53,7 @@ fn finds(d: &StageDouble) -> Vec<Vec<(String, String)>> {
         .into_iter()
         .filter(|(s, _)| *s == FIND)
         .filter_map(|(_, q)| match queries::parse(&q) {
-            Some(RecordQuery::Find { conditions }) => Some(conditions.iter().map(|(f, t)| (f.to_string(), t.to_string())).collect()),
+            Some(RecordQuery::Find { conditions, .. }) => Some(conditions.iter().map(|(f, t)| (f.to_string(), t.to_string())).collect()),
             _ => None,
         })
         .collect()
@@ -199,7 +199,7 @@ fn a_hosted_date_popup_writes_the_day_chosen_into_start_and_due() {
         w.label(parent, lince_content::style::LayoutStyle::default(), lince_content::style::TextStyle { face: 0, size: 13.0, line_height: 1.3, colour: 0xff }, "▦");
         c2.borrow_mut().push((name.to_string(), current, chosen));
     }))));
-    d.w().add_item(CASTLE, "Record Castle", r.builder(Kind::Castle(CastleDef { record: None, sub: VIEW_SUB, find: FIND })));
+    d.w().add_item(CASTLE, "Record Castle", r.builder(Kind::Castle(CastleDef { record: None, sub: VIEW_SUB, find: FIND, mode: Default::default() })));
     d.place(CASTLE, [0.0, 0.0], create::SIZE, Lod::Live);
     d.focus = Some(CASTLE);
     pump(&mut d);
@@ -346,5 +346,5 @@ fn a_castle_built_again_keeps_what_was_typed() {
     pump(&mut d);
     d.attach();
     assert_eq!(field_text(&d, Role::TextInput, "Title").as_deref(), Some("Buy milk"));
-    assert_eq!(r.settings(d.w(), CASTLE), Some(Kind::Castle(CastleDef { record: None, sub: VIEW_SUB, find: FIND })), "nothing of the form is saved");
+    assert_eq!(r.settings(d.w(), CASTLE), Some(Kind::Castle(CastleDef { record: None, sub: VIEW_SUB, find: FIND, mode: Default::default() })), "nothing of the form is saved");
 }

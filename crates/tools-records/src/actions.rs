@@ -21,6 +21,11 @@ pub enum RecordAction {
     /// work logs (start, end) of its rows. `identity` is fixed when the form opens, so a repeated
     /// request returns the first Record (RC54). The receipt names the Record made.
     Create { identity: Arc<str>, head: Arc<str>, body: Arc<str>, slug: Option<Arc<str>>, quantity: Option<Arc<str>>, start: Option<Arc<str>>, due: Option<Arc<str>>, estimate: Option<Arc<str>>, assertions: Vec<DraftAssertion>, assignees: Vec<Arc<str>>, logs: Vec<(Arc<str>, Option<Arc<str>>)> },
+    /// Creates a Command from the Command form (RC68): a Record of kind command titled `head`
+    /// ("Command" when the form's title is blank), with `slug` when given and the shell script
+    /// exactly as typed as its description, at quantity 0. The receipt names the Command made. The
+    /// backend's creation of a Command takes no identity: a request sent twice makes two (RC70).
+    CreateCommand { head: Arc<str>, slug: Option<Arc<str>>, script: Arc<str> },
     /// Saves an extension schema whole (RX63): a new one (`schema` none), or the saved one of that
     /// id as it was read at `revision`. `definition` is the schema as JSON: `{"name", "fields":
     /// [{"id", "name", "kind", "archived", "choices": [{"id", "name", "archived", "assertions":
@@ -70,6 +75,7 @@ impl RecordAction {
                 "assignees": assignees.iter().map(|a| &**a).collect::<Vec<_>>(),
                 "logs": logs.iter().map(|(s, e)| json!([&**s, e.as_deref()])).collect::<Vec<_>>(),
             } } }),
+            RecordAction::CreateCommand { head, slug, script } => json!({ "records": { "create_command": { "head": &**head, "slug": slug.as_deref(), "script": &**script } } }),
             RecordAction::SaveSchema { schema, revision, definition } => json!({ "records": { "save_schema": { "schema": schema, "revision": revision, "definition": &**definition } } }),
             RecordAction::SaveProtein { slug, name, query } => json!({ "records": { "save_protein": { "slug": &**slug, "name": &**name, "query": &**query } } }),
         };
@@ -105,6 +111,7 @@ impl RecordAction {
                 assignees: args.get("assignees")?.as_array()?.iter().filter_map(|a| a.as_str().map(Arc::from)).collect(),
                 logs: args.get("logs")?.as_array()?.iter().filter_map(|l| Some((Arc::from(l.get(0)?.as_str()?), l.get(1).and_then(J::as_str).map(Arc::from)))).collect(),
             }),
+            "create_command" => Some(RecordAction::CreateCommand { head: text("head")?, slug: text("slug"), script: text("script")? }),
             "save_schema" => Some(RecordAction::SaveSchema { schema: id("schema"), revision: id("revision")?, definition: text("definition")? }),
             "save_protein" => Some(RecordAction::SaveProtein { slug: text("slug")?, name: text("name")?, query: text("query")? }),
             _ => None,
@@ -123,7 +130,9 @@ mod tests {
         let new_schema = RecordAction::SaveSchema { schema: None, revision: 0, definition: r#"{"name":"Task","fields":[]}"#.into() };
         let saved_schema = RecordAction::SaveSchema { schema: Some(42), revision: 3, definition: r#"{"name":"Task \"2\"","fields":[]}"#.into() };
         let protein = RecordAction::SaveProtein { slug: "open-tasks".into(), name: "Open tasks".into(), query: r#"{"source":"record","where":[]}"#.into() };
-        let all = [RecordAction::Assign { record: 7, person: u64::MAX, on: true }, RecordAction::Assign { record: 7, person: 9, on: false }, create, new_schema, saved_schema, protein];
+        let command = RecordAction::CreateCommand { head: "Build".into(), slug: Some("build".into()), script: "make -j4\n".into() };
+        let unnamed = RecordAction::CreateCommand { head: "Command".into(), slug: None, script: "".into() };
+        let all = [RecordAction::Assign { record: 7, person: u64::MAX, on: true }, RecordAction::Assign { record: 7, person: 9, on: false }, create, command, unnamed, new_schema, saved_schema, protein];
         for a in all {
             assert_eq!(RecordAction::parse(&a.json()), Some(a.clone()), "{}", a.json());
         }

@@ -283,7 +283,7 @@ const FIND: u32 = 41;
 
 /// A castle with its form open; the keyboard stays in it.
 fn castle_open(d: &mut StageDouble, r: &Records) {
-    d.w().add_item(1, "Record Castle", r.builder(Kind::Castle(CastleDef { record: None, sub: SUB, find: FIND })));
+    d.w().add_item(1, "Record Castle", r.builder(Kind::Castle(CastleDef { record: None, sub: SUB, find: FIND, mode: Default::default() })));
     d.place(1, [0.0, 0.0], lince_tools_records::create::SIZE, Lod::Live);
     d.focus = Some(1);
 }

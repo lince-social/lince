@@ -24,7 +24,7 @@ use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
 use lince_tools_records::columns;
-use lince_tools_records::create::CastleDef;
+use lince_tools_records::create::{self, CastleDef};
 use lince_tools_records::ext::{self, ExtensionsDef, Scope};
 use lince_tools_records::protein::{self, ProteinDef};
 use lince_tools_records::rules::{self, RulesDef};
@@ -72,6 +72,8 @@ const OPEN: &str = "record.properties-open";
 const PROTEIN_NAME: &str = "protein.name";
 const PROTEIN_SLUG: &str = "protein.slug";
 const PROTEIN_QUERY: &str = "protein.query";
+/// A Record Castle whose form finds and creates Commands (RC2).
+const CASTLE_COMMAND: &str = "castle.command";
 /// A Protein Area's query, as the Program saves it (`tools::protein_def`).
 const AREA_PROTEIN: &str = "area.protein";
 /// A relation Area's colour rules (RL70), as `lince_tools_records::relation::to_json` writes them.
@@ -239,6 +241,13 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
                 save_area_setting(w, c.owner, AREA_COLUMNS, Text::from(&*c.columns));
             }
         });
+        // The Command form found or made a Command: a Command Castle shows it (RC71).
+        let command = w.rt.event_name(create::COMMAND_CHOSEN);
+        w.listen(command, |w, msg| {
+            if let Some(chosen) = msg.payload.downcast_ref::<create::CommandChosen>() {
+                command_chosen(w, chosen);
+            }
+        });
         // An Area made a Protein Area in place is saved as one at once, and followed; one that
         // stopped being one loses what it saved as one.
         let made = w.rt.event_name(lince_components::protein::MADE);
@@ -317,8 +326,9 @@ fn edit_query(w: &mut World, owner: ItemId) {
 }
 
 /// The command "Window properties" (the product's "inspect window Record"): the Record of the
-/// first selected program window, in a view under its read-only header (RV73). False when no
-/// program window is selected.
+/// first selected program window, in a view under its read-only header (RV73); with no program
+/// window selected, the Record the first selected item shows, in its full view (the product's
+/// command for an item bound to a Record). False when neither is selected.
 pub fn window_properties(w: &mut World) -> bool {
     let Some(placing) = w.ext::<crate::store::Placing>() else { return false };
     let selected = w.peek(placing.workspace.model().selection_windows).unwrap_or_default();
@@ -327,7 +337,16 @@ pub fn window_properties(w: &mut World) -> bool {
             open_window_record(w, *id);
             true
         }
-        None => false,
+        None => {
+            let items = w.peek(placing.workspace.model().selection).unwrap_or_default();
+            match items.iter().find_map(|item| w.items.get(item).and_then(|it| it.record)) {
+                Some(record) => {
+                    add(w, RECORD_VIEW, record, view::SIZE, "Record");
+                    true
+                }
+                None => false,
+            }
+        }
     }
 }
 
@@ -423,6 +442,20 @@ fn trust_subject(w: &mut World, subject: &view::TrustSubject) {
     let opening: Arc<str> = lince_tools_trust::Opening::Subject { organ: subject.organ, uid: Arc::from(&*uid) }.to_text().into();
     let (name, root) = (w.rt.event_name(lince_tools_trust::OPEN), w.rt.root());
     w.emit(root, name, Rc::new(opening));
+}
+
+/// The Command form found or made the Command `chosen.record` (RC47, RC71): a Command Castle
+/// showing it is placed at the centre of the view, and the form's castle goes.
+fn command_chosen(w: &mut World, chosen: &create::CommandChosen) {
+    let uid = w.ext::<Installed>().and_then(|i| i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(chosen.record).cloned());
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::files::COMMAND) }, [0.0, 0.0], lince_tools_files::command::SIZE, "Command Castle");
+    let mut settings = vec![(Text::from(crate::files::key::RECORD), Value::Int(chosen.record as i64))];
+    if let Some(uid) = uid {
+        settings.push((Text::from(crate::files::key::UID), Value::Text(uid)));
+    }
+    if crate::store::add(w, vec![NewItem { placement, area: None, settings }]) {
+        w.remove(&[chosen.castle]);
+    }
 }
 
 /// Opens the colour rules' window of Area `owner` (RL56 changed: a window of its own until the
@@ -699,6 +732,8 @@ fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings
             }
         }
         Kind::RecordView(d) if d.delete => s.push((Text::from(DELETE), Value::Bool(true))),
+        // A castle whose form is the Command form (RC2).
+        Kind::Castle(d) if d.mode == create::Mode::Command => s.push((Text::from(CASTLE_COMMAND), Value::Bool(true))),
         Kind::Extensions(ExtensionsDef { schema, scope, .. }) => {
             if let Some(id) = schema {
                 s.push((Text::from(SCHEMA), Value::Int(*id as i64)));
@@ -758,7 +793,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             let scope = if kind == DROPDOWN { Scope::Dropdown { field: text(settings, FIELD).map(|t| Arc::from(&**t)) } } else { Scope::Editor };
             Kind::Extensions(ExtensionsDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), schema: int(settings, SCHEMA).map(|s| s as u64), scope })
         }
-        CASTLE => Kind::Castle(CastleDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), find: w.own_sub() }),
+        CASTLE => Kind::Castle(CastleDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), find: w.own_sub(), mode: if flag(settings, CASTLE_COMMAND) { create::Mode::Command } else { create::Mode::Record } }),
         PROTEIN => {
             // What was typed comes back as typed, blank too (PC79, PC80); an editor on its way
             // gets its owner (PC72).
@@ -903,9 +938,9 @@ mod tests {
         assert!(flag(&settings_of(&fiote, None, (false, false)), FIOTE) && !flag(&settings_of(&Kind::RecordView(ViewDef::new(9, 1)), None, (false, false)), FIOTE));
         assert!(is_kind(WINDOW));
         // A castle saves nothing while its form is open (RC74), its Record once it shows one.
-        let form = Kind::Castle(CastleDef { record: None, sub: 1, find: 2 });
+        let form = Kind::Castle(CastleDef { record: None, sub: 1, find: 2, mode: Default::default() });
         assert!(settings_of(&form, None, (false, false)).is_empty());
-        let shown = Kind::Castle(CastleDef { record: Some(9), sub: 1, find: 2 });
+        let shown = Kind::Castle(CastleDef { record: Some(9), sub: 1, find: 2, mode: Default::default() });
         let saved = settings_of(&shown, Some(&Text::from("r_C")), (false, true));
         assert_eq!(text(&saved, UID).map(|t| &**t), Some("r_C"));
         assert!(flag(&saved, OPEN), "a castle showing a Record saves its card's state too");

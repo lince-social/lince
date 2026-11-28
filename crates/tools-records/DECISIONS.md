@@ -581,6 +581,30 @@ between possible readings.
   - *Not built:* the comparison of fields (matching, missing, extra) and local values typed in the
     preview.
 
+- **RE-75 — The Command form is the Record Castle's other form** (RC2, RC11, RC26, RC68–RC71;
+  `src/create.rs`, `Mode::Command`). A switch in the heading ("Find or create a Command instead")
+  turns the form into "Find or create a Command": "Title", "Slug" and "Shell script" (the code
+  font, at least 140 px), the matches saved Commands (`queries::Narrow::commands`), "Create"
+  through `RecordAction::CreateCommand`. The castle's mode is saved (`castle.command`).
+  - *Changed (RC2, RC3):* the store's "Command Castle" is the files tools' castle, which has its
+    own finder; the Command form is reached from the Record Castle. A Command found or made is
+    shown by a Command Castle the Program places in the form's stead (`COMMAND_CHOSEN`,
+    `records::command_chosen`), since the Record Castle shows Records.
+  - *RC70 as the product:* the backend's creation of a Command takes no identity, so a request
+    sent twice makes two; the form sends once while its receipt is on its way.
+- **RE-76 — The form stands over the Record a castle shows** (RC4, RC48): "Find another Record"
+  above the Record's view brings the form back; a match or a creation replaces the Record,
+  "Cancel" brings it back. Over a Command Castle (RC3) it does not stand: that castle is not this
+  crate's.
+- **RE-77 — Assertions and rows narrow the matches in the adapter** (RC27–RC29;
+  `queries::Narrow`, the adapter's `related`): the draft editor's chips, each assignee row and
+  each work-log row that is not blank go with the query (keys beginning with "$" in its object);
+  the adapter asks for `assertions`, `assignees` and `work_logs` only when something reads them,
+  and reads every Record's and concept's name once per answer when a target, a unit or an assignee
+  may be typed by name.
+  - *Changed (RC27):* only the editor's chips narrow; text still in its input does not until it
+    is a chip (the hosted handle gives the chips, tracked).
+
 ## Measurements
 
 - **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in

@@ -2055,4 +2055,6 @@ The Protein Area (the old `protein_area*`; no parity list of its own: the lines 
 | `protein_area/filter.rs` | "Use a Protein filter for existing Sands" (`View::MatchOnly`), and the Protein Castle on a drawn Area's filter (RE-72) | the second filter ("Match for property changes": Record changes on entry are not on the new core) |
 | `protein_area/date_order.rs` | "Nearest to today first", again at local midnight (RE-73) | — |
 | `protein_area/presentation/fields.rs`, `presentation/ui.rs` | a field's width, height and wrapping; "Present as" with its preview, "Apply presentation", "Undo presentation" (RE-74) | the fields' comparison, local values in the preview |
+| `record_creation.rs` | RC2 changed, RC11, RC26, RC68, RC69, RC71 changed (the Command form, RE-75); RC70 as the product; RC4, RC48 (the form over a castle's Record, RE-76) | RC3 (the form over a Command Castle: the files tools' castle has its own finder) |
+| `record_creation/search/preparation.rs` | RC27 changed (chips only), RC28, RC29 (RE-77) | — |
 

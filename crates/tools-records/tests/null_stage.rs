@@ -147,7 +147,7 @@ fn the_record_castle_takes_the_keyboard_through_the_real_stage_and_narrows_its_q
     // RC15, RC20 and RC25 changed (the query re-issued as Title changes), RC78 changed (nothing
     // composed at rest)
     let find = SUB + 1;
-    let mut rig = start_with(Kind::Castle(CastleDef { record: None, sub: SUB, find }));
+    let mut rig = start_with(Kind::Castle(CastleDef { record: None, sub: SUB, find, mode: Default::default() }));
     let first = || rig.requests.lock().unwrap().iter().any(|r| matches!(r, Request::Subscribe { sub, query, .. } if *sub == find && &**query == "find records: {}"));
     assert!(wait(first), "the form's query is open");
     rig.settle();

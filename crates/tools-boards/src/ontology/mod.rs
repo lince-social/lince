@@ -86,7 +86,7 @@ impl State {
             object: w.signal(None),
             term: w.signal(None),
             history: w.signal(None),
-            status: w.signal(Arc::from("Loading ontology…")),
+            status: w.signal(Arc::from(kit::tr(kit::Tr::LoadingOntology))),
             preferred: w.signal(false),
             personal: w.signal(false),
             creating: w.signal(Vec::new()),
@@ -225,16 +225,18 @@ pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx
     o.subscribe(w, 0, Some(BoardQuery::Linguas), &[NAME, VISIBILITY, CONCEPTS, ORGANS, PERMANENT_F]);
     o.subscribe(w, 1, Some(BoardQuery::Concepts), &[NAME, PARENTS, LINGUAS]);
     let col = kit::frame(w, root);
-    kit::title(w, col, "Ontology");
+    kit::title(w, col, kit::tr(kit::Tr::Ontology));
     let tabs = kit::row(w, col, 6.0);
     for (i, t) in TABS.iter().enumerate() {
+        // The tabs' names are the catalogue's: shown in the interface's language.
+        let t = kit::tr_text(*t);
         let o2 = o.clone();
         let b = kit::button(w, tabs, t, move |w| w.set(o2.st.tab, i));
         let o3 = o.clone();
         w.effect(move |w| {
             let on = w.get(o3.st.tab) == i;
             w.set_visual(b, if on { Visual { fill: kit::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
-            w.semantics(b, Semantics { role: Role::Button, name: Some((*t).into()), checked: Some(on), ..Default::default() });
+            w.semantics(b, Semantics { role: Role::Button, name: Some(t.into()), checked: Some(on), ..Default::default() });
         });
     }
     let o2 = o.clone();
@@ -242,7 +244,7 @@ pub fn ontology(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx
         let loaded = [0u32, 1].iter().all(|k| w.store.subs.get(&(o2.sub + k)).is_some_and(|s| s.rev > 0));
         let _ = (w.sub_keys(o2.sub), w.sub_keys(o2.sub + 1));
         let m = w.get(o2.st.status);
-        if &*m == "Loading ontology…" && loaded { Arc::from("Live") } else { m }
+        if &*m == kit::tr(kit::Tr::LoadingOntology) && loaded { Arc::from("Live") } else { m }
     });
     receipts(w, &o);
     let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
@@ -623,10 +625,10 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         None => "Stable Concept: choose one in Concepts and hierarchy".into(),
     });
     let row = kit::row(w, body, 6.0);
-    let term = kit::input(w, row, "Term or original name", 256);
-    let lang = kit::input(w, row, "Language tag (en, pt-BR, art-x-ithkuil; empty for all languages)", 63);
+    let term = kit::input(w, row, kit::tr(kit::Tr::TermName), 256);
+    let lang = kit::input(w, row, kit::tr(kit::Tr::LanguageTag), 63);
     let o2 = o.clone();
-    kit::bound_button(w, body, "Toggle preferred term", move |w| {
+    kit::bound_button(w, body, kit::tr(kit::Tr::PreferredTerm), move |w| {
         let p = if w.get(o2.st.preferred) { "preferred" } else { "alternative" };
         let s = if w.get(o2.st.personal) { "personal (signed-in Person)" } else { "shared on this Lince" };
         format!("New term: {p} · {s}").into()
@@ -638,13 +640,13 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         }
     });
     let o2 = o.clone();
-    kit::button(w, body, "Toggle personal term", move |w| {
+    kit::button(w, body, kit::tr(kit::Tr::PersonalTerm), move |w| {
         let v = w.peek(o2.st.personal).unwrap_or(false);
         w.set(o2.st.personal, !v);
     });
     let acts = kit::row(w, body, 6.0);
     let o2 = o.clone();
-    kit::button(w, acts, "Add alternative", move |w| {
+    kit::button(w, acts, kit::tr(kit::Tr::AddAlternative), move |w| {
         let Some(c) = w.peek(o2.st.concept).flatten() else { return say(w, &o2, CHOOSE_CONCEPT) };
         let (n, l) = (kit::field_text(w, term), kit::field_text(w, lang).to_lowercase());
         if !valid_name(&n) {
@@ -658,7 +660,7 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         say(w, &o2, "Saved");
     });
     let o2 = o.clone();
-    kit::button(w, acts, "Edit selected term", move |w| {
+    kit::button(w, acts, kit::tr(kit::Tr::EditTerm), move |w| {
         let Some(t) = w.peek(o2.st.term).flatten() else { return say(w, &o2, "Choose a term of the selected Concept") };
         let (n, l) = (kit::field_text(w, term), kit::field_text(w, lang).to_lowercase());
         if !valid_name(&n) {
@@ -671,7 +673,7 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         say(w, &o2, "Saved");
     });
     let o2 = o.clone();
-    kit::button(w, acts, "Remove selected term", move |w| {
+    kit::button(w, acts, kit::tr(kit::Tr::RemoveTerm), move |w| {
         let Some(t) = w.peek(o2.st.term).flatten() else { return say(w, &o2, "Choose a term of the selected Concept") };
         hide(w, &o2, t);
         w.set(o2.st.term, None);
@@ -691,9 +693,9 @@ fn terms(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     chooser_list(w, body, o, "terms", rows, o.st.term, describe);
     // Definitions (O54, O57).
-    let def = kit::input(w, body, "Definition (new Concept or new version)", 16_384);
+    let def = kit::input(w, body, kit::tr(kit::Tr::DefinitionNew), 16_384);
     let o2 = o.clone();
-    kit::button(w, body, "Save new definition version", move |w| {
+    kit::button(w, body, kit::tr(kit::Tr::ReviseDefinition), move |w| {
         let Some(c) = w.peek(o2.st.concept).flatten() else { return say(w, &o2, CHOOSE_CONCEPT) };
         let d = kit::field_text(w, def);
         if d.is_empty() || d.len() > 16_384 {

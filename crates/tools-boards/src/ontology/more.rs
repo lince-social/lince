@@ -174,17 +174,17 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         None => say(w, &o2, "Invalid Vocabulary package: empty"),
     });
     let o2 = o.clone();
-    kit::button(w, acts, "Export shared translations", move |w| match w.peek(o2.st.lingua).flatten() {
+    kit::button(w, acts, kit::tr(kit::Tr::ExportTranslations), move |w| match w.peek(o2.st.lingua).flatten() {
         Some(l) => ask(w, inspect, Some(BoardQuery::Inspect(Inspect::Export { lingua: l })), &INSPECT_FIELDS),
         None => say(w, &o2, CHOOSE_LINGUA),
     });
     let o2 = o.clone();
-    kit::button(w, acts, "Inspect translation package", move |w| match package(w) {
+    kit::button(w, acts, kit::tr(kit::Tr::InspectTranslations), move |w| match package(w) {
         Some(p) => ask(w, inspect, Some(BoardQuery::Inspect(Inspect::Translations { package: p })), &INSPECT_FIELDS),
         None => say(w, &o2, "Invalid translation package: empty"),
     });
     let o2 = o.clone();
-    kit::button(w, acts, "Add reviewed translations", move |w| match package(w) {
+    kit::button(w, acts, kit::tr(kit::Tr::ImportTranslations), move |w| match package(w) {
         Some(p) => {
             o2.outbox.send(w, Action::ImportTranslations { package: p });
             say(w, &o2, "Saved");
@@ -234,11 +234,11 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
             }
         }
     });
-    kit::label(w, body, 12.0, kit::MUTED, "Vocabulary wording can change independently. Choose the interface language in Configuration and restart Lince.");
+    kit::label(w, body, 12.0, kit::MUTED, kit::tr(kit::Tr::VocabularyLanguageHelp));
     let acts = kit::row(w, body, 6.0);
     let concept = |w: &World, o: &O| w.peek(o.st.concept).flatten();
     let o2 = o.clone();
-    kit::button(w, acts, "Create a different meaning", move |w| {
+    kit::button(w, acts, kit::tr(kit::Tr::CreateMeaning), move |w| {
         let Some(l) = w.peek(o2.st.lingua).flatten() else { return say(w, &o2, CHOOSE_LINGUA) };
         let (n, lg, d) = (kit::field_text(w, term), kit::field_text(w, lang).to_lowercase(), kit::field_text(w, definition));
         if !super::valid_name(&n) {
@@ -251,12 +251,12 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
         say(w, &o2, "Saved");
     });
     let o2 = o.clone();
-    kit::button(w, acts, "Inspect meaning and its uses", move |w| match concept(w, &o2) {
+    kit::button(w, acts, kit::tr(kit::Tr::InspectMeaning), move |w| match concept(w, &o2) {
         Some(c) => ask(w, inspect, Some(BoardQuery::Inspect(Inspect::Meaning { concept: c })), &INSPECT_FIELDS),
         None => say(w, &o2, CHOOSE_CONCEPT),
     });
     let o2 = o.clone();
-    kit::button(w, acts, "Use this vocabulary language", move |w| {
+    kit::button(w, acts, kit::tr(kit::Tr::UseDisplayLanguage), move |w| {
         let lg = kit::field_text(w, lang).to_lowercase();
         if lg.is_empty() {
             return say(w, &o2, "Choose a display language");
@@ -266,7 +266,7 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
     });
     let choices = kit::row(w, body, 6.0);
     let o2 = o.clone();
-    kit::button(w, choices, "Use selected wording in this context", move |w| match (concept(w, &o2), w.peek(o2.st.term).flatten()) {
+    kit::button(w, choices, kit::tr(kit::Tr::UseContextWording), move |w| match (concept(w, &o2), w.peek(o2.st.term).flatten()) {
         (Some(c), Some(tm)) => {
             o2.outbox.send(w, Action::PreferTerm { concept: c, term: tm });
             say(w, &o2, "Saved");
@@ -274,7 +274,7 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
         _ => say(w, &o2, "Choose a visible term of this Concept"),
     });
     let o2 = o.clone();
-    kit::button(w, choices, "Use my entered wording in this context", move |w| {
+    kit::button(w, choices, kit::tr(kit::Tr::UseEnteredWording), move |w| {
         let Some(c) = concept(w, &o2) else { return say(w, &o2, "Choose a Concept with a saved source meaning") };
         let n = kit::field_text(w, term);
         if !super::valid_name(&n) {
@@ -283,7 +283,7 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
         o2.outbox.send(w, Action::UseWording { concept: c, wording: n.as_str().into() });
         say(w, &o2, "Saved");
     });
-    for (label, hidden) in [("Hide selected source term", true), ("Show selected source term", false)] {
+    for (label, hidden) in [(kit::tr(kit::Tr::HideSourceTerm), true), (kit::tr(kit::Tr::ShowSourceTerm), false)] {
         let o2 = o.clone();
         kit::button(w, choices, label, move |w| match w.peek(o2.st.term).flatten() {
             Some(tm) => {
@@ -295,7 +295,7 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
     }
     let resets = kit::row(w, body, 6.0);
     let o2 = o.clone();
-    kit::button(w, resets, "Restore original wording", move |w| match concept(w, &o2) {
+    kit::button(w, resets, kit::tr(kit::Tr::OriginalWording), move |w| match concept(w, &o2) {
         Some(c) => {
             o2.outbox.send(w, Action::RestoreOriginal { concept: c });
             say(w, &o2, "Saved");
@@ -303,7 +303,7 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
         None => say(w, &o2, CHOOSE_CONCEPT),
     });
     let o2 = o.clone();
-    kit::button(w, resets, "Use automatic wording", move |w| match concept(w, &o2) {
+    kit::button(w, resets, kit::tr(kit::Tr::AutomaticWording), move |w| match concept(w, &o2) {
         Some(c) => {
             o2.outbox.send(w, Action::ResetWording { concept: c });
             say(w, &o2, "Saved");
@@ -324,7 +324,7 @@ pub(super) fn features(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let chosen: Signal<Option<&'static str>> = w.signal(None);
     let reviewed: Signal<Option<(bool, bool)>> = w.signal(None);
-    kit::label(w, body, 13.0, kit::INK, "Feature meanings");
+    kit::label(w, body, 13.0, kit::INK, kit::tr(kit::Tr::FeatureMeanings));
     let row = w.node(body, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     for f in FEATURES {
         let b = kit::button(w, row, f, move |w| {

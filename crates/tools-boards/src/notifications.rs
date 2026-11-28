@@ -320,7 +320,7 @@ fn seen_slot(w: &mut World, parent: NodeIdx, log: &Rc<Log>, record: impl Fn(&mut
 fn open_information(w: &mut World, parent: NodeIdx, log: &Rc<Log>) {
     let l = log.clone();
     let from = w.current_scope();
-    kit::button(w, parent, "Open Information", move |w| {
+    kit::button(w, parent, kit::tr(kit::Tr::OpenInformation), move |w| {
         w.emit(from, l.open_information, Rc::new(()));
         l.close(w, false);
     });
@@ -368,7 +368,7 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
     let l = log.clone();
     w.effect(move |w| {
         let n = w.read(l.rows).1.len();
-        let name: Arc<str> = if n == 0 { "Notifications".into() } else { format!("Notifications ({n})").into() };
+        let name: Arc<str> = if n == 0 { kit::tr(kit::Tr::Notifications).into() } else { format!("{} ({n})", kit::tr(kit::Tr::Notifications)).into() };
         w.semantics(b, Semantics { role: Role::Button, name: Some(name), ..Default::default() });
     });
     log.bell.set(Some(b));
@@ -412,10 +412,10 @@ pub(crate) fn panel(w: &mut World, item: lince_content::vocab::ItemId, root: Nod
         }
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(16.0).gap(10.0), Visual::NONE);
         let head = kit::row(w, col, 8.0);
-        let t = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), "Notifications");
-        w.semantics(t, Semantics { role: Role::Label, name: Some("Notifications".into()), ..Default::default() });
+        let t = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), kit::tr(kit::Tr::Notifications));
+        w.semantics(t, Semantics { role: Role::Label, name: Some(kit::tr(kit::Tr::Notifications).into()), ..Default::default() });
         let l2 = l.clone();
-        let close = kit::button(w, head, "Close notifications", move |w| operation(w, Some(item), OP_CLOSE, |w| l2.close(w, true)));
+        let close = kit::button(w, head, kit::tr(kit::Tr::CloseNotifications), move |w| operation(w, Some(item), OP_CLOSE, |w| l2.close(w, true)));
         escape_closes(w, close, &l);
         l.panel_close.set(Some(close));
         panel_content(w, col, &l);
@@ -431,11 +431,11 @@ fn panel_content(w: &mut World, col: NodeIdx, log: &Rc<Log>) {
     let l = log.clone();
     w.effect(move |w| {
         if w.read(empty) {
-            kit::label(w, slot, 15.0, kit::INK, "No notifications.");
+            kit::label(w, slot, 15.0, kit::INK, kit::tr(kit::Tr::NoNotificationsShort));
             return;
         }
         let l2 = l.clone();
-        let all = kit::button(w, slot, "Delete all notifications", move |w| {
+        let all = kit::button(w, slot, kit::tr(kit::Tr::DeleteNotifications), move |w| {
             let item = l2.panel_item.get();
             operation(w, item, OP_DELETE_ALL, |w| l2.delete_all(w));
         });
@@ -493,7 +493,7 @@ fn card(w: &mut World, list: NodeIdx, index: Signal<u32>, log: &Rc<Log>) -> Node
     let l = log.clone();
     seen_slot(w, c, log, move |w| newest_first(w, &l, index).map(|x| x.1));
     let l = log.clone();
-    let del = kit::button(w, c, "Delete notification", move |w| {
+    let del = kit::button(w, c, kit::tr(kit::Tr::DeleteNotification), move |w| {
         if let Some((k, r)) = w.untrack(|w| newest_first(w, &l, index)) {
             let item = l.panel_item.get();
             operation(w, item, OP_DELETE, |w| l.delete(w, k, r));
@@ -548,7 +548,7 @@ fn toast(w: &mut World, parent: NodeIdx, key: RowKey, log: &Rc<Log>) -> NodeIdx 
     }
     seen_slot(w, b, log, move |_| Some(r));
     let l = log.clone();
-    kit::button(w, b, "Close notification toast", move |w| {
+    kit::button(w, b, kit::tr(kit::Tr::CloseToast), move |w| {
         let item = l.toasts_item.get();
         operation(w, item, OP_CLOSE_TOAST, |w| l.close_toast(w, key, Some(b)));
     });

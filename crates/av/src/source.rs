@@ -504,6 +504,9 @@ impl Run {
         // The memory being filled was the consumer's before.
         self.have = None;
         self.writer = writer;
+        // The new consumer has not said how large it shows the picture: the decoder keeps its
+        // size until it does, rather than starting at its full size for a moment.
+        (self.size_seen, self.live_seen) = (None, false);
         if let Some(engine) = self.engine.as_mut() {
             self.writer.configure(engine.layout());
             engine.release();

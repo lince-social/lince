@@ -49,6 +49,7 @@ use std::sync::Arc;
 mod camera;
 mod clock;
 mod effect;
+mod volume;
 mod flat;
 mod install;
 mod memory;

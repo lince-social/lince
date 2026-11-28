@@ -319,7 +319,7 @@ fn worker_main(gpu: Option<Gpu>, rx: mpsc::Receiver<Job>, mut tx: Sender<Done>) 
         let t0 = now_ns();
         let done = match job {
             Job::Compile { program, source, mode } => {
-                let result = lince_world::effect::program(&source, mode).and_then(|p| match &gpu {
+                let result = super::volume::tile_program(&source, mode).and_then(|p| match &gpu {
                     None => Ok((None, p.ops_bound, p.uses_time)),
                     Some(gpu) => EffectPipeline::new(gpu, &p.wgsl, p.ops_bound).map(|pipe| (Some(pipe), p.ops_bound, p.uses_time)).map_err(|e| vec![Diagnostic { line: None, column: None, message: format!("The program could not be made on this device: {e}") }]),
                 });
@@ -458,6 +458,9 @@ pub(crate) struct Effects {
     unavailable: bool,
     /// Slice decisions in a row that found no room (the retry's backoff).
     room_misses: u32,
+    /// The mode of the next program asked for by its text (`program_for`), taken by it: set
+    /// around a volume effect's show (`super::volume`, render's DR-93); `None` is flat.
+    pub(crate) next_mode: Option<EffectMode>,
     stats: EffectsProbe,
 }
 
@@ -498,7 +501,7 @@ impl Effects {
     /// the worker.
     fn program_for(&mut self, source: &str) -> u64 {
         use std::hash::{Hash, Hasher};
-        let mode = EffectMode::Flat;
+        let mode = self.next_mode.take().unwrap_or(EffectMode::Flat);
         let mut h = std::hash::DefaultHasher::new();
         source.hash(&mut h);
         let hash = h.finish();

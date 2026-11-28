@@ -18,6 +18,10 @@
 
 use naga::{Arena, Block, Expression, Function, Handle, Module, Statement, Type, TypeInner};
 
+/// The volume mode's tile program: called by the Stage only behind its gate of unvalidated GPU
+/// paths (the Stage's DR-93); [`program`] below still refuses a volume.
+pub mod volume;
+
 /// The subset's limits (`04c` C8).
 pub const MAX_SOURCE_BYTES: usize = 64 << 10;
 pub const MAX_LINES: usize = 2048;

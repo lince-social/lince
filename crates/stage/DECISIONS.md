@@ -5612,6 +5612,43 @@ differently from what it says; **interim** something that stands in until a late
     is drawn without its backdrop; on a device where slices never run (no frames' timeline) it
     stays so.
 
+- **DR-93 — The volume mode, first form: the engine's march around the user's function, drawn
+  into the item's effect image** (28 November evening; the old `shader_effects/mesh.rs`; code
+  only, never compiled or run).
+  - **What is built:** `lince_world::effect::volume::program(source, steps)` — the user's
+    `shade(p: vec3<f32>, t: f32) -> vec4<f32>` (colour; density per unit of length, 0–64) checked
+    as any effect, then the engine's entry points: the flat tile's triangle and 16 bytes of
+    immediates, and a fragment entry that cuts a ray from a fixed, slightly turned camera to the
+    unit cube (−0.5…0.5) and samples it at 16, 32 or 64 points front to back, each sample
+    covering `1 − exp(−density × step)`. `Stage::show_volume_effect(view, item, source, steps,
+    cadence, report)` (`stage/spatial/volume.rs`) shows it through the flat effect's whole path.
+  - **Why the flat effect's path:** a volume's tile program has the flat one's interface (same
+    entry names, same immediates, no set, no blending), so the pipeline, the ring, the slices,
+    the budget and the Surface prim need nothing new; `TileCost::per_px` already multiplies the
+    bound by the mode's steps, and `effect::fits` refuses a program whose one tile cannot fit a
+    slice. The march's own expressions (48 a step) are added to the program's bound.
+  - **Not built (C8's full volume):** the march for a spatial view's camera into a ring the size
+    of the volume's projected rectangle, with the depth attachment and the world layer's depth
+    stopping each ray. This form is a picture of the cube, where a flat effect's picture is.
+  - **Quality and density:** quality is the steps. Density is in the program: the Program
+    multiplies the effect's density into the alpha a product volume program returns
+    (`crates/next/src/effects/volume.rs`), so no input reaches the Stage (it takes none yet).
+  - **The mode reaches the worker through `Effects::next_mode`**, set around the show and taken
+    by `program_for`: three exact edits in the 3D workstream's `effect.rs` (the field, the take,
+    the worker's `super::volume::tile_program` in place of the World's `program`) instead of a
+    mode parameter through `show_effect`, `set_effect_source` and their callers. A view's later
+    shows keep the right mode because every show of a volume goes through `show_volume_effect`.
+  - **The Program marks a volume's program text** with a last comment line carrying the steps
+    (`effects::volume::marked`), and the Stage thread's extension shows a marked text as a
+    volume: `effects::Change` and its matching are being reshaped by another agent in the same
+    hours, and a comment after the last line changes no line number and nothing the check reads.
+  - **Mesh mode and presets** needed nothing of the Stage: a mesh effect is the albedo mode or,
+    with no material, the flat one (the Program's P-85); presets are program texts the Shader
+    Castle writes. Mesh shapes as preview geometry (sphere, plane, cuboid), generated triangles
+    and vertex deformation are not built: C8's deform job.
+  - **Gated** (`volume-effect`): `show_volume_effect` shows nothing and the worker refuses a
+    volume as ever ("Volume effects are not available yet.") unless the gate is open.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

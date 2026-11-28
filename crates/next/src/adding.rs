@@ -889,7 +889,11 @@ impl Ext {
                                 self.mesh.on_item.remove(&item);
                                 mesh_moved=true;
                             }
-                            for &v in &views{stage.show_effect(v,item,&program,effect_cadence(frozen),Some(report));}
+                            // A program marked as a volume is marched (`effects::volume`, stage DR-93).
+                            match crate::effects::volume::steps_of(&program){
+                                Some(steps)=>for &v in &views{stage.show_volume_effect(v,item,&program,steps,effect_cadence(frozen),Some(report));},
+                                None=>for &v in &views{stage.show_effect(v,item,&program,effect_cadence(frozen),Some(report));},
+                            }
                         }
                     }
                     if mesh_moved {

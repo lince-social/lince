@@ -92,6 +92,7 @@ pub fn panel(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId) {
 }
 
 /// A text field whose content is applied to the Sand as it is typed.
+#[allow(clippy::too_many_arguments, reason = "one field: where it goes, what it edits, how it starts")]
 fn typed(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId, name: &str, start: &str, max: usize, set: impl Fn(&mut SandDef, &str) + 'static) {
     look::label(w, parent, SMALL, MUTED, name);
     let field = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), name, start, max);

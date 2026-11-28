@@ -109,7 +109,8 @@ impl World {
     /// (`rows::Handlers`), and tells it what changed with [`World::code_edit`].
     pub fn code_view(&mut self, parent: NodeIdx, l: LayoutStyle, v: Visual, def: CodeDef, line: LineFn) -> NodeIdx {
         let line_h = (def.style.size * def.style.line_height).round().max(1.0);
-        let ts = self.styles.intern_text(def.style);
+        // At its authored size whatever the theme's text size: the cells are sized from it.
+        let ts = self.styles.intern_text_fixed(def.style);
         let mono = Mono { tab: def.tab.max(1), window: (0, u32::MAX) };
         let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
             let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(line_h)), Visual::NONE);

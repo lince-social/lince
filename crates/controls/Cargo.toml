@@ -10,6 +10,8 @@ description = "Shared controls built on the content core — dropdown, slider, c
 
 [dependencies]
 lince-content = { path = "../content" }
+# The theme tokens, the colour schemes and the theme document (engine-free: serde only).
+lince-presentation-models = { workspace = true, features = ["tokens"] }
 rustc-hash = "=2.1.3"
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 

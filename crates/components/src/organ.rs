@@ -16,7 +16,7 @@ use lince_content::bus::{MutationId, RecordId, SubDemand, SubId};
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::store::ReceiptState;
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use std::cell::RefCell;
@@ -48,10 +48,7 @@ pub fn receive_action(package: u64) -> String {
     format!(r#"{{"action":"sand-package","operation":"receive","package":{package}}}"#)
 }
 
-const INK: u32 = rgba(30, 32, 38, 255);
-const MUTED: u32 = rgba(100, 104, 112, 255);
-const PANEL: u32 = rgba(248, 248, 250, 255);
-const BUTTON: u32 = rgba(232, 234, 240, 255);
+use crate::look::{INK, MUTED, PANEL, RAISED as BUTTON};
 
 /// What an Organ library item is (plain data): the subscription the Program numbered for it.
 #[derive(Clone, Debug, PartialEq, Eq)]

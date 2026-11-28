@@ -13,7 +13,7 @@ use crate::card;
 use lince_content::bus::{RecordId, SubDemand, SubId};
 use lince_content::reactive::{EventMsg, EventName, RtExt, Signal, SignalId};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, Dir, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
+use lince_content::style::{Dir, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
 use lince_content::place::AreaDef;
 use lince_content::template::{TemplateDef, TemplateLogic};
 use lince_content::view_state::PerItem;
@@ -1027,7 +1027,7 @@ fn payload_val(p: &dyn std::any::Any) -> Val {
 }
 
 fn ink(size: f32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: 1.3, colour: rgba(30, 32, 40, 255) }
+    TextStyle { face: 0, size, line_height: 1.3, colour: crate::look::INK }
 }
 
 fn empty() -> Val {
@@ -1212,7 +1212,7 @@ impl TemplateLogic for Logic {
             Some(Built::Kind(kind)) => match self.kinds.get(&kind.to_lowercase()) {
                 Some(b) => b(w, item, node),
                 None => {
-                    let b = w.node(node, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(6.0), Visual { fill: rgba(240, 240, 244, 255), border: 1.0, border_colour: rgba(200, 204, 214, 255), radius: 6.0, ..Visual::NONE });
+                    let b = w.node(node, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(6.0), Visual { fill: crate::look::FIELD, border: 1.0, border_colour: crate::look::BORDER, radius: 6.0, ..Visual::NONE });
                     w.label(b, LayoutStyle::default(), ink(12.0), kind);
                 }
             },
@@ -1242,7 +1242,7 @@ fn compile_template(w: &mut World, compiled: &Arc<Compiled>, kinds: &Parts, kept
     let value_base = u16::from(event_local.is_some());
     let mut logic = Logic { id, compiled: compiled.clone(), kinds: kinds.clone(), kept: kept.clone(), texts: Vec::new(), clicks: Vec::new(), events: Vec::new(), parts: Vec::new(), event_local, value_base };
     let mut t = w.template(&compiled.name);
-    let frame = t.node(None, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: rgba(248, 248, 250, 255), radius: 8.0, ..Visual::NONE });
+    let frame = t.node(None, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: crate::look::PANEL, radius: 8.0, ..Visual::NONE });
     let mut records = 0u32;
     template_parts(&mut t, &mut logic, frame, &compiled.parts, &mut records);
     t.logic(Rc::new(logic));
@@ -1275,7 +1275,7 @@ fn template_parts(t: &mut TemplateDef<'_>, logic: &mut Logic, parent: u16, parts
                 logic.texts.push(s.clone());
             }
             CKind::Button { label, act } => {
-                let b = t.node(Some(parent), l.pad(6.0), Visual { fill: rgba(232, 236, 244, 255), radius: 6.0, ..Visual::NONE });
+                let b = t.node(Some(parent), l.pad(6.0), Visual { fill: crate::look::RAISED, radius: 6.0, ..Visual::NONE });
                 let row = match label {
                     Setting::Literal(v) => t.label(b, LayoutStyle::default(), ink(14.0), &v.text()),
                     Setting::Expr(_) => {

@@ -271,6 +271,9 @@ impl World {
     /// A row from interned style ids (template instancing copies ids, it does not intern).
     pub(crate) fn node_from_ids(&mut self, parent: NodeIdx, kind: NodeKind, l: LayoutStyleId, v: VisualId, owner: bool) -> NodeIdx {
         let item = if parent != NIL { self.rows.item[parent as usize] } else { self.building.unwrap_or(0) };
+        // A template's ids are the shared theme's: an item with a theme of its own takes its own.
+        let scope = self.styles.scope_of(item);
+        let (l, v) = if scope == 0 { (l, v) } else { (self.styles.rescope_layout(l, scope), self.styles.rescope_visual(v, scope)) };
         let n = self.rows.alloc(kind, item, l, v);
         if owner || matches!(kind, NodeKind::Scroll | NodeKind::List) {
             let slot = self.enc.alloc_inner();
@@ -308,17 +311,19 @@ impl World {
             if !self.rows.is_live(n) || tn.edit.is_some() || t.slots.iter().any(|s| s.node as usize == k && matches!(s.prop, SlotProp::DoneColour { .. })) {
                 continue;
             }
-            let mut v = *self.styles.v(tn.v);
-            if let Some(c) = tint.background.filter(|_| v.fill >> 24 != 0 || k == 0) {
+            // From the visual as authored: what the tint leaves alone keeps following the theme.
+            let drawn = self.styles.v(tn.v).fill >> 24 != 0;
+            let mut v = self.styles.v_src(tn.v);
+            if let Some(c) = tint.background.filter(|_| drawn || k == 0) {
                 v.fill = c;
             }
             if let Some(c) = tint.border.filter(|_| k == 0) {
                 v.border_colour = c;
-                v.border = v.border.max(1.0);
+                v.border = self.styles.v(tn.v).border.max(1.0);
             }
             self.set_visual(n, v);
             if let Some(ts) = tn.text {
-                let mut style = *self.styles.t(ts);
+                let mut style = self.styles.t_src(ts);
                 if let Some(c) = tint.text {
                     style.colour = c;
                 }
@@ -534,6 +539,10 @@ impl World {
                 None => self.store.peek(record, field).display().to_string(),
             },
         };
+        // The field keeps its style by value: resolved against its item's theme now, and again
+        // when the theme changes (`theme::restyle_rows`, from the authored style kept here).
+        self.styles.field_src.insert(n, style);
+        let style = self.styles.resolved_text(self.styles.scope_of(self.rows.item[n as usize]), style);
         let f = crate::text::field::Field::new(&self.text, &text, style, multiline);
         // Marked when its text or caret changes: a tracked read of the field (completion lists,
         // live search) re-runs then. Owned by the scope that builds the field.

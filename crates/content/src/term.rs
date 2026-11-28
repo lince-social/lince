@@ -1020,7 +1020,8 @@ impl World {
             let _ = shared.wake.set(w.clone());
         }
         let line_h = (style.size * style.line_height).round().max(1.0);
-        let ts = self.styles.intern_text(style);
+        // At its authored size whatever the theme's text size: the cells are sized from it.
+        let ts = self.styles.intern_text_fixed(style);
         let cw = self.text.cell_width(style.face, style.size);
         if !self.term_tables.contains_key(&ts) {
             let table = self.text.cell_table(&style, line_h);

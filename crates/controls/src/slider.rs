@@ -187,7 +187,7 @@ pub fn slider(w: &mut World, parent: NodeIdx, title: &str, def: SliderDef, value
     h.value = Some((ValueSpec { axes: [true, false], steps: [def.drag_steps(), 0], thumb: Some(thumb) }, dragged));
     w.hit_dirty.insert(w.rows.item[track as usize]);
     // The readout.
-    let rb = w.node(row, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], min: [68.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(HEIGHT)).align(Align::Centre, Align::Centre) }, Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, ..Visual::NONE });
+    let rb = w.node(row, NodeKind::Box, LayoutStyle { padding: [8.0, 0.0, 8.0, 0.0], min: [68.0, 0.0], ..LayoutStyle::row().h(Sizing::Fixed(HEIGHT)).align(Align::Centre, Align::Centre) }, Visual { fill: SURFACE, border: look::EDGE, border_colour: BORDER, radius: look::RADIUS, ..Visual::NONE });
     let d = def.clone();
     look::value_label(w, rb, LayoutStyle::default(), 16.0, INK, &format!("{title} value"), move |w| d.format(w.get(value)).into());
     Some(track)

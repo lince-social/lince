@@ -382,7 +382,7 @@ pub fn question_form(w: &mut World, parent: NodeIdx, schema: &str, initial: Opti
                     Some(x) => x == v,
                     None => false,
                 };
-                w.set_visual(b, Visual { fill: if on { SELECTED } else { 0 }, radius: 4.0, ..Visual::NONE });
+                w.set_visual(b, Visual { fill: if on { SELECTED } else { 0 }, radius: look::RADIUS, ..Visual::NONE });
                 if let Some(s) = w.rows.semantics.get_mut(&b) {
                     s.checked = Some(on);
                 }

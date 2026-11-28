@@ -265,7 +265,7 @@ fn menu(w: &mut World, root: NodeIdx, st: &Rc<State>) {
 
 /// Paints a long menu's choice row highlighted or not.
 fn paint(w: &mut World, row: NodeIdx, on: bool) {
-    w.set_visual(row, Visual { fill: if on { SELECTED } else { 0 }, radius: 4.0, ..Visual::NONE });
+    w.set_visual(row, Visual { fill: if on { SELECTED } else { 0 }, radius: crate::look::RADIUS, ..Visual::NONE });
     if let Some(sem) = w.rows.semantics.get_mut(&row) {
         sem.selected = Some(on);
     }

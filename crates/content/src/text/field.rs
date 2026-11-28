@@ -113,6 +113,13 @@ impl Field {
         Field { area: Area::new(sys, text, style), style, multiline, secret: false, max_chars: 4096, filter: Filter::Any, focused: false, width: None, held: VecDeque::new(), loading: false }
     }
 
+    /// A new text style (a change of theme): the paragraphs are laid out again if its shape
+    /// changed.
+    pub fn set_style(&mut self, sys: &TextSys, style: TextStyle) {
+        self.style = style;
+        self.area.set_style(sys, style);
+    }
+
     /// The committed text: without the input method's preedit.
     pub fn text(&self) -> &str {
         self.area.text()

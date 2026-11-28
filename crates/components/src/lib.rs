@@ -25,6 +25,7 @@ pub mod castles;
 pub mod composition;
 pub mod editor;
 pub mod kanban;
+pub mod look;
 pub mod organ;
 pub mod protein;
 pub mod terminal;

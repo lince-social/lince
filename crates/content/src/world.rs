@@ -676,7 +676,7 @@ impl World {
             modals: Vec::new(),
             tab_kept: Vec::new(),
             focus_sig: None,
-            focus_ring: Visual { fill: 0, border_colour: crate::style::rgba(70, 120, 230, 255), border: 2.0, radius: 4.0, shadow: None },
+            focus_ring: Visual { fill: 0, border_colour: crate::theme::colour(crate::theme::slot::ACCENT), border: 2.0, radius: 4.0, shadow: None },
             mono_face: 0,
             commands: FxHashMap::default(),
             shell_listeners: Vec::new(),
@@ -853,6 +853,7 @@ impl World {
     /// placements it owns, the subscriptions it opened ([`World::open_query`],
     /// [`World::hold_query`]) and the runs it started ([`World::run`]) go with it.
     pub fn remove_item(&mut self, id: ItemId) {
+        self.forget_item_theme(id);
         self.summary_picture_gone(id);
         self.release_item(id);
         if let Some(s) = self.kept.remove(&id) {
@@ -996,7 +997,8 @@ impl World {
         if root == NIL {
             return;
         }
-        let (lid, vid) = (self.styles.intern_layout(l), self.styles.intern_visual(v));
+        let scope = self.styles.scope_of(id);
+        let (lid, vid) = (self.styles.intern_layout_in(scope, l), self.styles.intern_visual_in(scope, v));
         self.rows.lstyle[root as usize] = lid;
         self.rows.vstyle[root as usize] = vid;
         self.rows.mark(root, dirty::MEASURE);
@@ -1031,7 +1033,8 @@ impl World {
     /// A row under `parent`, owned by the current scope.
     pub fn node(&mut self, parent: NodeIdx, kind: NodeKind, l: LayoutStyle, v: Visual) -> NodeIdx {
         let item = self.item_of(parent);
-        let (lid, vid) = (self.styles.intern_layout(l), self.styles.intern_visual(v));
+        let scope = self.styles.scope_of(item);
+        let (lid, vid) = (self.styles.intern_layout_in(scope, l), self.styles.intern_visual_in(scope, v));
         let n = self.rows.alloc(kind, item, lid, vid);
         if matches!(kind, NodeKind::Scroll | NodeKind::List) {
             self.make_owner(n);
@@ -1044,7 +1047,8 @@ impl World {
     /// re-encodes only it (`02c` §6.2: list items, fields, repaint boundaries).
     pub fn owner_node(&mut self, parent: NodeIdx, kind: NodeKind, l: LayoutStyle, v: Visual) -> NodeIdx {
         let item = self.item_of(parent);
-        let (lid, vid) = (self.styles.intern_layout(l), self.styles.intern_visual(v));
+        let scope = self.styles.scope_of(item);
+        let (lid, vid) = (self.styles.intern_layout_in(scope, l), self.styles.intern_visual_in(scope, v));
         let n = self.rows.alloc(kind, item, lid, vid);
         self.make_owner(n);
         self.attach(parent, n);
@@ -1097,7 +1101,7 @@ impl World {
 
     /// A label with fixed text (shaped once per distinct text through the word cache).
     pub fn label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, text: &str) -> NodeIdx {
-        let ts = self.styles.intern_text(style);
+        let ts = self.styles.intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
         let text: Arc<str> = text.into();
         self.rows.text.insert(n, TextData { text: text.clone(), style: ts, source: TextSource::Static(text), layout: None, version: 0, spans: None, faces: None, mono: None });
@@ -1106,7 +1110,7 @@ impl World {
 
     /// A label whose text a computation keeps up to date (it re-runs when what it read changes).
     pub fn bound_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
-        let ts = self.styles.intern_text(style);
+        let ts = self.styles.intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
         self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: None });
         let mut f = f;
@@ -1120,7 +1124,7 @@ impl World {
     /// A label with colour spans of its own, kept up to date by a computation (syntax colours,
     /// a link, the matches of a search): it re-runs when what it read changes.
     pub fn bound_rich_label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, f: impl FnMut(&mut World) -> (Arc<str>, Option<crate::text::Spans>) + 'static) -> NodeIdx {
-        let ts = self.styles.intern_text(style);
+        let ts = self.styles.intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
         self.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: None });
         let mut f = f;
@@ -1215,13 +1219,15 @@ impl World {
 
     /// The arrows of a data-bound view between the items of linked rows (`05y` §7, C13).
     pub fn set_edges(&mut self, owner: ItemId, pairs: &[(ItemId, ItemId)], colour: u32) {
+        // The Stage takes literals: a reference to the theme is resolved here.
+        let colour = self.styles.colour(colour);
         let edges = pairs.iter().map(|&(a, b)| lince_wire::EdgeSpec { a, b, style: lince_wire::StyleId(0), colour, flags: lince_wire::prim_flags::ARROW_B }).collect();
         self.shell.push(ShellRequest::SetEdges { owner, edges });
     }
 
     /// [`World::set_edges`] with a colour per arrow (a relation view's colour rules).
     pub fn set_edges_coloured(&mut self, owner: ItemId, edges: &[(ItemId, ItemId, u32)]) {
-        let edges = edges.iter().map(|&(a, b, colour)| lince_wire::EdgeSpec { a, b, style: lince_wire::StyleId(0), colour, flags: lince_wire::prim_flags::ARROW_B }).collect();
+        let edges = edges.iter().map(|&(a, b, colour)| lince_wire::EdgeSpec { a, b, style: lince_wire::StyleId(0), colour: self.styles.colour(colour), flags: lince_wire::prim_flags::ARROW_B }).collect();
         self.shell.push(ShellRequest::SetEdges { owner, edges });
     }
 
@@ -1253,7 +1259,7 @@ impl World {
 
     /// New look for a node: re-encoded, never laid out (a colour rule, `05e` §4).
     pub fn set_visual(&mut self, n: NodeIdx, v: Visual) {
-        let vid = self.styles.intern_visual(v);
+        let vid = self.styles.intern_visual_in(self.styles.scope_of(self.rows.item[n as usize]), v);
         if self.rows.vstyle[n as usize] == vid {
             return;
         }
@@ -1265,7 +1271,7 @@ impl World {
     /// axis reports its natural size on that axis, and the Stage resizes the placement (a card
     /// as tall as its content).
     pub fn set_layout(&mut self, n: NodeIdx, l: LayoutStyle) {
-        let lid = self.styles.intern_layout(l);
+        let lid = self.styles.intern_layout_in(self.styles.scope_of(self.rows.item[n as usize]), l);
         if self.rows.lstyle[n as usize] == lid {
             return;
         }

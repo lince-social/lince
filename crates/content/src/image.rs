@@ -28,7 +28,7 @@ use std::sync::{mpsc, Arc, Mutex};
 pub struct ImageKey(pub u64);
 
 /// What a picture shows before anything of it is known (its bytes on their way).
-pub const PENDING: u32 = crate::style::rgba(222, 224, 230, 255);
+pub const PENDING: u32 = crate::theme::mixed(crate::theme::slot::SURFACE, crate::theme::slot::INK, 2);
 
 /// How a picture fills its node's box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -966,7 +966,7 @@ impl crate::world::World {
             out.push(lince_wire::Prim::rect(lince_wire::Kind::Rect, rect, e.average, 0, lince_wire::StyleId(0), node, clip));
         } else if e.slot.is_none() && e.error.is_none() {
             // Nothing known yet (its bytes are on their way): a neutral placeholder.
-            out.push(lince_wire::Prim::rect(lince_wire::Kind::Rect, rect, PENDING, 0, lince_wire::StyleId(0), node, clip));
+            out.push(lince_wire::Prim::rect(lince_wire::Kind::Rect, rect, self.styles.colour(PENDING), 0, lince_wire::StyleId(0), node, clip));
         }
         if let Some(slot) = e.slot {
             out.push(lince_wire::Prim::surface(lince_wire::Kind::Image, rect, slot, 0xFFFF_FFFF, 0, node, clip));

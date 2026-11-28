@@ -12,7 +12,7 @@
 
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::jobs::Poster;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, ShellEvent, World};
@@ -25,10 +25,7 @@ pub const MAX_ITEMS: usize = 256;
 /// The longest name, in characters.
 pub const MAX_NAME: usize = 80;
 
-const INK: u32 = rgba(30, 32, 38, 255);
-const MUTED: u32 = rgba(100, 104, 112, 255);
-const PANEL: u32 = rgba(248, 248, 250, 255);
-const BUTTON: u32 = rgba(232, 234, 240, 255);
+use crate::look::{INK, MUTED, PANEL, RAISED as BUTTON};
 
 /// A saved Castle, as the Program lists them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -193,7 +190,7 @@ pub fn castles_tool(castles: Rc<Castles>) -> Builder {
         w.semantics(title, Semantics { role: Role::Label, name: Some("Castles".into()), ..Default::default() });
         // Save the selection.
         let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-        let name = w.field(row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual { fill: rgba(255, 255, 255, 255), radius: 4.0, ..Visual::NONE }, text(13.0, INK), FieldBinding::Local, false);
+        let name = w.field(row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual { fill: crate::look::FIELD, radius: 4.0, ..Visual::NONE }, text(13.0, INK), FieldBinding::Local, false);
         w.semantics(name, Semantics { role: Role::TextInput, name: Some("Castle name".into()), ..Default::default() });
         let c = castles.clone();
         let save = move |w: &mut World| {

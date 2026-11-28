@@ -3,36 +3,47 @@
 //! readers and the test protocol find it; buttons take the keyboard (Tab reaches them, Enter and
 //! Space press them, Content's defaults).
 //!
-//! Colours are literals (`04` change 13). They keep every text at a contrast of at least 3.0
-//! against the surface it sits on (`05am` §4).
+//! Colours are references to the theme's tokens ([`crate::theme`]): constants, used wherever a
+//! literal was, that Content resolves against the theme and resolves again when it changes, in
+//! place. In every colour scheme they keep every text at a contrast of at least 3.0 against the
+//! surface it sits on (`05am` §4). A tool's own colour is [`token`], [`mixed`] or [`faded`].
 
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
+use crate::theme::Token;
 use lince_content::style::{rgba, Align, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::world::{FieldBinding, World};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// Text on the light surfaces.
-pub const INK: u32 = rgba(28, 30, 36, 255);
+pub use crate::theme::{faded, length, mixed, token};
+
+/// Text and icons ("Interface text and icons").
+pub const INK: u32 = token(Token::Ink);
 /// Secondary text: hints, descriptions, counts.
-pub const MUTED: u32 = rgba(84, 90, 104, 255);
-/// Controls.
-pub const ACCENT: u32 = rgba(36, 82, 190, 255);
+pub const MUTED: u32 = mixed(Token::Ink, Token::Surface, 6);
+/// Controls ("Accent and focus").
+pub const ACCENT: u32 = token(Token::Accent);
 /// Errors and destructive controls.
-pub const DANGER: u32 = rgba(166, 32, 32, 255);
-/// A panel's frame.
-pub const PANEL: u32 = rgba(244, 245, 249, 255);
-/// Fields, menus, cards.
-pub const SURFACE: u32 = rgba(255, 255, 255, 255);
+pub const DANGER: u32 = token(Token::Error);
+/// Warnings.
+pub const WARNING: u32 = token(Token::Warning);
+/// A panel's frame ("Panel background").
+pub const PANEL: u32 = token(Token::Surface);
+/// Fields, menus, cards: a step off the panel they sit on.
+pub const SURFACE: u32 = mixed(Token::Surface, Token::Ink, 1);
 /// The highlighted or chosen row.
-pub const SELECTED: u32 = rgba(214, 225, 248, 255);
+pub const SELECTED: u32 = mixed(Token::Surface, Token::Accent, 5);
 /// Field borders and separators.
-pub const BORDER: u32 = rgba(160, 167, 182, 255);
+pub const BORDER: u32 = mixed(Token::Surface, Token::Ink, 6);
 /// A slider's track.
-pub const TRACK: u32 = rgba(196, 201, 212, 255);
+pub const TRACK: u32 = mixed(Token::Surface, Token::Ink, 4);
 /// The screen behind a modal (`05ac` §6: "the screen behind is dimmed").
 pub const SCRIM: u32 = rgba(10, 12, 16, 120);
+/// A control's corner radius ("Button roundness") and border thickness ("Control border
+/// thickness"), for a `Visual`.
+pub const RADIUS: f32 = length(Token::ControlRoundness);
+pub const EDGE: f32 = length(Token::ControlBorder);
 
 /// Body text size (the product's panels use 14 px labels and 12 px descriptions).
 pub const BODY: f32 = 14.0;
@@ -45,17 +56,17 @@ pub fn text(size: f32, colour: u32) -> TextStyle {
 
 /// The look of an editable field.
 pub fn field_visual() -> Visual {
-    Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, radius: 4.0, shadow: None }
+    Visual { fill: SURFACE, border: EDGE, border_colour: BORDER, radius: RADIUS, shadow: None }
 }
 
 /// The look of a bordered control (a dropdown's toggle, a menu's choice).
 pub fn control_visual() -> Visual {
-    Visual { fill: SURFACE, border: 1.0, border_colour: ACCENT, radius: 4.0, shadow: None }
+    Visual { fill: SURFACE, border: EDGE, border_colour: ACCENT, radius: RADIUS, shadow: None }
 }
 
 /// The look of a popup or a panel floating above the canvas.
 pub fn floating_visual() -> Visual {
-    Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, radius: 6.0, shadow: Some(([0.0, 2.0, 6.0, 0.0], rgba(0, 0, 0, 70))) }
+    Visual { fill: SURFACE, border: EDGE, border_colour: BORDER, radius: RADIUS, shadow: Some(([0.0, 2.0, 6.0, 0.0], rgba(0, 0, 0, 70))) }
 }
 
 /// A row of controls.
@@ -105,7 +116,7 @@ pub fn make_button(w: &mut World, n: NodeIdx, name: Option<Arc<str>>, f: impl Fn
 }
 
 /// The tint a control takes while the pointer is over it.
-pub const HOVER_TINT: u32 = rgba(36, 82, 190, 36);
+pub const HOVER_TINT: u32 = faded(ACCENT, 36);
 
 /// A hover highlight: `n` looks `hovered` while the pointer is over it and `rest` otherwise. The
 /// Stage tells Content only when the pointer enters and leaves (`World::on_hover`, Content's

@@ -12,7 +12,7 @@ use crate::encode::{publish, Encoder};
 use crate::reactive::RtExt;
 use crate::rows::{Action, NodeIdx, NIL};
 use crate::store::Store;
-use crate::style::{rgba, Styles, TextStyle};
+use crate::style::{Styles, TextStyle};
 use crate::text::field::{Edit, Source};
 use crate::text::keys::keysym;
 use crate::text::TextSys;
@@ -129,7 +129,7 @@ pub struct Content {
 
 /// The default text style of Content's own UI.
 pub fn default_text() -> TextStyle {
-    TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: rgba(24, 26, 32, 255) }
+    TextStyle { face: 0, size: 14.0, line_height: 1.3, colour: crate::theme::colour(crate::theme::slot::INK) }
 }
 
 impl Content {

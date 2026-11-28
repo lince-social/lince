@@ -296,9 +296,10 @@ impl Encoder {
     }
 }
 
-/// Selection highlight and caret colours of fields.
-const SELECTION: u32 = crate::style::rgba(80, 140, 255, 90);
-pub(crate) const CARET: u32 = crate::style::rgba(30, 90, 220, 255);
+/// Selection highlight and caret colours of fields: the theme's accent (references, resolved
+/// where a prim takes them).
+const SELECTION: u32 = crate::theme::faded(crate::theme::colour(crate::theme::slot::ACCENT), 90);
+pub(crate) const CARET: u32 = crate::theme::colour(crate::theme::slot::ACCENT);
 
 /// The glyph list of a chunk, grouped by font instance (C6.5).
 fn glyph_uses(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
@@ -407,7 +408,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             let (a, b) = ([pos[0] + s.a[0], pos[1] + s.a[1]], [pos[0] + s.b[0], pos[1] + s.b[1]]);
             let g = s.width * 0.5 + 1.0;
             let r = Rect::from_xywh(a[0].min(b[0]) - g, a[1].min(b[1]) - g, (a[0] - b[0]).abs() + 2.0 * g, (a[1] - b[1]).abs() + 2.0 * g);
-            out.push(Prim::line(a, b, s.colour, 0, style, slot, clip), r);
+            out.push(Prim::line(a, b, w.styles.colour(s.colour), 0, style, slot, clip), r);
         }
     }
     // The focus ring around a control the keyboard focused (`05d` §14), outside its box.
@@ -440,13 +441,14 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 let x1 = if to == u32::MAX { tl.width + cw } else { to.saturating_sub(mono.window.0) as f32 * cw };
                 if x1 > x0 {
                     let r = [o[0] + x0, o[1], x1 - x0, line_h];
-                    out.push(Prim::rect(Kind::Rect, r, SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                    out.push(Prim::rect(Kind::Rect, r, w.styles.colour(SELECTION), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
                 }
             }
             let mut inst = FontInsts::new(st.size);
             let mut runs = ColourRuns::new(&tl.colours, st.colour);
             for (k, g) in tl.glyphs.iter().enumerate() {
-                let colour = runs.at(k as u32);
+                // A span's colour may be a reference to the theme.
+                let colour = w.styles.colour(runs.at(k as u32));
                 // No ink (premultiplied zero): the text takes its room and draws nothing — a
                 // layout twin, as Overview's backdrop lays out the titles drawn above it (C-113).
                 if colour == 0 {
@@ -469,10 +471,11 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 && c >= mono.window.0
             {
                 let r = [o[0] + (c - mono.window.0) as f32 * cw - 0.75, o[1], 1.5, line_h];
-                out.push(Prim::rect(Kind::Rect, r, CARET, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                out.push(Prim::rect(Kind::Rect, r, w.styles.colour(CARET), 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
             }
         }
         NodeKind::Editable => {
+            let (selection, caret) = (w.styles.colour(SELECTION), w.styles.colour(CARET));
             let World { fields, text, .. } = &mut *w;
             let Some(fs) = fields.get_mut(&n) else {
                 return;
@@ -485,7 +488,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 if fs.field.focused && first <= last {
                     for s in fs.field.area_mut().selection_drawn(first, last) {
                         let r = [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]];
-                        out.push(Prim::rect(Kind::Rect, r, SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                        out.push(Prim::rect(Kind::Rect, r, selection, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
                     }
                 }
                 return;
@@ -494,7 +497,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             let st = fs.field.style;
             if fs.field.focused {
                 for s in fs.field.selection(text) {
-                    out.push(Prim::rect(Kind::Rect, [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]], SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]));
+                    out.push(Prim::rect(Kind::Rect, [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]], selection, 0, StyleId(0), slot, clip), Rect::from_xywh(o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]));
                 }
             }
             let mut inst = FontInsts::new(st.size);
@@ -522,7 +525,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 && let Some(c) = fs.field.caret(text)
             {
                 let cr = [o[0] + c[0], o[1] + c[1], (c[2] - c[0]).max(1.5), c[3] - c[1]];
-                out.prims.push(Prim::rect(Kind::Rect, cr, CARET, 0, StyleId(0), slot, clip));
+                out.prims.push(Prim::rect(Kind::Rect, cr, caret, 0, StyleId(0), slot, clip));
                 out.bounds = out.bounds.union(&Rect::from_xywh(cr[0], cr[1], cr[2], cr[3]));
             }
         }
@@ -897,6 +900,11 @@ const SUMMARY_RADIUS: f32 = 8.0;
 /// and padding, in logical px), and its colour (premultiplied).
 const SUMMARY_BAND_H: f32 = 17.0;
 const SUMMARY_BAND: u32 = crate::style::rgba(16, 18, 24, 170);
+/// A summary card's frame, border and title: the theme's Sand colours (the fill a little off the
+/// canvas, so a card shows on it).
+const SUMMARY_FILL: u32 = crate::theme::mixed(crate::theme::slot::SAND_BACKGROUND, crate::theme::slot::SAND_INK, 2);
+const SUMMARY_EDGE: u32 = crate::theme::mixed(crate::theme::slot::SAND_BACKGROUND, crate::theme::slot::SAND_INK, 6);
+const SUMMARY_INK: u32 = crate::theme::colour(crate::theme::slot::SAND_INK);
 
 /// Summary chunk of an item (`04c` C3): one frame `Rect` under the item's identity node and the
 /// title as glyph prims under a `SCREEN_SIZED` node, clipped by the box. A picture card's summary
@@ -932,12 +940,12 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         }
         c
     };
-    let st = crate::style::TextStyle { face: 0, size: 11.0, line_height: 1.2, colour: crate::style::rgba(226, 230, 238, 255) };
-    let frame = w.styles.intern_visual(crate::style::Visual { fill: crate::style::rgba(52, 58, 72, 255), border_colour: crate::style::rgba(96, 108, 132, 255), border: SUMMARY_BORDER, radius: SUMMARY_RADIUS, shadow: None });
+    let st = crate::style::TextStyle { face: 0, size: 11.0, line_height: 1.2, colour: w.styles.colour(SUMMARY_INK) };
+    let frame = w.styles.intern_visual(crate::style::Visual { fill: SUMMARY_FILL, border_colour: SUMMARY_EDGE, border: SUMMARY_BORDER, radius: SUMMARY_RADIUS, shadow: None });
     let (frame_style, _) = w.styles.visual_gpu[frame.0 as usize];
     let layout = w.text.label(&title, &st, f32::INFINITY);
     let mut inst = FontInsts::new(st.size);
-    let mut prims = vec![Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], crate::style::rgba(52, 58, 72, 255), 0, frame_style, id_slot, 0)];
+    let mut prims = vec![Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], w.styles.colour(SUMMARY_FILL), 0, frame_style, id_slot, 0)];
     if let Some((slot, average, natural, fit)) = pic {
         let b = SUMMARY_BORDER;
         let inner = [b, b, (size[0] - 2.0 * b).max(1.0), (size[1] - 2.0 * b).max(1.0)];

@@ -1,6 +1,6 @@
 //! Shared controls built on the content core: ordinary components that any tool composes — the
 //! dropdown, the slider, the colour picker, the question form and the schedule editor. Depends on
-//! `lince-content` only (`05x`). There is no separate class of interface elements in Lince
+//! `lince-content` only (`05x`), and on the product's engine-free theme tokens. There is no separate class of interface elements in Lince
 //! (`05u` #38): these are rows built under a parent the caller gives, with a role and a name for
 //! every control; the menus and pickers they open are items pinned to the screen ([`popup`]).
 //!
@@ -11,6 +11,7 @@
 //! | Module | Contents |
 //! | --- | --- |
 //! | [`look`] | colours, text styles and the small parts controls and tools are made of |
+//! | [`theme`] | the theme: tokens in place of literals, the colour schemes, the World's one theme value |
 //! | [`screen`] | what an element asks of the Stage about pinned placements (interim queue) |
 //! | [`popup`] | menus and pickers as items pinned to the screen, anchored to a control |
 //! | [`dropdown`], [`slider`], [`colour`], [`question`], [`schedule`] | the controls |
@@ -25,6 +26,7 @@ pub mod question;
 pub mod schedule;
 pub mod screen;
 pub mod slider;
+pub mod theme;
 
 pub use colour::colour_picker;
 pub use dropdown::{dropdown, select, DropdownDef};

@@ -4,14 +4,14 @@
 use crate::bus::{FieldId, RecordId};
 use crate::reactive::RtExt;
 use crate::rows::NodeIdx;
-use crate::style::{VisualId, rgba};
+use crate::style::VisualId;
 use crate::text::session::SaveStatus;
 use crate::world::{TimerId, World};
 use rustc_hash::FxHashMap;
 
 const WARNING_AFTER_NS: u64 = 10_000_000_000;
-const WARNING: u32 = rgba(176, 112, 16, 255);
-const ERROR: u32 = rgba(166, 32, 32, 255);
+const WARNING: u32 = crate::theme::colour(crate::theme::slot::WARNING);
+const ERROR: u32 = crate::theme::colour(crate::theme::slot::ERROR);
 
 #[derive(Default)]
 pub(crate) struct Feedback {
@@ -97,10 +97,10 @@ impl World {
         let Some(colour) = self.fields.get(&node).and_then(|f| f.save_border) else {
             return base;
         };
-        let mut visual = *self.styles.v(base);
+        let mut visual = self.styles.v_src(base);
         visual.border_colour = colour;
-        visual.border = visual.border.max(1.0);
-        self.styles.intern_visual(visual)
+        visual.border = self.styles.v(base).border.max(1.0);
+        self.styles.intern_visual_in(self.styles.scope_of(self.rows.item[node as usize]), visual)
     }
 }
 
@@ -147,7 +147,7 @@ mod tests {
         let id = w.rows.vstyle[fields[0] as usize];
         let alert = w.field_visual(fields[0], id);
         assert_eq!(w.styles.v(alert).border, 3.0);
-        assert_eq!(w.styles.v(alert).border_colour, ERROR);
+        assert_eq!(w.styles.v(alert).border_colour, w.theme().colour(ERROR));
         w.edit_text(4, 1, 2, 0, "c");
         w.apply_envelope(&Envelope { stamp: 2, body: Body::Receipt(Receipt::Journaled { record: 4, field: 1, through: 3 }) });
         w.flush();

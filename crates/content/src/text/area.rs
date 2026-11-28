@@ -382,6 +382,40 @@ impl Area {
         self.width
     }
 
+    /// A new text style (a change of theme). A new colour alone keeps every layout (the encoder
+    /// reads the colour from the style); a new face, size or line height makes every layout one
+    /// of the old style: the measured heights become estimates again, as after a new width.
+    pub fn set_style(&mut self, sys: &TextSys, style: TextStyle) {
+        let shape = (style.face, style.size, style.line_height) != (self.style.face, self.style.size, self.style.line_height);
+        if !shape {
+            if style.colour != self.style.colour {
+                self.style = style;
+                self.changes.marks = true;
+            }
+            return;
+        }
+        self.style = style;
+        self.family = sys.family(style.face).to_owned();
+        self.line_h = style.size * style.line_height;
+        let total = self.heights.total();
+        for k in 0..self.paras.len() {
+            let p = &mut self.paras[k];
+            p.measured = false;
+            p.stale = p.lay.is_some();
+            if p.stale {
+                self.stamp = self.stamp.wrapping_add(1);
+                p.stamp = self.stamp;
+            }
+            let e = self.estimate(k);
+            self.heights.set(k, e);
+        }
+        let d = self.heights.total() - total;
+        if d != 0.0 {
+            self.changes.moved.push((0.0, d));
+        }
+        self.changes.marks = true;
+    }
+
     /// The height of the whole text: laid-out paragraphs at their height, the others estimated.
     pub fn height(&mut self) -> f32 {
         self.heights.total().round().max(self.line_h)

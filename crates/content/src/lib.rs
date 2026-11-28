@@ -54,6 +54,7 @@ pub mod store;
 pub mod style;
 pub mod template;
 pub mod text;
+pub mod theme;
 pub mod tint;
 pub mod view_state;
 pub mod world;

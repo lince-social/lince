@@ -15,7 +15,7 @@ use lince_content::content::AreaStatus;
 use lince_content::place::{AreaDef, SpawnMode};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, LayoutStyle, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{AreaRules, Conflict, Decimal, ItemId, PauseReason, QuantityOp, Rule};
 use lince_content::world::{Builder, FieldBinding, World};
@@ -121,7 +121,7 @@ pub fn kanban_parts(def: KanbanDef, store: Rc<KanbanStore>) -> (Builder, lince_c
         let k = store.kept.get_or_make(w, item, |w| Kept { sub: def.sub, query: w.signal(def.query.clone()), settings: w.signal(false), draft: RefCell::new(def.query.clone()) });
         let sub = k.sub;
         let q = w.schema.id("quantity");
-        let outer = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(6.0).pad(8.0), Visual { fill: rgba(232, 236, 244, 255), radius: 10.0, ..Visual::NONE });
+        let outer = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(6.0).pad(8.0), Visual { fill: crate::look::PANEL, radius: 10.0, ..Visual::NONE });
         // The bar: the title and the settings button.
         let bar = w.node(outer, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
         let title = w.label(bar, LayoutStyle::default(), card::text(15.0, card::INK), "Kanban");
@@ -147,7 +147,7 @@ pub fn kanban_parts(def: KanbanDef, store: Rc<KanbanStore>) -> (Builder, lince_c
         cards(w, item, src);
         made.get_or_make(w, item, |w| columns(w, item));
         for (k, &(title, qty, concept)) in COLUMNS.iter().enumerate() {
-            let col = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(6.0), Visual { fill: rgba(246, 247, 250, 255), radius: 6.0, ..Visual::NONE });
+            let col = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(6.0), Visual { fill: crate::look::FIELD, radius: 6.0, ..Visual::NONE });
             let head = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
             w.label(head, LayoutStyle::default(), card::text(14.0, card::INK), title);
             // The count: derived from membership; recomputed only when a member's quantity or the
@@ -205,7 +205,7 @@ fn column_status(w: &mut World, col: lince_content::rows::NodeIdx, item: ItemId,
 /// it) and "Cancel".
 fn settings_panel(w: &mut World, panel: lince_content::rows::NodeIdx, k: &Rc<Kept>) {
     let row = w.node(panel, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-    let f = w.field(row, LayoutStyle::default().w(Sizing::Fixed(420.0)).pad(4.0), Visual { fill: rgba(255, 255, 255, 255), border: 1.0, border_colour: rgba(170, 176, 190, 255), radius: 4.0, shadow: None }, card::text(13.0, card::INK), FieldBinding::Local, false);
+    let f = w.field(row, LayoutStyle::default().w(Sizing::Fixed(420.0)).pad(4.0), Visual { fill: crate::look::FIELD, border: 1.0, border_colour: crate::look::BORDER, radius: 4.0, shadow: None }, card::text(13.0, card::INK), FieldBinding::Local, false);
     w.semantics(f, Semantics { role: Role::TextInput, name: Some("Protein name, slug or uid".into()), ..Default::default() });
     let draft = k.draft.borrow().clone();
     w.set_field_text(f, &draft);

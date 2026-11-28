@@ -100,16 +100,14 @@ impl Default for CardDef {
     }
 }
 
-pub const INK: u32 = rgba(28, 30, 36, 255);
-pub const MUTED: u32 = rgba(96, 102, 116, 255);
-pub const ACCENT: u32 = rgba(70, 120, 230, 255);
+pub use crate::look::{ACCENT, INK, MUTED};
 
 pub fn text(size: f32, colour: u32) -> TextStyle {
     TextStyle { face: 0, size, line_height: 1.3, colour }
 }
 
 fn card_visual() -> Visual {
-    Visual { fill: rgba(250, 250, 252, 255), border_colour: rgba(210, 214, 222, 255), border: 1.0, radius: 8.0, shadow: Some(([0.0, 2.0, 4.0, 0.0], rgba(0, 0, 0, 60))) }
+    Visual { fill: crate::look::CARD, border_colour: crate::look::CARD_EDGE, border: 1.0, radius: 8.0, shadow: Some(([0.0, 2.0, 4.0, 0.0], rgba(0, 0, 0, 60))) }
 }
 
 /// Compiles a template card; returns the template id. Properties the catalogue does not know
@@ -166,14 +164,14 @@ pub fn compile(w: &mut World, def: &CardDef, delete: Option<u32>) -> u32 {
                 t.label(cell, tl, text(size, MUTED), &local);
             }
             (Show::Square, _, Some(f)) => {
-                let sq = t.node(Some(cell), LayoutStyle::column().fixed(ph.min(pw), ph).pad(6.0).clip().align(Align::Centre, Align::Centre), Visual { fill: rgba(235, 240, 250, 255), radius: 6.0, ..Visual::NONE });
+                let sq = t.node(Some(cell), LayoutStyle::column().fixed(ph.min(pw), ph).pad(6.0).clip().align(Align::Centre, Align::Centre), Visual { fill: crate::look::SELECTED, radius: 6.0, ..Visual::NONE });
                 t.field_text_or(sq, LayoutStyle::default(), text(size, INK), f, &p.field, &local);
             }
             (Show::Text, Mode::Display, Some(f)) => {
                 t.field_text_or(cell, tl, text(size, INK), f, &p.field, &local);
             }
             (Show::Text, Mode::Edit, Some(f)) => {
-                t.edit(cell, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(255, 255, 255, 255), border_colour: rgba(170, 176, 190, 255), border: 1.0, radius: 4.0, shadow: None }, text(size, INK), f, ph > 40.0, &p.field);
+                t.edit(cell, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual { fill: crate::look::FIELD, border_colour: crate::look::BORDER, border: 1.0, radius: 4.0, shadow: None }, text(size, INK), f, ph > 40.0, &p.field);
             }
         }
     }
@@ -335,13 +333,13 @@ pub fn md_look(w: &World) -> markdown::MdLook {
     markdown::MdLook {
         body: text(13.0, INK),
         mono: TextStyle { face: w.mono_face, size: 12.0, line_height: 1.35, colour: INK },
-        strong: rgba(8, 9, 12, 255),
-        emphasis: rgba(70, 76, 92, 255),
+        strong: INK,
+        emphasis: lince_content::theme::mixed(lince_content::theme::slot::INK, lince_content::theme::slot::SURFACE, 3),
         link: ACCENT,
-        code: rgba(170, 64, 40, 255),
+        code: crate::look::CODE,
         muted: MUTED,
-        code_fill: rgba(240, 241, 245, 255),
-        rule: rgba(214, 217, 224, 255),
+        code_fill: crate::look::RAISED,
+        rule: crate::look::CARD_EDGE,
     }
 }
 

@@ -40,6 +40,90 @@ fn opts(v: &[&str]) -> Vec<Arc<str>> {
     v.iter().map(|s| Arc::from(*s)).collect()
 }
 
+// ── Popups ───────────────────────────────────────────────────────────────────────────────────
+
+/// A panel with a button "Open list": its popup holds a list of `count` rows ("Row 0", …), each a
+/// button, and a button "Above" over the list. `escape_closes` runs when the popup is built —
+/// before any row exists when `count` is 0 then. Returns how often the popup closed by Escape.
+fn list_popup(rig: &mut Rig, count: Signal<u32>) -> Rc<Cell<u32>> {
+    use lince_content::list::{ListDef, RowBuilder};
+    use lince_content::rows::NodeKind;
+    use lince_content::vocab::{layer, PopupSide};
+    use lince_controls::popup::{self, PopupDef};
+    let escaped = Rc::new(Cell::new(0u32));
+    let e = escaped.clone();
+    host(rig, 360.0, move |w, col| {
+        let anchor: Rc<Cell<NodeIdx>> = Rc::new(Cell::new(lince_content::rows::NIL));
+        let (a, e) = (anchor.clone(), e.clone());
+        let b = look::button(w, col, "Open list", move |w| {
+            let e = e.clone();
+            let build: Builder = Rc::new(move |w: &mut World, item, root| {
+                look::button(w, root, "Above", |_| {});
+                let rows: RowBuilder = Rc::new(|w: &mut World, list: NodeIdx, index| {
+                    let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(28.0)), Visual::NONE);
+                    let i = w.peek(index).unwrap_or(0);
+                    look::button(w, row, &format!("Row {i}"), |_| {});
+                    row
+                });
+                let list = w.list(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: 0, row_h: 28.0, estimate: None }, rows);
+                let e = e.clone();
+                popup::escape_closes(
+                    w,
+                    root,
+                    Rc::new(move |w: &mut World| {
+                        e.set(e.get() + 1);
+                        popup::close(w, item);
+                    }),
+                );
+                // The rows come after: the list is filled in a later turn.
+                w.effect(move |w| {
+                    let n = w.get(count);
+                    w.untrack(|w| w.set_list_count(list, n));
+                });
+            });
+            popup::open(w, a.get(), PopupDef { title: "List".into(), size: [240.0, 200.0], side: PopupSide::Below, layer: layer::MENU }, build, None);
+        });
+        anchor.set(b);
+    });
+    escaped
+}
+
+#[test]
+fn popup_escape_closes_from_a_row_built_after_the_popup() {
+    // `escape_closes` wraps the controls that exist when it runs; a list's rows come later and
+    // are reached through the popup's root (the keys a focused control leaves go there).
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let count = signal(&mut rig, 0u32);
+    let escaped = list_popup(&mut rig, count);
+    rig.click(Role::Button, "Open list");
+    assert_eq!(rig.popups().len(), 1);
+    assert!(!rig.has(Role::Button, "Row 0"), "no row exists when the popup is built");
+    rig.w().set(count, 3);
+    rig.pump();
+    rig.d.attach();
+    let row = rig.find(Role::Button, "Row 1");
+    rig.focus(row);
+    rig.press(keysym::ESCAPE);
+    assert!(rig.popups().is_empty(), "Escape on a row built later closes the popup");
+    assert_eq!(escaped.get(), 1, "once");
+    // A control that existed when the popup was built closes it as before, once.
+    rig.click(Role::Button, "Open list");
+    let above = rig.find(Role::Button, "Above");
+    rig.focus(above);
+    rig.press(keysym::ESCAPE);
+    assert!(rig.popups().is_empty());
+    assert_eq!(escaped.get(), 2, "its own handler ran, not the root's as well");
+    // With the keyboard in the popup and nothing focused, Escape closes it too.
+    rig.click(Role::Button, "Open list");
+    let popup = rig.popups()[0];
+    rig.d.focus = Some(popup);
+    rig.w().set_focus(None);
+    rig.pump();
+    rig.press(keysym::ESCAPE);
+    assert!(rig.popups().is_empty(), "nothing focused in the popup: Escape closes it");
+    assert_eq!(escaped.get(), 3);
+}
+
 // ── DD: the dropdown ─────────────────────────────────────────────────────────────────────────
 
 #[test]

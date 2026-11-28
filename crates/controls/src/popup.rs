@@ -134,6 +134,13 @@ pub fn close_for(w: &mut World, item: ItemId) {
 
 /// Makes `Escape` on any focusable control under `root` run `f` (close the popup and give the
 /// keyboard back), before the control's own keys; a control's other keys are untouched.
+///
+/// The controls that exist now get it on their own key handler. The ones made later — a list's
+/// rows are built as they come into view, a part an effect builds again — get it through the
+/// root of `root`'s item, which hears the keys a focused control leaves (and every key while the
+/// keyboard is in the item with nothing focused): `Escape` there runs `f` when the focused
+/// control is under `root`, or nothing in the item is focused. A field made later still uses
+/// its own `Escape`.
 pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
@@ -151,6 +158,44 @@ pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
             }
             old.as_ref().is_some_and(|o| o(w, node, ks, repeat))
         }));
+    }
+    // The item's root: the topmost row above `root` (a popup is still being built when this runs).
+    let Some(item) = w.rows.item.get(root as usize).copied() else { return };
+    let mut item_root = root;
+    while let Some(p) = w.rows.parent.get(item_root as usize).copied().filter(|p| *p != item_root && w.rows.is_live(*p)) {
+        item_root = p;
+    }
+    // Whoever built `root` going (the popup's rows, or the part that asked) ends it.
+    let alive = Rc::new(Cell::new(true));
+    let a = alive.clone();
+    w.on_cleanup(move |_| a.set(false));
+    let h = w.rows.handlers.entry(item_root).or_default();
+    let old = h.key.take();
+    h.key = Some(Rc::new(move |w: &mut World, node, ks, repeat| {
+        if ks == lince_content::text::keys::keysym::ESCAPE && alive.get() && w.rows.is_live(root) {
+            let inside = match w.focus {
+                Some((i, n)) if i == item => is_under(w, n, root),
+                _ => true,
+            };
+            if inside {
+                f(w);
+                return true;
+            }
+        }
+        old.as_ref().is_some_and(|o| o(w, node, ks, repeat))
+    }));
+}
+
+/// Whether row `n` is `root` or under it.
+fn is_under(w: &World, mut n: NodeIdx, root: NodeIdx) -> bool {
+    loop {
+        if n == root {
+            return true;
+        }
+        match w.rows.parent.get(n as usize) {
+            Some(p) if w.rows.is_live(n) && *p != n => n = *p,
+            _ => return false,
+        }
     }
 }
 

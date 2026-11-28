@@ -6,6 +6,23 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
+## 27 November 2026 (Records under main's one-off; Elements paused)
+
+`popup::escape_closes(w, root, f)` now also covers controls made after it is called. It wrapped
+only the focusable controls that existed then, so Escape on a row of a list filled later — where
+a press leaves the keyboard — only took the focus away (found in the Record tools' assignee
+picker; Boards' date picker carried its own root handler for the same reason). It still wraps the
+existing controls (their Escape comes before their own keys), and it puts one handler on the root
+of `root`'s item, which Content gives the keys a focused control leaves and every key while the
+keyboard is in the item with nothing focused: Escape there runs `f` when the focused control is
+under `root`, or nothing in the item is focused. The handler ends with the scope that called
+`escape_closes` (`on_cleanup`), keeps the root's earlier key handler, and never runs with the
+wrapped one (a control that uses Escape does not leave it). A field made later still uses its own
+Escape. Callers need no change; a tool's own root handler for Escape (as in
+`tools-boards/src/date_picker.rs`) is no longer needed. Test:
+`controls::popup_escape_closes_from_a_row_built_after_the_popup` (a row built later, a control
+that existed, nothing focused).
+
 ## Round 9 (2026-11-26, Content under main's one-off; Elements paused)
 
 `look::hover_visual(w, n, rest, hovered)` and `look::HOVER_TINT`: a hover highlight on Content's

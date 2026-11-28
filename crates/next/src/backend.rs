@@ -24,19 +24,32 @@ impl Drop for Load {
     }
 }
 
-/// The Cell and the runtime its tasks run on.
+/// The Cell and the runtime its tasks run on: opened here ([`Backend::open`]), or the product's,
+/// which opened its Cell itself and lends it ([`Backend::lent`]).
 pub struct Backend {
-    runtime: tokio::runtime::Runtime,
+    /// The runtime, when it was made here: dropped with the backend.
+    runtime: Option<tokio::runtime::Runtime>,
+    handle: tokio::runtime::Handle,
+    /// The Cell, when it was opened here: stopped by [`Backend::shutdown`].
     cell: Option<cell::Cell>,
+    /// The Cell's shared runtime state.
+    shared: cell::CellRuntime,
 }
 
 impl std::fmt::Debug for Backend {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Backend").field("open", &self.cell.is_some()).finish()
+        f.debug_struct("Backend").field("open", &self.cell.is_some()).field("lent", &self.runtime.is_none()).finish()
     }
 }
 
 impl Backend {
+    /// The product's open Cell, lent for a run: its shared state and the runtime its tasks run
+    /// on. Nothing is opened, and [`Backend::shutdown`] stops nothing: the product opened its
+    /// Cell once, and stops it once the run has returned.
+    pub fn lent(handle: tokio::runtime::Handle, cell: cell::CellRuntime) -> Backend {
+        Backend { runtime: None, handle, cell: None, shared: cell }
+    }
+
     /// Opens the Cell whose data is in `cell_dir`. The process-wide data directory override must
     /// already name `cell_dir` (see `main`), so nothing resolves the owner's directory.
     ///
@@ -72,7 +85,8 @@ impl Backend {
                 }
                 let runtime = builder.build()?;
                 let cell = runtime.block_on(cell::Cell::open(cell::CellOptions { data_dir: Some(dir), local_base_url: None, language: None, peer_port: Some(0) }))?;
-                Ok(Backend { runtime, cell: Some(cell) })
+                let (handle, shared) = (runtime.handle().clone(), cell.runtime().clone());
+                Ok(Backend { runtime: Some(runtime), handle, cell: Some(cell), shared })
             })?
             .join()
             .map_err(|_| io::Error::other("the backend's opening thread panicked"))?
@@ -85,7 +99,7 @@ impl Backend {
         let runs = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
         for _ in 0..tasks {
             let (stop, runs, cell, query) = (stop.clone(), runs.clone(), self.cell().clone(), query.to_string());
-            self.runtime.spawn(async move {
+            self.handle.spawn(async move {
                 while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                     if crate::fixtures::query_uids(&cell, &query).await.is_err() {
                         break;
@@ -99,25 +113,26 @@ impl Backend {
 
     /// The Cell's shared runtime state: engine, store, sessions.
     pub fn cell(&self) -> &cell::CellRuntime {
-        match &self.cell {
-            Some(cell) => cell.runtime(),
-            None => unreachable!("the Cell is open until shutdown consumes the backend"),
-        }
+        &self.shared
     }
 
     pub fn handle(&self) -> tokio::runtime::Handle {
-        self.runtime.handle().clone()
+        self.handle.clone()
     }
 
     /// Runs a future on the backend's runtime, from a thread that may wait.
     pub fn block_on<F: std::future::Future>(&self, future: F) -> F::Output {
-        self.runtime.block_on(future)
+        match &self.runtime {
+            Some(runtime) => runtime.block_on(future),
+            None => self.handle.block_on(future),
+        }
     }
 
-    /// Stops the Cell's tasks and closes its database.
+    /// Stops the Cell's tasks and closes its database, when the Cell was opened here; a lent
+    /// Cell stays open for the product, which stops it.
     pub fn shutdown(mut self) {
         if let Some(cell) = self.cell.take() {
-            self.runtime.block_on(cell.shutdown());
+            self.block_on(cell.shutdown());
         }
     }
 }

@@ -174,27 +174,60 @@ pub struct WindowOptions {
     /// A case driven through this run (`driver`): no window, the case's own output on the null
     /// host or the headless host, and its steps once the program is up.
     pub drive: Option<crate::driver::Drive>,
+    /// The run lasts until its window ends (the product's window, `product`): a close without a
+    /// tray icon, "Quit Lince", a restart or an owner backup asked for, or the Stage's own end.
+    /// `--seconds` is not read, and nothing of the workloads is waited for.
+    pub until_end: bool,
+    /// What the run opens by itself once Content runs (the product's `--showoff` and
+    /// `--laboratory-fiote`).
+    pub opens: Opens,
+    /// Programs started on the Compositor's socket with literal arguments, no shell (the
+    /// product's `-- PROGRAM ARGUMENTS`); `programs` are shell lines.
+    pub applications: Vec<Vec<String>>,
+    /// The nested host's windows, one output each (the product's `--park-outputs N`).
+    pub outputs: usize,
+}
+
+/// What a run opens by itself, as the user would from the store or the palette.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Opens {
+    /// The Showoff workspace (`driver::showoff`): shown, and made first when there is none.
+    pub showoff: bool,
+    /// The Laboratory's panel (`driver::laboratory`), where the real Fiote conversation test and
+    /// the interface cases are started.
+    pub laboratory: bool,
 }
 
 impl Default for WindowOptions {
     fn default() -> Self {
-        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), helpers: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false, trim: true, host: Host::Nested, session: false, drive: None }
+        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), helpers: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false, trim: true, host: Host::Nested, session: false, drive: None, until_end: false, opens: Opens::default(), applications: Vec::new(), outputs: 1 }
     }
 }
 
 /// The program's configuration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
-    /// The development data directory: the Cell's data in `cell/`, the scene journal in `scene/`.
+    /// The data directory. In `lince-next`, the development one: the Cell's data in `cell/`, the
+    /// scene journal in `scene/`. In the product, Lince's own data directory: the Cell's data is
+    /// the directory itself (`cell`), the scene journal in `scene/`, and the interface's other
+    /// files beside the Cell's (`interface.lingua`, `park.json`, `custom-castles/`, …).
     pub data_dir: PathBuf,
+    /// Where the Cell's data is when it is not `cell/` in the data directory.
+    pub cell: Option<PathBuf>,
     /// Worker threads of the backend's runtime.
     pub backend_threads: usize,
     pub command: Command,
 }
 
 impl Config {
+    /// The product's configuration: the interface on Lince's own data directory, whose Cell the
+    /// product opened (`product`). No command: the product says what runs.
+    pub fn product(data_dir: PathBuf) -> Config {
+        Config { cell: Some(data_dir.clone()), data_dir, backend_threads: 2, command: Command::Help }
+    }
+
     pub fn cell_dir(&self) -> PathBuf {
-        self.data_dir.join("cell")
+        self.cell.clone().unwrap_or_else(|| self.data_dir.join("cell"))
     }
 
     pub fn scene_dir(&self) -> PathBuf {
@@ -423,7 +456,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
         }
     }
     let data_dir = data_dir.or_else(default_data_dir).ok_or("no data directory: pass --data DIR")?;
-    Ok(Config { data_dir, backend_threads: backend_threads.max(1), command: command.unwrap_or(Command::Help) })
+    Ok(Config { data_dir, cell: None, backend_threads: backend_threads.max(1), command: command.unwrap_or(Command::Help) })
 }
 
 #[cfg(test)]

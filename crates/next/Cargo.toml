@@ -5,6 +5,13 @@ edition = "2024"
 publish = false
 description = "Lince next: the new interface, built directly on the new core."
 
+# The interface as a library: what the product (`crates/lince`) starts (`lince_next::product`),
+# and the development program's whole run (`lince_next::development`).
+[lib]
+name = "lince_next"
+path = "src/lib.rs"
+
+# The development program: `main` alone, over the library.
 [[bin]]
 name = "lince-next"
 path = "src/main.rs"

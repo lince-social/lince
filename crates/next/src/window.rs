@@ -743,7 +743,8 @@ type RelationArea = ([f64; 2], [f32; 2], u32, Pid, lince_scene::PlacementFlags);
 struct StageSetup {
     centre: [f64; 2],
     zoom: f64,
-    area: RelationArea,
+    /// The relation Area, when the saved scene has one.
+    area: Option<RelationArea>,
     /// The persistent id of the Area's workspace.
     workspace: Pid,
     members: Vec<SavedMember>,
@@ -850,7 +851,7 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     stage.set_camera(view, s.centre, s.zoom);
     // Every saved placement placed, by persistent id: where the saved groups find their rows.
     let mut placed: HashMap<Pid, u32> = HashMap::new();
-    let area = place_relation(&mut stage, ws, s.area, s.members, &mut placed);
+    let area = s.area.and_then(|area| place_relation(&mut stage, ws, area, s.members, &mut placed));
     let area_row = area.and_then(|i| stage.item_row(i));
     let echo = if s.echo { stage.add_item(ws, Pose::flat(ECHO_AT[0], ECHO_AT[1]), [ECHO_SIZE[0] / 2.0, ECHO_SIZE[1] / 2.0, 0.0], literal_colour(0x2A2A_2EFF), Authority::Authored) } else { None };
     let echo_row = echo.and_then(|i| stage.item_row(i));
@@ -942,6 +943,50 @@ const REST_AFTER_START_NS: u64 = 10_000_000_000;
 
 /// Runs the first window and returns its record.
 pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Value> {
+    let (record, after) = run_on(config, opts, None)?;
+    // What the run left to do, done here once everything has stopped and saved: `lince-next`
+    // opened its Cell itself and has stopped it.
+    if let Some(request) = after.backup {
+        return Err(crate::sync::capture_and_reopen(&config.cell_dir(), request));
+    }
+    if let Some(program) = after.restart {
+        return Err(crate::insight::start_again(&program));
+    }
+    Ok(record)
+}
+
+/// What the product hands a window run (`product`): its open Cell, its claim of the data
+/// directory, and whether it keeps a tray icon.
+pub struct Lent<'a> {
+    /// The product's Cell, opened once by the product ([`Backend::lent`]).
+    pub backend: Backend,
+    /// The product's claim, made before it opened its Cell: its listener reaches this run's
+    /// Stage, so a second launch shows this Lince.
+    pub instance: Option<&'a crate::tray::Instance>,
+    /// A tray icon and the window closed to it, in a window inside another desktop.
+    pub tray: bool,
+}
+
+impl std::fmt::Debug for Lent<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lent").field("backend", &self.backend).field("tray", &self.tray).finish_non_exhaustive()
+    }
+}
+
+/// What a run leaves for its caller to do once everything has stopped and saved and the Cell is
+/// closed.
+#[derive(Default)]
+pub struct After {
+    /// The owner backup the user asked for (the Sync tools): taken with the Cell stopped, then
+    /// Lince starts again.
+    pub backup: Option<cell::owner_backup::BackupRequest>,
+    /// "Save and restart" (insight, IF18–IF21): the new program file, when the update service
+    /// has installed one.
+    pub restart: Option<std::path::PathBuf>,
+}
+
+/// The window run: [`run`] on the Cell this program opens, or on the product's (`lent`).
+pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> io::Result<(serde_json::Value, After)> {
     let t_start = Instant::now();
     let t_start_ns = lince_wire::now_ns();
     let start_unix_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1e3);
@@ -951,14 +996,38 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // back) is one Lince per data directory with a tray icon (`tray`): a second launch shows the
     // running one and ends here, before anything of the directory is opened.
     let interactive = opts.host == crate::config::Host::Nested && !opts.script && opts.record.is_none() && opts.drive.is_none() && !opts.back_to_back;
-    let instance = match interactive.then(|| crate::tray::claim(&config.data_dir)).transpose()? {
-        Some(crate::tray::Claim::Shown) => return Ok(serde_json::json!({ "already_running": true, "shown": true })),
+    // The product claimed its data directory before it opened its Cell, and says whether a tray
+    // icon is kept.
+    let (lent_backend, lent_instance, lent_tray) = match lent {
+        Some(lent) => (Some(lent.backend), lent.instance, Some(lent.tray)),
+        None => (None, None, None),
+    };
+    let own_instance = match (interactive && lent_tray.is_none()).then(|| crate::tray::claim(&config.data_dir)).transpose()? {
+        Some(crate::tray::Claim::Shown) => return Ok((serde_json::json!({ "already_running": true, "shown": true }), After::default())),
         Some(crate::tray::Claim::Owned(instance)) => Some(instance),
         None => None,
     };
+    let instance = lent_instance.or(own_instance.as_ref());
+    let tray = interactive && lent_tray.unwrap_or(true);
     // The saved scene, at once: the window shows it before the Cell answers (`05h` §5).
     let (journal, recovered, mut senders) = Journal::open(&config.scene_dir(), Options { senders: 3, ..Options::default() })?;
     let mut scene = recovered.scene;
+    // The workloads (scripted, recorded, or with the backend kept busy) run on the fixture's
+    // relation view; any other run takes the scene as it is, with or without one.
+    let needs_relation = opts.script || opts.record.is_some() || opts.backend_load > 0;
+    let rel = match crate::e2e::relation(&scene) {
+        Ok(rel) => Some(rel),
+        Err(e) if needs_relation => return Err(e),
+        Err(_) => None,
+    };
+    // A data directory the interface never ran on (the product's first start): one workspace,
+    // saved before anything else of this run; it gets its default elements below like any other.
+    let mut first_ops: Vec<SceneOp> = Vec::new();
+    if scene.workspaces.is_empty() {
+        let op = SceneOp::AddWorkspace(Box::new(lince_scene::NewWorkspace { workspace: lince_scene::Workspace::new(Pid::generate(), "Workspace 1", 0), settings: Vec::new() }));
+        scene.apply(&op).map_err(|e| io::Error::other(format!("the first workspace: {e}")))?;
+        first_ops.push(op);
+    }
     // The trash's retention (P-45): what was in the trash longer goes before anything is placed;
     // its operations are the journal's first batch.
     let mut purged = crate::trash::purge_expired(&mut scene, start_unix_ms as i64);
@@ -969,12 +1038,23 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         eprintln!("lince-next: a workspace stays in the trash: {why}");
     }
     let purge_ops = std::mem::take(&mut purged.ops);
-    let rel = crate::e2e::relation(&scene)?;
-    let def = crate::e2e::relation_def(&scene, &rel)?;
+    let def = rel.as_ref().map(|rel| crate::e2e::relation_def(&scene, rel)).transpose()?;
     // The relation Area's saved colour rules (records, RL70), given back once it is declared.
-    let relation_rules = crate::records::area_rules(&scene, rel.area);
-    let initial_appearance:Vec<_>=scene.settings_of(rel.area).filter(|(key,_)|key.starts_with("shader.appearance")).map(|(key,v)|(key.clone(),v.clone())).collect();
-    let workspace = scene.placements.get(&rel.area).map_or(Pid::NIL, |p| p.workspace);
+    let relation_rules = rel.as_ref().and_then(|rel| crate::records::area_rules(&scene, rel.area));
+    let initial_appearance: Vec<_> = rel.as_ref().map(|rel| scene.settings_of(rel.area).filter(|(key, _)| key.starts_with("shader.appearance")).map(|(key, v)| (key.clone(), v.clone())).collect()).unwrap_or_default();
+    // The workspace this function places itself, flat (the others go through `spaces::loads`,
+    // which also installs a spatial one's World): the relation Area's, else the first of the
+    // user's order that is neither in the trash nor spatial, else the first not in the trash,
+    // else the first there is. Which workspace each output shows is its saved record's (P-45).
+    let workspace = match &rel {
+        Some(rel) => scene.placements.get(&rel.area).map_or(Pid::NIL, |p| p.workspace),
+        None => {
+            let in_order = scene.workspaces_in_order();
+            let kept = |w: &&&lince_scene::Workspace| crate::trash::trashed_at(&scene, w.pid).is_none();
+            let flat = in_order.iter().find(|w| kept(w) && !crate::world3d::is_spatial(&scene, w.pid));
+            flat.or_else(|| in_order.iter().find(kept)).or(in_order.first()).map_or(Pid::NIL, |w| w.pid)
+        }
+    };
     let saved_places = programs::saved_places(&scene, workspace);
     // The default elements (P-31): seeded into the workspace once, then restored like any saved
     // placement.
@@ -1022,8 +1102,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The theme (the Theme workstream): the colour scheme and the token values the scene saved.
     let saved_theme = crate::theme::saved(&scene);
     let stage_chords = crate::commands::rebind(&crate::commands::stage_bindings(&feed.table, &Default::default(), opts.session), &crate::commands::stage_bindings(&feed.table, &feed.bindings, opts.session));
-    let members: Vec<SavedMember> = scene
-        .members_of(rel.area)
+    let members: Vec<SavedMember> = rel
+        .iter()
+        .flat_map(|rel| scene.members_of(rel.area))
         .map(|(key, p)| {
             let c = p.pos.to_units();
             (key, p.pid, [c[0], c[1]], p.natural, literal_colour(p.summary.colour), p.flags)
@@ -1067,6 +1148,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         if !purge_ops.is_empty() {
             tx.push(Batch { group: 0, ops: purge_ops });
         }
+        // A first start's workspace, before its default elements.
+        if !first_ops.is_empty() {
+            tx.push(Batch { group: 0, ops: first_ops });
+        }
         let mut seeds = seeded.clone().unwrap_or_default();
         seeds.extend(seeded_others.iter().cloned());
         if !seeds.is_empty() {
@@ -1080,13 +1165,19 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let canvas_writer = senders.pop();
     let (topology_ui,topology_jobs)=tokio::sync::mpsc::channel(16);
     // What was added at runtime in earlier runs, restored the same way (P-36).
-    let restored_items = crate::store::restorable(&scene, workspace, rel.area);
+    let restored_items = crate::store::restorable(&scene, workspace, rel.as_ref().map_or(Pid::NIL, |rel| rel.area));
     // The Cell opens on a thread of its own from the start, while the Stage and Content show the
     // saved scene (P-24, P-32).
     let backend_nice = plan.filter(|p| !p.raised).map(|p| p.nice(crate::priority::Class::Lowered));
     let (cell_dir, backend_threads) = (config.cell_dir(), config.backend_threads);
     let opening = thread::Builder::new().name("cell-open".into()).spawn(move || {
-        let backend = Backend::open_at(&cell_dir, backend_threads, backend_nice).and_then(|backend| {
+        // The product's Cell is open already (lent; its threads' priorities are the product's,
+        // `product::backend_runtime`); otherwise the Cell opens here.
+        let opened = match lent_backend {
+            Some(backend) => Ok(backend),
+            None => Backend::open_at(&cell_dir, backend_threads, backend_nice),
+        };
+        let backend = opened.and_then(|backend| {
             let saved = backend.block_on(store::config::get(&backend.cell().store.pool)).map_err(io::Error::other)?;
             let language = saved.as_ref().and_then(|cfg| lince_i18n::Language::from_tag(&cfg.language)).unwrap_or_default();
             lince_i18n::initialize(language).map_err(io::Error::other)?;
@@ -1113,10 +1204,14 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // programs' windows when asked for.
     let status = Arc::new(StageStatus::default());
     let stage_status = Arc::clone(&status);
-    let centre = opts.centre.unwrap_or(rel.camera);
-    let zoom = opts.zoom;
-    let nested = NestedOptions { outputs: 1, fullscreen: opts.fullscreen, size: (opts.width, opts.height), ..NestedOptions::default() };
-    let compositor = opts.compositor || opts.xwayland || !opts.programs.is_empty() || !opts.helpers.is_empty();
+    // The camera the run starts with: the one named, else the relation view's saved one, else
+    // the first workspace's as saved (its zoom too).
+    let saved_flat = shown_cameras.flat;
+    let saved_centre = saved_flat.centre.to_units();
+    let centre = opts.centre.unwrap_or_else(|| rel.as_ref().map_or([saved_centre[0], saved_centre[1]], |rel| rel.camera));
+    let zoom = if (rel.is_none() || opts.until_end) && opts.centre.is_none() && saved_flat.zoom > 0.0 { saved_flat.zoom } else { opts.zoom };
+    let nested = NestedOptions { outputs: opts.outputs.max(1), fullscreen: opts.fullscreen, size: (opts.width, opts.height), ..NestedOptions::default() };
+    let compositor = opts.compositor || opts.xwayland || !opts.programs.is_empty() || !opts.helpers.is_empty() || !opts.applications.is_empty();
     let xwayland = opts.xwayland;
     // Each output starts on its saved workspace and keeps its record (P-45), except in a run of
     // the workloads (scripted or recorded), which name theirs: the relation Area's.
@@ -1131,7 +1226,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let setup = StageSetup {
         centre,
         zoom,
-        area: (rel.pos, rel.size, literal_colour(rel.colour), rel.area, scene.placements.get(&rel.area).map(|p| p.flags).unwrap_or_default()),
+        area: rel.as_ref().map(|rel| (rel.pos, rel.size, literal_colour(rel.colour), rel.area, scene.placements.get(&rel.area).map(|p| p.flags).unwrap_or_default())),
         workspace,
         members,
         elements,
@@ -1256,10 +1351,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The window's decision on the Stage thread hears what ends this run and whether it keeps a
     // tray icon; then the icon's thread starts and the second launches' listener reaches the
     // Stage (`tray`). Both last until this function returns.
-    let _ = started.adder.window(crate::tray::Message::Start { end: window_end, tray: interactive });
-    let _tray = interactive.then(|| crate::tray::start(started.adder.clone())).flatten();
-    if let Some(instance) = &instance {
-        instance.attach(started.adder.clone());
+    let _ = started.adder.window(crate::tray::Message::Start { end: window_end, tray });
+    let _tray = tray.then(|| crate::tray::start(started.adder.clone())).flatten();
+    if let Some(instance) = instance {
+        crate::tray::attach(instance, started.adder.clone());
     }
     // Each display at its saved magnification, where the host can magnify (the displays
     // themselves; a window's magnification is its parent desktop's).
@@ -1283,8 +1378,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let access_sink = access.as_ref().map(Access::sink);
     let grants = started.grants;
     let (area_item, echo_item) = (started.area_item, started.echo_item);
-    let area_title = rel.title.clone();
-    let map_area_pid=rel.area;
+    let area_title = rel.as_ref().map(|rel| rel.title.clone()).unwrap_or_default();
+    let map_area_pid = rel.as_ref().map_or(Pid::NIL, |rel| rel.area);
     let placed_elements = started.elements.clone();
     let canvas = started.canvas;
     let terminal_item = started.terminal_item;
@@ -1423,18 +1518,22 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::notice::install(&mut c.w, &workspace_tools);
         let model = workspace_tools.model();
         let tools = if start_shown {
-            if let Some(item) = area_item {
+            if let (Some(item), Some(def)) = (area_item, &def) {
                 crate::spaces::tools::surface::register(&mut c.w,item,map_area_pid,workspace,&initial_appearance);
                 crate::boards::note_area(&mut c.w, canvas, item, map_area_pid, &area_title, &def.query);
             }
-            let tools = crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[]);
+            // Without a relation view in the saved scene, the tools alone.
+            let tools = match &def {
+                Some(def) => crate::tools::install_relation(&mut c, def, area_item.map(|i| (i, area_title.as_str())), &[]),
+                None => lince_components::Tools::install(&mut c.w),
+            };
             if let (Some(item), Some(rules)) = (area_item, &relation_rules) {
                 crate::records::restore_rules(&mut c.w, item, rules);
             }
             tools
         } else {
             let tools = lince_components::Tools::install(&mut c.w);
-            if let Some(item) = area_item {
+            if let (Some(item), Some(def)) = (area_item, &def) {
                 let (t, d, title, rules) = (tools.clone(), def.clone(), area_title.clone(), relation_rules.clone());
                 crate::spaces::later(
                     &mut c.w,
@@ -1583,7 +1682,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         if let Some(t) = content_trimmer {
             crate::memory::watch_releases(&mut c.w, t);
         }
-        if let Some(item) = echo_item {
+        if let (Some(item), Some(def)) = (echo_item, &def) {
             // One editable field bound to a Record's title (`05o`: local echo): the relation
             // view's first result row, once it has rows.
             let sub = def.sub;
@@ -1670,6 +1769,12 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             // Without the Stage's driver settings (render's DR-79).
             children.push(crate::launch::at_base(|| crate::launch::program(cmd, socket, started.x_display).spawn())?);
         }
+        // The product's `-- PROGRAM ARGUMENTS`: literal arguments, no shell.
+        for application in &opts.applications {
+            if let Some((program, arguments)) = application.split_first() {
+                children.push(crate::launch::at_base(|| crate::launch::direct(program, arguments, None, socket, started.x_display).spawn())?);
+            }
+        }
         // Helpers the owner grants desktop automation: each on a connection of its own, which
         // carries its grants (the Compositor's X-11).
         if let Some(link) = &started.automation {
@@ -1709,6 +1814,16 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let link = adapter::start_at(&backend.handle(), backend.cell().clone(), Box::new(combined_bus), Arc::clone(&interner), Some(config.data_dir.clone()));
     let _ = acks.set(Arc::clone(&link.acks));
     held.lock().map_err(|_| io::Error::other("the held requests' lock is poisoned"))?.connect(link.requests.clone());
+    // What the run was asked to open by itself (the product's `--showoff`, `--laboratory-fiote`),
+    // as the user would from the Laboratory's panel and the store.
+    if let Some(poster) = &content_poster {
+        if opts.opens.showoff {
+            poster.post(|w: &mut lince_content::world::World| crate::driver::showoff::open(w));
+        }
+        if opts.opens.laboratory {
+            poster.post(|w: &mut lince_content::world::World| crate::driver::laboratory::open(w));
+        }
+    }
 
     // The cards: the adapter's snapshot; the Stage's graph cards shown (settled in Dynamics
     // first); then built, with their text (`05h` §5).
@@ -1716,7 +1831,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let own_rows: Vec<u32> = [started.area_row, started.echo_row].into_iter().flatten().collect();
     // None of it to wait for when another workspace is shown at start (P-45), nor in a driven
     // case, whose steps wait for what they need.
-    let wait = |s: u64| if start_shown && opts.drive.is_none() { Duration::from_secs(s) } else { Duration::ZERO };
+    // Nor in the product's window, which measures nothing and must hear its end at once, nor
+    // without a relation view, which has no cards.
+    let wait = |s: u64| if start_shown && opts.drive.is_none() && !opts.until_end && rel.is_some() { Duration::from_secs(s) } else { Duration::ZERO };
     let deadline = Instant::now() + wait(120);
     while link.stats.snapshots.load(Ordering::Relaxed) == 0 && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
@@ -1765,8 +1882,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     }
     let shown_at = shown_at.unwrap_or_else(lince_wire::now_ns);
     // The backend kept busy while the script runs, when asked.
-    let load = (opts.backend_load > 0).then(|| backend.load(opts.backend_load, &rel.query));
-    thread::sleep(Duration::from_millis(1_500));
+    let load = rel.as_ref().filter(|_| opts.backend_load > 0).map(|rel| backend.load(opts.backend_load, &rel.query));
+    if !opts.until_end {
+        thread::sleep(Duration::from_millis(1_500));
+    }
     let mut phases = Vec::new();
     let mut wheel_steps: Vec<Ns> = Vec::new();
     let mut keystrokes: Vec<Ns> = Vec::new();
@@ -2255,11 +2374,18 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // A driven case (`driver`): its steps through the Stage's input lane, now that the program is
     // up; what each did and the first that failed go into the record.
     let driven_record = opts.drive.as_ref().map(|d| crate::driver::run::run(&d.case, crate::driver::run::Reach { ctl: &mut ctl, status: &status, poster: content_poster.clone(), adder: started.adder.clone(), output: started.output, picture: d.picture, out_dir: d.out_dir.clone() }));
-    if opts.session {
-        // The desktop session: until the user logs out, or the Stage ends by itself.
+    if opts.session || opts.until_end {
+        // The desktop session: until the user logs out, or the Stage ends by itself. The
+        // product's window: until it is closed without a tray icon, "Quit Lince", a restart or
+        // an owner backup asked for, or the Stage's own end.
         let before = ProcSample::take();
         let start = now();
-        let _ = session_ended.recv();
+        // The product's `--park-duration N` ends a nested session by itself after N seconds.
+        if opts.until_end && !hold.is_zero() {
+            let _ = session_ended.recv_timeout(hold);
+        } else {
+            let _ = session_ended.recv();
+        }
         phases.push(Phase { name: "session", start, end: now() });
         hold_cpu = Some(ProcSample::take().since(&before));
     } else if !hold.is_zero() {
@@ -2277,7 +2403,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     }
     // The relation Area stays where it was saved: a press that missed its card would have moved
     // it (and the Stage saved that).
-    let area_moved = area_item.and_then(|i| item_box(&mut ctl, i)).is_some_and(|(p, _)| (p[0] - rel.pos[0]).abs() > 0.5 || (p[1] - rel.pos[1]).abs() > 0.5);
+    let area_moved = rel.as_ref().is_some_and(|rel| area_item.and_then(|i| item_box(&mut ctl, i)).is_some_and(|(p, _)| (p[0] - rel.pos[0]).abs() > 0.5 || (p[1] - rel.pos[1]).abs() > 0.5));
     let load_runs = load.as_ref().map(crate::backend::Load::runs);
     drop(load);
     // Every thread's nice value as the run ends.
@@ -2488,16 +2614,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // "Save and restart" (insight, IF18–IF21): the new program file, when the update service has
     // installed one, once everything here has stopped and saved.
     let restart_to = restart.wanted().then(|| backend.cell().information.as_ref().filter(|i| i.ready_to_restart()).map(|i| i.state.borrow().executable.clone())).flatten();
+    // A Cell opened here stops here; the product's stays open for the product to stop.
     backend.shutdown();
     if let Some(worker) = canvas_worker { worker.abort(); }
     journal.close();
-    if let Some(request) = backup.take() {
-        return Err(crate::sync::capture_and_reopen(&config.cell_dir(),request));
-    }
-    if let Some(program) = restart_to {
-        return Err(crate::insight::start_again(&program));
-    }
-    Ok(record)
+    Ok((record, After { backup: backup.take(), restart: restart_to }))
 }
 
 /// The inputs of `phase` with their latency split, as the Stage traced them (DS-24).

@@ -131,6 +131,14 @@ pub fn set_up_source(library_root: PathBuf, owner: Option<&Path>) -> Result<(), 
     Ok(())
 }
 
+/// The product's handbook, for the product's run (`product`): its source is the product's own
+/// (`LINCE_CONTENT` as the user or the package set it, else Lince's default), and the library
+/// keeps its catalogue where Lince keeps it, in the product's configuration. Nothing is set;
+/// this only says the choice was made, so the handbook may be loaded.
+pub fn use_product_source() {
+    let _ = SOURCE_SET_UP.set(());
+}
+
 /// The practice operation a tool's named operation performs (`World::report_operation`): Boards'
 /// (B-46: the notifications, the calendar, the threads, the assertion editor, the ontology) and
 /// the Todo's (`05ah` #35). A step that names the operation is confirmed when a tool reports one

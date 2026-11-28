@@ -8,10 +8,9 @@
 //! - **Closing the window keeps Lince running** while the tray shows its icon: the window goes
 //!   away and "Show Lince" brings it back. Without a tray (none on this desktop, or its watcher
 //!   left) closing the window ends Lince, as it does for any program.
-//! - **A second launch on the same data directory shows the running one** and ends: a lock file
-//!   and a socket named after the directory, in the user's runtime directory. The names and the
-//!   five bytes of the request are those of the interface this one replaces, so either finds
-//!   the other.
+//! - **A second launch on the same data directory shows the running one** and ends: the claim of
+//!   `utils::instance` (a lock file and a socket named after the directory, in the user's runtime
+//!   directory), which the product makes before it opens its Cell and hands to the window.
 //! - **The physical session's exit chord** (Ctrl+Alt+Backspace) and a lost window end the run:
 //!   the host's request reaches the Program here (`Stage::take_close_request`), where before it
 //!   only set a flag nothing read.
@@ -26,13 +25,7 @@
 //! minimise it, which a desktop without minimised windows ignores: Lince then keeps running
 //! with its window where it was, and "Show Lince" asks for the user's attention.
 
-use std::fs::{self, File, OpenOptions, TryLockError};
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::io::{self, Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use lince_stage::host::{Host, Shown};
@@ -272,196 +265,17 @@ impl Drop for Tray {
 
 // ── one running Lince per data directory ────────────────────────────────────────────────────
 
-/// The request a second launch sends, and the answer.
-const SHOW: &[u8; 5] = b"show\n";
-const SHOWN: &[u8; 2] = b"ok";
-/// How long a second launch waits for the answer, and the listener for a request.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(2);
-const CLIENT_TIMEOUT: Duration = Duration::from_millis(500);
-/// A second launch tries this often, this far apart: the owner may still be starting.
-const ACTIVATION_ATTEMPTS: usize = 40;
-const ACTIVATION_RETRY_DELAY: Duration = Duration::from_millis(25);
+/// What claiming the data directory found, for a run with a window of its own: this run owns it,
+/// or the Lince that owns it was asked to show its window. The mechanism is `utils::instance`,
+/// which the product and its window-less commands claim through too.
+pub use utils::instance::{Claim, Instance, claim};
 
-/// Where the listener's requests go: the Stage thread's `Adder` once there is one; a request
-/// that came before it waits.
-#[derive(Default)]
-struct Link {
-    adder: Option<Adder>,
-    pending: bool,
-}
-
-/// The data directory's lock and the socket a second launch asks through, while this run lasts.
-pub struct Instance {
-    _lock: File,
-    endpoint: PathBuf,
-    link: Arc<Mutex<Link>>,
-    stop: Arc<AtomicBool>,
-    join: Option<std::thread::JoinHandle<()>>,
-}
-
-impl std::fmt::Debug for Instance {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("tray::Instance").field("endpoint", &self.endpoint).finish_non_exhaustive()
-    }
-}
-
-/// What claiming a data directory found.
-#[derive(Debug)]
-pub enum Claim {
-    /// This run owns the directory.
-    Owned(Instance),
-    /// Another Lince owns it, and was asked to show its window.
-    Shown,
-}
-
-impl Instance {
-    /// Gives the listener the way to the Stage thread; a request that came before goes now.
-    pub fn attach(&self, adder: Adder) {
-        let mut link = self.link.lock().unwrap_or_else(PoisonError::into_inner);
-        if std::mem::take(&mut link.pending) {
-            let _ = adder.window(Message::Show(None));
-        }
-        link.adder = Some(adder);
-    }
-}
-
-impl Drop for Instance {
-    fn drop(&mut self) {
-        // The listener sleeps in `accept`: a connection of our own wakes it to see the flag.
-        self.stop.store(true, Ordering::Relaxed);
-        let _ = UnixStream::connect(&self.endpoint);
-        if let Some(join) = self.join.take() {
-            let _ = join.join();
-        }
-        let _ = fs::remove_file(&self.endpoint);
-    }
-}
-
-/// Claims `data_dir` for this run, or asks the Lince that owns it to show its window.
-///
-/// # Errors
-///
-/// The lock or the socket could not be made, or the owner did not answer.
-pub fn claim(data_dir: &Path) -> io::Result<Claim> {
-    let (lock, endpoint) = instance_lock(data_dir)?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => {
-            request_existing_owner(&endpoint)?;
-            return Ok(Claim::Shown);
-        }
-        Err(TryLockError::Error(e)) => return Err(e),
-    }
-    let listener = listen(&endpoint).map_err(|e| path_error(e, "listen for a second launch", &endpoint))?;
-    let link = Arc::new(Mutex::new(Link::default()));
-    let stop = Arc::new(AtomicBool::new(false));
-    let (thread_link, thread_stop) = (Arc::clone(&link), Arc::clone(&stop));
-    let join = std::thread::Builder::new().name("instance".into()).stack_size(256 << 10).spawn(move || serve(&listener, &thread_link, &thread_stop))?;
-    Ok(Claim::Owned(Instance { _lock: lock, endpoint, link, stop, join: Some(join) }))
-}
-
-/// The listener's thread: each connection that sends the request is answered and shows Lince.
-fn serve(listener: &UnixListener, link: &Mutex<Link>, stop: &AtomicBool) {
-    for stream in listener.incoming() {
-        if stop.load(Ordering::Relaxed) {
-            return;
-        }
-        let Ok(mut stream) = stream else { continue };
-        let _ = stream.set_read_timeout(Some(CLIENT_TIMEOUT));
-        let _ = stream.set_write_timeout(Some(CLIENT_TIMEOUT));
-        let mut request = [0u8; SHOW.len()];
-        if stream.read_exact(&mut request).is_err() || &request != SHOW {
-            continue;
-        }
-        {
-            let mut link = link.lock().unwrap_or_else(PoisonError::into_inner);
-            match link.adder.clone() {
-                Some(adder) => drop(adder.window(Message::Show(None))),
-                None => link.pending = true,
-            }
-        }
-        let _ = stream.write_all(SHOWN);
-    }
-}
-
-/// The socket at `path`. A socket left there by a run that ended without removing it goes
-/// first: this run holds the directory's lock, so nobody listens on it.
-fn listen(path: &Path) -> io::Result<UnixListener> {
-    use std::os::unix::fs::FileTypeExt;
-    match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.file_type().is_socket() => fs::remove_file(path)?,
-        Ok(_) => return Err(io::Error::other("Lince control endpoint is not a socket")),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
-    }
-    UnixListener::bind(path)
-}
-
-fn request_show(endpoint: &Path) -> io::Result<()> {
-    let mut stream = UnixStream::connect(endpoint)?;
-    stream.set_read_timeout(Some(REQUEST_TIMEOUT))?;
-    stream.set_write_timeout(Some(REQUEST_TIMEOUT))?;
-    stream.write_all(SHOW)?;
-    let mut answer = [0u8; SHOWN.len()];
-    stream.read_exact(&mut answer)?;
-    if &answer == SHOWN { Ok(()) } else { Err(io::Error::other("Invalid Lince control reply")) }
-}
-
-fn request_existing_owner(endpoint: &Path) -> io::Result<()> {
-    for _ in 1..ACTIVATION_ATTEMPTS {
-        if request_show(endpoint).is_ok() {
-            return Ok(());
-        }
-        std::thread::sleep(ACTIVATION_RETRY_DELAY);
-    }
-    request_show(endpoint)
-}
-
-/// The lock file and the socket's path for `data_dir`: named by a hash of the directory's real
-/// path, in a directory only this user can enter.
-fn instance_lock(data_dir: &Path) -> io::Result<(File, PathBuf)> {
-    use std::os::unix::fs::OpenOptionsExt;
-    fs::create_dir_all(data_dir).map_err(|e| path_error(e, "create the data directory", data_dir))?;
-    let canonical = data_dir.canonicalize().map_err(|e| path_error(e, "resolve the data directory", data_dir))?;
-    let mut hash = DefaultHasher::new();
-    canonical.hash(&mut hash);
-    let directory = control_directory()?;
-    let stem = format!("{:016x}", hash.finish());
-    let lock_path = directory.join(format!("{stem}.lock"));
-    let endpoint = directory.join(format!("{stem}.sock"));
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o600)
-        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-        .open(&lock_path)
-        .map_err(|e| path_error(e, "open the instance lock", &lock_path))?;
-    Ok((lock, endpoint))
-}
-
-/// `lince-ui-<uid>` in the user's runtime directory (else the temporary directory): made
-/// private, and refused when it is not this user's alone.
-fn control_directory() -> io::Result<PathBuf> {
-    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
-    let uid = rustix::process::geteuid().as_raw();
-    let base = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let path = base.join(format!("lince-ui-{uid}"));
-    match fs::DirBuilder::new().mode(0o700).create(&path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(e) => return Err(path_error(e, "create the private control directory", &path)),
-    }
-    let metadata = fs::symlink_metadata(&path).map_err(|e| path_error(e, "inspect the private control directory", &path))?;
-    if !metadata.is_dir() || metadata.uid() != uid || metadata.mode() & 0o077 != 0 {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "Lince control directory must be private and owned by this user"));
-    }
-    Ok(path)
-}
-
-fn path_error(error: io::Error, operation: &'static str, path: &Path) -> io::Error {
-    io::Error::new(error.kind(), format!("Cannot {operation} at {}: {error}", path.display()))
+/// Gives a claim's listener the way to the Stage thread: a second launch shows this Lince. A
+/// request that came before goes now.
+pub fn attach(instance: &Instance, adder: Adder) {
+    instance.on_show(move || {
+        let _ = adder.window(Message::Show(None));
+    });
 }
 
 #[cfg(test)]
@@ -516,33 +330,6 @@ mod tests {
         let (window, ended) = started(false);
         window.end();
         assert!(ended.try_recv().is_ok());
-    }
-
-    #[test]
-    fn a_second_claim_shows_the_owner_and_the_directory_is_free_once_it_ends() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let Claim::Owned(first) = claim(directory.path()).expect("claimed") else { panic!("a fresh directory has no owner") };
-        // The request is answered before the Stage runs, and kept for it.
-        assert!(matches!(claim(directory.path()).expect("asked"), Claim::Shown));
-        assert!(first.link.lock().expect("the link").pending);
-        // Another directory has its own owner.
-        let other = tempfile::tempdir().expect("a directory");
-        assert!(matches!(claim(other.path()).expect("claimed"), Claim::Owned(_)));
-        let endpoint = first.endpoint.clone();
-        drop(first);
-        assert!(!endpoint.exists());
-        assert!(matches!(claim(directory.path()).expect("claimed again"), Claim::Owned(_)));
-    }
-
-    #[test]
-    fn a_request_that_is_not_show_is_not_answered() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let Claim::Owned(first) = claim(directory.path()).expect("claimed") else { panic!("a fresh directory has no owner") };
-        let mut stream = UnixStream::connect(&first.endpoint).expect("connected");
-        stream.write_all(b"quit\n").expect("sent");
-        let mut byte = [0u8; 1];
-        assert_eq!(stream.read(&mut byte).expect("closed"), 0);
-        assert!(!first.link.lock().expect("the link").pending);
     }
 
     #[test]

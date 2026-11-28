@@ -1213,6 +1213,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
         // emits "open-record" or "edit-extensions"; the Extension Editor from the store too.
         crate::records::install(&mut c.w, content_uids);
+        // The file tools (P-69): the file explorer, the Operation Sand, the Command Castle and the
+        // document viewer from the store; a file the explorer opens placed in what shows it.
+        crate::files::install(&mut c.w, effect_uids.clone());
         crate::drafts::keep(&mut c.w, saved_drafts, drafts_writer);
         crate::saving::install(&mut c.w, Some(adder.clone()));
         // F5: the items that show a Record with an effect show it (P-73).

@@ -63,6 +63,16 @@ lince-tools-life = { path = "../tools-life" }
 # The Record tools (a Record's full view, the Extension Editor), and the typed contract of their
 # queries and actions the adapter answers.
 lince-tools-records = { path = "../tools-records" }
+# The file tools (the file explorer, the Operation Sand, the Command Castle, the document viewer),
+# and the typed contract of the runs the adapter carries out.
+lince-tools-files = { path = "../tools-files" }
+# Folders as capabilities, listings, path search, changes of files and watching, for the file
+# tools' runs (`adapter/files.rs`): the engine-free crate the product's editor uses.
+lince-editor = { path = "../editor" }
+# PDF and EPUB pages for the document viewer's runs (`adapter/files.rs`), and their strips as PNG
+# pictures for Content.
+lince-document = { path = "../document" }
+image = { workspace = true }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.
 lince-compositor = { path = "../compositor" }
 # The displays themselves as the desktop (`window --host drm`, P-68): the Seat workstream's host.

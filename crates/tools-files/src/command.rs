@@ -1,0 +1,577 @@
+//! The Command Castle (parity CC, `PARITY.md`): a saved Command — a Record of kind "command"
+//! whose body is a shell script — edited, run on this machine, stopped, and its recent runs shown
+//! with their output.
+//!
+//! The Command's title and script are the Record's own fields, edited in place like any Record
+//! text (`FieldBinding::Cell`). Starting, stopping, the list of runs and a run's output are runs
+//! of the Files contract (`crate::runs`): the history and each open output follow the backend
+//! while the castle shows, and end when its rows are released. A run's output is a terminal
+//! screen the adapter writes into from the run's journal; the castle only shows it.
+//!
+//! A Command goes on by itself: removing the castle, or releasing its rows, stops nothing.
+
+use crate::runs::{mailbox, CommandRunInfo, Created, FilesRun};
+use lince_content::bus::{MutationId, RecordId, SubDemand, SubId, Value};
+use lince_content::reactive::{Host, RtExt, Signal};
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::runs::RunState;
+use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::term::TermShared;
+use lince_content::view_state::PerItem;
+use lince_content::vocab::ItemId;
+use lince_content::world::{Builder, FieldBinding, World};
+use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
+use rustc_hash::FxHashMap;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// A new castle's size (CC1).
+pub const SIZE: [f32; 2] = [560.0, 720.0];
+/// The longest script and the longest working directory (CC3, CC6).
+pub const MAX_SCRIPT_CHARS: usize = 65_536;
+pub const MAX_CWD_BYTES: usize = 4096;
+/// The query of every Command Record, with the fields the castle edits.
+pub const COMMANDS: &str = r#"{"source":"record","where":[{"kind_eq":"command"}],"fields":["uid","head","slug","body"],"limit":null}"#;
+/// A terminal's colours for a run's output.
+const TERM_FG: u32 = rgba(220, 222, 228, 255);
+const TERM_BG: u32 = rgba(24, 26, 32, 255);
+const READY: &str = "Ready · removing this Castle keeps commands running";
+
+/// A castle's settings, saved with the workspace (CC40).
+#[derive(Clone, Debug, PartialEq)]
+pub struct CommandDef {
+    /// The Command it shows; none: it asks for one (CC4).
+    pub record: Option<RecordId>,
+    pub sub: SubId,
+    /// The working directory on this machine ("~" is the home folder).
+    pub cwd: Arc<str>,
+    /// Whether a new run's output opens by itself.
+    pub show_output: bool,
+}
+
+impl CommandDef {
+    pub fn new(record: Option<RecordId>, sub: SubId) -> CommandDef {
+        CommandDef { record, sub, cwd: Arc::from("~"), show_output: true }
+    }
+}
+
+struct Kept {
+    item: ItemId,
+    sub: SubId,
+    record: Signal<Option<RecordId>>,
+    cwd: RefCell<Arc<str>>,
+    /// Counts the changes of the working directory, for what is saved.
+    cwd_rev: Signal<u32>,
+    show_output: Signal<bool>,
+    status: Signal<Arc<str>>,
+    /// The retained runs, newest first.
+    runs: Signal<Rc<Vec<CommandRunInfo>>>,
+    /// The runs whose output shows.
+    open: Signal<Rc<Vec<Arc<str>>>>,
+    /// The runs under way of the contract: the history's follower, each open output's, and a
+    /// start not yet answered.
+    history: Cell<Option<MutationId>>,
+    history_rev: Signal<u32>,
+    outputs: RefCell<FxHashMap<Arc<str>, MutationId>>,
+    outputs_rev: Signal<u32>,
+    starting: Cell<bool>,
+    /// The finder's text, kept while the castle has no rows.
+    find_text: RefCell<Arc<str>>,
+    script_field: Cell<NodeIdx>,
+}
+
+/// The castles' kept state, by item.
+#[derive(Default)]
+pub struct Store {
+    kept: PerItem<Kept>,
+}
+
+impl std::fmt::Debug for Store {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("command::Store").field("items", &self.kept.items()).finish()
+    }
+}
+
+impl Store {
+    fn kept(&self, w: &mut World, item: ItemId, def: &CommandDef) -> Rc<Kept> {
+        self.kept.get_or_make(w, item, |w| Kept {
+            item,
+            sub: def.sub,
+            record: w.signal(def.record),
+            cwd: RefCell::new(def.cwd.clone()),
+            cwd_rev: w.signal(0),
+            show_output: w.signal(def.show_output),
+            status: w.signal(Arc::from(READY)),
+            runs: w.signal(Rc::new(Vec::new())),
+            open: w.signal(Rc::new(Vec::new())),
+            history: Cell::new(None),
+            history_rev: w.signal(0),
+            outputs: RefCell::default(),
+            outputs_rev: w.signal(0),
+            starting: Cell::new(false),
+            find_text: RefCell::new(Arc::from("")),
+            script_field: Cell::new(NIL),
+        })
+    }
+
+    /// The settings to save (CC40).
+    pub fn settings(&self, w: &World, item: ItemId) -> Option<CommandDef> {
+        let k = self.kept.get(w, item)?;
+        Some(CommandDef { record: w.peek(k.record)?, sub: k.sub, cwd: k.cwd.borrow().clone(), show_output: w.peek(k.show_output)? })
+    }
+
+    pub fn forget(&self, w: &mut World, item: ItemId) {
+        self.kept.forget(w, item);
+    }
+}
+
+fn say(w: &mut World, k: &Kept, msg: impl Into<Arc<str>>) {
+    w.set(k.status, msg.into());
+}
+
+fn bump(w: &mut World, s: Signal<u32>) {
+    let v = w.peek(s).unwrap_or(0);
+    w.set(s, v.wrapping_add(1));
+}
+
+/// An instant (ms since 1970) as `YYYY-MM-DD HH:MM:SS` in UTC.
+pub fn time_text(ms: u64) -> String {
+    let secs = (ms / 1000) % 86_400;
+    format!("{} {:02}:{:02}:{:02}", crate::explorer::date_text(ms.min(i64::MAX as u64) as i64), secs / 3600, (secs / 60) % 60, secs % 60)
+}
+
+/// A run's line in the history (CC31): when it started, how it stands, and how long it took.
+pub fn caption(run: &CommandRunInfo) -> String {
+    let status = match (&run.finished_ms, &run.error) {
+        (None, _) => "Running".to_string(),
+        (Some(_), Some(error)) => error.to_string(),
+        (Some(_), None) => format!("Exit {}", run.exit_code.map_or("unknown".into(), |c| c.to_string())),
+    };
+    let interrupted = run.error.as_ref().is_some_and(|e| e.starts_with("Interrupted"));
+    let duration = run.finished_ms.filter(|_| !interrupted).map(|f| format!(" · {:.1}s", f.saturating_sub(run.started_ms) as f64 / 1000.0)).unwrap_or_default();
+    format!("{} UTC · {status}{duration}", time_text(run.started_ms))
+}
+
+/// Every Command Record the query has: (Record, title, slug), by title.
+fn commands(w: &mut World, sub: SubId) -> Vec<(RecordId, Arc<str>, Arc<str>)> {
+    let (head, slug) = (w.schema.id("head"), w.schema.id("slug"));
+    let keys = w.sub_keys(sub);
+    let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
+    let text = |w: &mut World, r: RecordId, f: Option<u32>| match f.map(|f| w.cell(r, f)) {
+        Some(Value::None) | None => Arc::from(""),
+        Some(v) => v.display(),
+    };
+    let mut out: Vec<(RecordId, Arc<str>, Arc<str>)> = keys.into_iter().map(|key| recs.get(&key).copied().unwrap_or(key)).map(|r| (r, text(w, r, head), text(w, r, slug))).collect();
+    out.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()).then(a.0.cmp(&b.0)));
+    out
+}
+
+/// Starts the Command with its script as it reads now (CC20): one run of the castle at a time.
+fn run(w: &mut World, k: &Rc<Kept>) {
+    let Some(record) = w.peek(k.record).flatten() else { return };
+    if k.starting.get() || w.peek(k.runs).is_some_and(|r| r.iter().any(|r| r.finished_ms.is_none())) {
+        return;
+    }
+    let field = k.script_field.get();
+    let script = if field != NIL {
+        if w.fields.get(&field).is_some_and(|fs| fs.field.is_composing()) {
+            return say(w, k, "Finish typing or pasting before running");
+        }
+        w.field_text(field).unwrap_or_default().to_string()
+    } else {
+        String::new()
+    };
+    let cwd = k.cwd.borrow().clone();
+    let id = w.run(Some(k.item), Some(record), &FilesRun::CommandStart { script: script.into(), cwd }.spec());
+    k.starting.set(true);
+    say(w, k, "Sending…");
+    let k = k.clone();
+    w.on_run_end(id, move |w, state| {
+        k.starting.set(false);
+        if !w.rt_ref().signal_alive(k.status.id) {
+            return;
+        }
+        match state {
+            RunState::Done(reply) => {
+                say(w, &k, "Running on this machine");
+                if let Some(started) = reply.as_ref().and_then(|r| r.get::<CommandRunInfo>()) {
+                    // It shows at once, before the history's follower names it.
+                    let mut runs = w.peek(k.runs).map(|r| r.to_vec()).unwrap_or_default();
+                    if !runs.iter().any(|r| r.id == started.id) {
+                        runs.insert(0, started.clone());
+                        w.set(k.runs, Rc::new(runs));
+                    }
+                    if w.peek(k.show_output).unwrap_or(false) {
+                        set_open(w, &k, &started.id, true);
+                    }
+                }
+            }
+            RunState::Failed(why) => say(w, &k, why.clone()),
+            _ => {}
+        }
+        w.forget_run(id);
+    });
+}
+
+fn stop(w: &mut World, k: &Rc<Kept>, run: &Arc<str>) {
+    let Some(record) = w.peek(k.record).flatten() else { return };
+    let id = w.run(Some(k.item), Some(record), &FilesRun::CommandStop { run: run.clone() }.spec());
+    say(w, k, "Sending…");
+    let k = k.clone();
+    w.on_run_end(id, move |w, state| {
+        if w.rt_ref().signal_alive(k.status.id) {
+            match state {
+                RunState::Failed(why) => say(w, &k, why.clone()),
+                _ => say(w, &k, "Stop requested"),
+            }
+        }
+        w.forget_run(id);
+    });
+}
+
+/// Opens or closes a run's output (CC32).
+fn set_open(w: &mut World, k: &Kept, run: &Arc<str>, on: bool) {
+    let mut open = w.peek(k.open).map(|o| o.to_vec()).unwrap_or_default();
+    open.retain(|r| r != run);
+    if on {
+        open.push(run.clone());
+    } else if let Some(id) = k.outputs.borrow_mut().remove(run) {
+        w.forget_run(id);
+    }
+    w.set(k.open, Rc::new(open));
+    bump(w, k.outputs_rev);
+}
+
+/// The castle shows another Command (CC4), or none: what followed the one before ends.
+fn show(w: &mut World, k: &Kept, record: Option<RecordId>) {
+    if let Some(id) = k.history.take() {
+        w.forget_run(id);
+    }
+    let outputs: Vec<MutationId> = k.outputs.borrow_mut().drain().map(|(_, id)| id).collect();
+    for id in outputs {
+        w.forget_run(id);
+    }
+    w.set(k.runs, Rc::new(Vec::new()));
+    w.set(k.open, Rc::new(Vec::new()));
+    w.set(k.record, record);
+    say(w, k, READY);
+    bump(w, k.history_rev);
+}
+
+/// The builder of a Command Castle item.
+pub fn command(store: Rc<Store>, def: CommandDef) -> Builder {
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        let k = store.kept(w, item, &def);
+        let sub = k.sub;
+        let fields: Vec<_> = ["head", "slug", "body"].iter().filter_map(|f| w.schema.id(f)).collect();
+        w.open_query(item, sub, Arc::from(COMMANDS), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
+        follow(w, &k);
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
+        look::block_input(w, col);
+        // The Command's own rows, or the finder (CC4): built again when the Command changes.
+        let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+        let k1 = k.clone();
+        w.effect(move |w| {
+            let record = w.get(k1.record);
+            let k = k1.clone();
+            w.untrack(|w| match record {
+                Some(record) => castle(w, body, &k, record),
+                None => finder(w, body, &k),
+            });
+        });
+        // Released: nothing is followed until it shows again; the Commands go on.
+        let k2 = k.clone();
+        w.on_cleanup(move |w| {
+            if let Some(id) = k2.history.take() {
+                w.forget_run(id);
+            }
+            let outputs: Vec<MutationId> = k2.outputs.borrow_mut().drain().map(|(_, id)| id).collect();
+            for id in outputs {
+                w.forget_run(id);
+            }
+            k2.script_field.set(NIL);
+        });
+    })
+}
+
+/// The followers (CC30, CC32): the history while a Command shows, and the output of each open run.
+fn follow(w: &mut World, k: &Rc<Kept>) {
+    let k1 = k.clone();
+    w.effect(move |w| {
+        let (_, record) = (w.get(k1.history_rev), w.get(k1.record));
+        w.untrack(|w| {
+            if k1.history.get().is_none()
+                && let Some(record) = record
+            {
+                k1.history.set(Some(w.run(Some(k1.item), Some(record), &FilesRun::CommandHistory.spec())));
+                bump(w, k1.history_rev);
+            }
+        });
+    });
+    let k2 = k.clone();
+    w.effect(move |w| {
+        let _ = w.get(k2.history_rev);
+        let Some(state) = k2.history.get().and_then(|id| w.run_state(id)) else { return };
+        if let RunState::Failed(why) = &state {
+            let why = why.clone();
+            return w.untrack(|w| say(w, &k2, why));
+        }
+        let Some(newest) = mailbox::<Vec<CommandRunInfo>>(&state).and_then(|m| m.take().pop()) else { return };
+        w.untrack(|w| w.set(k2.runs, Rc::new(newest)));
+    });
+    // Each open run's output is followed; a run that left the history is closed.
+    let k3 = k.clone();
+    w.effect(move |w| {
+        let (_, open, record) = (w.get(k3.outputs_rev), w.get(k3.open), w.get(k3.record));
+        let Some(record) = record else { return };
+        w.untrack(|w| {
+            let missing: Vec<Arc<str>> = open.iter().filter(|r| !k3.outputs.borrow().contains_key(*r)).cloned().collect();
+            for run in missing {
+                let id = w.run(Some(k3.item), Some(record), &FilesRun::CommandOutput { run: run.clone() }.spec());
+                k3.outputs.borrow_mut().insert(run, id);
+            }
+        });
+    });
+}
+
+/// "Find Command" (CC4–CC5): the saved Commands by title, filtered as typed; a click shows one
+/// here, and "New Command" makes one titled by the text.
+fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
+    look::heading(w, parent, "Find Command");
+    let row = look::row(w, parent, 6.0);
+    let initial = k.find_text.borrow().clone();
+    let field = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Command title or slug", &initial, 256);
+    let k1 = k.clone();
+    look::button(w, row, "New Command", move |w| {
+        let head = k1.find_text.borrow().trim().to_string();
+        if head.is_empty() {
+            return say(w, &k1, "Type the new Command's title first");
+        }
+        let id = w.run(Some(k1.item), None, &FilesRun::CommandNew { head: head.into() }.spec());
+        say(w, &k1, "Creating…");
+        let k = k1.clone();
+        w.on_run_end(id, move |w, state| {
+            if w.rt_ref().signal_alive(k.status.id) {
+                match state {
+                    RunState::Done(reply) => match reply.as_ref().and_then(|r| r.get::<Created>()) {
+                        Some(made) => show(w, &k, Some(made.0)),
+                        None => say(w, &k, "The Command was created; find it by its title"),
+                    },
+                    RunState::Failed(why) => say(w, &k, why.clone()),
+                    _ => {}
+                }
+            }
+            w.forget_run(id);
+        });
+    });
+    let k2 = k.clone();
+    look::status(w, parent, "Command status", move |w| w.get(k2.status));
+    let sub = k.sub;
+    let k3 = k.clone();
+    let found = w.memo(move |w| {
+        let text: Arc<str> = w.field_value(field).map(|(t, _)| t).unwrap_or_default();
+        *k3.find_text.borrow_mut() = text.clone();
+        let needle = text.trim().to_lowercase();
+        Rc::new(commands(w, sub).into_iter().filter(|(_, head, slug)| needle.is_empty() || head.to_lowercase().contains(&needle) || slug.to_lowercase().contains(&needle)).collect::<Vec<_>>())
+    });
+    let list = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(2.0).scroll_y(), look::field_visual());
+    let k4 = k.clone();
+    w.effect(move |w| {
+        let all = w.read(found);
+        let closed = w.store.subs.get(&sub).and_then(|s| s.closed.clone());
+        let k = k4.clone();
+        w.untrack(|w| {
+            if let Some(reason) = closed {
+                look::paragraph(w, list, SMALL, MUTED, &format!("Could not read Commands: {reason}"));
+            } else if all.is_empty() {
+                look::paragraph(w, list, SMALL, MUTED, "No saved Command matches. Type a title and press New Command.");
+            }
+            for (record, head, slug) in all.iter() {
+                let label = if slug.is_empty() { head.to_string() } else { format!("{head} — @{slug}") };
+                let (k, record) = (k.clone(), *record);
+                look::button(w, list, &crate::explorer::cut(if label.is_empty() { "Untitled Command" } else { &label }, 96), move |w| show(w, &k, Some(record)));
+            }
+        });
+    });
+}
+
+/// The Command's rows (CC2–CC32).
+fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
+    let (head, slug, body) = (w.schema.id("head"), w.schema.id("slug"), w.schema.id("body"));
+    let title = look::row(w, parent, 6.0);
+    if let Some(head) = head {
+        let f = w.field(title, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), look::field_visual(), look::text(16.0, INK), FieldBinding::Cell { record, field: head }, false);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Command title".into()), ..Default::default() });
+    }
+    let k1 = k.clone();
+    look::boxed_button(w, title, LayoutStyle::row().h(Sizing::Fixed(36.0)).pad(8.0), "Find Command", move |w| show(w, &k1, None));
+    let k2 = k.clone();
+    look::boxed_button(w, title, LayoutStyle::row().h(Sizing::Fixed(36.0)).pad(8.0), "Run", move |w| run(w, &k2));
+    // The slug (CC2): written when Enter is pressed in it.
+    look::label(w, parent, SMALL, MUTED, "Slug");
+    if let Some(slug) = slug {
+        let now = match w.store.peek(record, slug) {
+            Value::None => Arc::from(""),
+            v => v.display(),
+        };
+        let f = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Command slug", &now, 256);
+        let k3 = k.clone();
+        look::on_submit(w, f, move |w| {
+            let text = look::field_text(w, f);
+            let id = w.mutate(record, slug, if text.is_empty() { Value::None } else { Value::Text(text.into()) });
+            say(w, &k3, "Saving the slug…");
+            let k = k3.clone();
+            w.on_receipt(id, move |w, r| {
+                if w.rt_ref().signal_alive(k.status.id) {
+                    match r {
+                        Ok(()) => say(w, &k, "Slug saved"),
+                        Err(why) => say(w, &k, why),
+                    }
+                }
+            });
+        });
+        // The Record's slug shows when it arrives or changes elsewhere, unless the field is being typed in.
+        w.effect(move |w| {
+            let v = match w.cell(record, slug) {
+                Value::None => Arc::from(""),
+                v => v.display(),
+            };
+            w.untrack(|w| {
+                if w.focus_tracked() != Some(f) && w.field_text(f).is_some_and(|t| t != &*v) {
+                    w.set_field_text(f, &v);
+                }
+            });
+        });
+    }
+    // The script (CC3): the Record's body, in the code face, inside a box of ten lines.
+    look::label(w, parent, SMALL, MUTED, "Shell script");
+    if let Some(body) = body {
+        let scroll = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(240.0)).scroll_y(), look::field_visual());
+        let style = TextStyle { face: w.mono_face, size: 13.0, line_height: 1.4, colour: INK };
+        let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, style, FieldBinding::Cell { record, field: body }, true);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Shell script".into()), ..Default::default() });
+        if let Some(fs) = w.fields.get_mut(&f) {
+            fs.field.max_chars = MAX_SCRIPT_CHARS;
+        }
+        k.script_field.set(f);
+        let k4 = k.clone();
+        w.on_cleanup(move |_w| {
+            if k4.script_field.get() == f {
+                k4.script_field.set(NIL);
+            }
+        });
+        look::status(w, parent, "Script save status", move |w| w.save_status_tracked(record, body).label().into());
+    }
+    // The working directory (CC6) and whether a run's output opens by itself (CC7).
+    look::label(w, parent, SMALL, MUTED, "Working directory on this machine (~ is your home)");
+    let initial = k.cwd.borrow().clone();
+    let cwd = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Working directory", &initial, MAX_CWD_BYTES);
+    let k5 = k.clone();
+    w.effect(move |w| {
+        let t: Arc<str> = w.field_value(cwd).map(|(t, _)| t).unwrap_or_default();
+        if t.len() <= MAX_CWD_BYTES && *k5.cwd.borrow() != t {
+            *k5.cwd.borrow_mut() = t;
+            w.untrack(|w| bump(w, k5.cwd_rev));
+        }
+    });
+    let (k6, k7) = (k.clone(), k.clone());
+    look::toggle(w, parent, move |w| if w.get(k6.show_output) { "Show output on Run: on".into() } else { "Show output on Run: off".into() }, move |w| {
+        let on = w.peek(k7.show_output).unwrap_or(true);
+        w.set(k7.show_output, !on);
+    });
+    look::paragraph(w, parent, SMALL, MUTED, "Recent runs · 10 finished runs retained · 256 MiB output limit per run");
+    let k8 = k.clone();
+    look::status(w, parent, "Command status", move |w| w.get(k8.status));
+    // The history (CC30–CC32): one entry per run, kept while its run stays in the list.
+    let history = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0).scroll_y(), Visual::NONE);
+    let k9 = k.clone();
+    let k10 = k.clone();
+    look::keyed(w, history, move |w| w.get(k9.runs).iter().map(|r| r.id.clone()).collect::<Vec<Arc<str>>>(), move |w, parent, id| run_entry(w, parent, &k10, id.clone()));
+}
+
+/// One run of the history: its line (a press opens or closes its output), "Stop" while it runs,
+/// and, open, where it ran, its script and its output.
+fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> NodeIdx {
+    let entry = w.owner_node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let head = look::row(w, entry, 6.0);
+    let (k1, id1) = (k.clone(), id.clone());
+    let info = w.memo(move |w| w.get(k1.runs).iter().find(|r| r.id == id1).cloned());
+    let (k2, id2) = (k.clone(), id.clone());
+    let (k3, id3) = (k.clone(), id.clone());
+    look::bound_button(w, head, "Show or hide this run's output", move |w| {
+        let open = w.get(k2.open).contains(&id2);
+        format!("{} {}", if open { "▾" } else { "▸" }, w.read(info).as_ref().map(caption).unwrap_or_default()).into()
+    }, move |w| {
+        let open = w.peek(k3.open).is_some_and(|o| o.contains(&id3));
+        set_open(w, &k3, &id3, !open);
+    });
+    // "Stop", only while the run is under way (CC22).
+    let stop_host = w.node(head, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
+    let (k4, id4) = (k.clone(), id.clone());
+    w.effect(move |w| {
+        if w.read(info).is_none_or(|r| r.finished_ms.is_some()) {
+            return;
+        }
+        let (k, id) = (k4.clone(), id4.clone());
+        w.untrack(|w| {
+            look::button(w, stop_host, "Stop", move |w| stop(w, &k, &id));
+        });
+    });
+    // Its output, while it is open.
+    let content = look::column(w, entry, 4.0);
+    let (k5, id5) = (k.clone(), id.clone());
+    w.effect(move |w| {
+        if !w.get(k5.open).contains(&id5) {
+            return;
+        }
+        let _ = w.get(k5.outputs_rev);
+        let Some(run) = w.untrack(|w| w.read(info)) else { return };
+        let output = k5.outputs.borrow().get(&id5).copied();
+        // The run's screen arrives with its follower's first report.
+        let screen: Option<Result<Arc<TermShared>, Arc<str>>> = output.and_then(|o| w.run_state(o)).and_then(|state| match &state {
+            RunState::Failed(why) => Some(Err(why.clone())),
+            RunState::Running(p) | RunState::Stopping(p) => p.partial.as_ref().and_then(|r| r.get::<Arc<TermShared>>()).cloned().map(Ok),
+            RunState::Done(r) | RunState::Stopped(r) => r.as_ref().and_then(|r| r.get::<Arc<TermShared>>()).cloned().map(Ok),
+        });
+        w.untrack(|w| {
+            look::paragraph(w, content, SMALL, MUTED, &format!("Local machine · {}", run.cwd));
+            let script = w.node(content, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 140.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y() }, look::field_visual());
+            let mono = TextStyle { face: w.mono_face, size: 13.0, line_height: 1.4, colour: INK };
+            w.label(script, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), mono, &run.script);
+            match screen {
+                Some(Ok(shared)) => {
+                    let style = TextStyle { face: w.mono_face, size: 13.0, line_height: 1.4, colour: TERM_FG };
+                    let view = w.terminal(content, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(240.0)).pad(4.0), Visual { fill: TERM_BG, radius: 4.0, ..Visual::NONE }, shared, style);
+                    w.semantics(view, Semantics { role: Role::Group, name: Some("Run output".into()), ..Default::default() });
+                }
+                Some(Err(why)) => {
+                    look::paragraph(w, content, SMALL, look::DANGER, &format!("Output unavailable: {why}"));
+                }
+                None => {
+                    look::paragraph(w, content, BODY, MUTED, "Opening the output…");
+                }
+            }
+        });
+    });
+    entry
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(finished: Option<u64>, exit: Option<u32>, error: Option<&str>) -> CommandRunInfo {
+        CommandRunInfo { id: "run_1".into(), script: "ls".into(), cwd: "/home".into(), started_ms: 1_795_824_000_000, finished_ms: finished, exit_code: exit, error: error.map(Arc::from) }
+    }
+
+    #[test]
+    fn a_runs_line_says_when_how_and_how_long() {
+        assert_eq!(caption(&run(None, None, None)), "2026-11-28 00:00:00 UTC · Running");
+        assert_eq!(caption(&run(Some(1_795_824_001_500), Some(0), None)), "2026-11-28 00:00:00 UTC · Exit 0 · 1.5s");
+        assert_eq!(caption(&run(Some(1_795_824_001_500), None, None)), "2026-11-28 00:00:00 UTC · Exit unknown · 1.5s");
+        assert_eq!(caption(&run(Some(1_795_824_002_000), None, Some("Stopped"))), "2026-11-28 00:00:00 UTC · Stopped · 2.0s");
+        assert_eq!(caption(&run(Some(1_795_824_002_000), None, Some("Interrupted when Lince closed"))), "2026-11-28 00:00:00 UTC · Interrupted when Lince closed", "no duration for an interrupted run");
+        assert_eq!(time_text(1_795_824_000_000 + 3_723_000), "2026-11-28 01:02:03");
+    }
+}

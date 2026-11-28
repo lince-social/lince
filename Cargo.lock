@@ -9651,13 +9651,16 @@ dependencies = [
  "accesskit_unix 0.22.1",
  "chrono",
  "engine",
+ "image 0.25.10",
  "libc",
  "libsqlite3-sys",
  "lince-cell",
  "lince-components",
  "lince-compositor",
  "lince-content",
+ "lince-document",
  "lince-dynamics",
+ "lince-editor",
  "lince-host-drm",
  "lince-journal",
  "lince-practice",
@@ -9666,6 +9669,7 @@ dependencies = [
  "lince-stage",
  "lince-tool-hosts",
  "lince-tools-boards",
+ "lince-tools-files",
  "lince-tools-life",
  "lince-tools-records",
  "lince-tools-workspace",
@@ -9929,6 +9933,16 @@ dependencies = [
  "rustc-hash 2.1.3",
  "serde_json",
  "smallvec",
+]
+
+[[package]]
+name = "lince-tools-files"
+version = "0.1.0"
+dependencies = [
+ "lince-content",
+ "lince-controls",
+ "rustc-hash 2.1.3",
+ "serde_json",
 ]
 
 [[package]]

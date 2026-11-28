@@ -1,0 +1,19 @@
+[package]
+name = "lince-tools-files"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "File tools on the content core: the file explorer, saved Commands and their runs, operations, the document viewer and what a drop from outside becomes."
+
+# `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
+# binding or the backend. `lince-controls` gives the shared controls (buttons, inputs) as ordinary
+# rows. Files are reached through grants only (`05u` #40): no tool here names a path.
+
+[dependencies]
+lince-content = { path = "../content" }
+lince-controls = { path = "../controls" }
+rustc-hash = "=2.1.3"
+serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+
+[lints]
+workspace = true

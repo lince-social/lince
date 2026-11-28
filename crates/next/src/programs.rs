@@ -400,6 +400,9 @@ pub struct Programs {
     drop_on: Option<lince_wire::ItemId>,
     /// Files dropped onto elements, for the Program's grants (read only; [`Programs::take_dropped`]).
     dropped: Vec<lince_stage::shell::files::FileGesture>,
+    /// What else was dropped on the bare canvas, with its type, for Content
+    /// ([`Programs::take_canvas_drops`]).
+    canvas_drops: Vec<(String, Vec<u8>)>,
     /// Programs' selections read by workers for native pastes (stage DS-90): the Stage's ticket
     /// and what was read; a worker wakes the Stage's loop through `wake`.
     pastes: (mpsc::Sender<SelectionRead>, mpsc::Receiver<SelectionRead>),
@@ -721,7 +724,7 @@ impl Programs {
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -790,6 +793,12 @@ impl Programs {
     /// (reading only, `FileOrigin::Dropped`).
     pub fn take_dropped(&mut self) -> Vec<lince_stage::shell::files::FileGesture> {
         std::mem::take(&mut self.dropped)
+    }
+
+    /// What was dropped on the bare canvas since the last call that is not a local file (a text,
+    /// an address, a picture as data), with its type: Content makes of it what it can (`files`).
+    pub fn take_canvas_drops(&mut self) -> Vec<(String, Vec<u8>)> {
+        std::mem::take(&mut self.canvas_drops)
     }
 
     /// Where the Program puts its engine's file grants once the backend is open: a dropped
@@ -1434,6 +1443,20 @@ impl<H: Host> StageExtension<H> for Programs {
                     self.dropped.push(FileGesture { requester: on, name: "".into(), paths, mode: FileMode::Read, scope: FileScope::File, origin: FileOrigin::Dropped, kept: false });
                     continue;
                 }
+            }
+            // On the bare canvas (05d §11, `files`): local files are granted for reading to the
+            // drop chooser's requester, which asks how to show them; anything else goes to Content
+            // as it came, unless it was cut at its limit.
+            if read.on.is_none() {
+                let paths = if read.mime.eq_ignore_ascii_case("text/uri-list") { dropped_paths(&read.bytes, read.truncated) } else { Vec::new() };
+                if !paths.is_empty() {
+                    use lince_stage::shell::files::{FileGesture, FileOrigin};
+                    use lince_wire::files::{FileMode, FileScope};
+                    self.dropped.push(FileGesture { requester: crate::files::DROP_REQUESTER, name: "".into(), paths, mode: FileMode::Read, scope: FileScope::File, origin: FileOrigin::Dropped, kept: false });
+                } else if !read.truncated {
+                    self.canvas_drops.push((read.mime, read.bytes));
+                }
+                continue;
             }
             // Making an item of it is Content's, at the pointer's place, through a placeholder
             // that offers what it can become (05d §11; P-23).

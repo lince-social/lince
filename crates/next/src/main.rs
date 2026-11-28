@@ -55,6 +55,7 @@ mod effect_editor;
 mod effects;
 mod elements;
 mod fields;
+mod files;
 mod fixtures;
 mod folders;
 mod grants;

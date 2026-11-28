@@ -13,6 +13,7 @@ mod actions;
 pub mod boards;
 pub mod computed;
 pub mod effects;
+mod files;
 mod life;
 #[cfg(test)]
 mod live_tests;
@@ -533,6 +534,8 @@ impl Adapter {
                     },
                     None => query,
                 };
+                // The Operation's catalogue (`files`): every Record's slug and head, watched.
+                let query = files::catalogue(&query).unwrap_or(query);
                 let (protein, arrange) = match translate::split_arrange(&query) {
                     Ok(p) => p,
                     Err(e) => {
@@ -666,7 +669,12 @@ impl Adapter {
                     None => self.receipt(id, Err(Arc::from("this action is not one the Program knows"))),
                 }
             }
-            Request::Run { id, record, spec } => self.run_start(id, record, &spec),
+            Request::Run { id, record, spec } => {
+                // The Files tools' runs (`files`), else a run of the tools' table (`runs`).
+                if !self.files_run(id, record, &spec) {
+                    self.run_start(id, record, &spec);
+                }
+            }
             Request::Stop { id } => {
                 // Answered at once; the run's work ends at its next check (`runs`).
                 if let Some(partial) = self.runs.stop(id) {
@@ -676,6 +684,8 @@ impl Adapter {
             // A message's attachment (`boards`), else the engine's sources.
             Request::Fetch { id, source, max_bytes } => match boards::attachment(&source) {
                 Some(attachment) => self.boards_fetch(id, attachment, max_bytes),
+                // A document's strip (`files`), else the engine's sources.
+                None if self.files_fetch(id, &source) => {}
                 None => self.fetch(id, source, max_bytes),
             },
             Request::SaveFile { id, target, bytes, expect } => self.save_file(id, target, bytes, expect),

@@ -1,0 +1,542 @@
+//! The file tools (`lince-tools-files`) in the program, on the tool seam (P-69, `store::TOOLS`):
+//! installed once in Content; the file explorer added from the store and saved with its roots and
+//! its view (FE60); a file the explorer opens placed at the centre of the view in the code editor
+//! (FE13), through the grant it lies in; the Operation Sand from the store, with the commands the
+//! palette lists and runs (OS6, OS12); the Command Castle from the store, saved with its Command,
+//! its working directory and whether a run's output opens (CC40); the document viewer from the
+//! store, or placed for a PDF or an EPUB the explorer opens, saved with its document, each
+//! document's reading place and its zoom (DV20).
+//!
+//! **A Command is saved by its uid** beside its id, as the Record tools save a Record (`records`):
+//! declaring interns the saved uid, so the adapter can name the Record from the first request.
+//!
+//! **A root is saved as its grant's source and its name** (`file:<token>`, which says nothing of
+//! the path, as the code editor saves a picked file). The grant itself lives in the backend: after
+//! a restart it is there again only for a pinned explorer (`grants`, P-39); any other explorer
+//! shows the root, says its grant is gone, and the user removes it and adds the folder again.
+//!
+//! The file tools have no default elements.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use lince_content::reactive::RtExt;
+use lince_content::vocab::ItemId;
+use lince_content::vocab::DragBytes;
+use lince_content::world::{ShellEvent, World};
+use lince_scene::{Content, Pid, SceneOp, Text, Value};
+use lince_tools_files::command::{self, CommandDef};
+use lince_tools_files::document::{self, DocumentDef, Place};
+use lince_tools_files::drop::{self, Choice, Dropped, PlaceDropped, Shape};
+use lince_tools_files::explorer::{self, ExplorerDef, OpenFile, Root};
+use lince_tools_files::operation::{self, OperationDef};
+use lince_tools_files::runs::place;
+use lince_tools_files::{Files, Kind};
+use lince_tools_workspace::model::Op;
+use lince_tools_workspace::palette;
+
+use crate::adapter::rows::Interner;
+use crate::adding::NewItem;
+use crate::saving::Settings;
+
+/// The saved scene's kind of a file explorer (`Content::Native`).
+pub const EXPLORER: &str = "files.explorer";
+/// The saved scene's kind of an Operation Sand.
+pub const OPERATION: &str = "files.operation";
+/// The saved scene's kind of a Command Castle.
+pub const COMMAND: &str = "files.command";
+/// The saved scene's kind of a document viewer.
+pub const DOCUMENT: &str = "files.document";
+/// The workspace setting that says the file tools have seen it (they have no default elements).
+pub const SEEDED: &str = "files.seeded";
+
+/// The settings of the file tools' items.
+pub mod key {
+    /// An explorer's roots, as JSON (`[{"source","name"}]`, at most 16).
+    pub const ROOTS: &str = "explorer.roots";
+    pub const GRID: &str = "explorer.grid";
+    pub const IGNORED: &str = "explorer.ignored";
+    /// A Command Castle's Command (its id, and its uid when known), its working directory and
+    /// whether a run's output opens by itself.
+    pub const RECORD: &str = "record.id";
+    pub const UID: &str = "record.uid";
+    pub const CWD: &str = "command.cwd";
+    pub const SHOW_OUTPUT: &str = "command.show-output";
+    /// A document viewer's document, the reading place of each document opened in it, as JSON
+    /// (`[{"source","section","strip","pages"}]`, at most 128, oldest first), and its zoom.
+    pub const DOC_SOURCE: &str = "document.source";
+    pub const DOC_PLACES: &str = "document.places";
+    pub const DOC_ZOOM: &str = "document.zoom";
+}
+
+/// The requester of files dropped on the bare canvas from another program (ED1): no element has
+/// this id; the Program's Stage side asks the grants for it, and the answer is heard here.
+pub const DROP_REQUESTER: ItemId = 0xFFFF_FF00;
+/// The size of an editable text Sand made from a drop (ED8).
+const TEXT_SAND: [f32; 2] = [480.0, 360.0];
+/// The size a file opens at in the code editor.
+const EDITOR_SIZE: [f32; 2] = [760.0, 560.0];
+/// The longest root name kept.
+const MAX_NAME_BYTES: usize = 255;
+
+pub fn is_kind(kind: &str) -> bool {
+    kind == EXPLORER || kind == OPERATION || kind == COMMAND || kind == DOCUMENT
+}
+
+pub fn is_default(_kind: &str) -> bool {
+    false
+}
+
+pub fn seed_ops(_workspace: Pid, _corner: Option<Pid>) -> Vec<SceneOp> {
+    Vec::new()
+}
+
+/// A new explorer starts with no roots (FE2).
+pub fn starting_settings(_kind: &str) -> Settings {
+    Vec::new()
+}
+
+/// What the program keeps of the file tools in Content (`World::ext`).
+pub struct Installed {
+    pub files: Files,
+    /// The adapter's uid ↔ id map, shared with the program.
+    uids: Arc<Mutex<Interner>>,
+    /// The Command and its uid of each castle, read when its settings are saved.
+    saved: RefCell<HashMap<ItemId, (u64, Text)>>,
+}
+
+impl std::fmt::Debug for Installed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("files::Installed").finish_non_exhaustive()
+    }
+}
+
+/// Installs the file tools in Content and hears the events that place what they open; `uids` is
+/// the adapter's map.
+pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
+    let files = Files::install(w);
+    files.set_commands(operation::Commands { list: Rc::new(list_commands), run: Rc::new(run_command) });
+    let installed = Rc::new(Installed { files, uids, saved: RefCell::default() });
+    w.set_ext(installed.clone());
+    let root = w.rt.root();
+    let open = w.rt.event_name(explorer::OPEN_FILE);
+    let place = w.rt.event_name(drop::PLACE_DROPPED);
+    w.within(root, |w| {
+        w.listen(open, |w, msg| {
+            if let Some(file) = msg.payload.downcast_ref::<OpenFile>() {
+                open_file(w, file);
+            }
+        });
+        w.listen(place, |w, msg| {
+            if let Some(choice) = msg.payload.downcast_ref::<PlaceDropped>() {
+                place_dropped(w, choice);
+            }
+        });
+        // What is dropped on the bare canvas (ED1): files another program dropped, once they are
+        // granted for reading; and native content dragged out of an element (the explorer's files).
+        w.on_shell(Rc::new(|w: &mut World, ev: &ShellEvent| match ev {
+            ShellEvent::FileGranted { item, grants } if *item == DROP_REQUESTER => {
+                if let Some(g) = grants.first() {
+                    dropped(w, Dropped::File { place: Arc::from(&*g.source), name: Arc::from(&*g.name) });
+                }
+            }
+            ShellEvent::FileRefused { item, reason } if *item == DROP_REQUESTER => w.notices.push(Arc::from(&**reason)),
+            ShellEvent::Dropped { at, data, .. } if at.over_item.is_none() => {
+                let what = data.iter().find_map(|d| match &d.data {
+                    DragBytes::Grant(source) => Some(Dropped::File { place: Arc::from(&**source), name: Arc::from(place::name_of(source)) }),
+                    DragBytes::Bytes(bytes) if d.mime.starts_with("text/plain") => std::str::from_utf8(bytes).ok().and_then(|t| drop::text(t).ok()).map(Dropped::Text),
+                    DragBytes::Bytes(_) => None,
+                });
+                if let Some(what) = what {
+                    dropped(w, what);
+                }
+            }
+            _ => {}
+        }));
+    });
+    installed
+}
+
+/// Something was dropped on the canvas shown (ED1–ED3): the chooser opens, or says why not.
+fn dropped(w: &mut World, what: Dropped) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    let workspace = w.ext::<crate::store::Placing>().map_or(0, |p| p.canvas.get());
+    if let Err(why) = i.files.dropped(w, workspace, what) {
+        w.notices.push(Arc::from(why));
+    }
+}
+
+/// Data another program dropped on the bare canvas, not files (ED10–ED11): a text is placed as an
+/// editable text Sand; an address opens the chooser; a picture or a document that came as data
+/// opens the chooser, which says what it needs. Posted by the Program's Stage side.
+pub fn canvas_drop(w: &mut World, mime: &str, bytes: &[u8]) {
+    let textual = mime.starts_with("text/") || matches!(mime, "UTF8_STRING" | "STRING" | "TEXT");
+    let what = if textual {
+        let Ok(t) = std::str::from_utf8(bytes) else { return w.notices.push(Arc::from("Drop nonempty UTF-8 text of at most 16 KiB.")) };
+        // A list of addresses, or one address as text, is a link; anything else is text.
+        let first = t.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).unwrap_or("");
+        match drop::link(first) {
+            Ok(url) if mime.eq_ignore_ascii_case("text/uri-list") || t.trim() == first => Dropped::Link(url),
+            _ if mime.eq_ignore_ascii_case("text/uri-list") => return w.notices.push(Arc::from("Drop a local file or an HTTP(S) link.")),
+            _ => match drop::text(t) {
+                Ok(text) => Dropped::Text(text),
+                Err(why) => return w.notices.push(Arc::from(why)),
+            },
+        }
+    } else {
+        match drop::mime_extension(mime) {
+            Some(extension) => Dropped::File { place: Arc::from(""), name: Arc::from(format!("dropped.{extension}")) },
+            None => return w.notices.push(Arc::from("No Sand accepts what was dropped.")),
+        }
+    };
+    dropped(w, what);
+}
+
+/// A composition of one text part: an editable text Sand (ED8).
+fn text_sand(w: &mut World, text: &str) {
+    use lince_components::composition::{Component, Composition, Document, Part, FORMAT};
+    let text: String = text.chars().take(drop::MAX_SAND_CHARS).collect();
+    let doc = Document {
+        format: FORMAT.to_string(),
+        composition: Composition { name: "Text".into(), parts: vec![Part { settings: Default::default(), id: "text".into(), position: [16, 16], size: [448, 328], component: Component::Text { text }, events: Vec::new() }], origin: None },
+    };
+    let Ok(body) = serde_json::to_string(&doc) else { return };
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from("composition") }, [0.0, 0.0], TEXT_SAND, "Text");
+    let settings = vec![(Text::from(crate::store::COMPOSITION_BODY), Value::Text(Text::from(body.as_str())))];
+    crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
+}
+
+/// The user's choice for what was dropped (ED6–ED9): the element is placed at the centre of the
+/// view, as one user action.
+fn place_dropped(w: &mut World, choice: &PlaceDropped) {
+    match (&choice.what, choice.choice) {
+        (Dropped::File { place, name }, Choice::Show(Shape::Document)) | (Dropped::File { place, name }, Choice::Show(Shape::Text)) if !place.is_empty() => {
+            // The viewer for a PDF or an EPUB, the code editor for text: each reads the file
+            // through its grant (a dropped file's grant is for reading).
+            let as_document = choice.choice == Choice::Show(Shape::Document);
+            let (kind, size, key) = if as_document { (DOCUMENT, document::SIZE, key::DOC_SOURCE) } else { ("editor", EDITOR_SIZE, crate::store::EDITOR_SOURCE) };
+            let placement = crate::adding::new_placement(Content::Native { kind: Text::from(kind) }, [0.0, 0.0], size, name);
+            crate::store::add(w, vec![NewItem { placement, area: None, settings: vec![(Text::from(key), Value::Text(Text::from(&**place)))] }]);
+        }
+        (Dropped::Link(url), Choice::Show(Shape::Document)) => {
+            let placement = crate::adding::new_placement(Content::Native { kind: Text::from(DOCUMENT) }, [0.0, 0.0], document::SIZE, "Document");
+            crate::store::add(w, vec![NewItem { placement, area: None, settings: vec![(Text::from(key::DOC_SOURCE), Value::Text(Text::from(&**url)))] }]);
+        }
+        (Dropped::Text(text), Choice::EditableText) | (Dropped::Link(text), Choice::EditableText) => text_sand(w, text),
+        (Dropped::File { place, .. }, Choice::EditableText) if !place.is_empty() => {
+            // The file's text, read through its grant: its first 4,096 characters become the Sand.
+            let id = w.fetch(place, 1 << 20);
+            let root = w.rt.root();
+            let done = std::cell::Cell::new(false);
+            w.within(root, |w| {
+                w.effect(move |w| {
+                    if done.get() {
+                        return;
+                    }
+                    let Some(got) = w.fetched(id) else { return };
+                    done.set(true);
+                    w.untrack(|w| match got.as_deref().map(std::str::from_utf8) {
+                        Ok(Ok(text)) => text_sand(w, text),
+                        Ok(Err(_)) => w.notices.push(Arc::from("This file is not UTF-8 text")),
+                        Err(why) => w.notices.push(why.clone()),
+                    });
+                });
+            });
+        }
+        _ => {}
+    }
+}
+
+/// A file the user opened (FE13), at the centre of the view, as one user action: a PDF or an
+/// EPUB in the document viewer (DV4), anything else in the code editor, which reads it through
+/// its grant and saves it back with Ctrl+S (C-92).
+fn open_file(w: &mut World, file: &OpenFile) {
+    if !place::is_place(&file.place) {
+        return;
+    }
+    let lower = file.name.to_ascii_lowercase();
+    if lower.ends_with(".pdf") || lower.ends_with(".epub") {
+        let placement = crate::adding::new_placement(Content::Native { kind: Text::from(DOCUMENT) }, [0.0, 0.0], document::SIZE, &file.name);
+        let settings = vec![(Text::from(key::DOC_SOURCE), Value::Text(Text::from(&*file.place)))];
+        crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
+        return;
+    }
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from("editor") }, [0.0, 0.0], EDITOR_SIZE, &file.name);
+    let settings = vec![(Text::from(crate::store::EDITOR_SOURCE), Value::Text(Text::from(&*file.place)))];
+    crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
+}
+
+/// The commands an Operation Sand offers after `/` (OS6): what the palette lists — its own, the
+/// Stage's, the desktop commands with their bindings, the lessons' practice rows. A tracked read:
+/// the list follows the bindings.
+fn list_commands(w: &mut World) -> Vec<operation::Command> {
+    let Some(p) = w.ext::<crate::store::Placing>() else { return Vec::new() };
+    let m = p.workspace.model();
+    let (commands, pages) = (w.get(m.commands), w.get(m.lesson_pages));
+    palette::suggest("/", &Vec::new(), &commands, &pages).into_iter().map(|s| operation::Command { path: s.text, row: s.row }).collect()
+}
+
+/// Runs the command at `path` as the palette does (OS12): one of its own opens the edit panel on
+/// its page; the Stage's run as their keys would; a practice row starts its lesson; a desktop
+/// command runs as its shortcut would, or says why it cannot now.
+fn run_command(w: &mut World, path: &str) -> Result<(), Arc<str>> {
+    let p = w.ext::<crate::store::Placing>().ok_or_else(|| Arc::<str>::from(operation::EXACT))?;
+    let m = p.workspace.model();
+    if let Some((_, _, tab)) = palette::COMMANDS.iter().find(|(c, _, _)| *c == path) {
+        w.set(p.workspace.panel_state().tab, *tab);
+        w.set_edit_mode(true);
+        return Ok(());
+    }
+    if let Some(&(_, _, _, id)) = palette::STAGE_COMMANDS.iter().find(|(c, ..)| *c == path) {
+        w.stage_command(id);
+        return Ok(());
+    }
+    if let Some(page) = path.strip_prefix(palette::PRACTICE)
+        && w.with(m.lesson_pages, |pages| pages.iter().any(|l| *l.page == *page))
+    {
+        m.push(Op::Tutorial(lince_tools_workspace::tutorial::TutorialOp::Start { page: page.into(), mode: lince_tools_workspace::tutorial::Mode::Free }));
+        return Ok(());
+    }
+    let commands = w.peek(m.commands).unwrap_or_default();
+    match commands.iter().find(|c| *c.path == *path) {
+        Some(c) => match &c.unavailable {
+            None => {
+                m.push(Op::RunCommand(c.path.clone()));
+                Ok(())
+            }
+            Some(reason) => Err(reason.clone()),
+        },
+        None => Err(Arc::from(operation::EXACT)),
+    }
+}
+
+fn int(settings: &[(Text, Value)], key: &str) -> Option<i64> {
+    settings.iter().find(|(k, _)| &**k == key).and_then(|(_, v)| if let Value::Int(i) = v { Some(*i) } else { None })
+}
+
+/// The Command of saved `settings`, as this run's id: its uid interned when saved, else its id.
+fn record_of(uids: &Mutex<Interner>, settings: &[(Text, Value)]) -> Option<(u64, Option<Text>)> {
+    match settings.iter().find(|(k, _)| &**k == key::UID).and_then(|(_, v)| if let Value::Text(t) = v { Some(t) } else { None }).filter(|t| !t.is_empty()) {
+        Some(uid) => Some((uids.lock().unwrap_or_else(PoisonError::into_inner).id(uid), Some(uid.clone()))),
+        None => int(settings, key::RECORD).map(|r| (r as u64, None)),
+    }
+}
+
+/// The uid of `record`, shown by `item`: the one kept for it, else looked up once and kept.
+fn uid_of(i: &Installed, item: ItemId, record: u64) -> Option<Text> {
+    if let Some((r, uid)) = i.saved.borrow().get(&item)
+        && *r == record
+    {
+        return Some(uid.clone());
+    }
+    let uid = i.uids.lock().unwrap_or_else(PoisonError::into_inner).uid(record).cloned()?;
+    i.saved.borrow_mut().insert(item, (record, uid.clone()));
+    Some(uid)
+}
+
+/// A Command Castle from its saved settings (CC40): a working directory over its limit comes
+/// back as a new castle's.
+pub fn command_def(settings: &[(Text, Value)], record: Option<u64>, sub: lince_content::bus::SubId) -> CommandDef {
+    let mut d = CommandDef::new(record, sub);
+    if let Some(cwd) = text(settings, key::CWD).filter(|c| c.len() <= command::MAX_CWD_BYTES) {
+        d.cwd = Arc::from(cwd);
+    }
+    d.show_output = !settings.iter().any(|(k, v)| &**k == key::SHOW_OUTPUT && matches!(v, Value::Bool(false)));
+    d
+}
+
+/// The settings that save a Command Castle whose Command has uid `uid` (CC40).
+pub fn command_settings(d: &CommandDef, uid: Option<&Text>) -> Settings {
+    let mut s = Vec::new();
+    if let Some(r) = d.record {
+        s.push((Text::from(key::RECORD), Value::Int(r as i64)));
+        if let Some(uid) = uid {
+            s.push((Text::from(key::UID), Value::Text(uid.clone())));
+        }
+    }
+    s.push((Text::from(key::CWD), Value::Text(Text::from(&*d.cwd))));
+    s.push((Text::from(key::SHOW_OUTPUT), Value::Bool(d.show_output)));
+    s
+}
+
+/// The longest document source kept, and the largest saved list of places.
+const MAX_SOURCE_BYTES: usize = 8192;
+const MAX_PLACES_BYTES: usize = 1 << 20;
+
+/// A document viewer from its saved settings (DV20): what does not read comes back as a new
+/// viewer's.
+pub fn document_def(settings: &[(Text, Value)]) -> DocumentDef {
+    let source = text(settings, key::DOC_SOURCE).filter(|s| s.len() <= MAX_SOURCE_BYTES && !s.contains('\0')).unwrap_or("");
+    let places = text(settings, key::DOC_PLACES)
+        .filter(|t| t.len() <= MAX_PLACES_BYTES)
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|p| {
+            let source = p.get("source")?.as_str().filter(|s| !s.is_empty() && s.len() <= MAX_SOURCE_BYTES)?;
+            let number = |k: &str| p.get(k).and_then(serde_json::Value::as_u64).and_then(|n| u32::try_from(n).ok());
+            Some((Arc::<str>::from(source), Place { section: number("section")?, strip: number("strip").unwrap_or(0), pages: p.get("pages").and_then(serde_json::Value::as_bool).unwrap_or(false) }))
+        })
+        .collect::<Vec<_>>();
+    let places = places[places.len().saturating_sub(document::MAX_PLACES)..].to_vec();
+    let zoom = match settings.iter().find(|(k, _)| &**k == key::DOC_ZOOM) {
+        Some((_, Value::Float(z))) if z.is_finite() && (f64::from(document::ZOOM[0])..=f64::from(document::ZOOM[1])).contains(z) => *z as f32,
+        _ => 1.0,
+    };
+    DocumentDef { source: Arc::from(source), places, zoom }
+}
+
+/// The settings that save a document viewer (DV20).
+pub fn document_settings(d: &DocumentDef) -> Settings {
+    let places: Vec<serde_json::Value> = d.places.iter().map(|(s, p)| serde_json::json!({ "source": &**s, "section": p.section, "strip": p.strip, "pages": p.pages })).collect();
+    vec![
+        (Text::from(key::DOC_SOURCE), Value::Text(Text::from(&*d.source))),
+        (Text::from(key::DOC_PLACES), Value::Text(Text::from(serde_json::to_string(&places).unwrap_or_default().as_str()))),
+        (Text::from(key::DOC_ZOOM), Value::Float(f64::from(d.zoom))),
+    ]
+}
+
+fn text<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a str> {
+    settings.iter().find(|(k, _)| &**k == key).and_then(|(_, v)| if let Value::Text(t) = v { Some(&**t) } else { None })
+}
+
+fn flag(settings: &[(Text, Value)], key: &str) -> bool {
+    settings.iter().any(|(k, v)| &**k == key && matches!(v, Value::Bool(true)))
+}
+
+/// An explorer from its saved settings (FE60): a root that does not read as a grant's source
+/// with a name is left out, and at most 16 come back.
+pub fn explorer_def(settings: &[(Text, Value)]) -> ExplorerDef {
+    let roots = text(settings, key::ROOTS)
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|r| {
+            let source = r.get("source")?.as_str().filter(|s| place::is_place(s) && place::rel_of(s).is_empty())?;
+            let name = r.get("name")?.as_str().filter(|n| !n.is_empty() && n.len() <= MAX_NAME_BYTES)?;
+            Some(Root { source: Arc::from(source), name: Arc::from(name) })
+        })
+        .take(explorer::MAX_ROOTS)
+        .collect();
+    ExplorerDef { roots, grid: flag(settings, key::GRID), ignored: flag(settings, key::IGNORED) }
+}
+
+/// The settings that save an explorer (FE60).
+pub fn explorer_settings(d: &ExplorerDef) -> Settings {
+    let roots: Vec<serde_json::Value> = d.roots.iter().map(|r| serde_json::json!({ "source": &*r.source, "name": &*r.name })).collect();
+    vec![
+        (Text::from(key::ROOTS), Value::Text(Text::from(serde_json::to_string(&roots).unwrap_or_default().as_str()))),
+        (Text::from(key::GRID), Value::Bool(d.grid)),
+        (Text::from(key::IGNORED), Value::Bool(d.ignored)),
+    ]
+}
+
+/// The settings that save an item of the file tools; `uid`: its Command's, for a castle.
+fn settings_of(kind: &Kind, uid: Option<&Text>) -> Settings {
+    match kind {
+        Kind::Explorer(d) => explorer_settings(d),
+        // Nothing typed is kept (OS15).
+        Kind::Operation(_) => Vec::new(),
+        Kind::Command(d) => command_settings(d, uid),
+        Kind::Document(d) => document_settings(d),
+    }
+}
+
+/// Declares item `item` of a file tool's kind, the placement `pid` with `settings`: its builder
+/// from its kind and settings, its settings watched for saving; false for another kind (or before
+/// the tools are installed).
+pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
+    let Some(i) = w.ext::<Installed>() else { return false };
+    let declared = match kind {
+        EXPLORER => Kind::Explorer(explorer_def(settings)),
+        OPERATION => Kind::Operation(OperationDef { sub: w.own_sub() }),
+        COMMAND => {
+            let record = record_of(&i.uids, settings);
+            if let Some((r, Some(uid))) = &record {
+                i.saved.borrow_mut().insert(item, (*r, uid.clone()));
+            }
+            Kind::Command(command_def(settings, record.map(|(r, _)| r), w.own_sub()))
+        }
+        DOCUMENT => Kind::Document(document_def(settings)),
+        _ => return false,
+    };
+    // What it saves follows its view state once it is built, and is what was declared until then.
+    let (installed, kept) = (i.clone(), declared.clone());
+    crate::saving::watch(
+        w,
+        item,
+        pid,
+        settings,
+        Rc::new(move |w: &mut World, item| {
+            let kind = installed.files.settings(w, item).unwrap_or_else(|| kept.clone());
+            let uid = match &kind {
+                Kind::Command(CommandDef { record: Some(r), .. }) => uid_of(&installed, item, *r),
+                _ => None,
+            };
+            settings_of(&kind, uid.as_ref())
+        }),
+    );
+    w.add_item(item, title, i.files.builder(declared));
+    true
+}
+
+/// Items removed: what the file tools kept for them goes.
+pub fn forget(w: &mut World, items: &[ItemId]) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    for &item in items {
+        i.files.close(w, item);
+        i.saved.borrow_mut().remove(&item);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROOT: &str = "file:0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn an_explorers_roots_and_view_round_trip() {
+        let d = ExplorerDef { roots: vec![Root { source: ROOT.into(), name: "Projects \"x\"".into() }], grid: true, ignored: false };
+        assert_eq!(explorer_def(&explorer_settings(&d)), d, "FE60");
+        assert_eq!(explorer_def(&[]), ExplorerDef::default(), "a new explorer");
+        // A root that is not a grant's own source, or has no name, is left out; unreadable JSON
+        // is no roots.
+        let bad = serde_json::json!([{ "source": "/etc", "name": "etc" }, { "source": format!("{ROOT}/src"), "name": "src" }, { "source": ROOT, "name": "" }, { "source": ROOT, "name": "Kept" }]).to_string();
+        let got = explorer_def(&[(Text::from(key::ROOTS), Value::Text(Text::from(bad.as_str())))]);
+        assert_eq!(got.roots, vec![Root { source: ROOT.into(), name: "Kept".into() }]);
+        assert!(explorer_def(&[(Text::from(key::ROOTS), Value::Text(Text::from("not json")))]).roots.is_empty());
+        let many: Vec<serde_json::Value> = (0..40).map(|i| serde_json::json!({ "source": format!("file:{i:032x}"), "name": format!("r{i}") })).collect();
+        let got = explorer_def(&[(Text::from(key::ROOTS), Value::Text(Text::from(serde_json::Value::Array(many).to_string().as_str())))]);
+        assert_eq!(got.roots.len(), explorer::MAX_ROOTS);
+        assert!(is_kind(EXPLORER) && is_kind(OPERATION) && is_kind(COMMAND) && !is_kind("editor") && !is_default(EXPLORER));
+    }
+
+    #[test]
+    fn a_command_castle_comes_back_with_its_command_and_settings() {
+        let uids = Mutex::new(Interner::default());
+        let id = uids.lock().expect("interner").id("r_cmd");
+        let mut d = CommandDef::new(Some(id), 4);
+        d.cwd = "~/work".into();
+        d.show_output = false;
+        let saved = command_settings(&d, Some(&Text::from("r_cmd")));
+        // A later run: the interner has not seen the uid yet; declaring interns it.
+        let later = Mutex::new(Interner::default());
+        let record = record_of(&later, &saved);
+        assert_eq!(record, Some((id, Some(Text::from("r_cmd")))));
+        assert_eq!(later.lock().expect("interner").uid(id).map(|u| &**u), Some("r_cmd"));
+        assert_eq!(command_def(&saved, record.map(|(r, _)| r), 4), d, "CC40");
+        // A new castle: no Command, the home folder, output shown.
+        assert_eq!(command_def(&[], None, 4), CommandDef::new(None, 4));
+        // A viewer's document, places and zoom (DV20); a zoom out of range is a new viewer's.
+        let v = DocumentDef { source: "file:0123456789abcdef0123456789abcdef/book.pdf".into(), places: vec![("file:0123456789abcdef0123456789abcdef/book.pdf".into(), Place { section: 41, strip: 2, pages: true })], zoom: 1.5 };
+        assert_eq!(document_def(&document_settings(&v)), v);
+        assert_eq!(document_def(&[(Text::from(key::DOC_ZOOM), Value::Float(9.0))]), DocumentDef::default());
+        let long = "x".repeat(command::MAX_CWD_BYTES + 1);
+        assert_eq!(&*command_def(&[(Text::from(key::CWD), Value::Text(Text::from(long.as_str())))], None, 4).cwd, "~");
+    }
+}

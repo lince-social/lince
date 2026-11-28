@@ -931,6 +931,13 @@ impl<H: Host> StageExtension<H> for Ext {
             if let Some(g) = self.grants.as_ref().filter(|_| !dropped.is_empty()) {
                 g.gestures(dropped.into_iter().map(|gesture| crate::grants::Asked { gesture, requester: None }).collect());
             }
+            // What else was dropped on the bare canvas (`files`): Content makes of it what it can.
+            let drops = p.take_canvas_drops();
+            if let Some(poster) = self.content.as_ref() {
+                for (mime, bytes) in drops {
+                    poster.post(move |w| crate::files::canvas_drop(w, &mime, &bytes));
+                }
+            }
         }
     }
 

@@ -49,7 +49,7 @@ pub struct Entry {
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
 /// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
 /// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
-pub const KINDS: [Entry; 15] = [
+pub const KINDS: [Entry; 19] = [
     Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
     Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
     Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
@@ -64,6 +64,10 @@ pub const KINDS: [Entry; 15] = [
     // The Dropdown Sand (`records`, RX2): the Extension Editor narrowed to one choice field.
     Entry { kind: crate::records::DROPDOWN, name: "Dropdown Sand", description: "Single or multiple choices", size: [660.0, 640.0], group: StoreGroup::Castles },
     Entry { kind: crate::records::CASTLE, name: "Record Castle", description: "Find a Record by its properties, or create one with the values you enter.", size: [560.0, 680.0], group: StoreGroup::Castles },
+    Entry { kind: crate::files::EXPLORER, name: "File Explorer Castle", description: "Browse folders, search paths, and open files in the code editor.", size: lince_tools_files::explorer::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::files::OPERATION, name: "Operation", description: "Set a Record's quantity to zero by its @slug, or run a /command.", size: lince_tools_files::operation::SIZE, group: StoreGroup::Sands },
+    Entry { kind: crate::files::COMMAND, name: "Command Castle", description: "A saved shell script: edit it, run it on this machine, and read its recent runs.", size: lince_tools_files::command::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::files::DOCUMENT, name: "Document Viewer Castle", description: "Read PDF and EPUB books and keep your place across restarts.", size: lince_tools_files::document::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::records::PROTEIN, name: "Protein Castle", description: "Build a query and browse live results.", size: lince_tools_records::protein::SIZE, group: StoreGroup::Castles },
     // The Relation Castle (`records`, RL1): an Area of Influence, placed by `records::relation_area`.
     Entry { kind: crate::records::RELATION, name: "Relation Castle", description: "Connected Records pull toward one another, settle around their spawn center and repel overlapping cards.", size: crate::records::RELATION_SIZE, group: StoreGroup::Castles },
@@ -93,7 +97,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 5] = [ToolKinds {
+pub const TOOLS: [ToolKinds; 6] = [ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -137,6 +141,16 @@ pub const TOOLS: [ToolKinds; 5] = [ToolKinds {
     starting: crate::effect_editor::starting_settings,
     seeded: crate::effect_editor::SEEDED,
     seed_ops: crate::effect_editor::seed_ops,
+}, ToolKinds {
+    // The file tools (`files`): the file explorer, the Operation Sand, the Command Castle, the
+    // document viewer.
+    is_kind: crate::files::is_kind,
+    is_default: crate::files::is_default,
+    declare: crate::files::declare,
+    forget: crate::files::forget,
+    starting: crate::files::starting_settings,
+    seeded: crate::files::SEEDED,
+    seed_ops: crate::files::seed_ops,
 }];
 
 /// The ops that give saved workspace `workspace` the default elements of every tool crate that has

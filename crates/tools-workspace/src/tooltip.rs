@@ -36,8 +36,19 @@ fn style() -> lince_content::style::TextStyle {
 /// The tooltip's size for `text`: its paragraph laid out at most [`MAX_WIDTH`] wide, with the
 /// padding, as the element lays it out (TT16).
 pub fn size_for(w: &mut World, text: &str) -> [f32; 2] {
-    let l = w.text.label(text, &style(), MAX_WIDTH - 2.0 * PAD);
-    [l.width.ceil() + 2.0 * PAD, l.height.ceil() + 2.0 * PAD]
+    // As the element lays it out under the theme: its text size and padding by the theme's
+    // ratios, its greatest width the theme's "Tooltip width".
+    let style = w.styles.resolved_text(0, style());
+    let pad = PAD * w.theme().padding();
+    let max = max_width(w);
+    let l = w.text.label(text, &style, max - 2.0 * pad);
+    [l.width.ceil() + 2.0 * pad, l.height.ceil() + 2.0 * pad]
+}
+
+/// The theme's "Tooltip width" as it is now ([`MAX_WIDTH`] by default).
+fn max_width(w: &World) -> f32 {
+    let width = w.theme().numbers[lince_controls::theme::Token::TooltipWidth as usize];
+    if width > 0.0 { width } else { MAX_WIDTH }
 }
 
 /// One canvas's tooltip, kept apart from its rows (TT9: one at a time, the latest wins).
@@ -123,8 +134,13 @@ pub fn tooltip(st: Rc<TooltipState>) -> Builder {
         if let Some(it) = w.items.get_mut(&item) {
             it.body = BodyHit::None;
         }
-        w.set_layout(root, LayoutStyle { padding: [PAD; 4], max: [MAX_WIDTH, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
-        w.set_visual(root, Visual { fill: look::SURFACE, border: 1.0, border_colour: ACCENT, radius: 4.0, shadow: None });
+        // Its greatest width and its corners are the theme's ("Tooltip width", "Tooltip roundness").
+        w.effect(move |w| {
+            let max = lince_controls::theme::number(w, lince_controls::theme::Token::TooltipWidth);
+            let max = if max > 0.0 { max } else { MAX_WIDTH };
+            w.set_layout(root, LayoutStyle { padding: [PAD; 4], max: [max, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
+        });
+        w.set_visual(root, Visual { fill: look::SURFACE, border: look::EDGE, border_colour: ACCENT, radius: look::length(lince_controls::theme::Token::TooltipRoundness), shadow: None });
         let text = st.text;
         let l = w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.0)), style(), move |w| w.get(text));
         w.semantics(l, Semantics { role: Role::Label, name: Some("Tooltip".into()), ..Default::default() });

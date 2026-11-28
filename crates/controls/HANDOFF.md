@@ -6,6 +6,96 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
+## Theme (28 November, the Theme workstream; code only — see "State")
+
+One theme value on the Content side; controls and tools read it; a change restyles what is on
+screen in place. The tokens, the four colour schemes and the inheritance are the product's
+(`lince_presentation_models::tokens`, used as it is; this crate now depends on its `tokens` feature).
+
+**How it works.** A colour in a style is a literal (`style::rgba`) or a *reference* to a token: a
+`u32` constant with an alpha byte of 0 and a low part that is not 0, which no premultiplied literal
+has. Content's style tables (`crates/content/src/style.rs`) keep every style as authored and as
+resolved against the theme, so layout and the encoder read what they always read. `World::set_theme`
+resolves the tables again in place and marks the rows to be drawn again (laid out again only when a
+size changed): no tree is rebuilt, every row keeps its style id, and nothing runs at rest. Gaps,
+padding and text sizes are multiplied by the theme's ratios (`Spacing`/8, `Padding`/8,
+`Text size`/16) inside the tables; a terminal's and a code view's text keep their authored size
+(`Styles::intern_text_fixed`). An item with a Sand type or values of its own gets a table of its own
+(`World::set_item_theme`): its rows take styles resolved against it, template instances too.
+
+**The calls a tool uses** (`lince_controls::theme`, re-exported by `look` where noted):
+
+| Need | Call |
+| --- | --- |
+| a colour in a `Visual`, a `TextStyle`, a text span, a `Stroke`, an arrow | `look::token(Token::SandBackground)`, `look::mixed(Token::Surface, Token::Ink, 2)` (a/15 of the way), `look::faded(reference, alpha)`; or the shared look's constants, which are such references: `INK`, `MUTED`, `ACCENT`, `DANGER`, `WARNING`, `PANEL`, `SURFACE`, `SELECTED`, `BORDER`, `TRACK`, `HOVER_TINT` |
+| a control's corner radius and border in a `Visual` | `look::RADIUS`, `look::EDGE`; another number token: `look::length(Token::TooltipRoundness)` |
+| a number a tool computes with (a width, a size it places by) | `theme::number(w, Token::PanelWidth)` inside a computation: it runs again when the theme changes |
+| the literal a reference stands for (for what is not a style: a colour sent to the Stage) | `theme::literal(w, reference)`, tracked likewise; untracked: `w.theme().colour(reference)` |
+| gaps, padding, text sizes | nothing: write them as before |
+| the theme itself | `theme::themes(w)` → `Themes`: `settings` (tracked), `update`, `set`, `set_item(item, ItemStyle { kind, own })`, `resolve(item, token)` → (value, the level that gave it) |
+
+A crate that does not depend on this one (`lince-components`) uses `lince_content::theme::{colour,
+mixed, faded, length, slot}` (`crates/components/src/look.rs`).
+
+**Rules.** A reference is only for Content: never send one to the Stage, the scene or a file
+(`World::set_edges` resolves; a summary colour, a `SpawnRow.colour` and the like must be literals:
+resolve with `theme::literal`). Never take a reference's channels apart (`c >> 24`, alpha math):
+resolve first. To change one part of an interned style and intern it again, start from the style as
+authored (`Styles::v_src`, `t_src`, `l_src`), not from the resolved one, or the rest stops following
+the theme. A tool that measures text itself resolves the style first
+(`w.styles.resolved_text(scope, style)`; `tools-workspace/src/tooltip.rs`).
+
+**Who owns the value.** `Themes` is a World extension. The Program restores it before anything is
+built (`crates/next/src/theme.rs`: the scene's global setting `theme`; a Sand's own values in its
+placement's `theme.tokens`, with its Sand type, when it is declared) and saves it at the end of a
+turn in which it changed. The Customization page (`crates/tools-workspace/src/customization.rs`)
+changes it. The theme's canvas tokens and a workspace's own colours reach the Stage through
+`next/src/background.rs` only.
+
+**State.** Written without a compiler after the owner's order of no cargo (28 November):
+`lince-content` passed `cargo check --tests` with the core in it; `lince-controls`,
+`lince-components`, `lince-tools-workspace` and `lince-next` were never compiled with these
+changes, and no test was run. `Cargo.lock` gains this crate's dependency at the next build. Tests
+written beside the code: `content::theme`, `controls::theme`, `tools-workspace::customization`,
+`next::theme`. Tests elsewhere that compare a style's colour with a look constant now compare a
+resolved colour with a reference: compare with `w.theme().colour(look::INK)`.
+
+**Known limits.**
+- *Style slots.* The Stage's style table is append-only (4096 slots) and a border colour is part of
+  a GPU style: every new border colour a theme change brings takes slots for good. The page
+  therefore applies a dragged value only once it rests (200 ms). Hundreds of distinct accent,
+  surface or ink colours in one run could fill the table (a full table draws plain rectangles). A
+  reusable range of slots for themed styles is the Stage's to offer.
+- *Padding used as geometry.* The ratio multiplies every padding: where a padding reserves room
+  measured in px (the edit panel's `RESERVE` under its frame), a theme whose Padding is not 8
+  (Comfy Pink, Moss) moves it by a few px.
+- *Not applied:* the icon tokens (the new core draws no icons yet), the canvas pattern (the grid's
+  strength is render's; see `next/src/background.rs`), the tiling window gap (the page saves the
+  scene's `tiling.gap`; the Stage takes a gap only inside a whole saved arrangement — a Stage call
+  setting a strip's gap is the Shell's).
+- *Per-item values* are saved for store items (what `next/src/store.rs` declares); a Record card
+  inside an Area and the default elements take the shared theme.
+- *Sand tokens.* The Sand kinds in `crates/tools-sands` still draw with the shared look's colours;
+  `Sand background`, `Sand border`, `Sand text`, `Sand roundness`, `Sand border thickness`, `Sand
+  width` and `Sand height` are in every item's table but nothing reads them yet except the summary
+  cards and `components::look::CARD`.
+
+**The remaining sweep** (not done: seven workstreams were editing these crates). Literals left,
+by `grep -n 'rgba(' crates/<crate>/src`; each is a colour the theme does not reach yet, most of
+them light-scheme surfaces that now sit beside themed text:
+- `crates/tools-records` (17), `crates/tools-boards` (15), `crates/tools-instinct` (5),
+  `crates/tools-files` (3), `crates/tools-life` (2; and `castle/face.rs` `band_colour`, which takes
+  the alpha of a look colour: resolve it first), `crates/next` (5: `area_draw.rs` `LINE` and the
+  fixtures).
+- `crates/components`: `editor.rs` (its own light palette and syntax colours), `terminal.rs` (the
+  terminal's palette, to stay literal), `protein.rs` (a summary colour and an arrow colour that go
+  to the Stage: literals, to be resolved from tokens with `theme::literal`).
+- `crates/tools-sands`: the Sand tokens above.
+- `crates/controls/src/colour.rs`: the picker's white square, checkerboard and markers stay literal
+  by design.
+- `crates/tools-fiote`, `tools-spaces`, `tools-trust`, `tools-insight`, `tools-ide`, `tools-sync`,
+  `tools-media`: no colour literals found; they follow the theme through `look`.
+
 ## Round 4 (2026-11-28, Elements active again)
 
 **A popup's Escape reaches controls made after the popup opened, text fields among them**

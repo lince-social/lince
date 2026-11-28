@@ -163,6 +163,12 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         // The usable rectangle, less what stays free for the toolbar under it.
         w.set_layout(root, LayoutStyle { padding: [0.0, 0.0, 0.0, RESERVE], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
         let frame = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [16.0, 12.0, 16.0, 12.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0) }, Visual { fill: SURFACE, border: 1.0, border_colour: ACCENT, ..Visual::NONE });
+        // Its width is the theme's "Panel width" (420 px by default), followed while it shows.
+        w.effect(move |w| {
+            let width = lince_controls::theme::number(w, lince_controls::theme::Token::PanelWidth);
+            let width = if width > 0.0 { width } else { WIDTH };
+            w.set_layout(frame, LayoutStyle { max: [width, f32::INFINITY], padding: [16.0, 12.0, 16.0, 12.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0) });
+        });
         w.semantics(frame, Semantics { role: Role::Group, name: Some("Edit panel".into()), ..Default::default() });
         // The frame is the panel's body in edit mode (stage DS-38): a press between its controls
         // selects and moves the panel; its controls lie above and keep their presses.

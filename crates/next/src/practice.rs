@@ -1,6 +1,7 @@
 //! Disposable Cells attached to Instinct workspaces. Their adapters, files, identity and session
 //! stay independent of the user's Cell for the whole lifetime of a sample, including after Keep.
 mod audio;
+pub(crate) mod tools;
 mod persistence;
 pub mod route;
 
@@ -29,7 +30,7 @@ type Done = Box<dyn FnOnce(&mut World, Result<(), String>) + Send>;
 enum Command {
     Create {
         source: Source,
-        assistant: bool,
+        subject: &'static str,
         poster: Poster,
     },
     Keep(Source, Poster, Done),
@@ -89,8 +90,14 @@ struct Sample {
 }
 
 impl Server {
-    async fn open(&self, source: &Source, create: bool, assistant: bool) -> Result<Sample, String> {
+    async fn open(&self, source: &Source, create: bool, subject: &str) -> Result<Sample, String> {
         let directory = Directory::open(&self.base, source, create).map_err(|e| e.to_string())?;
+        if create && matches!(subject, "recorder" | "area-sound")
+            && let Err(error) = audio::prepare(directory.path.clone()).await
+        {
+            directory.discard().map_err(|e|format!("{error}. Could not discard the sample: {e}"))?;
+            return Err(error);
+        }
         let result = tokio::time::timeout(Duration::from_secs(30), async {
             let mut manifest = if create {
                 Manifest {
@@ -100,7 +107,7 @@ impl Server {
             } else {
                 directory.read(source).map_err(|e| e.to_string())?
             };
-            let cell = persistence::open_cell(&directory, !create, assistant).await?;
+            let cell = persistence::open_cell(&directory, !create, subject == "learn-fiote").await?;
             if create {
                 for index in 1..=2 {
                     let draft = engine::record_creation::Draft {
@@ -171,7 +178,7 @@ impl Server {
             Ok(sources) => {
                 for source in sources {
                     let source: Source = source.into();
-                    match self.open(&source, false, false).await {
+                    match self.open(&source, false, "").await {
                         Ok(sample) => {
                             announce(&poster, source.clone(), &sample);
                             samples.insert(source, sample);
@@ -188,14 +195,14 @@ impl Server {
             match cmd {
                 Command::Create {
                     source,
-                    assistant,
+                    subject,
                     poster,
                 } => {
                     if let Some(sample) = samples.get(&source) {
                         announce(&poster, source, sample);
                         continue;
                     }
-                    match self.open(&source, true, assistant).await {
+                    match self.open(&source, true, subject).await {
                         Ok(sample) => {
                             announce(&poster, source.clone(), &sample);
                             samples.insert(source, sample);
@@ -473,6 +480,7 @@ pub struct Local {
     service: Service,
     workspaces: RefCell<HashMap<Pid, Source>>,
     records: RefCell<HashMap<Source, Vec<String>>>,
+    prepared: RefCell<HashMap<Pid,tools::Prepared>>,
 }
 
 pub fn install(w: &mut World, service: Service, workspaces: HashMap<Pid, Source>) {
@@ -490,6 +498,7 @@ pub fn install(w: &mut World, service: Service, workspaces: HashMap<Pid, Source>
         service,
         workspaces: RefCell::new(workspaces),
         records: Default::default(),
+        prepared: Default::default(),
     }));
 }
 
@@ -498,7 +507,7 @@ pub fn saved(scene: &lince_scene::Scene) -> HashMap<Pid, Source> {
         .settings
         .iter()
         .filter_map(|((pid, key), v)| match v {
-            Value::Text(source) if &**key == KEY => Some((*pid, source.clone())),
+            Value::Text(source) if &**key == KEY && scene.workspaces.contains_key(pid) => Some((*pid, source.clone())),
             _ => None,
         })
         .collect()
@@ -508,10 +517,13 @@ pub fn source(w: &World, pid: Pid) -> Option<Source> {
     w.ext::<Local>()?.workspaces.borrow().get(&pid).cloned()
 }
 
-pub fn prepare(w: &mut World, adder: &Adder, pid: Pid, assistant: bool) {
+pub fn needs_retry(w:&World,pid:Pid)->bool { !ready(w,pid) || tools::needs_retry(w,pid) }
+
+pub fn prepare(w: &mut World, adder: &Adder, pid: Pid, subject: &'static str) {
     let Some(local) = w.ext::<Local>() else {
         return;
     };
+    if tools::needs_retry(w,pid){local.prepared.borrow_mut().remove(&pid);}
     local
         .service
         .out
@@ -533,7 +545,7 @@ pub fn prepare(w: &mut World, adder: &Adder, pid: Pid, assistant: bool) {
         .tx
         .send(Command::Create {
             source: source.clone(),
-            assistant,
+            subject,
             poster: w.poster(),
         })
         .is_err()
@@ -583,6 +595,7 @@ pub fn discard(w: &World, pid: Pid) {
         && let Some(source) = local.workspaces.borrow_mut().remove(&pid)
     {
         local.records.borrow_mut().remove(&source);
+        local.prepared.borrow_mut().remove(&pid);
         let _ = local.service.tx.send(Command::Discard(source));
     }
 }

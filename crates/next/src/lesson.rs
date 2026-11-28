@@ -458,7 +458,7 @@ fn open_waiting_record(w: &mut World, ls: &Lessons) {
 pub fn practice_ready(w: &mut World, source: &str) {
     let Some(ls) = w.ext::<Lessons>() else { return };
     let active = ls.running.borrow().as_ref().and_then(|r| r.practice).and_then(|p| crate::practice::source(w,p));
-    if active.as_deref() == Some(source) { open_waiting_record(w, &ls); }
+    if active.as_deref() == Some(source) { open_waiting_record(w, &ls); set_card(w,&ls); }
 }
 
 pub fn practice_failed(w: &mut World, source: &str, detail: String) {
@@ -535,7 +535,16 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
         Err(e) => Book::Missing(Arc::from(format!("The handbook could not be read: {e}"))),
     };
     let ls = Rc::new(Lessons { tools: tools.clone(), book: RefCell::new(book), progress: RefCell::default(), running: RefCell::new(None), sessions: Cell::new(0), canvas: Cell::new(None), saver: worker.is_ok().then_some(tx), last_start_ns: Cell::new(0), adder, log: Diagnostics::global(), quiet: RefCell::new(None) });
-    w.set_ext(ls);
+    w.set_ext(ls.clone());
+    let areas=lince_tools_workspace::areas::Areas::of(w);
+    let placed=tools.model().placed;
+    w.effect(move |w|{
+        w.get(areas.generation);
+        w.with(placed,|_|());
+        w.untrack(|w|{
+            if prepare_tools(w,&ls){set_card(w,&ls);}
+        });
+    });
     // What tools report having done (`World::report_operation`), taken at the end of every turn —
     // a turn without a report pays one emptiness test — so the list never grows; a running
     // lesson's step whose operation one of them performs is confirmed (P-81).
@@ -660,7 +669,7 @@ pub fn start(w: &mut World, page: &str, mode: RunMode) {
     }
     *ls.running.borrow_mut() = Some(Running { runner, left, edit, practice, stage: None, closed: false, seen: None, notice: None });
     if let Some(pid) = practice && lesson.steps.iter().filter_map(|s| s.operation).any(Operation::needs_cell) {
-        crate::practice::prepare(w, &ls.adder, pid, lesson.subject == "learn-fiote");
+        crate::practice::prepare(w, &ls.adder, pid, lesson.subject);
     }
     save_progress(&ls);
     set_card(w, &ls);
@@ -720,10 +729,10 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
                 None
             }
             TutorialOp::Retry if open => {
-                let retry_cell = run.practice.filter(|pid| crate::practice::source(w,*pid).is_some() && !crate::practice::ready(w,*pid));
+                let retry_cell = run.practice.filter(|pid| crate::practice::source(w,*pid).is_some() && crate::practice::needs_retry(w,*pid));
                 let (lesson, step) = (run.runner.lesson, run.runner.step);
                 run.runner.select(lesson, step);
-                retry_cell.map(|pid| Then::Prepare(pid, lesson.subject == "learn-fiote"))
+                retry_cell.map(|pid| Then::Prepare(pid, lesson.subject))
             }
             TutorialOp::Close if open => {
                 run.runner.close();
@@ -738,7 +747,7 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
         }
     };
     match then {
-        Some(Then::Prepare(pid, assistant)) => { crate::practice::prepare(w, &ls.adder, pid, assistant); set_card(w,&ls); }
+        Some(Then::Prepare(pid, subject)) => { crate::practice::prepare(w, &ls.adder, pid, subject); set_card(w,&ls); }
         Some(Then::End(false)) => {
             let active = ls.running.borrow().as_ref().and_then(|r| r.practice.map(|pid| (r.runner.session, pid)));
             if let Some((session, pid)) = active {
@@ -803,7 +812,7 @@ enum Then {
     /// The lesson was closed: its sample Cell's own activity stops (the lesson's session, its
     /// practice workspace).
     Quiet(u64, Pid),
-    Prepare(Pid, bool),
+    Prepare(Pid, &'static str),
     /// The lesson ends: discarded, or kept.
     End(bool),
     /// The next page's lesson, in the same mode (TU11).
@@ -870,8 +879,16 @@ fn save_progress(ls: &Lessons) {
     }
 }
 
+fn prepare_tools(w:&mut World,ls:&Lessons)->bool {
+    let context=ls.running.borrow().as_ref().filter(|r|!r.closed)
+        .and_then(|run|Some((run.practice?,run.stage?,run.runner.lesson.subject)));
+    let Some((workspace,stage,subject))=context else{return false};
+    crate::practice::tools::reconcile(w,&ls.adder,&ls.tools,workspace,stage,subject,ls.canvas.get()==Some(stage))
+}
+
 /// Sets the card from the running lesson.
 fn set_card(w: &mut World, ls: &Lessons) {
+    prepare_tools(w,ls);
     let card = {
         let (r, b) = (ls.running.borrow(), ls.book.borrow());
         match (r.as_ref(), &*b) {

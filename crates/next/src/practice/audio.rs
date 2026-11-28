@@ -101,3 +101,23 @@ impl Recordings {
         Ok(names)
     }
 }
+
+pub(super) const SAMPLE: &str = "recordings/instinct-demo.wav";
+
+/// Generate the lesson recording in the newly created Cell before its adapter opens its library.
+pub(super) async fn prepare(root: std::path::PathBuf) -> Result<(), String> {
+    use crate::adapter::media::library::{Clip, Library};
+    tokio::task::spawn_blocking(move || {
+        let rate = 16_000;
+        let duration = 20;
+        let mut samples = Vec::with_capacity((rate * duration) as usize);
+        for i in 0..rate * duration {
+            let t = i as f32 / rate as f32;
+            // A short quiet note every two seconds leaves time to try Stop playback.
+            let phase = t % 2.;
+            let envelope = (phase / 0.025).clamp(0., 1.) * ((0.3 - phase) / 0.08).clamp(0., 1.);
+            samples.push(0.045 * envelope * (t * 440. * std::f32::consts::TAU).sin());
+        }
+        Library::open(&root)?.save_recording(SAMPLE, &Clip {rate, samples})
+    }).await.map_err(|e|e.to_string())?
+}

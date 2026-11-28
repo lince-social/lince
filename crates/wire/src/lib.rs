@@ -76,6 +76,7 @@ pub mod gpu;
 pub mod hit;
 pub mod input;
 pub mod links;
+pub mod magnify;
 pub mod mapped;
 pub mod media;
 pub mod overlay;

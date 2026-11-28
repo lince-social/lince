@@ -80,6 +80,12 @@ pub trait StageSide {
     fn saved_id(&self, item: lince_wire::ItemId) -> Option<lince_scene::Pid>;
     /// The outputs now.
     fn outputs(&self) -> Vec<Output>;
+    /// Shows the display named `output` magnified by `factor` (1: not magnified; stage DS-125);
+    /// why not, when the Stage or its host refuses.
+    fn magnify(&mut self, output: &str, factor: f32) -> Result<(), String>;
+    /// One step of the desktop's magnification commands on the display the pointer is on: its
+    /// name and the factor it shows now.
+    fn adjust_magnification(&mut self, adjustment: lince_wire::magnify::Adjustment) -> Result<(String, f32), String>;
     /// The touch screens and tablets the host reads now; `None` where the host reads none of its
     /// own (a window host: they are its parent desktop's).
     fn devices(&self) -> Option<Vec<model::Device>>;
@@ -148,6 +154,28 @@ impl<H: Host> StageSide for Stage<H> {
             .collect()
     }
 
+    fn magnify(&mut self, output: &str, factor: f32) -> Result<(), String> {
+        let o = self.output_descs().iter().position(|d| d.name == output);
+        // Nothing to ask for a display that is not magnified and is not to be.
+        if factor <= lince_wire::magnify::MINIMUM && o.is_none_or(|o| self.output_magnification(o) <= lince_wire::magnify::MINIMUM) {
+            return Ok(());
+        }
+        let Some(o) = o else {
+            return Err(format!("{output} is not connected."));
+        };
+        self.set_output_magnification(o, factor)
+    }
+
+    fn adjust_magnification(&mut self, adjustment: lince_wire::magnify::Adjustment) -> Result<(String, f32), String> {
+        let o = self.pointer_output();
+        let Some(name) = self.output_descs().get(o).map(|d| d.name.clone()) else {
+            return Err("No display has the pointer.".into());
+        };
+        let factor = adjustment.factor(self.output_magnification(o));
+        self.set_output_magnification(o, factor)?;
+        Ok((name, factor))
+    }
+
     fn devices(&self) -> Option<Vec<model::Device>> {
         let devices = self.absolute_devices()?;
         Some(devices.into_iter().map(|d| model::Device { identity: Arc::from(d.identity), touch: d.touch, tablet: d.tablet }).collect())
@@ -191,6 +219,9 @@ enum Write {
     Interface(Edit),
     /// `park.json`; the session programs and external commands it names are Content's at once.
     Park(Edit),
+    /// `park.json`'s choices for one display: once written, the display of this name is shown
+    /// at this magnification (1: none).
+    Display(Edit, String, f32),
 }
 
 /// What is said once the files were read again.
@@ -237,6 +268,12 @@ fn park(edit: impl FnOnce(&mut Doc) + Send + 'static) -> Write {
 }
 
 const NEXT_START: &str = "Saved. Applies at the next start of the desktop session.";
+const DISPLAY_SAID: &str = "Saved. The magnification applies now; scale, position and adaptive sync at the next start of the desktop session.";
+
+/// A change to one display's choices in `park.json`, with the magnification it then shows.
+fn display(name: String, factor: f32, edit: impl FnOnce(&mut Doc) + Send + 'static) -> Write {
+    Write::Display(Box::new(edit), name, factor)
+}
 
 /// Saves and applies what an editor changed; a value that breaks a rule is refused in the
 /// section's status line and nothing is written.
@@ -352,8 +389,9 @@ fn carry_out(w: &mut World, change: Change) {
                 return me.tool.say(w, Section::Displays, "This display has no name to save a choice under.");
             }
             let name = name.to_string();
+            let (shown, factor) = (name.clone(), choice.magnification.unwrap_or(lince_wire::magnify::MINIMUM));
             (
-                park(move |doc: &mut Doc| {
+                display(shown, factor, move |doc: &mut Doc| {
                     let mut outputs = doc.get("outputs").and_then(Value::as_object).cloned().unwrap_or_default();
                     let mut output = outputs.get(&name).and_then(Value::as_object).cloned().unwrap_or_default();
                     set(&mut output, "scale", choice.scale.map(|s| json!(f64::from(s))));
@@ -367,7 +405,7 @@ fn carry_out(w: &mut World, change: Change) {
                     }
                     put(doc, "outputs", outputs);
                 }),
-                NEXT_START,
+                DISPLAY_SAID,
             )
         }
     };
@@ -481,6 +519,97 @@ pub fn display_choices(data: &Path) -> Vec<(String, model::DisplayChoice)> {
         .collect()
 }
 
+/// The displays with a saved magnification above 1, and the factor of each.
+pub fn magnifications(choices: &[(String, model::DisplayChoice)]) -> Vec<(String, f32)> {
+    choices.iter().filter_map(|(name, choice)| choice.magnification.filter(|m| *m > lince_wire::magnify::MINIMUM).map(|m| (name.clone(), m))).collect()
+}
+
+/// At start, once the Stage runs: each display is shown at its saved magnification. A display
+/// that is not connected, or a host that cannot magnify, is a line on standard error; the saved
+/// value stays.
+pub fn magnify_at_start(adder: &Adder, saved: Vec<(String, f32)>) {
+    if saved.is_empty() {
+        return;
+    }
+    let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
+        for (name, factor) in saved {
+            if let Err(why) = stage.magnify(&name, factor) {
+                eprintln!("lince-next: {name} is not magnified {factor} times: {why}");
+            }
+        }
+    });
+    let _ = adder.desktop(job);
+}
+
+/// The step a magnification command of the table asks for.
+fn magnification_step(id: &str) -> Option<lince_wire::magnify::Adjustment> {
+    use lince_wire::magnify::Adjustment;
+    match id {
+        "accessibility.magnification-increase" => Some(Adjustment::Increase),
+        "accessibility.magnification-decrease" => Some(Adjustment::Decrease),
+        "accessibility.magnification-reset" => Some(Adjustment::Reset),
+        _ => None,
+    }
+}
+
+/// Whether `id` is one of the table's magnification commands.
+pub fn is_magnification(id: &str) -> bool {
+    magnification_step(id).is_some()
+}
+
+/// Sets a display's magnification among its saved choices (`outputs.<name>.magnification`); 1
+/// takes the key away, and the display's entry with it when nothing else is chosen.
+fn put_magnification(doc: &mut Doc, name: &str, factor: f32) {
+    let mut outputs = doc.get("outputs").and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut output = outputs.get(name).and_then(Value::as_object).cloned().unwrap_or_default();
+    set(&mut output, "magnification", (factor > lince_wire::magnify::MINIMUM).then(|| json!(f64::from(factor))));
+    if output.is_empty() {
+        outputs.remove(name);
+    } else {
+        outputs.insert(name.to_string(), Value::Object(output));
+    }
+    put(doc, "outputs", outputs);
+}
+
+/// Runs a magnification command of the table (increase, decrease, reset): the display the
+/// pointer is on changes by one step at once, then the factor is saved among that display's
+/// choices, off the Stage thread, and the editors show it. What stops it is said in a notice.
+/// False for any other command.
+pub fn magnification_command(w: &mut World, id: &str) -> bool {
+    let Some(step) = magnification_step(id) else { return false };
+    let Some(me) = w.ext::<Installed>() else { return true };
+    let Some(adder) = me.adder.clone() else {
+        w.notices.push(Arc::from("Display magnification needs a running display host."));
+        return true;
+    };
+    let (poster, data) = (w.poster(), me.data.clone());
+    let job: StageJob = Box::new(move |stage: &mut dyn StageSide| match stage.adjust_magnification(step) {
+        Ok((name, factor)) => {
+            // The file is written on a thread of its own, never on the Stage thread.
+            let spawned = std::thread::Builder::new().name("desktop-settings".into()).stack_size(512 << 10).spawn(move || {
+                let saved = crate::desktop::update(&data, |doc: &mut Doc| put_magnification(doc, &name, factor)).map(drop);
+                poster.post(move |w: &mut World| {
+                    match saved {
+                        Ok(()) => w.notices.push(Arc::from(format!("{name}: magnified {factor} times"))),
+                        Err(why) => w.notices.push(Arc::from(format!("{name} is magnified {factor} times, but that was not saved: {why}"))),
+                    }
+                    if let Some(me) = w.ext::<Installed>() {
+                        work(w, &me, Write::Nothing, Answer::Quiet);
+                    }
+                });
+            });
+            if spawned.is_err() {
+                eprintln!("lince-next: the magnification was not saved: no thread for the settings file");
+            }
+        }
+        Err(why) => poster.post(move |w: &mut World| w.notices.push(Arc::from(why))),
+    });
+    if !adder.desktop(job) {
+        w.notices.push(Arc::from("Display magnification needs a running display host."));
+    }
+    true
+}
+
 /// Sets what the user chose for each display in the displays' configuration, at start: its
 /// scale, its place and adaptive sync. What is not chosen stays as it was (the environment's,
 /// else the host's default). Never a mode, a rotation, or a display turned off.
@@ -547,11 +676,20 @@ fn read(data: &Path) -> Read {
 fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
     let (data, adder, poster) = (me.data.clone(), me.adder.clone(), w.poster());
     let spawned = std::thread::Builder::new().name("desktop-settings".into()).stack_size(512 << 10).spawn(move || {
+        // A display's magnification, shown once its choices are written.
+        let mut magnify: Option<(String, f32)> = None;
         let (written, replaced, apply) = match write {
             Write::Nothing => (Ok(()), None, false),
             Write::Interface(edit) => (crate::commands::update_fields(&crate::commands::bindings_path(&data), edit), None, true),
             Write::Park(edit) => match crate::desktop::update(&data, edit) {
                 Ok(settings) => (Ok(()), Some(settings), false),
+                Err(why) => (Err(why), None, false),
+            },
+            Write::Display(edit, name, factor) => match crate::desktop::update(&data, edit) {
+                Ok(settings) => {
+                    magnify = Some((name, factor));
+                    (Ok(()), Some(settings), false)
+                }
                 Err(why) => (Err(why), None, false),
             },
         };
@@ -564,7 +702,12 @@ fn work(w: &mut World, me: &Rc<Installed>, write: Write, answer: Answer) {
         match adder {
             Some(adder) => {
                 let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
-                    let refused = if apply { stage.apply(&input) } else { Vec::new() };
+                    let mut refused = if apply { stage.apply(&input) } else { Vec::new() };
+                    if let Some((name, factor)) = magnify
+                        && let Err(why) = stage.magnify(&name, factor)
+                    {
+                        refused.push(format!("The magnification: {why}"));
+                    }
                     show(stage.outputs(), stage.devices(), refused);
                 });
                 // A Stage that has stopped takes no job: the program is ending.

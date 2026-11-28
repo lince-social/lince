@@ -259,3 +259,23 @@ or run**; each line is for the owner's check on a TTY (`TRY-ON-A-TTY.md`), one a
    the request after every turn (`Stage::take_close_request`, `crates/next/src/tray.rs`) and
    ends the main thread's wait, as "Log out of Park" does. To check: start the session, press
    the chord, and see the terminal come back with the session's record printed.
+2. **Display magnification** (H-27; `src/host/magnify.rs`, new). Changes to existing code, each
+   small:
+   - `kms/commit.rs`: `AtomicRequest::plane_source` (the four `SRC_*` properties alone).
+   - `host/slot.rs`: the field `Slot::magnify` (`None` until a factor is given).
+   - `host/mod.rs`: `magnify: None` in `make_slot`; `commit_frame` calls
+     `Slot::source_entries` after `flip`; the three places that wrote the cursor plane
+     (`commit_frame`, `commit_cursor`, `present_cursor`) call `Slot::cursor_entries` instead,
+     which writes exactly what they wrote while `magnify` is `None`; `plan_planes` passes no
+     candidates for a magnified output; `Host::set_magnification` calls
+     `DrmHost::magnify_output`.
+   - **With no magnification ever asked, no commit differs from before.** A saved
+     magnification is asked at start (`park.json`, `outputs.<name>.magnification`), so for
+     the first TTY runs keep that key out of the file, or check it on purpose.
+   - To check: in the session, run "Increase display magnification" (the palette:
+     `/accessibility/magnification-increase`) with the pointer on a display. Expected: the
+     picture enlarges by a quarter around the pointer and follows it; the cursor's tip points
+     at what it clicks; "Reset display magnification to 1×" puts the whole picture back. If
+     the driver cannot scale the plane, a notice says so and nothing changes. Watch for: a
+     black or frozen display after the first magnified frame (then Ctrl+Alt+Backspace, or
+     another VT), and `frame commit failed` lines on standard error.

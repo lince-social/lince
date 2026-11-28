@@ -1736,6 +1736,13 @@ DS-124 on. Each bullet is additive; nothing here was compiled or run.
   GPU-path code: the physical session's host shows a part of the same picture on its plane
   (host-drm's H-27). The Program's side: `crates/next/src/desktop_settings.rs`.
 
+- **Display magnification** (DS-125): the rules in `crates/wire/src/magnify.rs` (range, step,
+  the part shown, the mapping with quarter turns; re-exported as `lince_stage::host::magnify`),
+  `Host::set_magnification` (default: refused), `Stage::set_output_magnification`,
+  `output_magnification`, `pointer_output` (`stage/input.rs`; `Seat::magnification`). No
+  GPU-path code: the physical session's host shows a part of the same picture on its plane
+  (host-drm's H-27). The Program's side: `crates/next/src/desktop_settings.rs`.
+
 **Gated path of this port** (`lince_wire::unvalidated`, `LINCE_UNVALIDATED_GPU=1`):
 
 | Path | What runs with the gate on | Where | With the gate off |

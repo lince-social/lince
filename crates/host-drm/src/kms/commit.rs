@@ -282,6 +282,15 @@ impl AtomicRequest {
         }
     }
 
+    /// The part of its framebuffer a plane shows (`src`: x, y, w, h in buffer px), alone: the
+    /// framebuffer and the rectangle on the CRTC stay as the plane has them, so a part smaller
+    /// than that rectangle is shown enlarged by the display hardware (H-27, magnification).
+    pub fn plane_source(&mut self, plane: &PlaneProps, src: [u32; 4]) {
+        for (prop, v) in plane.src.iter().zip(src.map(|x| u64::from(x) << 16)) {
+            self.set(plane.id, *prop, v);
+        }
+    }
+
     /// How a plane mixes the buffer it shows with what lies below (H-25): an opaque buffer's alpha
     /// is ignored ("None": an ARGB buffer with an opaque region shows as XRGB would, whatever its
     /// alpha holds), a translucent one is blended pre-multiplied (Wayland's buffers are). Nothing

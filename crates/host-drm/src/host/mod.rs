@@ -19,6 +19,7 @@
 //! of one that was unplugged (DECISIONS.md H-05). While the Stage cannot hear that an output is
 //! not presentable, such an output refuses targets (`acquire` → `None`).
 
+pub mod magnify;
 pub mod planes;
 pub mod slot;
 #[cfg(test)]
@@ -397,6 +398,7 @@ impl DrmHost {
             pending: None,
             waiting: None,
             cursor,
+            magnify: None,
             planes: Planes::default(),
             cursor_due: None,
             retry_due: None,
@@ -634,6 +636,8 @@ impl DrmHost {
         let blob = w.damage.as_ref().and_then(|d| dev.create_blob(d).ok());
         let mut req = AtomicRequest::new();
         req.flip(&self.slots[s].props, fb, w.fence.as_ref().map(|f| f.as_raw_fd()), blob);
+        // A magnified output's frame carries the part of the picture it shows (H-27).
+        self.slots[s].source_entries(&mut req);
         // Overlay planes of the plane step ride along; ones no longer planned turn off.
         let next = self.slots[s].planes.next_overlays.clone();
         if !next.is_empty() || !self.slots[s].planes.committed_overlays.is_empty() {
@@ -641,7 +645,7 @@ impl DrmHost {
         }
         let carries_cursor = self.slots[s].cursor.dirty();
         if carries_cursor {
-            req.cursor(&self.slots[s].props, self.slots[s].cursor.plane());
+            self.slots[s].cursor_entries(&mut req);
         }
         let r = dev.commit(&req, CommitFlags::FLIP);
         if let Some(b) = blob {
@@ -697,7 +701,7 @@ impl DrmHost {
             return;
         }
         let mut req = AtomicRequest::new();
-        req.cursor(&slot.props, slot.cursor.plane());
+        slot.cursor_entries(&mut req);
         match self.dev.commit(&req, CommitFlags::FLIP) {
             Ok(()) => {
                 slot.pending = Some(Pending::Cursor);
@@ -1327,7 +1331,7 @@ impl Host for DrmHost {
             return false;
         }
         let mut req = AtomicRequest::new();
-        req.cursor(&slot.props, slot.cursor.plane());
+        slot.cursor_entries(&mut req);
         match self.dev.commit(&req, CommitFlags::FLIP) {
             Ok(()) => {
                 slot.pending = Some(Pending::CursorFrame { serial });
@@ -1355,6 +1359,9 @@ impl Host for DrmHost {
 
     fn plan_planes(&mut self, o: OutputId, candidates: &[lince_stage::host::PlaneCandidate<'_>]) -> lince_stage::host::PlanePlan {
         let ours: Vec<planes::PlaneCandidate<'_>> = candidates.iter().map(|c| planes::PlaneCandidate { buffer: c.buffer, dmabuf: c.dmabuf, src: c.src, dst: c.dst, opaque: c.opaque }).collect();
+        // No plane step on a magnified output (H-27): a buffer on a plane of its own would not
+        // be enlarged with the picture. No candidates clears whatever was planned.
+        let ours = if self.slots.get(o).is_some_and(Slot::magnified) { Vec::new() } else { ours };
         let plan = DrmHost::plan_planes(self, o, &ours);
         if let Some(slot) = self.slots.get_mut(o) {
             slot.planes.next_tearing = plan.direct.is_some() && candidates.first().is_some_and(|c| c.tearing);
@@ -1424,6 +1431,10 @@ impl Host for DrmHost {
     /// seat keeps the list from libinput's device events).
     fn absolute_devices(&self) -> Option<Vec<lince_stage::host::AbsoluteDevice>> {
         Some(self.seat.absolute_devices())
+    }
+
+    fn set_magnification(&mut self, o: OutputId, factor: f32) -> Result<(), String> {
+        self.magnify_output(o, factor)
     }
 
     fn set_leds(&mut self, caps: bool, num: bool, scroll: bool) {

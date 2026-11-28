@@ -697,6 +697,19 @@ compiled or run; expect small compile errors in these hunks.
   - Likely first errors: `ksni`'s `StandardItem::activate` closure type, `File::try_lock`'s
     error type, the `async-io` and `tokio` features of `zbus` together (as in the old
     interface, which spawned the tray from a tokio task the same way).
+- **Capture exclusion and the lock** (`crates/park/src/presentation/capture.rs`): nothing to
+  write. Items and windows are left out of capture until allowed (`CAPTURE_OK`, the page
+  "External capture and sharing" of `media/capture.rs`), and the Compositor stops every
+  capture while the session locks (`crates/compositor/src/capture.rs`). Ticked as present.
+- **Display magnification** (stage DS-125, host-drm H-27; `desktop_settings.rs`). The saved
+  factor (`park.json`, `outputs.<name>.magnification`) is shown at start
+  (`magnifications`, `magnify_at_start`, called from `window.rs` once the Stage runs) and at
+  once when the display editor saves (`Write::Display`: written first, then
+  `StageSide::magnify`; a refusal is the section's status line). The table's three commands
+  (`accessibility.magnification-increase`, `-decrease`, `-reset`) run in a desktop session
+  (`magnification_command`, from `workspace.rs`): one step on the display the pointer is on,
+  then saved off the Stage thread. On a window host every one of them answers that the host
+  cannot magnify.
 
 ## Uncommitted or half-done
 

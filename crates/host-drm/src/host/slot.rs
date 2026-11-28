@@ -165,6 +165,9 @@ pub struct Slot {
     pub pending: Option<Pending>,
     pub waiting: Option<Waiting>,
     pub cursor: Cursor,
+    /// The magnification the output was given (H-27, `host/magnify.rs`); `None`: never given
+    /// one. A slot made again (a display plugged in again, another mode) starts with none.
+    pub magnify: Option<super::magnify::Magnify>,
     pub planes: Planes,
     /// When the cursor-only commit goes out.
     pub cursor_due: Option<Ns>,

@@ -3307,6 +3307,23 @@ differently from what it says; **interim** something that stands in until a late
     app id are not set again after an unmapping (the window has neither).
   - **Never compiled or run.** The gated path must be validated on lavapipe, and on a parent
     compositor that is not the owner's session, before its first use on the real GPU.
+- **DS-125 — Display magnification is the host's: the Stage composes the same picture**
+  (`crates/host/src/magnification.rs`, `mapping.rs`, `crates/park/src/desktop/magnification.rs`;
+  `lince_wire::magnify`, `Host::set_magnification`, `Stage::set_output_magnification`,
+  `output_magnification`, `pointer_output`). The product enlarged an output by composing it
+  again through a mapping. On this core that would touch every view's projection, the text
+  contexts, the damage, the cursor and the hit tests. Instead:
+  - **The rules are data** (`lince_wire::magnify`): the range (1 to 4), the step (0.25), the
+    part of the picture a factor shows around a point, and the whole mapping between logical
+    px, the picture and the display with quarter turns, both ways. Engine-free, with tests.
+  - **The host shows the part.** The physical session sets its primary plane's source
+    rectangle and lets the display scale (host-drm's H-27): no GPU-path code. A window host
+    cannot (its magnification is its parent desktop's) and says so.
+  - **The Stage** validates the factor, asks the host, remembers what was taken and redraws
+    the output once so the host's next commit carries the part. Pointer coordinates stay the
+    picture's, so input, hit tests and layout are untouched.
+  - **Quarter turns are rules only**: no host turns an output yet.
+  - **Never compiled or run.**
 - **Was not built before DS-122: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer

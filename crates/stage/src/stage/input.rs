@@ -335,6 +335,8 @@ pub(crate) struct Seat {
     pub leds: [bool; 3],
     /// Outputs that cannot present now (P-1).
     pub unpresentable: Vec<bool>,
+    /// Each output's magnification as the host took it (DS-125); 1 where none was set.
+    pub magnification: Vec<f32>,
     /// Another virtual terminal has the displays (P-3).
     pub session_inactive: bool,
     /// The built-in panel's lid is closed (P-10).
@@ -556,6 +558,7 @@ impl Default for Seat {
             samples: Vec::new(),
             leds: [false; 3],
             unpresentable: Vec::new(),
+            magnification: Vec::new(),
             session_inactive: false,
             lid_closed: false,
             cursor_images: std::collections::HashMap::new(),
@@ -3728,6 +3731,38 @@ impl<H: Host> Stage<H> {
     /// are back, so nothing is composed for a window nobody sees.
     pub fn set_host_shown(&mut self, shown: bool, token: Option<&str>) -> crate::host::Shown {
         self.host.set_shown(shown, token)
+    }
+
+    /// Shows output `o` magnified by `factor` around the pointer (`Host::set_magnification`,
+    /// DS-125; the rules are `lince_wire::magnify`). The Stage composes the same picture; the
+    /// host shows the part around the cursor, so nothing of the layout, the input or the frame
+    /// path changes here. The output is redrawn once so the host's next commit carries the part.
+    /// `Err` says why the factor was not taken; the display then shows what it showed.
+    pub fn set_output_magnification(&mut self, o: usize, factor: f32) -> Result<(), String> {
+        if o >= self.outputs.len() {
+            return Err("This display is not connected.".into());
+        }
+        if !lince_wire::magnify::valid(factor) {
+            return Err(format!("A display is magnified between {} and {} times.", lince_wire::magnify::MINIMUM, lince_wire::magnify::MAXIMUM));
+        }
+        self.host.set_magnification(o, factor)?;
+        if self.seat.magnification.len() <= o {
+            self.seat.magnification.resize(o + 1, lince_wire::magnify::MINIMUM);
+        }
+        self.seat.magnification[o] = factor;
+        self.outputs[o].damage.add_full();
+        self.outputs[o].dirty = true;
+        Ok(())
+    }
+
+    /// The factor output `o` is magnified by (1: not magnified).
+    pub fn output_magnification(&self, o: usize) -> f32 {
+        self.seat.magnification.get(o).copied().unwrap_or(lince_wire::magnify::MINIMUM)
+    }
+
+    /// The output the pointer is on.
+    pub fn pointer_output(&self) -> usize {
+        self.seat.output
     }
 
     /// P-1: an output can or cannot present. While it cannot, its clock is disarmed and nothing

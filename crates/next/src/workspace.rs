@@ -1081,6 +1081,8 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
             }
         }
         // A session program or an external command of the desktop's settings (P-88).
+        // Display magnification, one step on the display the pointer is on (stage DS-125).
+        id if crate::desktop_settings::magnification_command(w, id) => {}
         id if crate::desktop::run(w, id) => {}
         _ => {}
     }

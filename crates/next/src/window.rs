@@ -1176,6 +1176,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let (desktop_settings, desktop_problem) = crate::desktop::Settings::read(&config.data_dir);
     // What the user chose for each display (its scale, its place, adaptive sync): never a mode.
     let display_choices = crate::desktop_settings::display_choices(&config.data_dir);
+    // The displays' saved magnifications, shown once the Stage runs (stage DS-125).
+    let saved_magnifications = crate::desktop_settings::magnifications(&display_choices);
     // The canvas backgrounds Content keeps for their editor (P-89); the Stage has its own copy.
     let canvas_looks = crate::background::Looks::of(&scene);
     // The order of the opening rules, from the interface document (P-90).
@@ -1259,6 +1261,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     if let Some(instance) = &instance {
         instance.attach(started.adder.clone());
     }
+    // Each display at its saved magnification, where the host can magnify (the displays
+    // themselves; a window's magnification is its parent desktop's).
+    crate::desktop_settings::magnify_at_start(&started.adder, saved_magnifications);
     let rest = RestWatch::start(Arc::clone(&status))?;
 
     // Content from the start (P-32): the field catalogue, the tools, the default elements, the

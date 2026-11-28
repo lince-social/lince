@@ -244,6 +244,29 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
   the lowest (the udev permission), and `active`: lowest ≥ efficient. It is read when the Stage
   makes its report, at the end of a run. `floor.rs` tests it against fake sysfs trees.
 
+- **H-27 — Magnification is the primary plane's source rectangle** (the port of 28 November:
+  `crates/host/src/magnification.rs`, `mapping.rs`; the Stage's DS-125; `host/magnify.rs`).
+  The product's Park composed the output a second time, enlarged. Here nothing is composed
+  differently: the Stage's picture stays whole, the primary plane shows a part of it
+  (`SRC_X/Y/W/H`) over the whole mode (`CRTC_*` unchanged), and the display hardware scales.
+  No GPU work, no new frame path, the layout and the pointer's coordinates untouched.
+  - The part is `1 / factor` of each side around the pointer's hot spot, inside the picture
+    (`lince_wire::magnify::source`); it follows the cursor the host is given. The cursor plane
+    is not scaled: it is put where its hot spot shows.
+  - **A factor is taken only after a test-only commit** of that source rectangle. A driver
+    that cannot scale its primary plane that far refuses it, the caller hears why, and nothing
+    was committed. A committed frame that the kernel later refuses is handled as any refused
+    frame is (discarded, reported).
+  - Every commit of an output that was given a factor carries the four properties: a frame,
+    the host's cursor commit, the Stage's cursor-only commit. At factor 1 they say "the whole
+    picture", so turning magnification off needs no special commit.
+  - **No plane step while magnified** (`plan_planes` gets no candidates): a program's buffer
+    on a plane of its own would not be enlarged with the rest.
+  - **Not done:** touch and tablet points on a magnified display are not mapped back into the
+    picture (`magnify::pictured`); the cursor's image is not enlarged; a slot made again (a
+    display plugged in again, a new mode) starts unmagnified until asked.
+  - **Never run**, and no mock test drives a commit with it (the pure rules have tests).
+
 ## Input and keys
 
 - **H-19 — Keymap and repeat from configuration, else the Stage's defaults; the LEDs follow the

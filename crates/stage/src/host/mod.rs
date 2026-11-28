@@ -43,6 +43,9 @@ pub struct AbsoluteDevice {
     pub tablet: bool,
 }
 
+/// The rules of display magnification and rotation, for hosts (DS-125).
+pub use lince_wire::magnify;
+
 /// Index of an output within its host.
 pub type OutputId = usize;
 
@@ -401,6 +404,15 @@ pub trait Host {
     fn set_shown(&mut self, shown: bool, token: Option<&str>) -> Shown {
         let _ = (shown, token);
         Shown::Unsupported
+    }
+
+    /// Shows output `o` magnified by `factor` (1 to 4, [`magnify`]; 1: not magnified) around the
+    /// pointer (DS-125): the host shows a part of the picture the Stage composes, enlarged, and
+    /// keeps it around the cursor it is given. `Err` says why not, and nothing changed. The
+    /// default cannot: a window's magnification is its parent compositor's.
+    fn set_magnification(&mut self, o: OutputId, factor: f32) -> Result<(), String> {
+        let _ = (o, factor);
+        Err("This display host cannot magnify a display.".into())
     }
 
     /// The time of the output's most recent vblank, when the host can ask for it without a

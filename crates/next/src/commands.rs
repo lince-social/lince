@@ -380,6 +380,10 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
     if id == crate::opening::REAPPLY {
         return None;
     }
+    // Display magnification, where Lince is the desktop on the displays (stage DS-125).
+    if session && crate::desktop_settings::is_magnification(id) {
+        return None;
+    }
     Some(match scope {
         Scope::Park => "This command requires a Park session.",
         Scope::Canvas3d => "Switch to the 3D view to use this command.",

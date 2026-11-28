@@ -36,7 +36,7 @@ Both in lince-next's data directory; never `~/.config/lince`.
 | External commands | `park.json`, `external` | at once |
 | Session programs | `park.json`, `terminal`, `launcher`, `lock`, `ready` | at once (start-up: next session) |
 | Displays | `park.json`, `outputs.<name>.{scale, position, adaptive_sync}` | next start |
-| Display magnification | `park.json`, `outputs.<name>.magnification` | nothing reads it yet |
+| Display magnification | `park.json`, `outputs.<name>.magnification` | at once and at start, on the displays themselves (stage DS-125) |
 
 `park.json`'s `keyboard` and `devices` keys (Park's shape) are not read or written by anything:
 the keyboard and the touch and tablet preferences live in `interface.lingua`, where the shell's
@@ -66,7 +66,9 @@ Each has its editor and is saved; the line says what must exist before it does a
 1. **Gesture sensitivity, threshold and on/off:** `shell/workspaces.rs` has `SENSITIVITY` as a
    constant. Needs a setter on the Stage and a line in `StageSide::apply`.
 2. **Overview's edge scroll speed:** Overview does not scroll at its edges during a drag.
-3. **Display magnification:** no host magnifies an output.
+3. **Display magnification:** applied by the physical session's host (host-drm H-27, the
+   port of 28 November; never run). A window host answers that it cannot, in the section's
+   status line.
 4. **A display's mode, rotation, colour mode, turning it off, Test with Keep or Revert,
    Identify:** not offered. The hosts take an output's configuration only at start
    (`lince_host_drm::DrmConfig`). A mode needs the timer that puts the old one back, which

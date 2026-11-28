@@ -1,6 +1,7 @@
 //! A measured physical surface is registered explicitly. Connections, evidence,
 //! bytes, Fiote turns and adapter secrets live only while its local owner is active.
 mod adapter;
+pub(crate) mod board;
 mod calibration;
 mod inference;
 mod media;
@@ -30,10 +31,12 @@ impl Binding{
 }
 #[derive(Clone,Default,Serialize,Deserialize)]
 struct Saved{configuration:model::Configuration,bindings:Vec<Binding>}
-struct Drag{id:String,room:Option<String>,position:[f64;2],local:[f64;2],span:[f64;2],revision:u64,frame:Option<api::Pose>}
+struct Drag{id:String,room:Option<String>,position:[f64;2],local:[f64;2],span:[f64;2],revision:u64,frame:Option<api::Pose>,task:Option<board::Selection>}
 pub(super) struct Session{
     model:model::Runtime,bindings:Vec<Binding>,owner:Pid,ws:u64,workspace:Pid,
+    boards:board::Boards,
     pattern:Option<String>,
+    snapshot: Option<(u64, Arc<api::Snapshot>)>,
     watch:Option<calibration::Watch>,
     drags:BTreeMap<String,Drag>,receipts:Vec<String>,frames:BTreeMap<String,nucleus::message::MessagePart>,
     endpoints:BTreeMap<String,adapter::Endpoint>,turns:BTreeMap<String,inference::Turn>,
@@ -51,7 +54,7 @@ impl Session{
 pub(crate) struct Request{owner:Pid,op:Op,reply:Box<dyn FnOnce(Result<Answer,String>)+Send>}
 enum Op{Show,Close,Watch(calibration::Watch),Calibration(String),Configure(String),Bind(String),Connect(String),Disconnect(String),Capture(String,bool),Blank(bool),Sample(String,u32),StartAdapter(String,Mail),StopAdapter,Input(adapter::Input),Ask{surface:String,thread:String,prompt:String,frame:bool},Cancel(String),Dismiss(String),Undo}
 #[derive(Default)]
-struct Answer{status:String,configuration:String,workspace:u64,descriptor:Option<String>,now_ms:u64,receipt:Option<String>}
+struct Answer{status:String,configuration:String,workspace:u64,descriptor:Option<String>,now_ms:u64,receipt:Option<adapter::Outcome>}
 fn at(host:&Host)->u64{host.clock.elapsed().as_millis() as u64}
 fn surface_pose(p:&api::Placement,snap:&api::Snapshot)->(api::Pose,Option<api::Pose>,Option<String>){
     let pose=api::Pose{position:[p.geometry.position[0],p.metadata.spatial.elevation,p.geometry.position[1]],rotation:p.metadata.spatial.rotation};
@@ -67,13 +70,14 @@ pub(super) fn handle(host:&mut Host,req:Request){
         let (view,version,scene)=host.read()?;
         let ws=view.active.ok_or("Choose a local workspace.")?;
         let owner=scene.placements.get(&req.owner).filter(|p|p.workspace==ws && matches!(&p.content,lince_scene::Content::Native{kind} if kind.as_ref()==ENTRY.kind)).ok_or("Open this installation on the active workspace.")?;
-        let index=snapshot::Index::new(&scene)?;
+        let mut index=snapshot::Index::new(&scene)?;
+        index.spaces.retain(|_,pid| *pid==ws);
         let ws_id=*index.spaces.iter().find(|(_,p)|**p==ws).ok_or("Physical surfaces require a local workspace.")?.0;
         let snapshot=snapshot::capture(&scene,&index,&view)?;
         if host.physical.get(&ws).is_some_and(Session::released) { host.physical.remove(&ws); }
         let mut session=match host.physical.remove(&ws){Some(session)=>session,None=>{
             let saved:Saved=setting(&scene,ws,SAVED).map(serde_json::from_str).transpose().map_err(|e|e.to_string())?.unwrap_or_default();
-            Session{model:model::Runtime::new(saved.configuration)?,bindings:saved.bindings,owner:owner.pid,ws:ws_id,workspace:ws,pattern:None,watch:None,drags:Default::default(),receipts:vec![],frames:Default::default(),endpoints:Default::default(),turns:Default::default()}
+            Session{model:model::Runtime::new(saved.configuration)?,bindings:saved.bindings,owner:owner.pid,ws:ws_id,workspace:ws,boards:Default::default(),pattern:None,snapshot:None,watch:None,drags:Default::default(),receipts:vec![],frames:Default::default(),endpoints:Default::default(),turns:Default::default()}
         }};
         if session.owner!=req.owner{host.physical.insert(ws,session);return Err("Close the installation controls already open in this workspace.".into());}
         let result=command(host,&mut session,req.op,version,&scene,&snapshot);
@@ -132,14 +136,14 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
             let result=host.commit(version,vec![SceneOp::Setting{pid:s.workspace,key:SAVED.into(),value:Some(s.saved()?)}],vec![],scene,Box::new(||true));
             if let Err(e)=result{std::mem::swap(&mut s.bindings,&mut old);return Err(e);}
         }
-        Op::Input(input)=>reply.receipt=adapter::apply(host,s,input,snap)?,
+        Op::Input(input)=>reply.receipt=adapter::apply(host,s,input,scene,snap)?,
         Op::Ask{surface,thread,prompt,frame}=>inference::ask(host,s,scene,snap,&surface,thread,prompt,frame)?,
         Op::Cancel(id)=>{s.model.cancel(&id)?;s.turns.remove(&id);}
         Op::Dismiss(id)=>s.model.dismiss(&id)?,
         Op::Undo=>{let id=s.receipts.last().ok_or("No surface edit to undo.")?.clone();let rev=revision(host,s.ws)?;
             host.apply_request(api::Request::Mutate{request_id:nucleus::new_uid("request"),expected_revision:rev,mutation:api::Mutation::Undo{receipt:id}},Box::new(||true))?;s.receipts.pop();}
     }
-    if preview { update_preview(s,snap); }
+    if preview { board::refresh(&host.adder,s,scene); update_preview(s,snap); }
     reply.configuration=serde_json::to_string_pretty(&s.model.configuration).map_err(|e|e.to_string())?;
     let requests=s.model.requests.values().map(|r|format!("{} · {:?}{}",r.id,r.status,r.result.as_ref().map(|t|format!(" · {t}")).unwrap_or_default())).collect::<Vec<_>>().join("\n");
     reply.status=format!("{} connected · {} assigned · {} observations{}{}",s.model.connections.len(),s.bindings.len(),s.model.observations.len(),if requests.is_empty(){""}else{"\n"},requests);
@@ -177,8 +181,12 @@ fn projected(s:&Session,snap:&api::Snapshot)->calibration::Frame {
         let corners=[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(|point|surface.projector_quad.map(point,false));
         if let [Ok(a),Ok(b),Ok(c),Ok(d)]=corners{
             let points=[a,b,c,d];
-            surfaces.entry(surface.id.clone()).or_default().bounds.push(points);
+            let canvas=surfaces.entry(surface.id.clone()).or_default();
+            canvas.bounds.push(points);
             frame.captions.push(format!("{} · {} · {:.2?}",surface.name,p.id,points));
+            if let Some(board)=s.boards.get(&(surface.id.clone(),p.id.clone())) {
+                board.project([x,y,w,h],&surface.projector_quad,canvas,&mut frame.captions);
+            }
         }
     }}
     frame
@@ -189,16 +197,22 @@ fn revision(host:&mut Host,ws:u64)->Result<u64,String>{
     host.state.as_ref().map(|s|s.snapshot.revision).ok_or("Canvas history is unavailable.".into())
 }
 pub(super) fn tick(host:&mut Host){
-    let Ok((view,_,scene))=host.read()else{host.physical.clear();return};
+    let Ok((view,version,scene))=host.read()else{host.physical.clear();return};
     host.physical.retain(|&ws,s|!s.released() && view.active==Some(ws)&&scene.placements.get(&s.owner).is_some_and(|p|p.workspace==ws));
-    let snapshot=snapshot::Index::new(&scene).and_then(|index|snapshot::capture(&scene,&index,&view)).ok();
     let now=at(host);let cell=host.cell.clone();
     for s in host.physical.values_mut(){
         if s.model.advance(now).is_err(){continue;}
         s.frames.retain(|id,_|s.model.observations.contains_key(id));
         s.drags.retain(|id,_|s.model.pointers.contains_key(id));
         inference::poll(&cell,s,&scene,now);
-        if let Some(snap)=&snapshot {update_preview(s,snap);}
+        if s.snapshot.as_ref().is_none_or(|(rev,_)| *rev!=version) {
+            s.snapshot=snapshot::Index::new(&scene).and_then(|mut index|{
+                index.spaces.retain(|_,pid| *pid==s.workspace);
+                snapshot::capture(&scene,&index,&view)
+            }).ok().map(|snap|(version,Arc::new(snap)));
+        }
+        let snapshot=s.snapshot.as_ref().map(|(_,snap)|snap.clone());
+        if let Some(snap)=snapshot {board::refresh(&host.adder,s,&scene);update_preview(s,&snap);}
         else if let Some(watch)=&mut s.watch {watch.present(Default::default());}
     }
 }

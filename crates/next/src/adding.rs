@@ -593,6 +593,7 @@ impl Ext {
             let spaces = &self.spaces;
             let replay = crate::undo::replay(stage, &|ws| spaces.stage_of(ws), &u.applied);
             self.spaces.world_changes(stage, &u.applied);
+            crate::spaces::tools::surface::replay(self.content.as_ref(),&u.applied);
             (replay, u.label.unwrap_or_else(|| std::sync::Arc::from("change")), u.conflicts.len())
         });
         if done.is_some() {
@@ -808,6 +809,7 @@ impl Ext {
                     }
                 }
                 Job::CanvasEdits(ops, refresh) => {
+                    crate::spaces::tools::surface::replay(self.content.as_ref(),&ops);
                     self.spaces.world_changes(stage, &ops);
                     let replay = crate::undo::replay(stage, &|ws| self.spaces.stage_of(ws), &ops);
                     let items = &stage.shell().placements.content;

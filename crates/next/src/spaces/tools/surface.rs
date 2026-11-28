@@ -20,20 +20,47 @@ pub(super) fn install(w:&mut World,uids:Arc<Mutex<Interner>>){
     w.set_ext(Rc::new(Bank{uids,placed:Default::default(),changed}));
 }
 pub(crate) fn restore(w:&mut World,item:ItemId,n:&NewItem,ws:Option<u8>){
-    let Some(bank)=w.ext::<Bank>()else{return};
-    let values=n.settings.iter().filter_map(|(key,v)|{
-        let uid=if &**key==KEY{""}else{key.strip_prefix(RECORD).filter(|u|nucleus::valid_uid(u,"r"))?};
-        let Value::Text(text)=v else{return None};
-        if text.len()>131_072{return None}
-        let appearance:Appearance=serde_json::from_str(text).ok()?;
-        appearance.valid().then(||(uid.to_owned(),Rc::new(appearance)))
-    }).collect();
     let workspace=if n.placement.workspace.is_nil(){
         ws.and_then(|stage|crate::workspace::pid_of_stage(w,stage)).or_else(||crate::workspace::active(w)).unwrap_or(Pid::NIL)
     }else{n.placement.workspace};
-    bank.placed.borrow_mut().insert(item,Placed{pid:n.placement.pid,workspace,values});
+    register(w,item,n.placement.pid,workspace,&n.settings);
+}
+
+fn record_key(key:&str)->Option<&str>{
+    if key==KEY{Some("")}else{key.strip_prefix(RECORD).filter(|u|nucleus::valid_uid(u,"r"))}
+}
+fn appearance(value:&Value)->Option<Rc<Appearance>>{
+    let Value::Text(text)=value else{return None};
+    if text.len()>131_072{return None}
+    let a:Appearance=serde_json::from_str(text).ok()?;
+    a.valid().then(||Rc::new(a))
+}
+pub(crate) fn register(w:&mut World,item:ItemId,pid:Pid,workspace:Pid,saved:&[(Text,Value)]){
+    let Some(bank)=w.ext::<Bank>()else{return};
+    let values=saved.iter().filter_map(|(key,v)|Some((record_key(key)?.to_owned(),appearance(v)?))).collect();
+    bank.placed.borrow_mut().insert(item,Placed{pid,workspace,values});
     w.notify(bank.changed.id);
 }
+/// Undo, redo and canvas edits may change a saved setting beneath an open editor.
+pub(crate) fn replay(poster:Option<&lince_content::jobs::Poster>,ops:&[SceneOp]){
+    let Some(poster)=poster else{return};
+    let changes:Vec<_>=ops.iter().filter_map(|op|{
+        let SceneOp::Setting{pid,key,value}=op else{return None};
+        Some((*pid,record_key(key)?.to_owned(),value.clone()))
+    }).collect();
+    if changes.is_empty(){return}
+    poster.post(move|w|{
+        let Some(bank)=w.ext::<Bank>()else{return};
+        let mut placed=bank.placed.borrow_mut();
+        for (pid,uid,value) in changes{
+            if let Some(p)=placed.values_mut().find(|p|p.pid==pid){
+                if let Some(a)=value.as_ref().and_then(appearance){p.values.insert(uid,a);}else{p.values.remove(&uid);}
+            }
+        }
+        drop(placed);w.notify(bank.changed.id);
+    });
+}
+
 pub(super) fn forget(w:&mut World,items:&[ItemId]){
     if let Some(b)=w.ext::<Bank>(){
         let mut placed=b.placed.borrow_mut();
@@ -76,18 +103,17 @@ pub(crate) fn open(w:&mut World,item:ItemId){
 }
 
 pub(super) fn declare(w:&mut World,item:ItemId,title:&str,saved:&[(Text,Value)],workspace:Pid){
+    use lince_content::world::Builder;
     let get=|key|saved.iter().find_map(|(k,v)|match v{Value::Text(t)if &**k==key=>Some(&**t),_=>None});
     let target=get("shader.editor.target").and_then(|s|u128::from_str_radix(s,16).ok()).map(Pid);
     let record=get("shader.editor.record").unwrap_or("").to_owned();
     let name=title.to_owned();
-    let builder=Rc::new(move|w:&mut World,item,root|{
-        let Some(bank)=w.ext::<Bank>()else{return};
-        let placed=bank.placed.borrow();
-        let found=placed.values().find(|p|Some(p.pid)==target && p.workspace==workspace);
-        let Some(p)=found else {
-            lince_controls::look::label(w,root,14.,lince_controls::look::MUTED,"The selected placement is unavailable");
-            return
-        };
+    let Some(bank) = w.ext::<Bank>() else { return };
+    let draft = Rc::new(RefCell::new(None::<Builder>));
+    let editor = Rc::new(move |bank: Rc<Bank>| -> Option<Builder> {
+        let placed = bank.placed.borrow();
+        let p = placed.values().find(|p| Some(p.pid) == target && p.workspace == workspace)?;
+        let expected=RefCell::new(p.values.get(&record).cloned());
         let start=p.values.get(&record).or_else(||p.values.get("")).map(|v|(**v).clone()).unwrap_or_default();
         let pid=p.pid;drop(placed);
         let uid=record.clone();let display=if uid.is_empty(){name.clone()}else{format!("Appearance in this Castle · {uid}")};
@@ -103,14 +129,36 @@ pub(super) fn declare(w:&mut World,item:ItemId,title:&str,saved:&[(Text,Value)],
             }
             let mut placed=bank.placed.borrow_mut();
             let p=placed.values_mut().find(|p|p.pid==pid && p.workspace==workspace).ok_or("Placement removed")?;
+            if p.values.get(&uid)!=expected.borrow().as_ref(){return Err("The saved appearance has changed. Reopen the editor before applying.".into())}
             let key=if uid.is_empty(){KEY.to_owned()}else{format!("{RECORD}{uid}")};
             let data=value.as_ref().map(serde_json::to_string).transpose().map_err(|e|e.to_string())?.map(|s|Value::Text(s.into()));
             let adder=w.ext::<store::Placing>().and_then(|p|p.adder.clone()).ok_or("Saving is unavailable")?;
             if !adder.save(vec![SceneOp::Setting{pid,key:key.into(),value:data}]){return Err("Saving is unavailable".into())}
             if let Some(a)=value{p.values.insert(uid.clone(),Rc::new(a));}else{p.values.remove(&uid);}
+            expected.replace(p.values.get(&uid).cloned());
             drop(placed);w.notify(bank.changed.id);Ok(())
         });
-        ui::editor(display,start,override_record,submit)(w,item,root);
+        Some(ui::editor(display, start, override_record, submit))
     });
-    w.add_item(item,title,builder);
+    w.add_item(item, title, Rc::new(move |w, item, root| {
+        let bank = bank.clone();
+        let observer = bank.clone();
+        let present = w.memo(move |w| {
+            observer.watch(w);
+            observer.placed.borrow().values().any(|p| Some(p.pid) == target && p.workspace == workspace)
+        });
+        let (draft, editor) = (draft.clone(), editor.clone());
+        w.effect(move |w| {
+            if !w.read(present) {
+                draft.borrow_mut().take();
+                lince_controls::look::label(w, root, 14., lince_controls::look::MUTED, "The selected placement is unavailable");
+                return;
+            }
+            let view = draft.borrow().clone().or_else(|| editor(bank.clone()));
+            if let Some(view) = view {
+                draft.replace(Some(view.clone()));
+                w.untrack(|w| view(w, item, root));
+            }
+        });
+    }));
 }

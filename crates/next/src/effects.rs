@@ -31,6 +31,7 @@
 
 use std::cell::RefCell;
 mod feeds;
+pub mod volume;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -89,7 +90,9 @@ fn choose_effect(effect:&nucleus::shader_effect::Effect,quantity:Option<&str>,in
     let placing = match effect.mode {
         Mode::Surface => Placing::Item,
         Mode::Mesh(_) => Placing::Material,
-        Mode::Volume(_) => return None,
+        // Marched by the Stage's volume mode where it runs (its gate of unvalidated GPU paths,
+        // stage DR-93); elsewhere a volume effect is not shown, as before.
+        Mode::Volume(ref settings) => return volume::chosen(name, text, settings, inputs),
     };
     Some(Chosen { name: Arc::from(name), program: Arc::from(program(&text, inputs)), text, placing })
 }
@@ -397,6 +400,13 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let (ext,qty)=if let Some((organ,uid))=reference {
             if demand==lince_wire::Lod::Hidden {continue}
             let Some(value)=feeds.reference(w,item,organ,uid)else{continue};
+            if let Some(local) = a.filter(|a| a.quantity_only && explicit.is_some()) {
+                if !local.source.is_empty() {
+                    let inputs = Inputs { size, quantity: value.quantity.as_deref().and_then(|q| q.parse().ok()) };
+                    out.insert(item, (Arc::from(program(&local.source, inputs)), report(item, &local.source), false, frozen));
+                }
+                continue;
+            }
             // Only an affirmative reply for this placement's own Cell and exact reference grants
             // a draft preview. A readable Record can legitimately have no extension yet.
             let preview=if !organ.is_empty() && explicit.is_some() {
@@ -413,7 +423,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
             let Some((ext,qty))=record.and_then(|r|by_record.get(&r))else{continue};
             (ext.as_ref(),qty.as_deref())
         };
-        let qty=manual.or(qty);
+        let qty=if explicit.is_some() { qty } else { manual.or(qty) };
         let inputs=Inputs{size,quantity:qty.and_then(|v|v.parse().ok())};
         let edit=record.and_then(|r|edited.get(&r)).filter(|_|explicit.is_none());
         let report_id=record.unwrap_or(0);
@@ -431,7 +441,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let Some(chosen)=choose_effect(effect,qty,inputs,&numbers)else{continue};
         let mesh=chosen.placing==Placing::Material;
         let (text,program)=if let Some(edit)=edit.filter(|ed|ed.name==chosen.name){
-            (edit.text.clone(),Arc::from(program(&edit.text,inputs)))
+            (edit.text.clone(),Arc::from(volume::edited(effect,&edit.text,inputs)))
         }else{(chosen.text,chosen.program)};
         out.insert(item,(program,report(report_id,&text),mesh,frozen));
     }

@@ -708,7 +708,7 @@ impl Adapter {
             }
             Request::Run { id, record, spec } => {
                 // The Files tools' runs (`files`), else a run of the tools' table (`runs`).
-                if !self.sync_run(id, &spec) && !self.media_run(id, &spec) && !self.shader_reference(id, &spec) && !self.numeric_run(id, record, &spec) && !self.simulation_run(id, &spec) && !self.map_run(id, &spec) && !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
+                if !self.sync_run(id, &spec) && !self.media_run(id, &spec) && !self.remote_shader_run(id, &spec) && !self.shader_reference(id, &spec) && !self.numeric_run(id, record, &spec) && !self.simulation_run(id, &spec) && !self.map_run(id, &spec) && !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
                     self.run_start(id, record, &spec);
                 }
             }
@@ -1150,13 +1150,14 @@ pub fn start_at(handle:&tokio::runtime::Handle,runtime:cell::CellRuntime,out:Box
     if let Err(e) = simulation::karma_preview::install(&runtime.engine) {
         eprintln!("lince-next: Karma's simulation service is not installed: {e}");
     }
-    let location_capture = sync::start_location(handle, runtime.clone(), lock(&interner).cell_namespace().is_none());
+    let primary_cell = lock(&interner).cell_namespace().is_none();
+    let location_capture = sync::start_location(handle, runtime.clone(), primary_cell);
     let adapter = Adapter {
         voice: Default::default(),
         maps: spaces::map::Maps::new(directory.clone()),
         simulations: spaces::simulation::Service::new(directory.clone()),
         media: media::Service::new(directory.clone()),
-        sharing: Default::default(),
+        sharing: sync::Sessions::new(directory.clone().filter(|_| !primary_cell)),
         location_capture,
         entries:fiote::Entries::new(directory),
         runtime,

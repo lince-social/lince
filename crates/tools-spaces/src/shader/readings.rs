@@ -17,9 +17,17 @@ impl Castle {
     pub(super) fn binding_controls(self: &Rc<Self>, w: &mut World, page: NodeIdx, d: &Draft) {
         let value = &d.catalog["effects"][&d.effect]["effect"]["bindings"];
         let bindings = value.as_array().map(Vec::as_slice).unwrap_or_default();
-        let record = self.live.borrow().as_ref().map(|l| l.0);
+        let record = self.live.borrow().as_ref().and_then(|l| l.0);
         let job = if bindings.is_empty() { None } else {
-            let id = w.run(Some(self.item), record, &format!("{READINGS}{value}"));
+            let mut request=value.clone();
+            if !d.organ.is_empty() && let Some(list)=request.as_array_mut(){
+                for binding in list{
+                    let s=&mut binding["source"];
+                    if s["record"].is_null(){s["record"]=d.uid.clone().into();}
+                    if s["organ"].is_null(){s["organ"]=d.organ.clone().into();}
+                }
+            }
+            let id = w.run(Some(self.item), record, &format!("{READINGS}{request}"));
             let c = self.clone();
             w.on_cleanup(move |w| {
                 if c.numeric.get() == Some(id) { c.numeric.set(None); }

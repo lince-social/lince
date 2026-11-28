@@ -20,6 +20,8 @@ use std::{
 };
 
 mod catalog;
+mod organ;
+pub use organ::{RemoteRecord,Target,REMOTE_LOOKUP,REMOTE_PUBLISH};
 pub mod rules;
 pub mod surface;
 mod readings;
@@ -32,6 +34,8 @@ const MAX_SOURCE: usize = 65_536;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Draft {
+    #[serde(default)]
+    organ: String,
     uid: String,
     catalog: Value,
     effect: String,
@@ -43,7 +47,7 @@ struct Draft {
 }
 
 impl Draft {
-    fn new(uid: String, catalog: Value) -> Result<Self, String> {
+    fn new(organ:String, uid: String, catalog: Value) -> Result<Self, String> {
         let effect = catalog["default_effect"]
             .as_str()
             .ok_or("The extension has no default effect")?
@@ -53,7 +57,7 @@ impl Draft {
             .ok_or("The effect has no fallback program")?
             .to_owned();
         Ok(Self {
-            uid,
+            organ, uid,
             catalog,
             effect,
             program,
@@ -74,6 +78,8 @@ impl Draft {
 
 #[derive(Default, Serialize, Deserialize)]
 struct Saved {
+    #[serde(default)]
+    organ: String,
     slug: String,
     drafts: VecDeque<Draft>,
 }
@@ -86,7 +92,7 @@ struct Document {
 pub struct Host {
     pub preset: fn(bool) -> Value,
     pub selected: fn(&Value, &str, &str, &Readings) -> Result<String, String>,
-    pub preview: fn(&mut World, ItemId, RecordId, &Value, &str, &str, &str) -> Result<bool, String>,
+    pub preview: fn(&mut World, ItemId, Target<'_>, &Value, &str, &str, &str) -> Result<bool, String>,
     pub release: fn(&mut World, ItemId),
 }
 
@@ -97,7 +103,7 @@ pub struct Castle {
     slug: Signal<Arc<str>>,
     display: Signal<()>,
     status: Signal<Arc<str>>,
-    live: RefCell<Option<(RecordId, String, Value, String)>>,
+    live: RefCell<Option<(Option<RecordId>, String, Value, String)>>,
     saved: RefCell<Saved>,
     document: RefCell<Option<Document>>,
     numeric: Cell<Option<lince_content::bus::MutationId>>,
@@ -117,6 +123,8 @@ impl Castle {
         saved.drafts.retain(|d| {
             !d.uid.is_empty()
                 && d.uid.len() <= 256
+                && d.organ.len() <= 256
+                && d.catalog.to_string().len() <= MAX_CATALOG
                 && d.catalog["effects"][&d.effect]["effect"]["programs"][&d.program]
                     .as_str()
                     .is_some_and(|s| s.len() <= MAX_SOURCE)
@@ -124,6 +132,7 @@ impl Castle {
                 && d.quantity.as_ref().is_none_or(|q| q.len() <= 128)
         });
         saved.drafts.truncate(8);
+        saved.organ=saved.organ.chars().take(256).collect();
         saved.slug = saved.slug.chars().take(256).collect();
         Rc::new(Self {
             host,
@@ -198,9 +207,14 @@ impl Castle {
         w.notify(self.display.id);
     }
 
-    fn set_slug(&self, w: &mut World, slug: &str) {
+    fn set_slug(&self, w: &mut World, organ:&str, slug: &str) {
         let slug = slug.trim().trim_start_matches(['@', '#']);
         if self.pending.get() {
+            return;
+        }
+        let organ = organ.trim();
+        if organ.len() > 256 || slug.chars().count() > 256 {
+            w.set(self.status, "Use a Record slug or UID and an Organ UID of up to 256 characters".into());
             return;
         }
         self.capture();
@@ -208,7 +222,10 @@ impl Castle {
         (self.host.release)(w, self.item);
         self.live.take();
         self.document.take();
-        self.saved.borrow_mut().slug = slug.into();
+        {
+            let mut saved=self.saved.borrow_mut();
+            saved.slug=slug.into();saved.organ=organ.to_owned();
+        }
         self.changed();
         w.set_always(self.slug, slug.into());
         w.set(
@@ -223,7 +240,7 @@ impl Castle {
         w.notify(self.display.id);
     }
 
-    fn receive(&self, w: &mut World, id: RecordId, uid: String, raw: &str, quantity: String) {
+    fn receive(&self, w: &mut World, id: Option<RecordId>, uid: String, raw: &str, quantity: String) {
         let catalog = if raw.is_empty() {
             (self.host.preset)(false)
         } else {
@@ -240,13 +257,14 @@ impl Castle {
             .live
             .borrow()
             .as_ref()
-            .is_some_and(|(r, _, _, _)| *r == id);
+            .is_some_and(|(r, previous, _, _)| *r == id && previous == &uid);
         self.live
             .replace(Some((id, uid.clone(), catalog.clone(), quantity)));
         let mut saved = self.saved.borrow_mut();
+        let organ=saved.organ.clone();
         if same
             && let Some(d) = saved.drafts.back()
-            && d.uid == uid
+            && d.uid == uid && d.organ==organ
             && (d.dirty || d.revision() == catalog["revision"].as_u64().unwrap_or(0))
         {
             if d.dirty && Some(d.revision()) != catalog["revision"].as_u64() {
@@ -261,14 +279,14 @@ impl Castle {
         let old = saved
             .drafts
             .iter()
-            .position(|d| d.uid == uid)
+            .position(|d| d.uid == uid && d.organ==organ)
             .and_then(|i| saved.drafts.remove(i));
         let draft = if let Some(d) =
             old.filter(|d| d.dirty || d.revision() == catalog["revision"].as_u64().unwrap_or(0))
         {
             d
         } else {
-            match Draft::new(uid, catalog) {
+            match Draft::new(organ, uid, catalog) {
                 Ok(d) => d,
                 Err(e) => {
                     w.set(self.status, e.into());
@@ -289,7 +307,8 @@ impl Castle {
         let this = self.clone();
         Rc::new(move |w, item, root| {
             let release = this.host.release;
-            w.on_cleanup(move |w| release(w, item));
+            let c=this.clone();
+            w.on_cleanup(move |w| { c.previewing.set(false); release(w,item); });
             let page = w.node(
                 root,
                 NodeKind::Scroll,
@@ -314,10 +333,12 @@ impl Castle {
                 &this.saved.borrow().slug,
                 256,
             );
+            let organ=catalog::field(w,row,"Source Organ UID (blank for this Cell)",&this.saved.borrow().organ,256);
             let c = this.clone();
             look::button(w, row, "Open", move |w| {
                 let text = w.field_text(slug).unwrap_or("").to_owned();
-                c.set_slug(w, &text);
+                let organ=w.field_text(organ).unwrap_or("").to_owned();
+                c.set_slug(w, &organ,&text);
             });
             let c = this.clone();
             look::button(w, page, "Create extension / Energy example", move |w| {
@@ -331,6 +352,8 @@ impl Castle {
                 if slug.is_empty() {
                     return;
                 }
+                let organ=c.saved.borrow().organ.clone();
+                if !organ.is_empty(){ c.remote_lookup(w,&organ,&slug);return; }
                 let keys = ["head", "quantity", "extension", "shader_uid"];
                 let fields = keys.iter().filter_map(|k| w.schema.id(k)).collect();
                 w.open_query(
@@ -349,6 +372,8 @@ impl Castle {
             });
             let c = this.clone();
             w.effect(move |w| {
+                w.get(c.slug);
+                if !c.saved.borrow().organ.is_empty(){return}
                 let keys = w.sub_keys(c.sub);
                 if let Some(id) = keys.first().and_then(|key| w.sub_record(c.sub, *key)) {
                     let mut field = |name| {
@@ -361,7 +386,7 @@ impl Castle {
                         (field("shader_uid"), field("extension"), field("quantity"));
                     if !uid.is_empty() {
                         w.untrack(|w| {
-                            c.receive(w, id, uid.to_string(), &ext, qty.replace('−', "-"))
+                            c.receive(w, Some(id), uid.to_string(), &ext, qty.replace('−', "-"))
                         });
                     }
                 } else if let Some(sub) = w.store.subs.get(&c.sub)
@@ -371,11 +396,7 @@ impl Castle {
                         .closed
                         .clone()
                         .unwrap_or_else(|| "No Record with that slug".into());
-                    c.capture();
-                    c.live.take();
-                    c.document.take();
-                    w.notify(c.display.id);
-                    w.set(c.status, why);
+                    c.unavailable(w,why);
                 }
             });
             let c = this.clone();
@@ -421,7 +442,7 @@ impl Castle {
             let shown = (self.host.preview)(
                 w,
                 self.item,
-                *id,
+                match id {Some(id)=>Target::Local(*id),None=>Target::Organ(&draft.organ,&draft.uid)},
                 &draft.catalog,
                 &draft.effect,
                 source,
@@ -443,7 +464,7 @@ impl Castle {
             return;
         }
         self.capture();
-        let Some((id, _, _, _)) = self.live.borrow().as_ref().cloned() else {
+        let Some((id, uid, _, _)) = self.live.borrow().as_ref().cloned() else {
             w.set(self.status, "Choose a Record first".into());
             return;
         };
@@ -490,13 +511,18 @@ impl Castle {
             return;
         }
         let submitted = self.stamp.get();
-        let submitted_uid = self.saved.borrow().drafts.back().map(|d| d.uid.clone());
+        let organ=self.saved.borrow().organ.clone();
+        let submitted_uid = (organ.clone(),uid.clone());
         self.pending.set(true);
-        let id = w.run(Some(self.item), Some(id), &format!("{PUBLISH}{body}"));
+        let spec=if organ.is_empty(){format!("{PUBLISH}{body}")}else{
+            format!("{REMOTE_PUBLISH}{}",serde_json::json!([organ,uid,published]))
+        };
+        let id = w.run(Some(self.item), id, &spec);
         let c = self.clone();
         w.set(self.status, "Validating and saving the extension…".into());
         w.on_run_end(id, move |w, state| {
             c.pending.set(false);
+            w.forget_run(id);
             if !w.rt.signal_alive(c.status.id) {
                 return;
             }
@@ -508,11 +534,11 @@ impl Castle {
                     .borrow_mut()
                     .drafts
                     .iter_mut()
-                    .find(|d| Some(&d.uid) == submitted_uid.as_ref())
+                    .find(|d| d.organ==submitted_uid.0 && d.uid==submitted_uid.1)
                 {
                     if edited {
                         d.catalog["revision"] = published["revision"].clone();
-                    } else if let Ok(mut new) = Draft::new(d.uid.clone(), published) {
+                    } else if let Ok(mut new) = Draft::new(d.organ.clone(), d.uid.clone(), published) {
                         new.quantity = d.quantity.clone();
                         *d = new;
                     }
@@ -568,7 +594,7 @@ impl Castle {
                         return Err("The effect catalog must be an object".into());
                     }
                     catalog["revision"] = d.revision().into();
-                    let mut next = Draft::new(d.uid.clone(), catalog)?;
+                    let mut next = Draft::new(d.organ.clone(), d.uid.clone(), catalog)?;
                     next.dirty = true;
                     next.quantity = d.quantity.clone();
                     *d = next;
@@ -670,7 +696,7 @@ impl Castle {
                 .map(|(_, uid, catalog, _)| (uid.clone(), catalog.clone()));
             if let Some((uid, catalog)) = latest {
                 c.edit(w, |d| {
-                    *d = Draft::new(uid, catalog)?;
+                    *d = Draft::new(d.organ.clone(), uid, catalog)?;
                     Ok(())
                 });
             }

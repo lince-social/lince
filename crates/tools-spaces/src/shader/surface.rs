@@ -9,6 +9,7 @@ pub struct Appearance {
     pub source: String,
     pub record: String,
     pub effect_id: String,
+    pub quantity_only: bool,
     pub quantity: String,
     pub size: f32,
     pub gap: f32,
@@ -23,7 +24,7 @@ pub struct Appearance {
 }
 impl Default for Appearance {
     fn default() -> Self {
-        Self {organ:String::new(),source:String::new(),record:String::new(),effect_id:String::new(),quantity:String::new(),
+        Self {organ:String::new(),source:String::new(),record:String::new(),effect_id:String::new(),quantity:String::new(),quantity_only:false,
             size:120.,gap:16.,elevation:40.,billboard:false,sphere:false,motion:true,frozen:false,
             enabled:true,distance:"thumbnail".into(),min_pixels:32.}
     }
@@ -41,6 +42,10 @@ impl Appearance {
 type Submit = dyn Fn(&mut World, Option<Appearance>) -> Result<(), String>;
 pub fn editor(title: String, start: Appearance, record_override: bool, submit: Rc<Submit>) -> Builder {
     // Keep the edited program and form choices across Stage release/rebuilds.
+    let fields = Rc::new(RefCell::new([
+        start.record.clone(), start.organ.clone(), start.effect_id.clone(), start.quantity.clone(),
+        start.size.to_string(), start.gap.to_string(), start.elevation.to_string(), start.min_pixels.to_string(),
+    ]));
     let draft = Rc::new(RefCell::new(start));
     let doc = Doc::new(&draft.borrow().source, Syntax::Rust, 4);
     Rc::new(move |w, item, root| {
@@ -48,18 +53,28 @@ pub fn editor(title: String, start: Appearance, record_override: bool, submit: R
         look::label(w,page,20.,look::INK,&title);
         let status=w.signal(Arc::<str>::from(""));
         let d=draft.borrow();
+        let values = fields.borrow();
         let row=look::row(w,page,4.);
-        let reference=field(w,row,"Record UID for the surface",&d.record,256);
-        let organ=field(w,row,"Source Organ UID (blank for this Cell)",&d.organ,256);
-        let effect=field(w,row,"Effect ID (empty for default)",&d.effect_id,64);
-        let qty=field(w,row,"Preview quantity",&d.quantity,128);
+        let reference=field(w,row,"Record UID for the surface",&values[0],256);
+        let organ=field(w,row,"Source Organ UID (blank for this Cell)",&values[1],256);
+        let effect=field(w,row,"Effect ID (empty for default)",&values[2],64);
+        let qty=field(w,row,"Preview quantity",&values[3],128);
         let row=look::row(w,page,4.);
-        let size=field(w,row,"Size",&d.size.to_string(),8);
-        let gap=field(w,row,"Gap",&d.gap.to_string(),8);
-        let elevation=field(w,row,"Elevation",&d.elevation.to_string(),8);
-        let pixels=field(w,row,"Distance threshold (pixels)",&d.min_pixels.to_string(),8);
+        let size=field(w,row,"Size",&values[4],8);
+        let gap=field(w,row,"Gap",&values[5],8);
+        let elevation=field(w,row,"Elevation",&values[6],8);
+        let pixels=field(w,row,"Distance threshold (pixels)",&values[7],8);
         let row=look::row(w,page,4.);
-        for (name,get) in [("Effect enabled",(0,d.enabled)),("Billboard",(1,d.billboard)),("Record sphere",(2,d.sphere)),("Motion",(3,d.motion)),("Freeze snapshot",(4,d.frozen))] {
+        drop(values);
+        for (index, node) in [reference, organ, effect, qty, size, gap, elevation, pixels].into_iter().enumerate() {
+            let fields = fields.clone();
+            w.effect(move |w| {
+                if let Some((value, _)) = w.field_value(node) {
+                    fields.borrow_mut()[index] = value.to_string();
+                }
+            });
+        }
+        for (name,get) in [("Effect enabled",(0,d.enabled)),("Billboard",(1,d.billboard)),("Record sphere",(2,d.sphere)),("Motion",(3,d.motion)),("Freeze snapshot",(4,d.frozen)),("Use local WGSL with the Record quantity",(5,d.quantity_only))] {
             let state=w.signal(get.1);
             let d=draft.clone();
             let group=look::row(w,row,2.);
@@ -69,7 +84,7 @@ pub fn editor(title: String, start: Appearance, record_override: bool, submit: R
                 look::button(w,group,&format!("{name} · {}",if value{"on"}else{"off"}),move|w|{
                     w.set(state,!value);
                     let mut d=d.borrow_mut();
-                    match get.0 {0=>d.enabled=!value,1=>d.billboard=!value,2=>d.sphere=!value,3=>d.motion=!value,_=>d.frozen=!value}
+                    match get.0 {0=>d.enabled=!value,1=>d.billboard=!value,2=>d.sphere=!value,3=>d.motion=!value,4=>d.frozen=!value,_=>d.quantity_only=!value}
                 });
             });
         }

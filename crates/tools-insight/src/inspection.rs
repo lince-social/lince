@@ -243,7 +243,7 @@ pub fn toggles(w: &mut World, st: &Rc<State>, row: NodeIdx, workspace: u8) {
     let col = look::column(w, row, 4.0);
     let line = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     for (k, label) in LABELS.into_iter().enumerate() {
-        look::toggle(w, line, move |w| format!("{label}: {}", if w.get(t)[k] { "on" } else { "off" }).into(), move |w| {
+        look::toggle(w, line, move |w| format!("{label}: {}", if w.get(t)[k] { look::tr(look::Tr::On) } else { look::tr(look::Tr::Off) }).into(), move |w| {
             let mut now = w.untrack(|w| w.get(t));
             now[k] = !now[k];
             w.set(t, now);

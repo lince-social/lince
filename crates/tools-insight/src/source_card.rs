@@ -70,7 +70,7 @@ pub fn rows(data: &J) -> Vec<Row> {
     }
     if let Some(resource) = data["resource"].as_object() {
         let text = |key: &str| resource.get(key).and_then(J::as_str).filter(|t| !t.is_empty());
-        let title = text("title").map(str::to_string).or_else(|| text("uri").map(outline::link_label)).unwrap_or_else(|| "Source".to_string());
+        let title = text("title").map(str::to_string).or_else(|| text("uri").map(outline::link_label)).unwrap_or_else(|| look::tr(look::Tr::Source).to_string());
         let label = match text("media_type") {
             Some(media) => format!("{title} · {media}"),
             None => title,

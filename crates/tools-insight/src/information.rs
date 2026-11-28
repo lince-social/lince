@@ -191,7 +191,7 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
     rows::hold(w, st.sub, &st.holders, |_| InsightQuery::Information.to_query());
     let scope = w.current_scope();
     let laboratory = w.rt.event_name(OPEN_LABORATORY);
-    look::button(w, page, "Laboratory", move |w| {
+    look::button(w, page, look::tr(look::Tr::Laboratory), move |w| {
         w.emit(scope, laboratory, Rc::new(()));
         // The tutorial's name for it (`World::report_operation`).
         w.report_operation(0, "inspect the Laboratory");
@@ -266,8 +266,8 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
                 }
                 Control::ParkWaits => look::label(w, parent, BODY, MUTED, PARK_WAITS),
                 Control::ChecksDisabled => look::label(w, parent, BODY, MUTED, CHECKS_DISABLED),
-                Control::Download => look::button(w, parent, "Download and restart", move |w| update(w, &st, InsightAction::DownloadUpdate)),
-                Control::Check => look::button(w, parent, "Check for updates", move |w| update(w, &st, InsightAction::CheckUpdates)),
+                Control::Download => look::button(w, parent, look::tr(look::Tr::DownloadRestart), move |w| update(w, &st, InsightAction::DownloadUpdate)),
+                Control::Check => look::button(w, parent, look::tr(look::Tr::CheckUpdates), move |w| update(w, &st, InsightAction::CheckUpdates)),
                 Control::Automatic => {
                     let st1 = st.clone();
                     let shown = move |w: &mut World| w.get(st1.automatic).unwrap_or_else(|| w.read(info).is_some_and(|i| i.automatic));

@@ -501,7 +501,7 @@ pub fn report(w: &mut World, st: &Rc<State>, section: NodeIdx, workspace: u8) {
                     let read = rules.clone();
                     let paused = move |w: &mut World| st.subject(w, workspace).and_then(|s| evaluation(w, read.as_ref(), workspace, s)).is_some_and(|e| e.areas.iter().any(|a| a.area == area && a.paused));
                     let now = paused.clone();
-                    look::toggle(w, parent, move |w| format!("{} {name}", if paused(w) { "Resume" } else { "Pause" }).into(), move |w| {
+                    look::toggle(w, parent, move |w| format!("{} {name}", if paused(w) { look::tr(look::Tr::Resume) } else { look::tr(look::Tr::Pause) }).into(), move |w| {
                         let paused = w.untrack(|w| now(w));
                         match (&rules, pausable) {
                             (Some(act), true) => act.change(w, workspace, RuleChange::PauseArea { area, paused: !paused }),

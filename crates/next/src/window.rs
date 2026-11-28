@@ -1338,21 +1338,21 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // What the Stage thread tells Content of its own accord (Overview after a move, DS-81).
         adder.content(c.w.poster());
         c.w.mono_face = MONO_FACE;
+        // The Ithkuil script's face: labels take it when that language is chosen.
+        c.w.set_script_face(Some(SCRIPT_FACE));
+        // The CJK face (Han, Kana, Hangul): read the first time a text needs it (`cjk.rs`).
+        crate::cjk::install(&mut c.w);
         let catalogue: Vec<(&str, u32)> = fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
         c.w.schema = FieldCatalogue::new(&catalogue);
         // The boards (P-69): installed before any of their items is declared; what tools keep of
         // their own (a calendar's month, an assertion view's choice) saved as their settings.
         crate::boards::install(&mut c.w, first_shown);
-        // The Ithkuil script's face: labels take it when that language is chosen.
-        c.w.set_script_face(Some(SCRIPT_FACE));
-        // The CJK face (Han, Kana, Hangul): read the first time a text needs it (`cjk.rs`).
-        crate::cjk::install(&mut c.w);
         // Life (P-69): the Time Castle and its stopwatch, with the time-zone database.
         crate::life::install(&mut c.w);
-        // Instinct: the handbook reader; its book comes from the lessons worker.
-        crate::instinct::install(&mut c.w);
         // Trust (P-69): the Trust Castle, opened for something when another tool asks.
         crate::trust::install(&mut c.w, content_uids.clone());
+        // Instinct: the handbook reader; its book comes from the lessons worker.
+        crate::instinct::install(&mut c.w);
         // Insight (P-69): the edit panel's Information page, Inspection's toggles and the influence report.
         crate::insight::install(&mut c.w, park_session, content_uids.clone());
         crate::insight::hear_restart(&mut c.w, park_session, content_restart);
@@ -1360,20 +1360,23 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::rendering::install(&mut c.w);
         // A Record's properties attached to an element or a window (Item controls' page).
         crate::item_properties::install(&mut c.w, content_uids.clone());
-        crate::canvas_host::topology::install(&mut c.w, topology_ui);
-        crate::media::install(&mut c.w, content_uids.clone());
         crate::spaces::tools::install(&mut c.w, content_uids.clone());
         crate::sync::install(&mut c.w, content_backup, park_session, content_carry_grants.clone(), content_uids.clone());
         crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
         let opening_uids = content_uids.clone();
         // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
         // emits "open-record" or "edit-extensions"; the Extension Editor from the store too.
-        crate::records::install(&mut c.w, content_uids);
+        crate::records::install(&mut c.w, content_uids.clone());
         // Areas of influence the user draws: the tools' host and the drawing layer (`areas`).
         crate::areas::install(&mut c.w);
         // The file tools (P-69): the file explorer, the Operation Sand, the Command Castle and the
         // document viewer from the store; a file the explorer opens placed in what shows it.
         crate::files::install(&mut c.w, effect_uids.clone());
+        // The Sands (P-69): the Square, the text Sands, the Image Sand and the Link Sand from the
+        // store; their part of the drop chooser, and what a drop becomes placed where it fell.
+        crate::canvas_host::topology::install(&mut c.w, topology_ui);
+        crate::sands::install(&mut c.w, crate::world3d::assets_dir(&lesson_dir));
+        crate::media::install(&mut c.w, content_uids.clone());
         // The scene documents of the workspaces (the edit panel's Scene document inspector).
         crate::scene_doc::install(&mut c.w, content_carry_grants.clone(), Some(adder.clone()));
         // What one tool asks of another by a named event that no tool's own side hears (P-87).
@@ -1394,9 +1397,6 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         if let Some(flag) = crate::desktop::lock_flag(&c.w) {
             adder.locked(flag);
         }
-        // The Sands (P-69): the Square, the text Sands, the Image Sand and the Link Sand from the
-        // store; their part of the drop chooser, and what a drop becomes placed where it fell.
-        crate::sands::install(&mut c.w, crate::world3d::assets_dir(&lesson_dir));
         crate::drafts::keep(&mut c.w, saved_drafts, drafts_writer);
         crate::saving::install(&mut c.w, Some(adder.clone()));
         // A mesh effect's geometry reaches the Stage thread as its item's body in 3D views
@@ -1684,15 +1684,6 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The Cell, opened meanwhile; then the adapter, and Content's held requests go to it.
     let (backend, cell_opened) = opening.join().map_err(|_| io::Error::other("the Cell's opening thread panicked"))?;
     let backend = backend?;
-    let cell_open_ms = cell_opened.saturating_duration_since(t_start).as_secs_f64() * 1e3;
-    if let Some(slot) = &started.file_grants {
-        let _ = slot.set(backend.cell().engine.file_grants.clone());
-    }
-    started.minter.engine_ready(backend.cell().engine.file_grants.clone());
-    let _ = carry_grants.set(backend.cell().engine.file_grants.clone());
-    let practice_worker = content_poster.clone().map(|poster| backend.handle().spawn(practice_server.serve(poster)));
-    let canvas_worker = canvas_writer.map(|writer| crate::canvas_host::start(&backend.handle(), backend.cell().clone(), started.adder.clone(), workspace, writer, topology_jobs,crate::world3d::assets_dir(&config.data_dir))).transpose().map_err(io::Error::other)?;
-    let link = adapter::start_at(&backend.handle(), backend.cell().clone(), Box::new(combined_bus), Arc::clone(&interner), Some(config.data_dir.clone()));
     // The interface's language: the Cell's setting, read while the Cell opened, reaches Content;
     // what was built in English meanwhile is built again in it (`World::set_language`). A change
     // made while the program runs is applied by the tool that saves it, the same way.

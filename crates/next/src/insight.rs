@@ -167,7 +167,6 @@ fn place_source(w: &mut World, address: &str, open: bool) {
     crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
 }
 
-pub const NO_PLAYER: &str = "Audio, video, pictures and models a source names open in the media tools, which are not available here yet.";
 pub const NO_RESOURCE: &str = "This reference names no address to open.";
 
 /// Where a resource a source names opens (SV56–SV58), by its media type.

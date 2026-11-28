@@ -25,6 +25,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::{ShellEvent, World};
 

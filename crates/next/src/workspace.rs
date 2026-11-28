@@ -881,8 +881,6 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
             Op::SurfaceEffect(item) => crate::spaces::tools::surface::open(w,item),
             // "Edit native component": the inspector over the element's parts (the tools' own).
             Op::EditComponent(item) => lince_tools_workspace::component::open(w, item),
-            // "Edit native component": the inspector over the element's parts (the tools' own).
-            Op::EditComponent(item) => lince_tools_workspace::component::open(w, item),
             Op::SaveBindings(b) => save_bindings(w, &shared, b, adder.clone()),
             // The Stage shows it; the feed follows `WorkspaceShown`.
             Op::SwitchWorkspace(id) | Op::OpenWorkspace { workspace: id, .. } => {

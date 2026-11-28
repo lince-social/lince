@@ -109,10 +109,10 @@ pub const FIELDS: [(FieldId, &str); 87] = [
     // Life (97–139): a rule's shared fields; the JSON text of a live list's row (`LifeQuery::Rows`).
     (97, "karma_links"),
     (98, "life_data"),
+    (300, "shader_uid"),
     // Insight (500–539): what a row of its queries is, and the JSON text of everything else it holds.
     (500, "insight_kind"),
     (501, "insight_data"),
-    (300, "shader_uid"),
 ];
 
 pub const HEAD: FieldId = 1;

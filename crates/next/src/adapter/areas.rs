@@ -186,7 +186,7 @@ mod tests {
         let changes = transition(Some(&Value::Int(-4)), &names(&[" review ", "next", "review"]), &names(&["todo"]), &[], &names(&["ana"])).expect("valid").expect("a transition");
         assert_eq!(changes.quantity.as_deref(), Some("=-4"));
         assert_eq!(changes.assert, names(&["next", "review"]));
-        assert_eq!((changes.retract, changes.unassign), (names(&["todo"]), names(&["ana"])));
+        assert_eq!((&changes.retract, &changes.unassign), (&names(&["todo"]), &names(&["ana"])));
         assert!(changes.validate());
         let half = transition(Some(&Value::Float(0.5)), &names(&["next"]), &[], &[], &[]).expect("valid").expect("a transition");
         assert_eq!(half.quantity.as_deref(), Some("=0.5"));

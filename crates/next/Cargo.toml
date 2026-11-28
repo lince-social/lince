@@ -34,6 +34,8 @@ lince-map = { path = "../map", default-features = false, features = ["software"]
 futures.workspace = true
 zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
 lince-media = { workspace = true, features = ["native"] }
+tempfile = "=3.27.0"
+tempfile = "=3.27.0"
 # The saved scene and its journal.
 lince-scene = { path = "../scene" }
 lince-journal = { path = "../journal" }

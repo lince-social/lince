@@ -222,12 +222,12 @@ type Saved = (MutationId, crate::bus::SaveOutcome);
 type Computed = (SubId, u64, Result<Vec<serde_json::Value>, String>);
 
 struct Adapter {
-    voice: fiote::Voice,
-    sharing: sync::Sessions,
     maps: spaces::map::Maps,
     simulations: spaces::simulation::Service,
-    location_capture: Option<tokio::task::JoinHandle<()>>,
+    voice: fiote::Voice,
     media: media::Service,
+    sharing: sync::Sessions,
+    location_capture: Option<tokio::task::JoinHandle<()>>,
     entries:fiote::Entries,
     runtime: cell::CellRuntime,
     out: Box<dyn BusOut>,
@@ -1148,14 +1148,14 @@ pub fn start_at(handle:&tokio::runtime::Handle,runtime:cell::CellRuntime,out:Box
     let (runs, runs_heard) = runs::Runs::new();
     // Karma's Simulation (Life's previews): the engine's preview runner.
     if let Err(e) = simulation::karma_preview::install(&runtime.engine) {
-        maps: spaces::map::Maps::new(directory.clone()),
-        simulations: spaces::simulation::Service::new(directory.clone()),
-        media: media::Service::new(directory.clone()),
         eprintln!("lince-next: Karma's simulation service is not installed: {e}");
     }
     let location_capture = sync::start_location(handle, runtime.clone(), lock(&interner).cell_namespace().is_none());
     let adapter = Adapter {
         voice: Default::default(),
+        maps: spaces::map::Maps::new(directory.clone()),
+        simulations: spaces::simulation::Service::new(directory.clone()),
+        media: media::Service::new(directory.clone()),
         sharing: Default::default(),
         location_capture,
         entries:fiote::Entries::new(directory),

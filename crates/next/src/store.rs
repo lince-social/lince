@@ -371,6 +371,15 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     if let Some(source) = crate::practice::item_source(w, n.placement.workspace, &n.settings) {
         w.store.cell_sources.insert(item, source);
     }
+    crate::spaces::tools::surface::restore(w,item,n,ws);
+    declare_base(w,item,n,ws);
+    crate::canvas_host::native_parts::decorate(w,item,n);
+}
+fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
+    if crate::canvas_host::physical::declare(w,item,n) || crate::canvas_host::kanban::declare(w,item,n) || crate::canvas_host::balloon::declare(w,item,n) || crate::canvas_host::topology::declare(w,item,n) { return; }
+    let Some(p) = w.ext::<Placing>() else { return };
+    let title = n.placement.summary.title.to_string();
+    crate::fiote::restore_colors(w, item, &n.settings);
     match &n.placement.content {
         Content::Native { kind } if &**kind == "editor" => {
             // A file in the code editor (C-92): opened through its grant, saved back with Ctrl+S
@@ -381,15 +390,6 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 let doc = p.tools.docs.open_file(w, &def, Arc::from(source));
                 w.add_item(item, &title, editor::editor(doc, def.face, def.size));
                 // The file the user picks there later is saved in its place (C-108, P-75).
-    crate::spaces::tools::surface::restore(w,item,n,ws);
-    declare_base(w,item,n,ws);
-    crate::canvas_host::native_parts::decorate(w,item,n);
-}
-fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
-    if crate::canvas_host::physical::declare(w,item,n) || crate::canvas_host::kanban::declare(w,item,n) || crate::canvas_host::balloon::declare(w,item,n) || crate::canvas_host::topology::declare(w,item,n) { return; }
-    let Some(p) = w.ext::<Placing>() else { return };
-    let title = n.placement.summary.title.to_string();
-    crate::fiote::restore_colors(w, item, &n.settings);
                 let (docs, kept) = (p.tools.docs.clone(), Arc::<str>::from(source));
                 crate::saving::watch(
                     w,

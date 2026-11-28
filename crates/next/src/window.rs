@@ -782,6 +782,7 @@ struct StageSetup {
     cameras: lince_scene::Cameras,
     /// The shown workspace's arrangement, free or tiled (stage DS-85).
     arrangement: lince_scene::Arrangement,
+    view3d: lince_scene::View3d,
     others: Vec<crate::spaces::Load>,
     held: Vec<crate::spaces::Load>,
     order: Vec<Pid>,
@@ -870,6 +871,7 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     placed.extend(s.restored.iter().zip(&restored).filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))));
     crate::adding::regroup(&mut stage, &s.groups, &placed);
     // Free or tiled as saved, once its members are placed (stage DS-85).
+    stage.set_workspace_view3d(ws, s.view3d);
     stage.set_arrangement(ws, &s.arrangement);
     // The shortcut editor's bindings for the commands the Stage carries out (P-41).
     for (mods, keysym, cmd) in s.chords {
@@ -1142,6 +1144,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         input: crate::desktop::with_park_input(crate::input_settings::read(&crate::commands::bindings_path(&config.data_dir)), &config.data_dir),
         arrow: crate::cursor::default_arrow(1.0),
         cameras: shown_cameras,
+        view3d: scene.workspaces.get(&workspace).map(|w|w.view3d).unwrap_or_default(),
         arrangement: scene.workspaces.get(&workspace).map(|w| w.arrangement.clone()).unwrap_or_default(),
         others,
         held,
@@ -2436,10 +2439,10 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // installed one, once everything here has stopped and saved.
     let restart_to = restart.wanted().then(|| backend.cell().information.as_ref().filter(|i| i.ready_to_restart()).map(|i| i.state.borrow().executable.clone())).flatten();
     backend.shutdown();
+    if let Some(worker) = canvas_worker { worker.abort(); }
     journal.close();
     if let Some(request) = backup.take() {
         return Err(crate::sync::capture_and_reopen(&config.cell_dir(),request));
-    if let Some(worker) = canvas_worker { worker.abort(); }
     }
     if let Some(program) = restart_to {
         return Err(crate::insight::start_again(&program));

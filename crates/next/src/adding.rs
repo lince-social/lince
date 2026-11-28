@@ -1068,12 +1068,21 @@ impl Ext {
     }
 
     fn carry_out<H: Host>(&mut self, stage: &mut Stage<H>, request: Request, at: Option<[f64; 2]>) {
-        let Request { items, groups, view, poster, done, world } = request;
+        let Request { mut items, groups, view, poster, done, world } = request;
         let centre = at.filter(|p| p.iter().all(|v| v.is_finite())).unwrap_or_else(|| stage.view_camera(view).map_or([0.0, 0.0], |(c, _)| c));
         // Into the workspace the canvas shows (P-44); in a spatial one each item stands at its 3D
         // pose with its slab's depth, as it will after a restart (P-47).
         let canvas = stage.shown_workspace(0).or_else(|| self.spaces.first()).unwrap_or(0);
         let workspace = self.spaces.pid_of(canvas).unwrap_or(Pid::NIL);
+        if self.spaces.has_world(canvas) && let Some(ws) = stage.shell().workspaces.get(canvas as usize) {
+            for item in &mut items {
+                if item.placement.pin.is_none() {
+                    let mut pos = item.placement.pos.to_units();
+                    pos[2] += ws.view3d.working_plane;
+                    item.placement.pos = WorldPos::from_units(pos);
+                }
+            }
+        }
         let placed = place_in(stage, canvas, centre, &items, self.spaces.has_world(canvas));
         let mut ops: Vec<SceneOp> = groups.into_iter().map(|g| SceneOp::AddGroup { group: Box::new(g), settings: Vec::new() }).collect();
         // The materials the items' slabs show, in the workspace they are added to (a material

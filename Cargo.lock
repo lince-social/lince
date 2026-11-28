@@ -9585,8 +9585,8 @@ dependencies = [
  "futures",
  "galileo",
  "galileo-mvt",
- "geojson",
  "galileo-types",
+ "geojson",
  "geozero",
  "pmtiles",
  "reqwest",
@@ -9594,8 +9594,8 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tempfile",
- "tokio",
  "tiny-skia 0.12.0",
+ "tokio",
  "wgpu",
 ]
 
@@ -9656,11 +9656,11 @@ dependencies = [
  "accesskit_unix 0.22.1",
  "async-io",
  "base64 0.23.1",
- "chrono",
  "cc",
+ "chrono",
  "engine",
- "glam 0.30.10",
  "futures",
+ "glam 0.30.10",
  "gltf",
  "hound",
  "image 0.25.10",
@@ -9680,9 +9680,9 @@ dependencies = [
  "lince-i18n",
  "lince-ithkuil",
  "lince-journal",
- "lince-practice",
  "lince-map",
  "lince-media",
+ "lince-practice",
  "lince-presentation-models",
  "lince-scene",
  "lince-simulation",
@@ -9692,10 +9692,10 @@ dependencies = [
  "lince-tools-desktop",
  "lince-tools-files",
  "lince-tools-fiote",
- "lince-tools-ide",
  "lince-hand-input",
  "lince-resources",
  "lince-tools-media",
+ "lince-tools-ide",
  "lince-tools-insight",
  "lince-tools-instinct",
  "lince-tools-life",
@@ -9729,8 +9729,8 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "xcursor",
-]
  "zbus",
+]
 
 [[package]]
 name = "lince-park"
@@ -9958,8 +9958,8 @@ name = "lince-tool-hosts"
 version = "0.1.0"
 dependencies = [
  "lince-content",
-]
  "serde_json",
+]
 
 [[package]]
 name = "lince-tools-boards"
@@ -9968,8 +9968,8 @@ dependencies = [
  "lince-content",
  "lince-controls",
  "lince-stage",
- "lince-wire",
  "lince-tool-hosts",
+ "lince-wire",
  "rustc-hash 2.1.3",
  "serde_json",
  "smallvec",
@@ -9995,7 +9995,6 @@ dependencies = [
 ]
 
 [[package]]
-[[package]]
 name = "lince-tools-media"
 version = "0.1.0"
 dependencies = [
@@ -10007,9 +10006,11 @@ dependencies = [
  "serde_json",
 ]
 
+[[package]]
 name = "lince-tools-fiote"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "glam 0.30.10",
  "lince-content",
  "lince-controls",
@@ -10035,9 +10036,9 @@ version = "0.1.0"
 dependencies = [
  "lince-content",
  "lince-controls",
+ "lince-tool-hosts",
  "serde_json",
 ]
- "lince-tool-hosts",
 
 [[package]]
 name = "lince-tools-instinct"
@@ -10092,16 +10093,16 @@ dependencies = [
 name = "lince-tools-spaces"
 version = "0.1.0"
 dependencies = [
+ "image 0.25.10",
  "lince-components",
  "lince-content",
- "image 0.25.10",
  "lince-controls",
  "lince-i18n",
- "lince-tool-hosts",
- "serde",
  "lince-map",
- "serde_json",
+ "lince-tool-hosts",
  "lince-wire",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -57,11 +57,18 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
    full view for `lince_tool_hosts::RecordSourceCard` (`crates/tools-records`, another agent's);
    the Sync Castle for `SyncActivity` and its own "Sources" section (SV5, SV37–SV55), when it is
    ported. `source_view.rs` stays unticked until the Sources section and the media block exist.
-2. **Inspection's marks over the canvas** (IN11–IN28): outlines, connection lines, labels, hidden
-   previews. Content knows no positions; it needs a Stage overlay fed with (item, control region)
-   pairs — GPU-path work, so `main`'s word first. Old files unticked and untouched:
-   `inspection/drawing.rs`, `inspection/preparation.rs`. Hover over an element's bare body needs
-   the Stage to tell Content of items entered and left (input, not drawing).
+2. **Inspection's marks over the canvas** (IN11–IN28) are written (render, 28 November; code
+   only, never compiled): `inspection::marks` builds `OverlayShape`s from the toggles and the
+   inspected element's rows (`wires`: each connection with its control's box), one effect per
+   shown panel sends them with `World::set_overlay(host, Some(workspace), …)` and its cleanup
+   takes them away; the Stage places and draws them (`crates/stage/src/stage/overlay.rs`,
+   DR-101). **Gated:** nothing is drawn without `LINCE_UNVALIDATED_GPU=1` until the overlay has
+   run on lavapipe with validation; the panel then shows `NO_MARKS` (`World::overlay_drawn`).
+   Left of it: hidden elements' preview text (they get an outline only); marks of a control
+   inside a scroller follow no scroll offset (the offset is the Stage's); the marks are read
+   when a toggle or the inspected element changes, not when the element's rows change. Hover
+   over an element's bare body needs the Stage to tell Content of items entered and left
+   (input, not drawing).
 3. **The media block** (SV59–SV69) in the Source view and the source card, and audio, video,
    pictures and models from `open-resource`: with the media tools.
 4. **The restart by itself** once an update is installed (IF19's first half): something must

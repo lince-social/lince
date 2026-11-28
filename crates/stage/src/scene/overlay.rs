@@ -230,10 +230,12 @@ pub fn resolve(pl: &Placements, z_list: &[Row], sets: &[(ItemId, Vec<OverlayShap
                     let c = [point(pl, row, Some([x, y])), point(pl, row, Some([x + w, y])), point(pl, row, Some([x + w, y + hgt])), point(pl, row, Some([x, y + hgt]))];
                     outline(c, *colour, segments);
                 }
-                OverlayShape::Outlines { colour } => {
+                OverlayShape::Outlines { colour, hidden } => {
                     for &row in z_list {
                         let i = row as usize;
-                        if pl.flags.get(i).is_none_or(|f| f & pl_flags::HIDDEN != 0) {
+                        // The rows that show, or only the hidden ones (minimised, or not the
+                        // active member of a compact group): where they would be.
+                        if pl.flags.get(i).is_none_or(|f| (f & pl_flags::HIDDEN != 0) != *hidden) || i >= pl.resolved.len() || i >= pl.half_ext.len() {
                             continue;
                         }
                         let h = pl.half_ext[i];
@@ -365,11 +367,15 @@ mod tests {
     #[test]
     fn the_fingerprint_follows_the_lines_and_the_texts_but_not_a_labels_point() {
         let (mut pl, a, b) = table();
-        let sets = vec![(9, vec![OverlayShape::EdgeLabel { a: 1, b: 2, text: Arc::from("supplies"), colour: 7 }, OverlayShape::Outlines { colour: 1 }])];
+        let sets = vec![(9, vec![OverlayShape::EdgeLabel { a: 1, b: 2, text: Arc::from("supplies"), colour: 7 }, OverlayShape::Outlines { colour: 1, hidden: false }])];
         let row_of = |item: ItemId| if item == 1 { Some(a) } else { Some(b) };
         let (mut segs, mut labels) = (Vec::new(), Vec::new());
         resolve(&pl, &[a, b], &sets, &row_of, &mut segs, &mut labels);
         assert_eq!(segs.len(), 8, "every item of the workspace outlined");
+        let hidden = vec![(9, vec![OverlayShape::Outlines { colour: 1, hidden: true }])];
+        let (mut none, mut no_labels) = (Vec::new(), Vec::new());
+        resolve(&pl, &[a, b], &hidden, &row_of, &mut none, &mut no_labels);
+        assert!(none.is_empty(), "no row is hidden");
         let before = fingerprint(&segs, &labels);
         assert_ne!(before, 0);
         let only_labels = fingerprint(&[], &labels);
@@ -400,7 +406,7 @@ mod tests {
     fn an_owners_shapes_are_replaced_whole_and_an_empty_list_removes_them() {
         let mut o = Overlay::default();
         assert!(o.is_empty());
-        o.set(4, vec![OverlayShape::Outlines { colour: 1 }]);
+        o.set(4, vec![OverlayShape::Outlines { colour: 1, hidden: false }]);
         assert!(o.has(4) && o.dirty && !o.is_empty());
         o.dirty = false;
         o.set(5, Vec::new());

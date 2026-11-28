@@ -10,17 +10,24 @@
 //! panel that shows the toggles is never inspected by hovering it (IN6).
 //! Its wiring — each control with what triggers it, and its tooltips (IN21, IN29–IN32)
 //! — is listed under the toggles, read once when the element or a toggle changes: an idle canvas
-//! costs nothing. The marks over the canvas itself (IN11–IN28) need the Stage to draw them and
-//! are not built (`PARITY.md`).
+//! costs nothing.
+//!
+//! The marks over the canvas itself (IN11–IN28) are drawn by the Stage from what [`marks`] asks
+//! (`World::set_overlay`): the inspected element's outline, each wired control's outline with a
+//! leader to a label that names its connection, every element's outline with "Groups", every
+//! element's wiring with "Events", and the outline of each element that does not show with
+//! "Hidden". They are sent when a toggle, the inspected element or edit mode changes. The Stage
+//! draws them only behind its gate of unvalidated GPU paths (`World::overlay_drawn`); the panel
+//! says so otherwise.
 
 use crate::selection::Selection;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{NIL, NodeIdx, Role};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::rows::NodeKind;
-use lince_content::vocab::ItemId;
+use lince_content::vocab::{ItemId, OverlayAt, OverlayShape};
 use lince_content::world::World;
-use lince_controls::look::{self, INK, MUTED, SMALL};
+use lince_controls::look::{self, ACCENT, INK, MUTED, SMALL, WARNING};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -30,12 +37,20 @@ use std::sync::Arc;
 pub const LABELS: [&str; 5] = ["Click", "Hover", "Groups", "Events", "Hidden"];
 const CLICK: usize = 0;
 const HOVER: usize = 1;
+const GROUPS: usize = 2;
+const EVENTS: usize = 3;
+const HIDDEN: usize = 4;
 
 pub const CHOOSE: &str = "Select an element on the canvas to inspect it.";
 pub const CHOOSE_HOVER: &str = "Move the pointer over a control of an element to inspect it.";
 pub const NO_MARKS: &str = "Outlines and connection lines over the canvas are not available yet.";
 /// The most connections listed for one element.
 pub const SHOWN: usize = 24;
+/// The most connections marked over one canvas ("Events" marks every element's).
+pub const MARKED: usize = 192;
+/// How far beside its control a connection's label starts, in the element's units: the length of
+/// the leader between them.
+const LEADER: f32 = 18.0;
 
 /// What Inspection keeps apart from the panel's rows.
 pub struct State {
@@ -83,31 +98,42 @@ impl State {
     }
 }
 
+/// One connection of an element's wiring: what it says, and the box of the control it belongs
+/// to, in the element's own units from its top-left corner (x, y, width, height; a scroller's
+/// offset is the Stage's and is not in it).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wire {
+    pub text: Arc<str>,
+    pub rect: [f32; 4],
+}
+
 /// The wiring of `item` (IN21, IN29–IN32): each control with what triggers it, and each tooltip,
-/// in tree order, at most [`SHOWN`]. Read from its rows as they are now; nothing runs.
-pub fn connections(w: &World, item: ItemId) -> Vec<Arc<str>> {
-    let mut out: Vec<Arc<str>> = Vec::new();
+/// in tree order, at most `most`. Read from its rows as they are now; nothing runs.
+pub fn wires(w: &World, item: ItemId, most: usize) -> Vec<Wire> {
+    let mut out: Vec<Wire> = Vec::new();
     let Some(root) = w.items.get(&item).map(|i| i.root).filter(|r| *r != NIL) else { return out };
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
         if let Some(h) = w.rows.handlers.get(&n) {
             let sem = w.rows.semantics.get(&n);
             let name = || sem.and_then(|s| s.name.clone()).or_else(|| w.text_of(n)).filter(|t| !t.is_empty());
+            let (at, b) = (w.pos_in(n, root), w.rows.lbox[n as usize]);
+            let rect = [at[0], at[1], b.w, b.h];
             if h.click.is_some() {
-                out.push(format!("{} Clicked", name().as_deref().unwrap_or("Button")).into());
+                out.push(Wire { text: format!("{} Clicked", name().as_deref().unwrap_or("Button")).into(), rect });
             }
             if h.value.is_some() {
-                out.push(Arc::from("Slider changed number"));
+                out.push(Wire { text: Arc::from("Slider changed number"), rect });
             }
             if sem.is_some_and(|s| s.role == Role::TextInput) {
-                out.push(format!("{} Text Changed", name().as_deref().unwrap_or("Field")).into());
+                out.push(Wire { text: format!("{} Text Changed", name().as_deref().unwrap_or("Field")).into(), rect });
             }
             if let Some(tip) = &h.tooltip {
-                out.push(format!("Tooltip: {tip}").into());
+                out.push(Wire { text: format!("Tooltip: {tip}").into(), rect });
             }
         }
-        if out.len() >= SHOWN {
-            out.truncate(SHOWN);
+        if out.len() >= most {
+            out.truncate(most);
             break;
         }
         let at = stack.len();
@@ -115,6 +141,80 @@ pub fn connections(w: &World, item: ItemId) -> Vec<Arc<str>> {
         stack[at..].reverse();
     }
     out
+}
+
+/// The wiring of `item` as the panel lists it: each connection's text, at most [`SHOWN`].
+pub fn connections(w: &World, item: ItemId) -> Vec<Arc<str>> {
+    wires(w, item, SHOWN).into_iter().map(|wire| wire.text).collect()
+}
+
+/// The marks of `item`'s wiring (IN14–IN24): each wired control outlined, with a leader to a label
+/// beside it that names the connection; several connections of one control are listed under each
+/// other. At most `left` connections, which it counts down.
+fn wiring_marks(w: &World, item: ItemId, left: &mut usize, shapes: &mut Vec<OverlayShape>) {
+    let mut last: Option<[f32; 4]> = None;
+    let mut same = 0u32;
+    for wire in wires(w, item, (*left).min(SHOWN)) {
+        let [x, y, bw, bh] = wire.rect;
+        if !(x.is_finite() && y.is_finite() && bw.is_finite() && bh.is_finite()) {
+            continue;
+        }
+        if last == Some(wire.rect) {
+            same += 1;
+        } else {
+            same = 0;
+            last = Some(wire.rect);
+            let (from, to) = ([x + bw, y + 0.5 * bh], [x + bw + LEADER, y + 0.5 * bh]);
+            shapes.push(OverlayShape::Outline { item, rect: Some(wire.rect), colour: WARNING });
+            shapes.push(OverlayShape::Line { a: OverlayAt::point(item, from), b: OverlayAt::point(item, to), colour: WARNING, arrow: false });
+        }
+        let at = OverlayAt::point(item, [x + bw + LEADER, y + 0.5 * bh]);
+        shapes.push(OverlayShape::Label { at, offset: [3.0, -8.0 + 15.0 * same as f32], text: wire.text, colour: INK });
+        *left = left.saturating_sub(1);
+    }
+}
+
+/// The marks over `workspace`'s canvas (IN11–IN28) for the toggles and the inspected element as
+/// they are now, tracked as [`State::inspected`] is; the rows are read as they are, untracked.
+/// Nothing outside edit mode (IN3). The Stage leaves out a shape whose element is not on that
+/// canvas, so "Events" may name every element Content holds.
+pub fn marks(w: &mut World, st: &State, workspace: u8) -> Vec<OverlayShape> {
+    let t = st.toggles(w, workspace);
+    let on = w.get(t);
+    let mut shapes = Vec::new();
+    if !w.get(st.selection.edit) {
+        return shapes;
+    }
+    let inspected = if on[CLICK] || on[HOVER] { st.inspected(w, workspace) } else { None };
+    w.untrack(|w| {
+        // "Groups": every element of the canvas outlined (IN11–IN13).
+        if on[GROUPS] {
+            shapes.push(OverlayShape::Outlines { colour: MUTED, hidden: false });
+        }
+        // "Hidden": the elements that do not show, outlined where they would be (IN25–IN28).
+        if on[HIDDEN] {
+            shapes.push(OverlayShape::Outlines { colour: WARNING, hidden: true });
+        }
+        // "Events": the wiring of every element (IN22–IN24); else the inspected one's (IN14–IN21).
+        let mut left = MARKED;
+        if on[EVENTS] {
+            let mut items: Vec<ItemId> = w.items.keys().copied().filter(|i| !st.hosts.borrow().contains(i)).collect();
+            items.sort_unstable();
+            for item in items {
+                if left == 0 {
+                    break;
+                }
+                wiring_marks(w, item, &mut left, &mut shapes);
+            }
+        } else if let Some(item) = inspected {
+            wiring_marks(w, item, &mut left, &mut shapes);
+        }
+        // The inspected element itself, over the rest.
+        if let Some(item) = inspected {
+            shapes.push(OverlayShape::Outline { item, rect: None, colour: ACCENT });
+        }
+    });
+    shapes
 }
 
 /// Builds the five toggles under `row` for `workspace`'s canvas, and under them what they show.
@@ -131,6 +231,15 @@ pub fn toggles(w: &mut World, st: &Rc<State>, row: NodeIdx, workspace: u8) {
             h.swap_remove(i);
         }
     });
+    // The marks over the canvas (IN11–IN28): the Stage draws what this element asks for, sent
+    // again whenever a toggle, the inspected element or edit mode changes, and taken away with
+    // these rows.
+    let st2 = st.clone();
+    w.effect(move |w| {
+        let shapes = marks(w, &st2, workspace);
+        w.untrack(|w| w.set_overlay(host, Some(workspace), shapes));
+    });
+    w.on_cleanup(move |w| w.set_overlay(host, Some(workspace), Vec::new()));
     let col = look::column(w, row, 4.0);
     let line = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     for (k, label) in LABELS.into_iter().enumerate() {
@@ -163,7 +272,9 @@ pub fn toggles(w: &mut World, st: &Rc<State>, row: NodeIdx, workspace: u8) {
                     }),
                 }
             }
-            if on[HOVER + 1..].iter().any(|b| *b) {
+            // The marks are the Stage's to draw: the panel says when it does not (its gate of
+            // unvalidated GPU paths is closed).
+            if on.iter().any(|b| *b) && !w.overlay_drawn() {
                 lines.push((Arc::from(NO_MARKS), false));
             }
             lines

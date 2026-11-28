@@ -307,6 +307,17 @@ between possible readings.
   "Selected Record". **Not built:** RX16 (a slug replaced by its id once read: the editor never
   holds a slug, only the Record found).
 
+- **RE-39 — The Dropdown Sand is the editor with a scope** (RX69, RX27, RX2, RX6). One tool, two
+  kinds: `ExtensionsDef::scope` is `Editor` or `Dropdown { field }`, and the Program has a second
+  kind for it (`records.dropdown`, in the store as "Dropdown Sand · Single or multiple choices").
+  A Dropdown Sand is headed "Dropdown Sand"; its schema list offers, beside each schema's name, one
+  button "<field> · <type>" per choice field that is not archived; with a schema and a field chosen
+  it shows only that field's control, its preset preview and the apply buttons ("Field
+  unavailable" when the schema no longer offers the field), and "Choose schema or field" returns
+  to the list. The schema and the field are saved with it (RX73: `extensions.schema`,
+  `extensions.field`). Everything else — the Record's row, drafts, applying, undoing, hiding, the
+  schema form — is the editor's.
+
 ## The creation form, continued (round 3)
 
 - **RE-37 — "100 of N matches shown"** (RC34). The adapter's result of a form's conditions holds

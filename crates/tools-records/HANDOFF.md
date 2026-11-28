@@ -15,7 +15,7 @@ Workstream `records` (from 27 November); coordinator `main`. Message content is 
 | Tool | Prefix | State |
 | --- | --- | --- |
 | The full Record view | RV | **core built, tested, measured** (`src/view.rs`): one live query, loading / missing / closed / invalid states, the title through its text session, the identity row, filled properties, the toolbar and accordion, title-only per Record, one-line properties that save as they change, the three arrangements, named events, "Delete this Record", the assignee picker (`src/assign.rs`). Parts of other tools through the keys of `lince-tool-hosts` (RE-19): Boards' assertion editor, date picker (beside Start and Due), threads; Life's work timer and work logs. Round 3: undo and redo in the one-line properties and the assignees (RV56, RE-26), the title-only and accordion choices saved by the Program (RV82, RE-31). Measured round 1 (`DECISIONS.md` "Measurements"). Not yet: extension columns, the application-window header, the Fiote variant |
-| Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names; round 3: **schema editing** (`src/schema.rs`, RE-33, RE-34: "New schema", "Edit schema", fields, choices, preset assertions, saved whole through `RecordAction::SaveSchema`), **the picker** (`src/pick.rs`, RE-35: "Browse Records", a preset's "Choose …"), the Record opened by a typed reference (RE-36). Not yet: the Dropdown Sand, extension columns (RE-18) |
+| Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names; round 3: **schema editing** (`src/schema.rs`, RE-33, RE-34: "New schema", "Edit schema", fields, choices, preset assertions, saved whole through `RecordAction::SaveSchema`), **the picker** (`src/pick.rs`, RE-35: "Browse Records", a preset's "Choose …"), the Record opened by a typed reference (RE-36), **the Dropdown Sand** (RE-39: the editor narrowed to one choice field, its own store kind). Not yet: extension columns (RE-18) |
 | Record creation and search | RC | **the Record Castle built and tested** (`src/create.rs`, RE-22–RE-25): the form "Find or create a Record", the matches of one windowed query in a popup under Title or Slug (Up, Down, Enter, Escape), assignee and work-log rows, the hosted draft assertion editor, "Create" through `RecordAction::Create` (the Record shown in place), "Cancel"; round 3: the matches kept while their query is issued again, a press on a match with the keyboard handed back (RE-28, RE-29), "100 of N matches shown" (RE-37), "Date / time" through Boards' `DateChoice` (RE-38). Not yet: the Command variant, Area defaults, conditions on assertions and rows |
 | The relation Castle | RL | parity list (arrows and graph layout already in `components::protein`) |
 | The Protein Castle | PC | parity list |
@@ -24,8 +24,8 @@ Workstream `records` (from 27 November); coordinator `main`. Message content is 
 | Information, inspection, the influence report | IF, IN, IR | parity lists; edit-panel parts, to be hosted by Elements' panel through an extension (`main`, 27 November) |
 
 **In lince-next**, all committed: the tools installed and saved (`crates/next/src/records.rs`, b0602326:
-Records saved by uid, RE-20), the Extension Editor and the Record Castle in the store, "open-record" /
-"edit-extensions"; the parts of other tools through the tool-hosts keys (883e0ffb); the adapter
+Records saved by uid, RE-20), the Extension Editor, the Dropdown Sand and the Record Castle in the store,
+"open-record" / "edit-extensions"; the parts of other tools through the tool-hosts keys (883e0ffb); the adapter
 (`crates/next/src/adapter/records.rs`, RE-21, 05997438); the `records.record-castle` kind and its store
 line (with the castle's commit).
 
@@ -69,7 +69,8 @@ nothing), unit tests (11); 71 in all, clippy clean. The adapter's unit tests are
   `Records::views()` (per-Record state: `ViewStore::snapshot` / `restore`, RV82 — not saved by the Program
   yet).
 - `Kind::RecordView(view::ViewDef { record, sub, arrangement, delete })`,
-  `Kind::Extensions(ext::ExtensionsDef { record, sub, schema })`,
+  `Kind::Extensions(ext::ExtensionsDef { record, sub, schema, scope })` (`Scope::Editor`, or
+  `Scope::Dropdown { field }`; `ExtensionsDef::editor(record, sub, schema)`),
   `Kind::Castle(create::CastleDef { record, sub, find })` (none: the form), plain data.
 - Hosted parts: the keys of `lince-tool-hosts` (`host` re-exports them and looks them up): Boards'
   `AssertionEditor`, `AssertionDraft`, `DatePicker`, `DateChoice`, `Threads`; Life's `WorkTimer`,
@@ -113,10 +114,8 @@ never held a half-wired state (07 §3).
 
 1. **Measured in round 3** (the view, the castle, the editor and its schema form: `DECISIONS.md`).
    Measure again when Content's field no longer handles its whole text per key.
-2. **RX**: the Dropdown Sand (RX69, RX27: the editor narrowed to one choice field of one Record — a
-   second store kind, `ExtensionsDef` with the field chosen, the list offering "<field> · <type>" per
-   choice field; its store line in `crates/next/src/store.rs` through `scripts/commit.sh --hunks`),
-   extension columns (RX70–RX72, RV48: needs a field kind in Content's template card).
+2. **RX**: extension columns (RX70–RX72, RV48: needs a field kind in Content's template card; then the
+   panel "Add extension column", RX3, and RX27's list of every field).
 3. **The rest of RC**: conditions on assertions and rows (RC27–RC29: extend `RecordQuery::Find` and the
    adapter's `found`), Area defaults (RC53: the Program knows the Areas at a castle's position: a hook
    it fills), the Command variant (RC2, RC3, RC11, RC26, RC68–RC71).
@@ -127,6 +126,21 @@ never held a half-wired state (07 §3).
    block the host builds. With it: a slug or identity is looked up with `RecordQuery::Reference` and
    opened with "open-record"; an address goes to the source view by a named event. Then pictures'
    sources and limits, Mermaid, "Draw…", "Transclude…".
-6. **The relation and Protein castles** (RL, PC) beyond what the Protein Area covers; **SV**; **IF, IN,
-   IR** as components Elements' edit panel hosts (its hook in `crates/tools-workspace`: exact lines
-   through `main`).
+6. **Information** (IF1–IF54), the next tool: a page of the edit panel. Its hook is approved by `main`
+   (28 November), to apply with the tool's own commit under main's one-off in `crates/tools-workspace`
+   (Elements is paused; that crate's suite green, a note in its HANDOFF):
+   - `crates/tool-hosts/src/lib.rs`: a key `pub struct InformationPage(pub Rc<dyn Fn(&mut World, NodeIdx)>);`
+     (`(world, page)` builds the page's rows under the panel's page);
+   - `crates/tools-workspace/src/edit.rs`, `build_page`: `Tab::Information => { if let Some(p) =
+     w.ext::<lince_tool_hosts::InformationPage>().map(|k| (*k).clone()) { (p.0)(w, page); } }` (today
+     the arm `Tab::Customization | Tab::Information | Tab::Areas => {}` leaves that page empty), and
+     `lince-tool-hosts = { path = "../tool-hosts" }` in its `Cargo.toml`;
+   - the Program installs the key where it installs the Record tools (`crates/next/src/records.rs`).
+   What the page needs from the adapter (not designed yet): the Cell's information service (version,
+   commit, address, folders, dates, the update phase and the last check: `crates/cell/src/information.rs`,
+   `crates/utils/src/self_update.rs`) as one computed row, with actions for "Check for updates", the
+   automatic toggle, "Download and restart" and "Save and restart"; and sync activity (IF26–IF41:
+   `engine::sync_service`, `store::sync_activity`) as pushed rows instead of the product's 3 s polling.
+7. **Inspection and the influence report** (IN, IR): read their parity against the edit panel
+   (`crates/tools-workspace/src/edit.rs`, `model.rs`) and design their hooks the same way; then the
+   **relation and Protein castles** (RL, PC) beyond what the Protein Area covers, and **SV**.

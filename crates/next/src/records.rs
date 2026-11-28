@@ -2,7 +2,7 @@
 //! `store::TOOLS`): installed once in Content; a Record's full view placed at the centre of the
 //! view when a tool asks for it ("open-record": Boards' assertion view and calendar, the Record
 //! view's "Edit Record data…"; RV2–RV3 changed); the Extension Editor added from the store (RX2)
-//! or for a Record ("edit-extensions", RX1 changed); the Record Castle from the store ("Find or
+//! or for a Record ("edit-extensions", RX1 changed); the Dropdown Sand from the store (RX2, RX69); the Record Castle from the store ("Find or
 //! create a Record", RC1), which shows the Record it opens or creates in place; their settings
 //! saved with their placements. They have no default elements.
 //!
@@ -22,7 +22,7 @@ use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
 use lince_tools_records::create::CastleDef;
-use lince_tools_records::ext::{self, ExtensionsDef};
+use lince_tools_records::ext::{self, ExtensionsDef, Scope};
 use lince_tools_records::view::{self, ViewDef};
 use lince_tools_records::{Kind, Records};
 
@@ -33,6 +33,7 @@ use crate::saving::Settings;
 /// The saved scene's kinds of the Record tools' items (`Content::Native`).
 pub const RECORD_VIEW: &str = "records.record-view";
 pub const EXTENSIONS: &str = "records.extensions";
+pub const DROPDOWN: &str = "records.dropdown";
 pub const CASTLE: &str = "records.record-castle";
 
 /// The workspace setting that says its default elements were seeded (it has none).
@@ -46,6 +47,7 @@ const RECORD: &str = "record.id";
 const UID: &str = "record.uid";
 const DELETE: &str = "record.delete";
 const SCHEMA: &str = "extensions.schema";
+const FIELD: &str = "extensions.field";
 const TITLE_ONLY: &str = "record.title-only";
 const OPEN: &str = "record.properties-open";
 
@@ -60,7 +62,7 @@ pub struct Installed {
 }
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == RECORD_VIEW || kind == EXTENSIONS || kind == CASTLE
+    kind == RECORD_VIEW || kind == EXTENSIONS || kind == DROPDOWN || kind == CASTLE
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -154,7 +156,15 @@ fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings
     }
     match kind {
         Kind::RecordView(d) if d.delete => s.push((Text::from(DELETE), Value::Bool(true))),
-        Kind::Extensions(ExtensionsDef { schema: Some(id), .. }) => s.push((Text::from(SCHEMA), Value::Int(*id as i64))),
+        Kind::Extensions(ExtensionsDef { schema, scope, .. }) => {
+            if let Some(id) = schema {
+                s.push((Text::from(SCHEMA), Value::Int(*id as i64)));
+            }
+            // A Dropdown Sand's choice field (RX69, RX73).
+            if let Scope::Dropdown { field: Some(field) } = scope {
+                s.push((Text::from(FIELD), Value::Text(Text::from(&**field))));
+            }
+        }
         _ => {}
     }
     s
@@ -191,7 +201,11 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             let Some((record, _)) = record else { return false };
             Kind::RecordView(ViewDef { delete: flag(settings, DELETE), ..ViewDef::new(record, w.own_sub()) })
         }
-        EXTENSIONS => Kind::Extensions(ExtensionsDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), schema: int(settings, SCHEMA).map(|s| s as u64) }),
+        EXTENSIONS | DROPDOWN => {
+            // A Dropdown Sand is the editor narrowed to one choice field (RX69).
+            let scope = if kind == DROPDOWN { Scope::Dropdown { field: text(settings, FIELD).map(|t| Arc::from(&**t)) } } else { Scope::Editor };
+            Kind::Extensions(ExtensionsDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), schema: int(settings, SCHEMA).map(|s| s as u64), scope })
+        }
         CASTLE => Kind::Castle(CastleDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), find: w.own_sub() }),
         _ => return false,
     };
@@ -259,14 +273,18 @@ mod tests {
 
     #[test]
     fn an_editor_saves_its_record_and_chosen_schema() {
-        let editor = Kind::Extensions(ExtensionsDef { record: Some(9), sub: 1, schema: Some(42) });
+        let editor = Kind::Extensions(ExtensionsDef::editor(Some(9), 1, Some(42)));
         let saved = settings_of(&editor, Some(&Text::from("r_B")), (true, true));
         assert_eq!((int(&saved, RECORD), int(&saved, SCHEMA)), (Some(9), Some(42)));
         assert_eq!(text(&saved, UID).map(|t| &**t), Some("r_B"));
         assert!(!flag(&saved, TITLE_ONLY) && !flag(&saved, OPEN), "an editor shows no Record card");
-        let empty = Kind::Extensions(ExtensionsDef { record: None, sub: 1, schema: None });
+        let empty = Kind::Extensions(ExtensionsDef::editor(None, 1, None));
         assert!(settings_of(&empty, None, (false, false)).is_empty(), "a new editor from the store saves nothing (RX2)");
-        assert!(is_kind(RECORD_VIEW) && is_kind(EXTENSIONS) && is_kind(CASTLE) && !is_kind("boards.calendar"));
+        assert!(is_kind(RECORD_VIEW) && is_kind(EXTENSIONS) && is_kind(DROPDOWN) && is_kind(CASTLE) && !is_kind("boards.calendar"));
+        // A Dropdown Sand saves its schema and its choice field (RX69, RX73).
+        let dropdown = Kind::Extensions(ExtensionsDef { record: Some(9), sub: 1, schema: Some(42), scope: Scope::Dropdown { field: Some("f_aisle".into()) } });
+        let saved = settings_of(&dropdown, None, (false, false));
+        assert_eq!((int(&saved, SCHEMA), text(&saved, FIELD).map(|t| &**t)), (Some(42), Some("f_aisle")));
         // A castle saves nothing while its form is open (RC74), its Record once it shows one.
         let form = Kind::Castle(CastleDef { record: None, sub: 1, find: 2 });
         assert!(settings_of(&form, None, (false, false)).is_empty());

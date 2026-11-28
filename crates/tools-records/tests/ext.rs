@@ -10,7 +10,7 @@ use lince_content::rows::Role;
 use lince_content::text::keys::keysym;
 use lince_content::vocab::Lod;
 use lince_tools_records::actions::RecordAction;
-use lince_tools_records::ext::{self, values_of, ExtensionsDef};
+use lince_tools_records::ext::{self, values_of, ExtensionsDef, Scope};
 use lince_tools_records::pick;
 use lince_tools_records::schema;
 use lince_tools_records::{Kind, Records};
@@ -43,7 +43,7 @@ fn rows(writable: bool) -> Vec<Row> {
 
 fn open(record: Option<u64>) -> (StageDouble, Records) {
     let (mut d, r) = setup();
-    d.w().add_item(1, "Extension Editor", r.builder(Kind::Extensions(ExtensionsDef { record, sub: SUB, schema: None })));
+    d.w().add_item(1, "Extension Editor", r.builder(Kind::Extensions(ExtensionsDef::editor(record, SUB, None))));
     d.place(1, [0.0, 0.0], [660.0, 640.0], Lod::Live);
     d.focus = Some(1);
     pump_popups(&mut d, 1);
@@ -234,7 +234,7 @@ fn the_chosen_schema_is_saved_with_the_editor() {
     // RX73
     let (mut d, r) = answered(true);
     choose_groceries(&mut d);
-    assert_eq!(r.settings(&d.c.w, 1), Some(Kind::Extensions(ExtensionsDef { record: Some(R), sub: SUB, schema: Some(501) })));
+    assert_eq!(r.settings(&d.c.w, 1), Some(Kind::Extensions(ExtensionsDef::editor(Some(R), SUB, Some(501)))));
     d.click(Role::Button, "Choose schema or field").unwrap();
     pump_popups(&mut d, 1);
     assert!(d.find(Role::TextInput, "Find schema").is_some(), "back to the list");
@@ -341,7 +341,7 @@ fn new_schema_opens_the_form_and_saves_the_schema_whole() {
     pump_popups(&mut d, 1);
     assert_eq!(status(&d), schema::SAVED);
     assert!(d.find(Role::TextInput, "Schema name").is_none(), "the form closed");
-    assert_eq!(r.settings(d.w(), 1), Some(Kind::Extensions(ExtensionsDef { record: Some(R), sub: SUB, schema: Some(777) })), "the saved schema is the chosen one");
+    assert_eq!(r.settings(d.w(), 1), Some(Kind::Extensions(ExtensionsDef::editor(Some(R), SUB, Some(777)))), "the saved schema is the chosen one");
     assert!(d.find(Role::Label, "Loading schemas and fields…").is_some(), "until its row arrives");
 }
 
@@ -462,7 +462,7 @@ fn browse_records_picks_the_editors_record_from_a_list_that_narrows_as_it_is_typ
     assert_eq!(asked(&d, "extension").map(|(_, q)| q).as_deref(), Some("extensions of record 31"));
     assert_eq!(label_text(&d, "Record").as_deref(), Some("Record: Buy milk"), "under the name it was picked by");
     assert_eq!(label_text(&d, "Record hint").as_deref(), Some(""));
-    assert_eq!(r.settings(d.w(), 1), Some(Kind::Extensions(ExtensionsDef { record: Some(MILK), sub: SUB, schema: None })), "saved with the editor");
+    assert_eq!(r.settings(d.w(), 1), Some(Kind::Extensions(ExtensionsDef::editor(Some(MILK), SUB, None))), "saved with the editor");
     let b = d.find(Role::Button, "Browse Records").unwrap();
     assert_eq!(d.c.w.focus.map(|f| f.1), Some(b), "the keyboard is back on its button");
 }
@@ -550,4 +550,47 @@ fn a_presets_pickers_fill_its_parts_with_what_was_picked() {
     assert_eq!(saves.len(), 1, "{}", status(&d));
     let preset = &saves[0].3["fields"][0]["choices"][0]["assertions"][0];
     assert_eq!(preset, &serde_json::json!({ "predicate": { "id": 71 }, "object": { "id": 31 }, "quantity": "2", "unit": "litre" }), "picked parts by what was picked, a typed one as text");
+}
+
+// ── the Dropdown Sand (RX69) ──────────────────────────────────────────────────────────────────
+
+/// A Dropdown Sand on "Buy milk", answered.
+fn dropdown(schema: Option<u64>, field: Option<&str>) -> (StageDouble, Records) {
+    let (mut d, r) = setup();
+    let scope = Scope::Dropdown { field: field.map(std::sync::Arc::from) };
+    d.w().add_item(1, "Dropdown Sand", r.builder(Kind::Extensions(ExtensionsDef { record: Some(R), sub: SUB, schema, scope })));
+    d.place(1, [0.0, 0.0], [660.0, 640.0], Lod::Live);
+    d.focus = Some(1);
+    pump_popups(&mut d, 1);
+    d.attach();
+    snapshot(&mut d, SUB, 1, rows(true));
+    pump_popups(&mut d, 1);
+    (d, r)
+}
+
+#[test]
+fn a_dropdown_sand_offers_choice_fields_and_shows_only_the_one_chosen() {
+    // RX6, RX27, RX69, RX73
+    let (mut d, r) = dropdown(None, None);
+    assert!(d.find(Role::Label, "Dropdown Sand").is_some());
+    assert!(d.find(Role::Button, "Aisle · Single choice").is_some());
+    assert!(d.find(Role::Button, "Tags · Multiple choices").is_some());
+    assert!(d.find(Role::Button, "Store · Text").is_none(), "only choice fields");
+    assert!(d.find(Role::Button, "Use this schema").is_none() && d.find(Role::Button, "Edit Record values").is_none());
+    d.click(Role::Button, "Aisle · Single choice").unwrap();
+    pump_popups(&mut d, 1);
+    // Only that field shows, with the apply buttons.
+    assert!(d.find(Role::ComboBox, "Aisle").is_some());
+    assert!(d.find(Role::TextInput, "Store").is_none() && d.find(Role::ComboBox, "Tags").is_none());
+    assert!(d.find(Role::Button, "Apply values and assertions").is_some());
+    let saved = ExtensionsDef { record: Some(R), sub: SUB, schema: Some(501), scope: Scope::Dropdown { field: Some("f_aisle".into()) } };
+    assert_eq!(r.settings(d.w(), 1), Some(Kind::Extensions(saved)), "its schema and its field are saved");
+    // "Choose schema or field" returns to the fields.
+    activate(&mut d, Role::Button, "Choose schema or field");
+    assert!(d.find(Role::Button, "Tags · Multiple choices").is_some());
+    assert!(d.find(Role::ComboBox, "Aisle").is_none());
+    // A saved field the schema no longer offers.
+    let (d, _r) = dropdown(Some(501), Some("f_gone"));
+    assert!(d.find(Role::Label, "Field unavailable").is_some());
+    assert!(d.find(Role::ComboBox, "Aisle").is_none());
 }

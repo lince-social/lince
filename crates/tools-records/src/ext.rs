@@ -1,4 +1,5 @@
-//! Record extensions (RX): typed fields from reusable schemas — the Extension Editor's core.
+//! Record extensions (RX): typed fields from reusable schemas — the Extension Editor, and the
+//! Dropdown Sand, the editor narrowed to one choice field of one Record (RX69).
 //!
 //! A schema is a Record holding named fields of five types (text, number, checkbox, single and
 //! multiple choices); a choice may carry preset assertions. The editor lists the schemas a Record
@@ -36,6 +37,16 @@ pub const SIZE: [f32; 2] = [660.0, 640.0];
 pub const TEXT_MAX: usize = 4_096;
 const ROW_H: f32 = 28.0;
 
+/// What a panel is (RX6): the Extension Editor, or a Dropdown Sand — the editor narrowed to one
+/// choice field of one Record (RX69).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    #[default]
+    Editor,
+    /// The choice field chosen (its id in the schema), restored with the workspace.
+    Dropdown { field: Option<Arc<str>> },
+}
+
 /// An Extension Editor's settings: plain data the Program saves (RX73).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExtensionsDef {
@@ -45,6 +56,15 @@ pub struct ExtensionsDef {
     pub sub: SubId,
     /// The schema chosen (its id), restored with the workspace.
     pub schema: Option<u64>,
+    /// The whole editor, or a Dropdown Sand with its field.
+    pub scope: Scope,
+}
+
+impl ExtensionsDef {
+    /// The Extension Editor on `record`, `schema` chosen.
+    pub fn editor(record: Option<RecordId>, sub: SubId, schema: Option<u64>) -> ExtensionsDef {
+        ExtensionsDef { record, sub, schema, scope: Scope::Editor }
+    }
 }
 
 /// A field's type (`nucleus::record_extension::FieldKind`).
@@ -272,6 +292,9 @@ pub struct ExtState {
     pub schema_form: Rc<schema::FormState>,
     /// A schema just saved, chosen before its row arrived (RX63).
     expecting: Cell<Option<u64>>,
+    /// A Dropdown Sand (RX69), and the choice field it shows (saved, RX73).
+    dropdown: bool,
+    field: Signal<Option<Arc<str>>>,
 }
 
 /// The editors' state, kept apart from their rows.
@@ -283,14 +306,21 @@ pub struct ExtStore {
 impl ExtStore {
     fn state(&self, w: &mut World, item: ItemId, def: &ExtensionsDef) -> Rc<ExtState> {
         let (record, schema) = (def.record, def.schema);
-        self.items.get_or_make(w, item, |w| ExtState { record: w.signal(record), record_name: w.signal(None), lookup: w.own_sub(), chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None) })
+        let (dropdown, field) = match &def.scope {
+            Scope::Editor => (false, None),
+            Scope::Dropdown { field } => (true, field.clone()),
+        };
+        self.items.get_or_make(w, item, |w| ExtState { record: w.signal(record), record_name: w.signal(None), lookup: w.own_sub(), chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None), dropdown, field: w.signal(field) })
     }
 
     /// What an editor saves: its settings with the Record it shows and the schema chosen now
     /// (RX73).
     pub fn settings(&self, w: &World, item: ItemId, def: &ExtensionsDef) -> ExtensionsDef {
         match self.items.get(w, item) {
-            Some(s) => ExtensionsDef { record: w.peek(s.record).flatten(), schema: w.peek(s.chosen).flatten(), ..def.clone() },
+            Some(s) => {
+                let scope = if s.dropdown { Scope::Dropdown { field: w.peek(s.field).flatten() } } else { Scope::Editor };
+                ExtensionsDef { record: w.peek(s.record).flatten(), schema: w.peek(s.chosen).flatten(), scope, sub: def.sub }
+            }
             None => def.clone(),
         }
     }
@@ -329,8 +359,10 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
     });
     let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual { fill: kit::SURFACE, radius: 8.0, ..Visual::NONE });
     let col = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(10.0).gap(8.0), Visual::NONE);
-    let h = w.label(col, LayoutStyle::default(), kit::text(20.0, kit::INK), "Extension Editor");
-    w.semantics(h, Semantics { role: Role::Label, name: Some("Extension Editor".into()), ..Default::default() });
+    // Its heading (RX6).
+    let heading = if st.dropdown { "Dropdown Sand" } else { "Extension Editor" };
+    let h = w.label(col, LayoutStyle::default(), kit::text(20.0, kit::INK), heading);
+    w.semantics(h, Semantics { role: Role::Label, name: Some(heading.into()), ..Default::default() });
     // The Record (RX7): its title, the name it was picked under, or "Selected Record" while
     // neither is known here.
     let head = w.schema.id("head");
@@ -563,6 +595,32 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
         });
         let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).gap(12.0), Visual::NONE);
         w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| w.read(record).and_then(|r| cells.name.map(|f| w.cell(r, f).display())).unwrap_or_default());
+        if s.dropdown {
+            // A Dropdown Sand: one button per choice field that is not archived (RX27), built
+            // again when the row shows another schema or the schema changes.
+            let fields = w.node(row, NodeKind::Box, LayoutStyle::row().gap(8.0), Visual::NONE);
+            let s2 = s.clone();
+            w.effect(move |w| {
+                let Some(r) = w.read(record) else { return };
+                let Some(sch) = cells.schema.and_then(|f| schema_of(&w.cell(r, f))) else { return };
+                w.untrack(|w| {
+                    for f in sch.fields.iter().filter(|f| !f.archived && f.kind.has_choices()) {
+                        let (s3, id, field) = (s2.clone(), sch.id, Arc::<str>::from(f.id.as_str()));
+                        kit::button(w, fields, &format!("{} · {}", f.name, f.kind.label()), move |w| {
+                            // Choosing with draft edits (RX28).
+                            if w.peek(s3.draft).is_some_and(|d| !d.is_empty()) {
+                                w.set(s3.message, Some(Arc::from("Apply or discard your draft first")));
+                                return;
+                            }
+                            w.set(s3.message, None);
+                            w.set(s3.field, Some(field.clone()));
+                            w.set(s3.chosen, Some(id));
+                        });
+                    }
+                });
+            });
+            return row;
+        }
         let s2 = s.clone();
         kit::text_button(
             w,
@@ -635,9 +693,17 @@ fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cell
     w.effect(move |w| {
         let sch = w.read(schema);
         let can = w.read(writable);
+        // A Dropdown Sand shows its one field (RX69).
+        let only = if s.dropdown { Some(w.get(s.field)) } else { None };
         let Some(sch) = sch else { return };
         w.untrack(|w| {
-            for f in sch.fields.iter().cloned() {
+            if let Some(field) = &only
+                && !sch.fields.iter().any(|f| !f.archived && f.kind.has_choices() && field.as_deref() == Some(f.id.as_str()))
+            {
+                kit::label(w, fields_box, 13.0, kit::DANGER, "Field unavailable");
+                return;
+            }
+            for f in sch.fields.iter().filter(|f| only.as_ref().is_none_or(|field| field.as_deref() == Some(f.id.as_str()))).cloned() {
                 let current = current_of(w, &s, values, &f.id);
                 // An archived field shows only while it holds a value, read-only (RX31).
                 if f.archived && !holds(current.as_ref()) {
@@ -724,6 +790,7 @@ fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cell
                 if w.peek(s2.waiting).unwrap_or(false) || w.peek(s2.draft).is_some_and(|d| !d.is_empty()) {
                     return;
                 }
+                w.set(s2.field, None);
                 w.set(s2.chosen, None);
             });
             if editable {

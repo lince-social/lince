@@ -378,7 +378,7 @@ fn extensions() {
     let (mut build_runs, mut key_runs) = (0, 0);
     for _ in 0..20 {
         let (mut d, r) = setup();
-        d.w().add_item(1, "Extension Editor", r.builder(Kind::Extensions(ExtensionsDef { record: None, sub: SUB, schema: None })));
+        d.w().add_item(1, "Extension Editor", r.builder(Kind::Extensions(ExtensionsDef::editor(None, SUB, None))));
         d.place(1, [0.0, 0.0], lince_tools_records::ext::SIZE, Lod::Live);
         d.focus = Some(1);
         let (us, runs) = timed_popups(&mut d);

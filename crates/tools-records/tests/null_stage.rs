@@ -174,7 +174,7 @@ fn the_record_castle_takes_the_keyboard_through_the_real_stage_and_narrows_its_q
 fn the_extension_editor_opens_its_schema_form_from_the_keyboard_through_the_real_stage() {
     // RX55 ("New schema" from the keyboard: Tab reaches it, Enter presses it), RX56 (the form's
     // name field takes what is typed), RX11 and RX13 changed (nothing composed at rest: no polling)
-    let mut rig = start_with(Kind::Extensions(ExtensionsDef { record: None, sub: SUB, schema: None }));
+    let mut rig = start_with(Kind::Extensions(ExtensionsDef::editor(None, SUB, None)));
     let asked = || rig.requests.lock().unwrap().iter().any(|r| matches!(r, Request::Subscribe { sub: SUB, query, .. } if &**query == "extension schemas"));
     assert!(wait(asked), "the editor's query is open");
     rig.bus.send(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: SUB, rev: 1, total: 0, keys: Arc::from(Vec::<u64>::new()), window: 0..0, rows: Arc::from(Vec::new()) })) });

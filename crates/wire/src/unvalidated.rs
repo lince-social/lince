@@ -49,6 +49,9 @@ pub mod path {
     /// (`crates/world/src/effect/mesh.rs`, `Stage::set_effect_mesh` in
     /// `crates/stage/src/stage/spatial/install.rs`, render's DR-104).
     pub const MESH_EFFECT: &str = "mesh-effect";
+    /// A placement cut by the box of the Sand it is inside: a clip record of the Stage's own named
+    /// in the placement's root (`crates/stage/src/shell/containers.rs`, shell's DS-134).
+    pub const PLACEMENT_CLIP: &str = "placement-clip";
 }
 
 /// Every gated path: its name and what runs on the GPU when the gate is on.
@@ -62,6 +65,7 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::SHADOW, "one root-direct Shadow prim per placement in a stream of the Stage's own, drawn by one more command for each row shown at Summary or Live and each window; the Stage's styles 3 to 34"),
     (path::WINDOW_UNMAP, "a swapchain whose window has no buffer attached while it is hidden: no frame is presented until the parent configured the window again"),
     (path::MESH_EFFECT, "meshes of up to 4,096 vertices made on the CPU from a user's functions, added to a World's mesh arena and drawn as item bodies by the World's passes; mesh pictures decoded as images"),
+    (path::PLACEMENT_CLIP, "placement roots that name a clip record (the root-level clip of prim.wgsl, which no frame has drawn with): every prim of a Sand's member is cut by the Sand's box in the vertex and fragment stages"),
 ];
 
 /// Whether the gate is open: `LINCE_UNVALIDATED_GPU=1` when the process first asked.
@@ -81,9 +85,9 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 9);
+        assert_eq!(PATHS.len(), 10);
     }
 }

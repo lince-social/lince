@@ -28,19 +28,36 @@
 //! past its own). The Stage saves nothing of this: the rules and the membership are the
 //! Program's to keep (a setting of each placement).
 //!
-//! **Not here** (DS-123): overflow. The rules carry Clip and Scroll, and the Stage shows every
-//! member whole: cutting a placement by another's box is a placement-level clip nobody has
-//! drawn with yet (render's path), and a scroll offset comes with it. Program windows are not
-//! members.
+//! **Overflow** (DS-134), per axis. Visible: members show past the container's box.
+//! - **Scroll:** the container keeps an offset ([`Layouts`]' `scroll`), taken from every
+//!   member's place when it is placed, inside what the members' extent leaves ([`scroll_max`],
+//!   found at each solve). The wheel over the container or over a member that takes none moves
+//!   it ([`Stage::layout_scroll_by`], [`Stage::layout_wheel_in`]): the members are carried to
+//!   their new places as when the container is dragged, with no solving. Placement work only.
+//!   The offset is not saved: a container starts unscrolled.
+//! - **Clip** (and the cut of Scroll): every element inside a container that clips or scrolls
+//!   on an axis is cut by that container's box on that axis — by all such boxes above it,
+//!   which is one rectangle ([`clip_rect`], in the element's own space) in a clip record of
+//!   the Stage's own that the element's root names ([`Stage::layout_clips`]). The records
+//!   change at a solve and at a scroll, never while a container is dragged (the members ride
+//!   with it, so their cuts stay where they are in their own space). A member under the
+//!   pointer is lifted out of its cut until it is dropped; a cut member is hit only where it
+//!   shows ([`Stage::layout_shows`]). **This is the root-level clip of `prim.wgsl`, which no
+//!   frame has drawn with: it runs only behind `lince_wire::unvalidated`
+//!   (`path::PLACEMENT_CLIP`). With the gate off no record is written and no root names one:
+//!   members show whole, scrolled or not.** An element standing turned is never cut.
+//!
+//! Program windows are not members.
 
 mod rows;
 
 use std::collections::HashMap;
 
 use crate::host::Host;
+use crate::scene::types::ClipGpu;
 use crate::stage::Stage;
 use lince_wire::ItemId;
-use lince_wire::container::{Flow, LayoutRules, MAX_DEPTH, Sizing};
+use lince_wire::container::{Flow, LayoutRules, MAX_DEPTH, Overflow, Sizing};
 
 /// One element of a layout tree, for [`solve`].
 #[derive(Clone, Debug, PartialEq)]
@@ -197,6 +214,92 @@ pub fn solve(nodes: &mut [Node], order: &[usize]) {
     // measured from its top-left, which stays.
 }
 
+/// The extent `index`'s members take where they are placed now, with the padding round them
+/// (what [`arrange`] returns, with nothing placed again).
+pub fn extent_of(nodes: &[Node], index: usize) -> [f32; 2] {
+    let pad = nodes[index].rules.padding;
+    let mut extent = [2.0 * pad, 2.0 * pad];
+    for &c in &nodes[index].children {
+        for axis in 0..2 {
+            extent[axis] = extent[axis].max(nodes[c].offset[axis] + nodes[c].size[axis] + pad);
+        }
+    }
+    extent
+}
+
+/// How far a container's members can be scrolled on each axis, px: what their extent (with the
+/// padding round them) has past the container's own size, on the axes whose overflow is Scroll;
+/// 0 on the others.
+pub fn scroll_max(rules: &LayoutRules, size: [f32; 2], extent: [f32; 2]) -> [f32; 2] {
+    let axis = |a: usize| if rules.overflow[a] == Overflow::Scroll && extent[a].is_finite() && size[a].is_finite() { (extent[a] - size[a]).max(0.0) } else { 0.0 };
+    [axis(0), axis(1)]
+}
+
+/// A scroll offset moved by `delta` inside `0..=max`, per axis.
+pub fn scrolled(at: [f32; 2], delta: [f32; 2], max: [f32; 2]) -> [f32; 2] {
+    let axis = |a: usize| {
+        let to = at[a] + delta[a];
+        if to.is_finite() { to.clamp(0.0, max[a].max(0.0)) } else { at[a].clamp(0.0, max[a].max(0.0)) }
+    };
+    [axis(0), axis(1)]
+}
+
+/// How far past an element's own box its clip reaches on an axis nothing cuts, px of the element:
+/// more than any size a rule may name ([`lince_wire::container::LIMIT`]), and small enough for the
+/// rectangle's centre to stay exact to a sixteenth of a px in `f32`.
+pub const CLIP_FREE: f64 = 1.0e6;
+
+/// The placement-level clip of an element, in its own space (its top-left the origin, its own
+/// px): `[x, y, w, h]`. `cut` is the world interval that cuts it on each axis (`None`: nothing
+/// cuts it there); `tl` is the element's top-left in the world, `size` its box, `scale` its
+/// scale. `None` when nothing cuts it on either axis, or a number is not finite: no clip.
+pub fn clip_rect(cut: [Option<[f64; 2]>; 2], tl: [f64; 2], size: [f32; 2], scale: f64) -> Option<[f32; 4]> {
+    if cut[0].is_none() && cut[1].is_none() {
+        return None;
+    }
+    if !(scale.is_finite() && scale > 1e-9) {
+        return None;
+    }
+    let mut rect = [0.0f32; 4];
+    for axis in 0..2 {
+        let (lo, hi) = match cut[axis] {
+            Some([a, b]) => ((a - tl[axis]) / scale, (b - tl[axis]) / scale),
+            None => (-CLIP_FREE, f64::from(size[axis]) + CLIP_FREE),
+        };
+        if !(lo.is_finite() && hi.is_finite()) {
+            return None;
+        }
+        // Kept inside what `f32` holds exactly enough; an interval that ends before it starts
+        // (the boxes above do not meet) is empty: nothing of the element shows.
+        let lo = lo.clamp(-CLIP_FREE, 2.0 * CLIP_FREE);
+        let hi = hi.clamp(lo, 2.0 * CLIP_FREE);
+        rect[axis] = lo as f32;
+        rect[axis + 2] = (hi - lo) as f32;
+    }
+    Some(rect)
+}
+
+/// What cuts the members of a container whose box is the world interval `own` on each axis and
+/// whose rules are `rules`, itself cut by `above`: on an axis the container clips or scrolls,
+/// its own interval met with what cuts it; on the others, what cuts it.
+pub fn cut_below(above: [Option<[f64; 2]>; 2], own: [[f64; 2]; 2], rules: &LayoutRules) -> [Option<[f64; 2]>; 2] {
+    let mut cut = above;
+    for axis in 0..2 {
+        if rules.overflow[axis] == Overflow::Visible {
+            continue;
+        }
+        let [lo, hi] = own[axis];
+        cut[axis] = Some(match above[axis] {
+            Some([a, b]) => {
+                let lo = lo.max(a);
+                [lo, hi.min(b).max(lo)]
+            }
+            None => [lo, hi],
+        });
+    }
+    cut
+}
+
 /// The layouts the Stage holds.
 #[derive(Debug, Default)]
 pub(crate) struct Layouts {
@@ -205,17 +308,51 @@ pub(crate) struct Layouts {
     parent: HashMap<ItemId, ItemId>,
     /// Container → members, in flow order.
     members: HashMap<ItemId, Vec<ItemId>>,
-    /// Each member's top-left in its container as last placed, px of the container.
+    /// Each member's top-left in its container as last placed, px of the container, before the
+    /// container's scroll is taken from it.
     offset: HashMap<ItemId, [f32; 2]>,
+    /// Container → how far its members are scrolled, px of the container (absent: not at all).
+    scroll: HashMap<ItemId, [f32; 2]>,
+    /// Container → how far they can be, from its last solve (absent: it does not scroll).
+    scroll_max: HashMap<ItemId, [f32; 2]>,
+    /// Element → the clip record its root names (the gated placement clip; empty with the gate
+    /// off).
+    clips: HashMap<ItemId, u32>,
+    /// The member under the pointer: not cut by what is above it until it is dropped.
+    lifted: Option<ItemId>,
     /// A solve is placing members: what their moves report is not a change.
     placing: bool,
     /// Trees solved so far.
     pub solved: u64,
+    /// Scroll steps that moved a container's members.
+    pub scrolls: u64,
+    /// Clip records written (the gated placement clip).
+    pub clip_writes: u64,
 }
 
 impl Layouts {
     fn concerns(&self, item: ItemId) -> bool {
         self.parent.contains_key(&item) || self.members.contains_key(&item)
+    }
+
+    /// How far `container`'s members are scrolled.
+    fn scroll_of(&self, container: ItemId) -> [f32; 2] {
+        self.scroll.get(&container).copied().unwrap_or([0.0, 0.0])
+    }
+
+    /// The nearest container from `item` outward (itself first) that scrolls its members.
+    fn scroller_of(&self, item: ItemId) -> Option<ItemId> {
+        if self.scroll_max.is_empty() {
+            return None;
+        }
+        let mut at = item;
+        for _ in 0..=MAX_DEPTH {
+            if self.scroll_max.contains_key(&at) {
+                return Some(at);
+            }
+            at = *self.parent.get(&at)?;
+        }
+        None
     }
 
     /// The outermost container `item` is inside (itself when nothing contains it), and how deep
@@ -246,6 +383,9 @@ impl Layouts {
                 m.retain(|&c| c != item);
                 if m.is_empty() {
                     self.members.remove(&p);
+                    // Nothing left to scroll.
+                    self.scroll.remove(&p);
+                    self.scroll_max.remove(&p);
                 }
             }
             self.offset.remove(&item);
@@ -290,6 +430,8 @@ impl<H: Host> Stage<H> {
             self.shell.layouts.detach(item);
             if root != item {
                 self.layout_solve(root);
+                // Nothing above it cuts it or what is inside it any more.
+                self.layout_clips(item);
             }
             return Ok(());
         };
@@ -323,9 +465,11 @@ impl<H: Host> Stage<H> {
         self.area_body_leave_item(container);
         let old_root = self.shell.layouts.root_of(item).0;
         self.shell.layouts.detach(item);
-        // Where it is now, measured from the container's corner.
+        // Where it is now, measured from the container's corner (past what the container is
+        // scrolled by: a member's place is kept unscrolled).
+        let scroll = self.shell.layouts.scroll_of(container);
         let offset = match (self.layout_frame(item), self.layout_frame(container)) {
-            (Some((tl, _, _)), Some((ctl, _, s))) => [((tl[0] - ctl[0]) / s.max(1e-9)) as f32, ((tl[1] - ctl[1]) / s.max(1e-9)) as f32],
+            (Some((tl, _, _)), Some((ctl, _, s))) => [((tl[0] - ctl[0]) / s.max(1e-9)) as f32 + scroll[0], ((tl[1] - ctl[1]) / s.max(1e-9)) as f32 + scroll[1]],
             _ => [0.0, 0.0],
         };
         let l = &mut self.shell.layouts;
@@ -393,12 +537,23 @@ impl<H: Host> Stage<H> {
         let root = self.shell.layouts.root_of(item).0;
         self.shell.layouts.detach(item);
         self.shell.layouts.rules.remove(&item);
-        for c in self.shell.layouts.members.remove(&item).unwrap_or_default() {
-            self.shell.layouts.parent.remove(&c);
-            self.shell.layouts.offset.remove(&c);
+        self.shell.layouts.scroll.remove(&item);
+        self.shell.layouts.scroll_max.remove(&item);
+        if self.shell.layouts.lifted == Some(item) {
+            self.shell.layouts.lifted = None;
+        }
+        let freed = self.shell.layouts.members.remove(&item).unwrap_or_default();
+        for c in &freed {
+            self.shell.layouts.parent.remove(c);
+            self.shell.layouts.offset.remove(c);
         }
         if root != item {
             self.layout_solve(root);
+        }
+        // Its own cut goes, and nothing of it cuts what was inside it.
+        self.layout_clips(item);
+        for c in freed {
+            self.layout_clips(c);
         }
     }
 
@@ -409,11 +564,17 @@ impl<H: Host> Stage<H> {
         if self.shell.layouts.placing || !self.shell.layouts.concerns(item) {
             return;
         }
+        // Dropped: what is above it cuts it again (the solve below writes its cut).
+        if self.shell.layouts.lifted == Some(item) {
+            self.shell.layouts.lifted = None;
+        }
         if let Some(&container) = self.shell.layouts.parent.get(&item)
             && let (Some((tl, size, _)), Some((ctl, _, s))) = (self.layout_frame(item), self.layout_frame(container))
         {
             let s = s.max(1e-9);
-            let offset = [((tl[0] - ctl[0]) / s) as f32, ((tl[1] - ctl[1]) / s) as f32];
+            // Its place is kept unscrolled: what the container is scrolled by is added back.
+            let scroll = self.shell.layouts.scroll_of(container);
+            let offset = [((tl[0] - ctl[0]) / s) as f32 + scroll[0], ((tl[1] - ctl[1]) / s) as f32 + scroll[1]];
             let flow = self.shell.layouts.rules.get(&container).map_or(Flow::Free, |r| r.flow);
             let centre = [offset[0] + size[0] * 0.5, offset[1] + size[1] * 0.5];
             // Its turn: before the first other member whose centre lies past its own.
@@ -448,9 +609,25 @@ impl<H: Host> Stage<H> {
         self.layout_solve(item);
     }
 
-    /// `item` moves under the pointer: what is inside it goes with it, each member at its offset
-    /// from its container's corner. No solving. One map lookup for an element with no members.
+    /// `item` moves under the pointer: what is inside it goes with it (`layout_carry`). No
+    /// solving. Two map lookups for an element with no members and no cut.
     pub(crate) fn layout_ride(&mut self, item: ItemId) {
+        if self.shell.layouts.placing {
+            return;
+        }
+        // A member that is cut and moves under the pointer is lifted out of its cut until it is
+        // dropped (`layout_moved`): it shows whole wherever it is dragged (DS-134; only with the
+        // gated placement clip: no element has a clip record otherwise).
+        if self.shell.layouts.clips.contains_key(&item) && self.shell.layouts.lifted != Some(item) {
+            self.shell.layouts.lifted = Some(item);
+            self.layout_clips(item);
+        }
+        self.layout_carry(item);
+    }
+
+    /// Carries what is inside `item` to where `item` is now: each member at its offset from its
+    /// container's corner, less what the container is scrolled by. No solving.
+    fn layout_carry(&mut self, item: ItemId) {
         if self.shell.layouts.placing || !self.shell.layouts.members.contains_key(&item) {
             return;
         }
@@ -458,8 +635,10 @@ impl<H: Host> Stage<H> {
         let mut stack = vec![(item, 0usize)];
         while let Some((container, depth)) = stack.pop() {
             let Some((ctl, _, s)) = self.layout_frame(container) else { continue };
+            let scroll = self.shell.layouts.scroll_of(container);
             for member in self.shell.layouts.members.get(&container).cloned().unwrap_or_default() {
                 let (Some(o), Some((_, size, _))) = (self.shell.layouts.offset.get(&member).copied(), self.layout_frame(member)) else { continue };
+                let o = [o[0] - scroll[0], o[1] - scroll[1]];
                 let centre = [ctl[0] + (f64::from(o[0]) + f64::from(size[0]) * 0.5) * s, ctl[1] + (f64::from(o[1]) + f64::from(size[1]) * 0.5) * s];
                 self.move_item(member, centre[0], centre[1]);
                 // What rests beside the member's own points goes with it too (DS-93).
@@ -522,17 +701,44 @@ impl<H: Host> Stage<H> {
             k += 1;
         }
         if nodes.len() == 1 {
+            // Nothing inside it any more: nothing to scroll.
+            self.shell.layouts.scroll.remove(&root);
+            self.shell.layouts.scroll_max.remove(&root);
             return;
         }
         let order: Vec<usize> = (0..nodes.len()).collect();
         solve(&mut nodes, &order);
         self.shell.layouts.solved += 1;
+        // Scroll (DS-134): how far each container's members can go now, and where they are
+        // inside that. A container that no longer scrolls, or whose members now fit, is back at
+        // its start.
+        let mut shift: Vec<[f32; 2]> = vec![[0.0, 0.0]; nodes.len()];
+        for i in 0..nodes.len() {
+            if nodes[i].children.is_empty() {
+                continue;
+            }
+            let max = scroll_max(&nodes[i].rules, nodes[i].size, extent_of(&nodes, i));
+            let l = &mut self.shell.layouts;
+            if max == [0.0, 0.0] {
+                l.scroll.remove(&items[i]);
+                l.scroll_max.remove(&items[i]);
+                continue;
+            }
+            l.scroll_max.insert(items[i], max);
+            let at = scrolled(l.scroll_of(items[i]), [0.0, 0.0], max);
+            if at == [0.0, 0.0] {
+                l.scroll.remove(&items[i]);
+            } else {
+                l.scroll.insert(items[i], at);
+            }
+            shift[i] = at;
+        }
         self.shell.layouts.placing = true;
         for i in 0..nodes.len() {
             let (size, own) = (nodes[i].size, nodes[i].own);
             let corner = match nodes[i].parent {
                 None => corners[0],
-                Some(p) => [corners[p][0] + f64::from(nodes[i].offset[0]) * s, corners[p][1] + f64::from(nodes[i].offset[1]) * s],
+                Some(p) => [corners[p][0] + f64::from(nodes[i].offset[0] - shift[p][0]) * s, corners[p][1] + f64::from(nodes[i].offset[1] - shift[p][1]) * s],
             };
             corners[i] = corner;
             if nodes[i].parent.is_some() {
@@ -555,6 +761,206 @@ impl<H: Host> Stage<H> {
             }
         }
         self.shell.layouts.placing = false;
+        // What cuts each element of the tree, now that every box is final (the gated clip).
+        self.layout_clips(root);
+    }
+
+    // ── overflow: scroll (DS-134) ────────────────────────────────────────────────────────────
+
+    /// Trees solved, scroll steps that moved members, and clip records written, so far.
+    pub fn layout_counts(&self) -> (u64, u64, u64) {
+        let l = &self.shell.layouts;
+        (l.solved, l.scrolls, l.clip_writes)
+    }
+
+    /// Whether any container scrolls its members: the wheel's test before it looks further.
+    pub(crate) fn layout_has_scrollers(&self) -> bool {
+        !self.shell.layouts.scroll_max.is_empty()
+    }
+
+    /// Whether the wheel over `item` belongs to a container that scrolls its members: `item`
+    /// itself or one it is inside.
+    pub(crate) fn layout_scrolls(&self, item: ItemId) -> bool {
+        self.shell.layouts.scroller_of(item).is_some()
+    }
+
+    /// How far `container`'s members are scrolled and how far they can be, px of the container
+    /// (`None`: it does not scroll).
+    pub fn layout_scroll(&self, container: ItemId) -> Option<([f32; 2], [f32; 2])> {
+        let l = &self.shell.layouts;
+        l.scroll_max.get(&container).map(|&max| (l.scroll_of(container), max))
+    }
+
+    /// A wheel step of `delta` px over `item`: from `item` outward, the nearest container that
+    /// scrolls its members and can still move by it takes the step (as scrollers inside an
+    /// element do). Its members are carried to their new places and, with the gated clip, cut
+    /// again. `true` when something moved; at every limit nothing does.
+    pub(crate) fn layout_scroll_by(&mut self, item: ItemId, delta: [f32; 2]) -> bool {
+        if self.shell.layouts.placing {
+            return false;
+        }
+        let mut from = item;
+        for _ in 0..=MAX_DEPTH {
+            let Some(container) = self.shell.layouts.scroller_of(from) else {
+                return false;
+            };
+            let l = &mut self.shell.layouts;
+            let max = l.scroll_max.get(&container).copied().unwrap_or([0.0, 0.0]);
+            let at = l.scroll_of(container);
+            let to = scrolled(at, delta, max);
+            if to != at {
+                if to == [0.0, 0.0] {
+                    l.scroll.remove(&container);
+                } else {
+                    l.scroll.insert(container, to);
+                }
+                l.scrolls += 1;
+                self.layout_carry(container);
+                self.layout_clips(container);
+                return true;
+            }
+            // At its limit: the next one outward.
+            let Some(&outer) = self.shell.layouts.parent.get(&container) else {
+                return false;
+            };
+            from = outer;
+        }
+        false
+    }
+
+    /// A wheel step at world point `world` of view `view`, where no element took it (a
+    /// container's own box may let the pointer through): the topmost container there that
+    /// scrolls its members and that the view draws at Live takes it. `None` when no such
+    /// container is under the point (the wheel is the canvas's); `Some(moved)` otherwise.
+    pub(crate) fn layout_wheel_in(&mut self, view: u32, world: [f64; 2], delta: [f32; 2]) -> Option<bool> {
+        use crate::shell::placements::pl_flags;
+        let v = self.shell.views.get(view as usize)?;
+        let pl = &self.shell.placements;
+        let mut top: Option<(u32, ItemId)> = None;
+        for &container in self.shell.layouts.scroll_max.keys() {
+            let Some(row) = self.item_row(container) else { continue };
+            let i = row as usize;
+            if pl.workspace[i] != v.workspace || pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0 || v.level_of(row) < lince_wire::Lod::Live {
+                continue;
+            }
+            if world[0] < pl.bx0[i] || world[0] > pl.bx1[i] || world[1] < pl.by0[i] || world[1] > pl.by1[i] {
+                continue;
+            }
+            if top.is_none_or(|(rank, _)| pl.z_rank[i] > rank) {
+                top = Some((pl.z_rank[i], container));
+            }
+        }
+        let (_, container) = top?;
+        Some(self.layout_scroll_by(container, delta))
+    }
+
+    // ── overflow: clip (DS-134; the gated placement clip) ────────────────────────────────────
+
+    /// Whether item-space point `local` of row `row` shows through the row's placement clip
+    /// (a row with none shows everywhere): a cut member is hit only where it shows.
+    pub(crate) fn layout_shows(&self, row: crate::shell::placements::Row, local: [f32; 2]) -> bool {
+        let slot = self.shell.placements.clip.get(row as usize).copied().unwrap_or(0);
+        if slot == 0 {
+            return true;
+        }
+        let r = self.tables.clips.get(slot).rect;
+        local[0] >= r[0] && local[1] >= r[1] && local[0] <= r[0] + r[2] && local[1] <= r[1] + r[3]
+    }
+
+    /// Writes the placement clip of every element of the tree `item` belongs to: each is cut,
+    /// on every axis, by the boxes of the containers above it that clip or scroll on that axis
+    /// ([`cut_below`], [`clip_rect`]); the member under the pointer and what nothing cuts have
+    /// no clip. One record and one root write per element whose cut changed; nothing for one
+    /// whose cut is what it was.
+    ///
+    /// **Gated** (`lince_wire::unvalidated`, `path::PLACEMENT_CLIP`): the root-level clip of
+    /// `prim.wgsl` has never been drawn with. With the gate off this returns at once, no record
+    /// exists and every root's clip slot stays 0.
+    pub(crate) fn layout_clips(&mut self, item: ItemId) {
+        if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PLACEMENT_CLIP) {
+            return;
+        }
+        let (root, _) = self.shell.layouts.root_of(item);
+        let mut stack: Vec<(ItemId, [Option<[f64; 2]>; 2], usize)> = vec![(root, [None, None], 0)];
+        while let Some((at, above, depth)) = stack.pop() {
+            let above = if self.shell.layouts.lifted == Some(at) { [None, None] } else { above };
+            self.layout_clip_set(at, above);
+            if depth >= MAX_DEPTH {
+                continue;
+            }
+            let Some(members) = self.shell.layouts.members.get(&at).cloned() else { continue };
+            let below = match self.layout_frame(at) {
+                Some((tl, size, s)) => {
+                    let rules = self.shell.layouts.rules.get(&at).copied().unwrap_or_default();
+                    let own = [[tl[0], tl[0] + f64::from(size[0]) * s], [tl[1], tl[1] + f64::from(size[1]) * s]];
+                    cut_below(above, own, &rules)
+                }
+                None => above,
+            };
+            for member in members {
+                stack.push((member, below, depth + 1));
+            }
+        }
+    }
+
+    /// Gives `item`'s placement the clip that `cut` leaves of it, or takes its clip away when
+    /// nothing cuts it (or it stands turned, or no clip slot is left: it shows whole). Called
+    /// only behind the gate ([`Stage::layout_clips`]).
+    fn layout_clip_set(&mut self, item: ItemId, cut: [Option<[f64; 2]>; 2]) {
+        let had = self.shell.layouts.clips.get(&item).copied();
+        let Some(row) = self.item_row(item) else {
+            // Its element is gone: the record goes back once no frame can read it.
+            if let Some(slot) = had {
+                self.shell.layouts.clips.remove(&item);
+                let last = self.gfx.last_submitted();
+                self.tables.clips.free(slot, last);
+            }
+            return;
+        };
+        let i = row as usize;
+        let rect = match self.layout_frame(item) {
+            Some((tl, size, s)) if !self.shell.placements.resolved[i].is_rotated() => clip_rect(cut, tl, size, s),
+            _ => None,
+        };
+        let slot = match (rect, had) {
+            (None, None) => return,
+            (None, Some(slot)) => {
+                self.shell.layouts.clips.remove(&item);
+                let last = self.gfx.last_submitted();
+                self.tables.clips.free(slot, last);
+                0
+            }
+            (Some(rect), _) => {
+                let record = ClipGpu { rect, ..Default::default() };
+                let slot = match had {
+                    Some(slot) => {
+                        if self.tables.clips.get(slot) == record && self.shell.placements.clip[i] == slot {
+                            return;
+                        }
+                        slot
+                    }
+                    None => {
+                        // No slot left in the Stage's part of the table: it shows whole.
+                        let Some(slot) = self.tables.clips.alloc() else {
+                            self.counters.requests_ignored += 1;
+                            return;
+                        };
+                        self.shell.layouts.clips.insert(item, slot);
+                        slot
+                    }
+                };
+                self.tables.clips.write(slot, record);
+                self.shell.layouts.clip_writes += 1;
+                slot
+            }
+        };
+        // What it showed and what it shows now both lie inside its box.
+        let h = self.shell.placements.half_ext[i];
+        let bounds = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
+        self.shell.placements.clip[i] = slot;
+        self.tables.roots.write(row, self.shell.placements.root(row));
+        self.shell.mark_placements_changed(self.shell.placements.workspace[i]);
+        self.damage_row(row, &bounds);
     }
 }
 
@@ -619,6 +1025,60 @@ mod tests {
         let n = solved(nodes);
         assert_eq!((n[1].offset, n[2].offset), ([120.0, 80.0], [10.0, 10.0]));
         assert_eq!(n[0].size, [300.0, 200.0]);
+    }
+
+    #[test]
+    fn a_container_scrolls_by_what_its_members_have_past_its_box_on_its_scrolling_axes() {
+        let fixed = rules(Flow::Free, Sizing::Fixed, Sizing::Fixed);
+        let mut column = rules(Flow::Column, Sizing::Fixed, Sizing::Fixed);
+        column.overflow = [Overflow::Clip, Overflow::Scroll];
+        // Three members of 100 × 80 in a column 150 × 200: 10 + 3 × 80 + 2 × 5 + 10 = 270 tall.
+        let n = solved(tree(column, [150.0, 200.0], &[(fixed, [100.0, 80.0]), (fixed, [100.0, 80.0]), (fixed, [100.0, 80.0])]));
+        let extent = extent_of(&n, 0);
+        assert_eq!(extent, [120.0, 270.0]);
+        // The clipped axis does not scroll; the scrolling one by what does not fit.
+        assert_eq!(scroll_max(&n[0].rules, n[0].size, extent), [0.0, 70.0]);
+        // Members that fit leave nothing to scroll, and a container with no members is its padding.
+        assert_eq!(scroll_max(&n[0].rules, [150.0, 300.0], extent), [0.0, 0.0]);
+        assert_eq!(extent_of(&n, 1), [20.0, 20.0]);
+        // A step stays inside what can be scrolled, on each axis.
+        assert_eq!(scrolled([0.0, 0.0], [5.0, 30.0], [0.0, 70.0]), [0.0, 30.0]);
+        assert_eq!(scrolled([0.0, 30.0], [0.0, 100.0], [0.0, 70.0]), [0.0, 70.0]);
+        assert_eq!(scrolled([0.0, 30.0], [0.0, -100.0], [0.0, 70.0]), [0.0, 0.0]);
+        assert_eq!(scrolled([0.0, 30.0], [0.0, f32::NAN], [0.0, 70.0]), [0.0, 30.0]);
+    }
+
+    #[test]
+    fn a_member_is_cut_by_the_boxes_above_it_on_the_axes_they_clip() {
+        let mut clip_y = rules(Flow::Column, Sizing::Fixed, Sizing::Fixed);
+        clip_y.overflow = [Overflow::Visible, Overflow::Scroll];
+        let mut clip_both = clip_y;
+        clip_both.overflow = [Overflow::Clip, Overflow::Clip];
+        // A container at (100, 50), 200 × 300, cuts its members on y only.
+        let outer = cut_below([None, None], [[100.0, 300.0], [50.0, 350.0]], &clip_y);
+        assert_eq!(outer, [None, Some([50.0, 350.0])]);
+        // A member at (110, 20), 100 × 80, at scale 1: its own space starts 30 px above the cut.
+        let rect = clip_rect(outer, [110.0, 20.0], [100.0, 80.0], 1.0).expect("cut on y");
+        assert_eq!((rect[1], rect[3]), (30.0, 300.0));
+        assert!(rect[0] <= -1.0e5 && rect[0] + rect[2] >= 100.0 + 1.0e5, "free on x: {rect:?}");
+        // At scale 2 the same world interval is half as many of the member's px.
+        let rect = clip_rect(outer, [110.0, 20.0], [100.0, 80.0], 2.0).expect("cut on y");
+        assert_eq!((rect[1], rect[3]), (15.0, 150.0));
+        // A container inside it that clips both axes: its box met with what cuts it.
+        let inner = cut_below(outer, [[120.0, 220.0], [300.0, 400.0]], &clip_both);
+        assert_eq!(inner, [Some([120.0, 220.0]), Some([300.0, 350.0])]);
+        // Boxes that do not meet leave an empty interval: nothing shows.
+        let none = cut_below(outer, [[0.0, 10.0], [400.0, 500.0]], &clip_both);
+        assert_eq!(none[1], Some([400.0, 400.0]));
+        assert_eq!(clip_rect(none, [0.0, 400.0], [10.0, 100.0], 1.0).map(|r| r[3]), Some(0.0));
+        // Nothing cuts: no clip. A scale that is no scale: no clip.
+        assert_eq!(clip_rect([None, None], [0.0, 0.0], [10.0, 10.0], 1.0), None);
+        assert_eq!(clip_rect(outer, [0.0, 0.0], [10.0, 10.0], 0.0), None);
+        assert_eq!(clip_rect(outer, [f64::NAN, 0.0], [10.0, 10.0], 1.0).map(|r| r[1]), Some(50.0));
+        assert_eq!(clip_rect(outer, [0.0, f64::NAN], [10.0, 10.0], 1.0), None);
+        // A container that shows its overflow adds nothing.
+        let visible = rules(Flow::Row, Sizing::Fixed, Sizing::Fixed);
+        assert_eq!(cut_below(outer, [[0.0, 1.0], [0.0, 1.0]], &visible), outer);
     }
 
     #[test]

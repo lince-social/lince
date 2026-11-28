@@ -846,6 +846,11 @@ impl<H: Host> Stage<H> {
             if local[0] < 0.0 || local[1] < 0.0 || local[0] > 2.0 * h[0] || local[1] > 2.0 * h[1] {
                 continue;
             }
+            // A member the Sand it is inside cuts is hit only where it shows (DS-134; a row has a
+            // placement clip only with the gated clip on).
+            if pl.clip[i] != 0 && !self.layout_shows(row, local) {
+                continue;
+            }
             if let Some(hit) = self.hit_content(o, view, world, row, local, self.shell.views[view as usize].level_of(row), wheel, held) {
                 return Some(hit);
             }
@@ -2885,9 +2890,28 @@ impl<H: Host> Stage<H> {
                     self.seat.deliveries = out;
                     return;
                 }
+                // A Sand that scrolls its members (DS-134): the wheel over it, or over a member of
+                // it that takes none, moves them; at its end it stops there, as a scroller does.
+                Some(Hit::Item { item, .. }) if self.layout_scrolls(item) => {
+                    let moved = self.layout_scroll_by(item, native_scroll(&frame, shift));
+                    self.seat.reacted |= moved;
+                    return;
+                }
                 Some(Hit::Item { .. }) => return, // over an item's content that does not scroll: nothing
                 _ => {}
             }
+        }
+        // Over a Sand that scrolls its members, where nothing took the wheel (its own box may let
+        // the pointer through): its members move and the canvas does not zoom (DS-134). One test
+        // of an empty map while no Sand scrolls.
+        if kept.is_none()
+            && self.layout_has_scrollers()
+            && let Some((view, world)) = self.view_at(o, pos)
+            && !self.is_spatial(view)
+            && let Some(moved) = self.layout_wheel_in(view, world, native_scroll(&frame, shift))
+        {
+            self.seat.reacted |= moved;
+            return;
         }
         // Zoom around the point under the pointer: × 1.2 per step (proportionally for fine
         // steps and fingers), wheel up zooms in.

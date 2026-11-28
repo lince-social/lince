@@ -279,7 +279,9 @@ run at all; the unit tests beside the code have never run.
    same look as a slide (`row_slides_due` is the model: closed-form spring, a deadline of
    `input_deadline`, nothing at rest). Content keeps a leaving band's node for 700 ms. No GPU
    code.
-2. **Overflow of a container (Clip, Scroll).** `Placements::clip` is a `ClipGpu` slot in each
+2. **Overflow of a container (Clip, Scroll).** *Built later that night (DS-134; "The port's CJK
+   face and container overflow" at the end of this file): Scroll as written here; Clip as one
+   record per member in the member's own space, behind the gate.* `Placements::clip` is a `ClipGpu` slot in each
    root record and nothing sets it. Clip: one `ClipGpu` per container (its box, in world units,
    `node` 0), written when the container moves or is resized, its slot in every member's root.
    Whether the root-level clip draws correctly is render's to validate first (lavapipe), since no
@@ -1752,6 +1754,7 @@ use**, then run it on the GPU under the hang watcher, then take its name out of 
 | `volume-effect` | a volume effect's tile program — the engine's march loop (16, 32 or 64 steps, a constant bound) around the user's `shade(p, t)` — translated by naga, made into an effect pipeline on the `world-effects` worker and drawn in effect slices through the flat effect's ring, budget and Surface prim. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use**, with `LINCE_STAGE_EFFECT_ROOM=off` there as for the flat effects, and calibrate a slice of 64 steps against its worst case | `crates/world/src/effect/volume.rs` (`program`, `tile_wgsl`; four tests), `stage/spatial/volume.rs` (`show_volume_effect`, `tile_program`), three edits in `stage/spatial/effect.rs` (`next_mode`); the Program's `crates/next/src/effects/volume.rs` and one `match` in `adding.rs` (DR-93) | `show_volume_effect` returns `None`; the worker refuses a volume ("Volume effects are not available yet."); the Program shows no volume effect, as before |
 | `embedded-effect` | effect rings whose front image a Content image slot names (the slot's surface record written at each swap, the chunks that name it damaged), drawn by Content's own `Image` prims; the effect path's pipelines and slices, no new shader or pass. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** — above all that the slot names no texture before the first image and after `DropImage`, and that a ring retired by a resize is never sampled | `stage/spatial/effect/embedded.rs` (`show_embedded_effect`, `hide_embedded_effect`), ten edits in `stage/spatial/effect.rs` (`embed`), one line in `stage/images.rs` (`drop_image`), one arm in `stage/mod.rs`; wire `ShellRequest::EffectPreview`; Content `effect_preview.rs`; the Program's `effect_preview.rs`; Records' `shader_block.rs` (DR-94) | the request is counted as ignored; Content builds no preview node; a `wgsl` fence shows its source, as before |
 | `mesh-effect` | meshes of up to 4,096 vertices and 12,288 indices made on the CPU from a user's functions, added to a World's mesh arena (`Meshes::add`, the staged uploads) and drawn as item bodies by the World's own passes, the one replaced retired by the frame serial; and mesh pictures (PNG, at most 512 × 320) decoded and uploaded as images. No new shader, pass, pipeline, compute job or device command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** — a body set, replaced and given back while its World draws (the arena's ranges reused), in a spatial view with shadows on | `crates/world/src/effect/eval.rs` (the interpreter; three tests), `crates/world/src/effect/mesh.rs` (`build`, `shape`, `mesh_data`; four tests), `WorldSync::set_slab_mesh` (`crates/world/src/records.rs`), `Stage::set_effect_mesh`, `has_effect_mesh`, `item_workspace` (`stage/spatial/install.rs`); the Program's `crates/next/src/effects/mesh.rs` (`Plan`, `picture`, `preview`, `Bodies`), `adding.rs` (`Job::Bodies`, `match_mesh_bodies`), one block in `window.rs`; Content `effect_preview::MeshPreview`; Records' `shader_block.rs` (DR-104) | `set_effect_mesh` returns `false` and no mesh is built: a mesh effect shows flat on its item or on its material, a mesh fence shows its source, as before |
+| `placement-clip` | placement roots that name a clip record of the Stage's own (`RootGpu::m0.w`): the root-level clip of `prim.wgsl` — `clips[root.m0.w]` read against the root's frame in the vertex stage of the flat and the spatial paths, `clip_b` in the fragment stage — which has been in the shader since the first rounds and which no frame has ever drawn with. Every prim of a Sand's member (its chunks, its summary, its proxy, its shadow) is cut by the boxes of the Sands above it that clip or scroll. No new shader, pass or device command: table writes (`tables.clips`, `tables.roots`). **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** — a member half outside its Sand in a flat view and in a spatial one, a nested Sand, a member at another scale, an axis left free (the rectangle reaches 10⁶ px past the member: check the fragment's distance there), a record freed and reused, and a member whose rectangle is empty | `shell/containers.rs` (`layout_clips`, `layout_clip_set`, `layout_shows`; `clip_rect`, `cut_below` and their test), one line in `stage/input.rs` (`hit_in_view`); the Layout panel's `layout_container::overflow_note` (DS-134) | `layout_clips` returns at once: no record is allocated, every root's clip slot stays 0, and a Sand's members show whole past its box, scrolled or not, as before |
 
 **The mesh mode as geometry** (DR-104, 28 November night; code only, never compiled or run): the
 user's `generate_vertex`, `deform_vertex` and colour at a point are evaluated on the CPU, per
@@ -2030,3 +2033,36 @@ Two lines of `port-chunks.md`: `theme/cjk.rs` and the overflow left of `layout/e
   takes the face and drops the kept titles that hold its characters.
 - **Left:** the Stage's stand-in titles resolved before the face came (`stage/titles.rs`) keep
   their boxes until Content builds the item; nothing tells the Stage that the face came.
+
+**A container's overflow** (`layout/engine.rs`, DS-134; all in `shell/containers.rs`, with
+three hunks in `stage/input.rs`).
+- **Scroll** (placement work, on in every run): `Layouts::scroll` and `scroll_max`; the solve
+  finds how far each container's members can go (`scroll_max` over `extent_of`) and places
+  them less the offset; `layout_carry` (the old body of `layout_ride`) does the same without
+  solving. The wheel: one arm in `pointer_axis` for an element inside a scrolling container
+  that takes no wheel itself (`layout_scrolls`, `layout_scroll_by`), and one test before the
+  zoom for a container whose box lets the pointer through (`layout_has_scrollers`,
+  `layout_wheel_in`). `Stage::layout_scroll(container)` reads the offset and its limit;
+  `Stage::layout_counts()` the solves, scroll steps and clip writes. Not saved.
+- **Clip** (gated: `placement-clip` in "Gated GPU paths"): `layout_clips` walks a tree and
+  gives each element the rectangle the containers above leave of it (`cut_below`,
+  `clip_rect`), in a clip record of the Stage's own named by the element's root
+  (`layout_clip_set`: `tables.clips`, `placements.clip`, a root write, damage of its box).
+  Called at the end of a solve, after a scroll, when an element is taken out or forgotten, and
+  when a cut member starts moving under the pointer (`layout_ride` lifts it: no clip until
+  `layout_moved`). `layout_shows` keeps the pointer off the part cut away (`hit_in_view`).
+- **With the gate off** a scrolled container's members slide past its box: Scroll without its
+  cut. The Layout panel says so (`crates/tools-workspace/src/layout_container.rs`,
+  `overflow_note`).
+- **To check first when this compiles and runs:** (a) the wheel over a member below Live
+  passes through it (`hit_content`) and must reach the container by the second test; (b) a
+  scroll step on a container with many members is one root write and one `anchors_ride` per
+  member — measure it at 100 members; (c) `layout_clip_set` writes a root after
+  `resize_item`/`move_item` wrote it in the same solve: two writes of one root in a turn, one
+  upload; (d) the lifted member: `anchors_ride` is the only caller of `layout_ride` outside
+  this file, and it runs for a drag and for a resize under the pointer — a resize also lifts,
+  until the drop; (e) with the gate on, a member that is a Fit container whose size the solve
+  changes is cut by its new box only after `layout_clips` at the solve's end (same turn).
+- **Left:** the scroll offset is not saved and no scrollbar is drawn (nothing shows that a
+  Sand scrolls but its members moving); keys do not scroll a Sand; a spatial view's pick
+  ignores the cut; an element standing turned is never cut.

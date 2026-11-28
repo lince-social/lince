@@ -3268,7 +3268,7 @@ differently from what it says; **interim** something that stands in until a late
     dropped inside a row, a column or a grid goes before the first member whose centre lies
     past its own. The order is not saved by the Stage; the Program gives members in the saved
     scene's order (a dropped order is lost at a restart until the Program keeps one).
-  - **Not built: overflow.** Clip and Scroll are carried and saved; every member shows whole. A
+  - **Not built: overflow** (built since: DS-134). Clip and Scroll are carried and saved; every member shows whole. A
     member cut by its container's box needs the placement-level clip (`Placements::clip`, a
     `ClipGpu` slot in the root record), which no code sets today — render's shader path, never
     drawn with, so it is not switched on from here (the port's rule on unvalidated GPU paths).
@@ -3474,6 +3474,47 @@ differently from what it says; **interim** something that stands in until a late
   - **Placement motion only:** two table writes per step, no shader, pass or device command.
     Whether a node's opacity fades what it draws is render's existing `SetOpacity` path.
   - **Never compiled or run**; the weighing and the spring's timing are unit tests in the file.
+- **DS-134 — A container's overflow: Scroll is an offset of its members, Clip a rectangle in
+  each member's root, and the clip is gated** (`shell/containers.rs`; the product's
+  `layout/engine.rs`; what DS-123 left). Overflow is per axis (`LayoutRules::overflow`).
+  - **Scroll is placement work.** A container keeps an offset (`Layouts::scroll`), taken from
+    every member's place when the member is placed (`layout_solve`, `layout_carry`) and added
+    back when a place is read from where a member stands (`layout_moved`, `set_layout_parent`),
+    so a member's kept offset is always the unscrolled one. How far it goes is what the
+    members' extent has past the container's size on its scrolling axes (`scroll_max`, found
+    at every solve, which also brings the offset back inside it). The wheel: over a member or
+    over the container, where no region of the element takes it, the nearest container outward
+    that scrolls and can still move takes the step (`layout_scroll_by`, the rule scrollers
+    inside an element follow); at every limit the wheel ends there and the canvas does not
+    zoom. A container whose own box lets the pointer through is found by its box
+    (`layout_wheel_in`: the topmost one under the point that its view draws at Live). A step
+    carries the members as a drag of the container does: one root write per member, no solve.
+    The offset is not saved, and the Program is told nothing.
+  - **Clip is one rectangle per member, in the member's own space.** The shader reads a
+    root's clip in that root's frame (`prim.wgsl`: `clips[root.m0.w]` against `rf`), so a
+    container's box cannot be one record shared by its members, as DS-123 guessed: each cut
+    element has a record of its own in the Stage's part of the clip table, holding the
+    container's box seen from that element (`clip_rect`). Every container above that clips
+    or scrolls on an axis cuts on that axis; boxes one inside another meet in one interval
+    per axis (`cut_below`), so nesting needs no second record. An axis nothing cuts reaches a
+    million px past the element. Because the record is in the element's space, dragging a
+    container rewrites nothing: the cuts ride with the members. They are rewritten at a solve
+    and at a scroll, only where the rectangle changed.
+  - **The member under the pointer is lifted:** while it is dragged it has no clip (it can be
+    carried out of the container and seen), and takes its cut again when it is dropped.
+  - **A cut member is hit only where it shows** (`layout_shows`, one line in `hit_in_view`):
+    the part cut away lets the pointer through to what lies below.
+  - **Gated.** The root-level clip has been in the shader since the first rounds and no frame
+    has ever drawn with it, so it runs only with `LINCE_UNVALIDATED_GPU=1`
+    (`unvalidated::path::PLACEMENT_CLIP`). Off: `layout_clips` returns at once, no record is
+    allocated, every root's clip slot is 0, members show whole — scrolled or not, which looks
+    odd (they slide past the box) and is what the owner's order for this port asks for. The
+    Layout panel says which holds (`layout_container::overflow_note`).
+  - **Limits:** an element standing turned is never cut (its frame is not the container's);
+    program windows are not members; a spatial view picks without the cut; when the Stage's
+    clip slots run out an element shows whole (16,639 slots, shared with stand-in titles).
+  - **Never compiled or run**; the arithmetic (`scroll_max`, `scrolled`, `clip_rect`,
+    `cut_below`, `extent_of`) is unit tests in the file.
 - **Was not built before DS-122: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer

@@ -9,8 +9,11 @@
 //! Stage solves the layout and places the members (`lince_wire::container`, stage DS-123); this
 //! page only edits the rules and asks ([`Host`], the Program's side, which also saves them).
 //!
-//! Overflow (Clip, Scroll) is chosen and saved here and not applied yet: the Stage shows every
-//! member whole (stage DS-123); the page says so.
+//! Overflow is chosen and saved here, per axis. Scroll is carried out by the Stage (the wheel
+//! over the item moves what is inside it, stage DS-134). Cutting what does not fit at the item's
+//! box — Clip, and the cut of Scroll — is the Stage's placement clip, which runs only behind
+//! `lince_wire::unvalidated` until it has been validated; the page says which of the two holds
+//! ([`overflow_note`]).
 //!
 //! [`section`] is the page's rows inside the Layout panel's card; the state that outlives them —
 //! what the last action said — is [`Containers`], a World extension.
@@ -41,7 +44,16 @@ pub const BAD_NUMBER: &str = "Use numbers for the minimums, the maximums, the co
 pub const BAD_BOUNDS: &str = "Use minimums and maximums from 1 to 100000, each minimum at most its maximum.";
 pub const BAD_COLUMNS: &str = "Use 1 to 128 columns.";
 pub const BAD_SPACE: &str = "Use a padding and a gap from 0 to 100000.";
-pub const OVERFLOW_NOTE: &str = "Overflow is saved and not applied yet: items that do not fit show past the box.";
+/// What the page says of overflow while items are not cut at the box (the placement clip is
+/// behind the gate of unvalidated GPU paths).
+pub const OVERFLOW_NOTE: &str = "Scroll moves the items inside with the wheel. Cutting them at the box is not available yet: items that do not fit show past it.";
+/// What it says once they are.
+pub const OVERFLOW_NOTE_CUT: &str = "Clip cuts items that do not fit at the box. Scroll cuts them too and moves them with the wheel.";
+
+/// The page's line on overflow: whether items are cut at the box in this run.
+pub fn overflow_note() -> &'static str {
+    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PLACEMENT_CLIP) { OVERFLOW_NOTE_CUT } else { OVERFLOW_NOTE }
+}
 
 /// The Program's side: it keeps an item's rules with its saved placement and tells the Stage.
 pub trait Host {
@@ -244,7 +256,7 @@ pub fn section(w: &mut World, card: NodeIdx, item: ItemId) {
     let columns = field(w, space, "columns", f32::from(rules.columns));
     let padding = field(w, space, "padding", rules.padding);
     let gap = field(w, space, "gap", rules.gap);
-    look::paragraph(w, card, SMALL, MUTED, OVERFLOW_NOTE);
+    look::paragraph(w, card, SMALL, MUTED, overflow_note());
     let (s, h) = (state.clone(), host.clone());
     let apply = Rc::new(move |w: &mut World| {
         let texts = fields.map(|f| look::field_text(w, f));

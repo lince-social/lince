@@ -10,6 +10,11 @@ use lince_content::world::{FieldBinding, World};
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// A label in the interface's language: `kit::tr(kit::Tr::Save)`, from the product's catalogue
+/// (`lince_content::lang`). A label the catalogue has no key for is plain English text; a name
+/// that comes as English text (a table of constants) goes through `kit::tr_text`.
+pub use lince_content::lang::{tr, tr_text, Token as Tr};
+
 /// Text on the light surfaces.
 pub const INK: u32 = rgba(28, 30, 36, 255);
 /// Secondary text: captions, counts, hints, ids.

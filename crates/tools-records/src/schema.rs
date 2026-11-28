@@ -548,7 +548,7 @@ pub fn form(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, message: Signal<
     let (s, d2) = (st.clone(), done.clone());
     kit::button(w, bar, "Save schema", move |w| save(w, &s, message, &d2));
     let (s, d2) = (st.clone(), done.clone());
-    kit::button(w, bar, "Back", move |w| {
+    kit::button(w, bar, kit::tr(kit::Tr::Back), move |w| {
         if s.edited() {
             w.set(message, Some(Arc::from(UNSAVED)));
             return;
@@ -931,7 +931,7 @@ fn save(w: &mut World, st: &Rc<FormState>, message: Signal<Option<Arc<str>>>, do
     let action = RecordAction::SaveSchema { schema: draft.schema, revision: draft.revision, definition: Arc::from(draft.definition().to_string()) };
     let id = w.action(None, &action.json());
     w.set(st.saving, true);
-    w.set(message, Some(Arc::from("Saving…")));
+    w.set(message, Some(Arc::from(kit::tr(kit::Tr::Saving))));
     let (s, d2) = (st.clone(), done.clone());
     w.on_receipt(id, move |w, result| {
         w.set(s.saving, false);

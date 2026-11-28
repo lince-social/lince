@@ -829,7 +829,7 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
         let title = w.label(header, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), "Relation Castle");
         w.semantics(title, Semantics { role: Role::Label, name: Some("Relation Castle".into()), ..Default::default() });
         w.rows.handlers.entry(title).or_default().drag = true;
-        kit::named_button(w, header, "Remove", "Remove this Castle from the workspace", move |w| w.remove(&[item]));
+        kit::named_button(w, header, kit::tr(kit::Tr::Remove), "Remove this Castle from the workspace", move |w| w.remove(&[item]));
         let body = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
         match def.owner.filter(|o| w.items.contains_key(o)) {
             Some(owner) => {

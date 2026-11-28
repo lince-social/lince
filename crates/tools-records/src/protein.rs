@@ -529,13 +529,13 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<ProteinState>, save
     let s = st.clone();
     kit::named_button(w, header, "Run", RUN, move |w| run(w, &s, item, false));
     let s = st.clone();
-    kit::named_button(w, header, "Stop", STOP, move |w| stop(w, &s));
+    kit::named_button(w, header, kit::tr(kit::Tr::Stop), STOP, move |w| stop(w, &s));
     let s = st.clone();
     kit::named_button(w, header, "Saved…", SAVED, move |w| library(w, &s, saved));
     let s = st.clone();
-    kit::named_button(w, header, "Save", SAVE, move |w| save(w, &s));
+    kit::named_button(w, header, kit::tr(kit::Tr::Save), SAVE, move |w| save(w, &s));
     // The removal is one undo step of the Stage's (PC82 changed: undone, not asked).
-    kit::named_button(w, header, "Remove", REMOVE, move |w| w.remove(&[item]));
+    kit::named_button(w, header, kit::tr(kit::Tr::Remove), REMOVE, move |w| w.remove(&[item]));
 
     // The form and the results, side by side, each scrolling on its own (PC3, PC4).
     let body = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(16.0), Visual::NONE);

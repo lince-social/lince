@@ -492,7 +492,7 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     let (s, f) = (st.clone(), fm.clone());
     kit::button(w, buttons, "Create", move |w| create(w, &s, &f));
     let (s, f) = (st.clone(), fm.clone());
-    kit::button(w, buttons, "Cancel", move |w| {
+    kit::button(w, buttons, kit::tr(kit::Tr::Cancel), move |w| {
         // Nothing while a creation is on its way (RC72).
         if w.peek(s.pending).unwrap_or(false) {
             return;
@@ -584,7 +584,7 @@ fn row(w: &mut World, parent: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form>, key:
     let rows_built = w.peek(fm.built).unwrap_or(0);
     w.set(fm.built, rows_built.wrapping_add(1));
     let s = st.clone();
-    kit::button(w, r, "Remove", move |w| {
+    kit::button(w, r, kit::tr(kit::Tr::Remove), move |w| {
         if w.peek(s.pending).unwrap_or(false) {
             return;
         }

@@ -1137,7 +1137,7 @@ fn undo(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, schema: Me
 fn write(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, next: J, before: Values, done: &'static str) {
     let sent = w.peek(st.draft).unwrap_or_default();
     w.set(st.waiting, true);
-    w.set(st.message, Some(Arc::from("Saving…")));
+    w.set(st.message, Some(Arc::from(kit::tr(kit::Tr::Saving))));
     let id = w.mutate(row, vf, Value::Text(Arc::from(next.to_string())));
     *st.retry.borrow_mut() = Some(Retry { row, field: vf, next, before: before.clone(), done });
     w.set(st.can_retry, false);

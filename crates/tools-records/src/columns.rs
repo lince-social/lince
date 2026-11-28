@@ -233,7 +233,7 @@ pub fn column(w: &mut World, cell: NodeIdx, card: ItemId, record: RecordId, bind
                 w.semantics(n, Semantics { role: Role::Label, name: Some(UNAVAILABLE.into()), ..Default::default() });
             }
             Shown::Loading => {
-                kit::label(w, body, 13.0, kit::MUTED, "Loading…");
+                kit::label(w, body, 13.0, kit::MUTED, kit::tr(kit::Tr::Loading));
             }
         });
     });
@@ -332,7 +332,7 @@ fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
                 let row = kit::row(w, current, 8.0);
                 w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), &label);
                 let b = b.clone();
-                kit::named_button(w, row, "Remove", &format!("Remove column {label}"), move |w| remove(w, area, &b));
+                kit::named_button(w, row, kit::tr(kit::Tr::Remove), &format!("Remove column {label}"), move |w| remove(w, area, &b));
             }
         });
     });

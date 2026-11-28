@@ -59,6 +59,20 @@ const ENTRIES: &[(&str, &str, Terms)] = &[
     #[cfg(target_os = "linux")]
     ("x11rb", "Uli Schlachter and the x11rb contributors", Terms::Notice(include_str!("../licenses/x11rb-MIT.txt"))),
     ("xcursor (cursor themes)", "Samuele Esposito", Terms::Mit),
+    // The document viewer's (`files`): PDF and EPUB decoding, as the product's viewer credits them.
+    ("PDFium Render (PDF pages)", "Alastair Carey", Terms::Notice(include_str!("../licenses/document/pdfium-render-Apache.txt"))),
+    ("PDFium binaries and bundled dependencies", "PDFium authors, Benoit Blanchon and contributors", Terms::Notice(concat!(include_str!("../licenses/document/pdfium-binaries-MIT.txt"), "\n", include_str!("../licenses/document/pdfium-third-party.txt")))),
+    ("Hayro (PDF pages)", "Laurenz Stampfl and contributors", Terms::Notice(include_str!("../licenses/document/hayro-MIT.txt"))),
+    ("Hayro standard PDF fonts", "Foxit Software and contributors", Terms::Notice(include_str!("../licenses/document/Foxit.txt"))),
+    ("PDF CMaps", "Adobe Systems Incorporated", Terms::Notice(include_str!("../licenses/document/Adobe-CMaps.txt"))),
+    ("CGATS color profile", "CGATS and contributors", Terms::Notice(include_str!("../licenses/document/CGATS.txt"))),
+    ("Rbook (EPUB)", "The rbook contributors", Terms::Notice(include_str!("../licenses/document/rbook-Apache.txt"))),
+    ("Blitz (EPUB layout)", "The Dioxus and Blitz contributors", Terms::Notice(include_str!("../licenses/document/blitz-MIT.txt"))),
+    ("Stylo (EPUB styles)", "The Servo and Mozilla contributors", Terms::Notice(include_str!("../licenses/document/stylo-MPL.txt"))),
+    ("AnyRender", "The Dioxus and Blitz contributors", Terms::Notice(include_str!("../licenses/document/anyrender-MIT.txt"))),
+    ("Vello CPU", "The Vello authors", Terms::Notice(include_str!("../licenses/document/vello-MIT.txt"))),
+    ("Quick XML", "The Quick XML contributors", Terms::Notice(include_str!("../licenses/document/quick-xml-MIT.txt"))),
+    ("ZIP", "The ZIP Rust contributors", Terms::Notice(include_str!("../licenses/document/zip-MIT.txt"))),
 ];
 
 /// An entry's licence as the panel shows it.

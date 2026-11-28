@@ -73,7 +73,7 @@ The Operation over the screen (Ctrl+K) is the workspace tools' palette (`crates/
 | CC30–CC31 | Recent runs, newest first: time · Running / Exit n / the error · duration | built; the time is UTC (the tools have no time-zone database of their own) |
 | CC32 | A press on a run opens it: where it ran, its script, its output in a terminal | built: the adapter writes the run's journal into a terminal screen the castle shows |
 | CC33 | "Recent runs · 10 finished runs retained · 256 MiB output limit per run"; removing the castle keeps commands running | built |
-| CC34 | Credits of the terminal | dropped: licences are the Program's list |
+| CC34 | Credits of the terminal | built elsewhere: the Program's licences list names the terminal's libraries |
 | CC40 | The Command, the working directory and "Show output" are saved | built (the Command by its uid) |
 
 ## Document viewer (DV) — `src/document.rs`
@@ -95,6 +95,7 @@ The Operation over the screen (Ctrl+K) is the workspace tools' palette (`crates/
 | DV20 | The reading place of each of 128 documents and the zoom are saved | built; the place is kept to the strip, not the pixel |
 | DV21 | Documents up to 256 MiB | changed: up to the backend's limit for a fetched file (64 MiB today) |
 | DV22 | Embedded in a Record's description | dropped here: the description is the Record tools' |
+| DV23 | Credits of the PDF and EPUB libraries | built: in the Program's licences list (`crates/next/src/licences.rs`) |
 
 ## What a drop becomes (ED) — `src/drop.rs`
 

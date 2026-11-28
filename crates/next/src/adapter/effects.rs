@@ -125,7 +125,7 @@ pub fn rows_of(effects: HashMap<String, J>, quantities: &HashMap<String, J>) -> 
 }
 
 /// The quantity of each of `uids`, in one query.
-async fn quantities(engine: &engine::Engine, uids: impl Iterator<Item = &str>) -> Result<HashMap<String, J>, String> {
+pub(super) async fn quantities(engine: &engine::Engine, uids: impl Iterator<Item = &str>) -> Result<HashMap<String, J>, String> {
     use protein::{Include, Predicate, Protein, Source};
     let protein = Protein { source: Source::Record, filter: vec![Predicate::Any(uids.map(|u| Predicate::UidEq(u.to_string())).collect())], fields: Some(vec!["quantity".into()]), include: Include::default(), aggregate: None, order: Vec::new(), limit: None };
     let rows = protein::execute(&engine.store, &protein).await.map_err(|e| e.to_string())?;

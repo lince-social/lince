@@ -1,0 +1,659 @@
+//! Record-scoped shader authoring. A Castle owns its unsaved documents independently
+//! of the live extension and keeps up to eight Record drafts with its placement.
+use lince_components::editor::{self, Doc, Syntax};
+use lince_content::{
+    bus::{RecordId, SubDemand, SubId},
+    reactive::{RtExt, Signal},
+    rows::{NodeIdx, NodeKind},
+    style::{LayoutStyle, Sizing, Visual},
+    vocab::ItemId,
+    world::{Builder, World},
+};
+use lince_controls::look;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    rc::Rc,
+    sync::Arc,
+};
+
+pub const LOOKUP: &str = "spaces.shader.lookup ";
+pub const PUBLISH: &str = "spaces.shader.publish ";
+const MAX_CATALOG: usize = 196_608;
+const MAX_SOURCE: usize = 65_536;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Draft {
+    uid: String,
+    catalog: Value,
+    effect: String,
+    program: String,
+    quantity: Option<String>,
+    dirty: bool,
+    // Retain even malformed structured input. It can be corrected after switching Records.
+    json: Option<String>,
+}
+
+impl Draft {
+    fn new(uid: String, catalog: Value) -> Result<Self, String> {
+        let effect = catalog["default_effect"]
+            .as_str()
+            .ok_or("The extension has no default effect")?
+            .to_owned();
+        let program = catalog["effects"][&effect]["effect"]["fallback"]
+            .as_str()
+            .ok_or("The effect has no fallback program")?
+            .to_owned();
+        Ok(Self {
+            uid,
+            catalog,
+            effect,
+            program,
+            quantity: None,
+            dirty: false,
+            json: None,
+        })
+    }
+    fn source(&self) -> &str {
+        self.catalog["effects"][&self.effect]["effect"]["programs"][&self.program]
+            .as_str()
+            .unwrap_or("")
+    }
+    fn revision(&self) -> u64 {
+        self.catalog["revision"].as_u64().unwrap_or(0)
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Saved {
+    slug: String,
+    drafts: VecDeque<Draft>,
+}
+
+struct Document {
+    doc: Rc<RefCell<Doc>>,
+    seen: u64,
+}
+
+pub struct Host {
+    pub preset: fn(bool) -> Value,
+    pub selected: fn(&Value, &str, &str) -> Result<String, String>,
+    pub preview: fn(&mut World, ItemId, RecordId, &Value, &str, &str, &str) -> Result<bool, String>,
+    pub release: fn(&mut World, ItemId),
+}
+
+pub struct Castle {
+    host: Host,
+    item: ItemId,
+    sub: SubId,
+    slug: Signal<Arc<str>>,
+    display: Signal<()>,
+    status: Signal<Arc<str>>,
+    live: RefCell<Option<(RecordId, String, Value, String)>>,
+    saved: RefCell<Saved>,
+    document: RefCell<Option<Document>>,
+    pending: Cell<bool>,
+    stamp: Cell<u64>,
+    encoded: RefCell<(u64, Arc<str>)>,
+}
+
+impl Castle {
+    pub fn new(w: &mut World, item: ItemId, setting: &str, host: Host) -> Rc<Self> {
+        let mut saved: Saved = if setting.len() <= 4 * 1024 * 1024 {
+            serde_json::from_str(setting).unwrap_or_default()
+        } else {
+            Saved::default()
+        };
+        saved.drafts.retain(|d| {
+            !d.uid.is_empty()
+                && d.uid.len() <= 256
+                && d.catalog["effects"][&d.effect]["effect"]["programs"][&d.program]
+                    .as_str()
+                    .is_some_and(|s| s.len() <= MAX_SOURCE)
+                && d.json.as_ref().is_none_or(|t| t.len() <= MAX_CATALOG)
+                && d.quantity.as_ref().is_none_or(|q| q.len() <= 128)
+        });
+        saved.drafts.truncate(8);
+        saved.slug = saved.slug.chars().take(256).collect();
+        Rc::new(Self {
+            host,
+            item,
+            sub: w.own_sub(),
+            slug: w.signal(saved.slug.as_str().into()),
+            display: w.signal(()),
+            status: w.signal("Enter a Record slug and press Open".into()),
+            live: Default::default(),
+            saved: RefCell::new(saved),
+            document: Default::default(),
+            pending: Cell::new(false),
+            stamp: Cell::new(1),
+            encoded: RefCell::new((0, "".into())),
+        })
+    }
+
+    fn changed(&self) {
+        self.stamp.set(self.stamp.get().wrapping_add(1));
+    }
+
+    pub fn snapshot(&self) -> Arc<str> {
+        self.capture();
+        let stamp = self.stamp.get();
+        let mut cache = self.encoded.borrow_mut();
+        if cache.0 != stamp {
+            if let Ok(text) = serde_json::to_string(&*self.saved.borrow()) {
+                *cache = (stamp, text.into());
+            }
+        }
+        cache.1.clone()
+    }
+
+    fn capture(&self) {
+        let mut view = self.document.borrow_mut();
+        let Some(open) = view.as_mut() else { return };
+        let doc = open.doc.borrow();
+        if doc.revision == open.seen {
+            return;
+        }
+        let mut saved = self.saved.borrow_mut();
+        let Some(d) = saved.drafts.back_mut() else {
+            return;
+        };
+        let text = doc.text();
+        if d.json.is_some() {
+            d.json = Some(text);
+        } else {
+            d.catalog["effects"][&d.effect]["effect"]["programs"][&d.program] = Value::String(text);
+        }
+        open.seen = doc.revision;
+        d.dirty = true;
+        self.changed();
+    }
+
+    fn reopen(&self, w: &mut World) {
+        let saved = self.saved.borrow();
+        let doc = saved.drafts.back().map(|d| {
+            let (text, syntax) = match &d.json {
+                Some(json) => (json.as_str(), Syntax::C),
+                None => (d.source(), Syntax::Rust),
+            };
+            Document {
+                doc: Doc::new(text, syntax, 4),
+                seen: 0,
+            }
+        });
+        self.document.replace(doc);
+        self.changed();
+        w.notify(self.display.id);
+    }
+
+    fn set_slug(&self, w: &mut World, slug: &str) {
+        let slug = slug.trim().trim_start_matches(['@', '#']);
+        if self.pending.get() {
+            return;
+        }
+        self.capture();
+        (self.host.release)(w, self.item);
+        self.live.take();
+        self.document.take();
+        self.saved.borrow_mut().slug = slug.into();
+        self.changed();
+        w.set_always(self.slug, slug.into());
+        w.set(
+            self.status,
+            if slug.is_empty() {
+                "Enter a Record slug and press Open"
+            } else {
+                "Finding the Record…"
+            }
+            .into(),
+        );
+        w.notify(self.display.id);
+    }
+
+    fn receive(&self, w: &mut World, id: RecordId, uid: String, raw: &str, quantity: String) {
+        let catalog = if raw.is_empty() {
+            (self.host.preset)(false)
+        } else {
+            match serde_json::from_str(raw) {
+                Ok(c) => c,
+                Err(e) => {
+                    w.set(self.status, e.to_string().into());
+                    return;
+                }
+            }
+        };
+        self.capture();
+        let same = self
+            .live
+            .borrow()
+            .as_ref()
+            .is_some_and(|(r, _, _, _)| *r == id);
+        self.live
+            .replace(Some((id, uid.clone(), catalog.clone(), quantity)));
+        let mut saved = self.saved.borrow_mut();
+        if same
+            && let Some(d) = saved.drafts.back()
+            && d.uid == uid
+            && (d.dirty || d.revision() == catalog["revision"].as_u64().unwrap_or(0))
+        {
+            if d.dirty && Some(d.revision()) != catalog["revision"].as_u64() {
+                w.set(
+                    self.status,
+                    "The saved extension changed. Your draft is kept.".into(),
+                );
+            }
+            w.notify(self.display.id);
+            return;
+        }
+        let old = saved
+            .drafts
+            .iter()
+            .position(|d| d.uid == uid)
+            .and_then(|i| saved.drafts.remove(i));
+        let draft = if let Some(d) =
+            old.filter(|d| d.dirty || d.revision() == catalog["revision"].as_u64().unwrap_or(0))
+        {
+            d
+        } else {
+            match Draft::new(uid, catalog) {
+                Ok(d) => d,
+                Err(e) => {
+                    w.set(self.status, e.into());
+                    return;
+                }
+            }
+        };
+        if saved.drafts.len() >= 8 {
+            saved.drafts.pop_front();
+        }
+        saved.drafts.push_back(draft);
+        drop(saved);
+        self.reopen(w);
+        w.set(self.status, "Record loaded".into());
+    }
+
+    pub fn builder(self: &Rc<Self>) -> Builder {
+        let this = self.clone();
+        Rc::new(move |w, item, root| {
+            let release = this.host.release;
+            w.on_cleanup(move |w| release(w, item));
+            let page = w.node(
+                root,
+                NodeKind::Scroll,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fill(1.0))
+                    .scroll_y()
+                    .gap(6.0)
+                    .pad(8.0),
+                Visual {
+                    fill: look::PANEL,
+                    ..Visual::NONE
+                },
+            );
+            look::label(w, page, 20.0, look::INK, "Shader Castle");
+            let row = look::row(w, page, 5.0);
+            let slug = look::input(
+                w,
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                "Record slug",
+                &this.saved.borrow().slug,
+                256,
+            );
+            let c = this.clone();
+            look::button(w, row, "Open", move |w| {
+                let text = w.field_text(slug).unwrap_or("").to_owned();
+                c.set_slug(w, &text);
+            });
+            let c = this.clone();
+            look::button(w, page, "Create extension / Energy example", move |w| {
+                c.publish(w, true)
+            });
+            let status = this.status;
+            look::status(w, page, "Shader status", move |w| w.get(status));
+            let c = this.clone();
+            w.effect(move |w| {
+                let slug = w.get(c.slug);
+                if slug.is_empty() {
+                    return;
+                }
+                let keys = ["head", "quantity", "extension", "shader_uid"];
+                let fields = keys.iter().filter_map(|k| w.schema.id(k)).collect();
+                w.open_query(
+                    item,
+                    c.sub,
+                    format!("{LOOKUP}{slug}").into(),
+                    SubDemand {
+                        live: true,
+                        window: 0..1,
+                        fields,
+                        keys_only: false,
+                    },
+                );
+                let sub = c.sub;
+                w.on_cleanup(move |w| w.unsubscribe(sub));
+            });
+            let c = this.clone();
+            w.effect(move |w| {
+                let keys = w.sub_keys(c.sub);
+                if let Some(id) = keys.first().and_then(|key| w.sub_record(c.sub, *key)) {
+                    let mut field = |name| {
+                        w.schema
+                            .id(name)
+                            .map(|f| w.cell(id, f).display())
+                            .unwrap_or_default()
+                    };
+                    let (uid, ext, qty) =
+                        (field("shader_uid"), field("extension"), field("quantity"));
+                    if !uid.is_empty() {
+                        w.untrack(|w| {
+                            c.receive(w, id, uid.to_string(), &ext, qty.replace('−', "-"))
+                        });
+                    }
+                } else if let Some(sub) = w.store.subs.get(&c.sub)
+                    && (sub.rev > 0 || sub.closed.is_some())
+                {
+                    let why = sub
+                        .closed
+                        .clone()
+                        .unwrap_or_else(|| "No Record with that slug".into());
+                    c.capture();
+                    c.live.take();
+                    c.document.take();
+                    w.notify(c.display.id);
+                    w.set(c.status, why);
+                }
+            });
+            let c = this.clone();
+            w.effect(move |w| {
+                w.get(c.display);
+                w.untrack(|w| c.draw(w, page));
+            });
+        })
+    }
+
+    fn edit(&self, w: &mut World, f: impl FnOnce(&mut Draft) -> Result<(), String>) {
+        if self.pending.get() || self.live.borrow().is_none() {
+            return;
+        }
+        self.capture();
+        let result = self.saved.borrow_mut().drafts.back_mut().map(f);
+        match result {
+            Some(Ok(())) => self.reopen(w),
+            Some(Err(e)) => {
+                w.set(self.status, e.into());
+            }
+            None => {}
+        }
+    }
+
+    fn preview(&self, w: &mut World) {
+        self.capture();
+        let result = (|| {
+            let live = self.live.borrow();
+            let (id, _, _, qty) = live.as_ref().ok_or("Choose a Record first")?;
+            let saved = self.saved.borrow();
+            let draft = saved.drafts.back().ok_or("No shader draft")?;
+            let program = (self.host.selected)(
+                &draft.catalog,
+                &draft.effect,
+                draft.quantity.as_deref().unwrap_or(qty),
+            )?;
+            let source = draft.catalog["effects"][&draft.effect]["effect"]["programs"][&program]
+                .as_str()
+                .ok_or("The selected program is missing")?;
+            let shown = (self.host.preview)(
+                w,
+                self.item,
+                *id,
+                &draft.catalog,
+                &draft.effect,
+                source,
+                draft.quantity.as_deref().unwrap_or(qty),
+            )?;
+            let where_shown = if shown {
+                "on the Record"
+            } else {
+                "when the Record is shown"
+            };
+            Ok::<String, String>(format!("Preview program · {program} · {where_shown}"))
+        })();
+        w.set(self.status, result.unwrap_or_else(|e| e).into());
+    }
+
+    fn publish(self: &Rc<Self>, w: &mut World, example: bool) {
+        if self.pending.get() {
+            return;
+        }
+        self.capture();
+        let Some((id, _, _, _)) = self.live.borrow().as_ref().cloned() else {
+            w.set(self.status, "Choose a Record first".into());
+            return;
+        };
+        let published = {
+            let saved = self.saved.borrow();
+            let Some(d) = saved.drafts.back() else { return };
+            if example && d.revision() != 0 {
+                w.set(
+                    self.status,
+                    "This Record already has a shader extension".into(),
+                );
+                return;
+            }
+            let mut catalog = if example {
+                (self.host.preset)(true)
+            } else if let Some(raw) = &d.json {
+                match serde_json::from_str(raw) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        w.set(self.status, e.to_string().into());
+                        return;
+                    }
+                }
+            } else {
+                d.catalog.clone()
+            };
+            let Some(next) = d.revision().checked_add(1) else {
+                w.set(
+                    self.status,
+                    "The extension revision cannot go higher".into(),
+                );
+                return;
+            };
+            if !catalog.is_object() {
+                w.set(self.status, "The effect catalog must be an object".into());
+                return;
+            }
+            catalog["revision"] = next.into();
+            catalog
+        };
+        let body = published.to_string();
+        if body.len() > MAX_CATALOG {
+            w.set(self.status, "The effect catalog exceeds 192 KiB".into());
+            return;
+        }
+        let submitted = self.stamp.get();
+        let submitted_uid = self.saved.borrow().drafts.back().map(|d| d.uid.clone());
+        self.pending.set(true);
+        let id = w.run(Some(self.item), Some(id), &format!("{PUBLISH}{body}"));
+        let c = self.clone();
+        w.set(self.status, "Validating and saving the extension…".into());
+        w.on_run_end(id, move |w, state| {
+            c.pending.set(false);
+            if !w.rt.signal_alive(c.status.id) {
+                return;
+            }
+            if state.reply().and_then(|r| r.get::<u64>()).is_some() {
+                c.capture();
+                let edited = submitted != c.stamp.get();
+                if let Some(d) = c
+                    .saved
+                    .borrow_mut()
+                    .drafts
+                    .iter_mut()
+                    .find(|d| Some(&d.uid) == submitted_uid.as_ref())
+                {
+                    if edited {
+                        d.catalog["revision"] = published["revision"].clone();
+                    } else if let Ok(mut new) = Draft::new(d.uid.clone(), published) {
+                        new.quantity = d.quantity.clone();
+                        *d = new;
+                    }
+                }
+                if edited {
+                    c.changed();
+                } else {
+                    c.reopen(w);
+                }
+                (c.host.release)(w, c.item);
+                w.set(
+                    c.status,
+                    if edited {
+                        "Shader saved. Later edits are still a draft."
+                    } else {
+                        "Shader extension saved"
+                    }
+                    .into(),
+                );
+                if example {
+                    w.report_operation(c.item, "add a shader example");
+                }
+            } else if let lince_content::runs::RunState::Failed(e) = state {
+                w.set(c.status, e.clone());
+            } else {
+                w.set(c.status, "Shader publication stopped".into());
+            }
+        });
+    }
+
+    fn draw(self: &Rc<Self>, w: &mut World, page: NodeIdx) {
+        let live = self.live.borrow();
+        let Some((_, _, _, qty)) = live.as_ref() else {
+            return;
+        };
+        let saved = self.saved.borrow();
+        let Some(d) = saved.drafts.back() else { return };
+        look::label(
+            w,
+            page,
+            look::BODY,
+            look::INK,
+            &format!("{} · revision {}", d.uid, d.revision()),
+        );
+        let c = self.clone();
+        if d.json.is_some() {
+            look::button(w, page, "Use catalog changes", move |w| {
+                c.edit(w, |d| {
+                    let mut catalog: Value = serde_json::from_str(d.json.as_deref().unwrap_or(""))
+                        .map_err(|e| e.to_string())?;
+                    if !catalog.is_object() {
+                        return Err("The effect catalog must be an object".into());
+                    }
+                    catalog["revision"] = d.revision().into();
+                    let mut next = Draft::new(d.uid.clone(), catalog)?;
+                    next.dirty = true;
+                    next.quantity = d.quantity.clone();
+                    *d = next;
+                    Ok(())
+                })
+            });
+        } else {
+            look::button(w, page, "Edit effect catalog, rules and inputs", move |w| {
+                c.edit(w, |d| {
+                    d.json =
+                        Some(serde_json::to_string_pretty(&d.catalog).map_err(|e| e.to_string())?);
+                    Ok(())
+                })
+            });
+            if let Some(effects) = d.catalog["effects"].as_object() {
+                let row = look::row(w, page, 4.0);
+                for (id, effect) in effects {
+                    let (c, id) = (self.clone(), id.clone());
+                    look::button(w, row, effect["label"].as_str().unwrap_or(&id), {
+                        let id = id.clone();
+                        move |w| {
+                            c.edit(w, |d| {
+                                d.effect = id.clone();
+                                d.program = d.catalog["effects"][&id]["effect"]["fallback"]
+                                    .as_str()
+                                    .ok_or("Missing fallback program")?
+                                    .to_owned();
+                                Ok(())
+                            })
+                        }
+                    });
+                }
+            }
+            if let Some(programs) =
+                d.catalog["effects"][&d.effect]["effect"]["programs"].as_object()
+            {
+                let row = look::row(w, page, 4.0);
+                for key in programs.keys() {
+                    let (c, name) = (self.clone(), key.clone());
+                    look::button(w, row, &format!("Edit program: {key}"), move |w| {
+                        c.edit(w, |d| {
+                            d.program = name.clone();
+                            Ok(())
+                        })
+                    });
+                }
+            }
+            let row = look::row(w, page, 4.0);
+            let quantity = look::input(
+                w,
+                row,
+                LayoutStyle::default().w(Sizing::Fill(1.0)),
+                "Preview quantity",
+                d.quantity.as_deref().unwrap_or(qty),
+                128,
+            );
+            let c = self.clone();
+            look::button(w, row, "Preview quantity", move |w| {
+                let text = w.field_text(quantity).unwrap_or("").trim().to_owned();
+                c.edit(w, |d| {
+                    d.quantity = Some(text);
+                    Ok(())
+                });
+                c.preview(w);
+            });
+            let c = self.clone();
+            look::button(w, row, "Use Record quantity", move |w| {
+                c.edit(w, |d| {
+                    d.quantity = None;
+                    Ok(())
+                });
+                c.preview(w);
+            });
+        }
+        if let Some(doc) = self.document.borrow().as_ref().map(|open| open.doc.clone()) {
+            let body = w.node(
+                page,
+                NodeKind::Box,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.0))
+                    .h(Sizing::Fixed(420.0)),
+                Visual::NONE,
+            );
+            editor::editor(doc, w.mono_face, 14.0)(w, self.item, body);
+        }
+        let c = self.clone();
+        look::button(w, page, "Save / Apply", move |w| c.publish(w, false));
+        let c = self.clone();
+        look::button(w, page, "Reload saved extension", move |w| {
+            let latest = c
+                .live
+                .borrow()
+                .as_ref()
+                .map(|(_, uid, catalog, _)| (uid.clone(), catalog.clone()));
+            if let Some((uid, catalog)) = latest {
+                c.edit(w, |d| {
+                    *d = Draft::new(uid, catalog)?;
+                    Ok(())
+                });
+            }
+        });
+    }
+}

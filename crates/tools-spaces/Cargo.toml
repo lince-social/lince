@@ -1,0 +1,17 @@
+[package]
+name = "lince-tools-spaces"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Space tools on the Lince content core"
+
+[dependencies]
+lince-content = { path = "../content" }
+lince-components = { path = "../components" }
+lince-controls = { path = "../controls" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+lince-i18n.workspace = true
+
+[lints]
+workspace = true

@@ -205,3 +205,6 @@ impl std::fmt::Debug for WorkLogs {
         f.write_str("WorkLogs")
     }
 }
+
+/// The Record, saved-place and live-location Visibility Castle controls for a Record.
+pub struct VisibilityControls(pub Rc<ForRecord>);

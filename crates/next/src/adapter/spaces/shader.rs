@@ -1,0 +1,176 @@
+//! One live Record per Shader Castle. The effect is published as a revisioned
+//! extension through the existing validator and Record action.
+use super::super::{
+    computed,
+    runs::{Run, RunCtx, Work},
+};
+use crate::bus::Reply;
+use lince_tools_spaces::shader::{LOOKUP, PUBLISH};
+use nucleus::shader_effect::{Effect, Extension, NAMESPACE};
+use serde_json::{Value as Json, json};
+use std::sync::Arc;
+
+struct Lookup(String);
+
+pub fn query(spec: &str) -> Option<Arc<dyn computed::Query>> {
+    let token = spec.strip_prefix(LOOKUP)?;
+    Some(Arc::new(Lookup(token.to_owned())))
+}
+
+impl computed::Query for Lookup {
+    fn concerns(&self, event: &computed::Event<'_>, rows: Option<&[Json]>) -> bool {
+        use transport::SyncEvent;
+        let computed::Event::Sync(event) = event else {
+            return false;
+        };
+        let uid = rows.and_then(|r| r.first()).and_then(|r| r["uid"].as_str());
+        let relevant = |f: &nucleus::fact::Fact| {
+            if uid == Some(&f.record_uid) || self.0 == f.record_uid {
+                return true;
+            }
+            f.payload
+                .as_deref()
+                .and_then(|p| serde_json::from_str::<Json>(p).ok())
+                .is_some_and(|p| p["slug"].as_str() == Some(&self.0))
+        };
+        match event {
+            SyncEvent::Refresh => true,
+            SyncEvent::Fact(f) => relevant(f),
+            SyncEvent::Facts(fs) => fs.iter().any(relevant),
+            _ => false,
+        }
+    }
+
+    fn rows<'a>(&'a self, engine: &'a engine::Engine) -> computed::Rows<'a> {
+        Box::pin(async move {
+            if self.0.is_empty() || self.0.chars().count() > 256 {
+                return Ok(Vec::new());
+            }
+            let pool = &engine.store.pool;
+            let Some(uid) = store::records::resolve_uid(pool, &self.0)
+                .await
+                .map_err(|e| e.to_string())?
+            else {
+                return Ok(vec![]);
+            };
+            let Some(head) = store::records::head(pool, &uid)
+                .await
+                .map_err(|e| e.to_string())?
+            else {
+                return Ok(vec![]);
+            };
+            let ext = store::records::get_extension(pool, &uid, NAMESPACE)
+                .await
+                .map_err(|e| e.to_string())?;
+            let qty =
+                super::super::effects::quantities(engine, std::iter::once(uid.as_str())).await?;
+            Ok(vec![
+                json!({"uid": uid, "head": head, "quantity": qty.get(&uid), "extension": ext.map(|e| e.to_string()), "shader_uid": uid}),
+            ])
+        })
+    }
+}
+
+pub fn preset(energy: bool) -> Json {
+    let source = if energy {
+        nucleus::shader_effect::ENERGY
+    } else {
+        nucleus::shader_effect::CALM
+    };
+    let effect = Effect {
+        version: 1,
+        mode: Default::default(),
+        programs: [("surface".into(), source.into())].into(),
+        rules: vec![],
+        fallback: "surface".into(),
+        inputs: Default::default(),
+        bindings: vec![],
+    };
+    json!(Extension::single(0, effect))
+}
+
+/// The draft preview uses the same quantity rules as the material on the Record.
+pub fn selected(catalog: &Json, effect: &str, quantity: &str) -> Result<String, String> {
+    let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
+    let effect = ext.selected(Some(effect)).ok_or("Select an effect")?;
+    let value = if quantity.is_empty() {
+        None
+    } else {
+        Some(
+            nucleus::shader_effect::quantity_text(quantity)
+                .ok_or("Use a decimal preview quantity")?,
+        )
+    };
+    Ok(effect.selected(value).to_owned())
+}
+
+pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, record: crate::bus::RecordId,
+    catalog: &Json, effect: &str, source: &str, quantity: &str) -> Result<bool, String> {
+    use nucleus::shader_effect::spatial::Mode;
+    let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
+    let mesh = match ext.selected(Some(effect)).ok_or("Select an effect")?.mode {
+        Mode::Surface => false, Mode::Mesh(_) => true,
+        Mode::Volume(_) => return Err("This view supports surface and mesh previews".into()),
+    };
+    let fx = w.ext::<crate::effects::Installed>().ok_or("The effect preview is unavailable")?;
+    Ok(fx.castle_preview(w, owner, Some((record, Arc::from(source), quantity.parse::<f32>().ok().filter(|v| v.is_finite()), mesh))))
+}
+
+struct Publish {
+    uid: String,
+    catalog: Extension,
+}
+
+pub fn run(
+    spec: &str,
+    record: Option<&str>,
+    _: &dyn Fn(u64) -> Option<String>,
+) -> Option<Result<Box<dyn Run>, String>> {
+    let body = spec.strip_prefix(PUBLISH)?;
+    Some((|| {
+        let uid = record.ok_or("Choose a Record first")?.to_owned();
+        if body.len() > 196_608 {
+            return Err("The complete effect catalog is limited to 192 KiB".to_owned());
+        }
+        let catalog: Extension = serde_json::from_str(body).map_err(|e| e.to_string())?;
+        if !catalog.bounded() {
+            return Err("The effect catalog exceeds the supported limits".into());
+        }
+        Ok(Box::new(Publish { uid, catalog }) as Box<dyn Run>)
+    })())
+}
+
+impl Run for Publish {
+    fn start(self: Box<Self>, engine: Arc<engine::Engine>, _: RunCtx) -> Work {
+        Box::pin(async move {
+            let revision = self.catalog.revision;
+            engine
+                .act(
+                    engine::actions::Action::SetExtension {
+                        target: self.uid,
+                        namespace: NAMESPACE.into(),
+                        fds: json!(self.catalog),
+                    },
+                    None,
+                )
+                .await
+                .map_err(|e| Arc::<str>::from(e.to_string()))?;
+            Ok(Some(Reply::new(revision)))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn example_is_an_editable_surface_extension() {
+        let catalog = preset(true);
+        assert_eq!(selected(&catalog, "main", "-12.5").unwrap(), "surface");
+        assert_eq!(
+            catalog["effects"]["main"]["effect"]["programs"]["surface"],
+            nucleus::shader_effect::ENERGY
+        );
+        assert!(catalog.get("body").is_none());
+    }
+}

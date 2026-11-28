@@ -9,6 +9,9 @@
 //!
 //! A test session also keeps an index from (role, name) to rows, so `find` is a lookup.
 
+/// The notice for the accessibility library used by the native interface.
+pub const ACCESSKIT_NOTICE: &str = include_str!("../licenses/accesskit-MIT.txt");
+
 use crate::rows::{NodeIdx, Role, NIL};
 use crate::world::World;
 use accesskit::{Node, NodeId, Toggled, Tree, TreeId, TreeUpdate};

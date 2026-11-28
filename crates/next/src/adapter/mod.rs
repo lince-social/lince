@@ -13,6 +13,7 @@ mod actions;
 pub mod boards;
 pub mod computed;
 pub mod effects;
+pub mod spaces;
 mod files;
 mod insight;
 mod life;
@@ -521,6 +522,10 @@ impl Adapter {
                     self.computed_subscribe(sub, Arc::new(life::Computed(q)), &demand);
                     return;
                 }
+                if let Some(q) = spaces::shader::query(&query) {
+                    self.computed_subscribe(sub, q, &demand);
+                    return;
+                }
                 if let Some(packages) = packages::parse(&query) {
                     match packages {
                         Ok(query) => self.packages_subscribe(sub, query, &demand),
@@ -682,7 +687,7 @@ impl Adapter {
             }
             Request::Run { id, record, spec } => {
                 // The Files tools' runs (`files`), else a run of the tools' table (`runs`).
-                if !self.files_run(id, record, &spec) {
+                if !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
                     self.run_start(id, record, &spec);
                 }
             }

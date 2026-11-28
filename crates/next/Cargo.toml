@@ -57,6 +57,10 @@ lince-tools-boards = { path = "../tools-boards" }
 # The shapes of tools hosted in other tools' views (P-74): the Program adapts the providers into
 # them and installs them with `World::set_ext`.
 lince-tool-hosts = { path = "../tool-hosts" }
+lince-tools-spaces = { path = "../tools-spaces" }
+lince-i18n.workspace = true
+lince-ithkuil.workspace = true
+serde.workspace = true
 # The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
 # and actions the adapter answers.
 lince-tools-life = { path = "../tools-life" }

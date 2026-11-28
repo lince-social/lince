@@ -189,6 +189,8 @@ pub struct Installed {
     /// Programs open in editors, by Record: shown in place of the saved one of that name (the
     /// live preview); a Record with no effect yet shows the one being written.
     edited: RefCell<HashMap<RecordId, Edited>>,
+    /// Explicit previews from open Castles, most recently requested last.
+    castles: RefCell<Vec<(ItemId, RecordId, Arc<str>, Option<f32>, bool)>>,
     send: Rc<dyn Fn(Vec<Change>)>,
 }
 
@@ -221,6 +223,19 @@ impl Installed {
         let wanted = w.untrack(|w| wanted(w, self));
         self.show(wanted);
         report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown, _)| *shown == r))
+    }
+
+    pub fn castle_preview(&self, w: &mut World, owner: ItemId, draft: Option<(RecordId, Arc<str>, Option<f32>, bool)>) -> bool {
+        let was = self.castles.borrow().len();
+        self.castles.borrow_mut().retain(|(item, ..)| *item != owner);
+        let record = draft.as_ref().map(|d| d.0);
+        if let Some((record, source, quantity, mesh)) = draft {
+            self.castles.borrow_mut().push((owner, record, source, quantity, mesh));
+        } else if was == self.castles.borrow().len() {
+            return false;
+        }
+        self.show(w.untrack(|w| wanted(w, self)));
+        record.is_some_and(|id| self.shown.borrow().values().any(|(_, (r, _), _)| *r == id))
     }
 
     /// Tells the Stage what takes it from what it shows to `wanted`.
@@ -259,7 +274,7 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
     let (extension, quantity) = (w.schema.id("extension"), w.schema.id("quantity"));
     let fields: Arc<[FieldId]> = [extension, quantity].into_iter().flatten().collect();
     w.subscribe(sub, Arc::from(crate::adapter::effects::query()), SubDemand { live: true, window: 0..MOST, fields, keys_only: false });
-    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), send });
+    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), castles: RefCell::default(), send });
     w.set_ext(installed.clone());
     let root = w.rt.root();
     w.within(root, |w| {
@@ -288,11 +303,17 @@ fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, Want> {
         by_record.insert(record, (Arc::from(""), qty));
     }
     let mut out = HashMap::new();
-    if by_record.is_empty() {
+    let castles = e.castles.borrow();
+    if by_record.is_empty() && castles.is_empty() {
         return out;
     }
     let items: Vec<(ItemId, RecordId, [f32; 2])> = w.items.iter().filter_map(|(id, it)| it.record.map(|r| (*id, r, it.size))).collect();
     for (item, record, size) in items {
+        if let Some((_, _, source, quantity, mesh)) = castles.iter().rev().find(|c| c.1 == record) {
+            let inputs = Inputs { size, quantity: *quantity };
+            out.insert(item, (Arc::from(program(source, inputs)), report(record, source), *mesh));
+            continue;
+        }
         let Some((ext, qty)) = by_record.get(&record) else { continue };
         let quantity = qty.as_deref().and_then(|q| q.parse::<f32>().ok());
         let inputs = Inputs { size, quantity };

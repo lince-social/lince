@@ -1026,7 +1026,15 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // saved scene (P-24, P-32).
     let backend_nice = plan.filter(|p| !p.raised).map(|p| p.nice(crate::priority::Class::Lowered));
     let (cell_dir, backend_threads) = (config.cell_dir(), config.backend_threads);
-    let opening = thread::Builder::new().name("cell-open".into()).spawn(move || (Backend::open_at(&cell_dir, backend_threads, backend_nice), Instant::now()))?;
+    let opening = thread::Builder::new().name("cell-open".into()).spawn(move || {
+        let backend = Backend::open_at(&cell_dir, backend_threads, backend_nice).and_then(|backend| {
+            let saved = backend.block_on(store::config::get(&backend.cell().store.pool)).map_err(io::Error::other)?;
+            let language = saved.as_ref().and_then(|cfg| lince_i18n::Language::from_tag(&cfg.language)).unwrap_or_default();
+            lince_i18n::initialize(language).map_err(io::Error::other)?;
+            Ok(backend)
+        });
+        (backend, Instant::now())
+    })?;
 
     // The Stage's own rings: its raster worker and the program's control.
     let stage_wake = stage_ends.wake.clone();
@@ -1214,6 +1222,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::life::install(&mut c.w);
         // Insight (P-69): the edit panel's Information page, Inspection's toggles and the influence report.
         crate::insight::install(&mut c.w, park_session, content_uids.clone());
+        crate::spaces::tools::install(&mut c.w, content_uids.clone());
         // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
         // emits "open-record" or "edit-extensions"; the Extension Editor from the store too.
         crate::records::install(&mut c.w, content_uids);

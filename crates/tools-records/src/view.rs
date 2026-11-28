@@ -873,6 +873,9 @@ fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message
         w.untrack(|w| {
             let h = w.label(holder, LayoutStyle::default(), kit::text(16.0, kit::INK), "Record actions");
             w.semantics(h, Semantics { role: Role::Label, name: Some("Record actions".into()), ..Default::default() });
+            if let Some(visibility) = w.ext::<lince_tool_hosts::VisibilityControls>() {
+                (visibility.0)(w, holder, record);
+            }
             let row = w.node(holder, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 3 }, ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0) }, Visual::NONE);
             kit::button(w, row, "Edit Record data…", move |w| w.emit(scope, open_record, Rc::new(record)));
             kit::button(w, row, "Extensions…", move |w| w.emit(scope, edit_extensions, Rc::new(record)));

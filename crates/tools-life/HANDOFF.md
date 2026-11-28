@@ -229,8 +229,12 @@ deleted: the next agent's first build is a full one.
 2. Both castles and the Frequency Castle in the running program (round 3's step 1, never done).
 3. The Program's lesson engine: map `karma::OP_SAVE_RULE`, `karma::OP_PAUSE_RULE`, `frequency::OP_SAVE` and
    the stopwatch's `castle::timer::{OP_START, OP_STOP}` (WT25) to its operations.
-4. The Time Castle's remaining lines: TC62 (the projection preview's panel), TC37 and TC41 (cards that slide:
-   the Stage's `slide`), band animations (the Stage's), TC106 (band drag: the owner's decision).
+4. The Time Castle's remaining lines: TC62 (the projection preview's panel), TC106 (band drag: the owner's
+   decision). TC41 (cards slide) is the Stage's `slide` (stage DS-122). **TC37 (bands fall in, fall out and
+   blend) was written on 28 November night by the Stage's port agent, never compiled or run:**
+   `src/castle/bands.rs` keeps a node per band under the dial or the seam and gives the Stage each move with
+   `World::ease` (stage DS-131). The tests in `tests/castle.rs` and `examples/measure.rs` that count the dial's
+   and the seam's strokes or chunks predate it: the bands are in nodes of their own now.
 5. For speed, if the Time Castle's tick is looked at again: see `DECISIONS.md`, "Measurements (28 November,
    round 3)" and LF-30's last sentence.
 

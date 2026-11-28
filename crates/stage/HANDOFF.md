@@ -330,6 +330,62 @@ commits did; `032f54a6` moved the lines back). Build the blob instead: HEAD's li
 chosen hunks' new lines in place of their old ones, `git hash-object -w`, `git update-index
 --cacheinfo` into the private index.
 
+### The port's third round (28 November night; `area_effects.rs` and `time_castle/motion.rs`; code only, never compiled or run)
+
+Decisions DS-130 and DS-131 (DS-124 to DS-126 are other workstreams'). Points 1 and 3 of "Left,
+with its design" above are built; point 2 (a container's overflow) is as it was. Both lines of
+`port-chunks.md` are ticked.
+
+| What | Where |
+| --- | --- |
+| A drawn Area that is on makes every saved canvas item in its reach a body, and only while it is on (DS-130) | `shell/area_bodies.rs` (who, when, leaving, saving, the Record); `stage/cards.rs` (`drawn_reaches`, `body_enrolled`, `body_dismissed`, `body_placed`, `body_record`, `is_graph_card`); the marks in `set_owner_areas`, `owner_moved`, `cards_forget`; `area_bodies_due` at the end of `on_mail`; `area_bodies_removed` in `bodies_removed` |
+| An element names its Record for an Area's forces | `ShellRequest::ItemRecord`, `World::item_record`, `Stage::set_item_record`; the Program: `crates/next/src/records.rs` (`declare`) |
+| A node eases to its place (DS-131) | `PropPatch::Ease`, `shell/ease.rs` (`set_ease`, `eases_due`), `World::ease` and `Ease` (`crates/content/src/world.rs`, `encode.rs` `owner_props`) |
+| The Time Castle's bands fall in, fall out and blend (TC37) | `crates/tools-life/src/castle/bands.rs`, the two band loops of `castle/mod.rs` |
+
+**What to check first when this compiles and runs** (nothing here was seen):
+- **Drawing an Area over items that overlap pushes them apart** (bodies collide, as the
+  product's do; members of one group do not). If that is not wanted for an Area that only
+  sorts or scales, the place to say so is `area_bodies_review` (enrol only for an Area with a
+  force) or a body flag in Dynamics.
+- **An element at rest in an Area must cost nothing**: `area_bodies_due` returns at its first
+  branch when no workspace is marked and no element is a body; with bodies it reads one
+  `DynState` per workspace that holds a drawn Area. Check `Stage::area_bodies()` stays put
+  while nothing changes.
+- **Leaving:** switch an Area off while its items are moving. Each must stop where it is, be
+  `Authored` again and have scale 1 once `DynEvent::Removed` came (`area_bodies_removed`); if an
+  item keeps the Area's scale, a snapshot named it after that event.
+- **Saving:** let an Area sort items, wait for rest, restart: the items must come back where
+  the Area left them (`save_unattended`, undo group 0), and undo must not step through it.
+- **The pointer:** drag an item that is a body (it is held, pushes its neighbours, keeps the
+  drag's speed when let go inside the reach); drop one outside every reach (it stops being a
+  body at the drop and stays); undo a move of a body.
+- **The relation view and the Kanban with no drawn Area** must behave exactly as before: the
+  only code they now pass is `is_graph_body` (one more map lookup that finds nothing) and the
+  one-branch hooks.
+- **A band's fall:** the fade relies on an inner node's opacity fading what the node draws
+  (`SetOpacity`'s path, never used for strokes before). If bands pop instead of fading, that is
+  where to look. A band that falls in from 72 px outside a small clock shows outside the
+  item's box on the way: check it is not cut (`reach` only grows the damage).
+- **Life's tests** (`crates/tools-life/tests/castle.rs`, `examples/measure.rs`) count strokes
+  and chunks of the dial and seam nodes; the bands are in nodes of their own now, so their
+  figures move.
+
+**Left**
+1. An element is not a body while the pointer drags it into an Area, so its entry is not
+   reported as a crossing (Record changes on entry fire for cards and for elements that are
+   bodies already). Enrolling at the pickup, when its workspace has a drawn Area on, is the
+   change: `hold_body`'s callers in `stage/input.rs`.
+2. An Area element moved to another workspace keeps its Area in the old workspace's world
+   (`set_owner_areas` names the world once).
+3. A band that returns while it falls out falls in again from outside, and a change of lane
+   and time at once blends the time only.
+4. Tiles sliding to their slots (DS-122's note) and a container's overflow (DS-123).
+
+**One commit of this round carries two lines that are not its own:** `230891d0` took
+`crates/stage/src/stage/input.rs` whole while render's hunk for workspace holes (`is_hole()`,
+DR-110) was uncommitted in it. Nothing was lost; the hunk sits under that commit's message.
+
 ### Next steps, in order
 
 **Where shell stopped (28 November, the owner's wrap-up: no more tests or measurements).**

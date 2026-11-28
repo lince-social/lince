@@ -3402,6 +3402,33 @@ differently from what it says; **interim** something that stands in until a late
     keeps its Area in the old workspace's world (`set_owner_areas` names the world once; older
     than this decision).
   - **Never compiled or run**; the reach arithmetic and the marks are unit tests in the file.
+- **DS-131 — A node eases to its place, stepped like a sliding placement** (`PropPatch::Ease`,
+  `shell/ease.rs`; the Time Castle's bands, TC37, the product's `time_castle/motion.rs`). DS-122
+  left the bands' own motion: they were strokes of one node. A node can now be given a move
+  once: its local transform and opacity at the start, the ones it ends with, a spring's
+  frequency (1–120 per second) and the moment it starts.
+  - **How it moves:** a critically damped spring in closed form from 1 to 0 (the camera's
+    `Spring`) says how much of the way is left; the transform is weighed entry by entry between
+    the start and the end, and the opacity likewise. A move and a uniform scale about a point
+    are exact (a dial's band at another radius is its arc scaled about the dial's centre); a
+    small turn is near enough. Computed from the clock each time, never accumulated.
+  - **When it is written:** at the end of `on_mail` (`eases_due`), at most once per refresh of
+    the fastest output that shows the item's workspace; the next step is one more deadline of
+    `input_deadline`. Nothing runs once it has arrived (under 0.2 % of the way left: the end,
+    exactly), and a node nobody can see takes its end at once. A step is the node's table
+    entry, its opacity, and the damage of the item's box grown by the ease's `reach`.
+  - **What replaces it:** a later `SetLocal`, `Spin`, `Ease` or `Remove` of the slot. The node
+    keeps the end's opacity.
+  - **Content:** `World::ease(node, Option<Ease>)` on an owner node, the transforms given over
+    the node's own box (`Ease::PLACE`, `moved`, `scaled`, `turned`); `owner_props` sends it as
+    it sends a turn, and again when the node's place changes (the move goes on from the clock).
+    A node the Stage turns is not eased; a node inside a turned one is (a band on the dial).
+  - **The Time Castle** (`crates/tools-life/src/castle/bands.rs`): a node per band under its
+    layer; fall-in from 72 px outside with a fade, fall-out the same way with the node kept
+    700 ms, and a blend from the old lane or time. ω 12: done in about 0.7 s.
+  - **Placement motion only:** two table writes per step, no shader, pass or device command.
+    Whether a node's opacity fades what it draws is render's existing `SetOpacity` path.
+  - **Never compiled or run**; the weighing and the spring's timing are unit tests in the file.
 - **Was not built before DS-122: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer

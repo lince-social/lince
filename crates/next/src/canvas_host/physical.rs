@@ -39,6 +39,7 @@ pub(super) struct Session{
     boards:board::Boards,
     outputs:BTreeMap<String,output::Output>,
     output_error:Option<String>,
+    saved_source:Option<Text>,
     pattern:Option<String>,
     snapshot: Option<(u64, Arc<api::Snapshot>)>,
     watch:Option<calibration::Watch>,
@@ -46,13 +47,36 @@ pub(super) struct Session{
     endpoints:BTreeMap<String,adapter::Endpoint>,turns:BTreeMap<String,inference::Turn>,
 }
 impl Session{
+    fn reload(&mut self,scene:&Scene)->Result<(),String>{
+        let source=setting(scene,self.workspace,SAVED);
+        if self.saved_source.as_deref()==source {return Ok(())}
+        // Undo, restore and other Canvas clients may replace a binding while the panel is open.
+        self.outputs.clear();
+        self.endpoints.clear();
+        self.turns.clear();
+        self.frames.clear();
+        self.boards.clear();
+        self.drags.clear();
+        self.receipts.clear();
+        self.pattern=None;
+        self.output_error=None;
+        self.model.blank(true);
+        self.model.cancel_all();
+        for id in self.model.connections.keys().cloned().collect::<Vec<_>>() {self.model.disconnect(&id);}
+        if let Some(watch)=&mut self.watch {watch.present(Default::default());}
+        let saved:Saved=source.map(serde_json::from_str).transpose().map_err(|e|e.to_string())?.unwrap_or_default();
+        self.model=model::Runtime::new(saved.configuration)?;
+        self.bindings=saved.bindings;
+        self.saved_source=source.map(Text::from);
+        Ok(())
+    }
     fn released(&self) -> bool {
         self.watch.as_ref().is_some_and(|watch| !watch.alive.load(std::sync::atomic::Ordering::Acquire))
     }
     pub(super) fn active(&self) -> bool { self.released() || !self.model.connections.is_empty() || !self.turns.is_empty() || !self.frames.is_empty() }
-    fn saved(&self)->Result<Value,String>{
+    fn saved(&self)->Result<Text,String>{
         let body=serde_json::to_string(&Saved{configuration:self.model.configuration.clone(),bindings:self.bindings.clone()}).map_err(|e|e.to_string())?;
-        Ok(Value::Text(body.into()))
+        Ok(body.into())
     }
 }
 pub(crate) struct Request{owner:Pid,op:Op,reply:Box<dyn FnOnce(Result<Answer,String>)+Send>}
@@ -82,10 +106,10 @@ pub(super) fn handle(host:&mut Host,req:Request){
         let snapshot=snapshot::capture(&scene,&index,&view)?;
         let mut session=match host.physical.remove(&ws){Some(session)=>session,None=>{
             let saved:Saved=setting(&scene,ws,SAVED).map(serde_json::from_str).transpose().map_err(|e|e.to_string())?.unwrap_or_default();
-            Session{model:model::Runtime::new(saved.configuration)?,bindings:saved.bindings,owner:owner.pid,ws:ws_id,workspace:ws,output_error:None,outputs:Default::default(),boards:Default::default(),pattern:None,snapshot:None,watch:None,drags:Default::default(),receipts:vec![],frames:Default::default(),endpoints:Default::default(),turns:Default::default()}
+            Session{model:model::Runtime::new(saved.configuration)?,bindings:saved.bindings,owner:owner.pid,ws:ws_id,workspace:ws,saved_source:setting(&scene,ws,SAVED).map(Text::from),output_error:None,outputs:Default::default(),boards:Default::default(),pattern:None,snapshot:None,watch:None,drags:Default::default(),receipts:vec![],frames:Default::default(),endpoints:Default::default(),turns:Default::default()}
         }};
         if session.owner!=req.owner{host.physical.insert(ws,session);return Err("Close the installation controls already open in this workspace.".into());}
-        let result=command(host,&mut session,req.op,version,&scene,&snapshot);
+        let result=session.reload(&scene).and_then(|()|command(host,&mut session,req.op,version,&scene,&snapshot));
         host.physical.insert(ws,session);result
     })();
     (req.reply)(result)
@@ -121,7 +145,9 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
             let mut model=s.model.clone();model.configure(config)?;
             let mut bindings=s.bindings.clone();bindings.retain(|b|model.configuration.surfaces.iter().any(|a|a.id==b.surface));
             let value=serde_json::to_string(&Saved{configuration:model.configuration.clone(),bindings:bindings.clone()}).map_err(|e|e.to_string())?;
-            host.commit(version,vec![SceneOp::Setting{pid:s.workspace,key:SAVED.into(),value:Some(Value::Text(value.into()))}],vec![],scene,Box::new(||true))?;
+            let value:Text=value.into();
+            host.commit(version,vec![SceneOp::Setting{pid:s.workspace,key:SAVED.into(),value:Some(Value::Text(value.clone()))}],vec![],scene,Box::new(||true))?;
+            s.saved_source=Some(value);
             s.outputs.clear();s.endpoints.clear();s.turns.clear();s.frames.clear();s.drags.clear();model.cancel_all();model.blank(true);
             for dev in model.connections.keys().cloned().collect::<Vec<_>>(){model.disconnect(&dev);}
             s.model=model;s.bindings=bindings;s.pattern=None;
@@ -145,8 +171,14 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
             }
             if bindings.len()>64{return Err("Assign at most sixty-four placements.".into());}
             let mut old=std::mem::replace(&mut s.bindings,bindings);
-            let result=host.commit(version,vec![SceneOp::Setting{pid:s.workspace,key:SAVED.into(),value:Some(s.saved()?)}],vec![],scene,Box::new(||true));
-            if let Err(e)=result{std::mem::swap(&mut s.bindings,&mut old);return Err(e);}
+            let result=s.saved().and_then(|source|{
+                host.commit(version,vec![SceneOp::Setting{pid:s.workspace,key:SAVED.into(),value:Some(Value::Text(source.clone()))}],vec![],scene,Box::new(||true))?;
+                Ok(source)
+            });
+            match result {
+                Ok(source)=>s.saved_source=Some(source),
+                Err(e)=>{std::mem::swap(&mut s.bindings,&mut old);return Err(e);}
+            }
         }
         Op::Input(input)=>reply.receipt=adapter::apply(host,s,input,scene,snap)?,
         Op::Ask{surface,thread,prompt,frame}=>inference::ask(host,s,scene,snap,&surface,thread,prompt,frame)?,
@@ -222,6 +254,7 @@ pub(super) fn tick(host:&mut Host){
     host.physical.retain(|&ws,s|!s.released() && view.active==Some(ws)&&scene.placements.get(&s.owner).is_some_and(|p|p.workspace==ws && matches!(&p.content,lince_scene::Content::Native{kind} if kind.as_ref()==ENTRY.kind)));
     let now=at(host);let cell=host.cell.clone();
     for s in host.physical.values_mut(){
+        if s.reload(&scene).is_err(){continue;}
         if s.model.advance(now).is_err(){s.outputs.clear();continue;}
         s.frames.retain(|id,_|s.model.observations.contains_key(id));
         s.drags.retain(|id,_|s.model.pointers.contains_key(id));

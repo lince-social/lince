@@ -163,6 +163,9 @@ pub enum Step {
     Place(String),
     /// `emit "event" [item "Title" | text "…" | number N]`: a named event from the root scope.
     Emit(String, Payload),
+    /// `retitle "Title" "New title"`: the Record with this title gets another, as an edit made in
+    /// another tool's field reaches the store (a change the case's own controls did not make).
+    Retitle(String, String),
     /// `command "/path"`: a command of the Program's table, as the palette runs it.
     Command(String),
     /// `usable X Y W H` / `usable all`: the output's usable rectangle, logical px.
@@ -463,6 +466,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 };
                 Some(Step::Emit(name, payload))
             }
+            "retitle" => Some(Step::Retitle(r.text("the Record's title").map_err(at)?, r.text("its new title").map_err(at)?)),
             "command" => Some(Step::Command(r.text("the command's path, such as \"/edit/toggle\"").map_err(at)?)),
             "usable" => {
                 if r.word("all") {
@@ -550,6 +554,8 @@ mod tests {
         assert_eq!(case.steps[3].step, Step::Key("Shift+Tab".into()));
         assert_eq!(case.steps[4].step, Step::Emit("edit-query".into(), Payload::Item("Relation Castle".into())));
         assert_eq!(case.steps[5].step, Step::Gone(button("Kind")));
+        let renamed = parse("r.case", "retitle \"Lifecycle cedar\" \"Lifecycle cedar updated\"\n").expect("a retitle");
+        assert_eq!(renamed.steps[0].step, Step::Retitle("Lifecycle cedar".into(), "Lifecycle cedar updated".into()));
         let measured = parse("m.case", "expect group \"Edit panel\" width 420 within 0.1\n").expect("a measure");
         assert_eq!(measured.steps[0].step, Step::Expect(group("Edit panel"), State::Measure(2, 420.0, 0.1)));
     }

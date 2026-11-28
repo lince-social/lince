@@ -128,6 +128,7 @@ pub const BUNDLED: &[(&str, &str)] = &[
     ("protein-filter.case", include_str!("../../cases/protein-filter.case")),
     ("edit-panel.case", include_str!("../../cases/edit-panel.case")),
     ("edit-panel-narrow.case", include_str!("../../cases/edit-panel-narrow.case")),
+    ("protein-lifecycle.case", include_str!("../../cases/protein-lifecycle.case")),
     ("components.case", include_str!("../../cases/components.case")),
     ("showoff.case", include_str!("../../cases/showoff.case")),
     ("stress.case", include_str!("../../cases/stress.case")),
@@ -337,7 +338,7 @@ mod tests {
         let (edit, _) = select(&all, "edit").expect("edit");
         assert!(edit.iter().any(|c| c.name == "edit_panel_usable_bounds"));
         assert!(select(&all, "nothing-tagged-so").is_err());
-        for tag in ["components", "showoff", "stress", "resources"] {
+        for tag in ["lifecycle", "components", "showoff", "stress", "resources"] {
             assert!(select(&all, tag).is_ok_and(|(chosen, rules)| !chosen.is_empty() && rules.is_empty()), "{tag}");
         }
     }

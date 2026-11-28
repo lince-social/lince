@@ -377,6 +377,20 @@ impl Run<'_> {
         Ok(None)
     }
 
+    /// The Record some live result shows under the title `from` gets the title `to`: an edit of
+    /// its title's text, as a field bound to it makes one. Every view of the Record follows it;
+    /// the backend gets it as it gets typing.
+    fn retitle(&mut self, from: &str, to: &str) -> Told {
+        let (from, to) = (from.to_string(), to.to_string());
+        find::ask(self.poster()?, move |w: &mut World| -> Result<(), String> {
+            let head = w.schema.id("head").ok_or_else(|| "the catalogue has no title field".to_string())?;
+            let shown: Vec<u64> = w.store.subs.values().flat_map(|s| s.keys.iter().map(|k| s.records.get(k).copied().unwrap_or(*k))).collect();
+            let record = shown.into_iter().find(|r| *w.store.peek(*r, head).display() == *from).ok_or_else(|| format!("no live result shows a Record titled “{from}”"))?;
+            if w.edit_text(record, head, 0, from.len(), &to) { Ok(()) } else { Err(format!("the title of “{from}” did not take the edit")) }
+        })??;
+        Ok(None)
+    }
+
     fn command(&mut self, path: &str) -> Told {
         if crate::commands::id_of(path).is_none() {
             return Err(format!("{path} is not a command of the table"));
@@ -482,6 +496,7 @@ impl Run<'_> {
             }
             Step::Place(name) => self.place(name),
             Step::Emit(event, payload) => self.emit(event, payload),
+            Step::Retitle(from, to) => self.retitle(from, to),
             Step::Command(path) => self.command(path),
             Step::Usable(rect) => {
                 self.usable = *rect;

@@ -59,11 +59,12 @@ expect field "Record kind" in "Protein Castle" value "plain"
 # 15. (The draft's condition is "kind equals plain": what steps 17 and 18 show.)
 # 16. The query runs and stays live.
 click button "Run this query and keep results live" in "Protein Castle"
-wait for label "Live" in "Protein Castle"
-# 17. Exactly one row: the plain Record.
-wait for label "Visible filter fixture" in "Protein Castle"
+wait for label "status" in "Protein Castle" value "Live"
+# 17. Exactly one row: the plain Record. (A result's value is a label named by its column, the
+# title's "Title"; the status line is the label "status".)
+wait for label "Title" in "Protein Castle" value "Visible filter fixture"
 expect label "Row 1" in "Protein Castle" shown
 expect label "Row 2" in "Protein Castle" absent
-expect label "Unmatched filter fixture" in "Protein Castle" absent
+expect label "Title" in "Protein Castle" count 1
 # 18. The returned title is on the frame.
-expect label "Visible filter fixture" in "Protein Castle" painted
+expect label "Title" in "Protein Castle" painted

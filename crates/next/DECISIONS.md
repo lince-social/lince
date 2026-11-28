@@ -1538,3 +1538,46 @@ requirement needs it).
       "task", by due date, written as a Protein the adapter reads;
     - an editor's picked file (`editor.source`, through its kept grant).
   - A setting that does not fit the tool's bound reads as a new item's.
+
+- **P-73, continued — F5's Content side** (`effects.rs`).
+  - **Matching.** Content holds the effects query's rows. One computation gives every item that
+    shows one of those Records its effect: an Area's card or a Record card, by its `record`. It runs
+    when the rows or their cells change or the Stage places items, never per frame, and hands the
+    Stage only what changed (shown, a new program, hidden) through the extension
+    (`Adder::effects`). The extension shows each effect on every output's canvas view; the Stage's
+    scheduler draws it only where its workspace shows, and only once for a program that never reads
+    its time.
+  - **The program.** The selected program is the extension's default effect, by the rule its
+    quantity matches, else the fallback. The new core's subset takes `fn shade(uv, t)` and no
+    resources, while the product's programs read `ShaderInputs`. So such a program's `shade` is
+    renamed on its own line, and a `shade(uv, t)` is appended after the user's last line that calls
+    it with the product's inputs: the time from `t`, the Record's quantity and the item's size as
+    constants, the rest zero.
+    - The user's lines keep their numbers, and the report is `(record, source_revision(user
+      text))`, so the code editor showing that text marks the findings where the user wrote them.
+    - A quantity change is a new program until the Stage takes inputs (`set_effect_inputs`, queued
+      for the 3D workstream).
+    - The product's own programs pass the subset's check once rewritten (test).
+  - Mesh effects in a spatial workspace (the albedo rule) and volume effects wait. Albedo needs the
+    Stage to map a material's id to its World slot (an accessor in World and the Stage). The editor
+    is next.
+
+- **P-71, continued — undo's part 3** (shell's DS-84, e1ef1639). `undo.rs`; the extension; the
+  table's `edit.undo` (Ctrl+Z) and `edit.redo` (Ctrl+Shift+Z), mapped to the Stage's
+  `UNDO`/`REDO`, so the palette and the keys reach the Stage's queue.
+  - **The order of an undo.**
+    - The extension takes the Stage's undo requests each turn after the workspace moves. It holds
+      them while a move is being checked: an undo must follow the action it undoes.
+    - It asks the journal on the Stage's own lane (the shared sink, so the answer follows every
+      batch saved before it), and waits for the answer on a thread of its own.
+    - It replays the answer in shell's order: `Stage::replay` over the whole list, then the
+      Program's share in order (a removed placement placed again through the additions' path with
+      its id, settings and Area; an added one removed with `Stage::remove_unsaved`), then
+      `Stage::replay` again for the ops that named a placement placed meanwhile.
+    - Content then declares what came back and removes what went: placements only, never a Record.
+  - **What the user reads:** "Nothing to undo."; "N changes were not undone: they changed since.";
+    an undo touching no shown workspace names it ("Undid move of 'Kanban' in workspace
+    'Daily'."); ops the live state cannot show yet (settings, workspaces' own values, 3D records)
+    show from the next start, which a notice says.
+  - Not yet: the notice's Show action (Content's notices carry no action yet), and the palette's
+    label from `Journal::undo_labels` ("Undo move of 'Kanban'").

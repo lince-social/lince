@@ -14,7 +14,7 @@ use lince_tools_workspace::palette::CommandRow;
 
 /// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
 /// order (the editor lists them so).
-const TABLE: [(&str, &str, Scope, &str, bool); 132] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 134] = [
     ("view.overview", "Overview", Scope::Desktop, "Mod+Shift+Space", false),
     ("view.tiled", "Tiled view", Scope::Desktop, "Mod+Space", false),
     // The shown workspace in 3D or flat, as its View control turns it (P-60; not in the product's
@@ -28,6 +28,10 @@ const TABLE: [(&str, &str, Scope, &str, bool); 132] = [
     ("focus.recent", "Next recent window", Scope::Desktop, "Alt+Tab", false),
     ("focus.recent-previous", "Previous recent window", Scope::Desktop, "Alt+Shift+Tab", false),
     ("edit.toggle", "Toggle desktop edit mode", Scope::Desktop, "Mod+E", false),
+    // Undo and redo of the scene and its placements (P-71, stage DS-84; not in the product's
+    // table): a focused element with its own undo keeps these keys.
+    ("edit.undo", "Undo", Scope::Desktop, "Ctrl+Z", false),
+    ("edit.redo", "Redo", Scope::Desktop, "Ctrl+Shift+Z", false),
     ("focus.toggle", "Focus / Unfocus", Scope::Desktop, "Mod+Backspace", false),
     ("selection.delete", "Delete selected Sands or Castles", Scope::Interface, "Delete", false),
     ("edit.toggle-native", "Toggle edit mode", Scope::Interface, "Alt+E", false),
@@ -169,6 +173,8 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "view.overview" => Some(command::OPEN_OVERVIEW),
         "selection.delete" => Some(command::DELETE_SELECTION),
         "operation.open-native" => Some(command::OPEN_OPERATION),
+        "edit.undo" => Some(command::UNDO),
+        "edit.redo" => Some(command::REDO),
         // The user's order of workspaces (P-44, stage DS-54): next, previous, the one at a place.
         "workspace.next" => Some(command::WORKSPACE_NEXT),
         "workspace.previous" => Some(command::WORKSPACE_PREVIOUS),
@@ -413,11 +419,11 @@ mod tests {
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 132);
+        assert_eq!(t.len(), 134);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 132, "unique ids");
+        assert_eq!(ids.len(), 134, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
-        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [3, 10, 80, 39]);
+        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [3, 10, 82, 39]);
         assert_eq!(stage_command("item.move-to-workspace-1"), Some(lince_wire::screen::command::move_to_workspace(0)));
         assert_eq!(stage_command("item.move-to-workspace-9"), Some(lince_wire::screen::command::move_to_workspace(8)));
         assert_eq!(stage_command("item.move-to-workspace-10"), None);

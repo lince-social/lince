@@ -125,6 +125,10 @@ enum Job {
     /// Content's poster, for what this thread tells Content of its own accord: Overview's items
     /// after a move was carried out (stage DS-81).
     Content(Poster),
+    /// Effects shown on items or taken away (F5, P-73), on every canvas view.
+    Effects(Vec<crate::effects::Change>),
+    /// The journal's answer to an undo (`redo`: a redo) asked for on the Stage's lane (P-71).
+    Undone { undone: Option<lince_scene::Undone>, redo: bool },
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -221,6 +225,11 @@ impl Adder {
     pub fn content(&self, poster: Poster) -> bool {
         self.job(Job::Content(poster))
     }
+
+    /// Shows effects on items, or takes them away (F5).
+    pub fn effects(&self, changes: Vec<crate::effects::Change>) -> bool {
+        !changes.is_empty() && self.job(Job::Effects(changes))
+    }
 }
 
 /// The journal's sender as the Stage's sink and the extension's, both on the Stage thread: one
@@ -254,6 +263,10 @@ impl BatchSink for SharedSink {
 
     fn read_scene(&mut self) -> Option<mpsc::Receiver<Scene>> {
         self.0.lock().ok().and_then(|mut s| s.read_scene())
+    }
+
+    fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
+        self.0.lock().ok().and_then(|mut s| s.undo(redo))
     }
 }
 
@@ -302,6 +315,10 @@ pub struct Ext {
     me: Adder,
     /// Content's poster, once Content runs.
     content: Option<Poster>,
+    /// Workspace moves being checked off this thread, and the undos held behind them (an undo
+    /// must follow the action it undoes, shell's DS-84).
+    moves_checking: usize,
+    undos_held: Vec<bool>,
 }
 
 impl Ext {
@@ -321,6 +338,7 @@ impl Ext {
             return;
         };
         let me = self.me.clone();
+        self.moves_checking += 1;
         let spawned = std::thread::Builder::new().name("workspace-move".into()).spawn(move || {
             let verdict = match scene.recv_timeout(std::time::Duration::from_secs(5)) {
                 Ok(scene) => pids.iter().try_for_each(|&pid| scene.can_move(pid, to)).map_err(|e| refusal(&e)),
@@ -329,7 +347,42 @@ impl Ext {
             me.job(Job::Moved { m, verdict });
         });
         if spawned.is_err() {
+            self.moves_checking -= 1;
             eprintln!("lince-next: a move to another workspace could not be checked");
+        }
+    }
+
+    /// An undo (`redo`: a redo) the Stage's command asked for: asked of the journal on the Stage's
+    /// own lane (so it follows every batch saved before it), answered on a thread of its own, held
+    /// while a workspace move is still being checked.
+    fn undo<H: Host>(&mut self, _stage: &mut Stage<H>, redo: bool) {
+        if self.moves_checking > 0 {
+            self.undos_held.push(redo);
+            return;
+        }
+        let Some(answer) = self.sink.as_mut().and_then(|s| s.undo(redo)) else { return };
+        let me = self.me.clone();
+        let spawned = std::thread::Builder::new().name("undo".into()).spawn(move || {
+            let undone = answer.recv_timeout(std::time::Duration::from_secs(5)).ok().flatten();
+            me.job(Job::Undone { undone, redo });
+        });
+        if spawned.is_err() {
+            eprintln!("lince-next: an undo could not be asked for");
+        }
+    }
+
+    /// The journal's answer to an undo: replayed onto the Stage, then carried on by Content.
+    fn undone<H: Host>(&mut self, stage: &mut Stage<H>, undone: Option<lince_scene::Undone>, redo: bool) {
+        let done = undone.map(|u| {
+            let spaces = &self.spaces;
+            let replay = crate::undo::replay(stage, &|ws| spaces.stage_of(ws), &u.applied);
+            (replay, u.label.unwrap_or_else(|| std::sync::Arc::from("change")), u.conflicts.len())
+        });
+        if done.is_some() {
+            self.moved(stage);
+        }
+        if let Some(p) = &self.content {
+            p.post(move |w: &mut World| crate::undo::apply(w, done, redo));
         }
     }
 
@@ -341,7 +394,7 @@ impl Ext {
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder { tx, wake: Arc::new(write) };
-        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None }, adder))
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, moves_checking: 0, undos_held: Vec::new() }, adder))
     }
 
     /// A move was carried out: Overview's items and live previews from what each saved workspace
@@ -455,19 +508,49 @@ impl Ext {
                         sink.push(Batch { group, ops });
                     }
                 }
-                Job::Moved { m, verdict } => match verdict {
-                    Err(reason) => stage.refuse_command(m.command, &reason),
-                    Ok(()) => {
-                        if let (Some(sink), Some(to)) = (self.sink.as_mut(), m.to_pid) {
-                            let group = self.next_group;
-                            self.next_group += 1;
-                            sink.push(Batch { group, ops: move_ops(&m, to) });
+                Job::Undone { undone, redo } => self.undone(stage, undone, redo),
+                Job::Moved { m, verdict } => {
+                    self.moves_checking = self.moves_checking.saturating_sub(1);
+                    match verdict {
+                        Err(reason) => stage.refuse_command(m.command, &reason),
+                        Ok(()) => {
+                            if let (Some(sink), Some(to)) = (self.sink.as_mut(), m.to_pid) {
+                                let group = self.next_group;
+                                self.next_group += 1;
+                                sink.push(Batch { group, ops: move_ops(&m, to) });
+                            }
+                            stage.carry_out_workspace_move(&m);
+                            self.moved(stage);
                         }
-                        stage.carry_out_workspace_move(&m);
-                        self.moved(stage);
                     }
-                },
+                    // The undos asked for while it was being checked follow it.
+                    if self.moves_checking == 0 {
+                        for redo in std::mem::take(&mut self.undos_held) {
+                            self.undo(stage, redo);
+                        }
+                    }
+                }
                 Job::Content(poster) => self.content = Some(poster),
+                Job::Effects(changes) => {
+                    // Each output's canvas view: an item's effect draws wherever its workspace
+                    // shows (the Stage's scheduler takes only the views it is in).
+                    let views: Vec<u32> = (0..stage.output_descs().len()).filter_map(|o| stage.canvas_view(o)).collect();
+                    for c in changes {
+                        match c {
+                            crate::effects::Change::Show { item, program, report } => {
+                                for &v in &views {
+                                    // An effect already shown takes the new program as its candidate.
+                                    stage.show_effect(v, item, &program, lince_stage::stage::spatial::Cadence::EveryFrame, Some(report));
+                                }
+                            }
+                            crate::effects::Change::Hide { item } => {
+                                for &v in &views {
+                                    stage.hide_effect(v, item);
+                                }
+                            }
+                        }
+                    }
+                }
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {
                         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
@@ -702,6 +785,10 @@ impl<H: Host> StageExtension<H> for Ext {
     fn file_gestures(&mut self, stage: &mut Stage<H>) {
         for m in stage.take_workspace_moves() {
             self.workspace_move(stage, m);
+        }
+        // Undo and redo (P-71, stage DS-84), after the moves taken this turn.
+        for r in stage.take_undo_requests() {
+            self.undo(stage, r.redo);
         }
         stage.take_file_gestures(&mut self.gestures);
         if self.gestures.is_empty() {

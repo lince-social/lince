@@ -644,6 +644,13 @@ fn set_overview(w: &mut World, held: Vec<crate::overview::Held>) {
     w.set(m.overview_items, items);
 }
 
+/// The names of the saved workspaces Stage workspaces `stages` show (an undo's notice).
+pub fn names_of(w: &World, stages: &[u8]) -> Vec<String> {
+    let Some(sh) = w.ext::<Shared>() else { return Vec::new() };
+    let f = sh.feed.borrow();
+    stages.iter().filter_map(|s| f.workspaces.iter().find(|x| x.stage == Some(*s)).map(|x| x.name.to_string())).collect()
+}
+
 /// Overview's items and live previews again after a move the Stage carried out (stage DS-81): the
 /// moved item's button shows in its new card.
 pub fn refresh_overview(w: &mut World, held: Vec<crate::overview::Held>) {

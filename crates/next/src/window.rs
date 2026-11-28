@@ -376,6 +376,10 @@ impl BatchSink for SceneSink {
     fn read_scene(&mut self) -> Option<mpsc::Receiver<lince_scene::Scene>> {
         Some(self.tx.read_scene())
     }
+
+    fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
+        Some(self.tx.undo(redo))
+    }
 }
 
 /// A colour of the saved scene (`0xRRGGBBAA`) in the wire's literal form (`r | g << 8 | b << 16
@@ -1172,6 +1176,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::records::install(&mut c.w, content_uids);
         crate::drafts::keep(&mut c.w, saved_drafts, drafts_writer);
         crate::saving::install(&mut c.w, Some(adder.clone()));
+        // F5: the items that show a Record with an effect show it (P-73).
+        let effects = adder.clone();
+        crate::effects::install(&mut c.w, std::rc::Rc::new(move |changes| {
+            effects.effects(changes);
+        }));
         // The relation Area's workspace: declared now when it is shown, else at its first showing
         // (P-44, P-45), its Area through a declaration that waits.
         let workspace_tools = crate::elements::declare(&mut c.w, if start_shown { &placed_elements } else { &[] }, canvas);

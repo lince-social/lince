@@ -11,9 +11,9 @@
 # of the new commit always ends up newer than anything built before it was copied).
 #
 # Cargo runs from the repository, inside its development shell (the flake is never read from the
-# snapshot), and builds the snapshot's workspace through --manifest-path, into the Program's target
-# directory (target/next-backend): the same configuration as every other build of ours, so
-# registry crates are shared and only the snapshot's workspace crates are compiled.
+# snapshot), and builds the snapshot's workspace through --manifest-path, into the Program's
+# snapshot target directory (target/next-program-snap, 07 §4: never the shared tree's, where cargo
+# would take one tree's crate for the other's), with the same configuration as the tree's builds.
 #
 # Run from the repository root, outside the development shell (it enters it):
 #   crates/next/scripts/build-snapshot.sh <rev> <name> [cargo options...]   (default: --profile fast)
@@ -43,7 +43,7 @@ for a in "$@"; do [ "$prev" = --profile ] && profile=$a; prev=$a; done
 echo "build-snapshot: $rev in $snap ($*), started $(date +%T)"
 cd "$root"
 nix develop "$root#interface" -c env SNAPSHOT="$rev" "$root/crates/next/scripts/build-measure.sh" build --manifest-path "$snap/Cargo.toml" "$@"
-out=$root/target/next-backend/$profile
+out=$root/target/next-program-snap/$profile
 mkdir -p "$root/target/next-runs/bin"
 cp "$out/lince-next" "$root/target/next-runs/bin/lince-next-$name"
 {

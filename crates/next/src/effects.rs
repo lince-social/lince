@@ -1,0 +1,325 @@
+//! F5 user effects from their records (P-73; the 3D workstream's DW-28 to DW-31, stage DS-83).
+//!
+//! A shader effect is a Record's `lince.wgsl` extension (`nucleus::shader_effect::Extension`): named
+//! effects, each a mode and WGSL programs chosen by rules over the Record's quantity. Content holds
+//! the Records that have one through the adapter's effects query (`adapter::effects`), and every
+//! item that shows such a Record (a Record card, an Area's card) shows its effect:
+//!
+//! - **Matched in a Content effect**, never per frame: it runs when the effect rows change or the
+//!   Stage places items (`World::placed_signal`), and hands the Stage only what changed — shown,
+//!   a new source, hidden — through the Program's extension (`Adder::effects`).
+//! - **Surface** effects are drawn on the item in every canvas view (`Stage::show_effect`, flat
+//!   mode; one image for a program that never reads its time, so nothing runs at rest). **Mesh**
+//!   effects in a spatial workspace go onto the material the item's placement names (the albedo
+//!   rule `main` approved, `3d.material`; `Stage::show_effect_on_material`), else onto the item.
+//!   Volume effects wait for the Stage's volume mode.
+//! - **The program the Stage checks** is the user's text with its lines kept: the subset takes
+//!   `fn shade(uv: vec2<f32>, t: f32)` and no resources, while the product's programs read
+//!   `ShaderInputs`. Such a program's `shade` is renamed and a `shade(uv, t)` appended after it
+//!   that calls it with the product's inputs, the time from `t` and the Record's quantity and the
+//!   item's size as constants (until the Stage takes inputs; a quantity change is then a new
+//!   program). Every show and edit carries `report: (record, source_revision(user text))`, so the
+//!   code editor showing that text marks the check's findings at the user's own lines.
+//! - **Editing** (next): the selected program opened in a code editor item
+//!   (`editor::effect_doc(record)`), each edit going to the Stage as the effect's candidate source
+//!   (shown once it is ready, R33), so the findings follow the typing (`Installed::edited` holds
+//!   the edited text).
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use lince_content::bus::{FieldId, RecordId, SubDemand, SubId};
+use lince_content::reactive::RtExt;
+use lince_content::vocab::ItemId;
+use lince_content::world::World;
+
+/// Where an effect is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placing {
+    /// On the item, in the canvas views (flat mode).
+    Item,
+    /// As a material's base colour in a spatial workspace's World (albedo mode).
+    Material,
+}
+
+/// An effect as the Stage shows it: the program to check, where, and the report that names the
+/// user's text.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chosen {
+    /// The text the user wrote (the editor shows it; its revision is the report's).
+    pub text: Arc<str>,
+    /// The program the Stage checks.
+    pub program: Arc<str>,
+    pub placing: Placing,
+}
+
+/// The product's inputs a program reads, as constants.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Inputs {
+    /// The item's size, logical px.
+    pub size: [f32; 2],
+    /// The Record's quantity, when it has one.
+    pub quantity: Option<f32>,
+}
+
+/// The selected program of a Record's extension (its default effect; the rule its quantity
+/// matches, else the fallback), and how it is placed. `None` when the extension does not read,
+/// names no program for the selection, or is a volume effect.
+pub fn choose(extension: &str, quantity: Option<&str>, inputs: Inputs, spatial_material: bool) -> Option<Chosen> {
+    use nucleus::shader_effect::spatial::Mode;
+    let ext: nucleus::shader_effect::Extension = serde_json::from_str(extension).ok()?;
+    let effect = ext.selected(None)?;
+    let name = effect.selected(quantity.and_then(nucleus::shader_effect::quantity_text));
+    let text: Arc<str> = Arc::from(effect.programs.get(name)?.as_str());
+    let placing = match effect.mode {
+        Mode::Surface => Placing::Item,
+        Mode::Mesh(_) if spatial_material => Placing::Material,
+        Mode::Mesh(_) => Placing::Item,
+        Mode::Volume(_) => return None,
+    };
+    Some(Chosen { program: Arc::from(program(&text, inputs)), text, placing })
+}
+
+/// The name a product program's own `shade` takes in the program the Stage checks.
+const RECORD_SHADE: &str = "lince_record_shade";
+
+/// The product's inputs (`lince_wgsl::HEADER`'s struct, without its uniform: the subset takes no
+/// resources).
+const INPUTS_STRUCT: &str = "struct ShaderInputs { size: vec2<f32>, time: f32, delta: f32, mouse: vec4<f32>, quantity: f32, quantity_present: u32, task_state: u32, effect_strength: f32, motion_allowed: u32, progress: f32, progress_present: u32, padding: u32, numeric0: vec4<f32>, numeric1: vec4<f32>, present0: vec4<u32>, present1: vec4<u32> };";
+
+/// A WGSL float literal of `v` (a finite value; anything else is 0).
+fn float(v: f32) -> String {
+    let v = if v.is_finite() { v } else { 0.0 };
+    let s = format!("{v:?}");
+    if s.contains(['.', 'e']) { s } else { format!("{s}.0") }
+}
+
+/// The program the Stage checks for user text `text` (see the module's notes): unchanged when its
+/// `shade` already takes `(uv, t)`; a product program's `shade` renamed on its own line, with the
+/// inputs and a `shade(uv, t)` that calls it appended after the user's last line.
+pub fn program(text: &str, inputs: Inputs) -> String {
+    let Some(at) = text.find("fn shade(") else { return text.to_string() };
+    let params_end = text[at..].find(')').map_or(text.len(), |e| at + e);
+    if !text[at..params_end].contains("ShaderInputs") {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len() + 640);
+    out.push_str(&text[..at]);
+    out.push_str("fn ");
+    out.push_str(RECORD_SHADE);
+    out.push('(');
+    out.push_str(&text[at + "fn shade(".len()..]);
+    out.push('\n');
+    if !text.contains("struct ShaderInputs") {
+        out.push_str(INPUTS_STRUCT);
+        out.push('\n');
+    }
+    let (q, present) = inputs.quantity.map_or((0.0, 0), |q| (q, 1));
+    out.push_str(&format!(
+        "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {{ return {RECORD_SHADE}(uv, ShaderInputs(vec2<f32>({}, {}), t, 0.016, vec4<f32>(0.0), {}, {present}u, 0u, 1.0, 1u, 0.0, 0u, 0u, vec4<f32>(0.0), vec4<f32>(0.0), vec4<u32>(0u), vec4<u32>(0u))); }}\n",
+        float(inputs.size[0]),
+        float(inputs.size[1]),
+        float(q)
+    ));
+    out
+}
+
+/// The report the Stage echoes with each check (stage DS-83): the effect's Record and the
+/// revision of the user's text, as the code editor compares it.
+pub fn report(record: RecordId, text: &str) -> (u64, u64) {
+    (record, lince_wire::source_revision(text))
+}
+
+/// What the Stage is told: an effect shown (or its program changed) on an item, or taken away.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Change {
+    Show { item: ItemId, program: Arc<str>, report: (u64, u64) },
+    Hide { item: ItemId },
+}
+
+/// The effects on Content's thread, a World extension.
+pub struct Installed {
+    sub: SubId,
+    extension: Option<FieldId>,
+    quantity: Option<FieldId>,
+    /// What the Stage shows now: item → (program, report).
+    shown: RefCell<HashMap<ItemId, (Arc<str>, (u64, u64))>>,
+    /// Programs being edited, by Record: shown in place of the saved one (the live preview).
+    edited: RefCell<HashMap<RecordId, Arc<str>>>,
+    send: Rc<dyn Fn(Vec<Change>)>,
+}
+
+impl std::fmt::Debug for Installed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Installed").field("sub", &self.sub).field("shown", &self.shown.borrow().len()).finish_non_exhaustive()
+    }
+}
+
+/// The most Records with an effect Content holds at once.
+const MOST: u32 = 4_096;
+
+/// Opens the effects query and keeps every item that shows a Record with an effect showing it:
+/// matched in one computation that runs when the effect rows change or the Stage places items,
+/// never per frame; what changed goes to `send` (the Program's extension).
+pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
+    let sub = w.own_sub();
+    let (extension, quantity) = (w.schema.id("extension"), w.schema.id("quantity"));
+    let fields: Arc<[FieldId]> = [extension, quantity].into_iter().flatten().collect();
+    w.subscribe(sub, Arc::from(crate::adapter::effects::query()), SubDemand { live: true, window: 0..MOST, fields, keys_only: false });
+    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), send });
+    w.set_ext(installed.clone());
+    let root = w.rt.root();
+    w.within(root, |w| {
+        w.effect(move |w| {
+            let wanted = wanted(w, &installed);
+            let changes = changes(&installed.shown.borrow(), &wanted);
+            if !changes.is_empty() {
+                *installed.shown.borrow_mut() = wanted;
+                (installed.send)(changes);
+            }
+        });
+    });
+}
+
+/// Every item showing a Record with an effect, with the program it should show: tracked (the
+/// effect rows, their cells, the Stage's placements).
+fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, (Arc<str>, (u64, u64))> {
+    let _ = w.placed_signal();
+    let keys = w.sub_keys(e.sub);
+    let mut by_record: HashMap<RecordId, (Arc<str>, Option<Arc<str>>)> = HashMap::new();
+    for key in keys {
+        let record = w.store.subs.get(&e.sub).and_then(|s| s.records.get(&key).copied()).unwrap_or(key);
+        let ext = e.extension.map(|f| w.cell(record, f).display()).unwrap_or_default();
+        // Content shows a minus as U+2212; the rules read decimals.
+        let qty: Option<Arc<str>> = e.quantity.map(|f| w.cell(record, f).display()).filter(|q| !q.is_empty()).map(|q| Arc::from(q.replace('\u{2212}', "-")));
+        by_record.insert(record, (ext, qty));
+    }
+    let mut out = HashMap::new();
+    if by_record.is_empty() {
+        return out;
+    }
+    let items: Vec<(ItemId, RecordId, [f32; 2])> = w.items.iter().filter_map(|(id, it)| it.record.map(|r| (*id, r, it.size))).collect();
+    for (item, record, size) in items {
+        let Some((ext, qty)) = by_record.get(&record) else { continue };
+        let quantity = qty.as_deref().and_then(|q| q.parse::<f32>().ok());
+        let Some(chosen) = choose(ext, qty.as_deref(), Inputs { size, quantity }, false) else { continue };
+        // A material's effects (the albedo rule) go through the World of a spatial workspace,
+        // once the Stage maps a material's id to its slot.
+        if chosen.placing != Placing::Item {
+            continue;
+        }
+        let (text, program) = match e.edited.borrow().get(&record) {
+            Some(t) => (t.clone(), Arc::from(program(t, Inputs { size, quantity }))),
+            None => (chosen.text.clone(), chosen.program.clone()),
+        };
+        out.insert(item, (program, report(record, &text)));
+    }
+    out
+}
+
+/// What to tell the Stage to take `shown` to `wanted`.
+fn changes(shown: &HashMap<ItemId, (Arc<str>, (u64, u64))>, wanted: &HashMap<ItemId, (Arc<str>, (u64, u64))>) -> Vec<Change> {
+    let mut out: Vec<Change> = wanted.iter().filter(|(item, w)| shown.get(item) != Some(*w)).map(|(item, (program, report))| Change::Show { item: *item, program: program.clone(), report: *report }).collect();
+    out.extend(shown.keys().filter(|item| !wanted.contains_key(item)).map(|item| Change::Hide { item: *item }));
+    out.sort_by_key(|c| match c {
+        Change::Show { item, .. } | Change::Hide { item } => *item,
+    });
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn extension(programs: &[(&str, &str)], mode: &str) -> String {
+        let programs: serde_json::Map<String, serde_json::Value> = programs.iter().map(|(n, p)| (n.to_string(), serde_json::Value::from(*p))).collect();
+        serde_json::json!({
+            "revision": 1,
+            "default_effect": "main",
+            "effects": { "main": { "label": "Main", "effect": {
+                "version": 1, "mode": mode, "programs": programs,
+                "rules": [ { "operator": "less", "value": "0", "program": "low" } ],
+                "fallback": "high"
+            } } }
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn the_rule_the_quantity_matches_picks_the_program_and_the_mode_where_it_goes() {
+        let low = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv, t, 1.0); }";
+        let high = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(1.0); }";
+        let ext = extension(&[("low", low), ("high", high)], "surface");
+        let i = Inputs::default();
+        assert_eq!(choose(&ext, Some("-3"), i, false).map(|c| c.text), Some(Arc::from(low)));
+        assert_eq!(choose(&ext, Some("2"), i, false).map(|c| c.text), Some(Arc::from(high)), "the fallback");
+        assert_eq!(choose(&ext, None, i, false).map(|c| c.placing), Some(Placing::Item));
+        assert_eq!(choose("{not json", None, i, false), None);
+        let missing = extension(&[("low", low)], "surface");
+        assert_eq!(choose(&missing, Some("5"), i, false), None, "the fallback names no program");
+    }
+
+    #[test]
+    fn a_product_program_keeps_its_lines_and_reads_its_inputs_as_constants() {
+        let text = "// energy\nfn shade(uv: vec2<f32>, inputs: ShaderInputs) -> vec4<f32> {\n    return vec4<f32>(uv * inputs.size, inputs.time + inputs.quantity, 1.0);\n}";
+        let p = program(text, Inputs { size: [320.0, 96.0], quantity: Some(-2.5) });
+        let lines: Vec<&str> = p.lines().collect();
+        assert_eq!(lines[0], "// energy");
+        assert!(lines[1].starts_with("fn lince_record_shade(uv: vec2<f32>, inputs: ShaderInputs)"), "{}", lines[1]);
+        assert_eq!(lines[2], text.lines().nth(2).expect("line 3"), "the user's lines keep their numbers");
+        assert!(p.contains(INPUTS_STRUCT));
+        assert!(p.contains("fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return lince_record_shade(uv, ShaderInputs(vec2<f32>(320.0, 96.0), t,"), "{p}");
+        assert!(p.contains("-2.5, 1u,"), "the quantity and that it is present: {p}");
+        // A program of the subset's own shape is unchanged.
+        let subset = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(1.0); }";
+        assert_eq!(program(subset, Inputs::default()), subset);
+        assert_eq!(float(f32::NAN), "0.0");
+        assert_eq!(float(3.0), "3.0");
+    }
+
+    /// The items showing a Record with an effect get the program its quantity picks, a change of
+    /// the quantity sends the other one, and the effect goes when the Record no longer has one.
+    #[test]
+    fn items_showing_an_effect_record_get_its_program_and_follow_its_quantity() {
+        use lince_content::bus::{Body, Envelope, FieldCatalogue, Patch, Row, Snapshot, Value};
+        use lince_content::harness::{StageDouble, headless_content};
+        let low = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv, t, 1.0); }";
+        let high = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(1.0); }";
+        let (c, block) = headless_content(lince_stage::text::font::ui_font_db().expect("fonts")).expect("content");
+        let mut d = StageDouble::new(c, block, [800.0, 480.0]);
+        let catalogue: Vec<(&str, u32)> = crate::fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect();
+        d.w().schema = FieldCatalogue::new(&catalogue);
+        let sent: Rc<RefCell<Vec<Change>>> = Rc::default();
+        let s = sent.clone();
+        install(d.w(), Rc::new(move |c| s.borrow_mut().extend(c)));
+        let sub = d.w().ext::<Installed>().expect("installed").sub;
+        d.w().add_item(1, "Card", Rc::new(|_: &mut World, _, _| {}));
+        d.w().items.get_mut(&1).expect("the card").record = Some(7);
+        d.place(1, [0.0, 0.0], [320.0, 96.0], lince_content::vocab::Lod::Live);
+        let (ext, qty) = (crate::fields::id("extension").expect("extension"), crate::fields::QUANTITY);
+        let row = Row { key: 7, record: 7, rev: 1, values: smallvec::smallvec![(qty, Value::Float(-3.0)), (ext, Value::Text(extension(&[("low", low), ("high", high)], "surface").into()))] };
+        d.c.bus.push_back(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub, rev: 1, total: 1, keys: Arc::from(vec![7u64]), window: 0..1, rows: Arc::from(vec![row]) })) });
+        d.pump();
+        assert_eq!(sent.borrow().as_slice(), [Change::Show { item: 1, program: Arc::from(low), report: report(7, low) }], "the rule a quantity of −3 matches");
+        d.w().store_patch(&Patch { record: 7, rev: 2, field: qty, value: Value::Float(2.0) });
+        d.pump();
+        assert_eq!(sent.borrow().last(), Some(&Change::Show { item: 1, program: Arc::from(high), report: report(7, high) }), "the fallback for 2");
+        d.c.bus.push_back(Envelope { stamp: 2, body: Body::Snapshot(Box::new(Snapshot { sub, rev: 2, total: 0, keys: Arc::from(Vec::<u64>::new()), window: 0..0, rows: Arc::from(Vec::<Row>::new()) })) });
+        d.pump();
+        assert_eq!(sent.borrow().last(), Some(&Change::Hide { item: 1 }), "the Record has no effect any more");
+    }
+
+    /// The product's own programs pass the subset's check once rewritten (the World's check, as
+    /// the Stage runs it on its worker).
+    #[test]
+    fn the_products_programs_pass_the_subsets_check() {
+        for (name, text) in [("energy", nucleus::shader_effect::ENERGY), ("calm", nucleus::shader_effect::CALM), ("ripple", nucleus::shader_effect::RIPPLE), ("reward", nucleus::shader_effect::REWARD)] {
+            let p = program(text, Inputs { size: [320.0, 96.0], quantity: Some(1.0) });
+            if let Err(found) = lince_world::effect::check(&p, lince_world::effect::EffectMode::Flat) {
+                panic!("{name}: {found:?}\n{p}");
+            }
+        }
+    }
+}

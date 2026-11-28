@@ -17,7 +17,6 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value as J, json};
 
 /// The query Content subscribes with.
-#[cfg_attr(not(test), expect(dead_code, reason = "Content's side of F5 subscribes with it, wired in the next commit"))]
 pub fn query() -> String {
     json!({ "effects": nucleus::shader_effect::NAMESPACE }).to_string()
 }

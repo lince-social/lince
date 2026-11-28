@@ -59,7 +59,9 @@ November; its section is below), `crates/journal`, `crates/scene`.
 | Todo and Kanban in the store, the tools' settings saved (`src/tool_settings.rs`, P-75, round 11) | yes: Todo (520 × 540) and Kanban (4,760 × 720) store kinds; a Todo's settings, a Kanban's query and an editor's picked file saved through the saver and restored | unit (round trips, defaults, a new board's query reads) | — |
 | The tool crates' table (`store::TOOLS`, P-69) | yes: one line per tool crate (its kinds, defaults, declaration, forgetting, starting settings, seed marker and ops), the pattern Records and Life follow; every tool crate's `FIELDS` checked against `fields::FIELDS` | `fields::every_tool_field_has_an_id` | — |
 | The threads' drafts (`src/drafts.rs`, P-72, round 11) | yes: Boards' drafts saved to `<data>/thread-drafts.json` (owner-only, atomic, a lowered writer, at most every 250 ms) and restored at start, refusals as notices; an unreadable file kept and nothing saved that run | unit (round trip, the file, a burst saved once, a bad file kept) | — |
-| Undo receipts (`crates/journal`, `crates/scene`, P-71, round 11) | yes: the journal thread keeps labelled receipts of every user action beside its scene, `Sender::undo(redo)` in queue order, redo cleared by a new action; the Program's replay not yet | scene and journal tests | — |
+| Undo receipts (`crates/journal`, `crates/scene`, P-71, round 11) | yes: the journal thread keeps labelled receipts of every user action beside its scene, `Sender::undo(redo)` in queue order, redo cleared by a new action | scene and journal tests | — |
+| Undo and redo in the program (`src/undo.rs`, P-71 part 3, round 11) | yes: `edit.undo` (Ctrl+Z) and `edit.redo` (Ctrl+Shift+Z) reach the Stage's UNDO/REDO; the extension asks the journal on the Stage's lane (held behind a workspace move being checked), replays in shell's DS-84 order (`Stage::replay`, the Program's additions and `remove_unsaved`, `Stage::replay` again), Content declares what came back and removes what went (placements only); notices for nothing to undo, conflicts, an undo in a workspace no output shows, ops that show from the next start. Not yet: the notice's Show, the palette's labels | null Stage (the DS-84 order), Content (an undone addition removed, notices), notices | — |
+| F5 effects on items (`src/effects.rs`, P-73, round 11) | yes: the adapter's effects query held in Content; every Area or Record card showing such a Record gets its program (the rule its quantity matches, else the fallback; the product's `ShaderInputs` programs rewritten for the subset with the user's lines kept), shown on every canvas view through the extension, changed or hidden as the Record changes; report `(record, source_revision)`. Not yet: the editor (`effect_doc`, live preview, saving through `SetExtension`), mesh and volume effects, the albedo rule (a World accessor) | stage double (match, quantity change, gone), the product's programs pass the subset's check | — |
 | Overview after a move (P-70, round 11) | yes: after every carried-out move the Stage thread posts Overview's items and previews to Content (`Adder::content`, `Ext::moved`) | the null Stage: a checked move saved and Overview's items following it (`a_carried_out_move_refreshes_overviews_items`) | — |
 | Custom Castles (`src/castles.rs`, P-37) | yes: Content's outbox drained; capture (items, linked Areas, layout children, group families; ≤ 256), files in `<data>/custom-castles` (journal snapshot format; 4 MiB, 256 files, 32 MiB), Add with new ids, answers through the poster, on a `castles` thread that sleeps until asked | 7 unit tests and the null-Stage test | — |
 
@@ -446,10 +448,10 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
 - Round 11 (in progress): the boards wiring (P-69), the saved view state and the tool crates'
   table, Overview after a move (P-70), Boards' round-3 field ids and uid lists, render's run
   record line (2ee940db), the threads' drafts (P-72), the journal's undo receipts (P-71, undo's
-  part 2). Undo's part 3 (the Program's replay) is next after F5 and the tool hosts; F5's wiring
-  is approved with the adapter's effects query as `main`'s one-off (`adapter/effects.rs`,
-  `effects.rs` and `tool_settings.rs` are written and not yet declared: they are wired with their
-  commits).
+  part 2), the tool hosts (P-74), Todo and Kanban (P-75), F5's Content side and undo's part 3
+  (P-73, P-71). Next: runs (`adapter/runs.rs`, Content's C-122, written and not yet declared:
+  it is wired once Content's run types are committed), F5's editor, shell's arrangement at load
+  (7dadd805) and C2's commands, then per-item flags (C2(b)).
 - Round 10: committed — 849ece69 (P-62, `overview_spaces`), 6b139576 (P-63 DR-79 and the
   terminal one-off, P-64 the audit's rest sample and heap pairs), and the round's last commit (P-65
   `set_on_created`, the figures, this hand-off). Measured: the trim, DR-79 and the C heap split

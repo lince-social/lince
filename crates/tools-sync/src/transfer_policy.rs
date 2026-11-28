@@ -41,8 +41,13 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node,row:&Value,person:Signal
     let p=panel.clone();w.effect(move|w|{
         let result=w.get(karma);if result.is_null(){return;}info(w,root,&result);
         for rule in rows(&result,"rules"){
-            let id=string(rule,"uid").to_owned();let rev=rule["revision"].as_i64().unwrap_or(0);let paused=rule["paused"]==true;let p=p.clone();let uid=selected.clone();
-            button(w,root,if paused{"Resume rule"}else{"Pause rule"},move|w|{let who=w.get(person);p.send(w,Request::Transfer(Command::Karma{record:uid.clone(),person:who,op:json!({"pause":!paused,"rule":id,"revision":rev})}));});
+            let id=string(rule,"uid").to_owned();let rev=rule["revision"].as_i64().unwrap_or(0);let paused=rule["paused"]==true||rule["state"]=="paused";let p=p.clone();let uid=selected.clone();
+            button(w,root,if paused{"Resume rule"}else{"Pause transfer rule"},move|w|{
+                if !paused&&!w.operation_allowed("pause a transfer rule"){return;}
+                let item=p.item;let who=w.get(person);p.call(w,Request::Transfer(Command::Karma{record:uid.clone(),person:who,op:json!({"pause":!paused,"rule":id,"revision":rev})}),move|w,v|{
+                    w.set(karma,v.clone());if !paused{w.report_operation(item,"pause a transfer rule");}
+                });
+            });
         }
         for (label,mode) in [("Configure reopening Need","reopen"),("Configure repeated transfer","repeat")]{
             let p=p.clone();let uid=selected.clone();button(w,root,label,move|w|{let person=w.get(person);p.call(w,Request::Transfer(Command::Karma{record:uid.clone(),person,op:json!({"draft":mode})}),move|w,v|if let Some(h)=w.ext::<KarmaDraft>(){(h.0)(w,v.clone());});});

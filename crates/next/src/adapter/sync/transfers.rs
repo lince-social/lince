@@ -30,6 +30,13 @@ pub(super) async fn execute(cell:&CellRuntime,cmd:Command)->Result<Value,String>
         Command::Forms{person,record,discussion}=>{
             let snap=snapshot(cell).await?;let row=current(&snap,&record)?;
             let mut forms=model::actions::lifecycle_forms(row,&person);forms.extend(model::actions::outcome_forms(row,&person));
+            for (level,cap,title) in [(1,"review","Checked · ready to agree"),(2,"commit","Agree")] {
+                if model::array(row,"parties").iter().any(|party|party["actor"]==person && model::capability(party,cap) && party["level"].as_u64().unwrap_or(0)<level){
+                    let mut action=model::actions::action_base(row,"set-transfer-agreement-level",&person);
+                    action["level"]=json!(level);
+                    let mut form=Form::action(title,action);form.transfer=Some(record.clone());form.revision=row["revision"].as_u64();forms.push(form);
+                }
+            }
             let request=|party:Option<&str>|receipts::action_form(&person,"Prepare original participation request",json!({"kind":"prepare_participation","transfer":record,"expected_revision":row["revision"],"party":party}));
             forms.push(request(None));
             for party in model::array(row,"parties"){if let Some(uid)=party["uid"].as_str(){forms.push(request(Some(uid)));}}
@@ -70,7 +77,19 @@ pub(super) async fn execute(cell:&CellRuntime,cmd:Command)->Result<Value,String>
                 "review_participation"=>{receipts::review_participation_form(&mut f)?;encoded(f)}
                 "submit"=>{
                     if let Some(uid)=&f.transfer{let snap=snapshot(cell).await?;if current(&snap,uid)?["revision"].as_u64()!=f.revision{return Err("The transfer changed. Reopen its current revision before submitting.".into());}}
-                    let payload=f.payload()?;act(cell,scoped_action(&payload)?).await
+                    let payload=f.payload()?;
+                    let mut result=act(cell,scoped_action(&payload)?).await?;
+                    if matches!(payload["action"].as_str(),Some("set-transfer-agreement-level"|"activate-transfer-occurrence")){
+                        let snap=snapshot(cell).await?;let transfer=current(&snap,payload["transfer"].as_str().ok_or("Missing transfer")?)?;
+                        let confirmed=if payload["action"]=="set-transfer-agreement-level"{
+                            model::array(transfer,"parties").iter().any(|party|party["actor"]==payload["person"]&&party["level"]==payload["level"])
+                        }else{
+                            model::array(transfer,"occurrences").iter().any(|row|!payload["promise"].is_null()&&(row["promise"]==payload["promise"]||row["promise_uid"]==payload["promise"]))
+                        };
+                        if !confirmed{return Err("The requested transfer state was not confirmed".into());}
+                        if !result.is_object(){result=json!({"result":result});}result["confirmed"]=json!(true);
+                    }
+                    Ok(result)
                 }
                 _=>Err("Unknown transfer editor action".into()),
             }
@@ -122,5 +141,8 @@ async fn karma(cell:&CellRuntime,record:String,person:String,op:Value)->Result<V
     }
     let rule=op["rule"].as_str().ok_or("Choose a linked Rule")?;let rev=op["revision"].as_i64().ok_or("Refresh the Rule revision")?;let paused=op["pause"].as_bool().ok_or("Unknown Rule operation")?;
     if !model::array(&data,"rules").iter().any(|r|r["uid"]==rule&&r["revision"]==rev){return Err("Rule changed or no longer belongs to the Transfer".into());}
-    act(cell,Action::SetRecurrencePaused{recurrence:rule.into(),expected_revision:rev,request_id:nucleus::new_uid("request"),paused}).await
+    act(cell,Action::SetRecurrencePaused{recurrence:rule.into(),expected_revision:rev,request_id:nucleus::new_uid("request"),paused}).await?;
+    let refreshed=act(cell,Action::InspectTransferKarma{transfer:record,person:Some(person)}).await?;
+    if !model::array(&refreshed,"rules").iter().any(|r|r["uid"]==rule && (r["paused"].as_bool()==Some(paused) || r["state"].as_str().is_some_and(|state|(state=="paused")==paused))){return Err("Rule state was not confirmed".into());}
+    Ok(refreshed)
 }

@@ -1,6 +1,7 @@
 //! Requests are resolved only by the Cell that owns their originating placement.
 mod transfers;
 mod workspace;
+mod lesson_files;
 mod organ;
 mod location;
 #[cfg(target_os="linux")]
@@ -14,9 +15,11 @@ use serde_json::{json,Value};
 use std::{path::{Path,PathBuf},sync::Arc,time::Duration};
 use tokio::sync::Mutex;
 #[derive(Clone,Default)]
-pub(crate) struct Sessions(Arc<Mutex<workspace::Connections>>);
+pub(crate) struct Sessions(Arc<Mutex<workspace::Connections>>,Option<PathBuf>,Arc<Mutex<engine::file_sync::FileSyncState>>);
 pub(crate) use workspace::RemoteRows;
 impl Sessions {
+    pub(super) fn new(sample_directory:Option<PathBuf>)->Self {Self(Default::default(),sample_directory,Default::default())}
+
     /// Publishes through the session authenticated for this Organ in this Cell.
     pub(in crate::adapter) async fn publish_shader(&self, organ:&str, uid:String, catalog:nucleus::shader_effect::Extension)->Result<u64,String>{
         workspace::publish_shader(self,organ,uid,catalog).await
@@ -95,6 +98,7 @@ async fn execute(cell:CellRuntime,sessions:Sessions,practice:bool,request:Reques
             if !matches!(v["action"].as_str(),Some("create-user"|"update-user"|"delete-user"|"assign-roles"|"create-role"|"rename-role"|"delete-role"|"grant-permission"|"revoke-permission"|"set-role-policy"|"set-person-standing"|"inspect-record-authority")){return Err("Unknown access operation".into());}
             act(&cell,serde_json::from_value(v).map_err(strerr)?).await?
         }
+        Request::Directory(ui::directory::Command::PracticeFile{edit})=>lesson_files::apply(&cell,&sessions,edit).await?,
         Request::Directory(op)=>directories(&cell,op).await?,
         Request::Offer(op)=>act(&cell,offer(op)).await?,
         Request::Blob(op)=>blobs(&cell,op).await?,
@@ -107,7 +111,7 @@ async fn execute(cell:CellRuntime,sessions:Sessions,practice:bool,request:Reques
             cell.engine.plugin_command(op,None).await.map_err(strerr)?.data.unwrap_or_default()
         }
         Request::Transfer(cmd)=>transfers::execute(&cell,cmd).await?,
-        Request::Organ(cmd)=>organ::execute(&cell,cmd,!practice).await?,
+        Request::Organ(cmd)=>organ::execute(&cell,&sessions,cmd,!practice).await?,
         Request::Location(ui::location::Command::Reference{reference,person})=>return location::observe(&cell,Some(reference),String::new(),person,ctx).await,
         Request::Location(ui::location::Command::FollowController{record,person})=>return location::observe(&cell,None,record,person,ctx).await,
         Request::Location(cmd)=>tokio::time::timeout(Duration::from_secs(32),location::execute(&cell,cmd,practice)).await.map_err(|_|"Location request timed out")??,
@@ -123,6 +127,7 @@ async fn directories(cell:&CellRuntime,cmd:ui::directory::Command)->Result<Value
     let format=|s:&str|match s{"markdown"=>Ok(FileFormat::Markdown),"lingua"=>Ok(FileFormat::Lingua),_=>Err("Choose Markdown or Lingua")};
     let path=|folder:String|granted(cell,&folder,Mode::ReadWrite,Some(Scope::Folder))?.into_os_string().into_string().map_err(|_|"Choose a UTF-8 directory".to_string());
     let request=match cmd{
+        PracticeFile{..}=>return Err("Open the practice file controls".into()),
         Enable(enabled)=>return act(cell,Action::SetFileSyncEnabled{enabled}).await,
         Save{protein,folder,format:f}=>{
             let cfg=config(cell).await?;

@@ -89,6 +89,7 @@ pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::Gran
     }))));
     w.set_ext(Rc::new(lince_tool_hosts::OwnerBackup(Rc::new(move|w,parent|{
         let item=w.rows.item[parent as usize];
+        ui::backup::overview(w,parent);
         if session||w.cell_source(item).is_some(){ui::note(w,parent,"Owner backup is available in the owner's windowed Cell.");return;}
         let backup=backup.clone();let grants=grants.clone();
         ui::backup::mount(w,parent,move|w,key,pass|{

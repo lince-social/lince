@@ -2,14 +2,29 @@
 use super::*;
 use serde_json::json;
 mod social;
-pub enum Command{Claims{subject:String,before:Option<String>},Act(Value),Nearby{node:String,name:String,pair:bool},ScanFile(String),ScanCamera(u32),Cameras,Qr(String)}
+mod identity;
+pub enum Command{Identity{host:String},Share{host:String,record:String},Claims{subject:String,before:Option<String>},Act(Value),Nearby{node:String,name:String,pair:bool},ScanFile(String),ScanCamera(u32),Cameras,Qr(String)}
 pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
     title(w,root,"Organ Castle");
+    identity::mount(panel,w,root);
+}
+pub(super) fn local(panel:&Rc<Panel>,w:&mut W,root:Node){
     let selected=w.signal(Value::Null);let chosen=w.signal(Value::Null);let report=w.signal(Value::Null);let invite=field(w,root,"Pairing or enrolment code","",8192);
     button(w,root,"Copy invitation",move|w|{let code=value(w,invite);if !code.is_empty(){w.copy_text(&code);}});
     let name=field(w,root,"Contact name","",256);
     let accept=toggle(w,root,"I reviewed this invitation and its Organ",false);
-    let p=panel.clone();button(w,root,"Add known Organ",move|w|{if w.get(accept){let v=json!({"action":"add-known-organ","name":value(w,name),"invite":value(w,invite)});p.send(w,Request::Organ(Command::Act(v)));}});
+    let p=panel.clone();button(w,root,"Add known Organ",move|w|{if w.get(accept)&&w.operation_allowed("pair a contact"){let item=p.item;let v=json!({"action":"add-known-organ","name":value(w,name),"invite":value(w,invite)});p.call(w,Request::Organ(Command::Act(v)),move|w,v|{w.set(report,v.clone());if v["paired"].is_string(){w.report_operation(item,"pair a contact");}});}});
+    let host=field(w,root,"Recipient Organ UID","",256);let record=field(w,root,"Record to inspect at recipient","",256);
+    let p=panel.clone();button(w,root,"Sync and inspect shared Record",move|w|{
+        if !w.operation_allowed("share Records"){return;}
+        let item=p.item;let host=value(w,host);let record=value(w,record);
+        p.call(w,Request::Organ(Command::Share{host,record}),move|w,v|{
+            w.set(report,v.clone());if v["shared_record"]["uid"].is_string(){w.report_operation(item,"share Records");}
+        });
+    });
+    for (name,action) in [("Inspect devices","roster-status"),("Inspect outgoing mail","mailbox-outbound")]{
+        let p=panel.clone();button(w,root,name,move|w|submit(&p,w,json!({"action":action}),report));
+    }
     let p=panel.clone();picker(w,root,"Read QR image",p.item,FileMode::Read,FileScope::File,move|w,g,_|p.call(w,Request::Organ(Command::ScanFile(g.into())),move|w,v|w.set_field_text(invite,string(v,"scanned"))));
     let cams=w.signal(Vec::<Value>::new());let p=panel.clone();button(w,root,"Choose QR camera",move|w|p.call(w,Request::Organ(Command::Cameras),move|w,v|w.set(cams,v.as_array().cloned().unwrap_or_default())));
     let p=panel.clone();w.effect(move|w|{for cam in w.get(cams){let p=p.clone();let Some(index)=cam["index"].as_u64().and_then(|n|u32::try_from(n).ok())else{continue;};button(w,root,string(&cam,"name"),move|w|p.call(w,Request::Organ(Command::ScanCamera(index)),move|w,v|w.set_field_text(invite,string(v,"scanned"))));}});
@@ -21,7 +36,7 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
         let g=w.get(group);let v=w.get(snap);
         for entry in rows(&v,match g.as_str(){"Contacts"=>"organs","Device roster"=>"roster","Nearby"=>"nearby","Pairing"=>"pairing",_=>"social"}){
             if g=="Nearby"{let node=string(entry,"node_id").to_owned();note(w,root,entry["name"].as_str().unwrap_or(&node));
-                for (label,pair) in [("Pair nearby Organ",true),("Open nearby conversation",false)]{let p=p.clone();let node=node.clone();button(w,root,label,move|w|{let name=value(w,name);p.call(w,Request::Organ(Command::Nearby{node:node.clone(),name,pair}),move|w,v|w.set(report,v.clone()));});}
+                for (label,pair) in [("Pair nearby Organ",true),("Open nearby conversation",false)]{let p=p.clone();let node=node.clone();button(w,root,label,move|w|{if pair&&!w.operation_allowed("pair a contact"){return;}let item=p.item;let name=value(w,name);p.call(w,Request::Organ(Command::Nearby{node:node.clone(),name,pair}),move|w,v|{w.set(report,v.clone());if pair&&v["paired"].is_string(){w.report_operation(item,"pair a contact");}});});}
             }else{let e=entry.clone();button(w,root,entry["head"].as_str().or(entry["name"].as_str()).unwrap_or("Details"),move|w|w.set(selected,e.clone()));}
         }
         let descriptors=&v["commands"][&g];for schema in descriptors.as_array().into_iter().flatten(){let s=schema.clone();button(w,root,string(schema,"name").replace('-'," ").as_str(),move|w|w.set(chosen,s.clone()));}
@@ -60,10 +75,43 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
         });
         let prepare=build.clone();let p2=p.clone();button(w,root,"Review request",move|w|match prepare(w){Ok(v)=>w.set(preview,v),Err(e)=>w.set(p2.status,e.into())});
         let p=p.clone();w.effect(move|w|{let reviewed=w.get(preview);if reviewed.is_null(){return;}info(w,root,&reviewed);let p=p.clone();let build=build.clone();
-            button(w,root,"Submit reviewed request",move|w|{if build(w).ok().as_ref()!=Some(&reviewed){w.set(p.status,"Review the changed request first".into());return;}p.call(w,Request::Organ(Command::Act(reviewed.clone())),move|w,v|w.set(report,v.clone()));});
+            let name=operation(&reviewed).map_or("Submit reviewed request",|(label,_)|label);
+            button(w,root,name,move|w|{if build(w).ok().as_ref()!=Some(&reviewed){w.set(p.status,"Review the changed request first".into());return;}submit(&p,w,reviewed.clone(),report);});
         });
     });
     let reader=panel.clone();w.effect(move|w|{let result=w.get(report);if !result.is_null(){info(w,root,&result);social::locations(&reader,w,root,&result);public_routes(w,root,&result,0);let catalog=w.peek(snap).unwrap_or_default();social::followups(w,root,&result,&catalog,chosen);}});
+}
+
+fn operation(payload:&Value)->Option<(&'static str,&'static str)>{
+    match (payload["action"].as_str()?,payload["request"]["command"].as_str()){
+        ("social",Some("search"))=>Some(("Search discovery","search discovery")),
+        ("social",Some("save-draft"))=>Some(("Save announcement draft","prepare an announcement")),
+        ("social",Some("open-request"))=>Some(("Open discovery request","open a discovery request")),
+        ("add-known-organ",_)=>Some(("Add reviewed contact","pair a contact")),
+        ("roster-status",_)=>Some(("Inspect devices","inspect the devices")),
+        ("mailbox-outbound",_)=>Some(("Inspect outgoing mail","inspect the mail")),
+        _=>None
+    }
+}
+
+fn submit(panel:&Rc<Panel>,w:&mut W,payload:Value,report:Signal<Value>){
+    let event=operation(&payload).map(|(_,event)|event);
+    if event.is_some_and(|event|!w.operation_allowed(event)){return;}
+    let item=panel.item;
+    panel.call(w,Request::Organ(Command::Act(payload)),move|w,v|{
+        let result=v.get("social").unwrap_or(v);
+        w.set(report,result.clone());
+        let confirmed=match event{
+            Some("pair a contact")=>result["paired"].is_string(),
+            Some("inspect the devices")=>result["this_cell"].is_string()&&result["has_roster"].as_bool().is_some(),
+            Some("inspect the mail")=>rows(result,"saved_outgoing").iter().any(|r|r["uid"].is_string()),
+            Some("search discovery")=>!rows(result,"results").is_empty(),
+            Some("prepare an announcement")=>result["record"].is_string(),
+            Some("open a discovery request")=>result["conversation"].is_string()||result["record"].is_string(),
+            _=>false
+        };
+        if let Some(event)=event.filter(|_|confirmed){w.report_operation(item,event);}
+    });
 }
 
 fn public_routes(w:&mut W,root:Node,v:&Value,depth:usize){

@@ -2,6 +2,7 @@
 use super::*;
 
 pub enum Command{
+    PracticeFile{edit:bool},
     Enable(bool),
     Save{protein:String,folder:Option<String>,format:String},
     Binding{uid:String,create:bool,name:String,folder:Option<String>,protein:Option<String>,format:String,enabled:bool},
@@ -9,6 +10,14 @@ pub enum Command{
 }
 pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
     title(w,body,"Directory sync");
+    if w.cell_source(p.item).is_some(){
+        for (name,operation,edit) in [("Export practice Records","export Records to files",false),("Apply the example file edit","apply a file edit",true)]{
+            let panel=p.clone();button(w,body,name,move|w|{
+                if !w.operation_allowed(operation){return;}
+                let item=panel.item;panel.call(w,Request::Directory(Command::PracticeFile{edit}),move|w,v|if v["confirmed"]==true{w.report_operation(item,operation);});
+            });
+        }
+    }
     let edit=w.signal(None::<(bool,String)>);
     let snap=Rc::new(RefCell::new(Value::Null));
     let target=snap.clone();let panel=p.clone();
@@ -17,7 +26,10 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
         let current=string(cfg,"path");
         note(w,body,&format!("{} · {}",if enabled{"Running"}else{"Stopped"},current));
         let row=look::row(w,body,4.);let panel2=panel.clone();
-        button(w,row,if enabled{"Stop file sync"}else{"Enable file sync"},move|w|panel2.send(w,Request::Directory(Command::Enable(!enabled))));
+        button(w,row,if enabled{"Stop file sync"}else{"Enable file sync"},move|w|{
+            if enabled&&!w.operation_allowed("stop a folder sync"){return;}
+            let item=panel2.item;panel2.call(w,Request::Directory(Command::Enable(!enabled)),move|w,_|if enabled{w.report_operation(item,"stop a folder sync");});
+        });
         if enabled{button(w,row,"Configure directory",move|w|w.set(edit,Some((false,String::new()))));}
         button(w,row,"Add folder sync",move|w|w.set(edit,Some((true,String::new()))));
         for entry in rows(data,"directories"){
@@ -26,7 +38,10 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,body:Node){
             for conflict in rows(entry,"conflicts"){info(w,body,conflict);}
             let bar=look::row(w,body,4.);let picked=id.clone();button(w,bar,"Edit folder sync",move|w|w.set(edit,Some((true,picked.clone()))));
             let panel2=panel.clone();let uid=id.clone();let on=s["enabled"]==true;
-            button(w,bar,if on{"Stop"}else{"Start"},move|w|panel2.send(w,Request::Directory(Command::SetEnabled{uid:uid.clone(),enabled:!on})));
+            button(w,bar,if on{"Stop folder sync"}else{"Start folder sync"},move|w|{
+                if on&&!w.operation_allowed("stop a folder sync"){return;}let item=panel2.item;
+                panel2.call(w,Request::Directory(Command::SetEnabled{uid:uid.clone(),enabled:!on}),move|w,_|if on{w.report_operation(item,"stop a folder sync");});
+            });
             let confirmation=w.signal(false);button(w,bar,"Remove…",move|w|w.set(confirmation,true));
             let panel2=panel.clone();w.effect(move|w|if w.get(confirmation){
                 let panel=panel2.clone();let id=id.clone();button(w,bar,"Confirm removal",move|w|panel.send(w,Request::Directory(Command::Remove(id.clone()))));

@@ -52,7 +52,7 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
             let panel=p.clone();let id=uid.clone();let rev=row["access_revision"].as_i64().unwrap_or(0);
             button(w,root,"Save assigned Roles",move|w|{let roles:Vec<_>=roles.iter().filter(|(_,s)|w.get(*s)).map(|(r,_)|r).collect();send(&panel,w,json!({"action":"assign-roles","person":id,"roles":roles,"expected_revision":rev}));});
             let record=field(w,root,"Inspect authority for Record","",128);let id=uid.clone();let panel=p.clone();let result=w.signal(Arc::<str>::from(""));
-            button(w,root,"Inspect effective authority",move|w|{let uid=value(w,record);panel.call(w,Request::Access(Command(json!({"action":"inspect-record-authority","person":id,"record_uid":uid}))),move|w,v|if w.rt.signal_alive(result.id){w.set(result,pretty(v).into());});});
+            button(w,root,"Inspect effective authority",move|w|{if !w.operation_allowed("inspect access"){return;}let item=panel.item;let uid=value(w,record);panel.call(w,Request::Access(Command(json!({"action":"inspect-record-authority","person":id,"record_uid":uid}))),move|w,v|if w.rt.signal_alive(result.id){w.set(result,pretty(v).into());let preview=v.get("authority").unwrap_or(v);if preview["read"]==true && preview["update_properties"].as_array().is_some_and(Vec::is_empty){w.report_operation(item,"inspect access");}});});
             look::status(w,root,"Effective authority",move|w|w.get(result));
             let reason=field(w,root,"Standing note","",1024);let active=row["active"]==false;
             let confirm=toggle(w,root,if active{"Confirm restoration"}else{"Confirm soft deletion"},false);

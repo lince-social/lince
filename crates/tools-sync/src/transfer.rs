@@ -104,10 +104,16 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
                 }
             }
         }
-        let mut controls=vec![];if let Some(step)=f["step"].as_u64(){if step>0{controls.push(("Previous","previous"));}if step<4{controls.push(("Next","next"));}else{controls.push(("Submit reviewed terms","submit"));}if step==2{controls.extend([("Add promise","promise"),("Add dependency","dependency")]);}}else if f["data"]["request"]["kind"]=="authorize_participation"&&f["mode"]!="participation-reviewed"{controls.push(("Review private participation request","review_participation"));}else{controls.push(("Submit reviewed action","submit"));}
+        let lesson=match (f["data"]["action"].as_str(),f["data"]["level"].as_u64()){
+            (Some("set-transfer-agreement-level"),Some(1))=>Some(("Check transfer","check a transfer")),
+            (Some("set-transfer-agreement-level"),Some(2))=>Some(("Agree to transfer","agree to a transfer")),
+            (Some("activate-transfer-occurrence"),_)=>Some(("Activate occurrence","activate a transfer")),
+            _=>None
+        };
+        let mut controls=vec![];if let Some(step)=f["step"].as_u64(){if step>0{controls.push(("Previous","previous"));}if step<4{controls.push(("Next","next"));}else{controls.push(("Submit reviewed terms","submit"));}if step==2{controls.extend([("Add promise","promise"),("Add dependency","dependency")]);}}else if f["data"]["request"]["kind"]=="authorize_participation"&&f["mode"]!="participation-reviewed"{controls.push(("Review private participation request","review_participation"));}else{controls.push((lesson.map_or("Submit reviewed action",|(name,_)|name),"submit"));}
         for (label,op) in controls{let mut_f=f.clone();let inputs=inputs.clone();let panel=panel.clone();
-            button(w,root,label,move|w|{let mut edited=mut_f.clone();for(index,n)in &inputs{edited["fields"][*index]["value"]=json!(value(w,*n));}
-                panel.call(w,Request::Transfer(Command::Edit{form:edited,op:op.into()}),move|w,v|{if op=="submit"{w.set(form,Value::Null);w.set(result,pretty(v).into());w.set(outcome,v.clone());}else{w.set(form,v.clone());}});
+            button(w,root,label,move|w|{if op=="submit"&&lesson.is_some_and(|(_,event)|!w.operation_allowed(event)){return;}let item=panel.item;let mut edited=mut_f.clone();for(index,n)in &inputs{edited["fields"][*index]["value"]=json!(value(w,*n));}
+                panel.call(w,Request::Transfer(Command::Edit{form:edited,op:op.into()}),move|w,v|{if op=="submit"{w.set(form,Value::Null);w.set(result,pretty(v).into());w.set(outcome,v.clone());if v["confirmed"]==true && let Some((_,event))=lesson{w.report_operation(item,event);}}else{w.set(form,v.clone());}});
             });
         }
         button(w,root,"Close transfer form",move|w|w.set(form,Value::Null));

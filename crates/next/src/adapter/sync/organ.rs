@@ -4,6 +4,7 @@ use std::sync::LazyLock;
 const GROUPS:&[(&str,&[&str])]=&[
     ("Contacts",&["rename-organ-contact","set-contact-trust","set-contact-proximity","forget-organ-contact","audit-contact","grant-organ-login","revoke-organ-login","set-contact-scope","set-contact-delivery","set-sync-policy","sync-now","file-sync-status","start-conversation","reconnect-contact","hide-record-from-contact"]),
     ("Device roster",&["roster-status","roster-create-organ","roster-enrol-token","roster-join-organ","roster-rename-cell","roster-revoke-cell","roster-set-karma-execution","root-key-export","root-key-detach"]),
+    ("Mail",&["mailbox-outbound"]),
     ("Pairing",&["add-known-organ","mailbox-requests","mailbox-answer-request","mailbox-retry-saved","mailbox-set-copies","mailbox-use-invite","mailbox-issue-invite"]),
 ];
 fn variants(schema:&Value)->&[Value]{schema["oneOf"].as_array().or(schema["anyOf"].as_array()).map(Vec::as_slice).unwrap_or_default()}
@@ -45,8 +46,43 @@ pub(super) async fn snapshot(cell:&CellRuntime)->Result<Value,String>{
     }
     Ok(v)
 }
-pub(super) async fn execute(cell:&CellRuntime,cmd:Command,physical:bool)->Result<Value,String>{
+async fn identity(cell:&CellRuntime,sessions:&Sessions,host:&str)->Result<Value,String>{
+    let q=json!({"source":"record","where":[{"slug_eq":"local-organ"}],"fields":["uid","head","slug"],"limit":1});
+    let row=if host.is_empty(){query(cell,q).await?.into_iter().next()}
+    else{
+        let mut rows=sessions.subscribe(host,serde_json::from_value(q).map_err(strerr)?).await?;
+        let snapshot=tokio::time::timeout(Duration::from_secs(31),rows.next()).await.map_err(|_|"Organ identity timed out")??;
+        snapshot.first().cloned()
+    }.filter(|r|r["uid"].is_string()&&r["slug"]=="local-organ").ok_or("The selected Organ identity is unavailable")?;
+    if !host.is_empty()&&store::organs::local(&cell.store.pool).await.map_err(strerr)?.is_some_and(|local|row["uid"]==local.uid){return Err("Choose a different Organ".into());}
+    Ok(row)
+}
+
+async fn confirm_contact(cell:&CellRuntime,uid:&str)->Result<Value,String>{
+    let paired=store::organs::contact(&cell.store.pool,uid).await.map_err(strerr)?.filter(|c|c.trust=="known").ok_or("Pairing was not confirmed")?;
+    Ok(json!({"paired":paired.record_uid}))
+}
+
+async fn share(cell:&CellRuntime,sessions:&Sessions,host:&str,record:&str)->Result<Value,String>{
+    let contact=store::organs::contact(&cell.store.pool,host).await.map_err(strerr)?.ok_or("Choose the recipient Organ")?;
+    if !contact.sync_out || contact.trust=="blocked"{return Err("Review and enable this contact's outgoing feed first".into());}
+    let uid=store::records::resolve_uid(&cell.store.pool,record).await.map_err(strerr)?.ok_or("Choose the Record to inspect at the recipient")?;
+    let local=store::records::get(&cell.store.pool,&uid).await.map_err(strerr)?.ok_or("The Record was removed")?;
+    let q=serde_json::from_value(json!({"source":"record","where":[{"uid_eq":uid}],"fields":["uid","head","body"],"limit":1})).map_err(strerr)?;
+    let mut rows=sessions.subscribe(host,q).await?;
+    act(cell,Action::SyncNow).await?;
+    tokio::time::timeout(Duration::from_secs(31),async move{
+        loop{
+            let snapshot=rows.next().await?;
+            if let Some(matched)=snapshot.iter().find(|r|r["uid"]==uid&&r["head"]==local.head&&r["body"]==local.body){return Ok(json!({"shared_record":matched,"recipient":host}));}
+        }
+    }).await.map_err(|_|"The recipient has not confirmed the selected Record yet")?
+}
+
+pub(super) async fn execute(cell:&CellRuntime,sessions:&Sessions,cmd:Command,physical:bool)->Result<Value,String>{
     match cmd{
+        Command::Identity{host}=>identity(cell,sessions,&host).await,
+        Command::Share{host,record}=>share(cell,sessions,&host,&record).await,
         Command::Claims{subject,before}=>{
             use nucleus::trust_analysis::{Identity,claims::Document,contacts::Audience};
             let q=json!({"action":"trust-analysis","request_id":nucleus::new_uid("request"),"request":{"kind":"claims","request":{"kind":"list","subject":{"kind":"organ","uid":subject},"before":before,"as_organ":false}}});
@@ -62,6 +98,7 @@ pub(super) async fn execute(cell:&CellRuntime,cmd:Command,physical:bool)->Result
         }
         Command::Act(mut payload)=>{let action=payload["action"].as_str().ok_or("Missing Organ operation")?;
             if action!="social"&&!GROUPS.iter().any(|(_,names)|names.contains(&action)){return Err("Unknown Organ operation".into());}
+            let pairing=action=="add-known-organ";
             let file=match action{
                 "root-key-export"=>Some(("/destination",Mode::Create)),"root-key-detach"=>Some(("/copy_at",Mode::Read)),
                 "social" if payload["request"]["command"]=="import-profile-image"=>Some(("/request/path",Mode::Read)),
@@ -72,9 +109,14 @@ pub(super) async fn execute(cell:&CellRuntime,cmd:Command,physical:bool)->Result
                 let key=payload.pointer(ptr).and_then(Value::as_str).ok_or("Choose a file")?;
                 let path=granted(cell,key,mode,Some(Scope::File))?;*payload.pointer_mut(ptr).ok_or("File selection unavailable")?=json!(path);
             }
-            act(cell,serde_json::from_value(payload).map_err(strerr)?).await
+            let result=act(cell,serde_json::from_value(payload).map_err(strerr)?).await?;
+            if pairing{
+                let uid=result["created"].as_str().ok_or("The Organ did not confirm pairing")?;
+                let mut result=result.clone();result["paired"]=confirm_contact(cell,uid).await?["paired"].clone();return Ok(result);
+            }
+            Ok(result)
         }
-        Command::Nearby{node,name,pair}=>if pair{Ok(json!({"organ":cell.pair_nearby(&node,&name).await.map_err(strerr)?}))}else{let(organ,conversation)=cell.chat_nearby(&node,&name).await.map_err(strerr)?;Ok(json!({"organ":organ,"conversation":conversation}))},
+        Command::Nearby{node,name,pair}=>if pair{let uid=cell.pair_nearby(&node,&name).await.map_err(strerr)?;confirm_contact(cell,&uid).await}else{let(organ,conversation)=cell.chat_nearby(&node,&name).await.map_err(strerr)?;Ok(json!({"organ":organ,"conversation":conversation}))},
         Command::ScanFile(key)=>{
             granted(cell,&key,Mode::Read,Some(Scope::File))?;let bytes=cell.engine.fetch_bytes(None,&key,16*1024*1024).await.map_err(strerr)?;
             let reader=image::ImageReader::new(std::io::Cursor::new(bytes.as_ref())).with_guessed_format().map_err(strerr)?;

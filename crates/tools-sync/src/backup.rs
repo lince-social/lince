@@ -1,5 +1,19 @@
 //! This form passes the passphrase directly to the local shutdown coordinator.
 use super::*;
+pub fn overview(w:&mut W,root:Node){
+    let item=w.rows.item[root as usize];
+    let open=w.signal(false);
+    button(w,root,"Inspect owner backup",move|w|{
+        if !w.operation_allowed("inspect the backup"){return;}
+        w.set(open,true);
+        w.report_operation(item,"inspect the backup");
+    });
+    w.effect(move|w|if w.get(open){
+        title(w,root,"Owner backup contents");
+        note(w,root,"The encrypted archive captures the stopped Cell database and owner keys. Keep the archive and its passphrase for recovery. External attachments, interface layouts and live messaging sessions are excluded.");
+    });
+}
+
 pub fn mount(w:&mut W,root:Node,submit:impl Fn(&mut W,&str,String)->Result<(),String>+'static){
     let item=w.rows.item[root as usize];
     title(w,root,"Encrypted owner backup");

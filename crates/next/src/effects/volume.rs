@@ -60,8 +60,13 @@ pub fn steps_of(program: &str) -> Option<u32> {
 /// calls `volume_sample` and multiplies the density it returns by `density`.
 pub fn program(text: &str, inputs: Inputs, density: f32) -> String {
     if !text.contains("fn volume_sample(") {
-        return text.to_string();
+        // The Stage's own form: with its readings where its `shade` takes them.
+        return if super::takes_readings(text) { super::with_readings(text.to_string(), inputs.readings()) } else { text.to_string() };
     }
+    // The numeric readings as data where the Stage takes them (stage DR-113; gated), as the
+    // surface form's (`super::program`); elsewhere zero vectors, as before.
+    let readings = inputs.readings();
+    let (params, args) = if readings.is_some() { (super::READINGS_PARAMS, super::READINGS_ARGS) } else { ("", super::NO_READINGS) };
     let density = if density.is_finite() { density.clamp(0.0, DENSITY_MAX) } else { 0.0 };
     let mut out = String::with_capacity(text.len() + 760);
     out.push_str(text);
@@ -72,13 +77,13 @@ pub fn program(text: &str, inputs: Inputs, density: f32) -> String {
     }
     let (q, present) = inputs.quantity.map_or((0.0, 0), |q| (q, 1));
     out.push_str(&format!(
-        "fn shade(p: vec3<f32>, t: f32) -> vec4<f32> {{ let lince_sample = volume_sample(p, ShaderInputs(vec2<f32>({}, {}), t, 0.016, vec4<f32>(0.0), {}, {present}u, 0u, 1.0, 1u, 0.0, 0u, 0u, vec4<f32>(0.0), vec4<f32>(0.0), vec4<u32>(0u), vec4<u32>(0u))); return vec4<f32>(lince_sample.rgb, max(lince_sample.a, 0.0) * {}); }}",
+        "fn shade(p: vec3<f32>, t: f32{params}) -> vec4<f32> {{ let lince_sample = volume_sample(p, ShaderInputs(vec2<f32>({}, {}), t, 0.016, vec4<f32>(0.0), {}, {present}u, 0u, 1.0, 1u, 0.0, 0u, 0u, {args})); return vec4<f32>(lince_sample.rgb, max(lince_sample.a, 0.0) * {}); }}",
         float(inputs.size[0]),
         float(inputs.size[1]),
         float(q),
         float(density)
     ));
-    out
+    super::with_readings(out, readings)
 }
 
 /// A volume effect as the Stage shows it: on the item, its program marked with the steps of its

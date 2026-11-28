@@ -27,6 +27,11 @@ pub mod volume;
 pub mod eval;
 pub mod mesh;
 
+/// A tile program whose `shade` takes the effect's numeric readings (the Stage's DR-113):
+/// called by the Stage only behind its gate of unvalidated GPU paths; [`check`] and [`program`]
+/// below still refuse such a `shade`.
+pub mod inputs;
+
 /// The subset's limits (`04c` C8).
 pub const MAX_SOURCE_BYTES: usize = 64 << 10;
 pub const MAX_LINES: usize = 2048;
@@ -92,11 +97,21 @@ pub struct Checked {
     /// Whether `shade` reads its time argument: a program that does not draws the same image at any
     /// time, so the Stage draws it once (no work at rest).
     pub uses_time: bool,
+    /// Whether `shade` takes the numeric readings after its point and time (`inputs`): only ever
+    /// true from [`inputs::check`].
+    pub takes_inputs: bool,
 }
 
 /// Checks `source` for `mode` (`04c` C8 "check (Prep)"). Every finding is reported, not only the
 /// first, where the source parses.
 pub fn check(source: &str, mode: EffectMode) -> Result<Checked, Vec<Diagnostic>> {
+    check_shade(source, mode, false)
+}
+
+/// [`check`], and with `inputs_allowed` a `shade` that takes the numeric readings after its
+/// point and time passes too ([`inputs::SIGNATURE_FLAT`]).
+fn check_shade(source: &str, mode: EffectMode, inputs_allowed: bool) -> Result<Checked, Vec<Diagnostic>> {
+    let mut takes_inputs = false;
     let mut found = Vec::new();
     if source.len() > MAX_SOURCE_BYTES {
         found.push(Diagnostic::plain(format!("The shader is {} KiB; at most {} KiB.", source.len().div_ceil(1024), MAX_SOURCE_BYTES >> 10)));
@@ -145,7 +160,8 @@ pub fn check(source: &str, mode: EffectMode) -> Result<Checked, Vec<Diagnostic>>
                 _ => "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32>",
             };
             let point = if matches!(mode, EffectMode::Volume { .. }) { 3 } else { 2 };
-            if !signature(&module.types, &module.functions[h], &[Shape::Vec(point), Shape::Scalar], Shape::Vec(4)) {
+            takes_inputs = inputs_allowed && inputs::signature(&module.types, &module.functions[h], point);
+            if !takes_inputs && !signature(&module.types, &module.functions[h], &[Shape::Vec(point), Shape::Scalar], Shape::Vec(4)) {
                 found.push(Diagnostic::at(Some(module.functions.get_span(h)), source, format!("`shade` must be `{want}`.")));
             }
         }
@@ -184,7 +200,7 @@ pub fn check(source: &str, mode: EffectMode) -> Result<Checked, Vec<Diagnostic>>
             // that passes it on counts), so a count of 0 means the image never depends on time.
             let f = &module.functions[shade];
             let uses_time = f.expressions.iter().any(|(h, e)| matches!(e, Expression::FunctionArgument(1)) && info[shade][h].ref_count > 0);
-            Ok(Checked { module, info, mode, ops_bound, shade, deform, uses_time })
+            Ok(Checked { module, info, mode, ops_bound, shade, deform, uses_time, takes_inputs })
         }
         _ => Err(found),
     }
@@ -312,6 +328,9 @@ pub struct Program {
     pub wgsl: String,
     pub ops_bound: u32,
     pub uses_time: bool,
+    /// Whether its tile's immediates are the 80 bytes of [`inputs::EffectInputsTileGpu`] (its
+    /// `shade` takes the numeric readings) instead of [`EffectTileGpu`]'s 16.
+    pub inputs: bool,
 }
 
 /// The program the engine runs for `source` in `mode`, as WGSL for the Stage's naga to translate:
@@ -332,7 +351,7 @@ pub fn program(source: &str, mode: EffectMode) -> Result<Program, Vec<Diagnostic
     naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::IMMEDIATES)
         .validate(&module)
         .map_err(|e| vec![Diagnostic::plain(format!("The program with the engine's entry points does not validate: {}", e.as_inner()))])?;
-    Ok(Program { wgsl: wrapped, ops_bound: checked.ops_bound, uses_time: checked.uses_time })
+    Ok(Program { wgsl: wrapped, ops_bound: checked.ops_bound, uses_time: checked.uses_time, inputs: false })
 }
 
 /// What the parts of an effect slice cost at most on a device, at its lowest clock (`04c` C8; the

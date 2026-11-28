@@ -143,6 +143,10 @@ enum Job {
     Save(Vec<SceneOp>),
     CanvasView(mpsc::Sender<crate::canvas_host::View>),
     PhysicalBoards(crate::canvas_host::physical::board::Read),
+    /// The flat and volume effects a projector shows a picture of (stage DR-114; gated): the
+    /// Stage draws each small and copies it out, effects asked for before and not listed end,
+    /// and the pictures read so far are sent back.
+    ProjectedEffects(Vec<crate::canvas_host::physical::ProjectedEffect>, mpsc::Sender<Vec<(ItemId, Arc<lince_stage::stage::spatial::EffectPixels>)>>),
     CanvasDocument(crate::scene_doc::canvas::Task),
     CanvasCall(Pid,nucleus::component::CallStart),
     CanvasParts(Pid, mpsc::Sender<Vec<nucleus::canvas::authoring::PartInfo>>),
@@ -313,6 +317,14 @@ impl Adder {
 
     pub(crate) fn physical_boards(&self, read: crate::canvas_host::physical::board::Read) -> bool {
         self.job(Job::PhysicalBoards(read))
+    }
+
+    /// Asks the Stage for the pictures of these effects, for a projector (stage DR-114): the
+    /// answer holds the pixels read so far, each with the report of the program that drew it.
+    /// `None` when the Stage has stopped.
+    pub(crate) fn projected_effects(&self, wants: Vec<crate::canvas_host::physical::ProjectedEffect>) -> Option<mpsc::Receiver<Vec<(ItemId, Arc<lince_stage::stage::spatial::EffectPixels>)>>> {
+        let (reply, answer) = mpsc::channel();
+        self.job(Job::ProjectedEffects(wants, reply)).then_some(answer)
     }
 
     pub(crate) fn canvas_call(&self,pid:Pid,call:nucleus::component::CallStart)->bool{self.job(Job::CanvasCall(pid,call))}
@@ -887,6 +899,24 @@ impl Ext {
                         read.placements.get(&pid).map(|id| (id.clone(), *item))
                     }).collect();
                     poster.post(move |w| read.answer(w, owners));
+                }
+                Job::ProjectedEffects(wants, reply) => {
+                    // A locked session projects nothing: every readback ends.
+                    let locked = self.locked.as_ref().is_some_and(|l|l.load(std::sync::atomic::Ordering::Acquire));
+                    let wants = if locked { Vec::new() } else { wants };
+                    let keep: Vec<ItemId> = wants.iter().map(|want| want.item).collect();
+                    stage.keep_effect_readbacks(&keep);
+                    let mut read = Vec::new();
+                    for want in wants {
+                        // A program marked as a volume is marched (`effects::volume`, stage DR-93).
+                        let steps = crate::effects::volume::steps_of(&want.program).unwrap_or(0);
+                        if stage.show_effect_readback(want.item, &want.program, steps, want.size, want.frozen, Some(want.report))
+                            && let Some(pixels) = stage.effect_readback(want.item)
+                        {
+                            read.push((want.item, pixels));
+                        }
+                    }
+                    let _ = reply.send(read);
                 }
                 Job::CanvasCall(pid,call)=>{
                     if self.locked.as_ref().is_some_and(|l|l.load(std::sync::atomic::Ordering::Acquire)){continue;}

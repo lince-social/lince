@@ -57,6 +57,15 @@ pub mod path {
     /// (`crates/stage/src/gpu/backdrop.rs`, `crates/stage/src/stage/compose/backdrop.rs`, render's
     /// DR-111 and DR-112).
     pub const BACKDROP_BLUR: &str = "backdrop-blur";
+    /// The eight numeric readings of an effect and their presence flags as data: a tile program
+    /// whose immediates are 80 bytes instead of 16, for a `shade` that takes them
+    /// (`crates/world/src/effect/inputs.rs`, `crates/stage/src/gpu/world/effect.rs`, render's
+    /// DR-113).
+    pub const EFFECT_INPUTS: &str = "effect-inputs";
+    /// An effect drawn small for a projector and copied out: an effect view no frame shows, and
+    /// a slice that copies its finished image into a buffer the CPU reads
+    /// (`crates/stage/src/stage/spatial/effect/readback.rs`, render's DR-114).
+    pub const EFFECT_READBACK: &str = "effect-readback";
 }
 
 /// Every gated path: its name and what runs on the GPU when the gate is on.
@@ -72,6 +81,8 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::MESH_EFFECT, "meshes of up to 4,096 vertices made on the CPU from a user's functions, added to a World's mesh arena and drawn as item bodies by the World's passes; mesh pictures decoded as images"),
     (path::PLACEMENT_CLIP, "placement roots that name a clip record (the root-level clip of prim.wgsl, which no frame has drawn with): every prim of a Sand's member is cut by the Sand's box in the vertex and fragment stages"),
     (path::BACKDROP_BLUR, "one more pass per frame into a small image of the Stage's own (an output's canvas views at a quarter, an eighth or a sixteenth of its size, with the frame's own pipelines and commands), that image an element of the scene's texture array, and one blit of it under each blurred row of a screen layer in the output pass; the World step's pipelines made for the blit"),
+    (path::EFFECT_INPUTS, "effect tile programs whose immediates are 80 bytes (the image's size, the time, eight numeric readings and their presence flags) and whose entry point passes them to the user's function; their pipelines' one push-constant range of that size"),
+    (path::EFFECT_READBACK, "effect views of at most 256 px a side that no frame shows, and a slice of their own that copies a finished image into a host-readable buffer (two layout transitions and one copy), read by the CPU once the slice has completed"),
 ];
 
 /// Whether the gate is open: `LINCE_UNVALIDATED_GPU=1` when the process first asked.
@@ -91,9 +102,9 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR, path::EFFECT_INPUTS, path::EFFECT_READBACK] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 11);
+        assert_eq!(PATHS.len(), 13);
     }
 }

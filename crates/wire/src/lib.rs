@@ -67,6 +67,7 @@ pub mod cards;
 pub mod container;
 pub mod dynamics;
 pub mod drag;
+pub mod effect_inputs;
 pub mod effects;
 pub mod event;
 pub mod files;

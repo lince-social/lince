@@ -26,6 +26,27 @@ pub(super) struct Surface {
     pub pointers:Vec<[f64;2]>,
 }
 
+impl Surface {
+    /// Whether `other` shows the same pictures and card captions as this, counting a later
+    /// image of a live effect as the same picture (`mesh::Tile::same_grant`): what a projector
+    /// may go on showing while the other is drawn. With no live picture this is equality of
+    /// the pictures and the parts' owners, captions and pictures.
+    pub(super) fn same_pictures(&self, other: &Self) -> bool {
+        self.images.len() == other.images.len()
+            && self.images.iter().zip(&other.images).all(|((i, a), (j, b))| i == j && a.same_grant(b))
+            && self.parts.len() == other.parts.len()
+            && self.parts.iter().zip(&other.parts).all(|(a, b)| a.owner == b.owner && a.caption == b.caption && mesh::Tile::same_grants(a.image.as_ref(), b.image.as_ref()))
+    }
+
+    /// Whether `other` is this scene but for later images of its live effects: everything
+    /// else equal. With no live picture this is equality.
+    pub(super) fn same_but_live(&self, other: &Self) -> bool {
+        self.quad == other.quad && self.bounds == other.bounds && self.labels == other.labels && self.pointers == other.pointers
+            && self.same_pictures(other)
+            && self.parts.iter().zip(&other.parts).all(|(a, b)| a.points == b.points && a.card == b.card)
+    }
+}
+
 fn edge(a:[f64;2], b:[f64;2], x:f64,y:f64)->f64{(b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0])}
 fn paint(image:&mut RgbImage, oy:u32, corners:&[[f64;2];4], colour:Rgb<u8>, tile:Option<&mesh::Tile>, inverse:Option<&glam::DMat3>){
     let points=corners.map(|[x,y]|[x*f64::from(WIDTH-1),y*f64::from(HEIGHT-1)]);

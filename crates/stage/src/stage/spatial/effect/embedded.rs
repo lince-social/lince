@@ -79,10 +79,11 @@ impl<H: Host> Stage<H> {
         if let Some(i) = e.views.iter().position(|v| v.embed.is_some() && v.slot == Some(slot)) {
             // The same preview again: its program as an edited one (R33), its box, its cadence.
             e.next_mode = mode;
-            let program = e.program_for(source);
+            let (program, inputs) = e.program_for(source);
             e.next_mode = None;
             let v = &mut e.views[i];
             v.candidate = if v.program == Some(program) { None } else { Some(program) };
+            v.take_inputs(inputs);
             v.report = report.or(v.report);
             v.cadence = cadence;
             v.embed = Some(size);
@@ -108,7 +109,7 @@ impl<H: Host> Stage<H> {
         let spatial = self.spatial.view(view).is_some();
         let e = &mut self.spatial.effects;
         e.next_mode = mode;
-        let program = e.program_for(source);
+        let (program, inputs) = e.program_for(source);
         e.next_mode = None;
         let id = e.id();
         e.views.push(EffectView {
@@ -147,6 +148,8 @@ impl<H: Host> Stage<H> {
             material: None,
             slots: None,
             embed: Some(size),
+            inputs,
+            readback: None,
         });
         // Nothing is shown until the first image: the slot names no texture.
         self.tables.surfaces.write(slot, SurfaceGpu::default());

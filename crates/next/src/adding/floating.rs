@@ -81,7 +81,11 @@ impl Row{
             if self.views.get(&v)==Some(&display){continue;}
             // Changing a flat effect into a volume (or back) changes the
             // scheduler's mode as well as its program.
-            if self.views.remove(&v).is_some(){stage.hide_effect(v,self.item);}
+            // Where effects take their numeric readings as data (stage DR-113; gated), a text of
+            // the same mode goes to the view it has: a reading that changed is then the same
+            // program with other inputs, not a view and a program made again.
+            let same_mode=lince_wire::effect_inputs::enabled() && self.views.get(&v).is_some_and(|old|volume::steps_of(&old.0)==volume::steps_of(&face.program));
+            if !same_mode && self.views.remove(&v).is_some(){stage.hide_effect(v,self.item);}
             let cadence=effect_cadence(face.frozen);
             let accepted=match volume::steps_of(&face.program){
                 Some(steps)=>stage.show_volume_effect(v,self.item,&face.program,steps,cadence,Some(face.report)).is_some(),

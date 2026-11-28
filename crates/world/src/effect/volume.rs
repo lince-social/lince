@@ -119,7 +119,7 @@ pub fn program(source: &str, steps: u32) -> Result<Program, Vec<Diagnostic>> {
     naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::IMMEDIATES)
         .validate(&module)
         .map_err(|e| vec![Diagnostic::plain(format!("The program with the engine's march does not validate: {}", e.as_inner()))])?;
-    Ok(Program { wgsl: wrapped, ops_bound: checked.ops_bound.saturating_add(MARCH_OPS), uses_time: checked.uses_time })
+    Ok(Program { wgsl: wrapped, ops_bound: checked.ops_bound.saturating_add(MARCH_OPS), uses_time: checked.uses_time, inputs: false })
 }
 
 #[cfg(test)]

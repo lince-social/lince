@@ -55,6 +55,7 @@ mod install;
 mod memory;
 pub(crate) mod pick;
 pub use camera::CameraProbe;
+pub use effect::readback::{EffectPixels, SIDE_MAX as EFFECT_READBACK_SIDE, effect_readbacks};
 pub use effect::{Cadence, EffectStats, EffectsProbe};
 pub use flat::FlatSplatStats;
 pub use install::{WorldCtl, WorldProbe};

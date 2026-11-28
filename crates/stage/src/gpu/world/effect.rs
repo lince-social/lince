@@ -17,6 +17,7 @@ use super::{LayerImage, OVER_FORMAT, create_pass, layer_image, world_mapped};
 use crate::gpu::device::DeviceShared;
 use crate::gpu::{Gpu, GpuError, GpuResult, VkCtx};
 use ash::vk;
+use lince_world::effect::inputs::EffectInputsTileGpu;
 use lince_world::effect::{EffectTileGpu, TILE_FRAGMENT, TILE_VERTEX};
 use lince_world::shaders::{Blend, Cull, PassDesc, Topology};
 use std::sync::Arc;
@@ -147,6 +148,73 @@ pub(crate) fn effect_finish(dev: &ash::Device, cb: vk::CommandBuffer, ring: &Eff
     unsafe { dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&b)) };
 }
 
+/// The bytes of a ring image of `size` px read out as RGBA8, rows without padding; `None` when
+/// the product does not fit a `u64` (no image the Stage makes comes near).
+pub(crate) fn effect_read_bytes(size: [u32; 2]) -> Option<u64> {
+    u64::from(size[0]).checked_mul(u64::from(size[1]))?.checked_mul(4)
+}
+
+/// A slice copies image `i` of `ring` — finished, left shader-readable by the slice that drew
+/// its last tile — into `buffer` for the CPU (render's DR-114; gated: `effect-readback`): the
+/// image becomes a transfer source, its pixels are copied whole from the buffer's start, and it
+/// is shader-readable again when the slice ends, as every slice leaves an image; the buffer is
+/// then the host's to read once the slice has completed. Outside any pass, into command buffer
+/// `cb`. Whether anything was recorded: nothing for a buffer smaller than the image's bytes
+/// ([`effect_read_bytes`]) or an image with no pixels.
+///
+/// Never run or validated: validate on lavapipe (validation and GPU-assisted validation) before
+/// first real-GPU use.
+pub(crate) fn effect_read(dev: &ash::Device, cb: vk::CommandBuffer, ring: &EffectRing, i: usize, buffer: &crate::gpu::memory::Buffer) -> bool {
+    use vk::AccessFlags2 as A;
+    use vk::PipelineStageFlags2 as S;
+    if effect_read_bytes(ring.size).is_none_or(|b| b == 0 || b > buffer.size()) {
+        return false;
+    }
+    let to_source = [vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(S::FRAGMENT_SHADER)
+        .dst_stage_mask(S::COPY)
+        .dst_access_mask(A::TRANSFER_READ)
+        .old_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+        .new_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+        .image(ring.image(i))
+        .subresource_range(COLOUR)];
+    let region = [vk::BufferImageCopy::default()
+        .buffer_offset(0)
+        .image_subresource(vk::ImageSubresourceLayers { aspect_mask: vk::ImageAspectFlags::COLOR, mip_level: 0, base_array_layer: 0, layer_count: 1 })
+        .image_extent(vk::Extent3D { width: ring.size[0], height: ring.size[1], depth: 1 })];
+    let to_sampled = [vk::ImageMemoryBarrier2::default()
+        .src_stage_mask(S::COPY)
+        .src_access_mask(A::TRANSFER_READ)
+        .dst_stage_mask(S::FRAGMENT_SHADER)
+        .dst_access_mask(A::SHADER_SAMPLED_READ)
+        .old_layout(vk::ImageLayout::TRANSFER_SRC_OPTIMAL)
+        .new_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)
+        .image(ring.image(i))
+        .subresource_range(COLOUR)];
+    let to_host = [vk::BufferMemoryBarrier2::default()
+        .src_stage_mask(S::COPY)
+        .src_access_mask(A::TRANSFER_WRITE)
+        .dst_stage_mask(S::HOST)
+        .dst_access_mask(A::HOST_READ)
+        .buffer(buffer.handle)
+        .offset(0)
+        .size(vk::WHOLE_SIZE)];
+    // SAFETY: recording outside any pass into `cb`. The image is live (its ring is retired only
+    // past the last submission that names it), was made with `TRANSFER_SRC` usage
+    // (`EffectRingMemory::new`) and is in SHADER_READ_ONLY_OPTIMAL: the slice that drew its last
+    // tile left it so (`effect_finish`) and has completed, and no slice has started it again
+    // (the caller copies only a view's front image, with no other slice in flight). The buffer
+    // was made with `TRANSFER_DST` usage and holds the image's width × height × 4 bytes from
+    // offset 0 (checked above); the caller reads it only after this slice has completed and
+    // records no other copy into it before then.
+    unsafe {
+        dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&to_source));
+        dev.cmd_copy_image_to_buffer(cb, ring.image(i), vk::ImageLayout::TRANSFER_SRC_OPTIMAL, buffer.handle, &region);
+        dev.cmd_pipeline_barrier2(cb, &vk::DependencyInfo::default().image_memory_barriers(&to_sampled).buffer_memory_barriers(&to_host));
+    }
+    true
+}
+
 /// An effect program's pipeline (flat and albedo programs: a tile writes its pixels of the image,
 /// premultiplied, replacing what was there). Made off the Stage thread; dropped past its last
 /// slice.
@@ -156,6 +224,11 @@ pub struct EffectPipeline {
     pub(crate) pipeline: vk::Pipeline,
     /// The program's expression bound (W-76): a tile's worst case is its pixels × this × U13.
     pub ops_bound: u32,
+    /// Whether its tile's immediates are the 80 bytes of `EffectInputsTileGpu` (a program whose
+    /// `shade` takes the effect's numeric readings, render's DR-113; gated) instead of
+    /// `EffectTileGpu`'s 16: the size of the layout's one range, and of what [`effect_tiles`]
+    /// pushes for it.
+    pub(crate) inputs: bool,
 }
 
 impl std::fmt::Debug for EffectPipeline {
@@ -168,17 +241,32 @@ impl EffectPipeline {
     /// The pipeline of `program`, the WGSL `effect::program` made of a checked source (the user's
     /// functions and the engine's entry points), translated with the Stage's naga and options.
     pub fn new(gpu: &Gpu, program: &str, ops_bound: u32) -> GpuResult<EffectPipeline> {
+        Self::with_block(gpu, program, ops_bound, false)
+    }
+
+    /// [`EffectPipeline::new`] for a program whose tile block is `EffectInputsTileGpu` when
+    /// `inputs` (`lince_world::effect::inputs::program`, render's DR-113): the layout's range is
+    /// that block's 80 bytes, refused on a device whose immediates are smaller. Called with
+    /// `inputs` only behind the gate of unvalidated GPU paths (`effect-inputs`): validate on
+    /// lavapipe (validation and GPU-assisted validation) before first real-GPU use.
+    pub fn with_block(gpu: &Gpu, program: &str, ops_bound: u32, inputs: bool) -> GpuResult<EffectPipeline> {
         use crate::gpu::shaders::{check, to_spirv};
+        // The plain block's 16 bytes fit every device (as before: not asked); the readings' 80 are
+        // within what every Vulkan device must give (128), and are checked all the same.
+        let block = if inputs { size_of::<EffectInputsTileGpu>() as u32 } else { size_of::<EffectTileGpu>() as u32 };
+        if inputs && block > gpu.shared.info.max_push_constants_size {
+            return Err(GpuError::Missing(format!("{block} bytes of immediates for an effect's inputs")));
+        }
         let checked = check(program, "effect")?;
         let vs = to_spirv(&checked, naga::ShaderStage::Vertex, TILE_VERTEX)?;
         let fs = to_spirv(&checked, naga::ShaderStage::Fragment, TILE_FRAGMENT)?;
         let shared = gpu.shared.clone();
         let dev = &shared.device;
-        let range = [vk::PushConstantRange { stage_flags: vk::ShaderStageFlags::FRAGMENT, offset: 0, size: size_of::<EffectTileGpu>() as u32 }];
+        let range = [vk::PushConstantRange { stage_flags: vk::ShaderStageFlags::FRAGMENT, offset: 0, size: block }];
         let li = vk::PipelineLayoutCreateInfo::default().push_constant_ranges(&range);
         // SAFETY: valid create info; destroyed in Drop (the pipeline below with it).
         let layout = unsafe { dev.create_pipeline_layout(&li, None) }.ctx("vkCreatePipelineLayout (effect)")?;
-        let mut this = EffectPipeline { shared: shared.clone(), layout, pipeline: vk::Pipeline::null(), ops_bound };
+        let mut this = EffectPipeline { shared: shared.clone(), layout, pipeline: vk::Pipeline::null(), ops_bound, inputs };
         let pass = PassDesc {
             name: "effect-tile",
             source: "",
@@ -218,7 +306,11 @@ impl Drop for EffectPipeline {
 /// pixels kept, at time `t`. One rendering instance over the tiles' bounding box (its other pixels
 /// loaded and stored as they were), then a scissor and one three-vertex draw per tile. Outside any
 /// pass, into command buffer `cb`. A tile outside the image draws nothing.
-pub(crate) fn effect_tiles(dev: &ash::Device, cb: vk::CommandBuffer, pipe: &EffectPipeline, view: vk::ImageView, size: [u32; 2], tiles: &[[u32; 4]], t: f32) {
+///
+/// `inputs` are the effect's numeric readings and their presence flags: pushed after the image's
+/// size and the time for a pipeline whose block holds them ([`EffectPipeline::with_block`],
+/// render's DR-113; gated), not looked at for any other.
+pub(crate) fn effect_tiles(dev: &ash::Device, cb: vk::CommandBuffer, pipe: &EffectPipeline, view: vk::ImageView, size: [u32; 2], tiles: &[[u32; 4]], t: f32, inputs: &lince_wire::effect_inputs::EffectInputs) {
     let inside = |tile: &[u32; 4]| tile[2] > 0 && tile[3] > 0 && tile[0].checked_add(tile[2]).is_some_and(|x| x <= size[0]) && tile[1].checked_add(tile[3]).is_some_and(|y| y <= size[1]);
     debug_assert!(tiles.iter().all(inside), "an effect tile past its image: {tiles:?} of {size:?}");
     // The bounding box, x0 y0 x1 y1 (each inside the image: checked above).
@@ -235,6 +327,11 @@ pub(crate) fn effect_tiles(dev: &ash::Device, cb: vk::CommandBuffer, pipe: &Effe
     // scissor keeps its pixels alone (W-77).
     let vp = [vk::Viewport { x: 0.0, y: 0.0, width: size[0] as f32, height: size[1] as f32, min_depth: 0.0, max_depth: 1.0 }];
     let push = EffectTileGpu { image: [size[0] as f32, size[1] as f32], t, _pad: 0.0 };
+    // The same first 16 bytes, then the readings: the block of a pipeline made with `inputs`.
+    let push_inputs = EffectInputsTileGpu::new(push.image, t, inputs.numeric, inputs.present);
+    // What is pushed is the pipeline layout's one range, whole: 80 bytes for a pipeline made with
+    // the readings' block, 16 for any other.
+    let pushed: &[u8] = if pipe.inputs { bytemuck::bytes_of(&push_inputs) } else { bytemuck::bytes_of(&push) };
     // SAFETY: recording outside any pass into `cb`; the view belongs to a live image in
     // COLOR_ATTACHMENT_OPTIMAL of the pipeline's format; the render area and every scissor lie
     // inside it (checked); the immediates are the pipeline layout's one range; each draw is three
@@ -243,7 +340,7 @@ pub(crate) fn effect_tiles(dev: &ash::Device, cb: vk::CommandBuffer, pipe: &Effe
         dev.cmd_begin_rendering(cb, &info);
         dev.cmd_set_viewport(cb, 0, &vp);
         dev.cmd_bind_pipeline(cb, vk::PipelineBindPoint::GRAPHICS, pipe.pipeline);
-        dev.cmd_push_constants(cb, pipe.layout, vk::ShaderStageFlags::FRAGMENT, 0, bytemuck::bytes_of(&push));
+        dev.cmd_push_constants(cb, pipe.layout, vk::ShaderStageFlags::FRAGMENT, 0, pushed);
         for tile in tiles.iter().filter(|t| inside(t)) {
             let scissor = vk::Rect2D { offset: vk::Offset2D { x: tile[0] as i32, y: tile[1] as i32 }, extent: vk::Extent2D { width: tile[2], height: tile[3] } };
             dev.cmd_set_scissor(cb, 0, &[scissor]);
@@ -279,7 +376,7 @@ mod tests {
             dev.cmd_reset_query_pool(cb, queries, 0, 2);
             dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, queries, 0);
             effect_begin(dev, cb, &ring, 1, false);
-            effect_tiles(dev, cb, pipe, ring.attach(1), size, tiles, t);
+            effect_tiles(dev, cb, pipe, ring.attach(1), size, tiles, t, &lince_wire::effect_inputs::EffectInputs::default());
             effect_finish(dev, cb, &ring, 1);
             dev.cmd_write_timestamp2(cb, vk::PipelineStageFlags2::ALL_COMMANDS, queries, 1);
             let to_copy = [vk::ImageMemoryBarrier2::default()

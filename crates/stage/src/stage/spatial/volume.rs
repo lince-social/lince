@@ -39,9 +39,18 @@ pub fn volume_effects() -> bool {
 
 /// The tile program of `source` in `mode`, on the effects worker: the World's, and for a volume
 /// its march — only behind the gate; without it the World's own answer for a volume, a refusal.
+///
+/// A source whose `shade` takes the effect's numeric readings (render's DR-113) gets the program
+/// that hands them to it (`lince_world::effect::inputs::program`: an 80-byte tile block) — only
+/// behind that path's gate (`effect-inputs`), and as a volume only behind both; without it such
+/// a `shade` fails the check as it always did.
 pub(super) fn tile_program(source: &str, mode: EffectMode) -> Result<Program, Vec<Diagnostic>> {
+    let with_inputs = lince_wire::effect_inputs::enabled() && lince_world::effect::inputs::asked(source);
     match mode {
+        EffectMode::Volume { .. } if volume_effects() && with_inputs => lince_world::effect::inputs::program(source, mode),
         EffectMode::Volume { steps } if volume_effects() => lince_world::effect::volume::program(source, steps),
+        EffectMode::Volume { .. } => lince_world::effect::program(source, mode),
+        _ if with_inputs => lince_world::effect::inputs::program(source, mode),
         _ => lince_world::effect::program(source, mode),
     }
 }

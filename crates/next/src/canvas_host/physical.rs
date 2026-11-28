@@ -7,6 +7,8 @@ mod inference;
 mod media;
 mod mesh;
 mod panel;
+mod pixels;
+pub(crate) use pixels::ProjectedEffect;
 mod output;
 pub(crate) use output::Display;
 mod projection;

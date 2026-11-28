@@ -90,6 +90,42 @@ impl Inputs {
         (self.numeric, self.numeric_present) = values.gpu();
         self
     }
+
+    /// The numeric readings as the Stage takes them as data (stage DR-113): the eight values
+    /// and their presence flags, where effects take their readings (the gate `effect-inputs`)
+    /// and some slot has one. `None` otherwise: the program then reads zero vectors, as before.
+    pub(crate) fn readings(&self) -> Option<lince_wire::effect_inputs::EffectInputs> {
+        if !lince_wire::effect_inputs::enabled() {
+            return None;
+        }
+        let readings = lince_wire::effect_inputs::EffectInputs::new(self.numeric, self.numeric_present);
+        (!readings.is_empty()).then_some(readings)
+    }
+}
+
+/// The parameters a `shade` takes after its point and time when it takes the numeric readings
+/// (stage DR-113), and the same as the arguments of a call.
+const READINGS_PARAMS: &str = ", lince_n0: vec4<f32>, lince_n1: vec4<f32>, lince_p0: vec4<u32>, lince_p1: vec4<u32>";
+const READINGS_ARGS: &str = "lince_n0, lince_n1, lince_p0, lince_p1";
+/// What a program reads where it takes no readings: every slot missing.
+const NO_READINGS: &str = "vec4<f32>(0.0), vec4<f32>(0.0), vec4<u32>(0u), vec4<u32>(0u)";
+
+/// `program` with the line that carries `readings` to the Stage (`lince_wire::effect_inputs`),
+/// or as it is with none.
+fn with_readings(program: String, readings: Option<lince_wire::effect_inputs::EffectInputs>) -> String {
+    match readings {
+        Some(readings) => lince_wire::effect_inputs::marked(&program, &readings),
+        None => program,
+    }
+}
+
+/// Whether `text`'s own `shade` takes the numeric readings as arguments: the Stage's form with
+/// them (stage DR-113), by a look at its parameters.
+fn takes_readings(text: &str) -> bool {
+    text.find("fn shade(").is_some_and(|at| {
+        let params = &text[at..];
+        params[..params.find(')').unwrap_or(params.len())].contains("vec4<u32>")
+    })
 }
 
 /// The selected program of a Record's extension (its default effect; the rule its quantity
@@ -147,8 +183,14 @@ pub fn program(text: &str, inputs: Inputs) -> String {
     let Some(at) = text.find("fn shade(") else { return text.to_string() };
     let params_end = text[at..].find(')').map_or(text.len(), |e| at + e);
     if !text[at..params_end].contains("ShaderInputs") {
-        return text.to_string();
+        // The Stage's own form: with its readings where its `shade` takes them.
+        return if takes_readings(text) { with_readings(text.to_string(), inputs.readings()) } else { text.to_string() };
     }
+    // The numeric readings as data where the Stage takes them (stage DR-113; gated): `shade`
+    // takes them as arguments and passes them on, and the values travel in a comment line, so
+    // a reading that changes is the same program. Elsewhere zero vectors, as before.
+    let readings = inputs.readings();
+    let (params, args) = if readings.is_some() { (READINGS_PARAMS, READINGS_ARGS) } else { ("", NO_READINGS) };
     let mut out = String::with_capacity(text.len() + 640);
     out.push_str(&text[..at]);
     out.push_str("fn ");
@@ -162,12 +204,12 @@ pub fn program(text: &str, inputs: Inputs) -> String {
     }
     let (q, present) = inputs.quantity.map_or((0.0, 0), |q| (q, 1));
     out.push_str(&format!(
-        "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {{ return {RECORD_SHADE}(uv, ShaderInputs(vec2<f32>({}, {}), t, 0.016, vec4<f32>(0.0), {}, {present}u, 0u, 1.0, 1u, 0.0, 0u, 0u, vec4<f32>(0.0), vec4<f32>(0.0), vec4<u32>(0u), vec4<u32>(0u))); }}\n",
+        "fn shade(uv: vec2<f32>, t: f32{params}) -> vec4<f32> {{ return {RECORD_SHADE}(uv, ShaderInputs(vec2<f32>({}, {}), t, 0.016, vec4<f32>(0.0), {}, {present}u, 0u, 1.0, 1u, 0.0, 0u, 0u, {args})); }}\n",
         float(inputs.size[0]),
         float(inputs.size[1]),
         float(q)
     ));
-    out
+    with_readings(out, readings)
 }
 
 /// The report the Stage echoes with each check (stage DS-83): the effect's Record and the
@@ -345,6 +387,16 @@ impl std::fmt::Debug for Installed {
 }
 
 impl Installed {
+    /// The flat or volume effect `item` shows now, for a projector's picture of it (stage
+    /// DR-114): the report that names its text, the program the Stage checks, and whether it
+    /// is one image. `None` for an item with no effect on itself, and for a mesh effect where
+    /// mesh effects are made into geometry (the projector shows that picture, `effects::mesh`).
+    pub(crate) fn projection_effect(&self, item: ItemId) -> Option<((u64, u64), Arc<str>, bool)> {
+        let shown = self.shown.borrow();
+        let (program, report, is_mesh, frozen) = shown.get(&item)?;
+        (!*is_mesh || !mesh::shown()).then(|| (*report, program.clone(), *frozen))
+    }
+
     /// The effects the Stage shows on items now: each item, the report its check answers with
     /// (stage DS-83) and whether it is a mesh effect (`effect_text`: an item whose effect passed
     /// its check keeps its text legible over it).
@@ -571,6 +623,32 @@ mod tests {
         assert_eq!(program(subset, Inputs::default()), subset);
         assert_eq!(float(f32::NAN), "0.0");
         assert_eq!(float(3.0), "3.0");
+    }
+
+    /// The numeric readings reach the program's text only where the Stage takes them as data
+    /// (stage DR-113): with the gate closed, as in tests, the text is what it was.
+    #[test]
+    fn readings_travel_in_a_line_only_where_the_stage_takes_them() {
+        let text = "fn shade(uv: vec2<f32>, inputs: ShaderInputs) -> vec4<f32> { return vec4<f32>(inputs.numeric0.x); }";
+        let plain = Inputs::new([320.0, 96.0], None);
+        let mut bound = plain;
+        (bound.numeric[0], bound.numeric_present[0]) = (4.0, 1);
+        if !lince_wire::effect_inputs::enabled() {
+            assert_eq!(bound.readings(), None);
+            assert_eq!(program(text, bound), program(text, plain));
+            assert!(program(text, bound).contains(NO_READINGS));
+        }
+        let readings = lince_wire::effect_inputs::EffectInputs::new(bound.numeric, bound.numeric_present);
+        let marked = with_readings("x".into(), Some(readings));
+        assert_eq!(lince_wire::effect_inputs::split(&marked), (std::borrow::Cow::Borrowed("x"), Some(readings)));
+        assert_eq!(with_readings("x".into(), None), "x");
+        assert!(takes_readings("fn shade(uv: vec2<f32>, t: f32, a: vec4<f32>, b: vec4<f32>, c: vec4<u32>, d: vec4<u32>) -> vec4<f32> {"));
+        assert!(!takes_readings(text));
+        // The form the Stage checks where it takes them: the readings as arguments, passed on.
+        let with = format!("fn shade(uv: vec2<f32>, t: f32{READINGS_PARAMS}) -> vec4<f32> {{ return vec4<f32>(lince_n0.x); }}");
+        assert!(takes_readings(&with));
+        let checked = lince_world::effect::inputs::check(&with, lince_world::effect::EffectMode::Flat).expect("the form with readings checks");
+        assert!(checked.takes_inputs);
     }
 
     /// The items showing a Record with an effect get the program its quantity picks, a change of

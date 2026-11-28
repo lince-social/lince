@@ -18,29 +18,38 @@ struct Assigned {
     boards: BTreeMap<String, Board>,
     owners: BTreeMap<String, ItemId>,
     sources: BTreeMap<ItemId, mesh::Source>,
+    /// The flat and volume effects of the assigned items and cards, for the pictures the Stage
+    /// reads back (`pixels`; gated: none with the gate closed).
+    effects: BTreeMap<ItemId, pixels::Want>,
 }
 
 impl Read {
     pub(crate) fn answer(self, w: &mut World, owners: Vec<(String, ItemId)>) {
         let mut assigned = Assigned::default();
         if crate::workspace::active(w) == Some(self.workspace) {
-            let effects = crate::effects::mesh::shown() && w.ext::<crate::store::Placing>()
+            let enabled = w.ext::<crate::store::Placing>()
                 .is_some_and(|p| w.peek(p.workspace.model().settings).is_some_and(|s| s.shader_effects));
+            let effects = crate::effects::mesh::shown() && enabled;
+            // A flat or volume effect's picture, where the Stage reads them back (`pixels`).
+            let pictures = pixels::shown() && enabled;
             for (id, owner) in owners {
                 if w.cell_source(owner).is_some() || !w.items.contains_key(&owner) { continue; }
                 if self.boards.contains(&id) {
                     if let Some(board) = snapshot(w, owner) {
-                        if effects {
-                            for card in board.columns.iter().flat_map(|c| &c.cards) {
-                                if let Some(source) = mesh::Source::read(w, card.item) {
-                                    assigned.sources.insert(card.item, source);
-                                }
+                        for card in board.columns.iter().flat_map(|c| &c.cards) {
+                            if effects && let Some(source) = mesh::Source::read(w, card.item) {
+                                assigned.sources.insert(card.item, source);
+                            } else if pictures && let Some(want) = pixels::Want::read(w, card.item) {
+                                assigned.effects.insert(card.item, want);
                             }
                         }
                         assigned.boards.insert(id, board);
                     }
                 } else if effects && let Some(source) = mesh::Source::read(w, owner) {
                     assigned.sources.insert(owner, source);
+                    assigned.owners.insert(id, owner);
+                } else if pictures && let Some(want) = pixels::Want::read(w, owner) {
+                    assigned.effects.insert(owner, want);
                     assigned.owners.insert(id, owner);
                 }
             }
@@ -191,7 +200,7 @@ fn assigned(adder: &Adder, s: &Session, scene: &Scene, snap: &api::Snapshot) -> 
 }
 
 pub(super) fn refresh(adder: &Adder, s: &mut Session, scene: &Scene, snap: &api::Snapshot) {
-    let Assigned {boards, owners, mut sources} = assigned(adder,s,scene,snap).unwrap_or_default();
+    let Assigned {boards, owners, mut sources, mut effects} = assigned(adder,s,scene,snap).unwrap_or_default();
     let mut visible: BTreeSet<ItemId> = owners.values().copied().collect();
     let mut budgets = BTreeMap::new();
     s.boards.clear();
@@ -206,7 +215,10 @@ pub(super) fn refresh(adder: &Adder, s: &mut Session, scene: &Scene, snap: &api:
         s.boards.insert((b.surface.clone(),b.placement.clone()),board);
     }
     sources.retain(|item,_| visible.contains(item));
+    effects.retain(|item,_| visible.contains(item));
     s.images.update(owners,sources);
+    // The pictures of the flat and volume effects among them, read back by the Stage (gated).
+    s.images.pictures.update(adder,effects);
 }
 
 type Rect = [f64;4];

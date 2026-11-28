@@ -40,6 +40,8 @@ pub(super) struct Cache {
     pub owners: BTreeMap<String, ItemId>,
     entries: BTreeMap<ItemId, Entry>,
     jobs: Vec<Job>,
+    /// The pictures of flat and volume effects, read back from the Stage (`pixels`; gated).
+    pub pictures: pixels::Pictures,
 }
 
 impl Cache {
@@ -78,16 +80,30 @@ impl Cache {
     }
 
     pub fn tile(&self, item: ItemId, rect: [f64; 4], meters: [f64; 2], card: bool) -> Option<Tile> {
-        let entry = self.entries.get(&item)?;
-        let pixels = entry.pixels.as_ref()?.clone();
+        // A mesh effect's thumbnail, else the picture of a flat or volume effect the Stage read
+        // back (`pixels`): later pictures of that effect are the same grant (`live`).
+        let (report, pixels, live) = match self.entries.get(&item) {
+            Some(entry) => (entry.source.report, entry.pixels.as_ref()?.clone(), false),
+            None => {
+                let picture = self.pictures.get(item)?;
+                (picture.report, picture.pixels.clone(), true)
+            }
+        };
         let [x, y, w, h] = rect;
         let longest = meters[0].max(meters[1]);
         let dims = meters.map(|m| (m / longest * 1024.).round().clamp(64., 1024.));
         let edge = (if card { 32.0_f64 } else { 90.0_f64 }).min(w * dims[0] * 0.45).min(h * dims[1]);
         if !edge.is_finite() || edge < 1.0 { return None; }
+        // An effect's picture keeps its own shape inside the square a mesh thumbnail fills.
+        let (pw, ph) = (f64::from(pixels.width()), f64::from(pixels.height()));
+        let (across, down) = match live && pw >= 1.0 && ph >= 1.0 {
+            true if pw >= ph => (edge, edge * ph / pw),
+            true => (edge * pw / ph, edge),
+            false => (edge, edge),
+        };
         // Keep the original origin when the assignment runs over the edge of the surface.
-        let rect = [x, y, edge / dims[0], edge / dims[1]];
-        Some(Tile { item, report: entry.source.report, pixels, rect })
+        let rect = [x, y, across / dims[0], down / dims[1]];
+        Some(Tile { item, report, pixels, rect, live })
     }
 }
 
@@ -97,6 +113,29 @@ pub(super) struct Tile {
     report: (u64, u64),
     pixels: Arc<RgbaImage>,
     pub rect: [f64; 4],
+    /// A picture the Stage reads back again and again (a flat or volume effect, `pixels`): a
+    /// later image of the same effect and revision is the same grant with other pixels.
+    live: bool,
+}
+
+impl Tile {
+    /// Whether `other` is this tile or a later picture of the same effect: the same item,
+    /// report and place, and the same pixels unless both are read back live. What decides
+    /// whether a projector must blank before it shows the other; equality decides whether it
+    /// must draw again.
+    pub fn same_grant(&self, other: &Self) -> bool {
+        self.item == other.item && self.report == other.report && self.rect == other.rect
+            && (self.live && other.live || Arc::ptr_eq(&self.pixels, &other.pixels))
+    }
+
+    /// [`Tile::same_grant`] for a place that may hold no tile.
+    pub fn same_grants(a: Option<&Self>, b: Option<&Self>) -> bool {
+        match (a, b) {
+            (Some(a), Some(b)) => a.same_grant(b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
 }
 
 impl PartialEq for Tile {

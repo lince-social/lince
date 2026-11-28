@@ -71,10 +71,11 @@ impl Output {
             if self.previous.is_some() || self.job.is_some() {self.blank()?;}
             return Ok(())
         };
+        // A later image of the same effect and revision (a picture the Stage reads back, stage
+        // DR-114) is the same grant: the frame on show stays until the next one is drawn. With
+        // no such picture this compares the pictures and the parts' captions, as before.
         if let Some(Picture::Content(old))=self.previous.as_deref() &&
-            (old.labels!=content.labels || old.images!=content.images ||
-                !old.parts.iter().map(|p|(&p.owner,&p.caption,&p.image))
-                .eq(content.parts.iter().map(|p|(&p.owner,&p.caption,&p.image)))) {
+            (old.labels!=content.labels || !old.same_pictures(content)) {
             self.blank()?;
         }
         let matches=|picture:&Picture|match picture {
@@ -90,7 +91,11 @@ impl Output {
                         old.quad==content.quad && old.bounds==content.bounds && old.labels==content.labels &&
                         old.images==content.images && old.parts==content.parts &&
                         old.pointers.len()==content.pointers.len());
-                    if matches(&job.picture) || pointer_update {
+                    // An effect read back live can show a newer image by the time a frame is
+                    // done: the frame is the same scene one image earlier, and is shown while
+                    // the next is drawn. With no live picture this is `matches`.
+                    let live_update=matches!(&*job.picture,Picture::Content(old) if !self.pattern && old.same_but_live(content));
+                    if matches(&job.picture) || pointer_update || live_update {
                         self.window.present(result?)?;
                         self.previous=Some(job.picture.clone());
                     }

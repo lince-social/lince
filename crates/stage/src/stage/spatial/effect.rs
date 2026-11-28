@@ -39,12 +39,15 @@ use crate::stage::Stage;
 use crate::sync::{Receiver, Sender, Wake, mailbox};
 use crate::time::{Ns, now_ns};
 use lince_wire::ItemId;
+use lince_wire::effect_inputs::EffectInputs;
 use lince_world::effect::{Diagnostic, EffectMode, SLICE_WORST_NS, TileCost, tile_at, tile_count, tile_px, tile_side};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 /// Effects shown inside an item, in an image slot of Content's (render's DR-94; gated).
 mod embedded;
+/// Effects drawn small for a projector and copied out for the CPU (render's DR-114; gated).
+pub(crate) mod readback;
 
 /// The share of each output period all effects together may take on the GPU (`04c` C8).
 const BUDGET_SHARE: f64 = 0.25;
@@ -213,6 +216,8 @@ struct Work {
     done: u32,
     pending: u32,
     t: f32,
+    /// The view's readings when the image started: every tile of one image reads the same.
+    inputs: EffectInputs,
     since: Ns,
     slices: u32,
 }
@@ -266,9 +271,25 @@ pub(crate) struct EffectView {
     /// the item that shows it. Its `slot` is then an image slot of Content's, named by Content's
     /// own `Image` prims, and it has no prim of the Stage's.
     embed: Option<[f32; 2]>,
+    /// The numeric readings its images are drawn with (render's DR-113; gated: `effect-inputs`):
+    /// what the last program text given for it carried, all missing otherwise. Read only by a
+    /// program whose `shade` takes them.
+    inputs: EffectInputs,
+    /// A view no frame shows, drawn small and copied out for a projector (render's DR-114,
+    /// `readback`; gated): its key, its buffer and the pixels last read. Its `view` is
+    /// `u32::MAX`, it has no row, slot or prim, and it is in demand while it is asked for.
+    readback: Option<readback::Readback>,
 }
 
 impl EffectView {
+    /// The readings its next image is drawn with: an image is owed when they changed.
+    fn take_inputs(&mut self, inputs: EffectInputs) {
+        if self.inputs != inputs {
+            self.inputs = inputs;
+            self.stale = true;
+        }
+    }
+
     fn hz(&self, uses_time: bool) -> Option<f32> {
         match (uses_time, self.cadence) {
             (false, _) | (_, Cadence::Frozen) => None,
@@ -288,6 +309,9 @@ struct InFlight {
     tile_ns: f64,
     /// Per view: its id, the tiles it drew, their pixels and estimate, its program.
     draws: Vec<(u64, u32, u64, f64, u64)>,
+    /// A slice that draws no tile and copies a readback view's finished image out instead
+    /// (render's DR-114, `readback`; gated): what it copies, for when it completes.
+    copy: Option<readback::CopyOut>,
     /// The pipelines it runs, kept until it completes.
     _pipes: Vec<Arc<EffectPipeline>>,
 }
@@ -296,12 +320,15 @@ struct InFlight {
 enum Job {
     Compile { program: u64, source: Arc<str>, mode: EffectMode },
     Ring { ticket: u64, size: [u32; 2], srgb: bool },
+    /// The buffer a readback view's images of `size` are copied into (render's DR-114).
+    ReadBuffer { ticket: u64, size: [u32; 2] },
 }
 
 /// What it made.
 enum Done {
     Compiled { program: u64, result: Result<(Option<EffectPipeline>, u32, bool), Vec<Diagnostic>>, ns: u64 },
     Ring { ticket: u64, made: GpuResult<EffectRingMemory>, ns: u64 },
+    ReadBuffer { ticket: u64, size: [u32; 2], made: GpuResult<crate::gpu::memory::Buffer> },
 }
 
 struct Worker {
@@ -328,7 +355,7 @@ fn worker_main(gpu: Option<Gpu>, rx: mpsc::Receiver<Job>, mut tx: Sender<Done>) 
             Job::Compile { program, source, mode } => {
                 let result = super::volume::tile_program(&source, mode).and_then(|p| match &gpu {
                     None => Ok((None, p.ops_bound, p.uses_time)),
-                    Some(gpu) => EffectPipeline::new(gpu, &p.wgsl, p.ops_bound).map(|pipe| (Some(pipe), p.ops_bound, p.uses_time)).map_err(|e| vec![Diagnostic { line: None, column: None, message: format!("The program could not be made on this device: {e}") }]),
+                    Some(gpu) => EffectPipeline::with_block(gpu, &p.wgsl, p.ops_bound, p.inputs).map(|pipe| (Some(pipe), p.ops_bound, p.uses_time)).map_err(|e| vec![Diagnostic { line: None, column: None, message: format!("The program could not be made on this device: {e}") }]),
                 });
                 Done::Compiled { program, result, ns: now_ns().saturating_sub(t0) }
             }
@@ -338,6 +365,13 @@ fn worker_main(gpu: Option<Gpu>, rx: mpsc::Receiver<Job>, mut tx: Sender<Done>) 
                     None => Err(GpuError::Missing("a device for an effect's images".into())),
                 };
                 Done::Ring { ticket, made, ns: now_ns().saturating_sub(t0) }
+            }
+            Job::ReadBuffer { ticket, size } => {
+                let made = match &gpu {
+                    Some(gpu) => readback::buffer(gpu, size),
+                    None => Err(GpuError::Missing("a device for an effect's read-back".into())),
+                };
+                Done::ReadBuffer { ticket, size, made }
             }
         };
         tx.send(done);
@@ -468,6 +502,8 @@ pub(crate) struct Effects {
     /// The mode of the next program asked for by its text (`program_for`), taken by it: set
     /// around a volume effect's show (`super::volume`, render's DR-93); `None` is flat.
     pub(crate) next_mode: Option<EffectMode>,
+    /// The views that are readback views (render's DR-114): 0 with that path's gate closed.
+    readback_views: u32,
     stats: EffectsProbe,
 }
 
@@ -506,19 +542,26 @@ impl Effects {
 
     /// The program for `source` in flat mode: one already known by its text, or a new one asked of
     /// the worker.
-    fn program_for(&mut self, source: &str) -> u64 {
+    ///
+    /// With it, the numeric readings the text carried (render's DR-113): where effects take
+    /// their readings as data (the gate `effect-inputs`), the text's readings line comes off
+    /// before the program is looked for, so texts that differ only in their readings are one
+    /// program; none carried, or the gate closed, is every slot missing and the text whole.
+    fn program_for(&mut self, source: &str) -> (u64, EffectInputs) {
         use std::hash::{Hash, Hasher};
+        let (text, inputs) = if lince_wire::effect_inputs::enabled() { lince_wire::effect_inputs::split(source) } else { (std::borrow::Cow::Borrowed(source), None) };
+        let (source, inputs): (&str, EffectInputs) = (&text, inputs.unwrap_or_default());
         let mode = self.next_mode.take().unwrap_or(EffectMode::Flat);
         let mut h = std::hash::DefaultHasher::new();
         source.hash(&mut h);
         let hash = h.finish();
         if let Some(p) = self.programs.iter().find(|p| p.hash == hash && p.mode == mode) {
-            return p.id;
+            return (p.id, inputs);
         }
         let id = self.id();
         self.programs.push(Program { id, hash, mode, state: ProgramState::Checking, ns_per_px: None });
         self.queue.push(Job::Compile { program: id, source: Arc::from(source), mode });
-        id
+        (id, inputs)
     }
 
     fn program(&self, id: u64) -> Option<&Program> {
@@ -594,7 +637,7 @@ impl<H: Host> Stage<H> {
         }
         let now = now_ns();
         let e = &mut self.spatial.effects;
-        let program = e.program_for(source);
+        let (program, inputs) = e.program_for(source);
         let id = e.id();
         let stats = Arc::new(EffectStats { res_pct: AtomicU32::new(100), ..EffectStats::default() });
         let spatial = self.spatial.view(view).is_some();
@@ -634,6 +677,8 @@ impl<H: Host> Stage<H> {
             material: None,
             slots: None,
             embed: None,
+            inputs,
+            readback: None,
         });
         // A program already checked lands now; the view's first compose asks for its ring.
         self.effect_programs_landed();
@@ -654,13 +699,14 @@ impl<H: Host> Stage<H> {
         let Some(i) = e.views.iter().position(|v| v.view == view && v.item == item && v.embed.is_none()) else {
             return false;
         };
-        let program = e.program_for(source);
+        let (program, inputs) = e.program_for(source);
         let v = &mut e.views[i];
         if v.program == Some(program) {
             v.candidate = None;
         } else {
             v.candidate = Some(program);
         }
+        v.take_inputs(inputs);
         v.report = report.or(v.report);
         e.drop_unused_programs();
         self.effect_programs_landed();
@@ -703,6 +749,13 @@ impl<H: Host> Stage<H> {
     fn remove_effect_view(&mut self, i: usize) {
         let mut v = self.spatial.effects.views.remove(i);
         let serial = self.serial;
+        // A readback view's buffer goes past the slice that may still copy into it.
+        if let Some(rb) = v.readback.take() {
+            self.spatial.effects.readback_views = self.spatial.effects.readback_views.saturating_sub(1);
+            if let Some(buffer) = rb.into_buffer() {
+                self.spatial.retired.push((serial, Box::new(buffer)));
+            }
+        }
         if !v.prims.is_empty() {
             self.retire_stage_range(v.prims);
         }
@@ -740,9 +793,10 @@ impl<H: Host> Stage<H> {
         if let Some(i) = self.spatial.effects.views.iter().position(|e| e.material == Some((world, material))) {
             let e = &mut self.spatial.effects;
             e.views[i].cadence = cadence;
-            let program = e.program_for(source);
+            let (program, inputs) = e.program_for(source);
             let v = &mut e.views[i];
             v.candidate = (v.program != Some(program)).then_some(program);
+            v.take_inputs(inputs);
             v.report = report.or(v.report);
             e.drop_unused_programs();
             self.effect_programs_landed();
@@ -751,7 +805,7 @@ impl<H: Host> Stage<H> {
         }
         let now = now_ns();
         let e = &mut self.spatial.effects;
-        let program = e.program_for(source);
+        let (program, inputs) = e.program_for(source);
         let id = e.id();
         let stats = Arc::new(EffectStats { res_pct: AtomicU32::new(100), ..EffectStats::default() });
         e.views.push(EffectView {
@@ -789,6 +843,8 @@ impl<H: Host> Stage<H> {
             material: Some((world, material)),
             slots: None,
             embed: None,
+            inputs,
+            readback: None,
         });
         self.effect_programs_landed();
         self.effect_reports(program);
@@ -880,6 +936,7 @@ impl<H: Host> Stage<H> {
         }
         for d in done {
             match d {
+                Done::ReadBuffer { ticket, size, made } => self.effect_readback_buffer(ticket, size, made),
                 Done::Compiled { program, result, ns } => {
                     let e = &mut self.spatial.effects;
                     e.stats.compiles += 1;
@@ -1017,6 +1074,9 @@ impl<H: Host> Stage<H> {
             v.program = Some(c);
             v.candidate = None;
             v.stale = true;
+            if let Some(rb) = v.readback.as_mut() {
+                rb.landed();
+            }
             v.stats.state.store(1, Ordering::Relaxed);
             v.stats.ops_bound.store(ops_bound, Ordering::Relaxed);
             v.stats.animated.store(u32::from(uses_time), Ordering::Relaxed);
@@ -1168,6 +1228,11 @@ impl<H: Host> Stage<H> {
             return false;
         }
         let mut changed = self.effect_poll(now);
+        // Readback views (render's DR-114; gated: none exists with the gate closed): those no
+        // longer asked for go, and a finished image is copied out in a slice of its own.
+        if self.spatial.effects.readback_views > 0 {
+            changed |= self.effect_readback_turn(now);
+        }
         if self.spatial.effects.in_flight.is_none() && !self.spatial.effects.unavailable && self.effects_due(now) {
             let latch_soon = self.outputs.iter().any(|o| matches!(o.clock.state, ClockState::Armed { latch, .. } if latch <= now + ALONE_GAP_NS));
             if !latch_soon {
@@ -1206,7 +1271,8 @@ impl<H: Host> Stage<H> {
         // A material is in demand while a spatial view shows its world (DW-31).
         let demand = match v.material {
             Some((k, _)) => self.spatial.views.iter().any(|sv| sv.world == k),
-            None => v.demand,
+            // A readback view is in demand while it is asked for (render's DR-114).
+            None => v.readback.as_ref().map_or(v.demand, |rb| rb.in_demand(now)),
         };
         if !demand || v.ring.is_none() {
             return false;
@@ -1361,7 +1427,7 @@ impl<H: Host> Stage<H> {
             let image = if next_ring { 0 } else { v.front.map_or(0, |f| 1 - f) };
             let side = tile_side(tile_px(*ops_bound, p.mode, cost));
             let t = ((t_show.saturating_sub(v.started) as f64 * 1e-9) % T_WRAP_S) as f32;
-            let work = Work { next_ring, image, program: p.id, pipe: pipe.clone(), ops_bound: *ops_bound, mode: p.mode, side, tiles: tile_count(ring.size, side), done: 0, pending: 0, t, since: now, slices: 0 };
+            let work = Work { next_ring, image, program: p.id, pipe: pipe.clone(), ops_bound: *ops_bound, mode: p.mode, side, tiles: tile_count(ring.size, side), done: 0, pending: 0, t, inputs: v.inputs, since: now, slices: 0 };
             let v = &mut e.views[i];
             v.work = Some(work);
             v.last_start = now;
@@ -1410,7 +1476,7 @@ impl<H: Host> Stage<H> {
             let first = w.done + w.pending;
             effect_begin(dev, cb, ring, w.image, first > 0);
             let tiles: Vec<[u32; 4]> = (0..n).filter_map(|k| tile_at(ring.size, w.side, first + k)).collect();
-            effect_tiles(dev, cb, &w.pipe, ring.attach(w.image), ring.size, &tiles, w.t);
+            effect_tiles(dev, cb, &w.pipe, ring.attach(w.image), ring.size, &tiles, w.t, &w.inputs);
             effect_finish(dev, cb, ring, w.image);
             if !pipes.iter().any(|p| Arc::ptr_eq(p, &w.pipe)) {
                 pipes.push(w.pipe.clone());
@@ -1445,7 +1511,7 @@ impl<H: Host> Stage<H> {
         if effect_log() {
             eprintln!("effects: slice {serial} {}: {} tiles of {} views, worst {:.0} µs, estimate {:.0} µs, room {:.0} µs, budget {:.0} µs", if alone { "alone" } else { "after a frame" }, draws.iter().map(|d| d.1).sum::<u32>(), draws.len(), packed.worst * 1e-3, packed.est * 1e-3, room * 1e-3, est_room * 1e-3);
         }
-        e.in_flight = Some(InFlight { ticket, est_ns: packed.est, worst_ns: packed.worst, draw_ns: cost.ns_per_draw, tile_ns: cost.ns_per_tile, draws, _pipes: pipes });
+        e.in_flight = Some(InFlight { ticket, est_ns: packed.est, worst_ns: packed.worst, draw_ns: cost.ns_per_draw, tile_ns: cost.ns_per_tile, draws, _pipes: pipes, copy: None });
         self.gpu_queue.submitted(now, packed.est.min(u32::MAX as f64) as u32);
         // A device that waits for a slice at its submission (lavapipe) has it done already.
         self.effect_poll(now);
@@ -1511,6 +1577,10 @@ impl<H: Host> Stage<H> {
         for i in finished {
             self.effect_swap(i, now);
         }
+        // A copy slice (render's DR-114): its buffer holds the image now.
+        if let Some(copy) = f.copy {
+            self.effect_readback_done(copy);
+        }
         true
     }
 
@@ -1534,6 +1604,11 @@ impl<H: Host> Stage<H> {
             v.front = Some(w.image);
             v.shown = false;
             v.last_image = now;
+            // A readback view's new front image is owed a copy, named by the program that drew it.
+            let current = v.program == Some(w.program);
+            if let Some(rb) = v.readback.as_mut() {
+                rb.swapped(current);
+            }
             v.stats.images.fetch_add(1, Ordering::Relaxed);
             v.stats.last_image_ns.store(now.saturating_sub(w.since), Ordering::Relaxed);
             (old, (w.slices, now.saturating_sub(w.since)))
@@ -1596,7 +1671,8 @@ impl<H: Host> Stage<H> {
         } else {
             v.stats.hz.store(u32::MAX, Ordering::Relaxed);
         }
-        if self.spatial.effects.views[i].material.is_none() {
+        // A readback view shows nowhere: no slot, no prim (render's DR-114).
+        if self.spatial.effects.views[i].material.is_none() && self.spatial.effects.views[i].readback.is_none() {
             self.place_effect(i);
         }
     }

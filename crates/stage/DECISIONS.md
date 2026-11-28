@@ -6266,6 +6266,110 @@ differently from what it says; **interim** something that stands in until a late
     last frame completed); an abandoned frame (the next draws the backdrop whole). Then the
     real GPU under the hang watcher.
 
+- **DR-113 — An effect's numeric readings are immediates of its tile, passed to `shade` as
+  arguments, and they travel in the program's text** (28 November; code and `cargo check`
+  only, never run; the old `shader_effects/numeric.rs`: the eight resolved binding values and
+  presence flags in the surface and volume programs). **Gated**: `lince_wire::unvalidated`,
+  path `effect-inputs`. With the gate closed no text carries readings, no `shade` takes them,
+  and every tile block is the 16 bytes it was.
+  - **Why data and not constants.** The Program already writes the quantity and the item's
+    size into a product program as constants, so a quantity that changes is a new program: a
+    check, a translation and a pipeline on the worker. Eight readings that follow live Records
+    would make that the common case. As immediates a changed reading costs one image.
+  - **Why arguments.** The subset's `shade` takes no resources (a global that is not private
+    fails the check), and the user's source is checked alone, before the engine's entry
+    points exist, so it cannot name the engine's block. The readings are therefore four more
+    parameters of `shade` — `numeric0`, `numeric1` (`vec4<f32>`), `present0`, `present1`
+    (`vec4<u32>`) after the point and the time — and the engine's entry point passes its
+    block's fields. `lince_world::effect::inputs::check` accepts either shape and says which;
+    `check` and `program` accept only the plain one, as before. A private global the engine
+    would assign was the other way: it needs a name agreed by convention inside the user's
+    own source, and a function that reads a global is harder to read than one that takes
+    arguments.
+  - **The block** (`EffectInputsTileGpu`, 80 bytes): the plain tile's 16 (`image`, `t`,
+    `pad`), then `numeric0` at 16, `numeric1` at 32, `present0` at 48, `present1` at 64 — the
+    same offsets WGSL gives the struct, with a test of the Rust side's. The pipeline layout's
+    one range is the block's size and `effect_tiles` pushes exactly that block for such a
+    pipeline (`EffectPipeline::inputs` decides both, so they cannot differ); 80 bytes are
+    within the 128 every Vulkan device gives, and the device's limit is checked all the same.
+  - **The engine's part is derived, not written twice.** `inputs::with_inputs` takes the
+    plain tile program's text (flat, or a volume's march) and changes two places, each
+    required to be there exactly once: the block's last field and the one call of `shade`.
+    The march, the camera and the clamps stay one text.
+  - **How the readings reach the Stage.** As one comment line after the program's last line
+    (`lince_wire::effect_inputs`: the eight values as their bits, the flags as one byte), as
+    the volume's steps already travel. Every route an effect takes to the Stage hands over a
+    text, and all of them meet in `Effects::program_for`, which takes the line off before it
+    looks the program up by its text: two texts that differ only in their readings are one
+    program, and the view's `inputs` change (`EffectView::take_inputs`: an image is owed).
+    The other way — a parameter on `show_effect`, `show_effect_on_material`,
+    `show_embedded_effect`, the wire's `EffectPreview`, Content's `Adapted` and the Program's
+    `Change` — touches every one of them for the same eight numbers. A line a user wrote by
+    hand in their own comment sets their own effect's readings and nothing else.
+  - **An image reads one set of readings.** `Work::inputs` is taken when the image starts;
+    readings that change while its tiles are drawn make the next image.
+  - **Only an effect that has a reading takes the path.** The Program writes the six-parameter
+    `shade` and the line only when a slot is present (`Inputs::readings`); an effect without
+    bindings keeps its plain program and its 16-byte pipeline with the gate open too.
+  - **To validate, lavapipe with validation and GPU-assisted validation:** the unit tests of
+    `crates/wire/src/effect_inputs.rs` and `crates/world/src/effect/inputs.rs` first (no
+    device: naga parses and validates the derived programs, flat and each volume step count);
+    then a GPU test beside `an_effect_tile_writes_shade_premultiplied_and_keeps_the_rest`
+    with `EffectPipeline::with_block(.., true)` and a `shade` that returns a value from each
+    of the four vectors, read back; then `spatial_gpu` with a text carrying the line, changed
+    between two images (one program, two pictures). Then the real GPU under the hang watcher.
+
+- **DR-114 — An effect's picture for a projector: a view no frame shows, and a slice that
+  copies its finished image out** (28 November; code and `cargo check` only, never run; the
+  old `physical_workspace/output.rs`: `shader_effects::projection_image` and its
+  `ProjectionDemand`). **Gated**: `lince_wire::unvalidated`, path `effect-readback`. With the
+  gate closed no readback view exists and no line of the copy runs.
+  - **Why bytes.** A projector window is drawn on the CPU (text, cards and pictures in the
+    surface's own measured space, then warped through the calibration at the projector's
+    resolution) and presented in a window of its own, off the canvas worker. The embedded
+    path (DR-94) hands an effect's image to Content as a texture slot of the main window's
+    scene, which that window cannot use. What it needs is what a mesh picture already gives
+    it: owned pixels.
+  - **Why a view of its own and not a copy of the item's image.** The item's ring is sized
+    for the canvas (up to 2,048 px a side: a copy of 16 MiB, or a scaled blit into one more
+    image) and is drawn only while the item's row is in view. A readback view is the
+    embedded view's sibling: the same program (by its text, so no second check or pipeline),
+    a ring of its own at the size its asker gives (16 to 256 px a side: a copy of at most
+    256 KiB), in demand while it is asked for. That is the old `ProjectionDemand`: the
+    projector shows the effect of a card that is off the screen.
+  - **The copy is a slice of its own**, with no tile, so the tile slices and their 2 ms bound
+    are untouched: the view's front image — finished, left shader-readable by the slice that
+    drew its last tile, that slice completed since only one is in flight — becomes a transfer
+    source, is copied whole into a host-readable buffer, and is shader-readable again when
+    the slice ends, as every slice leaves an image (DW-31). It counts against the effects'
+    budget and the room before every output's next frame as a tile of its pixels would. The
+    buffer is made for the image's size on the effects worker (never on the Stage thread),
+    and read (at most 256 KiB) once the slice's serial is reached.
+  - **Paced by the asker.** `Stage::effect_readback(item)` returns the last pixels read and
+    marks the view shown, which is what lets a program that reads its time draw its next
+    image; with no poll there is no image and no copy. The physical workspace polls on its
+    own tick (175 ms). Not polled for 3 s, a view is out of demand; for 10 s, it goes.
+  - **Pixels name their program.** A readback keeps the report (the Program's effect and
+    revision) given with the program being checked, moves it to the shown program when that
+    lands, and stamps each finished image with it (none, when the image was drawn by a
+    program replaced meanwhile). The asker shows only pixels whose report is the one it
+    asked with: never an older revision's picture under a newer caption.
+  - **Retirement.** A ring or a buffer replaced (a new size) or dropped (the view ended)
+    goes past the Stage's current serial, which the copy slice in flight cannot exceed; a
+    copy that completes for a view that is gone, or whose buffer was replaced, reads nothing.
+  - **Limits.** At most 16 readbacks. The picture is the effect at its own small size with
+    the item's size as the program's constant, not the item's pixels as shown. A readback
+    ring takes two slots of the scene's texture array like any ring, though nothing samples
+    it. No readback on a device without the frames' timeline (no slices there).
+  - **To validate, lavapipe with validation and GPU-assisted validation:** the unit tests of
+    `stage/spatial/effect/readback.rs` (no device); a null-host test that a readback view
+    takes no row, slot or prim and expires; then on lavapipe a flat program's first image
+    read back and compared with `shade` at its pixels' centres, a volume's, a program that
+    reads its time polled three times (three images, three copies, rising serials), a size
+    changed between two polls, and a readback ended while its copy is in flight. Check the
+    layouts the copy leaves (`SHADER_READ_ONLY_OPTIMAL` after the slice) and that no report
+    names the texture array. Then the real GPU under the hang watcher.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

@@ -28,6 +28,9 @@ use crate::scene::damage::Region;
 use crate::time::Ns;
 use std::os::fd::BorrowedFd;
 
+/// The preferences of touch screens and tablets, for hosts (DS-117).
+pub use lince_wire::input::{AbsolutePreference, AbsolutePreferences};
+
 /// Index of an output within its host.
 pub type OutputId = usize;
 
@@ -314,6 +317,32 @@ pub trait Host {
     /// when a confinement's rectangles move. Hosts that own the pointer need nothing.
     fn set_pointer_constraint(&mut self, o: OutputId, constraint: Option<HostConstraint<'_>>) {
         let _ = (o, constraint);
+    }
+
+    /// What the user chose for touch screens and tablets (DS-117): the output each is mapped to,
+    /// its calibration and its tool buttons, by the device's identity. A host that reads such
+    /// devices itself (the physical session) applies them from the next event; any other host has
+    /// none (the default: nothing).
+    fn set_absolute_preferences(&mut self, prefs: &AbsolutePreferences) {
+        let _ = prefs;
+    }
+
+    /// The top-left corner of output `o` in the host's plane of outputs, logical px, for a host
+    /// that places its outputs (the physical session's layout): the monitor commands find the
+    /// output on a side with it (DS-114). `None` (the default): the outputs are in a row, left to
+    /// right, in their order.
+    fn output_origin(&self, o: OutputId) -> Option<[f64; 2]> {
+        let _ = o;
+        None
+    }
+
+    /// Puts the pointer at `pos` (device px) of output `o`, for a host that owns the pointer (the
+    /// physical session): `true` when it is there now — the Stage then treats it as a motion to
+    /// that point. A host whose pointer is a parent compositor's cannot move it and answers
+    /// `false` (the default), and nothing happens (DS-113).
+    fn warp_pointer(&mut self, o: OutputId, pos: [f64; 2]) -> bool {
+        let _ = (o, pos);
+        false
     }
 
     /// The pointer on output `o` shows `shape` (`None`: no cursor, a program hid it): for a host

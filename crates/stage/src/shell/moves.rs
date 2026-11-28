@@ -72,15 +72,24 @@ impl<H: Host> Stage<H> {
                 Target::None => {}
             }
         }
+        self.ask_workspace_move(cmd, to, rows, &format!("Already in workspace {}.", k + 1));
+        true
+    }
+
+    /// `rows` are to go to workspace `to` for command `cmd`: refused at once for what the Stage
+    /// alone can tell (nothing to move, a graph card, everything there already: `there`), else
+    /// queued for the Program. Whether it was queued.
+    pub(crate) fn ask_workspace_move(&mut self, cmd: u32, to: u8, mut rows: Vec<Row>, there: &str) -> bool {
+        let refuse = |s: &mut Self, reason: &str| s.send_ui(UiEvent::CommandRefused { command: cmd, reason: reason.into() });
         let pl = &self.shell.placements;
         rows.retain(|&r| pl.flags.get(r as usize).is_some_and(|f| f & pl_flags::REMOVED == 0));
         if rows.is_empty() {
             refuse(self, "Select an item to move it to another workspace.");
-            return true;
+            return false;
         }
         if rows.iter().any(|&r| self.is_graph_body(r)) {
             refuse(self, "A card of a graph stays with its owner.");
-            return true;
+            return false;
         }
         // Elements pinned to the screen belong to the canvas workspace whose screen holds them.
         let canvas_of = |s: &Self, r: Row| {
@@ -89,8 +98,8 @@ impl<H: Host> Stage<H> {
         };
         rows.retain(|&r| canvas_of(self, r) != to);
         if rows.is_empty() {
-            refuse(self, &format!("Already in workspace {}.", k + 1));
-            return true;
+            refuse(self, there);
+            return false;
         }
         // Bottom to top, as the Program applies them.
         let pl = &self.shell.placements;

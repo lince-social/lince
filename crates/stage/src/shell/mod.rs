@@ -8,8 +8,10 @@ pub mod arrange;
 pub mod clipboard;
 pub(crate) mod declare;
 pub(crate) mod effects;
+pub(crate) mod focus;
 pub mod files;
 pub(crate) mod frames;
+pub(crate) mod monitors;
 pub mod moves;
 pub mod placements;
 pub(crate) mod preview_drag;
@@ -192,6 +194,8 @@ pub struct Shell {
     pub(crate) sizing: sizing::Sizing,
     /// The nodes the Stage turns at a constant rate (DS-94).
     pub(crate) spins: spin::Spins,
+    /// The focus policy and what it waits for (DS-113).
+    pub(crate) focus: focus::FocusRules,
 }
 
 impl Shell {

@@ -251,7 +251,8 @@ impl<H: Host> Stage<H> {
         let entry = chosen.and_then(|r| self.switch_entry(r));
         self.send_ui(UiEvent::Switcher(SwitcherEvent::Closed { chosen: entry }));
         if let Some(row) = chosen {
-            self.activate_row(row);
+            // As a key command focuses: the pointer follows when the policy says so (DS-113).
+            self.focus_by_key(row);
         }
     }
 

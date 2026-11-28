@@ -4,14 +4,16 @@
 //!
 //! The table holds what the shell runs itself; by default `Delete` (and the keypad's) deletes the
 //! selection (`05ac` §6), `Ctrl+Z` undoes and `Ctrl+Shift+Z` or `Ctrl+Y` redoes (DS-84), and the
-//! logo key with `Tab` steps the most-recently-used switcher (`Shift` back; DS-89). The
+//! logo key with `Tab` steps the most-recently-used switcher (`Shift` back; DS-89), and the logo
+//! key with a left or a right press of the mouse moves or resizes what is under the pointer (a
+//! pointer chord: its key is `command::pointer_key` of the button; DS-110). The
 //! Program can rebind (`Stage::set_binding`), as the shortcut editor's saved table will. The Stage
 //! consults it only while no capture, no modal and no keyboard focus would take the key (DS-35): a
 //! field types its own `Delete` and undoes its own text. A chord's letter compares case-free, so
 //! `Caps Lock` or `Shift` turning `z` into `Z` keeps the chord (`Shift` itself still counts).
 
 use lince_wire::screen::command;
-use lince_wire::{Keysym, Mods};
+use lince_wire::{Keysym, Mods, button};
 use std::collections::HashMap;
 
 /// XKB keysyms the default table names.
@@ -88,6 +90,9 @@ impl Default for Bindings {
         for k in [keysym::TAB, keysym::ISO_LEFT_TAB] {
             map.insert(Chord::new(Mods(Mods::SUPER | Mods::SHIFT), k), command::SWITCH_RECENT_BACK);
         }
+        // The pointer chords (DS-110): the logo key with a left drag moves, with a right drag resizes.
+        map.insert(Chord::new(Mods(Mods::SUPER), command::pointer_key(button::LEFT)), command::POINTER_MOVE);
+        map.insert(Chord::new(Mods(Mods::SUPER), command::pointer_key(button::RIGHT)), command::POINTER_RESIZE);
         Bindings { map }
     }
 }
@@ -96,6 +101,17 @@ impl Bindings {
     /// The command a key with `mods` runs, if one is bound.
     pub fn command(&self, mods: Mods, keysym: Keysym) -> Option<u32> {
         self.map.get(&Chord::new(mods, keysym)).copied()
+    }
+
+    /// What a press of mouse button `btn` with `mods` drags (DS-110): the element or window under
+    /// the pointer moved or resized, when that pointer chord is bound to `POINTER_MOVE` or
+    /// `POINTER_RESIZE`.
+    pub fn drag(&self, mods: Mods, btn: u32) -> Option<crate::input::gesture::Drag> {
+        match self.command(mods, command::pointer_key(btn))? {
+            command::POINTER_MOVE => Some(crate::input::gesture::Drag::Move),
+            command::POINTER_RESIZE => Some(crate::input::gesture::Drag::Resize),
+            _ => None,
+        }
     }
 
     /// Binds `chord` to `command`, or unbinds it.

@@ -90,6 +90,12 @@ pub mod button {
     pub const LEFT: u32 = 0x110;
     pub const RIGHT: u32 = 0x111;
     pub const MIDDLE: u32 = 0x112;
+    /// The thumb buttons: "back" is `BTN_SIDE` on most mice and `BTN_BACK` on some, "forward"
+    /// `BTN_EXTRA` or `BTN_FORWARD` (a pointer chord may name either, DS-110).
+    pub const SIDE: u32 = 0x113;
+    pub const EXTRA: u32 = 0x114;
+    pub const FORWARD: u32 = 0x115;
+    pub const BACK: u32 = 0x116;
 }
 
 /// What happened to a pointer over a native control.

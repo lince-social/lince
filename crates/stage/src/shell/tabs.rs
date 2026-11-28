@@ -373,6 +373,45 @@ impl<H: Host> Stage<H> {
         self.save_arrangement(ws);
     }
 
+    /// `TAB_GROUP` and `TAB_ADD` (DS-115): the selected tiled members of the workspace the
+    /// pointer's output shows join the tile of the one with the keyboard — else of the first
+    /// selected — as its compact group's members (`join_tile`). `TAB_GROUP` starts a group from a
+    /// tile that has none; `TAB_ADD` adds to one that has. Whether `cmd` is one of the two; a
+    /// refusal says the rule that failed (the product's words where it had them).
+    pub(crate) fn tab_gather_command(&mut self, cmd: u32) -> bool {
+        if !matches!(cmd, command::TAB_GROUP | command::TAB_ADD) {
+            return false;
+        }
+        let refuse = |s: &mut Self, reason: &str| s.send_ui(lince_wire::UiEvent::CommandRefused { command: cmd, reason: reason.into() });
+        let strip = self.canvas_view(self.seat.output).map(|v| self.shell.views[v as usize].workspace).and_then(|ws| self.shell.tiling.strips.get(&ws)).filter(|s| s.mode != TileMode::Off);
+        let Some(s) = strip else {
+            refuse(self, "Compact presentation is available while the workspace is tiled.");
+            return true;
+        };
+        let chosen: Vec<Row> = self.seat.selection.rows().iter().copied().filter(|&r| s.find(r).is_some()).collect();
+        let target = self.focus_row().filter(|&r| s.find(r).is_some()).or_else(|| chosen.first().copied());
+        let Some((target, (c, t))) = target.and_then(|r| s.find(r).map(|at| (r, at))) else {
+            refuse(self, "Choose an eligible non-floating item outside a compact group.");
+            return true;
+        };
+        let grouped = s.columns[c].tiles[t].members.len() > 1;
+        if cmd == command::TAB_GROUP && grouped {
+            refuse(self, "Choose an eligible non-floating item outside a compact group.");
+            return true;
+        }
+        if cmd == command::TAB_ADD && !grouped {
+            refuse(self, "The original item is no longer in a compact group.");
+            return true;
+        }
+        let members: Vec<Placed> = chosen.into_iter().filter(|&r| r != target && !s.columns[c].tiles[t].members.contains(&r)).filter_map(|r| self.placed(r)).collect();
+        let (Some(into), false) = (self.placed(target), members.is_empty()) else {
+            refuse(self, "Select the other tiled items of this workspace to put in the group.");
+            return true;
+        };
+        self.join_tile(&members, into);
+        true
+    }
+
     /// `ShellRequest::JoinTile` (DS-87): each of `members` that is a tiled member of `into`'s
     /// workspace leaves its tile and joins `into`'s after the members it has, in the order given;
     /// the tile keeps showing the member it shows, and a joined member that had the keyboard

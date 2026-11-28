@@ -746,6 +746,9 @@ struct StageSetup {
     groups: Vec<(Pid, Vec<Pid>)>,
     /// The key chords of the commands the Stage carries out, from the bindings file (P-41).
     chords: Vec<(u32, u32, Option<u32>)>,
+    /// The interface settings the Stage keeps: the focus policy, the size step, the keyboard
+    /// (stage DS-111, DS-113).
+    input: crate::input_settings::InputSettings,
     /// The cursor theme's arrow, for hosts with a cursor plane (P-42).
     arrow: Option<lince_stage::host::CursorImage>,
     /// The shown workspace's saved cameras, the other saved workspaces to place (not in the
@@ -844,6 +847,8 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     for (mods, keysym, cmd) in s.chords {
         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
     }
+    // The focus policy, the size step and the keyboard of the interface settings.
+    crate::input_settings::apply(&mut stage, &s.input);
     // The theme's arrow, for a host that draws the cursor on a plane of its own (P-42).
     if s.arrow.is_some() {
         stage.set_cursor_image(lince_wire::CursorShape::Default, s.arrow);
@@ -1093,6 +1098,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         keeping: crate::grants::Keeping { store: crate::grants::KeptStore::new(&config.data_dir), pinned: scene.placements.values().filter(|p| p.pin.is_some()).map(|p| p.pid).collect() },
         groups: crate::adding::saved_groups(&scene, workspace),
         chords: stage_chords,
+        input: crate::input_settings::read(&crate::commands::bindings_path(&config.data_dir)),
         arrow: crate::cursor::default_arrow(1.0),
         cameras: shown_cameras,
         arrangement: scene.workspaces.get(&workspace).map(|w| w.arrangement.clone()).unwrap_or_default(),

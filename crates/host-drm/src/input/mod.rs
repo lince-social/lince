@@ -81,16 +81,17 @@ pub enum RawInput {
     Button { button: u32, pressed: bool, seat_count: u32, t: Ns },
     /// Per axis (x, y): the value when the event has the axis; `v120` for wheels.
     Scroll { source: ScrollSource, value: [Option<f64>; 2], v120: [f64; 2], natural: bool, t: Ns },
-    TouchDown { slot: u32, norm: [f64; 2], t: Ns },
-    TouchMotion { slot: u32, norm: [f64; 2], t: Ns },
+    /// `device`: the key of the device's identity ([`device_key`]), for its preferences.
+    TouchDown { device: u64, slot: u32, norm: [f64; 2], t: Ns },
+    TouchMotion { device: u64, slot: u32, norm: [f64; 2], t: Ns },
     TouchUp { slot: u32, t: Ns },
     TouchCancel { t: Ns },
     TouchFrame { t: Ns },
     Gesture { kind: GestureKind, phase: GesturePhase, fingers: u32, delta: [f64; 2], scale: f64, rotation: f64, t: Ns },
     /// Position updates of a tablet tool (proximity, axes); `tip` is set on tip events. Tilt and
     /// rotation in degrees.
-    Tablet { tool: u64, norm: [f64; 2], proximity: Option<bool>, tip: Option<bool>, pressure: f64, tilt: [f64; 2], rotation: f64, t: Ns },
-    TabletButton { tool: u64, button: u32, pressed: bool, t: Ns },
+    Tablet { device: u64, tool: u64, norm: [f64; 2], proximity: Option<bool>, tip: Option<bool>, pressure: f64, tilt: [f64; 2], rotation: f64, t: Ns },
+    TabletButton { device: u64, tool: u64, button: u32, pressed: bool, t: Ns },
     Switch { kind: SwitchKind, on: bool, t: Ns },
 }
 
@@ -114,7 +115,7 @@ pub struct InputCounts {
     pub touch: u64,
     pub tablet: u64,
     pub gestures: u64,
-    /// The tablet-mode switch and stylus buttons, which reach nothing yet.
+    /// The tablet-mode switch, and tool buttons that are no pointer button, which reach nothing.
     pub dropped: u64,
     pub vt_switches: u64,
 }
@@ -159,12 +160,64 @@ pub struct SeatInput {
     touches: Vec<(u32, OutputId, [f64; 2])>,
     /// The output absolute devices map to.
     pub absolute_output: Option<OutputId>,
+    /// What the user chose for each touch screen and tablet (stage DS-117), by its key.
+    absolute: Vec<AbsoluteMap>,
+    /// Tablet tools in reach: the tool, its output and its last point (device px), where its
+    /// buttons press.
+    tools: Vec<(u64, OutputId, [f64; 2])>,
     pub counts: InputCounts,
+}
+
+/// One device's preference, resolved against the outputs there are now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AbsoluteMap {
+    /// [`device_key`] of its identity.
+    pub device: u64,
+    /// The output it is mapped to, when the preference names one that is on.
+    pub output: Option<OutputId>,
+    pub preference: lince_stage::host::AbsolutePreference,
+}
+
+/// The identity preferences are saved under: the device's name with its vendor and product ids
+/// ("Wacom One Pen 056a:037a"). Two devices of one model share their preference.
+pub fn device_identity(name: &str, vendor: u32, product: u32) -> String {
+    format!("{name} {:04x}:{:04x}", vendor & 0xffff, product & 0xffff)
+}
+
+fn fnv(h: u64, b: u8) -> u64 {
+    (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+}
+
+/// The key of an identity that events carry (FNV-1a, 64 bits).
+pub fn device_key(identity: &str) -> u64 {
+    identity.bytes().fold(0xcbf2_9ce4_8422_2325, fnv)
+}
+
+/// [`device_key`] of [`device_identity`] of these parts, without writing the identity out (an
+/// event's device is keyed at every event).
+pub fn device_key_of(name: &str, vendor: u32, product: u32) -> u64 {
+    let hex = |v: u32| [12u32, 8, 4, 0].map(|s| b"0123456789abcdef"[((v >> s) & 0xf) as usize]);
+    let h = name.bytes().fold(0xcbf2_9ce4_8422_2325, fnv);
+    let h = hex(vendor).into_iter().fold(fnv(h, b' '), fnv);
+    hex(product).into_iter().fold(fnv(h, b':'), fnv)
+}
+
+/// The pointer button a tool's button is sent as (`BTN_*`): the stylus's first button is the
+/// right button, its second the middle one, its third the "back" one; a mouse button code is
+/// itself (a preference may send a tool's button as any of them); anything else is none.
+pub fn tool_pointer_button(button: u32) -> Option<u32> {
+    match button {
+        0x14b => Some(0x111),
+        0x14c => Some(0x112),
+        0x149 => Some(0x113),
+        0x110..=0x117 => Some(button),
+        _ => None,
+    }
 }
 
 impl SeatInput {
     pub fn new(vt_keys: bool, emergency_exit: bool) -> SeatInput {
-        SeatInput { vt_keys, emergency_exit, held: Vec::new(), kept: Vec::new(), pointer: [0.0, 0.0], buttons: Vec::new(), touches: Vec::new(), absolute_output: None, counts: InputCounts::default() }
+        SeatInput { vt_keys, emergency_exit, held: Vec::new(), kept: Vec::new(), pointer: [0.0, 0.0], buttons: Vec::new(), touches: Vec::new(), absolute_output: None, absolute: Vec::new(), tools: Vec::new(), counts: InputCounts::default() }
     }
 
     fn ctrl_alt(&self) -> bool {
@@ -200,6 +253,25 @@ impl SeatInput {
     fn absolute_point(&self, layout: &Layout, norm: [f64; 2]) -> Option<(OutputId, [f64; 2])> {
         let o = self.absolute_output.and_then(|id| layout.output(id)).or_else(|| layout.outputs.first())?;
         Some((o.id, o.to_device(o.at_normalized(norm))))
+    }
+
+    /// The preferences of touch screens and tablets, resolved against the outputs there are now
+    /// (stage DS-117): they apply from the next event.
+    pub fn set_absolute(&mut self, maps: Vec<AbsoluteMap>) {
+        self.absolute = maps;
+    }
+
+    /// The point of device `device` at `norm`: calibrated by its preference, on the output its
+    /// preference names when that output is on — else on the output absolute devices map to.
+    fn device_point(&self, layout: &Layout, device: u64, norm: [f64; 2]) -> Option<(OutputId, [f64; 2])> {
+        let Some(map) = self.absolute.iter().find(|m| m.device == device) else {
+            return self.absolute_point(layout, norm);
+        };
+        let norm = map.preference.calibrated(norm);
+        match map.output.and_then(|id| layout.output(id)) {
+            Some(o) => Some((o.id, o.to_device(o.at_normalized(norm)))),
+            None => self.absolute_point(layout, norm),
+        }
     }
 
     fn button(&mut self, layout: &Layout, button: u32, pressed: bool, t: Ns, out: &mut Vec<HostEvent>) {
@@ -304,17 +376,17 @@ impl SeatInput {
                 self.counts.scrolls += 1;
                 self.pointer_event(layout, PointerCtl::Axis(frame), t, out);
             }
-            RawInput::TouchDown { slot, norm, t } => {
+            RawInput::TouchDown { device, slot, norm, t } => {
                 self.counts.touch += 1;
-                if let Some((output, pos)) = self.absolute_point(layout, norm) {
+                if let Some((output, pos)) = self.device_point(layout, device, norm) {
                     self.touches.retain(|(id, ..)| *id != slot);
                     self.touches.push((slot, output, pos));
                     out.push(HostEvent::Touch { output, id: slot, phase: TouchPhase::Down, pos, t_dev: t });
                 }
             }
-            RawInput::TouchMotion { slot, norm, t } => {
+            RawInput::TouchMotion { device, slot, norm, t } => {
                 self.counts.touch += 1;
-                let point = self.absolute_point(layout, norm);
+                let point = self.device_point(layout, device, norm);
                 if let (Some(entry), Some((output, pos))) = (self.touches.iter_mut().find(|(id, ..)| *id == slot), point) {
                     *entry = (slot, output, pos);
                     out.push(HostEvent::Touch { output, id: slot, phase: TouchPhase::Motion, pos, t_dev: t });
@@ -336,16 +408,30 @@ impl SeatInput {
                 self.touches.clear();
             }
             RawInput::TouchFrame { .. } => out.push(HostEvent::TouchFrame),
-            RawInput::Tablet { tool, norm, proximity, tip, pressure, tilt, rotation, t } => {
+            RawInput::Tablet { device, tool, norm, proximity, tip, pressure, tilt, rotation, t } => {
                 self.counts.tablet += 1;
-                if let Some((output, pos)) = self.absolute_point(layout, norm) {
+                if let Some((output, pos)) = self.device_point(layout, device, norm) {
+                    // Where the tool is, for its buttons; forgotten when it leaves.
+                    self.tools.retain(|(id, ..)| *id != tool);
+                    if proximity != Some(false) {
+                        self.tools.push((tool, output, pos));
+                    }
                     out.push(HostEvent::Tablet { output, tool, proximity, tip, pos, pressure: pressure as f32, tilt: [tilt[0] as f32, tilt[1] as f32], rotation: rotation as f32, t_dev: t });
                 }
             }
-            // Stylus buttons have no route in the Stage yet.
-            RawInput::TabletButton { .. } => {
+            // A tool's button is a pointer button at the tool's point (stage DS-117): the one the
+            // device's preference sends it as, the right, middle or "back" button for the stylus's
+            // own three. A button that is none of them, or of a tool out of reach, is dropped.
+            RawInput::TabletButton { device, tool, button, pressed, t } => {
                 self.counts.tablet += 1;
-                self.counts.dropped += 1;
+                let sent = self.absolute.iter().find(|m| m.device == device).map_or(button, |m| m.preference.button(button));
+                match (tool_pointer_button(sent), self.tools.iter().find(|(id, ..)| *id == tool)) {
+                    (Some(button), Some(&(_, output, pos))) => {
+                        let kind = if pressed { PointerCtl::Press { button } } else { PointerCtl::Release { button } };
+                        out.push(HostEvent::Pointer { output, pos, kind, t_dev: t });
+                    }
+                    _ => self.counts.dropped += 1,
+                }
             }
             RawInput::Gesture { kind, phase, fingers, delta, scale, rotation, t } => {
                 let d = [delta[0] as f32, delta[1] as f32];
@@ -513,10 +599,10 @@ mod tests {
         let mut s = seat();
         s.absolute_output = Some(0);
         let evs = [
-            RawInput::TouchDown { slot: 0, norm: [0.5, 0.5], t: 1 },
-            RawInput::TouchDown { slot: 1, norm: [0.25, 0.25], t: 2 },
+            RawInput::TouchDown { device: 0, slot: 0, norm: [0.5, 0.5], t: 1 },
+            RawInput::TouchDown { device: 0, slot: 1, norm: [0.25, 0.25], t: 2 },
             RawInput::TouchFrame { t: 2 },
-            RawInput::TouchMotion { slot: 1, norm: [0.5, 0.75], t: 3 },
+            RawInput::TouchMotion { device: 0, slot: 1, norm: [0.5, 0.75], t: 3 },
             RawInput::TouchUp { slot: 0, t: 4 },
             RawInput::TouchCancel { t: 5 },
         ];
@@ -535,7 +621,7 @@ mod tests {
         // The mouse pointer did not move.
         assert_eq!(s.pointer, [0.0, 0.0]);
         // A slot that never went down moves nothing.
-        let (out, _) = run(&mut s, &[RawInput::TouchMotion { slot: 7, norm: [0.5, 0.5], t: 6 }]);
+        let (out, _) = run(&mut s, &[RawInput::TouchMotion { device: 0, slot: 7, norm: [0.5, 0.5], t: 6 }]);
         assert!(out.is_empty());
     }
 
@@ -544,15 +630,49 @@ mod tests {
         let mut s = seat();
         s.absolute_output = Some(1);
         let evs = [
-            RawInput::Tablet { tool: 9, norm: [0.5, 0.5], proximity: Some(true), tip: None, pressure: 0.0, tilt: [0.0, 0.0], rotation: 0.0, t: 1 },
-            RawInput::Tablet { tool: 9, norm: [0.5, 0.5], proximity: None, tip: Some(true), pressure: 0.25, tilt: [10.0, -5.0], rotation: 90.0, t: 2 },
-            RawInput::TabletButton { tool: 9, button: 0x14b, pressed: true, t: 3 },
+            RawInput::Tablet { device: 0, tool: 9, norm: [0.5, 0.5], proximity: Some(true), tip: None, pressure: 0.0, tilt: [0.0, 0.0], rotation: 0.0, t: 1 },
+            RawInput::Tablet { device: 0, tool: 9, norm: [0.5, 0.5], proximity: None, tip: Some(true), pressure: 0.25, tilt: [10.0, -5.0], rotation: 90.0, t: 2 },
+            RawInput::TabletButton { device: 0, tool: 9, button: 0x14b, pressed: true, t: 3 },
+            // A button that is no pointer button reaches nothing.
+            RawInput::TabletButton { device: 0, tool: 9, button: 0x150, pressed: true, t: 4 },
         ];
         let (out, _) = run(&mut s, &evs);
-        assert_eq!(out.len(), 2, "stylus buttons have no route yet");
+        assert_eq!(out.len(), 3);
+        // The stylus's first button is the right button, at the tool's point.
+        assert_eq!(out[2], HostEvent::Pointer { output: 1, pos: [960.0, 540.0], kind: PointerCtl::Press { button: 0x111 }, t_dev: 3 });
         assert_eq!(out[0], HostEvent::Tablet { output: 1, tool: 9, proximity: Some(true), tip: None, pos: [960.0, 540.0], pressure: 0.0, tilt: [0.0, 0.0], rotation: 0.0, t_dev: 1 });
         assert_eq!(out[1], HostEvent::Tablet { output: 1, tool: 9, proximity: None, tip: Some(true), pos: [960.0, 540.0], pressure: 0.25, tilt: [10.0, -5.0], rotation: 90.0, t_dev: 2 });
         assert_eq!(s.counts.dropped, 1);
+    }
+
+    /// A device with a preference goes to its chosen output, calibrated, and its tool's buttons
+    /// are sent as the chosen ones (stage DS-117); a device without one is mapped as before.
+    #[test]
+    fn a_devices_preference_chooses_its_output_its_calibration_and_its_buttons() {
+        use lince_stage::host::AbsolutePreference;
+        let mut s = seat();
+        s.absolute_output = Some(0);
+        let pen = device_key(&device_identity("Wacom One Pen", 0x056a, 0x037a));
+        // Mapped to the second output, both axes flipped, the stylus's first button sent as the
+        // middle button.
+        let preference = AbsolutePreference { output: Some("DP-1".into()), calibration: Some([-1.0, 0.0, 1.0, 0.0, -1.0, 1.0]), buttons: [(0x14b, 0x112)].into_iter().collect() };
+        s.set_absolute(vec![AbsoluteMap { device: pen, output: Some(1), preference }]);
+        let evs = [
+            RawInput::Tablet { device: pen, tool: 3, norm: [0.25, 0.25], proximity: Some(true), tip: None, pressure: 0.0, tilt: [0.0, 0.0], rotation: 0.0, t: 1 },
+            RawInput::TabletButton { device: pen, tool: 3, button: 0x14b, pressed: true, t: 2 },
+            RawInput::TouchDown { device: 77, slot: 0, norm: [0.5, 0.5], t: 3 },
+            RawInput::Tablet { device: pen, tool: 3, norm: [0.25, 0.25], proximity: Some(false), tip: None, pressure: 0.0, tilt: [0.0, 0.0], rotation: 0.0, t: 4 },
+            RawInput::TabletButton { device: pen, tool: 3, button: 0x14b, pressed: false, t: 5 },
+        ];
+        let (out, _) = run(&mut s, &evs);
+        assert_eq!(out[0], HostEvent::Tablet { output: 1, tool: 3, proximity: Some(true), tip: None, pos: [1440.0, 810.0], pressure: 0.0, tilt: [0.0, 0.0], rotation: 0.0, t_dev: 1 });
+        assert_eq!(out[1], HostEvent::Pointer { output: 1, pos: [1440.0, 810.0], kind: PointerCtl::Press { button: 0x112 }, t_dev: 2 });
+        assert_eq!(out[2], HostEvent::Touch { output: 0, id: 0, phase: TouchPhase::Down, pos: [683.0, 384.0], t_dev: 3 }, "no preference: the absolute output");
+        assert_eq!(out.len(), 4, "a button of a tool out of reach is dropped");
+        assert_eq!(s.counts.dropped, 1);
+        assert_ne!(device_key("a 0001:0002"), device_key("a 0001:0003"));
+        assert_eq!(device_key_of("Wacom One Pen", 0x056a, 0x037a), pen, "the key of the parts is the key of the identity");
+        assert_eq!((tool_pointer_button(0x14c), tool_pointer_button(0x110), tool_pointer_button(0x150)), (Some(0x112), Some(0x110), None));
     }
 
     #[test]

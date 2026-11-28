@@ -412,6 +412,10 @@ pub(crate) struct Seat {
     /// frame period, and at the release.
     pub configures: Vec<ItemId>,
     pub configure_at: Option<Ns>,
+    /// The button whose press began the move or resize under way (DS-110): its release ends the
+    /// gesture; another button pressed meanwhile is swallowed, press and release. `0`: the
+    /// gesture was not begun by a press of its own (a program's own move), and any release ends it.
+    pub drag_button: u32,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
@@ -582,6 +586,7 @@ impl Default for Seat {
             resizing: Vec::new(),
             configures: Vec::new(),
             configure_at: None,
+            drag_button: 0,
             deliveries: Vec::new(),
         }
     }
@@ -985,6 +990,10 @@ impl<H: Host> Stage<H> {
             },
             _ => pos,
         };
+        // The user moved the pointer: a warp owed to a focused element is dropped (DS-113).
+        if matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) && (o != self.seat.output || pos != self.seat.pos) {
+            self.pointer_moved_by_user();
+        }
         self.seat.output = o;
         self.seat.pos = pos;
         let (t_stage, seq0, grab0) = (now_ns(), self.input_seq, self.seat.grab);
@@ -1683,7 +1692,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// World point `w` of view `view` in device px of its output.
-    fn world_to_device(&self, view: u32, w: [f64; 2]) -> [f64; 2] {
+    pub(crate) fn world_to_device(&self, view: u32, w: [f64; 2]) -> [f64; 2] {
         let v = &self.shell.views[view as usize];
         let t = v.target;
         let ppu = v.px_per_unit();
@@ -1838,6 +1847,11 @@ impl<H: Host> Stage<H> {
             _ => (None, [0.0, 0.0], None),
         };
         let world = self.view_at(o, pos).map_or([0.0, 0.0], |(_, w)| w);
+        // Resting over a workspace's preview opens that workspace after the hover delay (DS-116).
+        match release {
+            None => self.drag_over_previews(o, pos),
+            Some(_) => self.drag_left_previews(),
+        }
         // A drag of native content onto another window, or off every window: no answer for it
         // yet, so the grabbing hand (DS-65).
         if self.seat.canvas_drag.is_some() && over != self.seat.canvas_drag_over {
@@ -2231,6 +2245,11 @@ impl<H: Host> Stage<H> {
                 // The newest point is handled now; the program window under it, if any, is cached.
                 self.seat.motion_due = None;
                 self.note_pointer_target(o, hit.as_ref(), t_dev);
+                // Focus follows the pointer onto what it crosses to (DS-113).
+                self.pointer_over(match hit {
+                    Some(Hit::Item { row, .. } | Hit::Window { row, .. }) => Some(row),
+                    _ => None,
+                });
                 // Elements revealed on hover note where the pointer is; a tooltip region tells Content.
                 let hit_item = match hit {
                     Some(Hit::Item { item, .. }) => Some(item),
@@ -2295,6 +2314,14 @@ impl<H: Host> Stage<H> {
     }
 
     fn pointer_press(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
+        // Another button during a move or a resize is swallowed: the gesture keeps the pointer
+        // until the button that began it is released (DS-110).
+        if matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
+            return;
+        }
+        // No gesture of this press yet: a move or resize begun otherwise (a program's own) ends at
+        // any release.
+        self.seat.drag_button = 0;
         // A window that confines the pointer takes its presses, whatever covers it (DS-45).
         let Some(hit) = self.confined_hit(o, pos).or_else(|| self.hit_displayed(o, pos)) else {
             return;
@@ -2312,7 +2339,8 @@ impl<H: Host> Stage<H> {
                 Under::Item { size: [2.0 * h[0], 2.0 * h[1]], at: local, units_per_px: 1.0 / (ppu * s).max(1e-6), tiled: self.shell.tiling.strip_rows.contains(&row), window: matches!(hit, Hit::Window { .. }), control }
             }
         };
-        let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under);
+        // A bound pointer chord drags whatever is under the pointer (DS-110).
+        let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under, self.seat.bindings.drag(self.seat.mods, btn));
         // The tutorial's gate swallows a press on what it does not list, whole (DS-52).
         if !self.gate_allows(&hit, g) {
             self.counters.inputs_dropped += 1;
@@ -2354,8 +2382,12 @@ impl<H: Host> Stage<H> {
                 }
             }
             (Gesture::Content, Hit::Item { item, region, local, .. }) => {
-                // Click-to-focus, decided by the Stage inside the handler of this press (C12.2).
-                self.set_focus(Target::Native(item), false);
+                // Click-to-focus, decided by the Stage inside the handler of this press (C12.2);
+                // with the policy's click off, only a control that takes text or focus (DS-113).
+                let takes = matches!(region, Some((_, _, flags, ..)) if flags & (hit_flags::TEXT | hit_flags::FOCUSABLE) != 0);
+                if self.press_focuses(takes) {
+                    self.set_focus(Target::Native(item), false);
+                }
                 let (node, bind_gen, q) = match region {
                     Some((node, bind_gen, _, q, _, _)) => (node, bind_gen, q),
                     // The item's body, outside every region: the item itself.
@@ -2369,7 +2401,9 @@ impl<H: Host> Stage<H> {
                 self.seat.deliveries = out;
             }
             (Gesture::Content, Hit::Window { window, local, .. }) => {
-                self.set_focus(Target::Program(window), false);
+                if self.press_focuses(false) {
+                    self.set_focus(Target::Program(window), false);
+                }
                 // The window has the pointer now, even with no motion before the press (DS-40).
                 self.note_pointer_target(o, Some(&hit), t_dev);
                 self.seat.grab = Grab::Program { window, button: btn };
@@ -2393,6 +2427,7 @@ impl<H: Host> Stage<H> {
                 }
                 let p = self.shell.placements.resolved[row as usize].pos;
                 self.seat.grab = Grab::Move { row, view, offset: [world[0] - p[0], world[1] - p[1]], start: [p[0], p[1]] };
+                self.seat.drag_button = btn;
                 // The rest of the selection moves with it (`05al` §5, DS-44).
                 self.seat.moving = self.companions(o, row);
                 // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4);
@@ -2411,6 +2446,7 @@ impl<H: Host> Stage<H> {
                 let h = self.shell.placements.half_ext[row as usize];
                 let p = self.shell.placements.resolved[row as usize].pos;
                 self.seat.grab = Grab::Resize { row, view, edges, start: world, size: [2.0 * h[0], 2.0 * h[1]], pos: [p[0], p[1]] };
+                self.seat.drag_button = btn;
                 // The rest of the selection, or its group, is resized as one figure (`05al` §6).
                 let pl = &self.shell.placements;
                 self.seat.resizing = self.companions(o, row).into_iter().map(|(r, v, c0)| (r, v, c0, [2.0 * pl.half_ext[r as usize][0], 2.0 * pl.half_ext[r as usize][1]])).collect();
@@ -2434,6 +2470,11 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn pointer_release(&mut self, o: usize, pos: [f64; 2], btn: u32, t_dev: Ns) {
+        // The release of a button swallowed during a move or a resize (DS-110); `0` ends the
+        // gesture whatever began it (the pointer left, the session went away).
+        if btn != 0 && self.seat.drag_button != 0 && btn != self.seat.drag_button && matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
+            return;
+        }
         let grab = std::mem::replace(&mut self.seat.grab, Grab::None);
         self.input_seq += 1;
         let seq = self.input_seq;
@@ -2595,6 +2636,55 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
+    }
+
+    /// `Escape` during a move or a resize (DS-110): the dragged element and its companions go back
+    /// where and as large as they were, tiled members to their slots, held graph cards back to
+    /// the layout; nothing is saved and nothing can be undone.
+    fn cancel_manipulation(&mut self) {
+        let mut rows: Vec<Row> = Vec::new();
+        match std::mem::replace(&mut self.seat.grab, Grab::None) {
+            Grab::Move { row, view, start, .. } => {
+                self.move_row(row, start[0], start[1]);
+                self.hold_moved(row);
+                if let ContentRef::Native(item) = self.shell.placements.content[row as usize] {
+                    self.anchors_ride(item);
+                }
+                if !self.seat.moving.is_empty() {
+                    self.move_companions(row, view, start);
+                }
+                rows.push(row);
+                rows.extend(std::mem::take(&mut self.seat.moving).into_iter().map(|m| m.0));
+            }
+            Grab::Resize { row, view, size, pos, .. } => {
+                self.resize_row(row, size, pos);
+                self.hold_moved(row);
+                self.hold_resized(row);
+                if !self.seat.resizing.is_empty() {
+                    // The figure scaled by one about its own corner: every companion as it began.
+                    let s = f64::from(self.shell.placements.resolved[row as usize].scale.max(1e-6));
+                    let tl = [pos[0] - f64::from(size[0]) * 0.5 * s, pos[1] - f64::from(size[1]) * 0.5 * s];
+                    self.resize_companions(view, tl, size, tl, size);
+                }
+                self.flush_configures(true);
+                rows.push(row);
+                rows.extend(std::mem::take(&mut self.seat.resizing).into_iter().map(|m| m.0));
+                self.flush_window_asks(true);
+                for &r in &rows {
+                    self.window_states_changed(r);
+                }
+            }
+            other => {
+                self.seat.grab = other;
+                return;
+            }
+        }
+        self.counters.gestures_ended += 1;
+        self.seat.reacted = true;
+        for &r in &rows {
+            self.release_body(r);
+        }
+        self.tiles_disturbed(&rows);
     }
 
     /// A scroll frame (`05d` §5, §9; `02e` §10.2 wheel rule): a native scroll region scrolls,
@@ -2901,6 +2991,13 @@ impl<H: Host> Stage<H> {
             }
             return seq;
         }
+        // `Escape` during a move or a resize puts everything back (DS-110).
+        if keysym == KEY_ESCAPE && matches!(self.seat.grab, Grab::Move { .. } | Grab::Resize { .. }) {
+            if pressed {
+                self.cancel_manipulation();
+            }
+            return seq;
+        }
         // `Escape` during a move between previews cancels the move only (OV32, DS-81).
         if self.seat.preview_drag.is_some() && keysym == KEY_ESCAPE {
             if pressed {
@@ -3002,6 +3099,29 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// The keyboard's settings (`01` "Keyboard settings"; DS-113): checked by the product's rules
+    /// (`KeyboardSettings::validate`), then the keymap of those XKB names replaces the Stage's —
+    /// programs get it as any new keymap — and the repeat takes the rate and delay. A refusal
+    /// changes nothing and says why. A host that gets its keymap from a parent compositor sends
+    /// that one again when the parent changes it: these settings are for a session of its own.
+    pub fn set_keyboard_settings(&mut self, settings: &lince_wire::input::KeyboardSettings) -> Result<(), String> {
+        settings.validate()?;
+        self.seat.keyboard.set_names(&settings.layout, &settings.variant, &settings.options).map_err(|_| "This system has no keyboard layout of that name.".to_string())?;
+        self.seat.mods = self.seat.keyboard.mods();
+        self.set_repeat(settings.repeat_rate, settings.repeat_delay_ms);
+        Ok(())
+    }
+
+    /// The preferences of touch screens and tablets (`01` "Touch and tablets"; DS-117): checked by
+    /// the product's rules (`validate_absolute`), then given to the host, which maps each device
+    /// to its chosen output, calibrates its points and sends its tool buttons as the chosen ones.
+    /// A refusal changes nothing and says why.
+    pub fn set_absolute_preferences(&mut self, prefs: &lince_wire::input::AbsolutePreferences) -> Result<(), String> {
+        lince_wire::input::validate_absolute(prefs)?;
+        self.host.set_absolute_preferences(prefs);
+        Ok(())
+    }
+
     /// When the input part of the loop must run next: the barrier's deadline or the next key
     /// repeat.
     pub(crate) fn input_deadline(&self) -> Option<Ns> {
@@ -3015,7 +3135,7 @@ impl<H: Host> Stage<H> {
         };
         // A revealed element that hides once its delay after the pointer left has passed, and a
         // tooltip whose time runs out.
-        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at, self.release_deadline(), self.clipboard_deadline(), self.shell.spins.next, self.sizing_deadline()].into_iter().fold(d, |d, x| match (d, x) {
+        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at, self.release_deadline(), self.clipboard_deadline(), self.shell.spins.next, self.sizing_deadline(), self.drag_hover_deadline()].into_iter().fold(d, |d, x| match (d, x) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         });
@@ -3296,6 +3416,10 @@ impl<H: Host> Stage<H> {
         self.recycle_rows();
         // Tiled workspaces take their members again where something touched them (DS-85).
         self.tiling_tick();
+        // A pointer owed to the element a key command focused goes there (DS-113).
+        self.focus_tick();
+        // A drag that rested over a workspace's preview opens that workspace (DS-116).
+        self.drag_hover_tick(now_ns());
         // Layouts that waited long enough for programs to resize take their slots (DS-91).
         self.sizing_tick(now_ns());
         // Windows that belong to another are where their parents put them (DS-96).

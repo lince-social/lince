@@ -150,6 +150,8 @@ pub struct DrmHost {
     descs: Vec<OutputDesc>,
     layout: Layout,
     seat: SeatInput,
+    /// What the user chose for touch screens and tablets, by identity (stage DS-117).
+    absolute: lince_stage::host::AbsolutePreferences,
     /// The Stage gave a cursor position: the cursor plane follows the Stage, not the host's own
     /// pointer (H-08).
     stage_cursor: bool,
@@ -230,6 +232,7 @@ impl DrmHost {
             descs: Vec::new(),
             layout: Layout::default(),
             seat,
+            absolute: Default::default(),
             stage_cursor: false,
             active,
             generation: 0,
@@ -580,6 +583,23 @@ impl DrmHost {
             .or_else(|| self.slots.iter().position(|s| self.snapshot.connector(s.connector).is_some_and(|c| crate::kms::model::is_internal_kind(c.kind))))
             .filter(|&i| self.slots[i].state == SlotState::Active);
         self.seat.relayout(&self.layout);
+        self.map_absolute();
+    }
+
+    /// The touch and tablet preferences resolved against the outputs that are on now (stage
+    /// DS-117): a preference that names an output that is off, or none, leaves its device on the
+    /// output absolute devices map to.
+    fn map_absolute(&mut self) {
+        let maps = self
+            .absolute
+            .iter()
+            .map(|(identity, preference)| crate::input::AbsoluteMap {
+                device: crate::input::device_key(identity),
+                output: preference.output.as_ref().and_then(|name| self.slots.iter().position(|s| &s.name == name)).filter(|&i| self.slots[i].state == SlotState::Active),
+                preference: preference.clone(),
+            })
+            .collect();
+        self.seat.set_absolute(maps);
     }
 
     fn signal(&self) {
@@ -1373,6 +1393,31 @@ impl Host for DrmHost {
         if let Err(e) = self.session.switch_vt(vt) {
             eprintln!("lince-host-drm: switching to virtual terminal {vt}: {e}");
         }
+    }
+
+    /// The pointer is the seat's own point in the outputs' plane: it goes where the Stage asks
+    /// (stage DS-113), when that output is on.
+    fn warp_pointer(&mut self, o: OutputId, pos: [f64; 2]) -> bool {
+        match self.layout.output(o) {
+            Some(out) => {
+                let s = out.scale.max(1e-6);
+                self.seat.pointer = [out.origin[0] + pos[0] / s, out.origin[1] + pos[1] / s];
+                self.seat.relayout(&self.layout);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Where the layout puts the output (stage DS-114).
+    fn output_origin(&self, o: OutputId) -> Option<[f64; 2]> {
+        self.layout.output(o).map(|out| out.origin)
+    }
+
+    /// Touch screens' and tablets' preferences, applied from the next event (stage DS-117).
+    fn set_absolute_preferences(&mut self, prefs: &lince_stage::host::AbsolutePreferences) {
+        self.absolute = prefs.clone();
+        self.map_absolute();
     }
 
     fn set_leds(&mut self, caps: bool, num: bool, scroll: bool) {

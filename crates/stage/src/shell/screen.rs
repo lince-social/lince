@@ -23,6 +23,8 @@ use lince_wire::screen::{CoverRect, PopupSide, ScreenPin, Visible, layer, place_
 use lince_wire::{ItemId, NodeRef, UiEvent, WindowId};
 use std::collections::HashMap;
 
+mod stacking;
+
 /// Width the edit panel takes from the usable rectangle for tiling and camera-follow, at most.
 pub const EDIT_PANEL: f32 = 420.0;
 

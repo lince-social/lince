@@ -137,6 +137,11 @@ fn axes<E: PointerScrollEvent>(e: &E) -> [Option<f64>; 2] {
     [h, v]
 }
 
+/// The key of an event's device, for its preferences (`device_key_of`).
+fn key(dev: &input::Device) -> u64 {
+    super::device_key_of(dev.name().as_ref(), dev.id_vendor(), dev.id_product())
+}
+
 fn norm(x: f64, y: f64) -> [f64; 2] {
     [x / f64::from(GRID), y / f64::from(GRID)]
 }
@@ -169,8 +174,8 @@ pub fn convert(event: input::Event, cfg: &InputConfig) -> Option<RawInput> {
             let natural = s.device().config_scroll_natural_scroll_enabled();
             RawInput::Scroll { source: ScrollSource::Continuous, value: axes(&s), v120: [0.0; 2], natural, t: us(s.time_usec()) }
         }
-        E::Touch(TouchEvent::Down(d)) => RawInput::TouchDown { slot: d.seat_slot(), norm: norm(d.x_transformed(GRID), d.y_transformed(GRID)), t: us(d.time_usec()) },
-        E::Touch(TouchEvent::Motion(m)) => RawInput::TouchMotion { slot: m.seat_slot(), norm: norm(m.x_transformed(GRID), m.y_transformed(GRID)), t: us(m.time_usec()) },
+        E::Touch(TouchEvent::Down(d)) => RawInput::TouchDown { device: key(&d.device()), slot: d.seat_slot(), norm: norm(d.x_transformed(GRID), d.y_transformed(GRID)), t: us(d.time_usec()) },
+        E::Touch(TouchEvent::Motion(m)) => RawInput::TouchMotion { device: key(&m.device()), slot: m.seat_slot(), norm: norm(m.x_transformed(GRID), m.y_transformed(GRID)), t: us(m.time_usec()) },
         E::Touch(TouchEvent::Up(u)) => RawInput::TouchUp { slot: u.seat_slot(), t: us(u.time_usec()) },
         E::Touch(TouchEvent::Cancel(c)) => RawInput::TouchCancel { t: us(c.time_usec()) },
         E::Touch(TouchEvent::Frame(f)) => RawInput::TouchFrame { t: us(f.time_usec()) },
@@ -205,10 +210,10 @@ fn gesture(g: GestureEvent) -> Option<RawInput> {
 
 fn tablet(t: TabletToolEvent) -> Option<RawInput> {
     Some(match t {
-        TabletToolEvent::Axis(e) => RawInput::Tablet { tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: None, tip: None, pressure: e.pressure(), tilt: [e.tilt_x(), e.tilt_y()], rotation: e.rotation(), t: us(e.time_usec()) },
-        TabletToolEvent::Proximity(e) => RawInput::Tablet { tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: Some(e.proximity_state() == ProximityState::In), tip: None, pressure: e.pressure(), tilt: [e.tilt_x(), e.tilt_y()], rotation: e.rotation(), t: us(e.time_usec()) },
-        TabletToolEvent::Tip(e) => RawInput::Tablet { tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: None, tip: Some(e.tip_state() == TipState::Down), pressure: e.pressure(), tilt: [e.tilt_x(), e.tilt_y()], rotation: e.rotation(), t: us(e.time_usec()) },
-        TabletToolEvent::Button(e) => RawInput::TabletButton { tool: e.tool().serial(), button: e.button(), pressed: e.button_state() == ButtonState::Pressed, t: us(e.time_usec()) },
+        TabletToolEvent::Axis(e) => RawInput::Tablet { device: key(&e.device()), tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: None, tip: None, pressure: e.pressure(), tilt: [e.tilt_x(), e.tilt_y()], rotation: e.rotation(), t: us(e.time_usec()) },
+        TabletToolEvent::Proximity(e) => RawInput::Tablet { device: key(&e.device()), tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: Some(e.proximity_state() == ProximityState::In), tip: None, pressure: e.pressure(), tilt: [e.tilt_x(), e.tilt_y()], rotation: e.rotation(), t: us(e.time_usec()) },
+        TabletToolEvent::Tip(e) => RawInput::Tablet { device: key(&e.device()), tool: e.tool().serial(), norm: norm(e.x_transformed(GRID), e.y_transformed(GRID)), proximity: None, tip: Some(e.tip_state() == TipState::Down), pressure: e.pressure(), tilt: [e.tilt_x(), e.tilt_y()], rotation: e.rotation(), t: us(e.time_usec()) },
+        TabletToolEvent::Button(e) => RawInput::TabletButton { device: key(&e.device()), tool: e.tool().serial(), button: e.button(), pressed: e.button_state() == ButtonState::Pressed, t: us(e.time_usec()) },
         _ => return None,
     })
 }

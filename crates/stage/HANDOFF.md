@@ -202,6 +202,45 @@ own idle-priority scopes (inside `nix develop`; burners pause while a measuring 
 GPU under `tools/hang-watch.sh`. The latency measurement is an ignored test, run under the
 measuring lock (07 §4): `test -p lince-stage --test latency_null -- --ignored --nocapture`.
 
+### The port's round (28 November, chunk 5a's shell lines; code and `cargo check` only, nothing run)
+
+Built, with decisions DS-110 to DS-117 (numbered from 110: the numbers right after DS-94 are the
+Compositor's one-off's):
+- **Pointer chords** (DS-110): `command::POINTER_MOVE`/`POINTER_RESIZE` bound to
+  `pointer_key(button)` chords through `set_binding`; `Escape` cancels a move or resize; another
+  button during one is swallowed. Program: `pointer.move`, `pointer.resize` are bound from the
+  table (`commands::stage_bindings`); the palette says "Hold its modifier and drag…".
+- **Size steps** (DS-111, `shell/tiling/steps.rs`): `item.shrink-width`, `item.grow-width`,
+  `item.shrink-height`, `item.grow-height`, `row.cycle-height`; `Stage::set_resize_step`.
+- **Pin and stacking** (DS-112, `shell/screen/stacking.rs`): new table rows `item.pin-toggle`,
+  `item.bring-to-front`, `item.bring-forward`, `item.send-backward`, `item.send-to-back` (154
+  commands). The edit panel's buttons for them (EM28) are Elements' to add:
+  `w.stage_command(command::PIN_TOGGLE)` and the four others.
+- **Focus** (DS-113, `shell/focus.rs`, `lince_wire::input`): `focus.toggle`, focus memory at a
+  workspace switch, `FocusPolicy` (`set_focus_policy`), `Host::warp_pointer`,
+  `set_keyboard_settings`. Program: `crates/next/src/input_settings.rs` reads `focus`,
+  `resize_step`, `overview.hover_delay_ms`, `keyboard` and `absolute` from `interface.lingua`'s
+  document at start and applies them (three hunks in `window.rs`). No tool edits these fields
+  yet (the configuration tool is codex's chunk): they are written by hand. The toolbar has no
+  Focus / Unfocus control yet: Elements adds it with `w.stage_command(command::FOCUS_TOGGLE)`.
+- **Monitors** (DS-114, `shell/monitors.rs`): the sixteen `*.monitor-*` commands;
+  `Host::output_origin`.
+- **Compact groups from the selection** (DS-115): `item.group-create`, `item.group-add`.
+- **Overview's drag hover** (DS-116): `set_preview_hover_delay`.
+- **Touch and tablets** (DS-117): `Stage::set_absolute_preferences`,
+  `Host::set_absolute_preferences`; `crates/host-drm`: `input/mod.rs` (`AbsoluteMap`,
+  `device_identity`, `device_key`, `tool_pointer_button`), `input/libinput.rs` (the device's key on
+  touch and tablet events), `host/mod.rs` (`map_absolute`, `warp_pointer`, `output_origin`).
+  **Only the owner can check this, on a TTY with a touch screen or a tablet:** nothing here was
+  run, and the nested host has no such devices. A device's identity is its libinput name with
+  `vvvv:pppp`; nothing lists the identities to the user yet.
+
+Not built: `AnchoredLayout::slide` (see DECISIONS, after DS-117). Tests are written beside the
+code (unit tests in each new file, `gesture.rs`, `host-drm/src/input/mod.rs`, `next`'s
+`commands.rs` and `input_settings.rs`) and have never run; the null suites in `tests/` were not
+extended and may assert the old behaviour in two places: keyboard focus after a workspace switch
+(now the workspace's last, DS-113) and a second button pressed during a move (now swallowed).
+
 ### Next steps, in order
 
 **Where shell stopped (28 November, the owner's wrap-up: no more tests or measurements).**

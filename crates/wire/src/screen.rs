@@ -240,6 +240,75 @@ pub mod command {
     /// `Escape` puts it back. Never run once: from a palette they do nothing.
     pub const POINTER_MOVE: u32 = 0x0001_0500;
     pub const POINTER_RESIZE: u32 = 0x0001_0501;
+    /// Size steps for the element or window with the keyboard, else the one selected (`01`
+    /// "Layouts"; stage DS-111), one step — 64 px until `Stage::set_resize_step` — narrower, wider,
+    /// shorter or taller: a tiled member's column or tile in scrolling columns, else the element's
+    /// own box with its top-left corner staying put. One undo step; a refusal comes back as
+    /// `UiEvent::CommandRefused`.
+    pub const ITEM_WIDTH_SHRINK: u32 = 0x0001_0510;
+    pub const ITEM_WIDTH_GROW: u32 = 0x0001_0511;
+    pub const ITEM_HEIGHT_SHRINK: u32 = 0x0001_0512;
+    pub const ITEM_HEIGHT_GROW: u32 = 0x0001_0513;
+    /// The focused tile takes the next height of the workspace's presets (the column widths' list
+    /// read against the work height), round the list; it needs a column of several tiles.
+    pub const ROW_HEIGHT_NEXT: u32 = 0x0001_0514;
+    /// The selection — with nothing selected, the element or window with the keyboard — is pinned
+    /// to the screen where and as large as it shows, or, when all of it is pinned already, goes
+    /// back to the canvas at the point under it (`01` "Pin to screen" / "Unpin"; stage DS-112). One
+    /// undo step; a refusal comes back as `UiEvent::CommandRefused`.
+    pub const PIN_TOGGLE: u32 = 0x0001_0520;
+    /// The same elements raised or lowered inside their layer of their workspace's stacking order,
+    /// keeping their own order: to the top, one place up, one place down, to the bottom.
+    pub const BRING_TO_FRONT: u32 = 0x0001_0521;
+    pub const BRING_FORWARD: u32 = 0x0001_0522;
+    pub const SEND_BACKWARD: u32 = 0x0001_0523;
+    pub const SEND_TO_BACK: u32 = 0x0001_0524;
+    /// Focus / Unfocus (`01` "Focus"; stage DS-113): with the keyboard on something, it is given
+    /// up and the camera stops following; with it on nothing, an element or window of the
+    /// workspace the pointer's output shows takes it, the camera following — the first selected
+    /// one, else the one of that workspace that had the keyboard last, else the one nearest the
+    /// middle of the view.
+    pub const FOCUS_TOGGLE: u32 = 0x0001_0530;
+    /// The monitor commands (`01` "Monitors"; stage DS-114), in blocks of four — left, right, up,
+    /// down — towards the output on that side of the one with the pointer. Focus: the pointer
+    /// (when the host owns it) and the keyboard go there, the keyboard to what had it last in the
+    /// workspace shown there. Item: the selection, or the element or window with the keyboard,
+    /// moves to the workspace that output shows, as `MOVE_TO_WORKSPACE` moves it. Column: every
+    /// member of its column, in scrolling columns. Workspace: the two outputs trade the workspaces
+    /// they show. With no output on that side, a refusal says so.
+    pub const FOCUS_MONITOR_LEFT: u32 = 0x0001_0540;
+    pub const FOCUS_MONITOR_RIGHT: u32 = 0x0001_0541;
+    pub const FOCUS_MONITOR_UP: u32 = 0x0001_0542;
+    pub const FOCUS_MONITOR_DOWN: u32 = 0x0001_0543;
+    pub const ITEM_MONITOR_LEFT: u32 = 0x0001_0544;
+    pub const ITEM_MONITOR_RIGHT: u32 = 0x0001_0545;
+    pub const ITEM_MONITOR_UP: u32 = 0x0001_0546;
+    pub const ITEM_MONITOR_DOWN: u32 = 0x0001_0547;
+    pub const COLUMN_MONITOR_LEFT: u32 = 0x0001_0548;
+    pub const COLUMN_MONITOR_RIGHT: u32 = 0x0001_0549;
+    pub const COLUMN_MONITOR_UP: u32 = 0x0001_054A;
+    pub const COLUMN_MONITOR_DOWN: u32 = 0x0001_054B;
+    pub const WORKSPACE_MONITOR_LEFT: u32 = 0x0001_054C;
+    pub const WORKSPACE_MONITOR_RIGHT: u32 = 0x0001_054D;
+    pub const WORKSPACE_MONITOR_UP: u32 = 0x0001_054E;
+    pub const WORKSPACE_MONITOR_DOWN: u32 = 0x0001_054F;
+    /// Compact groups from chosen items (`01` "Create a compact group", "Add items to this
+    /// compact group"; stage DS-115): the selected tiled members of the workspace the pointer's
+    /// output shows join the tile of the element or window with the keyboard (else of the first
+    /// selected) as its members. `TAB_GROUP` starts a group from a tile with one member;
+    /// `TAB_ADD` adds to a tile that is a group already. One undo step; a refusal comes back as
+    /// `UiEvent::CommandRefused`.
+    pub const TAB_GROUP: u32 = 0x0001_0550;
+    pub const TAB_ADD: u32 = 0x0001_0551;
+    /// The first chord key that is a mouse button and no keysym (XKB's end at `0x1fff_ffff`).
+    pub const POINTER_KEY: u32 = 0x2000_0000;
+
+    /// The chord key of mouse button `button` (an evdev code, `lince_wire::button`): what
+    /// `Stage::set_binding` takes in the keysym's place to bind a pointer chord.
+    pub const fn pointer_key(button: u32) -> u32 {
+        POINTER_KEY | (button & 0xffff)
+    }
+
     /// `SELECT_WORKSPACE + k` shows the workspace at position `k` (from 0, below 256) of the user's
     /// order ("Select workspace k + 1", `Mod+1`…`Mod+9`); past the end, nothing.
     pub const SELECT_WORKSPACE: u32 = 0x0001_0100;

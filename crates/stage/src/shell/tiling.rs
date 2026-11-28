@@ -39,6 +39,8 @@ use lince_scene::{Arrangement, HeightSpec, Pid, PlacementFlags, PlacementValue, 
 use lince_wire::screen::command;
 use std::collections::{HashMap, HashSet};
 
+mod steps;
+
 /// The largest side of a slot, px.
 const SLOT_LIMIT: f32 = 65_536.0;
 
@@ -208,6 +210,8 @@ pub(crate) struct Tiling {
     /// What Content was last told of each compact group: its workspace, its members in order and
     /// the one shown.
     pub groups_told: HashMap<u32, (u8, Vec<Row>, usize)>,
+    /// The step of the size commands, px, when the Program set one (DS-111).
+    pub resize_step: Option<f32>,
 }
 
 /// A row's placement flags as the Stage knows them.
@@ -521,6 +525,11 @@ impl<H: Host> Stage<H> {
     /// Tiled view, directional focus and move, the per-item states, compact groups, scratch
     /// items, the switcher); whether `cmd` is one.
     pub(crate) fn tiling_command(&mut self, cmd: u32) -> bool {
+        // The size steps and the tile-height cycle (DS-111).
+        if (command::ITEM_WIDTH_SHRINK..=command::ROW_HEIGHT_NEXT).contains(&cmd) {
+            self.step_command(cmd);
+            return true;
+        }
         if !(command::LAYOUT_FREE..=command::SWITCH_RECENT_BACK).contains(&cmd) {
             return false;
         }
@@ -1236,6 +1245,8 @@ impl<H: Host> Stage<H> {
             ContentRef::None => return,
         };
         self.set_focus(to, true);
+        // The pointer follows a key's focus when the policy says so (DS-113).
+        self.focus_warp_to(row);
     }
 
     /// The row of `ws` nearest `from` in direction `dir` (its centre in that half-plane, the

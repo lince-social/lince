@@ -73,6 +73,7 @@ pub mod fonts;
 pub mod geom;
 pub mod gpu;
 pub mod hit;
+pub mod input;
 pub mod links;
 pub mod mapped;
 pub mod media;

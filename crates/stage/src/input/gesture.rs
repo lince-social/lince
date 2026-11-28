@@ -11,7 +11,7 @@
 //! | Right, on background | pans | pans |
 //! | `Ctrl` + right | selects | selects |
 //! | A tiled item (DS-85) | moved by these gestures, it drops among the columns; resized, it sizes its column and tile — never itself | the same |
-//! | `Mod` + left / right drag on any element or window | moves it / resizes it, whatever is under the pointer | the same |
+//! | A bound pointer chord on any element or window (`Mod` + left / right by default, DS-110) | moves it / resizes it, whatever is under the pointer | the same |
 
 use lince_wire::{Mods, button};
 
@@ -58,6 +58,13 @@ pub enum Gesture {
     Nothing,
 }
 
+/// What a bound pointer chord drags (`command::POINTER_MOVE`, `POINTER_RESIZE`; DS-110).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drag {
+    Move,
+    Resize,
+}
+
 /// Device px of the edge and corner zone of edit mode.
 pub const EDGE_PX: f32 = 12.0;
 
@@ -79,10 +86,10 @@ pub fn edges_at(size: [f32; 2], at: [f32; 2], units_per_px: f32) -> u8 {
     e
 }
 
-/// The gesture a press of `btn` with `mods` starts over `under` in `mode`.
-pub fn decide(mode: Mode, btn: u32, mods: Mods, under: Under) -> Gesture {
+/// The gesture a press of `btn` with `mods` starts over `under` in `mode`; `drag`: what the
+/// pointer chord of that press is bound to drag, if it is bound (`Bindings::drag`).
+pub fn decide(mode: Mode, btn: u32, mods: Mods, under: Under, drag: Option<Drag>) -> Gesture {
     let ctrl = mods.0 & Mods::CTRL != 0;
-    let logo = mods.0 & Mods::SUPER != 0;
     match under {
         Under::Background => match btn {
             button::RIGHT if ctrl => Gesture::Select,
@@ -93,16 +100,17 @@ pub fn decide(mode: Mode, btn: u32, mods: Mods, under: Under) -> Gesture {
             if btn == button::RIGHT && ctrl {
                 return Gesture::Select;
             }
-            if logo && (btn == button::LEFT || btn == button::RIGHT) {
+            if let Some(drag) = drag {
                 if tiled {
                     return Gesture::Nothing;
                 }
-                return if btn == button::LEFT {
-                    Gesture::Move
-                } else {
-                    let e = edges_at(size, at, units_per_px);
-                    // Mod + right resizes from the nearest corner when not on an edge.
-                    Gesture::Resize(if e != 0 { e } else { nearest_corner(size, at) })
+                return match drag {
+                    Drag::Move => Gesture::Move,
+                    Drag::Resize => {
+                        let e = edges_at(size, at, units_per_px);
+                        // From the nearest corner when not on an edge.
+                        Gesture::Resize(if e != 0 { e } else { nearest_corner(size, at) })
+                    }
                 };
             }
             match btn {
@@ -156,6 +164,12 @@ pub fn resized(size: [f32; 2], e: u8, d: [f32; 2], min: [f32; 2]) -> ([f32; 2], 
 mod tests {
     use super::*;
 
+    /// `decide` under the default pointer chords: the logo key with left moves, with right resizes.
+    fn d(mode: Mode, btn: u32, mods: Mods, under: Under) -> Gesture {
+        let drag = crate::input::bindings::Bindings::default().drag(mods, btn);
+        decide(mode, btn, mods, under, drag)
+    }
+
     fn item(at: [f32; 2]) -> Under {
         Under::Item { size: [320.0, 96.0], at, units_per_px: 1.0, tiled: false, window: false, control: false }
     }
@@ -170,23 +184,23 @@ mod tests {
         let ctrl = Mods(Mods::CTRL);
         let logo = Mods(Mods::SUPER);
         use Gesture::*;
-        assert_eq!(decide(Mode::Normal, button::LEFT, none, Under::Background), Pan);
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, Under::Background), Pan);
-        assert_eq!(decide(Mode::Normal, button::RIGHT, none, Under::Background), Pan);
-        assert_eq!(decide(Mode::Normal, button::LEFT, none, item([100.0, 40.0])), Content);
-        assert_eq!(decide(Mode::Normal, button::LEFT, none, item([2.0, 2.0])), Content, "normal mode: no resize zones");
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, item([100.0, 40.0])), Move);
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, item([2.0, 40.0])), Resize(edges::LEFT));
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, item([318.0, 94.0])), Resize(edges::RIGHT | edges::BOTTOM));
-        assert_eq!(decide(Mode::Normal, button::RIGHT, none, item([100.0, 40.0])), Move);
-        assert_eq!(decide(Mode::Edit, button::RIGHT, none, item([100.0, 40.0])), Move);
-        assert_eq!(decide(Mode::Normal, button::RIGHT, ctrl, item([100.0, 40.0])), Select);
-        assert_eq!(decide(Mode::Normal, button::RIGHT, ctrl, Under::Background), Select);
-        assert_eq!(decide(Mode::Normal, button::LEFT, logo, item([100.0, 40.0])), Move);
-        assert_eq!(decide(Mode::Normal, button::RIGHT, logo, item([300.0, 80.0])), Resize(edges::RIGHT | edges::BOTTOM));
+        assert_eq!(d(Mode::Normal, button::LEFT, none, Under::Background), Pan);
+        assert_eq!(d(Mode::Edit, button::LEFT, none, Under::Background), Pan);
+        assert_eq!(d(Mode::Normal, button::RIGHT, none, Under::Background), Pan);
+        assert_eq!(d(Mode::Normal, button::LEFT, none, item([100.0, 40.0])), Content);
+        assert_eq!(d(Mode::Normal, button::LEFT, none, item([2.0, 2.0])), Content, "normal mode: no resize zones");
+        assert_eq!(d(Mode::Edit, button::LEFT, none, item([100.0, 40.0])), Move);
+        assert_eq!(d(Mode::Edit, button::LEFT, none, item([2.0, 40.0])), Resize(edges::LEFT));
+        assert_eq!(d(Mode::Edit, button::LEFT, none, item([318.0, 94.0])), Resize(edges::RIGHT | edges::BOTTOM));
+        assert_eq!(d(Mode::Normal, button::RIGHT, none, item([100.0, 40.0])), Move);
+        assert_eq!(d(Mode::Edit, button::RIGHT, none, item([100.0, 40.0])), Move);
+        assert_eq!(d(Mode::Normal, button::RIGHT, ctrl, item([100.0, 40.0])), Select);
+        assert_eq!(d(Mode::Normal, button::RIGHT, ctrl, Under::Background), Select);
+        assert_eq!(d(Mode::Normal, button::LEFT, logo, item([100.0, 40.0])), Move);
+        assert_eq!(d(Mode::Normal, button::RIGHT, logo, item([300.0, 80.0])), Resize(edges::RIGHT | edges::BOTTOM));
         let tiled = Under::Item { size: [320.0, 96.0], at: [2.0, 2.0], units_per_px: 1.0, tiled: true, window: false, control: false };
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, tiled), Content, "a tiled item is not resized");
-        assert_eq!(decide(Mode::Normal, button::RIGHT, none, tiled), Nothing, "nor moved");
+        assert_eq!(d(Mode::Edit, button::LEFT, none, tiled), Content, "a tiled item is not resized");
+        assert_eq!(d(Mode::Normal, button::RIGHT, none, tiled), Nothing, "nor moved");
     }
 
     #[test]
@@ -195,19 +209,29 @@ mod tests {
         let logo = Mods(Mods::SUPER);
         use Gesture::*;
         // A control takes the press in both modes, even inside the edge zone.
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, control([100.0, 40.0])), Content);
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, control([2.0, 40.0])), Content, "a control at the edge");
-        assert_eq!(decide(Mode::Normal, button::LEFT, none, control([100.0, 40.0])), Content);
+        assert_eq!(d(Mode::Edit, button::LEFT, none, control([100.0, 40.0])), Content);
+        assert_eq!(d(Mode::Edit, button::LEFT, none, control([2.0, 40.0])), Content, "a control at the edge");
+        assert_eq!(d(Mode::Normal, button::LEFT, none, control([100.0, 40.0])), Content);
         // The body moves or resizes the element in edit mode only.
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, item([100.0, 40.0])), Move);
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, item([2.0, 40.0])), Resize(edges::LEFT));
-        assert_eq!(decide(Mode::Normal, button::LEFT, none, item([100.0, 40.0])), Content);
+        assert_eq!(d(Mode::Edit, button::LEFT, none, item([100.0, 40.0])), Move);
+        assert_eq!(d(Mode::Edit, button::LEFT, none, item([2.0, 40.0])), Resize(edges::LEFT));
+        assert_eq!(d(Mode::Normal, button::LEFT, none, item([100.0, 40.0])), Content);
         // Mod + drag over a control, or over a program's window: moves, or resizes.
-        assert_eq!(decide(Mode::Normal, button::LEFT, logo, control([100.0, 40.0])), Move);
-        assert_eq!(decide(Mode::Edit, button::RIGHT, logo, control([300.0, 80.0])), Resize(edges::RIGHT | edges::BOTTOM));
+        assert_eq!(d(Mode::Normal, button::LEFT, logo, control([100.0, 40.0])), Move);
+        assert_eq!(d(Mode::Edit, button::RIGHT, logo, control([300.0, 80.0])), Resize(edges::RIGHT | edges::BOTTOM));
         let window = Under::Item { size: [320.0, 96.0], at: [100.0, 40.0], units_per_px: 1.0, tiled: false, window: true, control: false };
-        assert_eq!(decide(Mode::Edit, button::LEFT, none, window), Content, "a window's surface is the program's");
-        assert_eq!(decide(Mode::Edit, button::LEFT, logo, window), Move);
+        assert_eq!(d(Mode::Edit, button::LEFT, none, window), Content, "a window's surface is the program's");
+        assert_eq!(d(Mode::Edit, button::LEFT, logo, window), Move);
+        // Another chord bound to the move is the one that moves (DS-110): Alt + middle here, and
+        // the logo key with left is an ordinary press again.
+        let mut b = crate::input::bindings::Bindings::default();
+        let key = lince_wire::screen::command::pointer_key;
+        b.bind(crate::input::bindings::Chord::new(logo, key(button::LEFT)), None);
+        b.bind(crate::input::bindings::Chord::new(Mods(Mods::ALT), key(button::MIDDLE)), Some(lince_wire::screen::command::POINTER_MOVE));
+        assert_eq!(b.drag(Mods(Mods::ALT), button::MIDDLE), Some(Drag::Move));
+        assert_eq!(b.drag(logo, button::LEFT), None);
+        assert_eq!(decide(Mode::Normal, button::MIDDLE, Mods(Mods::ALT), control([100.0, 40.0]), b.drag(Mods(Mods::ALT), button::MIDDLE)), Move);
+        assert_eq!(decide(Mode::Normal, button::LEFT, logo, item([100.0, 40.0]), b.drag(logo, button::LEFT)), Content);
     }
 
     #[test]

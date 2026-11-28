@@ -16,7 +16,7 @@ use lince_tools_workspace::palette::CommandRow;
 
 /// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
 /// order (the editor lists them so).
-const TABLE: [(&str, &str, Scope, &str, bool); 149] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 154] = [
     ("view.overview", "Overview", Scope::Desktop, "Mod+Shift+Space", false),
     ("view.tiled", "Tiled view", Scope::Desktop, "Mod+Space", false),
     // The shown workspace in 3D or flat, as its View control turns it (P-60; not in the product's
@@ -36,6 +36,13 @@ const TABLE: [(&str, &str, Scope, &str, bool); 149] = [
     ("edit.redo", "Redo", Scope::Desktop, "Ctrl+Shift+Z", false),
     ("focus.toggle", "Focus / Unfocus", Scope::Desktop, "Mod+Backspace", false),
     ("selection.delete", "Delete selected Sands or Castles", Scope::Interface, "Delete", false),
+    // Pinning and the stacking order of the selection (stage DS-112; the product had them as the
+    // edit panel's buttons, EM28, with no command id).
+    ("item.pin-toggle", "Pin to screen / Unpin", Scope::Interface, "", false),
+    ("item.bring-to-front", "Bring to front", Scope::Interface, "", false),
+    ("item.bring-forward", "Bring forward", Scope::Interface, "", false),
+    ("item.send-backward", "Send backward", Scope::Interface, "", false),
+    ("item.send-to-back", "Send to back", Scope::Interface, "", false),
     ("edit.toggle-native", "Toggle edit mode", Scope::Interface, "Alt+E", false),
     ("operation.open-native", "Open Operation", Scope::Interface, "Ctrl+K", false),
     // F5's editor for the selected Record card (P-78; not in the product's table, whose shader
@@ -200,6 +207,17 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "operation.open-native" => Some(command::OPEN_OPERATION),
         "edit.undo" => Some(command::UNDO),
         "edit.redo" => Some(command::REDO),
+        // Pinning and stacking of the selection (stage DS-112).
+        "item.pin-toggle" => Some(command::PIN_TOGGLE),
+        "item.bring-to-front" => Some(command::BRING_TO_FRONT),
+        "item.bring-forward" => Some(command::BRING_FORWARD),
+        "item.send-backward" => Some(command::SEND_BACKWARD),
+        "item.send-to-back" => Some(command::SEND_TO_BACK),
+        // Focus / Unfocus with focus memory per workspace (stage DS-113).
+        "focus.toggle" => Some(command::FOCUS_TOGGLE),
+        // The pointer chords (stage DS-110): held with a mouse button, never run once.
+        "pointer.move" => Some(command::POINTER_MOVE),
+        "pointer.resize" => Some(command::POINTER_RESIZE),
         // Shell's C2 (stage DS-85, DS-86): arrangements, columns' widths, directional focus and
         // move, the Tiled view, per-item states.
         "view.tiled" => Some(command::TILED_VIEW),
@@ -211,6 +229,12 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "layout.grid" => Some(command::LAYOUT_GRID),
         "item.cycle-width" => Some(command::COLUMN_WIDTH_NEXT),
         "item.cycle-width-back" => Some(command::COLUMN_WIDTH_PREVIOUS),
+        // Size steps and the tile-height cycle (stage DS-111).
+        "item.shrink-width" => Some(command::ITEM_WIDTH_SHRINK),
+        "item.grow-width" => Some(command::ITEM_WIDTH_GROW),
+        "item.shrink-height" => Some(command::ITEM_HEIGHT_SHRINK),
+        "item.grow-height" => Some(command::ITEM_HEIGHT_GROW),
+        "row.cycle-height" => Some(command::ROW_HEIGHT_NEXT),
         "focus.left" | "focus.left-arrow" => Some(command::FOCUS_LEFT),
         "focus.right" | "focus.right-arrow" => Some(command::FOCUS_RIGHT),
         "focus.up" | "focus.up-arrow" => Some(command::FOCUS_UP),
@@ -226,6 +250,8 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "item.minimize" => Some(command::MINIMISE),
         // Compact groups as tabs (stage DS-87), under the product's ids where it has one: each
         // acts on the tile of the item with the keyboard, in a tiled workspace.
+        "item.group-create" => Some(command::TAB_GROUP),
+        "item.group-add" => Some(command::TAB_ADD),
         "item.group-next" => Some(command::TAB_NEXT),
         "item.group-previous" => Some(command::TAB_PREVIOUS),
         "item.group-join-left" => Some(command::TAB_JOIN_LEFT),
@@ -261,6 +287,19 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "camera.turn-right" => Some(command::CAMERA_TURN_RIGHT),
         "camera.look-up" => Some(command::CAMERA_TURN_UP),
         "camera.look-down" => Some(command::CAMERA_TURN_DOWN),
+        // The monitor commands (stage DS-114): `focus.`, `item.`, `row.` (the tile's column) and
+        // `workspace.monitor-` with a side.
+        _ if id.contains(".monitor-") => {
+            let (what, side) = id.split_once(".monitor-")?;
+            let block = match what {
+                "focus" => command::FOCUS_MONITOR_LEFT,
+                "item" => command::ITEM_MONITOR_LEFT,
+                "row" => command::COLUMN_MONITOR_LEFT,
+                "workspace" => command::WORKSPACE_MONITOR_LEFT,
+                _ => return None,
+            };
+            Some(block + ["left", "right", "up", "down"].iter().position(|s| *s == side)? as u32)
+        }
         _ => id
             .strip_prefix("workspace.select-")
             .and_then(|n| n.parse::<u8>().ok())
@@ -288,6 +327,12 @@ pub fn held(id: &str) -> bool {
     stage_command(id).is_some_and(|c| lince_wire::screen::command::camera_bit(c).is_some())
 }
 
+/// Whether a command is a pointer chord the Stage reads at a press of its mouse button (stage
+/// DS-110): moving and resizing with the mouse.
+pub fn dragged(id: &str) -> bool {
+    matches!(id, "pointer.move" | "pointer.resize")
+}
+
 /// The palette's path of a command ("launch.terminal" is "/launch/terminal"), and back.
 pub fn path_of(id: &str) -> String {
     format!("/{}", id.replace('.', "/"))
@@ -307,6 +352,10 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
     }
     if session && id == "session.logout" {
         return None;
+    }
+    // A pointer chord is held with its mouse button, never run once (stage DS-110).
+    if dragged(id) {
+        return Some("Hold its modifier and drag an item with its mouse button.");
     }
     if stage_command(id).is_some() || matches!(id, "view.zoom-in" | "view.zoom-out" | "view.spatial" | "view.flat" | "edit.toggle" | "edit.toggle-native" | "effect.edit") {
         return None;
@@ -363,6 +412,12 @@ fn keysyms_by_name() -> HashMap<Arc<str>, Vec<u32>> {
             by.entry(c.key).or_default().push(keysym);
         }
     }
+    // A mouse button's chord key is the wire's (stage DS-110): "back" and "forward" are either of
+    // the two codes mice send for them.
+    use lince_wire::{button, screen::command::pointer_key};
+    for (name, buttons) in [("MouseLeft", &[button::LEFT][..]), ("MouseRight", &[button::RIGHT]), ("MouseMiddle", &[button::MIDDLE]), ("MouseBack", &[button::SIDE, button::BACK]), ("MouseForward", &[button::EXTRA, button::FORWARD])] {
+        by.insert(Arc::from(name), buttons.iter().map(|&b| pointer_key(b)).collect());
+    }
     by
 }
 
@@ -373,7 +428,8 @@ const STAGE_EXTRA: [(&str, u8, &str); 3] = [("edit.redo", keys::m::CTRL, "Y"), (
 
 /// The Stage's bindings for a set of bindings: each command the Stage carries out, and each the
 /// Program runs itself under its own id ([`program_command`]), with every keysym of its chord
-/// (mods as the wire's bits). Mouse chords are not the Stage's key bindings.
+/// (mods as the wire's bits); a mouse chord's key is the wire's `pointer_key` of its button
+/// (stage DS-110).
 ///
 /// The Stage's own extra chords ([`STAGE_EXTRA`]) go with their command's default (P-86): a
 /// command that keeps its default combination keeps them; one the user gave another combination
@@ -385,9 +441,6 @@ pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<
     let mut out = Vec::new();
     for (index, c) in table.iter().enumerate() {
         let (Some(cmd), Some(ch)) = (stage_command(&c.id).or_else(|| program_command(index, &c.id, c.scope, session)), b.of(c)) else { continue };
-        if ch.is_mouse() {
-            continue;
-        }
         let mods = wire_mods(ch.physical(b.mod_key));
         for &k in of(&ch.key) {
             out.push((mods, k, cmd));
@@ -430,7 +483,7 @@ const NAMESPACE: &str = "lince.interface";
 const LIMIT: usize = 256 << 10;
 
 /// The document's fields of a file's bytes.
-fn fields(bytes: &[u8]) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+pub(crate) fn fields(bytes: &[u8]) -> Result<serde_json::Map<String, serde_json::Value>, String> {
     if bytes.len() > LIMIT {
         return Err("Interface configuration exceeds 256 KiB.".into());
     }
@@ -550,9 +603,9 @@ mod tests {
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 149);
+        assert_eq!(t.len(), 154);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 149, "unique ids");
+        assert_eq!(ids.len(), 154, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
         assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [4, 10, 96, 39]);
         assert!(unavailable("effect.edit", Scope::Interface, false).is_none(), "it runs");
@@ -585,6 +638,13 @@ mod tests {
             command::LAYOUT_FREE, command::LAYOUT_COLUMNS, command::LAYOUT_ROW, command::LAYOUT_COLUMN, command::LAYOUT_GRID, command::TOGGLE_TILING, command::COLUMN_WIDTH_NEXT, command::COLUMN_WIDTH_PREVIOUS,
             command::FOCUS_LEFT, command::FOCUS_RIGHT, command::FOCUS_UP, command::FOCUS_DOWN, command::MOVE_LEFT, command::MOVE_RIGHT, command::MOVE_UP, command::MOVE_DOWN, command::TILED_VIEW,
             command::TOGGLE_FLOATING, command::TOGGLE_MAXIMISED, command::TOGGLE_FULLSCREEN, command::TOGGLE_WINDOWED_FULLSCREEN, command::MINIMISE,
+            // Size steps (DS-111), pinning and stacking (DS-112).
+            command::ITEM_WIDTH_SHRINK, command::ITEM_WIDTH_GROW, command::ITEM_HEIGHT_SHRINK, command::ITEM_HEIGHT_GROW, command::ROW_HEIGHT_NEXT,
+            command::PIN_TOGGLE, command::BRING_TO_FRONT, command::BRING_FORWARD, command::SEND_BACKWARD, command::SEND_TO_BACK,
+            // Focus / Unfocus (DS-113).
+            command::FOCUS_TOGGLE,
+            // The monitors (DS-114): they run outside a Park session too.
+            command::FOCUS_MONITOR_LEFT, command::FOCUS_MONITOR_DOWN, command::ITEM_MONITOR_RIGHT, command::COLUMN_MONITOR_UP, command::WORKSPACE_MONITOR_LEFT, command::WORKSPACE_MONITOR_DOWN,
         ];
         let listed = rows(&t, &Bindings::default(), &nothing, false);
         for cmd in shells {
@@ -596,8 +656,9 @@ mod tests {
         assert_eq!(stage_command("item.scratch-unmark"), stage_command("item.scratch-mark"));
         assert_eq!(stage_command("item.scratch-hide"), Some(command::SCRATCH_CALL));
         assert_eq!(stage_command("focus.recent-previous"), Some(command::SWITCH_RECENT_BACK));
-        // The product's groups from a selection have no command on the new core yet.
-        assert!(stage_command("item.group-create").is_none() && unavailable("item.group-create", Scope::Desktop, false).is_some());
+        // The product's groups from chosen items take the selection (stage DS-115).
+        assert_eq!(stage_command("item.group-create"), Some(command::TAB_GROUP));
+        assert!(stage_command("item.group-add") == Some(command::TAB_ADD) && unavailable("item.group-add", Scope::Desktop, false).is_none());
         assert!(unavailable("view.spatial", Scope::Desktop, false).is_none() && unavailable("view.flat", Scope::Desktop, false).is_none(), "both run");
         for (c, raw) in t.iter().zip(TABLE.iter()) {
             assert_eq!(c.default.is_some(), !raw.3.is_empty(), "{}'s default reads", c.id);
@@ -635,7 +696,7 @@ mod tests {
     }
 
     /// The Stage binds the commands it carries out, with every keysym its keymap may deliver and
-    /// the physical modifiers; unbound and mouse chords bind nothing.
+    /// the physical modifiers; unbound chords bind nothing.
     #[test]
     fn the_stage_binds_the_chords_of_its_commands() {
         let t = table();
@@ -672,6 +733,16 @@ mod tests {
         assert!(d.contains(&(0, 0x71, command::CAMERA_DOWN)) && d.contains(&(0, 0x65, command::CAMERA_UP)));
         assert!(d.contains(&(0, 0xff51, command::CAMERA_TURN_LEFT)) && d.contains(&(0, 0xff52, command::CAMERA_TURN_UP)));
         assert!(held("camera.forward") && held("camera.look-down") && !held("workspace.next"));
+        // The pointer chords (stage DS-110): Mod + left moves, Mod + right resizes; another
+        // button and modifier when the user chose them; the palette does not run them once.
+        let key = command::pointer_key;
+        assert!(d.contains(&(8, key(lince_wire::button::LEFT), command::POINTER_MOVE)) && d.contains(&(8, key(lince_wire::button::RIGHT), command::POINTER_RESIZE)));
+        assert!(dragged("pointer.move") && unavailable("pointer.resize", Scope::Desktop, false).is_some_and(|why| why.contains("drag")));
+        let mut b = Bindings::default();
+        b.set.insert(Arc::from("pointer.move"), Some(Chord::new(keys::m::ALT, "MouseBack")));
+        let a = stage_bindings(&t, &b, false);
+        assert!(a.contains(&(4, key(lince_wire::button::SIDE), command::POINTER_MOVE)) && a.contains(&(4, key(lince_wire::button::BACK), command::POINTER_MOVE)));
+        assert!(rebind(&d, &a).contains(&(8, key(lince_wire::button::LEFT), None)), "the default chord is unbound");
         assert!(unavailable("camera.forward", Scope::Canvas3d, false).is_some());
         let mut b = Bindings { mod_key: ModKey::Alt, ..Bindings::default() };
         b.set.insert(Arc::from("selection.delete"), None);

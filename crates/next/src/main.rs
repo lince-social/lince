@@ -63,6 +63,7 @@ mod folders;
 mod grants;
 mod headless;
 mod heap_audit;
+mod input_settings;
 mod launch;
 mod lesson;
 mod practice;

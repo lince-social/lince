@@ -516,8 +516,9 @@ impl<H: Host> Stage<H> {
             Target::Program(w) => self.window_row(w).is_some_and(|r| !self.row_shown(r)),
             Target::None => false,
         };
+        // The keyboard goes to what had it last in the workspace shown now (focus memory, DS-113).
         if lost {
-            self.set_focus(Target::None, false);
+            self.focus_remembered();
         }
         let keep: Vec<Row> = self.seat.selection.rows().iter().copied().filter(|&r| self.row_shown(r)).collect();
         if keep.len() != self.seat.selection.rows().len() && self.set_selected(&keep) {

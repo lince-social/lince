@@ -178,6 +178,17 @@ impl Keyboard {
         Ok(())
     }
 
+    /// Replaces the keymap with the one of these XKB names (layouts, variants and options, comma
+    /// separated; empty: the system's default for that name), as `set_keymap` does. Fails when
+    /// the system has no such layout.
+    pub fn set_names(&mut self, layout: &str, variant: &str, options: &str) -> Result<(), KeymapError> {
+        let options = (!options.is_empty()).then(|| options.to_string());
+        let keymap = xkb::Keymap::new_from_names(&self.ctx, "", "", layout, variant, options, xkb::KEYMAP_COMPILE_NO_FLAGS).ok_or(KeymapError)?;
+        let text: Arc<str> = keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1).into();
+        self.install(keymap, text);
+        Ok(())
+    }
+
     /// The keymap as XKB text, with its serial (changes with every keymap). `None` without one.
     pub fn keymap(&self) -> Option<(u64, Arc<str>)> {
         self.compiled.as_ref().map(|c| (self.serial, c.text.clone()))
@@ -298,6 +309,11 @@ impl Keyboard {
         if let Some(c) = self.compose.as_mut() {
             c.reset();
         }
+    }
+
+    /// Whether any key is held down.
+    pub fn any_held(&self) -> bool {
+        !self.held.is_empty()
     }
 
     /// Whether `code` is held down.

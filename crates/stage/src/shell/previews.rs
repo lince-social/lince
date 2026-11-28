@@ -62,6 +62,12 @@ pub(crate) struct Previews {
     pub splits: Vec<Option<Split>>,
     /// Upper views off every output, kept for the next split.
     pub free_uppers: Vec<u32>,
+    /// The workspace whose preview a program's drag rests over, the output, and since when
+    /// (DS-116).
+    pub drag_hover: Option<(u8, usize, crate::time::Ns)>,
+    /// How long a drag rests over a preview before its workspace opens, ns, when the Program set
+    /// it (DS-116).
+    pub hover_delay: Option<crate::time::Ns>,
 }
 
 /// An output's screen layer split around the element its previews draw above (DS-77): the lower

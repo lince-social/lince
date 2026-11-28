@@ -3095,6 +3095,86 @@ differently from what it says; **interim** something that stands in until a late
     run; a fast-profile binary of the test from before the hooks was built for the comparison
     and is gone with the build output.
 
+- **DS-110 — Pointer chords: moving and resizing with the mouse are bound like keys** (the port of
+  28 November, code only, never run; gap: `05d` §3 fixes "Mod + left / right" and says nothing of
+  the product's rebinding, SK42–SK44). A mouse button is a chord's key: `command::pointer_key(button)`
+  takes the keysym's place in `Stage::set_binding`, bound to `POINTER_MOVE` or `POINTER_RESIZE`
+  (`Super` + left and `Super` + right by default; "back" and "forward" are either evdev code).
+  `gesture::decide` takes what the press's chord drags (`Bindings::drag`) instead of reading the
+  logo key. During a move or a resize another button is swallowed, press and release
+  (`Seat::drag_button`), and `Escape` puts everything back — the dragged element, its companions,
+  tiled members to their slots — with nothing saved (`cancel_manipulation`).
+  - *Numbering:* the numbers right after DS-94 are used by the Compositor's one-off in shell's
+    files (a program's own move, resize and dialogs); the port's decisions start at DS-110 so the
+    two never collide.
+- **DS-111 — Size steps and the tile-height cycle** (`shell/tiling/steps.rs`; gap: the design
+  names the commands, not their rules). `ITEM_WIDTH_SHRINK/GROW`, `ITEM_HEIGHT_SHRINK/GROW` and
+  `ROW_HEIGHT_NEXT` act on the element with the keyboard, else the one selected. A tiled member
+  in scrolling columns: its column's width or its tile's height in pixels, one step
+  (`Stage::set_resize_step`, 64 px by default; the product's `resize_step`); the cycle takes the
+  next height of the workspace's width presets read against the work height (deviation: the
+  product kept a second list of height presets with the same defaults; the scene's arrangement
+  has one list). Free or floating: its own box, the top-left corner staying put, saved as a
+  resize. A lone tile, a row, a column or a grid, a filled or pinned element: refused with the
+  rule (`UiEvent::CommandRefused`).
+- **DS-112 — Pin to screen / Unpin and the stacking order as commands** (`shell/screen/stacking.rs`;
+  parity EM28). `PIN_TOGGLE` acts on the selection with its groups (else the keyboard's element):
+  all pinned → each back to the canvas at the point under it (`Pin(None)` and its `Pos` saved);
+  else each one not pinned is pinned where and as large as it shows (`pin_where_shown`: the
+  anchor is the fraction of the free room its box sits at, so it keeps its place on another
+  screen; the scale is its size on screen over its natural size). `BRING_TO_FRONT`,
+  `BRING_FORWARD`, `SEND_BACKWARD`, `SEND_TO_BACK` reorder them inside their layer of their
+  workspace's stacking order (`restacked`), saved as `SceneOp::Stack` bottom to top. A graph's
+  card, a filled element and one that follows a window cannot be pinned.
+- **DS-113 — Focus rules beside the click: the toggle, memory per workspace, the pointer**
+  (`shell/focus.rs`; the product's `FocusPolicy` and keyboard rules live in `lince_wire::input`,
+  unchanged). `FOCUS_TOGGLE` gives the keyboard up, or gives it to the first selected element,
+  else the workspace's last (the switcher's order of use read per workspace — no second list),
+  else the one nearest the view's middle. A workspace switch that hides the focus gives the
+  keyboard to the shown workspace's last (was: to nothing). `pointer_follow`: what the pointer
+  crosses onto takes the keyboard, only at the crossing (so a key's focus is kept while the
+  pointer rests), never in edit mode, a gesture, a capture, a modal, the switcher, with a key
+  held, or for what the switcher would not list. `warp`: after a key command's focus and once the
+  view rests, the pointer goes to the element's middle through `Host::warp_pointer` (default:
+  cannot; the physical session's host can). `click` off: a press focuses only a control that
+  takes text or focus. A chord with the logo key that text editing keeps (`Mod+Backspace`, the
+  product's "Focus / Unfocus") passes to the bindings when no text field has the keyboard
+  (deviation from `05d` §6's reservation, which made the default binding unreachable while
+  anything was focused). `Stage::set_keyboard_settings` applies the product's keyboard rules.
+- **DS-114 — The monitor commands** (`shell/monitors.rs`). The output on a side is the nearest
+  one whose middle lies that way in the host's plane (`Host::output_origin`; default: a row in
+  index order). Focus: the pointer there when the host owns it, the keyboard to that workspace's
+  last. Item and column (the product's "row"): the move to another workspace (DS-78), to the
+  workspace that output shows. Workspace: the two outputs trade the workspaces they show.
+- **DS-115 — Compact groups from chosen items** (`shell/tabs.rs`, `tab_gather_command`). The
+  product chose members in a chooser; on the new core the selection is the choice: `TAB_GROUP`
+  ("Create a compact group") and `TAB_ADD` ("Add items to this compact group") put the selected
+  tiled members into the tile of the element with the keyboard (else the first selected) through
+  `join_tile`; the first needs a tile that is no group yet, the second one that is. Refusals in
+  the product's words where it had them.
+- **DS-116 — A drag resting over a workspace's preview opens that workspace** (OV: the Overview
+  hover delay; `shell/preview_drag.rs`). While a program's drag is under way, the preview under
+  it is noted with the time it came over it (`drag_over_previews`, from `drag_event`); after the
+  hover delay (`Stage::set_preview_hover_delay`, 100–2,000 ms, 400 by default) the output's canvas
+  shows that workspace and Content hears `CLOSE_OVERVIEW`, the drag going on. One deadline in
+  `input_deadline`; nothing runs without a drag over a preview. No outline is drawn on the
+  hovered preview (that is drawing; left).
+- **DS-117 — Touch screens and tablets: the preferences are the host's to apply** (the product's
+  `AbsolutePreference`, in `lince_wire::input` with its rules). `Stage::set_absolute_preferences`
+  checks them and hands them to `Host::set_absolute_preferences` (default: nothing). The
+  physical-session host (`crates/host-drm`, edited under the port's order) keys every touch and
+  tablet event by its device (`device_key_of`: the name with the vendor and product ids — two
+  devices of one model share a preference; the product's udev serial and path need `unsafe`,
+  which that crate denies), maps the device to the output its preference names when it is on
+  (else as before), applies the calibration to the normalised point (on top of libinput's own),
+  and sends a tool's button as a pointer button at the tool's point — the preference's choice,
+  else right, middle and "back" for the stylus's three (was: dropped). **Never run: only the
+  owner can check it, on a TTY with such a device.** The nested host has no such devices.
+- **Not built: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
+  is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
+  which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer
+  in the input tick would step off the frame clock. Left for the round that builds that spring.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

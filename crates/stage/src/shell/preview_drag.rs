@@ -32,6 +32,9 @@ use crate::stage::input::Grab;
 use lince_wire::screen::{CoverRect, ScreenPin, Visible, command};
 use lince_wire::{CursorShape, ItemId, NodeRef, PointerKind, PreviewAt, UiEvent};
 
+/// The product's Overview hover delay, 400 ms.
+const DRAG_HOVER_NS: crate::time::Ns = 400_000_000;
+
 /// Between the pointer and the follower's top-left corner, each axis, logical px (OV24: "12 px
 /// below and right of it").
 pub const FOLLOWER_GAP: f32 = 12.0;
@@ -130,6 +133,55 @@ impl<H: Host> Stage<H> {
             self.send_ui(UiEvent::PreviewDrag { item: d.item, over: d.over, at: d.at });
         }
         self.seat.preview_drag = Some(d);
+    }
+
+    /// How long a drag rests over a workspace's preview before the workspace opens (the product's
+    /// Overview "hover delay": 100 to 2,000 ms, 400 by default; DS-116).
+    pub fn set_preview_hover_delay(&mut self, ms: u32) {
+        self.shell.previews.hover_delay = Some(crate::time::Ns::from(ms.clamp(100, 2000)) * 1_000_000);
+    }
+
+    /// A program's drag — a file from a file manager, content dragged out of an element — is at
+    /// `pos` of output `o` (DS-116): the preview under it is noted with the time the drag came
+    /// over it; another preview, or none, starts again.
+    pub(crate) fn drag_over_previews(&mut self, o: usize, pos: [f64; 2]) {
+        let over = self.preview_under(o, pos).map(|p| p.workspace);
+        let was = self.shell.previews.drag_hover.map(|h| (h.0, h.1));
+        if over.map(|w| (w, o)) != was {
+            self.shell.previews.drag_hover = over.map(|w| (w, o, crate::time::now_ns()));
+        }
+    }
+
+    /// The drag ended, or left: nothing opens.
+    pub(crate) fn drag_left_previews(&mut self) {
+        self.shell.previews.drag_hover = None;
+    }
+
+    /// When a drag resting over a preview opens its workspace.
+    pub(crate) fn drag_hover_deadline(&self) -> Option<crate::time::Ns> {
+        self.shell.previews.drag_hover.map(|h| h.2 + self.shell.previews.hover_delay.unwrap_or(DRAG_HOVER_NS))
+    }
+
+    /// Once per turn: a drag that rested over a workspace's preview for the hover delay opens
+    /// that workspace on the output — its canvas shows it, and Content hears `CLOSE_OVERVIEW`, so
+    /// the element holding the previews closes — while the drag goes on, to be dropped there.
+    pub(crate) fn drag_hover_tick(&mut self, now: crate::time::Ns) {
+        let (Some((ws, o, _)), Some(due)) = (self.shell.previews.drag_hover, self.drag_hover_deadline()) else {
+            return;
+        };
+        if !self.seat.program_drag {
+            self.shell.previews.drag_hover = None;
+            return;
+        }
+        if now < due {
+            return;
+        }
+        self.shell.previews.drag_hover = None;
+        if let Some(view) = self.canvas_view(o) {
+            self.set_view_workspace(view, ws);
+        }
+        let seq = self.next_input_seq();
+        self.send_ui(UiEvent::Command { seq, item: None, command: lince_wire::screen::command::CLOSE_OVERVIEW });
     }
 
     /// The live preview under device point `pos` of output `o`: the topmost preview view there

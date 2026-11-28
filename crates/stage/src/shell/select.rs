@@ -351,8 +351,12 @@ impl<H: Host> Stage<H> {
             // Undo and redo of the scene's changes (DS-84): the Program asks the journal.
             command::UNDO => self.ask_undo(false),
             command::REDO => self.ask_undo(true),
+            // Held with a mouse button (DS-110): run once, nothing.
+            command::POINTER_MOVE | command::POINTER_RESIZE => {}
+            // Focus / Unfocus (DS-113).
+            command::FOCUS_TOGGLE => self.focus_toggle(),
             // Moving the selection to another workspace (DS-78) and the workspace commands (DS-54).
-            _ => return self.move_command(cmd) || self.workspace_command(cmd) || self.tiling_command(cmd),
+            _ => return self.move_command(cmd) || self.workspace_command(cmd) || self.tiling_command(cmd) || self.stacking_command(cmd) || self.monitor_command(cmd) || self.tab_gather_command(cmd),
         }
         true
     }
@@ -503,7 +507,7 @@ impl<H: Host> Stage<H> {
         // camera command passes too while the focus is an element with no text field focused
         // (DS-75): after `Tab` docks the camera at a card in 3D, `W` flies.
         let focus = self.seat.router.focus();
-        if focus != Target::None && !crate::input::bindings::desktop_chord(mods, keysym) && !self.camera_key_passes(focus, mods, keysym) {
+        if focus != Target::None && !crate::input::bindings::desktop_chord(mods, keysym) && !self.camera_key_passes(focus, mods, keysym) && !self.editing_chord_passes(focus, mods) {
             return false;
         }
         if keysym == KEY_ESCAPE && mods.0 & CHORD_MODS == 0 {
@@ -536,6 +540,22 @@ impl<H: Host> Stage<H> {
             }
         }
         true
+    }
+
+    /// Whether a chord with the logo key that text editing keeps (`05d` §6: the logo key with
+    /// `BackSpace`, an arrow, `A`…) passes keyboard focus `focus` to the binding table all the same
+    /// (DS-113): no text field has the keyboard — Content reports a focused field's input-method
+    /// state — so nothing would edit with it, and a chord bound to it runs: "Focus / Unfocus" is
+    /// `Mod+Backspace` by default, and must run while something is focused. Unbound, the key goes
+    /// on to the focus.
+    fn editing_chord_passes(&self, focus: Target, mods: Mods) -> bool {
+        if mods.0 & Mods::SUPER == 0 {
+            return false;
+        }
+        match focus {
+            Target::Native(item) => self.seat.ime.as_ref().is_none_or(|s| s.item != item),
+            Target::Program(_) | Target::None => true,
+        }
     }
 
     /// Whether a key bound to a held camera command (`command::CAMERA_*`) passes keyboard focus

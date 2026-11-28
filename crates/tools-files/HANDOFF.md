@@ -4,6 +4,12 @@ The file tools on the content core (the Files workstream, round 1, 28 November):
 
 **Nothing here has run.** By the owner's order of 28 November the code was only compiled (`cargo check --tests`: this crate on the shared tree; `lince-next` with these tools from a clean snapshot of the commit, because the shared tree did not compile while it was written). The tests beside the code were never run. Run them first.
 
+## State
+
+- Commits: `5f07301f` (the crate, the Program's side, the adapter), `bbf17f4d` (the document viewer's credits in the Program's licences list) and the one after it (a duplicate line of the root `Cargo.toml` taken out).
+- `.agents/port-chunks.md`: every listed file of `file_explorer`, `command_castle`, `operation` and `document_viewer` is ticked, and `external_drop` except `external_drop/worker.rs` — the previews it prepared (a picture's pixels, a 3D model's import, a link's download) have no counterpart, because the Image Sand, the Link Sand and the model import are not on the new core yet (item 5 below).
+- `ide` went to another workstream (`crates/tools-ide`).
+
 ## What is where
 
 | Part | Files |

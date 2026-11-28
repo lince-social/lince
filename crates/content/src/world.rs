@@ -35,6 +35,27 @@ pub enum FieldBinding {
     Cell { record: RecordId, field: FieldId },
 }
 
+/// What a paste answers (`World::paste_as`): the type the clipboard gave (empty when it had none
+/// of those asked for) and its bytes.
+pub type PasteFn = Box<dyn FnOnce(&mut World, &str, Arc<[u8]>)>;
+
+/// A paste asked for (C-127): the control that asked, the types in preference order, and what
+/// runs with the answer (`None`: Ctrl+V in a field, whose text goes into it).
+pub struct PendingPaste {
+    pub node: NodeIdx,
+    pub ver: u32,
+    pub mimes: Arc<[Arc<str>]>,
+    pub then: Option<PasteFn>,
+}
+
+/// The types a field's paste takes as text, in preference order.
+pub const TEXT_MIMES: [&str; 3] = [crate::content::TEXT_MIME, "text/plain", "UTF8_STRING"];
+
+/// Whether pasted data of type `mime` is text.
+pub fn is_text_mime(mime: &str) -> bool {
+    mime.starts_with("text/plain") || matches!(mime, "UTF8_STRING" | "STRING" | "TEXT")
+}
+
 /// An editable field node's side data.
 pub struct FieldState {
     pub field: crate::text::field::Field,
@@ -229,6 +250,8 @@ pub struct World {
     pub ime_dirty: bool,
     /// Native selections offered to the Stage, by id.
     pub selections: FxHashMap<u32, Arc<str>>,
+    /// Pastes asked for and not answered yet, by the input that asked (C-127).
+    pub pastes: FxHashMap<lince_wire::InputSeq, PendingPaste>,
     pub next_selection: u32,
     /// Shell requests for the next transaction. Only Content's own methods push them (C-112):
     /// built-in code asks through the World's typed calls, so no code outside the core can send
@@ -563,6 +586,7 @@ impl World {
             building: None,
             ime_dirty: false,
             selections: FxHashMap::default(),
+            pastes: FxHashMap::default(),
             next_selection: 1,
             shell: Vec::new(),
             now_ns: 0,
@@ -1676,6 +1700,77 @@ impl World {
     /// and all.
     pub fn paste(&mut self, item: ItemId) {
         self.shell.push(ShellRequest::Paste { item, seq: self.input_seq });
+    }
+
+    /// Asks for the clipboard's content for control `n` (a "Paste image" button): the first of
+    /// `mimes` (in preference order) the clipboard offers, read by the Stage; then `then` runs with
+    /// its type and bytes — or with an empty type and no bytes when the clipboard offers none of
+    /// them ("Clipboard unavailable."). Nothing runs if the control is gone meanwhile (C-127).
+    pub fn paste_as(&mut self, n: NodeIdx, mimes: &[&str], then: impl FnOnce(&mut World, &str, Arc<[u8]>) + 'static) {
+        if !self.rows.is_live(n) {
+            return;
+        }
+        let mimes: Arc<[Arc<str>]> = mimes.iter().map(|m| Arc::from(*m)).collect();
+        self.ask_paste(n, mimes, Some(Box::new(then)));
+    }
+
+    /// Field `n` takes pasted data of `mimes` besides text (a composer's picture): Ctrl+V asks the
+    /// clipboard for these types first, then text; data of one of them goes to `f`, text into the
+    /// field as before (C-127).
+    pub fn on_paste(&mut self, n: NodeIdx, mimes: &[&str], f: impl Fn(&mut World, NodeIdx, &str, Arc<[u8]>) + 'static) {
+        let mimes: Arc<[Arc<str>]> = mimes.iter().map(|m| Arc::from(*m)).collect();
+        self.rows.handlers.entry(n).or_default().paste = Some((mimes, Rc::new(f)));
+    }
+
+    /// Ctrl+V in field `n`: the clipboard as the field's own types, then as text (C-127).
+    pub(crate) fn paste_into_field(&mut self, n: NodeIdx) {
+        let own = self.rows.handlers.get(&n).and_then(|h| h.paste.as_ref()).map(|p| p.0.clone());
+        let mimes: Arc<[Arc<str>]> = own.iter().flat_map(|m| m.iter().cloned()).chain(TEXT_MIMES.iter().map(|m| Arc::from(*m))).collect();
+        self.ask_paste(n, mimes, None);
+    }
+
+    fn ask_paste(&mut self, n: NodeIdx, mimes: Arc<[Arc<str>]>, then: Option<PasteFn>) {
+        let (item, seq) = (self.rows.item[n as usize], self.input_seq);
+        self.pastes.insert(seq, PendingPaste { node: n, ver: self.rows.ver[n as usize], mimes, then });
+        // A paste never answered (the Stage gone) is not kept for ever: the newest few only.
+        if self.pastes.len() > 16
+            && let Some(oldest) = self.pastes.keys().min().copied()
+        {
+            self.pastes.remove(&oldest);
+        }
+        self.shell.push(ShellRequest::Paste { item, seq });
+    }
+
+    /// The types paste `seq` asked for, in preference order (the Stage double; the wire's when
+    /// `ShellRequest::Paste` carries them).
+    pub fn paste_mimes(&self, seq: lince_wire::InputSeq) -> Option<Arc<[Arc<str>]>> {
+        self.pastes.get(&seq).map(|p| p.mimes.clone())
+    }
+
+    /// The answer to a paste (`UiEvent::Paste`): to whatever asked, by the input that asked —
+    /// `paste_as`'s function, or the field (its text, or its own types' handler). `false` when no
+    /// paste of this input is known (the caller's text path takes it).
+    pub(crate) fn pasted(&mut self, seq: lince_wire::InputSeq, mime: &str, data: Arc<[u8]>) -> Option<Option<(NodeIdx, String)>> {
+        let p = self.pastes.remove(&seq)?;
+        let n = p.node;
+        if !self.rows.is_live(n) || self.rows.ver[n as usize] != p.ver {
+            return Some(None);
+        }
+        if let Some(then) = p.then {
+            then(self, mime, data);
+            return Some(None);
+        }
+        if mime.is_empty() {
+            return Some(None);
+        }
+        if is_text_mime(mime) {
+            return Some(Some((n, String::from_utf8_lossy(&data).into_owned())));
+        }
+        let handler = self.rows.handlers.get(&n).and_then(|h| h.paste.clone()).filter(|(m, _)| m.iter().any(|x| &**x == mime));
+        if let Some((_, f)) = handler {
+            f(self, n, mime, data);
+        }
+        Some(None)
     }
 
     /// Moves the camera of the canvas element `item` is on (its workspace's canvas, or the canvas

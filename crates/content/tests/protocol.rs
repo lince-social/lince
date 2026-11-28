@@ -640,6 +640,59 @@ fn a_session_field_undoes_step_by_step_and_redoes() {
     assert!(ops >= 10, "the undos and the redo went to the backend as edits: {ops}");
 }
 
+/// C-127 (Boards' T49): a composer's field takes a pasted picture besides text — Ctrl+V asks the
+/// clipboard for its types first, then text; a picture goes to its handler, text into the field —
+/// and a "Paste image" button asks for a picture alone, told when the clipboard has none.
+#[test]
+fn a_field_takes_a_pasted_picture_and_a_button_asks_for_one() {
+    use lince_content::text::keys::keysym;
+    use lince_content::world::FieldBinding;
+    let mut d = double();
+    let field: Rc<Cell<NodeIdx>> = Rc::new(Cell::new(lince_content::rows::NIL));
+    let got: Rc<RefCell<Vec<(String, usize)>>> = Rc::default();
+    let (f2, g2, g3) = (field.clone(), got.clone(), got.clone());
+    d.w().add_item(1, "Composer", Rc::new(move |w: &mut World, _, root| {
+        let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), panel(), ink(14.0), FieldBinding::Local, true);
+        let g = g2.clone();
+        w.on_paste(f, &["image/png", "image/jpeg"], move |_, _, mime, data| g.borrow_mut().push((mime.to_string(), data.len())));
+        f2.set(f);
+        let b = w.label(root, LayoutStyle::default(), ink(14.0), "Paste image");
+        w.semantics(b, Semantics { role: Role::Button, name: Some("Paste image".into()), ..Default::default() });
+        let g = g3.clone();
+        w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, n| {
+            let g = g.clone();
+            w.paste_as(n, &["image/png"], move |_, mime, data| g.borrow_mut().push((format!("button:{mime}"), data.len())));
+        })));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 120.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let f = field.get();
+    d.focus = Some(1);
+    d.w().set_focus(Some(f));
+    d.pump();
+    // A picture and its text on the clipboard: Ctrl+V gives the picture to the composer.
+    let png: Arc<[u8]> = Arc::from(vec![0x89u8, b'P', b'N', b'G', 1, 2, 3]);
+    d.clipboard = vec![("text/plain;charset=utf-8".into(), Arc::from(&b"a caption"[..])), ("image/png".into(), png.clone())];
+    d.press_key(keysym::LOWER_V, Mods(Mods::CTRL));
+    assert_eq!(got.borrow().last().cloned(), Some(("image/png".to_string(), 7)));
+    assert_eq!(d.c.w.field_text(f), Some(""), "the picture is not text");
+    // Text alone: into the field.
+    d.clipboard = vec![("UTF8_STRING".into(), Arc::from(&b"oat milk"[..]))];
+    d.press_key(keysym::LOWER_V, Mods(Mods::CTRL));
+    assert_eq!(d.c.w.field_text(f), Some("oat milk"));
+    assert_eq!(got.borrow().len(), 1);
+    // The button asks for a picture alone: none on the clipboard, it is told so.
+    d.click(Role::Button, "Paste image").unwrap();
+    d.pump();
+    assert_eq!(got.borrow().last().cloned(), Some(("button:".to_string(), 0)), "an empty answer: clipboard unavailable");
+    d.clipboard.push(("image/png".into(), png));
+    d.click(Role::Button, "Paste image").unwrap();
+    d.pump();
+    assert_eq!(got.borrow().last().cloned(), Some(("button:image/png".to_string(), 7)));
+    assert!(d.c.w.pastes.is_empty(), "every paste answered and forgotten");
+}
+
 /// C7: a plain scroll node (a stack of notices) stays at its end as its content grows.
 #[test]
 fn a_plain_scroll_node_sticks_to_its_end() {

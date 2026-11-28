@@ -144,11 +144,14 @@ pub struct StageDouble {
     pub areas_of: FxHashMap<ItemId, Vec<crate::place::AreaDef>>,
     /// The `HOVER` region under the pointer, as the Stage keeps it.
     pub hovered: Option<(ItemId, NodeRef, u32)>,
+    /// What the clipboard offers, by type: a paste gets the first type it asks for that is here,
+    /// or an empty answer (C-127).
+    pub clipboard: Vec<(Box<str>, Arc<[u8]>)>,
 }
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), glyph_lists: Vec::new(), content_ns: 0, steps: Vec::new(), moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default(), hovered: None }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), glyph_lists: Vec::new(), content_ns: 0, steps: Vec::new(), moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default(), hovered: None, clipboard: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -579,6 +582,14 @@ impl StageDouble {
                 ShellRequest::DropImage { slot } => {
                     self.images.remove(&slot);
                     self.to_free.push(FreeMsg::Surface(slot));
+                }
+                // The Stage reads the clipboard as the first type the paste asks for (C-127; the
+                // types are Content's until the wire carries them).
+                ShellRequest::Paste { item, seq } => {
+                    let wanted = self.c.w.paste_mimes(seq).unwrap_or_else(|| crate::world::TEXT_MIMES.iter().map(|m| Arc::from(*m)).collect());
+                    let found = wanted.iter().find_map(|m| self.clipboard.iter().find(|(t, _)| **t == **m).cloned());
+                    let (mime, data) = found.unwrap_or_else(|| (Box::from(""), Arc::from([])));
+                    self.queue.push_back(UiEvent::Paste { seq, item, mime, data });
                 }
                 ShellRequest::FrameRequest { item } => {
                     if !self.frame_requests.contains(&item) {

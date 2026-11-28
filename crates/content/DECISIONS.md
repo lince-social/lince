@@ -1190,6 +1190,29 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   window itself is a few µs). Records calls it inline for small edits, on its worker for large ones.
   Test `markdown::tests::a_recut_matches_a_whole_cut_and_keeps_the_ids_it_did_not_change`.
 
+- **C-127 — Pasted pictures: a field takes types besides text, a control asks for a type**
+  (queue item 4; Boards' T49 "Paste image", and Ctrl+V of a picture into a message). A paste was
+  text only: `ShellRequest::Paste { item, seq }` named no type and the answer went into whatever
+  field had the focus. **Reading:** a paste is asked for with the types the asker takes, in
+  preference order, and answered to the asker, by the input that asked (`World::pastes`):
+  `World::on_paste(field, mimes, f)` — Ctrl+V in that field asks for its types first, then text;
+  data of one of its types goes to `f`, text into the field as before; `World::paste_as(control,
+  mimes, f)` — a button asks for those types alone, and `f` runs with the type the clipboard gave and
+  its bytes, or an empty type and no bytes when it offers none of them ("Clipboard unavailable.").
+  A field's text goes into the field that asked, even if the focus moved meanwhile; an answer for a
+  control rebuilt meanwhile is dropped (as a press is, C12.3); at most 16 unanswered pastes are kept.
+  `world::{TEXT_MIMES, is_text_mime}`. Content decodes nothing: the bytes are the tool's (Boards
+  attaches the PNG as "pasted-image.png", checking its size itself). **Gap found** (told to main and
+  shell): nothing on the Stage side handles `ShellRequest::Paste`, `SetSelection` or the
+  Compositor's `Event::SelectionRequested` — copy and paste between native fields and programs did
+  nothing in lince-next, text included; shell takes the glue first in its queue. **The wire change
+  asked of shell:** `ShellRequest::Paste { item, seq, mimes }` (the types in preference order, empty:
+  text), the Stage reading the first one offered through a pipe on a worker, capped, answering
+  `UiEvent::Paste` with the type it chose, or an empty type when none. Meanwhile Content keeps each
+  paste's types itself (`World::paste_mimes(seq)`), which the stage double reads to answer from its
+  clipboard (`StageDouble::clipboard`). Test `protocol`
+  `a_field_takes_a_pasted_picture_and_a_button_asks_for_one`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

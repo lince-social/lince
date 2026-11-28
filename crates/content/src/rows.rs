@@ -154,6 +154,11 @@ pub type TextHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, &st
 /// The pointer entered (`true`) or left (`false`) the node's region (`hit_flags::HOVER`).
 pub type HoverHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, bool)>;
 
+/// Pasted data a field takes besides text (a composer's picture): the types it asks the
+/// clipboard for, in preference order, and what it does with the data of one of them, given its
+/// type (C-127).
+pub type PasteHandler = std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, &str, Arc<[u8]>)>;
+
 /// Handlers of a node: what its hit region does.
 #[derive(Clone, Default)]
 pub struct Handlers {
@@ -204,6 +209,9 @@ pub struct Handlers {
     /// The pointer entering and leaving the region (`World::on_hover`): it carries
     /// `hit_flags::HOVER`, and the Stage says when the hovered region changes, never per motion.
     pub hover: Option<HoverHandler>,
+    /// Ctrl+V in the field asks the clipboard for these types first, then text; data of one of
+    /// them goes to the handler, text into the field (`World::on_paste`, C-127).
+    pub paste: Option<(Arc<[Arc<str>]>, PasteHandler)>,
 }
 
 impl std::fmt::Debug for Handlers {

@@ -281,8 +281,20 @@ impl Content {
                 self.w.input_seq = seq;
                 self.pointer(item, node.0, bind_gen, kind, local, mods);
             }
-            UiEvent::Paste { seq, item: _, mime: _, data } => {
+            UiEvent::Paste { seq, item: _, mime, data } => {
                 self.covers_input = self.covers_input.max(seq);
+                // A paste Content asked for goes to what asked (C-127): a field's text goes into
+                // that field, even if the focus moved meanwhile.
+                match self.w.pasted(seq, &mime, data.clone()) {
+                    Some(Some((n, text))) => {
+                        if self.w.fields.contains_key(&n) {
+                            self.edit_field(n, |f, sys| f.insert_text(sys, &text, Source::Paste), seq);
+                        }
+                        return;
+                    }
+                    Some(None) => return,
+                    None => {}
+                }
                 let text = String::from_utf8_lossy(&data).into_owned();
                 if let Some((_, n)) = self.w.focus {
                     if self.w.fields.contains_key(&n) {
@@ -638,7 +650,10 @@ impl Content {
                 self.w.field_edited(n, &sp);
                 self.w.field_changed(n);
             }
-            Edit::Paste => self.w.shell.push(ShellRequest::Paste { item, seq }),
+            Edit::Paste => {
+                let _ = (item, seq);
+                self.w.paste_into_field(n);
+            }
             Edit::Undo => self.w.field_history(n, true),
             Edit::Redo => self.w.field_history(n, false),
         }

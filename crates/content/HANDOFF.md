@@ -47,6 +47,13 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`â
   against a whole cut's 2.3â€“6.6 ms for one edit in 2,000 blocks (loaded machine). Records uses it
   in the description (inline small, worker large).
 
+- **Pasted pictures** (C-127, item 4): `World::on_paste(field, mimes, f)` (Ctrl+V takes those types
+  first, then text), `World::paste_as(control, mimes, f)` (a "Paste image" button; an empty type when
+  the clipboard has none); answers go to what asked (`World::pastes`, `paste_mimes`);
+  `StageDouble::clipboard`. **Waiting on shell:** the clipboard glue on the Stage (nothing reads the
+  compositor's clipboard yet, text included) and `ShellRequest::Paste { mimes }`; when it lands, fill
+  `mimes` from `World::paste_mimes(seq)` in `ask_paste`.
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

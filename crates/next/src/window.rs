@@ -707,16 +707,19 @@ fn echo_record(frames: &[FrameRec], sent: &[lince_wire::Ns]) -> serde_json::Valu
     zoom_steps(frames, sent)
 }
 
-/// A saved member of the relation Area (R27): its row key, persistent id, centre, natural size and
-/// colour (the wire's literal).
-type SavedMember = (u64, Pid, [f64; 2], [f32; 2], u32);
+/// A saved member of the relation Area (R27): its row key, persistent id, centre, natural size,
+/// colour (the wire's literal) and flags (floating, minimised, maximised, fullscreen).
+type SavedMember = (u64, Pid, [f64; 2], [f32; 2], u32, lince_scene::PlacementFlags);
+
+/// The relation Area as saved: centre, natural size, colour (the wire's literal), persistent id
+/// and flags.
+type RelationArea = ([f64; 2], [f32; 2], u32, Pid, lince_scene::PlacementFlags);
 
 /// What the Stage thread needs to set up and run, on either host.
 struct StageSetup {
     centre: [f64; 2],
     zoom: f64,
-    /// The relation Area: centre, natural size, colour (the wire's literal), persistent id.
-    area: ([f64; 2], [f32; 2], u32, Pid),
+    area: RelationArea,
     /// The persistent id of the Area's workspace.
     workspace: Pid,
     members: Vec<SavedMember>,
@@ -772,32 +775,41 @@ struct StageSetup {
 /// The size a new program window without a saved placement is configured to, logical px (P-19).
 const NEW_WINDOW: [f32; 2] = [900.0, 600.0];
 
+/// The relation Area, a saved placement, and its saved members (R27) on the Stage: the Area's
+/// item, with every one placed added to `placed` by its persistent id.
+/// - Content declares the Area a Protein Area; its graph arrangement makes the workspace's
+///   Dynamics world and its cards bodies (P-27).
+/// - Members stand where the user left them, bound before their rows arrive, so they show with
+///   the saved scene and stay pinned in the layout.
+/// - Each gets its whole flags after its id, as every saved placement does (stage DS-86, P-80):
+///   the Stage applies them, and saves the user's changes to them from then on.
+fn place_relation<H: lince_stage::host::Host>(stage: &mut Stage<H>, ws: u8, area: RelationArea, members: Vec<SavedMember>, placed: &mut HashMap<Pid, u32>) -> Option<u32> {
+    let (p, n, colour, area_pid, area_flags) = area;
+    let area = stage.add_item(ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], colour, Authority::Authored)?;
+    stage.set_item_pid(area, area_pid);
+    stage.set_item_flags(area, area_flags);
+    placed.insert(area_pid, area);
+    for (key, pid, p, n, colour, flags) in members {
+        if let Some(item) = stage.add_item(ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], colour, Authority::Authored) {
+            stage.bind_member(area, key, item);
+            stage.set_item_pid(item, pid);
+            stage.set_item_flags(item, flags);
+            placed.insert(pid, item);
+        }
+    }
+    Some(area)
+}
+
 /// The Stage thread's body: the workspace, the camera, the relation Area and its saved members,
 /// the echo card, the journal's sink, the Compositor when asked for; then the loop until stopped.
 fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire::ContentGrants, s: StageSetup) -> Result<(lince_stage::stage::StageReport, Option<programs::ProgramStats>), String> {
     let ws = stage.add_workspace();
     let view = stage.add_view(0, ws);
     stage.set_camera(view, s.centre, s.zoom);
-    // The relation Area, a saved placement. Content declares it a Protein Area; its graph
-    // arrangement makes the workspace's Dynamics world and its cards bodies (P-27).
-    let (p, n, colour, area_pid) = s.area;
-    let area = stage.add_item(ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], colour, Authority::Authored);
-    let area_row = area.and_then(|i| stage.item_row(i));
     // Every saved placement placed, by persistent id: where the saved groups find their rows.
     let mut placed: HashMap<Pid, u32> = HashMap::new();
-    if let Some(area) = area {
-        stage.set_item_pid(area, area_pid);
-        placed.insert(area_pid, area);
-        // Saved members (R27): where the user left them, bound before their rows arrive, so they
-        // show with the saved scene and stay pinned in the layout.
-        for (key, pid, p, n, colour) in s.members {
-            if let Some(item) = stage.add_item(ws, Pose::flat(p[0], p[1]), [n[0] / 2.0, n[1] / 2.0, 0.0], colour, Authority::Authored) {
-                stage.bind_member(area, key, item);
-                stage.set_item_pid(item, pid);
-                placed.insert(pid, item);
-            }
-        }
-    }
+    let area = place_relation(&mut stage, ws, s.area, s.members, &mut placed);
+    let area_row = area.and_then(|i| stage.item_row(i));
     let echo = if s.echo { stage.add_item(ws, Pose::flat(ECHO_AT[0], ECHO_AT[1]), [ECHO_SIZE[0] / 2.0, ECHO_SIZE[1] / 2.0, 0.0], literal_colour(0x2A2A_2EFF), Authority::Authored) } else { None };
     let echo_row = echo.and_then(|i| stage.item_row(i));
     let terminal_item = if s.terminal { stage.add_item(ws, Pose::flat(TERM_AT[0], TERM_AT[1]), [TERM_SIZE[0] / 2.0, TERM_SIZE[1] / 2.0, 0.0], literal_colour(0x1010_10FF), Authority::Authored) } else { None };
@@ -948,7 +960,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         .members_of(rel.area)
         .map(|(key, p)| {
             let c = p.pos.to_units();
-            (key, p.pid, [c[0], c[1]], p.natural, literal_colour(p.summary.colour))
+            (key, p.pid, [c[0], c[1]], p.natural, literal_colour(p.summary.colour), p.flags)
         })
         .collect();
     let saved_members = members.len();
@@ -1042,7 +1054,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let setup = StageSetup {
         centre,
         zoom,
-        area: (rel.pos, rel.size, literal_colour(rel.colour), rel.area),
+        area: (rel.pos, rel.size, literal_colour(rel.colour), rel.area, scene.placements.get(&rel.area).map(|p| p.flags).unwrap_or_default()),
         workspace,
         members,
         elements,
@@ -2496,6 +2508,111 @@ mod tests {
             })
             .collect();
         assert_eq!(records, ["r-uid-1", "kept", ""]);
+    }
+
+    /// The relation Area and its saved members go onto the Stage with their ids and their whole
+    /// flags (P-80; stage DS-86), on the real Stage's null host: a member saved maximised fills
+    /// the work rectangle at load, and a state the user then changes, on a member or on the Area
+    /// itself, is saved as that placement's flags. Before, a saved state was not applied, and a
+    /// change lasted for the run only.
+    #[test]
+    fn the_relation_area_and_its_saved_members_keep_their_flags() {
+        use lince_scene::{PlacementFlags as F, PlacementValue};
+        use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
+        use lince_stage::stage::proto::StageCtl;
+        use lince_wire::screen::command;
+        use std::sync::mpsc;
+        use std::time::{Duration, Instant};
+        const PATIENCE: Duration = Duration::from_secs(30);
+        type Box2 = ([f64; 2], [f32; 2]);
+        struct ToTest(mpsc::Sender<Batch>);
+        impl lince_scene::BatchSink for ToTest {
+            fn push(&mut self, batch: Batch) {
+                let _ = self.0.send(batch);
+            }
+            fn pump(&mut self) -> bool {
+                true
+            }
+        }
+        fn wait_box(stage: &mut StageHandle, item: u32, what: &str, want: Box2) {
+            let deadline = Instant::now() + PATIENCE;
+            loop {
+                let (tx, rx) = mpsc::channel();
+                stage.send(StageCtl::ItemBox { item, reply: tx });
+                let b: Option<Box2> = rx.recv_timeout(PATIENCE).expect("reply");
+                if b.is_some_and(|(c, s)| (c[0] - want.0[0]).abs() < 0.01 && (c[1] - want.0[1]).abs() < 0.01 && (s[0] - want.1[0]).abs() < 0.01 && (s[1] - want.1[1]).abs() < 0.01) {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "{what}: {b:?}, want {want:?}");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        fn focus(stage: &mut StageHandle, item: u32) {
+            stage.send(StageCtl::Focus { item });
+            let deadline = Instant::now() + PATIENCE;
+            loop {
+                let (tx, rx) = mpsc::channel();
+                stage.send(StageCtl::HitProbe { item, reply: tx });
+                if rx.recv_timeout(PATIENCE).expect("probe").focus_item == Some(item) {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "the keyboard on {item}");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        // The flags saved for a placement, in order, until `want` of them came.
+        fn flags_saved(batches: &mpsc::Receiver<Batch>, want: usize) -> Vec<(Pid, u32)> {
+            let mut got = Vec::new();
+            while got.len() < want {
+                let batch = batches.recv_timeout(PATIENCE).expect("a saved batch");
+                got.extend(batch.ops.into_iter().filter_map(|op| match op {
+                    SceneOp::SetPlacement { pid, value: PlacementValue::Flags(f) } => Some((pid, f.0)),
+                    _ => None,
+                }));
+            }
+            got
+        }
+        let (ends, mut content, _dynamics) = lince_wire::channels().expect("channels");
+        let (tx, batches) = mpsc::channel();
+        let (ws_pid, area_pid, maxed_pid, plain_pid) = (Pid::generate(), Pid::generate(), Pid::generate(), Pid::generate());
+        // An 800 × 480 output, the camera on the origin at zoom 1.
+        let (mut stage, _grants, (area, maxed, plain)) = spawn_null(NullStageConfig::default(), ends, move |s| {
+            let ws = s.add_workspace();
+            let v = s.add_view(0, ws);
+            s.set_camera(v, [0.0, 0.0], 1.0);
+            s.set_workspace_pid(ws, ws_pid);
+            s.set_batch_sink(Box::new(ToTest(tx)));
+            let mut placed = HashMap::new();
+            let members = vec![(7, maxed_pid, [-100.0, 0.0], [120.0, 80.0], 0xFF20_2020, F(F::MAXIMISED)), (8, plain_pid, [100.0, 0.0], [120.0, 80.0], 0xFF20_2020, F(0))];
+            let area = place_relation(s, ws, ([0.0, 0.0], [600.0, 400.0], 0xFF20_2020, area_pid, F(0)), members, &mut placed).expect("the Area");
+            (area, placed[&maxed_pid], placed[&plain_pid])
+        })
+        .expect("the null host starts");
+        assert!(stage.settle(Duration::from_millis(20), PATIENCE));
+        // At load: the member saved maximised fills the work rectangle; the other stands where
+        // it was saved. Nothing was saved for either.
+        wait_box(&mut stage, maxed, "the member saved maximised", ([400.0, 240.0], [800.0, 480.0]));
+        wait_box(&mut stage, plain, "the other member", ([100.0, 0.0], [120.0, 80.0]));
+        assert!(batches.try_recv().is_err(), "placing saved placements saves nothing");
+        // The user's changes are saved as each placement's flags: the maximised member given
+        // back, the other member maximised, then the Area itself.
+        let mut turn = 0;
+        let mut press = |stage: &mut StageHandle, item: u32, cmd: u32| {
+            focus(stage, item);
+            turn += 1;
+            content.txn_tx.send(Box::new(lince_wire::Txn { turn, shell: vec![lince_wire::ShellRequest::Command { command: cmd }], ..Default::default() }));
+            content.txn_tx.flush();
+        };
+        press(&mut stage, maxed, command::TOGGLE_MAXIMISED);
+        wait_box(&mut stage, maxed, "the member given back", ([-100.0, 0.0], [120.0, 80.0]));
+        press(&mut stage, plain, command::TOGGLE_MAXIMISED);
+        wait_box(&mut stage, plain, "the other member maximised", ([400.0, 240.0], [800.0, 480.0]));
+        press(&mut stage, plain, command::TOGGLE_MAXIMISED);
+        wait_box(&mut stage, plain, "and given back", ([100.0, 0.0], [120.0, 80.0]));
+        press(&mut stage, area, command::TOGGLE_MAXIMISED);
+        wait_box(&mut stage, area, "the Area maximised", ([400.0, 240.0], [800.0, 480.0]));
+        assert_eq!(flags_saved(&batches, 4), vec![(maxed_pid, 0), (plain_pid, F::MAXIMISED), (plain_pid, 0), (area_pid, F::MAXIMISED)]);
+        stage.stop().expect("a clean stop");
     }
 
     #[test]

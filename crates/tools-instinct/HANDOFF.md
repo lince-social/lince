@@ -100,7 +100,35 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
   and must follow them when those tools are translated.
 - **Ticked now:** `practice.rs`, `automation.rs`, `cleanup.rs`, `input.rs`,
   `laboratory_practice.rs`, `lessons.rs`, `local.rs`, `tools.rs`, `visual.rs`, `work.rs`.
-- **Not ticked, 4 files — their tools are codex's and report nothing yet** (the names are in
+- **Of the four files below, `disk.rs` and `media_practice.rs` are ticked too; `community.rs`
+  and `commitments.rs` are not (28 November, late night; read, never compiled or run).** All 23
+  operations are reported and waited for, so nothing is left in the lesson engine. What the two
+  unticked files still lack is their **prepared second party**: the old `community.rs` opened a
+  second practice Cell beside the sample ("Practice shared Organ": its own engine, identity and
+  local services, connected to the sample as a contact, with a shared Record, outgoing mail and
+  an announcement prepared), and `commitments.rs` prepared a giver and a receiver with their
+  signing keys and a transfer between them. Without them a lesson's sample has nobody to pair
+  with, share with, write to, find or agree with, so "pair a contact", "share Records",
+  "inspect the mail", "search discovery", "open a discovery request", "check a transfer",
+  "agree to a transfer" and "activate a transfer" cannot be confirmed on a sample. The sample
+  Cell is opened and seeded in `crates/next/src/practice.rs` (codex's, `Server::open` by
+  subject): the second party belongs there — a second `Sample` for the subjects "contacts",
+  "organ-sync", "devices", "mail", "discovery", closed with the first — or in a file that
+  `open` calls. Asked of codex in `port-chunks.md` (its line of 28 November names this as
+  chunk 4's; the file is its own).
+  Codex's tools report all 23 names and `instinct::confirmable` waits for them (83 of
+  `instinct::NAMES` now, plus `lesson::confirmable`'s 14: all 97), with a control for each in
+  `instinct::target`. Where each is reported: the Organ Castle (`crates/tools-sync/src/organ.rs`:
+  "pair a contact", "share Records", and after a confirmed answer "inspect the devices",
+  "inspect the mail", "search discovery", "prepare an announcement", "open a discovery
+  request"; `organ/identity.rs`: "inspect an Organ", "switch the Organ"), `access.rs` ("inspect
+  access"), `backup.rs` ("inspect the backup"), `transfer.rs` ("check a transfer", "agree to a
+  transfer", "activate a transfer"), `transfer_policy.rs` ("pause a transfer rule"),
+  `directory.rs` ("export Records to files", "apply a file edit", "stop a folder sync"), and in
+  `crates/tools-media` the recorder ("play a recording", "stop a recording") and the Area's
+  sounds (`area.rs`: "enable an Area sound", "assign an Area sound", "preview an Area sound";
+  each through `practice::Ticket`, which counts only for the Cell that asked).
+- **As it stood before that: not ticked, 4 files — their tools are codex's and report nothing yet** (the names are in
   `port-chunks.md`, "Messages between agents"): `community.rs` (the Organ Castle, contacts,
   access, devices, mail, discovery, the backup: 11 operations; its calls, messages and file copies
   are reported), `commitments.rs` (transfers: 4), `disk.rs` (folder sync: 3; the handbook import

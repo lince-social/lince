@@ -665,11 +665,177 @@ impl Builder {
                         }
                     }
                 } else {
-                    self.report.left(l.name, "its saved state (it opens as a new one)");
+                    carried = self.castle_state(root, l, v);
                 }
                 self.native(l.name, kind, f, carried);
             }
         }
+    }
+
+    /// `text` as a setting's value up to `max` bytes (more than one setting usually carries),
+    /// while the import stays within its size.
+    fn big_text(&mut self, text: &str, max: usize) -> Option<Value> {
+        if text.len() > max || text.len() > self.budget || text.contains('\0') {
+            return None;
+        }
+        self.budget -= text.len();
+        Some(Value::Text(Text::from(text)))
+    }
+
+    /// What a Castle of list `l` saved, as the settings its new tool saves the same thing under;
+    /// what has no such setting is listed.
+    fn castle_state(&mut self, root: &serde_json::Map<String, Json>, l: &List, v: &Json) -> Vec<(Text, Value)> {
+        let name = l.name;
+        let mut carried: Vec<(Text, Value)> = Vec::new();
+        let set = |v: Option<&Json>| v.is_some_and(|x| !x.is_null() && x != &Json::Bool(false) && x.as_str() != Some("") && x.as_array().is_none_or(|a| !a.is_empty()));
+        fn word(v: Option<&Json>) -> Option<&str> {
+            v.and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty())
+        }
+        match l.key {
+            // The search typed over the rules (K26) or the frequencies (F56).
+            "karma_castles" | "frequency_castles" => {
+                let castle = v.get("castle");
+                let key = if l.key == "karma_castles" { crate::life::key::KARMA_FILTER } else { crate::life::key::FREQUENCY_FILTER };
+                let max = if l.key == "karma_castles" { lince_tools_life::karma::MAX_FILTER_CHARS } else { lince_tools_life::frequency::MAX_FILTER_CHARS };
+                if let Some(search) = word(castle.and_then(|c| c.get("search"))).filter(|s| s.chars().count() <= max)
+                    && let Some(value) = self.text(search)
+                {
+                    carried.push((Text::from(key), value));
+                }
+                if ["draft", "edits", "schedule"].iter().any(|k| set(castle.and_then(|c| c.get(*k)))) {
+                    self.report.left(name, "its unsaved drafts (they are kept in another form now)");
+                }
+                if l.key == "karma_castles" {
+                    self.report.left(name, "its Simulation form");
+                }
+            }
+            "calendars" => {
+                let Some(c) = v.get("calendar").filter(|c| c.is_object()) else { return carried };
+                let int = |key: &str| c.get(key).and_then(Json::as_i64);
+                if let (Some(y), Some(m)) = (int("year"), int("month"))
+                    && (1..=9_999).contains(&y)
+                    && (1..=12).contains(&m)
+                {
+                    carried.push((Text::from(crate::boards::key::YEAR), Value::Int(y)));
+                    carried.push((Text::from(crate::boards::key::MONTH), Value::Int(m)));
+                }
+                let day = |key: &str| word(c.get(key)).and_then(days_since_1970);
+                let (start, end) = (day("start"), day("end"));
+                if !matches!((start, end), (Some(s), Some(e)) if s > e) {
+                    carried.extend(start.map(|d| (Text::from(crate::boards::key::START), Value::Int(d))));
+                    carried.extend(end.map(|d| (Text::from(crate::boards::key::END), Value::Int(d))));
+                }
+                if flag(c.get("selecting_end")) {
+                    carried.push((Text::from(crate::boards::key::SETTING_END), Value::Bool(true)));
+                }
+                if let Some(zone) = word(c.get("timezone")).filter(|z| z.len() <= 64)
+                    && let Some(value) = self.text(zone)
+                {
+                    carried.push((Text::from(crate::boards::key::ZONE), value));
+                }
+                if set(c.get("area")) {
+                    self.report.left(name, "its linked Area (link it again)");
+                }
+            }
+            // The Protein of the Area that fed the board.
+            "kanbans" => {
+                let source = v.get("board").and_then(|b| b.get("source")).and_then(Json::as_str);
+                let protein = root.get("areas").and_then(Json::as_array).into_iter().flatten().filter_map(|a| a.get("area")).find(|a| source.is_some() && a.get("id").and_then(Json::as_str) == source).and_then(|a| a.get("protein")).filter(|p| !p.is_null());
+                let query = protein.map(old_protein).map(|q| {
+                    q.and_then(|mut q| {
+                        q.fields = None;
+                        query_text(&q).filter(|t| t.len() <= lince_components::kanban::MAX_QUERY_BYTES).ok_or("its query is longer than the new Kanban takes")
+                    })
+                });
+                match query {
+                    Some(Ok(text)) => {
+                        if let Some(value) = self.text(&text) {
+                            carried.push((Text::from(crate::tool_settings::key::KANBAN_QUERY), value));
+                        }
+                    }
+                    Some(Err(why)) => self.report.left(name, &format!("its Protein ({why}: it shows a new Kanban's)")),
+                    None => self.report.left(name, "its Protein (its source Area did not read: it shows a new Kanban's)"),
+                }
+            }
+            "instincts" => {
+                if let Some(page) = word(v.get("instinct").and_then(|i| i.get("page"))).filter(|p| lince_tools_instinct::book::valid_page(p))
+                    && let Some(value) = self.text(page)
+                {
+                    carried.push((Text::from(crate::instinct::PAGE), value));
+                }
+            }
+            // The assertion chosen: its concept and its name (A41).
+            "assertions" => {
+                let selection = v.get("castle").and_then(|c| c.get("selection"));
+                let part = |key: &str| word(selection.and_then(|s| s.get(key))).filter(|p| p.len() <= 4_096);
+                if let (Some(predicate), Some(chosen)) = (part("predicate"), part("name"))
+                    && let (Some(a), Some(b)) = (self.text(predicate), self.text(chosen))
+                {
+                    carried.push((Text::from(crate::boards::key::CHOSEN), Value::List(Arc::from(vec![a, b]))));
+                }
+            }
+            // The strokes, in the format both interfaces save (`nucleus::drawing`).
+            "drawings" => {
+                let drawing = v.get("drawing").cloned().and_then(|d| serde_json::from_value::<lince_tools_spaces::drawing::Drawing>(d).ok()).filter(|d| d.validate().is_ok());
+                match drawing.and_then(|d| serde_json::to_string(&d).ok()).map(|text| self.big_text(&text, 4 << 20)) {
+                    Some(Some(value)) => carried.push((Text::from("drawing.strokes"), value)),
+                    Some(None) => self.report.left(name, "its strokes (larger than the import carries)"),
+                    None => self.report.left(name, "its strokes (they did not read)"),
+                }
+            }
+            "explorers" => {
+                let castle = v.get("castle");
+                for (old, key) in [("grid", crate::files::key::GRID), ("ignored", crate::files::key::IGNORED)] {
+                    carried.push((Text::from(key), Value::Bool(flag(castle.and_then(|c| c.get(old))))));
+                }
+                if set(castle.and_then(|c| c.get("roots"))) {
+                    self.report.left(name, "its folders (add them again: the new explorer reads folders you grant)");
+                }
+            }
+            "editors" => {
+                let castle = v.get("castle");
+                carried.push((Text::from(crate::ide::key::IGNORED), Value::Bool(flag(castle.and_then(|c| c.get("explorer")).and_then(|e| e.get("ignored"))))));
+                if let Some(seconds) = castle.and_then(|c| c.get("settings")).and_then(|s| s.get("autosave_seconds")).and_then(Json::as_i64).filter(|s| matches!(s, 2 | 5)) {
+                    carried.push((Text::from(crate::ide::key::AUTOSAVE), Value::Int(seconds)));
+                }
+                // Each language's commands: the same shape (`{"rust":{"server","formatter","linter"}}`).
+                if let Some(tools) = castle.and_then(|c| c.get("language_tools")).and_then(Json::as_object).filter(|t| !t.is_empty() && t.len() <= 32)
+                    && let Some(value) = self.text(&Json::Object(tools.clone()).to_string())
+                {
+                    carried.push((Text::from(crate::ide::key::TOOLS), value));
+                }
+                if set(castle.and_then(|c| c.get("explorer")).and_then(|e| e.get("roots"))) || set(castle.and_then(|c| c.get("paths"))) {
+                    self.report.left(name, "its folders and open files (add them again: the new IDE reads files you grant)");
+                }
+            }
+            "documents" => {
+                let castle = v.get("castle");
+                if let Some(zoom) = castle.and_then(|c| c.get("zoom")).and_then(Json::as_f64).filter(|z| (f64::from(lince_tools_files::document::ZOOM[0])..=f64::from(lince_tools_files::document::ZOOM[1])).contains(z)) {
+                    carried.push((Text::from(crate::files::key::DOC_ZOOM), Value::Float(zoom)));
+                }
+                if set(castle.and_then(|c| c.get("path"))) || set(castle.and_then(|c| c.get("resource"))) {
+                    self.report.left(name, "its document and reading places (open it again: the new viewer reads a file you grant)");
+                }
+            }
+            // The Record it edits; the editor finds its schemas again.
+            "extension_sands" => {
+                let s = v.get("settings");
+                let local = s.and_then(|s| s.get("source")).is_none_or(|x| x.is_null() || x.as_str() == Some("Local"));
+                match word(s.and_then(|s| s.get("record"))).filter(|r| local && nucleus::valid_uid(r, "r")) {
+                    Some(uid) => carried.extend(self.text(uid).map(|value| (Text::from(crate::records::UID), value))),
+                    None if set(s.and_then(|s| s.get("record"))) => self.report.left(name, "its Record (another Organ's, or it did not read)"),
+                    None => {}
+                }
+                if s.and_then(|s| s.get("mode")).and_then(Json::as_str).is_some_and(|m| m != "Editor") {
+                    self.report.left(name, "its Dropdown or column mode (it opens as the Extension Editor)");
+                }
+                if set(s.and_then(|s| s.get("schema"))) {
+                    self.report.left(name, "its chosen schema");
+                }
+            }
+            _ => self.report.left(name, "its saved state (it opens as a new one)"),
+        }
+        carried
     }
 
     /// The media Sands: a link keeps its address; an image comes back without its source, which
@@ -1063,6 +1229,15 @@ fn old_protein(c: &Json) -> Result<protein::Protein, &'static str> {
         return Err("its query does not give Records, which a Protein Area shows");
     }
     Ok(query)
+}
+
+/// A date the previous calendar saved ("2026-09-20") as days since 1970-01-01, the new
+/// calendar's count; years 1–9999 only.
+fn days_since_1970(date: &str) -> Option<i64> {
+    let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    let epoch = chrono::NaiveDate::from_ymd_opt(1970, 1, 1)?;
+    let days = date.signed_duration_since(epoch).num_days();
+    (-719_162..=2_932_896).contains(&days).then_some(days)
 }
 
 /// A query as the text an Area saves: the backend's JSON without what is at its default.
@@ -1889,6 +2064,59 @@ mod tests {
         assert!(second.changes.is_empty() && second.creation.is_empty());
         let list = report.list(Path::new("x"));
         assert!(list.contains("its Record changes (they do not read") && list.contains("its defaults for new Records"), "{list}");
+    }
+
+    #[test]
+    fn castles_keep_what_their_new_tools_save_the_same_way() {
+        let mut doc = document();
+        let at = |n: f64| serde_json::json!({ "workspace": 1, "position": [n, 0.0], "size": [400.0, 300.0], "placement": placement(10) });
+        let with = |n: f64, key: &str, state: Json| {
+            let mut v = at(n);
+            v[key] = state;
+            v
+        };
+        doc["karma_castles"] = serde_json::json!([with(1.0, "castle", serde_json::json!({ "draft": null, "search": "daily", "edits": [], "schedule": null }))]);
+        doc["calendars"] = serde_json::json!([with(2.0, "calendar", serde_json::json!({ "year": 2026, "month": 9, "start": "1970-01-02", "end": "1970-01-11", "selecting_end": true, "area": null, "timezone": "America/Sao_Paulo" }))]);
+        doc["instincts"] = serde_json::json!([with(3.0, "instinct", serde_json::json!({ "page": "Areas" }))]);
+        doc["assertions"] = serde_json::json!([{ "frame": at(4.0), "castle": { "selection": { "predicate": "c_needs", "name": "needs" } } }]);
+        let strokes = serde_json::json!({ "width": 640, "height": 400, "strokes": [{ "points": [[1.0, 2.0], [30.0, 40.0]], "color": [1, 2, 3, 255], "width": 4.0 }] });
+        doc["drawings"] = serde_json::json!([with(5.0, "drawing", strokes.clone())]);
+        doc["explorers"] = serde_json::json!([with(6.0, "castle", serde_json::json!({ "roots": ["/home/someone"], "grid": true, "ignored": false }))]);
+        doc["editors"] = serde_json::json!([with(7.0, "castle", serde_json::json!({ "explorer": { "roots": [], "grid": false, "ignored": true }, "paths": [], "active": null, "settings": { "autosave_seconds": 5 }, "language_tools": { "rust": { "server": ["rust-analyzer"], "formatter": [], "linter": [] } } }))]);
+        doc["documents"] = serde_json::json!([with(8.0, "castle", serde_json::json!({ "path": "/home/someone/a.pdf", "positions": {}, "zoom": 1.5 }))]);
+        doc["extension_sands"] = serde_json::json!([with(9.0, "settings", serde_json::json!({ "mode": "Editor", "record": UID, "source": "Local", "schema": null, "field": null }))]);
+        // A Kanban fed by an Area with a Protein: the Area is the board's, its query the Kanban's.
+        let mut source = doc["areas"][0].clone();
+        source["area"]["id"] = "src".into();
+        source["area"]["protein"] = serde_json::json!({ "source": "Local", "draft": { "name": "Tasks", "slug": "", "query": { "source": "record", "where": [{ "kind_eq": "task" }] } } });
+        doc["areas"].as_array_mut().expect("the Areas").push(source);
+        doc["kanbans"] = serde_json::json!([with(10.0, "board", serde_json::json!({ "source": "src", "columns": [] }))]);
+        let (scene, report) = imported(&doc);
+        let home = scene.workspaces_in_order()[0];
+        let of = |kind: &str| home.z_order.iter().copied().find(|pid| kind_of(&scene.placements[pid]) == kind).expect(kind);
+        let text = |pid: Pid, key: &str| match setting(&scene, pid, key) {
+            Some(Value::Text(t)) => Some(t.to_string()),
+            _ => None,
+        };
+        assert_eq!(text(of(crate::life::KARMA), crate::life::key::KARMA_FILTER).as_deref(), Some("daily"));
+        let calendar = of(crate::boards::CALENDAR);
+        let def = crate::boards::calendar_def(&scene.settings_of(calendar).map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>(), 1);
+        assert_eq!((def.month, def.start, def.end, def.setting_end, &*def.zone), (Some((2026, 9)), Some(1), Some(10), true, "America/Sao_Paulo"));
+        assert_eq!(text(of(crate::instinct::READER), crate::instinct::PAGE).as_deref(), Some("Areas"));
+        assert_eq!(setting(&scene, of(crate::boards::ASSERTIONS), crate::boards::key::CHOSEN), Some(&Value::List(Arc::from(vec![Value::Text("c_needs".into()), Value::Text("needs".into())]))));
+        let drawn: Json = serde_json::from_str(&text(of(crate::spaces::tools::DRAWING), "drawing.strokes").expect("its strokes")).expect("JSON");
+        assert_eq!(drawn, strokes);
+        let explorer = of(crate::files::EXPLORER);
+        assert_eq!((setting(&scene, explorer, crate::files::key::GRID), setting(&scene, explorer, crate::files::key::IGNORED)), (Some(&Value::Bool(true)), Some(&Value::Bool(false))));
+        let ide = of(crate::ide::KIND);
+        assert_eq!((setting(&scene, ide, crate::ide::key::IGNORED), setting(&scene, ide, crate::ide::key::AUTOSAVE)), (Some(&Value::Bool(true)), Some(&Value::Int(5))));
+        assert!(text(ide, crate::ide::key::TOOLS).is_some_and(|t| t.contains("rust-analyzer")));
+        assert_eq!(setting(&scene, of(crate::files::DOCUMENT), crate::files::key::DOC_ZOOM), Some(&Value::Float(1.5)));
+        assert_eq!(text(of(crate::records::EXTENSIONS), crate::records::UID).as_deref(), Some(UID));
+        let kanban: protein::Protein = serde_json::from_str(&text(of("kanban"), crate::tool_settings::key::KANBAN_QUERY).expect("its query")).expect("a query");
+        assert_eq!(kanban.source, protein::Source::Record);
+        let list = report.list(Path::new("x"));
+        assert!(list.contains("File Explorer Castle: its folders") && list.contains("Document Viewer Castle: its document"), "{list}");
     }
 
     #[test]

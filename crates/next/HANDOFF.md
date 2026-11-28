@@ -190,9 +190,9 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
 ## Import of the previous interface's workspaces (28 November; code only, never run)
 
 **State: written and compile-checked (`-p lince-next --lib --bins --tests`, `-p lince`); nothing
-was run — not the product, not one of its 22 unit tests.** (Round 2, the same day: Protein
-Areas, the Record Castles made of an Area, and a drawn Area's filter, Record changes and
-creation defaults.) The format was read from the old
+was run — not the product, not one of its 23 unit tests.** (Round 2, the same day: Protein
+Areas, the Record Castles made of an Area, a drawn Area's filter, Record changes and creation
+defaults, and the Castles' settings the new tools save the same way.) The format was read from the old
 code only; no real `interface.json` was opened. Code: `src/import_old.rs` (the module's doc
 comment has the old document's shape), called from `window::run_on`.
 
@@ -231,6 +231,7 @@ why, and "Workspace 1" is made as before.
 | Sand `Operation`, `WorkTimer`, `AccessControl`, `Visibility`, `Trust`, `HandCamera`, `Video`, `Sync`, `Freedoom`, `Terminal`, `Configuration`, `Organ`, `Ontology` | `files.operation`, `life.time-castle`, `sync.access`, `spaces.visibility`, `trust.castle`, `media.hand-camera`, `media.video`, `sync.castle`, `spaces.freedoom`, `terminal`, `spaces.configuration`, `sync.organs`, `boards.ontology` |
 | `proteins` | `records.protein-castle`, with the draft's name, slug and query (the backend's JSON, as text) |
 | `karma_castles`, `simulations`, `frequency_castles`, `transfer_castles`, `recorders`, `documents`, `demeters`, `drawings`, `extension_sands`, `editors`, `explorers`, `calendars`, `maps`, `kanbans`, `instincts`, `assertions`, `shaders` | `life.karma`, `spaces.simulation`, `life.frequency`, `sync.transfers`, `media.recorder`, `files.document`, `spaces.demeter`, `spaces.drawing`, `records.extensions`, `ide.castle`, `files.explorer`, `boards.calendar`, `spaces.map`, `kanban`, `instinct.reader`, `boards.assertions`, `spaces.shader` |
+| what those Castles saved, where the new tool saves the same thing | Karma Castle `search` → `karma.filter`; Frequency Castle `search` → `frequency.filter`; calendar `year`, `month` → `calendar.year`, `.month`, `start`, `end` (`YYYY-MM-DD`) → days since 1970 in `calendar.start`, `.end`, `selecting_end` → `calendar.setting-end`, `timezone` → `calendar.zone`; Kanban: the Protein of its `board.source` Area (local, Records, at most 1,024 bytes) → `kanban.query`; Instinct `page` → `instinct.page`; Assertion Castle `selection` (`predicate`, `name`) → `assertions.chosen`; Drawing `drawing` (both save `nucleus::drawing::Drawing`; up to 4 MiB) → `drawing.strokes`; File Explorer `grid`, `ignored` → `explorer.grid`, `.ignored`; IDE `explorer.ignored`, `settings.autosave_seconds` (2 or 5), `language_tools` (the same shape) → `ide.ignored`, `ide.autosave`, `ide.tools`; Document Viewer `zoom` → `document.zoom`; Extension Editor `settings.record` (local) → `record.uid` |
 | `media`: `Link` | `sands.link` with `link.url`; `Image`, `ImageSource`: `sands.image` without its source |
 | `areas` (not a Kanban's column) | a drawn Area (`areas::settings_of`, `areas::record_of`): name, shape (square, circle, polygon), reach, depth, on/off (off when paused), force (direction, law, strength), target, sorting, scale, immunity, background (colour and opacity), hole, the right edge |
 | an Area's `filter` (a Protein filter, local, running) | the Area's filter (`area.filter`): the query compiled as the old Castle did, without its limit, fields, includes and aggregate (every match) |
@@ -260,9 +261,14 @@ carried ones over them, and is titled with its store name.
   Areas, an Area whose outline the new limits refuse, and anything the scene itself refuses.
 
 **Carried without** (listed too): the saved state of every kind not named above with a setting
-(it opens as a new one: a Karma Castle's filter, an IDE's or an explorer's folders and a
-document viewer's file — those need a grant in the new interface —, a calendar's month, a
-map's camera…); a Square's `properties` (name, event, toggles); an Area's sound, a filter
+(it opens as a new one: the Simulation, Transfer, Recorder, Demeter, Map and Shader Castles,
+and the Sands other than the Squares, texts and Todo — the Time Castle, the Terminal… —: their
+new tools save other things, or the same thing in another form); an IDE's or an explorer's
+folders and open files and a document viewer's document and reading places (they need a grant
+in the new interface: add them again); a Karma or Frequency Castle's unsaved drafts and a
+Karma Castle's Simulation form (kept in another form now); a calendar's linked Area; a Kanban's
+Protein that does not read; an Extension Editor's schema, its Dropdown or column mode, and
+another Organ's Record; a Square's `properties` (name, event, toggles); an Area's sound, a filter
 that was stopped or reads another Organ, its filter's order by the nearest date, a filter of
 its Record changes alone that differs from its filter, Record changes or creation defaults the
 new rules refuse; of a Protein Area: a graph layout away from the defaults (the relation view
@@ -287,8 +293,7 @@ real screen; whether an imported Protein Area's query, cards and colour rules sh
 one showed; whether an old Area's polygon or graph layout, read from a real file, falls within
 the new limits.
 
-**Next:** the settings of the kinds that open as new; the tiling arrangement; a "Show the list"
-action on the notice.
+**Next:** the tiling arrangement; a "Show the list" action on the notice.
 
 ## State (28 November, round 12; round 13's few changes are under "Round 13")
 

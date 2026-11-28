@@ -31,7 +31,7 @@ pub const READER: &str = "instinct.reader";
 /// The workspace setting that says Instinct has seen it (it has no default elements).
 pub const SEEDED: &str = "instinct.seeded";
 /// A reader's open entry, by name (I25, I28).
-const PAGE: &str = "instinct.page";
+pub(crate) const PAGE: &str = "instinct.page";
 
 /// The Program's own named operation: Edit mode opened.
 pub const OP_OPEN_EDIT: &str = "open edit mode";

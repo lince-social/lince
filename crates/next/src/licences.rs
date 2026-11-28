@@ -26,26 +26,38 @@ enum Terms {
     ApacheLlvmOrMit,
     Ofl,
     DejaVu,
+    Notice(&'static str),
+    NoticeOrApache(&'static str),
 }
 
 /// The entries: name, authors, terms.
-const ENTRIES: [(&str, &str, Terms); 17] = [
+const ENTRIES: &[(&str, &str, Terms)] = &[
     ("Lato (font)", "Łukasz Dziedzic", Terms::Ofl),
     ("DejaVu Sans Mono (font)", "the DejaVu fonts team, after Bitstream Vera by Bitstream, Inc.", Terms::DejaVu),
     ("ash (Vulkan)", "Maik Klein, Benjamin Saunders, Marijn Suijten", Terms::MitOrApache),
-    ("Parley and Fontique (text layout, fonts)", "the Linebender developers", Terms::MitOrApache),
+    ("Parley (text layout)", "The Parley Authors", Terms::NoticeOrApache(include_str!("../../vendor/parley/LICENSE-MIT"))),
+    ("Fontique (font selection)", "The Parley Authors", Terms::NoticeOrApache(include_str!("../licenses/fontique-MIT.txt"))),
+    ("ICU4X segmentation data", "Unicode, Inc. and contributors", Terms::Notice(include_str!("../licenses/icu4x-Unicode-3.0.txt"))),
     ("Swash (glyph scaling)", "Chad Brokaw", Terms::MitOrApache),
     ("Skrifa and read-fonts (font tables)", "the Fontations developers", Terms::MitOrApache),
     ("HarfRust (text shaping)", "the HarfRust authors", Terms::Mit),
     ("Smithay (Wayland compositor)", "the Smithay developers", Terms::Mit),
     ("wayland-rs (Wayland protocols)", "Elinor Berger", Terms::Mit),
     ("Rapier and Parry (physics, geometry)", "Sébastien Crozet, Dimforge", Terms::Apache),
-    ("AccessKit (accessibility)", "the AccessKit contributors", Terms::MitOrApache),
+    ("AccessKit (accessibility)", "the AccessKit contributors", Terms::NoticeOrApache(include_str!("../licenses/accesskit-MIT.txt"))),
     ("rtrb (wait-free rings)", "Stjepan Glavina, Matthias Geier", Terms::MitOrApache),
     ("Tokio (asynchronous runtime)", "the Tokio contributors", Terms::Mit),
-    ("Loro (collaborative text)", "Zixuan Chen, Liang Zhao", Terms::Mit),
+    ("Loro (collaborative text)", "Zixuan Chen, Liang Zhao", Terms::Notice(include_str!("../licenses/loro-MIT.txt"))),
     ("rustix (system calls)", "Dan Gohman, Jakub Konka", Terms::ApacheLlvmOrMit),
     ("serde_json (JSON)", "Erick Tryzelaar, David Tolnay", Terms::MitOrApache),
+    ("Naga", "The gfx-rs developers", Terms::NoticeOrApache(include_str!("../licenses/naga-MIT.txt"))),
+    ("FlexBuffers", "Google LLC and FlatBuffers contributors", Terms::Apache),
+    ("Chrono", "Kang Seonghoon and Chrono contributors", Terms::Notice(include_str!("../licenses/chrono.txt"))),
+    ("pulldown-cmark", "Raph Levien and contributors", Terms::Notice(include_str!("../licenses/pulldown-cmark-MIT.txt"))),
+    ("Hound", "Ruud van Asseldonk and contributors", Terms::Apache),
+    ("raw-window-handle", "The Rust Windowing contributors", Terms::Notice(include_str!("../licenses/raw-window-handle-MIT.txt"))),
+    #[cfg(target_os = "linux")]
+    ("x11rb", "Uli Schlachter and the x11rb contributors", Terms::Notice(include_str!("../licenses/x11rb-MIT.txt"))),
     ("xcursor (cursor themes)", "Samuele Esposito", Terms::Mit),
 ];
 
@@ -57,6 +69,8 @@ fn text(authors: &str, terms: Terms) -> String {
         Terms::Apache => APACHE.to_string(),
         Terms::MitOrApache => format!("Licensed under the MIT License or the Apache License 2.0, at your option.\n\n{}\n\n{APACHE}", mit()),
         Terms::ApacheLlvmOrMit => format!("Licensed under the Apache License 2.0 with the LLVM exception, the Apache License 2.0, or the MIT License, at your option.\n\n{}\n\n{APACHE}", mit()),
+        Terms::Notice(notice) => notice.to_owned(),
+        Terms::NoticeOrApache(notice) => format!("Licensed under the MIT License or the Apache License 2.0, at your option.\n\n{notice}\n\n{APACHE}"),
         Terms::Ofl => LATO_OFL.to_string(),
         Terms::DejaVu => DEJAVU.to_string(),
     }

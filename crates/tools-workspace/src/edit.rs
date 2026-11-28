@@ -681,7 +681,7 @@ fn licences(w: &mut World, page: NodeIdx, m: &Rc<Model>) {
             w.effect(move |w| {
                 let o = w.get(open);
                 if let Some(sem) = w.rows.semantics.get_mut(&b) {
-                    sem.checked = Some(o);
+                    sem.expanded = Some(o);
                 }
                 w.sem_dirty.insert(b);
                 if o {

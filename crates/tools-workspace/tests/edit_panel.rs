@@ -153,6 +153,29 @@ fn em_opening_gives_the_keyboard_to_the_tab_and_closing_to_the_toggle() {
 }
 
 #[test]
+fn credit_disclosures_announce_and_keep_their_own_expansion() {
+    use lince_tools_workspace::model::Licence;
+
+    let (mut rig, ws, _) = start([1280.0, 1200.0], 1.0);
+    let entries = ["First library", "Second library"].map(|name| Licence {
+        name: Arc::from(name),
+        author: Arc::from("Author"),
+        text: Arc::from("Terms"),
+    });
+    rig.w().set(ws.model().licences, Vec::from(entries));
+    rig.click(Role::Button, toolbar::EDIT_OFF);
+    rig.click(Role::Button, "Licenses and credits");
+    let first = rig.find(Role::Button, "First library");
+    let second = rig.find(Role::Button, "Second library");
+    assert_eq!(rig.d.c.w.rows.semantics[&first].expanded, Some(false));
+    rig.click_node(first);
+    rig.click_node(second);
+    rig.click_node(first);
+    assert_eq!(rig.d.c.w.rows.semantics[&first].expanded, Some(false));
+    assert_eq!(rig.d.c.w.rows.semantics[&second].expanded, Some(true));
+}
+
+#[test]
 fn em_the_general_tabs_settings_follow_the_model_and_ask_the_program() {
     let (mut rig, ws, _) = start([1280.0, 1600.0], 1.0);
     rig.click(Role::Button, toolbar::EDIT_OFF);

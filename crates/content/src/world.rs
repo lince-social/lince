@@ -353,6 +353,8 @@ pub struct World {
     pub item_blocks: std::collections::VecDeque<(ItemId, u32, u32)>,
     /// Pictures: decoded versions, the Stage's slots for them, the nodes that show them.
     pub images: crate::image::Images,
+    /// Media nodes: the streams the Stage shows in image slots ([`World::media`]).
+    pub media: crate::media::Medias,
     /// Items with a size serial, props or a summary to publish: what `publish` looks at besides
     /// the dirty rows, so a turn costs what changed, not the number of items.
     pub items_dirty: FxHashSet<ItemId>,
@@ -583,6 +585,7 @@ impl Host for World {
         self.paints.remove(&n);
         self.strokes.remove(&n);
         self.image_node_released(n);
+        self.media_node_released(n);
         self.scroll_sticks.remove(&n);
         self.line_marks.remove(&n);
         self.code_views.remove(&n);
@@ -682,6 +685,7 @@ impl World {
             strokes: FxHashMap::default(),
             item_blocks: std::collections::VecDeque::new(),
             images: crate::image::Images::default(),
+            media: crate::media::Medias::default(),
             items_dirty: FxHashSet::default(),
             immediate: FxHashSet::default(),
             code_views: FxHashMap::default(),

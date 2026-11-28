@@ -391,6 +391,15 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             out.push(p, Rect::from_xywh(p.a[0], p.a[1], p.a[2], p.a[3]));
         }
     }
+    // A stream over the box: its backdrop, then the picture the Stage latches (`media`).
+    if own_box && !w.media.nodes.is_empty() && w.media.nodes.contains_key(&n) {
+        let l = *w.styles.l(w.rows.lstyle[i]);
+        let inner = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
+        let size = [(b.w - l.padding[0] - l.padding[2]).max(0.0), (b.h - l.padding[1] - l.padding[3]).max(0.0)];
+        for p in w.media_prims(n, inner, size, slot, clip) {
+            out.push(p, Rect::from_xywh(p.a[0], p.a[1], p.a[2], p.a[3]));
+        }
+    }
     // Strokes over the box (`World::set_strokes`): one `Line` prim each, its width in the style.
     if own_box && let Some(strokes) = w.strokes.get(&n).cloned() {
         for s in strokes.iter() {

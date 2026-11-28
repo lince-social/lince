@@ -592,6 +592,10 @@ impl crate::world::World {
 
     /// Height over width of the picture a node shows, once known.
     pub(crate) fn image_aspect(&self, n: NodeIdx) -> Option<f32> {
+        // A stream's node is laid out by its pictures' shape as a picture's is (`media`).
+        if !self.media.nodes.is_empty() && self.media.nodes.contains_key(&n) {
+            return self.media_aspect(n);
+        }
         let im = self.images.nodes.get(&n)?;
         let nat = self.images.entries.get(&im.key)?.natural?;
         Some(nat[1] as f32 / nat[0].max(1) as f32)
@@ -599,6 +603,9 @@ impl crate::world::World {
 
     /// The picture's own width in logical px, once known.
     pub(crate) fn image_width(&self, n: NodeIdx) -> Option<f32> {
+        if !self.media.nodes.is_empty() && self.media.nodes.contains_key(&n) {
+            return self.media_width(n);
+        }
         let im = self.images.nodes.get(&n)?;
         Some(self.images.entries.get(&im.key)?.natural?[0] as f32)
     }

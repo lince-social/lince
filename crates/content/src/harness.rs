@@ -114,6 +114,9 @@ pub struct StageDouble {
     pub shell: Vec<ShellRequest>,
     /// The pictures Content sent, by slot: their size and pixels.
     pub images: FxHashMap<u32, ([u32; 2], Arc<[u8]>)>,
+    /// The streams media nodes handed over, by slot (`World::media`): a test plays the Stage
+    /// with them (`StreamSource::poll`, `latch`).
+    pub streams: FxHashMap<u32, lince_wire::media::StreamSource>,
     /// The newest transaction's input acknowledgement.
     pub covered: InputSeq,
     pub stats: DoubleStats,
@@ -156,7 +159,7 @@ pub struct StageDouble {
 
 impl StageDouble {
     pub fn new(c: Content, block: Arc<PlainBlock>, output: [f32; 2]) -> Self {
-        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), glyph_lists: Vec::new(), content_ns: 0, steps: Vec::new(), moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default(), hovered: None, clipboard: Vec::new() }
+        StageDouble { c, blocks: vec![block], items: FxHashMap::default(), output, seq: 0, focus: None, queue: VecDeque::new(), flipped_turn: 0, applied_turn: 0, to_free: Vec::new(), ime: None, shell: Vec::new(), images: FxHashMap::default(), streams: FxHashMap::default(), covered: 0, stats: DoubleStats::default(), keep_txns: false, txns: Vec::new(), glyph_lists: Vec::new(), content_ns: 0, steps: Vec::new(), moving: false, zoom: 1.0, next_item: 100_000, owned: FxHashMap::default(), arrangement: FxHashMap::default(), placements: Vec::new(), frame_requests: Vec::new(), vblank_ns: 0, last_vblank: 0, areas_of: FxHashMap::default(), hovered: None, clipboard: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -594,7 +597,12 @@ impl StageDouble {
                 }
                 ShellRequest::DropImage { slot } => {
                     self.images.remove(&slot);
+                    self.streams.remove(&slot);
                     self.to_free.push(FreeMsg::Surface(slot));
+                }
+                // A media node's stream (`World::media`): kept as the Stage keeps it, by slot.
+                ShellRequest::Stream { slot, source } => {
+                    self.streams.insert(slot, source);
                 }
                 // The Stage reads the clipboard as the first type the paste asks for (C-127; the
                 // types are Content's until the wire carries them).

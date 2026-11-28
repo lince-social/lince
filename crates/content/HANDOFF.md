@@ -197,6 +197,25 @@ invocations of three runs each: the median of nine, range in brackets):
 | One block edited in a 2,000-block body (C-126) | re-cut around the edit 42.9 µs [38.7–61.5]; the whole cut 2.10 ms [1.65–3.78] |
 | The 2,000-block document read upward, 300 wheel steps of 240 px | median 0.3–0.5 µs, p95 262–459 µs per wheel step (round 4: p95 299–491) |
 
+## Made by Media under main's one-off (28 November; Content paused)
+
+- **A node that shows a stream** (`crates/av`'s MD-29; `src/media.rs`). `World::media(parent,
+  layout, visual, &MediaSource, fit)` makes an owner node (a chunk of its own) that shows a
+  moving picture: it allocates an image slot (`Images::alloc_slot`, the pictures' range), asks
+  the source for a consumer end and sends `ShellRequest::Stream { slot, source }`; it draws a
+  dark backdrop over its box and one `Image` prim naming the slot, the picture fitted as
+  `ImageFit` says from the source's size; released, it sends `DropImage { slot }` (the slot
+  comes back through `FreeMsg::Surface` like a picture's). Content never sees a frame and takes
+  no turn for one. `media::MediaSource::new(size, attach)` is made by the Program around what
+  gives the frames (`lince-av`'s `Player::stream`, `Camera::preview`); `attach` runs once per
+  node made, so an item released and built again shows the stream again. Hooks, one line or one
+  block each: `world.rs` (the `media` field, `release_node`), `encode.rs` (the node's prims,
+  beside the picture's), `image.rs` (`image_aspect` and `image_width` answer for a media node
+  too, so layout treats it as a picture), `harness.rs` (the stage double keeps the streams by
+  slot: `StageDouble::streams`). Test, written and never run: `tests/media.rs` (2). Not built:
+  a summary's thumbnail of a stream (a summary shows the title), and nothing tells a tool the
+  size the picture is drawn at (the Stage tells the decoder itself, `stage/media.rs`).
+
 ## Made by shell under main's one-off (27–28 November, round 12; Content paused)
 
 - **A node the Stage turns** (stage DS-94; `PropPatch::Spin`). `World::spin(node,

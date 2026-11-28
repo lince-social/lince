@@ -285,6 +285,23 @@ workstream's part lands; **reading**: a choice between possible readings.
   0.10.11, as the lock has it); `NullCameras` generates frames that name themselves, paced or
   given one by one by a test's `CameraPump`.
 
+## Content's node (`crates/content/src/media.rs`, under main's one-off)
+
+- **MD-29 — A tool shows a stream with `World::media`, and gets the stream as a `MediaSource`**
+  (the hand-off's step 7; gap: the design says what the Stage does with a stream and not how a
+  tool, which depends on Content alone, names one). A tool cannot hold a `StreamSource`: it
+  crosses to the Stage once and is gone when the node is. So what a tool holds is a
+  `MediaSource`: the pictures' size and a function that gives a consumer end, made by the
+  Program around a `Player` (`Player::stream`, a new end while the source plays on) or a
+  `Camera` (`Camera::preview`, one more viewer). `World::media` calls it once per node made:
+  an item released by a zoom and built again shows the stream again, and the sound of a video
+  never stops for it. The node is an owner node, so its chunk holds the picture and nothing
+  else: a frame damages that chunk alone, and the displayed size the Stage tells the decoder
+  is the node's box (the picture's own rectangle when the node is laid out by the pictures'
+  shape). The slot is of the pictures' range and comes back the same way. Content takes no
+  turn for a frame; a tool learns of state changes through whatever the Program posts to it
+  (`World::poster`), never per frame.
+
 ## Tests
 
 - **MD-14 — Time in tests is a virtual clock; decoders are real** (as the Stage's DS-79). The

@@ -324,11 +324,36 @@ and the hang watcher. `scripts/h1-late.py` lists each late frame. Results:
 | Longest run of late frames | 1 in every run | 1 in every run |
 | Compose, wall, mean ms, per run | 0.353, 0.345, 0.395, 0.409, 0.423 | 0.362, 0.392, 0.375, 0.423, 0.406 |
 
-The two overlap, so it is closed. Every late frame in the measured window, on both sides, was
-late on the GPU and none on the CPU: the GPU finished 0.07–2.8 ms after the frame's target
-while its clock stood at 100–350 MHz (the driver had asked for its floor between frames; such
-a frame takes 5.4–6.9 ms of GPU where the others take 2.2 ms), and the frame was shown one
-refresh later. They fall anywhere in the run (2.6 s to 11.8 s). Outside the window, the first
-two frames of every run are late (bring-up), and one "after" run had a frame late on the CPU
-at 2.45 s, still in bring-up (a 2.8 ms compose, the GPU done 27 ms after its target, the
-package throttled).
+Every late frame in the measured window, on both sides, was late on the GPU and none on the
+CPU: the GPU finished 0.07–2.8 ms after the frame's target while its clock stood at
+100–350 MHz (the driver had asked for its floor between frames; such a frame takes 5.4–6.9 ms
+of GPU where the others take 2.2 ms), and the frame was shown one refresh later. They fall
+anywhere in the run (2.6 s to 11.8 s). Outside the window, the first two frames of every run
+are late (bring-up), and one "after" run had a frame late on the CPU at 2.45 s, still in
+bring-up (a 2.8 ms compose, the GPU done 27 ms after its target, the package throttled).
+
+**And a third time** (main: "the machine is idle and cool now"), 10:19–10:23, the same script:
+five runs each, interleaved, no other agent building (load average 3.0 falling to 1.6), the
+package at 58–84 °C at each run's start. Results:
+`target/next-media/measure/20261128-101935-h1/`.
+
+| | Before | After |
+| --- | --- | --- |
+| Late frames of the 600 due, per run | 3, 3, 3, 3, 2 | 2, 4, 3, 0, 2 |
+| Longest run of late frames | 1 in every run | 1 (0 in the run with none) |
+| Compose, wall, mean ms, per run (median) | 0.396, 0.480, 0.456, 0.364, 0.372 (0.396) | 0.471, 0.499, 0.369, 0.370, 0.364 (0.370) |
+| Compose p50 / p95 ms, medians | 0.382 / 0.595 | 0.356 / 0.568 |
+| Stage thread, all work, ms a frame, median | 0.533 | 0.498 |
+
+Again every late frame is late on the GPU (0.02–2.85 ms after its target, its clock at
+0–350 MHz with 100 MHz asked) and none on the CPU.
+
+**Over the three sets, 13 runs a side:** 32 late frames of 7,800 due before the hooks and 31
+after; the compose time's medians are 0.419, 0.395, 0.396 ms before and 0.428, 0.392, 0.370 ms
+after. Single runs range from 1 to 3 late frames before and from 0 to 5 after, as counts with
+a mean of 2.4 do. The hooks add no late frame and no compose time with no stream attached.
+What they do in such a frame, each on an empty list: `Surfaces::has_mail` and `has_copies`
+(an empty iteration each), `media.record` in `record_uploads` and `media_completed` (an empty
+loop each), `media_frame`, `on_media` and `media_wake` (one branch each, before anything
+else); no system call, no allocation, no GPU command. The late frames are the GPU's own: a
+frame drawn at its floor clock after an idle gap (render's DR-53).

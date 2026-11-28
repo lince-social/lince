@@ -1441,7 +1441,10 @@ it in `crates/av/DECISIONS.md`, "Measurements"). With no stream attached the hoo
 that shows: H1 (`h1-synthetic --seconds 10 --one-output`, binaries from clean snapshots of the
 commit before the hooks and of the hooks' commit, three interleaved runs each) composes in
 0.419 ms before and 0.428 ms after at 60 Hz and in 0.285 ms and 0.284 ms back to back, medians
-inside either side's spread; 0.9917 of the frames on time in both. With a stream playing, the
+inside either side's spread; 0.9917 of the frames on time in both. The paced pair twice more
+with five interleaved runs a side: over all 13 runs a side, 32 late frames of 7,800 due before
+and 31 after, every one late on the GPU at its floor clock (DR-53) and none on the CPU; compose
+medians 0.419, 0.395, 0.396 ms before and 0.428, 0.392, 0.370 ms after. With a stream playing, the
 Stage composes one frame for each video frame and none between, never two late in a row, at
 0.4 ms of its CPU a video frame whatever the picture's size (1–1.3 % of a core at 24–30 frames a
 second; five wake-ups a frame); the copy is 0.1 ms of GPU for a 64 × 64 change and 1.9 ms for a
@@ -1452,5 +1455,22 @@ clip, still counts as shown (MD-16). A frame's damage redraws the whole chunk th
 slot, though only its rectangle is copied. What shows a slot is found through `chunks_naming`
 for each attached stream at each composed frame (a walk over the chunks that name pictures):
 fine for a handful of streams, to be cached if a scene holds many. YUV frames and frames from a
-hardware decoder are not taken (RGB only, as program buffers). Next: the displayed size in the
-`shown` word so producers decode no larger (main's ruling 5), then NV12 with a colour matrix.
+hardware decoder are not taken (RGB only, as program buffers). A new layout empties the slot
+until its first frame (the texture is dropped at once); nothing changes a stream's layout yet.
+
+**Parked by the owner's decision of 28 November** (the frontend's performance refactor comes
+first; media on the core is a new capability). What is above stays in the tree. The steps left,
+in order, with their designs, are in `crates/av/HANDOFF.md`, "Parked steps"; the Stage's part of
+each:
+1. *Decoding at the displayed size* (approved by main, not started in the tree): `stage/media.rs`
+   alone, no new hook. `stream_shown` also finds how large the slot's chunk is drawn (its bounds
+   by the placement's scale and `View::px_per_unit`, the largest over the flat views that show
+   it; a view in 3D: not known, the follow-up being the projected size at the camera's rest, as
+   pictures have in DR-88); the size goes to the producer in steps with the first "shown" and,
+   from `media_arm`, once it has stayed the same for 300 ms. A stream then has two textures
+   during a change of layout: the slot's record keeps naming the one shown, and the frames
+   queued for it are still latched, until the first frame of the new layout.
+2. *NV12 with a colour matrix*: a change to the `Image` path of the shader (render's file): the
+   exact lines go to main first, with the matrix and range taken from the stream's own tags;
+   lavapipe with validation before the GPU (main's ruling of 27 November).
+3. *One wake-up less a video frame*: render's next steps, item 3.

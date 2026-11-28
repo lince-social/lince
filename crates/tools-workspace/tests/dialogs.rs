@@ -128,6 +128,41 @@ fn rn_a_refused_command_says_why_in_a_notice_that_goes_by_itself() {
     assert_eq!(rig.d.c.w.peek(m.refused).flatten().as_deref(), Some("Items in different Areas."));
 }
 
+/// A message of the Program's in the same notice (main's one-off, 27 November): named "Notice",
+/// with the action it offers before Dismiss; the action's button runs it and closes the notice; a
+/// later message without one offers nothing; a refusal after it is named a refusal again.
+#[test]
+fn rn_a_message_of_the_programs_offers_its_action_and_is_named_a_notice() {
+    use lince_tools_workspace::refused;
+    let (mut rig, ws, _items) = start();
+    let m = ws.model();
+    let st = ws.refused_state();
+    let ran = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = ran.clone();
+    let action = refused::NoticeAction { label: "Show".into(), run: std::rc::Rc::new(move |_| count.set(count.get() + 1)) };
+    let undone = "Undid move of 'Kanban' in workspace 'Daily'.";
+    refused::say(rig.w(), &st, &m, undone.into(), Some(action));
+    rig.pump();
+    assert!(rig.has(Role::Group, refused::NOTICE) && !rig.has(Role::Group, refused::TITLE));
+    assert_eq!(rig.value(Role::Label, refused::NOTICE), undone);
+    assert!(st.timed(), "it goes by itself, as a refusal does");
+    rig.click(Role::Button, "Show");
+    assert_eq!(ran.get(), 1);
+    assert!(!rig.has(Role::Group, refused::NOTICE) && st.item.get().is_none() && !st.timed(), "it ran and the notice went");
+    // Two lines said as one text; no action is offered any more.
+    refused::say(rig.w(), &st, &m, "Nothing to undo.\nAt most 16 workspaces can be kept.".into(), None);
+    rig.pump();
+    assert_eq!(rig.value(Role::Label, refused::NOTICE), "Nothing to undo.\nAt most 16 workspaces can be kept.");
+    assert!(!rig.has(Role::Button, "Show"), "the earlier action is not offered again");
+    // A refusal takes the notice over, under its own name.
+    rig.d.send(lince_wire::UiEvent::CommandRefused { command: lince_content::vocab::command::CAMERA_FORWARD, reason: "Not now.".into() });
+    rig.pump();
+    assert!(rig.has(Role::Group, refused::TITLE) && !rig.has(Role::Group, refused::NOTICE));
+    assert_eq!(rig.value(Role::Label, refused::TITLE), "Not now.");
+    rig.click(Role::Button, refused::DISMISS);
+    assert!(!rig.has(Role::Group, refused::TITLE) && ran.get() == 1);
+}
+
 #[test]
 fn cf_delete_asks_with_the_keyboard_on_cancel_and_removes_only_on_delete() {
     let (mut rig, ws, items) = start();

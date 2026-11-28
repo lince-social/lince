@@ -6,6 +6,20 @@ the shortcut editor, the tutorial's card, Overview and the interface's file pick
 `elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
 `lince-controls`).
 
+## Made by the Program under main's one-off, round 12 (2026-11-27, Elements paused)
+
+- **The notice says the Program's messages too, and one may offer an action** (`refused.rs`; the
+  Program's P-79). `refused::say(w, state, model, text, Option<NoticeAction>)` uses the same
+  element as a refused command's reason: same place, same ten seconds, same Dismiss.
+  - A message is a polite live region named `NOTICE` ("Notice"); a refusal stays assertive under
+    `TITLE`. The card's and the text's accessible names follow the newest message.
+  - `NoticeAction { label, run }` is one button before Dismiss. Pressing it runs `run` and closes
+    the notice. A message without an action offers none, whatever the one before offered.
+  - A new message replaces the one shown, so the Program says several lines as one text
+    (`crates/next/src/notice.rs` keeps the lines still on screen above the new ones).
+  - `show` is unchanged for its callers, and the element's stored title is still `TITLE`.
+  - Test: `rn_a_message_of_the_programs_offers_its_action_and_is_named_a_notice` (`dialogs.rs`).
+
 ## Made by Stage · shell under main's one-off, round 10 (2026-11-27, Elements and Content paused)
 
 - **Overview's drag between previews** (OV24–OV32; stage DS-81, Content's `World::preview_drag`):

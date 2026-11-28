@@ -53,7 +53,7 @@ mod volume;
 mod flat;
 mod install;
 mod memory;
-mod pick;
+pub(crate) mod pick;
 pub use camera::CameraProbe;
 pub use effect::{Cadence, EffectStats, EffectsProbe};
 pub use flat::FlatSplatStats;

@@ -224,6 +224,8 @@ pub enum UiEvent {
     /// Area `key` of `item` (0: the item's own Area) is `area` of `world` in Dynamics, so that
     /// Content can send it rules (`DynCmd::SetRules`) and resume it.
     AreaOf { item: ItemId, key: u32, world: crate::dynamics::WorldId, area: crate::dynamics::AreaId },
+    /// The named face was withdrawn before its owner was removed.
+    CardPlaneGone { item: ItemId, area: crate::dynamics::AreaId },
     /// Edit mode changed (by `ShellRequest::SetEditMode` or by the Stage).
     Mode { edit: bool },
     /// A press landed outside a popup's chain and its anchor: the popup was closed. Also sent when

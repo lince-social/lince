@@ -434,6 +434,7 @@ impl Content {
             }
             UiEvent::Spawned { owner, batch, items } => self.w.spawned(owner, batch, items),
             UiEvent::Area { item, change } => self.w.shell_event(&crate::world::ShellEvent::AreaCrossing { item, change }),
+            UiEvent::CardPlaneGone { item, area } => self.w.card_plane_gone(item, area),
             UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
             UiEvent::ImageFailed { slot } => self.w.image_failed(slot),

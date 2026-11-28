@@ -4,6 +4,7 @@
 use super::*;
 use lince_content::{bus::{SubId, Value as Scalar}, reactive::RtExt, world::World};
 use lince_stage::stage::{KanbanGesture as CardGesture, KanbanPoint as CardPoint};
+use lince_tools_workspace::areas::{Areas, changes::Standing};
 use lince_wire::{AreaId, AreaRules, AreaSpec, ItemId};
 use std::{cell::RefCell, rc::Rc, sync::atomic::{AtomicBool, Ordering}, time::Instant};
 
@@ -28,7 +29,7 @@ struct BoardState {
     revisions: BTreeMap<SubId, u64>,
     uid: Arc<str>,
     quantity: Scalar,
-    columns: BTreeMap<ItemId, (Pid, AreaId, AreaRules)>,
+    columns: BTreeMap<ItemId, (Pid, AreaId, Option<AreaRules>)>,
 }
 
 fn board_state(w: &World, ws: u8, board: Pid, p: &CardPoint) -> Option<BoardState> {
@@ -63,28 +64,49 @@ fn board_state(w: &World, ws: u8, board: Pid, p: &CardPoint) -> Option<BoardStat
             revisions.insert(id, sub.rev);
         }
         let Some(area) = w.area_id(c.item, 0) else { continue };
-        let Some(rules) = w.area_rules(c.item, 0) else { continue };
-        if ready && rules.enabled && !w.area_status.contains_key(&area)
-            && rules.filter.as_ref().is_none_or(|f| f.contains(p.record)) {
-            columns.insert(c.item, (scope.pid, area, rules.clone()));
+        if !ready || w.area_status.contains_key(&area) { continue; }
+        let Some(entry) = w.ext::<Areas>().and_then(|a| a.entry(c.item)) else { continue };
+        let rules = w.area_rules(c.item, 0);
+        match (rules, w.peek(entry.standing)) {
+            (Some(r), Some(Standing::Enabled)) if r.enabled && r.filter.as_ref().is_none_or(|f| f.contains(p.record)) => {}
+            // An active column with no authored changes supplies only a geometric edge.
+            (None, Some(Standing::Unconfigured)) if w.peek(entry.bad_drafts) == Some(0)
+                && w.peek(entry.spec).is_some_and(|s| s.enabled && s.changes_on && s.changes.is_empty()) => {}
+            _ => continue,
         }
+        columns.insert(c.item, (scope.pid, area, rules.cloned()));
     }
     let quantity = w.store.confirmed(p.record, crate::fields::QUANTITY);
     if !matches!(quantity, Scalar::Int(_) | Scalar::Float(_)) { return None; }
     Some(BoardState { board:item, sub:board_view.sub, query:board_view.query, revisions, uid, quantity, columns })
 }
 
-type Boundary = (AreaId, AreaSpec, AreaRules);
+type Boundary = (AreaId, AreaSpec, Option<AreaRules>);
 fn boundary(w: &World, state: &BoardState, p: &CardPoint) -> Option<(ItemId, Boundary)> {
     let mut found = None;
     for area in &p.areas {
         let rt = lince_dynamics::areas::AreaRt::new(area.id, area.spec.clone());
-        if !rt.in_shape(p.centre, false) { continue; }
-        let Some(rule) = w.area_rules(area.owner, area.key) else { continue };
-        if !rule.enabled || (rule.entry.is_none() && rule.leaving.is_none()) { continue; }
-        let (_, id, rules) = state.columns.get(&area.owner)?;
-        if found.is_some() || area.key != 0 || *id != area.id || rule != rules { return None; }
+        let inside = match area.frame {
+            Some(frame) if area.oriented => rt.contains_card_point(frame, p.centre),
+            Some(frame) => rt.contains_flat_card_point(frame, p.centre),
+            None => rt.in_shape(p.centre, p.picked.is_some()),
+        };
+        if !inside { continue; }
+        let rule = w.area_rules(area.owner, area.key);
+        let Some((_, id, rules)) = state.columns.get(&area.owner) else {
+            if rule.is_some_and(|r| r.enabled && (r.entry.is_some() || r.leaving.is_some())) { return None; }
+            continue;
+        };
+        if found.is_some() || area.key != 0 || *id != area.id || rule != rules.as_ref() { return None; }
         found = Some((area.owner, (*id, area.spec.clone(), rules.clone())));
+    }
+    if let Some((picked, pointer)) = p.picked {
+        let (owner, _) = found.as_ref()?;
+        if *owner != picked { return None; }
+        let a = p.areas.iter().find(|a| a.owner == picked && a.frame.is_some())?;
+        let rt = lince_dynamics::areas::AreaRt::new(a.id, a.spec.clone());
+        let inside = if a.oriented { rt.contains_card_point(a.frame?, pointer) } else { rt.contains_flat_card_point(a.frame?, pointer) };
+        if !inside { return None; }
     }
     found
 }
@@ -135,15 +157,29 @@ fn gesture(w: &mut World, ws: u8, board: Pid, event: CardGesture) {
     if press != event.press || state != before || column == pickup.owner || pickup.item != event.point.item
         || pickup.row != event.point.row || pickup.key != event.point.key || pickup.record != event.point.record { return; }
     let Some((source, start)) = boundary(w, &before, &pickup) else { return };
-    if source != pickup.owner || (start.2.leaving.is_none() && bound.2.entry.is_none()) { return; }
+    if source != pickup.owner || (start.2.as_ref().is_none_or(|r| r.leaving.is_none()) && bound.2.as_ref().is_none_or(|r| r.entry.is_none())) { return; }
     let Some(workspace) = crate::workspace::pid_of_stage(w, ws) else { return };
     let Some(service) = w.ext::<Service>() else { return };
     let source_pid = state.columns[&source].0;
     let destination_pid = state.columns[&column].0;
+    let planes = if pickup.picked.is_some() && event.point.picked.is_some() {
+        let frame = |p: &CardPoint, owner| {
+            let a = p.areas.iter().find(|a| a.owner == owner && a.frame.is_some())?;
+            Some(lince_wire::dynamics::CardFace { frame: a.frame?, oriented: a.oriented })
+        };
+        let (Some(from), Some(to)) = (frame(&pickup, source), frame(&event.point, column)) else { return };
+        Some([from, to])
+    } else if pickup.picked.is_none() && event.point.picked.is_none() { None } else { return };
+    let flat_faces = pickup.areas.iter().filter(|a| !a.oriented).filter_map(|a|
+        Some((a.id, a.frame?, a.spec.clone()))).collect();
+    let scene_bounds = planes.map(|faces| [
+        SceneFace { face: faces[0], size: w.item_size(source), spec: start.1.clone(), rules: start.2.clone() },
+        SceneFace { face: faces[1], size: w.item_size(column), spec: bound.1.clone(), rules: bound.2.clone() },
+    ]);
     let drop = lince_wire::dynamics::PlanarDrop { press, row: pickup.row, record: pickup.record,
-        from: pickup.centre, to: event.point.centre, source: start, destination: bound };
+        from: pickup.centre, to: event.point.centre, source: start, destination: bound, planes, flat_faces };
     let poster = w.poster();
-    let ticket = Request { workspace, board, source:source_pid, destination:destination_pid, uid:state.uid.clone(),
+    let ticket = Request { workspace, board, scene_bounds, source:source_pid, destination:destination_pid, uid:state.uid.clone(),
         quantity:state.quantity.clone(), reply:Box::new(move |allowed| {
             if !allowed { return; }
             poster.post(move |w| {
@@ -155,7 +191,44 @@ fn gesture(w: &mut World, ws: u8, board: Pid, event: CardGesture) {
     let _ = service.0.try_send(topology::Job::Planar(ticket));
 }
 
+struct SceneFace {
+    face: lince_wire::dynamics::CardFace,
+    size: [f32; 2],
+    spec: AreaSpec,
+    rules: Option<AreaRules>,
+}
+
+impl SceneFace {
+    fn matches(&self, n: &crate::adding::NewItem) -> bool {
+        let p = &n.placement;
+        let Some(area) = &n.area else { return false };
+        let frame = self.face.frame;
+        if !area.enabled || self.face.oriented != spatial_region(p, &n.settings) { return false; }
+        let matrix = lince_wire::dynamics::rotation_matrix;
+        let rotation = matrix(frame.rot);
+        let authored = matrix(p.orientation.unwrap_or(lince_scene::IDENTITY));
+        if rotation.iter().flatten().zip(authored.iter().flatten()).any(|(a,b)| (a-b).abs() > 1e-6) { return false; }
+        // A Fit layout preserves its authored top-left while resolving a different box.
+        let shift: [f64; 2] = std::array::from_fn(|i| 0.5 * f64::from(self.size[i]-p.natural[i]) * f64::from(frame.scale));
+        let position = p.pos.to_units();
+        let same = |a: [f64;3], b: [f64;3]| a.into_iter().zip(b).all(|(x,y)| (x-y).abs() < 1e-5);
+        let fitted = std::array::from_fn(|i| position[i] + rotation[i][0]*shift[0] + rotation[i][1]*shift[1]);
+        if !same(frame.pos, position) && !same(frame.pos, fitted) { return false; }
+
+        let spec = crate::areas::from_saved(&p.summary.title, p.natural, Some(area), &n.settings);
+        let filter = self.rules.as_ref().and_then(|r| r.filter.clone());
+        let rules = lince_tools_workspace::areas::changes::rules(&spec, filter);
+        if !spec.changes_on || !spec.changes.valid() || rules != self.rules { return false; }
+        let Some(drawn) = crate::areas::def(&spec, self.size, None).drawn else { return false };
+        let mut aperture = AreaSpec::rect([0.;2], [0.;2]);
+        drawn.apply(&mut aperture, if self.face.oriented { 1. } else { f64::from(frame.scale) });
+        aperture.shape == self.spec.shape && aperture.depth == self.spec.depth
+            && self.spec.exclude_right_edge == area.right_edge_outside
+    }
+}
+
 pub(crate) struct Request {
+    scene_bounds: Option<[SceneFace; 2]>,
     workspace: Pid, board: Pid, source: Pid, destination: Pid, uid: Arc<str>, quantity: Scalar,
     reply: Box<dyn FnOnce(bool) + Send>,
 }
@@ -168,11 +241,14 @@ pub(in crate::canvas_host) fn handle(host: &mut Host, req: Request) {
         let board = scene.placements.get(&req.board)?;
         if board.workspace != req.workspace || snapshot::protected(&scene, board)
             || !matches!(&board.content, Content::Native { kind } if kind.as_ref() == "kanban") { return None; }
-        for pid in [req.source, req.destination] {
+        for (index, pid) in [req.source, req.destination].into_iter().enumerate() {
             let n = super::super::saved(&scene, pid)?;
             if n.placement.workspace != req.workspace || snapshot::protected(&scene, &n.placement)
                 || !matches!(&n.placement.content, Content::Area) || owner(&scene, pid) != Some(req.board)
-                || spatial_region(&n.placement, &n.settings) || remote::boundary(&n) != (false,false) { return None; }
+                || remote::boundary(&n) != (false,false) || n.placement.pin.is_some() { return None; }
+            if let Some(bounds) = &req.scene_bounds {
+                if !bounds[index].matches(&n) { return None; }
+            } else if spatial_region(&n.placement, &n.settings) { return None; }
         }
         Handle::current().block_on(async {
             let row = store::records::read::<Option<String>>(&host.cell.store.pool,

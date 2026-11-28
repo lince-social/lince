@@ -320,6 +320,7 @@ impl<H: Host> Stage<H> {
         self.tables.roots.write(row, self.shell.placements.root(row));
         self.shell.mark_placements_changed(self.shell.placements.workspace[i]);
         self.damage_row(row, &b);
+        if let ContentRef::Native(item) = self.shell.placements.content[i] { self.publish_card_plane(item); }
     }
 
     /// Applies a resolved box from an already authorized Stage placement operation.

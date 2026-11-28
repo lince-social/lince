@@ -12,7 +12,7 @@ mod remote;
 pub(crate) use remote::boundary as remote_boundary;
 pub(super) use remote::remote_query;
 
-const OWNER:&str="kanban.owner";
+pub(crate) const OWNER:&str="kanban.owner";
 const SLOT:&str="kanban.column";
 const STATE:&str="kanban.blueprint";
 const QUERY:&str=crate::tool_settings::key::KANBAN_QUERY;

@@ -353,6 +353,7 @@ impl<H: Host> Stage<H> {
         // An Area the user drew: its shape, reach, forces, scale, depth and filter.
         if let Some(drawn) = &def.drawn {
             drawn.apply(&mut spec, s);
+            if let Some(excluded) = self.kanban_edge(owner) { spec.exclude_right_edge = excluded; }
         }
         Some(spec)
     }
@@ -360,7 +361,7 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::Areas`: the Areas inside `owner`, replaced whole. An Area keeps its id while
     /// its key stays; a new one is answered with `UiEvent::AreaOf`; one that left is removed.
     pub fn set_owner_areas(&mut self, owner: ItemId, areas: &[AreaDef]) {
-        self.cancel_kanban_owner(owner);
+        self.forget_card_plane(owner);
         let Some(owner_row) = self.item_row(owner) else {
             return;
         };
@@ -415,6 +416,7 @@ impl<H: Host> Stage<H> {
     /// new targets.
     pub(crate) fn owner_moved(&mut self, owner: ItemId) {
         self.cancel_kanban_owner(owner);
+        self.publish_card_plane(owner);
         // A container's members take their places again; a member takes the place it was
         // dropped at (DS-123).
         self.layout_moved(owner);
@@ -874,6 +876,8 @@ impl<H: Host> Stage<H> {
     /// the owner's other cards close up. An owner's own Area and the Areas inside it leave the
     /// world, and its cards are returned, to be removed with it.
     pub(crate) fn cards_forget(&mut self, item: ItemId) -> Vec<ItemId> {
+        self.clear_kanban_edge(item);
+        self.forget_card_plane(item);
         self.cards.bound.retain(|_, i| *i != item);
         // An element a drawn Area made a body leaves the world with it (DS-130).
         if let Some(row) = self.item_row(item)
@@ -991,6 +995,7 @@ impl<H: Host> Stage<H> {
             Some(l) => self.graph_start(owner, l),
             None => self.graph_stop(owner),
         }
+        self.publish_card_plane(owner);
         self.place_cards(owner);
     }
 
@@ -1390,6 +1395,7 @@ impl<H: Host> Stage<H> {
         let s = p.scale as f64;
         let tl = [p.pos[0] - h[0] as f64 * s, p.pos[1] - h[1] as f64 * s];
         for (item, centre, size) in targets {
+            if self.holds_kanban_plane(item) { continue; }
             let Some(row) = self.item_row(item) else {
                 continue;
             };

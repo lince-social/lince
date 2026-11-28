@@ -752,6 +752,15 @@ impl<H: Host> Stage<H> {
     }
 
     fn hit_with(&self, o: usize, pos: [f64; 2], wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
+        self.hit_skipping(o, pos, wheel, held, None)
+    }
+
+    pub(crate) fn card_drop_hit(&self, o: usize, pos: [f64; 2], view: u32, card: Row) -> Option<Hit> {
+        let held = self.seat.held.get(o).filter(|h| !h.is_empty());
+        self.confined_hit(o, pos).or_else(|| self.hit_skipping(o, pos, false, held, Some((view, card))))
+    }
+
+    fn hit_skipping(&self, o: usize, pos: [f64; 2], wheel: bool, held: Option<&HeldBack>, skip: Option<(u32, Row)>) -> Option<Hit> {
         let out = self.outputs.get(o)?;
         // While three fingers slide another workspace onto the output, nothing on it takes the
         // pointer: nothing is half-switched (DS-55).
@@ -775,6 +784,9 @@ impl<H: Host> Stage<H> {
             }
             // A spatial view picks along its camera's ray (the 3D workstream's DW-19).
             if self.is_spatial(v) {
+                if let Some((_, row)) = skip.filter(|s| s.0 == v) {
+                    return Some(self.spatial_hit_inner(o, v, pos, wheel, held, Some(row)));
+                }
                 return Some(self.spatial_hit(o, v, pos, wheel, held));
             }
             let camera = match held.and_then(|h| h.get(HeldKey::Camera(v))) {
@@ -2281,6 +2293,7 @@ impl<H: Host> Stage<H> {
                 self.user_camera(view, centre, zoom);
             }
             Grab::Move { row, view, offset, start } => {
+                if self.move_kanban_plane(row, view, o, pos) { return; }
                 let world = self.view_point(view, pos);
                 self.move_row(row, world[0] - offset[0], world[1] - offset[1]);
                 self.hold_moved(row);
@@ -2546,7 +2559,7 @@ impl<H: Host> Stage<H> {
                 self.seat.drag_button = btn;
                 // The rest of the selection moves with it (`05al` §5, DS-44).
                 self.seat.moving = self.companions(o, row);
-                if btn == button::LEFT { self.kanban_pressed(row, view, seq); }
+                if btn == button::LEFT { self.kanban_pressed(row, view, seq, pos); }
                 self.lift_result_rows(row);
                 // A graph card is held in Dynamics: kinematic, pushing its neighbours (`05d` §4);
                 // so is every graph card among its companions, which move with it (DS-62).
@@ -2641,6 +2654,7 @@ impl<H: Host> Stage<H> {
                     self.cancel_kanban_drag();
                 }
                 self.counters.gestures_ended += 1;
+                if self.end_kanban_plane(row) { self.drop_result_rows(); return; }
                 // A held graph card joins the layout again, and so do its held companions.
                 self.release_body(row);
                 for k in 0..self.seat.moving.len() {
@@ -2773,6 +2787,11 @@ impl<H: Host> Stage<H> {
         let mut rows: Vec<Row> = Vec::new();
         match std::mem::replace(&mut self.seat.grab, Grab::None) {
             Grab::Move { row, view, start, .. } => {
+                if self.end_kanban_plane(row) {
+                    self.counters.gestures_ended += 1;
+                    self.drop_result_rows();
+                    return;
+                }
                 self.move_row(row, start[0], start[1]);
                 self.hold_moved(row);
                 if let ContentRef::Native(item) = self.shell.placements.content[row as usize] {

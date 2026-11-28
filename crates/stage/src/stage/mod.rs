@@ -2002,7 +2002,11 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Despawn { owner, keys } => self.despawn_cards(owner, &keys),
                 ShellRequest::Reorder { owner, rows } => self.reorder_cards(owner, &rows),
                 ShellRequest::Arrange { owner, arrangement } => self.arrange_cards(owner, arrangement),
-                ShellRequest::Areas { owner, areas } => self.set_owner_areas(owner, &areas),
+                ShellRequest::KanbanArea { owner, area, exclude_right_edge, oriented } => self.set_kanban_area(owner, *area, exclude_right_edge, oriented),
+                ShellRequest::Areas { owner, areas } => {
+                    self.clear_kanban_edge(owner);
+                    self.set_owner_areas(owner, &areas);
+                }
                 ShellRequest::SetSummary { item, title, colour } => self.set_card_summary(item, title, colour),
                 ShellRequest::Cover { item, output, rect, layer } => self.cover(item, output, rect, layer),
                 ShellRequest::Visible { item, visible } => self.set_visible(item, visible),

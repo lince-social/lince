@@ -93,6 +93,25 @@ impl AreaRt {
         (z - self.spec.plane).abs() <= self.spec.depth.max(1.0)
     }
 
+    pub fn contains_flat_card_point(&self, frame: lince_wire::Pose, point: [f64; 3]) -> bool {
+        frame.pos[2] == 0. && !frame.is_rotated() && frame.scale.is_finite() && frame.scale > 0.
+            && point[2] >= -(self.spec.depth * f64::from(frame.scale)) - 1e-7 && point[2] <= 1e-7
+            && self.in_shape(point, false)
+    }
+
+    /// A Kanban volume extends inward from its oriented face. Test the
+    /// authored aperture in owner units after undoing the full placement pose.
+    pub fn contains_card_point(&self, frame: lince_wire::Pose, point: [f64; 3]) -> bool {
+        if !frame.scale.is_finite() || frame.scale <= 0.0 { return false; }
+        let rotation = lince_wire::dynamics::rotation_matrix(frame.rot);
+        let delta = std::array::from_fn::<_, 3, _>(|i| point[i] - frame.pos[i]);
+        let local = std::array::from_fn(|axis| (0..3).map(|i| delta[i] * rotation[i][axis]).sum::<f64>() / f64::from(frame.scale));
+        // The rendered basis is a unit f32 quaternion. Its last-bit error
+        // scales with distance along the face, even for a point on that face.
+        let epsilon = 1e-7 + 2. * f64::from(f32::EPSILON) * (local[0].abs() + local[1].abs());
+        local[2] >= -self.spec.depth - epsilon && local[2] <= epsilon && self.in_shape(local, false)
+    }
+
     /// Is the point inside the drawn shape? (Membership, triggers, scale, immunity.)
     pub fn in_shape(&self, p: [f64; 3], spatial: bool) -> bool {
         let q = [p[0], p[1]];

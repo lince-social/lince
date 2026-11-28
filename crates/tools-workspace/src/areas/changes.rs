@@ -317,7 +317,7 @@ impl Standing {
             Standing::Unconfigured => "Choose a filter and at least one valid entry or exit change.",
             Standing::SwitchedOff => "Boundary changes switched off.",
             Standing::AreaOff => "Property changes inactive. The Area is off; turn it on to change Records.",
-            Standing::UnsupportedPlane => "Record crossings need an unpinned Area aligned with the workspace canvas at elevation zero.",
+            Standing::UnsupportedPlane => "Record crossings need a local workspace Area. Screen-pinned Areas cannot receive a card crossing.",
             Standing::Draft => "Property changes inactive after an edit that was not saved. Fix the marked field, or press Escape in it.",
             Standing::NoCell => "Connect to a Cell to enable property changes.",
             Standing::Preview => "Preview ready. Enabled property changes allow future crossings to change matching Records. Records already inside stay unchanged until they cross a boundary.",

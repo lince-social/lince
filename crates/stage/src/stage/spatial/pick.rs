@@ -93,7 +93,7 @@ impl<H: Host> Stage<H> {
     /// met first is its placement's item; else the background.
     pub(crate) fn spatial_hit(&self, o: usize, v: u32, pos: [f64; 2], wheel: bool, held: Option<&HeldBack>) -> Hit {
         let t0 = now_ns();
-        let hit = self.spatial_hit_inner(o, v, pos, wheel, held);
+        let hit = self.spatial_hit_inner(o, v, pos, wheel, held, None);
         let ns = now_ns().saturating_sub(t0);
         let mut s = self.spatial.picks.get();
         (s.n, s.total_ns, s.max_ns, s.last_ns) = (s.n + 1, s.total_ns + ns, s.max_ns.max(ns), ns);
@@ -101,7 +101,7 @@ impl<H: Host> Stage<H> {
         hit
     }
 
-    fn spatial_hit_inner(&self, o: usize, v: u32, pos: [f64; 2], wheel: bool, held: Option<&HeldBack>) -> Hit {
+    pub(crate) fn spatial_hit_inner(&self, o: usize, v: u32, pos: [f64; 2], wheel: bool, held: Option<&HeldBack>, skip: Option<Row>) -> Hit {
         let view = &self.shell.views[v as usize];
         let Some(sv) = self.spatial.view(v) else {
             return Hit::Background { view: v, world: [0.0; 2] };
@@ -120,6 +120,7 @@ impl<H: Host> Stage<H> {
         // The faces the ray meets, nearest first; at equal distance the one drawn later (above).
         let mut faces: Vec<(f64, usize, [f32; 2])> = Vec::new();
         for (k, vr) in view.visible.iter().enumerate() {
+            if Some(vr.row) == skip { continue; }
             let i = vr.row as usize;
             if vr.lod == Lod::Hidden || pl.flags[i] & (pl_flags::REMOVED | pl_flags::HIDDEN) != 0 || pl.workspace[i] != view.workspace {
                 continue;

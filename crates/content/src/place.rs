@@ -82,6 +82,10 @@ impl World {
         self.shell.push(ShellRequest::CardAnchors { owner, points });
     }
 
+    pub fn kanban_area(&mut self, owner: ItemId, area: AreaDef, exclude_right_edge: bool, oriented: bool) {
+        self.shell.push(ShellRequest::KanbanArea { owner, area: Box::new(area), exclude_right_edge, oriented });
+    }
+
     pub fn areas(&mut self, owner: ItemId, areas: Vec<AreaDef>) {
         self.shell.push(ShellRequest::Areas { owner, areas });
     }
@@ -161,6 +165,15 @@ impl World {
                     }
                 }
             }
+        }
+    }
+
+    pub(crate) fn card_plane_gone(&mut self, item: ItemId, area: AreaId) {
+        let Some(o) = self.placed.get_mut(&item) else { return };
+        if o.areas.get(&0).is_some_and(|a| a.1 == area) {
+            o.areas.remove(&0);
+            o.rules_sent.remove(&0);
+            if let Some(s) = self.placed_sig { crate::reactive::RtExt::notify(self, s); }
         }
     }
 

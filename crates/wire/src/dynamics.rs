@@ -626,6 +626,14 @@ pub fn rotation_matrix(q: [f32; 4]) -> [[f64; 3]; 3] {
     ]
 }
 
+/// The frame of a visible Kanban column. Ordinary flat Areas keep their world
+/// XY shape in the body index. Oriented Areas keep their local aperture separately.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CardFace {
+    pub frame: Pose,
+    pub oriented: bool,
+}
+
 /// A released card whose placement is managed by a layout rather than a
 /// physics body. The two samples and their rules are captured by the trusted
 /// local board. Dynamics checks its own areas and rule state before deciding.
@@ -636,8 +644,12 @@ pub struct PlanarDrop {
     pub record: RecordKey,
     pub from: [f64; 3],
     pub to: [f64; 3],
-    pub source: (AreaId, AreaSpec, AreaRules),
-    pub destination: (AreaId, AreaSpec, AreaRules),
+    pub source: (AreaId, AreaSpec, Option<AreaRules>),
+    pub destination: (AreaId, AreaSpec, Option<AreaRules>),
+    /// The exact installed face frames of a spatial pickup and release.
+    pub planes: Option<[CardFace; 2]>,
+    /// Other materialized flat columns with a signed inward volume in this view.
+    pub flat_faces: Vec<(AreaId, Pose, AreaSpec)>,
 }
 
 /// Stage or Content → Dynamics. Body commands are addressed by row (rows are unique across the
@@ -674,6 +686,8 @@ pub enum DynCmd {
     /// An Area's Record rules (Content's data; the physics thread decides with them). Carries
     /// its world because the rules may arrive before the Area.
     SetRules { world: WorldId, area: AreaId, rules: Option<Box<AreaRules>> },
+    /// An oriented Kanban aperture, consulted only for a released derived card.
+    SetCardPlane { world: WorldId, area: AreaId, frame: Pose, spec: Box<AreaSpec> },
     PlanarDrop { world: WorldId, drop: Box<PlanarDrop> },
     /// The links among a world's cards (both ends shown), undirected (R28).
     SetLinks { world: WorldId, links: Arc<[(Row, Row)]> },

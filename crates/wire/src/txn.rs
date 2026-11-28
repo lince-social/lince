@@ -306,6 +306,8 @@ pub enum ShellRequest {
     SetSummary { item: ItemId, title: Arc<str>, colour: u32 },
     /// The Areas inside `owner`, replaced whole; each is answered by `UiEvent::AreaOf`.
     Areas { owner: ItemId, areas: Vec<AreaDef> },
+    /// A drawn Kanban column whose materialized cards inhabit its oriented face.
+    KanbanArea { owner: ItemId, area: Box<AreaDef>, exclude_right_edge: bool, oriented: bool },
     /// Shorthand of `Pin` (when the element is not pinned yet), `Fill { Some(rect) }` and
     /// `Layer`; `output` is not used: an element fills the screen of the output that shows its
     /// workspace. Kept until Content's callers move to the three requests.

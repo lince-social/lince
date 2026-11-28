@@ -279,6 +279,12 @@ impl Router {
                     self.push(Some(world), WorldCmd::SetArea { area, spec });
                 }
             }
+            DynCmd::SetCardPlane { world, area, frame, spec } => {
+                if self.worlds.contains_key(&world) {
+                    self.area_world.insert(area, world);
+                    self.push(Some(world), WorldCmd::SetCardPlane { area, frame, spec });
+                }
+            }
             DynCmd::RemoveArea { area } => {
                 let w = self.area_world.remove(&area);
                 self.push(w, WorldCmd::RemoveArea { area });

@@ -152,7 +152,7 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
     }
     let scope=w.kept_scope(item);let id=r.id.clone();let cfg=region::config(&r).unwrap_or_default();
     let remote_filter=remote::boundary(n).0;
-    if slot>0 && !spatial && remote::boundary(n)==(false,false) && !n.settings.iter().any(|(k,_)|k.as_ref()==crate::practice::KEY) {
+    if slot>0 && !screen_pinned && remote::boundary(n)==(false,false) && !n.settings.iter().any(|(k,_)|k.as_ref()==crate::practice::KEY) {
         w.within(scope, |w| super::gesture::attach(w,item,*owner,n.placement.pid,ws));
     }
     w.within(scope,|w|{

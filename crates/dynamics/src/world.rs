@@ -162,6 +162,7 @@ pub enum WorldCmd {
     /// Dropped. `vel`: given, or `None` for the velocity of the drag; `cancel` (Escape): back
     /// to where it was picked up, nothing written.
     Release { row: Row, vel: Option<[f64; 3]>, cancel: bool },
+    SetCardPlane { area: AreaId, frame: Pose, spec: Box<AreaSpec> },
     SetArea { area: AreaId, spec: Box<AreaSpec> },
     RemoveArea { area: AreaId },
     SetRules { area: AreaId, rules: Option<Box<AreaRules>> },
@@ -196,6 +197,7 @@ impl WorldCmd {
             WorldCmd::Move { .. } => "move",
             WorldCmd::Hold { .. } => "hold",
             WorldCmd::Release { .. } => "release",
+            WorldCmd::SetCardPlane { .. } => "card-plane",
             WorldCmd::SetArea { .. } => "set-area",
             WorldCmd::RemoveArea { .. } => "remove-area",
             WorldCmd::SetRules { .. } => "set-rules",
@@ -631,6 +633,7 @@ pub struct World {
     free: Vec<u32>,
     rows: FxHashMap<Row, u32>,
     areas: Areas,
+    card_planes: FxHashMap<AreaId, (Pose, crate::areas::AreaRt)>,
     /// Sorted by Area id.
     graphs: Vec<Graph>,
     /// (min, max), sorted, each once.
@@ -690,6 +693,7 @@ impl World {
             free: Vec::new(),
             rows: FxHashMap::default(),
             areas: Areas::default(),
+            card_planes: FxHashMap::default(),
             graphs: Vec::new(),
             links: Vec::new(),
             links_changed: false,
@@ -981,6 +985,9 @@ impl World {
             WorldCmd::Move { row, pose } => self.move_body(row, pose, out),
             WorldCmd::Hold { row, target } => self.hold(row, target, out),
             WorldCmd::Release { row, vel, cancel } => self.release(row, vel, cancel, out),
+            WorldCmd::SetCardPlane { area, frame, spec } => {
+                self.card_planes.insert(area, (frame, crate::areas::AreaRt::new(area, *spec)));
+            }
             WorldCmd::SetArea { area, spec } => self.set_area(area, *spec, out),
             WorldCmd::RemoveArea { area } => self.remove_area(area, out),
             WorldCmd::SetRules { area, rules } => self.set_rules(area, rules),
@@ -1462,6 +1469,11 @@ impl World {
     }
 
     fn remove_area(&mut self, id: AreaId, out: &mut Outbox) {
+        if self.card_planes.remove(&id).is_some() {
+            self.rules.remove(&id);
+            self.eligible_inside.retain(|e| e.0 != id);
+            return;
+        }
         let Some(old) = self.areas.remove(id) else { return };
         if let Some(g) = self.graph_index(id) {
             self.graphs.remove(g);
@@ -1750,24 +1762,41 @@ impl World {
     fn planar_drop(&mut self, drop: lince_wire::dynamics::PlanarDrop, out: &mut Outbox) {
         let source = drop.source.0;
         let destination = drop.destination.0;
-        if source == destination || self.settings.spatial || self.settings.rules_paused
+        if source == destination || (drop.planes.is_none() && self.settings.spatial) || self.settings.rules_paused
             || self.slot_of(drop.row).is_some() || !self.record_inside(drop.record).is_empty() {
             return;
         }
-        for (id, spec, rules) in [&drop.source, &drop.destination] {
-            if self.areas.get(*id).is_none_or(|a| !a.is_active() || a.spec != *spec)
-                || self.rules.get(id) != Some(rules) || !rules.enabled
-                || rules.filter.as_ref().is_some_and(|f| !f.contains(drop.record))
+        for (index, (id, spec, rules)) in [&drop.source, &drop.destination].into_iter().enumerate() {
+            let area = match drop.planes {
+                Some(faces) if faces[index].oriented => self.card_planes.get(id).filter(|(f, _)| *f == faces[index].frame).map(|(_, a)| a),
+                Some(faces) if !drop.flat_faces.iter().any(|(a, f, s)| a == id && *f == faces[index].frame && s == spec) => return,
+                _ => self.areas.get(*id),
+            };
+            if area.is_none_or(|a| !a.is_active() || a.spec != *spec)
+                || self.rules.get(id) != rules.as_ref()
+                || rules.as_ref().is_some_and(|r| !r.enabled || r.filter.as_ref().is_some_and(|f| !f.contains(drop.record)))
                 || self.trig.paused(*id).is_some() || self.trig.suspended(*id).is_some() {
                 return;
             }
         }
+        if drop.flat_faces.iter().any(|(id, frame, spec)|
+            frame.is_rotated() || frame.pos[2] != 0. || self.areas.get(*id).is_none_or(|a| a.spec != *spec)) { return; }
         // A crossing through an unrelated armed Area needs the full body
         // membership history. Leave those moves to Dynamics-owned placements.
         let armed_at = |point| {
             let mut inside = Vec::new();
-            self.areas.membership(point, false, &mut inside, &mut Vec::new(), &mut Vec::new());
-            inside.retain(|id| self.rules.get(id).is_some_and(|r| r.enabled && (r.entry.is_some() || r.leaving.is_some())));
+            self.areas.membership(point, drop.planes.is_some(), &mut inside, &mut Vec::new(), &mut Vec::new());
+            if drop.planes.is_some() {
+                for (id, frame, _) in &drop.flat_faces {
+                    inside.retain(|a| a != id);
+                    if self.areas.get(*id).is_some_and(|a| a.is_active() && a.contains_flat_card_point(*frame, point)) {
+                        inside.push(*id);
+                    }
+                }
+                inside.extend(self.card_planes.iter().filter_map(|(id, (pose, area))|
+                    (area.is_active() && area.contains_card_point(*pose, point)).then_some(*id)));
+            }
+            inside.retain(|id| *id == source || *id == destination || self.rules.get(id).is_some_and(|r| r.enabled && (r.entry.is_some() || r.leaving.is_some())));
             inside
         };
         if armed_at(drop.from) != [source] || armed_at(drop.to) != [destination] { return; }

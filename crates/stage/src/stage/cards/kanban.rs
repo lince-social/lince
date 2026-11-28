@@ -1,5 +1,7 @@
 //! Pointer receipts for authored Kanban columns. Only the Stage owns the
 //! initiating grab. A text drop, layout change or saved placement cannot enter here.
+mod spatial;
+mod flat;
 use super::*;
 use crate::shell::placements::{ContentRef, pl_flags};
 use lince_scene::Pid;
@@ -11,6 +13,8 @@ pub struct ColumnArea {
     pub key: u32,
     pub id: AreaId,
     pub spec: AreaSpec,
+    pub frame: Option<Pose>,
+    pub oriented: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +26,8 @@ pub struct CardPoint {
     pub record: u64,
     pub centre: [f64; 3],
     pub areas: Vec<ColumnArea>,
+    /// The first input-taking spatial face under the pickup or release.
+    pub picked: Option<(ItemId, [f64; 3])>,
 }
 
 #[derive(Clone, Debug)]
@@ -50,6 +56,9 @@ struct Drag {
 #[derive(Default)]
 pub(super) struct Watch {
     columns: HashMap<ItemId, Column>,
+    planes: HashMap<ItemId, spatial::Plane>,
+    flat_edges: HashMap<ItemId, bool>,
+    held_plane: Option<spatial::HeldPlane>,
     drag: Option<Drag>,
     released: Option<(Pid, u32, Arc<AtomicBool>)>,
 }
@@ -91,12 +100,14 @@ impl<H: Host> Stage<H> {
         }
         if let Some(drag) = self.cards.kanban.drag.take() {
             drag.gesture.alive.store(false, Ordering::Release);
+            self.restore_kanban_plane();
         }
     }
 
     fn kanban_point(&self, row: Row, view: u32) -> Option<(Pid, CardPoint)> {
         let view_data = self.shell.views.get(view as usize)?;
-        if self.is_spatial(view) || view_data.preview || view_data.is_hole() || view_data.is_overlay()
+        let spatial = self.is_spatial(view);
+        if view_data.preview || view_data.is_hole() || view_data.is_overlay()
             || !self.seat.moving.is_empty() || self.is_graph_body(row) || self.tiled_member(row) {
             return None;
         }
@@ -105,7 +116,8 @@ impl<H: Host> Stage<H> {
             let pose = slots.resolved[r];
             slots.workspace[r] == view_data.workspace && slots.flags[r] & pl_flags::LIVE_SLOT != 0
                 && slots.flags[r] & (pl_flags::HIDDEN | pl_flags::REMOVED | pl_flags::PINNED | pl_flags::ANCHORED) == 0
-                && pose.pos[2] == 0.0 && !pose.is_rotated() && pose.scale.is_finite() && pose.scale > 0.0
+                && (spatial || (pose.pos[2] == 0.0 && !pose.is_rotated())) && pose.pos.iter().all(|x| x.is_finite())
+                && pose.rot.iter().all(|x| x.is_finite()) && pose.scale.is_finite() && pose.scale > 0.0
         };
         if !eligible(row as usize) { return None; }
         let ContentRef::Native(item) = slots.content[row as usize] else { return None };
@@ -121,6 +133,17 @@ impl<H: Host> Stage<H> {
             return None;
         }
         let mut areas = Vec::new();
+        if spatial {
+            for (&item, plane) in &self.cards.kanban.planes {
+                let Some(r) = self.item_row(item) else { continue };
+                if slots.workspace[r as usize] != view_data.workspace || !eligible(r as usize) { continue; }
+                if let Some((id, frame, spec)) = &plane.installed {
+                    if *frame != slots.resolved[r as usize] || !spec.active { continue; }
+                    if areas.len() >= 256 { return None; }
+                    areas.push(ColumnArea { owner: item, key: 0, id: *id, spec: spec.clone(), frame: Some(*frame), oriented: true });
+                }
+            }
+        }
         for (&area_owner, group) in &self.cards.owners {
             let Some(r) = self.item_row(area_owner) else { continue };
             if slots.workspace[r as usize] != view_data.workspace { continue; }
@@ -130,17 +153,30 @@ impl<H: Host> Stage<H> {
                 if areas.len() >= 256 { return None; }
                 // Only flat, visible areas can supply a board column. Retain other
                 // areas as potential conflicting triggers for the Content gate.
-                if self.cards.kanban.columns.get(&area_owner).is_some_and(|c| c.board == board)
+                if !spatial && self.cards.kanban.columns.get(&area_owner).is_some_and(|c| c.board == board)
                     && !eligible(r as usize) { return None; }
-                areas.push(ColumnArea { owner: area_owner, key: *key, id: *id, spec });
+                if spatial && self.cards.kanban.columns.contains_key(&area_owner)
+                    && let Some(area) = self.flat_kanban_area(area_owner, *key, *id, definition) {
+                    areas.push(area);
+                } else {
+                    areas.push(ColumnArea { owner: area_owner, key: *key, id: *id, spec, frame: None, oriented: false });
+                }
             }
         }
+        if spatial && !areas.iter().any(|a| a.owner == owner && a.frame.is_some()) { return None; }
         areas.sort_unstable_by_key(|a| a.id);
-        Some((board, CardPoint { row, owner, item, key: card.key, record: card.record, centre: slots.resolved[row as usize].pos, areas }))
+        Some((board, CardPoint { row, owner, item, key: card.key, record: card.record, centre: slots.resolved[row as usize].pos, areas, picked: None }))
     }
 
-    pub(crate) fn kanban_pressed(&mut self, row: Row, view: u32, press: u64) {
-        let Some((board, point)) = self.kanban_point(row, view) else { return };
+    pub(crate) fn kanban_pressed(&mut self, row: Row, view: u32, press: u64, pos: [f64; 2]) {
+        let Some((board, mut point)) = self.kanban_point(row, view) else { return };
+        if self.is_spatial(view) {
+            let Some((held, centre, pointer)) = self.pickup_kanban_plane(board, &point, view, pos) else { return };
+            point.centre = centre;
+            point.picked = Some((point.owner, pointer));
+            self.stop_row_slide(row);
+            self.cards.kanban.held_plane = Some(held);
+        }
         let gesture = CardGesture { press, point, released: false, alive: Arc::new(AtomicBool::new(true)),
             deadline: Instant::now() + Duration::from_secs(30) };
         (self.cards.kanban.columns[&gesture.point.owner].observe)(gesture.clone());
@@ -149,7 +185,14 @@ impl<H: Host> Stage<H> {
 
     pub(crate) fn kanban_released(&mut self, row: Row, view: u32, output: usize, pos: [f64; 2]) {
         let Some(mut drag) = self.cards.kanban.drag.take() else { return };
-        let next = self.kanban_point(row, view);
+        let next = self.kanban_point(row, view).and_then(|(board, mut p)| {
+            if let Some(held) = &self.cards.kanban.held_plane {
+                let (owner, _, centre, pointer) = self.kanban_plane_target(held, view, output, pos)?;
+                p.centre = centre;
+                p.picked = Some((owner, pointer));
+            }
+            Some((board,p))
+        });
         let accepted = drag.row == row && drag.view == view && Instant::now() < drag.gesture.deadline
             && self.view_at(output, pos).is_some_and(|(v, _)| v == view)
             && next.as_ref().is_some_and(|(board, p)| *board == drag.board

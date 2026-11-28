@@ -9,6 +9,7 @@ pub mod arrange;
 pub mod clipboard;
 pub mod containers;
 pub(crate) mod declare;
+pub mod ease;
 pub(crate) mod effects;
 pub(crate) mod focus;
 pub mod files;
@@ -212,6 +213,8 @@ pub struct Shell {
     pub(crate) layouts: containers::Layouts,
     /// The elements drawn Areas made bodies of their workspace's world (DS-130).
     pub(crate) area_bodies: area_bodies::AreaBodies,
+    /// The nodes the Stage eases to their places (DS-131).
+    pub(crate) eases: ease::Eases,
 }
 
 impl Shell {

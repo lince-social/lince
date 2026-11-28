@@ -1914,6 +1914,9 @@ impl<H: Host> Stage<H> {
         // The placements that slide to their places: stepped once per refresh while one is on
         // its way (shell's DS-122; one branch while there is none).
         any |= self.row_slides_due();
+        // The nodes that ease to their places: stepped the same way (shell's DS-131; one branch
+        // while there is none).
+        any |= self.eases_due();
         // The elements drawn Areas make bodies: looked at again where something changed, and
         // saved once their world rests (shell's DS-130; one branch while no drawn Area is on).
         any |= self.area_bodies_due();
@@ -2074,14 +2077,21 @@ impl<H: Host> Stage<H> {
                     }
                     PropPatch::SetLocal { slot, xf } => {
                         nodes.set_local(slot, xf, &mut write);
-                        // A node the Stage was turning rests there (shell's DS-94).
+                        // A node the Stage was turning rests there (shell's DS-94), and one it was
+                        // easing too (shell's DS-131).
                         self.shell.spins.forget(slot);
+                        self.shell.eases.forget(slot);
                     }
-                    PropPatch::Spin { slot, xf, pivot, rate, epoch, radius, upright } => self.set_spin(upd.item, slot, xf, pivot, rate, epoch, radius, upright),
+                    PropPatch::Spin { slot, xf, pivot, rate, epoch, radius, upright } => {
+                        self.shell.eases.forget(slot);
+                        self.set_spin(upd.item, slot, xf, pivot, rate, epoch, radius, upright);
+                    }
+                    PropPatch::Ease { slot, from, to, opacity, omega, epoch, reach } => self.set_ease(upd.item, slot, from, to, opacity, omega, epoch, reach),
                     PropPatch::SetOpacity { slot, opacity } => nodes.set_opacity(slot, opacity, &mut write),
                     PropPatch::Remove { slot } => {
                         nodes.remove(slot);
                         self.shell.spins.forget(slot);
+                        self.shell.eases.forget(slot);
                         items[upd.item as usize].inner_slots.retain(|&s| s != slot);
                         self.retire_to_content(FreeMsg::Inner(slot));
                     }

@@ -755,6 +755,24 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
         }
         _ => {}
     }
+    // A node the Stage eases (`World::ease`): told when the move or the node's place changes — a
+    // move told again goes on from the clock, and one that is over puts the node at its end.
+    // When it is taken away, the node rests at its own transform again, opaque.
+    match o.ease.filter(|_| o.spin.is_none()) {
+        Some(e) if !o.added || moved || o.ease_sent != Some(e) => {
+            let at = |a: [f32; 6]| [a[0], a[1], a[2], a[3], a[4] + pos[0], a[5] + pos[1]];
+            props.push(PropPatch::Ease { slot: o.slot, from: at(e.from), to: at(e.to), opacity: e.opacity, omega: e.omega, epoch: e.epoch, reach: e.reach });
+            o2.ease_sent = Some(e);
+        }
+        None if o.ease_sent.is_some() => {
+            if o.spin.is_none() {
+                props.push(PropPatch::SetLocal { slot: o.slot, xf });
+            }
+            props.push(PropPatch::SetOpacity { slot: o.slot, opacity: 1.0 });
+            o2.ease_sent = None;
+        }
+        _ => {}
+    }
     o2.xf = pos;
     o2.parent_slot = parent_slot;
     if scroll {

@@ -96,6 +96,53 @@ pub struct Owner {
     /// The turn the Stage gives the node (`World::spin`), and the one last sent.
     pub spin: Option<Spin>,
     pub spin_sent: Option<Spin>,
+    /// The move the Stage eases the node through (`World::ease`), and the one last sent.
+    pub ease: Option<Ease>,
+    pub ease_sent: Option<Ease>,
+}
+
+/// A move the Stage eases an owner node through, once (`World::ease`; `PropPatch::Ease`, stage
+/// DS-131): from one transform and opacity to another, on a spring that starts at `epoch`. The
+/// two transforms are affines over the node's own box — column major `[c0.x, c0.y, c1.x, c1.y,
+/// t.x, t.y]`, px from the node's top-left corner; [`Ease::PLACE`] is the node at its own place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ease {
+    /// The node as the move starts.
+    pub from: [f32; 6],
+    /// The node as it ends: [`Ease::PLACE`] for one that comes to its place.
+    pub to: [f32; 6],
+    /// Its opacity at the start and at the end; it keeps the second afterwards.
+    pub opacity: [f32; 2],
+    /// The spring's frequency, per second (1–120): at 12 a move is done in about 0.7 s.
+    pub omega: f32,
+    /// When the move starts, on `lince_wire::time::now_ns`'s clock.
+    pub epoch: lince_wire::Ns,
+    /// How far outside its item's box the node's content may show on the way, px.
+    pub reach: f32,
+}
+
+impl Ease {
+    /// The node at its own place: the identity.
+    pub const PLACE: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+    /// A move by `d` px: the node's own place, shifted.
+    pub fn moved(d: [f32; 2]) -> [f32; 6] {
+        [1.0, 0.0, 0.0, 1.0, d[0], d[1]]
+    }
+
+    /// The node's own place scaled by `k` about point `c` of its box: a dial's band at another
+    /// radius is its arc scaled about the dial's centre.
+    pub fn scaled(k: f32, c: [f32; 2]) -> [f32; 6] {
+        [k, 0.0, 0.0, k, c[0] * (1.0 - k), c[1] * (1.0 - k)]
+    }
+
+    /// The node's own place turned by `angle` radians about point `c` of its box, positive
+    /// clockwise on the screen.
+    pub fn turned(angle: f64, c: [f32; 2]) -> [f32; 6] {
+        let (s, k) = angle.sin_cos();
+        let (s, k) = (s as f32, k as f32);
+        [k, s, -s, k, c[0] - (k * c[0] - s * c[1]), c[1] - (s * c[0] + k * c[1])]
+    }
 }
 
 /// A turn at a constant rate that the Stage gives an owner node (`World::spin`; `PropPatch::Spin`,
@@ -1090,6 +1137,21 @@ impl World {
             && o.spin != spin
         {
             o.spin = spin;
+            self.moved_owners.insert(n);
+        }
+    }
+
+    /// The Stage eases owner node `n` — one made by [`World::owner_node`] — through a move, once
+    /// (`PropPatch::Ease`, stage DS-131): the node is encoded once, as at its own place, and
+    /// the Stage writes its transform and its opacity on the way; nothing is encoded or sent
+    /// again. `None`: it rests at its own place, opaque. A new ease replaces the one under way;
+    /// a node the Stage turns ([`World::spin`]) is not eased. Nothing for a node that is no
+    /// owner.
+    pub fn ease(&mut self, n: NodeIdx, ease: Option<Ease>) {
+        if let Some(o) = self.owners.get_mut(&n)
+            && o.ease != ease
+        {
+            o.ease = ease;
             self.moved_owners.insert(n);
         }
     }

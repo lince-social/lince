@@ -185,6 +185,19 @@ pub enum PropPatch {
     /// A `rate` of 0 (or one that is no number) leaves the node at `xf`. A later `SetLocal`,
     /// `Spin` or `Remove` of the slot replaces it.
     Spin { slot: u32, xf: [f32; 6], pivot: [f32; 2], rate: f64, epoch: Ns, radius: f32, upright: bool },
+    /// The Stage eases node `slot` to its place (stage DS-131): its local transform goes from
+    /// `from` to `to` (each as [`PropPatch::SetLocal`]'s) and its opacity from `opacity[0]` to
+    /// `opacity[1]`, on a critically damped spring of frequency `omega` (per second, 1–120) that
+    /// starts at rest at `epoch`, on the clock both threads read ([`crate::time::now_ns`]); the
+    /// transform is weighed entry by entry, so a move and a uniform scale about a point are
+    /// exact. `reach`: how far outside its item's box the node's content may show on the way,
+    /// px of the item (the Stage damages that much).
+    ///
+    /// The Stage writes the node at most once per refresh of an output that shows the item,
+    /// from the clock each time; nothing is encoded again, nothing runs once it has arrived,
+    /// and a node nobody can see takes its end at once. A later `SetLocal`, `Spin`, `Ease` or
+    /// `Remove` of the slot replaces it; the node keeps `opacity[1]` afterwards.
+    Ease { slot: u32, from: [f32; 6], to: [f32; 6], opacity: [f32; 2], omega: f32, epoch: Ns, reach: f32 },
     /// New opacity of an existing node.
     SetOpacity { slot: u32, opacity: f32 },
     Remove { slot: u32 },

@@ -90,8 +90,8 @@ impl<H: Host> Stage<H> {
     }
 
     /// The shortest refresh period among the presentable outputs that show `row`'s workspace, if
-    /// the row is there to be seen.
-    fn row_slide_period(&self, row: Row) -> Option<Ns> {
+    /// the row is there to be seen. (Also the cadence of a node's ease, DS-131.)
+    pub(crate) fn row_slide_period(&self, row: Row) -> Option<Ns> {
         let i = row as usize;
         let pl = &self.shell.placements;
         if i >= pl.flags.len() || pl.flags[i] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0 {

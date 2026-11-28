@@ -688,10 +688,11 @@ impl<H: Host> Stage<H> {
         view_point_with(view, &view.camera, pos)
     }
 
-    /// The topmost view of output `o` that shows the workspace of `row` (not a preview of it).
+    /// The topmost view of output `o` that shows the workspace of `row` (not a preview of it; a
+    /// workspace hole that shows it does count, DR-110: its items take the pointer through it).
     fn view_of_row(&self, o: usize, row: Row) -> Option<u32> {
         let ws = *self.shell.placements.workspace.get(row as usize)?;
-        self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && !self.shell.views[v as usize].preview)
+        self.outputs.get(o)?.views.iter().rev().copied().find(|&v| self.shell.views[v as usize].workspace == ws && (!self.shell.views[v as usize].preview || self.shell.views[v as usize].is_hole()))
     }
 
     /// An overlay view on `output` showing `workspace` (a screen layer: the bell, panels,
@@ -3247,6 +3248,11 @@ impl<H: Host> Stage<H> {
         // A placement on its way to its place is stepped again at its output's next refresh
         // (DS-122).
         let d = match (d, self.shell.slides.next) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        // A node on its way to its place is stepped the same way (DS-131).
+        let d = match (d, self.shell.eases.next) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };

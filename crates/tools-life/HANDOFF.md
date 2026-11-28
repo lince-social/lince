@@ -115,10 +115,6 @@ deleted: the next agent's first build is a full one, and lince-next's builds go 
 
 ## Next steps (in order)
 
-0. A small one first: a reading waits its second before it looks for a change, so a change that arrives
-   just after an evaluation shows up to a second late (measured: 1,007 ms). In `adapter/life/karma_runs.rs`
-   `Read::start`, wait for `ctx.changed()` first and sleep only what is left of the second since the last
-   evaluation; the real-Cell test then shows the write's value at once.
 0b. The operations the tutorial confirms (the Program's P-81 maps the names tools report with
    `World::report_operation` to `lince_practice::Operation`s): Life reports "simulate unsaved rules"
    (`PreviewRule`, mapped) and "complete a scheduled entry" (no lesson uses it; it only lets the tutorial

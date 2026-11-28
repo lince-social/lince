@@ -354,15 +354,16 @@ fn a_reading_follows_the_cells_data_until_it_is_stopped() {
     let first = c.wait("the reading", |b| value(b, 30).is_some());
     let answered = t0.elapsed();
     assert_eq!(value(&first, 30), Some(Some("20".into())));
-    // K50: it follows the data, with no request from the tool — the first change at once (LF-28:
-    // it waits for a change first, and only a change that follows another within a second waits
-    // for the rest of that second).
+    // K50: it follows the data, with no request from the tool, and at once (LF-28: it waits for a
+    // change first; three are followed at once, then one a second — the event of the Record's own
+    // creation, still on its way when the reading started, is one of them here).
     let t1 = Instant::now();
     c.write(balance, fields::QUANTITY, Value::Int(25));
     let next = c.wait("the new value", |b| value(b, 30).is_some());
     assert_eq!(value(&next, 30), Some(Some("50".into())));
     let followed = t1.elapsed();
-    // A second change right after it is followed too, once that second is over.
+    // A second change right after it is followed too: at once while the burst lasts, else when
+    // its second is over.
     let t2 = Instant::now();
     c.write(balance, fields::QUANTITY, Value::Int(26));
     let again = c.wait("the second new value", |b| value(b, 30).is_some());
@@ -381,5 +382,5 @@ fn a_reading_follows_the_cells_data_until_it_is_stopped() {
         Body::Receipt(Receipt::Done { result: Err(why), .. }) => assert!(!why.is_empty()),
         other => panic!("{other:?}"),
     }
-    println!("A reading on a Cell: first value {:.1} ms; a change followed {:.1} ms after the write; a second change right after it {:.1} ms after its write (at most one a second)", ms(answered), ms(followed), ms(held));
+    println!("A reading on a Cell: first value {:.1} ms; a change followed {:.1} ms after the write; a second change right after it {:.1} ms after its write (three at once, then one a second)", ms(answered), ms(followed), ms(held));
 }

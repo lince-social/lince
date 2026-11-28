@@ -231,6 +231,20 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   view state, not saved. TC62 (the projection preview's panel) is not built: the event carries the Record only
   (LF-10).
 
+- **LF-28 — A reading waits for a change first, and follows three at once** (K48, K50 changed; round 2's open
+  step). Round 2's reading slept its second and only then looked for a change, so a change that came just after
+  an evaluation showed a second late (1,007 ms measured). Now it waits for the Cell's next data event first and
+  then for its turn: three changes are followed at once and one more each second, and the evaluation a reading
+  starts with — its hint opening — does not count. One allowance was tried first and was not enough: on the real
+  Cell the event of the Record's own creation, still on its way when the reading started, used it, and the write
+  that mattered waited out the second again (1,003 ms). A stream of changes still costs one evaluation a second;
+  a change after a quiet moment shows at once (on the real Cell 139 ms after the write, its acceptance included,
+  and a second change 24 ms after its write; a debug build beside other workstreams' builds, load average 10–13).
+  The real-Cell tests now wait on events only — a run's tasks beginning and ending on the Cell's runtime, its
+  receipts, a round trip through the adapter's loop — never on a fixed time, and assert no duration: under load a
+  wait takes as long as it takes. (The practice Simulation's own 5 s real-time limit, which ended a loaded run
+  "Reached the running time limit" with no evaluation, went in 2401622f.)
+
 ## The Time Castle after Content's C-124 (round 2)
 
 - **LF-11 is superseded**: `World::keep_rows_on_reissue` (C-124, `d6940206`) keeps a subscription's rows while

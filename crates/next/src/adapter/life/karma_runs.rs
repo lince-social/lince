@@ -8,12 +8,14 @@
 //! Record's head, a rule's name, else the id), so the tool holds no list of Records to name them.
 //!
 //! A reading is `PreviewKarmaReading`, evaluated at once and again whenever the Cell's data
-//! changes, at most once a second, for as long as the run is under way: each new value is the
-//! run's partial result. Nothing runs while the data rests.
+//! changes, for as long as the run is under way: each new value is the run's partial result. It
+//! waits for a change first and only then for its turn ([`hold`]): three changes are followed at
+//! once and one more each second, so a change after a quiet moment shows at once and a stream of
+//! changes costs one evaluation a second. Nothing runs while the data rests.
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use engine::actions::Action;
 use engine::karma_preview::{Limits, ProposedRule, Report, Request};
@@ -24,8 +26,27 @@ use serde_json::{Value as J, json};
 use super::super::runs::{Run, RunCtx, Work};
 use crate::bus::{Progress, Reply};
 
-/// A reading is evaluated again at most this often (K48).
+/// A reading follows the Cell's changes at most this often, once its burst is spent (K48).
 const READING_EVERY: Duration = Duration::from_secs(1);
+/// How many changes a reading follows at once after a quiet moment. One is not enough: a change
+/// that matters is seldom the only data event — a write is often two, and an earlier write's
+/// event may still be on its way when the hint opens — and whatever came first would make the
+/// change itself wait out the second (LF-28).
+const READING_BURST: u32 = 3;
+
+/// How long a change seen at `now` waits before the reading is evaluated again. `due` is when
+/// the changes followed so far would have been due at one a second (`None`: none followed yet —
+/// the evaluation a reading starts with is its hint opening and does not count); a change may
+/// come up to [`READING_BURST`] − 1 seconds ahead of that.
+fn hold(due: Option<Instant>, now: Instant) -> Duration {
+    let ahead = READING_EVERY * (READING_BURST - 1);
+    due.and_then(|due| due.checked_sub(ahead)).map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
+}
+
+/// When the next change is due at one a second, after one was followed at `now`.
+fn due_after(due: Option<Instant>, now: Instant) -> Instant {
+    due.map_or(now, |due| due.max(now)) + READING_EVERY
+}
 
 /// Life's run parser, for `runs::RUNNERS`: `None` for another tool's spec.
 pub fn run(spec: &str, _record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
@@ -104,6 +125,8 @@ impl Run for Read {
     fn start(self: Box<Self>, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work {
         Box::pin(async move {
             let mut shown: Option<Option<Arc<str>>> = None;
+            // When the changes followed so far would have been due at one a second.
+            let mut due: Option<Instant> = None;
             loop {
                 let value = reading(&engine, &self.0).await?;
                 // An unchanged value sends nothing.
@@ -111,8 +134,13 @@ impl Run for Read {
                     ctx.progress(Progress { partial: Some(Reply::new(Reading { value: value.clone() })), ..Progress::default() });
                     shown = Some(value);
                 }
-                tokio::time::sleep(READING_EVERY).await;
+                // A change first (one that came during the evaluation counts), then its turn.
                 ctx.changed().await;
+                let wait = hold(due, Instant::now());
+                if !wait.is_zero() {
+                    tokio::time::sleep(wait).await;
+                }
+                due = Some(due_after(due, Instant::now()));
             }
         })
     }
@@ -272,6 +300,37 @@ mod tests {
         let copied = SimRequest { copied: Some(r#"{"checks":[],"checks_start_ms":7,"steps":20000,"evidence_bytes":8192}"#.into()), ..request() };
         let r = simulation(&copied, &uid).expect("with copied limits");
         assert_eq!((r.limits.steps, r.limits.evidence_bytes, r.checks_start_ms), (20_000, 8_192, Some(7)));
+    }
+
+    /// K48, LF-28: after a quiet moment three changes are followed at once; a stream of changes
+    /// is followed once a second; a quiet moment gives the burst back.
+    #[test]
+    fn a_reading_follows_three_changes_at_once_and_then_one_a_second() {
+        let t0 = Instant::now() + Duration::from_secs(10);
+        let ms = Duration::from_millis;
+        // A stream of changes, each seen the moment the one before it was evaluated.
+        let (mut due, mut now, mut evaluated) = (None, t0, Vec::new());
+        for _ in 0..6 {
+            now += hold(due, now);
+            due = Some(due_after(due, now));
+            evaluated.push(now - t0);
+        }
+        assert_eq!(evaluated, [ms(0), ms(0), ms(0), ms(1_000), ms(2_000), ms(3_000)]);
+        // A change 10 ms after the hint opened is followed at once, whatever came before it.
+        assert_eq!(hold(None, t0), Duration::ZERO);
+        assert_eq!(hold(Some(due_after(None, t0)), t0 + ms(10)), Duration::ZERO);
+        // With the burst spent, a change waits for what is left of its second.
+        let spent = due;
+        assert_eq!(hold(spent, now + ms(10)), ms(990));
+        assert_eq!(hold(spent, now + ms(1_000)), Duration::ZERO);
+        // Three quiet seconds: three at once again, the fourth waits.
+        let (mut due, mut now) = (spent, now + ms(3_000));
+        for _ in 0..3 {
+            assert_eq!(hold(due, now), Duration::ZERO);
+            due = Some(due_after(due, now));
+            now += ms(1);
+        }
+        assert!(hold(due, now) > ms(900));
     }
 
     #[test]

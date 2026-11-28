@@ -29,6 +29,9 @@ Records saved by uid, RE-20), the Extension Editor, the Dropdown Sand and the Re
 (`crates/next/src/adapter/records.rs`, RE-21, 05997438); the `records.record-castle` kind and its store
 line (295892e8); per-Record view state saved (3db2c1e4); the schema request (939d14c4); the picker's and
 the reference's queries (bf5cc5ed); the `records.dropdown` kind and its store line (b2004741).
+A view or an editor placed by one of these events comes back after a restart (the Program's 86e15dc1:
+`store::restorable` restores every kind a tool crate builds; its test opens a Record's view by
+"open-record" on the null Stage and finds it again).
 
 Tests: `tests/view.rs` (24), `tests/assign.rs` (6), `tests/ext.rs` (16: the editor, its schema form, the
 picker, the Record opened and the Dropdown Sand), `tests/create.rs` (12: the castle), `tests/null_stage.rs`

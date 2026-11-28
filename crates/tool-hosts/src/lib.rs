@@ -516,6 +516,11 @@ impl std::fmt::Debug for DesktopSettings {
     }
 }
 
+// Restored after this file was truncated in the working tree on 28 November (claude's mistake):
+// the four blocks below are as they stood, uncommitted, before it. Other uncommitted keys that
+// stood here are named in `.agents/port-chunks.md`, "Messages between agents": their owner adds
+// them again.
+
 /// An in-memory request to open a map. Private invitation text stays outside the saved scene.
 #[derive(Default, Clone)]
 pub struct MapTarget {

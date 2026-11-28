@@ -1713,11 +1713,6 @@ DR-88).
 - `stage/mod.rs`, the request loop: `ShellRequest::Explain { item, query }` sends `DynCmd::Explain` for the item's placement row (`NO_ROW` for an item with none).
 - Dynamics answers Content itself (`DynContentEvent::Influence`); the Stage keeps nothing.
 
-## From the Compositor workstream (28 November; additive, code only, never run)
-
-- `shell/program_asks.rs` (new, DS-96): what a program asks about its own window — `set_window_parent` (a dialog over its parent, above it, moving with it, in its workspace and screen layer, hidden with it), `program_move` / `program_resize` (the press a window holds becomes the Stage's move or resize grab), `program_maximise` / `program_minimise` (the user's flags), and for desktop automation `asked_command`, `asked_command_busy`, `canvas_workspaces`.
-- Hooks, one line each: `Screen::parents` (`shell/screen.rs`), `window_parents_unmapped` in `input_window_unmapped`, `window_children_follow` in `move_row`'s window branch, `window_children_tick` in `input_tick` (`stage/input.rs`); no GPU-path code, nothing per frame while no window has a parent.
-
 ## From the Program, round 15 (28 November; additive, code only, never compiled or run)
 
 - `Stage::set_background(workspace, Background)` (`stage/mod.rs`, DS-119): the Program gives each workspace its saved background and grid (`crates/next/src/background.rs`). The pattern's strength is left to render (one field, one line of `compose.rs`).
@@ -1726,6 +1721,11 @@ DR-88).
 - `Stage::workspace_of_pid(pid)` (`shell/saved.rs`) and `Stage::ask_window_move(cmd, window, to)` (`shell/moves.rs`, a wrapper of `ask_workspace_move`): the Program's opening rules send a new window to a workspace and move one when the rules are applied again (the Program's P-90).
 
 - `input/bindings.rs`, `desktop_chord`: a hardware key (`hardware_key`: XF86's block, `Print`) passes keyboard focus to the binding table with any modifiers (DS-118): the Program's brightness, volume, media and capture commands ran only while nothing had the keyboard.
+
+## From Areas (28 November; additive, code only, never run)
+
+- `crates/wire/src/cards.rs`: `AreaDef::drawn: Option<Box<DrawnArea>>` (default `None`) — the drawn shape, reach, forces, size multiplier, depth, matches and on/off of an Area the user drew, with `DrawnArea::apply(&mut AreaSpec, scale)`; re-exported from the crate root.
+- `stage/cards.rs`, `inner_area`: one `if let` applies it after the rectangle's own fields, so the Area follows its item through `owner_moved` like a column. The Program's side is `crates/next/src/areas.rs`.
 
 ## From the Compositor workstream (28 November; additive, code only, never run)
 
@@ -1811,13 +1811,6 @@ DS-124 on. Each bullet is additive; nothing here was compiled or run.
   GPU-path code: the physical session's host shows a part of the same picture on its plane
   (host-drm's H-27). The Program's side: `crates/next/src/desktop_settings.rs`.
 
-- **Display magnification** (DS-125): the rules in `crates/wire/src/magnify.rs` (range, step,
-  the part shown, the mapping with quarter turns; re-exported as `lince_stage::host::magnify`),
-  `Host::set_magnification` (default: refused), `Stage::set_output_magnification`,
-  `output_magnification`, `pointer_output` (`stage/input.rs`; `Seat::magnification`). No
-  GPU-path code: the physical session's host shows a part of the same picture on its plane
-  (host-drm's H-27). The Program's side: `crates/next/src/desktop_settings.rs`.
-
 - **A display's mode as a trial** (DS-126): `host::OutputMode`, `Host::output_modes` and
   `Host::set_output_mode` (defaults: none, refused); in `stage/input.rs` `MODE_TRIAL_NS`,
   `ModeTrial`, `Seat::mode_trial`, `Stage::output_modes`, `try_output_mode`,
@@ -1860,11 +1853,6 @@ DS-124 on. Each bullet is additive; nothing here was compiled or run.
 Not checked anywhere: that Mesa's Wayland swapchain presents again to a surface that was
 unmapped and mapped under it (its buffers are released by the parent at the unmapping; the
 present after the new configure attaches one again).
-
-## From Areas (28 November; additive, code only, never run)
-
-- `crates/wire/src/cards.rs`: `AreaDef::drawn: Option<Box<DrawnArea>>` (default `None`) — the drawn shape, reach, forces, size multiplier, depth, matches and on/off of an Area the user drew, with `DrawnArea::apply(&mut AreaSpec, scale)`; re-exported from the crate root.
-- `stage/cards.rs`, `inner_area`: one `if let` applies it after the rectangle's own fields, so the Area follows its item through `owner_moved` like a column. The Program's side is `crates/next/src/areas.rs`.
 
 ## Render's drawing lines of the port (second render agent, 28 November; code only, never compiled or run)
 

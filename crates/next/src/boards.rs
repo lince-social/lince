@@ -392,6 +392,14 @@ fn install_hosts(w: &mut World, boards: &Boards) {
     }))));
     // A Record's threads (T1–T91) in the full Record view (RV47); a view built again (its
     // item released and shown again) opens the same two subscriptions again, so they resume.
+    let (outbox,drafts)=(boards.outbox(),boards.drafts());
+    w.set_ext(Rc::new(lince_tool_hosts::ThreadsAt(Rc::new(move|w,parent,record,initial,changed|{
+        let item=w.rows.item[parent as usize];
+        let threads=w.own_sub();let messages=w.own_sub();
+        let def=lince_tools_boards::threads::ThreadsDef{record,threads,messages};
+        lince_tools_boards::threads::threads_at(w,item,parent,def,outbox.clone(),drafts.clone(),initial,Some(changed));
+        w.on_cleanup(move|w|{for sub in [threads,messages]{w.unsubscribe(sub);}});
+    }))));
     let (outbox, drafts) = (boards.outbox(), boards.drafts());
     let subs: RefCell<std::collections::HashMap<(ItemId, u64), (SubId, SubId)>> = RefCell::default();
     w.set_ext(Rc::new(lince_tool_hosts::Threads(Rc::new(move |w: &mut World, parent, record| {

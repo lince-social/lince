@@ -6,6 +6,7 @@ publish = false
 description = "Space tools on the Lince content core"
 
 [dependencies]
+lince-tool-hosts = { path = "../tool-hosts" }
 lince-content = { path = "../content" }
 lince-components = { path = "../components" }
 lince-controls = { path = "../controls" }

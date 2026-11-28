@@ -1236,6 +1236,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // Insight (P-69): the edit panel's Information page, Inspection's toggles and the influence report.
         crate::insight::install(&mut c.w, park_session, content_uids.clone());
         crate::spaces::tools::install(&mut c.w, content_uids.clone());
+        crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
         // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
         // emits "open-record" or "edit-extensions"; the Extension Editor from the store too.
         crate::records::install(&mut c.w, content_uids);
@@ -1500,7 +1501,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     }
     started.minter.engine_ready(backend.cell().engine.file_grants.clone());
     let practice_worker = content_poster.clone().map(|poster| backend.handle().spawn(practice_server.serve(poster)));
-    let link = adapter::start(&backend.handle(), backend.cell().clone(), Box::new(combined_bus), Arc::clone(&interner));
+    let link = adapter::start_at(&backend.handle(), backend.cell().clone(), Box::new(combined_bus), Arc::clone(&interner), Some(config.data_dir.clone()));
     let _ = acks.set(Arc::clone(&link.acks));
     held.lock().map_err(|_| io::Error::other("the held requests' lock is poisoned"))?.connect(link.requests.clone());
 

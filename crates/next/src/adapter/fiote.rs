@@ -1,0 +1,112 @@
+//! The Cell that received the request owns its assistant, credentials, speech and sessions.
+mod acoustic;
+mod entry;
+mod setup;
+pub(super) use entry::Entries;
+use listening::Event;
+use std::time::Instant;
+mod audio;
+mod listening;
+mod speaking;
+use super::{Adapter, runs::Outcome};
+use crate::bus::{MutationId, Reply};
+pub(super) use audio::Voice;
+use lince_tools_fiote::session::{PREFIX, SPEECH, Status, WATCH, Watch};
+
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
+
+fn snapshot(mut status: cell::FioteStatus) -> Result<Arc<Status>, Arc<str>> {
+    let tokens: BTreeMap<_, _> = status
+        .tool_connections
+        .iter_mut()
+        .map(|c| {
+            let token = Arc::<str>::from(c.token.0.as_str());
+            c.token = Default::default();
+            (c.thread.clone(), token)
+        })
+        .collect();
+    let visible = serde_json::to_value(status).map_err(|e| e.to_string())?;
+    Ok(Arc::new(Status { visible, tokens }))
+}
+
+async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
+    if body.len() > 524288 {
+        return Err("Fiote request exceeds 512 KiB".into());
+    }
+    let host = cell
+        .fiote
+        .as_ref()
+        .ok_or("Fiote is unavailable in this Cell")?;
+    let request = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    let status = transport::fiote::Service::handle(&**host, request).await?;
+    Ok(Some(Reply::new(snapshot(status)?)))
+}
+
+impl Adapter {
+    pub(super) fn fiote_run(&mut self, id: MutationId, spec: &str) -> bool {
+        if let Some(body) = spec.strip_prefix(lince_tools_fiote::session::assistant::PREFIX) {
+            let request = serde_json::from_str(body).map_err(|e| e.to_string());
+            let entries = self.entries.clone();
+            let cell = self.runtime.clone();
+            self.runs.start(id, false, move |_| {
+                Box::pin(async move { entries.run(cell, request?).await })
+            });
+            return true;
+        }
+        if let Some(body) = spec.strip_prefix(lince_tools_fiote::session::voice::INPUT) {
+            let op = serde_json::from_str::<lince_tools_fiote::session::voice::Command>(body)
+                .map_err(|e| e.to_string());
+            let cell = self.runtime.clone();
+            let voice = self.voice.clone();
+            self.runs.start(id, false, move |ctx| {
+                Box::pin(async move { voice.run(cell, op?, ctx).await })
+            });
+            return true;
+        }
+        if let Some(body) = spec.strip_prefix(WATCH) {
+            let query = serde_json::from_str::<Watch>(body).map_err(|e| e.to_string());
+            let cell = self.runtime.clone();
+            self.runs.start(id,false,move|ctx|Box::pin(async move{
+                let q=query?;let host=cell.fiote.as_deref().ok_or("Fiote is unavailable in this Cell")?;
+                let request=if !q.thread.is_empty(){cell::FioteRequest::InspectThread{thread:q.thread}}
+                    else if q.record.is_empty(){cell::FioteRequest::Directory}
+                    else if q.full {cell::FioteRequest::Inspect{record:q.record}}
+                    else{cell::FioteRequest::InspectDashboard{record:q.record}};
+                let mut last=None;
+                loop{
+                    let status=transport::fiote::Service::handle(host,request.clone()).await?;
+                    let checking=status.login_pending || !status.questions.is_empty() || !status.running.is_empty();
+                    let next=snapshot(status)?;
+                    if last.as_ref()!=Some(&next){
+                        ctx.progress(crate::bus::Progress{partial:Some(Reply::new(next.clone())),..Default::default()}); last=Some(next);
+                    }
+                    // The backend emits data events for Records. In-memory provider jobs and
+                    // login state can also change between events.
+                    tokio::select!{_=ctx.changed()=>(),_=tokio::time::sleep(Duration::from_secs(if checking{1}else{2}))=>()}
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            }));
+            return true;
+        }
+        let Some((speech, body)) = spec
+            .strip_prefix(PREFIX)
+            .map(|s| (false, s))
+            .or_else(|| spec.strip_prefix(SPEECH).map(|s| (true, s)))
+        else {
+            return false;
+        };
+        let cell = self.runtime.clone();
+        let body = body.to_owned();
+        self.runs.start(id, false, move |ctx| {
+            Box::pin(async move {
+                if speech {
+                    return setup::run(cell, body, ctx).await;
+                }
+                tokio::time::timeout(Duration::from_secs(120), execute(cell, body))
+                    .await
+                    .map_err(|_| Arc::<str>::from("Fiote request timed out"))?
+            })
+        });
+        true
+    }
+}

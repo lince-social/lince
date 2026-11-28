@@ -208,6 +208,8 @@ impl std::fmt::Debug for WorkLogs {
 
 /// The Record, saved-place and live-location Visibility Castle controls for a Record.
 pub struct VisibilityControls(pub Rc<ForRecord>);
+pub struct FioteControls(pub Rc<ForRecord>);
+pub struct FioteAppearance(pub Rc<ForPage>);
 
 /// The call of a part built for one Area of Influence: `(world, parent, area)` builds it under
 /// `parent` for the Area whose item is `area`.
@@ -242,3 +244,11 @@ impl std::fmt::Debug for RelationRules {
         f.write_str("RelationRules")
     }
 }
+
+/// The contents box of the Fiote balloon, including its accessible character control.
+pub struct FioteBalloon(pub Rc<dyn Fn(&mut World, NodeIdx) -> NodeIdx>);
+
+/// The selected tab of a Record's thread section, for a Fiote dashboard.
+pub type ThreadSelected = Rc<dyn Fn(&mut World, RecordId)>;
+pub type ThreadSection = dyn Fn(&mut World, NodeIdx, RecordId, Option<RecordId>, ThreadSelected);
+pub struct ThreadsAt(pub Rc<ThreadSection>);

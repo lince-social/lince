@@ -94,7 +94,7 @@ fn text(authors: &str, terms: Terms) -> String {
 
 /// The list the panel's "Licenses and credits" shows.
 pub fn list() -> Vec<Licence> {
-    ENTRIES.iter().map(|&(name, author, terms)| Licence { name: Arc::from(name), author: Arc::from(author), text: Arc::from(text(author, terms)) }).collect()
+    ENTRIES.iter().map(|&(name, author, terms)| Licence { name: Arc::from(name), author: Arc::from(author), text: Arc::from(text(author, terms)) }).chain(lince_tools_fiote::credits::ENTRIES.iter().map(|&(name,author,notice)|Licence{name:name.into(),author:author.into(),text:notice.into()})).collect()
 }
 
 #[cfg(test)]

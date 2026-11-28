@@ -873,6 +873,7 @@ fn actions(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, message
         w.untrack(|w| {
             let h = w.label(holder, LayoutStyle::default(), kit::text(16.0, kit::INK), "Record actions");
             w.semantics(h, Semantics { role: Role::Label, name: Some("Record actions".into()), ..Default::default() });
+            if let Some(fiote) = w.ext::<lince_tool_hosts::FioteControls>() { (fiote.0)(w, holder, record); }
             if let Some(visibility) = w.ext::<lince_tool_hosts::VisibilityControls>() {
                 (visibility.0)(w, holder, record);
             }

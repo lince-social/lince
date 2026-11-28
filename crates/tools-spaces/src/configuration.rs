@@ -24,6 +24,7 @@ enum Page {
     Discovery,
     Storage,
     Contacts,
+    Fiote,
 }
 
 #[derive(Clone, Copy)]
@@ -496,6 +497,10 @@ impl Panel {
                     w.set(sig, page);
                 });
             }
+            if w.ext::<lince_tool_hosts::FioteAppearance>().is_some() {
+                let sig=panel.page;
+                look::button(w,row,"Fiote appearance",move|w|w.set(sig,Page::Fiote));
+            }
             panel.button(w, row, Tr::Refresh.text(), |_, _| Ok(Request::Refresh));
             let status = panel.status;
             look::status(w, body, Tr::Configuration.text(), move |w| w.get(status));
@@ -513,6 +518,7 @@ impl Panel {
                         Page::Discovery => this.discovery(w, body, &data),
                         Page::Storage => this.storage(w, body, &data.storage),
                         Page::Contacts => this.contacts(w, body, &data),
+                        Page::Fiote => if let Some(part)=w.ext::<lince_tool_hosts::FioteAppearance>() {(part.0)(w,body);},
                     }
                 });
             });

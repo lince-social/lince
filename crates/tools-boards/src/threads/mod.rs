@@ -193,6 +193,13 @@ fn next_title(titles: &[Arc<str>]) -> Arc<str> {
 
 /// A Record's threads section under `parent`, in item `item`.
 pub fn threads(w: &mut World, item: ItemId, parent: NodeIdx, def: ThreadsDef, outbox: Rc<Outbox>, drafts: Rc<drafts::Drafts>) {
+    threads_at(w,item,parent,def,outbox,drafts,None,None);
+}
+
+/// The same conversation view opened at a particular thread. Selection waits for the first
+/// page so an unloaded query cannot replace a saved tab with the first one.
+pub fn threads_at(w:&mut World,item:ItemId,parent:NodeIdx,def:ThreadsDef,outbox:Rc<Outbox>,drafts:Rc<drafts::Drafts>,
+    initial:Option<RecordId>,changed:Option<Rc<dyn Fn(&mut World, RecordId)>>) {
     let id = |n: &str| w.schema.id(n);
     let f = F {
         head: id("head"),
@@ -261,7 +268,8 @@ pub fn threads(w: &mut World, item: ItemId, parent: NodeIdx, def: ThreadsDef, ou
     let s = st.clone();
     kit::status(w, col, move |w| w.get(s.status));
     tabs(w, col, &st);
-    follow_threads(w, &st);
+    follow_threads(w,&st,initial);
+    if let Some(changed)=changed{let shown=st.shown;w.effect(move|w|if let Some(thread)=w.get(shown){w.untrack(|w|changed(w,thread));});}
     page(w, col, &st);
     dialog(w, col, &st);
     receipts(w, &st);
@@ -321,11 +329,13 @@ fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
 /// The shown thread: the first at the start, the first remaining when it leaves (T29); a thread
 /// created here becomes the shown one when it arrives (T27). Its messages' query follows it, with
 /// the window it had (T30).
-fn follow_threads(w: &mut World, st: &Rc<St>) {
+fn follow_threads(w: &mut World, st: &Rc<St>,initial:Option<RecordId>) {
+    let mut initial=initial;
     let s = st.clone();
     w.effect(move |w| {
         let threads = w.read(s.threads);
         let shown = w.get(s.shown);
+        if !threads.is_empty() && let Some(thread)=initial.take() && threads.iter().any(|(_,r)|*r==thread){w.set(s.shown,Some(thread));return;}
         if shown.is_none_or(|x| !threads.iter().any(|(_, r)| *r == x)) {
             w.set(s.shown, threads.first().map(|x| x.1));
         }

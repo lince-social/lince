@@ -15,6 +15,7 @@ pub mod computed;
 pub mod effects;
 pub mod spaces;
 mod files;
+mod fiote;
 mod insight;
 mod instinct;
 mod life;
@@ -217,6 +218,8 @@ type Saved = (MutationId, crate::bus::SaveOutcome);
 type Computed = (SubId, u64, Result<Vec<serde_json::Value>, String>);
 
 struct Adapter {
+    voice: fiote::Voice,
+    entries:fiote::Entries,
     runtime: cell::CellRuntime,
     out: Box<dyn BusOut>,
     stats: Arc<AdapterStats>,
@@ -689,7 +692,7 @@ impl Adapter {
             }
             Request::Run { id, record, spec } => {
                 // The Files tools' runs (`files`), else a run of the tools' table (`runs`).
-                if !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
+                if !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
                     self.run_start(id, record, &spec);
                 }
             }
@@ -1114,6 +1117,11 @@ impl Adapter {
 /// Starts the adapter on the Cell's runtime. Its messages go to `out`; the consumer acknowledges
 /// what it applied through the link's [`Acks`].
 pub fn start(handle: &tokio::runtime::Handle, runtime: cell::CellRuntime, out: Box<dyn BusOut>, interner: Arc<Mutex<Interner>>) -> AdapterLink {
+    start_at(handle,runtime,out,interner,None)
+}
+
+/// With a private directory, Assistant request identities survive a restart of this Cell.
+pub fn start_at(handle:&tokio::runtime::Handle,runtime:cell::CellRuntime,out:Box<dyn BusOut>,interner:Arc<Mutex<Interner>>,directory:Option<std::path::PathBuf>)->AdapterLink {
     let (requests, rx) = tokio::sync::mpsc::unbounded_channel();
     let (ack_tx, ack_rx) = tokio::sync::mpsc::unbounded_channel();
     let (fetched, fetched_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -1127,6 +1135,8 @@ pub fn start(handle: &tokio::runtime::Handle, runtime: cell::CellRuntime, out: B
         eprintln!("lince-next: Karma's simulation service is not installed: {e}");
     }
     let adapter = Adapter {
+        voice: Default::default(),
+        entries:fiote::Entries::new(directory),
         runtime,
         out,
         stats: Arc::clone(&stats),

@@ -9649,16 +9649,23 @@ version = "0.1.0"
 dependencies = [
  "accesskit",
  "accesskit_unix 0.22.1",
+ "async-io",
+ "base64 0.23.1",
  "chrono",
  "engine",
+ "glam 0.30.10",
+ "gltf",
+ "hound",
  "image 0.25.10",
  "libc",
  "libsqlite3-sys",
  "lince-ailuros",
+ "lince-av",
  "lince-cell",
  "lince-components",
  "lince-compositor",
  "lince-content",
+ "lince-controls",
  "lince-document",
  "lince-dynamics",
  "lince-editor",
@@ -9674,6 +9681,7 @@ dependencies = [
  "lince-tool-hosts",
  "lince-tools-boards",
  "lince-tools-files",
+ "lince-tools-fiote",
  "lince-tools-ide",
  "lince-tools-insight",
  "lince-tools-instinct",
@@ -9688,6 +9696,8 @@ dependencies = [
  "lingua",
  "nucleus",
  "protein",
+ "pulldown-cmark",
+ "resvg",
  "rtrb",
  "rustix 1.1.6",
  "serde",
@@ -9957,6 +9967,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-tools-fiote"
+version = "0.1.0"
+dependencies = [
+ "glam 0.30.10",
+ "lince-content",
+ "lince-controls",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "lince-tools-ide"
 version = "0.1.0"
 dependencies = [
@@ -10024,6 +10045,7 @@ dependencies = [
  "lince-content",
  "lince-controls",
  "lince-i18n",
+ "lince-tool-hosts",
  "serde",
  "serde_json",
 ]

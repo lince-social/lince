@@ -58,6 +58,16 @@ lince-tools-boards = { path = "../tools-boards" }
 # them and installs them with `World::set_ext`.
 lince-tool-hosts = { path = "../tool-hosts" }
 lince-tools-spaces = { path = "../tools-spaces" }
+lince-tools-fiote = { path = "../tools-fiote" }
+lince-controls = { path = "../controls" }
+glam = "=0.30.10"
+gltf = { version = "=1.4.1", default-features = false, features = ["names", "utils"] }
+lince-av = { path = "../av", features = ["device"] }
+async-io = "=2.6.0"
+base64.workspace = true
+hound = "=3.5.1"
+pulldown-cmark = { version = "=0.13.6", default-features = false }
+resvg = { version = "=0.48.1", default-features = false }
 lince-i18n.workspace = true
 lince-ithkuil.workspace = true
 serde.workspace = true

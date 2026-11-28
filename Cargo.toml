@@ -62,6 +62,7 @@ members = [
     "crates/tools-insight",
     "crates/tools-ide",
     "crates/tools-spaces",
+    "crates/tools-fiote",
     "crates/tool-hosts",
     "crates/host-drm",
     "crates/av",

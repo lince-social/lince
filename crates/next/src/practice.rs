@@ -142,11 +142,12 @@ impl Server {
             ids.id(uid);
         }
         let ids = Arc::new(Mutex::new(ids));
-        let adapter = adapter::start(
+        let adapter = adapter::start_at(
             &tokio::runtime::Handle::current(),
             cell.clone(),
             Box::new(self.out.clone()),
             ids.clone(),
+            Some(directory.path.clone()),
         );
         let recordings = audio::Recordings::resume(&directory.fd)
             .map(|files| files.map(Arc::new))

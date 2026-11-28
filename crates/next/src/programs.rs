@@ -23,6 +23,7 @@ use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurf
 
 mod automation;
 mod opening;
+pub mod profile;
 pub use automation::{AutomationLink, park_page, parse_grants, spawn_helper};
 
 /// The Program's engine file grants, filled once the backend is open: only the glue turns a
@@ -445,6 +446,8 @@ pub struct Programs {
     automation: automation::AutomationState,
     /// The opening rules and what they decided for windows not mapped yet (`opening`, P-90).
     opening: opening::Opening,
+    /// Where each window's saved placement lives, for its return (`profile`, P-91).
+    profile: profile::Homes,
     pub stats: ProgramStats,
 }
 
@@ -751,7 +754,7 @@ impl Programs {
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
         let automation = automation::AutomationState::new(wake.1.try_clone().map_err(|e| format!("the automation wake-up: {e}"))?);
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), profile: profile::Homes::default(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -1376,6 +1379,10 @@ impl Programs {
             }
             Event::ToplevelDestroyed { surface } => {
                 let gone = self.windows.remove(&surface);
+                // Its saved placement is there for the next window of its app (P-91).
+                if let Some(w) = gone.as_ref() {
+                    self.profile_release(surface, w);
+                }
                 // A saved placement taken by a window that never mapped is there for the next.
                 if let Some((at, p)) = gone.as_ref().and_then(|w| w.saved.clone()) {
                     self.places.give_back(at, p);

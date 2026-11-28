@@ -441,6 +441,8 @@ pub struct Ext {
     canvas: crate::background::Looks,
     /// Whether the session is locked, for Content's commands (P-88), once Content gave its flag.
     locked: Option<Arc<std::sync::atomic::AtomicBool>>,
+    /// The glue's count of mapped windows when their saved placements were last looked at (P-91).
+    mapped_seen: u64,
 }
 
 impl Ext {
@@ -516,7 +518,7 @@ impl Ext {
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder { tx, wake: Arc::new(write) };
-        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, mesh: MeshEffects::default(), canvas: crate::background::Looks::default(), locked: None, moves_checking: 0, undos_held: Vec::new() }, adder))
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, mesh: MeshEffects::default(), canvas: crate::background::Looks::default(), locked: None, mapped_seen: 0, moves_checking: 0, undos_held: Vec::new() }, adder))
     }
 
     /// A move was carried out: Overview's items and live previews from what each saved workspace
@@ -1037,6 +1039,31 @@ impl<H: Host> StageExtension<H> for Ext {
             // relaxed store a turn.
             if let Some(flag) = &self.locked {
                 flag.store(p.locked(), std::sync::atomic::Ordering::Relaxed);
+            }
+            // A program window shown without a saved placement gets one (P-91): the next window
+            // of its app opens there, and its Record is the same in every run. Looked at only in
+            // a turn in which a window mapped; never undone (group 0).
+            if p.stats.mapped != self.mapped_seen {
+                self.mapped_seen = p.stats.mapped;
+                if let Some(sink) = self.sink.as_mut() {
+                    let mut ops = Vec::new();
+                    for new in p.unsaved_windows(stage) {
+                        let Some(workspace) = self.spaces.pid_of(new.workspace) else { continue };
+                        let mut placement = Placement::new(Pid::generate(), workspace, Content::Program { app_id: Text::from(new.app_id.as_str()), command: None }, WorldPos::from_units([new.centre[0], new.centre[1], 0.0]), new.size);
+                        placement.summary.title = Text::from(&*new.title);
+                        stage.set_window_pid(new.window, placement.pid);
+                        p.window_saved(new.surface, new.workspace, placement.pid);
+                        ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement, at: ZAt::Top, area: None, settings: Vec::new() })));
+                    }
+                    if !ops.is_empty() {
+                        sink.push(Batch { group: 0, ops });
+                    }
+                }
+                // Content hears each window's app id and saved placement (the window's Record).
+                if let Some(poster) = self.content.as_ref() {
+                    let profiles = p.profiles();
+                    poster.post(move |w: &mut World| crate::records::window_profiles(w, profiles));
+                }
             }
             // Files dropped onto elements: minted for reading on the grants thread (P-38), never
             // kept.

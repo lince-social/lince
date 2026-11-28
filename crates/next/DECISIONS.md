@@ -2082,3 +2082,31 @@ requirement needs it).
     rule's editor (chunk 5d: `opening::rows`, `set_order` and `save` are ready for them).
   - Tests (never compiled or run): `opening::tests`, `programs::opening::tests`,
     `adapter::opening::tests`.
+
+- **P-91 — A program window's profile is its saved placement, made when it first shows** (round
+  15; chunk 5c, Park's `presentation/records.rs`). `programs/profile.rs`, `adding.rs`,
+  `records.rs`.
+  - **Before:** a Program placement was only ever read (P-45: an app's window reused a place
+    the scene already held); nothing made one, so a window the user opened was forgotten at the
+    end of the run, and its Record's identity lasted one run.
+  - **Now** a window shown with an app id and no saved placement gets one in the turn it maps
+    (`Ext::dispatch`, only in a turn in which the glue's count of mapped windows moved): a
+    `Content::Program` placement in the saved workspace it opened in, at its centre and size,
+    saved as one batch of group 0 (not an undoable action), and named to the Stage
+    (`set_window_pid`), which saves the user's later moves and flags to it. A dialog gets none,
+    nor a window without an app id, nor one in a workspace with no saved id.
+  - **Given back when the window goes away** (`Programs::profile_release`,
+    `Places::give_back`): the next window of that app in that workspace takes it in this run
+    too, so closing and reopening a program adds no placement. The place given back is the one
+    the window opened with; where the user left it is in the saved scene, read at the next
+    start.
+  - **The window's Record is one across runs:** its identity is the placement's id as a Record
+    uid (`records::identity_of`: `r_` and the 128 bits as 26 Crockford digits). The glue tells
+    Content each shown window's app id and placement when a window maps
+    (`records::window_profiles`), so the header shows the app id (`window::Windows::set_app`).
+    A window without a placement keeps an identity made for this run, as before.
+  - **Not kept**, of what the product's profile held: the window's theme overrides (the theme's
+    work), its exclusion from capture (render's, chunk 5b), and the command that starts it again
+    (`Content::Program::command` is saved empty: the glue is not told which command a window
+    came from; `desktop::start` would have to pass an activation token the window answers with).
+    An app id that changes after the window mapped is not told again until the next map.

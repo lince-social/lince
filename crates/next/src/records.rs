@@ -113,6 +113,8 @@ pub struct Installed {
     window_identities: RefCell<HashMap<lince_content::vocab::WindowId, Arc<str>>>,
     /// The window headers follow the Stage's windows (made with the first window view).
     window_feed: std::cell::Cell<bool>,
+    /// Each program window's app id, as the glue told it (P-91): a header shows it.
+    window_apps: RefCell<HashMap<lince_content::vocab::WindowId, Arc<str>>>,
     /// The Protein Areas whose definition is followed for saving.
     followed: RefCell<std::collections::HashSet<ItemId>>,
 }
@@ -151,7 +153,7 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
 /// (`fields::FIELDS` does).
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let records = Records::install(w);
-    let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default(), rule_windows: RefCell::default(), window_adds: RefCell::default(), window_identities: RefCell::default(), window_feed: std::cell::Cell::new(false), followed: RefCell::default() });
+    let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default(), rule_windows: RefCell::default(), window_adds: RefCell::default(), window_identities: RefCell::default(), window_feed: std::cell::Cell::new(false), window_apps: RefCell::default(), followed: RefCell::default() });
     w.set_ext(installed.clone());
     // The parts other tools host (`lince_tool_hosts`): a Protein Area's own controls, and the
     // colour rules' editor for the edit panel's Areas page (RL55).
@@ -329,6 +331,39 @@ pub fn window_properties(w: &mut World) -> bool {
     }
 }
 
+/// A Record identity that is the same in every run for the saved placement `pid` (P-91): `r_`
+/// and the id's 128 bits as 26 Crockford digits, the form the backend's creation takes (RC54).
+fn identity_of(pid: Pid) -> Arc<str> {
+    const DIGITS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    let mut text = String::with_capacity(28);
+    text.push_str("r_");
+    for index in (0..26u32).rev() {
+        text.push(char::from(DIGITS[((pid.0 >> (index * 5)) & 31) as usize]));
+    }
+    Arc::from(text)
+}
+
+/// What the glue knows of the program windows shown (P-91): each one's app id, for its Record's
+/// header, and its saved placement, which names its Record — the same Record in every run, where
+/// a window without one keeps the identity made for it in this run.
+pub fn window_profiles(w: &mut World, profiles: Vec<crate::programs::profile::Profile>) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    {
+        let mut identities = i.window_identities.borrow_mut();
+        identities.retain(|id, _| profiles.iter().any(|p| p.window == *id));
+        for p in &profiles {
+            if let Some(pid) = p.pid {
+                identities.insert(p.window, identity_of(pid));
+            }
+        }
+    }
+    let apps: HashMap<lince_content::vocab::WindowId, Arc<str>> = profiles.iter().filter_map(|p| p.app_id.clone().map(|app| (p.window, app))).collect();
+    for (window, app) in &apps {
+        window::Windows::set_app(w, *window, app.clone());
+    }
+    *i.window_apps.borrow_mut() = apps;
+}
+
 /// Places the Record view of program window `id` (RV73–RV77); one per window: a second request
 /// changes nothing. Its Record is made by the view, under an identity kept for the window while
 /// it stays open.
@@ -342,6 +377,9 @@ fn open_window_record(w: &mut World, id: lince_content::vocab::WindowId) {
             w.effect(move |w| {
                 let list = w.get(listed);
                 w.untrack(|w| window::Windows::set(w, &list));
+                // The app ids the glue told (P-91), for the windows listed now.
+                let apps: Vec<(lince_content::vocab::WindowId, Arc<str>)> = feed.window_apps.borrow().iter().map(|(id, app)| (*id, app.clone())).collect();
+                w.untrack(|w| apps.into_iter().for_each(|(id, app)| window::Windows::set_app(w, id, app)));
                 feed.window_identities.borrow_mut().retain(|id, _| list.iter().any(|(shown, _)| shown == id));
             });
         });

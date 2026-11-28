@@ -614,6 +614,10 @@ read first. Expect small compile errors in this round's hunks; each decision is 
   new window (workspace, output, size, floating, maximised) and again by "Reapply opening
   rules". Not done: a window's own overrides, the rule's `focus`, the list and the editor
   (5d; `opening::rows`, `set_order`, `save` wait for them).
+- **A window's saved profile** (P-91; `programs/profile.rs`): a window shown without a saved
+  placement gets one, given back when it closes; its Record is one across runs (the placement's
+  id as its identity) and its header shows the app id. Not kept: theme overrides, capture
+  exclusion, the command that starts it again.
 
 ## Uncommitted or half-done
 

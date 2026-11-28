@@ -122,16 +122,17 @@ pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, t
     catalog: &Json, effect: &str, source: &str, quantity: &str) -> Result<bool, String> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
-    let mesh = match ext.selected(Some(effect)).ok_or("Select an effect")?.mode {
-        Mode::Surface => false, Mode::Mesh(_) => true,
-        Mode::Volume(_) => return Err("This view supports surface and mesh previews".into()),
-    };
+    let mode = ext.selected(Some(effect)).ok_or("Select an effect")?.mode.clone();
     let fx = w.ext::<crate::effects::Installed>().ok_or("The effect preview is unavailable")?;
+    if matches!(mode, Mode::Volume(_)) && !crate::effects::volume::shown() {
+        fx.castle_preview(w, owner, None);
+        return Err("Volume previews are unavailable in this session".into());
+    }
     let value = quantity.parse::<f32>().ok().filter(|v|v.is_finite());
     use lince_tools_spaces::shader::Target;
     Ok(match target {
-        Target::Local(record)=>fx.castle_preview(w,owner,Some((record,source.into(),value,mesh))),
-        Target::Organ(organ,uid)=>fx.remote_castle_preview(w,owner,organ,uid,source.into(),value,mesh),
+        Target::Local(record)=>fx.castle_preview(w,owner,Some((record,source.into(),value,mode))),
+        Target::Organ(organ,uid)=>fx.remote_castle_preview(w,owner,organ,uid,source.into(),value,mode),
     })
 }
 

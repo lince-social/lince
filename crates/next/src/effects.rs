@@ -39,6 +39,7 @@ use lince_content::bus::{FieldId, RecordId, SubDemand, SubId};
 use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
+use nucleus::shader_effect::spatial::Mode;
 
 /// Where an effect is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -198,13 +199,18 @@ struct CastlePreview {
     target: PreviewTarget,
     source: Arc<str>,
     quantity: Option<f32>,
-    mesh: bool,
+    mode: Mode,
     report: (u64,u64),
 }
 
 impl CastlePreview {
     fn want(&self, size:[f32;2], frozen:bool)->Want {
-        (program(&self.source,Inputs {size,quantity:self.quantity}).into(),self.report,self.mesh,frozen)
+        let inputs = Inputs { size, quantity: self.quantity };
+        let source = match &self.mode {
+            Mode::Volume(settings) => volume::marked(&volume::program(&self.source, inputs, settings.density), settings.quality.steps()),
+            Mode::Surface | Mode::Mesh(_) => program(&self.source, inputs),
+        };
+        (source.into(), self.report, matches!(self.mode, Mode::Mesh(_)), frozen)
     }
 }
 
@@ -255,20 +261,20 @@ impl Installed {
         report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown, _, _)| *shown == r))
     }
 
-    pub fn castle_preview(&self, w:&mut World, owner:ItemId, draft:Option<(RecordId,Arc<str>,Option<f32>,bool)>)->bool {
-        self.replace_castle(w,owner,draft.map(|(id,source,quantity,mesh)|(PreviewTarget::Local(id),source,quantity,mesh)))
+    pub fn castle_preview(&self, w:&mut World, owner:ItemId, draft:Option<(RecordId,Arc<str>,Option<f32>,Mode)>)->bool {
+        self.replace_castle(w,owner,draft.map(|(id,source,quantity,mode)|(PreviewTarget::Local(id),source,quantity,mode)))
     }
 
-    pub fn remote_castle_preview(&self,w:&mut World,owner:ItemId,organ:&str,uid:&str,source:Arc<str>,quantity:Option<f32>,mesh:bool)->bool {
+    pub fn remote_castle_preview(&self,w:&mut World,owner:ItemId,organ:&str,uid:&str,source:Arc<str>,quantity:Option<f32>,mode:Mode)->bool {
         let target=PreviewTarget::Organ {organ:organ.into(),uid:uid.into()};
-        self.replace_castle(w,owner,Some((target,source,quantity,mesh)))
+        self.replace_castle(w,owner,Some((target,source,quantity,mode)))
     }
 
-    fn replace_castle(&self,w:&mut World,owner:ItemId,draft:Option<(PreviewTarget,Arc<str>,Option<f32>,bool)>)->bool {
+    fn replace_castle(&self,w:&mut World,owner:ItemId,draft:Option<(PreviewTarget,Arc<str>,Option<f32>,Mode)>)->bool {
         let mut castles=self.castles.borrow_mut();
         let before=castles.len();
         castles.retain(|p|p.owner!=owner);
-        if let Some((target,source,quantity,mesh))=draft.filter(|_|w.items.contains_key(&owner)) {
+        if let Some((target,source,quantity,mode))=draft.filter(|_|w.items.contains_key(&owner)) {
             let cell=w.cell_source(owner).cloned();
             let record=match &target {
                 PreviewTarget::Local(id)=>*id,
@@ -280,7 +286,7 @@ impl Installed {
                 }
             };
             let report=report(record,&source);
-            castles.push(CastlePreview {owner,cell,target,source,quantity,mesh,report});
+            castles.push(CastlePreview {owner,cell,target,source,quantity,mode,report});
         } else if before==castles.len() {return false;}
         drop(castles);
         let (wanted,shown)=w.untrack(|w|wanted(w,self,Some(owner)));

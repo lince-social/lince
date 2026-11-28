@@ -448,3 +448,18 @@ pub struct ItemRecords {
     /// Builds the attached Record's values under a parent, kept live while those rows exist.
     pub properties: Rc<ForPlacedIn>,
 }
+
+/// The Park desktop's settings sections (displays and magnification, the keyboard, the pointer,
+/// touch and tablets, window focus, gestures, Overview, external programs, session programs),
+/// hosted by the edit panel's Customization page after the theme: `(world, page)` builds them
+/// under the page. Their drafts are the provider's view state, kept while the page's rows are
+/// gone; each "Save" goes to the Program, which writes the settings file and applies the change.
+/// With none installed the page shows the theme only.
+#[derive(Clone)]
+pub struct DesktopSettings(pub Rc<ForPage>);
+
+impl std::fmt::Debug for DesktopSettings {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DesktopSettings")
+    }
+}

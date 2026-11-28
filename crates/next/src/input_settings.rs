@@ -85,6 +85,31 @@ pub fn decode(doc: &Map<String, Value>) -> InputSettings {
             Err(why) => s.refused.push(why),
         }
     }
+    // The list form, which the settings editors write (`desktop_settings`: a device's identity is
+    // no Lingua key): `[{ device, output, calibration, buttons: [{ from, to }] }]`, the
+    // calibration as six numbers or as one text of them.
+    if let Some(devices) = doc.get("absolute").and_then(Value::as_array) {
+        let mut all = AbsolutePreferences::new();
+        for p in devices.iter().filter_map(Value::as_object) {
+            let Some(id) = p.get("device").and_then(Value::as_str) else { continue };
+            let six = |v: Vec<f32>| <[f32; 6]>::try_from(v).ok();
+            let calibration = match p.get("calibration") {
+                Some(Value::Array(a)) => six(a.iter().filter_map(Value::as_f64).map(|x| x as f32).collect()),
+                Some(Value::String(text)) => six(text.split_whitespace().filter_map(|x| x.parse::<f32>().ok()).collect()),
+                _ => None,
+            };
+            let buttons = p
+                .get("buttons")
+                .and_then(Value::as_array)
+                .map(|b| b.iter().filter_map(|pair| Some((u32::try_from(pair.get("from")?.as_u64()?).ok()?, u32::try_from(pair.get("to")?.as_u64()?).ok()?))).collect())
+                .unwrap_or_default();
+            all.insert(id.to_string(), AbsolutePreference { output: p.get("output").and_then(Value::as_str).map(str::to_string), calibration, buttons });
+        }
+        match validate_absolute(&all) {
+            Ok(()) => s.absolute = all,
+            Err(why) => s.refused.push(why),
+        }
+    }
     s
 }
 

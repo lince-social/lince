@@ -54,6 +54,7 @@ mod commands;
 mod config;
 mod cursor;
 mod desktop;
+mod desktop_settings;
 mod drafts;
 mod e2e;
 mod effect_editor;

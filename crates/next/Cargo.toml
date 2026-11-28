@@ -95,6 +95,9 @@ lince-tools-records = { path = "../tools-records" }
 lince-tools-files = { path = "../tools-files" }
 lince-tools-sands = { path = "../tools-sands" }
 lince-tools-ide = { path = "../tools-ide" }
+# The Park desktop's settings editors (focus, keyboard, pointer, Overview, gestures, touch and
+# tablets, external commands, session programs, displays), hosted by the Customization page.
+lince-tools-desktop = { path = "../tools-desktop" }
 # Folders as capabilities, listings, path search, changes of files and watching, for the file
 # tools' runs (`adapter/files.rs`): the engine-free crate the product's editor uses.
 lince-editor = { path = "../editor" }

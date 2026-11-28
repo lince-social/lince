@@ -1,0 +1,110 @@
+# lince-tools-desktop: hand-off
+
+The Park desktop's settings editors on the content core, and their Program side
+(`crates/next/src/desktop_settings.rs`). Written on 28 November under the owner's order
+"code only": **nothing here was compiled or run** (no `cargo` at all from the middle of the
+round). The first compile pass is `main`'s; expect small fixes.
+
+## What it is
+
+- `crates/tools-desktop` (`lince-tools-desktop`) depends on `lince-content` and `lince-controls`
+  only. It has no item of its own: `Desktop::page` builds every section under a page, and the
+  edit panel's Customization page hosts it through `lince_tool_hosts::DesktopSettings`
+  (`crates/tools-workspace/src/edit.rs`, `Tab::Customization`).
+- Every section has the same shape (`ui::section`): what is saved now, a switch that shows its
+  editor, and a status line. An editor edits a draft kept outside its rows (`state::Kept`:
+  the saved value and a `Form` of text and switch signals in Content's root scope), shows
+  "Saved" or "Changed: not saved yet", and "Save" hands a `model::Change` to the Program.
+- The Program (`desktop_settings.rs`) checks the value by the wire's and `desktop`'s rules,
+  writes the file on a thread of its own, has the Stage thread take what it keeps
+  (`StageSide`, `adding::Adder::desktop`), reads both files again and answers in the section's
+  status line.
+
+## Which file holds what
+
+Both in lince-next's data directory; never `~/.config/lince`.
+
+| Setting | File and key | Applied |
+| --- | --- | --- |
+| Window focus | `interface.lingua`, `focus` | at once |
+| Keyboard | `interface.lingua`, `keyboard` | at once |
+| Overview hover delay | `interface.lingua`, `overview.hover_delay_ms` | at once |
+| Overview edge scroll speed | `interface.lingua`, `overview.edge_scroll` | nothing reads it yet |
+| Desktop gestures | `interface.lingua`, `gestures` | nothing reads it yet |
+| Touch and tablets | `interface.lingua`, `absolute` (a list) | at once (physical session) |
+| Pointer and touchpad | `park.json`, `pointer` | next start |
+| External commands | `park.json`, `external` | at once |
+| Session programs | `park.json`, `terminal`, `launcher`, `lock`, `ready` | at once (start-up: next session) |
+| Displays | `park.json`, `outputs.<name>.{scale, position, adaptive_sync}` | next start |
+| Display magnification | `park.json`, `outputs.<name>.magnification` | nothing reads it yet |
+
+`park.json`'s `keyboard` and `devices` keys (Park's shape) are not read or written by anything:
+the keyboard and the touch and tablet preferences live in `interface.lingua`, where the shell's
+reader (`input_settings.rs`) takes them. Every key an editor does not write is kept as it is.
+
+## Hunks in files that are not this workstream's
+
+- `crates/next/src/commands.rs`: `update_fields` (changes fields of `interface.lingua`, keeping
+  the rest), one lock shared with `write`, `replace_file` taken out of `write`.
+- `crates/next/src/desktop.rs`: `document`, `update` (the `park.json` writer, checked by
+  `Settings::parse` before anything is written) and `replace` (the installed settings swapped,
+  the socket and lock flag kept).
+- `crates/next/src/input_settings.rs`: `decode` also reads `absolute` as a list. **The object
+  form it read before cannot be written:** a Lingua key is an identifier, and a device's
+  identity ("Wacom One 056a:037a") and a button code ("331") are not.
+- `crates/next/src/adding.rs`: `Job::Desktop`, `Adder::desktop`, its arm in `take_requests`.
+- `crates/next/src/window.rs`: `display_choices` read at start and `apply_displays` after the
+  pointer's settings; the install line after `desktop::install`.
+- `crates/tool-hosts/src/lib.rs`: the key `DesktopSettings`.
+- `crates/tools-workspace/src/edit.rs`: the hosting lines in `Tab::Customization`.
+- `Cargo.toml`, `crates/next/Cargo.toml`, `Cargo.lock`, `crates/next/src/main.rs`: the crate.
+
+## Waits on the Stage and the hosts
+
+Each has its editor and is saved; the line says what must exist before it does anything.
+
+1. **Gesture sensitivity, threshold and on/off:** `shell/workspaces.rs` has `SENSITIVITY` as a
+   constant. Needs a setter on the Stage and a line in `StageSide::apply`.
+2. **Overview's edge scroll speed:** Overview does not scroll at its edges during a drag.
+3. **Display magnification:** no host magnifies an output.
+4. **A display's mode, rotation, colour mode, turning it off, Test with Keep or Revert,
+   Identify:** not offered. The hosts take an output's configuration only at start
+   (`lince_host_drm::DrmConfig`). A mode needs the timer that puts the old one back, which
+   needs a host that changes a mode while it runs. **Do not add a path that saves a mode for
+   the next start.**
+5. **Pointer choices for one device alone:** the host applies one `InputConfig` to every device
+   that has the setting. Pointer choices apply at the next start: the host has no call that
+   takes them while it runs.
+6. **The list of connected touch screens and tablets** (`absolute_settings/presentation.rs`,
+   left unticked): the host reports no devices. The editor lists the devices that have a saved
+   preference, and a device is added by typing its identity.
+7. **Whether the pointer can be warped** is taken from "physical session or not", not asked of
+   the host.
+
+## Not built, and why
+
+- An external command's binding is not shown in its row: the bindings are private to
+  `workspace.rs`'s feed. The note says the key is set in Shortcuts.
+- An argument that holds a line break cannot be typed (the editor takes one argument a line).
+- The old "Review draft against file" is dropped: a draft follows the saved value until the
+  user changes it, and "Reload desktop settings" reads the files again.
+- The size step (`resize_step`) has no editor (it was not in this list).
+- `control/presentation.rs` (the Park page's line about helpers): the Park page already shows
+  `lince_tool_hosts::ParkAutomation`, which another agent's uncommitted
+  `crates/next/src/programs/automation.rs` installs. Left unticked for that agent.
+
+## To check first, when it is compiled
+
+- Types through `Box::new(closure)` in `desktop_settings.rs` (`Edit`, `StageJob`) and the
+  let-chains; `Signal<T>: Copy` is assumed everywhere.
+- Whether Lingua renders and parses back every value written: negative numbers do not occur
+  (the calibration is one text for that reason), but booleans, integers and quoted texts with
+  spaces and colons do. `update_fields` refuses the save if the result does not read back.
+- Tests are beside the code (`model.rs`, `desktop_settings.rs`); none has run.
+
+## Next steps
+
+1. Compile, fix, run the tests.
+2. The Stage's gesture setter (item 1), then the hosts' items in the order above.
+3. The connected-devices list once the host reports devices, then tick
+   `absolute_settings/presentation.rs`.

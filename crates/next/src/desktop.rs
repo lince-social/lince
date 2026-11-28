@@ -454,6 +454,49 @@ impl Settings {
     }
 }
 
+/// The settings file of `data` as a document, with the keys this module does not read (the
+/// settings editors keep each display's choices under `outputs`): empty when there is no file.
+pub fn document(data: &Path) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    use std::io::Read;
+    let path = data.join(FILE);
+    let mut bytes = Vec::new();
+    match std::fs::File::open(&path).and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::Map::new()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+        Ok(n) if n as u64 > MAX_BYTES => Err(format!("{}: larger than 1 MiB", path.display())),
+        Ok(_) => serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display())),
+    }
+}
+
+/// Changes the settings file of `data` (the settings editors' save, `desktop_settings`): `edit`
+/// changes the document's keys and every other key stays as it is. What results must pass the
+/// rules ([`Settings::parse`]), or nothing is written. Written beside the file, flushed and
+/// renamed over it, one writer at a time; never on the Content thread. The settings as written.
+pub fn update(data: &Path, edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) -> Result<Settings, String> {
+    static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut doc = document(data)?;
+    edit(&mut doc);
+    let bytes = serde_json::to_vec_pretty(&serde_json::Value::Object(doc)).map_err(|e| e.to_string())?;
+    let settings = Settings::parse(&bytes)?;
+    std::fs::create_dir_all(data).map_err(|e| e.to_string())?;
+    let (path, tmp) = (data.join(FILE), data.join(format!("{FILE}.tmp")));
+    let written = (|| -> std::io::Result<()> {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, &path)?;
+        std::fs::File::open(data)?.sync_all()
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written.map_err(|e| e.to_string())?;
+    Ok(settings)
+}
+
 /// Whether table command `id` starts a program of these settings.
 pub fn starts_program(id: &str) -> bool {
     Action::of_command(id).is_some() || Program::of_command(id).is_some()
@@ -498,6 +541,14 @@ pub fn install(w: &mut World, settings: Settings, problem: Option<String>, socke
     if session && let Some(ready) = desktop.settings.program(Program::Startup).cloned() {
         start(w, &desktop, Program::Startup.label(), ready);
     }
+}
+
+/// Takes `settings` in place of those installed (the settings editors' save): the table's
+/// commands start the programs they name from now on. The compositor's socket, Xwayland's display
+/// and the lock flag stay as they are.
+pub fn replace(w: &mut World, settings: Settings) {
+    let Some(old) = w.ext::<Desktop>() else { return };
+    w.set_ext(Rc::new(Desktop { settings, socket: old.socket.clone(), x_display: old.x_display, locked: old.locked.clone() }));
 }
 
 /// Runs table command `id` when it starts a program; false for any other command. What stops it

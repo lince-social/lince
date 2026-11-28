@@ -147,6 +147,9 @@ enum Job {
     MeshProbe { materials: Vec<(u8, Pid)>, reply: mpsc::Sender<MeshProbe> },
     /// The journal's answer to an undo (`redo`: a redo) asked for on the Stage's lane (P-71).
     Undone { undone: Option<lince_scene::Undone>, redo: bool },
+    /// What the desktop settings do on the Stage thread (`desktop_settings`): give the Stage
+    /// what it keeps of a saved setting, name the outputs.
+    Desktop(crate::desktop_settings::StageJob),
     /// The theme's canvas (`None`) or a workspace's own changed (P-89): shown at once.
     Canvas(Option<Pid>, crate::background::Canvas),
     /// Content's flag for the session lock (P-88): kept current with the Compositor's.
@@ -207,6 +210,11 @@ impl Adder {
     /// own batches.
     pub fn save(&self, ops: Vec<SceneOp>) -> bool {
         !ops.is_empty() && self.job(Job::Save(ops))
+    }
+
+    /// Runs a desktop-settings job on the Stage thread; false when the Stage has stopped.
+    pub fn desktop(&self, job: crate::desktop_settings::StageJob) -> bool {
+        self.job(Job::Desktop(job))
     }
 
     /// Binds or unbinds the Stage's key chords (the shortcut editor's saved bindings).
@@ -698,6 +706,7 @@ impl Ext {
                     let slots = materials.iter().map(|(ws, material)| stage.world_material(*ws, *material)).collect();
                     let _ = reply.send(MeshProbe { on_material, on_item, views: stage.effects_probe().views, slots });
                 }
+                Job::Desktop(job) => job(stage),
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {
                         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);

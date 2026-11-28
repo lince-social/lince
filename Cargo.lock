@@ -9681,6 +9681,7 @@ dependencies = [
  "lince-stage",
  "lince-tool-hosts",
  "lince-tools-boards",
+ "lince-tools-desktop",
  "lince-tools-files",
  "lince-tools-fiote",
  "lince-tools-ide",
@@ -9956,6 +9957,14 @@ dependencies = [
  "rustc-hash 2.1.3",
  "serde_json",
  "smallvec",
+]
+
+[[package]]
+name = "lince-tools-desktop"
+version = "0.1.0"
+dependencies = [
+ "lince-content",
+ "lince-controls",
 ]
 
 [[package]]

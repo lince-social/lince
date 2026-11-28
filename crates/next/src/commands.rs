@@ -586,16 +586,45 @@ pub fn encode(table: &[CommandDef], b: &Bindings, previous: Option<&[u8]>) -> Re
     Ok(canonical)
 }
 
+/// One writer of the file at a time: a save reads the document, changes its own fields and
+/// writes it back whole (the bindings here, the desktop settings in `desktop_settings`).
+static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Changes fields of the document in the file, keeping the rest: `edit` gets the fields the file
+/// holds now (none when there is no file). A file that does not read is left as it is, with the
+/// reason. Written as [`write`] writes; never on the Content thread.
+pub(crate) fn update_fields(path: &Path, edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>)) -> Result<(), String> {
+    let _one = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut doc = match std::fs::read(path) {
+        Ok(bytes) => fields(&bytes)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => serde_json::Map::new(),
+        Err(e) => return Err(e.to_string()),
+    };
+    edit(&mut doc);
+    let extension = lingua::extension::render(TARGET, NAMESPACE, &serde_json::Value::Object(doc)).map_err(|e| e.to_string())?;
+    let source = format!("Interface configuration (@interface-config: 0) {{\n}}\n{extension}");
+    let canonical = lingua::canonicalize(&source).map_err(|e| e.to_string())?.into_bytes();
+    // What is written reads back as a document.
+    fields(&canonical)?;
+    replace_file(path, &canonical)
+}
+
 /// Writes `b` to the file whole: written beside, flushed, renamed over, the folder flushed.
 pub fn write(table: &[CommandDef], path: &Path, b: &Bindings) -> Result<(), String> {
+    let _one = WRITING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let previous = std::fs::read(path).ok();
     let bytes = encode(table, b, previous.as_deref())?;
+    replace_file(path, &bytes)
+}
+
+/// Replaces the file with `bytes`: written beside, flushed, renamed over, the folder flushed.
+fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let dir = path.parent().ok_or("The bindings file has no folder.")?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("lingua.tmp");
     let written = (|| -> std::io::Result<()> {
         let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(&bytes)?;
+        f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
         std::fs::rename(&tmp, path)?;

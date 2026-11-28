@@ -1134,6 +1134,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The desktop's own settings (P-88): the pointer's for the displays' input devices, the
     // session programs and the external commands for Content.
     let (desktop_settings, desktop_problem) = crate::desktop::Settings::read(&config.data_dir);
+    // What the user chose for each display (its scale, its place, adaptive sync): never a mode.
+    let display_choices = crate::desktop_settings::display_choices(&config.data_dir);
     // The canvas backgrounds Content keeps for their editor (P-89); the Stage has its own copy.
     let canvas_looks = crate::background::Looks::of(&scene);
     let pointer_settings = desktop_settings.pointer.clone();
@@ -1174,6 +1176,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 };
                 let mut cfg = lince_host_drm::DrmConfig::from_env().map_err(|e| said(format!("LINCE_DRM_*: {e}")))?;
                 pointer_settings.apply(&mut cfg.input);
+                crate::desktop_settings::apply_displays(&display_choices, &mut cfg);
                 let (gpu, host) = lince_host_drm::open(cfg, DeviceConfig { wsi: false, validation: false }).map_err(|e| said(e.to_string()))?;
                 let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| said(e.to_string()))?;
                 run_stage(stage, grants, setup)
@@ -1291,6 +1294,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::carry::install(&mut c.w, content_carry_grants);
         // The session programs and external commands the table's commands start (P-88).
         crate::desktop::install(&mut c.w, desktop_settings, desktop_problem, desktop_socket, desktop_x_display, desktop_session);
+        // The desktop settings editors, hosted by the edit panel's Customization page: each
+        // change saved to its file and applied where the desktop takes it while running.
+        crate::desktop_settings::install(&mut c.w, Some(adder.clone()), &lesson_dir, on_displays);
         crate::background::install(&mut c.w, canvas_looks, Some(adder.clone()));
         // The theme: restored before anything is built, saved as it changes; its canvas tokens
         // are the canvas background's theme (`theme`).

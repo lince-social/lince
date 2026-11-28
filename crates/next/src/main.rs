@@ -131,6 +131,10 @@ fn main() -> ExitCode {
     if let Err(e) = lince_stage::gpu::driver_env::set_for_process() {
         eprintln!("lince: the Stage's driver settings were not set: {e:?}");
     }
+    // Commands the engine runs for the user (a Karma command's `sh -c` or program) are programs
+    // launched from here too: the same driver settings are taken out of their environment, by the
+    // hook the engine's command runner applies to every child it starts.
+    engine::commands::set_child_env(lince_stage::gpu::driver_env::remove_from);
     let args: Vec<String> = std::env::args().skip(1).collect();
     let config = match config::parse(args.clone()) {
         Ok(config) => config,

@@ -9,10 +9,27 @@
 // - [Clippy probe: clippy::map_err_ignore] Preserve relevant causes and context at the boundary.
 //   Sites 31, 110.
 
-use std::time::Duration;
+use std::{sync::OnceLock, time::Duration};
 
 use nucleus::command::{Command, CommandResponse};
 use tokio::io::{AsyncRead, AsyncReadExt};
+
+/// What the program hosting the engine does to the environment of every child this runner starts,
+/// before the runner's own settings. Unset by default: a child then inherits the environment as
+/// it always did.
+static CHILD_ENV: OnceLock<fn(&mut std::process::Command)> = OnceLock::new();
+
+/// Installs `hook`, applied to every child the command runner starts from now on. The host that
+/// put settings of its own into the process environment installs it once at start-up, so that a
+/// command the user runs does not inherit them (the interface's GPU driver settings: its
+/// `lince_stage::gpu::driver_env::remove_from`). The hook sees the child before the runner sets
+/// its working directory, `LINCE_COMMAND_UNLIMITED` and its pipes, so those are the runner's
+/// whatever the hook does; it should only add or remove variables.
+///
+/// The first hook stays: `false` when one was installed already.
+pub fn set_child_env(hook: fn(&mut std::process::Command)) -> bool {
+    CHILD_ENV.set(hook).is_ok()
+}
 
 async fn output(mut reader: impl AsyncRead + Unpin, unlimited: bool) -> Result<String, String> {
     const OUTPUT_LIMIT: usize = 65_536;
@@ -76,6 +93,11 @@ async fn run_with_timeout(
             command
         }
     };
+    // The host's say over the child's environment (`set_child_env`), first: what follows is the
+    // runner's own and wins.
+    if let Some(hook) = CHILD_ENV.get() {
+        hook(command.as_std_mut());
+    }
     if let Some(directory) = directory {
         command.current_dir(directory);
     }
@@ -192,6 +214,34 @@ mod tests {
         .await;
         assert!(response.ok);
         assert_eq!(response.stdout, "$(exit 9)");
+    }
+
+    #[tokio::test]
+    async fn the_hosts_hook_reaches_every_child_and_the_runners_own_settings_win() {
+        // One hook for the whole test process (the first stays). It adds a variable no other test
+        // reads and one the runner sets itself, so the other tests' children are as they were.
+        fn mark(command: &mut std::process::Command) {
+            command
+                .env("LINCE_RUNNER_CHILD_ENV_TEST", "set")
+                .env("LINCE_COMMAND_UNLIMITED", "hook");
+        }
+        assert!(set_child_env(mark));
+        assert!(!set_child_env(mark), "the first hook stays");
+        let read = |name: &str| format!("printf %s \"${{{name}-unset}}\"");
+        let shell = Command::Shell {
+            script: read("LINCE_RUNNER_CHILD_ENV_TEST"),
+        };
+        assert_eq!(run(&shell, None, false).await.stdout, "set");
+        let process = Command::Process {
+            program: "sh".into(),
+            arguments: vec!["-c".into(), read("LINCE_RUNNER_CHILD_ENV_TEST")],
+        };
+        assert_eq!(run(&process, None, false).await.stdout, "set");
+        let unlimited = Command::Shell {
+            script: read("LINCE_COMMAND_UNLIMITED"),
+        };
+        assert_eq!(run(&unlimited, None, false).await.stdout, "unset");
+        assert_eq!(run(&unlimited, None, true).await.stdout, "1");
     }
 
     #[tokio::test]

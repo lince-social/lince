@@ -25,6 +25,8 @@ use crate::{Engine, EngineError};
 
 mod runner;
 
+pub use runner::set_child_env;
+
 impl Engine {
     pub fn set_command_directory(&self, directory: &std::path::Path) -> Result<(), EngineError> {
         let metadata = std::fs::symlink_metadata(directory).map_err(invalid)?;

@@ -10,7 +10,7 @@ use lince_content::{
     world::{Builder, World},
 };
 use lince_controls::look;
-use lince_i18n::{Language, Token as Tr};
+use lince_content::lang::{Language, Token as Tr};
 use model::{MIB, Request, Snapshot};
 use std::{
     cell::{Cell, RefCell},
@@ -62,12 +62,12 @@ impl Input {
     }
 
     fn show(self: &Rc<Self>, w: &mut World, parent: NodeIdx, label: Tr, max: usize) {
-        look::label(w, parent, look::SMALL, look::MUTED, label.text());
+        look::label(w, parent, look::SMALL, look::MUTED, look::tr(label));
         let n = look::input(
             w,
             parent,
             LayoutStyle::default().w(Sizing::Fill(1.0)),
-            label.text(),
+            look::tr(label),
             &self.text.borrow(),
             max,
         );
@@ -105,7 +105,7 @@ impl Panel {
             item,
             page: w.signal(Page::Cell),
             redraw: w.signal(()),
-            status: w.signal(Tr::LoadingConfiguration.text().into()),
+            status: w.signal(look::tr(Tr::LoadingConfiguration).into()),
             snapshot: Default::default(),
             inputs: Default::default(),
             discovery: Cell::new([false, true, false, false]),
@@ -166,11 +166,11 @@ impl Panel {
 
     fn request(self: &Rc<Self>, w: &mut World, request: Request) {
         if self.pending.get() {
-            w.set(self.status, Tr::WaitForRequest.text().into());
+            w.set(self.status, look::tr(Tr::WaitForRequest).into());
             return;
         }
         if self.snapshot.borrow().is_none() && !matches!(request, Request::Refresh) {
-            w.set(self.status, Tr::LoadConfigurationFirst.text().into());
+            w.set(self.status, look::tr(Tr::LoadConfigurationFirst).into());
             return;
         }
         let body = match serde_json::to_string(&request) {
@@ -185,9 +185,11 @@ impl Panel {
         let selected = self.selected.borrow().clone();
         let trust = self.trust.borrow().clone();
         let discovery = self.discovery.get();
+        let primary = w.cell_source(self.item).is_none();
+        let issued_language = w.language();
         let id = w.run(Some(self.item), None, &format!("{}{body}", model::PREFIX));
         self.pending.set(true);
-        w.set(self.status, Tr::WaitForRequest.text().into());
+        w.set(self.status, look::tr(Tr::WaitForRequest).into());
         let panel = self.clone();
         w.on_run_end(id, move |w, state| {
             panel.pending.set(false);
@@ -224,7 +226,15 @@ impl Panel {
                             input.set(w, &value);
                         }
                     }
-                    Tr::LoadedSettings.text().into()
+                    // A practice panel's settings belong to its own Cell. A delayed refresh
+                    // also must not reverse a language change applied since this run began.
+                    if primary && w.items.contains_key(&panel.item) && w.cell_source(panel.item).is_none()
+                        && (matches!(&request, Request::Language { .. }) || w.language() == issued_language)
+                        && let Some(language) = Language::from_tag(&snapshot.language)
+                    {
+                        w.set_language(language);
+                    }
+                    look::tr(Tr::LoadedSettings).into()
                 } else if let RunState::Failed(reason) = state {
                     reason.clone()
                 } else {
@@ -251,44 +261,37 @@ impl Panel {
     }
 
     fn cell(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Snapshot) {
-        look::label(w, body, look::BODY, look::INK, Tr::LocalIdentity.text());
+        look::label(w, body, look::BODY, look::INK, look::tr(Tr::LocalIdentity));
         self.field(Field::Name).show(w, body, Tr::Name, 160);
         self.field(Field::Address)
             .show(w, body, Tr::DescriptiveAddress, 2048);
-        self.button(w, body, Tr::SaveIdentity.text(), |s, w| {
+        self.button(w, body, look::tr(Tr::SaveIdentity), |s, w| {
             Ok(Request::Identity {
                 name: s.field(Field::Name).value(w),
                 address: s.field(Field::Address).value(w),
             })
         });
-        look::label(w, body, look::BODY, look::INK, Tr::InterfaceLanguage.text());
-        let next = Language::from_tag(&snapshot.language).unwrap_or_default();
-        let languages = format!(
-            "{}: {}\n{}: {}",
-            Tr::ActiveLanguage.text(),
-            lince_i18n::catalog().language.name(),
-            Tr::NextStartupLanguage.text(),
-            next.name()
-        );
-        look::paragraph(w, body, look::BODY, look::INK, &languages);
-        look::paragraph(w, body, look::SMALL, look::MUTED, Tr::ChooseLanguage.text());
+        look::label(w, body, look::BODY, look::INK, look::tr(Tr::InterfaceLanguage));
+        let active = w.language();
+        let current = format!("{} · {}", look::tr(Tr::ActiveLanguage), active.name());
+        look::paragraph(w, body, look::BODY, look::INK, &current);
+        let selected = Language::from_tag(&snapshot.language);
         let row = look::row(w, body, 4.0);
         for lang in Language::ALL {
-            self.button(w, row, lang.name(), move |_, _| {
+            let label = if selected == Some(lang) { format!("✓ {}", lang.name()) } else { lang.name().to_owned() };
+            self.button(w, row, &label, move |_, _| {
                 Ok(Request::Language {
                     tag: lang.tag().into(),
                 })
             });
         }
-        for notice in [Tr::RestartRequired, Tr::IthkuilFallback] {
-            look::paragraph(w, body, look::SMALL, look::MUTED, notice.text());
-        }
+        look::paragraph(w, body, look::SMALL, look::MUTED, look::tr(Tr::IthkuilFallback));
     }
 
     fn discovery(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Snapshot) {
-        look::paragraph(w, body, look::SMALL, look::MUTED, Tr::DiscoveryHelp.text());
-        self.button(w, body, Tr::FindLan.text(), |_, _| Ok(Request::FindLan));
-        look::paragraph(w, body, look::SMALL, look::MUTED, Tr::LanDuration.text());
+        look::paragraph(w, body, look::SMALL, look::MUTED, look::tr(Tr::DiscoveryHelp));
+        self.button(w, body, look::tr(Tr::FindLan), |_, _| Ok(Request::FindLan));
+        look::paragraph(w, body, look::SMALL, look::MUTED, look::tr(Tr::LanDuration));
         let captions = [
             Tr::AdvertiseLan,
             Tr::InternetReachability,
@@ -299,11 +302,11 @@ impl Panel {
             let this = self.clone();
             let label = format!(
                 "{} · {}",
-                caption.text(),
+                look::tr(caption),
                 if self.discovery.get()[i] {
-                    Tr::On.text()
+                    look::tr(Tr::On)
                 } else {
-                    Tr::Off.text()
+                    look::tr(Tr::Off)
                 }
             );
             look::button(w, body, &label, move |w| {
@@ -315,7 +318,7 @@ impl Panel {
         }
         self.field(Field::Minutes).show(w, body, Tr::LanMinutes, 10);
         self.field(Field::Relays).show(w, body, Tr::RelayUrls, 8192);
-        self.button(w, body, Tr::SaveDiscovery.text(), |s, w| {
+        self.button(w, body, look::tr(Tr::SaveDiscovery), |s, w| {
             Ok(Request::Discovery {
                 enabled: s.discovery.get(),
                 minutes: s
@@ -332,10 +335,10 @@ impl Panel {
             body,
             look::SMALL,
             look::MUTED,
-            Tr::DiscoveryRestartHelp.text(),
+            look::tr(Tr::DiscoveryRestartHelp),
         );
         self.field(Field::Port).show(w, body, Tr::PeerPort, 5);
-        self.button(w, body, Tr::SavePeerPort.text(), |s, w| {
+        self.button(w, body, look::tr(Tr::SavePeerPort), |s, w| {
             Ok(Request::Port {
                 port: s
                     .field(Field::Port)
@@ -350,7 +353,7 @@ impl Panel {
 
     fn storage(self: &Rc<Self>, w: &mut World, body: NodeIdx, storage: &model::Storage) {
         self.field(Field::Budget).show(w, body, Tr::DiskBudget, 20);
-        self.button(w, body, Tr::SaveDiskBudget.text(), |s, w| {
+        self.button(w, body, look::tr(Tr::SaveDiskBudget), |s, w| {
             let mib = s
                 .field(Field::Budget)
                 .value(w)
@@ -365,7 +368,7 @@ impl Panel {
             |n| format!("{:.1} MiB on disk in total", n as f64 / MIB as f64),
         );
         let share = if storage.budget == 0 {
-            Tr::Unlimited.text().to_owned()
+            look::tr(Tr::Unlimited).to_owned()
         } else {
             format!("{:.1} MiB", (storage.budget / 100 * 5) as f64 / MIB as f64)
         };
@@ -379,7 +382,7 @@ impl Panel {
 
     fn contacts(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Arc<Snapshot>) {
         if snapshot.contacts.is_empty() {
-            look::label(w, body, look::BODY, look::INK, Tr::NoContacts.text());
+            look::label(w, body, look::BODY, look::INK, look::tr(Tr::NoContacts));
             return;
         }
         look::paragraph(
@@ -387,7 +390,7 @@ impl Panel {
             body,
             look::SMALL,
             look::MUTED,
-            Tr::SelectContactHelp.text(),
+            look::tr(Tr::SelectContactHelp),
         );
         const PER_PAGE: usize = 20;
         let last = (snapshot.contacts.len() - 1) / PER_PAGE;
@@ -401,7 +404,7 @@ impl Panel {
             ] {
                 if let Some(page) = page {
                     let panel = self.clone();
-                    look::button(w, row, label.text(), move |w| {
+                    look::button(w, row, look::tr(label), move |w| {
                         panel.contact_page.set(page);
                         w.notify(panel.redraw.id);
                     });
@@ -442,7 +445,7 @@ impl Panel {
             ("blocked", Tr::Blocked),
         ] {
             let this = self.clone();
-            let label = format!("{}{}", if tag == trust { "✓ " } else { "" }, tr.text());
+            let label = format!("{}{}", if tag == trust { "✓ " } else { "" }, look::tr(tr));
             look::button(w, row, &label, move |w| {
                 this.trust.replace(tag.into());
                 w.notify(this.redraw.id);
@@ -450,7 +453,7 @@ impl Panel {
         }
         self.field(Field::Proximity)
             .show(w, body, Tr::Proximity, 10);
-        self.button(w, body, Tr::SaveContact.text(), |s, w| {
+        self.button(w, body, look::tr(Tr::SaveContact), |s, w| {
             Ok(Request::Contact {
                 uid: s
                     .selected
@@ -485,7 +488,7 @@ impl Panel {
                     ..Visual::NONE
                 },
             );
-            look::label(w, body, 20.0, look::INK, Tr::Configuration.text());
+            look::label(w, body, 20.0, look::INK, look::tr(Tr::Configuration));
             let row = look::row(w, body, 4.0);
             for (page, tr) in [
                 (Page::Cell, Tr::Cell),
@@ -494,7 +497,7 @@ impl Panel {
                 (Page::Contacts, Tr::Contacts),
             ] {
                 let sig = panel.page;
-                look::button(w, row, tr.text(), move |w| {
+                look::button(w, row, look::tr(tr), move |w| {
                     w.set(sig, page);
                 });
             }
@@ -506,9 +509,9 @@ impl Panel {
                 let sig = panel.page;
                 look::button(w, row, "Fiote appearance", move |w| w.set(sig, Page::Fiote));
             }
-            panel.button(w, row, Tr::Refresh.text(), |_, _| Ok(Request::Refresh));
+            panel.button(w, row, look::tr(Tr::Refresh), |_, _| Ok(Request::Refresh));
             let status = panel.status;
-            look::status(w, body, Tr::Configuration.text(), move |w| w.get(status));
+            look::status(w, body, look::tr(Tr::Configuration), move |w| w.get(status));
             let this = panel.clone();
             w.effect(move |w| {
                 let page = w.get(this.page);

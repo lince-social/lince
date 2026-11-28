@@ -272,6 +272,8 @@ impl ProteinStore {
         w.set(st.current, false);
         st.presented.set(Some(area));
         st.owner.set(Some(area));
+        // The tutorial's name for it (`World::report_operation`), as the castle's doing.
+        w.report_operation(castle, "create a Protein Area");
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
@@ -1297,6 +1299,10 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
         let reply = w.get(result);
         w.untrack(|w| {
             let n = reply.as_ref().and_then(|r| r.get::<ProteinRows>()).map_or(0, |r| r.rows.len() as u32);
+            // Results shown are the tutorial's "preview a Protein" (`World::report_operation`).
+            if n > 0 {
+                w.report_operation(item, "preview a Protein");
+            }
             w.set_list_estimate(list, Rc::new(move |i| row_height(reply.as_ref(), i)));
             w.set_list_count(list, n);
         });

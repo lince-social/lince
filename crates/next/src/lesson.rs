@@ -16,7 +16,9 @@
 //! the workspace shown and edit mode, creates the workspace "Instinct practice" and shows it (TU3).
 //! Reading steps advance. Close shows the summary. Keep goes back and keeps the practice
 //! workspace. Discard goes back and trashes it for good: purged at the next start, listed nowhere at
-//! once. A step has no target yet, so Assisted's gating (TU26–TU28) never applies.
+//! once. A step that waits for the user names its control (`instinct::target`): the card finds it,
+//! the Stage cuts it out, and Assisted gates the rest (TU13–TU15, TU26–TU28). Close asks the
+//! sample Cell to stop what it does by itself, and the summary says how that stands (I68).
 //!
 //! **A step's operation** (the second slice, P-81). Tools report what the user did as named
 //! operations (`World::report_operation`: Boards' B-46, the Todo's); [`performs`] maps each name
@@ -84,6 +86,9 @@ pub const SAMPLE_NOTICE: &str = "The prepared sample action was confirmed.";
 pub const FINISHED: &str = "This page is finished. Choose another page or Close to review the practice samples.";
 /// TU29.
 const STOPPED: &str = "Practice stopped.";
+/// I68: the closed lesson's sample automation, while it stops and once it stopped.
+pub const QUIETING: &str = "Stopping sample automation. Interaction is already restored. Discard remains available.";
+pub const QUIET: &str = "Sample automation is stopped.";
 /// TU3.
 pub const NO_WORKSPACE: &str = "Could not create a practice workspace. Reading remains available.";
 /// TU32, without a sample Cell in this slice.
@@ -433,6 +438,9 @@ pub struct Lessons {
     adder: Adder,
     /// The notice log the sample notice is reported to: the process's own.
     log: Diagnostics,
+    /// Whether the closed lesson's sample automation stopped (the old `practice/cleanup.rs`): the
+    /// lesson's session, and the answer once it came.
+    quiet: RefCell<Option<(u64, Option<Result<(), String>>)>>,
 }
 
 /// A running lesson's workspace keeps its settings in memory until it is kept.
@@ -526,7 +534,7 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
         Ok(_) => Book::Loading,
         Err(e) => Book::Missing(Arc::from(format!("The handbook could not be read: {e}"))),
     };
-    let ls = Rc::new(Lessons { tools: tools.clone(), book: RefCell::new(book), progress: RefCell::default(), running: RefCell::new(None), sessions: Cell::new(0), canvas: Cell::new(None), saver: worker.is_ok().then_some(tx), last_start_ns: Cell::new(0), adder, log: Diagnostics::global() });
+    let ls = Rc::new(Lessons { tools: tools.clone(), book: RefCell::new(book), progress: RefCell::default(), running: RefCell::new(None), sessions: Cell::new(0), canvas: Cell::new(None), saver: worker.is_ok().then_some(tx), last_start_ns: Cell::new(0), adder, log: Diagnostics::global(), quiet: RefCell::new(None) });
     w.set_ext(ls);
     // What tools report having done (`World::report_operation`), taken at the end of every turn —
     // a turn without a report pays one emptiness test — so the list never grows; a running
@@ -538,9 +546,14 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
         let mut done = std::mem::take(&mut w.ops.done);
         let Some(ls) = w.ext::<Lessons>() else { return };
         let source = ls.running.borrow().as_ref().and_then(|run| run.practice).and_then(|pid| crate::practice::source(w,pid));
+        // What the screen's own elements did that touches no Record (`instinct::of_the_screen`:
+        // a drop's chooser, a custom Castle) counts whichever element reports it: it is set aside
+        // from the sample Cell's rule below and put back after it.
+        let screen: Vec<(ItemId, Arc<str>)> = done.iter().filter(|(_, name)| performs(name).is_some_and(crate::instinct::of_the_screen)).cloned().collect();
         if let Some(source) = source {
             done.retain(|(item, name)| performs(name).is_none_or(|op| !op.needs_cell()) || w.cell_source(*item) == Some(&source));
         }
+        done.extend(screen);
         let canvas = ls.canvas.get();
         let concerned = ls.running.borrow_mut().as_mut().and_then(|run| run.reported(canvas, &done));
         if let Some(step_done) = concerned {
@@ -715,7 +728,8 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
             TutorialOp::Close if open => {
                 run.runner.close();
                 run.closed = true;
-                None
+                // What its sample Cell does by itself stops while the summary shows (I68).
+                run.practice.filter(|pid| crate::practice::source(w, *pid).is_some()).map(|pid| Then::Quiet(run.runner.session, pid))
             }
             TutorialOp::Continue if matches!(run.runner.phase, Phase::Complete) => Some(Then::Continue(run.runner.lesson.subject, run.runner.mode)),
             TutorialOp::Keep => Some(Then::End(false)),
@@ -739,6 +753,21 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
             } else { end(w, &ls, false); }
         }
         Some(Then::End(true)) => end(w, &ls, true),
+        // The closed lesson's sample automation is asked to stop; the summary says how that
+        // stands, and Keep and Discard stay available meanwhile (the old `practice/cleanup.rs`).
+        Some(Then::Quiet(session, pid)) => {
+            *ls.quiet.borrow_mut() = Some((session, None));
+            crate::practice::quiet(w, pid, Box::new(move |w, result| {
+                let Some(ls) = w.ext::<Lessons>() else { return };
+                let closed = ls.running.borrow().as_ref().is_some_and(|r| r.runner.session == session && r.closed);
+                if closed {
+                    *ls.quiet.borrow_mut() = Some((session, Some(result)));
+                    set_card(w, &ls);
+                }
+            }));
+            save_progress(&ls);
+            set_card(w, &ls);
+        }
         Some(Then::Continue(subject, mode)) => {
             let next = match &*ls.book.borrow() {
                 Book::Ready(h) => h.next_page(subject),
@@ -771,6 +800,9 @@ pub fn tutorial(w: &mut World, op: TutorialOp) {
 
 /// What a card command leads to beyond the runner.
 enum Then {
+    /// The lesson was closed: its sample Cell's own activity stops (the lesson's session, its
+    /// practice workspace).
+    Quiet(u64, Pid),
     Prepare(Pid, bool),
     /// The lesson ends: discarded, or kept.
     End(bool),
@@ -845,7 +877,23 @@ fn set_card(w: &mut World, ls: &Lessons) {
         match (r.as_ref(), &*b) {
             (Some(run), Book::Ready(h)) => {
                 let sands = run.stage.map_or(0, |s| w.ext::<crate::store::Placing>().map_or(0, |p| p.sands.borrow().iter().filter(|x| x.ws == s).count()));
-                Some(card(h, run, ls.canvas.get(), sands))
+                let mut card = card(h, run, ls.canvas.get(), sands);
+                // The lesson's own sample objects, usable while Assisted gates the rest (TU26):
+                // the elements that work on its sample Cell, in the order of their ids.
+                if let Some(source) = run.practice.and_then(|pid| crate::practice::source(w, pid)) {
+                    card.samples = w.store.cell_sources.iter().filter(|(_, of)| **of == source).map(|(item, _)| *item).collect();
+                    card.samples.sort_unstable();
+                }
+                // The summary says how the stopping of its sample automation stands.
+                let stopping = ls.quiet.borrow().as_ref().filter(|(session, _)| *session == run.runner.session).map(|(_, answer)| match answer {
+                    Some(Ok(())) => QUIET.to_string(),
+                    Some(Err(error)) => format!("Could not confirm that sample automation stopped: {error}. Discard remains available."),
+                    None => QUIETING.to_string(),
+                });
+                if let (Some(summary), Some(stopping)) = (card.closed_summary.clone(), stopping) {
+                    card.closed_summary = Some(Arc::from(format!("{summary} {stopping}")));
+                }
+                Some(card)
             }
             _ => None,
         }
@@ -891,7 +939,13 @@ fn card(h: &Handbook, run: &Running, canvas: Option<u8>, sands: usize) -> Card {
                 plural(sands)
             ))
         }),
-        target: None,
+        // The control the step's operation is carried out with (TU13–TU15; `instinct::target`),
+        // while the step waits for the user: the card finds it, the Stage cuts it out, and
+        // Assisted gates the rest (TU26–TU28). Once its result was seen the line says so instead.
+        target: step
+            .and_then(|s| s.operation)
+            .filter(|o| !run.closed && confirmable(*o) && run.seen != Some(r.step) && matches!(r.phase, Phase::Ready | Phase::Waiting { .. }))
+            .and_then(crate::instinct::target),
         practice: run.stage.is_some() && run.stage == canvas,
         samples: Vec::new(),
     }

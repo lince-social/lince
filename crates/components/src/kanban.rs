@@ -99,6 +99,17 @@ fn columns(w: &mut World, item: ItemId) {
             }
         });
     });
+    // A card let go in another column is the tutorial's "move a task" (`World::report_operation`).
+    w.on_shell(Rc::new(move |w: &mut World, ev: &lince_content::world::ShellEvent| {
+        if let lince_content::world::ShellEvent::AreaCrossing { item: card, change } = ev
+            && !change.held
+            && !change.entered.is_empty()
+            && !change.left.is_empty()
+            && w.items.get(card).is_some_and(|c| c.owner == Some(item))
+        {
+            w.report_operation(item, "move a task");
+        }
+    }));
 }
 
 /// The builder of a Kanban item and its binder: the binder makes the board's data binding (its

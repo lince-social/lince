@@ -152,7 +152,7 @@ fn loaded(w: &World, sub: SubId) -> bool {
 }
 
 /// Enter acts on the text as typed (OS10–OS12).
-fn enter(w: &mut World, k: &Rc<Kept>, commands: Option<Commands>, cat: lince_content::reactive::Memo<Rc<Catalogue>>) {
+fn enter(w: &mut World, item: ItemId, k: &Rc<Kept>, commands: Option<Commands>, cat: lince_content::reactive::Memo<Rc<Catalogue>>) {
     let field = k.field.get();
     if field == NIL {
         return;
@@ -180,6 +180,10 @@ fn enter(w: &mut World, k: &Rc<Kept>, commands: Option<Commands>, cat: lince_con
     w.on_receipt(id, move |w, r| {
         if !w.rt_ref().signal_alive(k.status.id) {
             return;
+        }
+        // The tutorial's name for an operation the Cell confirmed (`World::report_operation`).
+        if r.is_ok() {
+            w.report_operation(item, "submit an operation");
         }
         let msg: Arc<str> = match r {
             Ok(()) => format!("@{slug}: quantity set to zero.").into(),
@@ -297,7 +301,7 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
                         w.set_field_text(n, &s.text);
                     }
                 }
-                keysym::RETURN => enter(w, &k3, cmds.borrow().clone(), cat),
+                keysym::RETURN => enter(w, item, &k3, cmds.borrow().clone(), cat),
                 keysym::ESCAPE => leave(w, &k3),
                 _ => return false,
             }

@@ -73,10 +73,54 @@ by tool; today 17 of the 97 operations are reported and 14 of them waited for (`
 when its operations are reported by their tools and, for `practice.rs`, `cleanup.rs` and
 `input.rs`, when the sample Cell, its stopping and the cut-out's control table exist.
 
+## The practice files, second round (28 November, night) — written only, never compiled
+
+This round replaces what the sections above say about the practice files, the sample Cell and the
+cut-out. No `cargo` was run (the owner's order): everything below waits for the compile pass.
+
+- **Reported and waited for: 74 of the 97 operations** (`lesson::confirmable`, 14;
+  `instinct::confirmable`, 60, grouped by old file with where each report is made). Each report is
+  one line where the tool carries the operation out; the names are `instinct::NAMES`.
+  `PARITY.md` P11 lists them by tool.
+- **The sample Cell** is codex's (`crates/next/src/practice.rs`): a lesson's elements work on it,
+  and a report of an operation that needs it counts only from one of them (`lesson::install`).
+  Four operations of the screen's own elements count from any element
+  (`instinct::of_the_screen`: a drop's chooser shown and cancelled, a custom Castle saved and
+  added).
+- **Its stopping** (old `cleanup.rs`, I68): Close asks the sample Cell to stop what it does by
+  itself (`practice::quiet`, three hunks of ours in `practice.rs`: the Karma runtime, folder sync,
+  recurring rules, active Frequencies; 30 s at most), and the summary says "Stopping sample
+  automation…", "Sample automation is stopped." or why it could not be confirmed. The Cell stays
+  open for Keep; commands under way, peers and the assistant end when it is closed (Discard).
+- **The control table** (old `input.rs`): `instinct::target` names a step's control by role and
+  accessible name for 30 operations; `lesson::card` sets it while the step waits, so the card
+  finds it, the Stage cuts it out and Assisted gates the rest; the lesson's samples
+  (`Card::samples`) are the elements on its sample Cell. Names that are translated come from
+  `lince_content::lang::tr` and `edit::Tab::name`; the others are the tools' English literals
+  and must follow them when those tools are translated.
+- **Ticked now:** `practice.rs`, `automation.rs`, `cleanup.rs`, `input.rs`,
+  `laboratory_practice.rs`, `lessons.rs`, `local.rs`, `tools.rs`, `visual.rs`, `work.rs`.
+- **Not ticked, 4 files — their tools are codex's and report nothing yet** (the names are in
+  `port-chunks.md`, "Messages between agents"): `community.rs` (the Organ Castle, contacts,
+  access, devices, mail, discovery, the backup: 11 operations; its calls, messages and file copies
+  are reported), `commitments.rs` (transfers: 4), `disk.rs` (folder sync: 3; the handbook import
+  and file copies are reported), `media_practice.rs` (recordings and Area sound: 5). Each is
+  ticked when its tool reports the names and they are added to `instinct::confirmable`.
+- **Changed on purpose:** a step is confirmed by the user doing the operation on any element of
+  the practice workspace, not by a prepared sample reaching an exact value (zoom 0.8, the text
+  "My practice note"). Grouping, "Recenter" and "Bring Sands here" are reported when asked for:
+  the Stage says only when it refuses. "enter an Area" and "leave an Area" are the crossing
+  itself (an Area's Record changes on entry are not on the new core). "inspect a Sand's credits"
+  is the panel's "Licenses and credits" page (a Sand has no credits of its own here).
+- **Known to be stale:** `lesson::tests` still expects `OpenEdit` not to be waited for (two
+  assertions and the null-Stage test's second step); fix them at the first test run.
+
 ## Next steps, in order
 
-1. Run the tests and the reader on a development Cell when the owner allows runs: the virtual list
+1. The compile pass over this round (`lince-next`, the tools crates and `lince-components`).
+2. Run the tests and the reader on a development Cell when the owner allows runs: the virtual list
    of the import preview and the page's key scrolling are the parts most worth a look.
-2. As each tool lands, report its names and extend `instinct::confirmable`.
-3. Sample Cells in the adapter, then "Next" performing on samples.
-4. The operation-to-control table for the cut-out.
+3. When codex's tools report their names (Organ, transfers, folder sync, recordings, Area sound),
+   add the operations to `instinct::confirmable` and tick the four files left.
+4. "Next" performing a step on prepared samples (I72–I103's preparation): today Next waits for the
+   user to do it.

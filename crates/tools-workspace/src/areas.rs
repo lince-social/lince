@@ -573,12 +573,35 @@ impl Areas {
     pub fn edit(&self, w: &mut World, item: ItemId, f: impl FnOnce(&mut Spec)) -> bool {
         let Some(e) = self.entry(item) else { return false };
         let Some(mut spec) = w.peek(e.spec) else { return false };
+        let before = spec.clone();
         f(&mut spec);
         if !spec.valid() {
             return false;
         }
+        report(w, item, &before, &spec);
         w.set(e.spec, spec);
         true
+    }
+}
+
+/// Says what a change to Area `item` did, by the names a lesson's step waits for
+/// (`World::report_operation`): a force that attracts or repels, a size multiplier, the Area
+/// turned off, and a filter of the Records it matches.
+fn report(w: &mut World, item: ItemId, before: &Spec, now: &Spec) {
+    if now.filter != before.filter && !now.filter.is_empty() {
+        w.report_operation(item, "match a Record with an Area");
+    }
+    if now.enabled
+        && now.pull != before.pull
+        && let Some(pull) = now.pull
+    {
+        w.report_operation(item, if pull.repel { "repel with an Area" } else { "attract with an Area" });
+    }
+    if now.enabled && now.scale != before.scale && now.scale != 1.0 {
+        w.report_operation(item, "scale with an Area");
+    }
+    if before.enabled && !now.enabled {
+        w.report_operation(item, "disable an Area effect");
     }
 }
 

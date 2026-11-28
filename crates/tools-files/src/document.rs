@@ -216,6 +216,8 @@ fn go(w: &mut World, k: &Kept, section: u32, at_end: bool) {
     w.set(k.status, Arc::from(""));
     w.set(k.layout, None);
     w.set(k.section, section);
+    // The tutorial's name for it (`World::report_operation`).
+    w.report_operation(k.item, "turn a document page");
 }
 
 /// The width a section is drawn at and the width it is rendered at (DV11): a PDF fills the view's

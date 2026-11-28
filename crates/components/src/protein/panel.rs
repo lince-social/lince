@@ -63,6 +63,8 @@ pub fn make(w: &mut World, area: ItemId) {
     Areas::bind(w, area, &ProteinDef::new(&title, super::DEFAULT_QUERY, sub));
     let (name, root) = (w.rt.event_name(super::MADE), w.rt.root());
     w.emit(root, name, Rc::new(area));
+    // The tutorial's name for it (`World::report_operation`).
+    w.report_operation(area, "create a Protein Area");
 }
 
 /// Takes the Protein from the Area whose item is `area`: its cards go and its query ends.

@@ -363,6 +363,13 @@ impl Areas {
         if now == before {
             return false;
         }
+        // What the change did, by the names a lesson's step waits for (`World::report_operation`).
+        if now.card != before.card || now.record_cards != before.record_cards {
+            w.report_operation(item, "present Record properties");
+        }
+        if now.columns != before.columns || now.gap != before.gap || now.view != before.view {
+            w.report_operation(item, "arrange a Protein");
+        }
         w.set(sig, now);
         true
     }

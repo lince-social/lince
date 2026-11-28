@@ -191,7 +191,11 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
     rows::hold(w, st.sub, &st.holders, |_| InsightQuery::Information.to_query());
     let scope = w.current_scope();
     let laboratory = w.rt.event_name(OPEN_LABORATORY);
-    look::button(w, page, "Laboratory", move |w| w.emit(scope, laboratory, Rc::new(())));
+    look::button(w, page, "Laboratory", move |w| {
+        w.emit(scope, laboratory, Rc::new(()));
+        // The tutorial's name for it (`World::report_operation`).
+        w.report_operation(0, "inspect the Laboratory");
+    });
     let sub = st.sub;
     let info = w.memo(move |w| info(w, sub));
     // The service showed the automatic setting as pressed, or said why not: the press is settled.

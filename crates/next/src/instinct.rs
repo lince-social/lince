@@ -338,20 +338,111 @@ const NAMES: [(&str, Operation); 88] = [
     ("inspect the Laboratory", Operation::InspectLaboratory),
 ];
 
+/// The operations the screen's own elements carry out and that touch no Record: a drop's chooser
+/// shown and cancelled, a custom Castle saved and added. A lesson counts them whichever element
+/// reports them; every other operation that needs the sample Cell counts only from an element
+/// that works on it (`lesson::install`).
+pub fn of_the_screen(operation: Operation) -> bool {
+    matches!(operation, Operation::InspectFileChoices | Operation::CancelFileChoices | Operation::SaveCustomCastle | Operation::AddCustomCastle)
+}
+
 /// The practice operation the named operation performs, among [`NAMES`].
 pub fn performs(name: &str) -> Option<Operation> {
     NAMES.iter().find(|(named, _)| *named == name).map(|(_, operation)| *operation)
 }
 
-/// The operations of [`NAMES`] that something on the new core reports today, so a step that names
-/// one waits for the user to do it: Edit mode opened (the Program), and what in the reader only
-/// reads the Cell — the habit's preview, a handbook import's preview and its cancelling. The
-/// reader's writes (the habit imported and completed, the handbook imported) are reported too, but
-/// a lesson does not wait for them until it has a sample Cell (TU4): practising never asks the user
-/// to change personal Records. A tool that starts reporting one of the other names adds its
+/// The operations of [`NAMES`] (and of `lesson::performs`'s Life names) that something on the new
+/// core reports today, so a step that names one waits for the user to do it. They are grouped as
+/// the old `instinct/practice*` files were, each line naming where its reports are made. An
+/// operation that changes Records is waited for too: a lesson's elements work on its sample Cell
+/// (`practice`), and such a report counts only from one of them (`lesson::install`), so practising
+/// never changes personal Records. A tool that starts reporting one of the other names adds its
 /// operation here.
 pub fn confirmable(operation: Operation) -> bool {
-    matches!(operation, Operation::OpenEdit | Operation::PreviewHabit | Operation::PreviewImportConflict | Operation::PreviewCleanImport | Operation::CancelImportPreview)
+    use Operation as O;
+    matches!(
+        operation,
+        // The Program, and the handbook reader (`tools-instinct`).
+        O::OpenEdit | O::PreviewHabit | O::ImportHabit | O::CompleteHabit | O::PreviewImportConflict | O::PreviewCleanImport | O::CancelImportPreview | O::ImportPreparedRecords
+        // `practice.rs`: the store's additions (`store::add_at`), grouping (the edit panel, the
+        // item bar), Areas (`tools-workspace::areas`, `areas::install`), Proteins
+        // (`components::protein`, `tools-records::protein`).
+        | O::PlaceSand | O::PlaceArea | O::ComposeCastle | O::UngroupCastle | O::Attract | O::Repel
+        | O::CreateProteinArea | O::PreviewProtein | O::PresentProperties | O::MatchRecord | O::EnterArea | O::LeaveArea
+        // `practice/lessons.rs`: workspaces and the view (`workspace`), the corner controls, text
+        // Sands (`tools-sands`), a Sand's look (`theme`), the edit panel's pages, the Area's
+        // settings, the Record's views (`tools-records::view`, Boards' assertion view).
+        | O::CreateWorkspace | O::FrameCanvas | O::MoveSand | O::EditText | O::SetAppearance | O::ResetAppearance | O::InspectShortcuts
+        | O::ScaleArea | O::DisableAreaEffect | O::InspectArea | O::OpenRecordViews | O::ReadFacts | O::ArrangeProtein
+        // `practice/work.rs`: the Kanban's columns, the Operation Sand.
+        | O::MoveTask | O::SetOperation
+        // `practice/automation.rs`: the Frequency Castle, the Karma Castle and its commands.
+        | O::CreateFrequency | O::RunRule | O::PauseRule | O::SaveCommand | O::RunCommand
+        // `practice/tools.rs`, `practice/local.rs`: the Simulation Castle (`tools-spaces`), the
+        // IDE, the document viewer, the terminal, a drop's chooser.
+        | O::StepSimulation | O::StopSimulation | O::OpenPracticeFile | O::EditSavePracticeFile | O::InspectLanguageTools | O::NextDocumentPage
+        | O::InspectTerminal | O::InspectFileChoices | O::CancelFileChoices
+        // `practice/community.rs`, `practice/disk.rs`: a thread's call bar; file copies
+        // (`tools-sync::blobs`). The Organ, access, mail, discovery, transfers and folder sync
+        // are not reported yet (`tools-instinct/HANDOFF.md`).
+        | O::InspectCalls | O::SendPracticeCopy | O::AcceptPracticeCopy
+        // `practice/visual.rs`, `practice/laboratory_practice.rs`: the view's mode, custom
+        // Castles (`castles`), Inspection and the Information page (`tools-insight`), the credits.
+        | O::SwitchSpatialView | O::ReturnFlatView | O::SaveCustomCastle | O::AddCustomCastle | O::InspectControl | O::InspectInformation
+        | O::InspectSandCredits | O::InspectLaboratory
+    )
+}
+
+/// The control a step's operation is carried out with, by its role and accessible name (the old
+/// `practice/input.rs`'s table; TU13–TU15): the card looks for it on what is shown, the Stage
+/// cuts it out of the dimmed screen, and Assisted lets only it, the card and the lesson's samples
+/// take input (TU26–TU28). Found twice, or not at all, the card says so and nothing is gated.
+/// `None`: the operation has no single control — it is done on the canvas, its control is named
+/// after a Record, or its name changes with what it shows.
+pub fn target(operation: Operation) -> Option<lince_tools_workspace::tutorial::Target> {
+    use Operation as O;
+    use lince_content::lang::{Token, tr};
+    use lince_content::rows::Role;
+    use lince_tools_workspace::edit::Tab;
+    let (role, name) = match operation {
+        // The toolbar and the corner controls (`tools-workspace::toolbar`), named in the
+        // interface's language.
+        O::OpenEdit => (Role::Button, tr(Token::EditMode)),
+        O::FrameCanvas => (Role::Button, tr(Token::Recenter)),
+        O::MoveSand => (Role::Button, tr(Token::BringHere)),
+        O::SwitchSpatialView => (Role::Button, lince_tools_workspace::toolbar::VIEW_3D),
+        O::ReturnFlatView => (Role::Button, lince_tools_workspace::toolbar::VIEW_FLAT),
+        // The item bar and the edit panel's tabs (`tools-workspace::item::bar`, `edit`).
+        O::ComposeCastle => (Role::Button, "Group selected Sands"),
+        O::UngroupCastle => (Role::Button, "Ungroup Sands"),
+        O::InspectShortcuts => (Role::Button, Tab::Shortcuts.name()),
+        O::InspectInformation => (Role::Button, Tab::Information.name()),
+        O::InspectSandCredits => (Role::Button, Tab::Licenses.name()),
+        O::InspectArea => (Role::Button, Tab::Areas.name()),
+        // Proteins (`components::protein::panel`, `tools-records::protein`).
+        O::CreateProteinArea => (Role::Button, lince_components::protein::panel::MAKE),
+        O::PreviewProtein => (Role::Button, lince_tools_records::protein::RUN),
+        // The Time Castle's stopwatch (one control starts and pauses it), the Karma Castle.
+        O::StartTimer | O::StopTimer => (Role::Button, "Start"),
+        O::PreviewRule => (Role::Button, "Simulation"),
+        O::RunRule => (Role::Button, "Save"),
+        O::SaveCommand => (Role::Button, "Save command"),
+        // The handbook reader (`tools-instinct`).
+        O::PreviewHabit => (Role::Button, "Preview daily task"),
+        O::ImportHabit => (Role::Button, "Import daily task"),
+        O::PreviewImportConflict | O::PreviewCleanImport => (Role::Button, lince_tools_instinct::import::PREVIEW),
+        O::CancelImportPreview => (Role::Button, "Cancel import"),
+        O::ImportPreparedRecords => (Role::Button, "Import these Records"),
+        // Files (`tools-ide`, `tools-files`), messages (`tools-boards`), Castles (`components`).
+        O::OpenPracticeFile => (Role::Button, "Open…"),
+        O::InspectLanguageTools => (Role::Button, "Language tools"),
+        O::SetOperation => (Role::TextInput, lince_tools_files::operation::FIELD_NAME),
+        O::SendPracticeMessage => (Role::Button, "Send message"),
+        O::SaveCustomCastle => (Role::Button, "Save the selection"),
+        O::InspectLaboratory => (Role::Button, "Laboratory"),
+        _ => return None,
+    };
+    Some(lince_tools_workspace::tutorial::Target { role, name: Arc::from(name) })
 }
 
 #[cfg(test)]
@@ -378,8 +469,25 @@ mod tests {
             // The tool crates' constants are `lesson::performs`'s: the two lists never overlap.
             assert_eq!(crate::lesson::performs(name), Some(*operation), "{name} reaches the lesson engine");
         }
-        assert!(NAMES.iter().filter(|(_, o)| confirmable(*o)).count() == 5);
+        // 74 of the 97 are waited for: 14 in `lesson::confirmable`, 60 here.
+        assert_eq!(NAMES.iter().filter(|(_, o)| confirmable(*o)).count(), 60);
+        assert!(!confirmable(Operation::InspectOrgan) && !confirmable(Operation::CheckTransfer) && !confirmable(Operation::PreviewRecording), "no tool reports these yet");
         assert_eq!(performs("complete a task"), None, "the Todo's is the lesson engine's own");
+    }
+
+    /// The control table (the old `practice/input.rs`): a target only for an operation a step
+    /// waits for, each named once except where one control does two operations.
+    #[test]
+    fn a_target_is_named_only_for_an_operation_that_is_waited_for() {
+        for (name, operation) in NAMES {
+            if let Some(t) = target(operation) {
+                assert!(confirmable(operation) || crate::lesson::performs(name).is_some(), "{name}");
+                assert!(!t.name.is_empty(), "{name}");
+            }
+        }
+        assert_eq!(target(Operation::StartTimer), target(Operation::StopTimer), "one control starts and pauses the stopwatch");
+        assert_eq!(target(Operation::CompleteTask), None, "a task's control is named after its Record");
+        assert!(of_the_screen(Operation::CancelFileChoices) && !of_the_screen(Operation::RunRule));
     }
 
     #[test]

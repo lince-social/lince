@@ -479,6 +479,13 @@ pub fn add_at(w: &mut World, mut items: Vec<NewItem>, at: Option<[f64; 2]>) -> b
             for (n, id) in kept.iter().zip(ids) {
                 if let Some(item) = *id {
                     declare(w, item, n);
+                    // Placing one of the store's kinds, or an Area, is a lesson's step
+                    // (`World::report_operation`; the names are `instinct::NAMES`).
+                    match &n.placement.content {
+                        Content::Area => w.report_operation(item, "place an Area"),
+                        Content::Native { kind } if KINDS.iter().any(|e| e.kind == &**kind) => w.report_operation(item, "place a Sand"),
+                        _ => {}
+                    }
                 }
             }
         }),

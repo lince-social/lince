@@ -171,7 +171,15 @@ fn button(w: &mut World, parent: NodeIdx, caption: &str, name: &str, colour: u32
 }
 
 fn command_button(w: &mut World, parent: NodeIdx, (caption, name, cmd): (&str, &str, u32), colour: u32) -> NodeIdx {
-    button(w, parent, caption, name, colour, move |w| w.stage_command(cmd))
+    button(w, parent, caption, name, colour, move |w| {
+        w.stage_command(cmd);
+        // Grouping and ungrouping asked for are a lesson's steps (`World::report_operation`).
+        match cmd {
+            command::GROUP => w.report_operation(0, "compose a Castle"),
+            command::UNGROUP => w.report_operation(0, "ungroup a Castle"),
+            _ => {}
+        }
+    })
 }
 
 /// The bar's builder: its card, and the buttons that apply to the subject, built again when the

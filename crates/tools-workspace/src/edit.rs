@@ -279,6 +279,13 @@ pub const SHORTCUTS_FIXED_H: f32 = 800.0;
 
 fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<PanelState>, fixed: bool, workspace: u8) {
     look::heading(w, page, t.heading());
+    // A page a lesson's step asks the user to look at (`World::report_operation`).
+    match t {
+        Tab::Shortcuts => w.report_operation(st.item.get(), "inspect the shortcuts"),
+        Tab::Information => w.report_operation(st.item.get(), "inspect the information"),
+        Tab::Licenses => w.report_operation(st.item.get(), "inspect a Sand's credits"),
+        _ => {}
+    }
     match t {
         Tab::General => general(w, page, m, workspace),
         Tab::Workspaces => {
@@ -460,8 +467,16 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
         look::button(w, row, DELETE_SELECTION, |w| w.stage_command(command::DELETE_SELECTION));
         // Groups (stage DS-50): the Stage checks the rules and says why it refuses.
         let groups = look::row(w, holder, 8.0);
-        look::button(w, groups, GROUP, |w| w.stage_command(command::GROUP));
-        look::button(w, groups, UNGROUP, |w| w.stage_command(command::UNGROUP));
+        // Each asked for is a lesson's step done (`World::report_operation`): the Stage says only
+        // when it refuses.
+        look::button(w, groups, GROUP, |w| {
+            w.stage_command(command::GROUP);
+            w.report_operation(0, "compose a Castle");
+        });
+        look::button(w, groups, UNGROUP, |w| {
+            w.stage_command(command::UNGROUP);
+            w.report_operation(0, "ungroup a Castle");
+        });
         look::button(w, groups, DETACH, |w| w.stage_command(command::DETACH));
         if let [item] = sel[..] {
             let (a, b) = (m1.clone(), m1.clone());

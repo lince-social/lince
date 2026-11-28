@@ -108,6 +108,8 @@ pub fn call_bar(w: &mut World, parent: NodeIdx, thread: RecordId) {
     w.on_cleanup(move |w| crate::threads::unsubscribe(w, sub));
     let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
     w.semantics(col, Semantics { role: Role::Group, name: Some("Call bar".into()), ..Default::default() });
+    // A thread's call controls shown are the tutorial's "inspect the calls" (`World::report_operation`).
+    w.report_operation(w.rows.item[parent as usize], "inspect the calls");
     let row = kit::row(w, col, 6.0);
     let (scope, name) = (w.current_scope(), w.rt.event_name(OPEN_CALL));
     for (label, intent) in [("Audio call", Intent::Audio), ("Video call", Intent::Video), ("Share screen", Intent::Screen), ("Join call", Intent::Join), ("Group…", Intent::Group)] {

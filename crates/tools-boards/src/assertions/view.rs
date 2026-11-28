@@ -194,6 +194,8 @@ fn ordered(listed: &[Listed], chosen: Option<&Arc<str>>, manual: &[RecordId]) ->
 
 /// The assertion view's rows under the item's root.
 pub fn view(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, st: Rc<State>, outbox: Rc<Outbox>) {
+    // The tutorial's name for a Record's assertions shown beside it (`World::report_operation`).
+    w.report_operation(item, "open the Record views");
     let sub = def.sub;
     let (head, asserts): (Option<FieldId>, Option<FieldId>) = (w.schema.id("head"), w.schema.id("assertions"));
     if !w.store.subs.contains_key(&sub) {

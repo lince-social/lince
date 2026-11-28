@@ -395,6 +395,8 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, store: &Rc<V
         w.untrack(|w| {
             if a == Avail::Shown && !st2.loaded.replace(true) {
                 w.report_operation(item, "read a Record");
+                // Its quantity and dates show with it: the tutorial's "read a Record's Facts".
+                w.report_operation(item, "read a Record's Facts");
             }
             if a != Avail::Loading && w.peek(st2.refreshing).unwrap_or(false) {
                 w.set(st2.refreshing, false);

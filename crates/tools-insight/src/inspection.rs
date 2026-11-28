@@ -158,6 +158,8 @@ pub fn toggles(w: &mut World, st: &Rc<State>, row: NodeIdx, workspace: u8) {
                         let title = w.items.get(&item).map(|i| i.title.clone()).unwrap_or_default();
                         lines.push((format!("Inspecting: {}", if title.is_empty() { "Element" } else { &*title }).into(), true));
                         lines.extend(connections(w, item).into_iter().map(|c| (c, false)));
+                        // The tutorial's name for it (`World::report_operation`).
+                        w.report_operation(item, "inspect a control");
                     }),
                 }
             }

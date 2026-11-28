@@ -556,6 +556,10 @@ impl Worker {
                     }
                     Job::Save { name, pids } => {
                         let r = save(&library, &mut read, &pids, &name);
+                        // A Castle saved is a lesson's step (`World::report_operation`).
+                        if r.is_ok() {
+                            poster.post(|w: &mut World| w.report_operation(0, "save a custom Castle"));
+                        }
                         Castles::post_list(&poster, list(&library));
                         Castles::post_done(&poster, r.map_err(Arc::from));
                     }
@@ -579,6 +583,10 @@ impl Worker {
                                         }
                                     }
                                     let placed = ids.iter().filter(|i| i.is_some()).count();
+                                    // A Castle added is a lesson's step (`World::report_operation`).
+                                    if placed > 0 {
+                                        w.report_operation(0, "add a custom Castle");
+                                    }
                                     if let Some(castles) = w.ext::<Castles>() {
                                         castles.done(w, Ok(Arc::from(format!("Added “{name}”: {placed} items"))));
                                     }

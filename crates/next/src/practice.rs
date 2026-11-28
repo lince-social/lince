@@ -33,6 +33,8 @@ enum Command {
         poster: Poster,
     },
     Keep(Source, Poster, Done),
+    /// Stop what the sample does by itself (a lesson was closed).
+    Quiet(Source, Poster, Done),
     Discard(Source),
     Request(Source, Request),
     Ack(Source, SubId, u64),
@@ -214,6 +216,22 @@ impl Server {
                         });
                     poster.post(move |w| done(w, result));
                 }
+                // On a task of its own, so the sample's other requests are not held up: at most
+                // 30 s (the old `practice/cleanup.rs`).
+                Command::Quiet(source, poster, done) => match samples.get(&source) {
+                    Some(s) => {
+                        let cell = s.cell.clone();
+                        tokio::spawn(async move {
+                            let result = tokio::time::timeout(Duration::from_secs(30), quiet_cell(&cell))
+                                .await
+                                .unwrap_or_else(|_| Err("Stopping the sample timed out.".to_owned()));
+                            poster.post(move |w| done(w, result));
+                        });
+                    }
+                    None => {
+                        poster.post(move |w| done(w, Err("The sample Cell is disconnected".to_owned())))
+                    }
+                },
                 Command::Discard(source) => {
                     self.out.retire(&source);
                     if let Some(s) = samples.remove(&source) {
@@ -349,6 +367,76 @@ async fn close(s: Sample, discard: bool, poster: &Poster) {
             poster,
             format!("Could not discard the practice directory: {e}"),
         );
+    }
+}
+
+/// Stops what a sample Cell does by itself, leaving the Cell open for Keep: its Karma runtime, its
+/// folder sync, its recurring rules and its active Frequencies (the old `practice/cleanup.rs`).
+/// Commands under way, peers and the assistant end when the Cell is closed ([`close`]).
+async fn quiet_cell(runtime: &cell::CellRuntime) -> Result<(), String> {
+    use engine::actions::Action;
+    let act = |action: Action| async move {
+        runtime
+            .engine
+            .act(action, None)
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    };
+    act(Action::SetCellConfig {
+        namespace: "lince.karma-runtime".into(),
+        fds: serde_json::json!({"running":false}),
+    })
+    .await?;
+    act(Action::SetFileSyncEnabled { enabled: false }).await?;
+    for rule in store::recurrence::all(&runtime.store.pool)
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        if !rule.is_paused() {
+            act(Action::SetRecurrencePaused {
+                recurrence: rule.uid,
+                expected_revision: rule.revision,
+                request_id: nucleus::new_uid("instinct-stop"),
+                paused: true,
+            })
+            .await?;
+        }
+    }
+    for clock in store::karma::frequencies::list_handles(&runtime.store.pool)
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        if clock.status == nucleus::karma::DefinitionStatus::Active {
+            act(Action::PauseKarmaFrequency {
+                request_id: nucleus::new_uid("instinct-stop"),
+                frequency_uid: clock.record_uid,
+                expected_handle_revision: clock.handle_revision,
+            })
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Stops what the sample Cell of workspace `pid` does by itself (a lesson was closed): `done`
+/// hears whether it stopped. A workspace without a sample Cell has nothing to stop.
+pub fn quiet(w: &mut World, pid: Pid, done: Done) {
+    let Some(local) = w.ext::<Local>() else {
+        done(w, Ok(()));
+        return;
+    };
+    let Some(source) = source(w, pid) else {
+        done(w, Ok(()));
+        return;
+    };
+    if let Err(e) = local
+        .service
+        .tx
+        .send(Command::Quiet(source, w.poster(), done))
+        && let Command::Quiet(_, _, done) = e.0
+    {
+        done(w, Err("The practice service is unavailable".into()));
     }
 }
 

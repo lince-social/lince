@@ -1045,6 +1045,8 @@ pub fn terminal(session: Rc<Session>, face: u16, size: f32) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let style = TextStyle { face, size, line_height: 1.3, colour: FG };
         let view = w.terminal(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: BG, ..Visual::NONE }, session.shared.clone(), style);
+        // A terminal shown is the tutorial's "inspect a terminal" (`World::report_operation`).
+        w.report_operation(item, "inspect a terminal");
         // The grid follows the view's box: the emulator's screen takes the size, the program is
         // told.
         let s = session.clone();

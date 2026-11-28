@@ -906,8 +906,11 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
                             w,
                             &adder,
                             ops,
-                            Box::new(move |_w: &mut World, stage: Option<u8>| {
+                            Box::new(move |w: &mut World, stage: Option<u8>| {
                                 if stage.is_some() {
+                                    // A workspace made is a lesson's step, counted before the new
+                                    // one shows (`World::report_operation`).
+                                    w.report_operation(0, "create a workspace");
                                     a.show(pid, None);
                                 }
                             }),
@@ -985,6 +988,8 @@ fn set_spatial(w: &mut World, shared: &Shared, adder: &Adder, ws: u8, spatial: b
                 Box::new(move |w: &mut World, changed: bool| {
                     if changed {
                         mark_spatial(w, ws, spatial);
+                        // The view turned is a lesson's step (`World::report_operation`).
+                        w.report_operation(0, if spatial { "switch to the spatial view" } else { "return to the flat view" });
                     }
                 }),
             )),

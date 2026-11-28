@@ -170,6 +170,8 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
             let own = themes.item(item).own;
             let value = if own.0.is_empty() { None } else { serde_json::to_string(&own).ok().map(|json| Value::Text(Text::from(json.as_str()))) };
             ops.push(SceneOp::Setting { pid, key: Text::from(ITEM_KEY), value });
+            // A Sand's own look set, or put back: a lesson's steps (`World::report_operation`).
+            w.report_operation(item, if own.0.is_empty() { "reset an appearance" } else { "set an appearance" });
         }
         for ask in asks {
             match ask {

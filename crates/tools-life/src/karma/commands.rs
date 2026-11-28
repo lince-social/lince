@@ -109,6 +109,8 @@ fn send(w: &mut World, k: &Rc<Castle>, record: Option<RecordId>, action: LifeAct
                     w.set(k.commands.editing, false);
                 }
                 say(w, &k, "Command accepted");
+                // The tutorial's names (`World::report_operation`): a command saved, or run.
+                w.report_operation(k.item.get(), if close { "save a Command" } else { "run a Command" });
             }
             Err(reason) => say(w, &k, plain(&reason)),
         }

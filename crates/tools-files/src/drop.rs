@@ -262,6 +262,8 @@ pub fn dropped(w: &mut World, st: &Rc<Chooser>, workspace: u8, what: Dropped, at
     w.pin(item, Some(PIN));
     w.set_visible(item, Visible::Shown(true));
     w.build_item(item);
+    // The tutorial's name for the chooser shown (`World::report_operation`).
+    w.report_operation(item, "open the file chooser");
     Ok(())
 }
 
@@ -308,10 +310,17 @@ fn chooser(st: Rc<Chooser>) -> Builder {
             first.get_or_insert(b);
         }
         let s = st.clone();
-        let cancel = look::boxed_button(w, card, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(8.0), "Cancel", move |w| close(w, &s));
+        // Cancelling it is an operation the tutorial names (`World::report_operation`).
+        let cancel = look::boxed_button(w, card, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(8.0), "Cancel", move |w| {
+            close(w, &s);
+            w.report_operation(0, "cancel the file chooser");
+        });
         // Escape cancels wherever the keyboard is in the chooser.
         let s = st.clone();
-        lince_controls::popup::escape_closes(w, card, Rc::new(move |w: &mut World| close(w, &s)));
+        lince_controls::popup::escape_closes(w, card, Rc::new(move |w: &mut World| {
+            close(w, &s);
+            w.report_operation(0, "cancel the file chooser");
+        }));
         w.set_focus(Some(first.unwrap_or(cancel)));
     })
 }

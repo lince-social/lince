@@ -204,6 +204,8 @@ pub(crate) fn open(w: &mut World, k: &Rc<Kept>, source: Arc<str>, name: Arc<str>
         w.set(k.tabs, Rc::new(next));
     }
     activate(w, k, source);
+    // The tutorial's name for a file shown in a tab (`World::report_operation`).
+    w.report_operation(k.item, "open a file");
 }
 
 /// Shows the tab of `source`.

@@ -448,6 +448,10 @@ fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea)
         let k = k.clone();
         w.effect(move |w| {
             if let Some((text, _)) = w.field_value(field) {
+                // The tutorial's name for typing into a text Sand (`World::report_operation`).
+                if k.def.borrow().areas.get(index).is_some_and(|a| a.text != text) {
+                    w.report_operation(w.rows.item[field as usize], "edit a text Sand");
+                }
                 k.typed(index, &text);
             }
         });

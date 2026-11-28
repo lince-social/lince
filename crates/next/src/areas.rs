@@ -246,6 +246,22 @@ pub fn install(w: &mut World) -> Rc<Areas> {
     // first called.
     let root = w.rt.root();
     w.within(root, |w| crate::area_draw::install(w, areas.clone()));
+    // An element let go inside an Area, or outside one it was in, is a lesson's step
+    // (`World::report_operation`; the names are `instinct::NAMES`).
+    w.within(root, |w| {
+        w.on_shell(Rc::new(|w: &mut World, ev: &lince_content::world::ShellEvent| {
+            if let lince_content::world::ShellEvent::AreaCrossing { item, change } = ev
+                && !change.held
+            {
+                if !change.entered.is_empty() {
+                    w.report_operation(*item, "enter an Area");
+                }
+                if !change.left.is_empty() {
+                    w.report_operation(*item, "leave an Area");
+                }
+            }
+        }));
+    });
     areas
 }
 

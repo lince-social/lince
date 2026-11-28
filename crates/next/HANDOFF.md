@@ -618,6 +618,8 @@ read first. Expect small compile errors in this round's hunks; each decision is 
   placement gets one, given back when it closes; its Record is one across runs (the placement's
   id as its identity) and its header shows the app id. Not kept: theme overrides, capture
   exclusion, the command that starts it again.
+- **A Terminal from the store** (P-92; `src/terminal.rs`): saved and restored, its own shell
+  session, the user's shell; removing it ends the shell.
 
 ## Uncommitted or half-done
 

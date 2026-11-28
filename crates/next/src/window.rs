@@ -1359,8 +1359,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::effect_editor::install(&mut c.w, tools.docs.clone(), effect_uids);
         // A terminal session made by Content starts its program through the Backend's terminal
         // module, on this thread's call; `start` returns at once (P-33).
-        tools.sessions.set_on_open(Box::new(move |_key, def, io| {
-            let program = crate::adapter::terminal::Program { cols: def.cols, rows: def.rows, env: term_env.clone(), nice: term_nice, command: Some(TERM_COMMAND.into()), ..Default::default() };
+        tools.sessions.set_on_open(Box::new(move |key, def, io| {
+            // A Terminal from the store runs the user's shell; the measured run's, its bare one (P-92).
+            let program = crate::adapter::terminal::Program { cols: def.cols, rows: def.rows, env: term_env.clone(), nice: term_nice, command: crate::terminal::command(key, TERM_COMMAND), ..Default::default() };
             let _ = crate::adapter::terminal::start(io, program);
         }));
         // What the user adds at runtime (P-36): the store's kinds, the Organ's components, custom
@@ -1467,6 +1468,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             if terminal_item.is_some_and(|t| items.contains(&t)) {
                 sessions.close("shell");
             }
+            // A removed Terminal of the store's ends its shell (P-92).
+            crate::terminal::close_removed(&sessions, items);
         }), Some(rest));
         // The lesson engine (P-50): the handbook and the saved progress read on its worker, which
         // then writes the progress; file work never competes with the frontend (`05n` §7).

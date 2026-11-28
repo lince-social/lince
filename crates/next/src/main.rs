@@ -90,6 +90,7 @@ mod sands;
 mod saving;
 mod spaces;
 mod store;
+mod terminal;
 mod theme;
 mod tool_settings;
 mod tools;

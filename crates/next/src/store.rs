@@ -51,6 +51,7 @@ pub struct Entry {
 /// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
 pub const KINDS: [Entry; 32] = [
     crate::fiote::ENTRY,
+    crate::terminal::ENTRY,
     crate::spaces::tools::ENTRY,
     crate::spaces::tools::CELL_ENTRY,
     crate::spaces::tools::SHADER_ENTRY,
@@ -389,6 +390,11 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             } else if let Some(t) = TOOLS.iter().find(|t| (t.is_kind)(kind)) {
                 // A tool crate's elements and tools (P-69), their view state watched for saving.
                 (t.declare)(w, item, kind, &title, &n.settings, n.placement.pid, at)
+            } else if &**kind == crate::terminal::KIND {
+                // A Terminal from the store ("Open shell", P-92): a shell session of its own.
+                let def = crate::terminal::open(item);
+                p.tools.declare(w, item, &title, Kind::Terminal(def));
+                true
             } else if let Some(k) = tool_kind(w, kind, &n.settings) {
                 // A Todo's settings and a Kanban's query are saved as they change (P-75).
                 let watched = matches!(k, Kind::Todo(_) | Kind::Kanban(_));

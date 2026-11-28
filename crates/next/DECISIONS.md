@@ -2110,3 +2110,22 @@ requirement needs it).
     (`Content::Program::command` is saved empty: the glue is not told which command a window
     came from; `desktop::start` would have to pass an activation token the window answers with).
     An app id that changes after the window mapped is not told again until the next map.
+
+- **P-92 — The store's Terminal is a kind like any other, with a shell session of its own**
+  (round 15; chunk 5c, the old `terminal.rs`, "Open shell"). `src/terminal.rs`, `store.rs`,
+  `window.rs`.
+  - The store offers "Terminal" (kind `terminal`, among the Sands, 860 × 560: 100 × 30 cells).
+    Its placement is saved and restored as the store's other kinds are (`store::KINDS`); what
+    ran in it is not kept: a restored Terminal starts the shell again, as the product's did.
+  - **One session per Terminal** (`terminal::open`: a key per declaration, from a counter), so
+    two Terminals are two shells; a session's key was shared before only because the one
+    terminal was the measured run's.
+  - **The user's shell, with its start-up files** (`adapter::terminal::Program::command`
+    `None`); the measured run's terminal keeps `bash --noprofile --norc` so runs compare
+    (`terminal::command` chooses by the session's key).
+  - **Removing a Terminal ends its shell** (`terminal::close_removed`, called where the
+    removal is carried out). The items' sessions are kept in a thread-local of the Content
+    thread: the removal's closure has no World.
+  - Not done: a Terminal's size in cells following its box (the component's own, as for the
+    measured one), the working directory of a restored Terminal.
+  - Tests (never compiled or run): `terminal::tests`.

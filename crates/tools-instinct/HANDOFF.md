@@ -143,6 +143,38 @@ cut-out. No `cargo` was run (the owner's order): everything below waits for the 
 - **Known to be stale:** `lesson::tests` still expects `OpenEdit` not to be waited for (two
   assertions and the null-Stage test's second step); fix them at the first test run.
 
+## The sample's second party (28 November, 17:00) — written only, never compiled
+
+- **`crates/next/src/practice_fixture.rs`** is the fixture of the old `community.rs` and
+  `commitments.rs`, with the engine as it is: `prepare(sample, directory, subject)` gives a new
+  sample Cell its Organ identity and, by subject, a second Cell ("Practice shared Organ", in
+  `peer/` inside the sample's directory, both served on loopback, paired, with the shared note,
+  the saved mail, the published announcement, the conversation, the blob files), the access
+  lesson's Role and user, the transfer lessons' giver, receiver, keys and agreed proposal (and
+  Rule), the import lesson's conflicting Record, the folder-sync lesson's note and selection. It
+  answers the prepared Records' uids. Both files are ticked; chunk 4 is done.
+- **Not called yet:** the sample Cell is opened in codex's `Server::open`
+  (`crates/next/src/practice.rs`); the one line to add there is in `port-chunks.md`, "Messages
+  between agents", 28 Nov 17:00:
+  `manifest.records.extend(crate::practice_fixture::prepare(&cell, &directory.path, subject).await?);`
+  inside `if create`, after the loop of the two sample Records. Until then `prepare` carries an
+  `#[allow(dead_code)]`.
+- **Its lifetime needs no owner:** the peer and the loopback services stop when the sample's
+  database is closed (a task waits for the pool's close event); `peer/` goes with the sample's
+  directory. Discard removes the directory while the peer may still be closing (its files are
+  only unlinked). A kept sample opened again has no running peer, as in the old interface.
+- **Changed on purpose:** the peer is opened only for subjects that reach it, and for
+  "learn-organ" it is served and paired (the old interface showed the peer as a second local
+  Cell; here another Organ is reached through its endpoint). What the old interface typed into
+  the Organ Castle's fields is a Record of the sample, "Practice shared Organ: what to enter"
+  (slug `practice-values`): the peer's Organ UID, its pairing code, the shared Record, the
+  discovery service.
+- **Open:** the Organ Castle reads another Organ through a signed session, and the peer gives
+  the sample no login, so "switch the Organ" and "share Records" stay locked on a sample until
+  `second_party` prepares a user or a granted login with a role and visibility on the peer
+  (asked of codex, whose Castle it is). `engine::social::Network` is implemented by hand (the
+  method as `async_trait` writes it), so `lince-next` gains no dependency.
+
 ## Next steps, in order
 
 1. The compile pass over this round (`lince-next`, the tools crates and `lince-components`).

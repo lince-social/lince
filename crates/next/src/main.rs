@@ -79,6 +79,7 @@ mod input_settings;
 mod launch;
 mod lesson;
 mod practice;
+mod practice_fixture;
 mod fiote;
 mod media;
 mod licences;

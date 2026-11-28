@@ -53,7 +53,10 @@ fn runs_sent(d: &StageDouble) -> Vec<(u64, Value)> {
         .out
         .iter()
         .filter_map(|r| match r {
-            Request::Run { id, spec, .. } => RecordsRun::parse(spec).map(|RecordsRun::Protein { query }| (*id, serde_json::from_str(&query).expect("json"))),
+            Request::Run { id, spec, .. } => match RecordsRun::parse(spec) {
+                Some(RecordsRun::Protein { query }) => Some((*id, serde_json::from_str(&query).expect("json"))),
+                _ => None,
+            },
             _ => None,
         })
         .collect()

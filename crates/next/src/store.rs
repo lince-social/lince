@@ -391,6 +391,8 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 // A calendar of its workspace can link it (C54).
                 crate::boards::note_area(w, ws.unwrap_or(p.canvas.get()), item, &title, &def.query);
                 p.tools.declare(w, item, &title, Kind::ProteinArea(def));
+                // Its relation colour rules, if it saved any (records, RL70).
+                crate::records::area_declared(w, item, &n.settings);
             }
         }
         _ => {}

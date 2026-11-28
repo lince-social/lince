@@ -129,6 +129,13 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
             it.body = lince_content::world::BodyHit::Band(12.0);
         }
         w.rows.handlers.entry(t).or_default().drag = true;
+        // The Area's own controls, built by the tool that owns them (Records: "Configure
+        // Protein", "Configure color rules"), when the Program installed it.
+        if def.view != View::MatchOnly
+            && let Some(controls) = w.ext::<lince_tool_hosts::AreaControls>()
+        {
+            (controls.0)(w, col, item, def.arrows || def.view == View::Relation);
+        }
         let sub = def.sub;
         // The data binding lives as long as the Area, not only its rows (C-50): its query, the
         // placements it makes and their arrows go on while its own box is not shown.
@@ -199,6 +206,7 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) -> Bound {
     }
     let tpl = card::compile(w, &def.card, None);
     let fit_height = def.view != View::Relation;
+    let tinted = def.arrows || def.view == View::Relation;
     let card_builder: Builder = Rc::new(move |w: &mut World, it, root| {
         // In a grid, as tall as its content: the card reports its natural height and the Stage's
         // arrangement sizes its line by it (`05y` §4, C-43). In a relation view the card keeps
@@ -208,7 +216,20 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) -> Bound {
             w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
         }
         if let Some(r) = w.items.get(&it).and_then(|i| i.record) {
-            w.instantiate(tpl, root, r);
+            let inst = w.instantiate(tpl, root, r);
+            // Colours another tool gives this Area's cards (the relation colour rules): the
+            // card's own come back when its Record is no longer named.
+            if tinted {
+                let tints = lince_content::tint::Tints::of(w, item);
+                let mut shown = lince_content::template::InstanceTint::default();
+                w.effect(move |w| {
+                    let tint = w.get(tints).cards.get(&r).copied().unwrap_or_default();
+                    if tint != shown {
+                        shown = tint;
+                        w.untrack(|w| w.tint_instance(inst, tint));
+                    }
+                });
+            }
         }
     });
     let placed = Rc::new(RefCell::new(Placed::default()));
@@ -298,7 +319,10 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) -> Bound {
             let keys = w.sub_keys(sub);
             let _ = w.placed_signal();
             let Some(lf) = links else { return };
-            let pairs: Vec<(ItemId, ItemId)> = w.untrack(|w| {
+            // A link another tool coloured (the relation colour rules) is drawn in that colour.
+            let tints = lince_content::tint::Tints::of(w, item);
+            let tints = w.get(tints);
+            let pairs: Vec<(ItemId, ItemId, u32)> = w.untrack(|w| {
                 let records: FxHashMap<RowKey, RecordId> = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
                 let by_record: FxHashMap<RecordId, RowKey> = records.iter().map(|(k, r)| (*r, *k)).collect();
                 let mut out = Vec::new();
@@ -308,7 +332,7 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) -> Bound {
                         for to in ids.iter() {
                             // Only links whose two ends are members (R28).
                             if let (Some(a), Some(b)) = (w.item_of_row(item, k), by_record.get(to).and_then(|kb| w.item_of_row(item, *kb))) {
-                                out.push((a, b));
+                                out.push((a, b, tints.links.get(&(r, *to)).copied().unwrap_or(rgba(120, 130, 160, 255))));
                             }
                         }
                     }
@@ -316,7 +340,7 @@ fn bind(w: &mut World, item: ItemId, def: &ProteinDef) -> Bound {
                 out
             });
             let _ = p3.borrow().rows.len();
-            w.set_edges(item, &pairs, rgba(120, 130, 160, 255));
+            w.set_edges_coloured(item, &pairs);
         });
     }
     Bound { notice }

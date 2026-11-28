@@ -26,6 +26,7 @@ use lince_scene::{Content, Pid, SceneOp, Text, Value};
 use lince_tools_records::create::CastleDef;
 use lince_tools_records::ext::{self, ExtensionsDef, Scope};
 use lince_tools_records::protein::{self, ProteinDef};
+use lince_tools_records::rules::{self, RulesDef};
 use lince_tools_records::view::{self, ViewDef};
 use lince_tools_records::{Kind, Records};
 
@@ -42,6 +43,9 @@ pub const PROTEIN: &str = "records.protein-castle";
 /// The store's "Relation Castle" (RL1–RL9): no native kind of its own — choosing it places an
 /// Area of Influence ([`relation_area`]).
 pub const RELATION: &str = "records.relation-castle";
+/// The relation colour rules' window (RL55–RL69), opened for an Area by its "Configure color
+/// rules".
+pub const RULES: &str = "records.relation-rules";
 /// The Area the Relation Castle places is this large (RL2).
 pub const RELATION_SIZE: [f32; 2] = [1_200.0, 1_200.0];
 
@@ -65,6 +69,8 @@ const PROTEIN_SLUG: &str = "protein.slug";
 const PROTEIN_QUERY: &str = "protein.query";
 /// A Protein Area's query, as the Program saves it (`tools::protein_def`).
 const AREA_PROTEIN: &str = "area.protein";
+/// A relation Area's colour rules (RL70), as `lince_tools_records::relation::to_json` writes them.
+const AREA_RULES: &str = "area.relation-rules";
 
 /// The installed Record tools, in Content's World.
 pub struct Installed {
@@ -78,10 +84,12 @@ pub struct Installed {
     editors: RefCell<HashMap<Pid, ItemId>>,
     /// The query editors open, each with the item whose query it edits (PC72: one per owner).
     editing: RefCell<HashMap<ItemId, ItemId>>,
+    /// The owner of a rules window on its way: the window's placement, added and not yet declared.
+    rule_windows: RefCell<HashMap<Pid, ItemId>>,
 }
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == RECORD_VIEW || kind == EXTENSIONS || kind == DROPDOWN || kind == CASTLE || kind == PROTEIN
+    kind == RECORD_VIEW || kind == EXTENSIONS || kind == DROPDOWN || kind == CASTLE || kind == PROTEIN || kind == RULES
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -114,8 +122,13 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
 /// (`fields::FIELDS` does).
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let records = Records::install(w);
-    let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default() });
+    let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default(), rule_windows: RefCell::default() });
     w.set_ext(installed.clone());
+    // The parts other tools host (`lince_tool_hosts`): a Protein Area's own controls, and the
+    // colour rules' editor for the edit panel's Areas page (RL55).
+    w.set_ext(Rc::new(lince_tool_hosts::AreaControls(Rc::new(|w: &mut World, parent: lince_content::rows::NodeIdx, area: ItemId, arrows: bool| rules::area_controls(w, parent, area, arrows)))));
+    let relations = installed.records.relations();
+    w.set_ext(Rc::new(lince_tool_hosts::RelationRules(Rc::new(move |w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| rules::section(w, section, &relations, area)))));
     let root = w.rt.root();
     let open = w.rt.event_name(view::OPEN_RECORD);
     let extensions = w.rt.event_name(view::EDIT_EXTENSIONS);
@@ -142,6 +155,19 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         w.listen(ran, |w, msg| {
             if let Some(run) = msg.payload.downcast_ref::<protein::QueryRun>() {
                 save_owner_query(w, run);
+            }
+        });
+        // An Area's colour rules: their window, and the rules applied saved with the Area.
+        let edit_rules = w.rt.event_name(rules::EDIT_RULES);
+        w.listen(edit_rules, |w, msg| {
+            if let Some(owner) = msg.payload.downcast_ref::<ItemId>() {
+                edit_rules_of(w, *owner);
+            }
+        });
+        let applied = w.rt.event_name(rules::RULES_APPLIED);
+        w.listen(applied, |w, msg| {
+            if let Some(a) = msg.payload.downcast_ref::<rules::RulesApplied>() {
+                save_area_setting(w, a.owner, AREA_RULES, Text::from(&*a.rules));
             }
         });
         let present = w.rt.event_name(protein::PRESENT);
@@ -193,6 +219,60 @@ fn edit_query(w: &mut World, owner: ItemId) {
     i.editors.borrow_mut().insert(placement.pid, owner);
     if !crate::store::add(w, vec![NewItem { placement, area: None, settings }]) {
         i.editors.borrow_mut().clear();
+    }
+}
+
+/// Opens the colour rules' window of Area `owner` (RL56 changed: a window of its own until the
+/// edit panel's Areas page exists); one per Area: a second request changes nothing.
+fn edit_rules_of(w: &mut World, owner: ItemId) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    let open = w.items.keys().any(|item| i.records.relations().owner(*item) == Some(owner));
+    if open || i.rule_windows.borrow().values().any(|o| *o == owner) {
+        return;
+    }
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(RULES) }, [0.0, 0.0], rules::SIZE, "Relation Castle");
+    i.rule_windows.borrow_mut().insert(placement.pid, owner);
+    if !crate::store::add(w, vec![NewItem { placement, area: None, settings: Vec::new() }]) {
+        i.rule_windows.borrow_mut().clear();
+    }
+}
+
+/// Saves `value` under `key` with the placement of item `owner` (an Area's rules).
+fn save_area_setting(w: &mut World, owner: ItemId, key: &'static str, value: Text) {
+    let Some(placing) = w.ext::<crate::store::Placing>() else { return };
+    let Some(adder) = placing.adder.clone() else { return };
+    let saver = adder.clone();
+    adder.pids(
+        vec![owner],
+        Box::new(move |pids| {
+            if let Some(Some(pid)) = pids.first() {
+                saver.save(vec![SceneOp::Setting { pid: *pid, key: Text::from(key), value: Some(Value::Text(value)) }]);
+            }
+        }),
+    );
+}
+
+/// A Protein Area was declared as item `item` with `settings`: its saved colour rules colour
+/// its cards and arrows again (RL70).
+pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
+    if let Some(saved) = text(settings, AREA_RULES) {
+        restore_rules(w, item, saved);
+    }
+}
+
+/// The saved colour rules of the Area placed as `area` in `scene`, for an Area the Program
+/// declares itself (the workspace's relation Area, at start).
+pub fn area_rules(scene: &lince_scene::Scene, area: Pid) -> Option<Text> {
+    match scene.settings.get(&(area, Text::from(AREA_RULES))) {
+        Some(Value::Text(rules)) if !rules.is_empty() => Some(rules.clone()),
+        _ => None,
+    }
+}
+
+/// Gives the declared Area `item` its saved colour rules.
+pub fn restore_rules(w: &mut World, item: ItemId, rules: &Text) {
+    if let Some(i) = w.ext::<Installed>() {
+        i.records.relations().restore(w, item, rules);
     }
 }
 
@@ -259,7 +339,7 @@ fn record_in(kind: &Kind) -> Option<u64> {
         Kind::RecordView(d) => Some(d.record),
         Kind::Extensions(d) => d.record,
         Kind::Castle(d) => d.record,
-        Kind::Protein(_) => None,
+        Kind::Protein(_) | Kind::Rules(_) => None,
     }
 }
 
@@ -355,6 +435,9 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             }
             Kind::Protein(def)
         }
+        // A rules window on its way gets its Area; one restored has none (an item's id is of one
+        // run) and says how to reach the rules.
+        RULES => Kind::Rules(RulesDef { owner: i.rule_windows.borrow_mut().remove(&pid) }),
         _ => return false,
     };
     // What the Record's views kept comes back with the first of them (RV82).

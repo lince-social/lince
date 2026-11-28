@@ -18,6 +18,11 @@ lince-tool-hosts = { path = "../tool-hosts" }
 rustc-hash = "=2.1.3"
 # The Record query's JSON lists (assertions, assignees).
 serde_json.workspace = true
+# Mermaid diagrams in a description (DE53–DE56): the renderer makes an SVG, rasterised on the CPU
+# and handed to Content as a PNG. The versions the old interface used (already in Cargo.lock).
+mermaid-rs-renderer = { version = "=0.3.1", default-features = false }
+resvg = { version = "=0.48.1", default-features = false, features = ["text"] }
+image = { workspace = true }
 
 [dev-dependencies]
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }

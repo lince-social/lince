@@ -11,6 +11,10 @@
 //! `markdown::recut`; the first cut of a long body, and a large change, on a worker), and an edit
 //! rebuilds only the blocks it changed (DE75–DE77 changed). A task item's box ticks it with one
 //! text operation on the body (`05ai` §3; DECISIONS RE-6).
+//!
+//! What the body holds beyond text — links that open, embedded Records, pictures by their kind
+//! of source, diagrams — and the "Transclude…" panel are [`crate::body`]'s, through Content's
+//! Markdown hooks. "Draw…" (DE72–DE74) waits for the Drawing tool on the new core.
 
 use crate::kit;
 use lince_content::bus::{FieldId, RecordId};
@@ -189,6 +193,17 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
             w.set_visual(b, if on { Visual { fill: kit::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
         });
     }
+    // "Transclude…" (DE5, DE69), where the body can be edited: each press opens another panel
+    // under the description. The item's embedded Records start their chain at this Record.
+    let transclude = Rc::new(crate::body::Panels::new(w));
+    if def.editable {
+        let t = transclude.clone();
+        let b = kit::button(w, tabs, "Transclude…", move |w| t.add(w));
+        w.set_layout(b, LayoutStyle::default().pad(6.0).min_w(30.0));
+    }
+    if let Some(hooks) = w.ext::<crate::body::Body>() {
+        hooks.root(w.rows.item[col as usize], record);
+    }
     let look = look(w);
     let blocks = blocks(w, record, body, move |w| w.get(mode).shows_render());
     let on_task: Option<markdown::TaskFn> = def.editable.then(|| {
@@ -244,6 +259,9 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
             }
         }
     });
+    if def.editable {
+        crate::body::panels(w, col, record, body, BODY_MAX, &transclude);
+    }
     col
 }
 

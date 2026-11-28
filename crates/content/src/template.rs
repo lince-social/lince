@@ -140,6 +140,15 @@ pub struct Instance {
     pub scope: ScopeId,
 }
 
+/// Colours of its own for one instance of a template ([`World::tint_instance`]): premultiplied
+/// literals; `None` keeps the template's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InstanceTint {
+    pub background: Option<u32>,
+    pub text: Option<u32>,
+    pub border: Option<u32>,
+}
+
 /// Builds a template definition.
 pub struct TemplateDef<'a> {
     w: &'a mut World,
@@ -283,6 +292,40 @@ impl World {
         }
         self.stats.nodes_built += 1;
         n
+    }
+
+    /// Gives template instance `id` colours of its own (a relation view's colour rules): every row
+    /// of it that draws a fill takes `background`, its root's border `border` (at least 1 px
+    /// thick; a thicker border keeps its thickness), every fixed or bound text `text`. A colour
+    /// that is `None` is the template's own again. Rows a colour rule of the template itself
+    /// paints ([`SlotProp::DoneColour`]) and editable fields keep their own look.
+    pub fn tint_instance(&mut self, id: u32, tint: InstanceTint) {
+        let Some((tpl, nodes)) = self.instance(id).map(|i| (i.tpl, i.nodes.clone())) else {
+            return;
+        };
+        let t = self.templates[tpl as usize].clone();
+        for (k, (tn, &n)) in t.nodes.iter().zip(nodes.iter()).enumerate() {
+            if !self.rows.is_live(n) || tn.edit.is_some() || t.slots.iter().any(|s| s.node as usize == k && matches!(s.prop, SlotProp::DoneColour { .. })) {
+                continue;
+            }
+            let mut v = *self.styles.v(tn.v);
+            if let Some(c) = tint.background.filter(|_| v.fill >> 24 != 0 || k == 0) {
+                v.fill = c;
+            }
+            if let Some(c) = tint.border.filter(|_| k == 0) {
+                v.border_colour = c;
+                v.border = v.border.max(1.0);
+            }
+            self.set_visual(n, v);
+            if let Some(ts) = tn.text {
+                let mut style = *self.styles.t(ts);
+                if let Some(c) = tint.text {
+                    style.colour = c;
+                }
+                let style = self.styles.intern_text(style);
+                self.set_text_style(n, style);
+            }
+        }
     }
 
     /// Rebinds an instance to another Record (a recycled row): its bindings re-run in the next

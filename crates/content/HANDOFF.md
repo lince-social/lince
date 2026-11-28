@@ -1063,3 +1063,8 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
   view also with the real Dynamics thread), `tests/dynamics.rs` (the Kanban with the real
   Dynamics thread).
 - Next: the tools follow the priority above (readable-only builds, measured costs).
+
+## From Records, round 5 (28 November; additive, code only, never run)
+
+- **A colour per card instance and per arrow** (Records' relation colour rules): `template::InstanceTint` with `World::tint_instance` (an instance's fills, root border and texts; `None` gives the template's own back), `World::set_edges_coloured` (a colour per edge, through the existing edge drawing), and `tint.rs` (`Tints`: one signal per Area, set by the tool that works the colours out, read by `components::protein` where it builds a card and lists its arrows). `components::protein` also hosts the Area's own controls (`lince_tool_hosts::AreaControls`).
+- **Markdown's links and transclusions**: `Block::links` (targets of Markdown links, autolinks, `[[target]]`, `[[Title|target]]`, `@slug`; part of a block's identity), `BlockKind::Embed` (`![[target]]` alone in a paragraph), and two hooks found with `World::ext`: `markdown::OpenLink` (with one installed, a block with links shows a control per link under its text: Content's labels have no hit test from a point to a byte) and `markdown::BlockHook` (a host builds a transclusion, a picture or a code block itself). `md_block_update` makes a block with links again. Records installs both (`lince_tools_records::body`).

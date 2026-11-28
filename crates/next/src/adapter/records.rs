@@ -41,7 +41,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use lince_tools_records::actions::{DraftAssertion, RecordAction};
 use lince_tools_records::queries::{self, Pick, RecordQuery};
-use lince_tools_records::runs::{ProteinRows, ProteinSaved, RecordsRun};
+use lince_tools_records::runs::{ProteinRows, ProteinSaved, RecordsRun, RelationRows};
 use serde_json::{Value as J, json};
 
 use super::computed::{Event, Query, Rows};
@@ -336,7 +336,8 @@ const PROTEIN_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 /// The Record tools' run parser, for `runs::RUNNERS`: `None` for another tool's spec.
 pub fn run(spec: &str, _record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     Some(match RecordsRun::parse(spec)? {
-        RecordsRun::Protein { query } => Ok(Box::new(ProteinRun { query }) as Box<dyn Run>),
+        RecordsRun::Protein { query } => Ok(Box::new(ProteinRun { query, relation: false }) as Box<dyn Run>),
+        RecordsRun::Relation { query } => Ok(Box::new(ProteinRun { query, relation: true }) as Box<dyn Run>),
     })
 }
 
@@ -355,9 +356,18 @@ fn protein_rows(query: &Arc<str>, rows: &Arc<Vec<J>>) -> Progress {
     Progress { done: rows.len() as u64, total: rows.len() as u64, note: None, partial: Some(Reply::new(ProteinRows { query: Arc::clone(query), loaded: true, columns: columns(rows), rows: Arc::clone(rows) })) }
 }
 
-/// A Protein Castle's live results, ready to run.
+/// What a relation run reports of `rows` (RL11): the rows and each Record's id — the backend's
+/// fixed row key of its uid, which is the id the Area's cards are keyed by (`rows::Interner`).
+fn relation_rows(rows: &Arc<Vec<J>>) -> Progress {
+    let ids = rows.iter().filter_map(|row| row.get("uid").and_then(J::as_str)).map(|uid| (Arc::<str>::from(uid), nucleus::rows::key_of(uid).0)).collect();
+    Progress { done: rows.len() as u64, total: rows.len() as u64, note: None, partial: Some(Reply::new(RelationRows { rows: Arc::clone(rows), ids: Arc::new(ids) })) }
+}
+
+/// A Protein Castle's live results, or (`relation`) the inputs of an Area's colour rules, ready
+/// to run.
 struct ProteinRun {
     query: Arc<str>,
+    relation: bool,
 }
 
 impl Run for ProteinRun {
@@ -373,7 +383,9 @@ impl Run for ProteinRun {
             let bound = outcome.data.and_then(|mut d| d.get_mut("query").map(J::take)).ok_or_else(unresolved)?;
             let query: Arc<str> = Arc::from(bound.to_string());
             let protein: protein::Protein = serde_json::from_value(bound).map_err(|_| unresolved())?;
-            ctx.progress(Progress { partial: Some(Reply::new(ProteinRows { query: Arc::clone(&query), loaded: false, columns: Vec::new(), rows: Arc::default() })), ..Default::default() });
+            if !self.relation {
+                ctx.progress(Progress { partial: Some(Reply::new(ProteinRows { query: Arc::clone(&query), loaded: false, columns: Vec::new(), rows: Arc::default() })), ..Default::default() });
+            }
             let mut shown: Option<Arc<Vec<J>>> = None;
             loop {
                 let read = std::time::Instant::now();
@@ -381,7 +393,7 @@ impl Run for ProteinRun {
                 // An unchanged result reports nothing.
                 if shown.as_deref() != Some(&rows) {
                     let rows = Arc::new(rows);
-                    ctx.progress(protein_rows(&query, &rows));
+                    ctx.progress(if self.relation { relation_rows(&rows) } else { protein_rows(&query, &rows) });
                     shown = Some(rows);
                 }
                 ctx.changed().await;

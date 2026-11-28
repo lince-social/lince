@@ -22,6 +22,8 @@
 //! | [`assign`] | a Record's assignees and their picker (RV39–RV43) |
 //! | [`host`] | parts of other tool crates, installed by the Program |
 //! | [`description`] | a Record's body: Raw, Pretty, Side by side (DE) |
+//! | [`diagram`] | a Mermaid diagram rendered to a picture, off the Content thread (DE53–DE56) |
+//! | [`body`] | what a rendered body holds beyond text: links, embedded Records, pictures, "Transclude…" (DE30–DE71) |
 //! | [`view`] | the full Record view (RV) |
 //! | [`ext`] | Record extensions: the Extension Editor (RX) |
 //! | [`schema`] | editing an extension schema: the editor's schema form (RX55–RX65) |
@@ -29,6 +31,7 @@
 //! | [`create`] | Record creation and search: the Record Castle (RC) |
 //! | [`protein`] | the Protein Castle: a query's form, its live results, saved Proteins (PC) |
 //! | [`relation`] | the relation Castle's colour rules: their model, checks and evaluation (RL35–RL53) |
+//! | [`rules`] | the colour rules' editor, the colours they give an Area's cards and arrows, the Area's own buttons (RL11–RL14, RL49–RL69) |
 //!
 //! The Program installs the tools once ([`Records::install`]) and gives each native item the
 //! builder of its kind ([`Records::builder`]); it reads what to save with [`Records::settings`]
@@ -36,9 +39,11 @@
 
 pub mod actions;
 pub mod assign;
+pub mod body;
 pub mod create;
 pub mod date;
 pub mod description;
+pub mod diagram;
 pub mod ext;
 pub mod host;
 pub mod kit;
@@ -47,6 +52,7 @@ pub mod protein;
 pub mod queries;
 pub mod query;
 pub mod relation;
+pub mod rules;
 pub mod runs;
 pub mod schema;
 pub mod view;
@@ -73,6 +79,8 @@ pub enum Kind {
     Castle(create::CastleDef),
     /// The Protein Castle: a query's form and its live results (PC1–PC90).
     Protein(protein::ProteinDef),
+    /// The relation colour rules' window: the rules of one Area (RL55–RL69).
+    Rules(rules::RulesDef),
 }
 
 struct Shared {
@@ -80,6 +88,8 @@ struct Shared {
     extensions: Rc<ext::ExtStore>,
     castles: Rc<create::CastleStore>,
     proteins: Rc<protein::ProteinStore>,
+    relations: Rc<rules::RelationStore>,
+    bodies: Rc<body::Body>,
     /// The Extension Editors' settings, as declared (the chosen schema is read at save time).
     ext_defs: std::cell::RefCell<rustc_hash::FxHashMap<ItemId, ext::ExtensionsDef>>,
 }
@@ -101,7 +111,9 @@ impl Records {
     /// (`World::schema`) should name [`FIELDS`] before the first tool is built.
     pub fn install(w: &mut World) -> Records {
         let views = Rc::new(view::ViewStore::new(w));
-        Records { shared: Rc::new(Shared { views, extensions: Rc::default(), castles: Rc::default(), proteins: Rc::default(), ext_defs: Default::default() }) }
+        // Rendered bodies everywhere open their links and embed Records through these tools.
+        let bodies = body::install(w);
+        Records { shared: Rc::new(Shared { views, bodies, extensions: Rc::default(), castles: Rc::default(), proteins: Rc::default(), relations: Rc::default(), ext_defs: Default::default() }) }
     }
 
     /// The Record views' state: per Record, what to save ([`view::ViewStore::snapshot`]).
@@ -115,10 +127,17 @@ impl Records {
         self.shared.proteins.clone()
     }
 
+    /// The relation colour rules of every Area: an Area's saved rules given back
+    /// ([`rules::RelationStore::restore`]), a window's Area, the hosted editor.
+    pub fn relations(&self) -> Rc<rules::RelationStore> {
+        self.shared.relations.clone()
+    }
+
     /// The builder of an item of `kind`.
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {
             Kind::Protein(def) => protein::castle(def, self.shared.proteins.clone()),
+            Kind::Rules(def) => rules::window(def, self.shared.relations.clone()),
             Kind::RecordView(def) => view::view(def, self.shared.views.clone()),
             Kind::Castle(def) => create::castle(def, self.shared.castles.clone(), self.shared.views.clone()),
             Kind::Extensions(def) => {
@@ -145,6 +164,9 @@ impl Records {
         if let Some(d) = self.shared.proteins.settings(w, item) {
             return Some(Kind::Protein(d));
         }
+        if let Some(d) = self.shared.relations.settings(item) {
+            return Some(Kind::Rules(d));
+        }
         let def = self.shared.ext_defs.borrow().get(&item).cloned()?;
         Some(Kind::Extensions(self.shared.extensions.settings(w, item, &def)))
     }
@@ -162,6 +184,8 @@ impl Records {
         self.shared.extensions.forget(w, item);
         self.shared.castles.forget(w, item);
         self.shared.proteins.forget(w, item);
+        self.shared.relations.forget(w, item);
+        self.shared.bodies.forget(w, item);
         self.shared.ext_defs.borrow_mut().remove(&item);
     }
 }

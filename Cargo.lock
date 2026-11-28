@@ -10003,11 +10003,14 @@ dependencies = [
 name = "lince-tools-records"
 version = "0.1.0"
 dependencies = [
+ "image 0.25.10",
  "lince-content",
  "lince-controls",
  "lince-stage",
  "lince-tool-hosts",
  "lince-wire",
+ "mermaid-rs-renderer",
+ "resvg",
  "rustc-hash 2.1.3",
  "serde_json",
  "smallvec",

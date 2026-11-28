@@ -208,3 +208,37 @@ impl std::fmt::Debug for WorkLogs {
 
 /// The Record, saved-place and live-location Visibility Castle controls for a Record.
 pub struct VisibilityControls(pub Rc<ForRecord>);
+
+/// The call of a part built for one Area of Influence: `(world, parent, area)` builds it under
+/// `parent` for the Area whose item is `area`.
+pub type ForArea = dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId);
+
+/// The call of a part built for one Area with one choice of its host's: `(world, parent, area,
+/// choice)`. Each key says what its choice is.
+pub type ForAreaWith = dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId, bool);
+
+/// Records' controls of a Protein Area (Records' PC72, RL56), hosted by the Protein Area under its
+/// own title: `(world, parent, area, arrows)` builds "Configure Protein" and, for an Area that
+/// draws its Records' links (`arrows`), "Configure color rules". With none installed the Area
+/// shows its title and status only.
+#[derive(Clone)]
+pub struct AreaControls(pub Rc<ForAreaWith>);
+
+/// Records' relation colour rules of one Area (RL55–RL69), for the edit panel's Areas page:
+/// `(world, section, area)` builds the heading "Relation color rules", the saved rules' lines
+/// with "Configure color rules", and the open editor. The draft is the provider's view state,
+/// kept while the page's rows are gone (RL68); the same rules show in Records' own window.
+#[derive(Clone)]
+pub struct RelationRules(pub Rc<ForArea>);
+
+impl std::fmt::Debug for AreaControls {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AreaControls")
+    }
+}
+
+impl std::fmt::Debug for RelationRules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RelationRules")
+    }
+}

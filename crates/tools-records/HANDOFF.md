@@ -10,6 +10,52 @@ tables at its end, one per round); how it does it, and every departure from the 
 
 Workstream `records` (from 27 November); coordinator `main`. Message content is Boards' (RE-3).
 
+## Round 5 (28 November, code only — nothing of rounds 4 and 5 was run)
+
+Built and wired into lince-next (`DECISIONS.md` RE-53 to RE-63; `PARITY.md`, "Status after round 5"):
+
+- **Relation colour rules at work** (`src/rules.rs`): the editor (`rules::section`) in a window of
+  its own (`Kind::Rules`, the kind `records.relation-rules`, opened by an Area's "Configure color
+  rules") and behind `lince_tool_hosts::RelationRules` for the edit panel's Areas page; the
+  colours' run (`RecordsRun::Relation`, the adapter's `ProteinRun { relation: true }`); the colours
+  on cards and arrows through Content's `tint::Tints`; the rules saved as the Area's setting
+  `area.relation-rules` and given back by `records::area_declared`. The Area's own buttons
+  ("Configure Protein", "Configure color rules": `rules::area_controls`) are hosted by
+  `components::protein` through `lince_tool_hosts::AreaControls`.
+- **The body beyond text** (`src/body.rs`, `src/diagram.rs`): links that open, transclusions,
+  pictures by their kind of source, Mermaid diagrams, "Transclude…". Content's hooks
+  (`markdown::OpenLink`, `markdown::BlockHook`, `Block::links`, `BlockKind::Embed`) are installed
+  by `Records::install`, so every rendered body in the program gets them.
+- **In the core, for these** (each additive; two lines in `crates/content/HANDOFF.md`): Content's
+  `template::InstanceTint` and `World::tint_instance`, `World::set_edges_coloured`, `tint.rs`,
+  the Markdown hooks; `components::protein` reads the tints and hosts the Area's controls;
+  `crates/tool-hosts`: `AreaControls`, `RelationRules`.
+
+Tests written, never run: `rules::tests` (3), `body::tests` (3), `diagram::tests` (2), Content's
+`markdown::tests` (2 more).
+
+**Left, and what each waits on:**
+- **`relation_castle.rs`**: the arrows' labels (RE-57): the Stage's edges carry no text; a
+  render agent's.
+- **`description/assets.rs`**: "Draw…", native drawings, "Edit drawing…" (RE-63): the Drawing
+  tool (`drawing`, spaces) is not on the new core. Stored pictures already show.
+- **`record_extensions.rs`, `record_extensions/ui.rs`**: extension columns (RX70–RX72, RX3,
+  RX4). Plan: a card property named `schema:<schema uid>:<field id>` (the backend's binding)
+  becomes a template part (`TemplateDef::part`) that `components::card` hands to a hosted key
+  (one field's control for the card's Record: the editor's form narrowed as the Dropdown Sand is,
+  with a state per item and binding, its query the card item's); the adapter's schema rows need
+  the schema's `uid` beside its `id`; "Add extension column…" belongs with the Area's template
+  settings (`protein_area/ui.rs`, unported) and needs the Area declared again when its card
+  changes, which the Program cannot do yet.
+- **`full_record.rs`, `full_record/window.rs`, `full_record/window/creation.rs`**: the
+  application-window header and the window Record's creation (RV73–RV77) need window Records,
+  which the new core does not make yet (Park's "Record actions"; the Program's `programs.rs`
+  knows windows' titles and app ids, not their Records). The Fiote variant (RV70–RV72) needs the
+  assistant's conversations as a hosted part (`crates/tools-fiote`, which codex is building now) and the
+  backend's "local Organ's Fiotes" request. The Command variant of the creation form (RC2, RC3,
+  RC11, RC26, RC68–RC71) is covered by Files' Command Castle ("Find Command", "New Command" in
+  `crates/tools-files/src/command.rs`): nothing to build here.
+
 ## State (28 November, round 4: the port to completion — code only, nothing of round 4 was run)
 
 | Tool | Prefix | State |
@@ -130,7 +176,9 @@ rules). This workstream's modules are `protein_castle`, `relation_castle`, `full
 `record_extensions` (chunk 1) and `description` (chunk 2). A file is ticked when what it gives the
 user is in the new code, wired into lince-next and compiling. Ticked so far: `protein_castle.rs`,
 `protein_castle/ui.rs`, `record_extensions/feeds.rs`, `record_extensions/persistence.rs`,
-`description/markup/retention.rs`. `description/shader*` stays unticked and untouched.
+`description/markup/retention.rs`; round 5: `relation_castle/styles.rs`, `relation_castle/styles/ui.rs`,
+`description.rs`, `description/diagram.rs`, `description/live.rs`, `description/markup.rs`,
+`description/pictures.rs`, `description/raster.rs`, `description/transclusion.rs`. `description/shader*` stays unticked and untouched.
 `relation_castle*` stays unticked: its store entry is built, its colour rules are a model only.
 
 ## Waits on others

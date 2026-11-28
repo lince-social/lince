@@ -1199,6 +1199,12 @@ impl World {
         self.shell.push(ShellRequest::SetEdges { owner, edges });
     }
 
+    /// [`World::set_edges`] with a colour per arrow (a relation view's colour rules).
+    pub fn set_edges_coloured(&mut self, owner: ItemId, edges: &[(ItemId, ItemId, u32)]) {
+        let edges = edges.iter().map(|&(a, b, colour)| lince_wire::EdgeSpec { a, b, style: lince_wire::StyleId(0), colour, flags: lince_wire::prim_flags::ARROW_B }).collect();
+        self.shell.push(ShellRequest::SetEdges { owner, edges });
+    }
+
     /// Registers an action; returns its id.
     pub fn register_action(&mut self, f: ActionFn) -> u32 {
         self.actions.push(f);

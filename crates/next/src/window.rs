@@ -923,6 +923,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let purge_ops = std::mem::take(&mut purged.ops);
     let rel = crate::e2e::relation(&scene)?;
     let def = crate::e2e::relation_def(&scene, &rel)?;
+    // The relation Area's saved colour rules (records, RL70), given back once it is declared.
+    let relation_rules = crate::records::area_rules(&scene, rel.area);
     let workspace = scene.placements.get(&rel.area).map_or(Pid::NIL, |p| p.workspace);
     let saved_places = programs::saved_places(&scene, workspace);
     // The default elements (P-31): seeded into the workspace once, then restored like any saved
@@ -1251,17 +1253,24 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             if let Some(item) = area_item {
                 crate::boards::note_area(&mut c.w, canvas, item, &area_title, &def.query);
             }
-            crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[])
+            let tools = crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[]);
+            if let (Some(item), Some(rules)) = (area_item, &relation_rules) {
+                crate::records::restore_rules(&mut c.w, item, rules);
+            }
+            tools
         } else {
             let tools = lince_components::Tools::install(&mut c.w);
             if let Some(item) = area_item {
-                let (t, d, title) = (tools.clone(), def.clone(), area_title.clone());
+                let (t, d, title, rules) = (tools.clone(), def.clone(), area_title.clone(), relation_rules.clone());
                 crate::spaces::later(
                     &mut c.w,
                     canvas,
                     Box::new(move |w: &mut lince_content::world::World| {
                         crate::boards::note_area(w, canvas, item, &title, &d.query);
                         t.declare(w, item, &title, lince_components::Kind::ProteinArea(d));
+                        if let Some(rules) = &rules {
+                            crate::records::restore_rules(w, item, rules);
+                        }
                     }),
                 );
             }

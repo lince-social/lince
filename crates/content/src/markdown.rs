@@ -15,7 +15,7 @@
 use crate::rows::{NodeIdx, NodeKind, Role, Semantics};
 use crate::style::{Dir, LayoutStyle, Sizing, TextStyle, Visual};
 use crate::world::World;
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 use rustc_hash::{FxHashMap, FxHasher};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
@@ -49,6 +49,9 @@ pub enum BlockKind {
     TableRow { head: bool, cells: Arc<[Range<u32>]> },
     /// A paragraph that is only a picture: its source and its alternative text (the block's).
     Image { source: Arc<str> },
+    /// A paragraph that is only a transclusion, `![[target]]` (the block's text is the target):
+    /// built by the host ([`BlockHook`]); without one it shows as its source.
+    Embed { target: Arc<str> },
     /// Raw HTML, shown as text.
     Html,
 }
@@ -64,6 +67,10 @@ pub struct Block {
     pub text: Arc<str>,
     /// Inline styles, as byte ranges of `text`.
     pub spans: Arc<[(Range<u32>, Inline)]>,
+    /// The links in the text: the bytes of `text` each one shows, and its target — a Markdown
+    /// link's destination, an autolink's address, a wiki link's target (`[[target]]`,
+    /// `[[Title|target]]`: the Title is the text shown), a mention's slug (`@slug`).
+    pub links: Arc<[(Range<u32>, Arc<str>)]>,
     /// The block's bytes in the source, and for a task item the byte that holds its state (`x`
     /// or a space). Where a block stands is not what it shows: equality leaves them out, so an
     /// edit above a block does not make its row again.
@@ -73,7 +80,7 @@ pub struct Block {
 
 impl PartialEq for Block {
     fn eq(&self, o: &Block) -> bool {
-        self.id == o.id && self.kind == o.kind && self.indent == o.indent && self.quote == o.quote && self.text == o.text && self.spans == o.spans
+        self.id == o.id && self.kind == o.kind && self.indent == o.indent && self.quote == o.quote && self.text == o.text && self.spans == o.spans && self.links == o.links
     }
 }
 
@@ -93,6 +100,12 @@ struct Leaf {
     task_at: Option<u32>,
     text: String,
     spans: Vec<(Range<u32>, Inline)>,
+    links: Vec<(Range<u32>, Arc<str>)>,
+    /// The link being read: where its text starts, its target, and whether it is a wiki link
+    /// written `[[Title|target]]` (the parser gives the Title as its destination).
+    link: Option<(u32, Arc<str>, bool)>,
+    /// The paragraph's picture is a transclusion, `![[target]]`.
+    embed: bool,
     open: Vec<(Inline, u32)>,
     start: u32,
     /// The picture of a paragraph that holds one, while it holds nothing else.
@@ -102,7 +115,7 @@ struct Leaf {
 
 impl Leaf {
     fn new(kind: BlockKind, start: u32) -> Leaf {
-        Leaf { kind, task_at: None, text: String::new(), spans: Vec::new(), open: Vec::new(), start, image: None, other: false }
+        Leaf { kind, task_at: None, text: String::new(), spans: Vec::new(), links: Vec::new(), link: None, embed: false, open: Vec::new(), start, image: None, other: false }
     }
 
     fn push(&mut self, s: &str) {
@@ -111,6 +124,53 @@ impl Leaf {
 
     fn open(&mut self, style: Inline) {
         self.open.push((style, self.text.len() as u32));
+    }
+
+    /// Text outside code, with its mentions as links: `@slug` (letters, digits, `-` and `_`),
+    /// not right after a letter, a digit or `_`, so an e-mail address stays plain; none inside a
+    /// link.
+    fn push_text(&mut self, s: &str) {
+        if self.link.is_some() || !s.contains('@') {
+            return self.push(s);
+        }
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let mut rest = s;
+        while let Some(at) = rest.find('@') {
+            let before = rest[..at].chars().next_back().or_else(|| self.text.chars().next_back());
+            let slug: usize = rest[at + 1..].chars().take_while(|c| word(*c) || *c == '-').map(char::len_utf8).sum();
+            self.push(&rest[..at]);
+            if slug == 0 || before.is_some_and(word) {
+                self.push("@");
+                rest = &rest[at + 1..];
+                continue;
+            }
+            let a = self.text.len() as u32;
+            self.push(&rest[at..at + 1 + slug]);
+            let b = self.text.len() as u32;
+            self.spans.push((a..b, Inline::Link));
+            self.links.push((a..b, Arc::from(&rest[at + 1..at + 1 + slug])));
+            rest = &rest[at + 1 + slug..];
+        }
+        self.push(rest);
+    }
+
+    /// A link ends: its text is what was pushed since it opened. A wiki link written
+    /// `[[Title|target]]` shows its Title and leads to its target.
+    fn close_link(&mut self) {
+        let Some((a, dest, swapped)) = self.link.take() else { return };
+        let a = (a as usize).min(self.text.len());
+        let target: Arc<str> = if swapped {
+            let target: Arc<str> = Arc::from(self.text[a..].trim());
+            self.text.truncate(a);
+            self.text.push_str(&dest);
+            target
+        } else {
+            dest
+        };
+        let b = self.text.len() as u32;
+        if (a as u32) < b && !target.is_empty() {
+            self.links.push((a as u32..b, target));
+        }
     }
 
     fn close(&mut self, style: Inline) {
@@ -137,7 +197,7 @@ pub fn parse(src: &str) -> Vec<Block> {
     let mut table_head = false;
     let mut cells: Vec<Range<u32>> = Vec::new();
     let mut cell_start: Option<u32> = None;
-    let opts = Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH;
+    let opts = Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_WIKILINKS;
     let indent = |lists: &Vec<Option<u64>>| lists.len().min(255) as u8;
 
     let finish = |leaf: Leaf, end: u32, indent: u8, quote: u8, out: &mut Vec<Block>, seen: &mut FxHashMap<u64, u32>| {
@@ -146,6 +206,7 @@ pub fn parse(src: &str) -> Vec<Block> {
             l.close(style);
         }
         let kind = match (&l.kind, &l.image) {
+            (BlockKind::Paragraph, Some(src)) if !l.other && l.embed => BlockKind::Embed { target: src.clone() },
             (BlockKind::Paragraph, Some(src)) if !l.other => BlockKind::Image { source: src.clone() },
             _ => l.kind.clone(),
         };
@@ -164,7 +225,16 @@ pub fn parse(src: &str) -> Vec<Block> {
         let n = seen.entry(base).or_insert(0);
         let id = base ^ (*n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         *n += 1;
-        out.push(Block { id, kind, indent, quote, text: Arc::from(l.text), spans: Arc::from(l.spans), source: l.start..end, task_at: l.task_at });
+        // Link targets are part of what a block is: a link that leads elsewhere is another block.
+        let id = if l.links.is_empty() {
+            id
+        } else {
+            let mut h = FxHasher::default();
+            id.hash(&mut h);
+            l.links.hash(&mut h);
+            h.finish()
+        };
+        out.push(Block { id, kind, indent, quote, text: Arc::from(l.text), spans: Arc::from(l.spans), links: Arc::from(l.links), source: l.start..end, task_at: l.task_at });
     };
 
     for (ev, range) in Parser::new_ext(src, opts).into_offset_iter() {
@@ -258,16 +328,25 @@ pub fn parse(src: &str) -> Vec<Block> {
                         l.open(Inline::Strike);
                     }
                 }
-                Tag::Link { .. } => {
+                Tag::Link { link_type, dest_url, .. } => {
                     if let Some(l) = leaf.as_mut() {
                         l.open(Inline::Link);
                         l.other = true;
+                        let swapped = matches!(link_type, LinkType::WikiLink { has_pothole: true });
+                        l.link = Some((l.text.len() as u32, Arc::from(&*dest_url), swapped));
                     }
                 }
-                Tag::Image { dest_url, .. } => {
+                Tag::Image { link_type, dest_url, .. } => {
                     if let Some(l) = leaf.as_mut() {
                         if l.image.is_none() && l.text.trim().is_empty() {
+                            // `![[target]]`, or `![[Title|target]]` (the Title is not shown).
+                            let wiki = matches!(link_type, LinkType::WikiLink { .. });
+                            l.embed = wiki;
                             l.image = Some(Arc::from(&*dest_url));
+                            if matches!(link_type, LinkType::WikiLink { has_pothole: true }) {
+                                l.image = None;
+                                l.link = Some((l.text.len() as u32, Arc::from(""), true));
+                            }
                         } else {
                             l.other = true;
                         }
@@ -324,7 +403,19 @@ pub fn parse(src: &str) -> Vec<Block> {
                 }
                 TagEnd::Link => {
                     if let Some(l) = leaf.as_mut() {
+                        l.close_link();
                         l.close(Inline::Link);
+                    }
+                }
+                TagEnd::Image => {
+                    // `![[Title|target]]`: what the picture's text holds is the target.
+                    if let Some(l) = leaf.as_mut()
+                        && let Some((a, _, true)) = l.link.take()
+                    {
+                        let a = (a as usize).min(l.text.len());
+                        let target: Arc<str> = Arc::from(l.text[a..].trim());
+                        l.text.truncate(a);
+                        l.image = Some(target);
                     }
                 }
                 _ => {}
@@ -332,14 +423,18 @@ pub fn parse(src: &str) -> Vec<Block> {
             Event::Text(t) => {
                 // Text with no paragraph: a tight list item's.
                 let l = leaf.get_or_insert_with(|| item_leaf(item.take(), a));
-                if l.image.is_some() && !matches!(l.kind, BlockKind::Code { .. }) {
+                if (l.image.is_some() || l.embed) && !matches!(l.kind, BlockKind::Code { .. }) {
                     // The picture's alternative text.
                     l.push(&t);
                 } else {
                     if !t.trim().is_empty() {
                         l.other = true;
                     }
-                    l.push(&t);
+                    if matches!(l.kind, BlockKind::Code { .. } | BlockKind::Html) {
+                        l.push(&t);
+                    } else {
+                        l.push_text(&t);
+                    }
                 }
             }
             Event::Code(t) => {
@@ -371,7 +466,7 @@ pub fn parse(src: &str) -> Vec<Block> {
                 let n = seen.entry(base).or_insert(0);
                 let id = base ^ (*n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
                 *n += 1;
-                out.push(Block { id, kind: BlockKind::Rule, indent: indent(&lists), quote, text: Arc::from(""), spans: Arc::from([]), source: a..b, task_at: None });
+                out.push(Block { id, kind: BlockKind::Rule, indent: indent(&lists), quote, text: Arc::from(""), spans: Arc::from([]), links: Arc::from([]), source: a..b, task_at: None });
             }
             Event::TaskListMarker(done) => {
                 // `[ ]` or `[x]`: the state's byte is the one after the bracket.
@@ -630,6 +725,19 @@ pub struct MdLook {
 /// What a task item's checkbox does when pressed (the card flips the state in the Record's body).
 pub type TaskFn = Rc<dyn Fn(&mut World, &Block)>;
 
+/// What a host does when a link of rendered Markdown is opened, found in the World
+/// (`World::set_ext`): `(world, node, target)`, `node` being the link's control, whose item says
+/// where the text sits. With one installed, a block with links shows a control per link under
+/// its text — one Tab stop each; a press, Enter or Space opens it. With none, links are colour
+/// only.
+pub struct OpenLink(pub Rc<dyn Fn(&mut World, NodeIdx, &str)>);
+
+/// Blocks a host builds itself, found in the World (`World::set_ext`): `(world, row, block,
+/// look)` is asked for every transclusion, picture and code block before Content builds it, with
+/// the block's row (quote bars already in it); `true` when the host built the block's content
+/// under `row` (an embedded Record, a stored picture, a diagram), `false` to leave it to Content.
+pub struct BlockHook(pub Rc<dyn Fn(&mut World, NodeIdx, &Block, &MdLook) -> bool>);
+
 /// The colour spans of a block's inline styles.
 fn colours(b: &Block, look: &MdLook) -> Option<crate::text::Spans> {
     if b.spans.is_empty() {
@@ -729,6 +837,10 @@ impl World {
     /// block, `05aa`). `false` when the block must be made again (C-128).
     pub fn md_block_update(&mut self, row: NodeIdx, was: &Block, now: &Block, look: &MdLook) -> bool {
         let same_shape = was.kind == now.kind && was.indent == now.indent && was.quote == now.quote;
+        // A block with links has their controls under its text: made again.
+        if !was.links.is_empty() || !now.links.is_empty() {
+            return false;
+        }
         if !same_shape || !matches!(now.kind, BlockKind::Paragraph | BlockKind::Html | BlockKind::Heading(_) | BlockKind::Item { .. }) || !self.rows.is_live(row) {
             return false;
         }
@@ -761,6 +873,33 @@ impl World {
             self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(3.0)).h(Sizing::Fill(1.0)), Visual { fill: look.rule, radius: 1.5, ..Visual::NONE });
         }
         let fill = LayoutStyle::default().w(Sizing::Fill(1.0));
+        if matches!(b.kind, BlockKind::Embed { .. } | BlockKind::Image { .. } | BlockKind::Code { .. })
+            && let Some(hook) = self.ext::<BlockHook>()
+            && (hook.0)(self, row, b, look)
+        {
+            return row;
+        }
+        // A block with links, where a host opens them: its text over a control per link.
+        let (outer, row) = match self.ext::<OpenLink>().filter(|_| !b.links.is_empty()) {
+            Some(open) => {
+                let col = self.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+                let text = self.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(look.body.size * 0.4), Visual::NONE);
+                let links = self.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(1.0), Visual::NONE);
+                for (range, target) in b.links.iter() {
+                    let shown = b.text.get(range.start as usize..range.end as usize).unwrap_or_default();
+                    let caption = if shown == &**target { format!("\u{2197} {target}") } else { format!("\u{2197} {shown} \u{00B7} {target}") };
+                    let n = self.label(links, LayoutStyle::default(), TextStyle { size: (look.body.size * 0.85).round(), colour: look.link, ..look.body }, &caption);
+                    self.semantics(n, Semantics { role: Role::Button, name: Some(Arc::from(format!("Open {target}"))), ..Default::default() });
+                    let (open, target) = (open.clone(), target.clone());
+                    self.on_click(n, crate::rows::Action::Fn(Rc::new(move |w: &mut World, n| (open.0)(w, n, &target))));
+                    let h = self.rows.handlers.entry(n).or_default();
+                    h.focusable = true;
+                    h.cursor = lince_wire::CursorShape::Pointer;
+                }
+                (row, text)
+            }
+            None => (row, row),
+        };
         match &b.kind {
             BlockKind::Paragraph | BlockKind::Html => {
                 let t = self.rich_label(row, fill, look.body, b.text.clone(), colours(b, look));
@@ -825,8 +964,13 @@ impl World {
                 let n = self.image_source(row, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit), Visual::NONE, source, 16 << 20, crate::image::ImageFit::Contain);
                 self.semantics(n, Semantics { role: Role::Image, name: Some(b.text.clone()), ..Default::default() });
             }
+            BlockKind::Embed { target } => {
+                // No host builds transclusions here: its source, as text.
+                let t = self.label(row, fill, TextStyle { colour: look.muted, ..look.body }, &format!("![[{target}]]"));
+                self.semantics(t, Semantics { role: Role::Label, ..Default::default() });
+            }
         }
-        row
+        outer
     }
 }
 
@@ -880,7 +1024,7 @@ fn estimate(line: f32) -> impl Fn(&Block) -> f32 + Clone {
         let lines = match &b.kind {
             BlockKind::Code { .. } => b.text.lines().count().max(1) as f32 + 1.0,
             BlockKind::Rule => 1.0,
-            BlockKind::Image { .. } => 8.0,
+            BlockKind::Image { .. } | BlockKind::Embed { .. } => 8.0,
             _ => (b.text.chars().count() as f32 / 70.0).ceil().max(1.0),
         };
         lines * line + line * 0.5
@@ -890,6 +1034,29 @@ fn estimate(line: f32) -> impl Fn(&Block) -> f32 + Clone {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn links(b: &Block) -> Vec<(String, String)> {
+        b.links.iter().map(|(r, t)| (b.text[r.start as usize..r.end as usize].to_string(), t.to_string())).collect()
+    }
+
+    #[test]
+    fn links_carry_their_targets_in_every_form() {
+        let blocks = parse("See [the plan](r_1), <https://example.org/a>, [[notes]], [[The title|r_2]] and @ana-b, not name@example.com or `@code`.");
+        assert_eq!(blocks.len(), 1);
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(links(&blocks[0]), vec![pair("the plan", "r_1"), pair("https://example.org/a", "https://example.org/a"), pair("notes", "notes"), pair("The title", "r_2"), pair("@ana-b", "ana-b")]);
+        assert!(blocks[0].text.contains("The title and @ana-b, not name@example.com"), "{}", blocks[0].text);
+        // A link that leads elsewhere is another block.
+        assert_ne!(parse("[a](x)")[0].id, parse("[a](y)")[0].id);
+        assert!(parse("plain text")[0].links.is_empty());
+    }
+
+    #[test]
+    fn a_paragraph_that_is_only_a_transclusion_is_an_embed() {
+        assert_eq!(kinds(&parse("![[r_1]]")), ["embed(r_1)"]);
+        assert_eq!(kinds(&parse("![[Shown|r_2]]")), ["embed(r_2)"]);
+        assert_eq!(kinds(&parse("![alt](pic.png)")), ["img(pic.png):alt"]);
+    }
 
     fn kinds(blocks: &[Block]) -> Vec<String> {
         blocks
@@ -902,6 +1069,7 @@ mod tests {
                 BlockKind::Rule => "rule".into(),
                 BlockKind::TableRow { head, cells } => format!("row({head},{}):{}", cells.len(), b.text),
                 BlockKind::Image { source } => format!("img({source}):{}", b.text),
+                BlockKind::Embed { target } => format!("embed({target})"),
                 BlockKind::Html => format!("html:{}", b.text),
             })
             .collect()

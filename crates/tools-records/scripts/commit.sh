@@ -65,6 +65,16 @@ for line in lines:
     elif line != "":
         cur.append(line)
 kept = [h for h in hunks if any(l[:1] in "+-" and pattern.search(l[1:]) for l in h[1:])]
+# A kept hunk's place in the new file counts only the kept hunks before it: the headers carry the
+# working tree's line numbers, which the hunks left out have moved (git apply places a hunk
+# without context by them: a pure insertion landed lines away, 28 November).
+delta = 0
+for h in kept:
+    m = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)", h[0])
+    a, b, d = int(m.group(1)), int(m.group(2) or 1), int(m.group(4) or 1)
+    start = a + delta + (1 if b == 0 else 0)
+    h[0] = "@@ -%d,%d +%d,%d @@%s" % (a, b, start if d else start - 1, d, m.group(5))
+    delta += d - b
 if kept:
     out = head + [l for h in kept for l in h]
     while out and out[-1] == "":

@@ -411,6 +411,70 @@ between possible readings.
   the revisions the editor read, so a change the Organ applied meanwhile is refused as stale and
   never applied twice. "Discard draft" forgets it.
 
+## Round 5 (28 November): colour rules at work, the body's links and embeds, diagrams
+
+- **RE-53 — The rules' editor is a part with two hosts** (RL55–RL69; `rules.rs`). `rules::section`
+  builds it for one Area; it shows in a window of its own (`Kind::Rules`, opened by the Area's
+  "Configure color rules": `rules::EDIT_RULES`) and through the key
+  `lince_tool_hosts::RelationRules` for the edit panel's Areas page, which does not exist yet. Its
+  state is per Area, outside every item's rows (`RelationStore`): both hosts show one draft,
+  kept while their rows are gone (RL68). A rule is built again alone when its structure
+  changes; a typed value changes the draft and the status line only (RL63, RL66 changed).
+  "Apply color rules" emits `rules::RULES_APPLIED`; the Program saves the rules as the Area's
+  setting `area.relation-rules` and gives them back when the Area is declared (RL70).
+- **RE-54 — The colours' inputs are a run beside the Area's query** (RL11–RL13 changed, RL53).
+  `RecordsRun::Relation` runs the Area's Protein with each Record's links, quantity, unit and
+  relation context (`rules::colour_query`); its reports are the backend's rows with each Record's
+  id (the fixed row key of its uid), which is what `relation::evaluate` reads. The Area's own
+  query and cards are untouched by a change of rules. Nothing runs without a rule that is on.
+- **RE-55 — Colours reach the cards and arrows through a store in Content** (RL49–RL52):
+  `content::tint::Tints`, one signal per Area. `components::protein` reads it where it builds a
+  card (`World::tint_instance`: the template instance's fills, root border and texts; `None` gives
+  the template's own back) and where it lists its arrows (`World::set_edges_coloured`: a colour
+  per edge, data through the existing edge drawing). Neither crate knows the other.
+- **RE-56 — A theme colour is the light theme's literal** (RL38, RL50): the new crates have no
+  theme yet (`token_style*` is unported), so `rules::literal` maps the 19 tokens to the light
+  theme's colours. When the theme exists, that function is the one place to resolve them.
+- **RE-57 — Not built: the arrows' labels** (RL23, the label of RL52). The Stage's edges carry a
+  colour and arrowheads, no text; a label drawn at an edge's middle is new drawing in the Stage's
+  compose, which is not this workstream's to write (no new GPU-path code). The link's name is
+  not shown anywhere yet.
+- **RE-58 — "Configure Protein" and "Configure color rules" are the Area's own buttons**
+  (PC72, EM28, RL56): `rules::area_controls`, hosted by the Protein Area under its title through
+  `lince_tool_hosts::AreaControls`. They emit `protein::EDIT_QUERY` and `rules::EDIT_RULES`.
+- **RE-59 — Links open through a control per link under the block's text** (DE30–DE38; DE32,
+  DE33 changed). Content's labels have no hit test from a point to a byte of text, so a block
+  with links shows, under its text, one control per link ("↗ text · target"): each a Tab stop;
+  a press, Enter or Space opens it. Content parses the targets (`markdown::Block::links`: Markdown
+  links, autolinks, `[[target]]`, `[[Title|target]]`, `@slug`) and calls the host
+  (`markdown::OpenLink`); `body::open` is that host: an address goes to the Source view
+  ("open-source"), anything else is a Record's identity or slug, found by one query of the item
+  and opened as its full view ("open-record"). The tutorial's and the handbook's own link
+  handling (DE36) is theirs.
+- **RE-60 — A transclusion embeds a Record; a document is offered, not embedded** (DE57–DE68;
+  DE60–DE62, DE65, DE66 changed). `![[target]]` alone in a paragraph is a block of its own
+  (`BlockKind::Embed`), built by `body::embed`: the Record's title as "… · Open Record", its body
+  read-only by every rule of the description, live through two queries of the item; at most 32
+  per item, 6 levels, 16 KiB; a cycle is stopped. A target that is an address (a document, a
+  file) shows "Open linked source", which opens the Source view: the Source lookup's embedded
+  documents and media parts are tools-insight's and the media tools'. A transclusion inside a
+  paragraph with other text shows as that text.
+- **RE-61 — Pictures by their kind of source, fetched and decoded by Content** (DE39–DE48;
+  DE45, DE46, DE52 changed). `body::picture`: a stored asset (`asset:{Record id}/{hash}`, 4 MiB,
+  no frame — the backend's fetch reads it), a `data:` picture decoded here (base64 of PNG, JPEG,
+  GIF or WebP, 8 MiB), a web address or a local file in a frame titled by its alternative text
+  (8 MiB; its address is its tooltip); another scheme or an address with a user name shows
+  nothing. One fetch per source and the placeholder are `World::image_source`'s. No controls
+  panel (DE46): the frame has no controls of its own yet.
+- **RE-62 — Diagrams are rendered on a worker and shown as pictures** (DE53–DE56;
+  `diagram.rs`). The renderer and the SVG rasteriser the product used (`mermaid-rs-renderer`,
+  `resvg`: CPU only) run in a `World::job`; the result is a PNG for `World::image_from_bytes`.
+  The crate depends on them directly: a tool crate may hold a pure computation of its own. The
+  last eight renderings are kept for blocks built again.
+- **RE-63 — "Draw…" is not offered** (DE72–DE74, DE49–DE50): the Drawing tool is not on the new
+  core yet (`drawing`, spaces). Stored pictures show (RE-61); storing one from a drawing, native
+  drawings and "Edit drawing…" come with it.
+
 ## Measurements
 
 - **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in

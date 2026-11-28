@@ -7,8 +7,8 @@
 //!
 //! The relation view itself (members, the graph layout, an arrow per link between two members) is
 //! `lince_components::protein`'s; the store's "Relation Castle" is the Program's
-//! (`records::relation_area`). Not here yet: the rules' editor (RL55–RL69) and the colours on the
-//! cards and arrows (`HANDOFF.md`, next step 2).
+//! (`records::relation_area`). The rules' editor, the run that reads their inputs and the colours
+//! they give the cards and arrows are [`crate::rules`]'s.
 
 use serde_json::{json, Value};
 use std::cmp::Ordering;

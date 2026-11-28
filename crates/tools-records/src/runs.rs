@@ -19,6 +19,11 @@ pub enum RecordsRun {
     /// partial result, until the run is stopped. A refusal or a failed read ends the run with
     /// the backend's reason.
     Protein { query: Arc<str> },
+    /// The inputs of an Area's relation colour rules (RL11–RL13): `query` is the Area's Protein
+    /// with each Record's links, quantity, unit and relation context asked for
+    /// (`rules::colour_query`). Its result, and a new one whenever the Cell's data changes it, is
+    /// the run's partial result ([`RelationRows`]), until the run is stopped.
+    Relation { query: Arc<str> },
 }
 
 impl RecordsRun {
@@ -26,6 +31,7 @@ impl RecordsRun {
     pub fn spec(&self) -> String {
         match self {
             RecordsRun::Protein { query } => json!({ "records-run": { "protein": { "query": &**query } } }).to_string(),
+            RecordsRun::Relation { query } => json!({ "records-run": { "relation": { "query": &**query } } }).to_string(),
         }
     }
 
@@ -36,6 +42,7 @@ impl RecordsRun {
         let (verb, args) = body.iter().next()?;
         match verb.as_str() {
             "protein" => Some(RecordsRun::Protein { query: Arc::from(args.get("query")?.as_str()?) }),
+            "relation" => Some(RecordsRun::Relation { query: Arc::from(args.get("query")?.as_str()?) }),
             _ => None,
         }
     }
@@ -51,6 +58,15 @@ pub struct ProteinRows {
     pub loaded: bool,
     pub columns: Vec<Arc<str>>,
     pub rows: Arc<Vec<J>>,
+}
+
+/// What a relation run reports: the backend's rows (each with its `uid`, `quantity`, `unit`,
+/// `links` and `relation_context`) and the Record id of each row's uid, which is what Content
+/// keys a member's card by.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RelationRows {
+    pub rows: Arc<Vec<J>>,
+    pub ids: Arc<Vec<(Arc<str>, RecordId)>>,
 }
 
 /// What saving a Protein answers with (`actions::RecordAction::SaveProtein`, PC68–PC69): the

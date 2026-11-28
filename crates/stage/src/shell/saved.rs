@@ -135,6 +135,12 @@ impl<H: Host> Stage<H> {
         self.saved.ws_pids[i] = pid;
     }
 
+    /// The Stage's workspace that shows saved workspace `pid`, when it holds it (the Program
+    /// sends a new window where an opening rule says, P-90).
+    pub fn workspace_of_pid(&self, pid: Pid) -> Option<u8> {
+        self.saved.ws_of(pid)
+    }
+
     /// The persistent id of the saved placement an item shows.
     pub fn set_item_pid(&mut self, item: ItemId, pid: Pid) {
         if let Some(row) = self.item_row(item) {

@@ -22,6 +22,7 @@ mod instinct;
 mod life;
 #[cfg(test)]
 mod live_tests;
+pub mod opening;
 mod packages;
 mod records;
 pub mod rows;
@@ -514,6 +515,11 @@ impl Adapter {
                     self.computed_subscribe(sub, Arc::new(effects::Effects), &demand);
                     return;
                 }
+                // The Records with an opening rule, or a window's opening overrides (P-90).
+                if let Some(namespace) = opening::parse(&query) {
+                    self.computed_subscribe(sub, Arc::new(opening::Opening(namespace)), &demand);
+                    return;
+                }
                 if let Some(board) = lince_tools_boards::queries::parse(&query) {
                     self.boards_subscribe(sub, board, &demand);
                     return;
@@ -656,6 +662,8 @@ impl Adapter {
                         },
                         // One program of the Record's effect (`effects`; F5's editor).
                         Ok(actions::Mapped::SaveEffect(save)) => self.effect_save(record, save).await,
+                        // An opening rule, or a window's opening overrides, stored whole (`opening`).
+                        Ok(actions::Mapped::SaveOpening(save)) => self.opening_save(record, save).await,
                         Err(refusal) => Err(Arc::from(refusal)),
                     };
                     self.receipt(id, result);

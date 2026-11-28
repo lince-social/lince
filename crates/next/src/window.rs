@@ -1138,6 +1138,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let display_choices = crate::desktop_settings::display_choices(&config.data_dir);
     // The canvas backgrounds Content keeps for their editor (P-89); the Stage has its own copy.
     let canvas_looks = crate::background::Looks::of(&scene);
+    // The order of the opening rules, from the interface document (P-90).
+    let opening_order = crate::opening::read_order(&crate::commands::bindings_path(&config.data_dir));
     let pointer_settings = desktop_settings.pointer.clone();
     // The desktop session's end (`--session`, P-82): "Log out of Park" on the Content thread, or
     // the Stage's own end; the main thread sleeps on it, so a session at rest wakes nothing.
@@ -1282,6 +1284,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::item_properties::install(&mut c.w, content_uids.clone());
         crate::spaces::tools::install(&mut c.w, content_uids.clone());
         crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
+        let opening_uids = content_uids.clone();
         // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
         // emits "open-record" or "edit-extensions"; the Extension Editor from the store too.
         crate::records::install(&mut c.w, content_uids);
@@ -1298,6 +1301,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // change saved to its file and applied where the desktop takes it while running.
         crate::desktop_settings::install(&mut c.w, Some(adder.clone()), &lesson_dir, on_displays);
         crate::background::install(&mut c.w, canvas_looks, Some(adder.clone()));
+        // The opening rules (P-90): the rule Records in the user's order, handed to the glue
+        // whenever they change.
+        crate::opening::install(&mut c.w, opening_uids, opening_order, Some(adder.clone()));
         // The theme: restored before anything is built, saved as it changes; its canvas tokens
         // are the canvas background's theme (`theme`).
         crate::theme::install(&mut c.w, saved_theme, Some(adder.clone()));

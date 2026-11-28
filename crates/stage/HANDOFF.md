@@ -1576,6 +1576,8 @@ DR-88).
 - `Stage::set_background(workspace, Background)` (`stage/mod.rs`, DS-119): the Program gives each workspace its saved background and grid (`crates/next/src/background.rs`). The pattern's strength is left to render (one field, one line of `compose.rs`).
 - `Stage::set_repeating_commands(&[u32])` (`shell/select.rs`, `input/bindings.rs`, DS-118): a held chord sends a marked command again from the input tick (`stage/input.rs`: two hunks, the deadline and the tick); any other key event ends it.
 
+- `Stage::workspace_of_pid(pid)` (`shell/saved.rs`) and `Stage::ask_window_move(cmd, window, to)` (`shell/moves.rs`, a wrapper of `ask_workspace_move`): the Program's opening rules send a new window to a workspace and move one when the rules are applied again (the Program's P-90).
+
 ## From Areas (28 November; additive, code only, never run)
 
 - `crates/wire/src/cards.rs`: `AreaDef::drawn: Option<Box<DrawnArea>>` (default `None`) — the drawn shape, reach, forces, size multiplier, depth, matches and on/off of an Area the user drew, with `DrawnArea::apply(&mut AreaSpec, scale)`; re-exported from the crate root.

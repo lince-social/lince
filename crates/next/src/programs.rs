@@ -22,6 +22,7 @@ use lince_stage::stage::{AxisSource, PointerConstraint, ProgramCursor, ProgramEv
 use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurface};
 
 mod automation;
+mod opening;
 pub use automation::{AutomationLink, park_page, parse_grants, spawn_helper};
 
 /// The Program's engine file grants, filled once the backend is open: only the glue turns a
@@ -442,6 +443,8 @@ pub struct Programs {
     /// Desktop automation for external helpers (`automation`): the snapshot helpers read and the
     /// owner's link.
     automation: automation::AutomationState,
+    /// The opening rules and what they decided for windows not mapped yet (`opening`, P-90).
+    opening: opening::Opening,
     pub stats: ProgramStats,
 }
 
@@ -748,7 +751,7 @@ impl Programs {
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
         let automation = automation::AutomationState::new(wake.1.try_clone().map_err(|e| format!("the automation wake-up: {e}"))?);
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -1259,7 +1262,7 @@ impl Programs {
                     }
                 }
             }
-            Event::ToplevelNeedsConfigure { surface, app_id, parent, .. } => {
+            Event::ToplevelNeedsConfigure { surface, title, app_id, parent, .. } => {
                 if !self.windows.contains_key(&surface) {
                     self.stats.toplevels += 1;
                     // The shown workspace's saved placement of its app id, once (P-45). A dialog
@@ -1267,6 +1270,9 @@ impl Programs {
                     let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
                     let saved = if parent.is_some() { None } else { self.places.take_saved(ws, app_id.as_deref()).map(|p| (ws, p)) };
                     let size = saved.as_ref().map_or(self.places.size(), |(_, p)| p.2);
+                    // An opening rule that matches the new window names its size (P-90); a
+                    // dialog takes none.
+                    let size = if parent.is_some() { size } else { self.opening_decide(surface, app_id.as_deref(), title.as_deref(), size) };
                     self.windows.insert(surface, Window { stage: None, size, saved, centre: None, pid: None, geometry: None, entries: Vec::new(), fullscreen: None, constrained: None, states: Default::default(), activated: true, configured: None, acked: None, asked: None, parent, app_id: app_id.clone() });
                 }
                 let first = self.fullscreen_first.remove(&surface).then(|| {
@@ -1292,6 +1298,13 @@ impl Programs {
                 // it took one, else at the shown view (P-45); a later map keeps its first place.
                 let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
                 let view_centre = stage.canvas_view(0).and_then(|v| stage.view_camera(v)).map_or([0.0, 0.0], |(c, _)| c);
+                // Where a matching opening rule sends it (P-90): its workspace, at that
+                // workspace's own view centre when it is not the one shown.
+                let opened = self.opening_take(surface);
+                let (ws, view_centre) = match opened.as_ref().and_then(|d| self.opening_workspace(stage, &d.properties)) {
+                    Some(to) if to != ws => (to, stage.workspace_camera(to).map_or(view_centre, |(c, _)| c)),
+                    _ => (ws, view_centre),
+                };
                 // A dialog whose parent is shown goes over it (below): it takes no place of the
                 // cascade in view.
                 let over_parent = self.windows.get(&surface).and_then(|w| w.parent).and_then(|p| self.windows.get(&p)).is_some_and(|p| p.stage.is_some());
@@ -1336,6 +1349,10 @@ impl Programs {
                 // A dialog goes over its parent, and the dialogs that waited for this window over
                 // it (stage DS-96).
                 self.adopt(stage, surface);
+                // The matching opening rule's floating and maximised choices (P-90).
+                if let Some(d) = &opened {
+                    self.opening_flags(stage, surface, &d.properties);
+                }
                 // A program that asked to start maximised.
                 if self.maximised_first.remove(&surface)
                     && let Some(id) = self.windows.get(&surface).and_then(|w| w.stage)
@@ -1373,6 +1390,7 @@ impl Programs {
                     stage.unmap_window(id);
                 }
                 self.titles.remove(&surface);
+                self.opening_forget(surface);
                 self.maximised_first.remove(&surface);
                 self.pinged.remove(&surface);
                 self.unresponsive_x11.remove(&surface);

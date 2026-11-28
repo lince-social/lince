@@ -2041,3 +2041,44 @@ requirement needs it).
     a `strength` already; a workspace's factor is a field of `shell::Background` and one
     multiplication in `stage/compose.rs`, render's file.
   - Tests (never compiled or run): `background::tests`.
+
+- **P-90 — Opening rules are decided by the glue, from a catalogue Content hands it** (round
+  15; chunk 5c). `src/opening.rs`, `programs/opening.rs`, `adapter/opening.rs`, `adding.rs`.
+  - **The rules stay the product's.** A rule is a Record with the extension
+    `lince.park.opening-rule`, read and checked with `nucleus::window_opening::Rule` itself (the
+    type, its bounds, its matching): no copy to drift. The order is the interface document's
+    `opening_rules` (the product's field of `interface.lingua`); a rule Record the list does not
+    name decides nothing, as before.
+  - **Loaded through a computed query** (`{"opening": <namespace>}`, `adapter/opening.rs`, as
+    the Records with a shader effect are): one read of the extension table by namespace and the
+    titles in one query; computed again only for a fact that names the extension or touches a
+    member. **Saved** with the action `save-opening` (`SetExtension` after the product's own
+    check, `window_opening::revision`). The window-override namespace is served by the same
+    query.
+  - **Why the glue decides.** A window's first configure must carry the rule's size, and it is
+    sent in the Stage thread's turn that hears the program: asking Content would delay every
+    window by a turn or more. So Content keeps the rule Records (one effect over the rows) and
+    hands the Stage thread the rules in order whenever they change (`Adder::opening`,
+    `Programs::set_opening`); the glue decides alone (`Catalog::decide`: the first enabled rule
+    whose conditions the title and app id meet; a rule that does not read stops the walk).
+  - **What a matching rule does.** Its size is the size the program is configured to (pixels,
+    or a fraction of the first output's usable area), over a saved placement's. When the window
+    maps it goes to the rule's workspace — the saved workspace whose id is the rule's number
+    (`Stage::workspace_of_pid`; the product's workspace ids are the scene's small ids) — else
+    the workspace the rule's output shows, at that workspace's own view centre. Then floating
+    (`Stage::set_window_flags`) and maximised (`Stage::program_maximise`). A dialog takes no
+    rule.
+  - **"Reapply opening rules"** runs (`window.reapply-opening`): for each selected program
+    window the rules decide again; a move to another workspace is asked as the user's move
+    command is (`Stage::ask_window_move`: checked against the saved scene and journaled by
+    `Ext::workspace_move`), a size is one configure, the flags are the user's toggles; a line
+    per window says what was done.
+  - **Not done:** a window's own overrides (`lince.park.window-opening` on the window's
+    Record: the glue does not know a new window's Record); the rule's `focus` (the Stage's
+    focus policy gives a new window the keyboard); the rule's output when the rule also names a
+    workspace the Stage holds (the workspace wins, no view is switched); the product's stamp
+    that refuses a reapply when rules changed between the request and its carrying out (the
+    glue decides and applies in one turn, so there is nothing to go stale); the list and the
+    rule's editor (chunk 5d: `opening::rows`, `set_order` and `save` are ready for them).
+  - Tests (never compiled or run): `opening::tests`, `programs::opening::tests`,
+    `adapter::opening::tests`.

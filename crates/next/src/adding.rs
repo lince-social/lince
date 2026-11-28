@@ -154,6 +154,11 @@ enum Job {
     Canvas(Option<Pid>, crate::background::Canvas),
     /// Content's flag for the session lock (P-88): kept current with the Compositor's.
     Locked(Arc<std::sync::atomic::AtomicBool>),
+    /// The opening rules in the user's order, for the glue (P-90).
+    Opening(crate::opening::Catalog),
+    /// "Reapply opening rules" for the selected program windows (P-90): what was done comes back
+    /// through the poster as lines; `command` names the command for a move the Stage refuses.
+    ReapplyOpening { command: u32, poster: Poster },
 }
 
 /// The way into the Stage thread's additions, for the Content thread and the Program's workers.
@@ -270,6 +275,17 @@ impl Adder {
     /// Gives the Stage thread Content's poster, for what it tells Content of its own accord.
     pub fn content(&self, poster: Poster) -> bool {
         self.job(Job::Content(poster))
+    }
+
+    /// Hands the glue the opening rules in the user's order (P-90).
+    pub fn opening(&self, catalog: crate::opening::Catalog) -> bool {
+        self.job(Job::Opening(catalog))
+    }
+
+    /// Applies the opening rules again to the selected program windows (P-90); the lines that
+    /// say what was done are said through `poster`.
+    pub fn reapply_opening(&self, command: u32, poster: Poster) -> bool {
+        self.job(Job::ReapplyOpening { command, poster })
     }
 
     /// Gives the Stage thread the flag that says whether the session is locked (P-88): it sets
@@ -733,6 +749,18 @@ impl Ext {
                 Job::Canvas(workspace, canvas) => {
                     self.canvas.put(workspace, canvas);
                     self.paint(stage, workspace);
+                }
+                Job::Opening(catalog) => {
+                    if let Some(p) = self.programs.as_mut() {
+                        p.set_opening(catalog);
+                    }
+                }
+                Job::ReapplyOpening { command, poster } => {
+                    let lines = match self.programs.as_mut() {
+                        Some(p) => p.reapply_opening(stage, command),
+                        None => vec![crate::desktop::NO_COMPOSITOR.to_string()],
+                    };
+                    poster.post(move |w: &mut World| w.notices.extend(lines.into_iter().map(Arc::<str>::from)));
                 }
                 Job::Locked(flag) => {
                     if let Some(p) = self.programs.as_ref() {

@@ -609,6 +609,11 @@ read first. Expect small compile errors in this round's hunks; each decision is 
   told the session is locked: the Compositor's.
 - **The Protein Castle's editor opened on an assertion view starts from the view's Protein**
   (`Boards::assertion_query`, `records::edit_query`).
+- **Opening rules** (P-90; `src/opening.rs`, `programs/opening.rs`, `adapter/opening.rs`): the
+  rule Records in the order of `interface.lingua`'s `opening_rules`, decided by the glue for a
+  new window (workspace, output, size, floating, maximised) and again by "Reapply opening
+  rules". Not done: a window's own overrides, the rule's `focus`, the list and the editor
+  (5d; `opening::rows`, `set_order`, `save` wait for them).
 
 ## Uncommitted or half-done
 

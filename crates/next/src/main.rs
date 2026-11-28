@@ -81,6 +81,7 @@ mod life;
 mod memory;
 mod mirror;
 mod notice;
+mod opening;
 mod overview;
 mod priority;
 mod programs;

@@ -376,6 +376,10 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
     if id == "window.properties" {
         return None;
     }
+    // The opening rules applied again to the selected program windows (P-90).
+    if id == crate::opening::REAPPLY {
+        return None;
+    }
     Some(match scope {
         Scope::Park => "This command requires a Park session.",
         Scope::Canvas3d => "Switch to the 3D view to use this command.",
@@ -657,7 +661,7 @@ mod tests {
         // "Log out of Park" runs in the desktop session only (P-82); the other Park commands wait.
         assert!(unavailable("session.logout", Scope::Park, false).is_some() && unavailable("session.logout", Scope::Park, true).is_none());
         assert!(unavailable("session.lock", Scope::Park, false).is_some() && unavailable("session.lock", Scope::Park, true).is_none(), "a session starts its programs (P-88)");
-        assert!(unavailable("window.reapply-opening", Scope::Park, true).is_some());
+        assert!(unavailable("window.reapply-opening", Scope::Park, true).is_none(), "the opening rules are applied again (P-90)");
         // Undo and Redo are named by what they would do, when there is something (P-71).
         let name = |id: &str, undo: &UndoNames| rows(&t, &Bindings::default(), undo, false).into_iter().find(|r| &*r.path == path_of(id)).map(|r| r.label.to_string());
         let nothing: UndoNames = (None, None);

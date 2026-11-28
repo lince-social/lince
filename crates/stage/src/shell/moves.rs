@@ -76,6 +76,19 @@ impl<H: Host> Stage<H> {
         true
     }
 
+    /// Asks for program window `window` to go to canvas workspace `to`, as the move command
+    /// would for it (an opening rule applied again, the Program's P-90): refused at once or
+    /// queued for the Program like any move; `cmd` names who asked, for a refusal. Whether it
+    /// was queued.
+    pub fn ask_window_move(&mut self, cmd: u32, window: WindowId, to: u8) -> bool {
+        if to as usize >= self.shell.workspaces.len() || self.is_screen_workspace(to) {
+            self.counters.requests_ignored += 1;
+            return false;
+        }
+        let rows: Vec<Row> = self.window_row(window).into_iter().collect();
+        self.ask_workspace_move(cmd, to, rows, "The window is in that workspace already.")
+    }
+
     /// `rows` are to go to workspace `to` for command `cmd`: refused at once for what the Stage
     /// alone can tell (nothing to move, a graph card, everything there already: `there`), else
     /// queued for the Program. Whether it was queued.

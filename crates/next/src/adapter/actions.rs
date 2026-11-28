@@ -10,6 +10,7 @@
 //! | `{"action":"create-record","kind":"sand","head":…,"body":…}` | `CreateCustomComponent`: the Organ's component library saves a composition document (`body`, named `head`), which the engine checks, as a Sand Record |
 //! | `{"action":"create-record","kind":"plain","head":…,"body":…}` | `CreateRecord` of kind Plain |
 //! | `{"action":"sand-package","operation":"receive","package":<row id>}` | `SandPackage` `Receive`: the package a row of a contact's catalogue stands for (`packages`), kept private |
+//! | `{"action":"save-opening","namespace":…,"extension":{…}}` on a Record | `SetExtension` of an opening rule or a window's opening overrides, whole (`opening::Save`) |
 //! | `{"action":"save-effect","program":…,"text":…,"base":<revision>,"effect":…,"replace":…}` on a Record | `SetExtension` of `lince.wgsl`: the Record's stored effect with that one program replaced (`effects::Save`; F5's editor) |
 //!
 //! The receipt names the Record made (`MutationOk::created`), when one is.
@@ -28,6 +29,8 @@ pub enum Mapped {
     ReceivePackage { package: RecordId },
     /// Save one program of the action's Record's effect (the adapter reads the stored extension).
     SaveEffect(super::effects::Save),
+    /// Store an opening rule, or a window's opening overrides, on the action's Record.
+    SaveOpening(super::opening::Save),
 }
 
 /// What an allowlisted action maps to, or why it is refused; `None` when `json` names no action
@@ -39,6 +42,7 @@ pub fn parse(json: &str) -> Option<Result<Mapped, String>> {
         "create-record" => Some(create_record(object).map(Mapped::Engine)),
         "sand-package" => Some(sand_package(object)),
         "save-effect" => Some(save_effect(object).map(Mapped::SaveEffect)),
+        "save-opening" => Some(save_opening(object).map(Mapped::SaveOpening)),
         _ => None,
     }
 }
@@ -72,6 +76,13 @@ fn save_effect(object: &Map<String, Value>) -> Result<super::effects::Save, Stri
         Some(_) => return Err("replace must be true or false".into()),
     };
     Ok(super::effects::Save { effect, program: text(object, "program", true)?, text: text(object, "text", true)?, base, replace })
+}
+
+fn save_opening(object: &Map<String, Value>) -> Result<super::opening::Save, String> {
+    only(object, &["action", "namespace", "extension"])?;
+    let namespace = object.get("namespace").and_then(Value::as_str).and_then(super::opening::namespace).ok_or("namespace must be an opening extension's")?;
+    let extension = object.get("extension").filter(|e| e.is_object()).cloned().ok_or("extension must be an object")?;
+    Ok(super::opening::Save { namespace, extension })
 }
 
 /// Refuses fields an action does not have.

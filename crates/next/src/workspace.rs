@@ -1031,6 +1031,12 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
                 None => lince_tools_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a Record's card first: its effect opens in an editor.")),
             }
         }
+        // The opening rules applied again to the selected program windows (P-90).
+        crate::opening::REAPPLY => {
+            if !crate::opening::reapply(w) {
+                w.notices.push(Arc::from(crate::desktop::NO_COMPOSITOR));
+            }
+        }
         // A session program or an external command of the desktop's settings (P-88).
         id if crate::desktop::run(w, id) => {}
         _ => {}

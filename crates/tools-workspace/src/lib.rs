@@ -25,6 +25,8 @@
 //! | [`picker`] | the interface's file picker (`05u` #40) |
 //! | [`responding`] | the notice of programs not responding |
 //! | [`refused`] | the notice of a refused command's reason |
+//! | [`tabs`] | the tabs of a compact group, in the band at the top of its tile |
+//! | [`switcher`] | the list of the most-recently-used switcher |
 //!
 //! The Program installs the tools once ([`Workspace::install`]), seeds a new workspace's saved
 //! scene with [`Workspace::defaults`], gives each item the builder of its kind
@@ -41,6 +43,8 @@ pub mod picker;
 pub mod refused;
 pub mod responding;
 pub mod shortcuts;
+pub mod switcher;
+pub mod tabs;
 pub mod toolbar;
 pub mod tooltip;
 pub mod tutorial;
@@ -159,6 +163,10 @@ struct Shared {
     responding: Rc<responding::RespondingState>,
     /// The notice of a refused command's reason (EL-50).
     refused: Rc<refused::RefusedState>,
+    /// The tab strips of compact groups (EL-55).
+    tabs: Rc<tabs::TabsState>,
+    /// The switcher's list (EL-56).
+    switcher: Rc<switcher::SwitcherState>,
     next_sub: Cell<SubId>,
     /// The items declared through [`Workspace::declare`], by kind: where the Stage's commands and
     /// events go.
@@ -191,7 +199,9 @@ impl Workspace {
         let tutorial = w.within(scope, tutorial::TutorialState::new);
         let responding = w.within(scope, |w| Rc::new(responding::RespondingState::new(w)));
         let refused = w.within(scope, |w| Rc::new(refused::RefusedState::new(w)));
-        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), picker_key: Default::default(), tutorial, responding, refused, next_sub, declared: RefCell::new(Vec::new()) }) };
+        let tabs = Rc::new(tabs::TabsState::new(scope));
+        let switcher = w.within(scope, |w| Rc::new(switcher::SwitcherState::new(w)));
+        let ws = Workspace { shared: Rc::new(Shared { env, model, panel, palettes: PerItem::default(), dialogs: PerItem::default(), tooltips: PerItem::default(), overviews: PerItem::default(), pickers: PerItem::default(), picker_key: Default::default(), tutorial, responding, refused, tabs, switcher, next_sub, declared: RefCell::new(Vec::new()) }) };
         // The panel's Remove asks the deletion confirmation (a weak link: the panel's state is the
         // tools' own).
         let weak = Rc::downgrade(&ws.shared);
@@ -330,8 +340,16 @@ impl Workspace {
             // Any other refusal — a blocked start of 3D flight (stage DW-18) — says why in a notice
             // that goes by itself (EL-50).
             ShellEvent::CommandRefused { reason, .. } => refused::show(w, &ws.shared.refused, &ws.shared.model, reason.clone()),
-            // A notice whose window unmapped: the Stage hid it, and it goes (EL-52).
-            ShellEvent::PopupDismissed { popup } => responding::dismissed(w, &ws.shared.responding, *popup),
+            // A notice whose window unmapped, a tab strip whose group ended: the Stage hid it,
+            // and it goes (EL-52, EL-55).
+            ShellEvent::PopupDismissed { popup } => {
+                responding::dismissed(w, &ws.shared.responding, *popup);
+                tabs::dismissed(w, &ws.shared.tabs, *popup);
+            }
+            // A compact group formed, changed or ended: its tabs follow (stage DS-87).
+            ShellEvent::TileGroup { workspace, group, members, active } => tabs::group(w, &ws.shared.tabs, &ws.shared.model, *workspace, *group, members, *active),
+            // The switcher's session opened, moved or closed: its list follows (stage DS-89).
+            ShellEvent::Switcher(ev) => switcher::event(w, &ws.shared.switcher, &ws.shared.model, ev),
             // Where notices are made: the workspace each output shows.
             ShellEvent::WorkspaceShown { output, workspace } => {
                 let m = &ws.shared.model;
@@ -413,6 +431,16 @@ impl Workspace {
     /// The notice of a refused command's reason (EL-50).
     pub fn refused_state(&self) -> Rc<refused::RefusedState> {
         self.shared.refused.clone()
+    }
+
+    /// The tab strips of compact groups (EL-55).
+    pub fn tabs_state(&self) -> Rc<tabs::TabsState> {
+        self.shared.tabs.clone()
+    }
+
+    /// The switcher's list (EL-56).
+    pub fn switcher_state(&self) -> Rc<switcher::SwitcherState> {
+        self.shared.switcher.clone()
     }
 
     /// The workspace's state the Program sets, and the operations it takes.

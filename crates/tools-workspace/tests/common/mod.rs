@@ -112,7 +112,18 @@ pub struct Rig {
     /// Drags onto live previews Content asked the Stage to take (`ShellRequest::PreviewDrag`,
     /// stage DS-81): element, control, the element carried and the follower, in order.
     pub preview_drags: Vec<(ItemId, u32, ItemId, Option<ItemId>)>,
+    /// The bands the Stage keeps for tab strips (`ShellRequest::TabStrip`, stage DS-87): element,
+    /// group and height, in order.
+    pub tab_strips: Vec<(ItemId, u32, f32)>,
+    /// Each compact group's tile on the rig's output (x, y, width), set with `resize_tile`; a
+    /// strip is placed in a band at its top. A group without one has [`TILE`].
+    pub tiles: std::collections::BTreeMap<u32, [f32; 3]>,
+    /// What Content asked the Stage to show (`ShellRequest::Activate`, stage DS-89), in order.
+    pub activated: Vec<lince_wire::Placed>,
 }
+
+/// The tile of a compact group the rig was told nothing about (x, y, width).
+pub const TILE: [f32; 3] = [100.0, 100.0, 400.0];
 
 impl Rig {
     /// A stage double over one output of `size` logical px, with the field catalogue.
@@ -122,7 +133,7 @@ impl Rig {
         let (c, block) = headless_content(Arc::new(db)).expect("headless content");
         let mut d = StageDouble::new(c, block, size);
         d.w().schema = FieldCatalogue::new(&FIELDS);
-        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0, gate: None, gates_sent: 0, declares: Vec::new(), pin_requests: Vec::new(), previews: Default::default(), layers: Vec::new(), window_pins: Vec::new(), preview_drags: Vec::new() }
+        Rig { d, usable: [0.0, 40.0, size[0], size[1] - 40.0], scale: 1.0, edit: false, covers: Vec::new(), ws: None, camera: Vec::new(), shown: Vec::new(), output_cover: Vec::new(), pins: Vec::new(), modal: Vec::new(), capture: Vec::new(), highlight: None, selection: Vec::new(), selection_windows: Vec::new(), closed_windows: Vec::new(), tip: None, commands: Vec::new(), sessions: Vec::new(), picked: Vec::new(), picker_closed: Vec::new(), cut_out: None, tips_hidden: 0, gate: None, gates_sent: 0, declares: Vec::new(), pin_requests: Vec::new(), previews: Default::default(), layers: Vec::new(), window_pins: Vec::new(), preview_drags: Vec::new(), tab_strips: Vec::new(), tiles: Default::default(), activated: Vec::new() }
     }
 
     pub fn w(&mut self) -> &mut World {
@@ -276,6 +287,15 @@ impl Rig {
                 }
             },
             ShellRequest::Pin { item, pin } => self.pin_requests.push((item, pin)),
+            // The Stage keeps a tab strip in a band at the top of its group's tile, as wide as the
+            // tile (stage DS-87): one strip per group, and an element in one band only.
+            ShellRequest::TabStrip { item, group, height } => {
+                self.tab_strips.retain(|t| t.0 != item && t.1 != group);
+                self.tab_strips.push((item, group, height));
+                let [x, y, width] = self.tiles.get(&group).copied().unwrap_or(TILE);
+                self.put(item, [x, y, width, height]);
+            }
+            ShellRequest::Activate { target } => self.activated.push(target),
             ShellRequest::PreviewDrag { item, node, carry, follower } => self.preview_drags.push((item, node.0, carry, follower)),
             ShellRequest::CaptureKeys { item, on } => {
                 self.capture.retain(|i| *i != item);
@@ -598,6 +618,40 @@ impl Rig {
             self.d.send(lince_wire::UiEvent::Tooltip { item: anchor, node: lince_wire::NodeRef(node), bind_gen: 0, on: false, by_keyboard: false });
             self.pump();
         }
+    }
+
+    /// The Stage tells a compact group (`UiEvent::TileGroup`, stage DS-87): its members in order
+    /// and the index of the one shown.
+    pub fn tile_group(&mut self, workspace: u8, group: u32, members: &[lince_wire::Placed], active: u32) {
+        self.d.send(lince_wire::UiEvent::TileGroup { workspace, group, members: members.to_vec(), active });
+        self.pump();
+    }
+
+    /// Compact group `group` ended: the Stage says so, hides the strip in its band and dismisses
+    /// it.
+    pub fn end_group(&mut self, workspace: u8, group: u32) {
+        self.d.send(lince_wire::UiEvent::TileGroup { workspace, group, members: Vec::new(), active: 0 });
+        if let Some(k) = self.tab_strips.iter().position(|t| t.1 == group) {
+            let (item, ..) = self.tab_strips.remove(k);
+            self.hide(item);
+            self.d.send(lince_wire::UiEvent::PopupDismissed { popup: item });
+        }
+        self.pump();
+    }
+
+    /// The Stage arranges group `group`'s tile at `tile` (x, y, width): its strip follows.
+    pub fn resize_tile(&mut self, group: u32, tile: [f32; 3]) {
+        self.tiles.insert(group, tile);
+        if let Some(&(item, _, height)) = self.tab_strips.iter().find(|t| t.1 == group) {
+            self.put(item, [tile[0], tile[1], tile[2], height]);
+        }
+        self.pump();
+    }
+
+    /// The Stage tells the switcher's session (`UiEvent::Switcher`, stage DS-89).
+    pub fn switcher(&mut self, ev: lince_wire::SwitcherEvent) {
+        self.d.send(lince_wire::UiEvent::Switcher(ev));
+        self.pump();
     }
 
     /// The Stage's drag of value control `n` (stage DS-33): the press at the first fraction, the

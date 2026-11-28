@@ -8,7 +8,7 @@
 //! operation"). Nothing here keeps a copy of a Record.
 
 use lince_content::reactive::{RtExt, ScopeId, Signal};
-use lince_content::vocab::{ItemId, WindowId};
+use lince_content::vocab::{ItemId, Placed, WindowId};
 use lince_content::world::World;
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -251,6 +251,10 @@ pub struct Model {
     /// tools hear themselves): where a notice is made, since an element pinned to the screen shows
     /// on the output that shows its workspace.
     pub shown: Signal<rustc_hash::FxHashMap<u8, u8>>,
+    /// What each Stage workspace is called, by its Stage index (absent: not named here): set by
+    /// the Program with `workspaces`, from every path that names, adds or removes one. The
+    /// switcher's list says where each entry is with it (RS6).
+    pub workspace_names: Signal<rustc_hash::FxHashMap<u8, Arc<str>>>,
     /// The desktop commands the palette lists after its own (OP14–OP16), from the shortcut table.
     pub commands: Signal<Vec<crate::palette::CommandRow>>,
     /// Every command that can be bound, in the editor's order (SK16).
@@ -298,6 +302,7 @@ impl Model {
             spatial: w.signal(rustc_hash::FxHashMap::default()),
             last_folders: w.signal(rustc_hash::FxHashMap::default()),
             shown: w.signal(rustc_hash::FxHashMap::default()),
+            workspace_names: w.signal(rustc_hash::FxHashMap::default()),
             commands: w.signal(Vec::new()),
             command_table: w.signal(Vec::new()),
             bindings: w.signal(crate::keys::Bindings::default()),
@@ -345,6 +350,38 @@ impl Model {
     pub fn window_label(&self, w: &mut World, window: WindowId) -> Arc<str> {
         let title = self.window_title(w, window);
         if self.is_not_responding(w, window) { format!("{title} (not responding)").into() } else { title }
+    }
+
+    /// What an element or a program window is called where the tools list it (a tab of a compact
+    /// group, a row of the switcher; tracked): an element by the Program's name for it
+    /// ([`Model::placed`], the open workspace's) or, with none, by its title; a window by its
+    /// title.
+    pub fn placed_name(&self, w: &mut World, target: Placed) -> Arc<str> {
+        match target {
+            Placed::Item(item) => w
+                .with(self.placed, |p| p.iter().find(|p| p.item == item).map(|p| p.name.clone()))
+                .or_else(|| w.items.get(&item).map(|i| i.title.clone()))
+                .unwrap_or_else(|| format!("Item {item}").into()),
+            Placed::Window(window) => self.window_title(w, window),
+        }
+    }
+
+    /// Where the entry of Stage workspace `workspace` is, as the switcher's list says it
+    /// (untracked; RS6): the workspace's name, and the output that shows it when several outputs
+    /// show workspaces. Empty while the Program has not named the workspace and one output shows
+    /// everything.
+    pub fn place_text(&self, w: &World, workspace: u8) -> String {
+        let mut text = w.peek(self.workspace_names).and_then(|n| n.get(&workspace).map(|n| n.to_string())).unwrap_or_default();
+        let shown = w.peek(self.shown).unwrap_or_default();
+        if shown.len() > 1
+            && let Some(output) = shown.iter().filter(|(_, ws)| **ws == workspace).map(|(o, _)| *o).min()
+        {
+            if !text.is_empty() {
+                text.push_str(" · ");
+            }
+            text.push_str(&format!("Monitor {}", u32::from(output) + 1));
+        }
+        text
     }
 
     /// What a program window is called (its title; tracked), or its number when unknown.

@@ -6,7 +6,7 @@
 //! (`lince_components::editor::DocStore`), shared with every other editor that shows the file:
 //! the IDE never holds text of its own.
 
-use crate::runs::{IdeRun, Mailbox, place};
+use crate::runs::{Draft, Drafts, IdeRun, MAX_DRAFT_BYTES, Mailbox, place};
 use crate::{IdeDef, LangTools, MAX_ROOTS, MAX_TABS, OP_SAVE, Root, Tab, lang, project};
 use lince_components::editor::{self, Disk, Doc, DocStore, EditorDef, Syntax};
 use lince_content::bus::MutationId;
@@ -22,6 +22,8 @@ use std::sync::Arc;
 
 /// The size of the editor's text.
 pub(crate) const TEXT_SIZE: f32 = 14.0;
+/// A file's unsaved text is kept beside the workspace this long after its last edit.
+const DRAFT_AFTER_NS: u64 = 2_000_000_000;
 /// A reload of a file larger than this is not shown line by line in the review.
 pub(crate) const REVIEW_LINES: usize = 200;
 
@@ -65,6 +67,15 @@ pub(crate) struct Kept {
     pub want_focus: Cell<bool>,
     /// Autosave's timers, by file, with the revision each waits for.
     pub timers: RefCell<FxHashMap<Arc<str>, (u64, TimerId)>>,
+    /// Recovery drafts: the timer of each file whose newest edits are not kept yet (with the
+    /// revision it waits for), and the revision each kept draft holds.
+    pub draft_timers: RefCell<FxHashMap<Arc<str>, (u64, TimerId)>>,
+    pub drafted: RefCell<FxHashMap<Arc<str>, u64>>,
+    /// The drafts found when the IDE started, until "Recover drafts" takes them.
+    pub found: Signal<Rc<Vec<Draft>>>,
+    /// The drafts being recovered: each waits for its file's first read to end.
+    pub restoring: RefCell<FxHashMap<Arc<str>, Arc<str>>>,
+    pub restore_rev: Signal<u64>,
     pub watch: Signal<Option<MutationId>>,
     /// Bumped when what the IDE saves with the workspace changes.
     pub revision: Cell<u64>,
@@ -100,6 +111,11 @@ impl Kept {
             target: RefCell::default(),
             want_focus: Cell::new(false),
             timers: RefCell::default(),
+            draft_timers: RefCell::default(),
+            drafted: RefCell::default(),
+            found: w.signal(Rc::default()),
+            restoring: RefCell::default(),
+            restore_rev: w.signal(0),
             watch: w.signal(None),
             revision: Cell::new(0),
             project: project::State::new(w),
@@ -145,6 +161,10 @@ impl Kept {
             self.leave(&t.source);
         }
         for (_, (_, id)) in self.timers.borrow_mut().drain() {
+            w.cancel_timer(id);
+        }
+        // Drafts of files still unsaved stay beside the workspace: that is what they are for.
+        for (_, (_, id)) in self.draft_timers.borrow_mut().drain() {
             w.cancel_timer(id);
         }
         self.lang.release(w);
@@ -236,8 +256,167 @@ fn close_now(w: &mut World, k: &Rc<Kept>, source: &str) {
         w.cancel_timer(id);
     }
     lang::closed(w, k, source);
+    // A file closed without unsaved edits needs no draft; one still unsaved in another editor
+    // keeps its draft, and this IDE only stops following it.
+    if k.docs.doc(source).is_some_and(|d| d.borrow().dirty()) {
+        if let Some((_, id)) = k.draft_timers.borrow_mut().remove(source) {
+            w.cancel_timer(id);
+        }
+        k.drafted.borrow_mut().remove(source);
+    } else {
+        drop_draft(w, k, source);
+    }
+    k.restoring.borrow_mut().remove(source);
     k.leave(source);
     say(w, k, "");
+}
+
+/// A file or a folder was moved or renamed (the file explorer did it): the tabs at or under
+/// `from` follow to `to` with their documents, so unsaved edits and the history stay; the
+/// folders' tree is read again.
+pub(crate) fn moved(w: &mut World, k: &Rc<Kept>, from: &str, to: &str) {
+    let relocate = |source: &str| -> Option<Arc<str>> {
+        if source == from {
+            return Some(Arc::from(to));
+        }
+        source.strip_prefix(from).filter(|rest| rest.starts_with('/')).map(|rest| Arc::from(format!("{to}{rest}")))
+    };
+    let tabs = w.peek(k.tabs).unwrap_or_default();
+    if tabs.iter().any(|t| relocate(&t.source).is_some()) {
+        let mut next: Vec<Tab> = Vec::with_capacity(tabs.len());
+        for t in tabs.iter() {
+            let Some(new) = relocate(&t.source) else {
+                next.push(t.clone());
+                continue;
+            };
+            // The document is one text for every editor of it: the first to hear moves it.
+            if k.docs.doc(&new).is_none() {
+                editor::moved(&k.docs, &t.source, new.clone());
+            }
+            // What was kept by the old place goes: timers, the draft (a file still unsaved gets
+            // one by its new place), what a language server found.
+            if let Some((_, id)) = k.timers.borrow_mut().remove(&t.source) {
+                w.cancel_timer(id);
+            }
+            drop_draft(w, k, &t.source);
+            lang::closed(w, k, &t.source);
+            // A renamed file shows its new name.
+            let name: Arc<str> = if &*t.source == from && !place::name_of(&new).is_empty() { Arc::from(place::name_of(&new)) } else { t.name.clone() };
+            next.push(Tab { source: new, name });
+        }
+        if let Some(shown) = w.peek(k.active).flatten().and_then(|a| relocate(&a)) {
+            w.set(k.active, Some(shown));
+        }
+        w.set(k.tabs, Rc::new(next));
+    }
+    // The tree shows the entry where it is now.
+    let (a, b) = (place::root_of(from), place::root_of(to));
+    if w.peek(k.roots).is_some_and(|r| r.iter().any(|r| &*r.source == a || &*r.source == b)) {
+        project::refresh(w, k);
+    }
+}
+
+/// Asks the Program to drop the draft kept for `source`.
+fn send_drop(w: &mut World, k: &Kept, source: &str) {
+    let id = w.run(Some(k.item), None, &IdeRun::DraftDrop { file: Arc::from(source) }.spec());
+    w.on_run_end(id, move |w, _| w.forget_run(id));
+}
+
+/// The draft this IDE kept for `source` is no longer needed.
+fn drop_draft(w: &mut World, k: &Kept, source: &str) {
+    if let Some((_, id)) = k.draft_timers.borrow_mut().remove(source) {
+        w.cancel_timer(id);
+    }
+    if k.drafted.borrow_mut().remove(source).is_some() {
+        send_drop(w, k, source);
+    }
+}
+
+/// A save of `source` landed: a draft found at start for it is older than the file now.
+fn forget_found(w: &mut World, k: &Kept, source: &str) {
+    let found = w.peek(k.found).unwrap_or_default();
+    if found.iter().any(|d| &*d.file == source) {
+        w.set(k.found, Rc::new(found.iter().filter(|d| &*d.file != source).cloned().collect::<Vec<Draft>>()));
+        send_drop(w, k, source);
+    }
+}
+
+/// Keeps the text of `source` at `revision` beside the workspace, if it is still what the
+/// document holds unsaved. The text is copied and encoded off the thread.
+fn write_draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, revision: u64) {
+    let Some(doc) = k.docs.doc(source) else {
+        return;
+    };
+    let rope = {
+        let d = doc.borrow();
+        // A text over the limit is not kept: saving it is the only protection.
+        if !d.dirty() || d.revision != revision || d.rope.len_bytes() > MAX_DRAFT_BYTES {
+            return;
+        }
+        d.rope.clone()
+    };
+    let name = w.peek(k.tabs).and_then(|t| t.iter().find(|t| t.source == *source).map(|t| t.name.clone())).unwrap_or_else(|| Arc::from(place::name_of(source)));
+    let file = source.clone();
+    let (k2, s2) = (k.clone(), source.clone());
+    w.job(
+        move || IdeRun::DraftSave { file, name, text: Arc::from(rope.to_string()) }.spec(),
+        move |w: &mut World, spec: String| {
+            let id = w.run(Some(k2.item), None, &spec);
+            k2.drafted.borrow_mut().insert(s2, revision);
+            w.on_run_end(id, move |w, _| w.forget_run(id));
+        },
+    );
+}
+
+/// Follows one file for its recovery draft: unsaved edits are kept a moment after the last one;
+/// a file that holds its edits has its draft dropped.
+fn draft(w: &mut World, k: &Rc<Kept>, source: &Arc<str>, unsaved: bool, revision: u64) {
+    if !unsaved {
+        return drop_draft(w, k, source);
+    }
+    let waiting = k.draft_timers.borrow().get(source).map(|t| t.0);
+    if waiting == Some(revision) || k.drafted.borrow().get(source) == Some(&revision) {
+        return;
+    }
+    if let Some((_, id)) = k.draft_timers.borrow_mut().remove(source) {
+        w.cancel_timer(id);
+    }
+    let (k2, s2) = (k.clone(), source.clone());
+    let id = w.after(DRAFT_AFTER_NS, move |w: &mut World| {
+        k2.draft_timers.borrow_mut().remove(&s2);
+        write_draft(w, &k2, &s2, revision);
+    });
+    k.draft_timers.borrow_mut().insert(source.clone(), (revision, id));
+}
+
+/// "Recover drafts": each draft found at start opens in a tab (its file's own, when it is open),
+/// and its text replaces the tab's once the file was read — one undo step, so what the file holds
+/// is one undo away. A file whose grant is gone shows the draft alone: "Save as…" gives it a new
+/// file.
+pub(crate) fn recover(w: &mut World, k: &Rc<Kept>) {
+    let found = w.peek(k.found).unwrap_or_default();
+    if found.is_empty() {
+        return say(w, k, "No unsaved drafts are kept");
+    }
+    let mut left: Vec<Draft> = Vec::new();
+    let mut taken = 0;
+    for d in found.iter() {
+        let tabs = w.peek(k.tabs).unwrap_or_default();
+        if !tabs.iter().any(|t| t.source == d.file) && tabs.len() >= MAX_TABS {
+            // No room for its tab: it stays kept for the next "Recover drafts".
+            left.push(d.clone());
+            continue;
+        }
+        k.restoring.borrow_mut().insert(d.file.clone(), d.text.clone());
+        open(w, k, d.file.clone(), d.name.clone());
+        taken += 1;
+    }
+    let waits = left.len();
+    w.set(k.found, Rc::new(left));
+    let n = w.peek(k.restore_rev).unwrap_or(0);
+    w.set(k.restore_rev, n + 1);
+    let more = if waits > 0 { format!(" · {waits} more wait for a free tab") } else { String::new() };
+    say(w, k, &format!("Recovered {taken} unsaved draft(s): save each, or use Save as… where the original file is no longer granted{more}"));
 }
 
 /// "Close tab": a file with unsaved edits that nothing else shows asks first.
@@ -672,11 +851,81 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
         w.get(p);
         let saves = doc.borrow().saves();
         let landed = matches!(&seen, Some((s, n)) if *s == source && *n < saves);
-        seen = Some((source, saves));
+        seen = Some((source.clone(), saves));
         if landed {
             let k2 = k1.clone();
-            w.untrack(|w| w.report_operation(k2.item, OP_SAVE));
+            w.untrack(|w| {
+                w.report_operation(k2.item, OP_SAVE);
+                forget_found(w, &k2, &source);
+            });
         }
+    });
+    // Recovery drafts: a file's unsaved text is kept beside the workspace a moment after its last
+    // edit, and its draft is dropped when the file holds the edits.
+    let k1 = k.clone();
+    w.effect(move |w| {
+        let tabs = w.get(k1.tabs);
+        for t in tabs.iter() {
+            let Some(doc) = k1.docs.doc(&t.source) else {
+                continue;
+            };
+            let p = editor::pulse(w, &doc);
+            w.get(p);
+            let (unsaved, revision) = {
+                let d = doc.borrow();
+                (d.dirty() && !d.loading(), d.revision)
+            };
+            // A draft that waits to be put back is not this file's to drop yet.
+            if k1.restoring.borrow().contains_key(&t.source) {
+                continue;
+            }
+            let k2 = k1.clone();
+            w.untrack(|w| draft(w, &k2, &t.source, unsaved, revision));
+        }
+    });
+    // A recovered draft replaces its tab's text once the file's first read has ended.
+    let k1 = k.clone();
+    w.effect(move |w| {
+        w.get(k1.restore_rev);
+        let waiting: Vec<(Arc<str>, Arc<str>)> = k1.restoring.borrow().iter().map(|(s, t)| (s.clone(), t.clone())).collect();
+        for (source, text) in waiting {
+            let Some(doc) = k1.docs.doc(&source) else {
+                continue;
+            };
+            let p = editor::pulse(w, &doc);
+            w.get(p);
+            if doc.borrow().loading() {
+                continue;
+            }
+            let k2 = k1.clone();
+            w.untrack(|w| {
+                k2.restoring.borrow_mut().remove(&source);
+                let (len, same) = {
+                    let d = doc.borrow();
+                    (d.rope.len_chars(), d.rope.len_bytes() == text.len() && d.rope.to_string() == *text)
+                };
+                if !same {
+                    editor::replace(w, &doc, k2.item, 0..len, &text);
+                }
+                // The draft on disk is this file's from now on: dropped when the file holds it.
+                k2.drafted.borrow_mut().insert(source.clone(), 0);
+                let n = w.peek(k2.restore_rev).unwrap_or(0);
+                w.set(k2.restore_rev, n + 1);
+            });
+        }
+    });
+    // The drafts an earlier run left are asked for once.
+    let id = w.run(Some(k.item), None, &IdeRun::Drafts.spec());
+    let k1 = k.clone();
+    w.on_run_end(id, move |w, state| {
+        if let Some(found) = state.reply().and_then(|r| r.get::<Drafts>())
+            && !found.0.is_empty()
+        {
+            let n = found.0.len();
+            w.set(k1.found, Rc::new(found.0.clone()));
+            say(w, &k1, &format!("{n} unsaved draft(s) kept from an earlier run: “Recover drafts” brings them back"));
+        }
+        w.forget_run(id);
     });
     // What is saved with the workspace has a revision, so the Program reads it only when it moved.
     let k1 = k.clone();

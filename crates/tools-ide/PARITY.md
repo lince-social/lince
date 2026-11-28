@@ -7,7 +7,7 @@ with what it waits on). Where the code is: `tools-ide` (the tool), `components/s
 
 ## The castle
 1. Built — "IDE Castle" in the store, 1,120 × 800 (P, `store::KINDS`).
-2. Built — a toolbar: Open…, Save, Save as…, Undo, Redo, Refresh, Close tab, Discard…, Find, Complete, Format; Search files, Settings, Language tools, Info.
+2. Built — a toolbar: Open…, Save, Save as…, Undo, Redo, Refresh, Close tab, Discard…, Recover drafts, Find, Complete, Format; Search files, Settings, Language tools, Info.
 3. Changed — the project's folders are a tree of the IDE's own (add, remove, open and close folders, a file opens in a tab), listed through a run (A). The product embedded the File Explorer; the new explorer (`tools-files`) sends "open-file" from the root with no sender, and the Program answers it with an editor of its own, so it cannot be hosted yet. Changes of files (new, rename, delete) are the File Explorer's.
 4. Left — the divider that resizes the folders' column (fixed at 270 px): no drag-resize control in `lince-controls`.
 5. Built — a status line; every refusal says why.
@@ -41,7 +41,7 @@ with what it waits on). Where the code is: `tools-ide` (the tool), `components/s
 25. Built — files in tabs are watched; a file changed on disk is read again when it has no unsaved edits. Refresh does it by hand.
 26. Changed — with unsaved edits a changed file is a conflict: "Review disk", "Keep local version", "Use disk version". The product first merged changes that did not overlap (Loro); the new editor's text is a rope with no merge base, so every change under unsaved edits is the user's choice.
 27. Built — Close tab and Ctrl+W ask "Save changes before closing?": Save and close, Discard changes, Cancel. Discard… drops a file's edits on a second press.
-28. Left — recovery drafts (unsaved text kept beside the workspace, given back after a crash, "Recover drafts", and the question at exit): not built. See HANDOFF, "Left".
+28. Built — recovery drafts: a file's unsaved text is kept beside the workspace two seconds after its last edit (A: `<data>/ide-drafts/`, owner-only, at most 16 MiB a draft) and dropped when the file holds the edits or they are discarded. At start the IDE says how many an earlier run left; "Recover drafts" opens each in its file's tab and puts the text there as one undo step once the file was read. Changed — a draft is kept by the place it was edited through: where that grant is gone after a restart the tab holds the draft alone and "Save as…" gives it a new file (the product reopened the path). Changed — nothing asks at exit: a quit loses at most the last two seconds of typing.
 
 ## The project's search
 29. Built — Ctrl+Shift+F or "Search files": the lines on disk that hold the needle, in every folder of the project, with match case, whole word and the ignored files; a press opens the file at the match; "partial results" when there are more (A).
@@ -56,4 +56,8 @@ with what it waits on). Where the code is: `tools-ide` (the tool), `components/s
 36. Built — "Run linter" shows what the linter writes.
 37. Built — the tools take files up to 2 MiB; an answer for an older text is dropped and says so.
 38. Built — the Info panel (`info.txt`, written for the new IDE).
-39. Left — the castle's own credits list (`ide/credits.rs`): the Program's licences page (`next/src/licences.rs`) names Tokio, serde_json, ICU4X, rustix, Loro and DejaVu; regex, url, ropey, similar, notify, cap-std, ignore, sha2 and libc are not there yet. That file is the Program's.
+39. Built — the castle's credits (`ide/credits.rs`) are in the Program's "Licenses and credits" (`next/src/licences.rs`): Ropey, Regex, URL, Similar, Notify, cap-std, Ignore, SHA-2 and libc beside the ones already there.
+
+## Files changed elsewhere
+40. Built — a file or folder moved or renamed in the file explorer: the tabs at or under it follow, with their unsaved edits, history and caret (P hears the Program's "source-moved"; E's `moved`). The product reserved the path before the change and refused it while a save was under way; here the move is not the IDE's to refuse.
+41. Left — deleting a file that is open with unsaved edits: the product refused the deletion; the new explorer does not ask. The tab stays with its text, its next save says the file is gone, and "Save as…" keeps the text.

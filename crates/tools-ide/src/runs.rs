@@ -66,6 +66,8 @@ pub mod place {
 
 /// The most text a language tool is given (the product's limit: 2 MiB).
 pub const MAX_TOOL_BYTES: usize = 2 << 20;
+/// The most text a recovery draft holds (the product's limit for a file it edits: 16 MiB).
+pub const MAX_DRAFT_BYTES: usize = 16 << 20;
 /// The most arguments of a tool's command, and the longest one.
 pub const MAX_ARGS: usize = 32;
 pub const MAX_ARG_BYTES: usize = 4096;
@@ -97,6 +99,13 @@ pub enum IdeRun {
     Complete { file: Arc<str>, language: Arc<str>, text: Arc<str>, at: u64 },
     /// Asks the connected server to format `text` of `file`. It ends with [`Edits`].
     Format { file: Arc<str>, language: Arc<str>, text: Arc<str> },
+    /// Keeps `text`, the unsaved text of `file` (shown as `name`), beside the workspace, in place
+    /// of the draft kept for it before: what a crash or a quit would lose.
+    DraftSave { file: Arc<str>, name: Arc<str>, text: Arc<str> },
+    /// Drops the draft kept for `file` (it was saved, or its edits were discarded).
+    DraftDrop { file: Arc<str> },
+    /// The drafts kept beside the workspace. It ends with [`Drafts`].
+    Drafts,
 }
 
 fn strings(v: &[Arc<str>]) -> J {
@@ -146,6 +155,9 @@ impl IdeRun {
             IdeRun::Sync { file, language, text } => json!({ "ide": "sync", "file": &**file, "language": &**language, "text": &**text }),
             IdeRun::Complete { file, language, text, at } => json!({ "ide": "complete", "file": &**file, "language": &**language, "text": &**text, "at": at }),
             IdeRun::Format { file, language, text } => json!({ "ide": "format", "file": &**file, "language": &**language, "text": &**text }),
+            IdeRun::DraftSave { file, name, text } => json!({ "ide": "draft-save", "file": &**file, "name": &**name, "text": &**text }),
+            IdeRun::DraftDrop { file } => json!({ "ide": "draft-drop", "file": &**file }),
+            IdeRun::Drafts => json!({ "ide": "drafts" }),
         }
         .to_string()
     }
@@ -177,6 +189,15 @@ impl IdeRun {
                 "sync" => IdeRun::Sync { file: place_of(&v, "file")?, language: text_of(&v, "language")?, text: tool_text(&v)? },
                 "complete" => IdeRun::Complete { file: place_of(&v, "file")?, language: text_of(&v, "language")?, text: tool_text(&v)?, at: v.get("at").and_then(J::as_u64).ok_or("the run has no `at`")? },
                 "format" => IdeRun::Format { file: place_of(&v, "file")?, language: text_of(&v, "language")?, text: tool_text(&v)? },
+                "draft-save" => {
+                    let text = text_of(&v, "text")?;
+                    if text.len() > MAX_DRAFT_BYTES {
+                        return Err("A recovery draft holds at most 16 MiB".to_string());
+                    }
+                    IdeRun::DraftSave { file: place_of(&v, "file")?, name: text_of(&v, "name")?, text }
+                }
+                "draft-drop" => IdeRun::DraftDrop { file: place_of(&v, "file")? },
+                "drafts" => IdeRun::Drafts,
                 other => return Err(format!("`{other}` is not a run of the IDE")),
             })
         })())
@@ -215,6 +236,19 @@ pub struct Matches {
     pub rows: Vec<Match>,
     pub limited: bool,
 }
+
+/// A file's unsaved text, kept beside the workspace ([`IdeRun::DraftSave`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Draft {
+    /// The file, as the place it was edited through (its grant may be gone by now).
+    pub file: Arc<str>,
+    pub name: Arc<str>,
+    pub text: Arc<str>,
+}
+
+/// The drafts kept ([`IdeRun::Drafts`]), by name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Drafts(pub Vec<Draft>);
 
 /// What a formatter or a linter wrote ([`IdeRun::Tool`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -310,7 +344,10 @@ mod tests {
             IdeRun::Connect { file: file.clone(), language: "rust".into(), command: vec!["rust-analyzer".into()] },
             IdeRun::Sync { file: file.clone(), language: "rust".into(), text: "é\n".into() },
             IdeRun::Complete { file: file.clone(), language: "rust".into(), text: "ma".into(), at: 2 },
-            IdeRun::Format { file, language: "rust".into(), text: "x".into() },
+            IdeRun::Format { file: file.clone(), language: "rust".into(), text: "x".into() },
+            IdeRun::DraftSave { file: file.clone(), name: "main.rs".into(), text: "fn main() {}\n".into() },
+            IdeRun::DraftDrop { file },
+            IdeRun::Drafts,
         ];
         for run in runs {
             assert_eq!(IdeRun::parse(&run.spec()), Some(Ok(run.clone())), "{run:?}");

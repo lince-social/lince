@@ -1,6 +1,6 @@
 The IDE edits local text files in tabs, on the code editor. A file is opened through the interface's file picker (Open…), or from a project folder you add under Folders. Lince reaches only the files and folders you picked: opening a folder creates no File Records and no copies.
 
-Saving writes the file only if it still holds what was read. A file that changed on disk is read again when it has no unsaved edits; with unsaved edits you review the disk version and keep one. Autosave (Settings) saves a file 2 or 5 seconds after its last edit.
+Saving writes the file only if it still holds what was read. A file that changed on disk is read again when it has no unsaved edits; with unsaved edits you review the disk version and keep one. Autosave (Settings) saves a file 2 or 5 seconds after its last edit. Unsaved text is also kept beside the workspace two seconds after an edit: after a crash, Recover drafts puts it back in its file's tab; where the file is no longer granted, Save as… gives the draft a new file.
 
 Keys: Ctrl+S saves, Ctrl+Shift+S saves as, Ctrl+O opens, Ctrl+W closes the tab, Ctrl+Tab goes to the next tab. Ctrl+F finds, Ctrl+H replaces, Ctrl+G goes to a line, F3 and Shift+F3 go to the next and previous match, Ctrl+Shift+F searches the project's files on disk. Tab and Shift+Tab indent and outdent the selected lines. Ctrl+Z undoes, Ctrl+Y redoes.
 

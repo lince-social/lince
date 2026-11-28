@@ -177,6 +177,16 @@ impl Ide {
         self.shared.kept.get(w, item).map(|k| k.revision.get())
     }
 
+    /// A file or a folder was moved or renamed (the file explorer's "source-moved", which the
+    /// Program passes on): every IDE's tabs at or under `from` follow to `to`.
+    pub fn moved(&self, w: &mut World, from: &str, to: &str) {
+        for item in self.shared.kept.items() {
+            if let Some(k) = self.shared.kept.get(w, item) {
+                state::moved(w, &k, from, to);
+            }
+        }
+    }
+
     /// An item was closed: its tabs leave their documents and its kept state goes. The Program
     /// then removes the item (its runs stop with it).
     pub fn close(&self, w: &mut World, item: ItemId) {

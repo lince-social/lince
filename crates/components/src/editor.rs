@@ -411,6 +411,8 @@ pub struct Doc {
     beats: u64,
     /// Saves that landed.
     saves: u64,
+    /// Its file's bytes are on their way (the first read): the text is not the file's yet.
+    loading: bool,
 }
 
 /// The colour of a line the check of an effect's program found something on (stage DS-83).
@@ -497,6 +499,7 @@ impl Doc {
             pulse: None,
             beats: 0,
             saves: 0,
+            loading: false,
         }))
     }
 
@@ -509,6 +512,12 @@ impl Doc {
     /// Whether its file changed on disk under unsaved edits.
     pub fn conflict(&self) -> bool {
         self.conflict
+    }
+
+    /// Whether its file is still being read for the first time: what it holds until then is not
+    /// the file's text (a host waits before it puts a recovered draft there).
+    pub fn loading(&self) -> bool {
+        self.loading
     }
 
     /// How many saves of it landed (a host reports "saved" when this moves).
@@ -677,6 +686,7 @@ impl DocStore {
             let mut d = doc.borrow_mut();
             d.file = Some(file.clone());
             d.status = Some(status);
+            d.loading = true;
             w.set(status, Some(Arc::from("Opening…")));
         }
         self.docs.borrow_mut().insert(def.doc.clone(), doc.clone());
@@ -694,6 +704,7 @@ impl DocStore {
                     return;
                 };
                 done.set(true);
+                d2.borrow_mut().loading = false;
                 let status = d2.borrow().status;
                 let message = match got {
                     Ok(bytes) => match std::str::from_utf8(&bytes) {
@@ -717,6 +728,8 @@ impl DocStore {
                 if let Some(s) = status {
                     w.set(s, message);
                 }
+                // Whoever follows the document hears that the read ended, however it ended.
+                beat(w, &d2);
             });
         });
         doc
@@ -726,6 +739,29 @@ impl DocStore {
     pub fn close(&self, key: &str) {
         self.docs.borrow_mut().remove(key);
     }
+}
+
+/// The file of the document keyed `from` was moved or renamed to `to` (a grant's source with the
+/// path inside it): the document keeps its text, its history and its unsaved edits, is found by
+/// `to` and saves there. The stamp of what the file holds stays: a move does not change its
+/// bytes. An editor saved while it showed the file as a picked one saves the new source.
+pub fn moved(docs: &DocStore, from: &str, to: Arc<str>) {
+    let Some(doc) = docs.docs.borrow_mut().remove(from) else {
+        return;
+    };
+    {
+        let mut d = doc.borrow_mut();
+        if d.file.is_some() {
+            d.file = Some(to.clone());
+        }
+        d.key = Some(to.clone());
+    }
+    for def in docs.picked.borrow_mut().values_mut() {
+        if &*def.doc == from {
+            def.doc = to.clone();
+        }
+    }
+    docs.docs.borrow_mut().insert(to, doc);
 }
 
 /// The most bytes of a file the editor opens or writes (the Backend's limit).

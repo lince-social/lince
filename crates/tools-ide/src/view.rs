@@ -52,7 +52,7 @@ fn toggle(w: &mut World, k: &Rc<Kept>, p: Panel) {
 }
 
 fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
-    let first: [(&str, Act); 11] = [
+    let first: [(&str, Act); 12] = [
         ("Open…", |w, k| state::ask_open(w, k)),
         ("Save", |w, k| state::save(w, k)),
         ("Save as…", |w, k| state::ask_save_as(w, k)),
@@ -61,6 +61,7 @@ fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         ("Refresh", |w, k| state::refresh(w, k)),
         ("Close tab", |w, k| state::close(w, k)),
         ("Discard…", |w, k| state::discard(w, k)),
+        ("Recover drafts", |w, k| state::recover(w, k)),
         ("Find", |w, k| state::find(w, k, FindFocus::Find)),
         ("Complete", |w, k| lang::complete(w, k)),
         ("Format", |w, k| lang::format(w, k, false)),

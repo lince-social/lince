@@ -1,6 +1,6 @@
 //! Media requests run in the Cell that owns the placement, including its recording library.
 mod resource;
-mod library;
+pub(crate) mod library;
 pub(crate) use library::valid_path;
 mod video;
 mod signal;
@@ -76,19 +76,7 @@ impl Service {
                     }
                     Ok(lince_av::audio::Clip { rate: clip.rate, samples: clip.samples.into() })
                 }).await?;
-                if !physical {
-                    let started=Reply::new(lince_tools_media::practice::PlaybackStarted);
-                    ctx.progress(crate::bus::Progress {partial:Some(started.clone()),note:Some("Playing recording".into()),..Default::default()});
-                    tokio::time::sleep(std::time::Duration::from_secs_f64(clip.seconds())).await;
-                    return Ok(Some(started));
-                } else {
-                    let (tx, rx) = tokio::sync::oneshot::channel();
-                    let handle = devices::audio()?.mixer().play(clip, gain, Some(Box::new(move |_| { let _ = tx.send(()); }))).map_err(|e| e.to_string())?;
-                    let _playing = Playing(handle);
-                    rx.await.map_err(|_| "Sound output ended")?;
-                    if let Some(message) = devices::output_error() { return Err(message.into()); }
-                }
-                return Ok(None);
+                return play_clip(clip,gain,&ctx).await;
             }
         };
         let paths = self.library(|lib| lib.list()).await?;
@@ -99,6 +87,44 @@ impl Service {
 struct Playing(lince_av::audio::ClipHandle);
 impl Drop for Playing {
     fn drop(&mut self) { self.0.stop(); }
+}
+
+/// The same output mixes local and sample clips. Only the library that supplied the bytes
+/// depends on the Cell. Acquire no input device while playing a clip.
+async fn play_clip(clip:lince_av::audio::Clip,gain:f32,ctx:&RunCtx)->Outcome {
+    use lince_tools_media::practice::{PlaybackStarted,PlaybackStopped};
+    let audio=devices::audio()?;
+    let mut output=devices::watch_output();
+    let initial_failures=output.borrow().failures;
+    let (done,mut ended)=tokio::sync::oneshot::channel();
+    let handle=audio.mixer().play(clip,gain,Some(Box::new(move |played| { let _=done.send(played); }))).map_err(|e|e.to_string())?;
+    let playing=Playing(handle.clone());
+    let started=Reply::new(PlaybackStarted(Arc::new(move ||handle.stop())));
+    let mut announced=false;
+    loop {
+        let state=output.borrow_and_update().clone();
+        if state.failures!=initial_failures || state.error.is_some() {
+            return Err(state.error.or(state.last_failure).unwrap_or_else(||"Speaker output failed".into()).into());
+        }
+        if state.open && !announced {
+            announced=true;
+            ctx.progress(crate::bus::Progress {partial:Some(started.clone()),note:Some("Playing recording".into()),..Default::default()});
+        }
+        tokio::select! {
+            biased;
+            changed=output.changed()=>{changed.map_err(|_|"Speaker output stopped")?;}
+            result=&mut ended=>{
+                let completed=result.map_err(|_|"Sound output ended before the clip finished")?;
+                let state=output.borrow().clone();
+                if state.failures!=initial_failures || state.error.is_some() {
+                    return Err(state.error.or(state.last_failure).unwrap_or_else(||"Speaker output failed".into()).into());
+                }
+                if !announced && !state.open {return Err("No speaker output accepted this recording".into());}
+                drop(playing);
+                return Ok(Some(if completed {started} else {Reply::new(PlaybackStopped)}));
+            }
+        }
+    }
 }
 
 impl Adapter {

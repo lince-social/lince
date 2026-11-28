@@ -8,7 +8,22 @@ fn lock<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 static AUDIO: Mutex<Option<Arc<Audio>>> = Mutex::new(None);
-static OUTPUT_ERROR: Mutex<Option<String>> = Mutex::new(None);
+#[derive(Clone, Default)]
+pub(crate) struct OutputState {
+    pub open: bool,
+    pub error: Option<String>,
+    pub failures: u64,
+    pub last_failure: Option<String>,
+}
+
+fn output_events() -> &'static tokio::sync::watch::Sender<OutputState> {
+    static EVENTS:OnceLock<tokio::sync::watch::Sender<OutputState>>=OnceLock::new();
+    EVENTS.get_or_init(||tokio::sync::watch::channel(OutputState::default()).0)
+}
+
+pub(crate) fn watch_output()->tokio::sync::watch::Receiver<OutputState> {
+    output_events().subscribe()
+}
 static MICROPHONE: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn audio() -> Result<Arc<Audio>, String> {
@@ -17,8 +32,14 @@ pub fn audio() -> Result<Arc<Audio>, String> {
         return Ok(service.clone());
     }
     let service = Audio::start(Box::new(lince_av::audio::system::System), Box::new(|event| match event {
-        AudioEvent::OutputFailed(reason) => *lock(&OUTPUT_ERROR) = Some(reason),
-        AudioEvent::OutputOpened { .. } => *lock(&OUTPUT_ERROR) = None,
+        AudioEvent::OutputFailed(reason) => output_events().send_modify(|state| {
+            state.open=false;
+            state.failures=state.failures.wrapping_add(1);
+            state.last_failure=Some(reason.clone());
+            state.error=Some(reason);
+        }),
+        AudioEvent::OutputOpened { .. } => output_events().send_modify(|state| {state.open=true;state.error=None;}),
+        AudioEvent::OutputClosed => output_events().send_modify(|state| {state.open=false;state.error=None;}),
         _ => {}
     })).map_err(|e| e.to_string())?;
     let service = Arc::new(service);
@@ -27,7 +48,7 @@ pub fn audio() -> Result<Arc<Audio>, String> {
 }
 
 pub fn output_error() -> Option<String> {
-    lock(&OUTPUT_ERROR).clone()
+    output_events().borrow().error.clone()
 }
 
 #[derive(Debug)]

@@ -10,8 +10,10 @@ pub(crate) const ENABLE:&str="enable an Area sound";
 pub(crate) const ASSIGN:&str="assign an Area sound";
 pub(crate) const PREVIEW:&str="preview an Area sound";
 
-/// Issued after a decoded clip begins rendering in its sample Cell.
-pub struct PlaybackStarted;
+/// The mixer accepted this clip and a real speaker output opened. The stop control belongs
+/// to that voice. The renderer later distinguishes cancellation from natural completion.
+pub struct PlaybackStarted(pub Arc<dyn Fn() + Send + Sync>);
+pub struct PlaybackStopped;
 
 #[derive(Clone)]
 pub(crate) struct Ticket { item:ItemId, cell:Arc<str> }

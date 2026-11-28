@@ -1,4 +1,4 @@
-use crate::practice::{self,Ticket,PlaybackStarted};
+use crate::practice::{self,Ticket,PlaybackStarted,PlaybackStopped};
 use crate::{dsp::{Distortion, Effects}, Finish, Library, Request, request};
 use lince_content::{
     bus::MutationId, reactive::{RtExt, Signal}, rows::NodeIdx, runs::RunState,
@@ -83,12 +83,13 @@ impl Panel {
             if recording { w.set(panel.recording, None); }
             if playing {
                 if w.peek(panel.playing)!=Some(Some(id)) {w.forget_run(id);return;}
-                if state.reply().is_some_and(|r|r.get::<PlaybackStarted>().is_some()){
+                if state.reply().is_some_and(|r|r.get::<PlaybackStarted>().is_some()) && matches!(state,RunState::Done(_)) {
                     panel.started(w,id);
-                    if matches!(state,RunState::Stopped(_)) && panel.stop_requested.get()==Some(id)
-                        && let Some((current,ticket))=panel.practice_play.borrow().as_ref() && *current==id {
-                        ticket.report(w,practice::STOP);
-                    }
+                }
+                if matches!(state,RunState::Done(Some(reply)) if reply.get::<PlaybackStopped>().is_some())
+                    && panel.stop_requested.get()==Some(id)
+                    && let Some((current,ticket))=panel.practice_play.borrow().as_ref() && *current==id {
+                    ticket.report(w,practice::STOP);
                 }
                 panel.practice_play.take();panel.stop_requested.set(None);w.set(panel.playing,None);
             }
@@ -102,6 +103,7 @@ impl Panel {
                 let message = match state {
                     RunState::Failed(e) => e.clone(),
                     RunState::Stopped(_) => "Stopped".into(),
+                    RunState::Done(Some(reply)) if reply.get::<PlaybackStopped>().is_some() => "Stopped".into(),
                     _ => "Playback finished".into(),
                 };
                 w.set(panel.status, message);
@@ -213,8 +215,14 @@ impl Panel {
         }
         let p=self.clone();
         look::button(w,row,"Stop playback",move |w| {
-            if w.operation_allowed(practice::STOP) && let Some(id)=w.get(p.playing) && matches!(w.run_state(id),Some(RunState::Running(_))) {
-                p.stop_requested.set(Some(id));w.stop(id);
+            if !w.operation_allowed(practice::STOP){return;}
+            let Some(id)=w.get(p.playing) else{return};
+            let Some(RunState::Running(progress))=w.run_state(id) else{return};
+            if let Some(started)=progress.partial.as_ref().and_then(|r|r.get::<PlaybackStarted>()) {
+                p.stop_requested.set(Some(id));(started.0)();
+            } else {
+                // Cancels a file read or a device request that has not started playback.
+                w.stop(id);
             }
         });
     }

@@ -40,11 +40,14 @@ pub const SEEDED: &str = "records.seeded";
 
 /// The settings: the Record a view or an editor shows (its id, and its uid when known), "Delete
 /// this Record" offered, the schema an editor chose (its id: the row key of its uid, compared
-/// only with ids the adapter makes from uids, so it needs no uid of its own).
+/// only with ids the adapter makes from uids, so it needs no uid of its own), and what a Record's
+/// views keep per Record (RV27, RV82): only its title shown, its accordion open.
 const RECORD: &str = "record.id";
 const UID: &str = "record.uid";
 const DELETE: &str = "record.delete";
 const SCHEMA: &str = "extensions.schema";
+const TITLE_ONLY: &str = "record.title-only";
+const OPEN: &str = "record.properties-open";
 
 /// The installed Record tools, in Content's World.
 pub struct Installed {
@@ -130,14 +133,23 @@ fn record_in(kind: &Kind) -> Option<u64> {
     }
 }
 
-/// The settings to save of a Record tool's item whose Record has uid `uid`.
-fn settings_of(kind: &Kind, uid: Option<&Text>) -> Settings {
+/// The settings to save of a Record tool's item whose Record has uid `uid`; `state` is what the
+/// Record's views keep (only its title shown, its accordion open), saved by the items that show
+/// the Record in full.
+fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings {
     let record = record_in(kind);
     let mut s = Vec::new();
     if let Some(r) = record {
         s.push((Text::from(RECORD), Value::Int(r as i64)));
         if let Some(uid) = uid {
             s.push((Text::from(UID), Value::Text(uid.clone())));
+        }
+        if !matches!(kind, Kind::Extensions(_)) {
+            for (key, on) in [(TITLE_ONLY, state.0), (OPEN, state.1)] {
+                if on {
+                    s.push((Text::from(key), Value::Bool(true)));
+                }
+            }
         }
     }
     match kind {
@@ -183,6 +195,11 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         CASTLE => Kind::Castle(CastleDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), find: w.own_sub() }),
         _ => return false,
     };
+    // What the Record's views kept comes back with the first of them (RV82).
+    let state = (flag(settings, TITLE_ONLY), flag(settings, OPEN));
+    if let Some(r) = record_in(&kind).filter(|_| !matches!(kind, Kind::Extensions(_)) && (state.0 || state.1)) {
+        i.records.views().restore(w, &[(r, state.0, state.1)]);
+    }
     if let Some((r, Some(uid))) = record {
         i.saved.borrow_mut().insert(item, (r, uid));
     }
@@ -196,8 +213,10 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         settings,
         Rc::new(move |w: &mut World, item| {
             let kind = installed.records.settings(w, item).unwrap_or_else(|| declared.clone());
-            let uid = record_in(&kind).and_then(|r| uid_of(&installed, item, r));
-            settings_of(&kind, uid.as_ref())
+            let record = record_in(&kind);
+            let uid = record.and_then(|r| uid_of(&installed, item, r));
+            let state = record.map_or((false, false), |r| installed.records.views().saved(w, r));
+            settings_of(&kind, uid.as_ref(), state)
         }),
     );
     w.add_item(item, title, i.records.builder(kind));
@@ -222,10 +241,12 @@ mod tests {
         let uids = Mutex::new(Interner::default());
         let id = uids.lock().expect("interner").id("r_A");
         let view = Kind::RecordView(ViewDef { delete: true, ..ViewDef::new(id, 1) });
-        let saved = settings_of(&view, Some(&Text::from("r_A")));
+        let saved = settings_of(&view, Some(&Text::from("r_A")), (true, false));
         assert_eq!(int(&saved, RECORD), Some(id as i64));
         assert_eq!(text(&saved, UID).map(|t| &**t), Some("r_A"));
         assert!(flag(&saved, DELETE));
+        assert!(flag(&saved, TITLE_ONLY) && !flag(&saved, OPEN), "RV82: what the Record's views keep, only when set");
+        assert!(!flag(&settings_of(&view, None, (false, false)), TITLE_ONLY));
         // A later run: the interner has not seen the uid yet; declaring interns it.
         let later = Mutex::new(Interner::default());
         assert_eq!(later.lock().expect("interner").uid(id), None);
@@ -239,16 +260,19 @@ mod tests {
     #[test]
     fn an_editor_saves_its_record_and_chosen_schema() {
         let editor = Kind::Extensions(ExtensionsDef { record: Some(9), sub: 1, schema: Some(42) });
-        let saved = settings_of(&editor, Some(&Text::from("r_B")));
+        let saved = settings_of(&editor, Some(&Text::from("r_B")), (true, true));
         assert_eq!((int(&saved, RECORD), int(&saved, SCHEMA)), (Some(9), Some(42)));
         assert_eq!(text(&saved, UID).map(|t| &**t), Some("r_B"));
+        assert!(!flag(&saved, TITLE_ONLY) && !flag(&saved, OPEN), "an editor shows no Record card");
         let empty = Kind::Extensions(ExtensionsDef { record: None, sub: 1, schema: None });
-        assert!(settings_of(&empty, None).is_empty(), "a new editor from the store saves nothing (RX2)");
+        assert!(settings_of(&empty, None, (false, false)).is_empty(), "a new editor from the store saves nothing (RX2)");
         assert!(is_kind(RECORD_VIEW) && is_kind(EXTENSIONS) && is_kind(CASTLE) && !is_kind("boards.calendar"));
         // A castle saves nothing while its form is open (RC74), its Record once it shows one.
         let form = Kind::Castle(CastleDef { record: None, sub: 1, find: 2 });
-        assert!(settings_of(&form, None).is_empty());
+        assert!(settings_of(&form, None, (false, false)).is_empty());
         let shown = Kind::Castle(CastleDef { record: Some(9), sub: 1, find: 2 });
-        assert_eq!(text(&settings_of(&shown, Some(&Text::from("r_C"))), UID).map(|t| &**t), Some("r_C"));
+        let saved = settings_of(&shown, Some(&Text::from("r_C")), (false, true));
+        assert_eq!(text(&saved, UID).map(|t| &**t), Some("r_C"));
+        assert!(flag(&saved, OPEN), "a castle showing a Record saves its card's state too");
     }
 }

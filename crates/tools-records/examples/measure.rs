@@ -7,8 +7,9 @@
 //! title (its text session); a remote change of the title; a one-line property's edit (an overlay
 //! and one field write); opening and closing the accordion; a view whose body has 2,000 blocks
 //! opened in "Pretty" (the blocks cut on a worker, only those near the view laid out); a key typed
-//! in that body's editor in "Side by side". Under the stage double jobs run inline, so the cut of
-//! the long body into blocks — a worker's in the program — is timed alone as well.
+//! in that body's editor in "Side by side" (the body cut again around the edit in the same turn).
+//! Under the stage double jobs run inline, so the first cut of the long body into blocks — a
+//! worker's in the program — is timed alone as well, and each open's steps are listed.
 //!
 //! The Record Castle (RC, `05k`): the form built; a key typed in Title (its matches' query issued
 //! again); 100 matches arriving; Down moving the highlight; "Create" sent; the created Record shown
@@ -154,18 +155,26 @@ fn record_view() {
         panic!("the long body's blocks never arrived");
     };
     let (mut cold, mut warm) = (Vec::new(), Vec::new());
+    // Each open's steps of 20 µs or more, as the real loop runs them between two looks at input
+    // (`05ai` §6: at most 0.5 ms each; Content's C-123 builds a long list's rows over steps).
+    let steps_of = |d: &mut StageDouble| -> Vec<f64> { std::mem::take(&mut d.steps).iter().map(|n| *n as f64 / 1e3).filter(|us| *us >= 20.0).collect() };
+    let (mut cold_steps, mut warm_steps): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (Vec::new(), Vec::new());
     for k in 0..5u32 {
         let (mut d, r) = setup();
         open(&mut d, &r);
         snapshot(&mut d, SUB, 1, vec![milk(&long)]);
+        d.steps.clear();
         let c0 = d.content_ns;
         wait_blocks(&mut d);
+        d.pump();
         cold.push((d.content_ns - c0) as f64 / 1e3);
+        cold_steps.push(steps_of(&mut d));
         // The same body in a second view: its words are shaped already, as in a running program.
         d.w().add_item(2 + k, "Record", r.builder(Kind::RecordView(ViewDef::new(R, SUB + 1))));
         d.place(2 + k, [600.0, 0.0], [520.0, 640.0], Lod::Live);
         d.pump();
         snapshot(&mut d, SUB + 1, 1, vec![milk(&long)]);
+        d.steps.clear();
         let c0 = d.content_ns;
         for _ in 0..400 {
             d.pump();
@@ -174,7 +183,9 @@ fn record_view() {
             }
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
+        d.pump();
         warm.push((d.content_ns - c0) as f64 / 1e3);
+        warm_steps.push(steps_of(&mut d));
     }
     // Under the stage double a job runs inline: the cut is part of the times above. In the
     // program it runs on a worker; timed alone here so Content's own part can be read.
@@ -188,6 +199,13 @@ fn record_view() {
     report("record view: a body of 2,000 blocks opened in Pretty, cold word cache (Content time, the cut included)", cold, None);
     report("record view: the same body opened in a second view, warm word cache (the cut included)", warm, None);
     report("record view: the cut of that body into blocks alone (a worker's, in the program)", cut, None);
+    // The steps of each open, in order: the one that holds the cut is the worker's in the program.
+    for (name, all) in [("cold", &cold_steps), ("warm", &warm_steps)] {
+        for (k, steps) in all.iter().enumerate() {
+            let shown: Vec<String> = steps.iter().map(|us| format!("{us:.0}")).collect();
+            println!("record view: the 2,000-block body's open, {name}, run {k}: steps of 20 µs or more [{}] µs", shown.join(", "));
+        }
+    }
     let (mut d, r) = setup();
     open(&mut d, &r);
     snapshot(&mut d, SUB, 1, vec![milk(&long)]);
@@ -207,7 +225,7 @@ fn record_view() {
         d.pump();
         body_keys.push((d.content_ns - c0) as f64 / 1e3);
     }
-    report("record view: a key typed in a 2,000-block body (Side by side; Content's own part)", body_keys, None);
+    report("record view: a key typed in a 2,000-block body (Side by side; the body cut again around the edit, here and now)", body_keys, None);
 }
 
 const FIND: u32 = 41;

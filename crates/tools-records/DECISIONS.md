@@ -199,6 +199,57 @@ between possible readings.
   instead of RC12's 22 and 14 px, one look across the Record view, the editor and the form; fields
   at least 32 px tall, the description at least 100 px (RC12).
 
+## Round 3 (27 November): what Content delivered, used
+
+- **RE-26 — Undo in the one-line properties and the assignees** (RV56). Slug, quantity, estimate,
+  start and due use the field's own history (Content's C-125, 256 steps): an undone or redone text
+  is a change like any other, so it is saved as it shows; `World::hold_field_history` holds both
+  chords while a change of that field waits; a refusal puts the Record's value back with
+  `set_field_text`, which Content reads as the refused step's reset, so the step is there to undo
+  again. The assignees keep a history of their own (`assign::Picker`, 256 confirmed changes): with
+  the keyboard on the "Assignees" button, Ctrl+Z takes the newest one back and Ctrl+Shift+Z or
+  Ctrl+Y makes it again, each as a new `RecordAction::Assign`; nothing while a change waits; a
+  refused one keeps its step, its reason under the button ("Assignment message"). With nothing to
+  undo there the chord is not taken, and goes on to the scene's undo (`01`: undo is per feature).
+  **Gap:** that history lives with the card's rows, so a card built again starts it empty.
+  Assertions and work logs are Boards' and Life's parts (their own undo).
+- **RE-27 — A body is cut again only around an edit** (DE75–DE77 changed; Content's C-126, closing
+  RE-16's open item). `description::blocks` keeps the newest cut (its text and blocks) and calls
+  `markdown::recut` with it: blocks outside the change keep their ids, so only changed blocks get
+  new rows. The first cut of a body over 4 KiB, and a change of more than 4 KiB (`changed_bytes`:
+  what lies between the two texts' common start and end), run on a worker; every other cut runs in
+  the turn of the edit. One job at a time, the newest text wins; a cancelled job leaves the last
+  cut that landed as the base of the next.
+- **RE-28 — A query re-issued as the user types keeps its rows** (Content's C-124:
+  `World::keep_rows_on_reissue`). The assignee picker's people (RE-15's known issue, closed) and the
+  castle's matches stay shown until the answer to the newer text lands; "Loading people…" and
+  "Loading Records…" show only before the first answer (RC23 changed). Enter or a press opens the
+  match that is shown.
+- **RE-29 — A press on the matches** (RC31, RC41). The Stage gives the keyboard to the item a press
+  hits, so for a moment it is in the matches' popup. The matches stay under the field they were
+  under while the keyboard is in their popup (the press finds its row), and an effect hands the
+  keyboard back to that field. Found when Content's C-129 made the order of input events the order
+  of their effects: the popup closed on the focus change, before the press reached its row.
+- **RE-30 — Escape closes a popup from any of its rows** (RV43, RX38). `kit::escape_closes` wraps
+  the controls a popup holds when it is built (`lince_controls::popup::escape_closes`) and also
+  puts the handler on the popup's root: a list's rows are built as they come into view, and the
+  keys a focused control leaves go to its item's root. Before, Escape on a person's row (where a
+  press leaves the keyboard) only took the focus away. For Elements: `popup::escape_closes` could
+  set the root's handler itself.
+- **RE-31 — What a Record's views keep is saved by every item showing it** (RV27, RV82).
+  `record.title-only` and `record.properties-open` (true only) among the settings of a view's or a
+  castle's placement (`crates/next/src/records.rs`), read from `ViewStore::saved` and restored when
+  the first item showing that Record is declared. The state is per Record, so two views of one
+  Record save the same. A custom presentation, styles and room placements (the rest of RV82) are
+  not built.
+- **RE-32 — Scripts for the shared tree** (`scripts/commit.sh`, `scripts/snapshot.sh`).
+  `commit.sh <message file> [--hunks <path>=<regex>]... -- <own paths>` commits through a private
+  index and refuses if HEAD moved (07 §5); from a shared file it takes only the hunks whose changed
+  lines match the regex (the Records' lines carry a `records` note), printed to be read. `DRY=1`
+  writes the commit's files to a directory for `snapshot.sh <rev> --over <dir>`, which checks a
+  commit's own tree from a clean snapshot in `target/next-records-snap` — `cargo check` only (07
+  §4). Measured binaries are built in the shared tree's directory and `measure.sh` records the tree.
+
 ## Measurements
 
 - **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in

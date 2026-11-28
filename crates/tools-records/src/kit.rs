@@ -134,6 +134,45 @@ pub fn on_submit(w: &mut World, f: NodeIdx, action: impl Fn(&mut World) + 'stati
     }
 }
 
+/// Escape anywhere in a popup runs `f` (close it, the keyboard back on its button): on the
+/// controls it holds now, before their own keys (`lince_controls::popup::escape_closes`), and,
+/// through the popup's root, on the ones made later — a list's rows are built as they come into
+/// view, and the keys a focused control leaves go to its item's root.
+pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
+    lince_controls::popup::escape_closes(w, root, f.clone());
+    let h = w.rows.handlers.entry(root).or_default();
+    let old = h.key.take();
+    h.key = Some(Rc::new(move |w: &mut World, node, ks, repeat| {
+        if ks == lince_content::text::keys::keysym::ESCAPE {
+            f(w);
+            return true;
+        }
+        old.as_ref().is_some_and(|o| o(w, node, ks, repeat))
+    }));
+}
+
+/// A new identity as the backend writes them: `prefix`, "_" and a ULID (the time in milliseconds
+/// and 80 random bits, Crockford base 32): a Record's (`r`), a schema field's or a choice's.
+pub fn new_id(prefix: &str) -> Arc<str> {
+    use std::hash::{BuildHasher, Hasher};
+    const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    let millis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let random = |n: u64| {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u64(n ^ millis);
+        h.finish()
+    };
+    let entropy = (u128::from(random(1)) << 64 | u128::from(random(2))) & ((1 << 80) - 1);
+    let value = (u128::from(millis) << 80) | entropy;
+    let mut s = String::with_capacity(prefix.len() + 27);
+    s.push_str(prefix);
+    s.push('_');
+    for i in (0..26).rev() {
+        s.push(char::from(ALPHABET[((value >> (i * 5)) & 31) as usize]));
+    }
+    Arc::from(s)
+}
+
 /// A signal created outside every item's scope: view state that survives the item being
 /// released and rebuilt (PORTING §5).
 pub fn kept<T: 'static>(w: &mut World, scope: ScopeId, v: T) -> Signal<T> {

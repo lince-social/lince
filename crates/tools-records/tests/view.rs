@@ -9,7 +9,8 @@ use lince_content::harness::StageDouble;
 use lince_content::reactive::RtExt;
 use lince_content::rows::Role;
 use lince_content::style::{LayoutStyle, Sizing};
-use lince_content::vocab::Lod;
+use lince_content::text::keys::keysym;
+use lince_content::vocab::{Lod, Mods};
 use lince_content::world::World;
 use lince_tools_records::host::{AssertionEditor, DatePicker, Threads, WorkLogs, WorkTimer};
 use lince_tools_records::view::{Arrangement, ViewDef};
@@ -113,6 +114,7 @@ fn title_only_shows_only_the_title_and_each_record_keeps_its_choice() {
     assert!(d.find(Role::Label, "Record actions").is_none());
     assert_eq!(field_text(&d, Role::TextInput, "Title").as_deref(), Some("Buy milk"));
     assert_eq!(r.views().snapshot(&d.c.w), vec![(R, true, false)], "saved per Record");
+    assert_eq!((r.views().saved(&d.c.w, R), r.views().saved(&d.c.w, 8)), ((true, false), (false, false)), "what each Record's views save");
     // A second view of the same Record shows only its title too; another Record's does not.
     open(&mut d, &r, 2, ViewDef::new(R, SUB + 1));
     open(&mut d, &r, 3, ViewDef::new(8, SUB + 2));
@@ -179,6 +181,51 @@ fn a_refusal_brings_the_records_value_back_with_its_reason() {
     assert_eq!(field_text(&d, Role::TextInput, "Quantity").as_deref(), Some("-1"));
     assert_eq!(label_text(&d, "Quantity message").as_deref(), Some("Enter an exact decimal quantity"));
     assert_eq!(mutations(&d).len(), 1, "a refused value is not sent again");
+}
+
+#[test]
+fn ctrl_z_undoes_a_one_line_propertys_text_as_a_change_and_a_refused_undo_keeps_its_step() {
+    // RV56 (the field's own history, Content's C-125): an undone text is saved like any other;
+    // nothing is undone or redone while that field's change waits; a refused undo keeps its step
+    let (mut d, _r) = shown();
+    let (undo, redo) = (Mods(Mods::CTRL), Mods(Mods::CTRL | Mods::SHIFT));
+    let slug = d.find(Role::TextInput, "Slug").unwrap();
+    d.focus = Some(1);
+    d.w().set_focus(Some(slug));
+    d.press(keysym::END);
+    d.type_keys("x");
+    d.pump();
+    let m = mutations(&d);
+    assert_eq!(m.last().map(|m| m.3.clone()), Some(text("buy-milkx")));
+    // While the change waits, Ctrl+Z does nothing.
+    d.press_key(keysym::LOWER_Z, undo);
+    d.pump();
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("buy-milkx"), "held while its change waits");
+    receipt(&mut d, 2, m[0].0, None);
+    d.pump();
+    // Ctrl+Z: the text before the typing, sent as a change.
+    d.press_key(keysym::LOWER_Z, undo);
+    d.pump();
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("buy-milk"));
+    let m = mutations(&d);
+    assert_eq!((m.len(), m[1].3.clone()), (2, text("buy-milk")), "the undone text is saved");
+    // Refused: the Record's value comes back, and the step is there to undo again.
+    receipt(&mut d, 3, m[1].0, Some("This slug is taken"));
+    d.pump();
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("buy-milkx"));
+    assert_eq!(label_text(&d, "Slug message").as_deref(), Some("This slug is taken"));
+    d.press_key(keysym::LOWER_Z, undo);
+    d.pump();
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("buy-milk"), "the refused undo kept its step");
+    let m = mutations(&d);
+    assert_eq!((m.len(), m[2].3.clone()), (3, text("buy-milk")));
+    receipt(&mut d, 4, m[2].0, None);
+    d.pump();
+    // Ctrl+Shift+Z redoes, again as a change.
+    d.press_key(keysym::UPPER_Z, redo);
+    d.pump();
+    assert_eq!(field_text(&d, Role::TextInput, "Slug").as_deref(), Some("buy-milkx"));
+    assert_eq!(mutations(&d).last().map(|m| m.3.clone()), Some(text("buy-milkx")));
 }
 
 #[test]
@@ -303,6 +350,41 @@ fn an_edit_of_the_body_rebuilds_only_the_blocks_it_changed() {
     d.pump();
     assert_eq!(d.find(Role::Label, "Shopping"), Some(heading), "the unchanged heading kept its row");
     assert!(d.c.w.rows.semantics.iter().any(|(n, s)| s.role == Role::Label && d.c.w.text_of(*n).as_deref() == Some("Three litres.")), "the changed paragraph is shown");
+}
+
+#[test]
+fn a_small_edit_of_a_long_body_is_cut_again_in_the_same_turn_around_its_change() {
+    // DE75–DE77 changed (Content's C-126): the first cut of a long body runs on a worker; after
+    // it a small edit is cut again here and now, only around its change
+    let (mut d, r) = setup();
+    open(&mut d, &r, 1, ViewDef::new(R, SUB));
+    let para = |i: usize| format!("Paragraph {i} of a body long enough to be cut on a worker.");
+    let long: String = (0..120).map(|i| format!("{}\n\n", para(i))).collect();
+    assert!(long.len() > lince_content::markdown::INLINE_PARSE_BYTES);
+    snapshot(&mut d, SUB, 1, vec![row(R, &[("head", text("Buy milk")), ("body", text(&long))])]);
+    let label = |d: &StageDouble, t: &str| d.c.w.rows.semantics.iter().find(|(n, s)| s.role == Role::Label && d.c.w.text_of(**n).as_deref() == Some(t)).map(|(n, _)| *n);
+    for _ in 0..2_000 {
+        d.pump();
+        if label(&d, &para(0)).is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(label(&d, &para(0)).is_some(), "the first cut landed from the worker");
+    assert_eq!(d.c.w.jobs.stats.started, 1, "one job: the first cut");
+    let second = label(&d, &para(1)).expect("the second paragraph shows");
+    let edited = long.replacen("Paragraph 0 of", "Paragraph zero of", 1);
+    patch(&mut d, SUB, 1, 1, R, "body", text(&edited));
+    d.pump();
+    assert!(label(&d, "Paragraph zero of a body long enough to be cut on a worker.").is_some(), "the edit shows");
+    assert_eq!(label(&d, &para(1)), Some(second), "its neighbour kept its row");
+    assert_eq!(d.c.w.jobs.stats.started, 1, "a small edit is cut again here and now: no job");
+    // A large change (most of the body replaced) goes to the worker again.
+    let replaced: String = (0..120).map(|i| format!("Another paragraph, number {i}, replacing the body.\n\n")).collect();
+    patch(&mut d, SUB, 2, 1, R, "body", text(&replaced));
+    d.pump();
+    assert_eq!(d.c.w.jobs.stats.started, 2, "a large change is cut on the worker");
+    assert!(label(&d, "Another paragraph, number 0, replacing the body.").is_some());
 }
 
 #[test]

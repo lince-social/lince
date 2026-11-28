@@ -204,6 +204,15 @@ impl ViewStore {
         v
     }
 
+    /// What one Record's views save (RV82): whether only its title shows, and whether its
+    /// accordion is open (both false for a Record no view has shown).
+    pub fn saved(&self, w: &World, record: RecordId) -> (bool, bool) {
+        match self.records.borrow().get(&record) {
+            Some(s) => (w.peek(s.title_only).unwrap_or(false), w.peek(s.open).unwrap_or(false)),
+            None => (false, false),
+        }
+    }
+
     /// Restores saved per-Record state.
     pub fn restore(&self, w: &mut World, saved: &[(RecordId, bool, bool)]) {
         for &(r, t, o) in saved {
@@ -731,11 +740,14 @@ fn shown(v: &Value) -> String {
     }
 }
 
-/// A one-line property's editor (RV33–RV37, RV49, RV55): one line of 16 px text that saves as it
-/// changes — sent at once unless an earlier change of that field waits, then the latest text
-/// follows. Shown at once everywhere (an overlay); a refusal brings the Record's value back in the
-/// field, the reason beside it (changed, `05f` §8). It follows the Record while it holds no unsent
-/// text and no change waits. Returns the input.
+/// A one-line property's editor (RV33–RV37, RV49, RV55, RV56): one line of 16 px text that saves
+/// as it changes — sent at once unless an earlier change of that field waits, then the latest
+/// text follows. Shown at once everywhere (an overlay); a refusal brings the Record's value back
+/// in the field, the reason beside it (changed, `05f` §8). It follows the Record while it holds no
+/// unsent text and no change waits. Ctrl+Z and Ctrl+Shift+Z undo and redo its text (the field's
+/// own history, 256 steps): an undone text is a change like any other, so it is saved; nothing is
+/// undone while a change of the field waits, and a refused undo keeps its step. Returns the
+/// input.
 fn scalar(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop) -> NodeIdx {
     let Some(field) = w.schema.id(p.field()) else {
         return parent;
@@ -816,9 +828,12 @@ impl Editor {
         self.dirty.set(false);
         let id = w.mutate(self.record, self.field, value);
         self.pending.set(Some(id));
+        // Undo and redo wait with the change (RV56: nothing while that field's change waits).
+        w.hold_field_history(self.input, true);
         let me = self.clone();
         w.on_receipt(id, move |w, result| {
             me.pending.set(None);
+            w.hold_field_history(me.input, false);
             match result {
                 Ok(()) => {
                     let now = w.field_text(me.input).unwrap_or("").to_string();
@@ -828,6 +843,8 @@ impl Editor {
                     me.dirty.set(false);
                     me.refused.set(true);
                     w.set(me.error, Some(Arc::from(cut(&reason, MESSAGE_BYTES))));
+                    // The Record's value again; when the refused text came from an undo or a
+                    // redo, the field has its step back (RV56, Content's C-125).
                     let v = w.store.peek(me.record, me.field);
                     w.set_field_text(me.input, &shown(&v));
                 }

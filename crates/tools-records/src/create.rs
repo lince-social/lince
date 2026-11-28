@@ -195,25 +195,9 @@ impl CastleStore {
     }
 }
 
-/// A new Record identity (`r_` and a ULID: the time in milliseconds and 80 random bits, Crockford
-/// base 32), as the backend's creation takes it (RC54).
+/// A new Record identity (`r_` and a ULID), as the backend's creation takes it (RC54).
 pub fn identity() -> Arc<str> {
-    use std::hash::{BuildHasher, Hasher};
-    const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    let millis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-    let random = |n: u64| {
-        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u64(n ^ millis);
-        h.finish()
-    };
-    let entropy = (u128::from(random(1)) << 64 | u128::from(random(2))) & ((1 << 80) - 1);
-    let value = (u128::from(millis) << 80) | entropy;
-    let mut s = String::with_capacity(28);
-    s.push_str("r_");
-    for i in (0..26).rev() {
-        s.push(char::from(ALPHABET[((value >> (i * 5)) & 31) as usize]));
-    }
-    Arc::from(s)
+    kit::new_id("r")
 }
 
 /// The builder of a Record Castle: the form while it shows no Record, else that Record's full
@@ -498,6 +482,9 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
     });
     let fields: Arc<[FieldId]> = ["head", "slug"].iter().filter_map(|n| w.schema.id(n)).collect();
     let demand = SubDemand { live: true, window: 0..FIND, fields, keys_only: false };
+    // The matches shown stay until the answer to the newer conditions lands (Content's C-124):
+    // the list never empties between two keys.
+    w.keep_rows_on_reissue(find);
     let hidden = st.hidden;
     let (s, f) = (st.clone(), fm.clone());
     w.effect(move |w| {
@@ -510,12 +497,26 @@ fn matches(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>) {
         });
     });
     // Which of Title and Slug has the keyboard (RC31); moving between them shows the list again
-    // from its first row (RC36, RC40).
+    // from its first row (RC36, RC40). A press on the matches puts the keyboard in their popup
+    // for a moment (the Stage focuses the item a press hits): they stay under their field, so the
+    // press still finds its row, and the keyboard goes back to the field (below).
     let f = fm.clone();
     let which: Memo<Option<NodeIdx>> = w.memo(move |w| {
         let focus = w.focus_tracked();
-        let here = w.focus.is_some_and(|(i, _)| i == item);
-        [Input::Title, Input::Slug].into_iter().filter_map(|i| f.node(Slot::Field(i))).find(|n| here && focus == Some(*n))
+        let at = w.focus.map(|(i, _)| i);
+        if at.is_some() && at == f.popup.get() {
+            return f.anchor.get();
+        }
+        [Input::Title, Input::Slug].into_iter().filter_map(|i| f.node(Slot::Field(i))).find(|n| at == Some(item) && focus == Some(*n))
+    });
+    // The matches never keep the keyboard (RC31): it goes back to the field they are under.
+    let f = fm.clone();
+    w.effect(move |w| {
+        let _ = w.focus_tracked();
+        let at = w.focus.map(|(i, _)| i);
+        if at.is_some() && at == f.popup.get() && let Some(a) = f.anchor.get() {
+            w.untrack(|w| w.set_focus(Some(a)));
+        }
     });
     let (s, f) = (st.clone(), fm.clone());
     w.effect(move |w| {

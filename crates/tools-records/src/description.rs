@@ -7,9 +7,10 @@
 //! operations merge in, the draft outlives the view). The rendered body is the body cut into
 //! blocks with stable ids (`content::markdown`): a short body as a column of blocks, a long one as
 //! a measured virtual list, so only the blocks near the view are laid out (DE20 changed). The body
-//! is cut again only while the rendered body shows (DE14), on a worker when it is long, and an
-//! edit rebuilds only the blocks it changed (DE75–DE77 changed). A task item's box ticks it with
-//! one text operation on the body (`05ai` §3; DECISIONS RE-6).
+//! is cut again only while the rendered body shows (DE14) and only around an edit (Content's
+//! `markdown::recut`; the first cut of a long body, and a large change, on a worker), and an edit
+//! rebuilds only the blocks it changed (DE75–DE77 changed). A task item's box ticks it with one
+//! text operation on the body (`05ai` §3; DECISIONS RE-6).
 
 use crate::kit;
 use lince_content::bus::{FieldId, RecordId};
@@ -18,6 +19,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::world::{FieldBinding, World};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -84,11 +86,44 @@ pub fn look(w: &World) -> MdLook {
     }
 }
 
-/// The blocks of `record`'s body, cut while `wanted` reads true: here and now when the body is
-/// short, on a worker when it is long (one job at a time, the newest text wins).
+/// A change of at most this many bytes is cut again here and now; a larger one on a worker.
+const INLINE_CHANGE_BYTES: usize = markdown::INLINE_PARSE_BYTES;
+
+/// How many bytes two texts differ by: what the longer one holds between their common start and
+/// their common end (compared 64 bytes at a time, then byte by byte).
+fn changed_bytes(a: &str, b: &str) -> usize {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let n = a.len().min(b.len());
+    let mut start = 0;
+    while start + 64 <= n && a[start..start + 64] == b[start..start + 64] {
+        start += 64;
+    }
+    while start < n && a[start] == b[start] {
+        start += 1;
+    }
+    let (mut end, rest) = (0, n - start);
+    while end + 64 <= rest && a[a.len() - end - 64..a.len() - end] == b[b.len() - end - 64..b.len() - end] {
+        end += 64;
+    }
+    while end < rest && a[a.len() - 1 - end] == b[b.len() - 1 - end] {
+        end += 1;
+    }
+    a.len().max(b.len()) - start - end
+}
+
+/// A cut that landed: the text, and its blocks.
+type Cut = (Arc<str>, Arc<[Block]>);
+
+/// The blocks of `record`'s body, cut while `wanted` reads true. The first cut is of the whole
+/// body: here and now when it is short, on a worker when it is long. After it, an edit is cut
+/// again only around its change (`markdown::recut`, Content's C-126: blocks outside the change keep
+/// their ids, so only the changed blocks get new rows): here and now when the change is small, on
+/// the worker when it is large. One job at a time; the newest text wins.
 fn blocks(w: &mut World, record: RecordId, body: FieldId, wanted: impl Fn(&mut World) -> bool + 'static) -> Signal<Arc<[Block]>> {
     let out: Signal<Arc<[Block]>> = w.signal(Arc::from([]));
     let job: Rc<std::cell::Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
+    // The newest cut that landed.
+    let last: Rc<RefCell<Option<Cut>>> = Rc::default();
     w.effect(move |w| {
         if !wanted(w) {
             return;
@@ -97,15 +132,30 @@ fn blocks(w: &mut World, record: RecordId, body: FieldId, wanted: impl Fn(&mut W
         if let Some(j) = job.take() {
             w.cancel_job(j);
         }
-        if t.len() <= markdown::INLINE_PARSE_BYTES {
-            let b = Arc::<[Block]>::from(markdown::parse(&t));
+        let before = last.borrow().clone();
+        let inline = match &before {
+            // The body as it was cut: nothing to do.
+            Some((src, _)) if **src == *t => return,
+            Some((src, _)) => changed_bytes(src, &t) <= INLINE_CHANGE_BYTES,
+            None => t.len() <= markdown::INLINE_PARSE_BYTES,
+        };
+        let cut = move |t: &str| -> Arc<[Block]> {
+            match &before {
+                Some((src, old)) => Arc::from(markdown::recut(src, old, t)),
+                None => Arc::from(markdown::parse(t)),
+            }
+        };
+        if inline {
+            let b = cut(&t);
+            *last.borrow_mut() = Some((t, b.clone()));
             if w.peek(out).as_deref() != Some(&*b) {
                 w.set_always(out, b);
             }
         } else {
-            let j2 = job.clone();
-            let id = w.job(move || Arc::<[Block]>::from(markdown::parse(&t)), move |w: &mut World, b: Arc<[Block]>| {
+            let (j2, l2, t2) = (job.clone(), last.clone(), t.clone());
+            let id = w.job(move || cut(&t), move |w: &mut World, b: Arc<[Block]>| {
                 j2.set(None);
+                *l2.borrow_mut() = Some((t2, b.clone()));
                 w.set_always(out, b);
             });
             job.set(Some(id));
@@ -195,4 +245,23 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
         }
     });
     col
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changed_bytes_is_what_lies_between_the_common_start_and_end() {
+        assert_eq!(changed_bytes("", ""), 0);
+        assert_eq!(changed_bytes("abc", "abc"), 0);
+        assert_eq!(changed_bytes("abc", "abxc"), 1, "a byte typed");
+        assert_eq!(changed_bytes("abxc", "abc"), 1, "a byte removed");
+        assert_eq!(changed_bytes("aaa", "aaaa"), 1, "the common start and end never overlap");
+        let long = "x".repeat(1_000);
+        let edited = format!("{}yy{}", &long[..500], &long[500..]);
+        assert_eq!(changed_bytes(&long, &edited), 2, "an edit in the middle of a long text");
+        assert_eq!(changed_bytes(&long, &"z".repeat(1_000)), 1_000, "everything replaced");
+        assert_eq!(changed_bytes("", &long), 1_000);
+    }
 }

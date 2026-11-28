@@ -9,6 +9,10 @@
 //! the picker with the row back as it was (`05f` §8). The picker is a popup of the shared controls
 //! (`lince-controls`): it closes on Escape, on a press outside it, when its button is pressed
 //! again or another popup opens, and gives the keyboard back to its button (RV43).
+//!
+//! With the keyboard on the button, Ctrl+Z takes back the last confirmed change of the assignees
+//! and Ctrl+Shift+Z (or Ctrl+Y) makes it again, each as a new change (RV56): nothing while a change
+//! waits, and a refused one keeps its step, its reason shown under the button.
 
 use crate::actions::RecordAction;
 use crate::kit;
@@ -16,13 +20,14 @@ use crate::queries::{RecordQuery, PEOPLE};
 use lince_content::bus::{FieldId, RecordId, SubDemand, Value};
 use lince_content::list::ListDef;
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::vocab::{layer, ItemId, PopupSide};
+use lince_content::text::keys::keysym;
+use lince_content::vocab::{layer, ItemId, Mods, PopupSide};
 use lince_content::world::{Builder, World};
 use lince_controls::popup::{self, PopupDef};
 use rustc_hash::FxHashMap;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -31,6 +36,8 @@ pub const SIZE: [f32; 2] = [320.0, 340.0];
 /// The people list's height (RV40: at most 280).
 pub const LIST_HEIGHT: f32 = 280.0;
 const ROW_H: f32 = 28.0;
+/// Confirmed changes kept to undo (RV56).
+pub const STEPS: usize = 256;
 
 /// A person as an `assignees` cell names them.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,8 +71,20 @@ struct Picker {
     shown: Signal<bool>,
     /// Person → the state asked for, until the Record shows it or the change is refused.
     pending: Signal<FxHashMap<RecordId, bool>>,
-    /// The last refusal (RV42), shown in the picker.
+    /// The last refusal (RV42), shown in the picker, and under the button while it is closed.
     message: Signal<Option<Arc<str>>>,
+    /// Confirmed changes, the newest last: (person, the state they were given), to undo (RV56).
+    done: RefCell<Vec<(RecordId, bool)>>,
+    /// Changes undone, the newest last, to redo.
+    undone: RefCell<Vec<(RecordId, bool)>>,
+}
+
+/// Where a change comes from: the user's press, or the history (RV56).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Press,
+    Undo,
+    Redo,
 }
 
 impl Picker {
@@ -83,6 +102,14 @@ impl Picker {
             return;
         }
         let on = !w.untrack(|w| self.shows(w, person));
+        self.change(w, person, on, Origin::Press);
+    }
+
+    /// Sends the change that gives `person` the state `on`, shown at once. Confirmed, it becomes a
+    /// step of the history: a press's can be undone (and nothing redone any more), an undo's
+    /// redone, a redo's undone again. Refused, the row goes back as the Record has it, the reason
+    /// shows, and a step of the history stays where it was (RV56).
+    fn change(self: &Rc<Self>, w: &mut World, person: RecordId, on: bool, origin: Origin) {
         let mut p = w.peek(self.pending).unwrap_or_default();
         p.insert(person, on);
         w.set_always(self.pending, p);
@@ -90,14 +117,54 @@ impl Picker {
         let id = w.action(Some(self.record), &RecordAction::Assign { record: self.record, person, on }.json());
         let me = self.clone();
         w.on_receipt(id, move |w, result| {
-            if let Err(reason) = result {
-                // The row goes back as the Record has it; the reason shows in the picker.
-                let mut p = w.peek(me.pending).unwrap_or_default();
-                p.remove(&person);
-                w.set_always(me.pending, p);
-                w.set(me.message, Some(reason));
+            // An undo gave the person the opposite of its step's state.
+            let step = (person, if origin == Origin::Undo { !on } else { on });
+            match (result, origin) {
+                (Ok(()), Origin::Press) => {
+                    me.undone.borrow_mut().clear();
+                    me.keep(step);
+                }
+                (Ok(()), Origin::Redo) => me.keep(step),
+                (Ok(()), Origin::Undo) => me.undone.borrow_mut().push(step),
+                (Err(reason), _) => {
+                    let mut p = w.peek(me.pending).unwrap_or_default();
+                    p.remove(&person);
+                    w.set_always(me.pending, p);
+                    w.set(me.message, Some(reason));
+                    match origin {
+                        Origin::Press => {}
+                        Origin::Undo => me.keep(step),
+                        Origin::Redo => me.undone.borrow_mut().push(step),
+                    }
+                }
             }
         });
+    }
+
+    /// A confirmed step, the oldest dropped past [`STEPS`].
+    fn keep(&self, step: (RecordId, bool)) {
+        let mut done = self.done.borrow_mut();
+        if done.len() == STEPS {
+            done.remove(0);
+        }
+        done.push(step);
+    }
+
+    /// Ctrl+Z or its redo on the button (RV56): the newest step taken back, or made again, as a
+    /// new change. False when there is none (the chord is then not the assignees'); nothing while
+    /// a change waits.
+    fn history(self: &Rc<Self>, w: &mut World, redo: bool) -> bool {
+        if w.peek(self.pending).is_some_and(|p| !p.is_empty()) {
+            return true;
+        }
+        let step = if redo { self.undone.borrow_mut().pop() } else { self.done.borrow_mut().pop() };
+        let Some((person, on)) = step else { return false };
+        if redo {
+            self.change(w, person, on, Origin::Redo);
+        } else {
+            self.change(w, person, !on, Origin::Undo);
+        }
+        true
     }
 
     fn close(&self, w: &mut World) {
@@ -113,7 +180,7 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
     let Some(field) = w.schema.id("assignees") else {
         return parent;
     };
-    let st = Rc::new(Picker { record, field, button: Cell::new(parent), open: Cell::new(None), shown, pending: w.signal(FxHashMap::default()), message: w.signal(None) });
+    let st = Rc::new(Picker { record, field, button: Cell::new(parent), open: Cell::new(None), shown, pending: w.signal(FxHashMap::default()), message: w.signal(None), done: RefCell::default(), undone: RefCell::default() });
     // Changes the Record now shows are no longer pending.
     let s2 = st.clone();
     w.effect(move |w| {
@@ -144,10 +211,29 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
     w.set_visual(b, kit::field_visual());
     st.button.set(b);
     w.semantics(b, Semantics { role: Role::ComboBox, name: Some("Assignees".into()), expanded: Some(false), ..Default::default() });
+    // Ctrl+Z, Ctrl+Shift+Z and Ctrl+Y on the button: the assignees' own history (RV56).
+    let s6 = st.clone();
+    w.rows.handlers.entry(b).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods: Mods, _repeat| {
+        if !mods.has(Mods::CTRL) || mods.has(Mods::ALT) || mods.has(Mods::SUPER) {
+            return false;
+        }
+        match ks {
+            keysym::LOWER_Z | keysym::UPPER_Z => s6.history(w, mods.has(Mods::SHIFT)),
+            keysym::LOWER_Y | UPPER_Y => s6.history(w, true),
+            _ => false,
+        }
+    }));
+    // A refusal while the picker is closed (an undo's) shows under the button.
+    let (message, shown) = (st.message, st.shown);
+    let m = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::DANGER), move |w| if w.get(shown) { Arc::from("") } else { w.get(message).unwrap_or_else(|| Arc::from("")) });
+    w.semantics(m, Semantics { role: Role::Label, name: Some("Assignment message".into()), live: Some(Live::Polite), ..Default::default() });
     let s5 = st.clone();
     w.on_cleanup(move |w| s5.close(w));
     b
 }
+
+/// Capital Y (Caps Lock, or Shift with it).
+const UPPER_Y: u32 = 0x59;
 
 fn set_expanded(w: &mut World, button: NodeIdx, open: bool) {
     w.semantics(button, Semantics { role: Role::ComboBox, name: Some("Assignees".into()), expanded: Some(open), ..Default::default() });
@@ -179,8 +265,10 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
     let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::BORDER, radius: 6.0, shadow: None });
     let filter = kit::input(w, col, "Filter people", 256);
     w.rows.handlers.entry(filter).or_default().tooltip = Some("Filter people; Enter selects, Escape closes".into());
-    // The people, a windowed query owned by the picker, re-issued as the filter changes.
+    // The people, a windowed query owned by the picker, re-issued as the filter changes; the
+    // people shown stay until the newer answer lands (Content's C-124).
     let sub = w.own_sub();
+    w.keep_rows_on_reissue(sub);
     let fields: Arc<[FieldId]> = ["head", "slug"].iter().filter_map(|n| w.schema.id(n)).collect();
     let demand = SubDemand { live: true, window: 0..PEOPLE, fields, keys_only: false };
     w.effect(move |w| {
@@ -225,10 +313,10 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
             _ => Arc::from(""),
         }
     });
-    w.semantics(status, Semantics { role: Role::Label, name: Some("People status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+    w.semantics(status, Semantics { role: Role::Label, name: Some("People status".into()), live: Some(Live::Polite), ..Default::default() });
     let message = st.message;
     let m = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::DANGER), move |w| w.get(message).unwrap_or_else(|| Arc::from("")));
-    w.semantics(m, Semantics { role: Role::Label, name: Some("Assignees message".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+    w.semantics(m, Semantics { role: Role::Label, name: Some("Assignees message".into()), live: Some(Live::Polite), ..Default::default() });
     w.effect(move |w| {
         let n = w.sub_keys(sub).len() as u32;
         w.untrack(|w| w.set_list_count(list, n));
@@ -243,6 +331,6 @@ fn picker(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Picker>) {
         }
     });
     let s6 = st.clone();
-    popup::escape_closes(w, root, Rc::new(move |w: &mut World| s6.close(w)));
+    kit::escape_closes(w, root, Rc::new(move |w: &mut World| s6.close(w)));
     w.set_focus(Some(filter));
 }

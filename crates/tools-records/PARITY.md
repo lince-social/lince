@@ -2006,3 +2006,13 @@ the keys of `lince-tool-hosts` (`DECISIONS.md` RE-19); the view's hosted-parts t
 | --- | --- | --- | --- | --- |
 | RV | as round 1, and RV37 (the "▦" picker beside Start and Due, hosted), RV44–RV46 (hosted, Life's keys), RV47 (hosted, the `Threads` key) | as round 1 | as round 1 | as round 1 |
 | RC | RC8, RC9 (its fields; the draft editor when hosted), RC10, RC14, RC15 (also through the real Stage), RC19 changed, RC20 changed, RC23, RC24, RC25 changed (also through the real Stage), RC31, RC33, RC35, RC36, RC37, RC38, RC40, RC41, RC43, RC44, RC45, RC47, RC49, RC50, RC51, RC54, RC56, RC62, RC63, RC66, RC72, RC73, RC74, RC76, RC78 changed (an idle form composes nothing, real Stage) | RC7, RC12 (sizes changed, RE-25), RC13, RC16, RC32 (placed as the Stage places popups), RC39, RC42, RC46, RC52 (through the hosted draft editor), RC55, RC57, RC60, RC64, RC65 | RC2, RC3, RC11, RC26, RC68–RC71 (the Command variant), RC4, RC48 (a form over an existing castle), RC9's "Date / time" buttons (an unbound date picker, asked of Boards), RC21, RC27 (conditions on assertions), RC28, RC29 (conditions on rows), RC34 (the "100 of N" line), RC53 (Area defaults), RC77 changed | RC1 (the store entry: the Program's line), RC5 (one form per castle: by construction), RC6 (Laboratory), RC17, RC18 (the form is the castle, RE-22), RC58, RC59, RC61 (the backend's and the transport's refusals), RC67 (the backend: one step), RC75 changed (RE-22), RC79 changed |
+
+## Status after round 3 (27 November)
+
+Changes to the tables above. The decisions are `DECISIONS.md` RE-26 onwards.
+
+| Tool | Checked by tests | Built, not yet checked | Not built (remaining) | Elsewhere |
+| --- | --- | --- | --- | --- |
+| RV | as round 2, and RV56 (the one-line properties through their own history; the assignees' changes undone and redone as new changes, RE-26), RV43 (Escape also from a person's row, RE-30), RV82 (title only and the accordion saved and restored by the Program, RE-31) | as round 2 | as round 2 without RV56; of RV82, a custom presentation, styles and room placements | as round 2; of RV56, assertions and work logs are Boards' and Life's parts |
+| RC | as round 2, and RC41 (a press on a match with the keyboard handed back to its field, RE-29) | as round 2 | as round 2; RC23 changed (loading shows before the first answer only, RE-28) | as round 2 |
+| DE | as round 1, and DE75–DE77 changed (a small edit of a long body cut again in the same turn around its change, its neighbours' rows kept; a large change on the worker, RE-27) | as round 1 | as round 1 | as round 1 |

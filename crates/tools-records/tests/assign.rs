@@ -7,7 +7,8 @@ use common::*;
 use lince_content::bus::{Request, Row, Value};
 use lince_content::harness::StageDouble;
 use lince_content::rows::Role;
-use lince_content::vocab::Lod;
+use lince_content::text::keys::keysym;
+use lince_content::vocab::{Lod, Mods};
 use lince_tools_records::actions::RecordAction;
 use lince_tools_records::view::ViewDef;
 use lince_tools_records::{Kind, Records};
@@ -166,4 +167,64 @@ fn escape_closes_the_picker_and_gives_the_keyboard_back_to_its_button() {
     pump(&mut d);
     assert!(d.find(Role::TextInput, "Filter people").is_none());
     let _ = Value::None;
+}
+
+#[test]
+fn ctrl_z_on_the_button_takes_back_the_last_confirmed_change_and_a_redo_makes_it_again() {
+    // RV56: the assignees' last confirmed change undone or redone as a new change; nothing while
+    // a change waits; a refused undo keeps its step, its reason shown under the button
+    let (mut d, _r) = shown();
+    let both = format!(r#"[{{"id":{ANA},"head":"Ana"}},{{"id":{BRUNO},"head":"Bruno"}}]"#);
+    let (undo, redo) = (Mods(Mods::CTRL), Mods(Mods::CTRL | Mods::SHIFT));
+    let assign = |on: bool| RecordAction::Assign { record: R, person: BRUNO, on };
+    // With no change made yet the chord is not the assignees'.
+    let b = d.find(Role::ComboBox, "Assignees").unwrap();
+    d.w().set_focus(Some(b));
+    d.press_key(keysym::LOWER_Z, undo);
+    pump(&mut d);
+    assert!(actions(&d).is_empty());
+    open_picker(&mut d);
+    d.click(Role::Button, "[ ] Bruno").unwrap();
+    pump(&mut d);
+    let a = actions(&d);
+    assert_eq!(a.last().map(|a| a.1.clone()), Some(assign(true)));
+    receipt(&mut d, 2, a[0].0, None);
+    patch(&mut d, SUB, 1, 1, R, "assignees", text(&both));
+    pump(&mut d);
+    // The keyboard is on Bruno's row (the press put it there): Escape closes the picker from
+    // there too (RV43), and the keyboard is back on the button.
+    d.press(keysym::ESCAPE);
+    pump(&mut d);
+    assert!(d.find(Role::TextInput, "Filter people").is_none(), "closed from a row");
+    assert_eq!(d.c.w.focus.map(|f| f.1), Some(b), "the keyboard is on the button");
+    // Ctrl+Z: Bruno unassigned, as a new change; nothing more while it waits.
+    d.press_key(keysym::LOWER_Z, undo);
+    pump(&mut d);
+    d.press_key(keysym::LOWER_Z, undo);
+    pump(&mut d);
+    let a = actions(&d);
+    assert_eq!((a.len(), a[1].1.clone()), (2, assign(false)), "undone as one new change");
+    // Refused: its reason under the button, and the step is still there to undo.
+    receipt(&mut d, 3, a[1].0, Some("You may not change assignments"));
+    pump(&mut d);
+    assert_eq!(label_text(&d, "Assignment message").as_deref(), Some("You may not change assignments"));
+    d.press_key(keysym::LOWER_Z, undo);
+    pump(&mut d);
+    let a = actions(&d);
+    assert_eq!((a.len(), a[2].1.clone()), (3, assign(false)), "the refused undo kept its step");
+    receipt(&mut d, 4, a[2].0, None);
+    patch(&mut d, SUB, 2, 1, R, "assignees", text(&format!(r#"[{{"id":{ANA},"head":"Ana"}}]"#)));
+    pump(&mut d);
+    assert_eq!(button_text(&d), "Ana ▾");
+    // Ctrl+Shift+Z makes the change again; then nothing is left to redo.
+    d.press_key(keysym::UPPER_Z, redo);
+    pump(&mut d);
+    let a = actions(&d);
+    assert_eq!((a.len(), a[3].1.clone()), (4, assign(true)), "redone as a new change");
+    receipt(&mut d, 5, a[3].0, None);
+    patch(&mut d, SUB, 3, 1, R, "assignees", text(&both));
+    pump(&mut d);
+    d.press_key(keysym::LOWER_Y, undo);
+    pump(&mut d);
+    assert_eq!(actions(&d).len(), 4, "nothing left to redo");
 }

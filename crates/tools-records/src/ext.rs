@@ -742,7 +742,7 @@ fn menu(w: &mut World, _item: ItemId, root: NodeIdx, st: &Rc<ExtState>, values: 
         w.untrack(|w| w.set_list_count(l, n));
     });
     let o3 = open.clone();
-    popup::escape_closes(
+    kit::escape_closes(
         w,
         root,
         Rc::new(move |w: &mut World| {

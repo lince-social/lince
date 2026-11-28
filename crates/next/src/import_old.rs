@@ -46,7 +46,7 @@ use std::sync::Arc;
 
 use lince_content::vocab::Immunity;
 use lince_presentation_models::queries::ProteinDraft;
-use lince_scene::{Area, Cameras, Content, FlatCamera, Group, MAX_SIZE, NewPlacement, NewWorkspace, Pid, Pin, Placement, PlacementFlags, Scene, SceneOp, Text, Value, Workspace, WorldPos, ZAt};
+use lince_scene::{Area, Arrangement, Cameras, Content, FlatCamera, Group, HeightSpec, MAX_SIZE, NewPlacement, NewWorkspace, Pid, Pin, Placement, PlacementFlags, Scene, SceneOp, Text, Tile, TileColumn, TileMode, Value, WidthSpec, Workspace, WorkspaceValue, WorldPos, ZAt};
 use lince_tools_sands::sand::{self, TextArea, TextOverflow};
 use lince_tools_workspace::areas as ui;
 use nucleus::property_rule::{Property, PropertyRule};
@@ -141,7 +141,7 @@ impl Report {
 }
 
 /// What no import carries, said once at the end of the list.
-const NEVER: &str = "\nNever carried over: which workspace was shown (the first one opens), a workspace's tiling arrangement (its items come back at their free places), its 3D view, its background colours, the theme, the controls' settings, the shortcuts, per-item appearance, an item's elevation and rotation in 3D, and physical workspaces.\n";
+const NEVER: &str = "\nNever carried over: which workspace was shown (the first one opens), a tiled workspace's scroll and focus, its 3D view, its background colours, the theme, the controls' settings, the shortcuts, per-item appearance, an item's elevation and rotation in 3D, and physical workspaces.\n";
 
 /// What [`first_start`] gives the window: the operations it applied, to be saved as the journal's
 /// first batch, and the line to show.
@@ -246,6 +246,8 @@ struct PlannedWorkspace {
     groups: Vec<Pid>,
     /// Bottom to top.
     items: Vec<(&'static str, NewPlacement)>,
+    /// Its tiling, set once its items are there (its columns name them).
+    arrangement: Option<Arrangement>,
 }
 
 /// The operations a document asks for, not yet applied.
@@ -295,6 +297,21 @@ fn apply(scene: &mut Scene, planned: Plan, ops: &mut Vec<SceneOp>) -> Report {
                     report.items += 1;
                 }
                 Err(e) => report.skip(name, &format!("the new scene refused it ({e})")),
+            }
+        }
+        // Its tiling, naming only the items the scene took.
+        if let Some(mut arrangement) = w.arrangement {
+            for column in &mut arrangement.columns {
+                for tile in &mut column.tiles {
+                    tile.members.retain(|m| scene.placements.contains_key(m));
+                }
+                column.tiles.retain(|t| !t.members.is_empty());
+            }
+            arrangement.columns.retain(|c| !c.tiles.is_empty());
+            let op = SceneOp::SetWorkspace { pid, value: WorkspaceValue::Arrangement(Box::new(arrangement)) };
+            match scene.apply(&op) {
+                Ok(_) => ops.push(op),
+                Err(e) => report.left("Workspace", &format!("its tiling arrangement (the new scene refused it: {e})")),
             }
         }
     }
@@ -461,6 +478,11 @@ struct Gathered {
     groups: BTreeMap<[u8; 16], Pid>,
     /// (saved order, new placement, what it was called).
     items: Vec<(i32, &'static str, NewPlacement)>,
+    /// The new placement of each layout identity.
+    by_layout: HashMap<[u8; 16], Pid>,
+    /// Its tiled layout: the mode, the gap, and the columns of scrolling columns (each a width and
+    /// its items' layout identities, top to bottom).
+    tiling: Option<(TileMode, f32, Vec<(WidthSpec, Vec<[u8; 16]>)>)>,
 }
 
 struct Builder {
@@ -516,6 +538,9 @@ impl Builder {
             flags = flags.with(PlacementFlags::MINIMISED, ws.minimised.contains(&id)).with(PlacementFlags::MAXIMISED, maximised);
         }
         let pid = Pid::generate();
+        if let Some(id) = f.layout {
+            ws.by_layout.entry(id).or_insert(pid);
+        }
         let mut placement = Placement::new(pid, ws.pid, content, WorldPos::from_units([centre[0], centre[1], 0.0]), size);
         placement.summary.title = Text::from(title);
         placement.flags = flags;
@@ -1532,6 +1557,42 @@ fn sand_name(old: &str) -> &'static str {
     }
 }
 
+/// A workspace's tiled layout as the Stage arranges it: the mode (`row`, `column`, `grid` and
+/// `scrolling-columns`; `free` and the old `tiled` have none), its gap, and for scrolling columns
+/// each column's width and items. `None`: not tiled, or a layout with no counterpart.
+fn tiling_of(desktop: &Json) -> Option<(TileMode, f32, Vec<(WidthSpec, Vec<[u8; 16]>)>)> {
+    let mode = match desktop.get("mode")?.as_str()? {
+        "row" => TileMode::Row,
+        "column" => TileMode::Column,
+        "grid" => TileMode::Grid,
+        "scrolling-columns" => TileMode::Columns,
+        _ => return None,
+    };
+    let gap = desktop.get("gap").and_then(Json::as_f64).filter(|g| g.is_finite()).unwrap_or(0.0).clamp(0.0, 256.0) as f32;
+    let mut columns = Vec::new();
+    if mode == TileMode::Columns {
+        for c in desktop.get("columns").and_then(Json::as_array).into_iter().flatten().take(MAX_ITEMS) {
+            let width = match c.get("width") {
+                Some(Json::String(w)) if w == "third" => WidthSpec::Third,
+                Some(Json::String(w)) if w == "half" => WidthSpec::Half,
+                Some(Json::String(w)) if w == "two-thirds" => WidthSpec::TwoThirds,
+                Some(Json::String(w)) if w == "full" => WidthSpec::Full,
+                Some(Json::Object(w)) => match (numbers::<2>(w.get("fraction")), w.get("pixels").and_then(Json::as_f64)) {
+                    (Some([a, b]), _) if b > 0.0 && a > 0.0 && a <= b => WidthSpec::Fraction((a / b) as f32),
+                    (_, Some(px)) if px.is_finite() && (1.0..=f64::from(MAX_SIZE)).contains(&px) => WidthSpec::Px(px as f32),
+                    _ => WidthSpec::Half,
+                },
+                _ => WidthSpec::Half,
+            };
+            let ids: Vec<[u8; 16]> = c.get("items").and_then(Json::as_array).into_iter().flatten().take(64).filter_map(|id| id16(Some(id))).collect();
+            if !ids.is_empty() {
+                columns.push((width, ids));
+            }
+        }
+    }
+    Some((mode, gap, columns))
+}
+
 /// An Area as the new tools hold it, from the previous interface's; true when a value was out of
 /// the new ranges and the Area keeps only its name and shape. `Err`: its shape cannot be kept.
 fn area_spec(a: &Json) -> Result<(ui::Spec, bool), &'static str> {
@@ -1662,12 +1723,13 @@ pub fn plan(bytes: &[u8]) -> Result<Plan, String> {
             })
             .collect();
         let tiled = desktop.and_then(|d| d.get("mode")).and_then(Json::as_str).is_some_and(|mode| mode != "free");
-        if tiled {
-            b.report.left("Workspace", "its tiling arrangement (its items are at their free places)");
+        let tiling = desktop.and_then(tiling_of);
+        if tiled && tiling.is_none() {
+            b.report.left("Workspace", "its tiling arrangement (the tiled layout has no counterpart: its items are at their free places on a free canvas)");
         }
         let trashed = trash.and_then(|t| t.get(&id.to_string())).and_then(Json::as_u64).map(|s| i64::try_from(s.min(u64::MAX / 1_000) * 1_000).unwrap_or(i64::MAX));
         b.by_id.insert(id, b.workspaces.len());
-        b.workspaces.push((workspace, trashed, Gathered { pid, tiled, free, minimised: ids("minimized"), maximised: ids("maximized"), groups: BTreeMap::new(), items: Vec::new() }));
+        b.workspaces.push((workspace, trashed, Gathered { pid, tiled, free, minimised: ids("minimized"), maximised: ids("maximized"), groups: BTreeMap::new(), items: Vec::new(), by_layout: HashMap::new(), tiling }));
     }
     if b.workspaces.is_empty() {
         return Err("it holds no workspace that reads".to_owned());
@@ -1691,7 +1753,20 @@ pub fn plan(bytes: &[u8]) -> Result<Plan, String> {
         .map(|(workspace, trashed, mut gathered)| {
             // Bottom to top by the saved order; equal orders keep the order they were read in.
             gathered.items.sort_by_key(|(order, _, _)| *order);
-            PlannedWorkspace { workspace, trashed, groups: gathered.groups.into_values().collect(), items: gathered.items.into_iter().map(|(_, name, new)| (name, new)).collect() }
+            // The tiling: its columns by the new placements; members it does not list take new
+            // columns when the Stage loads it. Turning tiling off goes back to the saved camera.
+            let arrangement = gathered.tiling.map(|(mode, gap, columns)| Arrangement {
+                mode,
+                gap,
+                columns: columns
+                    .into_iter()
+                    .map(|(width, ids)| TileColumn { width, tiles: ids.iter().filter_map(|id| gathered.by_layout.get(id)).map(|pid| Tile { members: vec![*pid], active: 0, height: HeightSpec::Auto(1.0) }).collect() })
+                    .filter(|c| !c.tiles.is_empty())
+                    .collect(),
+                saved_camera: Some(workspace.cameras.flat),
+                ..Arrangement::default()
+            });
+            PlannedWorkspace { workspace, trashed, groups: gathered.groups.into_values().collect(), items: gathered.items.into_iter().map(|(_, name, new)| (name, new)).collect(), arrangement }
         })
         .collect();
     Ok(Plan { workspaces, report: b.report })
@@ -1881,8 +1956,32 @@ mod tests {
         let square = &scene.placements[&home.z_order[3]];
         assert_eq!((square.pos.to_units(), square.natural), ([1150.0, 2100.0, 0.0], [300.0, 200.0]));
         assert!(square.flags.has(PlacementFlags::FLOATING | PlacementFlags::MINIMISED) && !square.flags.has(PlacementFlags::MAXIMISED));
-        assert_eq!(home.arrangement, lince_scene::Arrangement::default(), "the arrangement itself is not carried");
-        assert!(report.list(Path::new("x")).contains("1 × Workspace: its tiling arrangement"));
+        assert_eq!((home.arrangement.mode, home.arrangement.columns.len()), (TileMode::Columns, 0), "scrolling columns; every member takes a column of its own at load");
+        assert_eq!(home.arrangement.saved_camera, Some(home.cameras.flat), "turning tiling off goes back to the workspace's camera");
+        assert!(!report.list(Path::new("x")).contains("tiling arrangement"));
+    }
+
+    #[test]
+    fn scrolling_columns_keep_their_columns_and_the_old_tiled_layout_is_listed() {
+        let (square, todo): (Vec<u8>, Vec<u8>) = ((1..=16).collect(), (21..=36).collect());
+        let mut doc = document();
+        doc["workspaces"][0]["desktop"] = serde_json::json!({ "mode": "scrolling-columns", "gap": 12.0, "columns": [
+            { "items": [square.clone(), todo.clone()], "width": { "fraction": [1, 3] }, "maximized": false },
+            { "items": [vec![99u8; 16]], "width": "two-thirds", "maximized": false }
+        ] });
+        doc["workspaces"][1]["desktop"] = serde_json::json!({ "mode": "tiled" });
+        doc["sands"][0]["placement"]["layout"] = serde_json::json!({ "id": square });
+        doc["sands"][1]["placement"]["layout"] = serde_json::json!({ "id": todo });
+        let (scene, report) = imported(&doc);
+        let spaces = scene.workspaces_in_order();
+        let a = &spaces[0].arrangement;
+        assert_eq!((a.mode, a.gap), (TileMode::Columns, 12.0));
+        assert_eq!(a.columns.len(), 1, "a column of items that are not there goes");
+        assert!(matches!(a.columns[0].width, WidthSpec::Fraction(f) if (f - 1.0 / 3.0).abs() < 1e-6));
+        let members: Vec<&str> = a.columns[0].tiles.iter().map(|t| kind_of(&scene.placements[&t.members[0]])).collect();
+        assert_eq!(members, [crate::sands::SQUARE, "todo"]);
+        assert_eq!(spaces[1].arrangement.mode, TileMode::Off);
+        assert!(report.list(Path::new("x")).contains("1 × Workspace: its tiling arrangement (the tiled layout has no counterpart"));
     }
 
     #[test]

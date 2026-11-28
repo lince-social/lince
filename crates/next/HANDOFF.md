@@ -190,9 +190,9 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
 ## Import of the previous interface's workspaces (28 November; code only, never run)
 
 **State: written and compile-checked (`-p lince-next --lib --bins --tests`, `-p lince`); nothing
-was run — not the product, not one of its 23 unit tests.** (Round 2, the same day: Protein
+was run — not the product, not one of its 24 unit tests.** (Round 2, the same day: Protein
 Areas, the Record Castles made of an Area, a drawn Area's filter, Record changes and creation
-defaults, and the Castles' settings the new tools save the same way.) The format was read from the old
+defaults, the Castles' settings the new tools save the same way, and the tiling arrangement.) The format was read from the old
 code only; no real `interface.json` was opened. Code: `src/import_old.rs` (the module's doc
 comment has the old document's shape), called from `window::run_on`.
 
@@ -226,6 +226,7 @@ why, and "Workspace 1" is made as before.
 | `placement.group` | one `Group` per old group |
 | `placement.spatial.world_pinned`, `follow_slope` | the `WORLD_PINNED`, `FOLLOW_SLOPE` flags |
 | `desktop.minimized`, `.maximized`, an item's `floating` and `free` box | the `MINIMISED`, `MAXIMISED`, `FLOATING` flags; in a tiled workspace, or maximised, the item comes back at its free box |
+| `desktop.mode` `row`, `column`, `grid`, `scrolling-columns`, its `gap` (0–256), and for scrolling columns its `columns` (`items` by layout identity, `width` third / half / two-thirds / full / `fraction` / `pixels`) | the workspace's `Arrangement` (`Row`, `Column`, `Grid`, `Columns`; one tile per item, by weight; the workspace's camera as the one to restore), set by one `SetWorkspace` after its items, naming only the items the scene took; the members it does not list take new columns when the Stage loads it (`Stage::set_arrangement`) |
 | Sand `Square` (`Kamalie`), `Text`, `EditableText` | `sands.square`, `sands.text`, `sands.editable`, with `texts` as `sand.areas` |
 | Sand `Todo` | `todo`, with `todo.protein`, `todo.show-ids`, `todo.new-task` |
 | Sand `Operation`, `WorkTimer`, `AccessControl`, `Visibility`, `Trust`, `HandCamera`, `Video`, `Sync`, `Freedoom`, `Terminal`, `Configuration`, `Organ`, `Ontology` | `files.operation`, `life.time-castle`, `sync.access`, `spaces.visibility`, `trust.castle`, `media.hand-camera`, `media.video`, `sync.castle`, `spaces.freedoom`, `terminal`, `spaces.configuration`, `sync.organs`, `boards.ontology` |
@@ -279,8 +280,9 @@ calendar, hidden filled properties, field labels, a height limit, a presentation
 labels, where its effects float, a card field the new cards do not have, and the Fiote,
 Command or window settings of an Area that showed more than one Record; of a Record's tool
 made from an Area: that it was stopped, and the Area's force, filter and Record changes (the
-new tool is not an Area); a workspace's tiling arrangement (mode, columns, rows: items come back at their free
-places on a free canvas). **Never carried**: the active workspace (the first opens), the 3D
+new tool is not an Area); the old `tiled` layout (no counterpart: its items come back at their
+free places on a free canvas), and a tiled workspace's scroll, focus, row order and column
+maximised state. **Never carried**: the active workspace (the first opens), the 3D
 view and an item's elevation, rotation and material, workspace colours, the theme, the
 controls' settings, shortcuts, per-item token overrides, physical workspaces, Record layouts,
 focus memory, the canvas state of backend components.
@@ -293,7 +295,7 @@ real screen; whether an imported Protein Area's query, cards and colour rules sh
 one showed; whether an old Area's polygon or graph layout, read from a real file, falls within
 the new limits.
 
-**Next:** the tiling arrangement; a "Show the list" action on the notice.
+**Next:** a "Show the list" action on the notice.
 
 ## State (28 November, round 12; round 13's few changes are under "Round 13")
 

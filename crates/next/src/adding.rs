@@ -136,8 +136,12 @@ enum Job {
     /// Content's poster, for what this thread tells Content of its own accord: Overview's items
     /// after a move was carried out (stage DS-81).
     Content(Poster),
-    /// Effects shown on items or taken away (F5, P-73), on every canvas view.
+    /// Effects shown on items or taken away (F5, P-73), on every canvas view; a mesh effect on
+    /// the material its item's placement names (P-85).
     Effects(Vec<crate::effects::Change>),
+    /// What the mesh effects show and where the Stage has the materials asked for (the tests').
+    #[cfg(test)]
+    MeshProbe { materials: Vec<(u8, Pid)>, reply: mpsc::Sender<MeshProbe> },
     /// The journal's answer to an undo (`redo`: a redo) asked for on the Stage's lane (P-71).
     Undone { undone: Option<lince_scene::Undone>, redo: bool },
 }
@@ -241,6 +245,49 @@ impl Adder {
     pub fn effects(&self, changes: Vec<crate::effects::Change>) -> bool {
         !changes.is_empty() && self.job(Job::Effects(changes))
     }
+
+    /// Asks the Stage thread what the mesh effects show, and for the World and slot of each
+    /// `(Stage workspace, material)` given.
+    #[cfg(test)]
+    pub fn mesh_probe(&self, materials: Vec<(u8, Pid)>) -> Option<MeshProbe> {
+        let (reply, answer) = mpsc::channel();
+        self.job(Job::MeshProbe { materials, reply });
+        answer.recv_timeout(std::time::Duration::from_secs(60)).ok()
+    }
+}
+
+/// An effect as the Stage is given it: the program it checks and the report that names the
+/// user's text.
+type Shown = (Arc<str>, (u64, u64));
+
+/// The mesh effects the Program shows (F5's albedo rule, P-85). A mesh effect goes onto the
+/// material its item's placement names (`3d.material`) while the item's workspace shows in 3D
+/// and its World has that material; otherwise onto the item, as a surface effect does.
+#[derive(Default)]
+struct MeshEffects {
+    /// Every item with a mesh effect.
+    wanted: BTreeMap<ItemId, Shown>,
+    /// Those shown as a material, by World and slot: for which item, and which material (its
+    /// record's id: the World gives a removed material's slot to the next one).
+    on_material: HashMap<(usize, u16), (ItemId, Pid, Shown)>,
+    /// Those shown on their item, having no material to go to.
+    on_item: HashMap<ItemId, Shown>,
+    /// `Spaces::world_rev` when they were last matched to the Worlds.
+    seen: u64,
+}
+
+/// What the mesh effects show (the tests').
+#[cfg(test)]
+#[derive(Clone, Debug, PartialEq)]
+pub struct MeshProbe {
+    /// Effects shown as materials: World, slot, the material and the item, in order.
+    pub on_material: Vec<(usize, u16, Pid, ItemId)>,
+    /// Mesh effects shown on their items, in order.
+    pub on_item: Vec<ItemId>,
+    /// Every effect view the Stage holds.
+    pub views: usize,
+    /// `Stage::world_material` of each `(Stage workspace, material)` asked for.
+    pub slots: Vec<Option<(usize, u16)>>,
 }
 
 /// The journal's sender as the Stage's sink and the extension's, both on the Stage thread: one
@@ -330,6 +377,8 @@ pub struct Ext {
     /// must follow the action it undoes, shell's DS-84).
     moves_checking: usize,
     undos_held: Vec<bool>,
+    /// F5's mesh effects, each on its material or on its item (P-85).
+    mesh: MeshEffects,
 }
 
 impl Ext {
@@ -405,7 +454,7 @@ impl Ext {
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder { tx, wake: Arc::new(write) };
-        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, moves_checking: 0, undos_held: Vec::new() }, adder))
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, mesh: MeshEffects::default(), moves_checking: 0, undos_held: Vec::new() }, adder))
     }
 
     /// A move was carried out: Overview's items and live previews from what each saved workspace
@@ -546,21 +595,54 @@ impl Ext {
                     // Each output's canvas view: an item's effect draws wherever its workspace
                     // shows (the Stage's scheduler takes only the views it is in).
                     let views: Vec<u32> = (0..stage.output_descs().len()).filter_map(|o| stage.canvas_view(o)).collect();
+                    let mut mesh_moved = false;
                     for c in changes {
                         match c {
-                            crate::effects::Change::Show { item, program, report } => {
+                            // A mesh effect: where it goes is matched below (P-85). What the
+                            // item showed as a surface effect until now goes first.
+                            crate::effects::Change::Show { item, program, report, mesh: true } => {
+                                if self.mesh.wanted.insert(item, (program, report)).is_none() {
+                                    for &v in &views {
+                                        stage.hide_effect(v, item);
+                                    }
+                                }
+                                mesh_moved = true;
+                            }
+                            crate::effects::Change::Show { item, program, report, mesh: false } => {
+                                // Until now a mesh effect: off its material (matched below);
+                                // on its item it takes the new program as any effect does.
+                                if self.mesh.wanted.remove(&item).is_some() {
+                                    self.mesh.on_item.remove(&item);
+                                    mesh_moved = true;
+                                }
                                 for &v in &views {
                                     // An effect already shown takes the new program as its candidate.
                                     stage.show_effect(v, item, &program, lince_stage::stage::spatial::Cadence::EveryFrame, Some(report));
                                 }
                             }
                             crate::effects::Change::Hide { item } => {
+                                if self.mesh.wanted.remove(&item).is_some() {
+                                    self.mesh.on_item.remove(&item);
+                                    mesh_moved = true;
+                                }
                                 for &v in &views {
                                     stage.hide_effect(v, item);
                                 }
                             }
                         }
                     }
+                    if mesh_moved {
+                        self.match_mesh_effects(stage);
+                    }
+                }
+                #[cfg(test)]
+                Job::MeshProbe { materials, reply } => {
+                    let mut on_material: Vec<(usize, u16, Pid, ItemId)> = self.mesh.on_material.iter().map(|(at, shown)| (at.0, at.1, shown.1, shown.0)).collect();
+                    on_material.sort();
+                    let mut on_item: Vec<ItemId> = self.mesh.on_item.keys().copied().collect();
+                    on_item.sort();
+                    let slots = materials.iter().map(|(ws, material)| stage.world_material(*ws, *material)).collect();
+                    let _ = reply.send(MeshProbe { on_material, on_item, views: stage.effects_probe().views, slots });
                 }
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {
@@ -621,6 +703,76 @@ impl Ext {
                     }
                 }
             }
+            // Whatever the job changed of a World's records, of a workspace's World or of its
+            // mode: the mesh effects are matched again before the next job and before any frame
+            // (P-85). One comparison when nothing changed.
+            if self.spaces.world_rev() != self.mesh.seen {
+                self.match_mesh_effects(stage);
+            }
+        }
+    }
+
+    /// Matches every mesh effect to where it goes now (F5's albedo rule, P-85): the material its
+    /// item's placement names, while that workspace shows in 3D and its World has the material;
+    /// else the item itself.
+    /// - It runs when an effect changes, and in the same extension turn as any change of a
+    ///   World's records, of a workspace's World or of its mode (`Spaces::world_rev`), whoever
+    ///   made the change (an addition, an undo, a load), so no frame is composed in between.
+    /// - What no longer goes where it shows is hidden first: an effect never stays on a slot
+    ///   whose material is gone, nor shows on the material that took the slot.
+    /// - Two items that name one material: the first by item id has the material, the other
+    ///   shows its effect on itself.
+    fn match_mesh_effects<H: Host>(&mut self, stage: &mut Stage<H>) {
+        self.mesh.seen = self.spaces.world_rev();
+        if self.mesh.wanted.is_empty() && self.mesh.on_material.is_empty() && self.mesh.on_item.is_empty() {
+            return;
+        }
+        let views: Vec<u32> = (0..stage.output_descs().len()).filter_map(|o| stage.canvas_view(o)).collect();
+        let cadence = lince_stage::stage::spatial::Cadence::EveryFrame;
+        let mut to_material: HashMap<(usize, u16), (ItemId, Pid, Shown)> = HashMap::new();
+        let mut to_item: HashMap<ItemId, Shown> = HashMap::new();
+        for (&item, shown) in &self.mesh.wanted {
+            match stage.item_pid(item).and_then(|placement| self.spaces.material_of(stage, placement)) {
+                Some((world, slot, material)) if !to_material.contains_key(&(world, slot)) => {
+                    to_material.insert((world, slot), (item, material, shown.clone()));
+                }
+                _ => {
+                    to_item.insert(item, shown.clone());
+                }
+            }
+        }
+        let gone: Vec<(usize, u16)> = self.mesh.on_material.iter().filter(|(at, shown)| to_material.get(at).is_none_or(|want| want.1 != shown.1)).map(|(at, _)| *at).collect();
+        for at in gone {
+            stage.hide_material_effect(at.0, at.1);
+            self.mesh.on_material.remove(&at);
+        }
+        let left: Vec<ItemId> = self.mesh.on_item.keys().copied().filter(|item| !to_item.contains_key(item)).collect();
+        for item in left {
+            for &v in &views {
+                stage.hide_effect(v, item);
+            }
+            self.mesh.on_item.remove(&item);
+        }
+        for (at, want) in to_material {
+            if self.mesh.on_material.get(&at) == Some(&want) {
+                continue;
+            }
+            // The same material with another program: its candidate, shown once it is ready.
+            if stage.show_effect_on_material(at.0, at.1, &want.2.0, cadence, Some(want.2.1)).is_some() {
+                self.mesh.on_material.insert(at, want);
+            } else {
+                // The World let the material go since it was asked: on the item.
+                to_item.insert(want.0, want.2);
+            }
+        }
+        for (item, want) in to_item {
+            if self.mesh.on_item.get(&item) == Some(&want) {
+                continue;
+            }
+            for &v in &views {
+                stage.show_effect(v, item, &want.0, cadence, Some(want.1));
+            }
+            self.mesh.on_item.insert(item, want);
         }
     }
 

@@ -66,6 +66,7 @@ pub fn load(scene: &Scene, ws: Pid, assets: &Path) -> Option<SpatialLoad> {
         contents: placements.iter().map(|p| (p.pid, p.content.clone())).collect(),
         carriers: records.records.iter().map(|(pid, ..)| *pid).collect(),
         materials: records.materials.iter().map(|m| m.pid).collect(),
+        slabs: records.slab_materials.iter().copied().collect(),
     };
     Some(SpatialLoad { carriers, records, index })
 }
@@ -96,15 +97,23 @@ pub fn place_carriers<H: Host>(stage: &mut Stage<H>, ws: u8, carriers: &[Placeme
 }
 
 /// What the Program keeps of a spatial workspace to turn a J-24 operation into the World's change:
-/// each placement's content, those that carry a record, the workspace's materials.
+/// each placement's content, those that carry a record, the workspace's materials, and the
+/// material each card's slab shows (its `3d.material` setting).
 #[derive(Clone, Debug, Default)]
 pub struct Index {
     contents: HashMap<Pid, Content>,
     carriers: HashSet<Pid>,
     materials: HashSet<Pid>,
+    slabs: HashMap<Pid, Pid>,
 }
 
 impl Index {
+    /// The material placement `placement`'s slab shows, when it names one (F5's albedo rule,
+    /// P-85: where the placement's mesh effect goes).
+    pub fn slab_material(&self, placement: Pid) -> Option<Pid> {
+        self.slabs.get(&placement).copied()
+    }
+
     /// The World's change for `op`, when it touches this workspace's World (`ws`); the index
     /// follows the operation.
     pub fn change(&mut self, ws: Pid, op: &SceneOp) -> Option<RecordChange> {
@@ -135,15 +144,27 @@ impl Index {
                     Some(Value::Pid(m)) => Some(*m),
                     _ => None,
                 };
+                match material {
+                    Some(m) => self.slabs.insert(*pid, m),
+                    None => self.slabs.remove(pid),
+                };
                 Some(RecordChange::SlabMaterial { placement: *pid, material })
             }
+            // A placement added with its settings (a Castle's card, P-83): the material it names
+            // is its slab's from the start, not only after a restart.
             SceneOp::AddPlacement(np) if np.placement.workspace == ws => {
                 self.contents.insert(np.placement.pid, np.placement.content.clone());
-                None
+                let material = np.settings.iter().find_map(|(key, value)| match value {
+                    Value::Pid(m) if &**key == lince_scene::spatial::MATERIAL_KEY => Some(*m),
+                    _ => None,
+                })?;
+                self.slabs.insert(np.placement.pid, material);
+                Some(RecordChange::SlabMaterial { placement: np.placement.pid, material: Some(material) })
             }
             SceneOp::RemovePlacement(pid) => {
                 self.contents.remove(pid);
                 self.carriers.remove(pid);
+                self.slabs.remove(pid);
                 None
             }
             _ => None,
@@ -202,6 +223,108 @@ mod tests {
         let m = l.records.materials[0].pid;
         assert!(matches!(l.index.change(room, &SceneOp::RemoveMaterial(m)), Some(RecordChange::MaterialRemoved(x)) if x == m));
         assert!(l.index.change(room, &SceneOp::RemoveMaterial(m)).is_none(), "not the room's any more");
+    }
+
+    /// F5's albedo rule on the null Stage (P-85), with the room placed as at start. A mesh effect
+    /// of the card that names the room's material shows as that material. The material removed
+    /// while its effect shows, the effect is on the card itself, and the material that then takes
+    /// the freed slot never shows it, whether it comes in a later batch or in the same one. A
+    /// workspace shown flat gives no slot, nor does a flat workspace or an unknown material.
+    #[test]
+    fn a_mesh_effect_shows_as_its_cards_material_and_never_on_the_one_that_takes_its_slot() {
+        use crate::adding::MeshProbe;
+        use crate::effects::Change;
+        struct ToTest(mpsc::Sender<Batch>);
+        impl BatchSink for ToTest {
+            fn push(&mut self, batch: Batch) {
+                let _ = self.0.send(batch);
+            }
+            fn pump(&mut self) -> bool {
+                true
+            }
+        }
+        let (scene, graph, room, _lamp) = room_scene();
+        let dir = tempfile::tempdir().expect("a data folder");
+        let assets = assets_dir(dir.path());
+        let records = load(&scene, room, &assets).expect("the room is spatial").records;
+        let (card, a) = records.slab_materials[0];
+        let spec = records.materials.iter().find(|m| m.pid == a).expect("the room's material").clone();
+        let (others, held, order) = crate::spaces::loads(&scene, graph, &assets);
+        let (stage_ends, _content, _dynamics) = lince_wire::channels().expect("rings");
+        let (tx, _batches) = mpsc::channel();
+        let (stage, _grants, (adder, world, flat, room_ws, item)) = lince_stage::harness::spawn_null_with(lince_stage::harness::NullStageConfig::default(), stage_ends, move |s| {
+            let canvas = s.add_workspace();
+            let v = s.add_view(0, canvas);
+            s.set_camera(v, [250.0, -100.0], 1.0);
+            s.set_workspace_pid(canvas, graph);
+            let sink = crate::adding::SharedSink::new(Box::new(ToTest(tx)));
+            s.set_batch_sink(Box::new(sink.clone()));
+            let (mut ext, adder) = crate::adding::Ext::new(None, canvas, graph, Some(sink)).expect("the extension");
+            ext.spaces_mut().placed(graph, canvas, Cameras::default());
+            let placed = ext.place_saved(s, others, held, &order);
+            let room_placed = placed.iter().find(|p| p.pid == room).expect("the room is placed");
+            let item = (1..4096u32).find(|&i| s.item_pid(i) == Some(card)).expect("the card's item");
+            ((adder, room_placed.world.expect("the room's World"), canvas, room_placed.stage, item), ext)
+        })
+        .expect("the null Stage");
+        let probe = |materials: Vec<(u8, Pid)>| -> MeshProbe { adder.mesh_probe(materials).expect("the Stage thread answers") };
+        let program: std::sync::Arc<str> = std::sync::Arc::from("fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(uv, 0.5 + 0.5 * sin(t), 1.0); }");
+        let another = |pid: Pid| SceneOp::SetMaterial(Box::new(lince_scene::spatial::MaterialSpec { pid, ..spec.clone() }));
+        let names = |material: Pid| SceneOp::Setting { pid: card, key: lince_scene::spatial::MATERIAL_KEY.into(), value: Some(Value::Pid(material)) };
+
+        // No slot for a flat workspace or an unknown material; the room's material has one.
+        let p = probe(vec![(flat, a), (room_ws, Pid::generate()), (room_ws, a)]);
+        assert_eq!((p.slots[0], p.slots[1]), (None, None));
+        let (in_world, slot) = p.slots[2].expect("the room's material has a slot");
+        assert_eq!(in_world, world);
+        assert_eq!((p.on_material.len(), p.on_item.len(), p.views), (0, 0, 0));
+
+        // The card's mesh effect shows as the material its placement names.
+        assert!(adder.effects(vec![Change::Show { item, program: program.clone(), report: (7, 1), mesh: true }]));
+        let p = probe(Vec::new());
+        assert_eq!((p.on_material, p.on_item, p.views), (vec![(world, slot, a, item)], vec![], 1));
+
+        // The material removed while its effect shows: the effect is on the card.
+        assert!(adder.record(vec![SceneOp::RemoveMaterial(a)]));
+        let p = probe(vec![(room_ws, a)]);
+        assert_eq!(p.slots, [None]);
+        assert_eq!((p.on_material, p.on_item, p.views), (vec![], vec![item], 1), "off the slot the moment its material goes");
+        // Another material takes the freed slot and shows nothing of it.
+        let b = Pid::generate();
+        assert!(adder.record(vec![another(b)]));
+        let p = probe(vec![(room_ws, b)]);
+        assert_eq!(p.slots, [Some((world, slot))], "the next material takes the freed slot");
+        assert_eq!((p.on_material, p.on_item, p.views), (vec![], vec![item], 1), "one effect view in all: the card's");
+
+        // The card names the new material: its effect shows as that one.
+        assert!(adder.record(vec![names(b)]));
+        let p = probe(Vec::new());
+        assert_eq!((p.on_material, p.on_item, p.views), (vec![(world, slot, b, item)], vec![], 1));
+        // Removed and replaced in one batch: the slot is another material's before anything is
+        // asked again, and still shows nothing of the first.
+        let c = Pid::generate();
+        assert!(adder.record(vec![SceneOp::RemoveMaterial(b), another(c)]));
+        let p = probe(vec![(room_ws, c)]);
+        assert_eq!(p.slots, [Some((world, slot))]);
+        assert_eq!((p.on_material, p.on_item, p.views), (vec![], vec![item], 1));
+
+        // Shown flat, the room gives no slot (its World is kept for the way back): the effect
+        // is on the card; in 3D again, on the material.
+        assert!(adder.record(vec![names(c)]));
+        assert_eq!(probe(Vec::new()).on_material, vec![(world, slot, c, item)]);
+        assert!(adder.spatial(room, false, None));
+        let p = probe(vec![(room_ws, c)]);
+        assert_eq!(p.slots, [None], "a workspace shown flat");
+        assert_eq!((p.on_material, p.on_item, p.views), (vec![], vec![item], 1));
+        assert!(adder.spatial(room, true, None));
+        let p = probe(vec![(room_ws, c)]);
+        assert_eq!((p.slots, p.on_material, p.on_item, p.views), (vec![Some((world, slot))], vec![(world, slot, c, item)], vec![], 1));
+
+        // The effect taken away: nothing is left anywhere.
+        assert!(adder.effects(vec![Change::Hide { item }]));
+        let p = probe(Vec::new());
+        assert_eq!((p.on_material.len(), p.on_item.len(), p.views), (0, 0, 0));
+        stage.stop().expect("a clean stop");
     }
 
     /// The room on the null Stage (P-47), as the Program places it at start: its cards with their

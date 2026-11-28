@@ -366,6 +366,12 @@ impl WorldSync {
         }
     }
 
+    /// The World's slot of material `material` (its record's pid), while the workspace has it
+    /// (F5's albedo rule: an effect shown as the material a card's placement names).
+    pub fn material_slot(&self, material: Pid) -> Option<u16> {
+        self.materials.get(&material).copied()
+    }
+
     /// The placements whose records this holds: the rows the Stage follows.
     pub fn placements(&self) -> impl Iterator<Item = Pid> + '_ {
         self.held.keys().copied()

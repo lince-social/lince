@@ -163,12 +163,15 @@ struct Space {
 #[derive(Debug, Default)]
 pub struct Spaces {
     spaces: Vec<Space>,
+    /// Moves whenever a World's records, a workspace's World or its mode (3D or flat) changed:
+    /// what is matched to the Worlds is matched again (F5's mesh effects, P-85).
+    world_rev: u64,
 }
 
 impl Spaces {
     /// One placed workspace: the canvas the Program starts with.
     pub fn one(pid: Pid, stage: u8) -> Spaces {
-        Spaces { spaces: vec![Space { pid, stage: Some(stage), cameras: Cameras::default(), held: None, world: None }] }
+        Spaces { spaces: vec![Space { pid, stage: Some(stage), cameras: Cameras::default(), held: None, world: None }], world_rev: 0 }
     }
 
     /// Saved workspace `pid` is Stage workspace `stage`, seen with `cameras` when saved.
@@ -187,6 +190,7 @@ impl Spaces {
     pub fn set_world(&mut self, pid: Pid, world: Option<usize>, load: &Load) {
         if let (Some(s), Some(world), Some(sp)) = (self.spaces.iter_mut().find(|s| s.pid == pid), world, load.spatial.as_ref()) {
             s.world = Some((world, sp.index.clone()));
+            self.world_rev += 1;
         }
     }
 
@@ -204,6 +208,23 @@ impl Spaces {
     /// Whether Stage workspace `stage` has a World (it is, or was in this run, spatial).
     pub fn has_world(&self, stage: u8) -> bool {
         self.spaces.iter().any(|s| s.stage == Some(stage) && s.world.is_some())
+    }
+
+    /// Moves whenever a World's records, a workspace's World or its mode changed.
+    pub fn world_rev(&self) -> u64 {
+        self.world_rev
+    }
+
+    /// Where the mesh effect of placement `placement` goes (F5's albedo rule, P-85): the World
+    /// and slot of the material its slab shows (`3d.material`), with the material's id, while its
+    /// workspace shows in 3D and its World has that material.
+    pub fn material_of<H: Host>(&self, stage: &Stage<H>, placement: Pid) -> Option<(usize, u16, Pid)> {
+        self.spaces.iter().find_map(|s| {
+            let (ws, (_, index)) = (s.stage?, s.world.as_ref()?);
+            let material = index.slab_material(placement)?;
+            let (world, slot) = stage.world_material(ws, material)?;
+            Some((world, slot, material))
+        })
     }
 
     pub fn pid_of(&self, stage: u8) -> Option<Pid> {
@@ -255,6 +276,7 @@ impl Spaces {
             for op in ops {
                 if let Some(change) = index.change(s.pid, op) {
                     stage.world_change(ws, change);
+                    self.world_rev += 1;
                 }
             }
         }
@@ -272,6 +294,7 @@ impl Spaces {
         s.stage = Some(placed.stage);
         if let (Some(world), Some(sp)) = (placed.world, load.spatial.as_ref()) {
             s.world = Some((world, sp.index.clone()));
+            self.world_rev += 1;
         }
         Some((placed, load.programs))
     }
@@ -311,6 +334,7 @@ impl Spaces {
             stage.set_workspace_spatial(ws, None);
         }
         s.cameras.dim = dim;
+        self.world_rev += 1;
         Some(SceneOp::SetWorkspace { pid, value: WorkspaceValue::Cameras(s.cameras) })
     }
 

@@ -636,7 +636,7 @@ mod tests {
         assert_eq!(&*open.name, "low", "the program a quantity of −3 selects");
         assert_eq!(d.w().peek(open.mark), Some(Mark::Saved));
         assert_eq!(tools.docs.doc(&editor::effect_doc(7)).expect("in the tools' store").borrow().text(), low);
-        assert_eq!(sent.borrow().as_slice(), [effects::Change::Show { item: 1, program: Arc::from(low), report: effects::report(7, low) }], "the card shows the saved program, once");
+        assert_eq!(sent.borrow().as_slice(), [effects::Change::Show { item: 1, program: Arc::from(low), report: effects::report(7, low), mesh: false }], "the card shows the saved program, once");
         assert_eq!(ed.settings(2), settings_of(7, None, Some("low")), "saved on the program it opened");
 
         // Typing: the card takes the typed text as its candidate, reported for that text.
@@ -648,7 +648,7 @@ mod tests {
         let typed = open.doc.borrow().borrow().text();
         assert_ne!(typed, low);
         assert!(typed.contains("// "), "{typed}");
-        assert_eq!(sent.borrow().last(), Some(&effects::Change::Show { item: 1, program: Arc::from(typed.as_str()), report: effects::report(7, &typed) }));
+        assert_eq!(sent.borrow().last(), Some(&effects::Change::Show { item: 1, program: Arc::from(typed.as_str()), report: effects::report(7, &typed), mesh: false }));
         assert_eq!(d.w().peek(open.mark), Some(Mark::Changed));
 
         // Ctrl+S: the text goes out standing on the saved one.
@@ -703,7 +703,7 @@ mod tests {
         forget(d.w(), &[2]);
         d.pump();
         assert!(ed.open.borrow().is_empty() && tools.docs.doc(&editor::effect_doc(7)).is_none(), "the document closed with its last editor");
-        assert_eq!(sent.borrow().last(), Some(&effects::Change::Show { item: 1, program: Arc::from(low), report: effects::report(7, low) }));
+        assert_eq!(sent.borrow().last(), Some(&effects::Change::Show { item: 1, program: Arc::from(low), report: effects::report(7, low), mesh: false }));
     }
 
     /// The starter passes both checks: the product's (what a save is checked by) and, rewritten,

@@ -10,9 +10,12 @@
 //!   a new source, hidden — through the Program's extension (`Adder::effects`).
 //! - **Surface** effects are drawn on the item in every canvas view (`Stage::show_effect`, flat
 //!   mode; one image for a program that never reads its time, so nothing runs at rest). **Mesh**
-//!   effects in a spatial workspace go onto the material the item's placement names (the albedo
-//!   rule `main` approved, `3d.material`; `Stage::show_effect_on_material`), else onto the item.
-//!   Volume effects wait for the Stage's volume mode.
+//!   effects go onto the material the item's placement names (`3d.material`) while its workspace
+//!   shows in 3D and has that material (the albedo rule, P-85;
+//!   `Stage::show_effect_on_material`), else onto the item. Content only says an effect is a mesh
+//!   one ([`Change::Show`]'s `mesh`); the Program's extension on the Stage thread knows the
+//!   placements and the Worlds, and decides again whenever a World's records change
+//!   (`adding::Ext`). Volume effects wait for the Stage's volume mode.
 //! - **The program the Stage checks** is the user's text with its lines kept: the subset takes
 //!   `fn shade(uv: vec2<f32>, t: f32)` and no resources, while the product's programs read
 //!   `ShaderInputs`. Such a program's `shade` is renamed and a `shade(uv, t)` appended after it
@@ -41,7 +44,8 @@ use lince_content::world::World;
 pub enum Placing {
     /// On the item, in the canvas views (flat mode).
     Item,
-    /// As a material's base colour in a spatial workspace's World (albedo mode).
+    /// A mesh effect: as the base colour of the material the item's placement names, while its
+    /// workspace's World has it (albedo mode); on the item otherwise.
     Material,
 }
 
@@ -70,7 +74,7 @@ pub struct Inputs {
 /// The selected program of a Record's extension (its default effect; the rule its quantity
 /// matches, else the fallback), and how it is placed. `None` when the extension does not read,
 /// names no program for the selection, or is a volume effect.
-pub fn choose(extension: &str, quantity: Option<&str>, inputs: Inputs, spatial_material: bool) -> Option<Chosen> {
+pub fn choose(extension: &str, quantity: Option<&str>, inputs: Inputs) -> Option<Chosen> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: nucleus::shader_effect::Extension = serde_json::from_str(extension).ok()?;
     let effect = ext.selected(None)?;
@@ -78,8 +82,7 @@ pub fn choose(extension: &str, quantity: Option<&str>, inputs: Inputs, spatial_m
     let text: Arc<str> = Arc::from(effect.programs.get(name)?.as_str());
     let placing = match effect.mode {
         Mode::Surface => Placing::Item,
-        Mode::Mesh(_) if spatial_material => Placing::Material,
-        Mode::Mesh(_) => Placing::Item,
+        Mode::Mesh(_) => Placing::Material,
         Mode::Volume(_) => return None,
     };
     Some(Chosen { name: Arc::from(name), program: Arc::from(program(&text, inputs)), text, placing })
@@ -145,12 +148,17 @@ pub fn report(record: RecordId, text: &str) -> (u64, u64) {
     (record, lince_wire::source_revision(text))
 }
 
-/// What the Stage is told: an effect shown (or its program changed) on an item, or taken away.
+/// What the Stage is told: an effect shown (or its program changed) for an item, or taken away.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
-    Show { item: ItemId, program: Arc<str>, report: (u64, u64) },
+    /// `mesh`: a mesh effect ([`Placing::Material`]).
+    Show { item: ItemId, program: Arc<str>, report: (u64, u64), mesh: bool },
     Hide { item: ItemId },
 }
+
+/// An effect an item should show: the program the Stage checks, the report that names the
+/// user's text, and whether it is a mesh effect.
+type Want = (Arc<str>, (u64, u64), bool);
 
 /// A program open in an editor (F5's editor): its name among the Record's default effect's
 /// programs, and the text as it is typed.
@@ -176,8 +184,8 @@ pub struct Installed {
     sub: SubId,
     extension: Option<FieldId>,
     quantity: Option<FieldId>,
-    /// What the Stage shows now: item → (program, report).
-    shown: RefCell<HashMap<ItemId, (Arc<str>, (u64, u64))>>,
+    /// What the Stage shows now, by item.
+    shown: RefCell<HashMap<ItemId, Want>>,
     /// Programs open in editors, by Record: shown in place of the saved one of that name (the
     /// live preview); a Record with no effect yet shows the one being written.
     edited: RefCell<HashMap<RecordId, Edited>>,
@@ -212,11 +220,11 @@ impl Installed {
         };
         let wanted = w.untrack(|w| wanted(w, self));
         self.show(wanted);
-        report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown)| *shown == r))
+        report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown, _)| *shown == r))
     }
 
     /// Tells the Stage what takes it from what it shows to `wanted`.
-    fn show(&self, wanted: HashMap<ItemId, (Arc<str>, (u64, u64))>) {
+    fn show(&self, wanted: HashMap<ItemId, Want>) {
         let changes = changes(&self.shown.borrow(), &wanted);
         if !changes.is_empty() {
             *self.shown.borrow_mut() = wanted;
@@ -264,7 +272,7 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
 
 /// Every item showing a Record with an effect, with the program it should show: tracked (the
 /// effect rows, their cells, the Stage's placements).
-fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, (Arc<str>, (u64, u64))> {
+fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, Want> {
     let _ = w.placed_signal();
     let keys = w.sub_keys(e.sub);
     let mut by_record: HashMap<RecordId, (Arc<str>, Option<Arc<str>>)> = HashMap::new();
@@ -288,31 +296,27 @@ fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, (Arc<str>, (u64, u64)
         let Some((ext, qty)) = by_record.get(&record) else { continue };
         let quantity = qty.as_deref().and_then(|q| q.parse::<f32>().ok());
         let inputs = Inputs { size, quantity };
-        let (text, program) = match (ext.is_empty(), edited.get(&record)) {
-            // No effect yet: the one being written, on the item.
-            (true, Some(edit)) => (edit.text.clone(), Arc::from(program(&edit.text, inputs))),
+        let (text, program, mesh) = match (ext.is_empty(), edited.get(&record)) {
+            // No effect yet: the one being written, a surface effect on the item.
+            (true, Some(edit)) => (edit.text.clone(), Arc::from(program(&edit.text, inputs)), false),
             (true, None) => continue,
             (false, edit) => {
-                let Some(chosen) = choose(ext, qty.as_deref(), inputs, false) else { continue };
-                // A material's effects (the albedo rule) go through the World of a spatial
-                // workspace, once the Stage maps a material's id to its slot.
-                if chosen.placing != Placing::Item {
-                    continue;
-                }
+                let Some(chosen) = choose(ext, qty.as_deref(), inputs) else { continue };
+                let mesh = chosen.placing == Placing::Material;
                 match edit.filter(|edit| edit.name == chosen.name) {
-                    Some(edit) => (edit.text.clone(), Arc::from(program(&edit.text, inputs))),
-                    None => (chosen.text, chosen.program),
+                    Some(edit) => (edit.text.clone(), Arc::from(program(&edit.text, inputs)), mesh),
+                    None => (chosen.text, chosen.program, mesh),
                 }
             }
         };
-        out.insert(item, (program, report(record, &text)));
+        out.insert(item, (program, report(record, &text), mesh));
     }
     out
 }
 
 /// What to tell the Stage to take `shown` to `wanted`.
-fn changes(shown: &HashMap<ItemId, (Arc<str>, (u64, u64))>, wanted: &HashMap<ItemId, (Arc<str>, (u64, u64))>) -> Vec<Change> {
-    let mut out: Vec<Change> = wanted.iter().filter(|(item, w)| shown.get(item) != Some(*w)).map(|(item, (program, report))| Change::Show { item: *item, program: program.clone(), report: *report }).collect();
+fn changes(shown: &HashMap<ItemId, Want>, wanted: &HashMap<ItemId, Want>) -> Vec<Change> {
+    let mut out: Vec<Change> = wanted.iter().filter(|(item, w)| shown.get(item) != Some(*w)).map(|(item, (program, report, mesh))| Change::Show { item: *item, program: program.clone(), report: *report, mesh: *mesh }).collect();
     out.extend(shown.keys().filter(|item| !wanted.contains_key(item)).map(|item| Change::Hide { item: *item }));
     out.sort_by_key(|c| match c {
         Change::Show { item, .. } | Change::Hide { item } => *item,
@@ -344,12 +348,18 @@ mod tests {
         let high = "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> { return vec4<f32>(1.0); }";
         let ext = extension(&[("low", low), ("high", high)], "surface");
         let i = Inputs::default();
-        assert_eq!(choose(&ext, Some("-3"), i, false).map(|c| c.text), Some(Arc::from(low)));
-        assert_eq!(choose(&ext, Some("2"), i, false).map(|c| c.text), Some(Arc::from(high)), "the fallback");
-        assert_eq!(choose(&ext, None, i, false).map(|c| c.placing), Some(Placing::Item));
-        assert_eq!(choose("{not json", None, i, false), None);
+        assert_eq!(choose(&ext, Some("-3"), i).map(|c| c.text), Some(Arc::from(low)));
+        assert_eq!(choose(&ext, Some("2"), i).map(|c| c.text), Some(Arc::from(high)), "the fallback");
+        assert_eq!(choose(&ext, None, i).map(|c| c.placing), Some(Placing::Item));
+        assert_eq!(choose("{not json", None, i), None);
         let missing = extension(&[("low", low)], "surface");
-        assert_eq!(choose(&missing, Some("5"), i, false), None, "the fallback names no program");
+        assert_eq!(choose(&missing, Some("5"), i), None, "the fallback names no program");
+        // A mesh effect goes to the material its item's placement names; a volume effect waits.
+        let mesh = extension(&[("low", low), ("high", high)], "mesh");
+        assert_eq!(choose(&mesh, None, i).map(|c| c.placing), Some(Placing::Material));
+        let volume = extension(&[("low", low), ("high", high)], "volume").replace(r#""kind":"volume""#, r#""kind":"volume","density":4.0"#);
+        assert!(serde_json::from_str::<nucleus::shader_effect::Extension>(&volume).is_ok(), "{volume}");
+        assert_eq!(choose(&volume, None, i), None, "a volume effect waits for the Stage's volume mode");
     }
 
     #[test]
@@ -393,10 +403,10 @@ mod tests {
         let row = Row { key: 7, record: 7, rev: 1, values: smallvec::smallvec![(qty, Value::Float(-3.0)), (ext, Value::Text(extension(&[("low", low), ("high", high)], "surface").into()))] };
         d.c.bus.push_back(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub, rev: 1, total: 1, keys: Arc::from(vec![7u64]), window: 0..1, rows: Arc::from(vec![row]) })) });
         d.pump();
-        assert_eq!(sent.borrow().as_slice(), [Change::Show { item: 1, program: Arc::from(low), report: report(7, low) }], "the rule a quantity of −3 matches");
+        assert_eq!(sent.borrow().as_slice(), [Change::Show { item: 1, program: Arc::from(low), report: report(7, low), mesh: false }], "the rule a quantity of −3 matches");
         d.w().store_patch(&Patch { record: 7, rev: 2, field: qty, value: Value::Float(2.0) });
         d.pump();
-        assert_eq!(sent.borrow().last(), Some(&Change::Show { item: 1, program: Arc::from(high), report: report(7, high) }), "the fallback for 2");
+        assert_eq!(sent.borrow().last(), Some(&Change::Show { item: 1, program: Arc::from(high), report: report(7, high), mesh: false }), "the fallback for 2");
         d.c.bus.push_back(Envelope { stamp: 2, body: Body::Snapshot(Box::new(Snapshot { sub, rev: 2, total: 0, keys: Arc::from(Vec::<u64>::new()), window: 0..0, rows: Arc::from(Vec::<Row>::new()) })) });
         d.pump();
         assert_eq!(sent.borrow().last(), Some(&Change::Hide { item: 1 }), "the Record has no effect any more");

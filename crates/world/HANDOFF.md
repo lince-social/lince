@@ -20,6 +20,14 @@ are render's: any edit there is exact and agreed with render through `main` firs
 state of package F is also recorded in `crates/stage/HANDOFF.md` (render's section) and the Stage's
 `DECISIONS.md` (DR-12…DR-15, DR-21…DR-23, DR-43, and the 3D workstream's `DW-n`).
 
+## Made by the Program under main's one-off (28 November, while the 3D workstream is paused)
+
+- **`WorldSync::material_slot(material) -> Option<u16>`** (`records.rs`, beside `placements()`):
+  the World's slot of a material by its record's pid, read-only. For F5's albedo rule (the
+  Program's P-85): an effect shown as the material a card's placement names. A removed material's
+  slot goes to the next material (`free_materials`), so a caller that keeps a slot asks again
+  after every change of the records; the Program does, and remembers the pid with the slot.
+
 ## Made by Dynamics under main's one-off (27 November, while the 3D workstream is paused)
 
 - **A model's physics level follows its instance's scale** (DW-16 as meant: the coarsest level

@@ -1029,6 +1029,17 @@ path), and a snapshot build of the same commit writes the same path.
 
 ## The 3D workstream (`world`, from 26 November)
 
+**Made in the 3D workstream's files by the Program under main's one-off (round 12, 28 November):**
+`stage/spatial/install.rs` — `Stage::world_material(workspace, material) -> Option<(usize, u16)>`,
+read-only: the World of a spatial workspace and the slot of its material by the record's pid, for
+`show_effect_on_material` and `hide_material_effect` (F5's albedo rule, the Program's P-85). `None`
+for a workspace without a World, for one shown flat (its World kept for the way back), and for a
+material it does not have. A removed material's slot is the next material's: the Program asks
+again after every change of the workspace's records and hides an effect whose material is gone
+before anything else is shown. Tests: the Program's
+`world3d::tests::a_mesh_effect_shows_as_its_cards_material_and_never_on_the_one_that_takes_its_slot`
+(null Stage). With it, `lince-world`'s `WorldSync::material_slot`.
+
 **Made in the 3D workstream's files by render under main's one-off (round 12, 27 November):**
 `stage/spatial.rs` — a face's `UiEvent::Demand` carries the scale it is shown at (the projected
 logical px per logical px of its content, in eighth octaves, 1/8 to 8: `Spatial::row_scale`), sent

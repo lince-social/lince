@@ -601,6 +601,19 @@ impl<H: Host> Stage<H> {
         self.spatial.worlds.iter().position(|w| w.records.as_ref().is_some_and(|r| r.workspace == workspace))
     }
 
+    /// The World of spatial workspace `workspace` and the slot of its material `material` (the
+    /// record's pid), for `show_effect_on_material` and `hide_material_effect` (F5's albedo rule,
+    /// the Program's P-85). `None` for a flat workspace — one that has no World, or shows flat
+    /// now while its World is kept for the way back — and for a material it does not have.
+    /// A removed material's slot is the next material's: whoever shows an effect on a slot asks
+    /// again after every change of the workspace's records.
+    pub fn world_material(&self, workspace: u8, material: Pid) -> Option<(usize, u16)> {
+        let k = self.records_world(workspace)?;
+        self.shell.workspaces.get(workspace as usize)?.spatial.filter(|entry| entry.world == k)?;
+        let slot = self.spatial.worlds[k].records.as_ref()?.sync.material_slot(material)?;
+        Some((k, slot))
+    }
+
     /// The rows of `workspace` that show the placements `pids` (one pass over its rows).
     fn rows_of_pids(&self, workspace: u8, pids: impl Iterator<Item = Pid>) -> HashMap<Pid, Row> {
         let wanted: HashSet<Pid> = pids.collect();

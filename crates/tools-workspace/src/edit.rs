@@ -47,6 +47,10 @@ pub const DELETE_SELECTION: &str = "Delete selection";
 pub const GROUP: &str = "Group";
 pub const UNGROUP: &str = "Ungroup";
 pub const DETACH: &str = "Detach from group";
+/// The influence report's heading on the General page (IR1), and what its section says while
+/// no report is installed or nothing is its subject (IR6).
+pub const INFLUENCE: &str = "Rules affecting a Sand";
+pub const NO_SUBJECT: &str = "Select a Sand to inspect its evaluated rules.";
 /// What the selection section says with nothing selected.
 pub const NOTHING_SELECTED: &str = "Nothing selected. Click a Sand in edit mode to select it.";
 
@@ -357,14 +361,21 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
         m2.push(Op::SetSpatial { workspace, spatial: !spatial });
     });
     w.set_navigates(view, true);
-    // Inspection (EM45).
+    // Inspection (EM45, IN1): the Inspection tool's own toggles when the Program installed them
+    // (`lince_tool_hosts`, EL-57) — what they choose is that tool's view state, per canvas —, else
+    // the panel's five over the Program's settings.
     let row = look::row(w, page, 4.0);
-    for (k, kind) in Inspect::ALL.into_iter().enumerate() {
-        let (m1, m2) = (m.clone(), m.clone());
-        look::toggle(w, row, move |w| format!("{}: {}", kind.label(), if w.with(m1.settings, |s| s.inspect[k]) { "on" } else { "off" }).into(), move |w| {
-            let on = m2.settings_now(w).inspect[k];
-            m2.push(Op::Set(Setting::Inspect(kind, !on)));
-        });
+    match w.ext::<lince_tool_hosts::InspectionToggles>() {
+        Some(build) => (build.0)(w, row, workspace),
+        None => {
+            for (k, kind) in Inspect::ALL.into_iter().enumerate() {
+                let (m1, m2) = (m.clone(), m.clone());
+                look::toggle(w, row, move |w| format!("{}: {}", kind.label(), if w.with(m1.settings, |s| s.inspect[k]) { "on" } else { "off" }).into(), move |w| {
+                    let on = m2.settings_now(w).inspect[k];
+                    m2.push(Op::Set(Setting::Inspect(kind, !on)));
+                });
+            }
+        }
     }
     // Shader effects and appearance (EM46).
     setting_toggle(w, page, m, |s| format!("Shader effects: {}", on_off(s.shader_effects)), |s| Setting::ShaderEffects(!s.shader_effects));
@@ -430,10 +441,19 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
     let m1 = m.clone();
     let why = w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, DANGER), move |w| w.get(m1.refused).unwrap_or_else(|| Arc::from("")));
     w.semantics(why, Semantics { role: Role::Label, name: Some("Group refused".into()), live: Some(Live::Polite), ..Default::default() });
-    // Rules affecting a Sand: the influence report is its own element (EM48).
-    look::label(w, page, BODY, INK, "Rules affecting a Sand");
+    // Rules affecting a Sand (EM48, IR1): the heading and the note are the panel's; the report's
+    // text and controls are the influence report's, when the Program installed it
+    // (`lince_tool_hosts`, EL-57). Without it the section says what the report says with no
+    // subject (IR6).
+    look::label(w, page, BODY, INK, INFLUENCE);
     look::paragraph(w, page, SMALL, MUTED, "Click a Sand in edit mode. This explanation stays available while you adjust its Areas. Pauses stop Area effects, sounds and boundary changes. Submitted Record changes may still finish.");
-    look::paragraph(w, page, SMALL, MUTED, "Select a Sand to inspect its evaluated rules.");
+    let report = look::column(w, page, 4.0);
+    match w.ext::<lince_tool_hosts::InfluenceReport>() {
+        Some(build) => (build.0)(w, report, workspace),
+        None => {
+            look::paragraph(w, report, SMALL, MUTED, NO_SUBJECT);
+        }
+    }
     // Deletion confirmation (EM49, CF18–CF20).
     look::label(w, page, BODY, INK, "Deletion confirmation");
     let row = look::row(w, page, 8.0);

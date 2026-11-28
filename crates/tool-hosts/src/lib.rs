@@ -1,7 +1,8 @@
 //! The shapes of tools hosted inside other tools' views (P-74): the assertion editor in the
 //! Record card and in Records' full Record view, its draft mode in a creation form, the date
-//! picker of a Record's date fields, and later Life's work-timer field and logs and Boards'
-//! threads view.
+//! picker of a Record's date fields, Life's work-timer field and logs, Boards' threads view, and
+//! the pages and sections of the edit panel that another tool crate builds (Information,
+//! Inspection's toggles, the influence report).
 //!
 //! A tool that provides a part and the tool that hosts it never depend on each other. This crate
 //! holds only the keys and the handle traits between them, no logic, and depends on
@@ -53,6 +54,11 @@ pub type ForDateChoice = dyn Fn(&mut World, NodeIdx, &str, Rc<DayNow>, Rc<DayCho
 /// The call of a page of a panel that belongs to no Record: `(world, page)` builds the page's
 /// rows under `page`.
 pub type ForPage = dyn Fn(&mut World, NodeIdx);
+
+/// The call of a part built for the canvas of one Stage workspace: `(world, parent, workspace)`
+/// builds it under `parent`, `workspace` being the Stage's index of the workspace whose panel
+/// hosts it (the one `ShellEvent::CanvasZoom` and `ShellEvent::WorkspaceShown` name).
+pub type ForCanvas = dyn Fn(&mut World, NodeIdx, u8);
 
 /// The assertion editor in saved mode (Boards' E1–E48), hosted by the Record card and the full
 /// Record view: `(world, parent, record, editable)` builds it under `parent` for `record` — one
@@ -155,6 +161,36 @@ pub struct InformationPage(pub Rc<ForPage>);
 impl std::fmt::Debug for InformationPage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("InformationPage")
+    }
+}
+
+/// Inspection's toggles (Records' IN1–IN3), hosted by the edit panel's General page:
+/// `(world, row, workspace)` builds "Click", "Hover", "Groups", "Events" and "Hidden" under the
+/// page's row, for the canvas of the panel's workspace. Installed, it takes the place of the
+/// panel's own five toggles; what they choose is the provider's view state (off at every start,
+/// never saved, IN2). The element a click inspects comes from the Stage's selection, which any
+/// tool hears itself (`World::on_shell`: `ShellEvent::Selection`, `ShellEvent::Mode`).
+#[derive(Clone)]
+pub struct InspectionToggles(pub Rc<ForCanvas>);
+
+/// The influence report (Records' IR1, IR6–IR27), hosted by the edit panel's General page under
+/// its heading "Rules affecting a Sand" and its note: `(world, section, workspace)` builds the
+/// report's text and its controls for the canvas of the panel's workspace. Its subject (IR3) comes
+/// from the Stage's selection, which the provider hears itself (`World::on_shell`). With none
+/// installed the section says "Select a Sand to inspect its evaluated rules.". The report narrowed
+/// to one Area (IR2) gets a key of its own with the Areas page.
+#[derive(Clone)]
+pub struct InfluenceReport(pub Rc<ForCanvas>);
+
+impl std::fmt::Debug for InspectionToggles {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("InspectionToggles")
+    }
+}
+
+impl std::fmt::Debug for InfluenceReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("InfluenceReport")
     }
 }
 

@@ -568,6 +568,57 @@ fn em_the_information_tab_hosts_the_page_another_tool_builds() {
 }
 
 #[test]
+fn em_the_general_page_hosts_inspections_toggles_and_the_influence_report() {
+    // EM45, EM48 with EL-57: Inspection's five toggles and the influence report are another tool
+    // crate's parts of the General page (Records' IN1, IR1), built through the keys the Program
+    // installs; each is given the Stage workspace of the panel. Not installed, the panel shows its
+    // own toggles over the Program's settings and the report's line for no subject.
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let (mut rig, ws, _items) = start([1000.0, 1200.0], 1.0);
+    rig.w().set_edit_mode(true);
+    rig.pump();
+    // Not installed: the panel's own five toggles ask the Program; the section says its line.
+    for kind in lince_tools_workspace::model::Inspect::ALL {
+        assert!(rig.has(Role::Button, &format!("{}: off", kind.label())), "{}", kind.label());
+    }
+    rig.click(Role::Button, "Hover: off");
+    assert_eq!(program(&mut rig, &ws), vec![Op::Set(Setting::Inspect(lince_tools_workspace::model::Inspect::Hover, true))]);
+    assert!(rig.has(Role::Button, "Hover: on"));
+    assert!(rig.has(Role::Label, edit::INFLUENCE) && rig.has(Role::Label, edit::NO_SUBJECT));
+    // Installed: the provider's rows, each for the panel's workspace (0 here).
+    let asked: Rc<RefCell<Vec<(&'static str, u8)>>> = Rc::default();
+    let (a, b) = (asked.clone(), asked.clone());
+    rig.w().set_ext(Rc::new(lince_tool_hosts::InspectionToggles(Rc::new(move |w: &mut lince_content::world::World, row, workspace| {
+        a.borrow_mut().push(("toggles", workspace));
+        let m = a.clone();
+        lince_controls::look::button(w, row, "Click: off (Inspection)", move |_w| m.borrow_mut().push(("pressed", workspace)));
+    }))));
+    rig.w().set_ext(Rc::new(lince_tool_hosts::InfluenceReport(Rc::new(move |w: &mut lince_content::world::World, section, workspace| {
+        b.borrow_mut().push(("report", workspace));
+        lince_controls::look::paragraph(w, section, 14.0, lince_controls::look::INK, "Inspected Sand");
+        lince_controls::look::button(w, section, "Pause workspace rules", |_w| {});
+    }))));
+    // The page is built when its tab is chosen: another tab and back.
+    rig.click(Role::Button, "Workspaces");
+    rig.click(Role::Button, "General");
+    assert_eq!(*asked.borrow(), [("toggles", 0), ("report", 0)], "each built once, in the page's order, for the panel's workspace");
+    assert!(!rig.has(Role::Button, "Hover: on") && !rig.has(Role::Button, "Click: off"), "the panel's own toggles gave way");
+    assert!(!rig.has(Role::Label, edit::NO_SUBJECT));
+    // The toggles sit where the panel's were, between the view entry and the shader settings; the
+    // report under the panel's heading and note, before the deletion confirmation (IR1).
+    let y = |rig: &Rig, role, name: &str| rect(rig, role, name)[1];
+    assert!(y(&rig, Role::Button, edit::VIEW_FLAT) < y(&rig, Role::Button, "Click: off (Inspection)"));
+    assert!(y(&rig, Role::Button, "Click: off (Inspection)") < y(&rig, Role::Button, "Shader effects: On"));
+    assert!(y(&rig, Role::Label, edit::INFLUENCE) < y(&rig, Role::Label, "Inspected Sand"));
+    assert!(y(&rig, Role::Button, "Pause workspace rules") < y(&rig, Role::Label, "Deletion confirmation"));
+    // Their controls take presses like the panel's own, and ask the Program nothing.
+    rig.click(Role::Button, "Click: off (Inspection)");
+    assert_eq!(asked.borrow().last(), Some(&("pressed", 0)));
+    assert!(program(&mut rig, &ws).is_empty());
+}
+
+#[test]
 fn em_group_buttons_run_the_stages_commands_and_say_why_one_was_refused() {
     use lince_content::vocab::command;
     let (mut rig, _ws, _items) = start([1280.0, 1600.0], 1.0);

@@ -27,6 +27,7 @@
 //! | [`refused`] | the notice of a refused command's reason |
 //! | [`tabs`] | the tabs of a compact group, in the band at the top of its tile |
 //! | [`switcher`] | the list of the most-recently-used switcher |
+//! | [`item`] | the selected item's tools: the action bar, Item controls, Record properties, the choosers |
 //!
 //! The Program installs the tools once ([`Workspace::install`]), seeds a new workspace's saved
 //! scene with [`Workspace::defaults`], gives each item the builder of its kind
@@ -36,6 +37,7 @@
 pub mod areas;
 pub mod confirm;
 pub mod edit;
+pub mod item;
 pub mod keys;
 pub mod model;
 pub mod overview;
@@ -212,6 +214,9 @@ impl Workspace {
             }
         }));
         w.within(scope, |w| ws.listen(w));
+        // The tools of the selected item: the action bar, Item controls and their choosers
+        // (`item`; they hear the Stage after the listener above, so the model is current).
+        item::install(w, scope, &ws.shared.model, &ws.shared.panel, &ws.shared.tabs);
         // A program not responding is said by a notice of its own while it is (EL-46).
         let (m, st) = (ws.shared.model.clone(), ws.shared.responding.clone());
         w.within(scope, |w| responding::follow(w, m, st));

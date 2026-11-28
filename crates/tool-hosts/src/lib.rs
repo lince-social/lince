@@ -411,3 +411,40 @@ impl std::fmt::Debug for DroppedSands {
 /// Program places the model when it hears the chooser's event.
 #[derive(Clone, Copy, Debug)]
 pub struct DroppedModels;
+
+/// The call of a part built for one element: `(world, parent, item)` builds it under `parent` for
+/// the element `item`.
+pub type ForItem = dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId);
+
+/// A Sand's own settings (the Sands' `settings::panel`), hosted by the workspace tools' Item
+/// controls for the selected element: `(world, parent, item)` builds "Wrap text", "Overflow",
+/// "Reset", the text areas and a Square's name and events under `parent` when `item` is a Sand,
+/// and nothing when it is not. With none installed the panel shows no Sand section.
+#[derive(Clone)]
+pub struct SandSettings(pub Rc<ForItem>);
+
+/// The uid of the Record attached to an element or a window, tracked (`None`: none attached).
+pub type AttachedRecord = dyn Fn(&mut World, lince_content::vocab::Placed) -> Option<Arc<str>>;
+/// Attaches the Record a typed uid names to an element or a window; `Err` says why not.
+pub type AttachRecord = dyn Fn(&mut World, lince_content::vocab::Placed, &str) -> Result<(), Arc<str>>;
+/// A call about one element or window.
+pub type ForPlaced = dyn Fn(&mut World, lince_content::vocab::Placed);
+/// A part built for one element or window: `(world, parent, target)`.
+pub type ForPlacedIn = dyn Fn(&mut World, NodeIdx, lince_content::vocab::Placed);
+
+/// A Record's properties attached to any element or program window (the old interface's Item
+/// properties), hosted by the workspace tools' Item controls on its "Record properties" page.
+/// The Program keeps which Record is attached to what and reads the Record through the adapter;
+/// the page builds the field, the buttons and the status itself. With none installed the page
+/// says Record properties are not available.
+#[derive(Clone)]
+pub struct ItemRecords {
+    /// The attached Record's uid (tracked: the page follows an attachment made elsewhere).
+    pub attached: Rc<AttachedRecord>,
+    pub attach: Rc<AttachRecord>,
+    pub detach: Rc<ForPlaced>,
+    /// Opens the attached Record's full view.
+    pub open: Rc<ForPlaced>,
+    /// Builds the attached Record's values under a parent, kept live while those rows exist.
+    pub properties: Rc<ForPlacedIn>,
+}

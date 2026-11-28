@@ -1,0 +1,227 @@
+//! The item action bar (parity EM26–EM29; EL-59): in edit mode, a row of buttons beside the
+//! subject — above it, or below when there is no room (the Stage's popup placement, which keeps
+//! it against the element while the element moves) — or on the top edge of a selected program
+//! window (`World::pin_to_window`).
+//!
+//! The Stage closes every popup at a press outside them and their controls: the bar is put back
+//! in the same turn while its subject stands (`dismissed`), so a press on the edit panel does
+//! not lose it. A subject whose rows are not built (too small on the screen to be Live) has no
+//! box to stand against, and the bar waits for the next change of the selection.
+//!
+//! The buttons are short words; each one's full name is its accessible name and its tooltip.
+//! What a button asks is a Stage command on the selection (`World::stage_command`), so a
+//! refusal comes back with its reason: the group commands' on the panel's General page and in
+//! Item controls, the others' in the notice.
+
+use super::{controls, ItemTools};
+use crate::areas::Areas;
+use crate::edit::Tab;
+use lince_content::reactive::RtExt;
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::style::{Align, LayoutStyle, Sizing};
+use lince_content::vocab::{command, layer, ItemId, Placed, PopupSide, Pose, Visible};
+use lince_content::world::{BodyHit, Builder, DeclareAt, World};
+use lince_controls::look::{self, ACCENT, DANGER, SMALL};
+use std::cell::Cell;
+use std::rc::Rc;
+
+/// The element's stored title and the bar's accessible name.
+pub const TITLE: &str = "Item actions";
+/// The bar's box: wide enough for every button; only its card draws and takes presses.
+pub const SIZE: [f32; 2] = [800.0, 36.0];
+/// Between a program window's top edge and the bar.
+pub const GAP: f32 = 8.0;
+
+/// A button of the bar: its caption, its full name, and the Stage command it runs.
+pub const PIN: (&str, &str, u32) = ("Pin", "Pin to screen / Unpin from screen", command::PIN_TOGGLE);
+pub const ORDER: [(&str, &str, u32); 4] =
+    [("Front", "Bring to front", command::BRING_TO_FRONT), ("Forward", "Bring forward", command::BRING_FORWARD), ("Backward", "Send backward", command::SEND_BACKWARD), ("Back", "Send to back", command::SEND_TO_BACK)];
+pub const DELETE: (&str, &str, u32) = ("Delete", "Delete", command::DELETE_SELECTION);
+pub const GROUP: (&str, &str, u32) = ("Group", "Group selected Sands", command::GROUP);
+pub const UNGROUP: (&str, &str, u32) = ("Ungroup", "Ungroup Sands", command::UNGROUP);
+pub const DETACH: (&str, &str, u32) = ("Detach", "Ungroup this component", command::DETACH);
+/// The buttons that open the panel's pages and the edit panel's Areas tab.
+pub const LAYOUT: (&str, &str) = ("Layout", "Layout: size, growth, scrolling and parent");
+pub const AREA: (&str, &str) = ("Area", "Configure this area and its behaviors");
+pub const RECORD: (&str, &str) = ("Record", "Record properties");
+
+/// What the bar keeps apart from its rows.
+pub struct BarState {
+    /// The bar while it is there.
+    pub item: Cell<Option<ItemId>>,
+    /// What it stands against, and whether the Stage shows it there.
+    anchored: Cell<Option<Placed>>,
+    shown: Cell<bool>,
+    workspace: Cell<u8>,
+    /// A closed bar's id, the turn it closed in and its workspace: the next bar in the same
+    /// workspace takes it (the Stage never recycles a placement's row).
+    free: Cell<Option<(ItemId, u64, u8)>>,
+}
+
+impl BarState {
+    pub fn new() -> BarState {
+        BarState { item: Cell::new(None), anchored: Cell::new(None), shown: Cell::new(false), workspace: Cell::new(0), free: Cell::new(None) }
+    }
+
+    /// What the bar stands against while the Stage shows it (tests).
+    pub fn anchored(&self) -> Option<Placed> {
+        self.anchored.get().filter(|_| self.shown.get())
+    }
+}
+
+impl Default for BarState {
+    fn default() -> Self {
+        BarState::new()
+    }
+}
+
+/// Puts the bar against `target` (made if it is not there), or closes it for none.
+pub fn place(w: &mut World, t: &Rc<ItemTools>, target: Option<Placed>) {
+    let st = &t.bar;
+    let Some(target) = target else {
+        close(w, st);
+        return;
+    };
+    let workspace = t.model.notice_workspace(w);
+    if st.item.get().is_some() && st.workspace.get() != workspace {
+        close(w, st);
+    }
+    if st.item.get().is_some() && st.anchored.get() == Some(target) {
+        // Where it is already; one the Stage hid for good (its window unmapped) stays hidden
+        // until the subject changes.
+        return;
+    }
+    let item = match st.item.get() {
+        Some(item) => item,
+        None => open(w, t, workspace),
+    };
+    st.anchored.set(Some(target));
+    st.shown.set(anchor(w, item, target));
+}
+
+/// Asks the Stage to place the bar against `target`. False when an element has no rows to stand
+/// against: the bar hides.
+fn anchor(w: &mut World, item: ItemId, target: Placed) -> bool {
+    match target {
+        Placed::Item(subject) => {
+            let root = w.items.get(&subject).map_or(NIL, |it| it.root);
+            if root != NIL && w.rows.is_live(root) && w.popup(item, root, SIZE, PopupSide::Above, layer::PANEL) {
+                return true;
+            }
+            w.close_popup(item);
+            false
+        }
+        Placed::Window(window) => {
+            // Shown before pinned, so a window already gone hides it.
+            w.set_visible(item, Visible::Shown(true));
+            w.pin_to_window(item, window, [0.5, 0.0], [0.0, -(SIZE[1] + GAP)]);
+            true
+        }
+    }
+}
+
+fn open(w: &mut World, t: &Rc<ItemTools>, workspace: u8) -> ItemId {
+    let st = &t.bar;
+    let now = w.now_ns;
+    let item = match st.free.get() {
+        Some((id, at, ws)) if at != now && ws == workspace => {
+            st.free.set(None);
+            id
+        }
+        _ => w.alloc_item().unwrap_or_else(lince_controls::screen::next_item),
+    };
+    st.item.set(Some(item));
+    st.workspace.set(workspace);
+    w.declare(item, TITLE, builder(t.clone()), DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: SIZE, layer: layer::PANEL });
+    w.build_item(item);
+    item
+}
+
+/// Closes the bar: its rows go, its id serves the next one.
+pub fn close(w: &mut World, st: &BarState) {
+    st.anchored.set(None);
+    st.shown.set(false);
+    let Some(item) = st.item.take() else { return };
+    w.dismiss(item);
+    w.remove_item(item);
+    st.free.set(Some((item, w.now_ns, st.workspace.get())));
+}
+
+/// The Stage hid element `popup` (`ShellEvent::PopupDismissed`): the bar hidden by a press
+/// beside it goes back against its element; one whose window unmapped stays hidden.
+pub fn dismissed(w: &mut World, t: &Rc<ItemTools>, popup: ItemId) {
+    let st = &t.bar;
+    if st.item.get() != Some(popup) {
+        return;
+    }
+    st.shown.set(false);
+    if let Some(target @ Placed::Item(_)) = st.anchored.get()
+        && t.subject(w) == Some(target)
+    {
+        st.shown.set(anchor(w, popup, target));
+    }
+}
+
+/// A button of the bar: a short caption, its full name as accessible name and tooltip.
+fn button(w: &mut World, parent: NodeIdx, caption: &str, name: &str, colour: u32, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle::default().pad(4.0), look::text(SMALL, colour), caption);
+    look::make_button(w, n, Some(name.into()), f);
+    look::tip(w, n, name, false);
+    n
+}
+
+fn command_button(w: &mut World, parent: NodeIdx, (caption, name, cmd): (&str, &str, u32), colour: u32) -> NodeIdx {
+    button(w, parent, caption, name, colour, move |w| w.stage_command(cmd))
+}
+
+/// The bar's builder: its card, and the buttons that apply to the subject, built again when the
+/// subject or the number selected changes.
+fn builder(t: Rc<ItemTools>) -> Builder {
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        // Only the buttons take presses: beside them the canvas shows and is pressed.
+        if let Some(it) = w.items.get_mut(&item) {
+            it.body = BodyHit::None;
+        }
+        w.set_layout(root, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre));
+        let card = w.node(root, NodeKind::Box, LayoutStyle { padding: [2.0, 6.0, 2.0, 6.0], ..LayoutStyle::row().gap(2.0).align(Align::Start, Align::Centre) }, look::floating_visual());
+        w.semantics(card, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
+        let t = t.clone();
+        w.effect(move |w| {
+            let target = w.get(t.target);
+            let several = w.with(t.count, |c| *c > 1);
+            let Some(target) = target else { return };
+            w.untrack(|w| buttons(w, card, &t, target, several));
+        });
+    })
+}
+
+fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, several: bool) {
+    let tools = t.clone();
+    button(w, card, LAYOUT.0, LAYOUT.1, ACCENT, move |w| controls::open_page(w, &tools, controls::Page::Controls));
+    // An Area the user drew is configured on the edit panel's Areas tab, which follows the
+    // selection; anything else is pinned and ordered here.
+    let area = match target {
+        Placed::Item(i) => w.ext::<Areas>().is_some_and(|a| a.entry(i).is_some()),
+        Placed::Window(_) => false,
+    };
+    if area {
+        let tab = t.panel.tab;
+        button(w, card, AREA.0, AREA.1, ACCENT, move |w| w.set(tab, Tab::Areas));
+    }
+    let tools = t.clone();
+    button(w, card, RECORD.0, RECORD.1, ACCENT, move |w| controls::open_page(w, &tools, controls::Page::Record));
+    if !area {
+        command_button(w, card, PIN, ACCENT);
+        for b in ORDER {
+            command_button(w, card, b, ACCENT);
+        }
+    }
+    command_button(w, card, DELETE, DANGER);
+    if matches!(target, Placed::Item(_)) {
+        if several {
+            command_button(w, card, GROUP, ACCENT);
+        }
+        command_button(w, card, UNGROUP, ACCENT);
+        command_button(w, card, DETACH, ACCENT);
+    }
+}

@@ -10,6 +10,7 @@
 //! | --- | --- |
 //! | [`sand`] | the Square and its text areas: empty space, a button that sends its event, a click that shows or hides other Squares, hover events, static and editable text |
 //! | [`media`] | the Image Sand, the Link Sand, a dropped picture's preview |
+//! | [`settings`] | a Sand's own settings and its text page, as rows the workspace tools' Item controls host |
 //!
 //! The Program installs them once ([`Sands::install`]) and declares each item with
 //! [`Sands::declare`], which makes the item's kept state at once: a Square hears the event that
@@ -17,6 +18,7 @@
 
 pub mod media;
 pub mod sand;
+pub mod settings;
 
 use lince_content::rows::NodeIdx;
 use lince_content::vocab::ItemId;

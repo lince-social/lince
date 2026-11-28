@@ -62,10 +62,12 @@ pub enum Control {
     ZoomOut,
     Percent,
     ZoomIn,
+    /// Focus / Unfocus: the Stage's `focus.toggle` (`command::FOCUS_TOGGLE`).
+    Focus,
 }
 
 /// The controls after the Edit toggle and their widths.
-pub const CONTROLS: [(Control, f32); 7] = [(Control::Tiling, 96.0), (Control::Recenter, 92.0), (Control::View, 60.0), (Control::BringHere, 104.0), (Control::ZoomOut, 40.0), (Control::Percent, 72.0), (Control::ZoomIn, 40.0)];
+pub const CONTROLS: [(Control, f32); 8] = [(Control::Tiling, 96.0), (Control::Recenter, 92.0), (Control::View, 60.0), (Control::BringHere, 104.0), (Control::ZoomOut, 40.0), (Control::Percent, 72.0), (Control::ZoomIn, 40.0), (Control::Focus, 64.0)];
 /// Between two controls of the row.
 pub const GAP: f32 = 6.0;
 /// The "More controls" button, which opens the controls that do not fit.
@@ -212,6 +214,17 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
             look::tip(w, pct, RESET_ZOOM, true);
             pct
         }
+        Control::Focus => {
+            // The keyboard given up and the camera's follow stopped, or, with the keyboard on
+            // nothing, given to the selected (else the last used, else the nearest) element or
+            // window with the camera following (stage DS-113). The Stage holds which it is.
+            let b = control(w, parent, width);
+            w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), "Focus");
+            look::make_button(w, b, Some(FOCUS.into()), |w| w.stage_command(lince_content::vocab::command::FOCUS_TOGGLE));
+            w.set_navigates(b, true);
+            look::tip(w, b, FOCUS, true);
+            b
+        }
         Control::Recenter | Control::BringHere | Control::ZoomOut | Control::ZoomIn => {
             let (label, name, op) = match c {
                 Control::Recenter => ("Recenter", "Recenter", CameraOp::Recenter),
@@ -248,6 +261,9 @@ fn open_more(w: &mut World, more: NodeIdx, k: usize, m: &Rc<Model>, item: ItemId
     });
     lince_controls::popup::open(w, more, lince_controls::popup::PopupDef { title: MORE.into(), size, side: lince_content::vocab::PopupSide::Above, layer: lince_content::vocab::layer::MENU }, build, None);
 }
+
+/// The Focus control's name and tooltip.
+pub const FOCUS: &str = "Focus / Unfocus";
 
 /// The zoom percentage's name (CC14).
 pub const RESET_ZOOM: &str = "Reset zoom to 100%";

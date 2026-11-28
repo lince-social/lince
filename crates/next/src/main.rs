@@ -75,6 +75,7 @@ mod licences;
 mod ide;
 mod insight;
 mod instinct;
+mod item_properties;
 mod life;
 mod memory;
 mod mirror;

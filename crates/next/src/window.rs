@@ -1273,6 +1273,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // Insight (P-69): the edit panel's Information page, Inspection's toggles and the influence report.
         crate::insight::install(&mut c.w, park_session, content_uids.clone());
         crate::insight::hear_restart(&mut c.w, park_session, content_restart);
+        // A Record's properties attached to an element or a window (Item controls' page).
+        crate::item_properties::install(&mut c.w, content_uids.clone());
         crate::spaces::tools::install(&mut c.w, content_uids.clone());
         crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
         // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool

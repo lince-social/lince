@@ -19,7 +19,7 @@ const QUERY:&str=crate::tool_settings::key::KANBAN_QUERY;
 const SOURCE:&str="kanban.source";
 const REMOTE:&str="kanban.remote-organ";
 const MATERIALIZED:&str="kanban.placements";
-pub(crate) use live::{declare,declare_region,projected,ProjectedBoard,ProjectedColumn};
+pub(crate) use live::{declare,declare_region,projected};
 
 #[derive(Clone,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]

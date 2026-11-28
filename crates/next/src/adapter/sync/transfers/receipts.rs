@@ -81,7 +81,7 @@ pub(super) fn prepare_form(transfer: &Value, occurrence: &Value, person: &str) -
                         "{} {} · {}",
                         model::human(&text(content, "role")),
                         model::human(&text(content, "kind")),
-                        display(
+                        model::display(
                             content
                                 .get("quantity")
                                 .unwrap_or(&content["terms"]["requested"])

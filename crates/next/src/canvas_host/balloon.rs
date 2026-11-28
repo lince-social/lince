@@ -2,7 +2,7 @@ use super::*;
 use lince_components::composition::{CompositionDef,composition_in};
 use lince_content::{reactive::RtExt,rows::NodeIdx,style::{LayoutStyle,Sizing},vocab::ItemId,world::World};
 use lince_controls::look;
-use lince_scene::{Area,Content,NewPlacement,Placement,PlacementValue,WorldPos,ZAt};
+use lince_scene::{Area,Content,NewPlacement,Placement,PlacementValue,ZAt};
 use nucleus::component::{ComponentState,Presentation};
 use std::rc::Rc;
 

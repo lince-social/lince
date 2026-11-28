@@ -199,6 +199,8 @@ fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+// The Sound Area Castle filters its own list (`lince_tools_media::area`), which cannot name this crate.
+#[allow(dead_code)]
 pub fn suggestions<'a>(paths: &'a [String], query: &str) -> Vec<&'a str> {
     let query = query.trim();
     if query.is_empty() {

@@ -31,7 +31,7 @@ pub fn remember(w: &mut World, item: ItemId, saved: &[(Text, Value)], spec: Sign
         let sounds = w.signal(sounds);
         let note = w.signal(Arc::<str>::from(""));
         registry.0.borrow_mut().insert(item, sounds);
-        let mut previous = [(None, Arc::<str>::from("")), (None, Arc::<str>::from(""))];
+        let previous = [(None, Arc::<str>::from("")), (None, Arc::<str>::from(""))];
         w.on_shell(Rc::new({
             let previous = RefCell::new(previous);
             move |w, event| {

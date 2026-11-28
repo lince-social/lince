@@ -12,7 +12,7 @@ use cell::CellRuntime;
 use engine::{actions::Action,file_grants::{GrantToken,Mode,Scope}};
 use lince_tools_sync::{self as ui,Page,Request};
 use serde_json::{json,Value};
-use std::{path::{Path,PathBuf},sync::Arc,time::Duration};
+use std::{path::PathBuf,sync::Arc,time::Duration};
 use tokio::sync::Mutex;
 #[derive(Clone,Default)]
 pub(crate) struct Sessions(Arc<Mutex<workspace::Connections>>,Option<PathBuf>,Arc<Mutex<engine::file_sync::FileSyncState>>);

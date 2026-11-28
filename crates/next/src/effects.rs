@@ -445,7 +445,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
             if let Some(local) = a.filter(|a| a.quantity_only && explicit.is_some()) {
                 if !local.source.is_empty() {
                     let inputs = Inputs::new(size, nucleus::shader_effect::gpu_quantity(value.quantity.as_deref()));
-                    out.insert(item, (Arc::from(program(&local.source, inputs)), report(item, &local.source), false, frozen));
+                    out.insert(item, (Arc::from(program(&local.source, inputs)), report(record.unwrap_or(0), &local.source), false, frozen));
                 }
                 continue;
             }

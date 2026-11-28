@@ -55,7 +55,7 @@ pub(super) fn preview(surfaces:&BTreeMap<String,Surface>)->Option<Arc<[u8]>>{
     let palette=[Rgb([82,171,177]),Rgb([229,154,99]),Rgb([142,127,186]),Rgb([137,166,105])];
     for (index,surface) in surfaces.values().take(8).enumerate(){
         let oy=index as u32*HEIGHT;
-        let inverse=surface.quad.matrix().ok().map(|m|m.inverse());
+        let inverse=surface.quad.matrix().ok().map(|m|glam::DMat3::from_cols_array(&m.inverse().to_cols_array()));
         let mut parts=surface.parts.iter().peekable();
         for (i,corners) in surface.bounds.iter().enumerate(){
             paint(&mut frame,oy,corners,palette[i%palette.len()],surface.images.get(&i),inverse.as_ref());

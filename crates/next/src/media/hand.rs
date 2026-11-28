@@ -1,7 +1,7 @@
 //! Camera and inference are opt-in for this placement and end with its view. The classifier
 //! sees only its newest frame. Each output gesture is tied to the live placement and its run.
 use lince_av::camera::{Camera,CameraState};
-use lince_content::{image::ImageFit,media::MediaSource,reactive::{RtExt,Signal},rows::NodeIdx,style::{LayoutStyle,Sizing,Visual},runs::RunState,vocab::ItemId,world::World};
+use lince_content::{image::ImageFit,media::MediaSource,reactive::{RtExt,Signal},style::{LayoutStyle,Sizing,Visual},runs::RunState,vocab::ItemId,world::World};
 use lince_controls::look;
 use lince_hand_input::{HandTracker,HeadRelativePan,PointerGesture,PointerTracker};
 use lince_stage::{host::Host,stage::{Stage,input::HandMotion}};

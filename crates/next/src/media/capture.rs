@@ -1,6 +1,6 @@
 //! Privacy settings use the same Stage placement identity for inspect, comparison and save.
 //! A window also names its Wayland surface so a recycled Stage slot cannot acquire its grant.
-use crate::{adding::Adder, programs::Programs, store::Placing};
+use crate::{programs::Programs, store::Placing};
 use lince_content::{jobs::Poster, reactive::{RtExt, Signal}, rows::NodeIdx, world::{ShellEvent, World}};
 use lince_controls::look;
 use lince_scene::Pid;

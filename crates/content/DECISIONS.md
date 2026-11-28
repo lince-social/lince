@@ -1132,6 +1132,19 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   `a_long_lists_rows_come_in_steps_those_in_view_first`; the stage double records each step's time
   (`StageDouble::steps`).
 
+- **C-124 — A subscription issued again can keep its rows until the new answer** (main's item
+  from Life's LF-11: the Time Castle's window slides by re-issuing its query about every five
+  minutes, and the store emptied a re-issued subscription until its new snapshot, so the face would
+  flash empty; Life kept its entries itself). **Reading:** `World::keep_rows_on_reissue(sub)` (for
+  the subscription's life, across re-issues; it may be set before opening): issued again, the
+  subscription keeps its keys, Records, total, groups and revision — so a change of the previous
+  answer still in flight applies to what is shown, instead of asking for a resynchronisation — and
+  `SubState::reissued` says a newer answer is on its way (its readers are told once, so a tool may
+  show "Updating…"); the new snapshot replaces the rows whole, with the one `Splice` a host applies.
+  **An option, not the default:** something relies on the emptying — Records' "Refresh Record"
+  shows "Loading Record…" until the answer — so the default stays. Test `store::tests`
+  `a_reissued_subscription_keeps_its_rows_until_the_new_answer_when_asked`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

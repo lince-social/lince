@@ -154,6 +154,9 @@ pub struct SubState {
     pub pause_with_rows: bool,
     /// Paused: the backend sends nothing live until it is resumed.
     pub paused: bool,
+    /// Issued again while keeping its rows ([`World::keep_rows_on_reissue`]): the rows shown are
+    /// the previous answer's until the new one lands (C-124).
+    pub reissued: bool,
 }
 
 /// Counters (`05f` §3: cost per change; tests assert bounds on them).
@@ -203,6 +206,8 @@ pub struct Store {
     pub turn: u64,
     /// Signals of subscriptions read before they were opened.
     early: FxHashMap<SubId, SignalId>,
+    /// Subscriptions that keep their rows when issued again (C-124).
+    keep_rows: rustc_hash::FxHashSet<SubId>,
     /// The next id of a subscription Content opens itself ([`World::own_sub`]).
     next_own_sub: SubId,
     /// Long work the user can Stop, by id from the mutations' counter ([`World::run`], C-122).
@@ -216,7 +221,7 @@ pub const OWN_SUBS: SubId = 0x8000_0000;
 
 impl Default for Store {
     fn default() -> Self {
-        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), saved_waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), next_own_sub: OWN_SUBS, runs: crate::runs::Runs::default(), stats: StoreStats::default() }
+        Store { records: FxHashMap::default(), sessions: FxHashMap::default(), pending: VecDeque::new(), next_mutation: 1, subs: FxHashMap::default(), out: Vec::new(), messages: Vec::new(), errors: FxHashMap::default(), scope: None, receipts: Vec::new(), acked: Vec::new(), waiters: FxHashMap::default(), saved_waiters: FxHashMap::default(), receipt_states: FxHashMap::default(), receipt_sig: None, next_fetch: 1, fetched: FxHashMap::default(), landed: Vec::new(), fetch_sig: None, turn: 0, early: FxHashMap::default(), keep_rows: Default::default(), next_own_sub: OWN_SUBS, runs: crate::runs::Runs::default(), stats: StoreStats::default() }
     }
 }
 
@@ -628,19 +633,48 @@ impl World {
     }
 
     /// Opens a subscription: the request goes to the backend; rows arrive as a snapshot. Opening
-    /// one that is open issues it again from nothing (its owner stays).
+    /// one that is open issues it again from nothing (its owner stays) — or, for one that keeps
+    /// its rows ([`World::keep_rows_on_reissue`]), with the previous answer shown until the new
+    /// one lands.
     pub fn subscribe(&mut self, sub: SubId, query: Arc<str>, demand: SubDemand) {
         let signal = self.sub_signal(sub);
         self.store.early.remove(&sub);
-        let (owner, pause_with_rows) = self.store.subs.get(&sub).map_or((None, false), |s| (s.owner, s.pause_with_rows));
-        let old = self.store.subs.insert(sub, SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None, groups: None, query: query.clone(), demand: demand.clone(), owner, pause_with_rows, paused: false });
-        if let Some(old) = old
-            && !old.keys.is_empty()
-        {
-            // Readers see the empty result until the new snapshot.
-            self.notify(signal);
+        let keep = self.store.keep_rows.contains(&sub);
+        let fresh = SubState { rev: 0, keys: Vec::new(), records: FxHashMap::default(), total: 0, ops: Vec::new(), signal, catching_up: false, closed: None, groups: None, query: query.clone(), demand: demand.clone(), owner: None, pause_with_rows: false, paused: false, reissued: false };
+        match self.store.subs.get_mut(&sub) {
+            // Issued again keeping its rows: the same keys, Records, total and groups (and the
+            // revision, so a change of the previous answer still in flight applies to what is
+            // shown) until the new snapshot replaces them (C-124).
+            Some(s) if keep => {
+                s.query = query.clone();
+                s.demand = demand.clone();
+                s.closed = None;
+                s.catching_up = false;
+                s.paused = false;
+                s.reissued = true;
+                self.notify(signal);
+            }
+            Some(s) => {
+                let had_rows = !s.keys.is_empty();
+                *s = SubState { owner: s.owner, pause_with_rows: s.pause_with_rows, ..fresh };
+                if had_rows {
+                    // Readers see the empty result until the new snapshot.
+                    self.notify(signal);
+                }
+            }
+            None => {
+                self.store.subs.insert(sub, fresh);
+            }
         }
         self.store.out.push(Request::Subscribe { sub, query, demand });
+    }
+
+    /// Subscription `sub` keeps showing its rows when it is issued again — a window that slides,
+    /// a filter being typed — until the new answer lands, instead of showing nothing meanwhile
+    /// (C-124); `SubState::reissued` says a newer answer is on its way. For the subscription's
+    /// life, across re-issues; it may be set before the subscription is opened.
+    pub fn keep_rows_on_reissue(&mut self, sub: SubId) {
+        self.store.keep_rows.insert(sub);
     }
 
     /// A subscription id of Content's own range ([`OWN_SUBS`]), never used before: for a query a
@@ -694,6 +728,7 @@ impl World {
 
     /// Ends a subscription: the backend stops, and its rows go from the store's index.
     pub fn unsubscribe(&mut self, sub: SubId) {
+        self.store.keep_rows.remove(&sub);
         if let Some(s) = self.store.subs.remove(&sub) {
             // Its readers keep the signal: a later subscription with this id reaches them.
             self.store.early.insert(sub, s.signal);
@@ -743,6 +778,7 @@ impl World {
         s.rev = sn.rev;
         s.total = sn.total;
         s.catching_up = false;
+        s.reissued = false;
         self.store.acked.push((sn.sub, sn.rev));
         let Some(s) = self.store.subs.get_mut(&sn.sub) else {
             return;
@@ -1092,6 +1128,49 @@ mod tests {
         assert_eq!(w.receipt(id2), Some(crate::store::ReceiptState::Refused("no".into())));
         w.prune_receipts(1_000);
         assert_eq!(w.receipt(id2), None, "final states go after 64 turns");
+    }
+
+    /// C-124: a subscription that keeps its rows shows the previous answer while it is issued
+    /// again (a window that slides), a change of that answer still in flight applies, and the new
+    /// answer replaces it whole; without the option it shows nothing meanwhile.
+    #[test]
+    fn a_reissued_subscription_keeps_its_rows_until_the_new_answer_when_asked() {
+        let mut w = world();
+        let demand = SubDemand { live: true, window: 0..200, fields: Arc::from(vec![TITLE, QTY]), keys_only: false };
+        let snap = |sub: SubId, rev: u64, keys: Vec<RowKey>| Envelope { stamp: rev, body: Body::Snapshot(Box::new(Snapshot { sub, rev, total: keys.len() as u32, keys: Arc::from(keys.clone()), window: 0..keys.len() as u32, rows: Arc::from(keys.iter().map(|k| row(*k, "x", 0, rev)).collect::<Vec<_>>()) })) };
+        w.keep_rows_on_reissue(7);
+        w.subscribe(7, "window 09:00".into(), demand.clone());
+        w.apply_envelope(&snap(7, 5, vec![10, 11]));
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let s2 = seen.clone();
+        w.effect(move |w| {
+            let k = w.sub_keys(7);
+            s2.borrow_mut().push(k);
+        });
+        w.take_ops(7);
+        w.subscribe(7, "window 09:05".into(), demand.clone());
+        w.flush();
+        assert_eq!(seen.borrow().last().cloned(), Some(vec![10, 11]), "the previous answer stays");
+        assert!(w.store.subs[&7].reissued);
+        assert!(matches!(w.store.out.last(), Some(Request::Subscribe { sub: 7, query, .. }) if &**query == "window 09:05"));
+        // A change of the previous answer still in flight applies to what is shown.
+        w.apply_envelope(&Envelope { stamp: 6, body: Body::Delta(Box::new(Delta { sub: 7, base: 5, rev: 6, total: 1, list: smallvec![ListOp::Remove { at: 1 }], patches: smallvec![] })) });
+        w.flush();
+        assert_eq!(seen.borrow().last().cloned(), Some(vec![10]));
+        assert_eq!(w.store.stats.resyncs, 0);
+        // The new answer replaces it whole, with the operation a host applies.
+        w.take_ops(7);
+        w.apply_envelope(&snap(7, 1, vec![12, 13]));
+        w.flush();
+        assert_eq!(seen.borrow().last().cloned(), Some(vec![12, 13]));
+        assert!(!w.store.subs[&7].reissued);
+        assert_eq!(w.take_ops(7), vec![ListOp::Splice { at: 0, remove: 1, insert: Arc::from(vec![12, 13]) }]);
+        // Without the option, a subscription issued again shows nothing meanwhile.
+        w.subscribe(8, "window 09:00".into(), demand.clone());
+        w.apply_envelope(&snap(8, 5, vec![20]));
+        w.subscribe(8, "window 09:05".into(), demand);
+        assert!(w.sub_keys(8).is_empty());
+        assert!(!w.store.subs[&8].reissued);
     }
 
     /// Fetches: asked, answered with shared bytes, forgotten when taken or no longer wanted.

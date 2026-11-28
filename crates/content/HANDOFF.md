@@ -30,6 +30,11 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`â
   step's time; `load markdown_open` measures a 2,000-block body opening. Test `protocol`
   `a_long_lists_rows_come_in_steps_those_in_view_first`.
 
+- **A re-issued subscription can keep its rows** (C-124, main's item from Life's LF-11):
+  `World::keep_rows_on_reissue(sub)`; the previous answer stays shown until the new one lands
+  (`SubState::reissued` meanwhile). Opt-in: the default still empties (Records' "Refresh Record"
+  relies on it). Test `store::tests::a_reissued_subscription_keeps_its_rows_until_the_new_answer_when_asked`.
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

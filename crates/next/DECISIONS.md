@@ -1581,3 +1581,27 @@ requirement needs it).
     show from the next start, which a notice says.
   - Not yet: the notice's Show action (Content's notices carry no action yet), and the palette's
     label from `Journal::undo_labels` ("Undo move of 'Kanban'").
+
+- **P-76 — Runs: long work with progress, a Stop and data at its end** (Content's C-122, agreed
+  with Life; `main`'s one-off in the adapter). `adapter/runs.rs`; the adapter's `Run` and `Stop`
+  arms.
+  - **Plugging in.** A tool plugs its runs in like its computed queries: a parser in its adapter
+    file, listed in `runs::RUNNERS`. The parser gets the spec, the Record the run is about and
+    Content's id → uid for the Records the spec names (Life's simulation names up to 32 rules), and
+    returns a `Run`. A spec no tool reads is refused with a receipt.
+  - **Each run is its own task**, never awaited in the request loop, so a Stop is never queued
+    behind a run. At most four previews run at once (Life's Q4).
+  - **Stop ends the work**, not only its display. It sets the run's flag, which blocking work
+    checks at most about 10 ms apart, and aborts the run's task at its next await.
+    `Receipt::Stopped`, with the newest partial result, goes out at once, and a stopped run's end
+    is never reported. Test: blocking work returns and does nothing more.
+  - **Progress** is latest-only. It wakes the loop only when none was waiting, and goes out at most
+    once per 16 ms per run, through a timer that runs only while progress waits. The newest one
+    not sent goes out before `Receipt::Done`, which carries the run's data (a `Reply` the tool's
+    crate types) or its error.
+  - **A reading that follows the data** (Life's K48, K50) waits in `RunCtx::changed`. It resolves
+    at the first data event after the version the run last saw, so a change between two
+    evaluations is not lost. The adapter bumps the version on facts and refreshes, and only while
+    runs are under way.
+  - Karma's Simulation service (`simulation::karma_preview`) is installed when the adapter starts.
+    Its preview yields after every step, so an abort ends it at its next await.

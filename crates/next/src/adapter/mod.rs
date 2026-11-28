@@ -19,6 +19,7 @@ mod live_tests;
 mod packages;
 mod records;
 pub mod rows;
+pub mod runs;
 pub mod terminal;
 #[cfg(test)]
 mod tests;
@@ -240,6 +241,8 @@ struct Adapter {
     /// Listening to the notice log while a board shows it; changes arrive on `notices_changed`.
     notices: Option<utils::diagnostics::Subscription>,
     notices_changed: UnboundedSender<()>,
+    /// Long work with progress, a Stop and data at its end (`runs`, C-122).
+    runs: runs::Runs,
     stamp: u64,
 }
 
@@ -654,6 +657,13 @@ impl Adapter {
                 match lince_tools_boards::outbox::Action::parse(&action) {
                     Some(action) => self.board_action(session, id, action).await,
                     None => self.receipt(id, Err(Arc::from("this action is not one the Program knows"))),
+                }
+            }
+            Request::Run { id, record, spec } => self.run_start(id, record, &spec),
+            Request::Stop { id } => {
+                // Answered at once; the run's work ends at its next check (`runs`).
+                if let Some(partial) = self.runs.stop(id) {
+                    self.emit(Body::Receipt(Receipt::Stopped { id, partial }));
                 }
             }
             Request::Fetch { id, source, max_bytes } => self.fetch(id, source, max_bytes),
@@ -1149,6 +1159,32 @@ impl Adapter {
         });
     }
 
+    /// Starts the run a tool's parser reads from `spec` (C-122) as its own task; refused when no
+    /// tool reads it.
+    fn run_start(&mut self, id: MutationId, record: Option<RecordId>, spec: &str) {
+        let interner = Arc::clone(&self.interner);
+        let uid = move |r: RecordId| lock(&interner).uid(r).map(|u| u.to_string());
+        let about = record.and_then(&uid);
+        match runs::parse(spec, about.as_deref(), &uid) {
+            Some(Ok(run)) => {
+                let engine = Arc::clone(&self.runtime.engine);
+                let preview = run.preview();
+                self.runs.start(id, preview, move |ctx| run.start(engine, ctx));
+            }
+            Some(Err(why)) => self.receipt(id, Err(Arc::from(why))),
+            None => self.receipt(id, Err(Arc::from("this run is not one the Program knows"))),
+        }
+    }
+
+    /// A run's end: its newest progress, then its data or its error.
+    fn run_ended(&mut self, id: MutationId, outcome: runs::Outcome) {
+        let Some((last, result)) = self.runs.ended(id, outcome) else { return };
+        if let Some(progress) = last {
+            self.emit(Body::Progress { id, progress });
+        }
+        self.emit(Body::Receipt(Receipt::Done { id, result }));
+    }
+
     /// A fetch's answer, unless it was cancelled meanwhile.
     fn answer_fetch(&mut self, (id, result): Fetched) {
         if self.fetches.remove(&id).is_none() {
@@ -1175,6 +1211,11 @@ pub fn start(handle: &tokio::runtime::Handle, runtime: cell::CellRuntime, out: B
     let (computed, computed_rx) = tokio::sync::mpsc::unbounded_channel();
     let (notices_changed, notices_rx) = tokio::sync::mpsc::unbounded_channel();
     let stats = Arc::new(AdapterStats::default());
+    let (runs, runs_heard) = runs::Runs::new();
+    // Karma's Simulation (Life's previews): the engine's preview runner.
+    if let Err(e) = simulation::karma_preview::install(&runtime.engine) {
+        eprintln!("lince-next: Karma's simulation service is not installed: {e}");
+    }
     let adapter = Adapter {
         runtime,
         out,
@@ -1194,9 +1235,10 @@ pub fn start(handle: &tokio::runtime::Handle, runtime: cell::CellRuntime, out: B
         computed_tx: computed,
         notices: None,
         notices_changed,
+        runs,
         stamp: 0,
     };
-    handle.spawn(run(adapter, Channels { requests: rx, acks: ack_rx, fetched: fetched_rx, saved: saved_rx, computed: computed_rx, notices: notices_rx }));
+    handle.spawn(run(adapter, Channels { requests: rx, acks: ack_rx, fetched: fetched_rx, saved: saved_rx, computed: computed_rx, notices: notices_rx, runs: runs_heard }));
     AdapterLink { requests, acks: Arc::new(Acks { tx: ack_tx }), stats }
 }
 
@@ -1208,10 +1250,19 @@ struct Channels {
     saved: UnboundedReceiver<Saved>,
     computed: UnboundedReceiver<Computed>,
     notices: UnboundedReceiver<()>,
+    runs: runs::Heard,
+}
+
+/// Sleeps until `at`; never returns for `None` (its branch is disabled then).
+async fn until(at: Option<Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await,
+        None => std::future::pending().await,
+    }
 }
 
 async fn run(mut adapter: Adapter, channels: Channels) {
-    let Channels { mut requests, mut acks, mut fetched, mut saved, mut computed, mut notices } = channels;
+    let Channels { mut requests, mut acks, mut fetched, mut saved, mut computed, mut notices, runs: mut heard } = channels;
     let mut session = adapter.runtime.local_session();
     let mut events = transport::SyncEvents::new(&adapter.runtime.engine);
     let mut acks_open = true;
@@ -1222,6 +1273,8 @@ async fn run(mut adapter: Adapter, channels: Channels) {
             adapter.flush_texts(&mut session).await;
             adapter.out.pump();
         }
+        // When the runs' progress that waits is due.
+        let progress_at = adapter.runs.next_flush();
         tokio::select! {
             biased;
             req = requests.recv() => match req {
@@ -1260,15 +1313,38 @@ async fn run(mut adapter: Adapter, channels: Channels) {
                     adapter.computed_event(computed::Event::Notices);
                 }
             }
+            // Runs (C-122): an end, progress waiting, progress that waited and is due.
+            end = heard.ends.recv() => {
+                if let Some((id, outcome)) = end {
+                    adapter.run_ended(id, outcome);
+                }
+            }
+            woke = heard.wakes.recv() => {
+                if let Some(id) = woke
+                    && let Some(progress) = adapter.runs.woke(id, Instant::now())
+                {
+                    adapter.emit(Body::Progress { id, progress });
+                }
+            }
+            () = until(progress_at), if progress_at.is_some() => {
+                for (id, progress) in adapter.runs.flush(Instant::now()) {
+                    adapter.emit(Body::Progress { id, progress });
+                }
+            }
             event = events.next(false) => match event {
                 Some(event) => {
                     // Which computed results the change concerns, decided while the event is ours
                     // (the session takes it); computed again once it has been handled.
                     let due = adapter.computed_due(computed::Event::Sync(&event));
+                    let data = computed::Event::Sync(&event).data();
                     let msgs = session.on_sync_event(event).await;
                     adapter.server(&mut session, msgs).await;
                     for sub in due {
                         adapter.computed_compute(sub);
+                    }
+                    // A run that follows the data goes on (`RunCtx::changed`).
+                    if data {
+                        adapter.runs.data_changed();
                     }
                 }
                 None => break,

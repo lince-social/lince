@@ -34,6 +34,8 @@ engine = { workspace = true }
 nucleus = { workspace = true }
 protein = { workspace = true }
 store = { workspace = true }
+# Karma's Simulation service for Life's preview runs (P-76): installed into the engine at start.
+simulation = { workspace = true }
 # The terminal's sessions are spawned by the adapter's terminal module (`terminal`).
 transport = { workspace = true, features = ["terminal"] }
 utils = { workspace = true }

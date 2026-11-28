@@ -249,7 +249,7 @@ fn from_hsl(h: f32, s: f32, l: f32) -> u32 {
 }
 
 /// `c` at `alpha` of its opacity (premultiplied).
-fn fade(c: u32, alpha: f32) -> u32 {
+pub(crate) fn fade(c: u32, alpha: f32) -> u32 {
     let m = |s: u32| ((((c >> s) & 255) as f32 * alpha).round() as u32) << s;
     m(0) | m(8) | m(16) | m(24)
 }
@@ -288,11 +288,14 @@ pub fn band(g: &Geometry, look: &Look, b: &Band, colour: u32, out: &mut Vec<Stro
     }
 }
 
-/// Whether a band lies wholly ahead of `now` and within the aperture, so it stays put while the
-/// cursor moves (the dial's layer); the others touch the seam at the hand (the running work, the
-/// work that reaches past the aperture) and move with it.
-pub fn wholly_ahead(b: &Band, now: i64, aperture_ms: i64) -> bool {
-    !b.past && b.from_ms > now && b.until_ms.is_none_or(|u| u < now + aperture_ms)
+/// Whether an entry's band rests on the dial as time passes, judged at the moment `at` the dial
+/// is drawn for: scheduled work that starts after it and ends within the aperture, so nothing of
+/// it is clipped. The others are drawn with the seam: running work and work that reaches past the
+/// aperture (their clipped ends are at the hand), past points and queued work (they go with the
+/// cursor, TC38). Judged on the entry's own times, never on a band clipped at a later moment: the
+/// two layers must agree on where each band is drawn.
+pub fn rests(e: &Entry, at: i64, aperture_ms: i64) -> bool {
+    e.queue.is_none() && e.from_ms > at && e.until_ms.is_none_or(|u| u < at + aperture_ms)
 }
 
 /// The hand (TC11): a 1.2 px line across the ring at now, in the present marker's colour.
@@ -302,9 +305,10 @@ pub fn hand(g: &Geometry, offset_ms: i64, look: &Look) -> Stroke {
     Stroke { a: g.polar(a, r - ring(g, offset_ms)), b: g.polar(a, r), width: 1.2, colour: look.present }
 }
 
-/// The entry under a press at `p` (TC57): the band whose drawn points come nearest, within 12 px.
-pub fn nearest(hits: &[(usize, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<usize> {
-    let mut best: Option<(usize, f32)> = None;
+/// The band under a press at `p` (TC57): the one whose drawn points come nearest, within 12 px,
+/// with its distance.
+pub fn nearest<K: Copy>(hits: &[(K, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<(K, f32)> {
+    let mut best: Option<(K, f32)> = None;
     for (entry, pts) in hits {
         for w in pts.windows(2).map(|w| (w[0], w[1])).chain(pts.first().filter(|_| pts.len() == 1).map(|&q| (q, q))) {
             let d = segment_distance(p, w.0, w.1);
@@ -313,7 +317,7 @@ pub fn nearest(hits: &[(usize, Vec<[f32; 2]>)], p: [f32; 2]) -> Option<usize> {
             }
         }
     }
-    best.map(|(e, _)| e)
+    best
 }
 
 fn segment_distance(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -411,8 +415,20 @@ mod tests {
     #[test]
     fn a_press_finds_the_nearest_band_within_twelve_pixels() {
         let hits = vec![(0, vec![[0.0, 0.0], [100.0, 0.0]]), (1, vec![[50.0, 20.0]])];
-        assert_eq!(nearest(&hits, [50.0, 5.0]), Some(0));
-        assert_eq!(nearest(&hits, [50.0, 16.0]), Some(1));
+        assert_eq!(nearest(&hits, [50.0, 5.0]), Some((0, 5.0)));
+        assert_eq!(nearest(&hits, [50.0, 16.0]).map(|h| h.0), Some(1));
         assert_eq!(nearest(&hits, [50.0, 40.0]), None);
+    }
+
+    #[test]
+    fn a_band_rests_on_the_dial_only_when_nothing_of_it_is_clipped() {
+        let e = |from: i64, until: Option<i64>| Entry { key: 1, record: 1, title: "a".into(), category: crate::castle::entries::Category::Timed, origin: crate::castle::entries::Origin::Manual, preview: false, from_ms: from, until_ms: until, queue: None, quantity: "".into(), estimate_min: None, dates: (None, None), intended_ms: None, rule: None, order: 0 };
+        assert!(rests(&e(T0 + 20 * MINUTE, Some(T0 + 30 * MINUTE)), T0, HOUR), "ahead and within the aperture");
+        assert!(rests(&e(T0 + 20 * MINUTE, None), T0, HOUR), "a point ahead");
+        assert!(!rests(&e(T0 - 10 * MINUTE, Some(T0 + 5 * MINUTE)), T0, HOUR), "running: clipped at the hand");
+        assert!(!rests(&e(T0 + 50 * MINUTE, Some(T0 + 2 * HOUR)), T0, HOUR), "reaching past the aperture");
+        assert!(!rests(&e(T0 - 30 * MINUTE, Some(T0 - 5 * MINUTE)), T0, HOUR), "past: a point at the hand");
+        let queued = Entry { queue: Some((5 * MINUTE, 20 * MINUTE)), ..e(0, None) };
+        assert!(!rests(&queued, T0, HOUR), "queued work goes with the cursor");
     }
 }

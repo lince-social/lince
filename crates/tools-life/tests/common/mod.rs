@@ -59,6 +59,11 @@ impl FakeClock {
 /// 2026-11-27 10:00:00 UTC.
 pub const T0: i64 = 1_795_773_600_000;
 
+/// The fake monotonic clock, ns, when the fake wall clock reads `wall_ms`.
+pub fn mono_ns(wall_ms: i64) -> u64 {
+    (wall_ms - T0 + 3_600_000) as u64 * 1_000_000
+}
+
 /// A stage double over one 1920 × 1080 output, with the catalogue and the tools installed, and a
 /// fake clock at [`T0`].
 pub fn setup() -> (StageDouble, Life, FakeClock) {
@@ -71,6 +76,10 @@ pub fn setup() -> (StageDouble, Life, FakeClock) {
     let clock = FakeClock(Rc::new(Cell::new(T0)));
     let c2 = clock.clone();
     life.clock().set_source(Rc::new(move || c2.now()));
+    // The monotonic clock runs with the fake wall clock (an hour of it has passed at T0): what
+    // Life tells the Stage in monotonic time, a dial's turn, never sees the two step apart.
+    let c3 = clock.clone();
+    life.clock().set_mono(Rc::new(move |_| mono_ns(c3.now())));
     (d, life, clock)
 }
 

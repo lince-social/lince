@@ -128,30 +128,42 @@ impl Geometry {
         }
     }
 
-    /// How far the face's rim moves per ms as time passes: the dial with the fixed cursor turns its
-    /// circumference per aperture, a timeline slides its width per aperture; a moving cursor's dial
-    /// stands still (only its hand moves, [`Geometry::hand_every_ms`]).
-    fn rim_px_per_ms(&self, cursor: Cursor) -> f64 {
-        match (self.mode, cursor) {
-            (Mode::Straight, _) => (self.size[0] * 0.9) as f64 / self.aperture_ms.max(1) as f64,
-            (Mode::Coiled, Cursor::Fixed) => TAU * f64::from(self.radius()) / self.aperture_ms.max(1) as f64,
-            (Mode::Coiled, Cursor::Moving) => 0.0,
+    /// How often a face that slides is redrawn as time passes, ms: a timeline moves its width per
+    /// aperture and is redrawn when it has moved half a pixel (`05ab` §3), at least a second
+    /// apart. `i64::MAX` for a dial, which is never redrawn for the time alone: with the moving
+    /// cursor it stands still, and with the fixed cursor the Stage turns it ([`Geometry::turn`]).
+    pub fn face_every_ms(&self) -> i64 {
+        match self.mode {
+            Mode::Straight => every((self.size[0] * 0.9) as f64 / self.aperture_ms.max(1) as f64),
+            Mode::Coiled => i64::MAX,
         }
     }
 
-    /// How often the face is redrawn as time passes, ms: when its rim has moved half a pixel
-    /// (`05ab` §3), at least a second apart; `i64::MAX` for a face that stands still.
-    pub fn face_every_ms(&self, cursor: Cursor) -> i64 {
-        every(self.rim_px_per_ms(cursor))
+    /// How often a dial's seam is redrawn, ms — the hand, and the band ends at it — when the rim
+    /// has moved half a pixel past it, at least a second apart: with the moving cursor the hand
+    /// goes round the dial, with the fixed cursor the dial turns under the hand. A timeline's now
+    /// is its left end: `i64::MAX`.
+    pub fn seam_every_ms(&self) -> i64 {
+        match self.mode {
+            Mode::Coiled => every(TAU * f64::from(self.radius()) / self.aperture_ms.max(1) as f64),
+            Mode::Straight => i64::MAX,
+        }
     }
 
-    /// How often the hand (and the band ends at it) is redrawn, ms: when its tip at the rim has
-    /// moved half a pixel, at least a second apart; a timeline's now is its left end and never
-    /// moves; the fixed cursor never moves.
-    pub fn hand_every_ms(&self, cursor: Cursor) -> i64 {
-        match (self.mode, cursor) {
-            (Mode::Coiled, Cursor::Moving) => every(TAU * f64::from(self.radius()) / self.aperture_ms.max(1) as f64),
-            _ => i64::MAX,
+    /// The turn of a fixed cursor's dial, radians per second: one turn back per aperture, so the
+    /// instant drawn at the top is always now (positive is clockwise on the screen).
+    pub fn turn(&self) -> f64 {
+        -TAU * 1000.0 / self.aperture_ms.max(1) as f64
+    }
+
+    /// The angle of instant `at` in the dial's own space, radians from twelve o'clock, not
+    /// clipped to the aperture: its local time with the moving cursor; with the fixed cursor, the
+    /// place it was drawn at when the dial was drawn for [`Geometry::now_ms`] (the Stage's turn
+    /// brings it to the top as its time comes).
+    pub fn dial_angle(&self, cursor: Cursor, at: i64, offset_ms: i64) -> f64 {
+        match cursor {
+            Cursor::Moving => local_phase(at, offset_ms, self.aperture_ms),
+            Cursor::Fixed => TAU * (at - self.now_ms) as f64 / self.aperture_ms.max(1) as f64,
         }
     }
 }
@@ -187,8 +199,10 @@ mod tests {
         // An instant keeps its angle as time passes.
         let g2 = geo(Mode::Coiled, Cursor::Moving, now + MINUTE);
         assert!((g2.angle(now + 30 * MINUTE).rem_euclid(TAU) - g.angle(now + 30 * MINUTE).rem_euclid(TAU)).abs() < 1e-9);
-        assert_eq!(g.face_every_ms(Cursor::Moving), i64::MAX, "a moving cursor's dial stands still");
-        assert!((1_400..=1_450).contains(&g.hand_every_ms(Cursor::Moving)), "a 200 px hand moves half a pixel in about 1.43 s: {}", g.hand_every_ms(Cursor::Moving));
+        assert_eq!(g.face_every_ms(), i64::MAX, "a moving cursor's dial stands still");
+        assert!((1_400..=1_450).contains(&g.seam_every_ms()), "a 200 px hand moves half a pixel in about 1.43 s: {}", g.seam_every_ms());
+        // The dial's own space is the screen: an instant sits at its local time.
+        assert!((g.dial_angle(Cursor::Moving, now + 30 * MINUTE, 0) - 0.75 * TAU).abs() < 1e-9);
     }
 
     #[test]
@@ -196,15 +210,23 @@ mod tests {
         let now = 1_795_773_600_000 + 15 * MINUTE;
         let g = geo(Mode::Coiled, Cursor::Fixed, now);
         assert!(close(g.point(now, 0.0), [250.0, 50.0]));
-        assert_eq!(g.hand_every_ms(Cursor::Fixed), i64::MAX);
-        let every = g.face_every_ms(Cursor::Fixed);
+        // The Stage turns the dial, one turn back an hour: it is never redrawn for the time alone,
+        // and only its seam is, when the rim has moved half a pixel under the hand.
+        assert_eq!(g.face_every_ms(), i64::MAX);
+        assert!((g.turn() + TAU / 3600.0).abs() < 1e-12, "{}", g.turn());
+        let every = g.seam_every_ms();
         assert!((1_400..=1_450).contains(&every), "the rim moves half a pixel in about 1.43 s: {every}");
+        // An instant keeps the place it was drawn at; one a quarter of an hour past the aperture
+        // is a turn and a quarter round.
+        assert!((g.dial_angle(Cursor::Fixed, now + 15 * MINUTE, 0) - 0.25 * TAU).abs() < 1e-9);
+        assert!((g.dial_angle(Cursor::Fixed, now + 75 * MINUTE, 0) - 1.25 * TAU).abs() < 1e-9);
     }
 
     #[test]
     fn a_timeline_runs_across_ninety_percent_of_the_width_through_the_middle() {
         let now = 1_795_773_600_000;
         let g = geo(Mode::Straight, Cursor::Moving, now);
+        assert_eq!((g.seam_every_ms(), g.face_every_ms()), (i64::MAX, 4_000), "450 px an hour: half a pixel in 4 s");
         assert!(close(g.point(now, 0.0), [25.0, 250.0]));
         assert!(close(g.point(now + HOUR, 0.0), [475.0, 250.0]));
         assert!(close(g.point(now + HOUR / 2, 10.0), [250.0, 260.0]));

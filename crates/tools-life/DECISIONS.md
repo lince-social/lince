@@ -311,6 +311,113 @@ the Cell's data and starting a Cell on the copy (a debug build). The once-a-seco
 change that arrives just after an evaluation by up to a second; waiting for the data first and holding only the
 next evaluation would show the first change at once.
 
+## The Time Castle on the Stage's turn and its anchored cards (round 3)
+
+- **LF-29 — A fixed cursor's dial is one node the Stage turns; only its seam is drawn again** (TC4; TC13–TC14
+  changed; `05ab` §3 "its own node … rotated by a periodic animation on the Stage"; stage DS-94). With "Cursor
+  stays at top" the dial — its ticks and the bands that rest on it — is drawn once, as at the moment it is drawn
+  for, and given a turn (`World::spin`): one turn back per aperture about the face's centre, at angle 0 when the
+  wall clock read that moment; the Stage writes the node when its rim would have moved half a device pixel. Its
+  twelve labels are nodes beside it with the same turn about the same centre and only their place turned
+  (`Spin::upright`, added by Shell for this: labels turned back by a turn of their own would have wobbled within
+  their own cadence and been drawn as turned text), so they go round and stay upright. The dial is drawn again only
+  for what changes it: the schedule, a start or an end passing or coming within the aperture, a major tick passing
+  (its label then names the next turn's time), the size and the settings. What passes the hand — running work,
+  work that reaches past the aperture, past points, queued work — is the seam's, as with the moving cursor, drawn
+  when the rim has moved half a pixel under the hand (`Geometry::seam_every_ms`). So a tick costs the same with
+  either cursor: the countdowns, and at a seam's step the seam. The turn is told in the Stage's monotonic time
+  (`Clock::mono_at`): an instant before that clock's zero is given whole turns later, and when the wall clock has
+  stepped away from the turn by half a seam's step (a correction, a wake from suspend), the seam's next step has
+  the dial drawn and its turn told again. A press is taken into the dial's own space, by the angle of now, before
+  it is measured against the dial's bands (TC57). A timeline still slides by being drawn again (the Stage's turn
+  is a rotation).
+- **A band's layer is judged on its entry, at the dial's moment** (round 1's defect, found here). The seam judged
+  "wholly ahead" on a band already clipped at the seam's own, later moment, so a running band left the face about
+  1.7 s after each drawing of the dial and stayed away until the next. `face::rests` reads the entry's own times
+  at the moment the dial is drawn for, so the two layers agree; queued work is never the dial's — it goes with the
+  cursor (TC38). The seam therefore draws more than it did (the running bands it used to lose).
+- **LF-30 — Floating cards are the Stage's to place; the clock gives each a point of its dial** (TC39–TC46; TC40,
+  TC41 changed; stage DS-93). Each band within the next aperture (at most 64) has a card: an item of its own,
+  spawned for the clock, as wide and as tall as its two lines, a button named "{title} {time}" whose press
+  selects its entry. The clock arranges them `Anchored` in the dial's node — 18 px clear of the face with its
+  bands, 30 px from their points, 8 px apart, strings in each band's colour at 45 % — and sends each card's point
+  (`World::card_anchors`). It never knows where a card is, runs nothing for the cards at rest, and a second
+  passing encodes nothing of a card. A band that rests on the dial is held at its middle; running work at its end
+  and work that reaches past the aperture at its start — the end of each that is not clipped, so the point stays
+  put while the band shortens or grows; a past point, queued work and a band over the whole dial go with the
+  cursor, and only then are the points sent again, at the seam's steps. With the fixed cursor the points are in
+  the node the Stage turns, so the cards go round with no message. No physics of the clock's own (TC41: the
+  product's eight seconds of settling are the Stage's arithmetic; cards jump until the Stage honours `slide`); a
+  string is the Stage's straight edge (TC40: it was curved); a dragged card rests on the side it was dropped on
+  (the Stage's, TC42). Cards are never saved and go with the clock, with "Cards: on hover" and with the straight
+  face (TC45, TC46). They follow the schedule only while the clock itself is built. Next for speed: a point that
+  names its own node (`CardPoint`), so what goes with the cursor rests in a node of its own — with the hand and
+  the past points — and a seam's step sends nothing and draws only the running bands.
+- **LF-31 — "Cards: on hover" is regions along the bands** (TC44 changed, TC45; reading). Content hears the
+  pointer enter and leave a region, never its motion, so each band is covered by 24 px regions every 16 px along
+  it, counted from its end; the dial's are in the dial's node (a turned dial carries them), the seam's on the
+  face, and they are made again only when a band has come, gone or moved 4 px. The band under the pointer shows
+  its card below that region, on the tooltip layer, never taking the pointer (the product: 16 px right of and below
+  the pointer); it goes 250 ms after the pointer has left the band, and at once for another band's. A region is
+  the topmost thing where it lies, so it takes the press too and selects its band's entry (it is within 12 px of
+  it, TC57). Not while another popup is open (a menu, a Karma hint): a card would close it.
+- **LF-32 — The peek and the tint** (TC63 changed, TC67). On a straight face a selection shows a panel over the
+  middle (18 % from the left, 40 % from the top, 64 % wide, at most 45 % high): "Selected event", "Close" — which
+  hides it and keeps the selection, until the next selection — and the entry as a button that selects it again;
+  no pages (one entry can be selected). The controls button — the skull, or the three dots where the face has no
+  room for it — is drawn in the present marker's colour until the schedule's status row says the future
+  simulation is ready, then in the ink.
+
+## Measurements (28 November, round 3)
+
+**Content's time per event** (`examples/measure` on the stage double, the `fast` profile, three runs under the
+lock with `scripts/measure.sh`; quiet by `wait-quiet.sh`, load average 1.6, package 83–89 °C, GPU 8–24 % busy;
+binary built in the shared tree at `579d9085` with this round's uncommitted Life files and other workstreams'
+uncommitted files recorded beside it). Results in `target/next-life/measure/20261128-101944/`. The clock is
+round 2's — 420 × 420, 40 entries, one running, nine ahead, eight past points at the hand — now with its 18
+cards floating, as a new clock's do. Every block of ticks covers the same two minutes (10:00:20 to 10:02:20),
+so the settings are compared on the same work. Median of the three runs' medians (their range); p10 is a tick
+with no seam step (5 ticks of 12 at this size), the median is a tick with one.
+
+| Event | Content time | p10: the countdowns alone | p90 | Computations |
+| --- | --- | --- | --- | --- |
+| **A tick, fixed cursor** (the Stage turns the dial) | **41.7 µs (41.6–41.9)** | 28.2 µs (28.1–28.2) | 47–49 µs | ≤ 13 |
+| A tick, moving cursor, in the same state, measured just before | 41.4 µs (36.8–50.7) | 27.8 µs (24.9–29.0) | 44–83 µs | ≤ 13 |
+| A tick, moving cursor, at the start (round 2's place in the run) | 33.6 µs (32.9–35.5) | 20.9 µs (20.4–21.5) | 38–46 µs | ≤ 13 |
+| A tick, fixed cursor, "Cards: on hover" (no floating cards) | 39.3 µs (35.8–39.9) | 28.8 µs (26.5–29.0) | 68–76 µs | ≤ 13 |
+| A tick, moving cursor, "Cards: on hover" | 39.0 µs (34.8–41.3) | 28.6 µs (25.6–29.8) | 66–80 µs | ≤ 13 |
+| The schedule's answer whole (40 entries, each moved; 18 cards) | 322.2 µs (313.4–327.4) | — | 408–483 µs | ≤ 100 |
+| One entry's time changing (its band and its card's point) | 185.0 µs (178.2–196.0) | — | 195–275 µs | ≤ 27 |
+| A press near a band | 2.0 µs (1.9–2.9) | — | 3–5 µs | ≤ 28 |
+| Opening the controls | 139.9 µs (127.5–186.3) | — | 151–313 µs | ≤ 28 |
+| A hover card shown (the pointer over a band) | 11.7 µs (11.1–13.1) | — | 16–24 µs | ≤ 3 |
+| The pointer leaving the band | 0.4 µs (all three) | — | 0.5–0.6 µs | 0 |
+
+In the fixed cursor's two minutes the Stage was told no turn again, and the cards' points were sent 71 times: at
+each of the seam's steps, because the eight past points go with the cursor. Karma's lines, whose code did not
+change, ran 1.04 to 1.2 times round 2's figures in the same runs (a keystroke 56.9 µs, a progress report
+21.5 µs, Stop 56.3 µs), so the machine was a little slower than in round 2's hold.
+
+Readings:
+- **The fixed cursor's tick was 77.2 µs in round 2 and is 41.7 µs: the same as the moving cursor's** (41.4 µs in
+  the same state). It no longer draws the dial's ticks, bands and labels again about every 1.7 s; the Stage's own
+  cost of the turn is a table write (Shell's figures, stage DS-94: 0.13 µs a write, 8.7 µs with 12 cards beside
+  the node's points, 41 ns for a look with nothing due).
+- **It is not yet the countdowns alone.** A tick with no seam step is the countdowns: 21–28 µs for this clock's
+  rows. At this size 7 ticks of 12 are a seam's step, which adds about 13 µs: the seam's strokes drawn again —
+  now with the running band round 1 lost, which is why the moving cursor's tick rose from round 2's 24.4 µs to
+  33.6 µs at the same place in the run — and, with floating cards, about 2 µs for the points of the cards that
+  go with the cursor. LF-30's last sentence and the hand-off name the two changes that would leave only the
+  running bands to a step.
+- **Cards cost the schedule's changes, not the seconds**: the whole answer with 18 cards is 322 µs (202 µs in
+  round 2, without cards), one entry's change 185 µs (153 µs). Nothing is sent or encoded for a card as seconds
+  pass unless it goes with the cursor (asserted).
+- "Cards: on hover" has the higher p90 (66–80 µs): the regions over the seam's bands are made again when a band
+  has moved 4 px, about every eighth step.
+
+The real-Cell tests were not run again under the lock: the adapter changed only in the reading's pacing, whose
+figures are in LF-28 (taken beside other builds).
+
 ## Commit checks under 07 §4's snapshot rule (27 November, evening)
 
 - After Records found that a snapshot and the shared tree built into one target directory share each

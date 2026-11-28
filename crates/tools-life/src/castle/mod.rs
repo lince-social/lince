@@ -15,6 +15,7 @@
 //! Completing an entry (Space) writes its Record's quantity 0 and hides it at once; a refusal brings
 //! it back with its reason (TC54 changed).
 
+pub mod cards;
 pub mod entries;
 pub mod face;
 pub mod geometry;
@@ -34,10 +35,10 @@ use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, World};
-use lince_controls::look::{self, ACCENT, INK, MUTED};
+use lince_content::world::{Builder, Spin, World};
+use lince_controls::look::{self, INK, MUTED};
 use lince_controls::schedule::Zones;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -62,7 +63,8 @@ pub const MAX_APERTURE_MS: i64 = 366 * DAY - 10 * MINUTE;
 /// A new clock's size (TC1).
 pub const SIZE: [f32; 2] = [420.0, 420.0];
 
-/// Cards (TC39, TC44): not built on the core yet (DECISIONS LF-9); the setting is kept and saved.
+/// How the bands' cards show (TC39, TC44): floating beside the face ([`cards`]), or one at a time
+/// under the pointer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cards {
     #[default]
@@ -170,6 +172,8 @@ pub(crate) struct Kept {
     pub past: Signal<bool>,
     pub sound: Signal<SoundDef>,
     pub controls: Signal<bool>,
+    /// The straight face's peek was closed (TC63); a new selection shows it again.
+    pub peek_closed: Signal<bool>,
     pub tab: Signal<Tab>,
     /// The selected entry, by row key (TC57–TC59), and its Record (the selection follows the
     /// Record when a projection turns into it).
@@ -183,8 +187,14 @@ pub(crate) struct Kept {
     /// The Clock tab's two fields' text while the controls are closed (TC66).
     pub aperture_text: RefCell<Arc<str>>,
     pub zone_text: RefCell<Arc<str>>,
-    /// The bands drawn, by entry key, with the points a press is measured against (TC57).
+    /// The bands drawn, by entry key, with the points a press is measured against (TC57): the
+    /// dial's, in the dial's own space, and the seam's.
     pub hits: RefCell<[Hits; 2]>,
+    /// The turn the Stage gives a fixed cursor's dial, with the instant the dial is drawn for
+    /// (`None`: the dial stands still).
+    pub turn: Cell<Option<(i64, Spin)>>,
+    /// The floating cards placed and what each says (TC39–TC46).
+    pub floating: cards::Kept,
     pub timer: Rc<timer::Kept>,
 }
 
@@ -219,6 +229,7 @@ impl Store {
             past: w.signal(def.past_tasks),
             sound: w.signal(def.sound.clone()),
             controls: w.signal(false),
+            peek_closed: w.signal(false),
             tab: w.signal(Tab::Clock),
             selected: w.signal(None),
             active: w.signal(0u32),
@@ -227,6 +238,8 @@ impl Store {
             aperture_text: RefCell::new(Arc::from(minutes_text(def.aperture_ms))),
             zone_text: RefCell::new(def.zone.clone()),
             hits: RefCell::new([Vec::new(), Vec::new()]),
+            turn: Cell::new(None),
+            floating: cards::Kept::new(w),
             timer: timer::Kept::new(w, def.timer_sub, &def.timer),
         })
     }
@@ -264,8 +277,12 @@ impl Store {
         }
     }
 
-    /// The clock was closed: its kept state goes with it (TC101).
+    /// The clock was closed: its cards and its kept state go with it (TC46, TC101).
     pub fn forget(&self, w: &mut World, item: ItemId) {
+        if let Some(k) = self.kept.get(w, item) {
+            k.floating.clear(w, item);
+            k.floating.unhover(w);
+        }
         self.kept.forget(w, item);
     }
 }
@@ -406,6 +423,18 @@ fn simulation_text(code: &str) -> Option<&'static str> {
     })
 }
 
+/// The future simulation's state as the schedule's status row says it ("ready", "updating", …),
+/// tracked.
+fn simulation_code(w: &mut World, sub: SubId) -> Option<Arc<str>> {
+    let f = w.schema.id("schedule_status")?;
+    let keys = w.sub_keys(sub);
+    let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
+    keys.into_iter().find_map(|key| match w.cell(recs.get(&key).copied().unwrap_or(key), f) {
+        Value::Text(code) if !code.is_empty() => Some(code),
+        _ => None,
+    })
+}
+
 /// The offset of `zone` from UTC at `at`, from the Program's zone database (`None`: unknown zone).
 pub fn offset_ms(zones: &dyn Zones, zone: &str, at: i64) -> Option<i64> {
     let at = at - at.rem_euclid(SECOND);
@@ -449,6 +478,7 @@ impl Ctx {
     /// Selects an entry (TC57–TC58): "Record selected" with its Record, in the clock's scope.
     pub fn select(&self, w: &mut World, e: &Entry) {
         w.set(self.k.selected, Some((e.key, e.record)));
+        w.set(self.k.peek_closed, false);
         w.emit(self.scope, self.selected_event, Rc::new(e.record));
     }
 
@@ -610,6 +640,13 @@ fn boundaries(es: &[Entry], aperture: i64) -> Vec<i64> {
     b
 }
 
+/// How far apart two moments of a turn are, ns, whole turns of `period_ms` aside.
+fn apart(a: u64, b: u64, period_ms: i64) -> u64 {
+    let period = (period_ms.max(1) as u64).saturating_mul(1_000_000);
+    let d = a.abs_diff(b) % period;
+    d.min(period - d)
+}
+
 fn moments(w: &mut World, cx: &Rc<Ctx>) -> Moments {
     let (item, k) = (cx.item, cx.k.clone());
     let shape = w.memo(move |w| {
@@ -627,8 +664,9 @@ fn moments(w: &mut World, cx: &Rc<Ctx>) -> Moments {
         let now = c.clock.second(w) * SECOND;
         let sh = w.read(shape);
         let offset = w.read(c.offset).unwrap_or(0);
-        let g = geometry(sh, now, offset);
-        let every = g.face_every_ms(sh.1);
+        // A timeline slides and is redrawn as it does; a dial is never redrawn for the time alone
+        // (it stands still, or the Stage turns it).
+        let every = geometry(sh, now, offset).face_every_ms();
         let turned = if every == i64::MAX { i64::MIN } else { now - now.rem_euclid(every) };
         // A major tick passed (its label moves on to the next turn's time).
         let step = (sh.3 / 12).max(1);
@@ -642,7 +680,7 @@ fn moments(w: &mut World, cx: &Rc<Ctx>) -> Moments {
         let now = c.clock.second(w) * SECOND;
         let sh = w.read(shape);
         let offset = w.read(c.offset).unwrap_or(0);
-        let every = geometry(sh, now, offset).hand_every_ms(sh.1);
+        let every = geometry(sh, now, offset).seam_every_ms();
         let moved = if every == i64::MAX { i64::MIN } else { now - now.rem_euclid(every) };
         moved.max(w.read(dial))
     });
@@ -672,11 +710,15 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         }
         w.set_strokes(disc, Rc::from(strokes));
     });
-    // The dial's layer: track, ring, ticks and the bands wholly ahead.
+    // The dial's layer: the ticks and the bands that rest on the dial. A fixed cursor's dial is
+    // drawn once, as at the moment `now`, and the Stage turns it from there (LF-29): nothing of it
+    // is drawn again for the time alone.
     let full = LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
     let dial = w.owner_node(frame, NodeKind::Box, full, Visual::NONE);
     let labels = w.owner_node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
     let seam = w.owner_node(frame, NodeKind::Box, full, Visual::NONE);
+    // Bumped when the wall clock has stepped away from the turn the Stage was given.
+    let redraw = w.signal(0u32);
     let c = cx.clone();
     w.effect(move |w| {
         let now = w.read(m.dial);
@@ -685,33 +727,55 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         let es = w.read(c.entries);
         let past = w.get(c.k.past);
         let sel = w.get(c.k.selected).map(|s| s.0);
+        let hover = w.get(c.k.cards) == Cards::Hover;
+        let _ = w.get(redraw);
         let g = geometry(sh, now, offset);
         let mut strokes = Vec::with_capacity(512);
         face::dial(&g, sh.1, offset, &c.look, &mut strokes);
         let all = entries::bands(&es, now, now + sh.3, past);
-        let moving = sh.0 == Mode::Coiled && sh.1 == Cursor::Moving;
+        let coiled = sh.0 == Mode::Coiled;
         let mut hits = Vec::new();
-        for b in all.iter().filter(|b| !moving || face::wholly_ahead(b, now, sh.3)) {
+        let mut reach = g.radius();
+        for b in all.iter().filter(|b| !coiled || face::rests(&es[b.entry], now, sh.3)) {
             let e = &es[b.entry];
             let colour = face::band_colour(&c.look, e.order, sel == Some(e.key), b.past);
             let mut pts = Vec::new();
             face::band(&g, &c.look, b, colour, &mut strokes, &mut pts);
+            reach = reach.max(g.radius() + face::lane_offset(&c.look, b.lane) + c.look.band);
             hits.push((e.key, pts));
         }
+        c.k.floating.set_regions(w, 0, &hits, hover);
         c.k.hits.borrow_mut()[0] = hits;
         w.set_strokes(dial, Rc::from(strokes));
+        // The turn: one turn back per aperture about the face's centre, at angle 0 when the wall
+        // clock read `now`.
+        let turn = (coiled && sh.1 == Cursor::Fixed).then(|| Spin { pivot: g.centre(), rate: g.turn(), epoch: c.clock.mono_at(w, now, sh.3), radius: reach, upright: false });
+        w.spin(dial, turn);
+        c.k.turn.set(turn.map(|t| (now, t)));
         // A screen reader hears the bands (the face is drawn).
         let said = face::describe(&es, &all, now, offset, sh.3);
         w.semantics(dial, Semantics { role: Role::Image, name: Some(said.into()), ..Default::default() });
-        // The major ticks' labels (TC5, TC10).
+        // The major ticks' labels (TC5, TC10). On a turned dial each goes round with it and stays
+        // upright: a node of its own beside the dial, with the dial's turn about the face's centre
+        // and only its place turned.
         w.untrack(|w| {
             for (p, t) in face::tick_labels(&g, sh.1, offset) {
-                let b = w.node(labels, NodeKind::Box, LayoutStyle { free_pos: [p[0] - 40.0, p[1] - 8.0], ..LayoutStyle::row() }.fixed(80.0, 16.0).align(Align::Centre, Align::Centre), Visual::NONE);
+                let at = [p[0] - 40.0, p[1] - 8.0];
+                let l = LayoutStyle { free_pos: at, ..LayoutStyle::row() }.fixed(80.0, 16.0).align(Align::Centre, Align::Centre);
+                let b = match turn {
+                    Some(turn) => {
+                        let b = w.owner_node(labels, NodeKind::Box, l, Visual::NONE);
+                        w.spin(b, Some(Spin { pivot: [turn.pivot[0] - at[0], turn.pivot[1] - at[1]], upright: true, ..turn }));
+                        b
+                    }
+                    None => w.node(labels, NodeKind::Box, l, Visual::NONE),
+                };
                 w.label(b, LayoutStyle::default(), look::text(10.0, c.look.secondary), &t);
             }
         });
     });
-    // The seam: the hand (TC11) and the bands that touch it, at the hand's rate.
+    // The seam: the hand (TC11) and the bands that do not rest on the dial, at the rate the rim
+    // passes the hand.
     let c = cx.clone();
     w.effect(move |w| {
         let now = w.read(m.seam);
@@ -722,36 +786,56 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         let past = w.get(c.k.past);
         let open = w.get(c.k.controls);
         let sel = w.get(c.k.selected).map(|s| s.0);
+        let hover = w.get(c.k.cards) == Cards::Hover;
         let mut strokes = Vec::new();
         let mut hits = Vec::new();
         if sh.0 == Mode::Coiled {
             let g = geometry(sh, now, offset);
-            if sh.1 == Cursor::Moving {
-                for b in entries::bands(&es, now, now + sh.3, past).iter().filter(|b| !face::wholly_ahead(b, at, sh.3)) {
-                    let e = &es[b.entry];
-                    let colour = face::band_colour(&c.look, e.order, sel == Some(e.key), b.past);
-                    let mut pts = Vec::new();
-                    face::band(&g, &c.look, b, colour, &mut strokes, &mut pts);
-                    hits.push((e.key, pts));
-                }
+            for b in entries::bands(&es, now, now + sh.3, past).iter().filter(|b| !face::rests(&es[b.entry], at, sh.3)) {
+                let e = &es[b.entry];
+                let colour = face::band_colour(&c.look, e.order, sel == Some(e.key), b.past);
+                let mut pts = Vec::new();
+                face::band(&g, &c.look, b, colour, &mut strokes, &mut pts);
+                hits.push((e.key, pts));
             }
             if !open {
                 strokes.push(face::hand(&g, offset, &c.look));
             }
+            // The Stage turns the dial by its own monotonic clock. When the wall clock has stepped
+            // away from it since (a suspend, a correction) by half a seam's step, the dial is drawn
+            // and its turn told again from the wall clock.
+            if let Some((drawn, turn)) = c.k.turn.get()
+                && apart(c.clock.mono_at(w, drawn, sh.3), turn.epoch, sh.3) > (g.seam_every_ms() as u64 / 2).saturating_mul(1_000_000)
+            {
+                let n = w.untrack(|w| w.peek(redraw)).unwrap_or(0);
+                w.set(redraw, n.wrapping_add(1));
+            }
         }
+        c.k.floating.set_regions(w, 1, &hits, hover);
         c.k.hits.borrow_mut()[1] = hits;
         w.set_strokes(seam, Rc::from(strokes));
     });
+    cards::floating(w, &cx, &m, dial);
+    cards::hovering(w, &cx, dial, frame);
     // A press near a band selects its entry (TC57).
     let c = cx.clone();
     w.rows.handlers.entry(frame).or_default().press = Some(Rc::new(move |w: &mut World, _n, p, _clicks, _mods| {
+        // The dial's bands are where they were drawn; a turned dial has moved since, so the press
+        // is taken into the dial's own space.
+        let q = match c.k.turn.get() {
+            Some((drawn, turn)) => {
+                let (sin, cos) = (-turn.rate * (c.clock.now_ms() - drawn) as f64 / 1000.0).sin_cos();
+                let (dx, dy) = (f64::from(p[0] - turn.pivot[0]), f64::from(p[1] - turn.pivot[1]));
+                [turn.pivot[0] + (cos * dx - sin * dy) as f32, turn.pivot[1] + (sin * dx + cos * dy) as f32]
+            }
+            None => p,
+        };
         let hits = c.k.hits.borrow();
-        let all: Vec<(usize, Vec<[f32; 2]>)> = hits.iter().flatten().enumerate().map(|(i, (_, pts))| (i, pts.clone())).collect();
-        let keys: Vec<RowKey> = hits.iter().flatten().map(|(k, _)| *k).collect();
+        let best = [face::nearest(&hits[0], q), face::nearest(&hits[1], p)].into_iter().flatten().min_by(|a, b| a.1.total_cmp(&b.1));
         drop(hits);
-        if let Some(i) = face::nearest(&all, p) {
+        if let Some((key, _)) = best {
             let es = w.untrack(|w| w.read(c.entries));
-            if let Some(e) = es.iter().find(|e| e.key == keys[i]).cloned() {
+            if let Some(e) = es.iter().find(|e| e.key == key).cloned() {
                 c.select(w, &e);
             }
         }
@@ -761,6 +845,16 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
     }));
     keys(w, root, frame, &cx);
     centre(w, frame, &cx, &m);
+    // The peek of a straight face (TC63): the selected entry, over the middle, until it is closed.
+    let peek_host = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
+    let c = cx.clone();
+    w.effect(move |w| {
+        let (mode, _, size, _) = w.read(m.shape);
+        let shown = mode == Mode::Straight && !w.get(c.k.controls) && !w.get(c.k.peek_closed) && w.get(c.k.selected).is_some();
+        if shown {
+            w.untrack(|w| peek(w, peek_host, &c, [size[0] as f32, size[1] as f32], m.dial));
+        }
+    });
     // The controls (TC65–TC92): over the whole clock while open.
     let host = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
     let c = cx.clone();
@@ -768,6 +862,47 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         if w.get(c.k.controls) {
             w.untrack(|w| panel::panel(w, host, &c));
         }
+    });
+}
+
+/// A title as a list shows it (TC63, TC77): 56 characters, then "…".
+pub(crate) fn headline(title: &str) -> String {
+    if title.chars().count() > 56 { title.chars().take(56).chain(std::iter::once('…')).collect() } else { title.to_string() }
+}
+
+/// The straight face's peek (TC63): "Selected event", "Close" — which hides it and keeps the
+/// selection — and the selected entry as a button, "{headline}\n{time label}", that selects it
+/// again. 18 % from the left, 40 % from the top, 64 % wide.
+fn peek(w: &mut World, host: NodeIdx, cx: &Rc<Ctx>, size: [f32; 2], drawn: Memo<i64>) {
+    let panel = w.node(host, NodeKind::Box, LayoutStyle { free_pos: [size[0] * 0.18, size[1] * 0.40], max: [f32::INFINITY, size[1] * 0.45], ..LayoutStyle::column() }.w(Sizing::Fixed(size[0] * 0.64)).pad(8.0).gap(6.0), look::floating_visual());
+    look::block_input(w, panel);
+    w.semantics(panel, Semantics { role: Role::Group, name: Some("Selected event".into()), ..Default::default() });
+    let head = look::row(w, panel, 8.0);
+    w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), "Selected event");
+    let k = cx.k.clone();
+    look::button(w, head, "Close", move |w| w.set(k.peek_closed, true));
+    let c = cx.clone();
+    let entry = w.memo(move |w| {
+        let key = w.get(c.k.selected)?.0;
+        w.read(c.entries).iter().find(|e| e.key == key).cloned()
+    });
+    let c = cx.clone();
+    let text = w.memo(move |w| {
+        let Some(e) = w.read(entry) else { return Arc::<str>::from("") };
+        let (now, offset, a) = (w.read(drawn), w.read(c.offset).unwrap_or(0), w.get(c.k.aperture));
+        Arc::from(format!("{}\n{}", headline(&e.title), entries::time_label(&e, now, offset, a)))
+    });
+    let b = w.node(panel, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0), look::control_visual());
+    w.bound_label(b, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| w.read(text));
+    let c = cx.clone();
+    look::make_button(w, b, None, move |w| {
+        if let Some(e) = w.untrack(|w| w.read(entry)) {
+            c.select(w, &e);
+        }
+    });
+    w.effect(move |w| {
+        let name: Arc<str> = w.read(text).replace('\n', " ").into();
+        w.semantics(b, Semantics { role: Role::Button, name: Some(name), ..Default::default() });
     });
 }
 
@@ -862,12 +997,16 @@ fn centre(w: &mut World, frame: NodeIdx, cx: &Rc<Ctx>, m: &Moments) {
         let c = c.clone();
         w.untrack(|w| upcoming_list(w, col, &c, upcoming, width as f32, avail as f32));
     });
-    // The memento mori and the controls button (TC7, TC65 changed: the button at every size).
+    // The memento mori and the controls button (TC7, TC65 changed: the button at every size),
+    // tinted with the present marker until the future simulation is ready, then with the ink
+    // (TC67).
+    let sub = cx.k.sub;
+    let ready = w.memo(move |w| simulation_code(w, sub).is_some_and(|code| &*code == "ready"));
     let c = cx.clone();
     w.effect(move |w| {
         let (mode, _, _, motto, _) = w.read(room);
         let c = c.clone();
-        w.untrack(|w| controls_button(w, col, &c, mode, motto));
+        w.untrack(|w| controls_button(w, col, &c, mode, motto, ready));
     });
 }
 
@@ -927,26 +1066,40 @@ fn upcoming_list(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, upcoming: Memo<Rc<Ve
     });
 }
 
-fn controls_button(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, mode: Mode, motto: bool) {
+fn controls_button(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, mode: Mode, motto: bool, ready: Memo<bool>) {
     let k = cx.k.clone();
     let open = move |w: &mut World| {
         let v = w.peek(k.controls).unwrap_or(false);
         w.set(k.controls, !v);
+    };
+    let present = cx.look.present;
+    let tint = move |w: &mut World| if w.read(ready) { INK } else { present };
+    // The three dots of a face with no room for the skull, in the tint.
+    let dots = move |w: &mut World, b: NodeIdx| {
+        let l = w.label(b, LayoutStyle::default(), look::text(14.0, present), "···");
+        w.effect(move |w| {
+            let style = look::text(14.0, tint(w));
+            let id = w.styles.intern_text(style);
+            w.set_text_style(l, id);
+        });
     };
     if mode == Mode::Coiled {
         let b = w.node(col, NodeKind::Box, LayoutStyle::column().align(Align::Centre, Align::Centre).gap(2.0), Visual::NONE);
         if motto {
             w.label(b, LayoutStyle::default(), look::text(11.0, MUTED), "memento mori");
             let skull = w.owner_node(b, NodeKind::Box, LayoutStyle::default().fixed(28.0, 28.0), Visual::NONE);
-            w.set_strokes(skull, Rc::from(skull_strokes(cx.look.secondary)));
+            w.effect(move |w| {
+                let colour = tint(w);
+                w.set_strokes(skull, Rc::from(skull_strokes(colour)));
+            });
         } else {
-            w.label(b, LayoutStyle::default(), look::text(14.0, ACCENT), "···");
+            dots(w, b);
         }
         look::make_button(w, b, Some("Memento mori. Clock controls".into()), open);
         look::tip(w, b, "Clock controls", false);
     } else {
         let b = w.node(col, NodeKind::Box, LayoutStyle::row().fixed(32.0, 32.0).align(Align::Centre, Align::Centre), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 16.0, shadow: None });
-        w.label(b, LayoutStyle::default(), look::text(14.0, ACCENT), "···");
+        dots(w, b);
         look::make_button(w, b, Some("Clock controls".into()), open);
         look::tip(w, b, "Clock controls", false);
     }
@@ -1047,19 +1200,10 @@ pub(crate) fn status_text(w: &mut World, c: &Ctx) -> Arc<str> {
         return Arc::from("Loading schedule");
     }
     // The future simulation's state, from the status row.
-    let f = w.schema.id("schedule_status");
-    let keys = w.sub_keys(sub);
-    let recs = w.store.subs.get(&sub).map(|s| s.records.clone()).unwrap_or_default();
-    for key in keys {
-        let r = recs.get(&key).copied().unwrap_or(key);
-        if let Some(f) = f
-            && let Value::Text(code) = w.cell(r, f)
-            && let Some(t) = simulation_text(&code)
-        {
-            return Arc::from(t);
-        }
+    match simulation_code(w, sub).and_then(|code| simulation_text(&code)) {
+        Some(t) => Arc::from(t),
+        None => Arc::from("Live"),
     }
-    Arc::from("Live")
 }
 
 #[cfg(test)]

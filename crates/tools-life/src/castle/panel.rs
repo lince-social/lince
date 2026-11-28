@@ -230,7 +230,7 @@ fn agenda_text(e: &Entry, now: i64, offset: i64, aperture: i64) -> String {
         Category::AllDay => "All day · ",
         Category::Overdue => "Overdue · ",
     };
-    let head: String = if e.title.chars().count() > 56 { e.title.chars().take(56).chain(std::iter::once('…')).collect() } else { e.title.to_string() };
+    let head = super::headline(&e.title);
     let preview = if e.preview { " · projection preview (read only)" } else { "" };
     format!("{cat}{head}\n{}{preview}", entries::time_label(e, now, offset, aperture))
 }

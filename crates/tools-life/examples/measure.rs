@@ -3,17 +3,20 @@
 //! work is excluded).
 //!
 //! A 420 × 420 clock with a day's schedule (40 entries over the window, 12 of them within the
-//! aperture), and these events, each repeated; the median and the spread (max − min) are printed
-//! with the most computations one event ran:
+//! aperture and 8 that ended within the last hour, shown as points at the hand), its cards
+//! floating as a new clock's do (18 cards), and these events, each repeated; the median, the
+//! 90th percentile and the maximum are printed with the most computations one event ran:
 //!
-//! - a tick with the moving cursor (the countdowns' text; the face untouched);
-//! - the seam's redraw (the hand and the band ends at it, every ~1.4 s at this size);
-//! - a tick with the cursor fixed at the top that turns the face (the dial's ticks and bands, every
-//!   ~1.4 s at this size);
-//! - one entry's time changing (a field patch: its band moves);
+//! - a tick with the moving cursor (the countdowns' text; the seam — the hand, the band ends at
+//!   it and the points of the cards that go with the cursor — about every 1.7 s, in the tail);
+//! - a tick with the cursor fixed at the top: the Stage turns the dial, so the tick is the same
+//!   work (LF-29; it redrew the dial's ticks, bands and labels about every 1.7 s before);
+//! - both again with "Cards: on hover" (no floating cards), which shows the cards' share;
+//! - one entry's time changing (a field patch: its band and its card's point move);
 //! - the schedule's answer arriving whole (40 entries);
 //! - a press that selects a band ("Record selected");
-//! - opening and closing the controls.
+//! - opening and closing the controls;
+//! - a hover card shown (the pointer coming over a band) and gone.
 //!
 //! Then a 980 × 620 Karma Castle with 40 rules and its Simulation panel:
 //!
@@ -69,6 +72,11 @@ fn day() -> Vec<Row> {
     v
 }
 
+/// How many times the clock's cards' points were sent to the Stage.
+fn anchors(d: &StageDouble) -> usize {
+    d.shell.iter().filter(|r| matches!(r, lince_wire::ShellRequest::CardAnchors { owner: 1, .. })).count()
+}
+
 fn timed(d: &mut StageDouble, f: impl FnOnce(&mut StageDouble)) -> (f64, u64) {
     let (c0, r0) = (d.content_ns, d.c.w.rt.stats.runs);
     f(d);
@@ -82,8 +90,8 @@ fn report(name: &str, v: &mut [(f64, u64)]) {
     v.sort_by(|a, b| a.0.total_cmp(&b.0));
     let n = v.len();
     let runs = v.iter().map(|x| x.1).max().unwrap_or(0);
-    let p90 = v[(n * 9 / 10).min(n - 1)].0;
-    println!("{name}: median {:.1} µs, p90 {p90:.1} µs, max {:.1} µs over {n} events; at most {runs} computations", v[n / 2].0, v[n - 1].0);
+    let (p10, p90) = (v[n / 10].0, v[(n * 9 / 10).min(n - 1)].0);
+    println!("{name}: median {:.1} µs, p10 {p10:.1} µs, p90 {p90:.1} µs, max {:.1} µs over {n} events; at most {runs} computations", v[n / 2].0, v[n - 1].0);
 }
 
 fn main() {
@@ -112,11 +120,20 @@ fn main() {
         }));
     }
     report("the schedule's answer (40 entries)", &mut answers[1..]);
-    // Ticks with the moving cursor: the countdowns each time; the seam about every 1.7 s (its tail).
-    let mut ticks = Vec::new();
-    for _ in 0..120 {
-        ticks.push(timed(&mut d, |d| pass(d, &clock, 1000)));
-    }
+    // Two minutes of ticks, always the same two minutes (10:00:20 to 10:02:20: one entry running,
+    // nine ahead, eight past points at the hand; no start, end or major tick on the way), so the
+    // settings are compared on the same work: the countdowns each second, and the seam about
+    // every 1.7 s (the tail).
+    let ticks_of = |d: &mut StageDouble| {
+        clock.set(T0 + 20_000);
+        pass(d, &clock, 0);
+        let mut v = Vec::new();
+        for _ in 0..120 {
+            v.push(timed(d, |d| pass(d, &clock, 1000)));
+        }
+        v
+    };
+    let mut ticks = ticks_of(&mut d);
     report("a tick, moving cursor (the countdowns; the seam in the tail)", &mut ticks);
     // One entry's time changing.
     let mut patches = Vec::new();
@@ -153,25 +170,61 @@ fn main() {
         d.pump();
     }
     report("opening the controls (the Clock tab)", &mut opens);
-    // The cursor fixed at the top: the face turns.
-    let mut fixed = Vec::new();
+    // The cursor fixed at the top: the Stage turns the dial (LF-29).
     {
         let k = life.castle_settings(&d.c.w, 1).expect("settings");
         assert_eq!(k.cursor, Cursor::Moving);
     }
-    d.attach();
-    d.click(Role::Button, "Memento mori. Clock controls").unwrap();
-    d.pump();
-    d.attach();
-    d.click(Role::Button, "Cursor stays at top").unwrap();
-    d.pump();
-    d.attach();
-    let _ = d.click(Role::Button, "Hide clock controls");
-    d.pump();
-    for _ in 0..120 {
-        fixed.push(timed(&mut d, |d| pass(d, &clock, 1000)));
+    let setting = |d: &mut StageDouble, name: &str| {
+        d.attach();
+        d.click(Role::Button, "Memento mori. Clock controls").unwrap();
+        d.pump();
+        d.attach();
+        d.click(Role::Button, name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        d.pump();
+        d.attach();
+        let _ = d.click(Role::Button, "Hide clock controls");
+        d.pump();
+    };
+    let told = |d: &StageDouble| d.items[&1].nodes.values().map(|n| n.spins_told).sum::<u32>();
+    setting(&mut d, "Cursor stays at top");
+    // Once more with the moving cursor first, right before the fixed one: the two side by side.
+    setting(&mut d, "Cursor moves");
+    let mut again = ticks_of(&mut d);
+    report("a tick, moving cursor, again", &mut again);
+    setting(&mut d, "Cursor stays at top");
+    clock.set(T0 + 20_000);
+    pass(&mut d, &clock, 0);
+    let (t0, anchors0) = (told(&d), anchors(&d));
+    let mut fixed = ticks_of(&mut d);
+    report("a tick, fixed cursor (the Stage turns the dial; the seam in the tail)", &mut fixed);
+    println!("in those 120 s: {} turns told to the Stage, the cards' points sent {} times; {} cards", told(&d) - t0, anchors(&d) - anchors0, d.owned.get(&1).map_or(0, |m| m.len()));
+    // The same without floating cards: the cards' share of a tick.
+    setting(&mut d, "Cards: floating");
+    let mut fixed_bare = ticks_of(&mut d);
+    report("a tick, fixed cursor, cards on hover", &mut fixed_bare);
+    setting(&mut d, "Cursor moves");
+    let mut moving_bare = ticks_of(&mut d);
+    report("a tick, moving cursor, cards on hover", &mut moving_bare);
+    // A hover card: the pointer comes over a band (its card built and shown), and leaves.
+    let over = {
+        let a = std::f64::consts::TAU * 0.5;
+        [210.0 + 174.0 * a.sin() as f32, 210.0 - 174.0 * a.cos() as f32]
+    };
+    let (mut shown, mut gone) = (Vec::new(), Vec::new());
+    for _ in 0..40 {
+        d.hover(None);
+        d.w().run_timers(u64::MAX);
+        d.pump();
+        shown.push(timed(&mut d, |d| d.hover(Some(over))));
+        gone.push(timed(&mut d, |d| d.hover(Some([20.0, 20.0]))));
     }
-    report("a tick, fixed cursor (the face turning about every 1.7 s, in the tail)", &mut fixed);
+    report("a hover card shown (the pointer over a band)", &mut shown);
+    report("the pointer leaving the band (the card goes 250 ms later)", &mut gone);
+    // The last card goes (the open popups are the thread's, and Karma's part follows).
+    d.hover(None);
+    d.w().run_timers(u64::MAX);
+    d.pump();
     println!("ticks run by the shared second: {}", life.clock().ticks());
     karma();
 }

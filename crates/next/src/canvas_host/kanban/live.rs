@@ -62,6 +62,15 @@ pub(super) fn board_item(w:&World, pid:Pid)->Option<ItemId>{
     let board=boards.0.borrow().get(&pid)?.upgrade()?;
     w.peek(board.feed).flatten().map(|(item,_)|item)
 }
+fn source_rows(w:&mut World,owner:ItemId,sub:SubId)->Vec<(u64,u64)> {
+    let keys=w.sub_keys(sub);
+    let Some(rows)=w.store.subs.get(&sub) else{return vec![]};
+    if rows.owner!=Some(owner) || rows.closed.is_some() || rows.paused || rows.catching_up || rows.reissued {
+        return vec![]
+    }
+    keys.into_iter().filter_map(|key|Some((key,*rows.records.get(&key)?))).collect()
+}
+
 fn selected(m:&Members,record:u64)->Option<usize>{
     if !m.source{return None;}
     if m.at_source{return Some(0)}
@@ -113,7 +122,7 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
         look::button(w,root,"Apply board Protein",move|w|{let text=w.field_text(query).unwrap_or("").trim().to_owned();if !text.is_empty()&&text.len()<=65536{w.set(q,text.into());}});
         for (index,(name,qty,concept)) in COLUMNS.into_iter().enumerate(){
             let state=shared.clone();
-            look::status(w,root,name,move|w|{let members=w.get(state.members);let count=w.sub_keys(sub).into_iter().filter(|k|selected(&members,w.sub_record(sub,*k).unwrap_or(*k))==Some(index+1)).count();count.to_string().into()});
+            look::status(w,root,name,move|w|{let members=w.get(state.members);let count=source_rows(w,item,sub).into_iter().filter(|(_,record)|selected(&members,*record)==Some(index+1)).count();count.to_string().into()});
             look::button(w,root,&format!("Add a task to {name}"),move|w|{
                 let mut fields=Vec::new();
                 if let Some(q)=w.schema.id("quantity"){fields.push((q,CellValue::Int(qty)));}
@@ -192,9 +201,8 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
         }));
         w.effect(move|w|{
             let feed=w.get(shared.feed);let m=w.get(shared.members);let mut now=BTreeMap::new();let mut spawned=Vec::new();let mut moved=Vec::new();
-            if !spatial && m.source && let Some((_,sub))=feed{
-                for key in w.sub_keys(sub){
-                    let record=w.sub_record(sub,key).unwrap_or(key);
+            if !spatial && m.source && let Some((source,sub))=feed{
+                for (key,record) in source_rows(w,source,sub){
                     if selected(&m,record)!=Some(slot){continue;}
                     let order=now.len() as u32;now.insert(key,order);
                     if let Some(old)=prior.get(&key){if *old!=order{moved.push((key,order,[u32::MAX;2]));}}

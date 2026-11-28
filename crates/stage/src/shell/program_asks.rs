@@ -421,11 +421,11 @@ impl<H: Host> Stage<H> {
     /// A command asked by something other than a key or the palette — desktop automation, through
     /// the glue. The Stage runs its own as a binding would; any other is Content's, delivered as a
     /// bound chord's is (DS-56: the Program's commands, Overview, the palette). The held camera
-    /// commands and the pointer chords mean nothing run once: refused. Returns whether the Stage
-    /// ran it itself (`Some(true)`), handed it to Content (`Some(false)`), or refused it.
+    /// commands mean nothing run once: refused (the caller refuses the pointer chords, which it
+    /// knows by name). Returns whether the Stage ran it itself (`Some(true)`), handed it to
+    /// Content (`Some(false)`), or refused it.
     pub fn asked_command(&mut self, command: u32) -> Option<bool> {
-        use lince_wire::screen::command as c;
-        if c::camera_bit(command).is_some() || matches!(command, c::POINTER_MOVE | c::POINTER_RESIZE) {
+        if lince_wire::screen::command::camera_bit(command).is_some() {
             self.counters.requests_ignored += 1;
             return None;
         }

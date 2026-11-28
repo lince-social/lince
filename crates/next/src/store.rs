@@ -444,6 +444,7 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             }
         }
         Content::Area => {
+            if crate::canvas_host::kanban::declare_region(w,item,n,ws.unwrap_or(p.canvas.get())){return;}
             let sub = w.own_sub();
             // An Area the user drew that was made a Protein Area in place keeps its own element
             // and gets the Protein's binding (records::declare_drawn_protein).

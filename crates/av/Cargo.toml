@@ -22,6 +22,8 @@ rustix = { version = "=1.1.6", features = ["event", "fs", "pipe", "process", "ti
 # clock (time that moves only when a test moves it).
 image = { workspace = true, features = ["gif"] }
 lince-wire = { path = "../wire", features = ["test-clock"] }
+# Tests only: sources shown through the real Stage on its null host.
+lince-stage = { path = "../stage" }
 
 [lints]
 workspace = true

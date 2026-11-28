@@ -12,14 +12,14 @@ in messages) are other workstreams'. Every choice is in `DECISIONS.md` (MD-1 onw
 
 | Part | Module | State |
 | --- | --- | --- |
-| The media clock | `src/exchange.rs` (`MediaClock`) | built, tested: one atomic word, playing or paused (MD-3) |
-| The frame exchange | `src/exchange.rs` (`stream`, `StreamWriter`, `StreamSource`) | built, tested (14 tests, one with two threads): layouts, memory by ownership, the latch by the clock, damage carried over passed frames, seeks, rest, wakes each way (MD-2, MD-4–MD-7) |
+| The media clock | `crates/wire/src/media.rs` (`MediaClock`), used here as `exchange` | built, tested: one atomic word, playing or paused (MD-3) |
+| The frame exchange | `crates/wire/src/media.rs` (`stream`, `StreamWriter`, `StreamSource`) | built, tested in the wire crate (14 tests, one with two threads): layouts, memory by ownership, the latch by the clock, damage carried over passed frames, seeks, rest, wakes each way, memory let go when the consumer goes (MD-2, MD-4–MD-7) |
 | A consumer for tests | `src/exchange/double.rs` (`Screen`) | built: plays the Stage's side with plain memory |
 | GIF | `src/gif.rs` (`Gif`, `GifEngine`) | built, tested (7 unit tests against the `image` crate's decoder, 11 through the media thread): the timeline without decoding, one canvas, damage per frame, the product's limits (MD-8) |
 | Standard video | `src/ffmpeg.rs` (`FfmpegEngine`), `src/process.rs` | built, tested with the dev shell's `ffmpeg` (7 tests on files whose frames name themselves) and with fault scripts (`tests/faults.rs`, 8): exact seeks, hidden and at rest, stuck, crashing, missing, wrapped, the environment hook (MD-9, MD-10). Pictures only: sound is slice 3 |
 | The media thread | `src/source.rs`, `src/player.rs` (`Player`, `Media`, `Options`, `Event`, `State`) | built, tested on a virtual clock: play, pause, seek, the end, hidden, at rest, failures, closing (MD-11–MD-14) |
 | Measurements | `examples/measure.rs`, `scripts/measure.sh` | slice 1 measured under the lock, quiet (`DECISIONS.md`, "Measurements"): a 640 × 360 video at 24 costs the media thread 0.21 ms a frame and the decoder 1.8 ms; 1080p at 30, 2.3 ms and 13.3 ms (41 % of a core, 173 MiB resident); a small-change GIF 0.1 ms a frame; hidden, nothing runs |
-| The Stage's side | `crates/stage/src/stage/media.rs`, `crates/wire/src/media.rs` | approved by main (27 November), not started: slice 2 |
+| The Stage's side | `crates/stage/src/stage/media.rs` (this workstream's), hooks in render's `stage/{windows,compose,images}.rs` and the shared `stage/{mod,proto}.rs`, `ShellRequest::Stream` | built (slice 2), tested: `crates/stage/tests/media_null.rs` (7: the latch by the clock with one composed frame per frame, one wake for a frame not yet due, hidden and at rest, no wake-ups at rest, a new layout, `DropImage`, a lost device and the Stage stopping), `crates/stage/tests/media_gpu.rs` (lavapipe with validation and GPU-assisted validation, then the GPU under the hang watcher: exact texels, a damaged rectangle copied alone, alpha, rest, drop), `tests/stage_null.rs` here (a real GIF through the real Stage on one virtual clock). MD-15–MD-19; `crates/stage/HANDOFF.md`, "Media streams" |
 | Audio out, audio in, cameras | — | slices 3–5 |
 
 ## API
@@ -34,7 +34,12 @@ in messages) are other workstreams'. Every choice is in `DECISIONS.md` (MD-1 onw
   `Error`'s `Display` is the text a tool shows (the product's words where it has them).
 - `process::set_command_hook` (the Program's environment for child programs, once) and
   `process::set_tool("ffmpeg" | "ffprobe", path)`.
-- `exchange::*`: the contract with the Stage (below), and `exchange::double::Screen`.
+- `exchange::*`: the contract with the Stage (`lince_wire::media`, re-exported), and
+  `exchange::double::Screen`.
+- For a tool: the component allocates an image slot, draws an `Image` prim that names it, and
+  sends `ShellRequest::Stream { slot, source }` with the `StreamSource` `Player::open` gave;
+  `DropImage { slot }` ends the stream. Content has no node for this yet (slice 6): tests play
+  Content with a hand-written chunk.
 
 ## Build and test
 
@@ -42,6 +47,13 @@ in messages) are other workstreams'. Every choice is in `DECISIONS.md` (MD-1 onw
   `target/next-media`, two jobs). The tests need the dev shell's `ffmpeg` and `/bin/sh`.
 - A commit's own tree: `SNAP=<snapshot dir> crates/av/scripts/cargo.sh check -p lince-av
   --tests --examples` (into `target/next-media-snap`, check only).
+- The Stage's side: `crates/av/scripts/cargo.sh test -p lince-stage --test media_null`; the GPU
+  test is built with `test -p lince-stage --test media_gpu --no-run` and run first on lavapipe
+  (`tools/run-guarded.sh media bash crates/stage/scripts/lavapipe.sh test <binary>`), then on
+  the GPU (`tools/run-guarded.sh media tools/hang-watch.sh <binary>` with
+  `LINCE_STAGE_CACHE_DIR=/home/user/.claude/jobs/c9fcd6a7/tmp/stage-cache`). A change to
+  `crates/wire` or to a shared enum is checked with `ENGINE=1 crates/av/scripts/cargo.sh check
+  -p lince-next` (it runs in the shared `target/next-backend` and takes its turn there).
 - Measure: `crates/av/scripts/cargo.sh build -p lince-av --profile fast --example measure`,
   record the tree beside the binary (`git rev-parse HEAD; git status --porcelain; git diff |
   sha256sum` into `target/next-media/fast/examples/measure.tree`), then

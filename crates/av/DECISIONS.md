@@ -18,11 +18,13 @@ workstream's part lands; **reading**: a choice between possible readings.
 
 ## The exchange
 
-- **MD-2 — The exchange lives here until the Stage's side lands** (interim). `src/exchange.rs`
-  is written as `lince_wire::media` will be (it uses only the wire crate's `Wake` and `Ns`, the
-  standard library and `rtrb`), and moves to `crates/wire/src/media.rs` unchanged with slice 2:
-  editing the contract crate rebuilds every workstream, so it goes there once, when it is
-  stable. `ShellRequest::Stream { slot, source }` carries the consumer's end to the Stage.
+- **MD-2 — The exchange is `lince_wire::media`** (the contract crate holds what crosses
+  threads; main's ruling of 27 November: the file is this workstream's). It was written and
+  tested here first, as `src/exchange.rs`, because editing the contract crate rebuilds every
+  workstream, and moved to `crates/wire/src/media.rs` with slice 2; `lince_av::exchange` now
+  re-exports it and keeps `double::Screen`, the consumer for tests.
+  `ShellRequest::Stream { slot, source }` carries the consumer's end to the Stage, and
+  `DropImage` ends the stream.
 - **MD-3 — The media clock is one atomic word, at rate 1** (gap: the design says "the audio
   clock" and names no representation). Playing, the word holds `media − monotonic`; paused,
   the position. Any thread may store it and every reader is one load, so the Stage reads it at
@@ -59,6 +61,51 @@ workstream's part lands; **reading**: a choice between possible readings.
   Shown again, the consumer grants memory anew and the producer's first frame is whole. A
   source that is merely hidden keeps its decoder (a process blocked on its pipe, a canvas) so
   that a pan back within two seconds costs nothing.
+
+## The Stage's side (`crates/stage/src/stage/media.rs`)
+
+- **MD-15 — A latched frame reaches its texture by one copy command, from memory the producer
+  filled** (reading of `04c` C7 point 3: "a streaming source may additionally upload its one
+  newest frame per output frame"; `02d`'s "one write to the surface record" describes buffers
+  the GPU decoded into). A stream has one texture (`create_owned`, as a shared-memory window)
+  and three upload memories; the producer fills a memory off the Stage thread, the latch takes
+  the newest frame due, and the frame that shows it records one `upload_texture` of the damaged
+  rectangle before its pass. The slot's record names the texture from the first copy on and is
+  not written again. No new Vulkan call sequence: the path is the one shared-memory windows
+  use, with sizes bounded by the layout (sides at most 8,192) and the rectangle cut to it by
+  the exchange. A frame given up before submission records its copy again in the next one. A
+  ring of host-written textures (render's DR-81) would take the copy off the GPU and onto the
+  media thread; it is left for a measurement to decide.
+- **MD-16 — What shows a slot is judged by the Stage, with the frame's views** (gap: the
+  design pauses a source when its owner's demand falls below Live, which Content hears; that
+  demand reaches one zoom step and a margin past the screen). After a frame's views are built,
+  a stream is shown on that output when a chunk naming its slot belongs to an item a view of
+  that output draws Live with its box on the target (a view in 3D: Live is enough). The answer
+  over all outputs is the producer's `shown` word. Judged in compose, so a pan that ends as
+  the item comes into view starts its stream; nothing is judged while no stream is attached,
+  and Content takes no turn. Not judged yet: an item wholly behind an opaque window, or a
+  chunk scrolled out of its item's clip, still counts as shown.
+- **MD-17 — A frame composes the output once, at the refresh it belongs to** (gap). A queued
+  frame's time on the source's clock gives the first vblank whose picture is presented at or
+  after it. Damage arms an output for the next vblank it can still make, so the chunks naming
+  the slot are damaged one refresh before that vblank and no sooner: until then the output
+  holds one wake (`FrameClock::request_wake`, as S-10's timed commits). Composed earlier, the
+  frame would draw the old picture again for nothing; the null-host tests count one composed
+  frame per frame latched and none before a frame's time. A paused clock arms nothing; the
+  producer's `kick` asks for another look when it runs.
+- **MD-18 — Two seconds hidden, a stream rests: no texture, no memory** (`02f` §14.3). The
+  Stage keeps the time nothing has shown the slot and one wake on the first output's clock;
+  when it fires the stream is put to rest (MD-7): queued frames and the texture go, the slot
+  shows what Content drew under it, and the memories frames in flight still read are released
+  as those complete. Shown again it gets a texture and memories anew and its producer's next
+  frame is whole. A stream that is only hidden keeps everything, so a pan back costs nothing.
+- **MD-19 — Frame memory is the Stage's wherever it is dropped; a lost device ends the
+  streams** (main's condition). A memory is a `Mem` around the Stage's upload memory; dropped
+  on any thread it goes home through a channel and is released on the Stage thread, and
+  `StageStatus::stream_bytes` counts what is made and not yet let go (tests and measurements
+  read it; it is zero after `DropImage` or a stopped Stage once the producer has let go). A
+  copy that reports the device lost ends every stream at the next turn, as `stop_surfaces`
+  does: their producers learn that nobody holds the stream.
 
 ## Sources
 

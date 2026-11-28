@@ -9172,6 +9172,7 @@ dependencies = [
  "bytemuck",
  "gif",
  "image 0.25.10",
+ "lince-stage",
  "lince-wire",
  "rtrb",
  "rustix 1.1.6",

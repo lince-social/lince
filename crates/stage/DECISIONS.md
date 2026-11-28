@@ -2832,6 +2832,64 @@ differently from what it says; **interim** something that stands in until a late
     cancelled by a new native copy) and `a_field_and_a_program_copy_and_paste_each_others_text`
     (real Content: Ctrl+C in a field pasted by the program, the program's copy pasted with Ctrl+V).
 
+- **DS-91 — The sizes asked of programs, and layout transactions (C2 g, parts 1 and 2): a program
+  window's box is the size its program committed; the Stage asks, never stretches, and a layout
+  that asks programs to resize is shown when they have answered** (`02c` §6.2 "Program windows",
+  `05m` §3 "Several windows resized at once"; main's round-12 rules). `shell::sizing`
+  (`WindowStates`, `Stage::window_configured`, `Stage::layout_transactions`);
+  `ProgramEv::Configure { serial, size, states }`; the glue lines in `crates/next/src/programs.rs`
+  under main's one-off.
+  - **What was missing.** The Stage had no way to ask a program for a size: `resize_row` changed a
+    window row's box and told nobody, and render's `set_window_tree` set the box back to the size
+    the program committed at its next tree change. A tiled program kept its own size, a window the
+    user resized by an edge was a box with the old content in a corner, and a fill by flags was
+    never told to the program.
+  - **The model.** A window row's size is what its program committed (`set_window_tree`, as
+    before). `resize_row` on a window row no longer changes the box: it *asks* —
+    `ProgramEv::Configure` to the glue, which configures the toplevel (an X11 window through its
+    window manager) with the size and the states: a tile on every edge, maximised, fullscreen (the
+    flag, or windowed fullscreen: told it is fullscreen in its own box — DS-86's queued part),
+    resizing while the pointer drags an edge; active follows the keyboard (`ProgramEv::Focus`, the
+    glue). Meanwhile the window keeps its committed size with its top-left corner where the new
+    box's is, and the corner follows the window when it moves. The glue answers
+    `window_configured(window, serial)` when the program's commit that acknowledges that configure
+    arrived (an X11 window's next commit; at once when the program already has what is asked):
+    the box is then whatever the program chose, from the same corner. **Reading** (main's rule): a
+    program that commits another size than asked — a terminal's cell steps, a size limit — keeps
+    it: in a tile it shows at that size from the tile's top-left corner, as a native member shown
+    at its natural size does; nothing is ever stretched.
+  - **Once per ask.** An ask equal to the last (size in whole pixels, states) sends nothing —
+    unless the program changed its size since its answer (by itself, or told by the glue, as for a
+    fullscreen it asked for): then it is asked again. A window that already has the size, with
+    nothing to tell it, is never asked at all. While the pointer resizes a window its asks go at
+    most once a frame period, and once more at the release, no longer resizing.
+  - **A layout transaction** (part 1): `arrange_ws` computes the slots and asks each program
+    member for its slot's size; while any ask is unanswered no member moves — native ones
+    included, compact groups' shown members and tab strips too — and all take their slots in one
+    pass (`place_members`) when the last program answers, or 150 ms after it was first asked
+    (`TRANSACTION_NS`; a deadline of the input tick). A new arrangement meanwhile replaces the
+    wait: programs are asked again only for what changed, and each ask keeps its own deadline, so
+    repeated arranging cannot hold a stuck program's neighbours for ever. A window that unmaps
+    ends its part. The strip's slots, scroll and focus are those of the new arrangement at once:
+    the camera's slide starts while the members wait.
+  - **What is saved** is the box asked for: a resize's `Natural` and `Pos` are the size asked of
+    the program and the centre it will have, not the committed box of the moment.
+  - **Gaps.** (3) An early committer's new buffer shows in its old place until the others answer
+    (its box already has the new size): the latch hold in render's commit path is the next step
+    (main's one-off, DS-92). A program whose minimum size is larger than its slot overlaps its
+    neighbour (no clip per placement yet). Free windows put back when tiling ends are asked each
+    on its own, with no transaction. A size a program takes by itself keeps the box's centre, as
+    before.
+  - **Cost.** Nothing at rest or per frame: an ask is a map lookup and at most one event; a
+    transaction is a short list and one deadline.
+  - Tests: `sizing_null` (tiled programs asked once and every member placed together; a program
+    that never answers and one that chooses another size; a window that unmaps; a pointer resize
+    throttled, saved as asked and anchored at its corner; fullscreen by flags); `sizing` unit
+    tests; in lince-next, `programs` `end_to_end`
+    `a_tiled_program_is_configured_to_its_slot_and_shown_there` (a real Wayland program: one
+    configure with the tiled states, shown in its slot after its commit, told when it is no longer
+    active).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

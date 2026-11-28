@@ -273,6 +273,18 @@ Round 6's queue is done but for item 3's end-to-end test through the real Stage 
   `Stage::share_selections` (native selections are announced once a glue is there). Both
   selections, both ways; tests in `programs::tests::end_to_end`. Not built: the bridge to the
   parent compositor's clipboard when lince-next runs nested.
+- **Sizes asked of programs** (stage DS-91; nothing changed in this crate). In
+  `crates/next/src/programs.rs`: `ProgramEv::Configure { serial, size, states }` → `ask_window`:
+  one `configure_toplevel` with the size and the states (`toplevel_configure`: activated,
+  fullscreen, maximized, resizing, tiled on all four `Edges`), an X11 window through its window
+  manager; the first configure and `fullscreen()` build theirs the same way. `Window` keeps
+  `states`, `activated`, `configured` (the newest configure's serial), `acked` and `asked` (the
+  Stage's serial for it); `commit()` answers the Stage (`Stage::window_configured`, at the end of
+  `drain_events`, after the window's new tree) when the program acknowledged that configure — an
+  X11 window at its next commit. `ProgramEv::Focus` tells the toplevel whether it is active
+  (`set_activated`). The test client binds `xdg_wm_base` at version 2 and records each
+  configure's states; test `a_tiled_program_is_configured_to_its_slot_and_shown_there`. Wanted
+  from the Compositor one day: nothing — the calls existed.
 
 ### Round 6 (26 November, evening)
 

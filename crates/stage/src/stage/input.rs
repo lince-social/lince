@@ -223,6 +223,15 @@ pub enum ProgramEv {
     /// read fails, passes the limit or runs out of time. Sent with [`NO_WINDOW`] (DS-90).
     #[non_exhaustive]
     SelectionRead { ticket: u64, primary: bool, mime: Box<str>, limit: usize },
+    /// The Stage asks the window's program for a size and tells it its states — a tile's slot, an
+    /// edge the user drags, a fill (DS-91): configure the toplevel once with them
+    /// (`configure_toplevel`; an X11 window through its window manager), and when the program's
+    /// commit for that configure arrived — whatever size it chose; an X11 window's next commit —
+    /// answer `Stage::window_configured(window, serial)`, after giving the Stage the window's new
+    /// tree. A window that has what is asked already is answered at once. The Stage never
+    /// stretches a window: until the answer it shows at the size it committed.
+    #[non_exhaustive]
+    Configure { serial: u32, size: [f32; 2], states: crate::shell::sizing::WindowStates },
 }
 
 /// One event for a program window, in the order the Stage decided.
@@ -1497,9 +1506,10 @@ impl<H: Host> Stage<H> {
     /// implicit grab, a constraint or a cursor, and the host's parent pointer is let go if it held
     /// it (DS-40). The glue clears the constraint before; this is the Stage's own guarantee.
     pub(crate) fn input_window_unmapped(&mut self, window: WindowId) {
-        // It leaves the selection (DS-48).
+        // It leaves the selection (DS-48), and no layout waits for its program (DS-91).
         if let Some(row) = self.window_row(window) {
             self.unselect_row(row);
+            self.sizing_forget(row);
         }
         // The elements pinned to it lose their pin, as a popup its control (DS-74).
         self.window_pins_unmapped(window);
@@ -2513,10 +2523,18 @@ impl<H: Host> Stage<H> {
                 // Saved: the figure as one batch and one undo group (`05al` §6).
                 let mut changed = Vec::new();
                 let figure = std::iter::once((row, [pos[0], pos[1]], size)).chain(std::mem::take(&mut self.seat.resizing).into_iter().map(|(r, _, c0, s0)| (r, c0, s0)));
-                for (r, p0, s0) in figure.collect::<Vec<_>>() {
-                    let h = self.shell.placements.half_ext[r as usize];
+                let figure: Vec<_> = figure.collect();
+                // The programs of the windows it resized hear their last sizes, no longer resizing
+                // (DS-91).
+                self.flush_window_asks(true);
+                for &(r, ..) in &figure {
+                    self.window_states_changed(r);
+                }
+                for (r, p0, s0) in figure {
+                    // A program window's new size is the one asked of its program.
+                    let now = self.wanted_size(r);
                     let p = self.shell.placements.resolved[r as usize].pos;
-                    if [2.0 * h[0], 2.0 * h[1]] == s0 && p[0] == p0[0] && p[1] == p0[1] {
+                    if now == s0 && p[0] == p0[0] && p[1] == p0[1] {
                         continue;
                     }
                     if self.is_graph_body(r) {
@@ -2800,6 +2818,8 @@ impl<H: Host> Stage<H> {
         match self.shell.placements.content[row as usize] {
             ContentRef::Native(item) => self.move_item(item, x, y),
             _ => {
+                // The corner a window keeps while its program resizes goes with it (DS-91).
+                self.window_moved(row, x, y);
                 self.hold_back_row(row);
                 let h = self.shell.placements.half_ext[row as usize];
                 let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
@@ -2815,8 +2835,9 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Gives a placement a new box size and centre: an item gets a `Configure`, a window a new
-    /// size (its tree stays; the Compositor configures the program).
+    /// Gives a placement a new box size and centre: an item gets a `Configure`; a program
+    /// window's program is asked for the size, the window keeping the size it committed with its
+    /// top-left corner where the new box's is (DS-91).
     pub(crate) fn resize_row(&mut self, row: Row, size: [f32; 2], centre: [f64; 2]) {
         self.seat.reacted = true;
         match self.shell.placements.content[row as usize] {
@@ -2824,6 +2845,7 @@ impl<H: Host> Stage<H> {
                 self.resize_item(item, size);
                 self.move_item(item, centre[0], centre[1]);
             }
+            ContentRef::Window(_) => self.resize_window_row(row, size, centre),
             _ => {
                 self.hold_back_row(row);
                 let old = self.shell.placements.half_ext[row as usize];
@@ -2985,7 +3007,7 @@ impl<H: Host> Stage<H> {
         };
         // A revealed element that hides once its delay after the pointer left has passed, and a
         // tooltip whose time runs out.
-        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at, self.release_deadline(), self.clipboard_deadline()].into_iter().fold(d, |d, x| match (d, x) {
+        let d = [self.reveal_deadline(), self.tooltip_deadline(), self.seat.configure_at, self.release_deadline(), self.clipboard_deadline(), self.sizing_deadline()].into_iter().fold(d, |d, x| match (d, x) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         });
@@ -3266,6 +3288,8 @@ impl<H: Host> Stage<H> {
         self.recycle_rows();
         // Tiled workspaces take their members again where something touched them (DS-85).
         self.tiling_tick();
+        // Layouts that waited long enough for programs to resize take their slots (DS-91).
+        self.sizing_tick(now_ns());
         // The streams of a workspace no view has shown for 2 s go back (DS-66).
         self.release_hidden(now_ns());
         // A selection's owner that did not answer in time is given up on (DS-90).
@@ -3737,6 +3761,12 @@ impl<H: Host> Stage<H> {
     /// routed so far.
     pub(crate) fn tell_glue(&mut self, ev: ProgramEv) {
         self.seat.program.push(ProgramInput { seq: self.input_seq, window: NO_WINDOW, ev, time: now_ns() });
+    }
+
+    /// An event for the glue about program window `window` that is no input (a size asked of it,
+    /// DS-91), after the input routed so far.
+    pub(crate) fn tell_program(&mut self, window: WindowId, ev: ProgramEv) {
+        self.seat.program.push(ProgramInput { seq: self.input_seq, window, ev, time: now_ns() });
     }
 
     /// Output `o` is redrawn whole at its next frame.

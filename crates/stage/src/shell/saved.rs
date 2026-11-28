@@ -237,8 +237,9 @@ impl<H: Host> Stage<H> {
                 return;
             };
             if resized {
-                let h = self.shell.placements.half_ext[row as usize];
-                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Natural([2.0 * h[0], 2.0 * h[1]]) });
+                // A program window's size is the one asked of its program (DS-91).
+                let natural = self.wanted_size(row);
+                ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Natural(natural) });
             }
             if let Some(p) = pin.filter(|&p| Some(p) != before) {
                 ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Pin(Some(lince_scene::Pin { anchor: p.anchor, offset: p.offset, scale: p.scale })) });
@@ -249,9 +250,10 @@ impl<H: Host> Stage<H> {
         let Some(pose) = pl.resolved.get(row as usize) else {
             return;
         };
-        let pos = WorldPos::from_units(pose.pos);
-        let h = pl.half_ext[row as usize];
-        let natural = [2.0 * h[0], 2.0 * h[1]];
+        // A program window still resizing is saved as it will be: the box asked of its program
+        // (DS-91).
+        let (centre, natural) = self.wanted_box(row);
+        let pos = WorldPos::from_units([centre[0], centre[1], pose.pos[2]]);
         if let Some(pid) = self.saved.pid(row) {
             if resized {
                 ops.push(SceneOp::SetPlacement { pid, value: PlacementValue::Natural(natural) });

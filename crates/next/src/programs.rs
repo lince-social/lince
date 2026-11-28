@@ -348,6 +348,17 @@ struct Window {
     /// The surface whose pointer constraint (lock or confinement) the Stage holds for this
     /// window.
     constrained: Option<SurfaceId>,
+    /// What the Stage last asked the program to be told of its window besides the size (stage
+    /// DS-91): a tile, maximised, fullscreen, an edge being dragged.
+    states: lince_stage::shell::sizing::WindowStates,
+    /// The window has the keyboard: its program draws it active.
+    activated: bool,
+    /// The newest configure sent to the program and the newest its commits acknowledged.
+    configured: Option<comp::ConfigureSerial>,
+    acked: Option<comp::ConfigureSerial>,
+    /// The Stage's ask the program has not answered: its serial, and the configure whose
+    /// acknowledging commit answers it (none for an X11 window: its next commit does).
+    asked: Option<(u32, Option<comp::ConfigureSerial>)>,
 }
 
 /// The layer of a fullscreen window: above the canvas and the pinned controls, below the edit
@@ -392,6 +403,9 @@ pub struct Programs {
     /// Programs' selections read by workers for native pastes (stage DS-90): the Stage's ticket
     /// and what was read; a worker wakes the Stage's loop through `wake`.
     pastes: (mpsc::Sender<SelectionRead>, mpsc::Receiver<SelectionRead>),
+    /// Windows whose programs answered the Stage's asks in this dispatch, with the asks' serials
+    /// (stage DS-91).
+    answered: Vec<(u32, u32)>,
     /// Each toplevel's title, as its program set it.
     titles: HashMap<SurfaceId, Arc<str>>,
     /// The windows shown and their titles, for the workspace tools.
@@ -408,6 +422,24 @@ pub struct Programs {
 /// A program's selection as a worker read it for a native paste: the Stage's ticket and the data,
 /// or `None` when the read failed, passed its limit or ran out of time.
 type SelectionRead = (u64, Option<Arc<[u8]>>);
+
+/// What a window's program is told: its size — the output's while it is fullscreen at its own
+/// request, else the one last asked of it — and its states: active while it has the keyboard, and
+/// what the Stage asked (a tile on every edge, maximised, fullscreen, an edge being dragged; stage
+/// DS-91). `bounds`: the largest useful size.
+fn toplevel_configure(w: &Window, bounds: Option<[i32; 2]>) -> comp::ToplevelConfigure {
+    let size = w.fullscreen.unwrap_or([w.size[0].round() as i32, w.size[1].round() as i32]);
+    let t = w.states.tiled;
+    let states = comp::ToplevelStates {
+        activated: w.activated,
+        fullscreen: w.fullscreen.is_some() || w.states.fullscreen,
+        maximized: w.states.maximised,
+        resizing: w.states.resizing,
+        tiled: comp::Edges { top: t, bottom: t, left: t, right: t },
+        ..Default::default()
+    };
+    comp::ToplevelConfigure { size: Some(size), states, bounds, ..Default::default() }
+}
 
 /// The Compositor's name for the clipboard or the primary selection.
 fn selection_kind(primary: bool) -> comp::SelectionKind {
@@ -689,7 +721,7 @@ impl Programs {
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), pastes: mpsc::channel(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -886,6 +918,73 @@ impl Programs {
             cursor_hotspot: sc.cursor_hotspot.map(|h| [h[0] * sc.buffer_scale, h[1] * sc.buffer_scale]),
         };
         stage.commit_explicit(sc.surface.0, commit, sync, release_unused);
+        // The commit that answers the Stage's ask of this window (stage DS-91): the one that
+        // acknowledges the configure the ask became, or an X11 window's next. The Stage hears it
+        // once this dispatch's events are handled, the window's new tree among them.
+        if let Some(w) = self.windows.get_mut(&sc.surface) {
+            w.acked = w.acked.max(sc.acked_configure);
+            if let Some((serial, of)) = w.asked
+                && of.is_none_or(|c| w.acked.is_some_and(|a| a >= c))
+                && let Some(id) = w.stage
+            {
+                w.asked = None;
+                self.answered.push((id, serial));
+            }
+        }
+    }
+
+    /// The Stage asks window `root`'s program for `size` with `states` (`ProgramEv::Configure`,
+    /// stage DS-91): one configure — through the X11 window manager for an Xwayland window — and
+    /// the Stage's ask is answered by the commit that acknowledges it; at once when the program
+    /// already has all of it.
+    fn ask_window<H: Host>(&mut self, stage: &mut Stage<H>, root: SurfaceId, window: u32, serial: u32, size: [f32; 2], states: lince_stage::shell::sizing::WindowStates) {
+        let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
+        let Some(w) = self.windows.get_mut(&root) else {
+            return;
+        };
+        // While the program is fullscreen at its own request its window keeps the size to return
+        // to.
+        if w.fullscreen.is_none() {
+            w.size = size;
+        }
+        w.states = states;
+        let cfg = toplevel_configure(w, bounds);
+        let sent = self.comp.configure_toplevel(root, &cfg);
+        let x11 = self.comp.is_x11(root);
+        let Some(w) = self.windows.get_mut(&root) else {
+            return;
+        };
+        match sent {
+            Some(c) => {
+                w.configured = Some(c);
+                w.asked = Some((serial, Some(c)));
+            }
+            // An X11 window has no configure to acknowledge: its next commit answers.
+            None if x11 => w.asked = Some((serial, None)),
+            // Nothing new to tell the program: answered by the commit that acknowledges what it
+            // was told last, or now when it has done so.
+            None if w.configured.is_some_and(|c| w.acked.is_none_or(|a| a < c)) => w.asked = Some((serial, w.configured)),
+            None => {
+                w.asked = None;
+                stage.window_configured(window, serial);
+            }
+        }
+    }
+
+    /// A window got or lost the keyboard: its program draws it active or not (a configure with
+    /// the same size).
+    fn set_activated(&mut self, root: SurfaceId, on: bool) {
+        let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
+        let Some(w) = self.windows.get_mut(&root).filter(|w| w.activated != on) else {
+            return;
+        };
+        w.activated = on;
+        let cfg = toplevel_configure(w, bounds);
+        if let Some(c) = self.comp.configure_toplevel(root, &cfg)
+            && let Some(w) = self.windows.get_mut(&root)
+        {
+            w.configured = Some(c);
+        }
     }
 
     /// A capture client asks for a frame: the Stage fills its buffer (an output's picture without
@@ -996,11 +1095,12 @@ impl Programs {
             return;
         };
         w.fullscreen = if on { output } else { None };
-        let size = w.fullscreen.unwrap_or([w.size[0].round() as i32, w.size[1].round() as i32]);
         // The bounds are the output's usable area, as other compositors give: programs size their
         // windows within it (mpv sized its window to nothing from bounds of 0 × 0).
-        let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: w.fullscreen.is_some(), ..Default::default() }, bounds: self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]), ..Default::default() };
-        let _ = self.comp.configure_toplevel(surface, &cfg);
+        let cfg = toplevel_configure(w, self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]));
+        if let Some(c) = self.comp.configure_toplevel(surface, &cfg) {
+            w.configured = Some(c);
+        }
         self.stats.fullscreen_requests += 1;
         if let Some(id) = w.stage
             && let Some(row) = stage.window_row(id)
@@ -1057,6 +1157,10 @@ impl Programs {
             self.event(stage, ev);
         }
         self.events = events;
+        // The programs that answered the Stage's asks, their windows' new trees given (stage DS-91).
+        for (window, serial) in std::mem::take(&mut self.answered) {
+            stage.window_configured(window, serial);
+        }
     }
 
     fn event<H: Host>(&mut self, stage: &mut Stage<H>, ev: Event) {
@@ -1082,7 +1186,7 @@ impl Programs {
                     let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
                     let saved = self.places.take_saved(ws, app_id.as_deref()).map(|p| (ws, p));
                     let size = saved.as_ref().map_or(self.places.size(), |(_, p)| p.2);
-                    self.windows.insert(surface, Window { stage: None, size, saved, centre: None, pid: None, geometry: None, entries: Vec::new(), fullscreen: None, constrained: None });
+                    self.windows.insert(surface, Window { stage: None, size, saved, centre: None, pid: None, geometry: None, entries: Vec::new(), fullscreen: None, constrained: None, states: Default::default(), activated: true, configured: None, acked: None, asked: None });
                 }
                 let first = self.fullscreen_first.remove(&surface).then(|| {
                     stage.output_descs().first().map(|o| {
@@ -1094,9 +1198,11 @@ impl Programs {
                 let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
                 let Some(w) = self.windows.get_mut(&surface) else { return };
                 w.fullscreen = w.fullscreen.or(first.flatten());
-                let size = w.fullscreen.unwrap_or([w.size[0].round() as i32, w.size[1].round() as i32]);
-                let cfg = comp::ToplevelConfigure { size: Some(size), states: comp::ToplevelStates { activated: true, fullscreen: w.fullscreen.is_some(), ..Default::default() }, bounds, ..Default::default() };
-                let _ = self.comp.configure_toplevel(surface, &cfg);
+                let cfg = toplevel_configure(w, bounds);
+                let sent = self.comp.configure_toplevel(surface, &cfg);
+                if let (Some(c), Some(w)) = (sent, self.windows.get_mut(&surface)) {
+                    w.configured = Some(c);
+                }
             }
             Event::Mapped { surface, role: comp::Role::Toplevel } => {
                 let entries = self.comp.window_tree(surface);
@@ -1444,13 +1550,17 @@ impl<H: Host> StageExtension<H> for Programs {
                     // The program enters with the Stage's modifiers.
                     self.comp.set_modifier_masks(*masks);
                     self.comp.set_keyboard_focus(Some(root));
+                    self.set_activated(root, true);
                 }
                 ProgramEv::Focus { gained: false, .. } => {
                     let ours = |f: SurfaceId| f == root || self.windows.get(&root).is_some_and(|w| w.entries.iter().any(|e| e.surface == f));
                     if self.comp.keyboard_focus().is_some_and(ours) {
                         self.comp.set_keyboard_focus(None);
                     }
+                    self.set_activated(root, false);
                 }
+                // The Stage asks the program for a size and tells it its states (stage DS-91).
+                ProgramEv::Configure { serial, size, states, .. } => self.ask_window(stage, root, i.window, *serial, *size, *states),
                 ProgramEv::Modifiers { masks, .. } => self.comp.set_modifier_masks(*masks),
                 // Device motion for games (DS-39): to the surface the program has the pointer on,
                 // through `zwp_relative_pointer_v1`; under a lock it is all the program gets.
@@ -1717,6 +1827,8 @@ mod tests {
             send_bytes: Option<Vec<u8>>,
             /// The sizes its toplevels were configured to, in order.
             sizes: Vec<(i32, i32)>,
+            /// The states that came with each of those configures (`xdg_toplevel.state` values).
+            states: Vec<Vec<u32>>,
             /// A drag's offer as the program heard it: the types offered, the offer with its
             /// enter serial, and whether it was dropped here.
             offered: Vec<String>,
@@ -1736,8 +1848,9 @@ mod tests {
 
         impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Program {
             fn event(p: &mut Self, _: &xdg_toplevel::XdgToplevel, event: xdg_toplevel::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
-                if let xdg_toplevel::Event::Configure { width, height, .. } = event {
+                if let xdg_toplevel::Event::Configure { width, height, states } = event {
                     p.sizes.push((width, height));
+                    p.states.push(states.chunks_exact(4).map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect());
                 }
             }
         }
@@ -1748,7 +1861,8 @@ mod tests {
                     match interface.as_str() {
                         "wl_compositor" => p.compositor = Some(registry.bind(name, version.min(4), qh, ())),
                         "wl_shm" => p.shm = Some(registry.bind(name, 1, qh, ())),
-                        "xdg_wm_base" => p.wm_base = Some(registry.bind(name, 1, qh, ())),
+                        // Version 2: the tiled states.
+                        "xdg_wm_base" => p.wm_base = Some(registry.bind(name, version.min(2), qh, ())),
                         "wl_seat" => p.seat = Some(registry.bind(name, version.min(5), qh, ())),
                         "zwp_relative_pointer_manager_v1" => p.relative_manager = Some(registry.bind(name, 1, qh, ())),
                         "zwp_pointer_constraints_v1" => p.constraints = Some(registry.bind(name, 1, qh, ())),
@@ -2802,6 +2916,77 @@ mod tests {
             drop(queue);
             let _ = stage.stop();
             assert_eq!(content.join().expect("Content stops"), Some("Feed the cat".to_string()), "the field took the program's copy");
+        }
+
+
+        /// A tiled program is asked for its slot and shown there (stage DS-91): the real Stage on
+        /// its null host, the Program's extension with the Compositor and a real Wayland program;
+        /// the test plays Content. Scrolling columns are turned on: the element takes the first
+        /// column and the program is configured, once, to the second column's size as a tile on
+        /// every edge. Nothing moves until it answers; when it has acknowledged the configure and
+        /// committed a buffer of that size, the element and the window are in their slots — a
+        /// press on a pixel of the window's slot reaches the surface point under it. When the
+        /// keyboard goes elsewhere the program is told its window is no longer active.
+        #[test]
+        fn a_tiled_program_is_configured_to_its_slot_and_shown_there() {
+            use lince_wire::screen::command;
+            use lince_wire::{ShellRequest, Txn};
+            const TILED: [u32; 4] = [5, 6, 7, 8];
+            const ACTIVATED: u32 = 4;
+            let Some((Opened { mut stage, mut queue, mut p, qh, surface, pointer: _pointer, _keep, .. }, Some(mut d))) = open_window_with(true) else { return };
+            let item = d.item;
+            let item_box = |stage: &mut StageHandle| {
+                let (tx, rx) = std::sync::mpsc::channel();
+                stage.send(StageCtl::ItemBox { item, reply: tx });
+                rx.recv_timeout(Duration::from_secs(30)).ok().flatten()
+            };
+            let asked = p.sizes.len();
+            // Content: scrolling columns. The element (x −545) takes the first column, the window
+            // the second: 640 × 720 each on the 1,280 × 720 output.
+            d.content.txn_tx.send(Box::new(Txn { turn: 1, shell: vec![ShellRequest::Command { command: command::LAYOUT_COLUMNS }], ..Default::default() }));
+            d.content.txn_tx.flush();
+            assert!(until(&mut queue, &mut p, |p| p.sizes.len() > asked), "the program is configured");
+            assert_eq!(p.sizes[asked..], [(640, 720)], "once, to its slot's size");
+            let states = p.states.last().cloned().unwrap_or_default();
+            assert!(TILED.iter().all(|t| states.contains(t)), "a tile on every edge: {states:?}");
+            // Until the program answers nothing moves: the element is where it was.
+            assert_eq!(item_box(&mut stage), Some(([-545.0, 0.0], [100.0, 100.0])));
+            // The program acknowledges and commits a buffer of the size asked, its frame the whole
+            // surface now.
+            let (xdg, _, _, _, _) = &_keep;
+            xdg.ack_configure(p.configure.expect("the configure's serial"));
+            xdg.set_window_geometry(0, 0, 640, 720);
+            let (w, h) = (640, 720);
+            let file = tempfile::tempfile().expect("a pool file");
+            file.set_len((w * h * 4) as u64).expect("pool size");
+            let shm = p.shm.clone().expect("wl_shm");
+            let pool = shm.create_pool(file.as_fd(), w * h * 4, &qh, ());
+            let buffer = pool.create_buffer(0, w, h, w * 4, wl_shm::Format::Argb8888, &qh, ());
+            surface.attach(Some(&buffer), 0, 0);
+            surface.damage_buffer(0, 0, w, h);
+            surface.commit();
+            // Every member takes its slot: the element the first column, the window the second.
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while item_box(&mut stage) != Some(([-320.0, 0.0], [640.0, 720.0])) && Instant::now() < deadline {
+                let _ = queue.roundtrip(&mut p);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert_eq!(item_box(&mut stage), Some(([-320.0, 0.0], [640.0, 720.0])), "the element in the first column");
+            // Pixel (700, 100) is 60 px into the second column: the window's surface point (60, 100).
+            let n = p.pressed.len();
+            stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 100.0], kind: PointerCtl::Motion });
+            stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 100.0], kind: PointerCtl::Press { button: lince_wire::button::LEFT } });
+            stage.send(StageCtl::Pointer { output: 0, pos: [700.0, 100.0], kind: PointerCtl::Release { button: lince_wire::button::LEFT } });
+            assert!(until(&mut queue, &mut p, |p| p.pressed.len() > n), "the press reached the program");
+            assert_eq!(p.pressed[n], (lince_wire::button::LEFT, (60.0, 100.0)), "the window fills its slot");
+            assert_eq!(p.sizes[asked..], [(640, 720)], "configured once for the transaction");
+            // The keyboard goes to the element: the program is told its window is not active.
+            stage.send(StageCtl::Focus { item });
+            assert!(until(&mut queue, &mut p, |p| p.states.last().is_some_and(|s| !s.contains(&ACTIVATED))), "no longer active: {:?}", p.states.last());
+            assert_eq!(p.sizes.last(), Some(&(640, 720)), "with the same size");
+            drop((pool, buffer, file));
+            drop(queue);
+            let _ = stage.stop();
         }
 
         /// A program that stops answering while someone uses it is not responding (the

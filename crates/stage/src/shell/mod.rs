@@ -20,6 +20,7 @@ pub(crate) mod saved;
 pub(crate) mod scratch;
 pub(crate) mod screen;
 pub(crate) mod select;
+pub mod sizing;
 pub(crate) mod switcher;
 pub(crate) mod tabs;
 pub(crate) mod tiling;
@@ -185,6 +186,8 @@ pub struct Shell {
     pub(crate) scratch: scratch::Scratch,
     /// The order in which rows last had the keyboard, and the switcher's session (DS-89).
     pub(crate) recent: switcher::Recent,
+    /// The sizes asked of programs, and the layouts that wait for them (DS-91).
+    pub(crate) sizing: sizing::Sizing,
 }
 
 impl Shell {

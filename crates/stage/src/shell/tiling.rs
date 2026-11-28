@@ -625,6 +625,11 @@ impl<H: Host> Stage<H> {
         s.mode = TileMode::Off;
         s.slots.clear();
         s.arranged_for = None;
+        // No slots wait for programs any more (DS-91).
+        self.shell.sizing.release(ws);
+        let Some(s) = self.shell.tiling.strips.get_mut(&ws) else {
+            return;
+        };
         let members: Vec<Row> = s.authored.keys().copied().collect();
         let camera = s.saved_camera;
         for row in members {
@@ -667,6 +672,8 @@ impl<H: Host> Stage<H> {
         }
         self.shell.placements.half_ext[row as usize][2] = a.half[2];
         self.tile_owner_moved(row);
+        // A program hears it is no longer a tile (DS-91).
+        self.window_states_changed(row);
     }
 
     /// `row` leaves `ws`'s strip; with `restore` it takes its own geometry back, and shows again
@@ -783,7 +790,8 @@ impl<H: Host> Stage<H> {
     /// its slot's box (unscaled and unturned), and is stacked under the workspace's other rows; the
     /// strip's scroll stays inside the strip. A compact group's tab strip, when an element is one,
     /// takes a band at the top of its tile and the shown member the rest; the members that are
-    /// not shown hide (DS-87).
+    /// not shown hide (DS-87). Programs are asked for their slots' sizes once, and while one of
+    /// them has not answered no member moves: every one takes its slot together (DS-91).
     pub(crate) fn arrange_ws(&mut self, ws: u8) {
         let Some(o) = self.output_of_workspace(ws) else {
             return;
@@ -816,9 +824,57 @@ impl<H: Host> Stage<H> {
             }
             s.strip_x = s.strip_x.clamp(0.0, (f64::from(extent) - view_w).max(0.0));
         }
+        // Each program is asked for its slot's size, once (DS-91): a window keeps the size its
+        // program committed, so the slots are shown only when the programs have answered.
+        let mut waiting: Vec<(Row, u32)> = Vec::new();
         for &(row, slot, _) in &slots {
             self.keep_authored(ws, row);
-            let band = self.tab_band(ws, row);
+            if !matches!(self.shell.placements.content[row as usize], ContentRef::Window(_)) || self.shell.tiling.flag_fills.contains_key(&row) {
+                continue;
+            }
+            let (_, slot) = self.member_slot(ws, row, slot);
+            let corner = [origin[0] + f64::from(slot[0]), origin[1] + f64::from(slot[1])];
+            if let Some(serial) = self.ask_window(row, [slot[2], slot[3]], corner) {
+                waiting.push((row, serial));
+            }
+        }
+        // While a program has not answered no member moves — native ones included — for 150 ms at
+        // most; else every member takes its slot now.
+        if !self.hold_layout(ws, waiting) {
+            self.place_members(ws);
+        }
+    }
+
+    /// The part of `slot` (strip px) that `member` takes: all of it, or what its compact group's
+    /// tab strip leaves below its band — at most half the tile (DS-87) —, with the band's group,
+    /// the strip's row and the band's height.
+    fn member_slot(&self, ws: u8, member: Row, slot: [f32; 4]) -> (Option<(u32, Row, f32)>, [f32; 4]) {
+        match self.tab_band(ws, member) {
+            Some((group, strip, height)) => {
+                let b = height.clamp(1.0, (slot[3] * 0.5).max(1.0));
+                (Some((group, strip, b)), [slot[0], slot[1] + b, slot[2], (slot[3] - b).max(1.0)])
+            }
+            None => (None, slot),
+        }
+    }
+
+    /// Every shown member of `ws` takes its slot as last arranged, in one pass: a native element
+    /// the slot's box (or its own size cut to it), a program window the size its program
+    /// committed from the slot's top-left corner, a tab strip its band; then the members of
+    /// compact groups that are not shown hide and Content hears what changed of the groups
+    /// (DS-87). Called at once when no program has to resize, else when the last one asked has
+    /// answered or its time is up (DS-91).
+    pub(crate) fn place_members(&mut self, ws: u8) {
+        let Some(s) = self.shell.tiling.strips.get(&ws).filter(|s| s.tiled()) else {
+            return;
+        };
+        let Some(origin) = s.origin else {
+            return;
+        };
+        let mut slots: Vec<(Row, [f32; 4], usize)> = s.slots.iter().map(|(&r, &(b, k))| (r, b, k)).collect();
+        slots.sort_unstable_by_key(|&(r, _, k)| (k, r));
+        for (row, slot, _) in slots {
+            let (band, slot) = self.member_slot(ws, row, slot);
             // A member filling the output (or the work rectangle) keeps its slot for its return;
             // its tab strip waits hidden meanwhile.
             if self.shell.tiling.flag_fills.contains_key(&row) {
@@ -827,16 +883,16 @@ impl<H: Host> Stage<H> {
                 }
                 continue;
             }
-            // The tab strip's band, at most half the tile; the member has the rest.
-            let slot = match band {
-                Some((group, strip, height)) => {
-                    let b = height.clamp(1.0, (slot[3] * 0.5).max(1.0));
-                    self.tab_strip_shown(group, true);
-                    self.place_tiled(strip, [slot[2], b], [origin[0] + f64::from(slot[0] + slot[2] * 0.5), origin[1] + f64::from(slot[1] + b * 0.5)]);
-                    [slot[0], slot[1] + b, slot[2], (slot[3] - b).max(1.0)]
-                }
-                None => slot,
-            };
+            if let Some((group, strip, b)) = band {
+                self.tab_strip_shown(group, true);
+                self.place_tiled(strip, [slot[2], b], [origin[0] + f64::from(slot[0] + slot[2] * 0.5), origin[1] + f64::from(slot[1] - b * 0.5)]);
+            }
+            if matches!(self.shell.placements.content[row as usize], ContentRef::Window(_)) {
+                // A program's window is never stretched: its own size, from the slot's corner.
+                self.tile_upright(row);
+                self.window_to_corner(row, [origin[0] + f64::from(slot[0]), origin[1] + f64::from(slot[1])]);
+                continue;
+            }
             let fit = self.shell.tiling.fits.get(&row).copied().unwrap_or_default();
             let size = match fit {
                 Fit::Fill => [slot[2], slot[3]],
@@ -848,9 +904,19 @@ impl<H: Host> Stage<H> {
             let centre = [origin[0] + f64::from(slot[0] + size[0] * 0.5), origin[1] + f64::from(slot[1] + size[1] * 0.5)];
             self.place_tiled(row, size, centre);
         }
-        // Compact groups' other members wait hidden behind their tile, and Content hears what
-        // changed of the groups (DS-87).
         self.sync_tabs(ws);
+    }
+
+    /// A tiled member shows unscaled and unturned.
+    fn tile_upright(&mut self, row: Row) {
+        let pl = &mut self.shell.placements;
+        let p = pl.resolved[row as usize];
+        if p.scale != 1.0 || p.rot != lince_scene::IDENTITY {
+            pl.resolved[row as usize].scale = 1.0;
+            pl.resolved[row as usize].rot = lince_scene::IDENTITY;
+            pl.refresh_bounds(row);
+            self.tables.roots.write(row, self.shell.placements.root(row));
+        }
     }
 
     /// The world point at the top-left of output `o`'s work rectangle `rect` under the camera
@@ -1107,8 +1173,8 @@ impl<H: Host> Stage<H> {
     /// several), in pixels; its own size is untouched. One saved action.
     pub(crate) fn tile_resized(&mut self, row: Row, edges: u8) {
         let ws = self.shell.placements.workspace[row as usize];
-        let h = self.shell.placements.half_ext[row as usize];
-        let size = [2.0 * h[0], 2.0 * h[1]];
+        // What the edge was dragged to: a program window's is the size asked of its program.
+        let size = self.wanted_size(row);
         let Some(s) = self.shell.tiling.strips.get_mut(&ws).filter(|s| s.mode == TileMode::Columns) else {
             self.arrange_ws(ws);
             return;
@@ -1345,6 +1411,8 @@ impl<H: Host> Stage<H> {
         if let Some(s) = self.shell.tiling.strips.get_mut(&ws) {
             s.dirty = true;
         }
+        // A program hears its window's new states (DS-91).
+        self.window_states_changed(row);
     }
 
     /// `row` fills `rect` because of its flags; what it had is kept for its return.

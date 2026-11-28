@@ -53,10 +53,12 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
 
 ## What is left, in order
 
-1. **Hosts that must look the keys up** (not this crate's files): the Record card and Records'
-   full view for `lince_tool_hosts::RecordSourceCard` (`crates/tools-records`, another agent's);
-   the Sync Castle for `SyncActivity` and its own "Sources" section (SV5, SV37–SV55), when it is
-   ported. `source_view.rs` stays unticked until the Sources section and the media block exist.
+1. **The source card on a Protein Area's row.** The card is hosted by the Record's full view
+   (under "Record actions", `crates/tools-records/src/view.rs`) and by a transcluded Record
+   (`crates/tools-records/src/body.rs`, built once per Record under its body); the old
+   `protein_area/rows.rs` also attached it to each row of a Protein Area, which nothing does on
+   the new core. `source_view.rs` is ticked (28 November night): see "The Sources section, the
+   media block and the card's extras" below.
 2. **Inspection's marks over the canvas** (IN11–IN28) are written (render, 28 November; code
    only, never compiled): `inspection::marks` builds `OverlayShape`s from the toggles and the
    inspected element's rows (`wires`: each connection with its control's box), one effect per
@@ -69,8 +71,9 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
    when a toggle or the inspected element changes, not when the element's rows change. Hover
    over an element's bare body needs the Stage to tell Content of items entered and left
    (input, not drawing).
-3. **The media block** (SV59–SV69) in the Source view and the source card, and audio, video,
-   pictures and models from `open-resource`: with the media tools.
+3. **Of the media block** (SV59–SV64): a remote Organ's local-file reference (no Organ sessions
+   in the adapter) and the list of 25 credits inside the block. The block itself, the card's
+   extras and audio, video, pictures and models from `open-resource` are built (below).
 4. **The restart by itself** once an update is installed (IF19's first half): something must
    follow the update service while the Information page is closed (a computed query held by the
    Program, or the adapter posting to Content), then emit `restart-for-update`.
@@ -99,6 +102,49 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
   `lince_tool_hosts::SourcePreview` (`(world, parent, resource json)`, installed in
   `crates/next/src/insight.rs`): **the Video Castle's poster and the embedded media card (codex's) look it up
   there; neither does yet.**
+
+## The Sources section, the media block and the card's extras (chunk 1, `source_view.rs`; 28 November night; written only, never compiled or run)
+
+- **The Sync Castle's "Sources" section** (SV5, SV37–SV55): `src/sources.rs`, `sources::section(w,
+  handed, parent)`, reached as `Insight::sources_section`. **It needs no line in the Sync Castle:**
+  the Castle (codex's `crates/tools-sync/src/lib.rs`, `Panel::mount` with `full_sync`) already hosts
+  `lince_tool_hosts::SyncActivity` at its end, and the Program's provider of that key
+  (`crates/next/src/insight.rs`) builds the Sources section and then "Sync activity" there. So it
+  shows wherever that key is hosted (the Sync Castle; Configuration's sync controls).
+  - Its state (the address acted on, the selection, the input values, the chosen Record, the
+    binding, the shown answer) lives in the scope it is built in: never saved (SV82), and gone
+    when the Castle's rows are released.
+  - Every action is one run with the section's item as owner: "Open source" is
+    `InsightRun::OpenSource`; "Preview import" / "Check for updates", "Add to Cell" / "Accept
+    source updates", "Export source references" / "… with media", "Audit folder links", "Extract
+    ZIP" and "Enable reviewed Karma" are `InsightRun::Source(SourceCommand::…)`. The adapter
+    (`crates/next/src/adapter/insight.rs`, `SourceRun`) builds `engine::sources::Command` from the
+    typed request; the engine checks who may do each.
+  - "Add to Cell" (SV48) imports a fresh, ready preview; otherwise it previews first and imports
+    when the preview comes back ready with no conflicts (`Kept::pulling`). A preview is stale
+    (`Kept::stale`) once the address or an input value changed.
+  - The export folder is a path as typed, as the address is (the old field): no file grant.
+- **"Import through Sync"** (SV52) on a browsed source in the canvas item emits
+  `sources::IMPORT_THROUGH_SYNC` with the last opened address; the Program gives it to
+  `Insight::hand_source` and adds a Sync Castle (`crate::sync::SYNC`), whose Sources section — the
+  next one built — takes the address and opens it.
+- **The media block in the Source view** (SV35, SV60–SV64): `outline::Line::Resource`, the last
+  line of a previewed Record that has a resource, built by `source::media_block`: the name, "Open
+  source" (`open-resource`) and the media tools' card (`lince_tool_hosts::EmbeddedResource`), else
+  the preview picture.
+- **The card's extras** (SV67–SV69) in `source_card.rs`: rows `Offline`, `Keep`, `LocalCopy`,
+  `Interval` after the resource; `keep` starts a run on the Record (`InsightRun::KeepOffline`,
+  `KeepInterval`, `RegisterCopy`; the adapter's `KeepResource` → the engine's `Download`,
+  `RetainInterval`, `Register`) and asks again when it ends. The adapter's `card_state` now gives
+  `local` (the library holds the whole file) and `cached`.
+- **The hosts of the card**: the Record's full view and a transcluded Record (item 1 of "What is
+  left").
+
+**To check first when this compiles and runs:** the Sources section is a virtual list of a fixed
+height inside the Castle's scrolling body (wheel over the list scrolls the list); the inputs'
+fields are rebuilt when another answer shows, and `capture` reads them before every action; a
+practice Cell is not refused the folder actions here (the engine's local-owner checks are all
+there is).
 
 ## Waits on the backend
 

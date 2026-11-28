@@ -109,6 +109,9 @@ pub enum Line {
     Record { uid: Arc<str> },
     /// A file among the Records: "Open file" (SV36).
     File { uri: Arc<str> },
+    /// A Record's media reference (SV35, SV61): "{title} · {media type}" with the media block;
+    /// `resource` is the backend's resource as JSON text.
+    Resource { label: Arc<str>, resource: Arc<str> },
 }
 
 pub const REVIEW: &str = "The source or location changed. Review this reference before accepting the update.";
@@ -168,6 +171,15 @@ fn record_lines(record: &J, titles: &std::collections::BTreeMap<&str, &str>, out
         && let Some(uid) = record["uid"].as_str()
     {
         out.push(Line::Record { uid: uid.into() });
+    }
+    let resource = &record["resource"];
+    if let Some(uri) = resource["uri"].as_str().filter(|uri| !uri.is_empty()) {
+        let name = resource["title"].as_str().filter(|t| !t.is_empty()).map_or_else(|| link_label(uri), str::to_owned);
+        let label = match resource["media_type"].as_str().filter(|t| !t.is_empty()) {
+            Some(media_type) => format!("{name} · {media_type}"),
+            None => name,
+        };
+        out.push(Line::Resource { label: label.into(), resource: resource.to_string().into() });
     }
 }
 
@@ -280,6 +292,18 @@ mod tests {
         let l = lines(&data, &state);
         assert!(l.contains(&Line::Title("Child · Already in Cell · personal".into())));
         assert!(l.contains(&Line::Record { uid: "r2".into() }), "SV34");
+    }
+
+    #[test]
+    fn a_records_media_reference_is_its_last_line() {
+        let data = json!({
+            "records": [{"uid": "r1", "base": "file:///t/a.lingua", "title": "A", "state": "source", "resource": {"uri": "https://example.invalid/talk.mp4", "media_type": "video/mp4", "title": "Talk"}}],
+            "documents": [{"uri": "file:///t/a.lingua"}],
+        });
+        let mut state = State::default();
+        state.preview("file:///t/a.lingua");
+        let l = lines(&data, &state);
+        assert!(matches!(l.last(), Some(Line::Resource { label, resource }) if &**label == "Talk · video/mp4" && resource.contains("talk.mp4")), "SV35");
     }
 
     #[test]

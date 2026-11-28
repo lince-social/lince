@@ -85,10 +85,15 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     w.set_ext(Rc::new(lince_tool_hosts::InspectionToggles(Rc::new(move |w: &mut World, row: NodeIdx, workspace: u8| inspection.inspection_toggles(w, row, workspace)))));
     w.set_ext(Rc::new(lince_tool_hosts::InfluenceReport(Rc::new(move |w: &mut World, section: NodeIdx, workspace: u8| influence.influence_report(w, section, workspace)))));
     // Parts other tools host: a Record's source card (the Record card and the full view look it
-    // up) and "Sync activity" for the end of the Sync Castle.
-    let (card, sync) = (insight.clone(), insight.clone());
+    // up) and, for the end of the Sync Castle, its "Sources" section (SV5: previews, importing,
+    // the folder actions) followed by "Sync activity" — one place the Castle hosts, both built
+    // there.
+    let (card, sync, sources, hand) = (insight.clone(), insight.clone(), insight.clone(), insight.clone());
     w.set_ext(Rc::new(lince_tool_hosts::RecordSourceCard(Rc::new(move |w: &mut World, parent: NodeIdx, record: u64| card.record_source_card(w, parent, record)))));
-    w.set_ext(Rc::new(lince_tool_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent)))));
+    w.set_ext(Rc::new(lince_tool_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| {
+        sources.sources_section(w, parent);
+        sync.sync_activity(w, parent);
+    }))));
     // A media reference's preview, for the tools that name one (a video's poster, an embedded card).
     w.set_ext(Rc::new(lince_tool_hosts::SourcePreview(Rc::new(|w: &mut World, parent: NodeIdx, resource: &str| {
         lince_tools_insight::preview::resource_preview(w, parent, resource);
@@ -102,7 +107,18 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     let open_link = w.rt.event_name(source::OPEN_LINK);
     let open_resource = w.rt.event_name(source::OPEN_RESOURCE);
     let open_laboratory = w.rt.event_name(information::OPEN_LABORATORY);
+    let import_through_sync = w.rt.event_name(lince_tools_insight::sources::IMPORT_THROUGH_SYNC);
     w.within(root, |w| {
+        // "Import through Sync" on a browsed source (SV52): a new Sync Castle, whose Sources
+        // section opens the address the Source view last opened.
+        w.listen(import_through_sync, move |w, msg| {
+            if let Some(address) = msg.payload.downcast_ref::<Arc<str>>() {
+                hand.hand_source(address.clone());
+                let castle = crate::sync::SYNC;
+                let placement = crate::adding::new_placement(Content::Native { kind: Text::from(castle.kind) }, [0.0, 0.0], castle.size, castle.name);
+                crate::store::add(w, vec![NewItem { placement, area: None, settings: Vec::new() }]);
+            }
+        });
         // A web page a source names (SV12): what a link dropped on the canvas becomes — the file
         // tools' chooser, which says what can show it.
         w.listen(open_link, |w, msg| {

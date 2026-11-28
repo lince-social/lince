@@ -8,9 +8,12 @@
 //! once when built (SV65), again after each of its own actions is answered (SV72) and at
 //! "Refresh state"; a card that is not shown asks nothing. A Record without resource, relations
 //! or controls shows nothing. A refusal is one status line (SV72, **changed**: the old card added
-//! a line per refusal). The media block of a resource (SV60–SV64, SV67–SV69) is the media tools';
-//! until they exist the card names the resource and opens it through the Program
-//! ("open-resource").
+//! a line per refusal). The media block of a resource (SV60–SV64) is the media tools'
+//! (`lince_tool_hosts::EmbeddedResource`); without them the card shows the reference's preview.
+//! The card's own extras follow it (SV67–SV69): the resource's offline state, "Download / keep
+//! offline", "Keep {representation} offline", "Use local copy…" and, for a video, its interval —
+//! each a run on the Record (`runs::InsightRun::KeepOffline`, `KeepInterval`, `RegisterCopy`),
+//! after which the card asks again.
 
 use crate::actions::{Control, InsightAction};
 use crate::outline;
@@ -52,6 +55,28 @@ pub enum Row {
     Quantity { label: Arc<str>, index: u32 },
     /// A declared change (SV71).
     Change { label: Arc<str>, index: u32 },
+    /// The resource's offline state (SV68).
+    Offline(Arc<str>),
+    /// "Download / keep offline" (no representation) or "Keep {representation} offline" (SV67).
+    Keep { label: Arc<str>, representation: Option<u32> },
+    /// "Use local copy…" (SV67): it opens a field "Existing local file" with "Register this file".
+    LocalCopy,
+    /// A video's interval (SV69): the fields' first values, in seconds, and the labels of the
+    /// resource's alternatives ("Keep {label} interval" each).
+    Interval { start: Arc<str>, end: Arc<str>, representations: Vec<Arc<str>> },
+}
+
+pub const OFFLINE: &str = "Available offline";
+pub const PARTIAL: &str = "Partial source cached · Keep offline retains the complete file";
+pub const REFERENCED: &str = "Referenced source · requested parts are cached when supported";
+pub const KEEP: &str = "Download / keep offline";
+pub const LOCAL_COPY: &str = "Use local copy…";
+pub const INTERVAL_NOTE: &str = "Some origins require the complete source before an interval can be retained.";
+pub const INTERVAL_REFUSED: &str = "Enter the interval's start and end in seconds.";
+
+/// The seconds a field holds as milliseconds (SV69): a number from 0 to below 10^12.
+pub fn interval_ms(text: &str) -> Option<u64> {
+    text.trim().parse::<f64>().ok().filter(|s| s.is_finite() && *s >= 0.0 && *s < 1e12).map(|s| (s * 1000.0) as u64)
 }
 
 fn index(control: &J) -> Option<u32> {
@@ -76,6 +101,23 @@ pub fn rows(data: &J) -> Vec<Row> {
             None => title,
         };
         out.push(Row::Resource { label: label.into(), resource: data["resource"].to_string().into() });
+        // The card's extras (SV67–SV69).
+        let state = if data["local"] == true {
+            OFFLINE
+        } else if data["cached"]["bytes"].as_u64().is_some_and(|bytes| bytes > 0) {
+            PARTIAL
+        } else {
+            REFERENCED
+        };
+        out.push(Row::Offline(state.into()));
+        out.push(Row::Keep { label: KEEP.into(), representation: None });
+        let representations: Vec<Arc<str>> = resource.get("representations").and_then(J::as_array).map(|list| list.iter().map(|r| Arc::from(r["label"].as_str().unwrap_or(""))).collect()).unwrap_or_default();
+        out.extend(representations.iter().enumerate().map(|(i, label)| Row::Keep { label: format!("Keep {label} offline").into(), representation: Some(i as u32) }));
+        out.push(Row::LocalCopy);
+        if text("media_type").is_some_and(|media| media.starts_with("video/")) {
+            let seconds = |key: &str| resource.get("locator").and_then(|l| l[key].as_u64()).map(|ms| (ms as f64 / 1000.0).to_string());
+            out.push(Row::Interval { start: seconds("start_ms").unwrap_or_else(|| "0".to_string()).into(), end: seconds("end_ms").unwrap_or_default().into(), representations });
+        }
     }
     for r in related {
         let predicate = r["predicate"].as_str().unwrap_or("");
@@ -140,6 +182,27 @@ fn ask(w: &mut World, k: &Rc<Kept>) {
     });
 }
 
+/// Keeps the Record's media reference offline, an interval of it, or registers a local copy
+/// (SV67, SV69): a run on the Record; when it ends the card asks again and shows the new state
+/// (SV72), a refusal shows the backend's reason (SV73).
+fn keep(w: &mut World, k: &Rc<Kept>, run: InsightRun) {
+    say(w, k, WORKING, false);
+    let id = w.run(None, Some(k.record), &run.spec());
+    let k = k.clone();
+    w.on_run_end(id, move |w, state| {
+        if !w.rt.scope_alive(k.scope) {
+            return;
+        }
+        match state {
+            RunState::Failed(why) => say(w, &k, plain(why), true),
+            _ => {
+                say(w, &k, "", false);
+                ask(w, &k);
+            }
+        }
+    });
+}
+
 /// Applies a control the Record declares (SV71): when it is answered the card asks again
 /// (SV72); a refusal shows its reason.
 fn apply(w: &mut World, k: &Rc<Kept>, control: Control) {
@@ -192,6 +255,53 @@ fn build(w: &mut World, k: &Rc<Kept>, parent: NodeIdx, row: &Row) -> NodeIdx {
         Row::Record { label, uid } => look::button(w, parent, &label, move |w| emit(w, scope, OPEN_RECORD_UID, uid.clone())),
         Row::Quantity { label, index } => look::button(w, parent, &label, move |w| apply(w, &k, Control::Quantity(index))),
         Row::Change { label, index } => look::button(w, parent, &label, move |w| apply(w, &k, Control::Action(index))),
+        Row::Offline(text) => look::paragraph(w, parent, SMALL, MUTED, &text),
+        Row::Keep { label, representation } => look::button(w, parent, &label, move |w| keep(w, &k, InsightRun::KeepOffline { representation })),
+        Row::LocalCopy => {
+            let col = look::column(w, parent, 4.0);
+            let open = w.signal(false);
+            look::button(w, col, LOCAL_COPY, move |w| w.set(open, true));
+            look::keyed(
+                w,
+                col,
+                move |w| w.get(open).then_some(()).into_iter().collect(),
+                move |w, parent, _: &()| {
+                    let form = look::column(w, parent, 4.0);
+                    look::label(w, form, SMALL, MUTED, "Existing local file");
+                    let field = look::input(w, form, lince_content::style::LayoutStyle::default().w(lince_content::style::Sizing::Fill(1.0)), "Existing local file", "", 4_096);
+                    let k = k.clone();
+                    look::button(w, form, "Register this file", move |w| {
+                        // The path as typed (SV67).
+                        let path: Arc<str> = w.field_text(field).unwrap_or("").into();
+                        keep(w, &k, InsightRun::RegisterCopy { path });
+                    });
+                    form
+                },
+            );
+            col
+        }
+        Row::Interval { start, end, representations } => {
+            let col = look::column(w, parent, 4.0);
+            let fill = || lince_content::style::LayoutStyle::default().w(lince_content::style::Sizing::Fill(1.0));
+            look::label(w, col, SMALL, MUTED, "Interval start (seconds)");
+            let from = look::input(w, col, fill(), "Interval start (seconds)", &start, 32);
+            look::label(w, col, SMALL, MUTED, "Interval end (seconds)");
+            let to = look::input(w, col, fill(), "Interval end (seconds)", &end, 32);
+            let line = look::row(w, col, 8.0);
+            let labels = std::iter::once((Arc::<str>::from("Keep interval"), None)).chain(representations.iter().enumerate().map(|(i, label)| (Arc::<str>::from(format!("Keep {label} interval")), Some(i as u32))));
+            for (label, representation) in labels {
+                let k = k.clone();
+                look::button(w, line, &label, move |w| {
+                    let ends = (interval_ms(w.field_text(from).unwrap_or("")), interval_ms(w.field_text(to).unwrap_or("")));
+                    match ends {
+                        (Some(start_ms), Some(end_ms)) => keep(w, &k, InsightRun::KeepInterval { start_ms, end_ms, representation }),
+                        _ => say(w, &k, INTERVAL_REFUSED, true),
+                    }
+                });
+            }
+            look::paragraph(w, col, SMALL, MUTED, INTERVAL_NOTE);
+            col
+        }
     }
 }
 
@@ -245,16 +355,37 @@ mod tests {
         let r = rows(&data);
         assert_eq!(r[0], Row::Refresh, "SV66");
         assert!(matches!(&r[1], Row::Resource { label, .. } if &**label == "on-sand.pdf · application/pdf"), "{:?}", r[1]);
-        assert_eq!(r[2], Row::Address { label: "cites → Lince".into(), uri: "file:///trails/Lince.lingua".into() }, "SV70");
-        assert_eq!(r[3], Row::Record { label: "part of ← Glass (3)".into(), uid: "rec_2".into() });
-        assert_eq!(r[4], Row::Record { label: "made from → rec_3 (0)".into(), uid: "rec_3".into() });
-        assert_eq!(r[5], Row::Quantity { label: "Done".into(), index: 0 }, "SV71");
-        assert_eq!(r[6], Row::Quantity { label: "Half".into(), index: 2 });
-        assert_eq!(r[7], Row::Change { label: APPLY.into(), index: 1 });
-        assert_eq!(r[8], Row::Change { label: "Mark reviewed".into(), index: 4 });
-        assert_eq!(r.len(), 9, "a quantity without a label is not offered");
+        assert_eq!(r[2], Row::Offline(REFERENCED.into()), "SV68");
+        assert_eq!(r[3], Row::Keep { label: KEEP.into(), representation: None }, "SV67");
+        assert_eq!(r[4], Row::LocalCopy);
+        assert_eq!(r[5], Row::Address { label: "cites → Lince".into(), uri: "file:///trails/Lince.lingua".into() }, "SV70");
+        assert_eq!(r[6], Row::Record { label: "part of ← Glass (3)".into(), uid: "rec_2".into() });
+        assert_eq!(r[7], Row::Record { label: "made from → rec_3 (0)".into(), uid: "rec_3".into() });
+        assert_eq!(r[8], Row::Quantity { label: "Done".into(), index: 0 }, "SV71");
+        assert_eq!(r[9], Row::Quantity { label: "Half".into(), index: 2 });
+        assert_eq!(r[10], Row::Change { label: APPLY.into(), index: 1 });
+        assert_eq!(r[11], Row::Change { label: "Mark reviewed".into(), index: 4 });
+        assert_eq!(r.len(), 12, "a quantity without a label is not offered");
         // At most 32 declared changes.
         let many: Vec<J> = (0..40).map(|i| json!({ "label": "x", "index": i })).collect();
         assert_eq!(rows(&json!({ "actions": many })).iter().filter(|r| matches!(r, Row::Change { .. })).count(), MAX_ACTIONS);
+    }
+
+    #[test]
+    fn a_video_offers_its_alternatives_and_its_interval() {
+        let data = json!({
+            "record": "rec_1",
+            "local": false,
+            "cached": { "bytes": 4096, "total_bytes": 9000 },
+            "resource": { "uri": "https://example.org/talk.mp4", "media_type": "video/mp4", "title": "Talk", "locator": { "start_ms": 1500 }, "representations": [{ "label": "small", "uri": "https://example.org/talk-small.mp4" }] },
+        });
+        let r = rows(&data);
+        assert_eq!(r[1], Row::Offline(PARTIAL.into()), "SV68");
+        assert_eq!(r[3], Row::Keep { label: "Keep small offline".into(), representation: Some(0) }, "SV67");
+        assert_eq!(r[5], Row::Interval { start: "1.5".into(), end: "".into(), representations: vec!["small".into()] }, "SV69");
+        assert_eq!(rows(&json!({ "local": true, "resource": { "uri": "file:///a.png" } }))[1], Row::Offline(OFFLINE.into()));
+        assert_eq!(interval_ms(" 2.5 "), Some(2_500));
+        assert_eq!(interval_ms("-1"), None);
+        assert_eq!(interval_ms("soon"), None);
     }
 }

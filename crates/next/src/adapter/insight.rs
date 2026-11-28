@@ -19,7 +19,7 @@ use serde_json::{Value as J, json};
 
 use super::runs::{Run, RunCtx, Work};
 use crate::bus::{MutationId, MutationOk, Reply, SubId};
-use lince_tools_insight::runs::{InsightRun, RecordState, SourceAnswer};
+use lince_tools_insight::runs::{InsightRun, RecordState, SourceAnswer, SourceCommand};
 
 /// The Cell's information service as one row.
 pub struct Information {
@@ -180,7 +180,66 @@ pub fn run(spec: &str, record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String
             None => Err("A Record's source state is asked for a Record.".into()),
         },
         InsightRun::Preview { resource } => Ok(Box::new(PreviewResource { resource }) as Box<dyn Run>),
+        InsightRun::Source(command) => Ok(Box::new(SourceRun { command }) as Box<dyn Run>),
+        keep @ (InsightRun::KeepOffline { .. } | InsightRun::KeepInterval { .. } | InsightRun::RegisterCopy { .. }) => match record {
+            Some(uid) => Ok(Box::new(KeepResource { record: uid.to_string(), keep }) as Box<dyn Run>),
+            None => Err("A media reference is kept for a Record.".into()),
+        },
     })
+}
+
+/// The card's extras of a Record's media reference (SV67, SV69): keeping the file or one of its
+/// alternatives offline, keeping an interval of a video, or registering a local copy — the
+/// engine's own source commands for that Record. Answered with nothing: the card asks again.
+struct KeepResource {
+    record: String,
+    keep: InsightRun,
+}
+
+impl Run for KeepResource {
+    fn start(self: Box<Self>, engine: Arc<engine::Engine>, _ctx: RunCtx) -> Work {
+        Box::pin(async move {
+            use engine::sources::Command;
+            let KeepResource { record, keep } = *self;
+            let place = |r: Option<u32>| r.map(|i| i as usize);
+            let request = match keep {
+                InsightRun::KeepOffline { representation } => Command::Download { record, representation: place(representation) },
+                InsightRun::KeepInterval { start_ms, end_ms, representation } => Command::RetainInterval { record, start_ms, end_ms, representation: place(representation) },
+                InsightRun::RegisterCopy { path } => Command::Register { record, path: path.to_string() },
+                _ => return Err(Arc::<str>::from("This is not a request to keep a media reference.")),
+            };
+            engine.act(engine::actions::Action::Sources { request }, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+            Ok(None::<Reply>)
+        })
+    }
+}
+
+/// One of the Sources section's commands (SV37–SV55): the engine's own source command through the
+/// local Cell, built here from the typed request — a preview, an import, an export, a folder's
+/// link audit, an extraction, or the reviewed source's rules — and its answer handed back as it
+/// is. The engine checks who may do each (an import needs `record:create`, the rules
+/// `frequency:create`; exports, audits and extractions the local owner session).
+struct SourceRun {
+    command: SourceCommand,
+}
+
+impl Run for SourceRun {
+    fn start(self: Box<Self>, engine: Arc<engine::Engine>, _ctx: RunCtx) -> Work {
+        Box::pin(async move {
+            use engine::sources::Command;
+            let SourceRun { command } = *self;
+            let request = match command {
+                SourceCommand::Preview { uri, selected, bindings, refresh } => Command::Preview { uri: uri.to_string(), selected, bindings, refresh },
+                SourceCommand::Import { uri, selected, bindings, revision, update } => Command::Import { uri: uri.to_string(), selected, bindings, revision: revision.to_string(), update },
+                SourceCommand::Export { uri, selected, destination, media } => Command::Export { uri: uri.to_string(), selected, destination: destination.to_string(), media },
+                SourceCommand::Audit { uri } => Command::Audit { uri: uri.to_string(), inverses: Vec::new() },
+                SourceCommand::Extract { uri, destination } => Command::Extract { uri: uri.to_string(), destination: destination.to_string() },
+                SourceCommand::Activate { record } => Command::Activate { record: record.to_string() },
+            };
+            let outcome = engine.act(engine::actions::Action::Sources { request }, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+            Ok(Some(Reply::new(SourceAnswer(outcome.data.unwrap_or(J::Null)))))
+        })
+    }
 }
 
 /// A source's preview: the picture of a media reference, made on a blocking thread of the Cell's
@@ -286,7 +345,8 @@ fn card_state(data: &J) -> J {
             None => json!({ "uid": r["uid"], "title": r["title"], "quantity": r["quantity"], "predicate": r["predicate"], "direction": r["direction"] }),
         })
         .collect();
-    json!({ "record": data["record"], "resource": data["resource"], "related": related, "quantities": quantities, "actions": actions })
+    // `local`: the library holds the whole file (SV68); `cached`: the bytes it holds of it.
+    json!({ "record": data["record"], "resource": data["resource"], "local": data["local"].is_object(), "cached": data["cached"], "related": related, "quantities": quantities, "actions": actions })
 }
 
 /// Applies the control Record `record` declares at that place of its own list (SV71): read again

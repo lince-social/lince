@@ -118,7 +118,7 @@ fn say(w: &mut World, k: &Kept, text: &str) {
 }
 
 /// A refusal's plain reason: without the backend's kind in front.
-fn plain(reason: &str) -> &str {
+pub(crate) fn plain(reason: &str) -> &str {
     ["invalid-input: ", "forbidden: ", "conflict: ", "store: "].iter().find_map(|p| reason.strip_prefix(p)).unwrap_or(reason)
 }
 
@@ -263,6 +263,28 @@ fn line_rows(w: &mut World, row: NodeIdx, item: ItemId, k: &Rc<Kept>, line: Line
             let k1 = k.clone();
             look::button(w, row, "Open file", move |w| open(w, item, &k1, &uri));
         }
+        Line::Resource { label, resource } => media_block(w, row, &label, resource),
+    }
+}
+
+/// A Record's media block (SV35, SV60–SV64): "{title} · {media type}", "Open source" (the
+/// reference in its own tool, as `open-resource`), and the embedded media card when the media
+/// tools are installed (`lince_tool_hosts::EmbeddedResource`: the player, the picture or the
+/// model, with its own controls), else the reference's preview picture.
+pub(crate) fn media_block(w: &mut World, row: NodeIdx, label: &str, resource: Arc<str>) {
+    let scope = w.current_scope();
+    let block = look::column(w, row, 4.0);
+    let line = look::row(w, block, 8.0);
+    look::label(w, line, BODY, INK, label);
+    let json = resource.clone();
+    look::button(w, line, "Open source", move |w| {
+        let open_resource = w.rt.event_name(OPEN_RESOURCE);
+        w.emit(scope, open_resource, Rc::new(json.clone()));
+    });
+    if let Some(host) = w.ext::<lince_tool_hosts::EmbeddedResource>() {
+        (host.0)(w, block, &*resource);
+    } else {
+        crate::preview::resource_preview(w, block, &*resource);
     }
 }
 
@@ -306,6 +328,17 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
                 look::label(w, row, SMALL, MUTED, &format!("{count} Records · expand to explore, preview to read"));
                 let (k3, k4) = (k2.clone(), k2.clone());
                 look::toggle(w, row, move |w| Arc::from(if w.get(k3.outline).all() { "Collapse all" } else { "Expand all" }), move |w| change(w, &k4, |s| s.set_all(!s.all())));
+                // The view only reads (SV6): importing a browsed source is the Sync Castle's
+                // "Sources" section, which opens the address last opened here (SV52).
+                if w.peek(k2.data).flatten().is_some_and(|d| d["browsing"] == true) {
+                    let k5 = k2.clone();
+                    look::button(w, row, "Import through Sync", move |w| {
+                        let Some(address) = w.peek(k5.address).filter(|a| !a.is_empty()) else { return };
+                        let scope = w.items.get(&item).and_then(|i| i.scope).unwrap_or_else(|| w.rt.root());
+                        let name = w.rt.event_name(crate::sources::IMPORT_THROUGH_SYNC);
+                        w.emit(scope, name, Rc::new(address));
+                    });
+                }
                 row
             },
         );

@@ -415,6 +415,24 @@ fn embed(w: &mut World, body: &Rc<Body>, row: NodeIdx, target: &str, look: &MdLo
     let (head, text) = (w.schema.id("head"), w.schema.id("body"));
     let body = body.clone();
     let asked: Cell<Option<RecordId>> = Cell::new(None);
+    // The Record's title and body are built again when either changes; its source card (SV65:
+    // its media reference, related sources and Records, declared controls — Insight's, hosted)
+    // stays under them, built once per Record so it asks the backend once.
+    let outer = col;
+    let col = w.node(outer, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let sources = w.node(outer, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let above = chain.clone();
+    w.effect(move |w| {
+        let Some(Some(record)) = w.read(found) else { return };
+        if above.contains(&record) {
+            return;
+        }
+        w.untrack(|w| {
+            if let Some(card) = w.ext::<lince_tool_hosts::RecordSourceCard>() {
+                (card.0)(w, sources, record);
+            }
+        });
+    });
     w.effect(move |w| {
         let record = match w.read(found) {
             None => {

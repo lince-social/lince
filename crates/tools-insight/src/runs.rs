@@ -14,6 +14,10 @@ pub enum InsightRun {
     /// The source state of the Record the run is started on (`World::run`'s `record`; SV65):
     /// answered with a [`RecordState`].
     RecordState,
+    /// The preview of a media reference (the old `resource_preview`): `resource` is the backend's
+    /// resource as JSON text. One of the Program's previews (a few at a time). Answered with a
+    /// [`ResourcePreview`]; a refusal carries why the source could not be previewed.
+    Preview { resource: Arc<str> },
 }
 
 impl InsightRun {
@@ -22,6 +26,7 @@ impl InsightRun {
         match self {
             InsightRun::OpenSource { address } => format!("insight open source: {address}"),
             InsightRun::RecordState => RECORD_STATE.to_string(),
+            InsightRun::Preview { resource } => format!("{PREVIEW}{resource}"),
         }
     }
 
@@ -30,11 +35,20 @@ impl InsightRun {
         if spec == RECORD_STATE {
             return Some(InsightRun::RecordState);
         }
+        if let Some(resource) = spec.strip_prefix(PREVIEW) {
+            return Some(InsightRun::Preview { resource: resource.into() });
+        }
         spec.strip_prefix("insight open source: ").map(|address| InsightRun::OpenSource { address: address.into() })
     }
 }
 
 const RECORD_STATE: &str = "insight record state";
+const PREVIEW: &str = "insight preview: ";
+
+/// A source's preview: a picture as encoded bytes (a PNG, or the image's own file), for
+/// `World::image_from_bytes`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResourcePreview(pub Arc<[u8]>);
 
 /// A Record's source state (SV65–SV71), as the adapter gives it: `record` (its uid), `resource`
 /// (its media reference as the backend holds it, or null), `related` (each `{"uri","predicate",

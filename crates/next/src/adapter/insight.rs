@@ -179,7 +179,67 @@ pub fn run(spec: &str, record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String
             Some(uid) => Ok(Box::new(InspectRecord { record: uid.to_string() }) as Box<dyn Run>),
             None => Err("A Record's source state is asked for a Record.".into()),
         },
+        InsightRun::Preview { resource } => Ok(Box::new(PreviewResource { resource }) as Box<dyn Run>),
     })
+}
+
+/// A source's preview: the picture of a media reference, made on a blocking thread of the Cell's
+/// runtime, a few at a time (`runs::PREVIEWS`).
+struct PreviewResource {
+    resource: Arc<str>,
+}
+
+impl Run for PreviewResource {
+    fn preview(&self) -> bool {
+        true
+    }
+
+    fn start(self: Box<Self>, _engine: Arc<engine::Engine>, _ctx: RunCtx) -> Work {
+        Box::pin(async move {
+            let resource: lince_resources::Resource = serde_json::from_str(&self.resource).map_err(|e| Arc::<str>::from(format!("the reference could not be read: {e}")))?;
+            let picture = tokio::task::spawn_blocking(move || preview_picture(&resource)).await.map_err(|_| Arc::<str>::from("The source could not be previewed"))?.map_err(Arc::<str>::from)?;
+            Ok(Some(Reply::new(lince_tools_insight::runs::ResourcePreview(picture.into()))))
+        })
+    }
+}
+
+/// The largest image file a preview reads.
+const PREVIEW_IMAGE_BYTES: u64 = 64 << 20;
+/// A video's preview frame and a document's excerpt, px.
+const PREVIEW_VIDEO: (u32, u32) = (512, 288);
+const PREVIEW_WIDTH: u32 = 512;
+
+/// The picture of `resource` as encoded bytes: an image's own file (checked against its content
+/// hash; cut to its region as a PNG when the reference names one), a video's frame or a
+/// document's excerpt as a PNG.
+fn preview_picture(resource: &lince_resources::Resource) -> Result<Vec<u8>, String> {
+    use image::ImageEncoder;
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    use std::io::Read;
+    let library = engine::sources::library().map_err(|e| e.to_string())?;
+    let tile = if resource.media_type.starts_with("image/") {
+        let mut reader = lince_resources::RangeReader::open(library, resource)?;
+        if reader.len() > PREVIEW_IMAGE_BYTES {
+            return Err("Images are limited to 64 MiB".into());
+        }
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+        if resource.hash.as_ref().is_some_and(|hash| !hash.eq_ignore_ascii_case(&lince_resources::fingerprint(&bytes))) {
+            return Err("The image does not match its content hash".into());
+        }
+        let Some(region) = resource.locator.region else { return Ok(bytes) };
+        let decoded = image::load_from_memory(&bytes).map_err(|e| e.to_string())?.into_rgba8();
+        lince_document::Tile { width: decoded.width(), height: decoded.height(), rgba: decoded.into_raw() }.crop(region)?
+    } else if resource.media_type.starts_with("video/") {
+        let rgba = lince_resources::video::preview(&library, resource, PREVIEW_VIDEO.0, PREVIEW_VIDEO.1)?;
+        lince_document::Tile { width: PREVIEW_VIDEO.0, height: PREVIEW_VIDEO.1, rgba }
+    } else {
+        let mut reader = lince_document::Reader::open_resource(library, resource)?;
+        reader.excerpt(&resource.locator, PREVIEW_WIDTH)?
+    };
+    let mut out = Vec::with_capacity(tile.rgba.len() / 4);
+    PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::NoFilter).write_image(&tile.rgba, tile.width, tile.height, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
+    Ok(out)
 }
 
 /// A Record's source state (SV65): the engine's own inspection through the local Cell, cut to

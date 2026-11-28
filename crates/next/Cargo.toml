@@ -104,6 +104,8 @@ lince-editor = { path = "../editor" }
 # PDF and EPUB pages for the document viewer's runs (`adapter/files.rs`), and their strips as PNG
 # pictures for Content.
 lince-document = { path = "../document" }
+# Media references as the backend holds them: read for a source's preview (`adapter/insight.rs`).
+lince-resources = { workspace = true }
 image = { workspace = true }
 # Other programs' windows: the Wayland server, run inside the Stage's loop.
 lince-compositor = { path = "../compositor" }

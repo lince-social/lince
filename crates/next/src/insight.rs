@@ -89,6 +89,10 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
     let (card, sync) = (insight.clone(), insight.clone());
     w.set_ext(Rc::new(lince_tool_hosts::RecordSourceCard(Rc::new(move |w: &mut World, parent: NodeIdx, record: u64| card.record_source_card(w, parent, record)))));
     w.set_ext(Rc::new(lince_tool_hosts::SyncActivity(Rc::new(move |w: &mut World, parent: NodeIdx| sync.sync_activity(w, parent)))));
+    // A media reference's preview, for the tools that name one (a video's poster, an embedded card).
+    w.set_ext(Rc::new(lince_tool_hosts::SourcePreview(Rc::new(|w: &mut World, parent: NodeIdx, resource: &str| {
+        lince_tools_insight::preview::resource_preview(w, parent, resource);
+    }))));
     let installed = Rc::new(Installed { insight });
     w.set_ext(installed.clone());
     let root = w.rt.root();

@@ -1,6 +1,7 @@
 //! The Record source card (SV65–SV74): what a Record's card or full view shows of the Record as a
 //! source — its media reference, the sources and Records related to it, and the controls it
-//! declares (exact quantities, declared changes).
+//! declares (exact quantities, declared changes). A media reference shows its preview under its
+//! name ([`crate::preview`]).
 //!
 //! The card is hosted (`lince_tool_hosts::RecordSourceCard`): built for one Record under a
 //! parent of its host's, it keeps its state in the scope it is built in and asks the backend
@@ -174,6 +175,8 @@ fn build(w: &mut World, k: &Rc<Kept>, parent: NodeIdx, row: &Row) -> NodeIdx {
         Row::Resource { label, resource } => {
             let line = look::row(w, parent, 8.0);
             look::label(w, line, BODY, INK, &label);
+            // Its preview, made in the background: a picture, a video's frame, a document's excerpt.
+            crate::preview::resource_preview(w, parent, &resource);
             look::button(w, line, OPEN, move |w| emit(w, scope, OPEN_RESOURCE, resource.clone()));
             line
         }

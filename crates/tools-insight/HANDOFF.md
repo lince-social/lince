@@ -77,6 +77,22 @@ Fields: `insight_kind` (500), `insight_data` (501) of the range 500–539.
 7. The tutorial's operations (`InspectInformation`, `InspectControl`), translations of the seven
    Information labels, the Laboratory itself (chunk 8).
 
+## A source's preview (chunk 5e, `resource_preview.rs`; written only, never compiled or run)
+
+- `src/preview.rs`: `preview::resource_preview(w, parent, resource_json)` shows "Loading source preview…",
+  then the picture (at most 320 px tall) or "Preview unavailable: {reason}", for an image, a video or a PDF /
+  EPUB reference; nothing for another media type. The picture is the run `InsightRun::Preview`
+  (`runs.rs`, reply `ResourcePreview`: encoded bytes for `World::image_from_bytes`), kept in a signal of the
+  part's own (a run without an owner is forgotten 64 turns after its end) and forgotten with its rows.
+- The adapter (`crates/next/src/adapter/insight.rs`, `PreviewResource`, one of the runs' previews: four at a
+  time) makes it on a blocking thread: an image's own file (hash checked, cut to its region), a video's
+  frame (`lince_resources::video::preview`, 512 × 288) or a document's excerpt (`lince_document`, 512 px),
+  as a PNG. `lince-next` now depends on `lince-resources` (`Cargo.lock` gets the line at the first build).
+- Shown under a Record source card's resource (`source_card.rs`), and offered to other tools as
+  `lince_tool_hosts::SourcePreview` (`(world, parent, resource json)`, installed in
+  `crates/next/src/insight.rs`): **the Video Castle's poster and the embedded media card (codex's) look it up
+  there; neither does yet.**
+
 ## Waits on the backend
 
 - A reference from a remote Organ's Record opens through the local Cell (SV8): the adapter has no

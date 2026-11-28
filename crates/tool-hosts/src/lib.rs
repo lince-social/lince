@@ -204,6 +204,23 @@ impl std::fmt::Debug for ProjectionPreview {
     }
 }
 
+/// The call of a source's preview: `(world, parent, resource)` builds it under `parent` for the
+/// media reference `resource`, the backend's resource as JSON text.
+pub type ForResource = dyn Fn(&mut World, NodeIdx, &str);
+
+/// Insight's preview of a media reference (the old `resource_preview`), hosted wherever a
+/// reference is named — a video's poster, an embedded media card: "Loading source preview…", then
+/// a picture (an image, a video's frame, a document's excerpt) or "Preview unavailable: {reason}",
+/// made off the Content thread. A reference without a previewable media type builds nothing.
+#[derive(Clone)]
+pub struct SourcePreview(pub Rc<ForResource>);
+
+impl std::fmt::Debug for SourcePreview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SourcePreview")
+    }
+}
+
 /// The named event the Program sends from the root after a file or a folder was moved or renamed
 /// (the file explorer's "file-moved", passed on in a shape no tool crate has to depend on another
 /// for), carrying a [`SourceMoved`]: whoever shows a file at or under `from` follows it to `to`.

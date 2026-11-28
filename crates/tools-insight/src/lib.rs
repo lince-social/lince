@@ -25,6 +25,7 @@ pub mod influence;
 pub mod information;
 pub mod inspection;
 pub mod outline;
+pub mod preview;
 pub mod queries;
 mod rows;
 pub mod runs;

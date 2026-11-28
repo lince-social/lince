@@ -623,7 +623,7 @@ fn chooser(w: &mut World, slot: NodeIdx, cal: &Rc<Cal>, which: Chooser) {
             };
             let a2 = apply.clone();
             kit::on_submit(w, f, a2);
-            named_button(w, row, |_| "Apply".into(), "Use this timezone", apply);
+            named_button(w, row, |_| kit::tr(kit::Tr::Apply).into(), "Use this timezone", apply);
         }
         Chooser::Protein => {
             let c = cal.clone();

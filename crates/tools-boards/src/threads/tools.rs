@@ -402,7 +402,7 @@ fn attached(w: &mut World, p: NodeIdx, st: &Rc<St>) {
                 kit::button(w, r, "Convert this attachment to text", move |w| convert(w, &s2, i));
             }
             let s3 = s.clone();
-            let rm = kit::button(w, r, "Remove", move |w| {
+            let rm = kit::button(w, r, kit::tr(kit::Tr::Remove), move |w| {
                 let mut ps = w.peek(s3.composer.parts).unwrap_or_default();
                 if i < ps.len() {
                     ps.remove(i);

@@ -217,7 +217,7 @@ fn window(w: &mut World, root: NodeIdx, st: &Rc<CallState>, membership: SubId, o
         w.set(s.collapsed, !c);
     });
     let s = st.clone();
-    kit::button(w, head, "Close", move |w| {
+    kit::button(w, head, kit::tr(kit::Tr::Close), move |w| {
         if w.ext::<MediaHost>().is_some_and(|m| m.0.active(w)) {
             return w.set(s.status, "Leave the call before closing its controls".into());
         }

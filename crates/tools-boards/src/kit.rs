@@ -5,8 +5,10 @@
 
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{dirty, Action, Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::world::{FieldBinding, World};
+use lince_controls::look;
+use lince_controls::theme::Token;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -15,22 +17,33 @@ use std::sync::Arc;
 /// that comes as English text (a table of constants) goes through `kit::tr_text`.
 pub use lince_content::lang::{tr, tr_text, Token as Tr};
 
-/// Text on the light surfaces.
-pub const INK: u32 = rgba(28, 30, 36, 255);
+// The colours are the shared look's (`lince_controls::look`): references to the theme's tokens,
+// which Content resolves and resolves again, in place, when the theme changes. Use them only in
+// styles; never take one's channels apart (`crates/controls/HANDOFF.md`, "Theme").
+/// Text.
+pub const INK: u32 = look::INK;
 /// Secondary text: counts, hints, ids.
-pub const MUTED: u32 = rgba(88, 94, 108, 255);
+pub const MUTED: u32 = look::MUTED;
 /// Controls.
-pub const ACCENT: u32 = rgba(40, 88, 196, 255);
+pub const ACCENT: u32 = look::ACCENT;
 /// Errors and destructive controls.
-pub const DANGER: u32 = rgba(166, 32, 32, 255);
+pub const DANGER: u32 = look::DANGER;
 /// A tool's frame.
-pub const PANEL: u32 = rgba(244, 245, 249, 255);
+pub const PANEL: u32 = look::PANEL;
 /// Lists, fields, cards.
-pub const SURFACE: u32 = rgba(255, 255, 255, 255);
+pub const SURFACE: u32 = look::SURFACE;
 /// The selected row.
-pub const SELECTED: u32 = rgba(218, 227, 247, 255);
+pub const SELECTED: u32 = look::SELECTED;
 /// Field borders and separators.
-pub const BORDER: u32 = rgba(168, 174, 188, 255);
+pub const BORDER: u32 = look::BORDER;
+/// A rule and a quote's bar: lighter than a field's border.
+pub const EDGE: u32 = look::mixed(Token::Surface, Token::Ink, 3);
+/// Emphasised text: between the text and the secondary text.
+pub const EMPHASIS: u32 = look::mixed(Token::Ink, Token::Surface, 3);
+/// Inline code.
+pub const CODE: u32 = look::WARNING;
+/// A code block's background: two steps off the panel.
+pub const CODE_FILL: u32 = look::mixed(Token::Surface, Token::Ink, 2);
 
 /// A text style of the shared face.
 pub fn text(size: f32, colour: u32) -> TextStyle {

@@ -161,7 +161,7 @@ fn stop(w: &mut World, row: NodeIdx, st: &Rc<St>) {
             return;
         }
         let s2 = s.clone();
-        kit::bound_button(w, slot, "Stop", move |w| if w.get(s2.stopping) { Arc::from("Stopping…") } else { Arc::from("Stop") }, {
+        kit::bound_button(w, slot, "Stop", move |w| if w.get(s2.stopping) { Arc::from("Stopping…") } else { Arc::from(kit::tr(kit::Tr::Stop)) }, {
             let s3 = s.clone();
             move |w| {
                 if let Some(t) = w.peek(s3.shown).flatten() {

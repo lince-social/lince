@@ -553,7 +553,7 @@ fn dialog(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         kit::label(w, b, 13.0, kit::INK, "This removes the thread and its conversation from this Record.");
         let r = kit::row(w, b, 8.0);
         let s2 = s.clone();
-        let cancel = kit::button(w, r, "Cancel", move |w| w.set(s2.confirm, None));
+        let cancel = kit::button(w, r, kit::tr(kit::Tr::Cancel), move |w| w.set(s2.confirm, None));
         let s3 = s.clone();
         kit::button(w, r, "Delete thread", move |w| {
             let mut g = w.peek(s3.gone).unwrap_or_default();

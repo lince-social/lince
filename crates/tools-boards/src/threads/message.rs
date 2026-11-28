@@ -15,7 +15,7 @@ use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
 use lince_content::markdown::{self, Block, MdLook};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::vocab::{FileMode, FileScope};
 use lince_content::world::{FieldBinding, World};
 use serde_json::Value as J;
@@ -36,13 +36,13 @@ fn look(w: &World) -> MdLook {
     MdLook {
         body: kit::text(15.0, kit::INK),
         mono: TextStyle { face: w.mono_face, size: 13.0, line_height: 1.35, colour: kit::INK },
-        strong: rgba(8, 9, 12, 255),
-        emphasis: rgba(70, 76, 92, 255),
+        strong: kit::INK,
+        emphasis: kit::EMPHASIS,
         link: kit::ACCENT,
-        code: rgba(170, 64, 40, 255),
+        code: kit::CODE,
         muted: kit::MUTED,
-        code_fill: rgba(240, 241, 245, 255),
-        rule: rgba(214, 217, 224, 255),
+        code_fill: kit::CODE_FILL,
+        rule: kit::EDGE,
     }
 }
 
@@ -123,14 +123,14 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
     let bar = kit::row(w, row, 8.0);
     if !private {
         let s = st.clone();
-        let e = kit::button(w, bar, "Edit", move |w| {
+        let e = kit::button(w, bar, kit::tr(kit::Tr::Edit), move |w| {
             let cur = w.peek(s.editing).flatten();
             w.set(s.editing, if cur == Some(r) { None } else { Some(r) });
         });
         w.semantics(e, Semantics { role: Role::Button, name: Some("Edit message".into()), ..Default::default() });
     }
     let s = st.clone();
-    let d = kit::button(w, bar, "Delete", move |w| w.set(s.confirm_message, Some(r)));
+    let d = kit::button(w, bar, kit::tr(kit::Tr::Delete), move |w| w.set(s.confirm_message, Some(r)));
     w.semantics(d, Semantics { role: Role::Button, name: Some("Delete message".into()), ..Default::default() });
     let ask = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     let s = st.clone();
@@ -150,7 +150,7 @@ fn message(w: &mut World, row: NodeIdx, r: RecordId, above: Option<Row>, st: &Rc
             w.delete_record(r);
         });
         let s3 = s.clone();
-        kit::button(w, c, "Cancel", move |w| w.set(s3.confirm_message, None));
+        kit::button(w, c, kit::tr(kit::Tr::Cancel), move |w| w.set(s3.confirm_message, None));
     });
     // Its state: interrupted (T17 changed), a private message's delivery (T82), its own notes.
     let s = st.clone();

@@ -75,6 +75,16 @@ const ENTRIES: &[(&str, &str, Terms)] = &[
     ("Vello CPU", "The Vello authors", Terms::Notice(include_str!("../licenses/document/vello-MIT.txt"))),
     ("Quick XML", "The Quick XML contributors", Terms::Notice(include_str!("../licenses/document/quick-xml-MIT.txt"))),
     ("ZIP", "The ZIP Rust contributors", Terms::Notice(include_str!("../licenses/document/zip-MIT.txt"))),
+    // The IDE's (`ide`): the text, file and search libraries of `lince-editor`, as the product's IDE credits them.
+    ("Ropey (text rope)", "Nathan Vegdahl and contributors", Terms::Notice(include_str!("../licenses/editor/ropey-MIT.txt"))),
+    ("Regex", "The Rust Project Developers and contributors", Terms::Notice(include_str!("../licenses/editor/regex-MIT.txt"))),
+    ("URL", "The rust-url developers", Terms::Notice(include_str!("../licenses/editor/url-MIT.txt"))),
+    ("Similar (text differences)", "Armin Ronacher and contributors", Terms::Notice(include_str!("../licenses/editor/similar-Apache.txt"))),
+    ("Notify (file watching)", "Notify contributors", Terms::Notice(include_str!("../licenses/editor/notify-CC0.txt"))),
+    ("cap-std (capability-based files)", "The Bytecode Alliance and contributors", Terms::Notice(include_str!("../licenses/editor/cap-std-MIT.txt"))),
+    ("Ignore (ignore files)", "Andrew Gallant and contributors", Terms::Notice(include_str!("../licenses/editor/ignore-MIT.txt"))),
+    ("SHA-2", "RustCrypto contributors", Terms::Notice(include_str!("../licenses/editor/sha2-MIT.txt"))),
+    ("libc", "The Rust Project Developers", Terms::Notice(include_str!("../licenses/editor/libc-MIT.txt"))),
 ];
 
 /// An entry's licence as the panel shows it.

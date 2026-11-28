@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, ValueHandler, ValueSpec};
-use lince_content::style::{rgba, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{layer, CoverRect, ItemId, Pose, Visible};
 use lince_content::world::{BodyHit, Builder, DeclareAt, Stroke, World};
@@ -29,10 +29,10 @@ use lince_wire::ValuePhase;
 
 /// The element's title.
 pub const TITLE: &str = "Area drawing";
-/// The line of the shape being drawn.
-const LINE: u32 = rgba(36, 82, 190, 255);
+/// The line of the shape being drawn: the theme's accent (a reference, resolved by Content).
+const LINE: u32 = lince_controls::look::ACCENT;
 /// A veil over the canvas while a tool is in hand, so it reads as taken.
-const VEIL: u32 = rgba(36, 82, 190, 10);
+const VEIL: u32 = lince_controls::look::faded(LINE, 10);
 /// Between two samples of a drawn outline, in screen px.
 const SAMPLE_PX: f32 = 3.0;
 /// The element's stacking layer: above the canvas, below the corner controls and the panel.

@@ -36,7 +36,7 @@ use lince_content::bus::RecordId;
 use lince_content::jobs::JobId;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual, rgba};
+use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, ShellEvent, World};
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
@@ -71,7 +71,7 @@ pub const STARTER: &str = "// A new effect: the colour of each point of the card
 const SYNTAX: Syntax = Syntax::Rust;
 const TEXT_SIZE: f32 = 14.0;
 /// The heading and the lines said in place of the editor.
-const SMALL: TextStyle = TextStyle { face: 0, size: 12.0, line_height: 1.3, colour: rgba(96, 102, 116, 255) };
+const SMALL: TextStyle = TextStyle { face: 0, size: 12.0, line_height: 1.3, colour: lince_controls::look::MUTED };
 
 /// Where a document stands against what is saved: the heading's mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

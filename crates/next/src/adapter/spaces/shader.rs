@@ -151,7 +151,6 @@ pub fn embedded(
         _ if !lince_content::effect_preview::available() =>
             return Err("Embedded shader preview is unavailable in this session.".into()),
         Mode::Surface => (crate::effects::program(source, inputs), 0),
-        Mode::Mesh(_) => return Err("Preview this mesh on its Record in a spatial workspace.".into()),
         Mode::Volume(_) if !crate::effects::volume::shown() => {
             return Err("Volume previews are unavailable in this session.".into());
         }

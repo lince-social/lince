@@ -82,6 +82,7 @@ fn selected(m:&Members,record:u64)->Option<usize>{
             chosen=Some((slot,col.id.as_str()));
         }
     }
+    Some(chosen.map_or(0,|(slot,_)|slot))
 }
 fn saved<'a>(n:&'a NewItem,key:&str)->Option<&'a Value>{n.settings.iter().find(|(k,_)|k.as_ref()==key).map(|(_,v)|v)}
 pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{

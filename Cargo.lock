@@ -10155,6 +10155,7 @@ dependencies = [
  "ed25519-dalek 3.0.0",
  "getrandom 0.4.3",
  "reqwest",
+ "rustix 1.1.6",
  "sensei",
  "serde",
  "serde_json",

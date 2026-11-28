@@ -34,6 +34,11 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 zeroize.workspace = true
 
+# One running Lince per data directory (`instance`): the private control directory's owner and
+# the lock file opened without following a link.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["process", "fs"] }
+
 [build-dependencies]
 sensei = { workspace = true }
 

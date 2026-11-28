@@ -212,7 +212,7 @@ fn build(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &
     }
     // "Reset": the settings the Sand was declared with, its text as it is (S28).
     let s = store.clone();
-    look::button(w, holder, RESET, move |w| {
+    look::button(w, holder, look::tr_text(RESET), move |w| {
         s.reset(w, item);
         w.set(status, Arc::from(""));
         mark(w, rev);

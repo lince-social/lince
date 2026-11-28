@@ -16,7 +16,8 @@ use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{FileMode, FileScope, ItemId};
 use lince_content::world::{Builder, ShellEvent, World};
-use lince_controls::look::{self, BODY, BORDER, INK, MUTED, SMALL, SURFACE};
+use crate::sand::{SAND_EDGE, SAND_FILL, SAND_INK, SAND_MUTED};
+use lince_controls::look::{self, BODY, SMALL};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -161,7 +162,7 @@ impl Store {
 }
 
 fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
-    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, radius: 4.0, shadow: None });
+    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: SAND_FILL, border: 1.0, border_colour: SAND_EDGE, radius: 4.0, shadow: None });
     look::block_input(w, frame);
     frame
 }
@@ -177,8 +178,8 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
             w.untrack(move |w| {
                 if source.is_empty() {
                     let col = frame(w, root);
-                    look::label(w, col, 22.0, INK, IMAGE_TITLE);
-                    look::paragraph(w, col, SMALL, MUTED, "PNG, JPEG, GIF and WebP. Display only; no Record is created.");
+                    look::label(w, col, 22.0, SAND_INK, IMAGE_TITLE);
+                    look::paragraph(w, col, SMALL, SAND_MUTED, "PNG, JPEG, GIF and WebP. Display only; no Record is created.");
                     look::boxed_button(w, col, LayoutStyle::row().h(Sizing::Fixed(36.0)).pad(8.0), CHOOSE, move |w| {
                         w.pick_file(item, FileMode::Read, FileScope::File, true);
                     });
@@ -188,7 +189,7 @@ pub fn image(store: Rc<Store>, def: ImageDef) -> Builder {
                 }
                 // The picture fills the element, so its summary shows it too.
                 let alt: Arc<str> = if name.is_empty() { Arc::from(IMAGE_TITLE) } else { name };
-                let picture = w.image_source(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: SURFACE, ..Visual::NONE }, &source, MAX_IMAGE_BYTES, ImageFit::Contain);
+                let picture = w.image_source(root, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: SAND_FILL, ..Visual::NONE }, &source, MAX_IMAGE_BYTES, ImageFit::Contain);
                 w.semantics(picture, Semantics { role: Role::Image, name: Some(alt), ..Default::default() });
                 look::block_input(w, picture);
             });
@@ -202,7 +203,7 @@ pub fn link(store: Rc<Store>, def: LinkDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.keep_link(w, item, &def);
         let col = frame(w, root);
-        look::label(w, col, 22.0, INK, LINK_TITLE);
+        look::label(w, col, 22.0, SAND_INK, LINK_TITLE);
         let start = w.peek(k.url).unwrap_or_default();
         let field = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(34.0)).pad(7.0), ADDRESS, &start, MAX_URL_BYTES);
         let k1 = k.clone();
@@ -232,7 +233,7 @@ pub fn link(store: Rc<Store>, def: LinkDef) -> Builder {
         // Following a link only navigates: it stays usable while the tutorial's gate holds.
         w.set_navigates(open, true);
         let status = k.status;
-        let said = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, MUTED), move |w| w.get(status));
+        let said = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, SAND_MUTED), move |w| w.get(status));
         w.semantics(said, Semantics { role: Role::Label, name: Some("Link Sand status".into()), live: Some(Live::Polite), ..Default::default() });
     })
 }

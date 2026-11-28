@@ -27,10 +27,20 @@ use lince_content::style::{Dir, LayoutStyle, Overflow, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{ItemId, Visible};
 use lince_content::world::{Builder, FieldBinding, World};
-use lince_controls::look::{self, BORDER, HOVER_TINT, INK, SURFACE};
+use lince_controls::look::{self, HOVER_TINT};
+use lince_controls::theme::Token;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+
+/// A Sand's colours: the theme's Sand tokens ("Sand background", "Sand border", "Sand text").
+/// References, for styles: Content resolves them against the item's theme — the Sand's own
+/// values, its type's, all Sands', the theme's — and again, in place, when it changes.
+pub const SAND_FILL: u32 = look::token(Token::SandBackground);
+pub const SAND_EDGE: u32 = look::token(Token::SandBorder);
+pub const SAND_INK: u32 = look::token(Token::SandInk);
+/// Secondary text on a Sand.
+pub const SAND_MUTED: u32 = look::mixed(Token::SandInk, Token::SandBackground, 6);
 
 /// The size of a Square from the store, and of a text Sand (S1, S20).
 pub const SQUARE_SIZE: [f32; 2] = [240.0, 180.0];
@@ -348,7 +358,7 @@ impl Store {
 
 /// The Square's look at rest, and under the pointer when it is a button.
 fn square_visual(hovered: bool) -> Visual {
-    Visual { fill: if hovered { HOVER_TINT } else { SURFACE }, border: 1.0, border_colour: BORDER, radius: 4.0, shadow: None }
+    Visual { fill: if hovered { HOVER_TINT } else { SAND_FILL }, border: 1.0, border_colour: SAND_EDGE, radius: 4.0, shadow: None }
 }
 
 /// The builder of a Sand.
@@ -435,7 +445,7 @@ fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea)
     );
     let line = LayoutStyle::default().w(Sizing::Fill(1.0));
     if a.editable {
-        let field = w.field(host, line, Visual::NONE, look::text(TEXT_SIZE, INK), FieldBinding::Local, true);
+        let field = w.field(host, line, Visual::NONE, look::text(TEXT_SIZE, SAND_INK), FieldBinding::Local, true);
         w.semantics(field, Semantics { role: Role::TextInput, name: Some(EDITABLE_TEXT.into()), ..Default::default() });
         if let Some(fs) = w.fields.get_mut(&field) {
             fs.field.max_chars = MAX_CHARS;
@@ -456,7 +466,7 @@ fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea)
             }
         });
     } else {
-        let text = w.label(host, line, look::text(TEXT_SIZE, INK), &a.text);
+        let text = w.label(host, line, look::text(TEXT_SIZE, SAND_INK), &a.text);
         w.semantics(text, Semantics { role: Role::Label, name: Some(STATIC_TEXT.into()), ..Default::default() });
     }
 }

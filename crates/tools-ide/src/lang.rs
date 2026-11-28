@@ -548,7 +548,7 @@ pub(crate) fn panel(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     let k1 = k.clone();
     look::button(w, row, "Connect / Restart", move |w| connect(w, &k1));
     let k1 = k.clone();
-    look::button(w, row, "Disconnect", move |w| disconnect(w, &k1));
+    look::button(w, row, look::tr(look::Tr::Disconnect), move |w| disconnect(w, &k1));
     let k1 = k.clone();
     look::button(w, row, "Format with command", move |w| format(w, &k1, true));
     let k1 = k.clone();

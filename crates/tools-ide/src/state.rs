@@ -555,7 +555,7 @@ fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
             let Some(doc) = k.docs.doc(&old) else {
                 continue;
             };
-            say(w, k, "Saving…");
+            say(w, k, lince_content::lang::tr(lince_content::lang::Token::Saving));
             let (k2, to) = (k.clone(), source.clone());
             editor::save_as(w, &k.docs, &doc, source, move |w, result| match result {
                 Ok(()) => {

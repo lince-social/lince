@@ -55,16 +55,25 @@ impl<H: Host> Stage<H> {
     /// [`Stage::hide_effect`] to take it away. `None` for an unknown view or item, and wherever
     /// volume effects do not run ([`volume_effects`]): then nothing is shown.
     pub fn show_volume_effect(&mut self, view: u32, item: ItemId, source: &str, steps: u32, cadence: Cadence, report: Option<(u64, u64)>) -> Option<Arc<EffectStats>> {
+        self.with_volume_mode(steps, |stage| stage.show_effect(view, item, source, cadence, report))
+    }
+
+    /// Shows the fixed-camera volume image on a World material, using the same
+    /// march and scheduling as the item's image. A floating sphere uses this
+    /// image when the World cannot place a camera-relative volume.
+    pub fn show_volume_effect_on_material(&mut self, world: usize, material: u16, source: &str, steps: u32, cadence: Cadence, report: Option<(u64, u64)>) -> Option<Arc<EffectStats>> {
+        self.with_volume_mode(steps, |stage| stage.show_effect_on_material(world, material, source, cadence, report))
+    }
+
+    fn with_volume_mode<T>(&mut self, steps: u32, show: impl FnOnce(&mut Self) -> Option<T>) -> Option<T> {
         if !volume_effects() {
             return None;
         }
         let steps = lince_world::effect::volume::steps_of(steps);
-        // The one program this show asks for by its text is a volume's (`Effects::program_for`
-        // takes the mode); whatever the show did, nothing later inherits it.
-        self.spatial.effects.next_mode = Some(EffectMode::Volume { steps });
-        let stats = self.show_effect(view, item, source, cadence, report);
-        self.spatial.effects.next_mode = None;
-        stats
+        let previous = self.spatial.effects.next_mode.replace(EffectMode::Volume { steps });
+        let shown = show(self);
+        self.spatial.effects.next_mode = previous;
+        shown
     }
 }
 

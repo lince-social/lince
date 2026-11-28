@@ -19,7 +19,7 @@ struct Row{
     workspace:u8,
     material:Pid,
     slot:Option<(usize,u16)>,
-    texture:Option<(Arc<str>,(u64,u64),bool)>,
+    texture:Option<(Arc<str>,(u64,u64),bool,bool)>,
     geometry:Option<Arc<Geometry>>,
     views:BTreeMap<u32,(Arc<str>,(u64,u64),bool)>,
 }
@@ -43,9 +43,9 @@ impl Row{
         stage.remove_unsaved(&[self.pid]);
         if let Some(poster)=poster{let id=self.item;poster.post(move|w|w.remove_item(id));}
     }
-    fn bind<H:Host>(&mut self,stage:&mut Stage<H>,ws_pid:Pid,face:&Face){
+    fn bind<H:Host>(&mut self,stage:&mut Stage<H>,ws_pid:Pid,face:&Face,steps:Option<u32>)->bool{
         let mut slot=stage.world_material(self.workspace,self.material);
-        if slot.is_none(){
+        if slot.is_none() || self.texture.as_ref().is_some_and(|key|key.3!=face.mesh){
             let mut material=MaterialSpec::new(self.material,ws_pid);
             material.colour=[1.;4];material.lit=face.mesh;
             stage.world_change(self.workspace,RecordChange::Material(material));
@@ -55,12 +55,20 @@ impl Row{
         }
         if self.slot!=slot{self.texture=None;self.slot=slot;}
         if let Some((world,slot))=slot{
-            let key=(face.program.clone(),face.report,face.frozen);
-            if self.texture.as_ref()!=Some(&key)
-                && stage.show_effect_on_material(world,slot,&face.program,effect_cadence(face.frozen),Some(face.report)).is_some(){
+            let key=(face.program.clone(),face.report,face.frozen,face.mesh);
+            if self.texture.as_ref()==Some(&key){return true;}
+            let cadence=effect_cadence(face.frozen);
+            let effect=match steps{
+                Some(n)=>stage.show_volume_effect_on_material(world,slot,&face.program,n,cadence,Some(face.report)),
+                None=>stage.show_effect_on_material(world,slot,&face.program,cadence,Some(face.report)),
+            };
+            if effect.is_some(){
                 self.texture=Some(key);
+                return true;
             }
         }
+        self.unbind(stage);
+        false
     }
 
     fn show<H:Host>(&mut self,stage:&mut Stage<H>,views:&[u32],face:&Face,material:bool){
@@ -113,7 +121,8 @@ impl Placed{
             let index=owner_row as usize;
             let pl=&stage.shell().placements;
             let (ws,record,h,hidden)=(pl.workspace[index],pl.resolved[index],pl.half_ext[index],pl.hidden(owner_row));
-            if hidden{
+            let steps=volume::steps_of(&face.program);
+            if hidden || steps.is_some() && !volume::shown(){
                 if let Some(row)=self.rows.remove(&owner){row.release(stage,poster);}
                 continue;
             }
@@ -121,39 +130,49 @@ impl Placed{
             if presented.is_empty(){if let Some(row)=self.rows.remove(&owner){row.release(stage,poster);}continue;}
             let camera=presented.iter().find_map(|v|stage.spatial_camera(*v));
             let spatial=camera.is_some();
-            let volume=volume::steps_of(&face.program).is_some();
             let shape=if !spatial || !mesh::shown() || shapes_left==0{None}
                 else if face.mesh{bodies.get(&owner).cloned()}
-                else if face.placement.sphere && !volume{
+                // The Stage can supply the fixed-camera volume image here.
+                // Like a surface image, it wraps only a requested sphere.
+                else if face.placement.sphere{
                     Some(self.sphere.get_or_insert_with(||Arc::new(lince_world::effect::mesh::shape(Shape::Sphere))).clone())
                 }else{None};
-            if shape.is_some(){shapes_left-=1;}
-            let (pose,half)=placement(record,h,face,camera.map(|c|c.orient),shape.is_some());
+            let orientation=camera.map(|c|c.orient);
             if !self.rows.contains_key(&owner){
                 let pid=Pid::generate();
+                let (pose,half)=placement(record,h,face,orientation,shape.is_some());
                 let Some(item)=stage.presentation_item(ws,pid,pose,half)else{continue};
                 self.rows.insert(owner,Row{item,pid,workspace:ws,material:Pid::generate(),slot:None,texture:None,geometry:None,views:Default::default()});
             }
             let Some(row)=self.rows.get_mut(&owner)else{continue};
-            stage.place_presentation(row.item,pose,half);
             if let Some(effect_row)=stage.item_row(row.item){
                 let capture=stage.capture_policy(owner_row).1;
                 stage.set_capture_allowed(effect_row,capture);
             }
-            if shape.is_none() && row.slot.is_some(){row.unbind(stage);}
+            let needs_image=shape.is_some() && (!face.mesh || face.program.contains("fn shade("));
+            let shape=if needs_image{
+                shape.filter(|_|row.bind(stage,spaces.pid_of(ws).unwrap_or(Pid::NIL),face,steps))
+            }else{
+                if row.slot.is_some(){row.unbind(stage);}
+                shape
+            };
             let same=match (&row.geometry,&shape){(Some(a),Some(b))=>Arc::ptr_eq(a,b),(None,None)=>true,_=>false};
             if !same || shape.is_some() && !stage.has_effect_mesh(ws,row.pid){
                 // Mesh programs use the product's Y-up axes. The Stage's
                 // elevation is Z, the same basis change as a Canvas pose.
                 let geometry=shape.as_deref().map(stage_geometry);
-                if stage.set_effect_mesh(ws,row.pid,geometry.as_ref()){row.geometry=shape.clone();}
+                if stage.set_effect_mesh(ws,row.pid,geometry.as_ref()){
+                    row.geometry=shape;
+                }else{
+                    if row.geometry.take().is_some(){stage.set_effect_mesh(ws,row.pid,None);}
+                    if row.slot.is_some(){row.unbind(stage);}
+                }
             }
-            let body=shape.is_some()&&row.geometry.is_some();
-            let textured=body && !volume && face.program.contains("fn shade(");
-            if textured{
-                row.bind(stage,spaces.pid_of(ws).unwrap_or(Pid::NIL),face);
-            }else if row.slot.is_some(){row.unbind(stage);}
-            row.show(stage,&presented,face,body && (!textured||row.texture.is_some()));
+            let body=row.geometry.is_some();
+            if body{shapes_left-=1;}
+            let (pose,half)=placement(record,h,face,orientation,body);
+            stage.place_presentation(row.item,pose,half);
+            row.show(stage,&presented,face,body);
         }
     }
 }

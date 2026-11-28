@@ -49,7 +49,7 @@ pub struct Entry {
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
 /// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
 /// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
-pub const KINDS: [Entry; 24] = [
+pub const KINDS: [Entry; 25] = [
     crate::spaces::tools::ENTRY,
     crate::spaces::tools::CELL_ENTRY,
     crate::spaces::tools::SHADER_ENTRY,
@@ -63,6 +63,8 @@ pub const KINDS: [Entry; 24] = [
     Entry { kind: "kanban", name: "Kanban", description: "Tasks in seven columns: a card dropped in a column takes its quantity and concept.", size: [4_760.0, 720.0], group: StoreGroup::Castles },
     Entry { kind: crate::life::TIME_CASTLE, name: "Time Castle", description: "A quiet clock for upcoming work. Unfold the timeline or open its scheduling and stopwatch controls.", size: [420.0, 420.0], group: StoreGroup::Sands },
     Entry { kind: crate::life::KARMA, name: "Karma Castle", description: "Condition, threshold, consequence. Reuse fields and watch live readings.", size: [980.0, 620.0], group: StoreGroup::Castles },
+    // Instinct (I1): the handbook reader.
+    Entry { kind: crate::instinct::READER, name: "Instinct", description: "Read Lince's guide and tutorials.", size: lince_tools_instinct::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::trust::CASTLE, name: "Trust", description: "Signed contacts, permitted evidence paths and independent checks of claims.", size: lince_tools_trust::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::life::FREQUENCY, name: "Frequency Castle", description: "Create, edit, and delete shared frequencies.", size: lince_tools_life::frequency::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::records::EXTENSIONS, name: "Extension Editor", description: "Schemas, fields and state labels", size: [660.0, 640.0], group: StoreGroup::Castles },
@@ -102,7 +104,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 9] = [crate::spaces::tools::TOOLS, ToolKinds {
+pub const TOOLS: [ToolKinds; 10] = [crate::spaces::tools::TOOLS, ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -128,6 +130,14 @@ pub const TOOLS: [ToolKinds; 9] = [crate::spaces::tools::TOOLS, ToolKinds {
     starting: crate::life::starting_settings,
     seeded: crate::life::SEEDED,
     seed_ops: crate::life::seed_ops,
+}, ToolKinds {
+    is_kind: crate::instinct::is_kind,
+    is_default: crate::instinct::is_default,
+    declare: crate::instinct::declare,
+    forget: crate::instinct::forget,
+    starting: crate::instinct::starting_settings,
+    seeded: crate::instinct::SEEDED,
+    seed_ops: crate::instinct::seed_ops,
 }, ToolKinds {
     is_kind: crate::trust::is_kind,
     is_default: crate::trust::is_default,

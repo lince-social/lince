@@ -65,6 +65,7 @@ mod launch;
 mod lesson;
 mod licences;
 mod insight;
+mod instinct;
 mod life;
 mod memory;
 mod mirror;

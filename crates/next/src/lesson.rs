@@ -151,13 +151,14 @@ pub fn performs(name: &str) -> Option<Operation> {
         // Life's Karma Castle: a Simulation of unsaved rules, reported once the run is confirmed.
         (lince_tools_life::karma::sim::OP_SIMULATE, Operation::PreviewRule),
     ];
-    NAMES.iter().find(|(named, _)| *named == name).map(|(_, operation)| *operation)
+    // The other operations' names, and Instinct's own, are the Program's list (`instinct::NAMES`).
+    NAMES.iter().find(|(named, _)| *named == name).map(|(_, operation)| *operation).or_else(|| crate::instinct::performs(name))
 }
 
 /// The practice operations some tool's named operation performs: those a step can be confirmed
 /// for by the user doing it.
 fn confirmable(operation: Operation) -> bool {
-    matches!(operation, Operation::ShowNotice | Operation::DismissNotice | Operation::OpenDatedRecord | Operation::SendPracticeMessage | Operation::ApplyAssertion | Operation::ReadVocabulary | Operation::CompleteTask | Operation::UndoTask | Operation::PreviewRule)
+    matches!(operation, Operation::ShowNotice | Operation::DismissNotice | Operation::OpenDatedRecord | Operation::SendPracticeMessage | Operation::ApplyAssertion | Operation::ReadVocabulary | Operation::CompleteTask | Operation::UndoTask | Operation::PreviewRule) || crate::instinct::confirmable(operation)
 }
 
 /// A page's text as a lesson shows it: without the triple quotes a long body is written in.
@@ -451,12 +452,26 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
     let worker = std::thread::Builder::new().name("lessons".into()).spawn(move || {
         lower();
         let progress = read_progress(&path);
-        let handbook = match source {
-            Source::External => Handbook::load(),
+        // The handbook reader's book (Instinct) is read here too, once the source is set up: the
+        // reader does no file work of its own.
+        let (handbook, book) = match source {
+            Source::External => {
+                let handbook = Handbook::load();
+                let book = match &handbook {
+                    Ok(_) => crate::instinct::read_book(),
+                    Err(e) => crate::instinct::no_book(e),
+                };
+                (handbook, Some(book))
+            }
             #[cfg(test)]
-            Source::Given(h) => Ok(Some(h)),
+            Source::Given(h) => (Ok(Some(h)), None),
         };
-        poster.post(move |w: &mut World| loaded(w, handbook, progress));
+        poster.post(move |w: &mut World| {
+            if let Some(book) = book {
+                crate::instinct::set_book(w, book);
+            }
+            loaded(w, handbook, progress)
+        });
         // The newest progress only, after every card command.
         while let Ok(mut p) = rx.recv() {
             while let Ok(newer) = rx.try_recv() {
@@ -512,6 +527,7 @@ pub fn install(w: &mut World, tools: &Workspace, adder: Adder, source: Source, d
 /// listed (the palette's practice rows, the card's "Start another page").
 fn loaded(w: &mut World, handbook: Result<Option<Handbook>, String>, progress: LearningProgress) {
     let Some(ls) = w.ext::<Lessons>() else { return };
+    crate::instinct::progress(w, &progress);
     *ls.progress.borrow_mut() = progress;
     let book = match handbook {
         Ok(Some(h)) => {
@@ -768,6 +784,8 @@ fn set_card(w: &mut World, ls: &Lessons) {
         }
     };
     w.set(ls.tools.model().lesson, card);
+    // The handbook readers show the progress as it is recorded (Instinct's I15).
+    crate::instinct::progress(w, &ls.progress.borrow());
 }
 
 /// What the card shows for `run`; `canvas`: the Stage workspace the canvas shows, `sands`: the

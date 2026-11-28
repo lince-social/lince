@@ -9676,6 +9676,7 @@ dependencies = [
  "lince-tools-files",
  "lince-tools-ide",
  "lince-tools-insight",
+ "lince-tools-instinct",
  "lince-tools-life",
  "lince-tools-records",
  "lince-tools-spaces",
@@ -9971,6 +9972,16 @@ version = "0.1.0"
 dependencies = [
  "lince-content",
  "lince-controls",
+ "serde_json",
+]
+
+[[package]]
+name = "lince-tools-instinct"
+version = "0.1.0"
+dependencies = [
+ "lince-content",
+ "lince-controls",
+ "rustc-hash 2.1.3",
  "serde_json",
 ]
 

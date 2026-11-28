@@ -703,6 +703,8 @@ owner's desktop runs at 0.
 - **Lesson engine** (P-50, `lesson.rs`): `install(w, tools, adder, Source, data, lower)` (the
   `lessons` worker), `tutorial(w, TutorialOp)` (Start and the card's commands), `trashed(w, pid)`,
   `set_up_source(root, owner)` (start-up, before any handbook load), `Handbook::load`.
+  - **Instinct's hunks in `lesson.rs`** (28 November, the Instinct workstream; compiled only): the worker also reads the handbook reader's book (`instinct::read_book`) and posts it; `loaded` and `set_card` give the readers the learning progress.
+  - `performs` and `confirmable` fall through to `instinct::performs` and `instinct::confirmable`: one name per operation of the 97 (`instinct::NAMES`), for the tools to report (`crates/tools-instinct/HANDOFF.md`).
 - **Custom Castles** (P-37, `castles.rs`): `drain` (Content's outbox at turn end), `Worker`
   (`Job::Save`, `Add`, `Delete`, `Refresh`), `capture`, `encode`/`decode`, `instantiate`, `Library`
   (the directory and its limits), `journal_reader` (the journal's `Sender::read_scene`).

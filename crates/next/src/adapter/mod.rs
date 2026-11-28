@@ -16,6 +16,7 @@ pub mod effects;
 pub mod spaces;
 mod files;
 mod insight;
+mod instinct;
 mod life;
 #[cfg(test)]
 mod live_tests;

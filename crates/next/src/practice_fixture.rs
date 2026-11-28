@@ -146,10 +146,6 @@ async fn close(runtime: cell::CellRuntime) {
 /// (`Manifest::records`). A subject with nothing to prepare answers at once with none.
 ///
 /// At most 30 s. On failure everything started here is stopped; the caller discards the sample.
-#[allow(
-    dead_code,
-    reason = "called from `Server::open` of practice.rs once its owner adds the line asked for in port-chunks.md"
-)]
 pub async fn prepare(
     sample: &cell::CellRuntime,
     directory: &Path,

@@ -126,6 +126,7 @@ impl Server {
                             .ok_or("The Cell did not confirm the sample Record")?,
                     );
                 }
+                manifest.records.extend(crate::practice_fixture::prepare(&cell, &directory.path, subject).await?);
             }
             Ok::<_, String>((manifest, cell))
         })

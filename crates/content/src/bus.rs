@@ -179,6 +179,8 @@ pub enum Receipt {
     Journaled { record: RecordId, field: FieldId, through: u64 },
     /// ... and on every replica.
     Synced { record: RecordId, field: FieldId, through: u64 },
+    /// The Cell could not save this batch of text operations.
+    TextFailed { record: RecordId, field: FieldId, through: u64, reason: Arc<str> },
     /// The latest draft of a session, before which input is held (R19).
     Draft { record: RecordId, field: FieldId, text: Arc<str> },
     /// What became of a file save.

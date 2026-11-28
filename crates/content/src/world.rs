@@ -60,6 +60,7 @@ pub fn is_text_mime(mime: &str) -> bool {
 pub struct FieldState {
     pub field: crate::text::field::Field,
     pub binding: FieldBinding,
+    pub(crate) save_border: Option<u32>,
     pub on_submit: Option<Action>,
     /// Marked when the text or the caret changes ([`World::field_value`]).
     pub changed: crate::reactive::SignalId,
@@ -296,8 +297,7 @@ pub struct World {
     pub stats: WorldStats,
     /// Messages for a status line (refusals, warnings).
     pub notices: Vec<Arc<str>>,
-    /// Marked when any text session's save state changes; read by save-state labels.
-    pub(crate) status_signal: Option<crate::reactive::SignalId>,
+    pub(crate) save_feedback: crate::save_feedback::Feedback,
     /// Record field names → ids, from the Program.
     pub schema: crate::bus::FieldCatalogue,
     /// Placements owned by data-bound views, by owner item.
@@ -568,6 +568,7 @@ impl Host for World {
                 self.items_dirty.insert(item);
             }
         }
+        self.forget_save_deadline(n);
         if self.fields.remove(&n).is_some_and(|fs| fs.rows.is_some())
             && let Some(v) = self.area_fields.get_mut(&item)
         {
@@ -653,7 +654,7 @@ impl World {
             row_post_ns: crate::list::ROW_POST_NS,
             stats: WorldStats::default(),
             notices: Vec::new(),
-            status_signal: None,
+            save_feedback: Default::default(),
             schema: crate::bus::FieldCatalogue::default(),
             placed: FxHashMap::default(),
             dyn_out: Vec::new(),
@@ -2034,29 +2035,6 @@ impl World {
                 }
             }
             self.field_changed(n);
-        }
-    }
-
-    /// The save state of a field, tracked: a label showing it re-runs when it changes
-    /// ("Saving locally…", "Saved locally · syncing…", "Saved", `05f` §9).
-    pub fn save_status_tracked(&mut self, record: RecordId, field: FieldId) -> crate::text::session::SaveStatus {
-        let s = match self.status_signal {
-            Some(s) => s,
-            None => {
-                let root = self.rt.root();
-                let s = self.within(root, |w| w.signal(())).id;
-                self.status_signal = Some(s);
-                s
-            }
-        };
-        self.track_signal(s);
-        self.save_status(record, field)
-    }
-
-    /// A session's save state changed.
-    pub(crate) fn session_status_changed(&mut self, _record: RecordId, _field: FieldId) {
-        if let Some(s) = self.status_signal {
-            self.notify(s);
         }
     }
 

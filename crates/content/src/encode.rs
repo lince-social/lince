@@ -360,8 +360,10 @@ impl Emit {
 fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own_box: bool, out: &mut Emit) {
     let i = n as usize;
     let b = w.rows.lbox[i];
-    let v = *w.styles.v(w.rows.vstyle[i]);
-    let (rect_style, shadow_style) = w.styles.visual_gpu[w.rows.vstyle[i].0 as usize];
+    let base = w.rows.vstyle[i];
+    let style = if w.rows.kind[i] == NodeKind::Editable { w.field_visual(n, base) } else { base };
+    let v = *w.styles.v(style);
+    let (rect_style, shadow_style) = w.styles.visual_gpu[style.0 as usize];
     let r = Rect::from_xywh(pos[0], pos[1], b.w, b.h);
     if own_box && v.draws() {
         if let Some((p, _)) = v.shadow {

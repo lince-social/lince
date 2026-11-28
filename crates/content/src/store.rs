@@ -43,6 +43,7 @@ struct Cell {
     confirmed: Value,
     rev: u64,
     overlay: Option<Overlay>,
+    save_signal: Option<SignalId>,
     signal: Option<SignalId>,
 }
 
@@ -68,7 +69,7 @@ impl Entry {
         let i = match self.find(f) {
             Ok(i) => i,
             Err(i) => {
-                self.cells.insert(i, Cell { field: f, confirmed: Value::None, rev: 0, overlay: None, signal: None });
+                self.cells.insert(i, Cell { field: f, confirmed: Value::None, rev: 0, overlay: None, signal: None, save_signal: None });
                 i
             }
         };
@@ -81,6 +82,7 @@ struct PendingMutation {
     id: MutationId,
     record: RecordId,
     field: FieldId,
+    since_ns: u64,
     /// The journal has it (the first of its two receipts).
     journaled: bool,
 }
@@ -346,6 +348,7 @@ impl World {
     /// A scalar edit (`02b` §4.2 "Write path, scalar fields"): shown at once through an
     /// overlay, sent to the backend with the revision it is based on.
     pub fn mutate(&mut self, record: RecordId, field: FieldId, value: Value) -> MutationId {
+        let since_ns = self.scalar_dirty_since(record, field);
         self.store.errors.remove(&(record, field));
         let id = self.next_mutation_id();
         let e = self.store.records.entry(record).or_default();
@@ -353,7 +356,8 @@ impl World {
         let c = e.cell_mut(field);
         let changed = *c.read() != value;
         c.overlay = Some(Overlay { value: value.clone(), by: OverlayBy::Mutation(id) });
-        self.store.pending.push_back(PendingMutation { id, record, field, journaled: false });
+        self.store.pending.push_back(PendingMutation { id, record, field, since_ns, journaled: false });
+        self.session_status_changed(record, field);
         self.store.out.push(Request::Mutate { id, record, field, value, base_rev });
         if changed {
             self.notify_cell(record, field);
@@ -378,19 +382,22 @@ impl World {
     /// An edit made by an Area's rule (`DynContentEvent::Write`): the quantity shows at once
     /// through an overlay, and the whole change goes to the backend as one edit.
     pub fn mutate_change(&mut self, record: RecordId, quantity: Option<(FieldId, Value)>, assert: Arc<[String]>, retract: Arc<[String]>, assign: Arc<[String]>, unassign: Arc<[String]>) -> MutationId {
+        let since_ns = quantity.as_ref().map_or_else(lince_wire::now_ns, |(field, _)| self.scalar_dirty_since(record, *field));
         let id = self.next_mutation_id();
         let e = self.store.records.entry(record).or_default();
         let base_rev = e.rev;
         if let Some((field, value)) = &quantity {
+            self.store.errors.remove(&(record, *field));
             let c = e.cell_mut(*field);
             let changed = c.read() != value;
             c.overlay = Some(Overlay { value: value.clone(), by: OverlayBy::Mutation(id) });
-            self.store.pending.push_back(PendingMutation { id, record, field: *field, journaled: false });
+            self.store.pending.push_back(PendingMutation { id, record, field: *field, since_ns, journaled: false });
+            self.session_status_changed(record, *field);
             if changed {
                 self.notify_cell(record, *field);
             }
         } else {
-            self.store.pending.push_back(PendingMutation { id, record, field: FieldId::MAX, journaled: false });
+            self.store.pending.push_back(PendingMutation { id, record, field: FieldId::MAX, since_ns: lince_wire::now_ns(), journaled: false });
         }
         self.store.out.push(Request::Change { id, record, quantity, assert, retract, assign, unassign, base_rev });
         id
@@ -552,9 +559,12 @@ impl World {
                     self.notify_cell(m.record, m.field);
                 }
                 self.store.messages.push(msg.clone());
-                self.store.errors.insert((m.record, m.field), msg.clone());
+                if ours {
+                    self.store.errors.insert((m.record, m.field), msg.clone());
+                }
             }
         }
+        self.session_status_changed(m.record, m.field);
     }
 
     // ── text sessions ────────────────────────────────────────────────────────────────────────
@@ -585,6 +595,7 @@ impl World {
         // The wall clock, not the turn's: a run of typing ends at a pause (C-125).
         let now = lince_wire::now_ns();
         let s = self.session(record, field);
+        let was_dirty = matches!(s.status, SaveStatus::Dirty { .. });
         let op = if step { s.apply_local(at, delete, insert, now) } else { s.apply_history(at, delete, insert, now) };
         if op.is_none() {
             return false;
@@ -593,6 +604,9 @@ impl World {
         let e = self.store.records.entry(record).or_default();
         e.cell_mut(field).overlay = Some(Overlay { value: Value::Text(text), by: OverlayBy::Session });
         self.notify_cell(record, field);
+        if !was_dirty {
+            self.session_status_changed(record, field);
+        }
         true
     }
 
@@ -613,6 +627,37 @@ impl World {
         self.store.out.extend(reqs);
     }
 
+    /// Only readers of this field rerun when its save state changes.
+    pub fn save_status_tracked(&mut self, record: RecordId, field: FieldId) -> SaveStatus {
+        let cell = self.store.records.entry(record).or_default().cell_mut(field);
+        let sig = match cell.save_signal {
+            Some(sig) => sig,
+            None => {
+                let scope = self.store_scope();
+                let sig = self.within(scope, |w| w.signal(())).id;
+                self.store.records.entry(record).or_default().cell_mut(field).save_signal = Some(sig);
+                sig
+            }
+        };
+        self.track_signal(sig);
+        self.save_status(record, field)
+    }
+
+    fn session_status_changed(&mut self, record: RecordId, field: FieldId) {
+        let sig = self.store.records.get(&record)
+            .and_then(|entry| entry.find(field).ok().and_then(|i| entry.cells[i].save_signal));
+        if let Some(sig) = sig {
+            self.notify(sig);
+        }
+    }
+
+    fn scalar_dirty_since(&self, record: RecordId, field: FieldId) -> u64 {
+        match self.save_status(record, field) {
+            SaveStatus::Dirty { since_ns } => since_ns,
+            _ => lince_wire::now_ns(),
+        }
+    }
+
     /// The save state of a field (`05f` §9): its text session's, or its newest scalar edit's
     /// (sent: "Saving locally…"; journaled: "Saved locally · syncing…"; applied: "Saved"; or the
     /// error).
@@ -620,8 +665,11 @@ impl World {
         if let Some(s) = self.store.sessions.get(&(record, field)) {
             return s.status.clone();
         }
-        if let Some(m) = self.store.pending.iter().rev().find(|m| m.record == record && m.field == field) {
-            return if m.journaled { SaveStatus::Journaled } else { SaveStatus::Dirty { since_ns: 0 } };
+        if let Some(Overlay { by: OverlayBy::Mutation(id), .. }) = self.store.records.get(&record)
+            .and_then(|e| e.find(field).ok().and_then(|i| e.cells[i].overlay.as_ref()))
+            && let Some(m) = self.store.pending.iter().rev().find(|m| m.id == *id)
+        {
+            return if m.journaled { SaveStatus::Journaled } else { SaveStatus::Dirty { since_ns: m.since_ns } };
         }
         match self.store.errors.get(&(record, field)) {
             Some(e) => SaveStatus::Failed(e.clone()),
@@ -882,7 +930,6 @@ impl World {
                     return;
                 }
                 self.on_mutation_receipt(*id, result, None);
-                self.session_status_changed(0, 0);
             }
             Body::Receipt(Receipt::Done { id, result }) => {
                 let state = match result {
@@ -899,7 +946,6 @@ impl World {
                         Err(why) => (Err(why.clone()), None),
                     };
                     self.on_mutation_receipt(*id, &ok, reply);
-                    self.session_status_changed(0, 0);
                 } else {
                     self.store.runs.stats.dropped += 1;
                 }
@@ -913,11 +959,12 @@ impl World {
             Body::Receipt(Receipt::MutationJournaled { id }) => {
                 if let Some(m) = self.store.pending.iter_mut().find(|m| m.id == *id) {
                     m.journaled = true;
+                    let (record, field) = (m.record, m.field);
+                    self.session_status_changed(record, field);
                 }
                 if matches!(self.store.receipt_states.get(id), Some((ReceiptState::Pending, _))) {
                     self.set_receipt_state(*id, ReceiptState::Journaled);
                 }
-                self.session_status_changed(0, 0);
             }
             Body::Fetched { id, result } => {
                 // Kept only while someone waits for it.
@@ -941,6 +988,14 @@ impl World {
                     s.on_journaled(*through);
                 }
                 self.session_status_changed(*record, *field);
+            }
+            Body::Receipt(Receipt::TextFailed { record, field, through, reason }) => {
+                if let Some(session) = self.store.sessions.get_mut(&(*record, *field))
+                    && *through > session.synced
+                {
+                    session.on_failed(*through, reason);
+                    self.session_status_changed(*record, *field);
+                }
             }
             Body::Receipt(Receipt::Synced { record, field, through }) => {
                 if let Some(s) = self.store.sessions.get_mut(&(*record, *field)) {

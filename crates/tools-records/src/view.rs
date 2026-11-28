@@ -753,6 +753,7 @@ fn scalar(w: &mut World, parent: NodeIdx, record: RecordId, p: Prop) -> NodeIdx 
         return parent;
     };
     let input = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::field_visual(), kit::text(16.0, kit::INK), FieldBinding::Local, false);
+    w.watch_field_save(input, record, field);
     w.semantics(input, Semantics { role: Role::TextInput, name: Some(p.label().into()), ..Default::default() });
     w.rows.handlers.entry(input).or_default().tooltip = Some(p.label().into());
     if let Some(fs) = w.fields.get_mut(&input) {

@@ -495,7 +495,7 @@ impl World {
         // Marked when its text or caret changes: a tracked read of the field (completion lists,
         // live search) re-runs then. Owned by the scope that builds the field.
         let changed = self.signal(()).id;
-        self.fields.insert(n, crate::world::FieldState { field: f, binding, on_submit: None, changed, history: Default::default(), history_held: false, before_history: None, rows: None });
+        self.fields.insert(n, crate::world::FieldState { field: f, binding, save_border: None, on_submit: None, changed, history: Default::default(), history_held: false, before_history: None, rows: None });
         // A multi-line field shows its paragraphs as rows of their own (C-131).
         self.init_field_rows(n);
         let h = self.rows.handlers.entry(n).or_default();
@@ -503,6 +503,7 @@ impl World {
         h.cursor = CursorShape::Text;
         self.rows.semantics.entry(n).or_insert(Semantics { role: Role::TextInput, ..Default::default() });
         if let FieldBinding::Cell { record, field } = binding {
+            self.watch_field_save(n, record, field);
             if let Some(s) = self.store.sessions.get_mut(&(record, field)) {
                 s.editors += 1;
             }

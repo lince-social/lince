@@ -822,13 +822,11 @@ impl Adapter {
     async fn text_ops(&mut self, session: &mut transport::Session, record: RecordId, field: FieldId, ops: &[lince_content::text::session::TextOp]) {
         let Some(last) = ops.last().map(|o| o.seq) else { return };
         let Some(tf) = text::text_field(field) else {
-            eprintln!("lince-next: text operations of field {field}, which is not text, were not saved");
+            self.fail_session(record, field, last, "This field does not accept text operations.");
             return;
         };
         if let Err(e) = self.ensure_doc(session, record).await {
-            // Content's sessions have no failure receipt yet: the field stays "Saving locally…"
-            // and warns after 10 s, which is the truth.
-            eprintln!("lince-next: the text of Record {record} field {field} was not saved: {e}");
+            self.fail_session(record, field, last, &e);
             return;
         }
         self.clock += 1;
@@ -856,9 +854,9 @@ impl Adapter {
                 }
             }
             Err(e) => {
-                eprintln!("lince-next: the text of Record {record} field {field} could not be applied: {e}");
                 doc.replica = None;
                 count(&self.stats.replicas_dropped, 1);
+                self.fail_session(record, field, last, &e);
             }
         }
     }
@@ -915,12 +913,16 @@ impl Adapter {
         }
     }
 
-    /// Waiters whose update did not reach the Cell: writes are refused; text operations stay
-    /// unsaved (Content's sessions have no failure receipt: "Saving locally…" warns after 10 s).
+    fn fail_session(&mut self, record: RecordId, field: FieldId, through: u64, reason: &str) {
+        self.emit(Body::Receipt(Receipt::TextFailed { record, field, through, reason: Arc::from(reason) }));
+    }
+
+    /// Report the failure to every field whose write was in the batch.
     fn text_failed(&mut self, waiters: Vec<Waiter>, message: &str) {
         for w in waiters {
-            if let Waiter::Mutation { id, .. } = w {
-                self.receipt(id, Err(Arc::from(message)));
+            match w {
+                Waiter::Mutation { id, .. } => self.receipt(id, Err(Arc::from(message))),
+                Waiter::Session { record, field, through } => self.fail_session(record, field, through, message),
             }
         }
     }
@@ -932,10 +934,17 @@ impl Adapter {
         if let Some(doc) = self.docs.get_mut(&record) {
             doc.in_flight = doc.in_flight.saturating_sub(1);
         }
-        self.text_failed(waiters, message);
         if code == Some("edit_deferred") {
+            // The Cell has journaled these edits and will apply them on restart.
+            // Scalar writers still need to hear why the final result is delayed.
+            for waiter in waiters {
+                if let Waiter::Mutation { id, .. } = waiter {
+                    self.receipt(id, Err(Arc::from(message)));
+                }
+            }
             return;
         }
+        self.text_failed(waiters, message);
         eprintln!("lince-next: an edit of Record {record}'s text was refused: {message}");
         self.rejoin(session, record).await;
     }

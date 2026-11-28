@@ -54,6 +54,7 @@ pub struct TextSession {
     pub journaled: u64,
     pub synced: u64,
     pub status: SaveStatus,
+    failed_through: u64,
     /// Editors attached; the session survives zero editors while its outbox is not empty.
     pub editors: u32,
     /// The text's own undo and redo, shared by every field on the session (C-125).
@@ -74,6 +75,7 @@ impl TextSession {
             journaled: 0,
             synced: 0,
             status: SaveStatus::Clean,
+            failed_through: 0,
             editors: 0,
             history: super::undo::TextUndo::default(),
             loading: false,
@@ -146,7 +148,7 @@ impl TextSession {
         while self.outbox.front().is_some_and(|o| o.seq <= through) {
             self.outbox.pop_front();
         }
-        if self.outbox.is_empty() && !matches!(self.status, SaveStatus::Failed(_)) {
+        if self.outbox.is_empty() && (!matches!(self.status, SaveStatus::Failed(_)) || through > self.failed_through) {
             self.status = if self.synced >= self.journaled { SaveStatus::Clean } else { SaveStatus::Journaled };
         }
     }
@@ -154,13 +156,16 @@ impl TextSession {
     /// `Receipt::Synced{through}`.
     pub fn on_synced(&mut self, through: u64) {
         self.synced = self.synced.max(through);
-        if self.outbox.is_empty() && self.synced >= self.journaled && self.status == SaveStatus::Journaled {
+        if self.outbox.is_empty() && self.synced >= self.journaled && self.synced >= self.failed_through {
             self.status = SaveStatus::Clean;
         }
     }
 
-    pub fn on_failed(&mut self, msg: &str) {
-        self.status = SaveStatus::Failed(msg.into());
+    pub fn on_failed(&mut self, through: u64, msg: &str) {
+        if through > self.synced && through >= self.failed_through {
+            self.failed_through = through;
+            self.status = SaveStatus::Failed(msg.into());
+        }
     }
 
     /// A remote operation, merged into the text. Returns the splice so carets can move.

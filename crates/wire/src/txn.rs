@@ -219,6 +219,12 @@ pub enum ShellRequest {
     Image { slot: u32, width: u32, height: u32, pixels: Arc<[u8]> },
     /// The image of `slot` is no longer used; the slot comes back as [`crate::FreeMsg::Surface`].
     DropImage { slot: u32 },
+    /// The frames of a media stream are shown in image slot `slot` from now on (a slot Content
+    /// allocated, at or above `slots::SURFACE`, named by `Image` prims as a picture's is): the
+    /// Stage takes the frame to show from `source` at each latch, by the source's clock, and
+    /// tells the producer whether anything shows the slot. `DropImage` ends it; a second
+    /// `Stream` for the slot replaces the first.
+    Stream { slot: u32, source: crate::media::StreamSource },
     /// Content decided that a press on `node` became a drag (5 px of travel): the item follows
     /// the pointer until the release (`Grab::ContentDrag`).
     StartDrag { item: ItemId },

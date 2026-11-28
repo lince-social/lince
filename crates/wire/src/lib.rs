@@ -75,6 +75,7 @@ pub mod gpu;
 pub mod hit;
 pub mod links;
 pub mod mapped;
+pub mod media;
 pub mod screen;
 pub mod sync;
 pub mod time;

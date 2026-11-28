@@ -1164,6 +1164,19 @@
             lince-ui-source = mkLince { pname = "lince-ui"; ui = true; };
           } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             lince-park = lince-ui;
+            # The new interface core as the Park session's program, for a trial. Nothing selects
+            # it: `programs.lince-park.package` keeps its default (institute/packaging/linux/park-next.md).
+            lince-next-park = pkgs.callPackage ./institute/packaging/linux/park-next.nix {
+              inherit rustPlatform version graphicsWrapperArgs;
+              src = cleanSrc;
+              revision = self.rev or self.dirtyRev or "unknown";
+              cargoDeps = (mkLince { pname = "lince"; ui = false; }).cargoDeps;
+              nativeBuildInputs = interfaceLinuxNativeBuildInputs;
+              buildInputs = interfaceLinuxBuildInputs;
+              runtimeLibraries = interfaceLinuxRuntimeLibraries;
+              runtimeTools = interfaceLinuxRuntimeTools;
+              content = contentPackage;
+            };
           };
 
           apps = {

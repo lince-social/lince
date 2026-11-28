@@ -1,0 +1,19 @@
+[package]
+name = "lince-av"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Media on the new interface core: one media thread per source, frames latched by the source's clock, audio out and in, shared acquisition."
+
+# `05l` §2, §3, §11 and `05n` §1: moving pictures and sound for native content. This crate holds
+# the producers (decoders, the mixer, acquisition); the Stage shows their frames through the
+# exchange in `src/exchange.rs`. No engine, no GPU binding, no async runtime: the Stage and
+# Content never wait on anything here.
+
+[dependencies]
+lince-wire = { path = "../wire" }
+rtrb = "=0.3.5"
+rustix = { version = "=1.1.6", features = ["event", "pipe", "time"] }
+
+[lints]
+workspace = true

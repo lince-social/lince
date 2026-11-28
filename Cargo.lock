@@ -9166,6 +9166,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lince-av"
+version = "0.1.0"
+dependencies = [
+ "lince-wire",
+ "rtrb",
+ "rustix 1.1.6",
+]
+
+[[package]]
 name = "lince-cell"
 version = "0.8.0"
 dependencies = [

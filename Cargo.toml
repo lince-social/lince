@@ -58,6 +58,7 @@ members = [
     "crates/tools-life",
     "crates/tool-hosts",
     "crates/host-drm",
+    "crates/av",
     "crates/vendor/laya",
     "crates/vendor/flexaudio-mic",
     "crates/vendor/smithay-capture",

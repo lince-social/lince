@@ -19,6 +19,7 @@
 //! | [`confirm`] | the deletion confirmation |
 //! | [`tooltip`] | tooltips |
 //! | [`keys`] | key combinations and the rules for binding them |
+//! | [`layout_panel`] | an item's Layout panel: its size and its rule; what waits on a container Sand |
 //! | [`shortcuts`] | the shortcut editor |
 //! | [`overview`] | Overview |
 //! | [`tutorial`] | the tutorial's card |
@@ -40,6 +41,7 @@ pub mod customization;
 pub mod edit;
 pub mod item;
 pub mod keys;
+pub mod layout_panel;
 pub mod model;
 pub mod overview;
 pub mod palette;

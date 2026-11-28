@@ -463,6 +463,8 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
             let (a, b) = (m1.clone(), m1.clone());
             look::button(w, holder, "Edit native component", move |_w| a.push(Op::EditComponent(item)));
             look::button(w, holder, "Sand surface effect…", move |_w| b.push(Op::SurfaceEffect(item)));
+            // The item's size and its rule, and what waits on a container Sand (`layout_panel`).
+            crate::layout_panel::section(w, holder, &m1, item);
         }
     });
     // Why the Stage refused the newest group command, until the selection changes.

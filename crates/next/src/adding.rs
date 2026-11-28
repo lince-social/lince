@@ -116,6 +116,9 @@ enum Job {
     /// Key chords bound to Stage commands, or unbound (`Stage::set_binding`): mods as the wire's
     /// bits, the keysym, the command.
     Bind(Vec<(u32, u32, Option<u32>)>),
+    /// The exact size the Layout panel asks for an element (`workspace::layout_panel`): its
+    /// placement resized from its top-left corner, the size saved as one action.
+    Size { item: ItemId, size: [f32; 2] },
     /// Show a saved workspace on the first output's canvas, then focus an item of it (P-44).
     Show { workspace: Pid, item: Option<ItemId> },
     /// The user's order of the saved workspaces not in the trash.
@@ -241,6 +244,11 @@ impl Adder {
     /// Binds or unbinds the Stage's key chords (the shortcut editor's saved bindings).
     pub fn bind(&self, chords: Vec<(u32, u32, Option<u32>)>) -> bool {
         !chords.is_empty() && self.job(Job::Bind(chords))
+    }
+
+    /// Gives an element the exact size the Layout panel asks; false when the Stage has stopped.
+    pub fn resize(&self, item: ItemId, size: [f32; 2]) -> bool {
+        self.job(Job::Size { item, size })
     }
 
     pub fn workspace_dynamics(&self, workspace: Pid, settings: lince_wire::WorldSettings) -> bool {
@@ -748,6 +756,15 @@ impl Ext {
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {
                         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
+                    }
+                }
+                Job::Size { item, size } => {
+                    stage.resize_item(item, size);
+                    // Saved as the Stage saves a resize: the placement's natural size.
+                    if let (Some(pid), Some(sink)) = (stage.item_pid(item), self.sink.as_mut()) {
+                        let group = self.next_group;
+                        self.next_group += 1;
+                        sink.push(Batch { group, ops: vec![SceneOp::SetPlacement { pid, value: lince_scene::PlacementValue::Natural(size) }] });
                     }
                 }
                 Job::Show { workspace, item } => {

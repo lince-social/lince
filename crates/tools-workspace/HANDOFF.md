@@ -652,3 +652,52 @@ The owner's order stopped every `cargo` run mid-round: **nothing below was compi
 - To check at the first compile and run: `tests/` that compare a colour of a style with a `look`
   constant (compare with `w.theme().colour(look::INK)`); the edit panel's geometry test under a
   theme whose Padding is not 8 (`RESERVE` is a padding, which the theme's ratio multiplies).
+
+## Made by Elements under main's one-off: the shortcut files of chunk 5e, the Layout panel (2026-11-28; code only, never compiled or run)
+
+Decisions EL-64–EL-68. The Program's side is `crates/next/src/workspace/interface.rs` and
+`workspace/layout_panel.rs`, installed from `workspace::install`.
+
+- **The Shortcuts page** (`shortcuts/page.rs`, called from `edit.rs`): "Interface configuration"
+  (`shortcuts/file.rs`: status, "Accepted revision: n", "Read configuration now"), then the views
+  Commands (the editor), Window layout, Interaction reference (`PageState::view`).
+  `edit::SHORTCUTS_FIXED_H` is 800 for the rows added above the list.
+- **A mouse button for a binding** (`shortcuts/pointer.rs`, SK42–SK44): modifiers and five buttons
+  in the capture line of `pointer.move` and `pointer.resize`; the candidate goes through
+  `shortcuts::capture`.
+- **The file followed** (`shortcuts/file.rs`: `Interface`, a World extension with `status`,
+  `revision`, `layout` and a `Host`; SK78–SK80): the Program accepts new contents whole (bindings
+  rebound on the Stage, `Model::bindings` and the palette's rows set again, the layout, the
+  Stage's input settings through `Adder::desktop`), or keeps the last accepted ones and says why.
+- **The review** (`shortcuts/review.rs`, SK81–SK90): `three_way`, a `Session` of conflicts with
+  `fresh`, `apply` and `again`; `review::bindings` for the editor ("Review draft against file"),
+  `layout::session` for the window layout.
+- **The window layout** (`shortcuts/layout.rs`, SK91–SK100): `Values` under the product's field
+  names, `ratio` and `ratio_text`, the draft as typed text, `summary` (for another page to show)
+  and `view`. Saved with `commands::update_fields`, refused when the file is not what was last
+  accepted.
+- **The Layout panel** (`layout_panel.rs`; hosted in the General page's one-item actions; Item
+  controls can host `layout_panel::section` the same way): each axis's rule, the exact size
+  applied through `Adder::resize` (`Stage::resize_item`, saved as the placement's natural size).
+- **Item controls' scratch section** (`item/controls.rs`): one line added, "Scratch item · marked
+  from this panel" or "Ordinary item · scratch is optional".
+
+**Waits on the Stage (shell):** the width and row-height cycles, the default opening width, the
+movement step, the gaps, the opening state of new application windows and back-and-forth
+switching are saved and shown, not applied (the Stage keeps presets and the gap per workspace
+arrangement and has no setter for the others; only `resize_step` applies); catching a real
+mouse press for a binding (EL-64); a size command with the step commands' checks (a tiled member
+or a pinned element is resized by `resize_item` as any other: the arrangement may put it back);
+whether an item is a scratch item (the panel knows only its own marks). **Waits on a container
+Sand:** everything else of the product's Layout panel (EL-68).
+
+**Not built, with the reason:** "Focused width … preset {fraction}" (the summary says the
+selected item's width only: Content does not know the work width); the composing guard of the
+layout fields (SK99: a field's committed text is what the draft reads); the tooltips of command
+buttons in the old panel (SK3–SK6: the editor is the page).
+
+**First compile and run, check:** `rustix::fs::inotify` under the `fs` feature (`interface.rs`
+`watch`); the capture line of a mouse command rebuilding at each candidate; a file edited
+outside while a draft is open (the status line, then the review); the desktop settings' own
+saves coming back through the watcher as a revision with nothing re-applied twice in a way that
+shows; `tests/shortcuts.rs` and `tests/edit_panel.rs` against the page's new rows.

@@ -598,6 +598,25 @@ between possible readings.
   tools keep no Record data. One subscription of Content's own range serves the page.
 - **EL-63 — A Sand's settings are built by the Sands crate and hosted here** (`SandSettings`): a
   tools crate never depends on another. They apply as typed, with no rebuild of the rows.
+- **EL-64 — A mouse button for a binding is chosen, not caught** (SK42–SK44; gap: Content's press
+  carries no button, and the Stage takes a bound pointer chord before Content sees it). The
+  capture line of a mouse command offers the five buttons and the modifiers; a press on a
+  button's name with Ctrl, Alt or Super held takes the held modifiers. It works with the keyboard
+  and a screen reader, which the product's capture did not. Catching the real press needs the
+  Stage to hand a pointer chord to the capturing element (shell's).
+- **EL-65 — The Shortcuts page has three views** (the commands, the window layout, the
+  interaction reference) under the file's status, instead of one long panel and two dialogs: the
+  command list keeps a fixed page of its own (EL-24), and only the chosen view's rows exist.
+- **EL-66 — A review is a part of its editor, not a dialog over it** (SK81–SK90): shown above the
+  list while open, the draft still in view, no keyboard taken, nothing to close by itself when
+  the workspace changes (SK89 has no case). One review for the bindings and the window layout.
+- **EL-67 — The interface file is followed by two sleeping threads** (SK78–SK80): inotify on the
+  folder wakes a reader that waits for the burst to end and reads once; nothing polls, so the
+  polling and timed-out-read statuses of the product have no case (one reader: a second read
+  never starts). The file is accepted whole or not at all, the layout included.
+- **EL-68 — The Layout panel sets what an item takes today: its size** (deviation: the product's
+  panel edits a container's rules). Fixed or Fit contents is shown per axis as the element
+  decides it; the rest is listed as not available until a Sand lays out the items inside it.
 
 ## What remains
 

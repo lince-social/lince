@@ -10,13 +10,12 @@
 //!
 //! A Command goes on by itself: removing the castle, or releasing its rows, stops nothing.
 
-use crate::runs::{mailbox, CommandRunInfo, Created, FilesRun};
+use crate::runs::{mailbox, Ask, CommandRunInfo, Created, FilesRun, OutputView};
 use lince_content::bus::{MutationId, RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, NIL};
 use lince_content::runs::RunState;
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
-use lince_content::term::TermShared;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, World};
@@ -518,32 +517,56 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
             look::button(w, stop_host, "Stop", move |w| stop(w, &k, &id));
         });
     });
-    // Its output, while it is open.
+    // Its output, while it is open. The reading (the screen and its playback) arrives with its
+    // follower's first report and stays the same value through every later one, so the rows are
+    // built once for it; how the reading stands is a line of its own.
     let content = look::column(w, entry, 4.0);
+    let (k6, id6) = (k.clone(), id.clone());
+    let reading = w.memo(move |w| -> Option<Result<OutputView, Arc<str>>> {
+        let _ = w.get(k6.outputs_rev);
+        let output = k6.outputs.borrow().get(&id6).copied();
+        output.and_then(|o| w.run_state(o)).and_then(|state| match &state {
+            RunState::Failed(why) => Some(Err(why.clone())),
+            RunState::Running(p) | RunState::Stopping(p) => p.partial.as_ref().and_then(|r| r.get::<OutputView>()).cloned().map(Ok),
+            RunState::Done(r) | RunState::Stopped(r) => r.as_ref().and_then(|r| r.get::<OutputView>()).cloned().map(Ok),
+        })
+    });
     let (k5, id5) = (k.clone(), id.clone());
     w.effect(move |w| {
         if !w.get(k5.open).contains(&id5) {
             return;
         }
-        let _ = w.get(k5.outputs_rev);
         let Some(run) = w.untrack(|w| w.read(info)) else { return };
-        let output = k5.outputs.borrow().get(&id5).copied();
-        // The run's screen arrives with its follower's first report.
-        let screen: Option<Result<Arc<TermShared>, Arc<str>>> = output.and_then(|o| w.run_state(o)).and_then(|state| match &state {
-            RunState::Failed(why) => Some(Err(why.clone())),
-            RunState::Running(p) | RunState::Stopping(p) => p.partial.as_ref().and_then(|r| r.get::<Arc<TermShared>>()).cloned().map(Ok),
-            RunState::Done(r) | RunState::Stopped(r) => r.as_ref().and_then(|r| r.get::<Arc<TermShared>>()).cloned().map(Ok),
-        });
+        let reading = w.read(reading);
+        let (k7, id7) = (k5.clone(), id5.clone());
         w.untrack(|w| {
             look::paragraph(w, content, SMALL, MUTED, &format!("Local machine · {}", run.cwd));
             let script = w.node(content, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 140.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y() }, look::field_visual());
             let mono = TextStyle { face: w.mono_face, size: 13.0, line_height: 1.4, colour: INK };
             w.label(script, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), mono, &run.script);
-            match screen {
-                Some(Ok(shared)) => {
+            match reading {
+                Some(Ok(view)) => {
                     let style = TextStyle { face: w.mono_face, size: 13.0, line_height: 1.4, colour: TERM_FG };
-                    let view = w.terminal(content, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(240.0)).pad(4.0), Visual { fill: TERM_BG, radius: 4.0, ..Visual::NONE }, shared, style);
-                    w.semantics(view, Semantics { role: Role::Group, name: Some("Run output".into()), ..Default::default() });
+                    let term = w.terminal(content, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(240.0)).pad(4.0), Visual { fill: TERM_BG, radius: 4.0, ..Visual::NONE }, view.screen.clone(), style);
+                    w.semantics(term, Semantics { role: Role::Group, name: Some("Run output".into()), ..Default::default() });
+                    // The saved output read back: from its start, a page at a time, or all of it
+                    // and what the run adds.
+                    let controls = look::row(w, content, 8.0);
+                    for (name, ask) in [("From start", Ask::Start), ("Next output", Ask::Next), ("Follow latest", Ask::Follow)] {
+                        let playback = view.playback.clone();
+                        look::button(w, controls, name, move |w| {
+                            playback.ask(ask);
+                            // The newest output is at the screen's end.
+                            if ask == Ask::Follow {
+                                w.term_follow(term);
+                            }
+                        });
+                    }
+                    look::status(w, content, "Run output status", move |w| {
+                        let _ = w.get(k7.outputs_rev);
+                        let output = k7.outputs.borrow().get(&id7).copied();
+                        output.and_then(|o| w.run_state(o)).and_then(|state| state.progress().and_then(|p| p.note.clone())).unwrap_or_else(|| Arc::from(""))
+                    });
                 }
                 Some(Err(why)) => {
                     look::paragraph(w, content, SMALL, look::DANGER, &format!("Output unavailable: {why}"));

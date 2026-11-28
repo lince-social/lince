@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 use engine::file_grants::{FileGrants, GrantToken, Mode, Scope as GrantScope};
 use lince_editor::files::Scope;
 use lince_content::term::{Cell, Grid, TermShared};
-use lince_tools_files::runs::{doc, place, Change, CommandRunInfo, Created, DocInfo, DocLayout, Entry, FileOp, FilesRun, Found, FoundEntry, Listing, Mailbox, OpDone, Ticket};
+use lince_tools_files::runs::{doc, place, Ask, Change, CommandRunInfo, Created, DocInfo, DocLayout, Entry, FileOp, FilesRun, Found, FoundEntry, Listing, Mailbox, OpDone, OutputView, Playback, Ticket, OUTPUT_END, OUTPUT_FOLLOWING, OUTPUT_LOADING, OUTPUT_PAUSED};
 use transport::command::{Event, Request, Response, Run as HostRun};
 use transport::terminal::commands::CommandHost;
 
@@ -320,22 +320,51 @@ impl Commands {
         }
     }
 
-    /// A run's output: its journal read from the start into a terminal screen, then followed until
-    /// the run has finished and its journal was read whole. The screen is the run's partial result
-    /// from the first moment.
+    /// A run's output read back: its journal into a terminal screen, steered by the tool's
+    /// [`Playback`] — following (the whole journal, then what a run under way adds; how it
+    /// starts), or a page at a time ("From start", "Next output"). The screen and the playback
+    /// are the run's partial result from the first moment; the progress note says how the reading
+    /// stands. It goes on until it is stopped, so a finished run can be read again.
     async fn output(self, run: Arc<str>, ctx: RunCtx) -> Outcome {
         let blank = Cell::blank(lince_components::terminal::FG, lince_components::terminal::BG);
         let shared = TermShared::new(Grid::new(OUTPUT_SIZE.0, OUTPUT_SIZE.1, blank));
-        let reply = Reply::new(Arc::clone(&shared));
-        ctx.progress(Progress { done: 0, total: 0, note: None, partial: Some(reply.clone()) });
+        let playback: Arc<Playback> = Arc::default();
+        let asked = Arc::new(tokio::sync::Notify::new());
+        playback.on_ask({
+            let asked = Arc::clone(&asked);
+            move || asked.notify_one()
+        });
+        let reply = Reply::new(OutputView { screen: Arc::clone(&shared), playback: Arc::clone(&playback) });
+        let say = |note: &str| ctx.progress(Progress { done: 0, total: 0, note: Some(Arc::from(note)), partial: Some(reply.clone()) });
+        say(OUTPUT_LOADING);
         let mut changes = self.host.observe(&self.command, Some(&*run)).map_err(Arc::<str>::from)?;
         let mut vt = lince_components::terminal::Vt::new();
         let mut grid = Grid::new(OUTPUT_SIZE.0, OUTPUT_SIZE.1, blank);
         let mut offset = 0u64;
+        // Following reads every page; otherwise only the pages asked for are read.
+        let (mut follow, mut complete, mut pages) = (true, false, 0u32);
         loop {
-            // Every page the journal has now.
-            loop {
-                let Response::Output { events, next_offset, complete } = self.request(Request::Read { command: self.command.clone(), run: run.to_string(), offset }).await? else {
+            for ask in playback.take() {
+                match ask {
+                    Ask::Start => {
+                        // An empty screen of the size the journal starts with: a new emulator on
+                        // the same screen, reset, its history erased (RIS, `CSI 3 J`, `CSI 2 J`).
+                        vt = lince_components::terminal::Vt::new();
+                        let shift = grid.resize(OUTPUT_SIZE.0, OUTPUT_SIZE.1);
+                        vt.fit(&grid, shift);
+                        vt.feed(&mut grid, b"\x1bc\x1b[3J\x1b[2J\x1b[H");
+                        shared.publish(&mut grid);
+                        (offset, complete, follow, pages) = (0, false, false, 1);
+                    }
+                    Ask::Next => {
+                        follow = false;
+                        pages = pages.saturating_add(1);
+                    }
+                    Ask::Follow => follow = true,
+                }
+            }
+            while !complete && (follow || pages > 0) {
+                let Response::Output { events, next_offset, complete: whole } = self.request(Request::Read { command: self.command.clone(), run: run.to_string(), offset }).await? else {
                     return Err(Arc::from("The run's output could not be read"));
                 };
                 for event in &events {
@@ -349,19 +378,33 @@ impl Commands {
                     }
                 }
                 shared.publish(&mut grid);
+                pages = pages.saturating_sub(1);
                 let advanced = next_offset != offset;
                 offset = next_offset;
-                if complete {
-                    return Ok(Some(reply));
-                }
-                if !advanced {
+                complete = whole;
+                // Nothing more for now, or the user asked for something else meanwhile.
+                if !advanced || playback.waiting() {
                     break;
                 }
                 // A long journal is read in pages: the runtime's other tasks get their turn.
                 tokio::task::yield_now().await;
             }
-            if !changes.changed().await {
-                return Ok(Some(reply));
+            if complete {
+                pages = 0;
+            }
+            if playback.waiting() {
+                continue;
+            }
+            say(if complete { OUTPUT_END } else if follow { OUTPUT_FOLLOWING } else { OUTPUT_PAUSED });
+            // What comes next: the user asks, or a followed run under way writes more.
+            tokio::select! {
+                () = asked.notified() => {}
+                alive = changes.changed(), if follow && !complete => {
+                    if !alive {
+                        // The host went: nothing more will come.
+                        return Ok(Some(reply.clone()));
+                    }
+                }
             }
         }
     }

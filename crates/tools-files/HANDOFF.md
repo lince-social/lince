@@ -37,6 +37,17 @@ The file tools on the content core (the Files workstream, round 1, 28 November):
 4. **An item's place at a drop**: done by the Sands workstream (28 November) — what a drop places goes where it was dropped (`PlaceDropped::at`, `store::add_at`; `crates/tools-sands/HANDOFF.md`, "A drop's point").
 5. **Pictures, links and 3D models dropped**: done by the Sands workstream — the chooser offers the Image Sand, the Link Sand and the 3D model when the Program installed `lince_tool_hosts::DroppedSands` and `DroppedModels`, and shows a dropped picture's preview; `crates/next/src/sands.rs` places them (it hears `place-dropped` beside `files.rs`). Dropped text is the Sands' Editable text Sand now, no longer a composition.
 
+## A run's saved output read back (chunk 5e, `terminal/run_view.rs`; written only, never compiled or run)
+
+- `FilesRun::CommandOutput`'s partial result is now an `OutputView` (`runs.rs`): the screen and a `Playback`
+  the tool asks through (`Ask::{Start, Next, Follow}`), the reverse of a `Mailbox`. The adapter's reader
+  (`crates/next/src/adapter/files.rs`, `Commands::output`) starts following, reads one journal page per
+  "From start" or "Next output", everything on "Follow latest", and says how the reading stands in its
+  progress note (`OUTPUT_LOADING`, `OUTPUT_FOLLOWING`, `OUTPUT_PAUSED`, `OUTPUT_END`). It no longer ends by
+  itself when a finished run was read whole: it goes when the output is closed (`forget_run`).
+- The Command Castle (`command.rs`, `run_entry`) builds the output's rows once per reading (a memo of the
+  `OutputView`), with the three buttons and the status line under the screen.
+
 ## Waits on the backend
 
 - **A document over 64 MiB**: `engine::fetch_bytes` stops at its local limit; the old viewer read 256 MiB.

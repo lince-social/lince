@@ -130,9 +130,12 @@ pub enum FilesRun {
     /// way. Its partial result is a [`Mailbox`] of whole histories (`Vec<CommandRunInfo>`): the
     /// newest one is what holds.
     CommandHistory,
-    /// Follows the output of run `run` of the Command (CC32): its partial result is the run's
-    /// screen (`Arc<lince_content::term::TermShared>`), which the adapter keeps writing into from
-    /// the run's journal; it ends when the journal of a finished run was read whole.
+    /// Reads back the output of run `run` of the Command (CC32): its partial result is an
+    /// [`OutputView`] — the run's screen, which the adapter writes into from the run's journal, and
+    /// the [`Playback`] the tool steers the reading with ("From start", "Next output", "Follow
+    /// latest"). It starts following: the whole journal, then what a run under way adds. Its
+    /// progress note says how the reading stands. It goes on until it is stopped or forgotten, so
+    /// a finished run's output can be read again from its start.
     CommandOutput { run: Arc<str> },
     /// A new Command Record titled `head` (CC5). It ends with a [`Created`].
     CommandNew { head: Arc<str> },
@@ -391,6 +394,86 @@ impl<T> Mailbox<T> {
         std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
+
+/// What the user asks of a run's output being read back (the terminal's run view).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// "From start": an empty screen and the journal's first page; the reading stops following.
+    Start,
+    /// "Next output": the journal's next page; the reading stops following.
+    Next,
+    /// "Follow latest": everything the journal holds, then what the run adds.
+    Follow,
+}
+
+/// What wakes the reader of an output when the user asked something.
+type AskWaker = Box<dyn Fn() + Send + Sync>;
+
+/// How the user steers the reading of a run's output: the tool asks, the adapter's reader takes
+/// what was asked, in order, and is woken for it. One shared value for the run's life, as a
+/// [`Mailbox`] is, in the other direction.
+#[derive(Default)]
+pub struct Playback {
+    asked: Mutex<Vec<Ask>>,
+    waker: Mutex<Option<AskWaker>>,
+}
+
+impl std::fmt::Debug for Playback {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Playback").field("asked", &self.asked.lock().map(|a| a.len()).unwrap_or(0)).finish()
+    }
+}
+
+impl Playback {
+    /// The tool's side: asks, and wakes the reader.
+    pub fn ask(&self, ask: Ask) {
+        self.asked.lock().unwrap_or_else(PoisonError::into_inner).push(ask);
+        if let Some(wake) = &*self.waker.lock().unwrap_or_else(PoisonError::into_inner) {
+            wake();
+        }
+    }
+
+    /// The reader's side: everything asked since the last take, in order.
+    pub fn take(&self) -> Vec<Ask> {
+        std::mem::take(&mut *self.asked.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Whether something was asked and not taken yet.
+    pub fn waiting(&self) -> bool {
+        !self.asked.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+    }
+
+    /// The reader's side: what wakes it when the tool asks. It must not block.
+    pub fn on_ask(&self, wake: impl Fn() + Send + Sync + 'static) {
+        *self.waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(wake));
+    }
+}
+
+/// A run's output as its reader gives it ([`FilesRun::CommandOutput`]): the screen it writes
+/// into and the playback that steers it. Two views are equal when they are the same reading.
+#[derive(Clone)]
+pub struct OutputView {
+    pub screen: Arc<lince_content::term::TermShared>,
+    pub playback: Arc<Playback>,
+}
+
+impl std::fmt::Debug for OutputView {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OutputView").field("playback", &self.playback).finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for OutputView {
+    fn eq(&self, other: &OutputView) -> bool {
+        Arc::ptr_eq(&self.screen, &other.screen) && Arc::ptr_eq(&self.playback, &other.playback)
+    }
+}
+
+/// How a reading stands, as its progress note says it.
+pub const OUTPUT_LOADING: &str = "Loading saved terminal output…";
+pub const OUTPUT_FOLLOWING: &str = "Following output";
+pub const OUTPUT_PAUSED: &str = "Saved output · Next output advances through the full run";
+pub const OUTPUT_END: &str = "End of saved output · read-only";
 
 /// The mailbox of a run's state, when its newest progress carries one of `T`.
 pub fn mailbox<T: Send + 'static>(state: &lince_content::runs::RunState) -> Option<&Mailbox<T>> {

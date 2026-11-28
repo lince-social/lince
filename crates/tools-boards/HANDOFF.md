@@ -173,7 +173,15 @@ messages and the ontology's lists are computed again on every fact batch while s
 - **A WAV attachment's playing (T72) and dictation into the draft (T55)** are codex's, through
   `lince_tool_hosts::MediaPreview` and `lince_tool_hosts::Dictation` (the hooks in `threads/message.rs` and
   `threads/tools.rs`, the providers in `crates/next/src/media.rs` over the one audio service of
-  `crates/next/src/media/devices.rs`): nothing of them was built twice here.
+  `crates/next/src/media/devices.rs`): nothing of them was built twice here. **T72 is whole now (read end
+  to end, 28 November night, never run):** "Preview / play" calls `MediaPreview` with
+  `message-attachment:{record}:{index}`; `lince_tools_media::video::Panel::attachment` asks for a
+  `Request::Video`; `crates/next/src/adapter/media.rs` turns the source into the message's uid and part
+  (`boards::attachment`) and `adapter/media/video.rs` reads the bytes with `threads::attachment_bytes`
+  (the engine's `ReadMessageAttachment`) and plays them on the one audio service; "Close preview / stop"
+  ends the preview's scope, which stops the run. Changed from the old view: no two-minute limit (the
+  limit is 64 MiB of bytes), and MP3, Ogg, FLAC, MP4, WebM and GIF play too. "Save attachment" closes a
+  playing preview first, since the player listens to the same item's file grants.
 
 ## Chunk 5e's Records lines (28 November; written by the Records agent, never compiled or run)
 

@@ -495,7 +495,15 @@ fn attachment(w: &mut World, slot: NodeIdx, r: RecordId, index: usize, name: Arc
     kit::button(w, bar, "Preview / play", move |w| w.set(open, true));
     let saving = w.signal(Arc::<str>::from(""));
     let s = st.clone();
-    kit::button(w, bar, "Save attachment", move |w| save_attachment(w, &s, r, index, saving));
+    let playable = media_type.starts_with("audio/") || media_type.starts_with("video/") || &*media_type == "image/gif";
+    kit::button(w, bar, "Save attachment", move |w| {
+        // A playing preview hears this item's file grants too (the player's own "choose a
+        // file"), so it is closed before the picker asks where to save.
+        if playable {
+            w.set(open, false);
+        }
+        save_attachment(w, &s, r, index, saving);
+    });
     kit::button(w, bar, "Close preview / stop", move |w| w.set(open, false));
     let state = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::MUTED), move |w| w.get(saving));
     w.semantics(state, Semantics { role: Role::Label, name: Some("Attachment status".into()), live: Some(Live::Polite), ..Default::default() });

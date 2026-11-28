@@ -940,7 +940,7 @@ fn peek(w: &mut World, host: NodeIdx, cx: &Rc<Ctx>, size: [f32; 2], drawn: Memo<
     let head = look::row(w, panel, 8.0);
     w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), "Selected event");
     let k = cx.k.clone();
-    look::button(w, head, "Close", move |w| w.set(k.peek_closed, true));
+    look::button(w, head, look::tr(look::Tr::Close), move |w| w.set(k.peek_closed, true));
     let c = cx.clone();
     let entry = w.memo(move |w| {
         let key = w.get(c.k.selected)?.0;

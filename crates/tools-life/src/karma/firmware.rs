@@ -426,7 +426,7 @@ pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
     let line = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, look::INK), move |w| w.get(k8.firmware.status));
     w.semantics(line, Semantics { role: Role::Label, name: Some("Firmware setup status".into()), live: Some(Live::Polite), ..Default::default() });
     let credits = f.credits;
-    look::button(w, frame, "Licenses and credits", move |w| {
+    look::button(w, frame, look::tr(look::Tr::Licenses), move |w| {
         let now = w.peek(credits).unwrap_or(false);
         w.set(credits, !now);
     });

@@ -565,12 +565,12 @@ fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::react
                 let k2 = k.clone();
                 look::button(w, controls, "Create", move |w| create(w, &k2));
                 let k3 = k.clone();
-                look::button(w, controls, "Cancel", move |w| cancel(w, &k3));
+                look::button(w, controls, look::tr(look::Tr::Cancel), move |w| cancel(w, &k3));
             } else if editing {
                 let k2 = k.clone();
-                look::button(w, controls, "Save", move |w| save_all(w, &k2, shown_all));
+                look::button(w, controls, look::tr(look::Tr::Save), move |w| save_all(w, &k2, shown_all));
                 let k3 = k.clone();
-                look::button(w, controls, "Cancel", move |w| cancel(w, &k3));
+                look::button(w, controls, look::tr(look::Tr::Cancel), move |w| cancel(w, &k3));
             } else {
                 let k2 = k.clone();
                 let plus = look::button(w, controls, "+", move |w| {
@@ -679,7 +679,7 @@ fn create(w: &mut World, k: &Rc<Kept>) {
     let t = |i: usize| Arc::from(d.texts[i].trim());
     let links = links_to_save(&d.texts, &d.links, None);
     let id = w.action(None, &LifeAction::SaveRule { revision: None, name: t(0), slug: t(1), condition: d.texts[2].clone(), threshold: t(3), consequence: d.texts[4].clone(), links }.json());
-    say(w, k, "Saving…");
+    say(w, k, look::tr(look::Tr::Saving));
     let k = k.clone();
     w.on_receipt(id, move |w, result| {
         if !w.rt_ref().signal_alive(k.status.id) {
@@ -730,7 +730,7 @@ fn save_all(w: &mut World, k: &Rc<Kept>, all: lince_content::reactive::Memo<Rc<V
             }
         });
     }
-    say(w, k, "Saving…");
+    say(w, k, look::tr(look::Tr::Saving));
 }
 
 fn mark_sent(w: &mut World, k: &Kept, rule: RecordId, sent: bool) {
@@ -766,7 +766,7 @@ fn question_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, all: lince_content
     let (k1, q1, rules1) = (k.clone(), q.clone(), rules.clone());
     look::button(w, row, verb, move |w| confirm(w, &k1, &q1, &rules1));
     let k2 = k.clone();
-    look::button(w, row, "Cancel", move |w| w.set(k2.question, None));
+    look::button(w, row, look::tr(look::Tr::Cancel), move |w| w.set(k2.question, None));
 }
 
 /// Confirming (K64–K66 changed): every rule at once, each by its own receipt; a deleted or paused

@@ -290,10 +290,10 @@ fn header(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>) {
             if drafting {
                 let existing = c.k.base.borrow().get("uid").is_some_and(|u| !u.is_null());
                 let c2 = c.clone();
-                look::button(w, controls, if existing { "Save" } else { "Create" }, move |w| save(w, &c2));
+                look::button(w, controls, if existing { look::tr(look::Tr::Save) } else { "Create" }, move |w| save(w, &c2));
                 let k3 = c.k.clone();
                 // F28: the draft closes unsaved.
-                look::button(w, controls, "Cancel", move |w| {
+                look::button(w, controls, look::tr(look::Tr::Cancel), move |w| {
                     w.set(k3.drafting, false);
                     say(w, &k3, "");
                 });
@@ -387,7 +387,7 @@ fn save(w: &mut World, cx: &Rc<Ctx>) {
     let draft = k.draft(w);
     let slug: Arc<str> = k.texts.trimmed(SLUG).trim_start_matches('@').into();
     let id = w.action(k.editing.get(), &LifeAction::change(SAVE, draft.clone()).json());
-    say(w, k, "Saving…");
+    say(w, k, look::tr(look::Tr::Saving));
     let c = cx.clone();
     w.on_receipt(id, move |w, result| {
         let k = &c.k;
@@ -422,7 +422,7 @@ fn question(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, id: RecordId) {
         h.push(id);
         w.set(k1.hidden, Rc::new(h));
         w.set(k1.asking, None);
-        say(w, &k1, "Saving…");
+        say(w, &k1, look::tr(look::Tr::Saving));
         let action = w.action(Some(id), &LifeAction::change(DELETE, json!({})).json());
         let k = k1.clone();
         w.on_receipt(action, move |w, result| {
@@ -508,11 +508,11 @@ fn frequency_row(w: &mut World, row: NodeIdx, cx: &Rc<Ctx>, r: &form::Row, activ
         say(w, &k1, "");
     });
     w.semantics(edit, Semantics { role: Role::Button, name: Some(format!("Edit {}", r.name).into()), ..Default::default() });
-    look::tip(w, edit, "Edit", false);
+    look::tip(w, edit, look::tr(look::Tr::Edit), false);
     let k2 = k.clone();
     let del = look::button(w, line, "🗑", move |w| w.set(k2.asking, Some(id)));
     w.semantics(del, Semantics { role: Role::Button, name: Some(format!("Delete {}", r.name).into()), ..Default::default() });
-    look::tip(w, del, "Delete", false);
+    look::tip(w, del, look::tr(look::Tr::Delete), false);
     // F21 changed: the countdown reads the shared second only while this row exists and has a
     // beat; a row without one never ticks.
     let (k3, data) = (k.clone(), r.data.clone());

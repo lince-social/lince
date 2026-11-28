@@ -262,7 +262,7 @@ fn body(w: &mut World, col: NodeIdx, k: Rc<Kept>, clock: Rc<Clock>, offset: linc
     let (k2, c2) = (k.clone(), clock.clone());
     look::bound_button(w, col, "Start", move |w| {
         let shown = w.get(k1.pending).unwrap_or_else(|| w.read(is_running));
-        if shown { "Pause".into() } else { "Start".into() }
+        if shown { look::tr(look::Tr::Pause).into() } else { look::tr(look::Tr::Start).into() }
     }, move |w| {
         let off = w.untrack(|w| w.read(offset)).unwrap_or(0);
         let (t, l) = w.untrack(|w| (w.read(target), w.read(logs)));

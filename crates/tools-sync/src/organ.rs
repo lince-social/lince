@@ -38,6 +38,7 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
             if matches!((label,key.as_str()),("root-key-export","destination")|("root-key-detach","copy_at")|("import-profile-image","path")){
                 let mode=if label=="root-key-export"{FileMode::Create}else{FileMode::Read};picker(w,root,"Choose file",p.item,mode,FileScope::File,move|w,g,_|w.set_field_text(n,g));
             }
+            if label=="save-subscription"&&key=="filter"{social::subscription(w,root,n,&s["defaults"]["filter"]);}
             if label=="save-profile"&&key=="fields"{social::claims(&p,w,root,n);}
             if key=="choice"&&label=="set-ask-contact"{
                 let organ=field(w,root,"Contact Organ",string(&target,"uid"),128);let ask=toggle(w,root,"Ask this contact",false);let answer=toggle(w,root,"Answer this contact",false);let forward=toggle(w,root,"Forward questions from this contact",false);
@@ -62,7 +63,7 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
             button(w,root,"Submit reviewed request",move|w|{if build(w).ok().as_ref()!=Some(&reviewed){w.set(p.status,"Review the changed request first".into());return;}p.call(w,Request::Organ(Command::Act(reviewed.clone())),move|w,v|w.set(report,v.clone()));});
         });
     });
-    w.effect(move|w|{let result=w.get(report);if !result.is_null(){info(w,root,&result);public_routes(w,root,&result,0);let catalog=w.peek(snap).unwrap_or_default();social::followups(w,root,&result,&catalog,chosen);}});
+    let reader=panel.clone();w.effect(move|w|{let result=w.get(report);if !result.is_null(){info(w,root,&result);social::locations(&reader,w,root,&result);public_routes(w,root,&result,0);let catalog=w.peek(snap).unwrap_or_default();social::followups(w,root,&result,&catalog,chosen);}});
 }
 
 fn public_routes(w:&mut W,root:Node,v:&Value,depth:usize){

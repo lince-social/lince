@@ -597,7 +597,7 @@ pub(super) fn choices(person:&str,result:&Value)->Vec<Form>{
     let r=&result["receipt"];let doc=&r["document"];let v=&doc["value"];
     if r["record"].is_string(){
         forms.extend([versions(person,&r["record"],Value::Null),proof(person,&r["record"],&r["version"],Value::Null)]);
-        forms.push(action_form(person,"Choose recipients for delivery",json!({"kind":"delivery","request":{"kind":"options","source":{"kind":"receipt","record":r["record"],"version":r["version"]}}})));
+        forms.push(action_form(person,"Choose recipients for delivery",json!({"kind":"delivery","request":{"kind":"options","source":{"kind":"document","record":r["record"],"expected_version":r["version"]}}})));
     }
     let identity=&result["identity"];if identity["fingerprint"].is_string()&&identity["review_hash"].is_string(){forms.push(accept_key(identity));}
     match doc["kind"].as_str(){

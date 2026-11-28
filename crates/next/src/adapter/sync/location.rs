@@ -16,7 +16,7 @@ pub(super) async fn execute(cell:&CellRuntime,cmd:Command,practice:bool)->Result
             let (inv,who)=resolve(&reference,&person)?;
             return Ok(json!({"reference":reference,"record":inv.record_uid,"authority":inv.authority_node_id,"person":who,"recipient":inv.grant.map(|g|g.recipient)}));
         }
-        Command::Reference{..}=>return Err("Open a location subscription".into()),
+        Command::Reference{..}|Command::FollowController{..}=>return Err("Open a location subscription".into()),
         Command::Live(v)=>serde_json::from_value(v).map_err(strerr)?,
         Command::Publish{person,record,session,sequence,lat,lon}=>location::Command::Publish{person,record_uid:record,session_uid:session,fix:location::Fix{latitude:lat,longitude:lon,sequence,captured_at_ms:nucleus::execution::now().timestamp_millis(),capture_age_ms:0,accuracy_metres:None}},
     };
@@ -43,13 +43,13 @@ fn resolve(raw:&str,person:&str)->Result<(Invitation,String),String>{
     Ok((invitation,who))
 }
 
-pub(super) async fn observe(cell:&CellRuntime,reference:String,person:String,ctx:RunCtx)->Outcome{
-    let (invitation,person)=resolve(&reference,&person)?;
+pub(super) async fn observe(cell:&CellRuntime,reference:Option<String>,record:String,person:String,ctx:RunCtx)->Outcome{
+    let (invitation,person)=match reference{Some(raw)=>{let(i,p)=resolve(&raw,&person)?;(Some(i),p)},None=>(None,person)};
     while !ctx.stopped(){
-        let request=if invitation.grant.is_some(){
-            location::Command::ObserveInvitation{person:person.clone(),invitation:invitation.clone()}
-        }else{
-            location::Command::Observe{person:person.clone(),record_uid:invitation.record_uid.clone(),node_id:invitation.authority_node_id.clone()}
+        let request=match &invitation{
+            Some(inv) if inv.grant.is_some()=>location::Command::ObserveInvitation{person:person.clone(),invitation:inv.clone()},
+            Some(inv)=>location::Command::Observe{person:person.clone(),record_uid:inv.record_uid.clone(),node_id:inv.authority_node_id.clone()},
+            None=>location::Command::View{person:person.clone(),record_uid:record.clone()},
         };
         let read=act(cell,Action::Location{request});
         let response=tokio::time::timeout(Duration::from_secs(4),read).await.map_err(|_|"Location read timed out")??;

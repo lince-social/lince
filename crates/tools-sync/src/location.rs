@@ -3,7 +3,7 @@ use super::*;
 use serde_json::json;
 #[derive(Clone)]
 pub enum Command{
-    Place{record:String,lat:f64,lon:f64},Live(Value),Saved(Value),Resolve{reference:String,person:String},Reference{reference:String,person:String},
+    Place{record:String,lat:f64,lon:f64},Live(Value),FollowController{record:String,person:String},Saved(Value),Resolve{reference:String,person:String},Reference{reference:String,person:String},
     Authenticate{node:String,record:String,person:String,expected:Option<String>,username:String,password:String},
     Publish{person:String,record:String,session:String,sequence:u64,lat:f64,lon:f64},
 }
@@ -11,10 +11,18 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
     record_panel(panel,w,root,"","","");
 }
 pub fn record_panel(panel:&Rc<Panel>,w:&mut W,root:Node,initial_record:&str,initial_person:&str,initial_transfer:&str){
+    controls(panel,w,root,initial_record,initial_person,initial_transfer,"");
+}
+
+pub fn received(panel:&Rc<Panel>,w:&mut W,root:Node,reference:&str){
+    controls(panel,w,root,"","","",reference);
+}
+
+fn controls(panel:&Rc<Panel>,w:&mut W,root:Node,initial_record:&str,initial_person:&str,initial_transfer:&str,reference:&str){
     title(w,root,"Record location");let initial_transfer=initial_transfer.to_owned();
     let uid=field(w,root,"Record",initial_record,128);let who=field(w,root,"Acting Person",initial_person,128);
     let context=w.signal(Value::Null);let place=w.signal(Value::Null);let observed=w.signal(Value::Null);
-    let target=w.signal(Value::Null);let ref_input=secret(w,root,"Private location reference");let p=panel.clone();
+    let target=w.signal(Value::Null);let ref_input=secret(w,root,"Private location reference");w.set_field_text(ref_input,reference);let p=panel.clone();
     button(w,root,"Open location reference",move|w|{
         let reference=value(w,ref_input);let person=value(w,who);w.set_field_text(ref_input,"");w.set(context,Value::Null);w.set(place,Value::Null);w.set(observed,Value::Null);
         w.set(target,Value::Null);p.call(w,Request::Location(Command::Resolve{reference,person}),move|w,v|w.set(target,v.clone()));
@@ -62,25 +70,29 @@ pub fn record_panel(panel:&Rc<Panel>,w:&mut W,root:Node,initial_record:&str,init
     });
     let p=panel.clone();w.effect(move|w|{let ctx=w.get(context);if ctx.is_null(){return;}let view=&ctx["view"];let settings=&ctx["settings"];
         let record=string(view,"record_uid").to_owned();let actor=if value(w,who).is_empty(){settings["controller_uid"].as_str().or_else(||rows(&ctx,"people").first().and_then(|p|p["uid"].as_str())).unwrap_or("").to_owned()}else{value(w,who)};
-        info(w,root,view);let session=string(view,"session_uid").to_owned();let source=w.signal(settings["source_node_id"].as_str().unwrap_or(string(&ctx,"current_node_id")).to_owned());
+        let live=w.signal(Value::Null);p.follow(w,Request::Location(Command::FollowController{record:record.clone(),person:actor.clone()}),move|w,v|w.set(live,v.clone()));
+        w.effect(move|w|{let report=w.get(live);info(w,root,&report);});let session=string(view,"session_uid").to_owned();let source=w.signal(settings["source_node_id"].as_str().unwrap_or(string(&ctx,"current_node_id")).to_owned());
         choice(w,root,rows(&ctx,"devices").iter().filter_map(|d|Some((d["node_id"].as_str()?.into(),string(d,"label").into()))).collect(),source);
         let mode=w.signal(settings["source_kind"].as_str().unwrap_or("manual").to_owned());choice(w,root,vec![("manual".into(),"Manual".into()),("device".into(),"Device".into())],mode);
         let duration=field(w,root,"Session duration in seconds",&settings["duration_seconds"].as_u64().unwrap_or(3600).to_string(),12);
         let transfer=field(w,root,"Associated transfer",settings["transfer_uid"].as_str().unwrap_or(&initial_transfer),128);
         let recipients:Vec<_>=rows(&ctx,"people").iter().map(|a|{let id=string(a,"uid");(id.to_owned(),toggle(w,root,string(a,"label"),rows(settings,"recipients").iter().any(|v|v==id)))}).collect();
         for (label,op) in [("Save sharing settings","configure"),("Hand over source","handover")]{
-            let people=recipients.clone();let ctx=ctx.clone();let r=record.clone();let actor=actor.clone();let sess=session.clone();let p=p.clone();button(w,root,label,move|w|{
+            let people=recipients.clone();let ctx=ctx.clone();let r=record.clone();let actor=actor.clone();let sess=session.clone();let p=p.clone();let reviewed=w.signal(Value::Null);button(w,root,label,move|w|{
                 let node=w.get(source);let secs=value(w,duration).parse::<u32>();let Ok(secs)=secs else{w.set(p.status,"Enter a duration in seconds".into());return;};
                 let cell=rows(&ctx,"devices").iter().find(|d|d["node_id"]==node).and_then(|d|d["uid"].as_str()).unwrap_or(string(&ctx,"current_cell_uid"));
                 let people:Vec<_>=people.iter().filter(|(_,on)|w.get(*on)).map(|(id,_)|id).collect();let mut cmd=json!({"operation":op,"settings":{"record_uid":r,"controller_uid":actor,"source_cell_uid":cell,"source_node_id":node,"source_kind":w.get(mode),"duration_seconds":secs,"recipients":people,"transfer_uid":Some(value(w,transfer)).filter(|s|!s.is_empty())}});if op=="handover"{cmd["expected_session_uid"]=json!(sess);}
-                p.send(w,Request::Location(Command::Live(cmd)));
+                if op=="handover"&&w.get(reviewed)!=cmd{w.set(reviewed,cmd);w.set(p.status,"Review the source and recipients, then choose Hand over source again".into());return;}
+                w.set(reviewed,Value::Null);let refresh=p.clone();let who=actor.clone();let record=r.clone();p.call(w,Request::Location(Command::Live(cmd)),move|w,_|{
+                    refresh.call(w,Request::Location(Command::Live(json!({"operation":"context","record_uid":record,"person":who}))),move|w,v|w.set(context,v.clone()));
+                });
             });
         }
         for (label,cmd) in [("Start session",json!({"operation":"start","record_uid":record,"person":actor})),("Approve source",json!({"operation":"approve","record_uid":record,"person":actor,"expected_session_uid":session})),("Stop session",json!({"operation":"stop","record_uid":record,"person":actor})),("Stop all my sessions",json!({"operation":"stop_all","person":actor}))]{
-            let p=p.clone();button(w,root,label,move|w|p.send(w,Request::Location(Command::Live(cmd.clone()))));
+            let p=p.clone();let r=record.clone();let a=actor.clone();button(w,root,label,move|w|{let refresh=p.clone();let r=r.clone();let a=a.clone();p.call(w,Request::Location(Command::Live(cmd.clone())),move|w,_|refresh.call(w,Request::Location(Command::Live(json!({"operation":"context","record_uid":r,"person":a}))),move|w,v|w.set(context,v.clone())));});
         }
-        if !session.is_empty(){let lat=field(w,root,"Latitude","",32);let lon=field(w,root,"Longitude","",32);let seq=view["next_sequence"].as_u64().unwrap_or(1);let id=record.clone();let actor=actor.clone();let p=p.clone();
-            button(w,root,"Publish manual position",move|w|{if let (Ok(lat),Ok(lon))=(value(w,lat).parse(),value(w,lon).parse()){p.send(w,Request::Location(Command::Publish{person:actor.clone(),record:id.clone(),session:session.clone(),sequence:seq,lat,lon}));}});
+        if !session.is_empty(){let lat=field(w,root,"Latitude","",32);let lon=field(w,root,"Longitude","",32);let id=record.clone();let actor=actor.clone();let p=p.clone();
+            button(w,root,"Publish manual position",move|w|{if let (Ok(lat),Ok(lon))=(value(w,lat).parse(),value(w,lon).parse()){let seq=w.peek(live).and_then(|v|v["next_sequence"].as_u64()).unwrap_or(1);p.send(w,Request::Location(Command::Publish{person:actor.clone(),record:id.clone(),session:session.clone(),sequence:seq,lat,lon}));}});
         }
         let username=field(w,root,"Source username","",256);let password=secret(w,root,"Source password");
         let id=record.clone();let p2=p.clone();let a=actor.clone();button(w,root,"Authenticate source",move|w|{let cmd=Command::Authenticate{node:w.get(source),record:id.clone(),person:a.clone(),expected:None,username:value(w,username),password:value(w,password)};w.set_field_text(password,"");p2.send(w,Request::Location(cmd));});

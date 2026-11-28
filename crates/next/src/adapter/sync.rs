@@ -103,8 +103,9 @@ async fn execute(cell:CellRuntime,sessions:Sessions,practice:bool,request:Reques
         }
         Request::Transfer(cmd)=>transfers::execute(&cell,cmd).await?,
         Request::Organ(cmd)=>organ::execute(&cell,cmd,!practice).await?,
-        Request::Location(ui::location::Command::Reference{reference,person})=>return location::observe(&cell,reference,person,ctx).await,
-        Request::Location(cmd)=>location::execute(&cell,cmd,practice).await?,
+        Request::Location(ui::location::Command::Reference{reference,person})=>return location::observe(&cell,Some(reference),String::new(),person,ctx).await,
+        Request::Location(ui::location::Command::FollowController{record,person})=>return location::observe(&cell,None,record,person,ctx).await,
+        Request::Location(cmd)=>tokio::time::timeout(Duration::from_secs(32),location::execute(&cell,cmd,practice)).await.map_err(|_|"Location request timed out")??,
         Request::Workspace(ui::workspace::Command::FollowProtein{host,query})=>return workspace::protein_feed(&sessions,host,query,ctx).await,
         Request::Workspace(ui::workspace::Command::Follow{host,workspace,permitted})=>return workspace::follow(&cell,&sessions,host,workspace,permitted,ctx).await,
         Request::Workspace(cmd)=>workspace::execute(&cell,&sessions,cmd).await?,

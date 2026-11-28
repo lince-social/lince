@@ -3,7 +3,7 @@ use super::*;
 pub fn mount(w:&mut W,root:Node,submit:impl Fn(&mut W,&str,String)->Result<(),String>+'static){
     let item=w.rows.item[root as usize];
     title(w,root,"Encrypted owner backup");
-    note(w,root,"Choose a new archive. Lince saves your work, closes the Cell, captures its database and keys, and reopens.");
+    note(w,root,"Choose a new file outside the data folder. Lince closes the Cell, captures its database (up to 1 GiB) and owner keys, then reopens. The archive excludes external attachments, interface layouts and live messaging sessions.");
     let dest=w.signal(String::new());let name=w.signal(Arc::<str>::from(""));
     picker(w,root,"Choose archive destination",item,FileMode::Create,FileScope::File,move|w,g,n|{w.set(dest,g.into());w.set(name,n.into());});
     look::status(w,root,"Destination",move|w|w.get(name));

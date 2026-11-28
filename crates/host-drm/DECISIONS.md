@@ -267,6 +267,21 @@ that holds only until another workstream's piece exists (interim). Numbered `H-`
     display plugged in again, a new mode) starts unmagnified until asked.
   - **Never run**, and no mock test drives a commit with it (the pure rules have tests).
 
+- **H-28 — A mode asked for while running takes the path of a monitor that changed** (the
+  port of 28 November: `crates/host/src/display.rs`; the Stage's DS-126;
+  `host/mode_change.rs`). `Host::set_output_mode` replaces the configuration's mode request
+  for the output's connector and starts a probe. `reconcile` then finds a live slot whose
+  connector wants another mode and does what it always did there: new rings with a modifier
+  tier the kernel's test accepts, one blocking mode set on the helper thread,
+  `Presentable { false }`, then `OutputChanged` and `Presentable { true }`. No new commit
+  code. The mode must be one of the connector's (`select_mode` answering `Configured`).
+  - **The host keeps no timer and saves nothing.** The Stage's mode trial is the only caller
+    and arms its deadline first; the deadline asks for the mode before through this same
+    call. A mode set that fails leaves the slot off; the mode before then brings the
+    connector back as a new connector comes (a free slot, a new ring).
+  - `Host::output_modes` lists the connector's modes as the newest probe saw them.
+  - **Never run**; no mock test drives it.
+
 ## Input and keys
 
 - **H-19 — Keymap and repeat from configuration, else the Stage's defaults; the LEDs follow the

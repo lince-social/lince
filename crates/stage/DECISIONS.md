@@ -3324,6 +3324,28 @@ differently from what it says; **interim** something that stands in until a late
     picture's, so input, hit tests and layout are untouched.
   - **Quarter turns are rules only**: no host turns an output yet.
   - **Never compiled or run.**
+- **DS-126 — A display mode changes only as a trial with a deadline the Stage owns**
+  (`crates/host/src/display.rs`, `layout/desktop/monitors.rs`; the Compositor's hand-off §6c;
+  `Host::output_modes`, `Host::set_output_mode`, `Stage::try_output_mode`,
+  `keep_output_mode`, `revert_output_mode`, `output_mode_trial`, `MODE_TRIAL_NS`).
+  - **One way in.** `try_output_mode` is the only caller of `Host::set_output_mode` besides
+    the revert. It picks a mode the host lists (the size, the nearest rate or the fastest),
+    records the mode shown, arms the deadline (15 s, the product's), and only then asks the
+    host. If the host refuses, the trial is dropped: nothing changed.
+  - **The deadline is the Stage's**, not a tool's or the Program's: `input_deadline` wakes
+    the loop for it and `mode_trial_tick` (in `input_tick`) puts the mode before back. A
+    Content thread that hangs, a tool that is closed, a Program that forgets: the mode still
+    goes back. A host that refuses the revert is asked again every second.
+  - **Keep** only disarms the deadline. **Nothing is saved**: the Program saves no mode and
+    no host is given one at start, so a mode the display cannot show can never be the mode
+    the next start begins in.
+  - "Test" of the product's contract is the trial's own check (a mode the display does not
+    offer is refused before anything changes); the host's kernel test runs inside its mode
+    set (host-drm's H-28).
+  - **Not built:** rotation, colour mode, an output turned off, an arrangement of several
+    outputs tried at once, Identify (ordinary content pinned to each output; no host call),
+    position and adaptive sync while running. One trial at a time.
+  - **Never compiled or run.**
 - **DS-130 — A drawn Area makes the canvas items in its reach bodies, and only while it is on**
   (the product's `area_effects.rs`; `shell/area_bodies.rs`, `stage/cards.rs`; numbered from 130
   because DS-124 and DS-125 were taken by other workstreams while this was written). Dynamics'

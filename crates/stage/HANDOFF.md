@@ -1743,6 +1743,14 @@ DS-124 on. Each bullet is additive; nothing here was compiled or run.
   GPU-path code: the physical session's host shows a part of the same picture on its plane
   (host-drm's H-27). The Program's side: `crates/next/src/desktop_settings.rs`.
 
+- **A display's mode as a trial** (DS-126): `host::OutputMode`, `Host::output_modes` and
+  `Host::set_output_mode` (defaults: none, refused); in `stage/input.rs` `MODE_TRIAL_NS`,
+  `ModeTrial`, `Seat::mode_trial`, `Stage::output_modes`, `try_output_mode`,
+  `output_mode_trial`, `keep_output_mode`, `revert_output_mode`, `mode_trial_tick` (one line
+  in `input_tick`, one `match` in `input_deadline`). No GPU-path code of the Stage's: the
+  physical session's host sets the mode on its helper thread (host-drm's H-28) and reports
+  `OutputChanged`, which the Stage already handles.
+
 **Gated path of this port** (`lince_wire::unvalidated`, `LINCE_UNVALIDATED_GPU=1`):
 
 | Path | What runs with the gate on | Where | With the gate off |

@@ -710,6 +710,14 @@ compiled or run; expect small compile errors in these hunks.
   (`magnification_command`, from `workspace.rs`): one step on the display the pointer is on,
   then saved off the Stage thread. On a window host every one of them answers that the host
   cannot magnify.
+- **A display's mode, tried and kept** (stage DS-126, host-drm H-28; `desktop_settings.rs`
+  `mode_asked`, `StageSide::modes`, `try_mode`, `keep_mode`, `revert_mode`; the editor's row
+  in `crates/tools-desktop/src/displays.rs`, `model::ModeAsk`, `model::parse_mode`). The
+  Program only passes the request on and says the answer in the Displays section's status
+  line; the deadline is the Stage's. No mode is written to any file or given to a host at
+  start. Left unticked (`crates/host/src/display.rs`, `layout/desktop/monitors.rs`):
+  Identify, rotation, colour mode, a display turned off, an arrangement tried at once, and
+  position, scale and adaptive sync applied while running.
 
 ## Uncommitted or half-done
 

@@ -41,10 +41,19 @@ impl Magnify {
         Magnify { factor, source: magnify::source([size.0, size.1], factor, pointer.unwrap_or(middle)) }
     }
 
-    /// The part follows the pointer; with the pointer on another output it stays where it was.
+    /// The part follows the pointer; with the pointer on another output it stays where it was,
+    /// unless the picture changed size under it (another mode): then it is the part around the
+    /// new picture's middle, so no commit ever names a part outside its framebuffer.
     pub fn follow(&mut self, size: (u32, u32), pointer: Option<[f64; 2]>) {
-        if let Some(at) = pointer {
-            self.source = magnify::source([size.0, size.1], self.factor, at);
+        match pointer {
+            Some(at) => self.source = magnify::source([size.0, size.1], self.factor, at),
+            None => {
+                let inside = self.source[0].checked_add(self.source[2]).is_some_and(|right| right <= size.0) && self.source[1].checked_add(self.source[3]).is_some_and(|bottom| bottom <= size.1);
+                let whole = (self.source[2], self.source[3]) == size;
+                if !inside || (self.factor <= magnify::MINIMUM && !whole) {
+                    *self = Magnify::new(self.factor, size, None);
+                }
+            }
         }
     }
 

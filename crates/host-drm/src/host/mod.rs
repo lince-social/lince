@@ -20,6 +20,7 @@
 //! not presentable, such an output refuses targets (`acquire` → `None`).
 
 pub mod magnify;
+mod mode_change;
 pub mod planes;
 pub mod slot;
 #[cfg(test)]
@@ -1435,6 +1436,14 @@ impl Host for DrmHost {
 
     fn set_magnification(&mut self, o: OutputId, factor: f32) -> Result<(), String> {
         self.magnify_output(o, factor)
+    }
+
+    fn output_modes(&self, o: OutputId) -> Vec<lince_stage::host::OutputMode> {
+        self.offered_modes(o)
+    }
+
+    fn set_output_mode(&mut self, o: OutputId, width: u32, height: u32, refresh_mhz: u32) -> Result<(), String> {
+        self.change_mode(o, width, height, refresh_mhz)
     }
 
     fn set_leds(&mut self, caps: bool, num: bool, scroll: bool) {

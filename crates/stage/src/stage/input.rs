@@ -285,6 +285,20 @@ pub(crate) enum Grab {
     PreviewDrag { item: ItemId, button: u32 },
 }
 
+/// How long a display mode being tried is shown before the mode before it comes back by itself
+/// (DS-126; the product's display page: 15 s).
+pub const MODE_TRIAL_NS: u64 = 15_000_000_000;
+
+/// A display mode being tried (`Stage::try_output_mode`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ModeTrial {
+    pub output: usize,
+    /// The mode before: width, height, refresh in mHz.
+    pub before: [u32; 3],
+    /// When it comes back unless kept.
+    pub deadline: Ns,
+}
+
 /// The seat: one pointer (the mouse) and the keyboard, with the routing state (C12.1).
 #[derive(Debug)]
 pub(crate) struct Seat {
@@ -337,6 +351,8 @@ pub(crate) struct Seat {
     pub unpresentable: Vec<bool>,
     /// Each output's magnification as the host took it (DS-125); 1 where none was set.
     pub magnification: Vec<f32>,
+    /// The display mode being tried, with the deadline that puts the one before back (DS-126).
+    pub mode_trial: Option<ModeTrial>,
     /// Another virtual terminal has the displays (P-3).
     pub session_inactive: bool,
     /// The built-in panel's lid is closed (P-10).
@@ -559,6 +575,7 @@ impl Default for Seat {
             leds: [false; 3],
             unpresentable: Vec::new(),
             magnification: Vec::new(),
+            mode_trial: None,
             session_inactive: false,
             lid_closed: false,
             cursor_images: std::collections::HashMap::new(),
@@ -3233,6 +3250,11 @@ impl<H: Host> Stage<H> {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         };
+        // A display mode being tried goes back at its deadline (DS-126).
+        let d = match (d, self.seat.mode_trial.map(|t| t.deadline)) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
         // Items waiting for room in a ring are retried every millisecond until they fit.
         if self.links.ui_tx.spilled() > 0 || self.links.dyn_cmd.spilled() > 0 {
             let soon = now_ns() + 1_000_000;
@@ -3522,6 +3544,8 @@ impl<H: Host> Stage<H> {
         self.release_hidden(now_ns());
         // A selection's owner that did not answer in time is given up on (DS-90).
         self.clipboard_tick(now_ns());
+        // A display mode tried past its deadline goes back (DS-126).
+        self.mode_trial_tick(now_ns());
         // An open switcher session whose entries changed tells Content its list again (DS-89).
         self.switcher_tick();
         self.report_zoom();
@@ -3763,6 +3787,77 @@ impl<H: Host> Stage<H> {
     /// The output the pointer is on.
     pub fn pointer_output(&self) -> usize {
         self.seat.output
+    }
+
+    /// The modes output `o`'s display offers, with the one it shows (`Host::output_modes`).
+    pub fn output_modes(&self, o: usize) -> Vec<crate::host::OutputMode> {
+        self.host.output_modes(o)
+    }
+
+    /// Shows another mode on output `o` for [`MODE_TRIAL_NS`]: the size asked for at the rate
+    /// nearest `refresh_mhz` (`None`: the fastest at that size), which must be one the display
+    /// offers (DS-126). **This is the only way a mode changes**, and the deadline that puts the
+    /// mode before back is armed before the host is asked: kept with [`Stage::keep_output_mode`],
+    /// else it goes back by itself (`mode_trial_tick`), whatever the display then shows or fails
+    /// to show. One trial at a time. `Err` says why nothing changed.
+    pub fn try_output_mode(&mut self, o: usize, width: u32, height: u32, refresh_mhz: Option<u32>) -> Result<crate::host::OutputMode, String> {
+        if self.seat.mode_trial.is_some() {
+            return Err("A display mode is being tried: keep it or revert it first.".into());
+        }
+        let modes = self.host.output_modes(o);
+        let Some(before) = modes.iter().find(|m| m.current).copied() else {
+            return Err("This display host sets no display mode.".into());
+        };
+        let nearest = |m: &&crate::host::OutputMode| match refresh_mhz {
+            Some(rate) => m.refresh_mhz.abs_diff(rate),
+            None => u32::MAX - m.refresh_mhz,
+        };
+        let Some(wanted) = modes.iter().filter(|m| m.width == width && m.height == height).min_by_key(nearest).copied() else {
+            return Err(format!("This display offers no {width}×{height} mode."));
+        };
+        if wanted.current {
+            return Err("This display shows that mode already.".into());
+        }
+        self.seat.mode_trial = Some(ModeTrial { output: o, before: [before.width, before.height, before.refresh_mhz], deadline: now_ns().saturating_add(MODE_TRIAL_NS) });
+        if let Err(why) = self.host.set_output_mode(o, wanted.width, wanted.height, wanted.refresh_mhz) {
+            self.seat.mode_trial = None;
+            return Err(why);
+        }
+        Ok(wanted)
+    }
+
+    /// The mode being tried and when it goes back, if one is: the output and the deadline.
+    pub fn output_mode_trial(&self) -> Option<(usize, Ns)> {
+        self.seat.mode_trial.map(|t| (t.output, t.deadline))
+    }
+
+    /// Keeps the mode being tried: the deadline is disarmed. The output it was, if one was.
+    pub fn keep_output_mode(&mut self) -> Option<usize> {
+        self.seat.mode_trial.take().map(|t| t.output)
+    }
+
+    /// Puts the mode before the trial back now. `Ok(None)`: no mode was being tried. When the
+    /// host refuses, the trial stays and is tried again a second later, until the mode is back.
+    pub fn revert_output_mode(&mut self) -> Result<Option<usize>, String> {
+        let Some(trial) = self.seat.mode_trial.take() else {
+            return Ok(None);
+        };
+        let [width, height, refresh_mhz] = trial.before;
+        match self.host.set_output_mode(trial.output, width, height, refresh_mhz) {
+            Ok(()) => Ok(Some(trial.output)),
+            Err(why) => {
+                self.seat.mode_trial = Some(ModeTrial { deadline: now_ns().saturating_add(crate::time::NS_PER_SEC), ..trial });
+                Err(why)
+            }
+        }
+    }
+
+    /// A mode tried past its deadline goes back (DS-126). One comparison a turn while none is
+    /// tried.
+    pub(crate) fn mode_trial_tick(&mut self, now: Ns) {
+        if self.seat.mode_trial.is_some_and(|t| now >= t.deadline) {
+            let _ = self.revert_output_mode();
+        }
     }
 
     /// P-1: an output can or cannot present. While it cannot, its clock is disarmed and nothing

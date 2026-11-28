@@ -115,6 +115,19 @@ pub enum Shown {
     Done,
 }
 
+/// A mode an output's display offers ([`Host::output_modes`], DS-126).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutputMode {
+    /// Device px.
+    pub width: u32,
+    pub height: u32,
+    pub refresh_mhz: u32,
+    /// The display's own preference.
+    pub preferred: bool,
+    /// The mode the output shows now.
+    pub current: bool,
+}
+
 /// A cursor image the Program loads from the cursor theme (`Stage::set_cursor_image`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CursorImage {
@@ -413,6 +426,23 @@ pub trait Host {
     fn set_magnification(&mut self, o: OutputId, factor: f32) -> Result<(), String> {
         let _ = (o, factor);
         Err("This display host cannot magnify a display.".into())
+    }
+
+    /// The modes output `o`'s display offers, with the one it shows (DS-126). None from a host
+    /// that sets no mode (a window's size is its parent's).
+    fn output_modes(&self, o: OutputId) -> Vec<OutputMode> {
+        let _ = o;
+        Vec::new()
+    }
+
+    /// Changes output `o` to one of the modes [`Host::output_modes`] lists (DS-126). The host
+    /// reports the output unpresentable while the mode is set, then its new description
+    /// (`OutputChanged`) and presentable again. **Only the Stage's mode trial calls this**
+    /// (`Stage::try_output_mode`, which arms the deadline that puts the mode before back): no
+    /// mode changes without that deadline. `Err` says why not; nothing changed.
+    fn set_output_mode(&mut self, o: OutputId, width: u32, height: u32, refresh_mhz: u32) -> Result<(), String> {
+        let _ = (o, width, height, refresh_mhz);
+        Err("This display host sets no display mode: the display's size is its parent desktop's.".into())
     }
 
     /// The time of the output's most recent vblank, when the host can ask for it without a

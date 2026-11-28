@@ -86,6 +86,16 @@ pub trait StageSide {
     /// One step of the desktop's magnification commands on the display the pointer is on: its
     /// name and the factor it shows now.
     fn adjust_magnification(&mut self, adjustment: lince_wire::magnify::Adjustment) -> Result<(String, f32), String>;
+    /// The modes the display named `output` offers, with the one it shows (stage DS-126); none
+    /// from a host that sets no mode.
+    fn modes(&self, output: &str) -> Result<Vec<lince_stage::host::OutputMode>, String>;
+    /// Shows a mode of `output` for the Stage's trial time (the size, at the nearest rate or
+    /// the fastest): the mode shown. The Stage puts the mode before back unless it is kept.
+    fn try_mode(&mut self, output: &str, width: u32, height: u32, refresh_mhz: Option<u32>) -> Result<lince_stage::host::OutputMode, String>;
+    /// Keeps the mode being tried; whether one was.
+    fn keep_mode(&mut self) -> bool;
+    /// Puts the mode before the trial back now; whether one was being tried.
+    fn revert_mode(&mut self) -> Result<bool, String>;
     /// The touch screens and tablets the host reads now; `None` where the host reads none of its
     /// own (a window host: they are its parent desktop's).
     fn devices(&self) -> Option<Vec<model::Device>>;
@@ -174,6 +184,28 @@ impl<H: Host> StageSide for Stage<H> {
         let factor = adjustment.factor(self.output_magnification(o));
         self.set_output_magnification(o, factor)?;
         Ok((name, factor))
+    }
+
+    fn modes(&self, output: &str) -> Result<Vec<lince_stage::host::OutputMode>, String> {
+        let Some(o) = self.output_descs().iter().position(|d| d.name == output) else {
+            return Err(format!("{output} is not connected."));
+        };
+        Ok(self.output_modes(o))
+    }
+
+    fn try_mode(&mut self, output: &str, width: u32, height: u32, refresh_mhz: Option<u32>) -> Result<lince_stage::host::OutputMode, String> {
+        let Some(o) = self.output_descs().iter().position(|d| d.name == output) else {
+            return Err(format!("{output} is not connected."));
+        };
+        self.try_output_mode(o, width, height, refresh_mhz)
+    }
+
+    fn keep_mode(&mut self) -> bool {
+        self.keep_output_mode().is_some()
+    }
+
+    fn revert_mode(&mut self) -> Result<bool, String> {
+        self.revert_output_mode().map(|output| output.is_some())
     }
 
     fn devices(&self) -> Option<Vec<model::Device>> {
@@ -284,6 +316,8 @@ fn carry_out(w: &mut World, change: Change) {
         Change::Reload => return work(w, &me, Write::Nothing, Answer::Reloaded),
         // The opening rules are Records and a list of the interface document (`rules`).
         Change::Opening(ask) => return rules::carry_out(w, &me, ask),
+        // A display's mode is tried, kept or put back by the Stage; nothing is written.
+        Change::Mode { name, ask } => return mode_asked(w, &me, &name, ask),
         Change::Focus(f) => {
             let said = if f.warp && !me.physical { "Saved. Click and pointer focus apply now; cursor warping needs a physical Park session." } else { "Saved. Applies now." };
             (interface(move |doc: &mut Doc| drop(doc.insert("focus".into(), json!({ "click": f.click, "pointer_follow": f.pointer_follow, "warp": f.warp })))), said)
@@ -517,6 +551,60 @@ pub fn display_choices(data: &Path) -> Vec<(String, model::DisplayChoice)> {
             (choice != model::DisplayChoice::default() && !name.is_empty() && name.len() <= 256).then(|| (name.clone(), choice))
         })
         .collect()
+}
+
+/// A mode in words: "1920×1080 at 59.940 Hz".
+fn mode_words(m: &lince_stage::host::OutputMode) -> String {
+    format!("{}×{} at {}.{:03} Hz", m.width, m.height, m.refresh_mhz / 1000, m.refresh_mhz % 1000)
+}
+
+/// What the display editor asks about the mode of the display named `name` (stage DS-126):
+/// its modes listed, one tried, the tried one kept or put back. The Stage owns the deadline
+/// that puts the mode before back; nothing is written, and no mode is saved for the next start.
+/// The answer is the Displays section's status line.
+fn mode_asked(w: &mut World, me: &Rc<Installed>, name: &str, ask: model::ModeAsk) {
+    const NO_HOST: &str = "A display's mode needs a running display host.";
+    let Some(adder) = me.adder.clone() else { return me.tool.say(w, Section::Displays, NO_HOST) };
+    // What was typed is checked here, before the Stage thread is asked.
+    let wanted = match &ask {
+        model::ModeAsk::Try(text) => match model::parse_mode(text) {
+            Ok(mode) => Some(mode),
+            Err(why) => return me.tool.say(w, Section::Displays, &why),
+        },
+        _ => None,
+    };
+    let (poster, name) = (w.poster(), name.to_string());
+    let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
+        let said = match (ask, wanted) {
+            (model::ModeAsk::List, _) => match stage.modes(&name) {
+                Ok(modes) if modes.is_empty() => format!("{name}: this display host sets no mode. The display's size is its parent desktop's."),
+                Ok(modes) => {
+                    let listed: Vec<String> = modes.iter().map(|m| format!("{}{}", mode_words(m), if m.current { " (shown)" } else if m.preferred { " (preferred)" } else { "" })).collect();
+                    format!("{name} offers: {}.", listed.join("; "))
+                }
+                Err(why) => why,
+            },
+            (model::ModeAsk::Try(_), Some((width, height, rate))) => match stage.try_mode(&name, width, height, rate) {
+                Ok(mode) => format!("{name} shows {} for {} seconds. Choose Keep to keep it; otherwise the mode before comes back by itself.", mode_words(&mode), lince_stage::stage::input::MODE_TRIAL_NS / 1_000_000_000),
+                Err(why) => format!("Not changed: {why}"),
+            },
+            (model::ModeAsk::Try(_), None) => String::new(),
+            (model::ModeAsk::Keep, _) => String::from(if stage.keep_mode() { "Kept until the session ends. A mode is not saved for the next start." } else { "No mode is being tried." }),
+            (model::ModeAsk::Revert, _) => match stage.revert_mode() {
+                Ok(true) => "The mode before is coming back.".into(),
+                Ok(false) => "No mode is being tried.".into(),
+                Err(why) => format!("Not reverted yet; it is tried again every second: {why}"),
+            },
+        };
+        poster.post(move |w: &mut World| {
+            if let Some(me) = w.ext::<Installed>() {
+                me.tool.say(w, Section::Displays, &said);
+            }
+        });
+    });
+    if !adder.desktop(job) {
+        me.tool.say(w, Section::Displays, NO_HOST);
+    }
 }
 
 /// The displays with a saved magnification above 1, and the factor of each.

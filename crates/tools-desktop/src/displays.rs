@@ -1,12 +1,12 @@
 //! "Displays": each display's place in the arrangement, its scale, adaptive sync and
-//! magnification, and what is not available yet (modes, rotation, colour mode, testing an
-//! arrangement).
+//! magnification, its mode tried and kept, and what is not available yet (rotation, colour
+//! mode, turning a display off, Identify).
 //!
-//! Nothing here changes a display's mode. A mode change must be tried with a timer that puts the
-//! old mode back unless the user keeps the new one (Test, then Keep or Revert); until the hosts
-//! take a mode while they run, the editor offers none, and never saves one for the next start.
+//! A display's mode is never part of what is saved. The editor only asks ([`ModeAsk`]): the
+//! Stage shows the mode with a deadline that puts the old one back unless the user keeps the
+//! new one (stage DS-126), and nothing saves a mode for the next start.
 
-use crate::model::{Change, Section};
+use crate::model::{Change, ModeAsk, Section};
 use crate::state::Shared;
 use crate::ui;
 use lince_content::reactive::RtExt;
@@ -31,6 +31,24 @@ fn display(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, name: &Arc<str>) -> 
     ui::text(w, col, form, 1, "Position (x, y of its top-left corner; empty: side by side)", 120.0, 24);
     ui::flag(w, col, form, 0, &["Adaptive sync: on where the display can", "Adaptive sync: On", "Adaptive sync: Off"]);
     ui::text(w, col, form, 2, "Magnification (1–4 in steps of 0.25; empty: none)", 70.0, 5);
+    // The display's mode: listed, tried for a while, then kept or put back. It is no part of
+    // the draft above and is never saved: the Stage's deadline puts the mode before back unless
+    // "Keep" is chosen in time.
+    let mode_row = look::row(w, col, 8.0);
+    look::label(w, mode_row, SMALL, look::MUTED, "Mode (such as 1920x1080@60)");
+    let field = look::input(w, mode_row, LayoutStyle::default().w(Sizing::Fixed(140.0)), &format!("Mode of display {name}"), "", 24);
+    for caption in ["Modes", "Try", "Keep", "Revert"] {
+        let (send, name) = (sh.clone(), name.clone());
+        ui::button(w, mode_row, caption, &format!("{caption}: the mode of display {name}"), move |w| {
+            let ask = match caption {
+                "Modes" => ModeAsk::List,
+                "Try" => ModeAsk::Try(look::field_text(w, field)),
+                "Keep" => ModeAsk::Keep,
+                _ => ModeAsk::Revert,
+            };
+            send.send(w, Change::Mode { name: name.clone(), ask });
+        });
+    }
     let (send, name) = (sh.clone(), name.clone());
     ui::actions(w, col, &kept, sh.status[Section::Displays.index()], &format!("display {name}"), move |w, choice| send.send(w, Change::Display { name: name.clone(), choice }));
     col
@@ -55,7 +73,7 @@ pub fn displays(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>) -> NodeIdx {
                 "In a window the displays belong to the desktop that shows it. What is saved here applies when Lince is the desktop, from its next start."
             })
         });
-        ui::note(w, body, "Not available yet: choosing a display's mode, rotation and colour mode, turning a display off, testing an arrangement with Keep or Revert, and Identify. A display's magnification is saved, and nothing magnifies a display yet.");
+        ui::note(w, body, "A mode is tried for 15 seconds and goes back by itself unless you choose Keep; a kept mode lasts until the session ends and is never saved. Not available yet: a display's rotation and colour mode, turning a display off, and Identify.");
         let list = look::column(w, body, 8.0);
         let (listed, built) = (s.clone(), s.clone());
         look::keyed(w, list, move |w| w.get(listed.displays.keys), move |w, p, name: &Arc<str>| display(w, p, &built, name));

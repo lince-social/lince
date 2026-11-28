@@ -279,3 +279,21 @@ or run**; each line is for the owner's check on a TTY (`TRY-ON-A-TTY.md`), one a
      the driver cannot scale the plane, a notice says so and nothing changes. Watch for: a
      black or frozen display after the first magnified frame (then Ctrl+Alt+Backspace, or
      another VT), and `frame commit failed` lines on standard error.
+3. **A display's mode changed while running** (H-28; `src/host/mode_change.rs`, new). Changes
+   to existing code: `mod mode_change;` and two trait methods in `host/mod.rs`
+   (`output_modes`, `set_output_mode`) that call it. The mode set itself is `reconcile`'s
+   existing branch for a connector that wants another mode; it had only ever been reached by
+   a monitor change, and never on this machine.
+   - Nothing asks for a mode at start. Only the display editor's "Try" does, through the
+     Stage's trial (`Stage::try_output_mode`), which puts the mode before back after 15 s
+     unless "Keep" is chosen.
+   - To check, with a second way in at hand (ssh, or another VT): edit panel, Customization,
+     Displays, "Modes" (the status line lists them), type one that is not the shown one,
+     "Try". Expected: the display goes dark for the mode set and comes back in the new mode;
+     the interface is laid out for the new size; after 15 s without "Keep" the mode before
+     comes back the same way. Then try again and choose "Keep", then "Try" the first mode
+     and "Keep" to end where it started. Watch for: `a mode set failed` or `outputs could
+     not be enabled` on standard error (the output then stays dark until the deadline brings
+     the mode before back), and a display that stays dark after the deadline.
+   - With display magnification on, a mode change keeps the factor; the part shown is
+     recomputed for the new size at the next commit.

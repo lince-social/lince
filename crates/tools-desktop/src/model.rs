@@ -494,6 +494,37 @@ impl DisplayRow {
     }
 }
 
+/// What the display editor asks about a display's mode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModeAsk {
+    /// Which modes the display offers.
+    List,
+    /// Show this mode ("1920x1080", or "1920x1080@60" with a rate) for a while; it goes back by
+    /// itself unless kept.
+    Try(String),
+    /// Keep the mode being tried.
+    Keep,
+    /// Put the mode before the trial back now.
+    Revert,
+}
+
+/// A mode as the user types it: "1920x1080" or "1920x1080@59.94" (width, height, and the rate
+/// in mHz when one is given).
+pub fn parse_mode(text: &str) -> Result<(u32, u32, Option<u32>), String> {
+    const WHY: &str = "A mode is a width and a height, such as 1920x1080, with a rate after @ if you like: 1920x1080@60.";
+    let (size, rate) = match text.trim().split_once('@') {
+        Some((size, rate)) => (size, Some(rate)),
+        None => (text.trim(), None),
+    };
+    let (width, height) = size.trim().split_once(['x', 'X', '×']).ok_or(WHY)?;
+    let side = |s: &str| s.trim().parse::<u32>().ok().filter(|v| (1..=16_384).contains(v)).ok_or(WHY);
+    let rate = match rate {
+        None => None,
+        Some(rate) => Some(rate.trim().trim_end_matches("Hz").trim().parse::<f64>().ok().filter(|hz| hz.is_finite() && (1.0..=1000.0).contains(hz)).map(|hz| (hz * 1000.0).round() as u32).ok_or(WHY)?),
+    };
+    Ok((side(width)?, side(height)?, rate))
+}
+
 /// What an editor asks the Program to save and apply.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
@@ -511,6 +542,9 @@ pub enum Change {
     /// Session program `id`; one not chosen removes it.
     Program { id: Arc<str>, command: Command },
     Display { name: Arc<str>, choice: DisplayChoice },
+    /// What the display editor asks about the mode of the display of this name. Nothing of it
+    /// is saved: a mode is tried, then kept for the session or put back.
+    Mode { name: Arc<str>, ask: ModeAsk },
     /// What the opening rules' list and editor ask ([`crate::opening`]).
     Opening(crate::opening::model::Ask),
     /// Read both settings files again.
@@ -529,7 +563,7 @@ impl Change {
             Change::Tablet(_) | Change::ForgetTablet(_) => Section::Tablets,
             Change::External { .. } => Section::External,
             Change::Program { .. } => Section::Programs,
-            Change::Display { .. } => Section::Displays,
+            Change::Display { .. } | Change::Mode { .. } => Section::Displays,
             Change::Opening(_) => Section::Opening,
             Change::Reload => return None,
         })

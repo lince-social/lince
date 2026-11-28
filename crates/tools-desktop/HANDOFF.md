@@ -69,11 +69,14 @@ Each has its editor and is saved; the line says what must exist before it does a
 3. **Display magnification:** applied by the physical session's host (host-drm H-27, the
    port of 28 November; never run). A window host answers that it cannot, in the section's
    status line.
-4. **A display's mode, rotation, colour mode, turning it off, Test with Keep or Revert,
-   Identify:** not offered. The hosts take an output's configuration only at start
-   (`lince_host_drm::DrmConfig`). A mode needs the timer that puts the old one back, which
-   needs a host that changes a mode while it runs. **Do not add a path that saves a mode for
-   the next start.**
+4. **A display's mode: built** (the hosts' port of 28 November; stage DS-126, host-drm H-28;
+   never run). The display editor lists a display's modes and tries one (`ModeAsk`: Modes,
+   Try, Keep, Revert; `displays.rs`); the Stage shows it with a 15 s deadline that puts the
+   mode before back unless kept; a kept mode lasts for the session. **A mode is never saved
+   and never applied at start: do not add a path that saves one.** Still not offered:
+   rotation, colour mode, turning a display off, trying a whole arrangement at once, and
+   Identify (a label pinned to each output for a few seconds: ordinary content, no host
+   call). Position, scale and adaptive sync still apply at the next start only.
 5. **Pointer choices for one device alone:** the host applies one `InputConfig` to every device
    that has the setting. Pointer choices apply at the next start: the host has no call that
    takes them while it runs.

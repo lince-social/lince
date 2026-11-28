@@ -16,7 +16,7 @@ Each section names its sources.
 
 - Lines are numbered per tool with a prefix, so tests can name them: **EM** edit mode and its panel, **OP** the Operation palette, **OV** Overview, **TT**
   tooltips, **CF** confirmations, **SK** the shortcut editor, **TU** the tutorial overlay, **CC**
-  the canvas corner controls.
+  the canvas corner controls, **CG** compact groups and their tabs, **RS** the recent switcher.
 - A line is behaviour only: what is shown (exact labels in quotes), what the user can do, every
   limit, every message. Product strings are quoted as the product writes them.
 - **changed** marks a line where the new core does something different on purpose, with the
@@ -37,6 +37,8 @@ Each section names its sources.
 | TT — tooltips | 21 | `icons*` (1,406), `time_limit.rs` (280) |
 | CF — confirmations | 32 | `deletion.rs` (515), the trash in `workspace.rs` and `edit_mode.rs` |
 | EM — edit mode and its panel | 99 | `edit_mode*` (6,425) and the pages it hosts |
+| CG — compact groups and their tabs | 30 | `layout/desktop/compact*` (896), `host/src/layout/desktop/rows/compact*` |
+| RS — the recent switcher | 18 | `layout/desktop/recent*` (1,438), `shortcuts/model.rs` (its two commands) |
 
 **What the new core checks today.** Each line below is checked by a test through the test protocol
 (the stage double, `crates/tools-workspace/tests/`), named after it; unit tests in `src/` check the rules.
@@ -51,6 +53,8 @@ Each section names its sources.
 | SK | SK20, SK22, SK23, SK25–SK27, SK29–SK34, SK46–SK48, SK51, SK52, SK54, SK56–SK58, SK61, SK63–SK69 | `shortcuts.rs` (two tests); `keys::tests` |
 | TU | TU6, TU7, TU10, TU13–TU15 (the target found once on what is shown, the Stage's cut-out requested only then), TU22–TU24 | `overlays.rs`: `tu_the_card_shows_the_lesson_and_hands_the_choices_to_the_program`, `tu_a_steps_target_is_found_once_highlighted_and_released_when_missing_or_doubled` |
 | OV | OV5, OV8, OV11, OV15, OV16, OV18, OV19, OV21 | `ov_cards_titles_items_and_the_keyboard` |
+| CG | CG1–CG6 (CG1, CG2, CG5 as changed), CG9 | `arrangement.rs`: `cg_a_compact_groups_tabs_name_its_members_and_a_press_shows_one`, `cg_tabs_that_do_not_fit_open_from_more_and_the_shown_one_stays_in_view`, `cg_a_strip_the_user_removed_stays_gone_while_its_group_lasts`; `tabs::tests`; `null_stage.rs`: `a_compact_groups_tabs_sit_in_the_band_above_its_tile_and_a_real_press_shows_a_member` |
+| RS | RS1–RS7, RS10, RS11 (RS4, RS6, RS7 as changed) | `arrangement.rs`: `rs_the_switchers_list_shows_the_session_and_a_press_switches`, `rs_a_long_list_builds_the_rows_in_view_and_keeps_the_chosen_one_in_view`; `switcher::tests`; `null_stage.rs`: `the_switchers_list_shows_over_the_output_and_a_real_press_on_a_row_switches` |
 
 Lines not yet built are listed in `DECISIONS.md` ("What remains").
 
@@ -1154,3 +1158,127 @@ panel, its tabs and the inspector's form are the tooltip element's. The owner's 
 start (flush left, from the usable top to 8 px above the Edit button, 420 px or the usable width):
 the theme's adjustable width, the wider Customization tab and dragging the panel (EM32–EM33) are
 kept as settings layered on that start (DECISIONS.md).
+
+---
+
+## CG. Compact groups and their tabs
+
+Sources: `native/layout/desktop/compact.rs` (228), `compact/strip.rs` (144), `compact/chooser.rs`
+(198), `compact/properties.rs` (89) and their tests (`compact/tests.rs`, `compact/chooser/tests.rs`:
+nine cases); the model `host/src/layout/desktop/rows/compact.rs` (`COMPACT_HEADER_HEIGHT`, the
+membership rules); the commands in `native/shortcuts/model.rs` and `crates/next/src/commands.rs`
+(`item.group-*`). No i18n keys: every string is English. A compact group is several items sharing
+one tiled slot, one shown at a time, as tabs (`01` "Layouts").
+
+**The strip**
+
+| # | Behaviour |
+| --- | --- |
+| CG1 | While the open workspace is tiled and no item is fullscreen, each compact group shows a strip of its members directly above the shown member; in Free mode the strips go and the groups are kept, so they are back when tiling is. **changed** |
+| CG2 | The strip is 36 px tall and as wide as the shown member (112 px at least, never wider than the view), on the surface colour, its members in one row with 4 px gaps and 2 px of padding. **changed** |
+| CG3 | One button per member, in the group's order, captioned "{n} · {name}" with `n` from 1 and the name cut at 16 characters with "…"; 164 px wide (72 px at least), its text on one line |
+| CG4 | A button's accessible name is its member's whole name; the shown member's button is marked (toggled) |
+| CG5 | The buttons scroll sideways inside the strip; the shown member's button is kept in view, and the list keeps its place when the strip is made again. **changed** |
+| CG6 | Pressing a member's button shows that member in the slot and gives it the keyboard |
+| CG7 | A "+" button (32 px) at the strip's end, named "Add compact members", opens the chooser (CG11) to add members; disabled when nothing can be added |
+| CG8 | While a drag is in progress the buttons are disabled, and a change asked then is refused with "Finish the current drag before selecting another compact member." |
+| CG9 | The strip follows its member on screen (the canvas pans, the strip scrolls) and hides while the member is outside the view |
+| CG10 | The strip is left out of Inspection; the button of a member that is excluded from capture is excluded too |
+
+**The chooser** ("Create compact group", "Add compact members")
+
+| # | Behaviour |
+| --- | --- |
+| CG11 | A modal dialog over the canvas, the screen behind dimmed (black at 50 %), named "Create compact group" or "Add compact members"; a panel 560 px wide (96 % of the view at most), 90 % of its height |
+| CG12 | The heading (22 px), then "Select existing items to share one tiled slot. Nothing changes until you confirm. Cancel keeps the current arrangement." (14 px) |
+| CG13 | One check box per other eligible item of the workspace — tiled, not floating, in no compact group, not a scratch item — in a list that scrolls: "□ {n} · {name}", "✓ …" when chosen; a press toggles it |
+| CG14 | A status line, then "Create selected group" or "Add selected items" (disabled until something is chosen: "Select at least one other item."), then "Cancel compact changes" |
+| CG15 | It opens with the keyboard on Cancel; `Escape` cancels; closing gives the keyboard back to what had it |
+| CG16 | Confirming makes one change: the chosen items join the item's slot in the order listed, the item stays the shown member and takes the keyboard |
+| CG17 | A choice that changed meanwhile (an item gone, moved to another group, fullscreen entered) keeps the dialog open with its reason: "A selected item changed. Review or cancel this choice.", "The compact membership changed. Cancel and reopen to review it.", "Return to tiled presentation without fullscreen before confirming." |
+| CG18 | With no other eligible item it does not open: "There are no other eligible items in this workspace." |
+
+**The properties section** (in an item's and a window's properties)
+
+| # | Behaviour |
+| --- | --- |
+| CG19 | A section headed "Compact group": "Single item · compact grouping", "Compact group · member {i} of {n}", or "Original item unavailable · compact grouping" |
+| CG20 | Its buttons, each shown while it applies: "Create a compact group" (no group), "Add compact members", "Select previous member", "Select next member", "Move member earlier", "Move member later", "Remove this item from group", "Ungroup all members" (in a group) |
+| CG21 | A button that cannot act now is disabled and says why as its description: "Compact presentation is available while the workspace is tiled.", "Choose an eligible non-floating item outside a compact group.", "Leave fullscreen before changing compact membership.", "There are no other eligible items in this workspace.", "Finish the current drag before changing compact membership or selection." |
+| CG22 | For an item that cannot be grouped: "Compact controls become available for managed items in tiling."; for a window whose original is gone: "Compact controls require the original live, visible application window." |
+
+**The commands**
+
+| # | Behaviour |
+| --- | --- |
+| CG23 | "Create a compact group", "Add items to this compact group" (both open the chooser), "Select next compact member", "Select previous compact member" (round the group), "Move compact member earlier", "Move compact member later", "Remove item from compact group", "Ungroup compact members": desktop commands, listed in the shortcut editor and the palette, unbound by default |
+| CG24 | They act on the focused item; with none: "Focus an eligible item first." A refusal is a notification titled "Compact group" with its reason |
+| CG25 | Next and previous show the member and give it the keyboard; moving a member keeps which one shows; removing an item gives it a slot of its own; ungrouping gives every member its own slot |
+| CG26 | A hidden member that is activated from elsewhere (a window list, a notification opening it) becomes the shown member |
+| CG27 | A group is kept while the workspace is Free and across fullscreen of one of its members |
+
+**Saved, restored**
+
+| # | Behaviour |
+| --- | --- |
+| CG28 | The groups, their order and the shown member are saved with the workspace's arrangement |
+| CG29 | The strip, the chooser's draft and the list's scroll are not saved |
+| CG30 | Absent: dragging a tab to reorder or to pull a member out; closing a member from its tab; renaming a group |
+
+### Where the new core changes what the user sees
+
+| Lines | Today | On the new core | Default |
+| --- | --- | --- | --- |
+| CG1, CG2 | the strip floats above the slot, over whatever is there, and the member has the whole slot | the strip takes a band of 36 px at the top of the group's tile, as wide as the tile; the shown member takes the rest (stage DS-87) | **changed** (`02c` §6.2) |
+| CG1 | found again every frame for every group | made when the Stage tells of a group, changed only when its members or the shown one change; nothing at rest | **changed** (`04` principle 6) |
+| CG5 | the buttons scroll sideways | the strip shows the tabs that fit its width, the shown member's always among them, moved by as little as shows it; the others open from "More tabs" | **changed** (the owner's reachability on narrow tiles; `05ac` §9) |
+| CG3, CG4 | plain buttons reached with Tab | a tab list: Left and Right move between the tabs, Home and End to the ends; each tab says its place and whether it is the selected one, and its tooltip is its member's whole name | **changed** (X3, `05ac` §10) |
+| CG6 | — | also: a press on the strip beside its tabs gives the keyboard to the shown member | **changed** |
+
+Which lines are the Stage's: the group itself, which member shows, the commands (CG23–CG27), the
+drag rule (CG8) and what is saved (CG28). Not built yet: the "+" button and the chooser
+(CG7, CG11–CG18: the Stage's `JoinTile` request, agreed with shell, is the call they need), the
+properties section (CG19–CG22: with the Item controls inspector).
+
+---
+
+## RS. The recent switcher
+
+Sources: `native/layout/desktop/recent.rs` (512), `recent/ui.rs` (178), `recent/catalogue.rs`
+(122), `recent/tests.rs` (626: sixteen cases); the two commands and the rule for their shared hold
+modifier in `native/shortcuts/model.rs`; i18n keys `RecentWindows`, `RecentHelp`,
+`ShortcutRecentNext`, `ShortcutRecentPrevious`, `OverviewMonitor`.
+
+| # | Behaviour |
+| --- | --- |
+| RS1 | "Next recent window" and "Previous recent window" (`Alt+Tab`, `Alt+Shift+Tab` by default), run with their shared hold modifier held, open a chooser: a dialog named "Recent windows" over the canvas, nothing dimmed |
+| RS2 | Its panel: 520 px wide (96 % of the view at most), at most 70 % of its height, on the surface colour, 16 px of padding, in the middle |
+| RS3 | The heading "Recent windows" (22 px) |
+| RS4 | Under it, the two commands' bindings as "{next} / {previous}", then "Release the shared hold modifier to switch. Escape cancels; a click selects." (13 px). **changed** |
+| RS5 | One button per entry, the one used last first, those never used after them, in a list that scrolls |
+| RS6 | An entry shows its item's name and, under it, where it is: the workspace's name (its number when it has none) and " · Monitor {n}" when an output shows that workspace. **changed** |
+| RS7 | The chosen entry is marked with "▸ " before its name, has the accent border (the others the item border), is announced as selected and is scrolled into view. **changed** |
+| RS8 | The commands again, or the arrow keys, choose the next or the previous entry, round the list; a held key does not repeat |
+| RS9 | Letting the hold modifier go, `Enter` or `Space` switches to the chosen entry: its workspace is shown, it is focused, the camera goes to it; `Escape` cancels and nothing changes |
+| RS10 | A click on an entry switches to it |
+| RS11 | An entry that goes while the chooser is open leaves the list, the choice staying on the same entry; the chooser closes when none is left |
+| RS12 | The chooser closes with nothing changed when the window loses the keyboard, the workspace or the output changes, or a dialog takes the keys |
+| RS13 | Run with the hold modifier not held, the command switches at once, without a chooser |
+| RS14 | Listed: items of every workspace that can be focused; not transients (their parent stands for them), not what is temporary or excluded. A minimised item is listed and shown again when chosen |
+| RS15 | Switching to an entry leaves another item's fullscreen first |
+| RS16 | The two bindings must share a `Ctrl`, `Alt` or logo modifier ("Recent-window switching needs a Ctrl, Alt or Super hold modifier."); `Escape` cannot be bound to them |
+| RS17 | Nothing is saved: the order of use lasts while Lince runs |
+| RS18 | Absent: previews of the entries, closing an entry from the chooser, typing to filter |
+
+### Where the new core changes what the user sees
+
+| Lines | Today | On the new core | Default |
+| --- | --- | --- | --- |
+| RS1, RS7 | the chooser is a modal that takes the keyboard; the chosen button has the focus | the Stage runs the session and takes its keys; the list never has the keyboard, so nothing has to be given back; the chosen entry is said by a line of the card ("{i} of {n} · {name} · {place}", a polite live region) | **changed** (stage DS-89; `05d` §7) |
+| RS4 | the bindings are shown above the help | the help line only ("Release the held modifier to switch. Escape cancels; a click selects."): the chord is the one being held | **changed** |
+| RS5 | every entry is a button | a virtual list: only the rows in view exist; another entry chosen restyles two rows | **changed** (`05e` §6) |
+| RS6 | the workspace's number when it has no name | the name the Program gives (`Model::workspace_names`), nothing while it gives none; the monitor only when several outputs show workspaces | **changed** |
+| RS1 | Alt+Tab by default | the logo key with Tab by default (only chords with the logo key reach the Stage's table while an element has the keyboard, stage DS-56); the Program's table may bind others | **changed** (stage DS-89) |
+
+Which lines are the Stage's: the session, its keys and its order (RS8, RS9, RS12–RS17), and what
+is listed (RS14). The card, its rows and the press on a row (RS1–RS7, RS10, RS11) are the list's.

@@ -282,6 +282,19 @@ fn rs_the_switchers_list_shows_the_session_and_a_press_switches() {
     rig.switcher(SwitcherEvent::Moved { selected: 0 });
     rig.switcher(SwitcherEvent::Closed { chosen: None });
     assert!(!rig.shown(item));
+    // A session on another output: the list is made again in the workspace that output shows,
+    // so it shows there (an element pinned to the screen shows where its workspace does).
+    rig.d.send(lince_wire::UiEvent::WorkspaceShown { output: 0, workspace: 0 });
+    rig.d.send(lince_wire::UiEvent::WorkspaceShown { output: 1, workspace: 3 });
+    rig.pump();
+    rig.switcher(SwitcherEvent::Opened { entries: es.clone(), selected: 0, output: 1 });
+    assert_eq!(rig.declares.last(), Some(&(item, 3)), "declared anew where the session is");
+    assert!(rig.shown(item));
+    rig.switcher(SwitcherEvent::Closed { chosen: None });
+    let declared = rig.declares.len();
+    rig.switcher(SwitcherEvent::Opened { entries: es.clone(), selected: 0, output: 1 });
+    assert_eq!(rig.declares.len(), declared, "the same output again declares nothing");
+    rig.switcher(SwitcherEvent::Closed { chosen: None });
 }
 
 #[test]

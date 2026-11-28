@@ -95,7 +95,7 @@ pub fn event(w: &mut World, st: &Rc<SwitcherState>, m: &Rc<Model>, ev: &Switcher
     match ev {
         // A session began, or its entries changed while it is open: the Stage sends the whole
         // list again.
-        SwitcherEvent::Opened { entries, selected, .. } => opened(w, st, m, entries, *selected),
+        SwitcherEvent::Opened { entries, selected, output } => opened(w, st, m, entries, *selected, *output),
         SwitcherEvent::Moved { selected } => {
             if st.open.get() {
                 w.set(st.selected, *selected);
@@ -105,7 +105,7 @@ pub fn event(w: &mut World, st: &Rc<SwitcherState>, m: &Rc<Model>, ev: &Switcher
     }
 }
 
-fn opened(w: &mut World, st: &Rc<SwitcherState>, m: &Rc<Model>, entries: &[SwitchEntry], selected: u32) {
+fn opened(w: &mut World, st: &Rc<SwitcherState>, m: &Rc<Model>, entries: &[SwitchEntry], selected: u32, output: u8) {
     if st.entries.borrow().as_slice() != entries {
         *st.entries.borrow_mut() = entries.to_vec();
         let g = w.peek(st.generation).unwrap_or(0).wrapping_add(1);
@@ -114,8 +114,9 @@ fn opened(w: &mut World, st: &Rc<SwitcherState>, m: &Rc<Model>, entries: &[Switc
     w.set(st.count, entries.len() as u32);
     w.set(st.selected, selected);
     // An element pinned to the screen shows on the output that shows its workspace: made in the
-    // workspace the first output shows, as the notices are (EL-50).
-    let workspace = m.notice_workspace(w);
+    // workspace of the output the session names — the one with the pointer, where the chosen
+    // entry will show —, else where the notices are made (EL-50).
+    let workspace = w.peek(m.shown).and_then(|s| s.get(&output).copied()).unwrap_or_else(|| m.notice_workspace(w));
     let made = st.item.get();
     let item = made.unwrap_or_else(|| w.alloc_item().unwrap_or_else(lince_controls::screen::next_item));
     st.item.set(Some(item));

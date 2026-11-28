@@ -139,6 +139,11 @@ impl TabsState {
     pub fn count(&self) -> usize {
         self.strips.borrow().len()
     }
+
+    /// Every strip: its group, its element and the workspace it was made in.
+    pub fn strips(&self) -> Vec<(u32, ItemId, u8)> {
+        self.strips.borrow().iter().map(|s| (s.group, s.item, s.workspace)).collect()
+    }
 }
 
 /// The Stage told a compact group (`ShellEvent::TileGroup`): a group that formed gets its strip,

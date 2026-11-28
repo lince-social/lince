@@ -11,7 +11,9 @@
 //! one answer typed into a question form; the schedule editor opened; one key in the Operation
 //! palette over 1,000 Records, and the palette opened; the file picker opened, one step of its
 //! choice and a type-ahead letter over 20,000 entries, and a folder of 20,000 entries shown (its
-//! listing and sorting run inline here: on a worker in the program).
+//! listing and sorting run inline here: on a worker in the program); a compact group's tab strip
+//! made, another member shown, a member joining; the switcher's list opened (built, and with its
+//! rows kept), another entry chosen next to the last and far from it over 300 entries, and closed.
 //!
 //! `cargo run -p lince-tools-workspace --profile fast --example measure`
 
@@ -314,7 +316,95 @@ fn main() {
         }
     });
     picker_events();
+    arrangement_events();
     let _ = toolbar::EDIT_OFF;
+}
+
+/// The tabs of a compact group and the switcher's list (EL-55, EL-56).
+fn arrangement_events() {
+    use lince_content::vocab::{Placed, SwitchEntry, SwitcherEvent};
+    use lince_wire::UiEvent;
+    let (mut rig, ws, _items) = start();
+    let titles: Vec<String> = (0..300).map(|k| format!("Sand {k}")).collect();
+    let placed: Vec<Placed> = titles
+        .iter()
+        .enumerate()
+        .map(|(k, t)| {
+            let id = 5000 + k as u32;
+            rig.w().add_item(id, t, Rc::new(|_: &mut World, _, _| {}));
+            Placed::Item(id)
+        })
+        .collect();
+    rig.pump();
+    // A group of three in a tile 400 px wide: its strip declared, placed in its band and built.
+    let three = placed[..3].to_vec();
+    let mut group = 0u32;
+    let t3 = three.clone();
+    measure_after(
+        "a compact group forms (strip built, 3 tabs)",
+        &mut rig,
+        |rig, i| {
+            if i > 0 {
+                rig.end_group(0, i as u32);
+            }
+        },
+        |rig, i| {
+            rig.d.send(UiEvent::TileGroup { workspace: 0, group: i as u32 + 1, members: t3.clone(), active: 0 });
+        },
+    );
+    group += N as u32;
+    let t3 = three.clone();
+    measure("another member shown (two tabs restyled)", &mut rig, move |rig, i| {
+        rig.d.send(UiEvent::TileGroup { workspace: 0, group, members: t3.clone(), active: 1 + (i % 2) as u32 });
+    });
+    let (t3, t4) = (three.clone(), placed[..4].to_vec());
+    measure("a member joins or leaves (the tabs built again)", &mut rig, move |rig, i| {
+        rig.d.send(UiEvent::TileGroup { workspace: 0, group, members: if i % 2 == 0 { t4.clone() } else { t3.clone() }, active: 0 });
+    });
+    rig.end_group(0, group);
+    // Twelve members in the same tile: four tabs and "More tabs"; the shown one moves the tabs.
+    let twelve = placed[..12].to_vec();
+    let group = group + 1;
+    rig.tile_group(0, group, &twelve, 0);
+    measure("a member out of view shown (the tabs move)", &mut rig, move |rig, i| {
+        rig.d.send(UiEvent::TileGroup { workspace: 0, group, members: twelve.clone(), active: if i % 2 == 0 { 9 } else { 2 } });
+    });
+    rig.end_group(0, group);
+    // The switcher's list: eight entries built, shown again, another entry chosen, closed.
+    let st = ws.switcher_state();
+    let eight: Vec<SwitchEntry> = placed[..8].iter().map(|&target| SwitchEntry { target, workspace: 0 }).collect();
+    let (e8, s2) = (eight.clone(), st.clone());
+    measure_after(
+        "open the switcher's list (8 entries, built)",
+        &mut rig,
+        move |rig, _| {
+            rig.d.send(UiEvent::Switcher(SwitcherEvent::Closed { chosen: None }));
+            rig.pump();
+            if let Some(item) = s2.item.get() {
+                rig.d.c.w.release_item(item);
+            }
+        },
+        move |rig, _| rig.d.send(UiEvent::Switcher(SwitcherEvent::Opened { entries: e8.clone(), selected: 1, output: 0 })),
+    );
+    let e8 = eight.clone();
+    measure_after("open the switcher's list again (rows kept)", &mut rig, |rig, _| rig.d.send(UiEvent::Switcher(SwitcherEvent::Closed { chosen: None })), move |rig, _| rig.d.send(UiEvent::Switcher(SwitcherEvent::Opened { entries: e8.clone(), selected: 1, output: 0 })));
+    measure("another entry chosen (two rows restyled)", &mut rig, |rig, i| {
+        rig.d.send(UiEvent::Switcher(SwitcherEvent::Moved { selected: 2 + (i % 2) as u32 }));
+    });
+    let e8 = eight.clone();
+    measure_after("close the switcher's list", &mut rig, move |rig, _| rig.d.send(UiEvent::Switcher(SwitcherEvent::Opened { entries: e8.clone(), selected: 1, output: 0 })), |rig, _| rig.d.send(UiEvent::Switcher(SwitcherEvent::Closed { chosen: None })));
+    // Three hundred entries: the rows in view only; a step to the next entry, and one far away
+    // (the list scrolls and its rows show other entries).
+    let all: Vec<SwitchEntry> = placed.iter().map(|&target| SwitchEntry { target, workspace: 0 }).collect();
+    rig.switcher(SwitcherEvent::Opened { entries: all, selected: 1, output: 0 });
+    measure("another entry chosen (300 entries, the next one)", &mut rig, |rig, i| {
+        rig.d.send(UiEvent::Switcher(SwitcherEvent::Moved { selected: 2 + (i % 2) as u32 }));
+    });
+    measure("another entry chosen (300 entries, 150 away)", &mut rig, |rig, i| {
+        rig.d.send(UiEvent::Switcher(SwitcherEvent::Moved { selected: if i % 2 == 0 { 200 } else { 50 } }));
+    });
+    rig.switcher(SwitcherEvent::Closed { chosen: None });
+    let _ = ws;
 }
 
 /// A folder tree in memory: home with 20 entries, and `Projects` with 20,000.

@@ -469,3 +469,203 @@ fn a_file_chosen_in_the_picker_reaches_the_program_through_the_stages_gesture_ga
     content.join().expect("content stops");
     drop(dynamics);
 }
+
+/// What Content reports of the elements it makes on demand, at the end of each turn.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct OnDemand {
+    /// Each compact group's strip: group, element, workspace.
+    strips: Vec<(u32, ItemId, u8)>,
+    /// The switcher's list, once made, and whether a session is open.
+    list: Option<ItemId>,
+    session: bool,
+}
+
+/// Three elements — "Notes", "Terminal", "Calendar" — on a canvas at zoom 1 over an 800 × 480
+/// output (device = world + (400, 240)), with the tools installed and nothing seeded: the tab
+/// strips and the switcher's list are made on demand.
+struct Tiled {
+    stage: StageHandle,
+    content: std::thread::JoinHandle<()>,
+    /// Runs work on the Content thread: the Stage's commands, as a tool runs them.
+    poster: lince_content::jobs::Poster,
+    seen: Arc<Mutex<OnDemand>>,
+    items: [ItemId; 3],
+    _dynamics: lince_wire::DynamicsEnds,
+}
+
+impl Tiled {
+    fn command(&self, command: u32) {
+        self.poster.post(move |w: &mut World| w.stage_command(command));
+    }
+
+    fn seen(&self) -> OnDemand {
+        self.seen.lock().unwrap().clone()
+    }
+
+    /// The element with the keyboard, as the Stage holds it.
+    fn focused(&mut self) -> Option<ItemId> {
+        let (tx, rx) = mpsc::channel();
+        self.stage.send(StageCtl::HitProbe { item: 0, reply: tx });
+        rx.recv_timeout(Duration::from_secs(5)).expect("probe").focus_item
+    }
+
+    fn focus(&mut self, item: ItemId) {
+        self.stage.send(StageCtl::Focus { item });
+        wait("the keyboard on the element", || self.focused() == Some(item));
+    }
+
+    fn stop(self) {
+        let Tiled { stage, content, _dynamics, .. } = self;
+        stage.stop().expect("clean stop");
+        content.join().expect("content stops");
+        drop(_dynamics);
+    }
+}
+
+fn tiled() -> Tiled {
+    use lince_controls::look;
+    let fonts = lince_stage::text::font::ui_font_db().unwrap();
+    let (stage_ends, content_ends, dynamics) = lince_wire::channels().unwrap();
+    let cfg = NullStageConfig { fonts: Some(fonts.clone()), ..NullStageConfig::default() };
+    let (stage, grants, items) = spawn_null(cfg, stage_ends, |s| {
+        let canvas = s.add_workspace();
+        let v = s.add_view(0, canvas);
+        s.set_camera(v, [0.0, 0.0], 1.0);
+        let mut item = |x: f64, y: f64, half: [f32; 3]| s.add_item(canvas, Pose::flat(x, y), half, 0xFF20_2020, Authority::Authored).expect("an element");
+        [item(-250.0, -100.0, [100.0, 50.0, 0.0]), item(0.0, 120.0, [60.0, 40.0, 0.0]), item(250.0, 0.0, [150.0, 30.0, 0.0])]
+    })
+    .expect("the null host starts");
+    let seen: Arc<Mutex<OnDemand>> = Arc::default();
+    let s1 = seen.clone();
+    let (ptx, prx) = mpsc::channel();
+    let content = std::thread::spawn(move || {
+        let mut c = Content::new(grants, fonts).expect("content");
+        let ws = Workspace::install(&mut c.w, Env::default());
+        for (item, title) in items.into_iter().zip(["Notes", "Terminal", "Calendar"]) {
+            c.w.add_item(item, title, Rc::new(move |w: &mut World, _item, root| look::make_button(w, root, Some(title.into()), |_w| {})));
+            c.w.set_immediate(item, true);
+        }
+        c.w.on_turn_end(Rc::new(move |_w: &mut World| {
+            let (tabs, list) = (ws.tabs_state(), ws.switcher_state());
+            *s1.lock().unwrap() = OnDemand { strips: tabs.strips(), list: list.item.get(), session: list.is_open() };
+        }));
+        ptx.send(c.w.poster()).expect("the test waits for the poster");
+        c.run(content_ends, None);
+    });
+    let poster = prx.recv_timeout(Duration::from_secs(10)).expect("Content started");
+    Tiled { stage, content, poster, seen, items, _dynamics: dynamics }
+}
+
+/// Stage DS-87 with EL-55 on the real Stage: two elements share a tile; Content hears the group,
+/// makes its tab strip and asks for the band; the Stage keeps the strip at the top of the tile, as
+/// wide as it, the shown member below. A real press on a tab shows that member and gives it the
+/// keyboard; when the group ends the strip goes. Nothing is composed at rest at any step.
+#[test]
+fn a_compact_groups_tabs_sit_in_the_band_above_its_tile_and_a_real_press_shows_a_member() {
+    use lince_tools_workspace::tabs;
+    use lince_wire::screen::command;
+    let _serial = serial();
+    let mut t = tiled();
+    let [a, b, c] = t.items;
+    wait("the elements drawn", || drawn(&mut t.stage, a) && drawn(&mut t.stage, b) && drawn(&mut t.stage, c));
+    idle(&mut t.stage, "at start");
+    assert_eq!(t.seen(), OnDemand::default(), "no group and no session: nothing made");
+    // Scrolling columns: each element takes a column of half the width.
+    let slot = [400.0f32, 480.0];
+    t.command(command::LAYOUT_COLUMNS);
+    wait("A in the first column", || item_box(&mut t.stage, a) == Some(([-200.0, 0.0], slot)));
+    wait("C in the third", || item_box(&mut t.stage, c) == Some(([600.0, 0.0], slot)));
+    // B joins A's tile as its shown member: a compact group, which Content hears of.
+    t.focus(b);
+    t.command(command::TAB_JOIN_LEFT);
+    wait("Content made the group's strip", || t.seen().strips.len() == 1);
+    let (_group, strip, workspace) = t.seen().strips[0];
+    assert_eq!(workspace, 0, "in the group's workspace");
+    // The band at the top of the tile, as wide as the tile; the shown member takes the rest.
+    let band = ([-200.0, -240.0 + f64::from(tabs::HEIGHT) * 0.5], [400.0, tabs::HEIGHT]);
+    let rest = ([-200.0, f64::from(tabs::HEIGHT) * 0.5], [400.0, 480.0 - tabs::HEIGHT]);
+    wait("the strip in its band", || item_box(&mut t.stage, strip) == Some(band));
+    wait("B below the strip", || item_box(&mut t.stage, b) == Some(rest));
+    wait("C keeps its whole tile beside them", || item_box(&mut t.stage, c) == Some(([200.0, 0.0], slot)));
+    wait("the strip drawn", || drawn(&mut t.stage, strip));
+    idle(&mut t.stage, "with the strip shown");
+    assert_eq!(t.focused(), Some(b), "the shown member has the keyboard");
+    // A real press on the first tab — A's, 164 px wide from 2 px in, the strip's top-left at the
+    // output's — asks the Stage for A: A takes the rest of the tile and the keyboard.
+    let tab_a = [f64::from(tabs::PAD + tabs::TAB_MAX * 0.5), f64::from(tabs::HEIGHT) * 0.5];
+    pointer(&mut t.stage, tab_a, &[PointerCtl::Motion]);
+    pointer(&mut t.stage, tab_a, &PRESS);
+    wait("A below the strip", || item_box(&mut t.stage, a) == Some(rest));
+    wait("A has the keyboard", || t.focused() == Some(a));
+    assert_eq!(item_box(&mut t.stage, strip), Some(band), "the strip stays in its band");
+    assert_eq!(t.seen().strips.len(), 1, "the same strip");
+    idle(&mut t.stage, "after the tab's press");
+    // The second tab's press shows B again.
+    let tab_b = [f64::from(tabs::PAD + tabs::TAB_MAX + tabs::GAP + tabs::TAB_MAX * 0.5), f64::from(tabs::HEIGHT) * 0.5];
+    pointer(&mut t.stage, tab_b, &[PointerCtl::Motion]);
+    pointer(&mut t.stage, tab_b, &PRESS);
+    wait("B has the keyboard again", || t.focused() == Some(b));
+    idle(&mut t.stage, "after the second tab's press");
+    // B leaves the group: it ends, the Stage hides the strip and Content lets it go.
+    t.command(command::TAB_DETACH);
+    wait("Content let the strip go", || t.seen().strips.is_empty());
+    wait("A has its whole tile again", || item_box(&mut t.stage, a) == Some(([-200.0, 0.0], slot)));
+    idle(&mut t.stage, "after the group ended");
+    t.stop();
+}
+
+/// Stage DS-89 with EL-56 on the real Stage: the logo key with Tab opens a session; Content hears
+/// it and shows its list over the output, which never takes the keyboard; a real press on a row
+/// asks the Stage for that entry, which ends the session and hides the list; the next session
+/// shows the same element again, and letting the logo key go ends it. Nothing is composed at rest.
+#[test]
+fn the_switchers_list_shows_over_the_output_and_a_real_press_on_a_row_switches() {
+    use lince_tools_workspace::switcher;
+    const TAB: u32 = 0xff09;
+    const SUPER_L: u32 = 0xffeb;
+    let _serial = serial();
+    let mut t = tiled();
+    let [a, b, c] = t.items;
+    wait("the elements drawn", || drawn(&mut t.stage, a) && drawn(&mut t.stage, b) && drawn(&mut t.stage, c));
+    // The order of use: A, then B, then C, which has the keyboard.
+    for item in [a, b, c] {
+        t.focus(item);
+    }
+    idle(&mut t.stage, "at start");
+    let key = |stage: &mut StageHandle, keysym: u32, pressed: bool, mods: u32| {
+        stage.send(StageCtl::KeyEvent { keysym, code: 0, pressed, repeat: false, mods: lince_wire::Mods(mods), text: None, t_dev: lince_wire::now_ns() });
+    };
+    // The logo key held with Tab: a session over C, B, A with B chosen.
+    key(&mut t.stage, TAB, true, lince_wire::Mods::SUPER);
+    wait("Content shows the session", || t.seen().session);
+    let list = t.seen().list.expect("the list's element");
+    wait("the list fills the output", || item_box(&mut t.stage, list) == Some(([400.0, 240.0], [800.0, 480.0])));
+    wait("the list drawn", || drawn(&mut t.stage, list));
+    idle(&mut t.stage, "with the list shown");
+    assert_eq!(t.focused(), Some(c), "the list never takes the keyboard");
+    // The card: 520 px wide in the middle, as tall as its parts and its three rows. A real press
+    // on the third row — A's — switches to A; the Stage ends the session and the list hides.
+    let card_h = switcher::CHROME + 3.0 * switcher::ROW_H;
+    let rows_top = (480.0 - card_h) * 0.5 + switcher::PAD + 21.0 + switcher::GAP + 16.0 + switcher::GAP;
+    let third = [400.0, f64::from(rows_top + 2.0 * switcher::ROW_H + (switcher::ROW_H - 4.0) * 0.5)];
+    pointer(&mut t.stage, third, &[PointerCtl::Motion]);
+    pointer(&mut t.stage, third, &PRESS);
+    wait("A has the keyboard", || t.focused() == Some(a));
+    wait("the session ended", || !t.seen().session);
+    key(&mut t.stage, TAB, false, lince_wire::Mods::SUPER);
+    key(&mut t.stage, SUPER_L, false, 0);
+    idle(&mut t.stage, "after the press on a row");
+    // Again: the same element shows; letting the logo key go switches to the one chosen (C, used
+    // before A).
+    key(&mut t.stage, TAB, true, lince_wire::Mods::SUPER);
+    wait("the next session shows", || t.seen().session);
+    assert_eq!(t.seen().list, Some(list), "the same element");
+    wait("the list drawn again", || drawn(&mut t.stage, list));
+    idle(&mut t.stage, "with the list shown again");
+    key(&mut t.stage, TAB, false, lince_wire::Mods::SUPER);
+    key(&mut t.stage, SUPER_L, false, 0);
+    wait("the session ended by the release", || !t.seen().session);
+    wait("C has the keyboard", || t.focused() == Some(c));
+    idle(&mut t.stage, "at the end");
+    t.stop();
+}

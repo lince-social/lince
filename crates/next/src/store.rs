@@ -368,9 +368,11 @@ pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {
 }
 
 /// The placements of workspace `ws` restored through the additions' path (P-36), bottom to top:
-/// native items of the kinds the store adds, the boards' notification elements (P-69), Protein
-/// Areas other than `skip` (the relation Area, placed its own way with the default elements) and
-/// those Areas' saved members. Positions are where they were saved: place them from the origin.
+/// native items of the kinds the store adds and of every kind a tool crate builds — its default
+/// elements (the boards' notification elements, P-69) and what its events place (a Record's full
+/// view; P-78) —, Protein Areas other than `skip` (the relation Area, placed its own way with the
+/// default elements) and those Areas' saved members. Positions are where they were saved: place
+/// them from the origin.
 pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
     let Some(w) = scene.workspaces.get(&ws) else { return Vec::new() };
     let protein = |pid: Pid| pid != skip && matches!(scene.settings.get(&(pid, Text::from("area.protein"))), Some(Value::Text(_)));
@@ -379,7 +381,8 @@ pub fn restorable(scene: &Scene, ws: Pid, skip: Pid) -> Vec<NewItem> {
         .iter()
         .filter_map(|pid| scene.placements.get(pid))
         .filter(|p| match &p.content {
-            Content::Native { kind } => KINDS.iter().any(|e| e.kind == &**kind) || TOOLS.iter().any(|t| (t.is_default)(kind)) || (&**kind == "editor" && scene.settings.contains_key(&(p.pid, Text::from(EDITOR_SOURCE)))),
+            // A tool crate's kinds: its default elements, and whatever else it builds.
+            Content::Native { kind } => KINDS.iter().any(|e| e.kind == &**kind) || TOOLS.iter().any(|t| (t.is_default)(kind) || (t.is_kind)(kind)) || (&**kind == "editor" && scene.settings.contains_key(&(p.pid, Text::from(EDITOR_SOURCE)))),
             Content::Area => areas.contains(&p.pid),
             Content::Member { owner, .. } => areas.contains(owner),
             _ => false,
@@ -423,6 +426,24 @@ mod tests {
         assert_eq!(placed.iter().map(|p| (p.item, p.name.to_string(), p.has_text)).collect::<Vec<_>>(), [(10, "Composition 1".to_string(), true), (12, "Organ 1".to_string(), false), (13, "Composition 2".to_string(), true)]);
         assert_eq!(placed[2].size, [5.0, 6.0]);
         assert!(placed_of(&sands, 3).is_empty());
+    }
+
+    /// A restart brings back what a tool crate's events placed, not only the store's kinds and the
+    /// default elements (P-78): a Record's full view is a saved placement like any other; a kind
+    /// nobody builds stays out.
+    #[test]
+    fn what_a_tools_event_placed_is_restored_with_the_stores_kinds() {
+        use lince_scene::{NewPlacement, NewWorkspace, Placement, Workspace as SavedWorkspace, WorldPos, ZAt};
+        let mut scene = Scene::new();
+        let ws = Pid::generate();
+        scene.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(ws, "Canvas", 0), settings: Vec::new() }))).expect("a workspace");
+        let kinds = [crate::records::RECORD_VIEW, "composition", "nobody-builds-this"];
+        for kind in kinds {
+            let placement = Placement::new(Pid::generate(), ws, Content::Native { kind: Text::from(kind) }, WorldPos::from_units([0.0, 0.0, 0.0]), [200.0, 100.0]);
+            scene.apply(&SceneOp::AddPlacement(Box::new(NewPlacement { placement, at: ZAt::Top, area: None, settings: Vec::new() }))).expect("a placement");
+        }
+        let restored: Vec<String> = restorable(&scene, ws, Pid::NIL).iter().filter_map(|n| if let Content::Native { kind } = &n.placement.content { Some(kind.to_string()) } else { None }).collect();
+        assert_eq!(restored, kinds[..kinds.len() - 1]);
     }
 
     #[test]
@@ -596,5 +617,106 @@ mod tests {
         assert!(found.iter().all(|(_, c, _)| *c == [300.0, -200.0]));
         assert!(batches.try_recv().is_err(), "restoring saves nothing");
         stage.stop().expect("a clean stop");
+    }
+
+    /// A Record's full view opened by a tool's `open-record` comes back after a restart (round
+    /// 12's finding, P-78), on the real Stage's null host with Content: the event places the view
+    /// as one saved addition that names its Record; after a restart the saved scene restores it,
+    /// the Stage places it where it was, and Content declares it again with the Record tools.
+    /// Before, only the store's kinds and the default elements were restored.
+    #[test]
+    fn a_record_view_opened_by_an_event_comes_back_after_a_restart() {
+        use crate::adding::{Ext, SharedSink};
+        use lince_scene::{NewWorkspace, Workspace as SavedWorkspace};
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+        let mut scene = Scene::new();
+        let ws = Pid::generate();
+        scene.apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: SavedWorkspace::new(ws, "Canvas", 0), settings: Vec::new() }))).expect("a workspace");
+        let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
+        let catalogue = || -> Vec<(&'static str, u32)> { crate::fields::FIELDS.iter().map(|(id, name)| (*name, *id)).collect() };
+        let (stage_ends, content_ends, _dynamics) = lince_wire::channels().expect("rings");
+        let (tx, batches) = std::sync::mpsc::channel();
+        let cfg = lince_stage::harness::NullStageConfig { fonts: Some(fonts.clone()), ..Default::default() };
+        let (stage, grants, adder) = lince_stage::harness::spawn_null_with(cfg, stage_ends, move |s| {
+            let canvas = s.add_workspace();
+            let v = s.add_view(0, canvas);
+            s.set_camera(v, [300.0, -200.0], 1.0);
+            s.set_workspace_pid(canvas, ws);
+            let sink = SharedSink::new(Box::new(ToTest(tx)));
+            s.set_batch_sink(Box::new(sink.clone()));
+            let (ext, adder) = Ext::new(None, canvas, ws, Some(sink)).expect("the extension");
+            (adder, ext)
+        })
+        .expect("the null host starts");
+        let (go_tx, go_rx) = std::sync::mpsc::channel::<Box<dyn FnOnce(&mut World) + Send>>();
+        let content_fonts = fonts.clone();
+        let content = std::thread::spawn(move || {
+            let mut c = lince_content::content::Content::new(grants, content_fonts).expect("content");
+            c.w.schema = lince_content::bus::FieldCatalogue::new(&catalogue());
+            let tools = Tools::install(&mut c.w);
+            let workspace = Workspace::install(&mut c.w, lince_tools_workspace::Env::default());
+            c.w.set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: Some(adder), view: 0, sands: Default::default() }));
+            crate::records::install(&mut c.w, Arc::new(Mutex::new(crate::adapter::rows::Interner::default())));
+            let poster = c.w.poster();
+            std::thread::spawn(move || {
+                while let Ok(f) = go_rx.recv() {
+                    poster.post(f);
+                }
+            });
+            c.run(content_ends, None);
+        });
+        // A tool asks for Record 7's full view (Boards' calendar, the Record view's own button).
+        go_tx
+            .send(Box::new(|w: &mut World| {
+                let (root, name) = (w.rt.root(), w.rt.event_name(lince_tools_records::view::OPEN_RECORD));
+                w.emit(root, name, Rc::new(7u64));
+            }))
+            .expect("posted");
+        let batch = batches.recv_timeout(Duration::from_secs(10)).expect("the view's addition is saved");
+        let view = added(&batch);
+        assert_eq!(view.len(), 1);
+        assert!(matches!(&view[0].content, Content::Native { kind } if &**kind == crate::records::RECORD_VIEW));
+        assert_eq!(view[0].pos.to_units(), [300.0, -200.0, 0.0], "at the camera's centre");
+        for op in &batch.ops {
+            scene.apply(op).expect("the batch applies");
+        }
+        drop(go_tx);
+        stage.stop().expect("a clean stop");
+        content.join().expect("content stops");
+
+        // A restart: the saved scene gives the view back with the Record it shows.
+        let restored = restorable(&scene, ws, Pid::NIL);
+        assert_eq!(restored.len(), 1, "what the event placed is restored");
+        assert!(restored[0].settings.iter().any(|(k, v)| &**k == "record.id" && *v == Value::Int(7)), "{:?}", restored[0].settings);
+        // The Stage places it where it was...
+        let (stage_ends, _content_ends, _dynamics) = lince_wire::channels().expect("rings");
+        let restoring = restored.clone();
+        let cfg = lince_stage::harness::NullStageConfig { fonts: Some(fonts.clone()), ..Default::default() };
+        let (mut stage, _grants, placed) = lince_stage::harness::spawn_null_with(cfg, stage_ends, move |s| {
+            let canvas = s.add_workspace();
+            s.add_view(0, canvas);
+            s.set_workspace_pid(canvas, ws);
+            let placed = crate::adding::place(s, canvas, [0.0, 0.0], &restoring);
+            let (ext, _adder) = Ext::new(None, canvas, ws, None).expect("the extension");
+            (placed, ext)
+        })
+        .expect("the null host starts");
+        assert!(placed.iter().all(Option::is_some), "{placed:?}");
+        assert!(stage.settle(Duration::from_millis(200), Duration::from_secs(30)), "the screen rests");
+        let found: Vec<_> = boxes(&mut stage).into_iter().filter(|(_, _, n)| *n == lince_tools_records::view::SIZE).collect();
+        assert_eq!(found.len(), 1, "one item of the Record view's size");
+        assert_eq!(found[0].1, [300.0, -200.0]);
+        stage.stop().expect("a clean stop");
+        // ...and Content declares it again with the Record tools.
+        let (c, block) = lince_content::harness::headless_content(fonts).expect("content");
+        let mut d = lince_content::harness::StageDouble::new(c, block, [800.0, 480.0]);
+        d.w().schema = lince_content::bus::FieldCatalogue::new(&catalogue());
+        let tools = Tools::install(d.w());
+        let workspace = Workspace::install(d.w(), lince_tools_workspace::Env::default());
+        d.w().set_ext(Rc::new(Placing { tools, workspace, canvas: std::cell::Cell::new(0), adder: None, view: 0, sands: Default::default() }));
+        crate::records::install(d.w(), Arc::new(Mutex::new(crate::adapter::rows::Interner::default())));
+        declare(d.w(), 5, &restored[0]);
+        assert!(d.w().items.contains_key(&5), "declared again as a Record view");
     }
 }

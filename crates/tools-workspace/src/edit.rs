@@ -300,14 +300,7 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
         Tab::Areas => crate::areas::page::page(w, page, workspace),
         // The theme: schemes, tokens at every level, the canvas colours, the tiling gap
         // (`customization`).
-        Tab::Customization => {
-            crate::customization::page(w, page, m, st.item.get(), workspace);
-            // The Park desktop's settings sections (displays, keyboard, pointer, focus, gestures,
-            // external and session programs), when the Program installed them (`lince_tool_hosts`).
-            if let Some(build) = w.ext::<lince_tool_hosts::DesktopSettings>() {
-                (build.0)(w, page);
-            }
-        }
+        Tab::Customization => crate::customization::page(w, page, m, st.item.get(), workspace),
     }
 }
 

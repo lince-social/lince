@@ -9245,6 +9245,8 @@ dependencies = [
  "accesskit",
  "image 0.25.10",
  "jpeg-decoder",
+ "lince-i18n",
+ "lince-ithkuil",
  "lince-stage",
  "lince-wire",
  "parley",

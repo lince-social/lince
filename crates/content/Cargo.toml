@@ -28,6 +28,10 @@ smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 # The stamp of a file's bytes a save is guarded by: XXH3-64, seed 0 (the Backend's).
 twox-hash = { version = "=2.1.4", default-features = false, features = ["xxhash3_64"] }
+# The interface's language (`lang`): the product's catalogue of labels, and the encoding of
+# Ithkuil words for the script's face. Engine-free: static tables and a grammar.
+lince-i18n = { workspace = true }
+lince-ithkuil = { workspace = true }
 
 [dev-dependencies]
 proptest = "=1.11.0"

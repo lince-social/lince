@@ -39,6 +39,7 @@ pub mod code;
 pub mod columns;
 pub mod image;
 pub mod jobs;
+pub mod lang;
 pub mod term;
 pub mod layout;
 pub mod list;

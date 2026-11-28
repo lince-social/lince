@@ -340,6 +340,8 @@ pub struct World {
     /// block): the Program sets it to its monospace family's face; 0 until then.
     pub mono_face: crate::text::FaceId,
     /// Command handlers by command id, run in input order ([`World::on_command`]).
+    /// The interface's language: the computations that follow it, its own script ([`crate::lang`]).
+    pub(crate) lang: crate::lang::Lang,
     commands: FxHashMap<u32, Vec<(u64, CommandFn)>>,
     /// Shell event listeners ([`World::on_shell`]).
     shell_listeners: Vec<(u64, ShellFn)>,
@@ -681,6 +683,7 @@ impl World {
             commands: FxHashMap::default(),
             shell_listeners: Vec::new(),
             next_handler: 1,
+            lang: crate::lang::Lang::new(),
             paints: FxHashMap::default(),
             strokes: FxHashMap::default(),
             item_blocks: std::collections::VecDeque::new(),
@@ -1103,7 +1106,8 @@ impl World {
     pub fn label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, text: &str) -> NodeIdx {
         let ts = self.styles.intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
         let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
-        let text: Arc<str> = text.into();
+        // A word of the chosen language's own script is set in the script's face ([`crate::lang`]).
+        let (style, text): (TextStyle, Arc<str>) = self.lang.native(style, text).unwrap_or_else(|| (style, text.into()));
         self.rows.text.insert(n, TextData { text: text.clone(), style: ts, source: TextSource::Static(text), layout: None, version: 0, spans: None, faces: None, mono: None });
         n
     }
@@ -2023,7 +2027,7 @@ impl World {
     /// without a static one.
     pub fn text_of(&self, n: NodeIdx) -> Option<Arc<str>> {
         if let Some(t) = self.rows.text.get(&n) {
-            return Some(t.text.clone());
+            return Some(self.lang.spoken(&t.text));
         }
         if let Some(f) = self.fields.get(&n) {
             return Some(Arc::from(f.field.text()));
@@ -2032,7 +2036,7 @@ impl World {
         stack.reverse();
         while let Some(c) = stack.pop() {
             if let Some(t) = self.rows.text.get(&c) {
-                return Some(t.text.clone());
+                return Some(self.lang.spoken(&t.text));
             }
             let mut k: Vec<NodeIdx> = self.rows.children(c).collect();
             k.reverse();

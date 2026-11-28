@@ -674,8 +674,15 @@ pub(crate) fn font_db() -> Result<Arc<lince_stage::text::font::FontDb>, String> 
     for bytes in FALLBACK_FACES {
         db.push(face_from_bytes(Arc::new(bytes.to_vec()), 0)?);
     }
+    // The Ithkuil script's face ([`SCRIPT_FACE`]): labels are set in it when that language is
+    // chosen (`lince_content::lang`); no other text names it.
+    db.push(face_from_bytes(Arc::new(lince_ithkuil::FONT_BYTES.to_vec()), 0)?);
     Ok(Arc::new(db))
 }
+
+/// The face of the Ithkuil script, face 7 of [`font_db`]: after the UI face, the monospace face,
+/// the UI family's three and the two fallback faces.
+pub(crate) const SCRIPT_FACE: u16 = 2 + UI_FAMILY_FACES.len() as u16 + FALLBACK_FACES.len() as u16;
 
 /// The echo card for local echo: one editable field bound to a Record's title, just below the
 /// relation Area (20,000 units square around the origin), where no graph card goes.
@@ -1301,6 +1308,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // The boards (P-69): installed before any of their items is declared; what tools keep of
         // their own (a calendar's month, an assertion view's choice) saved as their settings.
         crate::boards::install(&mut c.w, first_shown);
+        // The Ithkuil script's face: labels take it when that language is chosen.
+        c.w.set_script_face(Some(SCRIPT_FACE));
         // Life (P-69): the Time Castle and its stopwatch, with the time-zone database.
         crate::life::install(&mut c.w);
         // Instinct: the handbook reader; its book comes from the lessons worker.
@@ -1621,6 +1630,15 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let _ = carry_grants.set(backend.cell().engine.file_grants.clone());
     let practice_worker = content_poster.clone().map(|poster| backend.handle().spawn(practice_server.serve(poster)));
     let link = adapter::start_at(&backend.handle(), backend.cell().clone(), Box::new(combined_bus), Arc::clone(&interner), Some(config.data_dir.clone()));
+    // The interface's language: the Cell's setting, read while the Cell opened, reaches Content;
+    // what was built in English meanwhile is built again in it (`World::set_language`). A change
+    // made while the program runs is applied by the tool that saves it, the same way.
+    let language = lince_i18n::catalog().language;
+    if language != lince_i18n::Language::English
+        && let Some(poster) = &content_poster
+    {
+        poster.post(move |w: &mut lince_content::world::World| w.set_language(language));
+    }
     let _ = acks.set(Arc::clone(&link.acks));
     held.lock().map_err(|_| io::Error::other("the held requests' lock is poisoned"))?.connect(link.requests.clone());
 

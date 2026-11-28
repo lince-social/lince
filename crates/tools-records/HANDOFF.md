@@ -38,6 +38,19 @@ Tests written, never run: `columns::tests` (2), `window::tests` (1), Content's
 `columns::tests` (1) and `text::tests::a_point_finds_the_byte_drawn_there`, one more block of
 `crates/next/src/records.rs`'s second test.
 
+Committed as c88a16a3 (one commit: the Program-side hunks of the parts interleave). How it was
+checked: `cargo check --tests` of `lince-content`, `lince-components`, `lince-tool-hosts` and
+`lince-tools-records` (and its example) on the shared tree; `lince-next --tests` from a clean
+snapshot of HEAD with the commit's files laid over (`scripts/snapshot.sh HEAD --over <DRY dir>`),
+which passed, and again from a clean snapshot of c88a16a3 itself after the commit (passes).
+At the first check HEAD's own `lince-stage` did not compile that hour (two constants of
+`crates/wire/src/screen.rs` uncommitted by another workstream, told to `main`): the working
+tree's `screen.rs` was laid over the snapshot for the check only. `crates/next/src/records.rs`
+and `src/view.rs` hold no other workstream's hunks any more (theirs were committed); still look
+at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks.md`:
+`record_extensions.rs`, `record_extensions/ui.rs`, `full_record.rs`, `full_record/window.rs`,
+`full_record/window/creation.rs`.
+
 **Left, and what each waits on:**
 - **`relation_castle.rs`**: the arrows' labels (RE-57): the Stage's edges carry no text; a
   render agent's.

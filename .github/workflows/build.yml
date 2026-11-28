@@ -106,13 +106,15 @@ jobs:
           retention-days: 7
   binary:
     if: github.event_name != 'pull_request' && github.ref != 'refs/heads/dev' && (github.event_name != 'workflow_dispatch' || inputs.build_release)
-    # Optimize elapsed time with two runners. For a compute-minute budget,
-    # prefer one shared Cargo build; see .github/README.md before changing this.
+    # One artifact since the product starts the new interface: the Park measurement probe
+    # (`--example park-responsiveness`) went with the dependency on the old Park, and its
+    # nearest counterpart, `lince drive --suite stress --host headless`, is a run of the
+    # application itself, not a second binary to build and package.
     name: Linux release (${{ matrix.artifact }})
     strategy:
       fail-fast: false
       matrix:
-        artifact: [application, park-probe]
+        artifact: [application]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
@@ -140,9 +142,9 @@ jobs:
       - uses: ./.github/actions/rust-artifacts
         id: cache
         with:
-          scope: ${{ matrix.artifact == 'application' && 'linux-release' || 'linux-park-measurement' }}
+          scope: linux-release
           target: ${{ env.BUILD_TARGET }}
-          fallback-scope: ${{ matrix.artifact == 'park-probe' && 'linux-release' || '' }}
+          fallback-scope: ''
 
       - name: Build native Lince
         if: matrix.artifact == 'application'
@@ -157,22 +159,6 @@ jobs:
             jq -L institute/packaging/linux -es 'include "build-info"; park_release' target/release-build-info.json >/dev/null
           fi
         shell: bash
-
-      - name: Build Park measurement probe
-        if: matrix.artifact == 'park-probe'
-        timeout-minutes: 105
-        env:
-          LINCE_REVISION: ${{ github.sha }}
-          RUST_MIN_STACK: "33554432"
-        shell: bash
-        run: |
-          cargo build --locked --release --package lince --features instinct,park --example park-responsiveness --target "$BUILD_TARGET" --timings
-          measurement_dir=target/park-measurement
-          mkdir -p "$measurement_dir" park-measurement-build
-          install -m 755 "target/$BUILD_TARGET/release/examples/park-responsiveness" "$measurement_dir/park-responsiveness"
-          "$measurement_dir/park-responsiveness" --build-info > "$measurement_dir/probe-build-info.json"
-          tar -I 'gzip -1' -cf park-measurement-build/probe.tar.gz -C "$measurement_dir" park-responsiveness probe-build-info.json
-          (cd park-measurement-build && sha256sum probe.tar.gz > probe.tar.gz.sha256)
 
       - name: Save compiled inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
@@ -247,16 +233,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Upload compiled Park probe for packaging
-        if: matrix.artifact == 'park-probe'
-        uses: actions/upload-artifact@v4
-        with:
-          name: park-measurement-build-${{ env.BUILD_TARGET }}
-          path: park-measurement-build/*
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
-
       - name: Upload build timings
         if: always() && !cancelled()
         uses: actions/upload-artifact@v4
@@ -267,57 +243,6 @@ jobs:
             target/${{ env.BUILD_TARGET }}/cargo-timings/*.html
           if-no-files-found: ignore
           retention-days: 7
-
-  park-measurement:
-    needs: binary
-    name: Verify and package Park measurement probe
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      BUILD_TARGET: x86_64-unknown-linux-gnu
-      LINCE_REVISION: ${{ github.sha }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Download application build identity
-        uses: actions/download-artifact@v4
-        with:
-          name: lince-build-info-${{ env.BUILD_TARGET }}
-          path: target/application-identity
-      - name: Download compiled Park probe
-        uses: actions/download-artifact@v4
-        with:
-          name: park-measurement-build-${{ env.BUILD_TARGET }}
-          path: target/park-probe-build
-      - name: Verify and package matching artifacts
-        shell: bash
-        run: |
-          (cd target/park-probe-build && sha256sum --check probe.tar.gz.sha256)
-          mkdir -p target/park-measurement
-          tar -xzf target/park-probe-build/probe.tar.gz -C target/park-measurement
-          measurement=target/park-measurement
-          application=target/application-identity/release-build-info.json
-          destination=$(realpath -m "park-measurement-artifacts/park-responsiveness-$BUILD_TARGET.tar.gz")
-          jq -L institute/packaging/linux -es --arg revision "$LINCE_REVISION" --arg target "$BUILD_TARGET" \
-            --slurpfile application "$application" \
-            'include "build-info"; matching_park_probe($application; $revision; $target)' "$measurement/probe-build-info.json" >/dev/null
-          mkdir -p "$(dirname "$destination")"
-          temporary=$(mktemp -d "$(dirname "$destination")/park-probe-XXXXXX")
-          trap 'rm -rf -- "$temporary"' EXIT
-          install -m 755 "$measurement/park-responsiveness" "$temporary/park-responsiveness"
-          install -m 644 "$measurement/probe-build-info.json" "$temporary/probe-build-info.json"
-          install -m 644 "$application" "$temporary/application-build-info.json"
-          (cd "$temporary" && sha256sum park-responsiveness probe-build-info.json application-build-info.json > SHA256SUMS)
-          tar -I 'gzip -1' -cf "$temporary/archive.tar.gz" -C "$temporary" park-responsiveness probe-build-info.json application-build-info.json SHA256SUMS
-          mv "$temporary/archive.tar.gz" "$destination"
-          (cd "$(dirname "$destination")" && sha256sum "$(basename "$destination")" > "$(basename "$destination").sha256")
-      - name: Upload Park measurement probe
-        uses: actions/upload-artifact@v4
-        with:
-          name: park-measurement-artifacts-${{ env.BUILD_TARGET }}
-          path: park-measurement-artifacts/*
-          if-no-files-found: error
-          retention-days: 7
-          compression-level: 0
 
   tooling:
     if: github.event_name != 'pull_request' && github.ref != 'refs/heads/dev' && (github.event_name != 'workflow_dispatch' || inputs.build_release)
@@ -365,7 +290,7 @@ jobs:
 
   publish-rolling:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
-    needs: [binary, park-measurement, tooling]
+    needs: [binary, tooling]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -451,7 +376,7 @@ jobs:
 
   publish-main:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
-    needs: [binary, park-measurement, tooling]
+    needs: [binary, tooling]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -531,7 +456,7 @@ jobs:
 
   publish-tag:
     if: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}
-    needs: [binary, park-measurement, tooling]
+    needs: [binary, tooling]
     runs-on: ubuntu-latest
     permissions:
       contents: write

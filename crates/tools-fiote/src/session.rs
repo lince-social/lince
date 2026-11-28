@@ -583,6 +583,29 @@ impl Panel {
                     }
                 });
             });
+            let panel = p.clone();
+            w.effect(move |w| {
+                if w.get(panel.page) != Page::Agent {
+                    return;
+                }
+                let terminal = panel.clone();
+                let login = w.memo(move |w| {
+                    w.get(terminal.redraw);
+                    let status = terminal.data.borrow();
+                    let s = &status.as_ref()?.visible;
+                    let id = s["agent_info"]["terminalLogin"].as_str()?;
+                    Some((text(s, "record").to_owned(), id.to_owned()))
+                });
+                w.effect(move |w| {
+                    if let Some((record, id)) = w.read(login) {
+                        if let Some(terminal) = w.ext::<lince_tool_hosts::FioteLoginTerminal>() {
+                            (terminal.0)(w, body, &record, &id);
+                        } else {
+                            caption(w, body, "Private agent login terminal unavailable");
+                        }
+                    }
+                });
+            });
             let generation = p.live.get().wrapping_add(1);
             p.live.set(generation);
             let closed = p.clone();

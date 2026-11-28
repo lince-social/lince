@@ -47,6 +47,46 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
     Ok(Some(Reply::new(snapshot(status)?)))
 }
 
+async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) -> Outcome {
+    let host = cell
+        .fiote
+        .as_deref()
+        .ok_or("Fiote is unavailable in this Cell")?;
+    let request = if !query.thread.is_empty() {
+        cell::FioteRequest::InspectThread {
+            thread: query.thread,
+        }
+    } else if query.record.is_empty() {
+        cell::FioteRequest::Directory
+    } else if query.full {
+        cell::FioteRequest::Inspect {
+            record: query.record,
+        }
+    } else {
+        cell::FioteRequest::InspectDashboard {
+            record: query.record,
+        }
+    };
+    let mut previous = None;
+    loop {
+        let status = transport::fiote::Service::handle(host, request.clone()).await?;
+        let pending =
+            status.login_pending || !status.questions.is_empty() || !status.running.is_empty();
+        let next = snapshot(status)?;
+        if previous.as_ref() != Some(&next) {
+            ctx.progress(crate::bus::Progress {
+                partial: Some(Reply::new(next.clone())),
+                ..Default::default()
+            });
+            previous = Some(next);
+        }
+        // Private agent tasks do not all emit Record changes. Observe them while this view is open.
+        let delay = Duration::from_secs(if pending { 1 } else { 2 });
+        tokio::select! { _=ctx.changed()=>(), _=tokio::time::sleep(delay)=>() }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 impl Adapter {
     pub(super) fn fiote_run(&mut self, id: MutationId, spec: &str) -> bool {
         if let Some(body) = spec.strip_prefix(lince_tools_fiote::session::assistant::PREFIX) {
@@ -72,26 +112,9 @@ impl Adapter {
         if let Some(body) = spec.strip_prefix(WATCH) {
             let query = serde_json::from_str::<Watch>(body).map_err(|e| e.to_string());
             let cell = self.runtime.clone();
-            self.runs.start(id,false,move|ctx|Box::pin(async move{
-                let q=query?;let host=cell.fiote.as_deref().ok_or("Fiote is unavailable in this Cell")?;
-                let request=if !q.thread.is_empty(){cell::FioteRequest::InspectThread{thread:q.thread}}
-                    else if q.record.is_empty(){cell::FioteRequest::Directory}
-                    else if q.full {cell::FioteRequest::Inspect{record:q.record}}
-                    else{cell::FioteRequest::InspectDashboard{record:q.record}};
-                let mut last=None;
-                loop{
-                    let status=transport::fiote::Service::handle(host,request.clone()).await?;
-                    let checking=status.login_pending || !status.questions.is_empty() || !status.running.is_empty();
-                    let next=snapshot(status)?;
-                    if last.as_ref()!=Some(&next){
-                        ctx.progress(crate::bus::Progress{partial:Some(Reply::new(next.clone())),..Default::default()}); last=Some(next);
-                    }
-                    // The backend emits data events for Records. In-memory provider jobs and
-                    // login state can also change between events.
-                    tokio::select!{_=ctx.changed()=>(),_=tokio::time::sleep(Duration::from_secs(if checking{1}else{2}))=>()}
-                    tokio::time::sleep(Duration::from_millis(100)).await;
-                }
-            }));
+            self.runs.start(id, false, move |ctx| {
+                Box::pin(async move { watch(cell, query?, ctx).await })
+            });
             return true;
         }
         let Some((speech, body)) = spec

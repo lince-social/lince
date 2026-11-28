@@ -209,6 +209,9 @@ impl std::fmt::Debug for WorkLogs {
 /// The Record, saved-place and live-location Visibility Castle controls for a Record.
 pub struct VisibilityControls(pub Rc<ForRecord>);
 pub struct FioteControls(pub Rc<ForRecord>);
+/// The private login terminal supplied by the Program, identified by the owning Record and the
+/// opaque login session from the agent. Its lifetime follows the visible sign-in form.
+pub struct FioteLoginTerminal(pub Rc<dyn Fn(&mut World, NodeIdx, &str, &str)>);
 pub struct FioteAppearance(pub Rc<ForPage>);
 
 /// Map display and location preferences, shared with the Cell configuration screen.

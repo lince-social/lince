@@ -4,10 +4,7 @@
 // - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input.
 //
 // Park is Lince's one interface as the desktop session: `lince --park` and `lince --park-nested`
-// start it (`lince_next::product`). What validated the Park this replaced (`validate`, `control`,
-// `showoff`, `screenshot` and the probes of `lince-park`'s examples and tests) is no longer a
-// task here; `park/validation*` and `park/showoff.rs` are left on disk, unreferenced, for the
-// removal of the old interface. The interface's own checks are the driver's
+// start it (`lince_next::product`). The interface's own checks are the driver's
 // (`cargo xtask test-interface`, `lince drive`).
 
 use std::ffi::OsString;

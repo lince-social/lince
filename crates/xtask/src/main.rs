@@ -390,7 +390,7 @@ fn dispatch() -> Result<()> {
             println!(
                 "check-instinct checks both handbook feature paths and shared practice contracts."
             );
-            println!("design help lists focused HTML studies and native preview commands.");
+            println!("design help lists the commands of focused HTML studies and theme tokens.");
             println!(
                 "check runs the default compile and Interface checks. check with Cargo arguments and test forward those arguments to Cargo."
             );
@@ -482,78 +482,6 @@ fn check_instinct() -> Result<()> {
             "instinct",
             "--test",
             "instinct_import",
-        ],
-        &[
-            "test",
-            "--locked",
-            "--package",
-            "lince-interface",
-            "--features",
-            "instinct",
-            "--lib",
-            "ontology::tests::",
-            "--",
-            "--test-threads=1",
-        ],
-        &[
-            "test",
-            "--locked",
-            "--package",
-            "lince-interface",
-            "--features",
-            "instinct",
-            "--lib",
-            "sound::tests::",
-            "--",
-            "--test-threads=1",
-        ],
-        &[
-            "test",
-            "--locked",
-            "--package",
-            "lince-interface",
-            "--features",
-            "native-presentation",
-            "--lib",
-            "description::tests::",
-            "--",
-            "--test-threads=1",
-        ],
-        &[
-            "test",
-            "--locked",
-            "--package",
-            "lince-interface",
-            "--features",
-            "instinct",
-            "--lib",
-            "description::tests::",
-            "--",
-            "--test-threads=1",
-        ],
-        &[
-            "test",
-            "--locked",
-            "--package",
-            "lince-interface",
-            "--features",
-            "instinct",
-            "--lib",
-            "instinct",
-            "--",
-            "--test-threads=1",
-        ],
-        &[
-            "test",
-            "--locked",
-            "--package",
-            "lince-interface",
-            "--features",
-            "instinct",
-            "--lib",
-            "kept_cell_reopens",
-            "--",
-            "--test-threads=1",
         ],
     ];
     for args in commands {

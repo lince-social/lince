@@ -1,5 +1,5 @@
 // non-lean-yet
-// Scope: mod native, mod server, const FOCUSES, const VIEWER.
+// Scope: mod server, const FOCUSES, const VIEWER.
 // BeautifulRust (baseline lines):
 // - [review: §3 Ownership] Check clones for ownership transfer or a borrow. Sites 173, 179, 195,
 //   383.
@@ -7,7 +7,6 @@
 // - [review: §5 Panics] Prove runtime index bounds or use checked access on fallible input. Sites
 //   195.
 
-mod native;
 mod server;
 
 use std::{
@@ -87,10 +86,6 @@ pub(super) fn dispatch(root: &Path, args: &[OsString]) -> Result<()> {
             println!(
                 "cargo xtask design tokens [--scheme Dark|Light|ComfyPink|Moss] [--theme path.json] [--kind Square|Text|EditableText|Record|TimeCastle] [--format css|json]"
             );
-            println!(
-                "cargo xtask design native <component> [--theme path.json] [--watch] [--mobile]"
-            );
-            println!("Native components: {}", native::COMPONENTS.join(", "));
             Ok(())
         }
         "new" => {
@@ -155,16 +150,6 @@ pub(super) fn dispatch(root: &Path, args: &[OsString]) -> Result<()> {
                 _ => return Err("--format must be css or json".into()),
             }
             Ok(())
-        }
-        "native" => {
-            let (component, options) = named(rest, &["--theme"], &["--watch", "--mobile"])?;
-            native::run(
-                root,
-                &component,
-                options.get("--theme").map(Path::new),
-                options.contains_key("--watch"),
-                options.contains_key("--mobile"),
-            )
         }
         _ => Err(format!(
             "Unknown design command: {command}; use cargo xtask design help"

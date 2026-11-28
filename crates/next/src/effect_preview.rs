@@ -60,7 +60,7 @@ pub fn kind(text: &str) -> Kind {
 /// The program the Stage checks for a fence's `text` previewed in a box of `size` logical px,
 /// and its march; one image when `frozen`. `None` for a text that is not previewed.
 pub fn adapt(text: &str, size: [f32; 2], frozen: bool) -> Option<Adapted> {
-    let inputs = Inputs { size, quantity: None };
+    let inputs = Inputs::new(size, None);
     match kind(text) {
         Kind::Mesh => None,
         Kind::Volume => {

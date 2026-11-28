@@ -26,7 +26,7 @@ impl Castle {
         let pulse = editor::pulse(w, &doc);
         let note = w.signal(Arc::<str>::from(""));
         let frame = w.signal(None::<Frame>);
-        let numeric = self.numeric.get();
+        let numeric = self.numeric.borrow().as_ref().map(|r| r.id);
         let castle = self.clone();
         let edited = doc.clone();
         w.effect(move |w| {
@@ -39,14 +39,14 @@ impl Castle {
                 editor::mark_lines(w, &edited, vec![]);
                 return;
             }
-            let numbers = numeric.and_then(|id| readings::current(w, id)).unwrap_or_default();
+            if let Some(id) = numeric { let _ = w.run_state(id); }
             let castle = castle.clone();
             let edited = edited.clone();
             let timer = w.after(160_000_000, move |w| {
                 if !w.rt.signal_alive(frame.id) {
                     return;
                 }
-                match castle.embedded(w, &numbers, frozen) {
+                match castle.embedded(w, frozen) {
                     Ok(next) if w.peek(frame).flatten().as_ref() != Some(&next) => {
                         editor::mark_lines(w, &edited, vec![]);
                         w.set(note, Arc::from("Preparing preview…"));
@@ -100,7 +100,7 @@ impl Castle {
         look::status(w, parent, "Shader preview", move |w| w.get(note));
     }
 
-    fn embedded(&self, w: &mut World, numbers: &Readings, frozen: bool) -> Result<Frame, String> {
+    fn embedded(&self, w: &mut World, frozen: bool) -> Result<Frame, String> {
         self.capture();
         let live = self.live.borrow();
         let (_, uid, _, qty) = live.as_ref().ok_or("Choose an authorized Record first.")?;
@@ -111,10 +111,11 @@ impl Castle {
             return Err("Apply the catalog changes to preview the edited program.".into());
         }
         let quantity = draft.quantity.as_deref().unwrap_or(qty);
-        let name = (self.host.selected)(&draft.catalog, &draft.effect, quantity, numbers)?;
+        let readings = self.draft_readings(w, draft);
+        let name = (self.host.selected)(&draft.catalog, &draft.effect, quantity, &readings)?;
         let text = draft.catalog["effects"][&draft.effect]["effect"]["programs"][&name]
             .as_str().ok_or("The selected program is missing.")?;
-        let adapted = (self.host.embedded)(&draft.catalog, &draft.effect, text, quantity, SIZE)?;
+        let adapted = (self.host.embedded)(&draft.catalog, &draft.effect, text, quantity, SIZE, &readings)?;
         // Retire a preceding check when the Record origin or the checked inputs change.
         let identity = serde_json::json!([
             "embedded-castle", self.item, w.cell_source(self.item).map(|s| s.as_ref()),

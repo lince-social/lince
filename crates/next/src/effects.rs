@@ -71,6 +71,20 @@ pub struct Inputs {
     pub size: [f32; 2],
     /// The Record's quantity, when it has one.
     pub quantity: Option<f32>,
+    /// Authorized values in binding-slot order. A present zero is a reading.
+    pub numeric: [f32; 8],
+    pub numeric_present: [u32; 8],
+}
+
+impl Inputs {
+    pub(crate) fn new(size: [f32; 2], quantity: Option<f32>) -> Self {
+        Self { size, quantity, ..Default::default() }
+    }
+
+    pub(crate) fn with_numeric(mut self, values: &nucleus::shader_effect::bindings::NumericValues) -> Self {
+        (self.numeric, self.numeric_present) = values.gpu();
+        self
+    }
 }
 
 /// The selected program of a Record's extension (its default effect; the rule its quantity
@@ -198,14 +212,14 @@ struct CastlePreview {
     cell: Option<Arc<str>>,
     target: PreviewTarget,
     source: Arc<str>,
-    quantity: Option<f32>,
+    inputs: Inputs,
     mode: Mode,
     report: (u64,u64),
 }
 
 impl CastlePreview {
     fn want(&self, size:[f32;2], frozen:bool)->Want {
-        let inputs = Inputs { size, quantity: self.quantity };
+        let inputs = Inputs { size, ..self.inputs };
         let source = match &self.mode {
             Mode::Volume(settings) => volume::marked(&volume::program(&self.source, inputs, settings.density), settings.quality.steps()),
             Mode::Surface | Mode::Mesh(_) => program(&self.source, inputs),
@@ -261,20 +275,20 @@ impl Installed {
         report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown, _, _)| *shown == r))
     }
 
-    pub fn castle_preview(&self, w:&mut World, owner:ItemId, draft:Option<(RecordId,Arc<str>,Option<f32>,Mode)>)->bool {
-        self.replace_castle(w,owner,draft.map(|(id,source,quantity,mode)|(PreviewTarget::Local(id),source,quantity,mode)))
+    pub fn castle_preview(&self, w:&mut World, owner:ItemId, draft:Option<(RecordId,Arc<str>,Inputs,Mode)>)->bool {
+        self.replace_castle(w,owner,draft.map(|(id,source,inputs,mode)|(PreviewTarget::Local(id),source,inputs,mode)))
     }
 
-    pub fn remote_castle_preview(&self,w:&mut World,owner:ItemId,organ:&str,uid:&str,source:Arc<str>,quantity:Option<f32>,mode:Mode)->bool {
+    pub fn remote_castle_preview(&self,w:&mut World,owner:ItemId,organ:&str,uid:&str,source:Arc<str>,inputs:Inputs,mode:Mode)->bool {
         let target=PreviewTarget::Organ {organ:organ.into(),uid:uid.into()};
-        self.replace_castle(w,owner,Some((target,source,quantity,mode)))
+        self.replace_castle(w,owner,Some((target,source,inputs,mode)))
     }
 
-    fn replace_castle(&self,w:&mut World,owner:ItemId,draft:Option<(PreviewTarget,Arc<str>,Option<f32>,Mode)>)->bool {
+    fn replace_castle(&self,w:&mut World,owner:ItemId,draft:Option<(PreviewTarget,Arc<str>,Inputs,Mode)>)->bool {
         let mut castles=self.castles.borrow_mut();
         let before=castles.len();
         castles.retain(|p|p.owner!=owner);
-        if let Some((target,source,quantity,mode))=draft.filter(|_|w.items.contains_key(&owner)) {
+        if let Some((target,source,inputs,mode))=draft.filter(|_|w.items.contains_key(&owner)) {
             let cell=w.cell_source(owner).cloned();
             let record=match &target {
                 PreviewTarget::Local(id)=>*id,
@@ -286,7 +300,7 @@ impl Installed {
                 }
             };
             let report=report(record,&source);
-            castles.push(CastlePreview {owner,cell,target,source,quantity,mode,report});
+            castles.push(CastlePreview {owner,cell,target,source,inputs,mode,report});
         } else if before==castles.len() {return false;}
         drop(castles);
         let (wanted,shown)=w.untrack(|w|wanted(w,self,Some(owner)));
@@ -390,12 +404,12 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let frozen=a.is_some_and(|a|a.frozen || !a.motion || distant && a.distance=="thumbnail");
         let explicit=a.filter(|a|!a.record.is_empty()).map(|a|(a.organ.as_str(),a.record.as_str()));
         let reference=explicit.or_else(||practice.as_deref().map(|uid|("",uid)));
-        if reference.is_none() && let Some(p)=local {
+        if cell.is_none() && reference.is_none() && let Some(p)=local {
             shown|=requested==Some(p.owner);out.insert(item,p.want(size,frozen));continue;
         }
         let manual=a.and_then(|a|(!a.quantity.is_empty()).then_some(a.quantity.as_str()));
         if explicit.is_none() && let Some(local)=a.filter(|v|!v.source.is_empty()){
-            let inputs=Inputs{size,quantity:manual.and_then(|q|q.parse().ok())};
+            let inputs = Inputs::new(size, nucleus::shader_effect::gpu_quantity(manual));
             out.insert(item,(Arc::from(program(&local.source,inputs)),report(record.unwrap_or(0),&local.source),false,frozen));
             continue
         }
@@ -405,7 +419,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
             let Some(value)=feeds.reference(w,item,organ,uid)else{continue};
             if let Some(local) = a.filter(|a| a.quantity_only && explicit.is_some()) {
                 if !local.source.is_empty() {
-                    let inputs = Inputs { size, quantity: value.quantity.as_deref().and_then(|q| q.parse().ok()) };
+                    let inputs = Inputs::new(size, nucleus::shader_effect::gpu_quantity(value.quantity.as_deref()));
                     out.insert(item, (Arc::from(program(&local.source, inputs)), report(item, &local.source), false, frozen));
                 }
                 continue;
@@ -423,12 +437,15 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
             remote=value;
             (remote.extension.as_str(),remote.quantity.as_deref())
         }else{
+            // The installed extension query belongs to the main Cell. A practice Cell
+            // obtains its own Record through its placement's scoped reference run.
+            if cell.is_some() { continue }
             let Some((ext,qty))=record.and_then(|r|by_record.get(&r))else{continue};
             (ext.as_ref(),qty.as_deref())
         };
         let qty=if explicit.is_some() { qty } else { manual.or(qty) };
-        let inputs=Inputs{size,quantity:qty.and_then(|v|v.parse().ok())};
-        let edit=record.and_then(|r|edited.get(&r)).filter(|_|explicit.is_none());
+        let inputs = Inputs::new(size, nucleus::shader_effect::gpu_quantity(qty));
+        let edit = record.and_then(|r| edited.get(&r)).filter(|_| cell.is_none() && explicit.is_none());
         let report_id=record.unwrap_or(0);
         if ext.is_empty(){
             if let Some(edit)=edit{
@@ -437,13 +454,16 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
             continue
         }
         let Ok(ext)=serde_json::from_str::<nucleus::shader_effect::Extension>(ext)else{continue};
-        let chosen_id=a.and_then(|v|(!v.effect_id.is_empty()).then_some(v.effect_id.as_str()));
-        let Some(effect)=ext.selected(chosen_id).or_else(||ext.selected(None))else{continue};
+        let chosen_id = a.map(|v| v.effect_id.as_str())
+            .filter(|id| !id.is_empty() && ext.effects.contains_key(*id))
+            .unwrap_or(&ext.default_effect);
+        let Some(effect) = ext.selected(Some(chosen_id)) else { continue };
         let readings=if demand!=lince_wire::Lod::Hidden{feeds.readings(w,item,record,reference,effect)}else{Default::default()};
         let Ok(numbers)=crate::adapter::spaces::shader::numeric_values(effect,&readings)else{continue};
+        let inputs = inputs.with_numeric(&numbers);
         let Some(chosen)=choose_effect(effect,qty,inputs,&numbers)else{continue};
         let mesh=chosen.placing==Placing::Material;
-        let (text,program)=if let Some(edit)=edit.filter(|ed|ed.name==chosen.name){
+        let (text,program)=if let Some(edit)=edit.filter(|ed| ed.name == chosen.name && chosen_id == ext.default_effect.as_str()){
             (edit.text.clone(),Arc::from(program(&edit.text,inputs)))
         }else{(chosen.text,chosen.program)};
         out.insert(item,(program,report(report_id,&text),mesh,frozen));
@@ -509,7 +529,7 @@ mod tests {
     #[test]
     fn a_product_program_keeps_its_lines_and_reads_its_inputs_as_constants() {
         let text = "// energy\nfn shade(uv: vec2<f32>, inputs: ShaderInputs) -> vec4<f32> {\n    return vec4<f32>(uv * inputs.size, inputs.time + inputs.quantity, 1.0);\n}";
-        let p = program(text, Inputs { size: [320.0, 96.0], quantity: Some(-2.5) });
+        let p = program(text, Inputs::new([320.0, 96.0], Some(-2.5)));
         let lines: Vec<&str> = p.lines().collect();
         assert_eq!(lines[0], "// energy");
         assert!(lines[1].starts_with("fn lince_record_shade(uv: vec2<f32>, inputs: ShaderInputs)"), "{}", lines[1]);
@@ -561,7 +581,7 @@ mod tests {
     #[test]
     fn the_products_programs_pass_the_subsets_check() {
         for (name, text) in [("energy", nucleus::shader_effect::ENERGY), ("calm", nucleus::shader_effect::CALM), ("ripple", nucleus::shader_effect::RIPPLE), ("reward", nucleus::shader_effect::REWARD)] {
-            let p = program(text, Inputs { size: [320.0, 96.0], quantity: Some(1.0) });
+            let p = program(text, Inputs::new([320.0, 96.0], Some(1.0)));
             if let Err(found) = lince_world::effect::check(&p, lince_world::effect::EffectMode::Flat) {
                 panic!("{name}: {found:?}\n{p}");
             }

@@ -93,8 +93,8 @@ struct Document {
 pub struct Host {
     pub preset: fn(bool) -> Value,
     pub selected: fn(&Value, &str, &str, &Readings) -> Result<String, String>,
-    pub preview: fn(&mut World, ItemId, Target<'_>, &Value, &str, &str, &str) -> Result<bool, String>,
-    pub embedded: fn(&Value, &str, &str, &str, [u32; 2]) -> Result<lince_content::effect_preview::Adapted, String>,
+    pub preview: fn(&mut World, ItemId, Target<'_>, &Value, &str, &str, &str, &Readings) -> Result<bool, String>,
+    pub embedded: fn(&Value, &str, &str, &str, [u32; 2], &Readings) -> Result<lince_content::effect_preview::Adapted, String>,
     pub preferences: fn(&mut World) -> (bool, bool),
     pub release: fn(&mut World, ItemId),
 }
@@ -109,7 +109,7 @@ pub struct Castle {
     live: RefCell<Option<(Option<RecordId>, String, Value, String)>>,
     saved: RefCell<Saved>,
     document: RefCell<Option<Document>>,
-    numeric: Cell<Option<lince_content::bus::MutationId>>,
+    numeric: RefCell<Option<readings::BindingRun>>,
     quantity: Signal<Arc<str>>,
     previewing: Cell<bool>,
     pending: Cell<bool>,
@@ -148,7 +148,7 @@ impl Castle {
             live: Default::default(),
             saved: RefCell::new(saved),
             document: Default::default(),
-            numeric: Cell::new(None),
+            numeric: Default::default(),
             quantity: w.signal(Arc::from("")),
             previewing: Cell::new(false),
             pending: Cell::new(false),
@@ -416,7 +416,10 @@ impl Castle {
             let c = this.clone();
             w.effect(move |w| {
                 w.get(c.display);
-                w.untrack(|w| c.draw(w, page));
+                w.untrack(|w| {
+                    c.draw(w, page);
+                    if c.previewing.get() { c.preview(w); }
+                });
             });
         })
     }
@@ -445,7 +448,8 @@ impl Castle {
             let draft = saved.drafts.back()
                 .filter(|d| d.uid == *uid && d.organ == saved.organ)
                 .ok_or("This draft belongs to a different Record.")?;
-            let readings = self.numeric.get().and_then(|id| readings::current(w, id)).unwrap_or_default();
+            if draft.json.is_some() { return Err("Apply the catalog changes to preview the edited program.".into()); }
+            let readings = self.draft_readings(w, draft);
             let program = (self.host.selected)(
                 &draft.catalog,
                 &draft.effect,
@@ -463,6 +467,7 @@ impl Castle {
                 &draft.effect,
                 source,
                 draft.quantity.as_deref().unwrap_or(qty),
+                &readings,
             )?;
             self.previewing.set(true);
             let where_shown = if shown {
@@ -472,6 +477,9 @@ impl Castle {
             };
             Ok::<String, String>(format!("Preview program · {program} · {where_shown}"))
         })();
+        if result.is_err() {
+            (self.host.release)(w, self.item);
+        }
         w.set(self.status, result.unwrap_or_else(|e| e).into());
     }
 

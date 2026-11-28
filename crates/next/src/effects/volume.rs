@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn a_product_volume_keeps_its_lines_and_gets_a_shade_with_its_density() {
         let text = nucleus::shader_effect::spatial::VOLUME_CLOUD;
-        let p = program(text, Inputs { size: [240.0, 160.0], quantity: Some(3.0) }, 4.0);
+        let p = program(text, Inputs::new([240.0, 160.0], Some(3.0)), 4.0);
         assert!(p.starts_with(text));
         assert!(p.contains("struct ShaderInputs") && p.contains("fn shade(p: vec3<f32>, t: f32) -> vec4<f32>"));
         assert!(p.contains("vec2<f32>(240.0, 160.0)") && p.contains("* 4.0); }"));

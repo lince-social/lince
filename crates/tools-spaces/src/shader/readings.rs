@@ -13,7 +13,26 @@ pub fn current(w: &mut World, id: MutationId) -> Option<Readings> {
     p.partial?.get::<Readings>().cloned()
 }
 
+pub(super) struct BindingRun {
+    pub(super) id: MutationId,
+    cell: Option<Arc<str>>,
+    organ: String,
+    uid: String,
+    effect: String,
+    bindings: Value,
+}
+
 impl Castle {
+    pub(super) fn draft_readings(&self, w: &mut World, draft: &Draft) -> Readings {
+        let active = self.numeric.borrow();
+        let run = active.as_ref().filter(|r| {
+            r.cell.as_ref() == w.cell_source(self.item) && r.organ == draft.organ
+                && r.uid == draft.uid && r.effect == draft.effect
+                && r.bindings == draft.catalog["effects"][&draft.effect]["effect"]["bindings"]
+        });
+        run.and_then(|r| current(w, r.id)).unwrap_or_default()
+    }
+
     pub(super) fn binding_controls(self: &Rc<Self>, w: &mut World, page: NodeIdx, d: &Draft) {
         let value = &d.catalog["effects"][&d.effect]["effect"]["bindings"];
         let bindings = value.as_array().map(Vec::as_slice).unwrap_or_default();
@@ -30,19 +49,27 @@ impl Castle {
             let id = w.run(Some(self.item), record, &format!("{READINGS}{request}"));
             let c = self.clone();
             w.on_cleanup(move |w| {
-                if c.numeric.get() == Some(id) { c.numeric.set(None); }
+                let mut active = c.numeric.borrow_mut();
+                if active.as_ref().is_some_and(|r| r.id == id) { active.take(); }
                 w.forget_run(id);
             });
             Some(id)
         };
-        self.numeric.set(job);
+        self.numeric.replace(job.map(|id| BindingRun {
+            id, cell: w.cell_source(self.item).cloned(), organ: d.organ.clone(),
+            uid: d.uid.clone(), effect: d.effect.clone(), bindings: value.clone(),
+        }));
         let present = look::row(w, page, 4.0);
         look::label(w, present, look::BODY, look::INK, "Numeric inputs");
         if let Some(id) = job {
             let c = self.clone();
+            // The enclosing draw refreshes an active preview after installing the new
+            // run. Later replies, including withdrawal or failure, replace its inputs.
+            let mut mounted = false;
             w.effect(move |w| {
-                let answer = current(w, id);
-                if answer.is_some() && c.previewing.get() { w.untrack(|w| c.preview(w)); }
+                let _ = w.run_state(id);
+                if mounted && c.previewing.get() { w.untrack(|w| c.preview(w)); }
+                mounted = true;
             });
         }
         for binding in bindings {

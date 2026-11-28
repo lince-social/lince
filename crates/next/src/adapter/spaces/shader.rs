@@ -125,14 +125,13 @@ pub fn embedded(
     source: &str,
     quantity: &str,
     size: [u32; 2],
+    readings: &lince_tools_spaces::shader::Readings,
 ) -> Result<lince_content::effect_preview::Adapted, String> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let effect = ext.selected(Some(id)).ok_or("Select an effect.")?;
-    let inputs = crate::effects::Inputs {
-        size: size.map(|v| v as f32),
-        quantity: nucleus::shader_effect::gpu_quantity(Some(quantity)),
-    };
+    let inputs = crate::effects::Inputs::new(size.map(|v| v as f32), nucleus::shader_effect::gpu_quantity(Some(quantity)))
+        .with_numeric(&numeric_values(effect, readings)?);
     let (program, steps) = match &effect.mode {
         Mode::Surface => (crate::effects::program(source, inputs), 0),
         Mode::Mesh(_) => return Err("Preview this mesh on its Record in a spatial workspace.".into()),
@@ -147,20 +146,23 @@ pub fn embedded(
 }
 
 pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, target: lince_tools_spaces::shader::Target<'_>,
-    catalog: &Json, effect: &str, source: &str, quantity: &str) -> Result<bool, String> {
+    catalog: &Json, effect: &str, source: &str, quantity: &str, readings: &lince_tools_spaces::shader::Readings) -> Result<bool, String> {
     use nucleus::shader_effect::spatial::Mode;
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
-    let mode = ext.selected(Some(effect)).ok_or("Select an effect")?.mode.clone();
+    let draft = ext.selected(Some(effect)).ok_or("Select an effect")?;
+    let mode = draft.mode.clone();
     let fx = w.ext::<crate::effects::Installed>().ok_or("The effect preview is unavailable")?;
     if matches!(mode, Mode::Volume(_)) && !crate::effects::volume::shown() {
         fx.castle_preview(w, owner, None);
         return Err("Volume previews are unavailable in this session".into());
     }
-    let value = quantity.parse::<f32>().ok().filter(|v|v.is_finite());
+    // Each authorized placement supplies its own size when this draft is shown.
+    let inputs = crate::effects::Inputs::new([0.0; 2], nucleus::shader_effect::gpu_quantity(Some(quantity)))
+        .with_numeric(&numeric_values(draft, readings)?);
     use lince_tools_spaces::shader::Target;
     Ok(match target {
-        Target::Local(record)=>fx.castle_preview(w,owner,Some((record,source.into(),value,mode))),
-        Target::Organ(organ,uid)=>fx.remote_castle_preview(w,owner,organ,uid,source.into(),value,mode),
+        Target::Local(record)=>fx.castle_preview(w,owner,Some((record,source.into(),inputs,mode))),
+        Target::Organ(organ,uid)=>fx.remote_castle_preview(w,owner,organ,uid,source.into(),inputs,mode),
     })
 }
 

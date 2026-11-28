@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn the_starter_program_passes_the_products_check_and_the_subsets() {
         nucleus::shader_effect::compile(STARTER).expect("the product's check");
-        let program = effects::program(STARTER, effects::Inputs { size: [320.0, 96.0], quantity: None });
+        let program = effects::program(STARTER, effects::Inputs::new([320.0, 96.0], None));
         if let Err(found) = lince_world::effect::check(&program, lince_world::effect::EffectMode::Flat) {
             panic!("{found:?}\n{program}");
         }

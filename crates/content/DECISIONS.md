@@ -1126,7 +1126,9 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   loaded machine; the figures under the lock are in the HANDOFF): before, 3.0–4.7 ms in one step
   (the O(n²) growth), then 0.5–1.0 ms in one step with the list made when the blocks arrive; after,
   warm 240–340 µs per step in 2–3 steps, cold 180–300 µs per step after a first step of 425–640 µs
-  (the first cold step's encoding is estimated, not yet measured). **Not done:** a cache of cuts
+  (the first cold step's encoding is estimated, not yet measured). **Under the lock** (22:27, quiet,
+  fast profile, after C-128's warmed glyphs; nine runs): cold, the longest step 291 µs [277–393] in
+  3–4 steps; warm 211 µs [154–250] in 2 steps — every step under 0.4 ms. **Not done:** a cache of cuts
   shared by two views of one body (RE-16's second cut, a worker's 0.95 ms; low value now that the
   cut is off the thread). Test `protocol`
   `a_long_lists_rows_come_in_steps_those_in_view_first`; the stage double records each step's time

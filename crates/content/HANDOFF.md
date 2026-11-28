@@ -69,6 +69,20 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`�
   keeps the name index only; `attach_reader()` attaches as a screen reader (texts' runs). Figures
   taken with `attach()` before C-130 include C-117's runs (about 12 µs per changed label).
 
+Round 10 figures (the measuring lock, 22:27, quiet by `wait-quiet.sh` after builds — load 12.9
+falling from 19, CPU 3.0–3.5 GHz, package 80–86 °C; fast profile, the stage double; binary built
+from the shared tree at `a221cd49` with others' uncommitted work outside the measured paths, kept
+with its tree record and raw runs in `target/next-content/measure/steps-20261127-2226/`; three
+invocations of three runs each: the median of nine, range in brackets):
+
+| What | Figure |
+| --- | --- |
+| A 2,000-block body's blocks landing in a 480 px list, cold (C-123) | longest step 291 µs [277–393], in 3–4 steps, 535–937 µs in all (before C-123: one step of 0.5–1.0 ms, 3.0–4.7 ms with the O(n²) growth) |
+| The same in a second view, warm | longest step 211 µs [154–250], in 2 steps, 242–451 µs in all |
+| A streamed reply's paragraph growing by a word, updated in place (C-128) | median 35.1 µs [28.5–48.0] per update (the cut and update 5.5–8.8, layout 13.6–21.6, encoding 9.5–15.0), p95 63–93 µs; made again 46.4 µs [34.4–65.2]; `05aa`: 20–50 µs |
+| One block edited in a 2,000-block body (C-126) | re-cut around the edit 42.9 µs [38.7–61.5]; the whole cut 2.10 ms [1.65–3.78] |
+| The 2,000-block document read upward, 300 wheel steps of 240 px | median 0.3–0.5 µs, p95 262–459 µs per wheel step (round 4: p95 299–491) |
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a
@@ -700,6 +714,33 @@ files (2 ignored).
   dropped by the emulator (a cluster cell, shaped once and cached, is not built); the grid does
   not follow the item's size yet (`Session::resize` exists; nothing calls it on `Configure`); no
   scrollback (`05k`: the Stage owns scrolling back).
+
+## Next steps, in order (after round 10, 2026-11-27)
+
+Round 10 did the queue's items 1–5 (C-122 runs, C-123 list steps, C-124 kept rows, C-125 field
+undo, C-126 recut, C-127 pasted pictures, C-128 streamed blocks) and C-129 (input in order), C-130
+(test protocol without runs). The tools are using them: Life's Karma Simulation on runs (the
+Program's adapter `runs.rs`, P-76), Records' one-line fields on `hold_field_history` and its
+description on `recut`, Boards' threads on `md_block_update`/`md_block_owned`/`recut`.
+
+1. **Shell's wire, as it lands** (agreed this round): `ShellRequest::Paste { item, seq, mimes }`
+   with the Stage's clipboard glue (shell makes the mechanical edits in `world.rs`/`harness.rs`;
+   afterwards the double may read the request's `mimes` instead of `World::paste_mimes`);
+   `ShellRequest::CardAnchors { owner, points: Vec<CardPoint { key, at, colour }> }` and
+   `AnchoredLayout.node` as a slot filled from a node handle like `Preview.slot` — add
+   `World::card_anchors(owner, node, points)`; the primary selection (`SetPrimary { id, mimes }`,
+   `PastePrimary { item, seq, mimes }`): a field whose selection becomes non-empty offers it, a
+   middle press in a field pastes it.
+2. **A label layout that resumes at its last line when its text only grew** (item 5's rest,
+   Boards' first ask): the streamed update is 35 µs median now, of which the label's whole layout is
+   14–22 µs for a long paragraph; keep the last line's first byte and the state there in
+   `TextLayout`, re-lay from it (word path only; Parley texts as before).
+3. **C-117's follow-up:** keep a label's Parley layout for its runs while a screen reader is
+   attached (each changed label is laid out twice today, about 12 µs more; C-130 took it out of
+   the test protocol's figures only).
+4. **C-116's follow-up:** release a composition's template when no item uses it.
+5. The Protein Area through `Tools::declare` (open question below); a cache of cuts shared by two
+   views of one body (low value since C-126).
 
 ## Next steps, in order (after round 9, 2026-11-26; the owner's priority: interface speed first)
 

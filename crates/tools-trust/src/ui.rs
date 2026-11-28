@@ -219,7 +219,7 @@ fn header(w: &mut World, col: NodeIdx, st: &St) {
         // 01: what can be stopped stops quickly. The state flips at once; the work ends at the
         // Cell's next check.
         let s = s2.clone();
-        look::button(w, row, "Stop", move |w| s.stop(w));
+        look::button(w, row, look::tr(look::Tr::Stop), move |w| s.stop(w));
     });
     let row = look::row(w, col, 8.0);
     ask_button(w, row, st, "Refresh identity choices", What::Context, J::Null);
@@ -256,7 +256,7 @@ fn tabs(w: &mut World, col: NodeIdx, st: &St) {
         let row = look::row(w, list, 10.0);
         for (i, name) in names.iter().enumerate() {
             let at = r * 5 + i;
-            let tab = look::button(w, row, name, move |w| w.set(section, at));
+            let tab = look::button(w, row, look::tr_text(name), move |w| w.set(section, at));
             w.effect(move |w| {
                 let selected = w.get(section) == at;
                 w.semantics(tab, Semantics { role: Role::Tab, name: Some((*name).into()), selected: Some(selected), ..Default::default() });

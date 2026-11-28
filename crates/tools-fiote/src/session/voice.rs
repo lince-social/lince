@@ -7,6 +7,7 @@ pub const INPUT: &str = "fiote.input ";
 #[derive(Serialize, Deserialize)]
 pub struct Command {
     pub owner: String,
+    pub view: String,
     pub microphone: Option<String>,
     pub speaker: Option<String>,
     pub op: Operation,
@@ -14,6 +15,7 @@ pub struct Command {
 #[derive(Serialize, Deserialize, Clone)]
 pub enum Operation {
     Devices,
+    EndConversation,
     Check,
     Example,
     Forget,
@@ -49,7 +51,8 @@ pub(super) struct State {
     automatic: bool,
     muted: bool,
     heard: String,
-    recovery: Option<Value>,
+    pub(super) recovery: Option<Value>,
+    pub(super) recovered: Option<String>,
     pub(super) summary: Value,
 }
 #[derive(Default)]
@@ -69,6 +72,7 @@ impl Panel {
         }
         let command = Command {
             owner: self.item.to_string(),
+            view: self.view.clone(),
             microphone: None,
             speaker: None,
             op: Operation::Forget,
@@ -100,6 +104,7 @@ impl Panel {
         }
         let cmd = Command {
             owner: self.item.to_string(),
+            view: self.view.clone(),
             microphone: st.mic.clone(),
             speaker: st.speaker.clone(),
             op,
@@ -127,7 +132,19 @@ impl Panel {
                     if let Some(Feedback::Listening(v)) =
                         progress.partial.as_ref().and_then(|r| r.get::<Feedback>())
                     {
-                        let unsent = v.get("unsent").filter(|x| !x.is_null()).cloned();
+                        let unsent = v
+                            .get("unsent")
+                            .filter(|x| {
+                                x.is_object()
+                                    && x["owner"] == v["owner"]
+                                    && x["generation"] == v["generation"]
+                                    && x["request"]["request_id"].as_str()
+                                        != p.voice.borrow().recovered.as_deref()
+                            })
+                            .cloned();
+                        if let Some(receipt) = v.get("receipt").filter(|r| r.is_object()) {
+                            p.observe_voice(w, receipt);
+                        }
                         if p.voice.borrow().recovery != unsent {
                             p.voice.borrow_mut().recovery = unsent;
                             w.notify(p.voice_changed.id);
@@ -323,7 +340,33 @@ fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         "Stop listening / cancel microphone check",
         |p, w| p.stop_voice(w, &p.jobs.input),
     );
+    p.button(w, body, "End voice conversation", |p, w| {
+        p.stop_voice(w, &p.jobs.output);
+        let command = Command {
+            owner: p.item.to_string(),
+            view: p.view.clone(),
+            microphone: None,
+            speaker: None,
+            op: Operation::EndConversation,
+        };
+        if let Ok(body) = serde_json::to_string(&command) {
+            let id = w.run(Some(p.item), None, &format!("{INPUT}{body}"));
+            let status = p.voice_status;
+            w.on_run_end(id, move |w, state| {
+                if w.rt.signal_alive(status.id)
+                    && let RunState::Failed(err) = state
+                {
+                    w.set(status, err.clone());
+                }
+                w.forget_run(id);
+            });
+        }
+    });
     if let Some(v) = st.recovery {
+        let recovery = v.clone();
+        p.button(w, body, "Recover unsent voice request", move |p, w| {
+            p.recover_voice(w, &recovery)
+        });
         let text = text(&v["request"], "text").to_owned();
         caption(w, body, &text);
         p.button(w, body, "Copy unsent request", move |_, w| {

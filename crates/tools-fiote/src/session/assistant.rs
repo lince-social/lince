@@ -85,6 +85,63 @@ fn mime(name: &str) -> &'static str {
     }
 }
 impl Panel {
+    pub(super) fn observe_voice(self: &Rc<Self>, w: &mut World, receipt: &Value) {
+        if *self.entry.receipt.borrow() != *receipt {
+            self.entry.receipt.replace(receipt.clone());
+            w.notify(self.entry_changed.id);
+            self.receive(
+                w,
+                Command::Inspect {
+                    view: self.view.clone(),
+                },
+            );
+        }
+    }
+    pub(super) fn recover_voice(self: &Rc<Self>, w: &mut World, recovery: &Value) {
+        let id = text(&recovery["request"], "request_id");
+        let receipt = self.entry.receipt.borrow();
+        let same = text(&receipt, "request_id") == id;
+        let reason = if self.entry.pending.get().is_some() {
+            Some("Wait for the current request to finish")
+        } else if same && receipt["message"].is_string() {
+            Some("This voice request was already delivered. Open its conversation.")
+        } else if recovery["uncertain"] == true
+            && !(same && receipt["state"] == "failed" && receipt["thread"].is_null())
+        {
+            Some("Delivery is uncertain. Inspect the original request before recovering its text.")
+        } else {
+            None
+        };
+        if let Some(reason) = reason {
+            w.set(self.voice_status, reason.into());
+            return;
+        }
+        let mut draft = self.value(w, "activation");
+        if !draft.is_empty() && !draft.ends_with('\n') {
+            draft.push_str("\n\n");
+        }
+        draft.push_str(text(&recovery["request"], "text"));
+        if draft.len() > 65_536 {
+            w.set(
+                self.voice_status,
+                "Shorten the draft before recovering voice text".into(),
+            );
+            return;
+        }
+        if let Some(edit) = self.drafts.borrow_mut().get_mut("activation") {
+            if let Some(n) = edit.live {
+                w.set_field_text(n, &draft);
+            }
+            edit.text = draft;
+        }
+        self.voice.borrow_mut().recovered = Some(id.into());
+        self.voice.borrow_mut().recovery = None;
+        w.notify(self.voice_changed.id);
+        w.set(
+            self.voice_status,
+            "Voice text added to the draft for review".into(),
+        );
+    }
     pub(super) fn pick(&self, w: &mut World, pick: Pick) {
         self.entry.pick.set(Some(pick));
         w.pick_file(

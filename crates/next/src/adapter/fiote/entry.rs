@@ -44,6 +44,53 @@ impl Entries {
             gates: Default::default(),
         }
     }
+    fn gate(&self, key: &str) -> Result<Arc<Gate>, String> {
+        let mut gates = self
+            .gates
+            .lock()
+            .map_err(|_| "Assistant entry storage is busy")?;
+        gates.retain(|_, g| g.strong_count() > 0);
+        let gate = gates.get(key).and_then(Weak::upgrade).unwrap_or_default();
+        gates.insert(key.to_owned(), Arc::downgrade(&gate));
+        Ok(gate)
+    }
+    /// Persist a receipt reported by the local listening service. An uncertain admission stays
+    /// inspectable by its original identity even if the user closes the view.
+    pub(super) async fn remember(
+        &self,
+        view: &str,
+        request: String,
+        target: Option<String>,
+    ) -> Result<(), String> {
+        let base = self
+            .base
+            .clone()
+            .ok_or("Assistant request storage is unavailable")?;
+        let key = nucleus::message::digest(view.as_bytes());
+        let gate = self.gate(&key)?;
+        let _lock = gate.lock().await;
+        tokio::task::spawn_blocking(move || {
+            let dir = private(&base)?;
+            let path = format!("{key}.json");
+            if read(&dir, &path)?.is_some_and(|s| s.request_id == request) {
+                return Ok(());
+            }
+            write(
+                &dir,
+                &path,
+                &Saved {
+                    request_id: request,
+                    fingerprint: String::new(),
+                    resolved: true,
+                    destination: target.clone(),
+                    target,
+                },
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+    }
     pub(super) async fn run(&self, cell: CellRuntime, cmd: Command) -> Outcome {
         let host = cell
             .fiote
@@ -59,16 +106,7 @@ impl Entries {
             return Ok(Some(Reply::new(Answer::Directory(page))));
         }
         let key = nucleus::message::digest(view.as_bytes());
-        let gate = {
-            let mut gates = self
-                .gates
-                .lock()
-                .map_err(|_| "Assistant entry storage is busy")?;
-            gates.retain(|_, g| g.strong_count() > 0);
-            let gate = gates.get(&key).and_then(Weak::upgrade).unwrap_or_default();
-            gates.insert(key.clone(), Arc::downgrade(&gate));
-            gate
-        };
+        let gate = self.gate(&key)?;
         let _lock = gate.lock().await;
         let base = self
             .base

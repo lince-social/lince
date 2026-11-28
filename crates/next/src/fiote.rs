@@ -43,6 +43,20 @@ fn fields(record: &str, thread: &str) -> crate::saving::Settings {
         ("fiote.thread".into(), Value::Text(thread.into())),
     ]
 }
+pub fn restore_colors(w: &mut World, item: ItemId, saved: &[(Text, Value)]) {
+    let Some(colors) = saved.iter().find_map(|(key, value)| match value {
+        Value::Text(s) if &**key == "fiote.colors" => {
+            serde_json::from_str::<lince_tools_fiote::character::Palette>(s).ok()
+        }
+        _ => None,
+    }) else {
+        return;
+    };
+    if let Some(c) = w.ext::<lince_tools_fiote::character::Character>() {
+        let local = c.local(w, item);
+        w.set(local, Some(colors));
+    }
+}
 fn declare(
     w: &mut World,
     item: ItemId,
@@ -83,6 +97,9 @@ fn declare(
             },
         )
     });
+    if text("fiote.open") == "account" {
+        panel.open_account(w);
+    }
     w.add_item(item, title, panel.builder());
     crate::saving::watch(
         w,
@@ -98,7 +115,76 @@ fn declare(
     );
     true
 }
+struct ThreadAgent {
+    panel: Rc<Panel>,
+    source: Option<Text>,
+}
+impl lince_tools_boards::threads::ThreadAgent for ThreadAgent {
+    fn watch(&self, w: &mut World) {
+        self.panel.watch(w);
+    }
+    fn controls(&self, w: &mut World, parent: lince_content::rows::NodeIdx) {
+        self.panel.thread_controls(w, parent);
+    }
+    fn commands(&self, w: &mut World) -> Vec<(String, String, String, String)> {
+        self.panel.commands(w)
+    }
+    fn account(&self, w: &mut World) {
+        let (record, thread) = self.panel.target();
+        open(w, &record, &thread, self.source.as_ref(), true);
+    }
+}
+fn open(w: &mut World, record: &str, thread: &str, source: Option<&Text>, account: bool) {
+    let placement = new_placement(
+        Content::Native { kind: KIND.into() },
+        [0., 0.],
+        SIZE,
+        "Fiote",
+    );
+    let mut settings = fields(record, thread);
+    if account {
+        settings.push(("fiote.open".into(), Value::Text("account".into())));
+    }
+    if let Some(cell) = source {
+        settings.push((crate::practice::KEY.into(), Value::Text(cell.clone())));
+    }
+    store::add(
+        w,
+        vec![NewItem {
+            placement,
+            area: None,
+            settings,
+        }],
+    );
+}
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
+    w.set_ext(Rc::new(lince_tools_fiote::session::Browser(Rc::new(move|w,url,status|{
+        let host=url.strip_prefix("https://").or_else(||url.strip_prefix("http://"))
+            .and_then(|s|s.split(['/', '?','#']).next()).filter(|host|!host.is_empty());
+        if host.is_none() || url.len()>16_384 || url.chars().any(|c|c.is_control() || c.is_whitespace() || c=='\\') {
+            w.set(status,"This sign-in address cannot be opened".into());return;
+        }
+        let poster=w.poster();let url=url.to_owned();
+        let launched=std::thread::Builder::new().name("fiote-browser".into()).spawn(move||{
+            let opened=std::process::Command::new("xdg-open").arg(url).stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s|s.success());
+            poster.post(move|w|if w.rt.signal_alive(status.id){w.set(status,if opened {"Continue sign-in in the browser"}else{"Could not open the browser. Copy the private address to continue."}.into());});
+        });
+        if launched.is_err(){w.set(status,"Could not start the browser launcher".into());}
+    }))));
+    let records = uids.clone();
+    w.set_ext(Rc::new(lince_tools_boards::threads::AgentHost(Rc::new(
+        move |w, item, record, thread| {
+            let ids = records.lock().unwrap_or_else(PoisonError::into_inner);
+            let uid = ids.uid(record)?;
+            let thread = ids.uid(thread)?;
+            let panel = Panel::new(w, item, uid, thread, uid);
+            Some(Rc::new(ThreadAgent {
+                panel,
+                source: ids.source(record).cloned(),
+            }))
+        },
+    ))));
     let ids = uids.clone();
     w.set_ext(Rc::new(lince_tools_fiote::session::Conversations(Rc::new(
         move |w, parent, item, uid, thread, changed| {
@@ -148,24 +234,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
             };
             let cell = ids.source(record).cloned();
             lince_controls::look::button(w, root, "Fiote", move |w| {
-                let placement = new_placement(
-                    Content::Native { kind: KIND.into() },
-                    [0., 0.],
-                    SIZE,
-                    "Fiote",
-                );
-                let mut settings = fields(&uid, "");
-                if let Some(cell) = &cell {
-                    settings.push((crate::practice::KEY.into(), Value::Text(cell.clone())));
-                }
-                store::add(
-                    w,
-                    vec![NewItem {
-                        placement,
-                        area: None,
-                        settings,
-                    }],
-                );
+                open(w, &uid, "", cell.as_ref(), false);
             });
         },
     ))));

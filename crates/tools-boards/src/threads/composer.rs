@@ -446,6 +446,12 @@ pub(super) fn send(w: &mut World, st: &Rc<St>) {
         w.set(c.note, Arc::from("Sending is not available in this step"));
         return;
     }
+    if text.trim() == "/login" && attached.is_empty() && !w.peek(c.literal).unwrap_or(false)
+        && let Some(agent)=w.peek(st.agent).flatten() {
+        agent.account(w);
+        kit::set_field_text(w,field,"");
+        return;
+    }
     let links = c.links.borrow().clone();
     if links.len() > mentions::MAX_MENTIONS {
         w.set(c.note, Arc::from("Use at most 16 mentions in one message."));

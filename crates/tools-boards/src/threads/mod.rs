@@ -43,6 +43,15 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// The Program supplies a Fiote conversation for the selected thread. Its status is requested
+/// only while the account controls or the command chooser are open.
+pub struct AgentHost(pub Rc<dyn Fn(&mut World, ItemId, RecordId, RecordId)->Option<Rc<dyn ThreadAgent>>>);
+pub trait ThreadAgent {
+    fn watch(&self,w:&mut World);
+    fn controls(&self,w:&mut World,parent:NodeIdx);
+    fn commands(&self,w:&mut World)->Vec<(String,String,String,String)>;
+    fn account(&self,w:&mut World);
+}
 /// Messages fetched per page (T7).
 pub const PAGE: u32 = 50;
 /// Characters a message holds (T35), and a private one (T80).
@@ -140,6 +149,8 @@ pub(crate) struct St {
     /// Open transcripts: (tool-call message, transcript thread, its subscription) (T74).
     pub transcripts: Signal<Vec<(RecordId, RecordId, SubId)>>,
     pub composer: composer::Composer,
+    agent: Signal<Option<Rc<dyn ThreadAgent>>>,
+    agent_commands: Signal<bool>,
     pub pick: RefCell<Option<Pick>>,
     pub open_record: EventName,
     /// The section's scope: named events leave from it.
@@ -235,6 +246,8 @@ pub fn threads_at(w:&mut World,item:ItemId,parent:NodeIdx,def:ThreadsDef,outbox:
         _ => false,
     });
     let st = Rc::new(St {
+        agent:w.signal(None),
+        agent_commands:w.signal(false),
         def,
         item,
         outbox,
@@ -395,6 +408,21 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             crate::communication::call_bar(w, bar, t);
         }
     });
+    if let Some(host)=w.ext::<AgentHost>() {
+        let s=st.clone();
+        w.effect(move|w|{
+            let thread=w.get(s.shown);
+            let provider=thread.and_then(|thread|(host.0)(w,s.item,s.def.record,thread));
+            w.set_always(s.agent,provider.clone());
+            let Some(provider)=provider else{return};
+            let open=w.signal(false);
+            kit::button(w,bar,"Fiote conversation settings", move|w|{let active=w.peek(open).unwrap_or(false);w.set(open,!active);});
+            let view=provider.clone();
+            let commands=s.agent_commands;
+            w.effect(move|w|{let settings=w.get(open);let chooser=w.get(commands);if settings||chooser {view.watch(w);}});
+            w.effect(move|w|{if w.get(open){provider.controls(w,bar);}});
+        });
+    }
     messages(w, col, st);
     composer::composer(w, col, st);
 }

@@ -123,6 +123,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, status: &Status)
         );
     }
     if let Some(url) = s["login_url"].as_str() {
+        p.browser(w, body, "Open browser login", url);
         let url = url.to_owned();
         p.button(w, body, "Copy login URL", move |_, w| w.copy_text(&url));
     }
@@ -175,10 +176,96 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, status: &Status)
     ] {
         p.button(w,body,label,move|p,w|{let parent=p.value(w,"parent");p.call(w,"Behavior",p.fields(json!({"prompt_parent":(!parent.is_empty()).then_some(parent),"run_assigned":enabled})));});
     }
+    let record = p.record.borrow().clone();
+    p.send_button(
+        w,
+        body,
+        "Run now",
+        "Activate",
+        p.fields(json!({"value":"1","request_id":""})),
+    );
+    p.send_button(
+        w,
+        body,
+        "Refresh activations",
+        "Inspect",
+        p.fields(json!({})),
+    );
+    p.confirm(
+        w,
+        body,
+        "Stop current and pending runs",
+        "CancelActivations",
+        p.fields(json!({})),
+    );
+    for activation in array(&s["activations"]) {
+        caption(
+            w,
+            body,
+            &format!(
+                "{} · {} · {} · {}",
+                text(activation, "request_id"),
+                text(activation, "value"),
+                text(activation, "state"),
+                text(activation, "detail")
+            ),
+        );
+        caption(w, body, text(activation, "cause"));
+        p.conversation_button(
+            w,
+            body,
+            "Open activation thread",
+            &record,
+            text(activation, "thread"),
+        );
+    }
+    for delegated in array(&s["handoffs"]) {
+        caption(
+            w,
+            body,
+            &format!(
+                "{} · {} · {}",
+                text(delegated, "target"),
+                text(delegated, "state"),
+                text(delegated, "detail")
+            ),
+        );
+        let thread = text(delegated, "thread");
+        p.conversation_button(
+            w,
+            body,
+            "Open delegated conversation",
+            text(delegated, "target"),
+            thread,
+        );
+        if !thread.is_empty() {
+            p.send_button(
+                w,
+                body,
+                "Stop delegated Fiote",
+                "StopChild",
+                p.fields(json!({"thread":thread})),
+            );
+        }
+    }
+    for parent in array(&s["fiotes"])
+        .iter()
+        .filter(|f| text(f, "record") != record)
+    {
+        p.send_button(
+            w,
+            body,
+            &format!("Use instructions from {}", text(parent, "title")),
+            "Behavior",
+            p.fields(json!({"run_assigned":run,"prompt_parent":parent["record"]})),
+        );
+    }
     for task in array(&s["tasks"]) {
         look::label(w, body, look::BODY, look::INK, text(task, "title"));
         caption(w, body, text(task, "detail"));
         let thread = text(task, "thread");
+        caption(w, body, text(task, "state"));
+        p.conversation_button(w, body, "Open task thread", &record, thread);
         p.send_button(
             w,
             body,
@@ -208,6 +295,22 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, status: &Status)
     for src in array(&s["instructions"]) {
         look::label(w, body, look::BODY, look::INK, text(src, "title"));
         caption(w, body, text(src, "body"));
+    }
+    let pinned = &s["session"];
+    if pinned["changed"] == true {
+        caption(
+            w,
+            body,
+            "The pinned instructions have changed since this conversation started.",
+        );
+    }
+    for source in array(&pinned["sources"]) {
+        caption(
+            w,
+            body,
+            &format!("{} · {}", text(source, "title"), text(source, "revision")),
+        );
+        caption(w, body, text(source, "body"));
     }
     caption(w, body, text(s, "instruction_error"));
     for thread in array(&s["running"]).iter().filter_map(Value::as_str) {

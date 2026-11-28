@@ -24,6 +24,8 @@ use std::{
     sync::Arc,
 };
 
+/// A private sign-in URL goes directly to the browser on the user's click.
+pub struct Browser(pub Rc<dyn Fn(&mut World, &str, Signal<Arc<str>>)>);
 /// The Program resolves both uids inside the dashboard's Cell.
 pub type ConversationTab = Rc<dyn Fn(&mut World, String)>;
 pub type ConversationView = dyn Fn(&mut World, NodeIdx, ItemId, &str, &str, ConversationTab);
@@ -170,6 +172,12 @@ impl Panel {
     fn call(self: &Rc<Self>, w: &mut World, name: &str, fields: Value) {
         self.request(w, PREFIX, named(name, fields));
     }
+    fn browser(self: &Rc<Self>, w: &mut World, body: NodeIdx, label: &str, url: &str) {
+        let url = url.to_owned();
+        if let Some(browser) = w.ext::<Browser>() {
+            self.button(w, body, label, move |p, w| (browser.0)(w, &url, p.status));
+        }
+    }
     fn send_button(
         self: &Rc<Self>,
         w: &mut World,
@@ -230,6 +238,7 @@ impl Panel {
         let p = self.clone();
         w.on_run_end(id, move |w, state| {
             p.busy.set(false);
+            w.forget_run(id);
             if !w.rt.signal_alive(p.status.id) {
                 return;
             }
@@ -268,7 +277,101 @@ impl Panel {
             w.notify(self.redraw.id);
         }
     }
-    fn watch(self: &Rc<Self>, w: &mut World) {
+    pub fn open_account(&self, w: &mut World) {
+        w.set(self.page, Page::Connections);
+    }
+
+    /// The chooser reacts to a connected session's advertised commands for this thread only.
+    pub fn commands(&self, w: &mut World) -> Vec<(String, String, String, String)> {
+        w.get(self.redraw);
+        let data = self.data.borrow();
+        let Some(data) = data.as_ref() else {
+            return vec![];
+        };
+        let s = &data.visible;
+        let session = &s["agent_session"];
+        if session["connected"] != true || text(session, "thread") != *self.thread.borrow() {
+            return vec![];
+        }
+        let uid = text(s, "record");
+        let title = array(&s["fiotes"])
+            .iter()
+            .find(|f| text(f, "record") == uid)
+            .map_or(uid, |f| text(f, "title"));
+        array(&session["state"]["commands"])
+            .iter()
+            .filter_map(|command| {
+                let name = text(command, "name");
+                if name.is_empty()
+                    || name.len() > 128
+                    || !name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-.:".contains(&b))
+                {
+                    return None;
+                }
+                let hint = text(&command["input"], "hint");
+                let description = [text(command, "description"), hint]
+                    .into_iter()
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                Some((
+                    name.into(),
+                    format!("Agent · {title}"),
+                    description,
+                    format!("/agent:{name}"),
+                ))
+            })
+            .collect()
+    }
+    pub fn thread_controls(self: &Rc<Self>, w: &mut World, body: NodeIdx) {
+        let note = self.status;
+        look::status(w, body, "Fiote conversation status", move |w| w.get(note));
+        let p = self.clone();
+        w.effect(move |w| {
+            w.get(p.redraw);
+            let data = p.data.borrow().clone();
+            let Some(data) = data else { return };
+            let thread = p.thread.borrow().clone();
+            if data.visible["agent"].is_null() {
+                caption(
+                    w,
+                    body,
+                    "Direct-model settings are available in Fiote setup.",
+                );
+            } else {
+                agent::session(&p, w, body, &data.visible);
+            }
+            for (label, cmd) in [
+                ("Open conversation tools", "OpenTools"),
+                ("Close conversation tools", "CloseTools"),
+            ] {
+                p.send_button(w, body, label, cmd, p.fields(json!({"thread":thread})));
+            }
+            if let Some(connection) = array(&data.visible["tool_connections"])
+                .iter()
+                .find(|c| text(c, "thread") == thread)
+            {
+                caption(w, body, text(connection, "url"));
+                if let Some(token) = data.tokens.get(&thread) {
+                    let token = token.clone();
+                    let url=text(connection,"url").to_owned();
+                    let secret=token.clone();
+                    p.button(w,body,"Copy MCP connection",move|_,w|{
+                        let config=json!({"type":"http","name":"lince","url":url,"headers":[{"name":"Authorization","value":format!("Bearer {secret}")}]});
+                        w.copy_text(&config.to_string());
+                    });
+                    p.button(w, body, "Copy private tool token", move |_, w| {
+                        w.copy_text(&token)
+                    });
+                }
+            }
+        });
+        questions::mount(self, w, body);
+    }
+
+    pub fn watch(self: &Rc<Self>, w: &mut World) {
         let panel = self.clone();
         w.effect(move |w| {
             let page = w.get(panel.page);
@@ -372,6 +475,28 @@ impl Panel {
                     .to_owned()
             })
             .unwrap_or_default()
+    }
+    fn conversation_button(
+        self: &Rc<Self>,
+        w: &mut World,
+        body: NodeIdx,
+        label: &str,
+        record: &str,
+        thread: &str,
+    ) {
+        if record.is_empty() || thread.is_empty() {
+            return;
+        }
+        let (record, thread) = (record.to_owned(), thread.to_owned());
+        self.button(w, body, label, move |p, w| {
+            if *p.record.borrow() != record {
+                p.choose(w, &record);
+            }
+            p.thread.replace(thread.clone());
+            w.notify(p.conversation.id);
+            w.notify(p.target_changed.id);
+            w.set(p.page, Page::Conversations);
+        });
     }
     fn choose(self: &Rc<Self>, w: &mut World, record: &str) {
         if self.busy.get() {

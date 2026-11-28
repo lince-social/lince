@@ -37,7 +37,12 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
         .fiote
         .as_ref()
         .ok_or("Fiote is unavailable in this Cell")?;
-    let request = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    let mut request = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    if let cell::FioteRequest::Activate { request_id, .. } = &mut request
+        && request_id.is_empty()
+    {
+        *request_id = nucleus::new_uid("fiote-run");
+    }
     let status = transport::fiote::Service::handle(&**host, request).await?;
     Ok(Some(Reply::new(snapshot(status)?)))
 }
@@ -58,8 +63,9 @@ impl Adapter {
                 .map_err(|e| e.to_string());
             let cell = self.runtime.clone();
             let voice = self.voice.clone();
+            let entries = self.entries.clone();
             self.runs.start(id, false, move |ctx| {
-                Box::pin(async move { voice.run(cell, op?, ctx).await })
+                Box::pin(async move { voice.run(cell, op?, ctx, entries).await })
             });
             return true;
         }

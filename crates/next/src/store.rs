@@ -343,6 +343,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
 pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     let Some(p) = w.ext::<Placing>() else { return };
     let title = n.placement.summary.title.to_string();
+    crate::fiote::restore_colors(w, item, &n.settings);
     if let Some(source) = crate::practice::item_source(w, n.placement.workspace, &n.settings) {
         w.store.cell_sources.insert(item, source);
     }

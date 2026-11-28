@@ -42,7 +42,13 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
 }
 fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, question: &Value) {
     let id = text(question, "id");
-    look::label(w, body, look::SMALL, look::MUTED, "Private agent interaction");
+    look::label(
+        w,
+        body,
+        look::SMALL,
+        look::MUTED,
+        "Private agent interaction",
+    );
     look::label(w, body, look::BODY, look::INK, text(question, "prompt"));
     let form = if question["schema"].is_null() {
         Ok(None)
@@ -58,22 +64,20 @@ fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, question: &Value) {
             caption(w, body, &format!("Destination · {host}"));
         }
         let url = url.to_owned();
-        let link = w.ext::<lince_content::markdown::OpenLink>();
-        if let Some(link) = link {
-            let url = url.clone();
-            let widget = look::button(w, body, "Open requested page", |_| {});
-            w.on_click(
-                widget,
-                lince_content::rows::Action::Fn(Rc::new(move |w, node| (link.0)(w, node, &url))),
-            );
-        }
+        p.browser(w, body, "Open requested page", &url);
         {
             p.button(w, body, "Copy requested URL", move |_, w| w.copy_text(&url));
         }
     }
     let qid = id.to_owned();
-    if let Ok(form) = form && (form.is_some() || question["url"].is_string()) {
-        let label = if form.is_some() { "Submit answers" } else { "Continue after browser interaction" };
+    if let Ok(form) = form
+        && (form.is_some() || question["url"].is_string())
+    {
+        let label = if form.is_some() {
+            "Submit answers"
+        } else {
+            "Continue after browser interaction"
+        };
         p.button(w, body, label, move |p, w| {
             let content = match &form {
                 None => None,

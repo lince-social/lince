@@ -42,17 +42,14 @@ impl Drop for Session {
         let owner = self.owner.clone();
         if let Ok(h) = tokio::runtime::Handle::try_current() {
             h.spawn(async move {
-                if let Ok(s) = host.handle(Request::Inspect).await
-                    && s.listening.enabled
-                    && s.listening.owner.as_ref() == Some(&owner)
-                {
-                    let _ = host
-                        .handle(Request::StopListening {
-                            owner,
-                            generation: s.listening.generation,
-                        })
-                        .await;
-                }
+                // This owner is unique to this run. Generation zero also cancels a pending
+                // startup and a generation that was paused when its view closed.
+                let _ = host
+                    .handle(Request::StopListening {
+                        owner,
+                        generation: 0,
+                    })
+                    .await;
             });
         }
     }
@@ -66,6 +63,9 @@ pub(super) async fn listen(
     mode: String,
     target: Option<String>,
     routing: bool,
+    entries: super::Entries,
+    view: &str,
+    restart: &std::sync::atomic::AtomicBool,
 ) -> Result<Feedback, String> {
     let mode = match mode.as_str() {
         "Wake" => ListeningMode::Wake,
@@ -78,17 +78,29 @@ pub(super) async fn listen(
         host: host.clone(),
         owner: owner.clone(),
     };
-    let mut saved = host
-        .handle(Request::StartListening {
-            mode,
-            owner: owner.clone(),
-            target,
-            routing,
-        })
-        .await?;
-    let generation = saved.listening.generation;
+    let start = Request::StartListening {
+        mode,
+        owner: owner.clone(),
+        target,
+        routing,
+    };
+    let mut saved = host.handle(start.clone()).await?;
+    let mut generation = saved.listening.generation;
     let mut poll = Instant::now();
+    let mut published = None;
+    let mut remembered = None;
     loop {
+        if restart.swap(false, Ordering::AcqRel) {
+            host.handle(Request::StopListening {
+                owner: owner.clone(),
+                generation,
+            })
+            .await?;
+            saved = host.handle(start.clone()).await?;
+            generation = saved.listening.generation;
+            published = None;
+            remembered = None;
+        }
         if !saved.listening.enabled
             || saved.listening.owner.as_ref() != Some(&owner)
             || saved.listening.generation != generation
@@ -112,6 +124,8 @@ pub(super) async fn listen(
                     generation,
                 })
                 .await?;
+            generation = saved.listening.generation;
+            published = None;
             continue;
         }
         let mut gate = if mode == ListeningMode::Wake {
@@ -131,7 +145,7 @@ pub(super) async fn listen(
         let mut samples = input.ready().await?;
         note(ctx, &saved.listening.detail);
         loop {
-            if voice.speaking().load(Ordering::Acquire) {
+            if restart.load(Ordering::Acquire) || voice.speaking().load(Ordering::Acquire) {
                 break;
             }
             if !saved.listening.enabled
@@ -143,6 +157,7 @@ pub(super) async fn listen(
             if let Some(g) = &mut gate {
                 g.set_conversation(saved.listening.conversation.is_some());
             }
+            let mut changed = published.is_none();
             for block in samples.chunks(16000) {
                 let events = if let Some(g) = &mut gate {
                     g.push(block)?
@@ -197,22 +212,45 @@ pub(super) async fn listen(
                     }
                     saved = host.handle(request).await?;
                     poll = Instant::now();
+                    changed = true;
                 }
             }
             if poll.elapsed() >= Duration::from_millis(400) {
                 let next = host.handle(Request::Inspect).await?;
-                if next.listening.detail != saved.listening.detail
-                    || next.listening.unsent.is_some()
+                saved = next;
+                changed = true;
+                poll = Instant::now();
+            }
+            if changed
+                && saved.listening.owner.as_ref() == Some(&owner)
+                && saved.listening.generation == generation
+            {
+                let receipt = saved
+                    .listening
+                    .receipt
+                    .as_ref()
+                    .map(|r| (r.request_id.clone(), Some(r.target.clone())));
+                let uncertain = saved
+                    .listening
+                    .unsent
+                    .as_ref()
+                    .filter(|r| r.uncertain && r.owner == owner && r.generation == generation)
+                    .map(|r| (r.request.request_id.clone(), r.request.target.clone()));
+                if let Some((id, target)) = uncertain.or(receipt)
+                    && remembered.as_ref() != Some(&id)
                 {
-                    let state = serde_json::to_value(&next.listening).map_err(|e| e.to_string())?;
+                    entries.remember(view, id.clone(), target).await?;
+                    remembered = Some(id);
+                }
+                let state = serde_json::to_value(&saved.listening).map_err(|e| e.to_string())?;
+                if published.as_ref() != Some(&state) {
                     ctx.progress(Progress {
-                        note: Some(next.listening.detail.clone().into()),
-                        partial: Some(Reply::new(Feedback::Listening(state))),
+                        note: Some(saved.listening.detail.clone().into()),
+                        partial: Some(Reply::new(Feedback::Listening(state.clone()))),
                         ..Default::default()
                     });
+                    published = Some(state);
                 }
-                saved = next;
-                poll = Instant::now();
             }
             samples = input.next().await?;
             if let Some(end) = gate.as_ref().and_then(Gate::deadline)

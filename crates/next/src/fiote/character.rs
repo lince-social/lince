@@ -218,6 +218,31 @@ impl Portrait for Host {
         w.media(parent, size, Visual::NONE, &source, ImageFit::Contain)
     }
 
+    fn save_color(&self, w: &mut World, item: lince_wire::ItemId, palette: Option<Palette>) {
+        let Some(adder) = w
+            .ext::<crate::store::Placing>()
+            .and_then(|p| p.adder.clone())
+        else {
+            return;
+        };
+        let value = palette
+            .and_then(|p| serde_json::to_string(&p).ok())
+            .map(|s| lince_scene::Value::Text(s.into()));
+        let save = adder.clone();
+        adder.pids(
+            vec![item],
+            Box::new(move |ids| {
+                if let Some(Some(pid)) = ids.first() {
+                    save.save(vec![lince_scene::SceneOp::Setting {
+                        pid: *pid,
+                        key: "fiote.colors".into(),
+                        value,
+                    }]);
+                }
+            }),
+        );
+    }
+
     fn save(&self, w: &mut World, p: Preferences, palette: Palette) {
         if self.tx.send(Job::Save(p, palette)).is_err()
             && let Some(c) = w.ext::<Character>()

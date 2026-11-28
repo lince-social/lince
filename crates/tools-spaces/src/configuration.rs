@@ -25,6 +25,7 @@ enum Page {
     Storage,
     Contacts,
     Fiote,
+    Map,
 }
 
 #[derive(Clone, Copy)]
@@ -497,9 +498,13 @@ impl Panel {
                     w.set(sig, page);
                 });
             }
+            if w.ext::<lince_tool_hosts::MapSettings>().is_some() {
+                let sig = panel.page;
+                look::button(w, row, "Map settings", move |w| w.set(sig, Page::Map));
+            }
             if w.ext::<lince_tool_hosts::FioteAppearance>().is_some() {
-                let sig=panel.page;
-                look::button(w,row,"Fiote appearance",move|w|w.set(sig,Page::Fiote));
+                let sig = panel.page;
+                look::button(w, row, "Fiote appearance", move |w| w.set(sig, Page::Fiote));
             }
             panel.button(w, row, Tr::Refresh.text(), |_, _| Ok(Request::Refresh));
             let status = panel.status;
@@ -518,9 +523,32 @@ impl Panel {
                         Page::Discovery => this.discovery(w, body, &data),
                         Page::Storage => this.storage(w, body, &data.storage),
                         Page::Contacts => this.contacts(w, body, &data),
-                        Page::Fiote => if let Some(part)=w.ext::<lince_tool_hosts::FioteAppearance>() {(part.0)(w,body);},
+                        Page::Fiote | Page::Map => (),
                     }
                 });
+            });
+            // Nested tools keep their own drafts and subscriptions when the Cell status redraws.
+            let page = panel.page;
+            w.effect(move |w| match w.get(page) {
+                Page::Map => {
+                    if let Some(part) = w.ext::<lince_tool_hosts::MapSettings>() {
+                        (part.0)(w, body);
+                    }
+                }
+                Page::Fiote => {
+                    if let Some(part) = w.ext::<lince_tool_hosts::FioteAppearance>() {
+                        (part.0)(w, body);
+                    }
+                }
+                Page::Storage => {
+                    if let Some(part) = w.ext::<lince_tool_hosts::OwnerBackup>() {
+                        (part.0)(w, body);
+                    }
+                    if let Some(part) = w.ext::<lince_tool_hosts::SyncControls>() {
+                        (part.0)(w, body);
+                    }
+                }
+                _ => (),
             });
             if !panel.opened.replace(true) {
                 panel.request(w, Request::Refresh);

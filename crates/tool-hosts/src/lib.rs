@@ -211,6 +211,13 @@ pub struct VisibilityControls(pub Rc<ForRecord>);
 pub struct FioteControls(pub Rc<ForRecord>);
 pub struct FioteAppearance(pub Rc<ForPage>);
 
+/// Map display and location preferences, shared with the Cell configuration screen.
+pub struct MapSettings(pub Rc<ForPage>);
+/// Owner backup export and restore, mounted on the Storage page.
+pub struct OwnerBackup(pub Rc<ForPage>);
+/// The Sync Castle embedded in the Cell's Storage page.
+pub struct SyncControls(pub Rc<ForPage>);
+
 /// The call of a part built for one Area of Influence: `(world, parent, area)` builds it under
 /// `parent` for the Area whose item is `area`.
 pub type ForArea = dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId);

@@ -2,6 +2,7 @@
 //! assets, preferences file and media producer. Content only declares demand for a portrait.
 pub mod behavior;
 pub mod palette;
+use lince_content::vocab::ItemId;
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::{NodeIdx, Role, Semantics},
@@ -11,7 +12,7 @@ use lince_content::{
 use lince_controls::look;
 pub use palette::Palette;
 use serde::{Deserialize, Serialize};
-use std::{rc::Rc, sync::Arc};
+use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -38,6 +39,7 @@ impl Preferences {
 pub trait Portrait {
     fn draw(&self, w: &mut World, parent: NodeIdx, palette: Palette, animated: bool) -> NodeIdx;
     fn save(&self, w: &mut World, preferences: Preferences, palette: Palette);
+    fn save_color(&self, w: &mut World, item: ItemId, palette: Option<Palette>);
 }
 
 pub struct Character {
@@ -45,6 +47,7 @@ pub struct Character {
     pub palette: Signal<Palette>,
     pub status: Signal<Arc<str>>,
     pub editing: Signal<bool>,
+    local: RefCell<HashMap<ItemId, Signal<Option<Palette>>>>,
     host: Rc<dyn Portrait>,
 }
 
@@ -67,17 +70,40 @@ impl Character {
             palette: w.signal(palette),
             status: w.signal(error.unwrap_or_default().into()),
             editing: w.signal(false),
+            local: Default::default(),
             host,
         });
         w.set_ext(character);
     }
 
-    pub fn avatar(w: &mut World, parent: NodeIdx) {
+    pub fn local(&self, w: &mut World, item: ItemId) -> Signal<Option<Palette>> {
+        if let Some(&s) = self.local.borrow().get(&item) {
+            return s;
+        }
+        let owner = w.kept_scope(item);
+        let signal = w.within(owner, |w| {
+            w.on_cleanup(move |w| {
+                if let Some(c) = w.ext::<Self>() {
+                    c.local.borrow_mut().remove(&item);
+                }
+            });
+            w.signal(None)
+        });
+        self.local.borrow_mut().insert(item, signal);
+        signal
+    }
+
+    fn avatar(
+        w: &mut World,
+        parent: NodeIdx,
+        editing: Signal<bool>,
+        local: Signal<Option<Palette>>,
+    ) {
         let Some(character) = w.ext::<Self>() else {
             return;
         };
         w.effect(move |w| {
-            let palette = w.get(character.palette);
+            let palette = w.get(local).unwrap_or_else(|| w.get(character.palette));
             let preferences = w.get(character.preferences);
             let image = character
                 .host
@@ -90,7 +116,6 @@ impl Character {
                     ..Default::default()
                 },
             );
-            let editing = character.editing;
             w.on_click(
                 image,
                 lince_content::rows::Action::Fn(Rc::new(move |w, _| {
@@ -105,10 +130,20 @@ impl Character {
         let Some(character) = w.ext::<Self>() else {
             return;
         };
+        Self::editor(w, parent, character.clone(), character.editing, None);
+    }
+    fn editor(
+        w: &mut World,
+        parent: NodeIdx,
+        character: Rc<Self>,
+        editing: Signal<bool>,
+        own: Option<(ItemId, Signal<Option<Palette>>)>,
+    ) {
         let c = character.clone();
         w.effect(move |w| {
             let current = w.get(c.preferences);
-            let palette = w.get(c.palette);
+            let global = w.get(c.palette);
+            let palette = own.and_then(|(_, s)| w.get(s)).unwrap_or(global);
             let row = look::row(w, parent, 4.);
             for (label, p) in [
                 (
@@ -149,14 +184,20 @@ impl Character {
                 ),
             ] {
                 let c = c.clone();
-                look::button(w, row, label, move |w| c.change(w, p, palette));
+                look::button(w, row, label, move |w| c.change(w, p, global));
             }
-            let editing = c.editing;
             look::button(w, parent, "Customize Fiote colors", move |w| {
                 let on = w.peek(editing).unwrap_or(false);
                 w.set(editing, !on);
             });
             if w.get(editing) {
+                if let Some((item, signal)) = own {
+                    let c = c.clone();
+                    look::button(w, parent, "Use shared Fiote colors", move |w| {
+                        w.set(signal, None);
+                        c.host.save_color(w, item, None);
+                    });
+                }
                 let mut fields = Vec::new();
                 for (name, rgba) in [
                     ("Fur", palette.fur),
@@ -197,7 +238,12 @@ impl Character {
                             rgb.to_be_bytes()
                         };
                     }
-                    c.change(w, current, next);
+                    if let Some((item, signal)) = own {
+                        w.set(signal, Some(next));
+                        c.host.save_color(w, item, Some(next));
+                    } else {
+                        c.change(w, current, next);
+                    }
                 });
             }
         });
@@ -219,7 +265,12 @@ pub fn bubble(w: &mut World, parent: NodeIdx, contents: impl FnOnce(&mut World, 
 
 pub fn balloon(w: &mut World, parent: NodeIdx) -> NodeIdx {
     let row = look::row(w, parent, 12.);
-    Character::avatar(w, row);
+    let editing = w.signal(false);
+    let item = w.rows.item[parent as usize];
+    let local = w.ext::<Character>().map(|c| c.local(w, item));
+    if let Some(local) = local {
+        Character::avatar(w, row, editing, local);
+    }
     let panel = w.node(
         row,
         lince_content::rows::NodeKind::Box,
@@ -232,10 +283,10 @@ pub fn balloon(w: &mut World, parent: NodeIdx) -> NodeIdx {
             ..Visual::NONE
         },
     );
-    if let Some(c) = w.ext::<Character>() {
+    if let (Some(c), Some(local)) = (w.ext::<Character>(), local) {
         w.effect(move |w| {
-            if w.get(c.editing) {
-                Character::settings(w, panel);
+            if w.get(editing) {
+                Character::editor(w, panel, c.clone(), editing, Some((item, local)));
             }
         });
     }

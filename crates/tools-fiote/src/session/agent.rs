@@ -86,14 +86,30 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         });
     }
     let agent = &s["agent_info"];
-    for key in [
-        "name",
-        "setupError",
-        "loginResult",
-        "loginUrl",
-        "terminalLogin",
-    ] {
+    for key in ["name", "setupError", "loginResult"] {
         caption(w, body, text(agent, key));
+    }
+    if let Some(url) = agent["loginUrl"].as_str() {
+        p.browser(w, body, "Open agent sign-in", url);
+        let url = url.to_owned();
+        p.button(w, body, "Copy agent sign-in link", move |_, w| {
+            w.copy_text(&url)
+        });
+    }
+    let check = &agent["connectionCheck"];
+    if check.is_object() {
+        caption(
+            w,
+            body,
+            if check["ready"] == true {
+                "Session ready"
+            } else {
+                "Connection needs attention"
+            },
+        );
+        for key in ["agent", "login", "model", "session", "detail"] {
+            caption(w, body, text(check, key));
+        }
     }
     let prior = current.clone();
     p.button(
@@ -159,9 +175,42 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
             caption(w, body, &format!("{label} is unavailable from this agent."));
         }
     }
+    session(p, w, body, s);
+    for activity in array(&s["agent_activity"]) {
+        caption(w, body, text(activity, "title"));
+        let permission = &activity["permission"];
+        if permission.is_null() {
+            continue;
+        }
+        caption(w, body, text(permission, "details"));
+        for opt in array(&permission["options"]) {
+            p.send_button(w,body,text(opt,"label"),"AgentPermission",p.fields(json!({"thread":activity["thread"],"request":permission["id"],"option":opt["id"]})));
+        }
+        p.send_button(
+            w,
+            body,
+            "Dismiss permission request",
+            "AgentPermission",
+            p.fields(json!({"thread":activity["thread"],"request":permission["id"],"option":null})),
+        );
+    }
+}
+
+pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
     let session = &s["agent_session"];
     let thread = text(session, "thread");
-    if !thread.is_empty() {
+    let selected = p.thread.borrow().clone();
+    if !selected.is_empty() {
+        let thread = &selected;
+        p.send_button(
+            w,
+            body,
+            "Load conversation choices · no tokens",
+            "SessionOptions",
+            json!({"thread":thread}),
+        );
+    }
+    if !thread.is_empty() && *p.thread.borrow() == thread {
         p.send_button(
             w,
             body,
@@ -199,13 +248,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
                 caption(w, body, &format!("{key} · next turn {value}"));
             }
         }
-        p.send_button(
-            w,
-            body,
-            "Load session options",
-            "SessionOptions",
-            json!({"thread":thread}),
-        );
+        if session["connected"] != true {
+            return;
+        }
         options(p, w, body, &session["state"]["options"], Some(thread));
         if session["supports_directories"].as_bool() == Some(true) {
             p.input(
@@ -234,24 +279,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
                 },
             );
         }
-    }
-    for activity in array(&s["agent_activity"]) {
-        caption(w, body, text(activity, "title"));
-        let permission = &activity["permission"];
-        if permission.is_null() {
-            continue;
-        }
-        caption(w, body, text(permission, "details"));
-        for opt in array(&permission["options"]) {
-            p.send_button(w,body,text(opt,"name"),"AgentPermission",p.fields(json!({"thread":activity["thread"],"request":permission["id"],"option":opt["id"]})));
-        }
-        p.send_button(
-            w,
-            body,
-            "Dismiss permission request",
-            "AgentPermission",
-            p.fields(json!({"thread":activity["thread"],"request":permission["id"],"option":null})),
-        );
     }
 }
 

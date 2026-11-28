@@ -36,7 +36,8 @@ struct QuestionDraft {
 /// The panel under `col`, shown while the composer's tools are open.
 pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
-    let commands = w.signal(false);
+    let commands = st.agent_commands;
+    w.on_cleanup(move|w|w.set(commands,false));
     let question_open = w.signal(false);
     let kind = w.signal(0usize);
     let question = w.signal(QuestionDraft::default());
@@ -395,22 +396,25 @@ fn command_list(w: &mut World, p: NodeIdx, st: &Rc<St>, open: Signal<bool>) {
         let search = input(w, slot, "Search commands · Tab or Enter inserts the first match", 256, false);
         kit::label(w, slot, 12.0, kit::MUTED, "Selection only fills the draft. Sending an agent command can use tokens or tools.");
         let list = w.node(slot, NodeKind::Box, LayoutStyle { max: [f32::INFINITY, 220.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0).clip() }, Visual::NONE);
-        let first: Rc<RefCell<Option<&'static str>>> = Rc::default();
+        let first: Rc<RefCell<Option<String>>> = Rc::default();
         let s2 = s.clone();
         let f2 = first.clone();
         w.effect(move |w| {
             let typed = w.field_value(search).map(|(t, _)| t.to_lowercase()).unwrap_or_default();
-            let matching: Vec<_> = COMMANDS.iter().filter(|(n, t, d, _)| typed.is_empty() || n.contains(typed.as_str()) || t.to_lowercase().contains(typed.as_str()) || d.to_lowercase().contains(typed.as_str())).collect();
-            *f2.borrow_mut() = matching.first().map(|c| c.3);
-            for (name, target, description, insert) in matching {
-                let s3 = s2.clone();
-                let c = kit::button(w, list, &format!("{name} · {target}"), move |w| choose(w, &s3, insert, open));
-                w.rows.handlers.entry(c).or_default().tooltip = Some(Arc::from(*description));
+            let mut choices:Vec<(String,String,String,String)>=COMMANDS.iter().map(|&(n,t,d,i)|(n.into(),t.into(),d.into(),i.into())).collect();
+            if let Some(agent)=w.get(s2.agent){choices.extend(agent.commands(w));}
+            let matching=choices.into_iter().filter(|(n,t,d,_)|typed.is_empty() || [n,t,d].into_iter().any(|v|v.to_lowercase().contains(&typed)));
+            f2.borrow_mut().take();
+            for (name,target,description,insert) in matching {
+                if f2.borrow().is_none(){*f2.borrow_mut()=Some(insert.clone());}
+                let s3=s2.clone();
+                let c=kit::button(w,list,&format!("{name} · {target}"),move|w|choose(w,&s3,&insert,open));
+                w.rows.handlers.entry(c).or_default().tooltip=Some(description.into());
             }
         });
         let s4 = s.clone();
         kit::on_submit(w, search, move |w| {
-            if let Some(c) = *first.borrow() {
+            if let Some(c) = first.borrow().as_deref() {
                 choose(w, &s4, c, open);
             }
         });

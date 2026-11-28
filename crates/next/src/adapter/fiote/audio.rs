@@ -21,6 +21,7 @@ use std::{
 struct Inner {
     audio: OnceLock<Result<Arc<Audio>, String>>,
     examples: Mutex<HashMap<String, Vec<Vec<f32>>>>,
+    listener: Mutex<Option<(String, std::sync::Weak<std::sync::atomic::AtomicBool>)>>,
     input: tokio::sync::Mutex<()>,
     pub(super) output: tokio::sync::Mutex<()>,
     pub(super) speaking: std::sync::atomic::AtomicBool,
@@ -60,13 +61,19 @@ impl Voice {
     pub(super) fn speaking(&self) -> &std::sync::atomic::AtomicBool {
         &self.0.speaking
     }
-    pub(super) async fn run(&self, cell: cell::CellRuntime, cmd: Command, ctx: RunCtx) -> Outcome {
+    pub(super) async fn run(
+        &self,
+        cell: cell::CellRuntime,
+        cmd: Command,
+        ctx: RunCtx,
+        entries: super::Entries,
+    ) -> Outcome {
         let host = cell
             .speech
             .clone()
             .ok_or("Speech is unavailable in this Cell")?;
         let owner = &cmd.owner;
-        if owner.is_empty() || owner.len() > 96 {
+        if owner.is_empty() || owner.len() > 96 || cmd.view.is_empty() || cmd.view.len() > 512 {
             return Err("Invalid assistant view".into());
         }
         let result = match cmd.op {
@@ -132,6 +139,20 @@ impl Voice {
             Operation::Read { text } => {
                 super::speaking::read(self, host, &ctx, text, cmd.speaker).await?
             }
+            Operation::EndConversation => {
+                let listener = self
+                    .0
+                    .listener
+                    .lock()
+                    .map_err(|_| "Listening session unavailable")?;
+                let restart = listener
+                    .as_ref()
+                    .filter(|(active, _)| active == owner)
+                    .and_then(|(_, flag)| flag.upgrade())
+                    .ok_or("There is no listening conversation in this view")?;
+                restart.store(true, std::sync::atomic::Ordering::Release);
+                Feedback::Note("Ending the voice conversation".into())
+            }
             Operation::Listen {
                 mode,
                 target,
@@ -142,8 +163,25 @@ impl Voice {
                     .input
                     .try_lock()
                     .map_err(|_| "Another assistant input is active")?;
-                super::listening::listen(self, host, &ctx, cmd.microphone, mode, target, routing)
-                    .await?
+                let restart = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                self.0
+                    .listener
+                    .lock()
+                    .map_err(|_| "Listening session unavailable")?
+                    .replace((owner.clone(), Arc::downgrade(&restart)));
+                super::listening::listen(
+                    self,
+                    host,
+                    &ctx,
+                    cmd.microphone,
+                    mode,
+                    target,
+                    routing,
+                    entries,
+                    &cmd.view,
+                    &restart,
+                )
+                .await?
             }
             Operation::Example | Operation::Check => {
                 let _exclusive = self

@@ -472,6 +472,63 @@ impl<H: Host> Stage<H> {
         self.spatial.assets.release_unused();
     }
 
+    /// A mesh effect's geometry as the body of `placement`'s card in the World of spatial
+    /// workspace `workspace`, in place of the box behind its face (render's DR-104; the old
+    /// `description/shader/spatial/{instances,lighting}.rs`): the World's passes light it and
+    /// let it cast and take shadows like any body. `None` gives the box back. Whether it was
+    /// taken: `false` without the gate, for a workspace with no World, and for a geometry outside
+    /// the limits (`lince_world::effect::mesh::mesh_data`: at most 4,096 vertices and 12,288
+    /// indices, every index a vertex).
+    ///
+    /// **Gated** (`lince_wire::unvalidated`, path `mesh-effect`): new vertex data in the World's
+    /// mesh arena, never compiled or run — validate on lavapipe (validation and GPU-assisted
+    /// validation) before first real-GPU use. No shader, pass or pipeline is new: the mesh goes
+    /// through `Meshes::add` and the staged uploads like a model's, and the one it replaces
+    /// leaves the arena by the frame serial like a removed model's.
+    pub fn set_effect_mesh(&mut self, workspace: u8, placement: Pid, mesh: Option<&lince_world::effect::mesh::Geometry>) -> bool {
+        if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::MESH_EFFECT) {
+            return false;
+        }
+        let Some(k) = self.records_world(workspace) else {
+            return false;
+        };
+        let data = match mesh {
+            Some(g) => match lince_world::effect::mesh::mesh_data(g) {
+                Some(data) => Some(data),
+                None => return false,
+            },
+            None => None,
+        };
+        let serial = self.serial;
+        let Some(scene) = self.spatial.worlds.get_mut(k) else {
+            return false;
+        };
+        let WorldScene { world, meshes, records, .. } = scene;
+        let Some(rec) = records.as_mut() else {
+            return false;
+        };
+        // Nothing to give back: no mesh was set for this placement.
+        if data.is_none() && !rec.sync.has_slab_mesh(placement) {
+            return true;
+        }
+        let synced = rec.sync.set_slab_mesh(placement, data.as_ref(), world, meshes, serial);
+        rec.note(synced);
+        self.damage_world(k);
+        true
+    }
+
+    /// Whether `placement`'s card has a mesh effect's geometry for a body in the World of
+    /// `workspace` ([`Stage::set_effect_mesh`]): a World installed again has none.
+    pub fn has_effect_mesh(&self, workspace: u8, placement: Pid) -> bool {
+        self.records_world(workspace).and_then(|k| self.spatial.worlds.get(k)).and_then(|w| w.records.as_ref()).is_some_and(|rec| rec.sync.has_slab_mesh(placement))
+    }
+
+    /// The Stage workspace of `item`'s placement, while the item has a row.
+    pub fn item_workspace(&self, item: lince_wire::ItemId) -> Option<u8> {
+        let row = self.item_row(item)?;
+        self.shell.placements.workspace.get(row as usize).copied()
+    }
+
     /// Removes the World of a spatial workspace (purged, or no longer spatial): its index stays
     /// valid, with an empty World, so no view's index moves.
     pub fn world_remove(&mut self, workspace: u8) {

@@ -242,6 +242,9 @@ pub struct WorldSync {
     slab_material: u16,
     /// The material a card's slab shows, by its pid.
     slab_materials: HashMap<Pid, Pid>,
+    /// The mesh a card's body is in place of the box, by its pid: a mesh effect's geometry
+    /// ([`WorldSync::set_slab_mesh`]).
+    slab_meshes: HashMap<Pid, MeshId>,
     unit_box: MeshId,
     /// Light slots by their placement.
     lights: [Option<Pid>; MAX_LIGHTS],
@@ -472,7 +475,7 @@ impl WorldSync {
         let centre = DVec3::new(face.centre.x - out.x as f64 * d, face.centre.y - out.y as f64 * d, face.centre.z - out.z as f64 * d);
         let pose = Pose { pos: centre, rot: face.rot, scale: Vec3::new(2.0 * face.half[0], 2.0 * face.half[1], 2.0 * face.half[2]) };
         let material = self.slab_material_of(placement);
-        let obj = Object { kind: ObjectKind::Slab, pose, mesh: self.unit_box, material, tint: if self.uses_own_material(placement) { u32::MAX } else { face.tint }, flags: 0, hidden: false };
+        let obj = Object { kind: ObjectKind::Slab, pose, mesh: self.slab_mesh_of(placement), material, tint: if self.uses_own_material(placement) { u32::MAX } else { face.tint }, flags: 0, hidden: false };
         match self.slabs.get(&key) {
             Some(&(id, _)) => {
                 let same = world.get(id).is_some_and(|o| *o == obj);
@@ -504,6 +507,39 @@ impl WorldSync {
     /// The keys of the slabs made.
     pub fn slab_keys(&self) -> impl Iterator<Item = u32> + '_ {
         self.slabs.keys().copied()
+    }
+
+    /// The mesh the body of `placement`'s card is, in place of the box (a mesh effect's geometry,
+    /// within the unit cube: the card's box stretches it as it does the box); `None` gives the box
+    /// back. The mesh enters the arena like any other and the one it replaces leaves it by
+    /// `serial`, after the slabs that showed it show the new one. The body still collides as its
+    /// box. (The Stage calls this only behind its gate of unvalidated GPU paths, `mesh-effect`.)
+    pub fn set_slab_mesh(&mut self, placement: Pid, data: Option<&crate::mesh::MeshData>, world: &mut World, meshes: &mut Meshes, serial: u64) -> Synced {
+        let old = self.slab_meshes.remove(&placement);
+        if let Some(data) = data {
+            let id = meshes.add(data);
+            self.slab_meshes.insert(placement, id);
+        }
+        let mesh = self.slab_mesh_of(Some(placement));
+        let slabs: Vec<ObjectId> = self.slabs.values().filter(|(_, p)| *p == Some(placement)).map(|(id, _)| *id).collect();
+        for id in slabs {
+            let Some(mut obj) = world.get(id).copied() else {
+                continue;
+            };
+            if obj.mesh != mesh {
+                obj.mesh = mesh;
+                world.update(id, obj, meshes);
+            }
+        }
+        if let Some(old) = old {
+            meshes.remove(old, serial);
+        }
+        Synced::default()
+    }
+
+    /// Whether `placement`'s card has a mesh of its own for a body.
+    pub fn has_slab_mesh(&self, placement: Pid) -> bool {
+        self.slab_meshes.contains_key(&placement)
     }
 
     /// The static geometry for the camera and Dynamics (W-53): slabs as boxes, each model instance
@@ -543,6 +579,10 @@ impl WorldSync {
 
     fn slab_material_of(&self, placement: Option<Pid>) -> u16 {
         placement.and_then(|p| self.slab_materials.get(&p)).and_then(|m| self.materials.get(m)).copied().unwrap_or(self.slab_material)
+    }
+
+    fn slab_mesh_of(&self, placement: Option<Pid>) -> MeshId {
+        placement.and_then(|p| self.slab_meshes.get(&p)).copied().unwrap_or(self.unit_box)
     }
 
     fn uses_own_material(&self, placement: Option<Pid>) -> bool {

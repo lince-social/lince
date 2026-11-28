@@ -44,6 +44,11 @@ pub mod path {
     /// The nested host's window unmapped under its live swapchain when it closes to the tray, and
     /// mapped again when it is shown (`crates/stage/src/host/nested.rs`, shell's DS-124).
     pub const WINDOW_UNMAP: &str = "window-unmap";
+    /// A mesh effect's geometry: its shape, generated triangles and deformation made on the CPU,
+    /// drawn as a picture in an item and as the item's body in a 3D view
+    /// (`crates/world/src/effect/mesh.rs`, `Stage::set_effect_mesh` in
+    /// `crates/stage/src/stage/spatial/install.rs`, render's DR-104).
+    pub const MESH_EFFECT: &str = "mesh-effect";
 }
 
 /// Every gated path: its name and what runs on the GPU when the gate is on.
@@ -56,6 +61,7 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::OVERLAY, "two more streams of Stage-encoded prims per workspace (lines and screen-sized glyphs on roots of the Stage's own, past the placement rows), drawn by the general pipeline"),
     (path::SHADOW, "one root-direct Shadow prim per placement in a stream of the Stage's own, drawn by one more command for each row shown at Summary or Live and each window; the Stage's styles 3 to 34"),
     (path::WINDOW_UNMAP, "a swapchain whose window has no buffer attached while it is hidden: no frame is presented until the parent configured the window again"),
+    (path::MESH_EFFECT, "meshes of up to 4,096 vertices made on the CPU from a user's functions, added to a World's mesh arena and drawn as item bodies by the World's passes; mesh pictures decoded as images"),
 ];
 
 /// Whether the gate is open: `LINCE_UNVALIDATED_GPU=1` when the process first asked.
@@ -75,9 +81,9 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 8);
+        assert_eq!(PATHS.len(), 9);
     }
 }

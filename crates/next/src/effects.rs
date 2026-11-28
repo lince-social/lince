@@ -31,6 +31,8 @@
 
 use std::cell::RefCell;
 mod feeds;
+pub mod mesh;
+pub mod volume;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -104,7 +106,9 @@ fn choose_effect(effect:&nucleus::shader_effect::Effect,quantity:Option<&str>,in
     let placing = match effect.mode {
         Mode::Surface => Placing::Item,
         Mode::Mesh(_) => Placing::Material,
-        Mode::Volume(_) => return None,
+        // Marched by the Stage's volume mode where it runs (its gate of unvalidated GPU paths,
+        // stage DR-93); elsewhere a volume effect is not shown, as before.
+        Mode::Volume(ref settings) => return volume::chosen(name, text, settings, inputs),
     };
     Some(Chosen { name: Arc::from(name), program: Arc::from(program(&text, inputs)), text, placing })
 }
@@ -241,6 +245,8 @@ pub struct Installed {
     /// Explicit previews from open Castles, most recently requested last.
     castles: RefCell<Vec<CastlePreview>>,
     feeds: RefCell<HashMap<Option<Arc<str>>,feeds::Feeds>>,
+    /// The bodies mesh effects give their items in 3D views (`mesh`, stage DR-104; gated).
+    bodies: mesh::Bodies,
     send: Rc<dyn Fn(Vec<Change>)>,
 }
 
@@ -353,7 +359,7 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
     let (extension, quantity) = (w.schema.id("extension"), w.schema.id("quantity"));
     let fields: Arc<[FieldId]> = [extension, quantity].into_iter().flatten().collect();
     w.subscribe(sub, Arc::from(crate::adapter::effects::query()), SubDemand { live: true, window: 0..MOST, fields, keys_only: false });
-    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), castles: RefCell::default(), feeds: RefCell::default(), send });
+    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), castles: RefCell::default(), feeds: RefCell::default(), bodies: mesh::Bodies::default(), send });
     w.set_ext(installed.clone());
     let root = w.rt.root();
     w.within(root, |w| {
@@ -367,6 +373,7 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
 /// Every item showing a Record with an effect, with the program it should show: tracked (the
 /// effect rows, their cells, the Stage's placements).
 fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<ItemId, Want>,bool) {
+    e.bodies.begin();
     let mut shown=false;
     let _ = w.placed_signal();
     let keys = w.sub_keys(e.sub);
@@ -464,8 +471,10 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let Some(chosen)=choose_effect(effect,qty,inputs,&numbers)else{continue};
         let mesh=chosen.placing==Placing::Material;
         let (text,program)=if let Some(edit)=edit.filter(|ed| ed.name == chosen.name && chosen_id == ext.default_effect.as_str()){
-            (edit.text.clone(),Arc::from(program(&edit.text,inputs)))
+            (edit.text.clone(),Arc::from(volume::edited(effect,&edit.text,inputs)))
         }else{(chosen.text,chosen.program)};
+        // A Record's mesh effect: its geometry is its item's body in a 3D view (`mesh::Bodies`).
+        if mesh && let Mode::Mesh(settings)=&effect.mode {e.bodies.want(item,mesh::Plan::of_effect(settings,&text,inputs));}
         out.insert(item,(program,report(report_id,&text),mesh,frozen));
     }
     for feeds in by_cell.values_mut(){feeds.finish(w);}
@@ -475,6 +484,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let active:std::collections::HashSet<_>=w.items.keys().map(|id|w.cell_source(*id).cloned()).collect();
         by_cell.retain(|cell,_|active.contains(cell));
     }
+    e.bodies.sync(w);
     (out,shown)
 }
 

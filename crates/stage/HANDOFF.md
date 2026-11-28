@@ -1751,13 +1751,28 @@ use**, then run it on the GPU under the hang watcher, then take its name out of 
 | `over-effect` | an item's Live chunks drawn after its effect's Surface prim in the same draw list (existing kinds only: the scrim is a `Rect`); no new shader, pass or command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** | `scene/drawlist.rs` (`build`, the `stage_row` branch), `stage/mod.rs` (`apply_chunk_patch`: a rebuild when the flag changes); Content `over_effect.rs` and three lines of `encode.rs`; the Program's `crates/next/src/effect_text.rs` (DR-92) | an item with an effect shows the effect's picture alone, as before; Content keeps no item "over its effect" and encodes as ever |
 | `volume-effect` | a volume effect's tile program — the engine's march loop (16, 32 or 64 steps, a constant bound) around the user's `shade(p, t)` — translated by naga, made into an effect pipeline on the `world-effects` worker and drawn in effect slices through the flat effect's ring, budget and Surface prim. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use**, with `LINCE_STAGE_EFFECT_ROOM=off` there as for the flat effects, and calibrate a slice of 64 steps against its worst case | `crates/world/src/effect/volume.rs` (`program`, `tile_wgsl`; four tests), `stage/spatial/volume.rs` (`show_volume_effect`, `tile_program`), three edits in `stage/spatial/effect.rs` (`next_mode`); the Program's `crates/next/src/effects/volume.rs` and one `match` in `adding.rs` (DR-93) | `show_volume_effect` returns `None`; the worker refuses a volume ("Volume effects are not available yet."); the Program shows no volume effect, as before |
 | `embedded-effect` | effect rings whose front image a Content image slot names (the slot's surface record written at each swap, the chunks that name it damaged), drawn by Content's own `Image` prims; the effect path's pipelines and slices, no new shader or pass. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** — above all that the slot names no texture before the first image and after `DropImage`, and that a ring retired by a resize is never sampled | `stage/spatial/effect/embedded.rs` (`show_embedded_effect`, `hide_embedded_effect`), ten edits in `stage/spatial/effect.rs` (`embed`), one line in `stage/images.rs` (`drop_image`), one arm in `stage/mod.rs`; wire `ShellRequest::EffectPreview`; Content `effect_preview.rs`; the Program's `effect_preview.rs`; Records' `shader_block.rs` (DR-94) | the request is counted as ignored; Content builds no preview node; a `wgsl` fence shows its source, as before |
+| `mesh-effect` | meshes of up to 4,096 vertices and 12,288 indices made on the CPU from a user's functions, added to a World's mesh arena (`Meshes::add`, the staged uploads) and drawn as item bodies by the World's own passes, the one replaced retired by the frame serial; and mesh pictures (PNG, at most 512 × 320) decoded and uploaded as images. No new shader, pass, pipeline, compute job or device command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** — a body set, replaced and given back while its World draws (the arena's ranges reused), in a spatial view with shadows on | `crates/world/src/effect/eval.rs` (the interpreter; three tests), `crates/world/src/effect/mesh.rs` (`build`, `shape`, `mesh_data`; four tests), `WorldSync::set_slab_mesh` (`crates/world/src/records.rs`), `Stage::set_effect_mesh`, `has_effect_mesh`, `item_workspace` (`stage/spatial/install.rs`); the Program's `crates/next/src/effects/mesh.rs` (`Plan`, `picture`, `preview`, `Bodies`), `adding.rs` (`Job::Bodies`, `match_mesh_bodies`), one block in `window.rs`; Content `effect_preview::MeshPreview`; Records' `shader_block.rs` (DR-104) | `set_effect_mesh` returns `false` and no mesh is built: a mesh effect shows flat on its item or on its material, a mesh fence shows its source, as before |
 
-**Left of the effect lines** (28 November evening): the mesh mode as geometry — an effect's
-shapes (sphere, plane, cuboid), generated triangles, vertex deformation (C8's deform job), and a
-mesh preview's instances and lighting (`shader_effects/mesh.rs`, `description/shader/spatial.rs`
-and its `geometry`, `instances`, `lighting`: unticked in the port list with what is left); the
-volume marched for a spatial view's camera against the world's depth (DR-93 is the picture of
-the cube); an embedded preview following more than one view (DR-94).
+**The mesh mode as geometry** (DR-104, 28 November night; code only, never compiled or run): the
+user's `generate_vertex`, `deform_vertex` and colour at a point are evaluated on the CPU, per
+vertex, by an interpreter with fuel (`lince_world::effect::eval`), so the mode has no GPU code of
+its own. Shown as a picture in an item ("Rotate 3D preview"; a mesh `wgsl` fence) and as the
+item's body in a 3D view, lit and shadowed by the World. To validate: the unit tests of the two
+World files first (no GPU), then a null-host test that sets a body
+(`Stage::set_effect_mesh(workspace, placement, Some(&shape(Shape::Sphere)))`) on a card of a
+records World and reads the object's mesh, then the same in `spatial_gpu` on lavapipe with
+`LINCE_UNVALIDATED_GPU=1`. **Known gaps:** the stages run once, at time 0 (a deformation that
+reads the time is still; C8's per-frame deform job is not built: new GPU code); the numeric
+bindings do not reach the stages; the stages' findings show under a fence's picture but are
+not marked in the effect editor; the Shader Castle's own preview pane
+(`crates/tools-spaces/src/shader/preview.rs`, codex's) does not call
+`effects::mesh::preview` yet (`Plan::of_effect` takes a Record's settings); a body is the
+card's box stretched, not the old free-standing anchored instance; a mesh preview has no
+texture, opacity or PBR parameters of the old `lighting.rs` (the World's material gives them).
+
+**Left of the effect lines** (28 November night): the volume marched for a spatial view's
+camera against the world's depth (DR-93 is the picture of the cube); an embedded preview
+following more than one view (DR-94); the mesh gaps above.
 
 **The appearance values** (DR-91): `Stage::set_appearance` / `Stage::appearance` hold the edit
 panel's shadow radius (0–32), background blur radius (0–24) and fade (0–200 ms). **The shadow and

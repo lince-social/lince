@@ -22,6 +22,11 @@ use naga::{Arena, Block, Expression, Function, Handle, Module, Statement, Type, 
 /// paths (the Stage's DR-93); [`program`] below still refuses a volume.
 pub mod volume;
 
+/// A user's function evaluated on the CPU, and the mesh mode's geometry made with it (the
+/// Stage's DR-104): no GPU code; the Program calls them only behind the gate `mesh-effect`.
+pub mod eval;
+pub mod mesh;
+
 /// The subset's limits (`04c` C8).
 pub const MAX_SOURCE_BYTES: usize = 64 << 10;
 pub const MAX_LINES: usize = 2048;

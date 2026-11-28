@@ -5957,6 +5957,47 @@ differently from what it says; **interim** something that stands in until a late
   - **Gated** (`unvalidated::path::SHADOW`): a root-direct `Shadow` prim has never been drawn,
     and lists gain commands. With the gate closed the radius wanted is 0: no stream, no
     command, no padding.
+- **DR-104 — The mesh mode's geometry is made on the CPU: the user's vertex stages are
+  evaluated by an interpreter, and the mesh is drawn by what already draws** (28 November
+  night; the old `shader_effects/mesh.rs`, `description/shader/spatial.rs` and its `geometry`,
+  `instances`, `lighting`; code only, never compiled or run).
+  - **No new shader, pass, pipeline or compute job.** C8's deform job (a compute pass writing a
+    private vertex buffer each frame) would be all of those. Instead
+    `lince_world::effect::eval` walks naga's IR of a user's function on the CPU (numbers,
+    vectors and structs of `f32`, `i32`, `u32`, `bool`; variables, branches, switches, loops,
+    calls), each expression and statement spending fuel, so a text can never run longer than
+    its fuel; matrices, arrays, resources, derivatives and `discard` stop a call with a
+    finding. `lince_world::effect::mesh::build` runs the stages per vertex with it: the shape
+    (sphere 32 × 20, plane, cuboid, as grids fine enough for a colour per vertex) or
+    `generate_vertex` (3 to 4,096 vertices in threes, kept in the unit cube), then
+    `deform_vertex` (moved by at most the displacement limit, 0 to 0.5; a result that is no
+    number leaves the vertex), then the colour at each vertex (`shade_mesh`, or `shade` over
+    the texture coordinates). Bounds: 16,384 steps a call, 12,000,000 a mesh, 4,096 vertices,
+    12,288 indices. Rejected: the deform job (new GPU code, the owner's machine); evaluating
+    the colour per pixel on the CPU (up to 4,096 operations × every pixel).
+  - **A picture in an item** (`crates/next/src/effects/mesh.rs`, `preview`): the mesh drawn on a
+    worker into an image of at most 512 × 320 px (a depth buffer, each vertex's colour lit by
+    its normal), shown by Content's image node as a dropped 3D model's picture is, with
+    "Rotate 3D preview" (an eighth of a turn about the vertical axis). A `wgsl` fence whose
+    text is a mesh program shows it: Content's `effect_preview::MeshPreview`, looked up by
+    Records' `shader_block` when the Stage draws no effect for the text.
+  - **The item's body in a 3D view** (`Stage::set_effect_mesh`, `WorldSync::set_slab_mesh`):
+    the mesh, brought into the unit cube, takes the place of the box behind the item's face,
+    so the card's box stretches it; the World's passes light it and let it cast and take
+    shadows like any body (the old `instances` and `lighting`); it still collides as its box.
+    The mesh enters the arena by `Meshes::add` and the one it replaces leaves by the frame
+    serial, as a model's. The Program builds a body per item that shows a Record's mesh effect
+    (`effects::mesh::Bodies`, at most 64, built again only when its plan changes) and hands it
+    over with `Adder::bodies`; `adding::Ext::match_mesh_bodies` follows the item's workspace
+    and placement. An effect whose colour is `shade(uv, …)` still goes onto the item's
+    material by the albedo rule.
+  - **One time.** The deformation and the colour at a point are evaluated when the mesh is
+    built, at time 0: nothing runs per frame, and a deformation that reads the time is still.
+    The numeric bindings do not reach the stages (zero). A point's place in the world is its
+    place in the mesh.
+  - **Gated** (`unvalidated::path::MESH_EFFECT`): with the gate closed no mesh is built, a
+    mesh effect shows flat on its item or on its material and a mesh fence shows its source,
+    as before.
 
 ## Design issues found
 

@@ -10,7 +10,7 @@
 //! | --- | --- | --- |
 //! | `fn shade(…)` over a surface | a flat effect | `effects::program`: the product's inputs as constants, the box's size, no quantity |
 //! | `fn volume_sample(…)`, or a `shade` of a `vec3<f32>` point | a volume, where volumes run | `effects::volume::program` at the product's default quality and density |
-//! | `fn shade_mesh(…)`, `fn generate_vertex(…)`, `fn deform_vertex(…)` | nothing: its source | — (a mesh preview on generated geometry is not built) |
+//! | `fn shade_mesh(…)`, `fn generate_vertex(…)`, `fn deform_vertex(…)` | its geometry as a picture, where mesh effects are made into geometry (the gate `mesh-effect`); else its source | — (no Stage program: `effects::mesh::preview`, installed below as `MeshPreview`) |
 //!
 //! The edit panel's switches apply (`lince_tools_workspace::model::Settings`): with shader effects
 //! switched off nothing is previewed (the fence shows its source), and with reduced motion a
@@ -77,6 +77,17 @@ pub fn adapt(text: &str, size: [f32; 2], frozen: bool) -> Option<Adapted> {
 /// Installs the adapter, once, over the workspace model's settings. Nothing where previews are
 /// not available.
 pub fn install(w: &mut World, settings: Signal<Settings>) {
+    // A mesh text's preview: its geometry as a picture (`effects::mesh`, stage DR-104), where
+    // mesh effects are made into geometry. A still picture: reduced motion changes nothing.
+    if effects::mesh::shown() {
+        w.set_ext(Rc::new(lince_content::effect_preview::MeshPreview(Rc::new(move |w: &mut World, parent: lince_content::rows::NodeIdx, text: &Arc<str>, size: [u32; 2]| {
+            if kind(text) != Kind::Mesh || !w.peek(settings).is_none_or(|s| s.shader_effects) {
+                return None;
+            }
+            let inputs = Inputs { size: [size[0] as f32, size[1] as f32], quantity: None, ..Default::default() };
+            effects::mesh::preview(w, parent, effects::mesh::Plan::of_text(text, inputs), size)
+        }))));
+    }
     if !lince_content::effect_preview::available() {
         return;
     }

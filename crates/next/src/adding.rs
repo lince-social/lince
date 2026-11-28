@@ -181,6 +181,9 @@ enum Job {
     /// Effects shown on items or taken away (F5, P-73), on every canvas view; a mesh effect on
     /// the material its item's placement names (P-85).
     Effects(Vec<crate::effects::Change>),
+    /// Mesh effects' geometry for their items' bodies in 3D views, or `None` for the box again
+    /// (`effects::mesh`, stage DR-104; gated).
+    Bodies(Vec<(ItemId, Option<Arc<lince_world::effect::mesh::Geometry>>)>),
     /// What the mesh effects show and where the Stage has the materials asked for (the tests').
     #[cfg(test)]
     MeshProbe { materials: Vec<(u8, Pid)>, reply: mpsc::Sender<MeshProbe> },
@@ -428,6 +431,12 @@ impl Adder {
         !changes.is_empty() && self.job(Job::Effects(changes))
     }
 
+    /// Gives items the geometry of their mesh effects for a body in 3D views, or the box again
+    /// (`effects::mesh`, stage DR-104).
+    pub fn bodies(&self, bodies: Vec<(ItemId, Option<Arc<lince_world::effect::mesh::Geometry>>)>) -> bool {
+        !bodies.is_empty() && self.job(Job::Bodies(bodies))
+    }
+
     /// Asks the Stage thread what the mesh effects show, and for the World and slot of each
     /// `(Stage workspace, material)` given.
     #[cfg(test)]
@@ -461,6 +470,10 @@ struct MeshEffects {
     on_item: HashMap<ItemId, Shown>,
     /// `Spaces::world_rev` when they were last matched to the Worlds.
     seen: u64,
+    /// The geometry of the items whose mesh effect has one (`effects::mesh`, stage DR-104).
+    bodies: HashMap<ItemId, Arc<lince_world::effect::mesh::Geometry>>,
+    /// Those the Stage has as a body: in which Stage workspace's World, for which placement.
+    bodies_set: HashMap<ItemId, (u8, Pid, Arc<lince_world::effect::mesh::Geometry>)>,
 }
 
 /// What the mesh effects show (the tests').
@@ -970,6 +983,19 @@ impl Ext {
                         self.match_mesh_effects(stage);
                     }
                 }
+                Job::Bodies(bodies) => {
+                    for (item, mesh) in bodies {
+                        match mesh {
+                            Some(g) => {
+                                self.mesh.bodies.insert(item, g);
+                            }
+                            None => {
+                                self.mesh.bodies.remove(&item);
+                            }
+                        }
+                    }
+                    self.match_mesh_bodies(stage);
+                }
                 #[cfg(test)]
                 Job::MeshProbe { materials, reply } => {
                     let mut on_material: Vec<(usize, u16, Pid, ItemId)> = self.mesh.on_material.iter().map(|(at, shown)| (at.0, at.1, shown.1, shown.0)).collect();
@@ -1104,7 +1130,46 @@ impl Ext {
     ///   whose material is gone, nor shows on the material that took the slot.
     /// - Two items that name one material: the first by item id has the material, the other
     ///   shows its effect on itself.
+    ///
+    /// (The notes above are `match_mesh_effects`'s, below; it runs this function first.)
+    /// Matches every mesh effect's geometry to the body it is now (stage DR-104): the card of its
+    /// item in the World of the item's workspace, while that workspace has one. A body whose
+    /// item, workspace, placement or geometry changed gives the box back first. The Stage takes
+    /// none without its gate (`mesh-effect`): nothing is then kept as set, and nothing asked
+    /// again until something changes.
+    fn match_mesh_bodies<H: Host>(&mut self, stage: &mut Stage<H>) {
+        if self.mesh.bodies.is_empty() && self.mesh.bodies_set.is_empty() {
+            return;
+        }
+        let mut want: HashMap<ItemId, (u8, Pid, Arc<lince_world::effect::mesh::Geometry>)> = HashMap::new();
+        for (&item, g) in &self.mesh.bodies {
+            if let (Some(ws), Some(placement)) = (stage.item_workspace(item), stage.item_pid(item)) {
+                want.insert(item, (ws, placement, g.clone()));
+            }
+        }
+        let same = |a: &(u8, Pid, Arc<lince_world::effect::mesh::Geometry>), b: &(u8, Pid, Arc<lince_world::effect::mesh::Geometry>)| a.0 == b.0 && a.1 == b.1 && Arc::ptr_eq(&a.2, &b.2);
+        // A World installed again holds none of its bodies: those are set again below.
+        self.mesh.bodies_set.retain(|_, set| stage.has_effect_mesh(set.0, set.1));
+        let gone: Vec<ItemId> = self.mesh.bodies_set.iter().filter(|(item, set)| want.get(*item).is_none_or(|w| !same(w, *set))).map(|(item, _)| *item).collect();
+        for item in gone {
+            if let Some((ws, placement, _)) = self.mesh.bodies_set.remove(&item) {
+                stage.set_effect_mesh(ws, placement, None);
+            }
+        }
+        for (item, w) in want {
+            if self.mesh.bodies_set.contains_key(&item) {
+                continue;
+            }
+            if stage.set_effect_mesh(w.0, w.1, Some(&*w.2)) {
+                self.mesh.bodies_set.insert(item, w);
+            }
+        }
+    }
+
+    /// Matches every mesh effect to where it goes now: see the notes above
+    /// [`Ext::match_mesh_bodies`], which this runs first.
     fn match_mesh_effects<H: Host>(&mut self, stage: &mut Stage<H>) {
+        self.match_mesh_bodies(stage);
         self.mesh.seen = self.spaces.world_rev();
         if self.mesh.wanted.is_empty() && self.mesh.on_material.is_empty() && self.mesh.on_item.is_empty() {
             return;

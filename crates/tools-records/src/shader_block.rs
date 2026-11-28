@@ -79,6 +79,13 @@ pub fn build(w: &mut World, row: NodeIdx, block: u64, source: &Arc<str>, look: &
     let report = preview.report();
     let shown = w.effect_preview(frame, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(HEIGHT)), Visual { radius: 2.0, ..Visual::NONE }, &preview);
     let Some(picture) = shown else {
+        // A mesh program: its geometry as a picture with "Rotate 3D preview", where the Program
+        // makes mesh effects into geometry (stage DR-104).
+        if let Some(mesh) = w.ext::<effect_preview::MeshPreview>()
+            && (mesh.0)(w, frame, source, preview.size).is_some()
+        {
+            return true;
+        }
         // No program the Stage draws: the source, and why there is no picture.
         for text in source.split('\n').take(SOURCE_LINES_MOST) {
             let t = w.mono_label(frame, LayoutStyle::default(), look.mono, text);

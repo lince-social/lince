@@ -1397,6 +1397,14 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::sands::install(&mut c.w, crate::world3d::assets_dir(&lesson_dir));
         crate::drafts::keep(&mut c.w, saved_drafts, drafts_writer);
         crate::saving::install(&mut c.w, Some(adder.clone()));
+        // A mesh effect's geometry reaches the Stage thread as its item's body in 3D views
+        // (`effects::mesh`, stage DR-104; gated). Before the effects: their first matching asks.
+        if crate::effects::mesh::shown() {
+            let bodies = adder.clone();
+            c.w.set_ext(std::rc::Rc::new(crate::effects::mesh::ToStage(std::rc::Rc::new(move |b| {
+                bodies.bodies(b);
+            }))));
+        }
         // F5: the items that show a Record with an effect show it (P-73).
         let effects = adder.clone();
         crate::effects::install(&mut c.w, std::rc::Rc::new(move |changes| {

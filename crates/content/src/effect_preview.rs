@@ -52,6 +52,13 @@ pub struct Adapted {
 /// source.
 pub struct Adapt(pub Rc<dyn Fn(&mut World, &str, [f32; 2]) -> Option<Adapted>>);
 
+/// Builds the preview of a text the Stage draws no effect for — a mesh program: its shape,
+/// generated triangles and deformation as a picture, with its own controls — under a parent,
+/// for a box of the given size in logical px (stage DR-104). Found in the World
+/// (`World::set_ext`), installed by the Program where mesh effects are made into geometry (the
+/// gate `mesh-effect`). `None`: the text is not one it previews, and the tool shows its source.
+pub struct MeshPreview(pub Rc<dyn Fn(&mut World, NodeIdx, &Arc<str>, [u32; 2]) -> Option<NodeIdx>>);
+
 /// What a preview node is asked to show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preview {

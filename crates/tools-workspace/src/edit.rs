@@ -304,6 +304,8 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
                 look::label(w, page, BODY, INK, "Desktop automation");
                 let status = a.status;
                 w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), move |w| w.get(status));
+                // What a helper may do, and what revoking does (the old Park page's line).
+                look::paragraph(w, page, SMALL, MUTED, "Helpers use the permissions assigned to the connection they were started with. Revoking closes those automation connections; whatever started a helper decides whether it starts again.");
                 look::button(w, page, "Revoke automation connections", move |_| (a.revoke)());
             }
             // "Rendering": what the interface holds of GPU memory, when the Program installed

@@ -22,6 +22,7 @@ use lince_stage::stage::{AxisSource, PointerConstraint, ProgramCursor, ProgramEv
 use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurface};
 
 mod automation;
+mod lock;
 mod opening;
 pub mod profile;
 pub use automation::{AutomationLink, park_page, parse_grants, spawn_helper};
@@ -447,6 +448,8 @@ pub struct Programs {
     automation: automation::AutomationState,
     /// The opening rules and what they decided for windows not mapped yet (`opening`, P-90).
     opening: opening::Opening,
+    /// The session lock: the locker's surfaces and whether it waits to be told "locked" (`lock`).
+    lock: lock::Lock,
     /// Where each window's saved placement lives, for its return (`profile`, P-91).
     profile: profile::Homes,
     pub stats: ProgramStats,
@@ -755,7 +758,7 @@ impl Programs {
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
         let automation = automation::AutomationState::new(wake.1.try_clone().map_err(|e| format!("the automation wake-up: {e}"))?);
-        Ok(Programs { comp: c, sharing_changed: true, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), profile: profile::Homes::default(), stats })
+        Ok(Programs { comp: c, sharing_changed: true, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), lock: lock::Lock::default(), profile: profile::Homes::default(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -1012,6 +1015,11 @@ impl Programs {
     fn ask_window<H: Host>(&mut self, stage: &mut Stage<H>, root: SurfaceId, window: u32, serial: u32, size: [f32; 2], states: lince_stage::shell::sizing::WindowStates) {
         let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
         let Some(w) = self.windows.get_mut(&root) else {
+            // A lock surface has its output's size from the Compositor: the Stage's ask is
+            // answered at once (`lock`).
+            if self.lock.is_surface(root) {
+                stage.window_configured(window, serial);
+            }
             return;
         };
         // While the program is fullscreen at its own request its window keeps the size to return
@@ -1279,6 +1287,10 @@ impl Programs {
                 }
             }
             Event::WindowTreeChanged { root, entries } => {
+                // A lock surface's tree is its own window's (`lock`).
+                if self.lock_tree(stage, root, &entries) {
+                    return;
+                }
                 if let Some(w) = self.windows.get_mut(&root) {
                     w.entries = entries;
                     if let Some(id) = w.stage {
@@ -1513,6 +1525,13 @@ impl Programs {
                     stage.program_minimise(id);
                 }
             }
+            // The session lock (`lock`): the locker's surfaces are shown over their outputs, then
+            // it is told the session is locked; unlocked, they go.
+            Event::LockRequested => self.lock_requested(),
+            Event::LockSurfaceCreated { surface, output } => self.lock_surface(surface, output),
+            Event::Mapped { surface, role: comp::Role::Lock } => self.lock_mapped(stage, surface),
+            Event::Unmapped { surface, role: comp::Role::Lock } => self.lock_unmapped(stage, surface),
+            Event::Unlocked => self.lock_ended(stage),
             Event::SurfaceDestroyed { surface } => stage.destroy_surface(surface.0),
             Event::BufferDestroyed { buffer } => {
                 self.refused.remove(&buffer.0);
@@ -1623,6 +1642,8 @@ impl<H: Host> StageExtension<H> for Programs {
         while matches!(self.wake.0.read(&mut buf), Ok(n) if n > 0) {}
         // What the session's owner asked of desktop automation: helpers to connect, a revoke.
         self.automation_owner();
+        // While the session is locked, the locker's surfaces stay over what their outputs show.
+        self.lock_follow(stage);
         // Selections the workers finished reading: the native pastes that asked are answered.
         while let Ok((ticket, data)) = self.pastes.1.try_recv() {
             stage.selection_read(ticket, data);
@@ -1732,7 +1753,8 @@ impl<H: Host> StageExtension<H> for Programs {
             }
             // One lookup per event, nothing allocated: high-rate mice cost the same with any
             // number of windows.
-            let Some((root, geometry)) = self.by_stage.get(&i.window).and_then(|r| self.windows.get(r).map(|w| (*r, w.geometry))) else {
+            // (A lock surface's window is not among `windows`: `lock`.)
+            let Some((root, geometry)) = self.by_stage.get(&i.window).and_then(|r| self.windows.get(r).map(|w| (*r, w.geometry)).or_else(|| self.lock_window(*r))) else {
                 continue;
             };
             self.stats.input += 1;
@@ -1780,6 +1802,7 @@ impl<H: Host> StageExtension<H> for Programs {
                     self.comp.set_modifier_masks(*masks);
                     self.comp.set_keyboard_focus(Some(root));
                     self.set_activated(root, true);
+                    self.lock_focus(root, true);
                 }
                 ProgramEv::Focus { gained: false, .. } => {
                     let ours = |f: SurfaceId| f == root || self.windows.get(&root).is_some_and(|w| w.entries.iter().any(|e| e.surface == f));
@@ -1787,6 +1810,7 @@ impl<H: Host> StageExtension<H> for Programs {
                         self.comp.set_keyboard_focus(None);
                     }
                     self.set_activated(root, false);
+                    self.lock_focus(root, false);
                 }
                 // The Stage asks the program for a size and tells it its states (stage DS-91).
                 ProgramEv::Configure { serial, size, states, .. } => self.ask_window(stage, root, i.window, *serial, *size, *states),
@@ -1815,6 +1839,8 @@ impl<H: Host> StageExtension<H> for Programs {
                 _ => {}
             }
         }
+        // While the session is locked the keyboard stays with the locker (`lock`).
+        self.lock_keyboard(stage);
         // What the input changed on the Compositor's side reaches the Stage in this turn, not at
         // the next request of a program: a constraint the pointer or the keyboard activated or
         // ended (the cursor is held or freed at once).

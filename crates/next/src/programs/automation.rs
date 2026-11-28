@@ -405,18 +405,18 @@ pub fn status_text(s: &Status) -> String {
     if !s.available {
         return "Desktop automation is not available in this session.".into();
     }
-    if s.locked {
-        return "The session is locked: helpers can do nothing until it is unlocked.".into();
-    }
     if s.readers == 0 && s.controllers == 0 {
-        return "No helper is connected.".into();
+        return if s.locked { "No helper is connected. The session is locked.".into() } else { "No helper is connected.".into() };
     }
     let plural = |n: u16, one: &str, many: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {many}") };
     let mut text = format!("{} can read the desktop's state; {} can run commands.", plural(s.readers, "helper", "helpers"), plural(s.controllers, "helper", "helpers"));
     if s.pending > 0 {
         text.push_str(&format!(" {} waiting.", plural(s.pending, "request is", "requests are")));
     }
-    if !s.active {
+    // Who is connected stays said while the helpers are paused (the old Park page's line).
+    if s.locked {
+        text.push_str(" Paused while the session is locked: helpers can do nothing until it is unlocked.");
+    } else if !s.active {
         text.push_str(" The session is not active: commands are refused.");
     }
     text
@@ -761,5 +761,8 @@ mod tests {
     fn the_status_reads_as_a_sentence() {
         assert_eq!(status_text(&Status { available: true, active: true, ..Default::default() }), "No helper is connected.");
         assert_eq!(status_text(&Status { available: true, active: true, readers: 1, controllers: 2, pending: 1, locked: false }), "1 helper can read the desktop's state; 2 helpers can run commands. 1 request is waiting.");
+        // Paused, the helpers and their requests are still counted.
+        assert_eq!(status_text(&Status { available: true, active: true, readers: 2, controllers: 0, pending: 3, locked: true }), "2 helpers can read the desktop's state; 0 helpers can run commands. 3 requests are waiting. Paused while the session is locked: helpers can do nothing until it is unlocked.");
+        assert_eq!(status_text(&Status { available: true, active: false, readers: 0, controllers: 1, pending: 0, locked: false }), "0 helpers can read the desktop's state; 1 helper can run commands. The session is not active: commands are refused.");
     }
 }

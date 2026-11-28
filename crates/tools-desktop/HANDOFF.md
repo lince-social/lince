@@ -75,9 +75,7 @@ Each has its editor and is saved; the line says what must exist before it does a
 5. **Pointer choices for one device alone:** the host applies one `InputConfig` to every device
    that has the setting. Pointer choices apply at the next start: the host has no call that
    takes them while it runs.
-6. **The list of connected touch screens and tablets** (`absolute_settings/presentation.rs`,
-   left unticked): the host reports no devices. The editor lists the devices that have a saved
-   preference, and a device is added by typing its identity.
+6. **The list of connected touch screens and tablets** is built (the second round, below).
 7. **Whether the pointer can be warped** is taken from "physical session or not", not asked of
    the host.
 
@@ -89,9 +87,8 @@ Each has its editor and is saved; the line says what must exist before it does a
 - The old "Review draft against file" is dropped: a draft follows the saved value until the
   user changes it, and "Reload desktop settings" reads the files again.
 - The size step (`resize_step`) has no editor (it was not in this list).
-- `control/presentation.rs` (the Park page's line about helpers): the Park page already shows
-  `lince_tool_hosts::ParkAutomation`, which another agent's uncommitted
-  `crates/next/src/programs/automation.rs` installs. Left unticked for that agent.
+- `control/presentation.rs` (the Park page's line about helpers): ticked in the second round
+  (below).
 
 ## To check first, when it is compiled
 
@@ -106,5 +103,94 @@ Each has its editor and is saved; the line says what must exist before it does a
 
 1. Compile, fix, run the tests.
 2. The Stage's gesture setter (item 1), then the hosts' items in the order above.
-3. The connected-devices list once the host reports devices, then tick
-   `absolute_settings/presentation.rs`.
+3. The Stage's locked mode ("The session lock", below).
+
+## The second round (28 November, later; code only, never compiled)
+
+Ten lines of chunk 5d and the session lock. Commits: `d7554562` (the opening rules, the
+connected devices) and the one that holds this section (the helpers' line, the lock).
+
+### The opening rules' list and editor (`src/opening*`, eight old files)
+
+- A tenth section, `Section::Opening` ("Application opening rules"), with the other pages.
+  `opening.rs` is the list (the draft order: new rule, add existing by uid or from the rule
+  Records the order does not name, earlier, later, remove, save, cancel, refresh, reload);
+  `opening/rows.rs` a rule's row (Edit, Open Record, Enable or Disable, Earlier, Later, Remove);
+  `opening/matched.rs` which rule matches each selected program window and what it asks, with
+  "Create a rule from this application", "Open the matching rule Record" and "Reapply";
+  `opening/references.rs` a uid of the order found among the rule Records read;
+  `opening/editor.rs` the editor and its state in words; `opening/draft.rs` the rule's draft
+  (a `Setting` of fixed shape: 32 condition slots); `opening/fields.rs` workspace, output,
+  width, height, floating, maximised, focus; `opening/model.rs` the plain types and `Ask`.
+- The crate cannot name `nucleus`, so a rule is plain data here and a property is its place in
+  the product's list. The Program's side is `crates/next/src/desktop_settings/rules.rs`: it
+  turns `crate::opening`'s rows into the page's, writes the order to `interface.lingua`'s
+  `opening_rules` (`commands::update_fields`), stores a rule with `opening::save` at the
+  revision after the one the editor started from (so a Record changed meanwhile refuses the
+  save), and makes a new rule's Record first (`create-record`, kind `plain`), then links its
+  uid at the end of the saved order.
+- Hunks in the Program's files: `opening.rs` (`Probe`, `refresh`, `record_of`, `uid_of`, the
+  line that tells the list after each read, `NOT_LOADED` visible in the crate),
+  `programs/opening.rs` (`Programs::opening_selected`), `adding.rs` (`Job::OpeningProbe`,
+  `Adder::opening_probe`), `workspace.rs` (`named`).
+- **Changed from the old interface, with the reason:** the editor shows in the section, not as
+  a modal dialog (a draft kept apart from its rows needs none). "Review rule order against
+  file" is dropped, as in the other sections. "Add existing rule" takes only a uid that is an
+  opening-rule Record already read (the old one took any Record uid and then blocked the save).
+  The decision shown for a window is what the rules decide **now** for its app id and title,
+  not what was decided when it opened (the glue keeps no decision after a window maps).
+- **Not built:** a window's own overrides (`lince.park.window-opening`: P-90 does not apply
+  them); a rule Record whose extension does not read cannot be edited here (its row says why;
+  "Open Record" leads to the extension). A workspace can be chosen only among saved workspaces
+  whose id is a small number (the product's; P-90): one made in lince-next has a 128-bit id a
+  rule cannot name.
+- **To check first when compiled:** `opening/editor.rs` (the status computation, the effect
+  that empties the note when the draft changes), `fields.rs` (the dropdowns' three closures),
+  `rules.rs` (`save`'s `let … else { return w.on_receipt(…) }`, the receipt of `create-record`
+  carrying `created`), and that a Lingua list of quoted uids renders and reads back.
+
+### Connected touch screens and tablets (`tablets.rs`)
+
+- "Touch and tablets" lists the devices connected now, each with the mapping that applies to it
+  (its saved preference, else the host's own) and "Write a preference for …", which puts its
+  identity in "Add a device". "Refresh connected devices" reads the settings and the list again.
+- The list is the DRM host's: `host-drm`'s seat keeps libinput's devices from its device events
+  (at start, on hot-plug, after a VT switch back) with the identity preferences are saved under,
+  and `Host::absolute_devices` (a default method: `None` for every other host) names the touch
+  screens and tablets; `Stage::absolute_devices` passes it on, `StageSide::devices` brings it to
+  the page with the outputs. Data only: nothing is decided from it.
+- **Only the owner can check it, on a TTY:** no agent may start the physical session. To check:
+  the section's line counts the devices; unplugging one and "Refresh connected devices" drops it.
+
+### The helpers' line (`control/presentation.rs`)
+
+The Park page had the line already (`lince_tool_hosts::ParkAutomation`,
+`programs/automation.rs`, `tools-workspace/src/edit.rs`). Added what it lacked: the helpers and
+their pending requests stay counted while they are paused (locked, or the session inactive), and
+the page says whose permissions a helper uses and what revoking does. Not added: "Revoke" stays
+enabled with no helper connected (it does nothing then).
+
+### The session lock (`crates/next/src/programs/lock.rs`)
+
+`Event::LockRequested` was never answered: programs lost their input and the locker, never
+shown, waited for ever. Now each lock surface is a Stage window that fills its output in the
+highest layer a window gets, in the workspace that output shows, with the keyboard; the locker
+is told "locked" (`Compositor::confirm_lock`) once every output shows one; at "unlocked" the
+windows go. While locked, a lock surface follows its output to another workspace and the
+keyboard is given back to the locker after any turn in which it lost it. Hunks in
+`programs.rs`: the module and the field, five event arms, the lock's tree, the routing lookup,
+two focus lines, two lines in `dispatch`, and the Stage's size ask answered for a lock surface.
+
+**The lock is not whole, and only the Stage can make it so.** What is still open:
+1. The Stage's own key bindings run while locked. A workspace switch shows the other workspace
+   for a turn before the lock surface follows; a binding that opens a pinned control is not
+   stopped.
+2. The file picker's and the call UI's layers are above any window (`set_window_layer` stops at
+   the tutorial's layer).
+3. An output for which the locker made no surface is not blanked, and the lock is then never
+   confirmed (nothing in the glue can draw black).
+4. "Locked" is said when the lock surfaces are mapped on the Stage, not when a frame showing
+   them was presented on every output (`01b` R2 asks for the latter).
+What closes them: a locked mode of the Stage — no bindings but the lock's, no canvas or control
+input, black where no lock surface is, and a word back when the locked frame was presented.
+**Never run with a real locker by an agent** (it needs the physical session).

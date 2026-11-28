@@ -1,0 +1,569 @@
+//! The case file: what a case needs and its steps, one per line.
+//!
+//! ```text
+//! # A comment. Blank lines are skipped. Text is in double quotes (`\"` and `\\` inside).
+//! case protein_area_filter_visible_and_selectable
+//! covers protein-laboratory protein-readable-text
+//! output 1600x900 scale 1
+//! record plain "Visible filter fixture"
+//!
+//! place "Protein Castle"
+//! wait for button "Add a condition"
+//! click button "Add a condition"
+//! key Tab
+//! type "plain"
+//! expect field "Record kind" value "plain"
+//! ```
+//!
+//! **The head** (before the first step): `case NAME` (the file's stem otherwise), `covers ID…`
+//! (the requirements of `Lince.lingua` the case checks), `tags WORD…` (the selections of the suite
+//! it belongs to), `output WxH [scale S]`, `timeout SECONDS`
+//! (how long a wait or an expectation polls; 5 by default) and `record KIND "Title" ["Body"]` (a
+//! Record made in the case's own Cell before the program starts).
+//!
+//! **A control** is `ROLE "Name"`, then optionally `#N` (the N-th of several, in tree order) and
+//! `in "Item title"`. Roles: `button`, `field`, `combo`, `label`, `group` (an item by its title
+//! too), `check`, `list`, `row`, `image`, `slider`, `dialog`, `tabs`, `tab`, `window`, `any`.
+//!
+//! **Steps:** see [`Step`].
+
+use std::fmt;
+use std::path::Path;
+
+use lince_content::rows::Role;
+
+/// A control by its accessible role and name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Target {
+    /// `None`: any role.
+    pub role: Option<Role>,
+    pub name: String,
+    /// The N-th match in tree order, from 1; `None`: the one on the output (the last of several).
+    pub nth: Option<usize>,
+    /// Only inside the item with this title.
+    pub within: Option<String>,
+}
+
+impl fmt::Display for Target {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} “{}”", self.role.map_or("control", role_word), self.name)?;
+        if let Some(n) = self.nth {
+            write!(f, " #{n}")?;
+        }
+        if let Some(item) = &self.within {
+            write!(f, " in “{item}”")?;
+        }
+        Ok(())
+    }
+}
+
+/// The word a case file uses for a role.
+pub fn role_word(role: Role) -> &'static str {
+    match role {
+        Role::Group => "group",
+        Role::Label => "label",
+        Role::Button => "button",
+        Role::TextInput => "field",
+        Role::CheckBox => "check",
+        Role::List => "list",
+        Role::ListItem => "row",
+        Role::Window => "window",
+        Role::Image => "image",
+        Role::Slider => "slider",
+        Role::ComboBox => "combo",
+        Role::Dialog => "dialog",
+        Role::TabList => "tabs",
+        Role::Tab => "tab",
+    }
+}
+
+fn role_of(word: &str) -> Option<Option<Role>> {
+    Some(Some(match word {
+        "group" => Role::Group,
+        "label" => Role::Label,
+        "button" => Role::Button,
+        "field" => Role::TextInput,
+        "check" => Role::CheckBox,
+        "list" => Role::List,
+        "row" => Role::ListItem,
+        "window" => Role::Window,
+        "image" => Role::Image,
+        "slider" => Role::Slider,
+        "combo" => Role::ComboBox,
+        "dialog" => Role::Dialog,
+        "tabs" => Role::TabList,
+        "tab" => Role::Tab,
+        "any" => return Some(None),
+        _ => return None,
+    }))
+}
+
+/// A state a control is expected to be in.
+#[derive(Clone, Debug, PartialEq)]
+pub enum State {
+    /// On the output (built, not hidden, its box meeting the output).
+    Shown,
+    /// Not on the output: no such control, or hidden, or off the output.
+    Absent,
+    /// A field's text, a value control's value, else the first text it shows.
+    Value(String),
+    Focused,
+    Checked(bool),
+    Expanded(bool),
+    Selected(bool),
+    Enabled(bool),
+    /// Its box on the output, logical px, each side within the tolerance.
+    Box([f32; 4], f32),
+    /// One of its box's measures on the output — 0 left, 1 top, 2 width, 3 height — logical px,
+    /// within the tolerance.
+    Measure(usize, f32, f32),
+    /// Its bottom edge this far above the top edge of another control, within the tolerance.
+    Above(Target, f32, f32),
+    /// Its box inside the output's usable rectangle (the last `usable` step's, else the output).
+    Inside,
+    /// Its text on the frame: pixels inside its box that stand out from the box's background
+    /// (`05am` §5). Needs a host that gives its picture.
+    Painted,
+    /// How many controls match.
+    Count(usize),
+}
+
+/// What an `emit` step carries.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Payload {
+    None,
+    /// The item with this title (an `ItemId`).
+    Item(String),
+    Text(String),
+    Number(u64),
+}
+
+/// One step of a case.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    /// `click T`, `right-click T`: a real click at the control's centre, through the Stage's hit test.
+    Click(Target, bool),
+    /// `hover T`: the pointer over the control.
+    Hover(Target),
+    /// `key CHORD`: a key with its modifiers (`Tab`, `Enter`, `Escape`, `Ctrl+Z`, `Shift+Tab`).
+    Key(String),
+    /// `type "text"`: typed into whatever has the keyboard.
+    Type(String),
+    /// `choose T "Choice"`: a dropdown opened by a click, its choice clicked.
+    Choose(Target, String),
+    /// `wait for T [STATE]`, `expect T [STATE]`: polls until the control is in the state.
+    Expect(Target, State),
+    /// `wait gone T`.
+    Gone(Target),
+    /// `wait rest`: every output idle, text quiet, the layout at rest, no frame for 250 ms.
+    Rest,
+    /// `sleep SECONDS`.
+    Sleep(f64),
+    /// `place "Name"`: a kind of the store, by its name or its kind, at the centre of the view.
+    Place(String),
+    /// `emit "event" [item "Title" | text "…" | number N]`: a named event from the root scope.
+    Emit(String, Payload),
+    /// `command "/path"`: a command of the Program's table, as the palette runs it.
+    Command(String),
+    /// `usable X Y W H` / `usable all`: the output's usable rectangle, logical px.
+    Usable(Option<[f32; 4]>),
+    /// `edit on|off`: edit mode.
+    Edit(bool),
+    /// `camera X Y [zoom Z]`.
+    Camera([f64; 2], f64),
+    /// `snapshot "name"`: the output's picture as `name.png` in the run's report directory.
+    Snapshot(String),
+    /// `tree`: the accessible tree with each control's box, into the record.
+    Tree,
+    /// `resources`: the memory audit, into the record.
+    Resources,
+    /// `stress "Name" [budget MS] [limit N]`: items of a store kind added until a frame takes
+    /// longer than the budget or the limit is reached.
+    Stress(String, f64, usize),
+    /// `components`: every kind of the store placed in turn; each must show something.
+    Components,
+}
+
+/// A Record the case's Cell holds before the program starts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fixture {
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+}
+
+/// A step with where it is written.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub line: usize,
+    pub text: String,
+    pub step: Step,
+}
+
+/// A case as its file states it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Case {
+    pub name: String,
+    pub path: String,
+    /// Requirement ids of `Lince.lingua`.
+    pub covers: Vec<String>,
+    /// The suite's selections the case belongs to (`interface`, `protein`, `edit`, `input`, …).
+    pub tags: Vec<String>,
+    /// The output: device px and scale.
+    pub size: [u32; 2],
+    pub scale: f32,
+    /// Seconds a wait or an expectation polls.
+    pub timeout: f64,
+    pub records: Vec<Fixture>,
+    pub steps: Vec<Line>,
+}
+
+/// The words of a line: bare words and quoted texts (marked).
+fn words(line: &str) -> Result<Vec<(String, bool)>, String> {
+    let mut out = Vec::new();
+    let mut chars = line.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        if c.is_whitespace() {
+            chars.next();
+        } else if c == '#' && out.is_empty() {
+            break;
+        } else if c == '"' {
+            chars.next();
+            let mut text = String::new();
+            loop {
+                match chars.next() {
+                    Some('"') => break,
+                    Some('\\') => match chars.next() {
+                        Some('n') => text.push('\n'),
+                        Some(other) => text.push(other),
+                        None => return Err("a text ends after a backslash".into()),
+                    },
+                    Some(other) => text.push(other),
+                    None => return Err("a text is not closed with \"".into()),
+                }
+            }
+            out.push((text, true));
+        } else {
+            let mut word = String::new();
+            while let Some(&c) = chars.peek() {
+                if c.is_whitespace() {
+                    break;
+                }
+                word.push(c);
+                chars.next();
+            }
+            out.push((word, false));
+        }
+    }
+    Ok(out)
+}
+
+/// The words of one line, read from the left.
+struct Reader {
+    words: std::collections::VecDeque<(String, bool)>,
+}
+
+impl Reader {
+    fn bare(&mut self, what: &str) -> Result<String, String> {
+        match self.words.pop_front() {
+            Some((w, false)) => Ok(w),
+            Some((w, true)) => Err(format!("{what} expected, not the text \"{w}\"")),
+            None => Err(format!("{what} expected")),
+        }
+    }
+
+    fn text(&mut self, what: &str) -> Result<String, String> {
+        match self.words.pop_front() {
+            Some((w, true)) => Ok(w),
+            Some((w, false)) => Err(format!("{what} expected in double quotes, not {w}")),
+            None => Err(format!("{what} expected in double quotes")),
+        }
+    }
+
+    fn number<T: std::str::FromStr>(&mut self, what: &str) -> Result<T, String> {
+        let w = self.bare(what)?;
+        w.parse().map_err(|_| format!("{what}: {w} is not a number"))
+    }
+
+    /// Takes the next word when it is this bare word.
+    fn word(&mut self, word: &str) -> bool {
+        let is = self.words.front().is_some_and(|(w, quoted)| !quoted && w == word);
+        if is {
+            self.words.pop_front();
+        }
+        is
+    }
+
+    fn done(&self) -> Result<(), String> {
+        match self.words.front() {
+            None => Ok(()),
+            Some((w, _)) => Err(format!("unexpected “{w}” at the end of the line")),
+        }
+    }
+
+    fn target(&mut self) -> Result<Target, String> {
+        let word = self.bare("a role (button, field, combo, label, …)")?;
+        let role = role_of(&word).ok_or_else(|| format!("{word} is not a role: use button, field, combo, label, group, check, list, row, image, slider, dialog, tabs, tab, window or any"))?;
+        let name = self.text("the control's name")?;
+        let mut target = Target { role, name, nth: None, within: None };
+        if let Some((w, false)) = self.words.front()
+            && let Some(n) = w.strip_prefix('#')
+        {
+            let n: usize = n.parse().map_err(|_| format!("{w}: a number follows #"))?;
+            if n == 0 {
+                return Err("#N counts from 1".into());
+            }
+            target.nth = Some(n);
+            self.words.pop_front();
+        }
+        if self.word("in") {
+            target.within = Some(self.text("the item's title")?);
+        }
+        Ok(target)
+    }
+
+    fn state(&mut self) -> Result<State, String> {
+        let Some((word, false)) = self.words.front().cloned() else { return Ok(State::Shown) };
+        self.words.pop_front();
+        Ok(match word.as_str() {
+            "shown" => State::Shown,
+            "absent" => State::Absent,
+            "value" => State::Value(self.text("the value")?),
+            "focused" => State::Focused,
+            "checked" => State::Checked(true),
+            "unchecked" => State::Checked(false),
+            "expanded" => State::Expanded(true),
+            "collapsed" => State::Expanded(false),
+            "selected" => State::Selected(true),
+            "unselected" => State::Selected(false),
+            "enabled" => State::Enabled(true),
+            "disabled" => State::Enabled(false),
+            "inside" => State::Inside,
+            "painted" => State::Painted,
+            "count" => State::Count(self.number("a count")?),
+            "box" => {
+                let b = [self.number("x")?, self.number("y")?, self.number("the width")?, self.number("the height")?];
+                let within = if self.word("within") { self.number("the tolerance")? } else { 0.5 };
+                State::Box(b, within)
+            }
+            "left" | "top" | "width" | "height" => {
+                let which = ["left", "top", "width", "height"].iter().position(|w| *w == word).unwrap_or(0);
+                let value = self.number("logical px")?;
+                let within = if self.word("within") { self.number("the tolerance")? } else { 0.5 };
+                State::Measure(which, value, within)
+            }
+            "above" => {
+                let other = self.target()?;
+                let gap = if self.word("gap") { self.number("the gap")? } else { 0.0 };
+                let within = if self.word("within") { self.number("the tolerance")? } else { 0.5 };
+                State::Above(other, gap, within)
+            }
+            other => return Err(format!("{other} is not a state: use shown, absent, value \"…\", focused, checked, unchecked, expanded, collapsed, selected, unselected, enabled, disabled, inside, painted, count N, left N, top N, width N, height N, box X Y W H or above ROLE \"Name\" gap N")),
+        })
+    }
+}
+
+fn size(text: &str) -> Result<[u32; 2], String> {
+    let (w, h) = text.split_once('x').ok_or("the output is written WxH")?;
+    let n = |s: &str| s.parse::<u32>().ok().filter(|n| (64..=16_384).contains(n)).ok_or_else(|| format!("{s} is not an output size (64 to 16384)"));
+    Ok([n(w)?, n(h)?])
+}
+
+/// Reads a case from its text; `path` is what its errors and its report name.
+pub fn parse(path: &str, source: &str) -> Result<Case, String> {
+    let stem = Path::new(path).file_stem().map_or_else(|| "case".to_string(), |s| s.to_string_lossy().into_owned());
+    let mut case = Case { name: stem, path: path.to_string(), covers: Vec::new(), tags: Vec::new(), size: [1_600, 900], scale: 1.0, timeout: 5.0, records: Vec::new(), steps: Vec::new() };
+    for (i, raw) in source.lines().enumerate() {
+        let line = i + 1;
+        let at = |e: String| format!("{path}:{line}: {e}");
+        let mut r = Reader { words: words(raw).map_err(at)?.into() };
+        let Some((verb, quoted)) = r.words.pop_front() else { continue };
+        if quoted {
+            return Err(at(format!("a line starts with a step's word, not the text \"{verb}\"")));
+        }
+        let head = |case: &Case| if case.steps.is_empty() { Ok(()) } else { Err(format!("{verb} belongs before the first step")) };
+        let step = match verb.as_str() {
+            "case" => {
+                head(&case).map_err(at)?;
+                case.name = r.bare("the case's name").map_err(at)?;
+                None
+            }
+            "covers" => {
+                head(&case).map_err(at)?;
+                while let Some((id, _)) = r.words.pop_front() {
+                    case.covers.push(id);
+                }
+                None
+            }
+            "tags" => {
+                head(&case).map_err(at)?;
+                while let Some((tag, _)) = r.words.pop_front() {
+                    case.tags.push(tag);
+                }
+                None
+            }
+            "output" => {
+                head(&case).map_err(at)?;
+                case.size = r.bare("WxH").and_then(|s| size(&s)).map_err(at)?;
+                if r.word("scale") {
+                    case.scale = r.number::<f32>("the scale").map_err(at)?;
+                    if !(0.5..=4.0).contains(&case.scale) {
+                        return Err(at("the scale is between 0.5 and 4".into()));
+                    }
+                }
+                None
+            }
+            "timeout" => {
+                head(&case).map_err(at)?;
+                case.timeout = r.number::<f64>("seconds").map_err(at)?.clamp(0.1, 600.0);
+                None
+            }
+            "record" => {
+                head(&case).map_err(at)?;
+                let kind = r.bare("the Record's kind").map_err(at)?;
+                let title = r.text("the Record's title").map_err(at)?;
+                let body = if r.words.is_empty() { String::new() } else { r.text("the Record's body").map_err(at)? };
+                case.records.push(Fixture { kind, title, body });
+                None
+            }
+            "click" => Some(Step::Click(r.target().map_err(at)?, false)),
+            "right-click" => Some(Step::Click(r.target().map_err(at)?, true)),
+            "hover" => Some(Step::Hover(r.target().map_err(at)?)),
+            "key" => Some(Step::Key(r.bare("a key, such as Tab or Ctrl+Z").map_err(at)?)),
+            "type" => Some(Step::Type(r.text("the text to type").map_err(at)?)),
+            "choose" => Some(Step::Choose(r.target().map_err(at)?, r.text("the choice").map_err(at)?)),
+            "expect" => {
+                let target = r.target().map_err(at)?;
+                Some(Step::Expect(target, r.state().map_err(at)?))
+            }
+            "wait" => {
+                let what = r.bare("for, gone or rest").map_err(at)?;
+                match what.as_str() {
+                    "for" => {
+                        let target = r.target().map_err(at)?;
+                        Some(Step::Expect(target, r.state().map_err(at)?))
+                    }
+                    "gone" => Some(Step::Gone(r.target().map_err(at)?)),
+                    "rest" => Some(Step::Rest),
+                    other => return Err(at(format!("wait {other}: use wait for, wait gone or wait rest"))),
+                }
+            }
+            "sleep" => Some(Step::Sleep(r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0))),
+            "place" => Some(Step::Place(r.text("the store's name of a kind").map_err(at)?)),
+            "emit" => {
+                let name = r.text("the event's name").map_err(at)?;
+                let payload = if r.word("item") {
+                    Payload::Item(r.text("the item's title").map_err(at)?)
+                } else if r.word("text") {
+                    Payload::Text(r.text("the text").map_err(at)?)
+                } else if r.word("number") {
+                    Payload::Number(r.number("the number").map_err(at)?)
+                } else {
+                    Payload::None
+                };
+                Some(Step::Emit(name, payload))
+            }
+            "command" => Some(Step::Command(r.text("the command's path, such as \"/edit/toggle\"").map_err(at)?)),
+            "usable" => {
+                if r.word("all") {
+                    Some(Step::Usable(None))
+                } else {
+                    Some(Step::Usable(Some([r.number("x").map_err(at)?, r.number("y").map_err(at)?, r.number("the width").map_err(at)?, r.number("the height").map_err(at)?])))
+                }
+            }
+            "edit" => match r.bare("on or off").map_err(at)?.as_str() {
+                "on" => Some(Step::Edit(true)),
+                "off" => Some(Step::Edit(false)),
+                other => return Err(at(format!("edit {other}: use edit on or edit off"))),
+            },
+            "camera" => {
+                let centre = [r.number("x").map_err(at)?, r.number("y").map_err(at)?];
+                let zoom = if r.word("zoom") { r.number::<f64>("the zoom").map_err(at)? } else { 1.0 };
+                if !(zoom > 0.0 && zoom.is_finite()) {
+                    return Err(at("the zoom is above 0".into()));
+                }
+                Some(Step::Camera(centre, zoom))
+            }
+            "snapshot" => {
+                let name = r.text("the picture's name").map_err(at)?;
+                if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+                    return Err(at("a picture's name is letters, digits, - and _".into()));
+                }
+                Some(Step::Snapshot(name))
+            }
+            "tree" => Some(Step::Tree),
+            "resources" => Some(Step::Resources),
+            "stress" => {
+                let name = r.text("the store's name of a kind").map_err(at)?;
+                let (mut budget, mut limit) = (20.0, 8_192);
+                loop {
+                    if r.word("budget") {
+                        budget = r.number::<f64>("milliseconds").map_err(at)?.clamp(1.0, 1_000.0);
+                    } else if r.word("limit") {
+                        limit = r.number::<usize>("a count").map_err(at)?.clamp(1, 32_768);
+                    } else {
+                        break;
+                    }
+                }
+                Some(Step::Stress(name, budget, limit))
+            }
+            "components" => Some(Step::Components),
+            other => return Err(at(format!("{other} is not a step"))),
+        };
+        r.done().map_err(at)?;
+        if let Some(step) = step {
+            case.steps.push(Line { line, text: raw.trim().to_string(), step });
+        }
+    }
+    if case.steps.is_empty() {
+        return Err(format!("{path}: the case has no steps"));
+    }
+    Ok(case)
+}
+
+/// Reads a case file.
+pub fn read(path: &Path) -> Result<Case, String> {
+    let source = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    parse(&path.to_string_lossy(), &source)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_case_reads_its_head_and_its_steps() {
+        let case = parse(
+            "cases/sample.case",
+            "# A sample.\ncase sample\ncovers one two\noutput 360x640 scale 1.25\nrecord plain \"A \\\"quoted\\\" title\"\n\nclick button \"Add a condition\"\nwait for combo \"Condition\" #2 in \"Protein Castle\" value \"Kind\"\nexpect group \"Edit panel\" above group \"Controls\" gap 8 within 0.1\nkey Shift+Tab\nemit \"edit-query\" item \"Relation Castle\"\nwait gone button \"Kind\"\n",
+        )
+        .expect("the case reads");
+        assert_eq!((case.name.as_str(), case.size, case.scale), ("sample", [360, 640], 1.25));
+        assert_eq!(case.covers, ["one", "two"]);
+        assert_eq!(case.records, [Fixture { kind: "plain".into(), title: "A \"quoted\" title".into(), body: String::new() }]);
+        let button = |name: &str| Target { role: Some(Role::Button), name: name.into(), nth: None, within: None };
+        assert_eq!(case.steps[0].step, Step::Click(button("Add a condition"), false));
+        assert_eq!(case.steps[0].line, 7);
+        assert_eq!(case.steps[1].step, Step::Expect(Target { role: Some(Role::ComboBox), name: "Condition".into(), nth: Some(2), within: Some("Protein Castle".into()) }, State::Value("Kind".into())));
+        let group = |name: &str| Target { role: Some(Role::Group), name: name.into(), nth: None, within: None };
+        assert_eq!(case.steps[2].step, Step::Expect(group("Edit panel"), State::Above(group("Controls"), 8.0, 0.1)));
+        assert_eq!(case.steps[3].step, Step::Key("Shift+Tab".into()));
+        assert_eq!(case.steps[4].step, Step::Emit("edit-query".into(), Payload::Item("Relation Castle".into())));
+        assert_eq!(case.steps[5].step, Step::Gone(button("Kind")));
+        let measured = parse("m.case", "expect group \"Edit panel\" width 420 within 0.1\n").expect("a measure");
+        assert_eq!(measured.steps[0].step, Step::Expect(group("Edit panel"), State::Measure(2, 420.0, 0.1)));
+    }
+
+    #[test]
+    fn a_wrong_line_is_named_with_its_file_and_line() {
+        let e = parse("x.case", "click button \"A\"\npress button \"B\"\n").expect_err("an unknown step");
+        assert!(e.starts_with("x.case:2: press is not a step"), "{e}");
+        let e = parse("x.case", "click knob \"A\"\n").expect_err("an unknown role");
+        assert!(e.starts_with("x.case:1: knob is not a role"), "{e}");
+        let e = parse("x.case", "click button \"A\nkey Tab\n").expect_err("an open text");
+        assert!(e.contains("not closed"), "{e}");
+        let e = parse("x.case", "click button \"A\"\noutput 10x10\n").expect_err("the head after a step");
+        assert!(e.contains("before the first step"), "{e}");
+        assert!(parse("x.case", "# nothing\n").is_err(), "a case without steps");
+    }
+}

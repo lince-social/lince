@@ -1,0 +1,69 @@
+# The owner's mandatory Protein case (05am §3): the first case of every suite run.
+# Requirements protein-laboratory and protein-readable-text of Lince.lingua.
+case protein_area_filter_visible_and_selectable
+covers protein-laboratory protein-readable-text
+tags interface protein input
+output 1600x900
+record plain "Visible filter fixture"
+record rule "Unmatched filter fixture"
+
+# The fixture: a Protein Area over the Cell's two Records, with its query's editor open.
+place "Relation Castle"
+wait for group "Relation Castle"
+emit "edit-query" item "Relation Castle"
+
+# 1. The button is laid out.
+wait for button "Add a condition" in "Protein Castle"
+# 2. A click adds a condition whose caption is "Text contains".
+click button "Add a condition" in "Protein Castle"
+wait for combo "Condition" in "Protein Castle"
+wait for label "Text contains" in "Protein Castle"
+# 3. Paint check, closed.
+expect label "Text contains" in "Protein Castle" painted
+# 4. A click opens the menu; its choice "Kind" exists.
+click combo "Condition" in "Protein Castle"
+wait for button "Kind"
+# 5. The click gave "Condition" the keyboard.
+expect combo "Condition" in "Protein Castle" focused
+# 6. The first choice.
+expect button "Text contains" shown
+# 7. Paint check, expanded.
+expect button "Kind" painted
+# 8. Focus moves inside the menu.
+key Tab
+expect button "Text contains" focused
+key Tab
+expect button "Kind" focused
+# 9. Escape closes it: nothing was chosen.
+key Escape
+expect combo "Condition" in "Protein Castle" focused
+wait gone button "Kind"
+expect label "Text contains" in "Protein Castle" shown
+# 10. Enter opens it again.
+key Enter
+wait for button "Kind"
+# 11. "Kind" chosen from the keyboard.
+key Tab
+key Tab
+key Enter
+wait gone button "Text contains"
+wait for label "Kind" in "Protein Castle"
+# 12. Paint check, selected.
+expect label "Kind" in "Protein Castle" painted
+# 13. The value field takes the keyboard.
+click field "Record kind" in "Protein Castle"
+expect field "Record kind" in "Protein Castle" focused
+# 14. Typed as into any field.
+type "plain"
+expect field "Record kind" in "Protein Castle" value "plain"
+# 15. (The draft's condition is "kind equals plain": what steps 17 and 18 show.)
+# 16. The query runs and stays live.
+click button "Run this query and keep results live" in "Protein Castle"
+wait for label "Live" in "Protein Castle"
+# 17. Exactly one row: the plain Record.
+wait for label "Visible filter fixture" in "Protein Castle"
+expect label "Row 1" in "Protein Castle" shown
+expect label "Row 2" in "Protein Castle" absent
+expect label "Unmatched filter fixture" in "Protein Castle" absent
+# 18. The returned title is on the frame.
+expect label "Visible filter fixture" in "Protein Castle" painted

@@ -1,0 +1,26 @@
+# The owner's edit-panel case (05am §6), the wide viewport: 1,000 × 1,200 at scale 1.25, the top
+# 40 px a bar's. Requirement edit-panel-geometry of Lince.lingua.
+case edit_panel_usable_bounds
+covers edit-panel-geometry
+tags interface edit
+output 1250x1500 scale 1.25
+
+usable 0 40 1000 1160
+# A binding (Alt+E) sets the Stage's flag.
+edit on
+wait for group "Edit panel"
+wait for button "Done editing"
+# Flush against the left edge of the usable rectangle, from its top.
+expect group "Edit panel" left 0 within 0.1
+expect group "Edit panel" top 40 within 0.1
+# 420 px wide.
+expect group "Edit panel" width 420 within 0.1
+# Its bottom 8 px above the top of the workspace controls.
+expect group "Edit panel" above button "Done editing" gap 8 within 0.1
+# Inside the viewport, the controls visible and usable.
+expect group "Edit panel" inside
+expect button "Done editing" painted
+expect button "General" painted
+click button "Done editing"
+wait for button "Edit mode"
+wait gone group "Edit panel"

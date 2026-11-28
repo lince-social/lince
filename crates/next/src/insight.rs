@@ -7,8 +7,9 @@
 //! ("open-link") goes to the file tools' chooser as a dropped link does; a media file
 //! ("open-resource") opens in the tool that shows it, as far as that tool exists; "Save and
 //! restart" ("restart-for-update") ends the run once the user's work is saved, and the main thread
-//! starts the new program file ([`Restart`]); the Laboratory ("open-laboratory") is not in this
-//! program yet and says so.
+//! starts the new program file ([`Restart`]); the Laboratory ("open-laboratory") runs the driver's
+//! interface suite in a process and on a Cell of its own and says its result
+//! (`driver::laboratory`).
 //!
 //! Insight has no default elements and no store entry (SV1: references open a Source view); its
 //! seeding only marks a workspace as seen.
@@ -111,8 +112,8 @@ pub fn install(w: &mut World, session: bool, uids: Arc<Mutex<Interner>>) -> Rc<I
                 open_resource_in(w, resource);
             }
         });
-        // The Laboratory (IF4) is the test driver, not in this program yet.
-        w.listen(open_laboratory, |w, _| w.notices.push(Arc::from(NO_LABORATORY)));
+        // The Laboratory (IF4): the driver's interface suite, apart from the user's data.
+        w.listen(open_laboratory, |w, _| crate::driver::laboratory::open(w));
         // Another source, in a view of its own that opens it (SV29, SV75).
         w.listen(open_source, |w, msg| {
             if let Some(address) = msg.payload.downcast_ref::<Arc<str>>() {
@@ -146,7 +147,6 @@ fn place_source(w: &mut World, address: &str, open: bool) {
     crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
 }
 
-pub const NO_LABORATORY: &str = "The Laboratory is not available in this program yet.";
 pub const NO_PLAYER: &str = "Audio, video, pictures and models a source names open in the media tools, which are not available here yet.";
 pub const NO_RESOURCE: &str = "This reference names no address to open.";
 

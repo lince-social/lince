@@ -31,6 +31,7 @@
 //! | [`heap_audit`] | The live heap by allocating thread (`--features heap-audit`) |
 //! | [`launch`] | Programs launched onto the Stage's socket, without the Stage's driver settings, at the base priority |
 //! | [`caps`] | `CAP_SYS_NICE` used at start and never passed on to launched programs |
+//! | [`driver`] | Cases driven by the names of controls, each on a temporary Cell of its own |
 
 // Unsafe code only for FFI (07 §3): glibc's allocator in `memory` (the trim) and the audit's
 // counting allocator in `heap_audit`, each allowed where it is, with its SAFETY comment.
@@ -56,6 +57,7 @@ mod cursor;
 mod desktop;
 mod desktop_settings;
 mod drafts;
+mod driver;
 mod e2e;
 mod effect_editor;
 mod effects;
@@ -273,6 +275,13 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(e) => fail(format!("window: {e}")),
+        },
+        Command::Drive(options) => match driver::suite::command(&config, options) {
+            Ok((report, passed)) => {
+                println!("{report:#}");
+                if passed { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+            }
+            Err(e) => fail(format!("drive: {e}")),
         },
         Command::Help => ExitCode::SUCCESS,
     }

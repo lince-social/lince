@@ -1,0 +1,8 @@
+# What the program holds at rest: the memory audit and the accessible tree.
+case resources
+tags resources
+timeout 30
+
+wait rest
+resources
+tree

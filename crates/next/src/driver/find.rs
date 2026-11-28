@@ -1,0 +1,155 @@
+//! Finding controls: what Content exposes to assistive technology, read on the Content thread.
+//!
+//! The program's Content keeps no name index (it is attached as a client, not as a test), so a
+//! lookup posts a closure to the Content thread that walks the rows with semantics, as the
+//! accessibility tree is built from them: a control's name is its static name, else the first
+//! text it shows (a field: its static name only); an item is a group named by its title.
+
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use lince_content::jobs::Poster;
+use lince_content::rows::{NodeIdx, Role};
+use lince_content::world::World;
+
+use super::case::Target;
+
+/// How long the Content thread is given to answer a question.
+const ANSWER: Duration = Duration::from_secs(5);
+
+/// A control as Content has it.
+#[derive(Clone, Debug)]
+pub struct Found {
+    pub role: Role,
+    pub name: Arc<str>,
+    /// A field's text, a value control's value, else the first text the control shows.
+    pub value: Option<Arc<str>>,
+    pub item: u32,
+    pub item_title: Arc<str>,
+    /// Its row; an item's own group has its root row.
+    pub node: NodeIdx,
+    /// Where its hit region is: the inner slot and the box in that slot's space.
+    pub slot: u32,
+    pub rect: [f32; 4],
+    pub focused: bool,
+    pub checked: Option<bool>,
+    pub expanded: Option<bool>,
+    pub selected: Option<bool>,
+    pub disabled: bool,
+}
+
+/// Runs `f` on the Content thread in its next turn and waits for what it returns.
+pub fn ask<T: Send + 'static>(poster: &Poster, f: impl FnOnce(&mut World) -> T + Send + 'static) -> Result<T, String> {
+    let (tx, rx) = mpsc::channel();
+    poster.post(move |w: &mut World| {
+        let _ = tx.send(f(w));
+    });
+    rx.recv_timeout(ANSWER).map_err(|_| "the Content thread did not answer".to_string())
+}
+
+fn name_of(w: &World, n: NodeIdx) -> Option<Arc<str>> {
+    let s = w.rows.semantics.get(&n)?;
+    match s.role {
+        Role::TextInput => s.name.clone(),
+        _ => s.name.clone().or_else(|| w.text_of(n)),
+    }
+}
+
+fn value_of(w: &World, n: NodeIdx) -> Option<Arc<str>> {
+    let s = w.rows.semantics.get(&n)?;
+    if s.role == Role::TextInput {
+        return Some(if s.secret { Arc::from("") } else { Arc::from(w.field_text(n).unwrap_or("")) });
+    }
+    s.value.clone().or_else(|| w.text_of(n))
+}
+
+fn control(w: &World, n: NodeIdx) -> Option<Found> {
+    let s = w.rows.semantics.get(&n)?;
+    let (item, slot, rect) = w.region_of(n)?;
+    let it = w.items.get(&item)?;
+    if it.presentational {
+        return None;
+    }
+    Some(Found {
+        role: s.role,
+        name: name_of(w, n)?,
+        value: value_of(w, n),
+        item,
+        item_title: it.title.clone(),
+        node: n,
+        slot,
+        rect,
+        focused: w.focus == Some((item, n)),
+        checked: s.checked,
+        expanded: s.expanded,
+        selected: s.selected,
+        disabled: s.disabled,
+    })
+}
+
+/// An item as the group its title names.
+fn group(w: &World, item: u32) -> Option<Found> {
+    let it = w.items.get(&item)?;
+    if it.presentational {
+        return None;
+    }
+    let (_, slot, rect) = w.region_of(it.root).unwrap_or((item, 0, [0.0, 0.0, it.size[0], it.size[1]]));
+    Some(Found { role: Role::Group, name: it.title.clone(), value: None, item, item_title: it.title.clone(), node: it.root, slot, rect, focused: w.focus.is_some_and(|f| f.0 == item), checked: None, expanded: None, selected: None, disabled: false })
+}
+
+/// Every control the target names, in tree order (by item, then by row); `#N` applied.
+pub fn look(w: &World, t: &Target) -> Vec<Found> {
+    let mut out: Vec<Found> = Vec::new();
+    if matches!(t.role, None | Some(Role::Group)) {
+        out.extend(w.items.values().filter(|it| *it.title == *t.name).filter_map(|it| group(w, it.id)));
+    }
+    for &n in w.rows.semantics.keys() {
+        if !w.rows.is_live(n) {
+            continue;
+        }
+        let Some(found) = control(w, n) else { continue };
+        if t.role.is_some_and(|r| r != found.role) || *found.name != *t.name {
+            continue;
+        }
+        // An item's root row with a group's semantics is the item's group: once.
+        if found.role == Role::Group && out.iter().any(|o| o.item == found.item && o.node == found.node) {
+            continue;
+        }
+        out.push(found);
+    }
+    if let Some(title) = &t.within {
+        out.retain(|f| *f.item_title == **title);
+    }
+    out.sort_by_key(|f| (f.item, f.node));
+    match t.nth {
+        Some(n) => out.into_iter().nth(n - 1).into_iter().collect(),
+        None => out,
+    }
+}
+
+/// The item with this title, the highest id of several (the newest placed).
+pub fn item_named(w: &World, title: &str) -> Option<u32> {
+    w.items.values().filter(|it| !it.presentational && &*it.title == title).map(|it| it.id).max()
+}
+
+/// The accessible tree as text, an item a block: each control's role, name, value and its box in
+/// its item (`tree`).
+pub fn tree(w: &World) -> String {
+    let mut items: Vec<u32> = w.items.values().filter(|it| !it.presentational).map(|it| it.id).collect();
+    items.sort_unstable();
+    let mut rows: Vec<NodeIdx> = w.rows.semantics.keys().copied().filter(|&n| w.rows.is_live(n)).collect();
+    rows.sort_unstable();
+    let mut out = String::new();
+    for item in items {
+        let Some(it) = w.items.get(&item) else { continue };
+        out.push_str(&format!("item {item} “{}” {}x{}\n", it.title, it.size[0], it.size[1]));
+        for &n in rows.iter().filter(|&&n| w.rows.item[n as usize] == item) {
+            let Some(f) = control(w, n) else { continue };
+            let value = f.value.as_deref().filter(|v| **v != *f.name).map(|v| format!(" = “{v}”")).unwrap_or_default();
+            let marks: String = [(f.focused, " focused"), (f.disabled, " disabled"), (f.checked == Some(true), " checked"), (f.expanded == Some(true), " expanded"), (f.selected == Some(true), " selected")].iter().filter(|(on, _)| *on).map(|(_, m)| *m).collect();
+            out.push_str(&format!("  {} “{}”{value}{marks} [{:.0} {:.0} {:.0} {:.0}] slot {}\n", super::case::role_word(f.role), f.name, f.rect[0], f.rect[1], f.rect[2], f.rect[3], f.slot));
+        }
+    }
+    out
+}

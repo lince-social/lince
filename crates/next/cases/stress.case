@@ -1,0 +1,7 @@
+# How many Squares the program holds while a whole redraw stays within 20 ms.
+case stress_squares
+tags stress
+timeout 30
+
+wait rest
+stress "Square" budget 20 limit 8192

@@ -20,6 +20,9 @@ pub enum Command {
     E2e(E2eOptions),
     /// The first window: the relation view's cards in a window inside the host compositor.
     Window(WindowOptions),
+    /// Cases driven by the names of the program's controls, each on a temporary data directory
+    /// and Cell of its own (`driver`).
+    Drive(crate::driver::suite::Options),
     Help,
 }
 
@@ -168,11 +171,14 @@ pub struct WindowOptions {
     /// on the displays themselves unless a later `--host` says otherwise, and no end until "Log
     /// out of Park" (or the Stage's own end); `--seconds` is not read.
     pub session: bool,
+    /// A case driven through this run (`driver`): no window, the case's own output on the null
+    /// host or the headless host, and its steps once the program is up.
+    pub drive: Option<crate::driver::Drive>,
 }
 
 impl Default for WindowOptions {
     fn default() -> Self {
-        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), helpers: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false, trim: true, host: Host::Nested, session: false }
+        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), helpers: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false, trim: true, host: Host::Nested, session: false, drive: None }
     }
 }
 
@@ -256,6 +262,14 @@ commands:
            --host drm runs on the displays themselves as the desktop, from a free virtual terminal;
            --session is the desktop session: on the displays, with other programs' windows and
            Xwayland, no script, until \"Log out of Park\" (/session/logout in the palette)
+  drive    [--suite all|protein|edit|input|TAG] [--host null|headless] [--report FILE.json] [--keep] [--list]
+           [--limit SECONDS] [FILE.case]...
+           cases driven by the names of the program's controls (press, type, choose, wait for a
+           state), each in a process of its own on a temporary data directory and Cell, never
+           --data's; --suite runs the bundled cases, the mandatory Protein case first, after the
+           requirements of Lince.lingua were tied to their cases; --host headless reads pictures
+           back for the paint checks and snapshots (a GPU), null needs none; the exit status says
+           whether every case passed
   help
 
 The data directory defaults to $XDG_DATA_HOME/lince-next/dev (or $LINCE_NEXT_DATA). It is never
@@ -396,6 +410,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
                     return Err("--session is the desktop itself: without the script, and not --back-to-back".into());
                 }
                 command = Some(Command::Window(o));
+            }
+            "drive" => {
+                let o = crate::driver::suite::parse_options(&mut args)?;
+                // A case never runs on the user's data, nor on the development directory: a
+                // temporary directory of its own, whatever `--data` said.
+                data_dir = Some(o.data_dir());
+                command = Some(Command::Drive(o));
             }
             "help" | "--help" | "-h" => command = Some(Command::Help),
             other => return Err(format!("unknown argument {other}")),

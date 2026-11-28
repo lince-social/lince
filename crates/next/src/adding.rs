@@ -97,6 +97,10 @@ pub type SpatialDone = Box<dyn FnOnce(&mut World, bool) + Send>;
 
 /// What the Stage thread does for the Program.
 enum Job {
+    /// Where a control is on an output (the driver, `driver::run`): its box there in logical px
+    /// (`Stage::control_on_screen`) and whether the Stage hides its item; `None` when no view
+    /// shows it on that output.
+    Locate { output: usize, item: ItemId, slot: u32, rect: [f32; 4], reply: mpsc::Sender<Option<([f32; 4], bool)>> },
     /// A request, and where its items' offsets start from when not the centre of its view (a
     /// drop's point in the canvas's world).
     Add(Request, Option<[f64; 2]>),
@@ -177,6 +181,18 @@ impl Adder {
         // A full socket means the Stage has a wake-up waiting already.
         let _ = (&*self.wake).write(&[1]);
         true
+    }
+
+    /// Asks the Stage thread where a control's box (`World::region_of`: its item, inner slot and
+    /// box) is on `output`, in logical px, and whether its item is hidden: the driver's clicks and
+    /// expectations. Waits for the answer; `None` when no view shows it there, or the Stage
+    /// stopped.
+    pub fn locate(&self, output: usize, item: ItemId, slot: u32, rect: [f32; 4]) -> Option<([f32; 4], bool)> {
+        let (reply, answer) = mpsc::channel();
+        if !self.job(Job::Locate { output, item, slot, rect, reply }) {
+            return None;
+        }
+        answer.recv_timeout(std::time::Duration::from_secs(5)).ok().flatten()
     }
 
     /// Hands `request` to the Stage thread; false when the Stage has stopped.
@@ -635,6 +651,10 @@ impl Ext {
         while matches!(self.wake.read(&mut buf), Ok(n) if n > 0) {}
         while let Ok(job) = self.rx.try_recv() {
             match job {
+                Job::Locate { output, item, slot, rect, reply } => {
+                    let hidden = stage.item_row(item).is_some_and(|row| stage.shell().placements.hidden(row));
+                    let _ = reply.send(stage.control_on_screen(output, item, slot, rect).map(|b| (b, hidden)));
+                }
                 Job::Add(request, at) => self.carry_out(stage, request, at),
                 Job::Pids { items, then } => then(items.iter().map(|&i| stage.item_pid(i)).collect()),
                 Job::Granted { requester, grants } => stage.file_granted(requester, grants),

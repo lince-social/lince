@@ -1,0 +1,6 @@
+# Every kind the store offers comes up as an item that shows controls or text.
+case store_components_show
+tags components
+timeout 20
+
+components

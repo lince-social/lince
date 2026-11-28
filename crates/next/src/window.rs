@@ -1130,6 +1130,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         started_tx,
     };
     let back_to_back = opts.back_to_back.then_some((opts.width, opts.height));
+    // A driven case's output (`driver`): whether its host gives pictures, its size and scale.
+    let driven = opts.drive.as_ref().map(|d| (d.picture, d.case.size, d.case.scale));
     let on_displays = opts.host == crate::config::Host::Drm;
     // The desktop's own settings (P-88): the pointer's for the displays' input devices, the
     // session programs and the external commands for Content.
@@ -1158,6 +1160,20 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
         // Whatever ends the Stage ends a session's wait.
         let _ended = Ended(stage_ended);
+        // A driven case (`driver`): the output its file names, on the headless host when its
+        // pictures are read back, else on the null host (no GPU); never a window or the displays.
+        if let Some((picture, [width, height], scale)) = driven {
+            let out = lince_stage::host::headless::HeadlessOutput { name: "driven".into(), width, height, period_ns: 16_666_667, scale, phase_offset_ns: 0 };
+            if picture {
+                let gpu = Gpu::new(DeviceConfig { wsi: false, validation: false }).map_err(|e| e.to_string())?;
+                let host = lince_stage::host::headless::HeadlessHost::new(&gpu, &[out]).map_err(|e| e.to_string())?;
+                let (stage, grants) = Stage::new(gpu, host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
+                return run_stage(stage, grants, setup);
+            }
+            let host = lince_stage::host::null::NullHost::new(&[out]).map_err(|e| e.to_string())?;
+            let (stage, grants) = Stage::new_null(host, links, StageConfig::default(), ThreadStats::new(), stage_status).map_err(|e| e.to_string())?;
+            return run_stage(stage, grants, setup);
+        }
         match back_to_back {
             // Back to back: a headless output at 1000 Hz, so that frames follow each other at
             // once: their cost, and the headroom under the display's rate.
@@ -1598,8 +1614,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // first); then built, with their text (`05h` §5).
     let not_cards: Vec<u32> = [area_item, echo_item].into_iter().flatten().collect();
     let own_rows: Vec<u32> = [started.area_row, started.echo_row].into_iter().flatten().collect();
-    // None of it to wait for when another workspace is shown at start (P-45).
-    let wait = |s: u64| if start_shown { Duration::from_secs(s) } else { Duration::ZERO };
+    // None of it to wait for when another workspace is shown at start (P-45), nor in a driven
+    // case, whose steps wait for what they need.
+    let wait = |s: u64| if start_shown && opts.drive.is_none() { Duration::from_secs(s) } else { Duration::ZERO };
     let deadline = Instant::now() + wait(120);
     while link.stats.snapshots.load(Ordering::Relaxed) == 0 && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
@@ -2135,6 +2152,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         phases.push(Phase { name: "element removal", start, end: now() });
         elements_removed = Some(serde_json::json!({ "selected_by": "edit mode, a press on its body between its controls", "keyboard_when_selected": focus_selected, "dialog_by": if by_key { "Delete key" } else { "Delete selection (the Stage command)" }, "dialog_has_keyboard": dialog_shown, "keys": keys, "batches_saved": pushed.load(Ordering::Relaxed) - before }));
     }
+    // A driven case (`driver`): its steps through the Stage's input lane, now that the program is
+    // up; what each did and the first that failed go into the record.
+    let driven_record = opts.drive.as_ref().map(|d| crate::driver::run::run(&d.case, crate::driver::run::Reach { ctl: &mut ctl, status: &status, poster: content_poster.clone(), adder: started.adder.clone(), output: started.output, picture: d.picture, out_dir: d.out_dir.clone() }));
     if opts.session {
         // The desktop session: until the user logs out, or the Stage ends by itself.
         let before = ProcSample::take();
@@ -2270,6 +2290,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
             "audits": audits.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<serde_json::Map<_, _>>(),
         },
         "hold_cpu": hold_cpu,
+        // A driven case's steps and its failure (`driver`).
+        "drive": driven_record,
         "pan_cpu": pan_cpu,
         "shown_cards": shown,
         "live_cards": live,

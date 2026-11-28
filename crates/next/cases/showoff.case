@@ -1,0 +1,31 @@
+# The showoff workspace: one of each tool family side by side, and its picture. Every feature
+# added or changed gets a starting point, an action and a visible result here.
+case showoff
+tags showoff
+output 1920x1080
+timeout 20
+record plain "Showoff record"
+
+camera -1000 -500
+place "Time Castle"
+wait for group "Time Castle"
+camera 0 -500
+place "Todo"
+wait for group "Todo"
+camera 1000 -500
+place "Calendar"
+wait for group "Calendar"
+camera -1000 500
+place "Record Castle"
+wait for group "Record Castle"
+camera 0 500
+place "Protein Castle"
+wait for button "Add a condition"
+click button "Add a condition"
+wait for combo "Condition"
+camera 1000 500
+place "Operation"
+wait for group "Operation"
+camera 0 0 zoom 0.5
+wait rest
+snapshot "showoff"

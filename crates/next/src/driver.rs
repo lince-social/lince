@@ -1,0 +1,40 @@
+//! The driver: the program driven by the names of its controls, for the cases the Laboratory
+//! runs (`05am`; the old interface's `laboratory`).
+//!
+//! A **case** is a text file ([`case`]): what its Cell holds, then steps — press, type, choose,
+//! wait for a state, expect one. `lince-next drive` ([`suite`]) runs cases, each in a process of
+//! its own on a temporary data directory and Cell made for it, never the user's, and reports
+//! what each step did and the first that failed with its file, line and reason.
+//!
+//! Inside the window run a case is carried out by [`run`]: controls are found on the Content
+//! thread by their accessible role and name ([`find`]), the Stage thread says where each is on
+//! the output (`Adder::locate`), and input goes on the Stage's control lane ([`input`]), so a
+//! click is routed by the Stage's own hit test.
+//!
+//! | Module | Contents |
+//! | --- | --- |
+//! | [`case`] | The case file's form and its parser |
+//! | [`find`] | Controls by role and name, on the Content thread; the accessible tree as text |
+//! | [`input`] | Keys and chords as the Stage's key path takes them |
+//! | [`run`] | The steps carried out; waits, expectations, the paint check, pictures, stress |
+//! | [`requirements`] | The requirements of `Lince.lingua` tied to their cases |
+//! | [`suite`] | `lince-next drive`: the selection, a process and a directory per case, the report |
+//! | [`laboratory`] | The suite started from the running program ("open-laboratory") |
+
+pub mod case;
+pub mod find;
+pub mod input;
+pub mod laboratory;
+pub mod requirements;
+pub mod run;
+pub mod suite;
+
+/// What a driven window run is given (`WindowOptions::drive`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drive {
+    pub case: case::Case,
+    /// The headless GPU host, which reads its picture back, instead of the null host.
+    pub picture: bool,
+    /// Where pictures and crops are written.
+    pub out_dir: std::path::PathBuf,
+}

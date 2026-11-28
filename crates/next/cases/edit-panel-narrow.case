@@ -1,0 +1,24 @@
+# The owner's edit-panel case (05am §6), the narrow viewport: 360 × 640 at scale 1, the top 40 px
+# a bar's. Edit is entered by clicking its control, found by its name.
+case edit_panel_usable_bounds_narrow
+tags interface edit
+output 360x640
+
+usable 0 40 360 600
+# Pointing at the corner mark reveals the toolbar.
+hover button "Show controls"
+wait for button "Edit mode"
+click button "Edit mode"
+wait for group "Edit panel"
+wait for button "Done editing"
+expect group "Edit panel" left 0 within 0.1
+expect group "Edit panel" top 40 within 0.1
+# The viewport's width where 420 px is wider.
+expect group "Edit panel" width 360 within 0.1
+expect group "Edit panel" above button "Done editing" gap 8 within 0.1
+expect group "Edit panel" inside
+expect button "Done editing" painted
+expect button "General" painted
+click button "Done editing"
+wait for button "Edit mode"
+wait gone group "Edit panel"

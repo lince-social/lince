@@ -1307,3 +1307,109 @@ Lince's data directory (a process-wide setting) at it.
 - `src/item_properties.rs` (new; `mod` line in `main.rs`, install line in `window.rs` after Insight's): `lince_tool_hosts::ItemRecords` for the workspace tools' "Record properties" page. Attachments by uid in one signal; the values through `RecordQuery::Record` on one subscription of Content's own range; "Open attached Record" places a Record view saved by its uid.
 - **Left:** attachments are not saved (a placement setting `record-properties.uid` for elements, the window profile Record for windows); the last attached Record's subscription stays open under the panel's item while nothing is attached.
 - `src/sands.rs`: one install line for `lince_tool_hosts::SandSettings`.
+
+## The driver (28 November; chunk 5e's `laboratory`; code only, never compiled, never run)
+
+The old interface's Laboratory, built for the new core: the program driven by the names of its
+controls, cases run against a Cell and a workspace of their own, and a report. This is the
+"`window --drive FILE`" design of "Next steps" 0, built as a command of its own; what those
+lines say is not in the tree is now `src/driver.rs`, `src/driver/` and `cases/`.
+
+**How a case is run**
+
+```
+lince-next drive cases/protein-filter.case            # one or more case files
+lince-next drive --suite all                          # the bundled interface cases
+lince-next drive --suite edit --host headless --report /tmp/r.json --keep
+lince-next drive --suite all --list                   # what would run, and what each covers
+```
+
+- **Isolation (`driver/suite.rs`).** The command's data directory is always a new
+  `$TMPDIR/lince-drive-<pid>-<time>`, whatever `--data` says (`config::parse` sets it). The
+  command opens no Cell: it starts `lince-next drive --one <root>/case-N FILE` for each case
+  (`--one` is refused unless the directory is inside a `lince-drive-…` directory of the temporary
+  directory). That process makes the fixture scene with no Records, the Records the case's
+  `record` lines ask for, then calls `window::run` with `WindowOptions::drive`, and writes
+  `result.json`. The directories are removed when every case passed; kept with `--keep` and when
+  one failed (`report/` holds the crops and pictures). A case has `--limit` seconds (300).
+- **Hosts.** `--host null` (the default): `Stage::new_null` on `NullHost`, no GPU.
+  `--host headless`: the GPU's headless output, whose picture is read back
+  (`StageCtl::Snapshot`) for `painted` and `snapshot`; on the null host those two steps are
+  recorded as skipped. Never a window, never the displays. The output's size and scale are the
+  case's (`output WxH scale S`, device px). **A headless run uses the GPU: by the owner's rule
+  only under `tools/hang-watch.sh`, after lavapipe.** No GPU-path code was written: the capture is
+  the Stage's existing `Snapshot`.
+- **The suite (`--suite all|protein|edit|input`).** The bundled cases tagged `interface`, the
+  mandatory Protein case first in every selection. Before anything runs, the requirements of
+  `institute/trails/Lince.lingua` are read (`lingua::requirements::discover`) and tied to their
+  cases (`driver/requirements.rs`, the old rules unchanged: every requirement maps to exactly one
+  case, a stale mapping is refused, the first case is `protein_area_filter_visible_and_selectable`;
+  added: a case's `covers` line must agree with the mapping). Any other word after `--suite` runs
+  the bundled cases with that tag: `components`, `showoff`, `stress`, `resources`.
+- **From the running program.** The Information page's "Laboratory" button ("open-laboratory",
+  `insight.rs`) calls `driver::laboratory::open`: `drive --suite all` as a process at the base
+  priority, one at a time, its summary said in a line (`World::notices`) with the report's path.
+- **In `window::run`** (five hunks): the driven Stage host; no wait for the relation view's cards;
+  `driver::run::run` just before the hold; `"drive"` in the record. `adding.rs`: `Job::Locate`
+  and `Adder::locate` (`Stage::control_on_screen` and whether the item is hidden, answered on
+  the Stage thread).
+
+**The case file's form** (`driver/case.rs`; one step a line, `#` comments, texts in double quotes)
+
+| Line | Meaning |
+| --- | --- |
+| `case NAME`, `covers ID…`, `tags WORD…`, `output WxH [scale S]`, `timeout SECONDS`, `record KIND "Title" ["Body"]` | the head, before the first step |
+| `ROLE "Name" [#N] [in "Item title"]` | a control: `button field combo label group check list row image slider dialog tabs tab window any`; an item is a `group` named by its title; of several, the one on the output (the last in tree order) |
+| `click T`, `right-click T`, `hover T` | the pointer through the Stage's hit test: motion, a look whether the control moved, press, release |
+| `key CHORD`, `type "text"` | `StageCtl::KeyEvent` (a US layout in `driver/input.rs`); a character without a key is committed as an input method does |
+| `choose T "Choice"` | a dropdown opened by a click, the choice's button clicked |
+| `wait for T [STATE]`, `expect T [STATE]`, `wait gone T` | polled until the case's timeout. States: `shown`, `absent`, `value "…"`, `focused`, `checked`/`unchecked`, `expanded`/`collapsed`, `selected`/`unselected`, `enabled`/`disabled`, `left N`, `top N`, `width N`, `height N`, `box X Y W H`, `above T gap N`, `inside` (the usable rectangle), `count N`, `painted`; measures take `within T` |
+| `wait rest`, `sleep S` | output idle, text quiet, layout at rest, no frame for 250 ms |
+| `place "Store name"`, `emit "event" [item "Title" \| text "…" \| number N]`, `command "/path"` | the store's `add_item`; a named event from the root scope; the command table through `Op::RunCommand` |
+| `usable X Y W H`, `edit on\|off`, `camera X Y [zoom Z]` | the Stage's control lane |
+| `snapshot "name"`, `tree`, `resources` | the output as PNG in `report/`; the accessible tree with boxes; the memory audit |
+| `stress "Store name" [budget MS] [limit N]`, `components` | items added, doubling, until a forced redraw takes longer than the budget; every store kind placed and required to show controls |
+
+A failing step ends the case with its file, line, reason and the accessible tree at that moment;
+each step's record has its duration and the frames the Stage drew.
+
+**How controls are found** (`driver/find.rs`): a closure posted to the Content thread walks
+`World::rows.semantics` (no name index is kept in the real loop): the name is
+`Semantics::name`, else `World::text_of` (a field: its static name only); the value is the
+field's text, `Semantics::value`, else `text_of`. `World::region_of` gives the item, slot and
+box; `Adder::locate` turns that into logical px on output 0.
+
+**`painted`** (`driver/run.rs`, `05am` §5): on the picture, inside the control's box, the pixels
+whose contrast against the box's most frequent colour is at least 3; three per character of the
+name and twelve at least; a failed check writes the crop. **The no-GPU readable definition
+(`05am` §4: glyph coverage, clip, cover) is not evaluated on the real program**: Content's stage
+double has it (`harness::readable`); here "shown" means built, not hidden, and on the output.
+
+**Bundled cases** (`cases/`, embedded in the binary): `protein-filter.case` (the mandatory case,
+`05am` §3, steps 1 to 18 but 15: the draft is not visible by name, its effect is steps 17 and 18),
+`edit-panel.case` and `edit-panel-narrow.case` (`05am` §6), `components.case`, `showoff.case`,
+`stress.case`, `resources.case`.
+
+**What has never run: all of it.** Nothing here was compiled (the owner's order). Tests written
+beside the code: `driver::case::tests` (2), `input::tests` (2), `requirements::tests` (3),
+`suite::tests` (2), `laboratory::tests` (1). Guesses a first run will settle:
+- the titles `in "Protein Castle"` and `group "Relation Castle"` (the placements' titles are
+  taken to be the items' titles), and that the editor's rows are the labels "Row 1", the status
+  "Live" and the Records' titles;
+- whether focus is on the choice's button after `Tab` in the dropdown (the stage double's test
+  reads `World::focus` the same way);
+- `run_stage` on `NullHost` (it is generic over the host, and had only GPU hosts until now);
+- `wait rest` with a blinking caret (frames may never stop: the step then fails after 40 s);
+- the fixture scene with zero Records (`fixtures::generate` with `records: 0`).
+
+**Not ported, with the reason** (their lines stay unticked in `port-chunks.md`):
+- `laboratory/fiote.rs`: a case that talks to the assistant needs its control names (codex's
+  `crates/tools-fiote`) and `cell::fiote::laboratory`'s preparation of a real conversation.
+- `laboratory/interface/protein_lifecycle.rs`: its case file is not written.
+- `laboratory/resources.rs`: the per-Sand resource table and the start-up issues.
+- `laboratory/showoff.rs`: a showoff workspace inside the running program, and its 3D workbench.
+- `laboratory/workspace.rs`: the Laboratory's own panel (selections, Stop, Stress, Export).
+
+**Next:** compile; run `drive --suite all` (null host) and fix the names it reports; a lavapipe
+run with `--host headless` for the three paint checks; then the panel, as an ordinary element
+listing `suite::BUNDLED` with a button per selection and the report's rows.

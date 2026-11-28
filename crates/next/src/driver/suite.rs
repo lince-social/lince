@@ -1,0 +1,344 @@
+//! `lince-next drive`: cases run one after another, each in a process of its own on a temporary
+//! data directory and Cell made for it.
+//!
+//! **Isolation.** The command's data directory is always a new directory under the system's
+//! temporary directory (`lince-drive-<pid>-<time>`), whatever `--data` or `LINCE_NEXT_DATA` say: a
+//! case never opens the user's Lince data, nor the development directory. The command itself
+//! opens no Cell; it starts this program again for each case (`--one DIR`, refused unless DIR is
+//! inside such a directory), which fills its Cell with what the case's `record` lines ask for,
+//! runs the window on the null host (no GPU) or the headless host (`--host headless`: pictures
+//! read back) and writes `result.json` there. The directories are removed when every case passed
+//! (kept with `--keep`, and when a case failed: its crops and pictures are in `report/`).
+//!
+//! **The suite** (`--suite all|protein|edit|input`): the bundled interface cases, the mandatory
+//! Protein case first in every selection, after the requirements of `Lince.lingua` were tied to
+//! their cases ([`super::requirements`]); any other word selects the bundled cases with that tag
+//! (`components`, `showoff`, `stress`, `resources`).
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+
+use super::case::{self, Case};
+use super::requirements;
+use crate::config::{Config, FixtureOptions, WindowOptions};
+
+/// The host a case's Stage runs on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DriveHost {
+    /// No GPU: frames complete as they are composed. Every wait and expectation but `painted`.
+    #[default]
+    Null,
+    /// The GPU's headless output: pictures are read back (`painted`, `snapshot`).
+    Headless,
+}
+
+impl DriveHost {
+    fn word(self) -> &'static str {
+        match self {
+            DriveHost::Null => "null",
+            DriveHost::Headless => "headless",
+        }
+    }
+}
+
+/// `lince-next drive`'s options.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Options {
+    /// Case files, run in the order given (after the suite's, when one is selected).
+    pub cases: Vec<PathBuf>,
+    /// A selection of the bundled cases.
+    pub suite: Option<String>,
+    pub host: DriveHost,
+    /// Write the report here as JSON.
+    pub report: Option<PathBuf>,
+    /// Keep the temporary directories.
+    pub keep: bool,
+    /// Name the selected cases and what they cover, and run nothing.
+    pub list: bool,
+    /// Seconds one case's process may take.
+    pub limit: u64,
+    /// This process runs one case, in this directory the command made for it.
+    pub one: Option<PathBuf>,
+    /// The command's own temporary directory (made up when the options are read).
+    pub root: PathBuf,
+}
+
+/// The prefix of every directory the command makes.
+const PREFIX: &str = "lince-drive-";
+
+fn fresh_root() -> PathBuf {
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    std::env::temp_dir().join(format!("{PREFIX}{}-{nanos}", std::process::id()))
+}
+
+/// Whether `dir` is inside a directory the command made: under the system's temporary directory,
+/// below a `lince-drive-…` directory.
+fn made_here(dir: &Path) -> bool {
+    dir.is_absolute() && dir.strip_prefix(std::env::temp_dir()).is_ok_and(|rest| rest.components().count() >= 2 && rest.components().next().is_some_and(|c| c.as_os_str().to_string_lossy().starts_with(PREFIX)) && !rest.components().any(|c| matches!(c, std::path::Component::ParentDir)))
+}
+
+impl Options {
+    /// The data directory of this process: the case's own, or the command's new one.
+    pub fn data_dir(&self) -> PathBuf {
+        self.one.clone().unwrap_or_else(|| self.root.clone())
+    }
+}
+
+/// Reads the options after `drive`.
+pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options, String> {
+    let mut o = Options { cases: Vec::new(), suite: None, host: DriveHost::Null, report: None, keep: false, list: false, limit: 300, one: None, root: fresh_root() };
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--suite" => o.suite = Some(args.next().ok_or("--suite needs all, protein, edit, input or a tag")?),
+            "--host" => {
+                o.host = match args.next().as_deref() {
+                    Some("null") => DriveHost::Null,
+                    Some("headless") => DriveHost::Headless,
+                    _ => return Err("drive: --host needs null or headless (a case never runs in a window or on the displays)".into()),
+                }
+            }
+            "--report" => o.report = Some(PathBuf::from(args.next().ok_or("--report needs a file")?)),
+            "--keep" => o.keep = true,
+            "--list" => o.list = true,
+            "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
+            "--one" => {
+                let dir = PathBuf::from(args.next().ok_or("--one needs the case's directory")?);
+                if !made_here(&dir) {
+                    return Err(format!("drive: {} is not a directory the driver made: a case runs only in its own temporary directory", dir.display()));
+                }
+                o.one = Some(dir);
+            }
+            other if other.starts_with("--") => return Err(format!("drive: unknown option {other}")),
+            file => o.cases.push(PathBuf::from(file)),
+        }
+    }
+    if o.cases.is_empty() && o.suite.is_none() {
+        return Err("drive needs a case file or --suite".into());
+    }
+    if o.one.is_some() && (o.cases.len() != 1 || o.suite.is_some()) {
+        return Err("drive --one runs exactly one case file".into());
+    }
+    Ok(o)
+}
+
+/// The cases that come with the program.
+pub const BUNDLED: &[(&str, &str)] = &[
+    ("protein-filter.case", include_str!("../../cases/protein-filter.case")),
+    ("edit-panel.case", include_str!("../../cases/edit-panel.case")),
+    ("edit-panel-narrow.case", include_str!("../../cases/edit-panel-narrow.case")),
+    ("components.case", include_str!("../../cases/components.case")),
+    ("showoff.case", include_str!("../../cases/showoff.case")),
+    ("stress.case", include_str!("../../cases/stress.case")),
+    ("resources.case", include_str!("../../cases/resources.case")),
+];
+
+/// The selections whose cases are the interface suite, tied to the requirements.
+const INTERFACE: [&str; 4] = ["all", "protein", "edit", "input"];
+
+fn bundled() -> Result<Vec<Case>, String> {
+    BUNDLED.iter().map(|(name, source)| case::parse(&format!("cases/{name}"), source)).collect()
+}
+
+/// The bundled cases a selection names, in the order they run, and each one's requirements.
+/// - An interface selection: the mandatory Protein case first, then the interface cases with the
+///   selection's tag (`all`: every one); the requirements are tied over the whole interface
+///   suite, so a selection cannot hide a requirement without its case.
+/// - Any other word: the bundled cases with that tag.
+pub fn select(all: &[Case], selection: &str) -> Result<(Vec<Case>, std::collections::BTreeMap<String, Vec<serde_json::Value>>), String> {
+    let tagged = |c: &Case, tag: &str| c.tags.iter().any(|t| t == tag);
+    if !INTERFACE.contains(&selection) {
+        let chosen: Vec<Case> = all.iter().filter(|c| tagged(c, selection)).cloned().collect();
+        return if chosen.is_empty() { Err(format!("no bundled case is tagged {selection}")) } else { Ok((chosen, Default::default())) };
+    }
+    let mandatory = all.iter().find(|c| c.name == requirements::MANDATORY).ok_or("The mandatory Protein Add filter case must run first")?;
+    let mut interface: Vec<Case> = vec![mandatory.clone()];
+    interface.extend(all.iter().filter(|c| tagged(c, "interface") && c.name != requirements::MANDATORY).cloned());
+    let rules = requirements::tie(&requirements::declared()?, &interface)?;
+    let chosen: Vec<Case> = interface.into_iter().filter(|c| c.name == requirements::MANDATORY || selection == "all" || tagged(c, selection)).collect();
+    Ok((chosen, rules))
+}
+
+/// The Records a case asks for, made in its Cell before the program starts; with the fixture
+/// scene the window opens on.
+fn prepare(config: &Config, case: &Case) -> Result<(), String> {
+    let backend = crate::backend::Backend::open(&config.cell_dir(), config.backend_threads).map_err(|e| format!("cannot open the case's Cell: {e}"))?;
+    let made = (|| -> Result<(), String> {
+        crate::fixtures::generate(&backend, &config.scene_dir(), &FixtureOptions { records: 0, links: 0, daily_records: 0, ..FixtureOptions::default() }).map_err(|e| format!("the case's scene: {e}"))?;
+        for record in &case.records {
+            let kind: nucleus::RecordKind = serde_json::from_value(json!(record.kind)).map_err(|_| format!("{}: {} is not a kind of Record", case.path, record.kind))?;
+            let action = engine::actions::Action::CreateRecord { slug: None, kind, head: record.title.clone(), body: record.body.clone(), quantity: 0.0 };
+            backend.block_on(backend.cell().engine.act(action, None)).map_err(|e| format!("{}: the Record “{}” was not made: {e}", case.path, record.title))?;
+        }
+        Ok(())
+    })();
+    backend.shutdown();
+    made
+}
+
+/// One case in this process, on its own directory: its record, written as `result.json` too.
+fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
+    let file = o.cases.first().ok_or("drive --one runs exactly one case file")?;
+    let case = case::read(file)?;
+    prepare(config, &case)?;
+    let picture = o.host == DriveHost::Headless;
+    let drive = super::Drive { case: case.clone(), picture, out_dir: config.data_dir.join("report") };
+    // No script, no window: the driven output is the case's own (`window::run`).
+    let options = WindowOptions { script: false, priorities: false, access: false, width: case.size[0], height: case.size[1], drive: Some(drive), ..WindowOptions::default() };
+    let ran = crate::window::run(config, &options);
+    let result = match ran {
+        Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
+        Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),
+    };
+    let passed = result.get("passed").and_then(serde_json::Value::as_bool).unwrap_or(false);
+    std::fs::write(config.data_dir.join("result.json"), format!("{result:#}")).map_err(|e| format!("cannot write the case's result: {e}"))?;
+    Ok((result, passed))
+}
+
+/// Starts this program again for one case and waits for it, at most `limit`: the case's record.
+fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value {
+    let failed = |reason: String| json!({ "case": name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } });
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => return failed(format!("cannot find this program to start the case: {e}")),
+    };
+    let mut command = std::process::Command::new(exe);
+    command.arg("drive").arg("--one").arg(dir).arg("--host").arg(o.host.word()).arg(file).stdout(std::process::Stdio::null());
+    // The case's process sets the Stage's driver settings itself, as any start does.
+    lince_stage::gpu::driver_env::remove_from(&mut command);
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(e) => return failed(format!("the case's process did not start: {e}")),
+    };
+    let deadline = Instant::now() + Duration::from_secs(o.limit);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(e) => return failed(format!("the case's process could not be waited for: {e}")),
+        }
+    };
+    let result = std::fs::read_to_string(dir.join("result.json")).ok().and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+    match (result, status) {
+        (Some(result), _) => result,
+        (None, None) => failed(format!("the case took longer than {} s and was stopped", o.limit)),
+        (None, Some(status)) => failed(format!("the case's process ended without a result ({status})")),
+    }
+}
+
+/// `lince-next drive`: the report, and whether every case passed.
+pub fn command(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String> {
+    if o.one.is_some() {
+        return one(config, o);
+    }
+    let root = &config.data_dir;
+    if !made_here(&root.join("case")) {
+        return Err(format!("{} is not a directory the driver made", root.display()));
+    }
+    // The selection: the suite's bundled cases, written out for their processes, then the files.
+    let mut cases: Vec<(PathBuf, Case)> = Vec::new();
+    let mut rules = std::collections::BTreeMap::new();
+    if let Some(selection) = &o.suite {
+        let (chosen, tied) = select(&bundled()?, selection)?;
+        rules = tied;
+        let dir = root.join("cases");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for case in chosen {
+            let name = Path::new(&case.path).file_name().map(PathBuf::from).unwrap_or_else(|| PathBuf::from(format!("{}.case", case.name)));
+            let source = BUNDLED.iter().find(|(n, _)| Path::new(n) == name).map(|(_, s)| *s).ok_or_else(|| format!("{} is not a bundled case", case.path))?;
+            let file = dir.join(&name);
+            std::fs::write(&file, source).map_err(|e| format!("{}: {e}", file.display()))?;
+            cases.push((file, case));
+        }
+    }
+    for file in &o.cases {
+        let file = std::path::absolute(file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let case = case::read(&file)?;
+        cases.push((file, case));
+    }
+    if o.list {
+        let listed: Vec<serde_json::Value> = cases.iter().map(|(_, c)| json!({ "case": c.name, "file": c.path, "covers": c.covers, "tags": c.tags, "steps": c.steps.len(), "rules": rules.get(&c.name) })).collect();
+        let _ = std::fs::remove_dir_all(root);
+        return Ok((json!({ "cases": listed }), true));
+    }
+    let started = Instant::now();
+    let mut results = Vec::new();
+    for (i, (file, case)) in cases.iter().enumerate() {
+        eprintln!("lince-next: case {} of {}: {}", i + 1, cases.len(), case.name);
+        let dir = root.join(format!("case-{i}"));
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            results.push(json!({ "case": case.name, "file": file, "passed": false, "failure": { "file": file, "reason": format!("{}: {e}", dir.display()) } }));
+            continue;
+        }
+        let mut result = spawn(file, &dir, &case.name, o);
+        result["rules"] = json!(rules.get(&case.name));
+        result["directory"] = json!(dir);
+        if let Some(reason) = result.pointer("/failure/reason").and_then(serde_json::Value::as_str) {
+            let line = result.pointer("/failure/line").and_then(serde_json::Value::as_u64).map(|l| format!(":{l}")).unwrap_or_default();
+            eprintln!("lince-next: {} failed: {}{line}: {reason}", case.name, file.display());
+        }
+        results.push(result);
+    }
+    let failed = results.iter().filter(|r| r.get("passed").and_then(serde_json::Value::as_bool) != Some(true)).count();
+    let keep = o.keep || failed > 0;
+    let report = json!({
+        "suite": o.suite,
+        "host": o.host.word(),
+        "cases": results,
+        "passed": cases.len() - failed,
+        "failed": failed,
+        "ms": started.elapsed().as_secs_f64() * 1e3,
+        "kept": keep.then(|| root.clone()),
+    });
+    if let Some(path) = &o.report {
+        std::fs::write(path, format!("{report:#}")).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    }
+    if !keep {
+        let _ = std::fs::remove_dir_all(root);
+    }
+    Ok((report, failed == 0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_case_runs_only_in_a_directory_the_driver_made() {
+        let tmp = std::env::temp_dir();
+        assert!(made_here(&tmp.join("lince-drive-1-2").join("case-0")));
+        assert!(!made_here(&tmp.join("lince-drive-1-2")), "the command's own directory holds the cases', it is not one");
+        assert!(!made_here(&tmp.join("elsewhere").join("case-0")));
+        assert!(!made_here(&tmp.join("lince-drive-1-2").join("..").join("x")));
+        assert!(!made_here(Path::new("/home/someone/.local/share/lince-next/dev")));
+        assert!(!made_here(Path::new("lince-drive-1-2/case-0")));
+        let args = |a: &[&str]| parse_options(&mut a.iter().map(|s| s.to_string()));
+        assert!(args(&["--one", "/home/someone/.config/lince", "x.case"]).is_err());
+        assert!(args(&[]).is_err() && args(&["--host", "window", "x.case"]).is_err());
+        let o = args(&["--suite", "edit", "--host", "headless", "--keep", "a.case"]).expect("options");
+        assert_eq!((o.suite.as_deref(), o.host, o.keep, o.cases.len()), (Some("edit"), DriveHost::Headless, true, 1));
+        assert!(o.data_dir().starts_with(&tmp) && made_here(&o.data_dir().join("case-0")));
+    }
+
+    #[test]
+    fn the_bundled_cases_read_and_every_selection_starts_with_the_mandatory_case() {
+        let all = bundled().expect("every bundled case reads");
+        for selection in INTERFACE {
+            let (chosen, rules) = select(&all, selection).expect("the suite may start");
+            assert_eq!(chosen[0].name, requirements::MANDATORY, "{selection}");
+            assert_eq!(rules[requirements::MANDATORY].len(), 2);
+        }
+        let (edit, _) = select(&all, "edit").expect("edit");
+        assert!(edit.iter().any(|c| c.name == "edit_panel_usable_bounds"));
+        assert!(select(&all, "nothing-tagged-so").is_err());
+        for tag in ["components", "showoff", "stress", "resources"] {
+            assert!(select(&all, tag).is_ok_and(|(chosen, rules)| !chosen.is_empty() && rules.is_empty()), "{tag}");
+        }
+    }
+}

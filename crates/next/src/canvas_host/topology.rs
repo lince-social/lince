@@ -101,13 +101,16 @@ fn edit(s:&Scene,ws:Pid,op:Op)->Result<Vec<SceneOp>,String>{
                     ops.push(SceneOp::SetPlacement{pid:p.pid,value:P::Orientation(Some(orient.to_array().map(|a|a as f32)))});
                 }
                 ops.push(SceneOp::SetRoom(data));
-                if s.placements.contains_key(&pid){ops.push(SceneOp::SetPlacement{pid,value:P::Pos(WorldPos::from_units(at))});}
+                if s.placements.contains_key(&pid){
+                    ops.push(SceneOp::SetPlacement{pid,value:P::Pos(WorldPos::from_units(at))});
+                    ops.push(SceneOp::SetPlacement{pid,value:P::Orientation(Some(rotation))});
+                }
             }else{
                 let mut p=Placement::new(pid,ws,Content::Empty,WorldPos::from_units(at),[480.,320.]);
                 p.summary.title=name.as_str().into();p.orientation=Some(rotation);
                 ops.push(SceneOp::AddRoom{room:data,settings:vec![]});ops.push(add(p,vec![]));
             }
-            let meta=api::room::Room{name,home:api::Pose{position:at,rotation:rotation.map(f64::from)},ambient_enabled:ambient[3]>0.};
+            let meta=api::room::Room{name,home:api::Pose{position:snapshot::axis(at),rotation:snapshot::rotation(rotation.map(f64::from))},ambient_enabled:ambient[3]>0.};
             if !meta.valid(){return Err("Use a room name and a finite, normalized pose.".into());}
             let mut m:api::Metadata=setting(s,pid,METADATA).and_then(|t|serde_json::from_str(t).ok()).unwrap_or_default();m.room=Some(meta);
             ops.push(SceneOp::Setting{pid,key:METADATA.into(),value:Some(Value::Text(serde_json::to_string(&m).map_err(|e|e.to_string())?.into()))});

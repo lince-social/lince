@@ -8,6 +8,7 @@ fn slug(kind:&str)->String {
     match kind {
         "files.document"=>"document","files.explorer"=>"explorer","ide.castle"=>"ide",
         "boards.assertions"=>"assertion","media.recorder"=>"recorder","spaces.drawing"=>"drawing",
+        "instinct.reader"=>"instinct","records.protein-castle"=>"protein","sands.link"=>"media","sands.square"=>"square","sands.text"=>"text-sand","sands.editable"=>"editable-sand",
         "spaces.simulation"=>"simulation","spaces.shader"=>"shader","spaces.map"=>"map",
         _=>return kind.replace('.',"--"),
     }.into()
@@ -20,7 +21,12 @@ fn keys(kind:&str)->&'static [&'static str] {
         "kanban"=>&["kanban.query","state"],
         "sands.square"=>&["sand.name","sand.event","sand.toggles","sand.hover"],
         "sands.text"|"sands.editable"=>&["sand.areas"],
-        "spaces.drawing"=>&["drawing.state"],
+        "spaces.drawing"=>&["state"],
+        "spaces.shader"=>&["slug"],"files.document"=>&["document.zoom"],
+        "boards.assertions"=>&["assertions.query"],"files.explorer"=>&["explorer.grid","explorer.ignored"],
+        "ide.castle"=>&["ide.autosave","ide.ignored"],"instinct.reader"=>&["page"],
+        "records.protein-castle"=>&["name","slug","query"],"sands.link"=>&["link.url"],
+        "media.recorder"|"spaces.simulation"=>&["state"],
         _=>&[],
     }
 }
@@ -29,7 +35,10 @@ fn schema(kind:&str)->BTreeMap<String,api::Setting> {
     keys(kind).iter().map(|key|((*key).into(),match *key {
         "calendar.year"=>api::Setting::Integer{default:2000,min:1,max:9999},
         "calendar.month"=>api::Setting::Integer{default:1,min:1,max:12},
-        "todo.show-ids"|"sand.hover"=>api::Setting::Boolean{default:false},
+        "document.zoom"=>api::Setting::Number{default:1.,min:0.25,max:4.},
+        "state"=>api::Setting::Text{default:"{}".into(),max_bytes:65536},
+        "ide.autosave"=>api::Setting::Integer{default:0,min:0,max:5},
+        "todo.show-ids"|"sand.hover"|"ide.ignored"|"explorer.grid"|"explorer.ignored"=>api::Setting::Boolean{default:false},
         _=>api::Setting::Text{default:String::new(),max_bytes:65536},
     })).collect()
 }
@@ -37,10 +46,10 @@ fn schema(kind:&str)->BTreeMap<String,api::Setting> {
 pub(super) fn registry()->Vec<api::Descriptor> {
     let mut out:Vec<_>=crate::store::KINDS.iter().filter(|e|e.kind!=crate::records::RELATION).map(|e|api::Descriptor {
         kind:slug(e.kind),name:e.name.into(),description:e.description.into(),settings:schema(e.kind),
-        max_bindings:if matches!(e.kind,crate::records::CASTLE|crate::records::PROTEIN|crate::spaces::tools::SHADER){1}else{0},
+        max_bindings:if e.kind==crate::records::CASTLE{1}else{32},
         placeable:true,configurable:true,composable:false,unavailable_reason:None,
     }).collect();
-    for (kind,name) in [("area","Area"),("import","Imported resource"),("surface","Canvas placement")] {
+    for (kind,name) in [("area","Area"),("import","Imported resource"),("surface","Canvas placement"),("room","Room"),("light","Light")] {
         let settings=match kind {
             "area"=>BTreeMap::from([
                 ("configuration".into(),api::Setting::Text{default:"{}".into(),max_bytes:65536}),
@@ -61,6 +70,32 @@ pub(super) fn registry()->Vec<api::Descriptor> {
     out
 }
 
+fn saved_key<'a>(kind:&str,key:&'a str)->&'a str{
+    match (kind,key){
+        ("spaces.drawing","state")=>"drawing.strokes",("spaces.shader","slug")=>"shader.castle",("kanban","state")=>"kanban.blueprint",
+        ("spaces.simulation","state")=>"simulation.castle",("media.recorder","state")=>"media.recorder",("instinct.reader","page")=>"instinct.page",
+        ("records.protein-castle","name")=>"protein.name",("records.protein-castle","slug")=>"protein.slug",("records.protein-castle","query")=>"protein.query",
+        _=>key,
+    }
+}
+fn references(v:&Json,ids:&mut BTreeSet<String>){
+    match v{Json::String(s) if nucleus::valid_uid(s,"r")=>{ids.insert(s.clone());},Json::Array(list)=>for v in list{references(v,ids);},
+        Json::Object(map)=>for v in map.values(){references(v,ids);},_=>()}
+}
+// Private grants and editor drafts are never serialized into canvas Actions. A recreated
+// Simulation must select its own workspace files, and a Shader Castle opens a fresh draft.
+fn public_text(kind:&str,key:&str,raw:&str)->Option<String>{
+    match (kind,key){
+        ("spaces.shader","slug")=>serde_json::from_str::<Json>(raw).ok()?.get("slug")?.as_str().map(str::to_owned),
+        ("spaces.simulation","state")=>{
+            let mut state:Json=serde_json::from_str(raw).ok()?;
+            for key in ["source","output"]{state[key]=json!("Private");}
+            state["run"]=Json::Null;
+            Some(state.to_string())
+        }
+        _=>Some(raw.to_owned()),
+    }
+}
 fn native(kind:&str,settings:BTreeMap<String,Json>,bindings:Vec<String>)->api::Component {
     api::Component::Native{kind:kind.into(),settings,bindings}
 }
@@ -78,18 +113,24 @@ pub(super) fn capture(s:&Scene,p:&Placement)->Result<api::Component,String>{
                 && let Ok(doc)=component::Document::decode(body) {
                 return Ok(api::Component::Builtin{state:ComponentState::Composition{composition:doc.composition}});
             }
-            let settings=keys(kind).iter().filter_map(|&key| {
-                let saved_key=if key=="state" && kind.as_ref()=="kanban"{"kanban.blueprint"}else{key};
+            let settings:BTreeMap<String,Json>=keys(kind).iter().filter_map(|&key| {
+                let saved_key=saved_key(kind,key);
                 let val=match s.settings.get(&(p.pid,saved_key.into()))? {
-                    Value::Text(t) if t.len()<=65536=>json!(t.as_ref()),Value::Bool(b)=>json!(b),Value::Int(n)=>json!(n),_=>return None,
+                    Value::Text(t) if t.len()<=65536=>json!(public_text(kind,key,t)?),Value::Float(f)=>json!(f),Value::Bool(b)=>json!(b),Value::Int(n)=>json!(n),_=>return None,
                 };
                 Some((key.to_owned(),val))
             }).collect();
-            let binding=if matches!(&**kind,crate::records::CASTLE|crate::records::PROTEIN|crate::spaces::tools::SHADER) {
+            let binding=if &**kind==crate::records::CASTLE {
                 setting(s,p.pid,"record.uid").filter(|u|nucleus::valid_uid(u,"r")).map(str::to_owned).into_iter().collect()
-            } else {Vec::new()};
+            } else {
+                let mut ids=BTreeSet::new();
+                for value in settings.values(){if let Some(s)=value.as_str() && let Ok(v)=serde_json::from_str::<Json>(s){references(&v,&mut ids);}}
+                ids.into_iter().collect()
+            };
             native(&slug(kind),settings,binding)
         }
+        Content::Empty if s.rooms.contains_key(&p.pid)=>native("room",Default::default(),Vec::new()),
+        Content::Light=>native("light",Default::default(),Vec::new()),
         Content::Area if matches!(s.settings.get(&(p.pid,crate::areas::DRAWN.into())),Some(Value::Bool(true)))=>area::capture(s,p)?,
         Content::Model{source}|Content::Splat{source} if lince_scene::spatial::is_asset_id(source)=>
             native("import",BTreeMap::from([("asset".into(),json!(source.as_ref())),("splat".into(),json!(matches!(p.content,Content::Splat{..})))]),Vec::new()),
@@ -108,6 +149,9 @@ pub(super) fn build(component:&api::Component,pid:Pid,ws:Pid,g:&api::Geometry)->
             item.settings.retain(|(k,_)|k.as_ref()!=COMPONENT);
             p=item.placement;settings=item.settings;area=item.area;
         }
+        api::Component::Native{kind,..} if kind=="room"||kind=="light"=>{
+            if kind=="light"{p.content=Content::Light;p.summary.title="Light".into();}else{p.summary.title="Room".into();}
+        }
         api::Component::Native{kind,settings:fields,bindings:_} if kind=="area"=>{
             let (a,options,name)=area::decode(pid,p.natural,fields)?;
             p.content=Content::Area;p.summary.title=name.into();area=Some(a);settings=options;
@@ -121,20 +165,37 @@ pub(super) fn build(component:&api::Component,pid:Pid,ws:Pid,g:&api::Geometry)->
             let e=crate::store::KINDS.iter().find(|e|slug(e.kind)==*kind).ok_or("This component has no native factory.")?;
             p.content=Content::Native{kind:e.kind.into()};p.summary.title=e.name.into();
             settings=crate::store::starting_settings(e.kind);
+            if e.kind=="kanban"{settings.push(("kanban.authored".into(),Value::Bool(true)));}
             for (key,val) in fields {
                 if !keys(e.kind).contains(&key.as_str()){return Err("Unknown native component setting.".into());}
-                let key=if e.kind=="kanban" && key=="state" {
-                    kanban::regions(val.as_str().ok_or("Expected a Kanban blueprint.")?,p.natural)?;
-                    "kanban.blueprint"
-                }else{key.as_str()};
+                if key=="ide.autosave" && !matches!(val.as_i64(),Some(0|2|5)){return Err("IDE autosave uses 0, 2 or 5 seconds.".into());}
+                let saved_key=saved_key(e.kind,key);
                 let value=match val {
-                    Json::String(t)=>Value::Text(t.as_str().into()), Json::Bool(b)=>Value::Bool(*b),
+                    Json::String(raw)=>{
+                        let mut text=raw.clone();
+                        if key=="state" && raw=="{}"{continue;}
+                        match (e.kind,key.as_str()){
+                            ("kanban","state")=>{kanban::regions(raw,p.natural)?;}
+                            ("spaces.drawing","state")=>{let d:nucleus::drawing::Drawing=serde_json::from_str(raw).map_err(|e|e.to_string())?;d.validate()?;}
+                            ("media.recorder","state")=>{let d:lince_tools_media::recorder::Settings=serde_json::from_str(raw).map_err(|e|e.to_string())?;if d.name.len()>180 || d.effects.values().any(|e|!e.valid()){return Err("Invalid Recorder settings.".into());}}
+                            ("spaces.simulation","state")=>{let d:lince_tools_spaces::simulation::Draft=serde_json::from_str(raw).map_err(|e|e.to_string())?;
+                                if !matches!(d.source,lince_tools_spaces::simulation::Folder::Private)||!matches!(d.output,lince_tools_spaces::simulation::Folder::Private)||d.run.is_some(){return Err("The Simulation Castle must choose its own folders.".into());}}
+                            ("spaces.shader","slug")=>text=json!({"slug":raw,"drafts":[]}).to_string(),
+                            ("sands.link","link.url") if !raw.is_empty() && !(raw.starts_with("https://")||raw.starts_with("http://"))=>return Err("Use an HTTP or HTTPS link.".into()),
+                            ("records.protein-castle","query")=>{let _:Json=serde_json::from_str(raw).map_err(|e|e.to_string())?;}
+                            _=>(),
+                        }
+                        if let Ok(v)=serde_json::from_str::<Json>(raw){let mut ids=BTreeSet::new();references(&v,&mut ids);if ids.iter().any(|id|!bindings.contains(id)){return Err("Include the referenced Record UIDs in bindings.".into());}}
+                        Value::Text(text.into())
+                    }
+                    Json::Bool(b)=>Value::Bool(*b),Json::Number(n) if key=="document.zoom"=>Value::Float(n.as_f64().ok_or("Invalid zoom.")?),
                     Json::Number(n)=>Value::Int(n.as_i64().ok_or("Expected an integer setting.")?),_=>return Err("Expected a scalar setting.".into()),
                 };
+                let key=saved_key;
                 settings.retain(|(k,_)|k.as_ref()!=key);
                 settings.push((key.into(),value));
             }
-            if let Some(uid)=bindings.first(){settings.push(("record.uid".into(),Value::Text(uid.as_str().into())));}
+            if e.kind==crate::records::CASTLE && let Some(uid)=bindings.first(){settings.push(("record.uid".into(),Value::Text(uid.as_str().into())));}
         }
         _=>{
             let composition=super::authoring::composition(component,g)?;

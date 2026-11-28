@@ -88,14 +88,17 @@ pub fn kanban_in(def: KanbanDef, store: Rc<KanbanStore>) -> Builder {
 
 /// The columns' Areas and their rules, which go to Dynamics once the Stage has named the Areas
 /// and again only when they change (C-47): 680 × 640 each, side by side (`05e` §12).
-fn columns(w: &mut World, item: ItemId) {
+fn columns(w: &mut World, item: ItemId, blueprint: Option<&[AreaDef]>) -> Signal<bool> {
     let defs: Vec<AreaDef> = (0..COLUMNS.len()).map(|k| AreaDef { key: k as u32 + 1, rect: [8.0 + k as f32 * 688.0, 48.0, 680.0, 640.0], sort: None, attract: true, ..Default::default() }).collect();
-    w.areas(item, defs);
+    w.areas(item, blueprint.filter(|areas|!areas.is_empty()).map_or(defs, |areas|areas.to_vec()));
+    let enabled=w.signal(blueprint.is_none());
     w.effect(move |w| {
         let _ = w.placed_signal();
+        let active = w.get(enabled);
         w.untrack(|w| {
             for (k, &(_, qty, concept)) in COLUMNS.iter().enumerate() {
-                w.set_area_rules(item, k as u32 + 1, Some(column_rules(qty, concept)));
+                let mut rules=column_rules(qty,concept);rules.enabled=active;
+                w.set_area_rules(item,k as u32+1,Some(rules));
             }
         });
     });
@@ -110,6 +113,7 @@ fn columns(w: &mut World, item: ItemId) {
             w.report_operation(item, "move a task");
         }
     }));
+    enabled
 }
 
 /// The builder of a Kanban item and its binder: the binder makes the board's data binding (its
@@ -117,16 +121,22 @@ fn columns(w: &mut World, item: ItemId) {
 /// (`World::add_bound_item`); the builder makes its rows, and the binding too if the binder never
 /// ran.
 pub fn kanban_parts(def: KanbanDef, store: Rc<KanbanStore>) -> (Builder, lince_content::world::Binder) {
+    blueprint_parts(def,store,None)
+}
+
+/// An authored board uses the checked region geometry supplied by its placement factory.
+pub fn blueprint_parts(def:KanbanDef,store:Rc<KanbanStore>,blueprint:Option<Arc<[AreaDef]>>)->(Builder,lince_content::world::Binder){
     // The cards: one live query, spawned into the matching column Areas.
     let mut p = ProteinDef::new("Tasks", &def.query, def.sub);
     p.spawn = SpawnMode::InAreas { areas: Vec::new() };
     p.columns = 1;
     let (cards, cards_bind) = protein_area_parts(p);
-    let made: Rc<PerItem<()>> = Rc::default();
+    let made: Rc<PerItem<Signal<bool>>> = Rc::default();
     let (m2, cb) = (made.clone(), cards_bind.clone());
+    let region_binding=blueprint.clone();
     let binder: lince_content::world::Binder = Rc::new(move |w: &mut World, item| {
         cb(w, item);
-        m2.get_or_make(w, item, |w| columns(w, item));
+        m2.get_or_make(w, item, |w| columns(w,item,region_binding.as_deref()));
     });
     let builder: Builder = Rc::new(move |w: &mut World, item, root| {
         let k = store.kept.get_or_make(w, item, |w| Kept { sub: def.sub, query: w.signal(def.query.clone()), settings: w.signal(false), draft: RefCell::new(def.query.clone()) });
@@ -147,16 +157,24 @@ pub fn kanban_parts(def: KanbanDef, store: Rc<KanbanStore>) -> (Builder, lince_c
         // The settings, while open: which Protein feeds the board.
         let panel = w.node(outer, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
         let k2 = k.clone();
+        let enable = *made.get_or_make(w, item, |w| columns(w,item,blueprint.as_deref()));
+        let authored = blueprint.is_some();
         w.effect(move |w| {
             if !w.get(k2.settings) {
                 return;
             }
             settings_panel(w, panel, &k2);
+            if authored {
+                let active = w.get(enable);
+                let label = if active {"Disable column rules"} else {"Enable column rules"};
+                let toggle = w.label(panel,LayoutStyle::default().pad(4.0),card::text(12.0,card::ACCENT),label);
+                w.semantics(toggle,Semantics {role:Role::Button,name:Some(label.into()),..Default::default()});
+                w.on_click(toggle,Action::Fn(Rc::new(move |w, _| w.set(enable,!active))));
+            }
         });
         let board = w.node(outer, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
         let src = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fixed(0.0)).h(Sizing::Fixed(0.0)).clip(), Visual::NONE);
         cards(w, item, src);
-        made.get_or_make(w, item, |w| columns(w, item));
         for (k, &(title, qty, concept)) in COLUMNS.iter().enumerate() {
             let col = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(6.0), Visual { fill: crate::look::FIELD, radius: 6.0, ..Visual::NONE });
             let head = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);

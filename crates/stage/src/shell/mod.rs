@@ -6,6 +6,7 @@
 
 pub mod arrange;
 pub mod clipboard;
+pub mod containers;
 pub(crate) mod declare;
 pub(crate) mod effects;
 pub(crate) mod focus;
@@ -108,6 +109,7 @@ pub struct MarksSrc {
 /// A workspace: a stacking order over some rows of the placement table, plus its streams.
 #[derive(Debug, Default)]
 pub struct Workspace {
+    pub view3d: lince_scene::View3d,
     /// Bottom → top. `z_rank` is its inverse (invariant W2).
     pub z_list: Vec<Row>,
     /// Bitmap over rows: member of this workspace.
@@ -126,6 +128,9 @@ pub struct Workspace {
     /// What the marks stream shows (`05al` §2, DS-49): render's `encode_streams` writes `marks`
     /// from it when `marks.dirty` is set, and its cull reads it.
     pub(crate) marks_src: MarksSrc,
+    /// What items asked the Stage to draw around this workspace's items (render's DR-101: arrow
+    /// labels, Inspection's marks), with its two streams. Render's, as the streams above.
+    pub overlay: crate::scene::overlay::Overlay,
     pub dynamics: DynState,
     pub background: Background,
     /// Views currently looking at it.
@@ -202,6 +207,8 @@ pub struct Shell {
     pub(crate) focus: focus::FocusRules,
     /// The placements sliding to their places (DS-122).
     pub(crate) slides: slides::RowSlides,
+    /// The containers of authored placements: rules, membership, the members' places (DS-123).
+    pub(crate) layouts: containers::Layouts,
 }
 
 impl Shell {

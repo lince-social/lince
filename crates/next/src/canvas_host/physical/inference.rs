@@ -15,6 +15,8 @@ fn target(cell:&cell::CellRuntime,scene:&Scene,ws:Pid,placement:&str,thread:&str
     };
     Handle::current().block_on(async{
         let pool=&cell.store.pool;let row=store::records::get(pool,uid).await.map_err(|e|e.to_string())?.ok_or("The source Record is unavailable.")?;
+        let organ=store::organs::local(pool).await.map_err(|e|e.to_string())?.ok_or("Local Organ unavailable.")?;
+        if row.organ_uid.as_ref().is_some_and(|owner|owner!=&organ.uid){return Err("The assigned Record belongs to another Organ.".into());}
         if !(row.kind=="thread" && uid==thread){
             let predicate=store::concepts::resolve(pool,"thread-of").await.map_err(|e|e.to_string())?.ok_or("Thread relation unavailable.")?;
             if !store::assertions::objects_from_subject(pool,thread,&predicate).await.map_err(|e|e.to_string())?.iter().any(|r|r.uid==uid){return Err("Choose a conversation attached to the assigned Record.".into());}

@@ -6,6 +6,18 @@ use lince_scene::{Area,Content,NewPlacement,Placement,PlacementValue,WorldPos,ZA
 use nucleus::component::{ComponentState,Presentation};
 use std::rc::Rc;
 
+pub(crate) struct LocalIds(pub Arc<std::sync::Mutex<crate::adapter::rows::Interner>>);
+pub(crate) fn call(w:&mut World,owner:ItemId,call:nucleus::component::CallStart){
+    use lince_tools_boards::communication::{Intent,MediaHost};
+    if w.cell_source(owner).is_some() || !w.items.contains_key(&owner){return;}
+    let (Some(host),Some(ids))=(w.ext::<MediaHost>(),w.ext::<LocalIds>())else{return};
+    if host.0.active(w){return;}
+    let (thread,person)={let mut book=ids.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);(book.id(&call.thread),book.id(&call.person))};
+    host.0.start(w,owner,thread,person,match call.media{nucleus::component::CallMedia::Audio=>Intent::Audio,nucleus::component::CallMedia::Video=>Intent::Video});
+}
+pub(super) fn calls<'a>(state:&'a ComponentState,out:&mut Vec<&'a nucleus::component::CallStart>){
+    match state{ComponentState::Record{start_call:Some(c),..}=>out.push(c),ComponentState::Composition{composition}=>for p in &composition.parts{calls(&p.component,out);},_=>()}
+}
 pub const KIND:&str="canvas.interaction";
 fn add(item:NewItem)->SceneOp {
     SceneOp::AddPlacement(Box::new(NewPlacement{placement:item.placement,area:item.area,settings:item.settings,at:ZAt::Top}))
@@ -71,6 +83,7 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool {
     w.add_item(item,&title,Rc::new(move|w,item,root|{
         let parent=w.ext::<lince_tool_hosts::FioteBalloon>().map(|balloon|(balloon.0)(w,root)).unwrap_or(root);
         controls(w,parent,item,&doc.composition,&body,organ.clone());
+        if doc.composition.parts.iter().any(|p|matches!(p.component,ComponentState::Record{mode:nucleus::component::RecordMode::Call,..})) && let Some(call)=w.ext::<lince_tools_boards::communication::MediaHost>(){call.0.controls(w,parent);}
         let layout=w.node(parent,lince_content::rows::NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)),lince_content::style::Visual::NONE);
         contents(w,item,layout);
     }));

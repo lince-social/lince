@@ -34,5 +34,6 @@ pub(super) fn sample(host:&mut Host,s:&mut Session,surface:&str,index:u32)->Resu
     if host.read()?.0.active!=Some(s.workspace){return Err("Physical workspace closed during capture.".into());}
     let now=at(host);let id=nucleus::new_uid("observation");
     let sequence=s.model.observations.values().filter(|e|e.session==session).map(|e|e.sequence).max().unwrap_or(0).saturating_add(1).max(now);
-    store(s,model::Evidence{id:id.clone(),surface:surface.into(),device,session,sequence,captured_ms:now,calibration_revision:su.calibration_revision,confidence:1.,media:Some(id),projected_content:!s.model.blanked},Some(media),now)
+    let projected_content=!s.model.blanked;
+    store(s,model::Evidence{id:id.clone(),surface:surface.into(),device,session,sequence,captured_ms:now,calibration_revision:su.calibration_revision,confidence:1.,media:Some(id),projected_content},Some(media),now)
 }

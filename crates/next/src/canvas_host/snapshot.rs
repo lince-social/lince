@@ -7,20 +7,26 @@ pub(super) struct Index {
     pub items: BTreeMap<String,Pid>,
     pub groups: BTreeMap<String,Pid>,
 }
+pub(super) fn workspace_id(s: &Scene, pid: Pid) -> u64 {
+    match s.settings.get(&(pid, "canvas.workspace-id".into())) {
+        Some(Value::Int(id)) if *id > 0 => *id as u64,
+        _ => (pid.0 as u64 & ((1 << 52) - 1)).max(1),
+    }
+}
 impl Index {
     pub fn new(s: &Scene) -> Result<Self,String> {
         let mut spaces=BTreeMap::new();
         for ws in s.workspaces.values().filter(|w| crate::trash::trashed_at(s,w.pid).is_none() && setting(s,w.pid,crate::practice::KEY).is_none()) {
-            let id = match s.settings.get(&(ws.pid,"canvas.workspace-id".into())) {
-                Some(Value::Int(id)) if *id>0 => *id as u64,
-                _ => (ws.pid.0 as u64 & ((1<<52)-1)).max(1),
-            };
+            let id = workspace_id(s,ws.pid);
             if spaces.insert(id,ws.pid).is_some() { return Err("Duplicate workspace identity.".into()); }
         }
         let visible:BTreeSet<_>=spaces.values().copied().collect();
         let mut items=BTreeMap::new();
         for p in s.placements.values().filter(|p| visible.contains(&p.workspace) && setting(s,p.pid,crate::practice::KEY).is_none()) {
             if items.insert(placement_id(s,p.pid),p.pid).is_some() {return Err("Duplicate placement identity.".into());}
+        }
+        for r in s.rooms.values().filter(|r|visible.contains(&r.workspace) && !s.placements.contains_key(&r.pid)) {
+            if items.insert(placement_id(s,r.pid),r.pid).is_some(){return Err("Duplicate room identity.".into());}
         }
         let groups=s.groups.keys().map(|&pid| (setting(s,pid,"canvas.group-id").map(str::to_owned).unwrap_or_else(||uid("group",pid)),pid)).collect();
         Ok(Self {spaces,items,groups})
@@ -35,6 +41,12 @@ fn pose(p:&lince_scene::Placement)->api::Pose{
     api::Pose{position:axis(p.pos.to_units()),rotation:rotation(p.orientation.unwrap_or(lince_scene::IDENTITY).map(f64::from))}
 }
 
+pub(super) fn room_placement(r:&lince_scene::Room)->lince_scene::Placement {
+    let mut root=lince_scene::Placement::new(r.pid,r.workspace,Content::Empty,r.home,[480.,320.]);
+    root.orientation=Some(r.home_orient);
+    root.summary.title=r.name.clone();
+    root
+}
 fn spatial_metadata(s:&Scene,i:&Index,p:&lince_scene::Placement,m:&mut api::Metadata){
     use lince_scene::{RoomRole,spatial::{MATERIAL_KEY,Spatial,Texture}};
     use api::appearance::{self,ShadowQuality};
@@ -42,12 +54,12 @@ fn spatial_metadata(s:&Scene,i:&Index,p:&lince_scene::Placement,m:&mut api::Meta
         position:axis(r.home.to_units()),rotation:rotation(r.home_orient.map(f64::from))},ambient_enabled:r.ambient[3]>0.});
     let saved=m.room_member.take();
     m.room_member=p.room.and_then(|member|{
-        let room=s.placements.get(&member.room)?;
+        let room=s.placements.get(&member.room).cloned().or_else(||s.rooms.get(&member.room).map(room_placement))?;
         let parent=saved.as_ref().and_then(|m|m.parent.as_ref()).and_then(|name|{
             let anchor=s.placements.get(i.items.get(name)?)?;
             (anchor.workspace==p.workspace && anchor.room.is_some_and(|m|m.room==member.room)).then_some((name.clone(),anchor))
         });
-        let local=api::room::relative(&pose(parent.as_ref().map_or(room,|(_,p)|*p)),&pose(p));
+        let local=api::room::relative(&pose(parent.as_ref().map_or(&room,|(_,p)|*p)),&pose(p));
         let role=match member.role{RoomRole::Content=>api::room::Role::Content,RoomRole::Floor=>api::room::Role::Floor,RoomRole::Wall=>api::room::Role::Wall,RoomRole::Desk=>api::room::Role::Desk,RoomRole::Computer=>api::room::Role::Computer};
         Some(api::room::Member{room:placement_id(s,room.pid),parent:parent.map(|(name,_)|name),local,role})
     });
@@ -74,13 +86,16 @@ pub(super) fn capture(s:&Scene,i:&Index,view:&View)->Result<api::Snapshot,String
             spatial:ws.cameras.dim==Dim::Spatial,position:axis(cam.pos.to_units()),yaw:yaw.into(),pitch:f64::from(pitch).clamp(-1.570795,1.570795),
             plane:ws.view3d.working_plane,selection_depth:ws.view3d.selection_depth,
         })});
-        for &pid in &ws.z_order {
-            let Some(p)=s.placements.get(&pid) else{continue};
+        let implicit=s.rooms.values().filter(|r|r.workspace==ws.pid && !s.placements.contains_key(&r.pid)).map(room_placement);
+        let explicit=ws.z_order.iter().filter_map(|pid| s.placements.get(pid).cloned());
+        for p in implicit.chain(explicit) {
+            let p=&p;
+            let pid=p.pid;
             let key=placement_id(s,pid);
             if !i.items.contains_key(&key){continue;}
             let mut meta:api::Metadata=setting(s,pid,METADATA).map(serde_json::from_str).transpose().map_err(|e|e.to_string())?.unwrap_or_default();
             let [x,y,z]=p.pos.to_units();
-            meta.spatial=api::Spatial{elevation:z,rotation:pose(p).rotation,depth:Some(p.depth.into()),world_pinned:p.flags.has(Flags::WORLD_PINNED)};
+            meta.spatial=api::Spatial{elevation:z,rotation:pose(p).rotation,depth:(p.depth>0.).then(||p.depth.into()),world_pinned:p.flags.has(Flags::WORLD_PINNED)};
             meta.follow_slope=p.flags.has(Flags::FOLLOW_SLOPE);
             meta.pinned=p.pin.map(|pin|api::Pinned{anchor:pin.anchor.map(f64::from),scale:pin.scale.into()});
             meta.order=p.layer.into();
@@ -96,8 +111,8 @@ pub(super) fn capture(s:&Scene,i:&Index,view:&View)->Result<api::Snapshot,String
 }
 
 pub(super) fn protected(s:&Scene,p:&lince_scene::Placement)->bool {
-    matches!(&p.content, Content::Program{..}|Content::Member{..}|Content::Record{owner:Some(_),..}) ||
+    s.settings.contains_key(&(p.pid,"backend.area".into())) || matches!(&p.content, Content::Program{..}|Content::Member{..}|Content::Record{owner:Some(_),..}) ||
         matches!(&p.content,Content::Native{kind} if crate::store::TOOLS.iter().any(|tool|(tool.is_default)(kind)) ||
-            matches!(&**kind,"editor"|"ide.castle"|"fiote.dashboard"|"records.record-castle"|"records.record-view")) ||
+            matches!(&**kind,"spaces.physical"|"spaces.configuration"|"editor"|"ide.castle"|"fiote.dashboard"|"records.record-castle"|"records.record-view")) ||
         setting(s,p.pid,crate::practice::KEY).is_some()
 }

@@ -11,7 +11,6 @@ fn config(p: &Panel, w: &World, existing: &Value) -> Result<Value, String> {
     for (key, fallback) in [
         ("args", "[]"),
         ("environment", "{}"),
-        ("additional_directories", "[]"),
         ("session_meta", "{}"),
         ("options", "{}"),
     ] {
@@ -23,6 +22,7 @@ fn config(p: &Panel, w: &World, existing: &Value) -> Result<Value, String> {
         })
         .map_err(|e| format!("{key}: {e}"))?;
     }
+    c["additional_directories"] = json!(directories::paths(p, w, "agent.additional_directories"));
     Ok(c)
 }
 
@@ -49,11 +49,6 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
     for (key, label, default) in [
         ("args", "Arguments (JSON array)", "[]"),
         ("environment", "Environment (JSON object)", "{}"),
-        (
-            "additional_directories",
-            "Additional directories (JSON array)",
-            "[]",
-        ),
         ("session_meta", "Session metadata (JSON object)", "{}"),
         ("options", "Configured options (JSON object)", "{}"),
     ] {
@@ -72,6 +67,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
             32768,
         );
     }
+    directories::show(p, w, body, "agent.additional_directories", &current["additional_directories"]);
     let row = look::row(w, body, 4.);
     for (label, cmd) in [
         ("Check agent", "AgentCheck"),
@@ -253,31 +249,12 @@ pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         }
         options(p, w, body, &session["state"]["options"], Some(thread));
         if session["supports_directories"].as_bool() == Some(true) {
-            p.input(
-                w,
-                body,
-                "session.directories",
-                "Session directories (JSON array)",
-                &session["directories"].to_string(),
-                false,
-                32768,
-            );
+            directories::show(p, w, body, "session.directories", &session["directories"]);
             let thread = thread.to_owned();
-            p.button(
-                w,
-                body,
-                "Save session directories",
-                move |p, w| match serde_json::from_str::<Vec<String>>(
-                    &p.value(w, "session.directories"),
-                ) {
-                    Ok(dirs) => p.call(
-                        w,
-                        "SessionDirectories",
-                        json!({"thread":thread,"directories":dirs}),
-                    ),
-                    Err(e) => w.set(p.status, e.to_string().into()),
-                },
-            );
+            p.button(w, body, "Save session directories", move |p, w| {
+                let directories = directories::paths(p, w, "session.directories");
+                p.call(w, "SessionDirectories", json!({"thread":thread,"directories":directories}));
+            });
         }
     }
 }

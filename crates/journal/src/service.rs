@@ -45,6 +45,13 @@ enum Msg {
     Snapshot,
     /// A copy of the saved scene, answered once the batches drained with it are applied.
     Read(mpsc::Sender<Scene>),
+    Version(mpsc::Sender<(u64, Scene)>),
+    Commit {
+        version: u64,
+        live: Box<dyn FnOnce() -> bool + Send>,
+        batch: Batch,
+        reply: mpsc::Sender<Result<(), String>>,
+    },
     /// Undo (or redo) the newest user action, in queue order: after every batch this sender
     /// pushed before.
     Undo { redo: bool, reply: mpsc::Sender<Option<Undone>> },
@@ -211,6 +218,21 @@ impl Sender {
         rx
     }
 
+    /// Reads a versioned scene for a conditional batch prepared on a worker.
+    pub fn read_version(&mut self) -> mpsc::Receiver<(u64, Scene)> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Msg::Version(reply));
+        answer
+    }
+
+    /// Commits a complete batch only if the scene still has the observed version
+    /// and the caller still has its authority. A flush separately reports durability.
+    pub fn commit(&mut self, version: u64, live: Box<dyn FnOnce() -> bool + Send>, batch: Batch) -> mpsc::Receiver<Result<(), String>> {
+        let (reply, answer) = mpsc::channel();
+        self.send(Msg::Commit { version, live, batch, reply });
+        answer
+    }
+
     /// Undoes the newest user action (`redo`: redoes the newest undone one) once the journal has
     /// applied everything this sender pushed before. The answer comes on the receiver: what was
     /// applied (journaled as one unit of the action's group) and what changed since and was left
@@ -346,7 +368,7 @@ fn coalesce(drained: &mut Vec<(usize, Msg)>) {
     let mut newest: HashSet<(u8, lince_scene::Pid)> = HashSet::new();
     let mut drop = vec![false; drained.len()];
     for (i, (_, msg)) in drained.iter().enumerate().rev() {
-        let Msg::Batch(batch) = msg else { continue };
+        let Msg::Batch(batch) = msg else { newest.clear(); continue };
         for op in &batch.ops {
             if let Some(pid) = op.lifetime_of() {
                 newest.retain(|(_, p)| *p != pid);
@@ -454,6 +476,7 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
         let (t, wall) = (now(), wall_ms());
         let mut flushes = Vec::new();
         let mut reads = Vec::new();
+        let mut versions = Vec::new();
         // The labels change with each user action and each undo, before anyone hears of it.
         let relabel = |core: &JournalCore<S>| {
             if let Ok(mut labels) = shared.labels.lock() {
@@ -477,6 +500,24 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
                 Msg::Flush { token, waiter } => flushes.push((lane, token, waiter)),
                 Msg::Snapshot => want_snapshot = true,
                 Msg::Read(tx) => reads.push(tx),
+                Msg::Version(reply) => versions.push(reply),
+                Msg::Commit { version, live, batch, reply } => {
+                    let result = (|| {
+                        if core.next_seq() != version {
+                            return Err("The scene changed. Inspect it before editing again.".into());
+                        }
+                        let mut trial = core.scene().clone();
+                        for op in &batch.ops {
+                            trial.apply(op).map_err(|error| error.to_string())?;
+                        }
+                        if !live() { return Err("The scene request was cancelled.".into()); }
+                        let (_, disk) = core.push(t, wall, &batch);
+                        if let Err(e) = disk { fail(&mut events, &e); }
+                        relabel(&core);
+                        Ok(())
+                    })();
+                    let _ = reply.send(result);
+                }
                 Msg::Undo { redo, reply } => {
                     let (undone, result) = core.undo(t, wall, redo);
                     relabel(&core);
@@ -488,6 +529,9 @@ fn run<S: Storage>(mut core: JournalCore<S>, mut lanes: Vec<Lane>, mut events: r
             }
         }
         // Reads see every batch drained with them, whichever queue it came by.
+        for reply in versions {
+            let _ = reply.send((core.next_seq(), core.scene().clone()));
+        }
         for tx in reads {
             let _ = tx.send(core.scene().clone());
         }

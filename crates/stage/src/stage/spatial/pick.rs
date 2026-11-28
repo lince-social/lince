@@ -71,6 +71,23 @@ pub(crate) fn face_hit(origin: DVec3, dir: Vec3, pose: &lince_wire::Pose, half: 
 }
 
 impl<H: Host> Stage<H> {
+    /// Axis-aligned canvas bounds of the four rays through a drag rectangle on its working plane.
+    pub(crate) fn working_rectangle(&self, v:u32, start:[f64;2], end:[f64;2]) -> Option<[f64;4]> {
+        let view = self.shell.views.get(v as usize)?;
+        let sv = self.spatial.view(v)?;
+        let height = self.shell.workspaces.get(view.workspace as usize)?.view3d.working_plane;
+        let mut rect = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        for pos in [start, [start[0],end[1]], end, [end[0],start[1]]] {
+            let (origin, dir) = ray(&sv.camera, view.target, pos);
+            if dir.z.abs() < 1e-6 {return None;}
+            let t = (height - origin.z) / f64::from(dir.z);
+            if !t.is_finite() || t < 0. {return None;}
+            let p = origin + dir.as_dvec3()*t;
+            rect = [rect[0].min(p.x),rect[1].min(p.y),rect[2].max(p.x),rect[3].max(p.y)];
+        }
+        Some(rect)
+    }
+
     /// The hit at device point `pos` of spatial view `v` on output `o` (DW-19): the nearest face
     /// along the camera's ray that takes the point, unless static geometry lies nearer; a model
     /// met first is its placement's item; else the background.
@@ -96,7 +113,9 @@ impl<H: Host> Stage<H> {
         };
         // The canvas-plane point under the ray, for the background (the camera's own when the ray
         // runs above the horizon).
-        let ground = if dir.z < -1e-6 { at(-origin.z / dir.z as f64) } else { [origin.x, origin.y] };
+        let plane = self.shell.workspaces[view.workspace as usize].view3d.working_plane;
+        let ground_t = (plane - origin.z) / f64::from(dir.z);
+        let ground = if ground_t.is_finite() && ground_t >= 0. { at(ground_t) } else { [origin.x, origin.y] };
         let pl = &self.shell.placements;
         // The faces the ray meets, nearest first; at equal distance the one drawn later (above).
         let mut faces: Vec<(f64, usize, [f32; 2])> = Vec::new();

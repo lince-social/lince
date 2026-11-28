@@ -33,6 +33,7 @@ pub const MAX_PLACED: usize = 100;
 /// What the Stage needs to place a saved workspace.
 #[derive(Clone, Debug)]
 pub struct Load {
+    pub view3d: lince_scene::View3d,
     pub pid: Pid,
     pub cameras: Cameras,
     pub elements: Vec<crate::elements::Saved>,
@@ -51,6 +52,7 @@ impl Load {
     /// Area).
     pub fn of(scene: &Scene, ws: Pid, skip: Pid) -> Load {
         Load {
+            view3d: scene.workspaces.get(&ws).map(|w| w.view3d).unwrap_or_default(),
             pid: ws,
             cameras: scene.workspaces.get(&ws).map(|w| w.cameras).unwrap_or_default(),
             elements: crate::elements::saved(scene, ws),
@@ -111,6 +113,7 @@ fn flat(c: &Cameras) -> ([f64; 2], f64) {
 pub fn place<H: Host>(stage: &mut Stage<H>, load: &Load) -> Placed {
     let ws = stage.add_workspace();
     stage.set_workspace_pid(ws, load.pid);
+    stage.set_workspace_view3d(ws, load.view3d);
     let (centre, zoom) = flat(&load.cameras);
     stage.set_workspace_camera(ws, centre, zoom);
     let elements = crate::elements::place(stage, ws, &load.elements);
@@ -271,6 +274,10 @@ impl Spaces {
 
     /// Hands the World of each spatial workspace the change a saved operation makes to it (P-47).
     pub fn world_changes<H: Host>(&mut self, stage: &mut Stage<H>, ops: &[SceneOp]) {
+        for op in ops {
+            if let SceneOp::SetWorkspace {pid, value:WorkspaceValue::View3d(settings)} = op
+                && let Some(ws) = self.stage_of(*pid) { stage.set_workspace_view3d(ws,*settings); }
+        }
         for s in self.spaces.iter_mut() {
             let (Some(ws), Some((_, index))) = (s.stage, s.world.as_mut()) else { continue };
             for op in ops {

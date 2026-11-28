@@ -219,20 +219,23 @@ impl Panel {
             w.set(self.voice_status, "Stopped".into());
         }
     }
-    pub(super) fn spoken(self: &Rc<Self>, w: &mut World, s: &Value) {
-        let reply = text(s, "assistant_reply");
-        let mut state = self.voice.borrow_mut();
-        if !state.automatic
-            || state.muted
-            || reply.is_empty()
-            || reply == state.heard
-            || self.jobs.output.get().is_some()
-        {
+    pub(super) fn spoken(self: &Rc<Self>, w: &mut World, receipt: &Value, reply: &str) {
+        let id = text(receipt, "request_id");
+        if text(receipt, "state") != "completed" || id.is_empty() || reply.is_empty() {
             return;
         }
-        state.heard = reply.to_owned();
+        let mut state = self.voice.borrow_mut();
+        if state.heard == id {
+            return;
+        }
+        state.heard = id.to_owned();
+        let play = state.automatic && !state.muted;
         drop(state);
-        self.voice_job(w, Operation::Read { text: reply.into() });
+        self.entry.reply.replace(reply.to_owned());
+        self.stop_voice(w, &self.jobs.output);
+        if play {
+            self.voice_job(w, Operation::Read { text: reply.into() });
+        }
     }
 }
 pub(super) fn mount(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {

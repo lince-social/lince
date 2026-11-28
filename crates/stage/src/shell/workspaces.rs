@@ -319,6 +319,14 @@ impl<H: Host> Stage<H> {
         Some((cam.centre, cam.zoom))
     }
 
+    /// Sets the working plane and the thickness of the workspace's selection volume.
+    pub fn set_workspace_view3d(&mut self, ws: u8, settings: lince_scene::View3d) {
+        if settings.working_plane.is_finite() && settings.selection_depth.is_finite() && settings.selection_depth > 0.0
+            && let Some(workspace) = self.shell.workspaces.get_mut(ws as usize) {
+            workspace.view3d = settings;
+        }
+    }
+
     /// Workspace `ws` shows in 3D over World `world` (from [`Stage::world_install`]), through
     /// `camera` when a view comes to it while no canvas shows it in 3D (its saved 3D camera,
     /// `05m` §1; DS-63); `None` shows it flat. A canvas that shows `ws` now goes into 3D (or takes

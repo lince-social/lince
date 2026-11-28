@@ -41,8 +41,10 @@ pub(super) fn regions(raw:&str,size:[f32;2])->Result<Option<Vec<lince_wire::Area
 }
 pub(crate) fn declare(w:&mut lince_content::world::World,item:lince_wire::ItemId,n:&NewItem)->bool{
     if !matches!(&n.placement.content,lince_scene::Content::Native{kind} if kind.as_ref()=="kanban"){return false;}
-    let Some(raw)=n.settings.iter().find_map(|(k,v)|match v{Value::Text(s) if k.as_ref()=="kanban.blueprint"=>Some(s),_=>None})else{return false};
-    let Ok(Some(regions))=regions(raw,n.placement.natural)else{return false};
+    let raw=n.settings.iter().find_map(|(k,v)|match v{Value::Text(s) if k.as_ref()=="kanban.blueprint"=>Some(s.as_ref()),_=>None});
+    if raw.is_none() && !n.settings.iter().any(|(k,v)|k.as_ref()=="kanban.authored" && v==&Value::Bool(true)){return false;}
+    let Ok(regions)=regions(raw.unwrap_or("{}"),n.placement.natural)else{return false};
+    let regions=regions.unwrap_or_default();
     let Some(placing)=w.ext::<crate::store::Placing>()else{return false};
     let def=crate::tool_settings::kanban_def(&n.settings,w.own_sub());
     let (build,bind)=lince_components::kanban::blueprint_parts(def,placing.tools.kanbans.clone(),Some(regions.into()));

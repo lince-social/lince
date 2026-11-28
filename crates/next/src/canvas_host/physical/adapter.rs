@@ -44,9 +44,9 @@ pub(super) fn start(host:&Host,s:&mut Session,surface:&str,sender:Mail)->Result<
     let mut model=s.model.clone();model.connect(&device,&session)?;model.capture(&device,true)?;s.model=model;
     let d=device.clone();let surface=surface.to_owned();let owner=s.owner;
     let task=Handle::current().spawn(async move{
+        let mut sequence=0;
         while let Ok((mut socket,peer))=listener.accept().await{
             if !peer.ip().is_loopback(){continue;}
-            let mut sequence=0;
             loop{
                 let packet=tokio::time::timeout(Duration::from_secs(10),async {
                     let len=socket.read_u32().await.ok()? as usize;if !(1..=1048576).contains(&len){return None;}
@@ -107,7 +107,14 @@ pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,snap:&api::Snapsho
                 pose.position[2]=drag.position[1]+(point.local[1]-drag.local[1])*drag.span[1];
                 if let Some(frame)=&frame{pose=api::room::compose(frame,&pose);}
                 let request_id=nucleus::new_uid("request");
-                host.apply_request(api::Request::Mutate{request_id:request_id.clone(),expected_revision:drag.revision,mutation:api::Mutation::Move{placement:drag.id,workspace:s.ws,position:[pose.position[0],pose.position[2]]}},Box::new(||true))?;
+                let mutation=if let Some(member)=&p.metadata.room_member{
+                    let parent=snap.placements.iter().find(|p|p.id==member.parent.as_deref().unwrap_or(&member.room)).ok_or("The room parent disappeared.")?;
+                    let frame=api::Pose{position:[parent.geometry.position[0],parent.metadata.spatial.elevation,parent.geometry.position[1]],rotation:parent.metadata.spatial.rotation};
+                    let mut metadata=p.metadata.clone();
+                    if let Some(m)=&mut metadata.room_member{m.local=api::room::relative(&frame,&pose);}
+                    api::Mutation::SetMetadata{placement:drag.id,metadata}
+                }else{api::Mutation::Move{placement:drag.id,workspace:s.ws,position:[pose.position[0],pose.position[2]]}};
+                host.apply_request(api::Request::Mutate{request_id:request_id.clone(),expected_revision:drag.revision,mutation},Box::new(||true))?;
                 if s.receipts.len()==64{s.receipts.remove(0);}s.receipts.push(request_id.clone());return Ok(Some(request_id));
             }
         }

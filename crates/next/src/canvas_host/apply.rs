@@ -15,22 +15,37 @@ pub(super) fn plan(s:&Scene,i:&mut snapshot::Index,before:&api::Snapshot,after:&
     let mut refresh_ids=Vec::new();
     let old:BTreeMap<_,_>=before.placements.iter().map(|p|(p.id.as_str(),p)).collect();
     let after_ids:BTreeSet<_>=after.placements.iter().map(|p|p.id.as_str()).collect();
+    let mut restored = BTreeSet::new();
     for ws in &after.workspaces {
         if let Some(&pid)=i.spaces.get(&ws.id) {
             if s.workspaces.get(&pid).is_some_and(|w| w.name.as_ref()!=ws.name) {
                 ops.push(SceneOp::SetWorkspace{pid,value:W::Name(ws.name.as_str().into())});
             }
+        } else if let Some(trashed) = s.workspaces.values().find(|w|
+            crate::trash::trashed_at(s,w.pid).is_some() && snapshot::workspace_id(s,w.pid) == ws.id) {
+            i.spaces.insert(ws.id,trashed.pid);
+            restored.insert(trashed.pid);
+            ops.push(SceneOp::Setting {pid:trashed.pid,key:crate::workspace::TRASHED.into(),value:None});
+            if trashed.name.as_ref()!=ws.name {ops.push(SceneOp::SetWorkspace{pid:trashed.pid,value:W::Name(ws.name.as_str().into())});}
+            for &pid in &trashed.z_order {
+                if i.items.insert(placement_id(s,pid),pid).is_some(){return Err("Restored placement identity is already in use.".into());}
+            }
         } else {
             let pid=Pid::generate();i.spaces.insert(ws.id,pid);
             ops.push(SceneOp::AddWorkspace(Box::new(NewWorkspace{workspace:Workspace::new(pid,&ws.name,s.workspaces.len() as i32),
                 settings:vec![("canvas.workspace-id".into(),Value::Int(i64::try_from(ws.id).map_err(|_|"Workspace identity is too large.")?))]})));
+            ops.extend(crate::elements::seed_ops(pid));
         }
     }
     for a in &after.placements {i.items.entry(a.id.clone()).or_insert_with(Pid::generate);}
     let mut room_removals=Vec::new();
     for b in &before.placements {
-        if after_ids.contains(b.id.as_str()){continue;}
+        if after_ids.contains(b.id.as_str()) || !after.workspaces.iter().any(|w|w.id==b.workspace){continue;}
         let pid=i.items[&b.id];
+        if !s.placements.contains_key(&pid) && s.rooms.contains_key(&pid) {
+            room_removals.push(SceneOp::RemoveRoom(pid));
+            continue;
+        }
         let p=s.placements.get(&pid).ok_or("Placement disappeared.")?;
         if snapshot::protected(s,p){return Err("Close this managed placement in its own tool.".into());}
         ops.push(SceneOp::RemovePlacement(pid));
@@ -53,11 +68,15 @@ pub(super) fn plan(s:&Scene,i:&mut snapshot::Index,before:&api::Snapshot,after:&
         if b==Some(a){continue;}
         let pid=i.items[&a.id];let ws=i.spaces[&a.workspace];
         let previous=s.placements.get(&pid);
+        if b.is_none() && previous.is_some() && restored.contains(&ws){continue;}
         if b.is_none() && previous.is_some(){return Err("Placement identity is in use.".into());}
-        let rebuild=b.is_none_or(|old|old.component!=a.component);
+        let rebuild=previous.is_none() || b.is_none_or(|old|old.component!=a.component);
         if rebuild && previous.is_some_and(|p|snapshot::protected(s,p)){return Err("This tool owns a draft or a protected placement.".into());}
         let mut item=if rebuild {factories::build(&a.component,pid,ws,&a.geometry)?} else {saved(s,pid).ok_or("Placement disappeared.")?};
         let m=&a.metadata;
+        if matches!(&item.placement.content,Content::Empty) && m.room.is_none() && matches!(api::authoring::base(&a.component),api::Component::Native{kind,..} if kind=="room"){
+            return Err("A room placement needs a name, a home pose and ambient settings.".into());
+        }
         let group=if let Some(name)=&a.group {
             if let Some(&g)=i.groups.get(name){Some(g)}else{
                 let g=Pid::generate();i.groups.insert(name.clone(),g);
@@ -67,6 +86,9 @@ pub(super) fn plan(s:&Scene,i:&mut snapshot::Index,before:&api::Snapshot,after:&
         let p=&mut item.placement;
         p.workspace=ws;
         p.pos=WorldPos::from_units([a.geometry.position[0],a.geometry.position[1],m.spatial.elevation]);
+        if let Some(light)=&m.light && b.is_some_and(|old|old.metadata.light.as_ref().is_none_or(|l|l.position!=light.position)) {
+            p.pos=WorldPos::from_units(snapshot::axis(light.position));
+        }
         p.natural=a.geometry.size.map(|v|v as f32);
         p.depth=m.spatial.depth.unwrap_or(8.) as f32;
         p.layer=u8::try_from(m.order).map_err(|_|"Use a layer from 0 to 255.")?;
@@ -104,6 +126,9 @@ pub(super) fn plan(s:&Scene,i:&mut snapshot::Index,before:&api::Snapshot,after:&
         }
         if matches!(p.content,Content::Model{..}|Content::Splat{..}) && !s.spatial.contains_key(&pid) {
             ops.push(SceneOp::SetSpatial{pid,spatial:Some(Box::new(lince_scene::spatial::Spatial::Instance(Default::default())))});
+        }
+        if matches!(p.content,Content::Light) && m.light.is_none() && !s.spatial.contains_key(&pid){
+            ops.push(SceneOp::SetSpatial{pid,spatial:Some(Box::new(lince_scene::spatial::Spatial::Light(Default::default())))});
         }
         if b.is_none_or(|b|b.metadata.material!=m.material || b.metadata.light!=m.light) {
             appearance(s,p,m,&mut ops)?;

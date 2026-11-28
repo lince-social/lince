@@ -1774,7 +1774,13 @@ impl<H: Host> Stage<H> {
             .copied()
             .filter(|&row| {
                 let i = row as usize;
-                !pl.hidden(row) && pl.content[i] != ContentRef::None && pl.bx0[i] >= r[0] && pl.by0[i] >= r[1] && pl.bx1[i] <= r[2] && pl.by1[i] <= r[3]
+                if pl.hidden(row) || pl.content[i] == ContentRef::None { return false; }
+                if ws.spatial.is_some() {
+                    let [x,y,z] = pl.resolved[i].pos;
+                    return (z-ws.view3d.working_plane).abs() <= ws.view3d.selection_depth*0.5
+                        && x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3];
+                }
+                pl.bx0[i] >= r[0] && pl.by0[i] >= r[1] && pl.bx1[i] <= r[2] && pl.by1[i] <= r[3]
             })
             .collect()
     }
@@ -2284,7 +2290,10 @@ impl<H: Host> Stage<H> {
                         self.set_focus(Target::None, false);
                     }
                     let now = self.view_point(view, pos);
-                    let rect = [start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])];
+                    let rect = if self.spatial.view(view).is_some() {
+                        let Some(rect) = self.working_rectangle(view,self.seat.press_at,pos) else {return;};
+                        rect
+                    } else { [start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])] };
                     // A group comes whole: one member inside selects all of it (`05al` §1).
                     let rows = self.with_groups(&self.rows_inside(view, rect));
                     self.set_selected(&rows);

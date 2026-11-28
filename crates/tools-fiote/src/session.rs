@@ -2,6 +2,8 @@
 mod agent;
 pub mod assistant;
 mod connections;
+mod directories;
+mod usage;
 mod management;
 mod questions;
 pub mod voice;
@@ -28,7 +30,8 @@ use std::{
 pub struct Browser(pub Rc<dyn Fn(&mut World, &str, Signal<Arc<str>>)>);
 /// The Program resolves both uids inside the dashboard's Cell.
 pub type ConversationTab = Rc<dyn Fn(&mut World, String)>;
-pub type ConversationView = dyn Fn(&mut World, NodeIdx, ItemId, &str, &str, ConversationTab);
+pub type ConversationCatalog = Rc<dyn Fn(&mut World) -> Vec<(String,String,String,bool)>>;
+pub type ConversationView = dyn Fn(&mut World, NodeIdx, ItemId, &str, &str, ConversationTab, ConversationCatalog);
 pub struct Conversations(pub Rc<ConversationView>);
 pub const PREFIX: &str = "fiote.session ";
 pub const WATCH: &str = "fiote.watch ";
@@ -92,7 +95,10 @@ pub struct Panel {
     status: Signal<Arc<str>>,
     data: RefCell<Option<Arc<Status>>>,
     drafts: RefCell<BTreeMap<String, Edit>>,
+    directory_pick: RefCell<Option<(String, String, String)>>,
+    directory_grants: RefCell<BTreeMap<(String, String), String>>,
     busy: Cell<bool>,
+    inspecting: Cell<bool>,
     confirmed: RefCell<Option<String>>,
     connection: RefCell<Option<Value>>,
     roster_page: Cell<usize>,
@@ -140,7 +146,10 @@ impl Panel {
             status: w.signal("".into()),
             data: Default::default(),
             drafts: Default::default(),
+            directory_pick: Default::default(),
+            directory_grants: Default::default(),
             busy: Cell::new(false),
+            inspecting: Cell::new(false),
             confirmed: Default::default(),
             connection: Default::default(),
             roster_page: Cell::new(0),
@@ -214,6 +223,10 @@ impl Panel {
         });
     }
     fn inspect(self: &Rc<Self>, w: &mut World) {
+        if !w.operation_allowed("inspect a Fiote") {
+            return;
+        }
+        self.inspecting.set(true);
         let (record, thread) = self.target();
         if !thread.is_empty() {
             self.call(w, "InspectThread", json!({"thread":thread}));
@@ -227,6 +240,7 @@ impl Panel {
         if self.busy.get() {
             return;
         }
+        let target = self.target();
         let spec = format!("{prefix}{request}");
         if spec.len() > 524288 {
             w.set(self.status, "This Fiote request exceeds 512 KiB".into());
@@ -242,6 +256,7 @@ impl Panel {
             if !w.rt.signal_alive(p.status.id) {
                 return;
             }
+            if p.target() != target { p.inspect(w); return; }
             match state {
                 RunState::Done(Some(reply)) if reply.get::<Arc<Status>>().is_some() => {
                     let Some(reply) = reply.get::<Arc<Status>>() else {
@@ -271,7 +286,12 @@ impl Panel {
             }
             true
         });
-        self.spoken(w, &snapshot.visible);
+        let record = text(&snapshot.visible, "record");
+        if self.inspecting.get() && !record.is_empty() && record == *self.record.borrow() {
+            self.inspecting.set(false);
+            w.report_operation(self.item, "inspect a Fiote");
+        }
+        self.spoken(w, &snapshot.visible["assistant_request"], text(&snapshot.visible, "assistant_reply"));
         self.data.replace(Some(snapshot));
         if visible_change {
             w.notify(self.redraw.id);
@@ -334,6 +354,7 @@ impl Panel {
             let data = p.data.borrow().clone();
             let Some(data) = data else { return };
             let thread = p.thread.borrow().clone();
+            usage::details(&p, w, body, &data.visible, &thread);
             if data.visible["agent"].is_null() {
                 caption(
                     w,
@@ -372,6 +393,7 @@ impl Panel {
     }
 
     pub fn watch(self: &Rc<Self>, w: &mut World) {
+        directories::listen(self, w);
         let panel = self.clone();
         w.effect(move |w| {
             let page = w.get(panel.page);
@@ -427,14 +449,19 @@ impl Panel {
         edit.initial = initial.into();
         edit.secret = secret;
         look::label(w, body, look::SMALL, look::MUTED, label);
+        let layout = LayoutStyle::default().w(Sizing::Fill(1.));
+        let layout = if directories::is_field(key) { layout.h(Sizing::Fixed(76.)) } else { layout };
         let n = look::input(
             w,
             body,
-            LayoutStyle::default().w(Sizing::Fill(1.)),
+            layout,
             label,
             &edit.text,
             max,
         );
+        if directories::is_field(key) && let Some(field) = w.fields.get_mut(&n) {
+            field.field.multiline = true;
+        }
         if secret {
             if let Some(field) = w.fields.get_mut(&n) {
                 field.field.secret = true;
@@ -499,10 +526,13 @@ impl Panel {
         });
     }
     fn choose(self: &Rc<Self>, w: &mut World, record: &str) {
-        if self.busy.get() {
+        if self.busy.get() || !w.operation_allowed("inspect a Fiote") {
             return;
         }
+        self.inspecting.set(true);
         self.drafts.borrow_mut().clear();
+        self.directory_pick.take();
+        self.directory_grants.borrow_mut().clear();
         self.connection.take();
         self.thread.borrow_mut().clear();
         self.record.replace(record.into());
@@ -644,7 +674,23 @@ impl Panel {
                         w.notify(p.target_changed.id);
                     }
                 });
-                (view.0)(w, body, panel.item, &record, &thread, changed);
+                let source=panel.clone();
+                let catalog=Rc::new(move|w:&mut World|{
+                    w.get(source.redraw);
+                    let data=source.data.borrow();
+                    let Some(s)=data.as_ref().map(|s|&s.visible) else{return Vec::new()};
+                    let running=array(&s["running"]);
+                    let mut out:Vec<_>=array(&s["tasks"]).iter().map(|t|{
+                        let id=text(t,"thread");
+                        (id.to_owned(),text(t,"task").to_owned(),text(t,"title").to_owned(),running.iter().any(|r|r.as_str()==Some(id)))
+                    }).collect();
+                    for id in running.iter().filter_map(Value::as_str) {
+                        if !out.iter().any(|(thread,..)|thread==id){out.push((id.into(),String::new(),String::new(),true));}
+                    }
+                    out.sort_by(|a,b| b.3.cmp(&a.3).then_with(||b.0.cmp(&a.0)));
+                    out
+                });
+                (view.0)(w, body, panel.item, &record, &thread, changed,catalog);
             });
             p.watch(w);
         })

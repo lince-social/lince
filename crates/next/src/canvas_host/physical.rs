@@ -35,6 +35,7 @@ pub(super) struct Session{
     endpoints:BTreeMap<String,adapter::Endpoint>,turns:BTreeMap<String,inference::Turn>,
 }
 impl Session{
+    pub(super) fn active(&self) -> bool { !self.model.connections.is_empty() || !self.turns.is_empty() || !self.frames.is_empty() }
     fn saved(&self)->Result<Value,String>{
         let body=serde_json::to_string(&Saved{configuration:self.model.configuration.clone(),bindings:self.bindings.clone()}).map_err(|e|e.to_string())?;
         Ok(Value::Text(body.into()))

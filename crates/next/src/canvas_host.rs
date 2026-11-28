@@ -61,7 +61,7 @@ pub(crate) fn start(rt: &Handle, cell:cell::CellRuntime, adder: Adder, home: Pid
         loop {
             let request = tokio::select! {
                 Some(job) = panel.recv() => Input::Ui(job),
-                _ = tokio::time::sleep(Duration::from_millis(175)), if !host.physical.is_empty()=>Input::Tick,
+                _ = tokio::time::sleep(Duration::from_millis(175)), if host.physical.values().any(physical::Session::active)=>Input::Tick,
                 call = receiver.recv() => match call {
                     Some(call) => Input::Action(Arc::new(call)),
                     None => return,
@@ -129,7 +129,7 @@ impl Host {
         Ok((view,version,scene))
     }
 
-    fn commit(&mut self, version: u64, ops: Vec<SceneOp>, refresh: Vec<NewItem>, scene: &Scene, live: Box<dyn FnOnce()->bool + Send>) -> Result<bool,String> {
+    fn commit(&mut self, version: u64, mut ops: Vec<SceneOp>, refresh: Vec<NewItem>, scene: &Scene, live: Box<dyn FnOnce()->bool + Send>) -> Result<bool,String> {
         // A fresh user-action group, disjoint from Stage and ordinary Program groups.
         let group = (1u64 << 62) | (Pid::generate().0 as u64 & ((1u64 << 62)-1));
         for op in &ops {
@@ -154,12 +154,15 @@ impl Host {
             let mut after=scene.clone();
             for op in &ops {after.apply(op).map_err(|e|e.to_string())?;}
             let updates=updated.iter().filter_map(|pid|after.workspaces.get(pid).map(|w|crate::workspace::Saved::of(&after,w))).collect();
-            // Placements follow in the replay, using the workspace already held by Stage.
-            let loads=created.into_iter().map(|pid| {
-                let mut only=Scene::new();
-                if let Some(ws)=after.workspaces.get(&pid){only.workspaces.insert(pid,ws.clone());}
-                crate::spaces::Load::of(&only,pid,Pid::NIL)
+            // Place each newly created workspace with its actual default elements. Its batch
+            // has already been accepted, so replay only the rows not installed by this load.
+            let mut installed=BTreeSet::new();
+            let loads=created.into_iter().map(|pid|{
+                let load=crate::spaces::Load::of(&after,pid,Pid::NIL).with_world(&after,&self.assets);
+                installed.extend(after.workspaces.get(&pid).into_iter().flat_map(|w|w.z_order.iter().copied()));
+                load
             }).collect();
+            ops.retain(|op|!matches!(op,SceneOp::AddPlacement(p) if installed.contains(&p.placement.pid)));
             self.adder.canvas_spaces(updates,loads);
         }
         if !self.adder.canvas_edits(ops,refresh) { return Err("Scene saved while the canvas was closing.".into()); }
@@ -168,6 +171,21 @@ impl Host {
 
     fn action(&mut self, call: &Arc<engine::canvas::Call>) -> Result<api::Response,String> {
         if call.is_cancelled() {return Err("Canvas request expired.".into());}
+        if let api::Request::Scene { workspace, query } = &call.request {
+            call.request.validate()?;
+            let (view, _, scene) = self.read()?;
+            let ws = view.active.ok_or("No active workspace.")?;
+            if snapshot::workspace_id(&scene, ws) != *workspace {
+                return Err("Open the requested scene in the active workspace.".into());
+            }
+            let (reply, result) = mpsc::channel();
+            let task = crate::scene_doc::canvas::Task {
+                workspace: ws, query: query.clone(), origin: call.context.origin.clone(), call: Arc::downgrade(call),
+                canvas: crate::scene_doc::bridge::Canvas { active: Some(ws), scene: Some(scene), ..Default::default() }, reply,
+            };
+            if !self.adder.canvas_document(task) { return Err("Canvas closed.".into()); }
+            return self.await_reply(result)?;
+        }
         let call=call.clone();
         self.apply_request(call.request.clone(),Box::new(move||!call.is_cancelled()))
     }
@@ -191,7 +209,7 @@ impl Host {
         let mut response = next.handle(&request)?;
         if let (api::Request::InspectElement {offset,limit,..},api::Response::Element {element}) = (&request,&mut response) {
             let pid=index.items[&element.placement.id];
-            if matches!(api::authoring::base(&element.placement.component),api::Component::Native{..}) && !snapshot::protected(&scene,&scene.placements[&pid]) {
+            if matches!(api::authoring::base(&element.placement.component),api::Component::Native{..}) && scene.placements.get(&pid).is_some_and(|p|!snapshot::protected(&scene,p)) {
                 let parts=self.adder.canvas_parts(pid).ok_or("Canvas closed.")?;
                 let parts=self.await_reply(parts)?;
                 element.total_parts=parts.len();
@@ -208,13 +226,19 @@ impl Host {
                 // Copies and Organ documents carry a source already validated on this installation.
                 let source=old.or_else(||before.placements.iter().find(|p|api::authoring::base(&p.component)==base.as_ref())).ok_or("Mount the native base before editing its live parts.")?;
                 let pid=index.items[&source.id];
-                if snapshot::protected(&scene,&scene.placements[&pid]){return Err("This component owns a private draft or a managed control.".into());}
+                if scene.placements.get(&pid).is_none_or(|p|snapshot::protected(&scene,p)){return Err("This component owns a private draft or a managed control.".into());}
                 let parts=self.adder.canvas_parts(pid).ok_or("Canvas closed.")?;
                 let parts=self.await_reply(parts)?;
                 if parts.is_empty(){return Err("Show the native component to inspect and edit its live parts.".into());}
                 native_parts::validate(&parts,edits)?;
             }
             let mut changes = apply::plan(&scene,&mut index,&before,&next.snapshot)?;
+            let mut normalized=scene.clone();
+            for op in &changes.ops{normalized.apply(op).map_err(|e|e.to_string())?;}
+            let normalized_index=snapshot::Index::new(&normalized)?;
+            let active=changes.show.or(view.active);
+            let normalized_view=View{active,selected:view.selected.clone(),locked:false};
+            next.normalize_applied_snapshot(snapshot::capture(&normalized,&normalized_index,&normalized_view)?)?;
             let body = serde_json::to_string(&next).map_err(|e|e.to_string())?;
             changes.ops.push(SceneOp::Setting { pid: Pid::NIL, key: STATE.into(), value: Some(Value::Text(body.into())) });
             let durable = self.commit(version,changes.ops,changes.refresh,&scene,live)?;
@@ -230,8 +254,23 @@ impl Host {
 
     fn present(&mut self, message:nucleus::component::Presentation) -> Result<(),String> {
         let (view,version,scene) = self.read()?;
-        let (ops,refresh) = balloon::plan(&scene,view.active.ok_or("No active workspace.")?,message)?;
+        let active=view.active.ok_or("No active workspace.")?;
+        let mut requested=Vec::new();balloon::calls(&message.component,&mut requested);
+        let mut calls=Vec::new();
+        for c in requested{
+            let mut c=c.clone();
+            for uid in [&mut c.thread,&mut c.person]{
+                *uid=Handle::current().block_on(store::records::resolve(&self.cell.store.pool,uid)).map_err(|e|e.to_string())?.ok_or("Call target unavailable.")?.uid;
+                if !Handle::current().block_on(self.cell.engine.may_read_record(None,uid)).map_err(|e|e.to_string())?{return Err("Call target unavailable.".into());}
+            }
+            calls.push(c);
+        }
+        let slot=message.slot.clone();
+        let (ops,refresh)=balloon::plan(&scene,active,message)?;
+        let pid=scene.placements.values().find(|p|p.workspace==active && setting(&scene,p.pid,"backend.slot")==Some(&slot)).map(|p|p.pid)
+            .or_else(||ops.iter().find_map(|op|if let SceneOp::AddPlacement(p)=op{p.settings.iter().any(|(k,_)|k.as_ref()=="backend.slot").then_some(p.placement.pid)}else{None}));
         if !ops.is_empty() { self.commit(version,ops,refresh,&scene,Box::new(||true))?; }
+        if let Some(pid)=pid{for call in calls{self.adder.canvas_call(pid,call);}}
         Ok(())
     }
 }

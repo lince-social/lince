@@ -75,6 +75,14 @@ fn parents(parts:&[PartInfo],edits:&Edits)->Result<Ids,String>{
     Ok(ids)
 }
 
+fn token_usage(name:&str)->&str{
+    match name{
+        "Width"=>"width","Height"=>"height","FontSize"=>"font-size","Background"|"BackgroundColor"=>"background",
+        "TextColor"=>"text","BorderColor"=>"border","Radius"|"BorderRadius"=>"radius","Padding"=>"padding","Gap"|"Spacing"=>"spacing",
+        other=>other,
+    }
+}
+
 pub(super) fn validate(parts:&[PartInfo],edits:&Edits)->Result<(),String>{
     parents(parts,edits)?;
     for (id,added) in &edits.added{
@@ -89,7 +97,7 @@ pub(super) fn validate(parts:&[PartInfo],edits:&Edits)->Result<(),String>{
         let hints=parts.iter().find(|p|p.id==*id);
         if e.text.is_some() && !edits.added.contains_key(id) && hints.is_none_or(|p|p.role!="Text"){return Err("Choose a static text part.".into());}
         for key in e.token_uses.keys().chain(e.tokens.keys().filter(|k|!e.token_uses.values().any(|used|used==*k))){
-            if !matches!(key.as_str(),"background"|"border"|"spacing"|"padding"|"radius"|"text"|"font-size"){return Err(format!("Unsupported native token usage {key}."));}
+            if !matches!(token_usage(key),"width"|"height"|"background"|"border"|"spacing"|"padding"|"radius"|"text"|"font-size"){return Err(format!("Unsupported native token usage {key}."));}
         }
         for (usage,token) in &e.token_uses{if !e.tokens.contains_key(token) && hints.is_none_or(|p|!p.tokens.iter().any(|t|&t.token==token)){return Err(format!("Unknown token {token} for {usage}."));}}
         for (k,v) in &e.style.choices{
@@ -107,7 +115,8 @@ fn apply_style(w:&mut World,n:NodeIdx,e:&api::authoring::PartEdit,extent:[f32;2]
     let mut all=tokens(w,n);all.extend(e.tokens.clone());
     let mut usage=e.tokens.clone();
     for (key,token) in &e.token_uses{if let Some(v)=all.get(token){usage.insert(key.clone(),*v);}}
-    for (k,v) in usage{match (k.as_str(),v){
+    for (k,v) in usage{match (token_usage(&k),v){
+        ("width",TokenValue::Number(a))=>layout.size[0]=Sizing::Fixed(a.max(0.)),("height",TokenValue::Number(a))=>layout.size[1]=Sizing::Fixed(a.max(0.)),
         ("background",TokenValue::Color([r,g,b,a]))=>visual.fill=rgba(r,g,b,a),("border",TokenValue::Color([r,g,b,a]))=>{visual.border_colour=rgba(r,g,b,a);visual.border=visual.border.max(1.);},
         ("text",TokenValue::Color([r,g,b,a]))=>if let Some(t)=&mut text{t.colour=rgba(r,g,b,a);},
         ("font-size",TokenValue::Number(a))=>if let Some(t)=&mut text{t.size=a.clamp(1.,512.);},("spacing",TokenValue::Number(a))=>layout.gap=[a.max(0.);2],
@@ -164,12 +173,23 @@ pub(crate) fn decorate(w:&mut World,item:ItemId,new:&NewItem){
         }
         let extent=w.items.get(&item).map_or([1.;2],|it|it.size);
         let mut order:Vec<_>=parts.iter().collect();order.sort_by_key(|(id,_)|edits.parts.get(id.as_str()).and_then(|e|e.order).unwrap_or(usize::MAX));
+        let mut moved=BTreeMap::new();
+        for &(id,&n) in &order{
+            if id=="root"{continue;}
+            let e=edits.parts.get(id);
+            let original=w.rows.parent[n as usize];
+            if e.is_some_and(|e|e.removed){w.rows.detach(n);continue;}
+            let target=e.and_then(|e|e.layout_parent.as_ref().or(e.parent.as_ref())).or_else(||edits.added.get(id).map(|a|&a.parent)).and_then(|id|parts.get(id).copied()).unwrap_or(original);
+            if w.rows.is_live(target) && (target!=original || e.is_some_and(|e|e.order.is_some())){
+                moved.insert(n,target);
+                w.rows.detach(n);
+            }
+        }
         for (id,&n) in order{
             let e=edits.parts.get(id);
-            let parent=e.and_then(|e|e.layout_parent.as_ref().or(e.parent.as_ref())).or_else(||edits.added.get(id).map(|a|&a.parent)).and_then(|id|parts.get(id).copied()).unwrap_or(w.rows.parent[n as usize]);
-            if id!="root" && e.is_some_and(|e|e.removed){w.rows.detach(n);continue;}
-            if id!="root" && w.rows.is_live(parent) && (parent!=w.rows.parent[n as usize] || e.is_some_and(|e|e.order.is_some())){
-                w.rows.detach(n);let next=e.and_then(|e|e.order).and_then(|ord|w.rows.children(parent).nth(ord));
+            if e.is_some_and(|e|e.removed){continue;}
+            if let Some(&parent)=moved.get(&n){
+                let next=e.and_then(|e|e.order).and_then(|ord|w.rows.children(parent).nth(ord));
                 if let Some(next)=next{w.rows.insert_before(parent,n,next);}else{w.rows.append(parent,n);}
             }
             if let Some(e)=e{apply_style(w,n,e,extent);}

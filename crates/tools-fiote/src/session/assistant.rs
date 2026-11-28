@@ -50,7 +50,7 @@ pub(super) struct Entry {
     receipt: RefCell<Value>,
     pub(super) reply: RefCell<String>,
     files: RefCell<Vec<Attachment>>,
-    pick: Cell<Option<Pick>>,
+    pub(super) pick: Cell<Option<Pick>>,
     pending: Cell<Option<u64>>,
     directory_run: Cell<Option<u64>>,
     generation: Cell<u64>,
@@ -143,6 +143,7 @@ impl Panel {
         );
     }
     pub(super) fn pick(&self, w: &mut World, pick: Pick) {
+        if self.directory_pick.borrow().is_some() || self.entry.pick.get().is_some() { return; }
         self.entry.pick.set(Some(pick));
         w.pick_file(
             self.item,
@@ -213,8 +214,7 @@ impl Panel {
                             p.entry.files.borrow_mut().clear();
                         }
                         p.entry.receipt.replace(receipt.clone());
-                        p.entry.reply.replace(reply.clone());
-                        p.spoken(w, &json!({"assistant_reply":reply}));
+                        p.spoken(w, receipt, reply);
                         w.notify(p.entry_changed.id);
                         w.set(p.entry_note, text(receipt, "detail").into());
                         if text(receipt, "state") == "running" {

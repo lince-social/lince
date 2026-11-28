@@ -33,6 +33,7 @@ use lince_stage::surfaces::{CaptureEvent, StageExtension, SurfaceEvent};
 use lince_wire::ItemId;
 
 use crate::programs::Programs;
+mod floating;
 
 /// One placement to add.
 #[derive(Clone, Debug)]
@@ -181,6 +182,7 @@ enum Job {
     /// Effects shown on items or taken away (F5, P-73), on every canvas view; a mesh effect on
     /// the material its item's placement names (P-85).
     Effects(Vec<crate::effects::Change>),
+    Floating(crate::effects::floating::Update),
     /// Mesh effects' geometry for their items' bodies in 3D views, or `None` for the box again
     /// (`effects::mesh`, stage DR-104; gated).
     Bodies(Vec<(ItemId, Option<Arc<lince_world::effect::mesh::Geometry>>)>),
@@ -427,6 +429,8 @@ impl Adder {
     }
 
     /// Shows effects on items, or takes them away (F5).
+    pub(crate) fn floating(&self,changes:crate::effects::floating::Update)->bool{self.job(Job::Floating(changes))}
+
     pub fn effects(&self, changes: Vec<crate::effects::Change>) -> bool {
         !changes.is_empty() && self.job(Job::Effects(changes))
     }
@@ -579,6 +583,7 @@ pub struct Ext {
     undos_held: Vec<bool>,
     /// F5's mesh effects, each on its material or on its item (P-85).
     mesh: MeshEffects,
+    floating:floating::Placed,
     /// The canvas backgrounds: the theme's and each workspace's own (P-89).
     canvas: crate::background::Looks,
     /// The window closed to the tray, shown again, or the run ended by a close (`tray`).
@@ -664,7 +669,7 @@ impl Ext {
         write.set_nonblocking(true)?;
         let (tx, rx) = mpsc::channel();
         let adder = Adder { tx, wake: Arc::new(write) };
-        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, mesh: MeshEffects::default(), canvas: crate::background::Looks::default(), locked: None, window: crate::tray::Window::default(), mapped_seen: 0, moves_checking: 0, undos_held: Vec::new() }, adder))
+        Ok((Ext { programs, rx, wake: read, spaces: crate::spaces::Spaces::one(workspace, canvas), sink, next_group: first_group(), grants: None, gestures: Vec::new(), assets: std::path::PathBuf::new(), me: adder.clone(), content: None, mesh: MeshEffects::default(), floating:Default::default(), canvas: crate::background::Looks::default(), locked: None, window: crate::tray::Window::default(), mapped_seen: 0, moves_checking: 0, undos_held: Vec::new() }, adder))
     }
 
     /// A move was carried out: Overview's items and live previews from what each saved workspace
@@ -983,6 +988,11 @@ impl Ext {
                         self.match_mesh_effects(stage);
                     }
                 }
+                Job::Floating(changes)=>{
+                    self.floating.update(changes);
+                    self.match_mesh_bodies(stage);
+                    self.floating.sync(stage,&self.spaces,&self.mesh.bodies,self.content.as_ref());
+                }
                 Job::Bodies(bodies) => {
                     for (item, mesh) in bodies {
                         match mesh {
@@ -995,6 +1005,7 @@ impl Ext {
                         }
                     }
                     self.match_mesh_bodies(stage);
+                    self.floating.sync(stage,&self.spaces,&self.mesh.bodies,self.content.as_ref());
                 }
                 #[cfg(test)]
                 Job::MeshProbe { materials, reply } => {
@@ -1115,6 +1126,7 @@ impl Ext {
             // mode: the mesh effects are matched again before the next job and before any frame
             // (P-85). One comparison when nothing changed.
             if self.spaces.world_rev() != self.mesh.seen {
+                self.floating.world_changed(stage);
                 self.match_mesh_effects(stage);
             }
         }
@@ -1143,6 +1155,7 @@ impl Ext {
         }
         let mut want: HashMap<ItemId, (u8, Pid, Arc<lince_world::effect::mesh::Geometry>)> = HashMap::new();
         for (&item, g) in &self.mesh.bodies {
+            if self.floating.contains(item)||!self.mesh.wanted.contains_key(&item){continue;}
             if let (Some(ws), Some(placement)) = (stage.item_workspace(item), stage.item_pid(item)) {
                 want.insert(item, (ws, placement, g.clone()));
             }
@@ -1464,6 +1477,7 @@ impl<H: Host> StageExtension<H> for Ext {
     /// be kept goes with its requester's persistent id (P-39); an unsaved requester keeps it for
     /// this run only.
     fn file_gestures(&mut self, stage: &mut Stage<H>) {
+        self.floating.sync(stage,&self.spaces,&self.mesh.bodies,self.content.as_ref());
         // The host asked the session to end (its window closed, the session's exit chord): the
         // window goes to the tray, or the run ends (`tray`). One relaxed swap a turn.
         if stage.take_close_request() {

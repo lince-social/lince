@@ -36,7 +36,7 @@ pub fn held<H: Host>(stage: &Stage<H>, stages: &[u8]) -> Vec<Held> {
     let pl = &shell.placements;
     let mut out: Vec<(u8, Vec<(u32, ItemId, [f64; 4])>)> = stages.iter().map(|&s| (s, Vec::new())).collect();
     for row in 0..pl.len() as usize {
-        if pl.flags[row] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0 {
+        if pl.flags[row] & (pl_flags::HIDDEN | pl_flags::REMOVED | pl_flags::PRESENTATION) != 0 {
             continue;
         }
         let ContentRef::Native(item) = pl.content[row] else { continue };
@@ -62,7 +62,7 @@ fn content(shell: &Shell, ws: u8) -> Option<[f64; 4]> {
     let pl = &shell.placements;
     let mut out: Option<[f64; 4]> = None;
     for &r in &shell.workspaces.get(usize::from(ws))?.z_list {
-        if pl.flags[r as usize] & (pl_flags::HIDDEN | pl_flags::REMOVED) != 0 {
+        if pl.flags[r as usize] & (pl_flags::HIDDEN | pl_flags::REMOVED | pl_flags::PRESENTATION) != 0 {
             continue;
         }
         let b = pl.bounds(r);

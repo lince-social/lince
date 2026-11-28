@@ -59,6 +59,10 @@ pub struct Adapt(pub Rc<dyn Fn(&mut World, &str, [f32; 2]) -> Option<Adapted>>);
 /// gate `mesh-effect`). `None`: the text is not one it previews, and the tool shows its source.
 pub struct MeshPreview(pub Rc<dyn Fn(&mut World, NodeIdx, &Arc<str>, [u32; 2]) -> Option<NodeIdx>>);
 
+/// North-side space reserved in a Record presentation for a separate, placed
+/// effect. The host returns its current height including the authored gap.
+pub struct RecordInset(pub Rc<dyn Fn(&mut World,crate::vocab::ItemId)->f32>);
+
 /// What a preview node is asked to show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Preview {

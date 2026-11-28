@@ -54,6 +54,9 @@ pub mod pl_flags {
     /// (`ShellRequest::PinToWindow`, DS-74): a change to the row's box or visibility has the
     /// elements pinned to windows placed again before the next screen layer is composed.
     pub const ANCHORED: u32 = 64;
+    /// A runtime visual attached to another placement. Selection, input and
+    /// workspace listings belong to the owner.
+    pub const PRESENTATION: u32 = 128;
 }
 
 /// The placement table.

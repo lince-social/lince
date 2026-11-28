@@ -413,3 +413,26 @@ impl<H: Host> Stage<H> {
         Ok(())
     }
 }
+
+impl<H:Host> Stage<H>{
+    /// Creates a runtime-only presentation row. Its identity lets the existing
+    /// World slab/material APIs refer to it, without a saved Scene placement.
+    pub fn presentation_item(&mut self,workspace:u8,pid:Pid,pose:lince_wire::Pose,half:[f32;3])->Option<ItemId>{
+        let item=self.add_item_quiet(workspace,pose,half,0,crate::shell::placements::Authority::Authored)?;
+        self.set_item_pid(item,pid);
+        if let Some(row)=self.item_row(item){self.shell.placements.flags[row as usize]|=crate::shell::placements::pl_flags::PRESENTATION;}
+        self.set_item_flags(item,lince_scene::PlacementFlags(lince_scene::PlacementFlags::NON_INTERACTIVE|lince_scene::PlacementFlags::FLOATING));
+        Some(item)
+    }
+
+    /// Follows the owning Record without a journal write, layout request or
+    /// input gesture. Damages the old and new bounds only when the pose changes.
+    pub fn place_presentation(&mut self,item:ItemId,pose:lince_wire::Pose,half:[f32;3]){
+        let Some(row)=self.item_row(item)else{return};
+        let i=row as usize;
+        if self.shell.placements.flags[i]&crate::shell::placements::pl_flags::PRESENTATION==0{return;}
+        if self.shell.placements.resolved[i]!=pose || self.shell.placements.half_ext[i]!=half{
+            self.repose_row(row,|p,h|{*p=pose;*h=half;});
+        }
+    }
+}

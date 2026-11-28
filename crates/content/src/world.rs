@@ -862,6 +862,18 @@ impl World {
         let root = self.within(scope, |w| {
             let root = w.owner_node(NIL, NodeKind::Box, LayoutStyle::column().w(crate::style::Sizing::Fill(1.0)).h(crate::style::Sizing::Fill(1.0)), Visual::NONE);
             builder(w, id, root);
+            if w.items.get(&id).is_some_and(|it|it.record.is_some()) && let Some(inset)=w.ext::<crate::effect_preview::RecordInset>(){
+                let mut previous=0.;
+                w.effect(move|w|{
+                    let north=(inset.0)(w,id);
+                    if north!=previous{
+                        let mut style=w.styles.l_src(w.rows.lstyle[root as usize]);
+                        style.padding[1]=(style.padding[1]-previous).max(0.)+north;
+                        w.set_layout(root,style);
+                        previous=north;
+                    }
+                });
+            }
             root
         });
         self.building = saved;

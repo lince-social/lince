@@ -31,6 +31,7 @@
 
 use std::cell::RefCell;
 mod feeds;
+pub(crate) mod floating;
 pub mod mesh;
 pub mod volume;
 use std::collections::HashMap;
@@ -224,8 +225,9 @@ struct CastlePreview {
 }
 
 impl CastlePreview {
-    fn want(&self, size:[f32;2], frozen:bool)->Want {
+    fn want(&self, item:ItemId, bodies:&mesh::Bodies, size:[f32;2], frozen:bool)->Want {
         let inputs = Inputs { size, still: frozen, ..self.inputs };
+        if let Mode::Mesh(settings)=&self.mode{bodies.want(item,mesh::Plan::of_effect(settings,&self.source,inputs));}
         let source = match &self.mode {
             Mode::Volume(settings) => volume::marked(&volume::program(&self.source, inputs, settings.density), settings.quality.steps()),
             Mode::Surface | Mode::Mesh(_) => program(&self.source, inputs),
@@ -249,6 +251,7 @@ pub struct Installed {
     feeds: RefCell<HashMap<Option<Arc<str>>,feeds::Feeds>>,
     /// The bodies mesh effects give their items in 3D views (`mesh`, stage DR-104; gated).
     bodies: mesh::Bodies,
+    floating: floating::Floating,
     send: Rc<dyn Fn(Vec<Change>)>,
 }
 
@@ -280,7 +283,7 @@ impl Installed {
         };
         let (wanted,_) = w.untrack(|w| wanted(w, self, None));
         self.show(wanted);
-        report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown, _, _)| *shown == r))
+        report.is_some_and(|r| self.floating.has_report(r) || self.shown.borrow().values().any(|(_, shown, _, _)| *shown == r))
     }
 
     pub fn castle_preview(&self, w:&mut World, owner:ItemId, draft:Option<(RecordId,Arc<str>,Inputs,Mode)>)->bool {
@@ -361,8 +364,12 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
     let (extension, quantity) = (w.schema.id("extension"), w.schema.id("quantity"));
     let fields: Arc<[FieldId]> = [extension, quantity].into_iter().flatten().collect();
     w.subscribe(sub, Arc::from(crate::adapter::effects::query()), SubDemand { live: true, window: 0..MOST, fields, keys_only: false });
-    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), castles: RefCell::default(), feeds: RefCell::default(), bodies: mesh::Bodies::default(), send });
+    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), castles: RefCell::default(), feeds: RefCell::default(), bodies: mesh::Bodies::default(), floating:floating::Floating::new(w), send });
     w.set_ext(installed.clone());
+    if w.ext::<floating::ToStage>().is_some(){
+        let effects=installed.clone();
+        w.set_ext(Rc::new(lince_content::effect_preview::RecordInset(Rc::new(move|w,id|effects.floating.inset(w,id)))));
+    }
     let root = w.rt.root();
     w.within(root, |w| {
         w.effect(move |w| {
@@ -392,6 +399,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         by_record.insert(record, (Arc::from(""), qty));
     }
     let mut out = HashMap::new();
+    let mut floats=HashMap::new();
     let bank = w.ext::<crate::spaces::tools::surface::Bank>();
     if let Some(bank)=&bank{bank.watch(w);}
     let mut previews=e.castles.borrow_mut();
@@ -406,19 +414,23 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let appearance=bank.as_ref().and_then(|b|b.applied(w,item));
         let a=appearance.as_deref();
         if a.is_some_and(|a|!a.enabled){continue}
+        let floating=a.filter(|_|record.is_some() && w.ext::<floating::ToStage>().is_some());
+        if let Some(a)=floating{floats.insert(item,floating::Placement::from(a));}
+        let size=floating.map_or(size,|a|[a.size;2]);
         let practice = record.filter(|_|w.cell_source(item).is_some()).and_then(|r|bank.as_ref()?.uid(r));
         let cell=w.cell_source(item).cloned();
         let local=record.and_then(|id| previews.iter().rev().find(|p|p.cell==cell && p.target==PreviewTarget::Local(id)));
         if a.is_none() && practice.is_none() && !record.is_some_and(|r|by_record.contains_key(&r)) && local.is_none(){continue}
         let feeds=by_cell.entry(cell.clone()).or_default();
         let (demand,scale)=w.item_demand(item);
+        if floating.is_some() && demand==lince_wire::Lod::Hidden{continue;}
         let distant=a.is_some_and(|a|feeds.at_distance(item,a.size*scale,a.min_pixels));
         if distant && a.is_some_and(|a|a.distance=="hide"){continue}
         let frozen=reduced || a.is_some_and(|a|a.frozen || !a.motion || distant && a.distance=="thumbnail");
         let explicit=a.filter(|a|!a.record.is_empty()).map(|a|(a.organ.as_str(),a.record.as_str()));
         let reference=explicit.or_else(||practice.as_deref().map(|uid|("",uid)));
         if cell.is_none() && reference.is_none() && let Some(p)=local {
-            shown|=requested==Some(p.owner);out.insert(item,p.want(size,frozen));continue;
+            shown|=requested==Some(p.owner);out.insert(item,p.want(item,&e.bodies,size,frozen));continue;
         }
         let manual=a.and_then(|a|(!a.quantity.is_empty()).then_some(a.quantity.as_str()));
         if explicit.is_none() && let Some(local)=a.filter(|v|!v.source.is_empty()){
@@ -445,7 +457,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
                 previews.iter().rev().find(|p|p.cell==cell && matches!(&p.target,PreviewTarget::Local(id) if bank.as_ref().and_then(|b|b.uid(*id)).as_deref()==Some(uid)))
             } else {None};
             if let Some(p)=preview {
-                shown|=requested==Some(p.owner);out.insert(item,p.want(size,frozen));continue;
+                shown|=requested==Some(p.owner);out.insert(item,p.want(item,&e.bodies,size,frozen));continue;
             }
             remote=value;
             (remote.extension.as_str(),remote.quantity.as_deref())
@@ -490,6 +502,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let active:std::collections::HashSet<_>=w.items.keys().map(|id|w.cell_source(*id).cloned()).collect();
         by_cell.retain(|cell,_|active.contains(cell));
     }
+    e.floating.sync(w,floats,&mut out);
     e.bodies.sync(w);
     (out,shown)
 }

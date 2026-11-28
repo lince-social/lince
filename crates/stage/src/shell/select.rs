@@ -257,6 +257,13 @@ impl<H: Host> Stage<H> {
     /// end of a live rectangle); the outlines follow. Returns whether it changed.
     pub(crate) fn set_selected(&mut self, rows: &[Row]) -> bool {
         let old = self.seat.selection.rows().to_vec();
+        let selectable;
+        let flags=&self.shell.placements.flags;
+        let presentation=|row:&Row|flags.get(*row as usize).is_some_and(|flags|flags&crate::shell::placements::pl_flags::PRESENTATION!=0);
+        let rows=if rows.iter().any(presentation){
+            selectable=rows.iter().copied().filter(|row|!presentation(row)).collect::<Vec<_>>();
+            selectable.as_slice()
+        }else{rows};
         if !self.seat.selection.set(rows) {
             return false;
         }

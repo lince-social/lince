@@ -164,9 +164,9 @@ impl super::Installed {
     pub(crate) fn projection_mesh(&self, item: ItemId) -> Option<((u64, u64), Arc<Geometry>)> {
         if !shown() { return None; }
         let shown = self.shown.borrow();
-        let (_, report, mesh, _) = shown.get(&item)?;
-        if !*mesh { return None; }
-        Some((*report, self.bodies.ready.borrow().get(&item)?.clone()))
+        let report=shown.get(&item).filter(|want|want.2).map(|want|want.1)
+            .or_else(||self.floating.mesh_report(item))?;
+        Some((report, self.bodies.ready.borrow().get(&item)?.clone()))
     }
 }
 
@@ -205,7 +205,7 @@ impl Bodies {
             }
             for (item, plan) in wanted.iter() {
                 if built.get(item) != Some(plan) {
-                    self.ready.borrow_mut().remove(item);
+                    if self.ready.borrow_mut().remove(item).is_some(){(to_stage.0)(vec![(*item,None)]);}
                     built.insert(*item, plan.clone());
                     jobs.push((*item, plan.clone()));
                 }

@@ -1407,6 +1407,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                 bodies.bodies(b);
             }))));
         }
+        let floating=adder.clone();
+        c.w.set_ext(std::rc::Rc::new(crate::effects::floating::ToStage(std::rc::Rc::new(move|changes|{floating.floating(changes);}))));
         // F5: the items that show a Record with an effect show it (P-73).
         let effects = adder.clone();
         crate::effects::install(&mut c.w, std::rc::Rc::new(move |changes| {

@@ -863,6 +863,7 @@ impl<H: Host> Stage<H> {
     /// `None` where the row lets the point through to what lies below.
     #[allow(clippy::too_many_arguments, reason = "the inputs of one hit: where, what, at which level, for what")]
     pub(crate) fn hit_content(&self, o: usize, view: u32, world: [f64; 2], row: Row, local: [f32; 2], lod: Lod, wheel: bool, held: Option<&HeldBack>) -> Option<Hit> {
+        if self.shell.placements.flags[row as usize]&crate::shell::placements::pl_flags::PRESENTATION!=0{return None;}
         let flipped = self.outputs[o].flipped_turn;
         match self.shell.placements.content[row as usize] {
             // An unmapped window has no program to take input, not even before the frame

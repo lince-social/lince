@@ -12,6 +12,7 @@
 //! Vulkan call. They return [`GpuError`] and the caller skips the frame.
 
 pub mod arena;
+pub mod backdrop;
 pub mod bindings;
 pub mod cache;
 pub mod cache_file;

@@ -6198,6 +6198,74 @@ differently from what it says; **interim** something that stands in until a late
     colours), one beside it (sharp), then the same after a damage-filtered frame that moved one
     item; the image retired by a resize never sampled again.
 
+- **DR-112 — Backdrop blur as built: one region for both passes, the backdrop's own age, and
+  what DR-111 left open** (28 November night; code only, never compiled or run; the old
+  `topology/compositor/blur.rs` and `blur/draw.rs`). **Gated**: `lince_wire::unvalidated`, path
+  `backdrop-blur`. With the gate closed the radius reads as zero in `record`, no image is made,
+  no pass recorded, no pipeline asked for, and a frame is drawn exactly as before.
+  - **Where.** `gpu/backdrop.rs` (the image per output, its sizes, its age, its retirement; in
+    `SceneBindings::backdrops`), `gpu/frame.rs` (`begin_backdrop`, `end_backdrop`,
+    `set_view_scaled`), `stage/compose/backdrop.rs` (the rows, the pass, the blits, the
+    follow-up), the hooks in `stage/compose.rs` `record`, one line in `stage/appearance.rs`.
+  - **Which rows (DR-111's open half), first form.** Rows of a screen layer shown at Summary or
+    Live, not rotated, and not opaque: a placement opacity below 1, a native item that names no
+    opaque rectangle, a mapped window with no occluder. **Content names no opaque rectangle
+    today** (`ItemUpdate::opaque` is never set), so every native row of a screen layer counts as
+    not opaque: an opaque panel paints over its blit (one blit of its box wasted), and an item
+    whose box is larger than what it paints shows the blurred canvas in the rest of its box.
+    What closes it: Content saying what an item covers (the field exists on the wire), or a
+    "has a backdrop" flag per item; a translucent window on the canvas still needs the cut inside
+    a list (DR-111). A row with a lower screen-layer row or a preview under its box is left
+    sharp, since the backdrop holds the canvas only and would hide what lies between. At most 32
+    an output; the row's rectangle is its painted box, so a rounded panel shows the blur in its
+    corners.
+  - **One region for both passes.** A frame that draws the backdrop redraws, in the backdrop
+    and in the target, the same region: the damage for the older of the two images (everything
+    when either holds nothing), each rectangle grown outwards to whole texels of the backdrop
+    and by one texel more. So the commands the damage filter kept, the program buffers taken
+    for the frame (DR-39) and the windows left out for overlay planes are the same in both
+    passes: the backdrop pass draws each canvas view's staged commands again and stages
+    nothing. Whole texels: a texel is drawn whole or left as it was, by every command that
+    touches it. One texel more: the linear sampler mixes a px with the next texel. The cost is
+    a target region up to two texels wider (at most 31 px a side at the largest step).
+  - **The backdrop's age.** `OutputDamage::frames()` counts the frames that became history; the
+    image remembers the count of the frame whose pass drew into it, and its age is the
+    difference, read as `TargetImage::age` is. A frame abandoned after its pass was recorded
+    leaves the count where it was: age 0, drawn whole next time, from `UNDEFINED` — no commit
+    or roll-back hook. A frame with no damage keeps the age without a pass.
+  - **Scaled drawing needs no new shader.** `prim.wgsl` goes from device px to clip space by
+    the view block's own size, so a smaller Vulkan viewport draws the same picture smaller;
+    its flat fragment stage never reads the fragment position. `set_view_scaled` takes the
+    view's target divided by the step as it is (not on whole texels), so the blit's mapping —
+    px ÷ step — is exact. The grid's centre, spacing and thickness are scaled, its strength
+    lowered to what a line thinner than a texel covers and faded out under two texels a cell.
+    Text and thin strokes are minified without filtering: the backdrop is a point-sampled
+    small picture under a tent one texel wide, not a Gaussian (DR-111's second form).
+  - **The blit's pipeline** is made by the World's step (DR-82): a flat session has none. The
+    blur asks for that step on first need; while it is being made the output is drawn whole
+    each frame (never when the step is done without it), and the frame that finds it draws the
+    blur everywhere at once.
+  - **A row never half blurred.** The rows of the last frame are kept (row and rectangle); one
+    whose blur begins, ends or moves has both rectangles damaged before the region is taken.
+    A changed radius damages every output.
+  - **The governor.** From the no-shadow tier: no blur. `reuse_blur` (tier 1 on): a backdrop
+    drawn by the last frame is shown once more, and what that frame redrew is damaged again so
+    the next frame shows it with a fresh one — the pass runs every other frame.
+  - **The fast path** (DR-58) is not taken in a frame with a blurred row.
+  - **Limits.** No blur in a frame with a 3D view (its faces read the fragment position), in a
+    capture (captures draw every view sharp), over a rotated row, or under a row on the canvas.
+    The backdrop's GPU time is counted with the frame's copies (`gpu_ns[0]`), before the output
+    pass's timestamp. The image is counted under the ledger's `capture` owner.
+  - **To validate, lavapipe with validation and GPU-assisted validation, in this order:** the
+    unit tests of the two files (no device); a frame with one translucent panel over two items
+    — the backdrop image is an element of the scene's texture array while its own pass draws
+    with that set bound (nothing in the pass names its index: check no feedback-loop or layout
+    report); `LOAD` on the second frame from `SHADER_READ_ONLY_OPTIMAL`; a pixel behind the
+    panel (a mix), one beside it (sharp); a damage-filtered frame that moved one item; a resize
+    (the old image retired, never sampled again); the radius set to 0 (the image gone once its
+    last frame completed); an abandoned frame (the next draws the backdrop whole). Then the
+    real GPU under the hang watcher.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

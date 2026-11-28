@@ -4,8 +4,9 @@
 //!
 //! - **The values.** The Program gives them with [`Stage::set_appearance`] when they are read and
 //!   whenever the user changes one; [`Stage::appearance`] is where the Stage's passes read them.
-//!   The shadow and blur passes themselves are the compositor lines' work (`topology/compositor*`
-//!   in the port list): until they exist the two radii are kept and nothing reads them.
+//!   The shadow radius is read by the shadow stream (`stage::overlay`, render's DR-103) and the
+//!   blur radius by the backdrop blur (`stage::compose`'s `backdrop`, render's DR-112), each
+//!   behind its own gate: with the gates closed the two radii are kept and nothing reads them.
 //! - **The fade.** A placement that appears (a native item, a mapped window) goes from transparent
 //!   to opaque over the fade's time; one that takes the keyboard focus goes from 0.85 to 1. It is
 //!   the placement's root opacity, written while a fade runs and at no other time: no prim is
@@ -127,6 +128,7 @@ impl<H: Host> Stage<H> {
         if !settings.valid() {
             return Err(format!("Appearance out of range: shadow {} (0–{SHADOW_RADIUS_MAX}), blur {} (0–{BLUR_RADIUS_MAX}), fade {} ms (0–{FADE_MS_MAX}).", settings.shadow_radius, settings.blur_radius, settings.fade_ms));
         }
+        let blur_changed = self.appearance.settings.blur_radius != settings.blur_radius;
         self.appearance.settings = settings;
         if !self.appearance.fading() {
             self.end_fades();
@@ -134,6 +136,11 @@ impl<H: Host> Stage<H> {
         // The shadows follow the radius (render's DR-103: `stage::overlay`; nothing while their
         // gate is closed).
         self.shadows_changed();
+        // The backdrop blur follows its radius (render's DR-112: `stage::compose`'s `backdrop`;
+        // nothing while its gate is closed).
+        if blur_changed {
+            self.blur_changed();
+        }
         Ok(())
     }
 

@@ -355,6 +355,13 @@ impl PipelineSet {
     pub(crate) fn capture_ready(&self) -> bool {
         super::capture::CAPTURE_VK_FORMATS.iter().all(|&f| self.for_format(f).is_some_and(|p| p.prims != vk::Pipeline::null() && p.grid != vk::Pipeline::null()))
     }
+
+    /// Whether a backdrop pass and the blits of its image can be recorded in `format` (render's
+    /// DR-112): the flat pipelines of the format and its blit, which the World's step makes
+    /// (`want_world`).
+    pub(crate) fn backdrop_ready(&self, format: vk::Format) -> bool {
+        self.for_format(format).is_some_and(|p| p.prims != vk::Pipeline::null() && p.grid != vk::Pipeline::null() && p.blit != vk::Pipeline::null())
+    }
 }
 
 /// The pipelines of `step` (DR-24, DR-82): DR-30's edge and rect pipelines for the host's formats

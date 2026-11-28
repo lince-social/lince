@@ -52,6 +52,11 @@ pub mod path {
     /// A placement cut by the box of the Sand it is inside: a clip record of the Stage's own named
     /// in the placement's root (`crates/stage/src/shell/containers.rs`, shell's DS-134).
     pub const PLACEMENT_CLIP: &str = "placement-clip";
+    /// Backdrop blur: an output's canvas views drawn small into an image of the Stage's own before
+    /// the output pass, and that image drawn under each blurred row of a screen layer
+    /// (`crates/stage/src/gpu/backdrop.rs`, `crates/stage/src/stage/compose/backdrop.rs`, render's
+    /// DR-111 and DR-112).
+    pub const BACKDROP_BLUR: &str = "backdrop-blur";
 }
 
 /// Every gated path: its name and what runs on the GPU when the gate is on.
@@ -66,6 +71,7 @@ pub const PATHS: &[(&str, &str)] = &[
     (path::WINDOW_UNMAP, "a swapchain whose window has no buffer attached while it is hidden: no frame is presented until the parent configured the window again"),
     (path::MESH_EFFECT, "meshes of up to 4,096 vertices made on the CPU from a user's functions, added to a World's mesh arena and drawn as item bodies by the World's passes; mesh pictures decoded as images"),
     (path::PLACEMENT_CLIP, "placement roots that name a clip record (the root-level clip of prim.wgsl, which no frame has drawn with): every prim of a Sand's member is cut by the Sand's box in the vertex and fragment stages"),
+    (path::BACKDROP_BLUR, "one more pass per frame into a small image of the Stage's own (an output's canvas views at a quarter, an eighth or a sixteenth of its size, with the frame's own pipelines and commands), that image an element of the scene's texture array, and one blit of it under each blurred row of a screen layer in the output pass; the World step's pipelines made for the blit"),
 ];
 
 /// Whether the gate is open: `LINCE_UNVALIDATED_GPU=1` when the process first asked.
@@ -85,9 +91,9 @@ mod tests {
 
     #[test]
     fn every_named_path_is_listed_once() {
-        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP] {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT, path::OVERLAY, path::SHADOW, path::WINDOW_UNMAP, path::MESH_EFFECT, path::PLACEMENT_CLIP, path::BACKDROP_BLUR] {
             assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
         }
-        assert_eq!(PATHS.len(), 10);
+        assert_eq!(PATHS.len(), 11);
     }
 }

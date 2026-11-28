@@ -8,6 +8,9 @@
 //! 3. the output pass, under the damage scissor: background, then the multi-draw of the list;
 //! 4. the return of the target to its rest layout.
 //!
+//! Between steps 2 and 3, only in a frame that shows a blurred row and only behind the gate of
+//! unvalidated GPU paths: the backdrop pass (`begin_backdrop`, render's DR-111 and DR-112).
+//!
 //! Three timestamps bracket steps 1–2 and step 3. The submission signals the frames' timeline
 //! semaphore at the frame's serial, and the frame's completion reaches the Stage's `epoll` through
 //! the timeline's eventfd (`fence`, DR-60) or as a sync file exported from its slot's fence.
@@ -1407,6 +1410,100 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
+    /// Begins the backdrop pass of an output (render's DR-111, DR-112): the pass that draws the
+    /// output's canvas views small into `target`, before the output pass, with the frame's own
+    /// pipelines, set and commands under viewports and scissors scaled down by the caller. `keep`:
+    /// the image holds the backdrop a composed frame left (`target.age` above 0) and only the
+    /// scissored part is drawn again; else its contents are discarded and it is cleared to `clear`
+    /// (premultiplied). Before the output pass and after the frame's copies and uploads, so the
+    /// tables and the program buffers the views sample are this frame's.
+    ///
+    /// Gated (`lince_wire::unvalidated`, path `backdrop-blur`): refused with the gate closed, and
+    /// every refusal comes before the first command, so a refused pass leaves the frame as it was.
+    pub(crate) fn begin_backdrop(&mut self, target: &super::backdrop::BackdropTarget, keep: bool, clear: [f32; 4]) -> GpuResult<()> {
+        if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::BACKDROP_BLUR) {
+            return Err(GpuError::Missing("the backdrop pass (gated: never validated)".into()));
+        }
+        if self.in_pass.is_some() {
+            return Err(GpuError::Exhausted("nested pass"));
+        }
+        let [w, h] = target.size;
+        if w == 0 || h == 0 || target.image == vk::Image::null() || target.view == vk::ImageView::null() {
+            return Err(GpuError::Exhausted("an empty backdrop"));
+        }
+        let Some(fmt) = self.pipelines.for_format(target.format) else {
+            return Err(GpuError::Missing(format!("pipelines for {:?}", target.format)));
+        };
+        if fmt.prims == vk::Pipeline::null() || fmt.grid == vk::Pipeline::null() {
+            return Err(GpuError::Missing(format!("pipelines for {:?} (still being made)", target.format)));
+        }
+        // What was drawn into it only counts when a composed frame left it there.
+        let keep = keep && target.age > 0;
+        self.ensure_begun()?;
+        use vk::AccessFlags2 as A;
+        use vk::ImageLayout as L;
+        use vk::PipelineStageFlags2 as S;
+        if self.copies_pending {
+            // Make the copied table contents visible to the vertex stage.
+            let b = [vk::MemoryBarrier2::default().src_stage_mask(S::COPY).src_access_mask(A::TRANSFER_WRITE).dst_stage_mask(S::VERTEX_SHADER).dst_access_mask(A::SHADER_STORAGE_READ)];
+            // SAFETY: recording into this frame's command buffer.
+            unsafe { self.dev().cmd_pipeline_barrier2(self.cb, &vk::DependencyInfo::default().memory_barriers(&b)) };
+            self.copies_pending = false;
+        }
+        // After the blits of earlier frames that read it. Kept: from the layout its last pass left
+        // (`end_backdrop`); else from UNDEFINED, which is valid whatever layout it is in.
+        let (old, src) = if keep { (L::SHADER_READ_ONLY_OPTIMAL, (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ)) } else { (L::UNDEFINED, (S::FRAGMENT_SHADER, A::NONE)) };
+        self.barrier_image(target.image, old, L::COLOR_ATTACHMENT_OPTIMAL, src, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE | A::COLOR_ATTACHMENT_READ));
+        let attachments = [vk::RenderingAttachmentInfo::default()
+            .image_view(target.view)
+            .image_layout(L::COLOR_ATTACHMENT_OPTIMAL)
+            .load_op(if keep { vk::AttachmentLoadOp::LOAD } else { vk::AttachmentLoadOp::CLEAR })
+            .clear_value(vk::ClearValue { color: vk::ClearColorValue { float32: clear } })
+            .store_op(vk::AttachmentStoreOp::STORE)];
+        let area = vk::Rect2D { offset: vk::Offset2D { x: 0, y: 0 }, extent: vk::Extent2D { width: w, height: h } };
+        let info = vk::RenderingInfo::default().render_area(area).layer_count(1).color_attachments(&attachments);
+        // SAFETY: the view belongs to a live image in COLOR_ATTACHMENT_OPTIMAL (barrier above), made
+        // with COLOR_ATTACHMENT usage in `target.format`, `w × h` texels; its owner keeps it alive
+        // past this frame (`Backdrops`: retired past the last frame that names it).
+        unsafe { self.dev().cmd_begin_rendering(self.cb, &info) };
+        self.in_pass = Some(PassState { image: target.image, rest_layout: L::SHADER_READ_ONLY_OPTIMAL, query: false, foreign: false });
+        self.fmt = Some(fmt);
+        self.bound = vk::Pipeline::null();
+        Ok(())
+    }
+
+    /// Ends the backdrop pass on `target`: the image is left readable by the blits of the output
+    /// pass (`SHADER_READ_ONLY_OPTIMAL`), and its owner is told a pass drew into it. Nothing when
+    /// the open pass is not that image's.
+    pub(crate) fn end_backdrop(&mut self, target: &super::backdrop::BackdropTarget) {
+        if !self.in_pass.as_ref().is_some_and(|p| p.image == target.image) {
+            return;
+        }
+        self.in_pass = None;
+        use vk::AccessFlags2 as A;
+        use vk::ImageLayout as L;
+        use vk::PipelineStageFlags2 as S;
+        // SAFETY: the backdrop pass is open on this command buffer (`begin_backdrop`).
+        unsafe { self.dev().cmd_end_rendering(self.cb) };
+        self.barrier_image(target.image, L::COLOR_ATTACHMENT_OPTIMAL, L::SHADER_READ_ONLY_OPTIMAL, (S::COLOR_ATTACHMENT_OUTPUT, A::COLOR_ATTACHMENT_WRITE), (S::FRAGMENT_SHADER, A::SHADER_SAMPLED_READ));
+        self.bound = vk::Pipeline::null();
+        self.bindings.backdrops.drawn(target);
+    }
+
+    /// Nothing of the output changed since the backdrop in `target` was drawn: it stays as current
+    /// as it was, with no pass recorded.
+    pub(crate) fn backdrop_kept(&mut self, target: &super::backdrop::BackdropTarget) {
+        if target.age > 0 {
+            self.bindings.backdrops.drawn(target);
+        }
+    }
+
+    /// The backdrop pass of `target`'s output could not be recorded: its rows are drawn without
+    /// their backdrop in this frame and count as new in the next.
+    pub(crate) fn backdrop_failed(&mut self, target: &super::backdrop::BackdropTarget) {
+        self.bindings.backdrops.forget_rows(target.output);
+    }
+
     /// Staged copies into one of the world's buffers (its tables, its mesh arenas): `regions`
     /// address this frame's staging slice. Before any pass (G3).
     pub fn copy_into(&mut self, dst: &super::Buffer, regions: &[CopyRegion]) -> GpuResult<()> {
@@ -1618,6 +1715,29 @@ impl<'a> FrameEncoder<'a> {
             self.dev().cmd_set_viewport(self.cb, 0, &vp);
             self.dev().cmd_bind_descriptor_sets(self.cb, vk::PipelineBindPoint::GRAPHICS, self.pipelines.layout, 0, &[self.set], &[view_offset]);
         }
+    }
+
+    /// As [`FrameEncoder::set_view`] for the backdrop pass (render's DR-112), where a view's
+    /// rectangle divided by the backdrop's step is not on whole texels: `viewport` is x, y, width
+    /// and height in texels. Whether the view was selected: not outside a pass, and not for a
+    /// rectangle that is empty, not a number, or past what every device takes as a viewport (4,096
+    /// texels a side, its corner within as many of the origin); the caller then draws nothing of
+    /// that view.
+    pub(crate) fn set_view_scaled(&mut self, view_offset: u32, viewport: [f32; 4]) -> bool {
+        let [x, y, w, h] = viewport;
+        let fits = viewport.iter().all(|v| v.is_finite()) && w > 0.0 && h > 0.0 && w <= 4096.0 && h <= 4096.0 && x.abs() <= 4095.0 && y.abs() <= 4095.0;
+        if self.in_pass.is_none() || !fits {
+            return false;
+        }
+        let vp = [vk::Viewport { x, y, width: w, height: h, min_depth: 0.0, max_depth: 1.0 }];
+        // SAFETY: recording inside the pass; the viewport is inside the limits every Vulkan device
+        // has (checked above); the set is alive for the frame; the dynamic offset addresses a
+        // `ViewGpu` this frame wrote into the staging buffer.
+        unsafe {
+            self.dev().cmd_set_viewport(self.cb, 0, &vp);
+            self.dev().cmd_bind_descriptor_sets(self.cb, vk::PipelineBindPoint::GRAPHICS, self.pipelines.layout, 0, &[self.set], &[view_offset]);
+        }
+        true
     }
 
     /// Restricts drawing to `rect` (the damage).

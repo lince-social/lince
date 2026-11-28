@@ -1754,6 +1754,7 @@ use**, then run it on the GPU under the hang watcher, then take its name out of 
 | `volume-effect` | a volume effect's tile program — the engine's march loop (16, 32 or 64 steps, a constant bound) around the user's `shade(p, t)` — translated by naga, made into an effect pipeline on the `world-effects` worker and drawn in effect slices through the flat effect's ring, budget and Surface prim. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use**, with `LINCE_STAGE_EFFECT_ROOM=off` there as for the flat effects, and calibrate a slice of 64 steps against its worst case | `crates/world/src/effect/volume.rs` (`program`, `tile_wgsl`; four tests), `stage/spatial/volume.rs` (`show_volume_effect`, `tile_program`), three edits in `stage/spatial/effect.rs` (`next_mode`); the Program's `crates/next/src/effects/volume.rs` and one `match` in `adding.rs` (DR-93) | `show_volume_effect` returns `None`; the worker refuses a volume ("Volume effects are not available yet."); the Program shows no volume effect, as before |
 | `embedded-effect` | effect rings whose front image a Content image slot names (the slot's surface record written at each swap, the chunks that name it damaged), drawn by Content's own `Image` prims; the effect path's pipelines and slices, no new shader or pass. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** — above all that the slot names no texture before the first image and after `DropImage`, and that a ring retired by a resize is never sampled | `stage/spatial/effect/embedded.rs` (`show_embedded_effect`, `hide_embedded_effect`), ten edits in `stage/spatial/effect.rs` (`embed`), one line in `stage/images.rs` (`drop_image`), one arm in `stage/mod.rs`; wire `ShellRequest::EffectPreview`; Content `effect_preview.rs`; the Program's `effect_preview.rs`; Records' `shader_block.rs` (DR-94) | the request is counted as ignored; Content builds no preview node; a `wgsl` fence shows its source, as before |
 | `mesh-effect` | meshes of up to 4,096 vertices and 12,288 indices made on the CPU from a user's functions, added to a World's mesh arena (`Meshes::add`, the staged uploads) and drawn as item bodies by the World's own passes, the one replaced retired by the frame serial; and mesh pictures (PNG, at most 512 × 320) decoded and uploaded as images. No new shader, pass, pipeline, compute job or device command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** — a body set, replaced and given back while its World draws (the arena's ranges reused), in a spatial view with shadows on | `crates/world/src/effect/eval.rs` (the interpreter; three tests), `crates/world/src/effect/mesh.rs` (`build`, `shape`, `mesh_data`; four tests), `WorldSync::set_slab_mesh` (`crates/world/src/records.rs`), `Stage::set_effect_mesh`, `has_effect_mesh`, `item_workspace` (`stage/spatial/install.rs`); the Program's `crates/next/src/effects/mesh.rs` (`Plan`, `picture`, `preview`, `Bodies`), `adding.rs` (`Job::Bodies`, `match_mesh_bodies`), one block in `window.rs`; Content `effect_preview::MeshPreview`; Records' `shader_block.rs` (DR-104) | `set_effect_mesh` returns `false` and no mesh is built: a mesh effect shows flat on its item or on its material, a mesh fence shows its source, as before |
+| `backdrop-blur` | one more pass per frame, before the output pass, into an image of the Stage's own per output (the output's format, `COLOR_ATTACHMENT` and `SAMPLED`, 1/4, 1/8 or 1/16 of its size, an element of the scene's texture array): the output's canvas views and workspace holes drawn small with the frame's own set, pipelines and staged commands under a scaled viewport (`set_view_scaled`) and scaled scissors, `CLEAR` or `LOAD`; then one `blit.wgsl` draw of that image under each blurred row of a screen layer in the output pass; the World step's pipelines made in a flat session, for the blit. No new shader or pipeline. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** — the image sits in the texture array of the set its own pass binds (nothing in the pass names it); `LOAD` from `SHADER_READ_ONLY_OPTIMAL` on a damage-filtered frame; a resize and a radius of 0 (the image retired, never sampled again); an abandoned frame | `gpu/backdrop.rs` (`Backdrops`, `step_for`, `small_size`; three tests), `gpu/frame.rs` (`begin_backdrop`, `end_backdrop`, `set_view_scaled`), `gpu/pipelines.rs` (`backdrop_ready`), `stage/compose/backdrop.rs` (`plan`, `Blur::record`, `Blur::draw_layer`, `shared_region`; five tests), nine edits in `stage/compose.rs` (`record`, and `compose`'s follow-up), `OutputDamage::frames` (`scene/damage.rs`), one line in `stage/appearance.rs` (DR-111, DR-112) | the radius reads as zero in `record`: no row is looked at, no image is made, no pass is recorded, the World's step is not asked for, and every frame is drawn as before; `Stage::appearance().blur_radius` is kept and changes nothing |
 | `placement-clip` | placement roots that name a clip record of the Stage's own (`RootGpu::m0.w`): the root-level clip of `prim.wgsl` — `clips[root.m0.w]` read against the root's frame in the vertex stage of the flat and the spatial paths, `clip_b` in the fragment stage — which has been in the shader since the first rounds and which no frame has ever drawn with. Every prim of a Sand's member (its chunks, its summary, its proxy, its shadow) is cut by the boxes of the Sands above it that clip or scroll. No new shader, pass or device command: table writes (`tables.clips`, `tables.roots`). **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** — a member half outside its Sand in a flat view and in a spatial one, a nested Sand, a member at another scale, an axis left free (the rectangle reaches 10⁶ px past the member: check the fragment's distance there), a record freed and reused, and a member whose rectangle is empty | `shell/containers.rs` (`layout_clips`, `layout_clip_set`, `layout_shows`; `clip_rect`, `cut_below` and their test), one line in `stage/input.rs` (`hit_in_view`); the Layout panel's `layout_container::overflow_note` (DS-134) | `layout_clips` returns at once: no record is allocated, every root's clip slot stays 0, and a Sand's members show whole past its box, scrolled or not, as before |
 
 **The mesh mode as geometry** (DR-104, 28 November night; code only, never compiled or run): the
@@ -1778,10 +1779,10 @@ camera against the world's depth (DR-93 is the picture of the cube); an embedded
 following more than one view (DR-94); the mesh gaps above.
 
 **The appearance values** (DR-91): `Stage::set_appearance` / `Stage::appearance` hold the edit
-panel's shadow radius (0–32), background blur radius (0–24) and fade (0–200 ms). **The shadow and
-blur passes are not built** (the port list's `topology/compositor*` lines, another agent's): they
-read `self.appearance().shadow_radius` and `.blur_radius`; until then the two fields change
-nothing on screen.
+panel's shadow radius (0–32), background blur radius (0–24) and fade (0–200 ms). The shadow
+radius is read by the shadow stream (DR-103, path `shadow`) and the blur radius by the backdrop
+blur (DR-112, path `backdrop-blur`; "Workspace holes and backdrop blur" below), each behind its
+gate: with the gates closed the two fields change nothing on screen.
 
 To validate `gradient`: `gpu::gradient::tests` first (the splice fits; naga translates it for
 both stages, flat and spatial), then a GPU test beside `tests/picker_gpu.rs` drawing
@@ -1919,8 +1920,10 @@ in words on the edit panel's Park tab).
 
 **Not built, and what each needs (four lines stay unticked):**
 
-1. **Backdrop blur** (`topology/compositor/blur.rs`, `blur/draw.rs`; the saved blur radius,
-   `Stage::appearance().blur_radius`, is still read by nothing). It cannot be data through
+1. **Backdrop blur — since built another way, gated: DR-111, DR-112 and the section "Workspace
+   holes and backdrop blur" below; what follows is the first reading, kept for its reasons.**
+   (`topology/compositor/blur.rs`, `blur/draw.rs`; the saved blur radius,
+   `Stage::appearance().blur_radius`, was read by nothing.) It cannot be data through
    existing drawing: the picture behind an item must be read while the same frame is drawn.
    What it takes, all behind a new gate name: (a) the output pass ended at the first blurred
    row of a list, the target's damaged part copied into a sampled image of a fraction of its
@@ -1988,9 +1991,11 @@ list above, "Not built, and what each needs", are this section's.
   (`Hit` must be `Copy` for the `matches!` before the `return`), and `compose`'s
   `for &k in &order[..view_count]`.
 
-**Backdrop blur — not built; no half-path is in the tree, and no gated path was added.**
-`topology/compositor/blur.rs` and `blur/draw.rs` stay unticked; `Stage::appearance().blur_radius`
-is still read by nothing. The design is DR-111, and it differs from item 1 of the list above:
+**Backdrop blur — built by the next render agent of the port (28 November night; code only,
+never compiled or run), behind the gate name `backdrop-blur`.** Ticked:
+`topology/compositor/blur.rs` and `blur/draw.rs`. DR-111 is the design, DR-112 what was built and
+why; the row in "Gated GPU paths" above lists the files. The design, and how it differs from
+item 1 of the list above:
 
 - **The target cannot be copied on the nested host:** its swapchain images have
   `COLOR_ATTACHMENT` usage only (`gpu/swapchain.rs`), so "cut the output pass, copy the target"
@@ -2004,18 +2009,35 @@ is still read by nothing. The design is DR-111, and it differs from item 1 of th
   (the world layers' call, the linear sampler) under each blurred row's box in the output
   pass. No new shader or pipeline; the new GPU code is the pass pair, the image and the blits,
   all behind a new gate name (`backdrop-blur`).
-- **Which rows are blurred** is the open half: no item is marked translucent. The first form
-  takes the rows of a screen layer whose opacity is below 1 or whose opaque rectangle does not
-  cover their box (panels, menus, bars over the canvas); a translucent window on the canvas
-  needs the cut inside a list.
-- **In order, for the agent that builds it:** (1) the gate name, its `PATHS` line and the test's
-  count in `crates/wire/src/unvalidated.rs`; (2) the image and its retirement (`gpu/`, beside
-  `capture.rs`), with the ledger; (3) `begin_backdrop` / `end_backdrop` in `gpu/frame.rs`;
-  (4) in `record`: the blurred rows of the frame's screen layers and each one's first command
-  (`DrawList::owner`; `filter_culled`'s callback), the backdrop pass after the tables are
-  flushed and before `begin_pass`, the blits in the screen layer's draw; (5)
-  `FlatTier::reuse_blur` and the no-shadow tier; (6) the row in "Gated GPU paths" with
-  "validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use".
+- **Which rows are blurred, as built (first form):** the rows of a screen layer shown at
+  Summary or Live, not rotated and not opaque — a placement opacity below 1, a native item
+  that names no opaque rectangle, a window with no occluder — with no other screen-layer row or
+  preview under their box, at most 32 an output, while the user's radius is above zero.
+  **Still open:** Content never sets `ItemUpdate::opaque`, so every native row of a screen
+  layer counts as not opaque (an opaque panel paints over its blit; an item whose box is larger
+  than what it paints shows the blurred canvas in the rest of the box). Content saying what an
+  item covers, or which items have a backdrop, closes it; a translucent window on the canvas
+  still needs the cut inside a list.
+- **How a frame goes** (`stage/compose.rs` `record`, `stage/compose/backdrop.rs`): `plan`
+  before the encoder (the rows; the World step asked for, since it makes the blit's pipeline;
+  the image made, kept or given back) → the frame's region shared by both passes
+  (`shared_region`: the damage for the older of the target and the backdrop, on whole texels,
+  one texel wider) → the rows' first commands found while the views are staged → `Blur::record`
+  after the uploads and before `begin_pass` → `Blur::draw_layer` in the screen layer's draw →
+  `backdrop_follow_up` at the end of `compose`.
+- **The wire to the Program is the one that was there:** `crates/next/src/appearance.rs` gives
+  the saved radius with `Stage::set_appearance`; a changed radius now damages every output.
+- **Left:** the open half above; the Gaussian (DR-111's second form: the backdrop is a
+  point-sampled small picture under a tent one texel wide, and small text shimmers in it); no
+  blur in a frame with a 3D view, in a capture, over a rotated row or behind a row on the
+  canvas; no GPU test is written (DR-112 lists what to check, in order).
+- **For whoever compiles it first:** `record`'s filter closure now also borrows `blur`
+  mutably (beside `first`, `streams`, `skipped`); `backdrop::plan` takes `gpu`, `bindings` and
+  `pipelines` before `frames.begin` borrows the last two; `compose` reads `recorded.region`
+  after `recorded.submitted.fence` was moved out (a partial move); `stage/compose/backdrop.rs`
+  is a child module of the file `stage/compose.rs` and reads its private `pieces_around`,
+  `covered_from` and `MAX_PIECES`; `Backdrops::ensure` borrows `bindings.backdrops` and
+  `bindings.textures` at once (two fields).
 
 ## The port's CJK face and container overflow (28 November night; code only, never compiled or run)
 

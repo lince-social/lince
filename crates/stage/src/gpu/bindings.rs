@@ -136,6 +136,9 @@ pub struct SceneBindings {
     pub(crate) textures: TextureSet,
     /// Capture clients' dmabufs and the formats they may have (C7 point 5).
     pub(crate) captures: super::capture::CaptureTargets,
+    /// The outputs' backdrop images, each an element of `textures` (render's DR-112; none while
+    /// no blurred row is shown, and never with the gate of unvalidated GPU paths closed).
+    pub(crate) backdrops: super::backdrop::Backdrops,
     /// The atlas image has not been cleared yet; the next frame does it.
     pub(crate) atlas_fresh: bool,
     /// Previous atlas whose layers the next frame copies into the new one.
@@ -317,6 +320,7 @@ impl SceneBindings {
             atlas,
             textures,
             captures,
+            backdrops: super::backdrop::Backdrops::default(),
             atlas_fresh: true,
             atlas_copy_from: None,
             staging: staging.buffer.handle,
@@ -442,6 +446,7 @@ impl SceneBindings {
     /// those frames could still reference.
     pub fn reclaim(&mut self, completed: u64) {
         self.textures.reclaim(completed);
+        self.backdrops.reclaim(completed);
         if self.retired.is_empty() {
             return;
         }

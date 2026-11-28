@@ -195,13 +195,23 @@ pub struct OutputDamage {
     /// Damage of the last frames, newest first.
     history: [Region; DAMAGE_HISTORY],
     bounds: IRect,
+    /// How many frames have become history (`frame_composed`, `frame_scanned_out`): what gives an
+    /// image the Stage keeps beside the target its age (the backdrop, render's DR-112).
+    frames: u64,
 }
 
 impl OutputDamage {
     pub fn new(width: u32, height: u32) -> Self {
-        let mut d = OutputDamage { current: Region::default(), history: [Region::default(); DAMAGE_HISTORY], bounds: IRect::from_size(width, height) };
+        let mut d = OutputDamage { current: Region::default(), history: [Region::default(); DAMAGE_HISTORY], bounds: IRect::from_size(width, height), frames: 0 };
         d.reset();
         d
+    }
+
+    /// How many frames of the output have become history. An image drawn by the frame recorded at
+    /// count `n` is `frames() - n` frames old, as [`OutputDamage::for_age`] counts ages; 0: that
+    /// frame never became history (it was abandoned), and the image holds nothing.
+    pub fn frames(&self) -> u64 {
+        self.frames
     }
 
     pub fn bounds(&self) -> IRect {
@@ -257,6 +267,7 @@ impl OutputDamage {
         }
         self.history[0] = self.current;
         self.current.clear();
+        self.frames += 1;
     }
 
     /// A frame was shown without composition (a program's buffer scanned out directly, P-11):
@@ -268,6 +279,7 @@ impl OutputDamage {
         }
         self.history[0].set_full();
         self.current.clear();
+        self.frames += 1;
     }
 }
 

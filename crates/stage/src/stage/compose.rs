@@ -45,6 +45,10 @@ use crate::time::{NS_PER_SEC, Ns, now_ns, thread_cpu_ns};
 use bytemuck::Pod;
 use std::sync::atomic::Ordering;
 
+/// Backdrop blur (render's DR-111, DR-112; gated): a frame's blurred rows, the pass that draws
+/// their backdrop before the output pass, the blits that show it.
+mod backdrop;
+
 /// Views one output can show at once (main view, previews, HUD: a handful), not counting its
 /// workspace holes.
 const BASE_VIEWS_PER_OUTPUT: usize = 4;
@@ -765,6 +769,9 @@ impl<H: Host> Stage<H> {
             self.outputs[o].damage.add_full();
             self.outputs[o].dirty = true;
         }
+        // Backdrop blur's follow-up (DR-112; one branch at rest): a blit pipeline still being
+        // made, or a backdrop shown once more by the governor's reuse tier.
+        self.backdrop_follow_up(o, &recorded.region);
         self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);
         for vf in views.iter().flatten() {
             // Scaling settles 150 ms after the last change: one settle frame follows (C6.4).
@@ -2032,11 +2039,23 @@ impl<H: Host> Stage<H> {
             return r;
         }
         let filter_below = self.config().filter_below;
+        // The user's blur radius (render's DR-112): zero while the gate of unvalidated GPU paths is
+        // closed, and then nothing of the backdrop blur runs.
+        let blur_radius = if backdrop::enabled() { self.appearance().blur_radius } else { 0.0 };
         let Stage { gfx, tables, text, shell, lists, outputs, upload_scratch, rows_scratch, cmd_scratch, surfaces, items, spatial, .. } = self;
         let Gfx::Vulkan(vk) = gfx else {
             return Err(crate::gpu::GpuError::Missing("a Vulkan device".into()));
         };
-        let VulkanGfx { frames, bindings, pipelines, gpu: _ } = &mut **vk;
+        let VulkanGfx { frames, bindings, pipelines, gpu } = &mut **vk;
+        // The frame's blurred rows and their backdrop (DR-111, DR-112), decided before the encoder
+        // takes the scene set, which names the backdrop's image: one comparison while the radius
+        // is zero and the output holds nothing of a blur.
+        let mut blur = if blur_radius > 0.0 || bindings.backdrops.holds(o) {
+            let last_submitted = frames.last_submitted();
+            backdrop::plan(gpu, bindings, pipelines, last_submitted, o, blur_radius, &mut outputs[o], &target, views, shell, items, &surfaces.windows)
+        } else {
+            None
+        };
         // The GPU objects of spatial views, made on first use (before the encoder borrows them).
         let mut world_bytes = 0u64;
         for vf in views.iter().flatten() {
@@ -2097,8 +2116,12 @@ impl<H: Host> Stage<H> {
         let out = &mut outputs[o];
         let bounds = out.damage.bounds();
         // More than four rectangles collapse to their bounding box; the filter below and the
-        // scissors must see the same region.
-        let region = out.damage.for_age(target.age).for_drawing(bounds);
+        // scissors must see the same region. A frame that draws the backdrop of its blurred rows
+        // redraws what both images need, on whole texels of the backdrop (DR-112).
+        let region = match blur.as_ref().filter(|b| b.draw) {
+            Some(b) => backdrop::shared_region(&out.damage, target.age, b.target.age, b.target.step, bounds),
+            None => out.damage.for_age(target.age).for_drawing(bounds),
+        };
         let current = out.damage.current;
         let present_wait = out.desc.needs_present_wait;
 
@@ -2202,6 +2225,10 @@ impl<H: Host> Stage<H> {
                         skipped[skip_n] = i;
                         skip_n += 1;
                     }
+                    // A blurred row's first command: where its backdrop goes (DR-111).
+                    if let Some(b) = blur.as_mut() {
+                        b.kept(k, i, owner);
+                    }
                 });
                 cmd_scratch.truncate(at + kept);
                 for &i in &skipped[..skip_n] {
@@ -2226,6 +2253,12 @@ impl<H: Host> Stage<H> {
                 total_prims += list.prims;
                 (enc.staging().push_pod(&list.cmds, 16)?, list.cmds.len() as u32)
             };
+            // A view that stages its whole list: its blurred rows' first commands are the list's.
+            if let Some(b) = blur.as_mut()
+                && !(partial && !spatial_view)
+            {
+                b.listed(k, &list.owner);
+            }
             staged[k] = (view_off, cmd_off, count);
             total_cmds += count;
         }
@@ -2254,6 +2287,9 @@ impl<H: Host> Stage<H> {
             && !surfaces.has_copies()
             && surfaces.captures.idle_for(o)
             && !shell.views[vf.id as usize].is_overlay()
+            // Never with a blurred row in the frame (DR-112): its backdrop pass is not the fast
+            // path's one pass.
+            && blur.is_none()
         {
             let clip = scissors[0].intersect(&vf.target);
             let mut pieces = [IRect::default(); MAX_PIECES];
@@ -2289,6 +2325,12 @@ impl<H: Host> Stage<H> {
         if let Err(e) = surfaces.record_uploads(&mut enc, serial, &foreign) {
             surfaces.frame_foreign = foreign;
             return Err(e);
+        }
+
+        // The backdrop of the frame's blurred rows (DR-111, DR-112; gated): the canvas views drawn
+        // small, with this frame's uniforms and commands, before the output pass that shows it.
+        if let Some(b) = blur.as_mut() {
+            b.record(&mut enc, !region.is_full(), &scissors[..scissor_count], views, &shell.views, &staged, &filtered_at, cmd_scratch, lists, &cover);
         }
 
         // 10. The output pass, under the damage scissor.
@@ -2352,6 +2394,13 @@ impl<H: Host> Stage<H> {
                         Some(at) => &cmd_scratch[at..at + staged[k].2 as usize],
                         None => &lists[vf.id as usize].cmds[..],
                     };
+                    // A screen layer with blurred rows (DR-111; gated): its commands with the
+                    // backdrop under each of those rows. No opaque window covers a screen layer's
+                    // damage (`cover` is the canvas views'), so its commands are drawn whole.
+                    if let Some(b) = blur.as_ref().filter(|b| b.blits(k)) {
+                        b.draw_layer(&mut enc, k, clip, staged[k].1, cmds);
+                        continue;
+                    }
                     match (split[k], cover[k]) {
                         // What lies below the covering window only around it; the window and
                         // what lies above it over the whole scissor.

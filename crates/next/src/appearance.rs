@@ -38,7 +38,7 @@ pub fn install(w: &mut World, settings: Signal<Settings>, adder: Adder) {
     let mut sent: Option<AppearanceSettings> = None;
     w.within(root, |w| {
         w.effect(move |w| {
-            let now = w.with(settings, of);
+            let now = of(&w.get(settings));
             if sent == Some(now) {
                 return;
             }

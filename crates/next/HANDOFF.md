@@ -656,6 +656,22 @@ card code, `lince-tools-workspace` and the Program. **Nothing was run**: `cargo 
    Stage's "send to back" exists; only its 10 px band takes the pointer).
 5. An Area whose filter was cleared keeps its last query held until the Area goes (Content has no
    call that ends one query of an item).
+6. **The ledger** (`.agents/port-chunks.md`). Ticked: `area.rs`, `area_input.rs`,
+   `area_target.rs`, `area_drawing.rs`, `topology/area_reach.rs`, `area/editing.rs`,
+   `area_effects/ui.rs`, `area_panel/maintenance.rs`. Not ticked: `area_effects.rs` (item 1),
+   `area_panel.rs` (the Area's colour and the hole), `area/creation.rs` and
+   `topology/area_summary.rs` (Record changes: the summary has no quantity or assignments to
+   say), `topology/areas.rs` (the depth as a volume in 3D). Chunk 5c is taken by claude; its other
+   files are not this round's.
+
+**How the commit was checked.** The tree of 81539b69's hunks on b40923a1 passed `cargo check`
+from a clean snapshot (`lince-wire`, `lince-stage`, `lince-tools-workspace`, `lince-next`, with
+`--bins --tests`, no warnings). By the time it was committed HEAD had moved to 8251eae6, whose
+own `crates/stage/src/shell/program_asks.rs` (b1965ec7) names `command::POINTER_MOVE` and
+`POINTER_RESIZE`, which were not committed yet: 81539b69 itself fails there from a clean
+snapshot, in that file only, so its dependents could not be checked again at that HEAD. The
+hunks in `store.rs`, `window.rs` and `main.rs` were read against the new HEAD (every name they
+use exists there).
 
 ## Build, test, measure
 

@@ -561,7 +561,7 @@ impl<H: Host> Stage<H> {
     /// was dropped at — its offset in a free container, its turn in a flow — and its tree is
     /// solved again.
     pub(crate) fn layout_moved(&mut self, item: ItemId) {
-        if self.shell.layouts.placing || !self.shell.layouts.concerns(item) {
+        if self.shell.layouts.placing || !self.shell.layouts.concerns(item) || self.holds_kanban_layout(item) {
             return;
         }
         // Dropped: what is above it cuts it again (the solve below writes its cut).
@@ -638,6 +638,7 @@ impl<H: Host> Stage<H> {
             let Some((ctl, _, s)) = self.layout_frame(container) else { continue };
             let scroll = self.shell.layouts.scroll_of(container);
             for member in self.shell.layouts.members.get(&container).cloned().unwrap_or_default() {
+                if self.holds_kanban_layout(member) { continue; }
                 let (Some(o), Some((_, size, _))) = (self.shell.layouts.offset.get(&member).copied(), self.layout_frame(member)) else { continue };
                 let o = [o[0] - scroll[0], o[1] - scroll[1]];
                 if self.place_plane_card(container, member, o, size) { continue; }
@@ -746,6 +747,9 @@ impl<H: Host> Stage<H> {
             if nodes[i].parent.is_some() {
                 self.shell.layouts.offset.insert(items[i], nodes[i].offset);
             }
+            // This row still contributes its full extent to the ordinary
+            // solver. The pointer owns its visible pose until release.
+            if self.holds_kanban_layout(items[i]) { continue; }
             let Some(row) = self.item_row(items[i]) else { continue };
             let resized = (size[0] - own[0]).abs() > 0.01 || (size[1] - own[1]).abs() > 0.01;
             let centre = [corner[0] + f64::from(size[0]) * 0.5 * s, corner[1] + f64::from(size[1]) * 0.5 * s];
@@ -894,7 +898,7 @@ impl<H: Host> Stage<H> {
         let (root, _) = self.shell.layouts.root_of(item);
         let mut stack: Vec<(ItemId, [Option<[f64; 2]>; 2], usize)> = vec![(root, [None, None], 0)];
         while let Some((at, above, depth)) = stack.pop() {
-            let above = if self.shell.layouts.lifted == Some(at) { [None, None] } else { above };
+            let above = if self.shell.layouts.lifted == Some(at) || self.holds_kanban_layout(at) { [None, None] } else { above };
             self.layout_clip_set(at, above);
             if depth >= MAX_DEPTH {
                 continue;
@@ -930,7 +934,7 @@ impl<H: Host> Stage<H> {
         };
         let i = row as usize;
         let plane = self.shell.layouts.parent.get(&item).copied().filter(|_| self.plane_parent_row(item).is_some());
-        let rect = if self.shell.layouts.lifted == Some(item) {
+        let rect = if self.shell.layouts.lifted == Some(item) || self.holds_kanban_layout(item) {
             None
         } else if let Some(parent) = plane {
             let (_, box_size, _) = self.layout_frame(parent).expect("the plane of this card");

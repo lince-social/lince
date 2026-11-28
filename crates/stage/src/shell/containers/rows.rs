@@ -7,6 +7,23 @@ use std::collections::HashSet;
 impl<H: Host> Stage<H> {
     pub(crate) fn layout_reflowing(&self) -> bool { self.shell.layouts.placing }
 
+    fn kanban_layout_owner(&self, item: ItemId) -> Option<ItemId> {
+        let owner = *self.shell.layouts.parent.get(&item)?;
+        self.is_layout_result(owner, item).then_some(owner)
+    }
+
+    pub(crate) fn holds_kanban_layout(&self, item: ItemId) -> bool {
+        self.holds_kanban_plane(item) && self.kanban_layout_owner(item).is_some()
+    }
+
+    /// The pointer released its row. Reapply the source's current solved slot,
+    /// including any scroll or content-size change since pickup.
+    pub(crate) fn release_kanban_layout(&mut self, item: ItemId) {
+        if let Some(owner) = self.kanban_layout_owner(item) {
+            self.layout_solve(owner);
+        }
+    }
+
     pub(crate) fn layout_result_offset(&self, owner: ItemId, item: ItemId) -> Option<[f32; 2]> {
         let layouts = &self.shell.layouts;
         (layouts.parent.get(&item) == Some(&owner)).then(|| layouts.offset.get(&item).copied()).flatten()

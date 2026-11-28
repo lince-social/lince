@@ -1295,11 +1295,16 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// Moves (and resizes) every card of `owner` to its target: O(cards of the owner).
+    pub(crate) fn is_layout_result(&self, owner: ItemId, item: ItemId) -> bool {
+        self.cards.owner_of.get(&item) == Some(&owner) && self.cards.owners.get(&owner).is_some_and(|o|
+            matches!(o.arrangement, Arrangement::Container(_) | Arrangement::Plane { .. }) && o.layout_rows.contains(&item))
+    }
+
     /// A card leaving a scrolled column is picked up at its visible pose.
     /// While held, neither reflow nor a scroll can take the pointer's placement.
     pub(crate) fn lift_result_rows(&mut self, row: Row) {
         let mut owners = std::collections::BTreeSet::new();
+        let mut reserved = None;
         let rows = std::iter::once(row).chain(self.seat.moving.iter().map(|r| r.0))
             .chain(self.seat.resizing.iter().map(|r| r.0));
         for row in rows {
@@ -1307,11 +1312,18 @@ impl<H: Host> Stage<H> {
             let Some(&owner) = self.cards.owner_of.get(&item) else { continue };
             if !self.cards.owners.get(&owner).is_some_and(|o| matches!(o.arrangement, Arrangement::Container(_) | Arrangement::Plane { .. })) { continue; }
             if let Some(offset) = self.layout_result_offset(owner, item) {
+                if self.holds_kanban_layout(item) {
+                    // The column keeps its spacing and scroll range. Only the
+                    // drawn placement and its clip follow the spatial pointer.
+                    reserved = Some(item);
+                    continue;
+                }
                 self.cards.lifted_layout_rows.insert(item, (owner, offset));
                 owners.insert(owner);
             }
         }
         for owner in owners { self.place_cards(owner); }
+        if let Some(item) = reserved { self.layout_clips(item); }
     }
 
     pub(crate) fn drop_result_rows(&mut self) {

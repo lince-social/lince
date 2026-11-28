@@ -15,7 +15,7 @@ workstream delivers.
 
 | Control | Lines | Checked by (`crates/controls/tests/controls.rs`, unit tests in `src/`) |
 | --- | --- | --- |
-| DD — the dropdown | 16 | DD1–DD16: `dd_the_mandatory_cases_steps_on_a_dropdown` (`05am` §3 steps 1–12), `dd_arrows_clicks_and_closing`, `dd_placeholders_empty_menus_and_new_choices`, `dd_captions_follow_the_available_width`; on the real Stage (`null_stage.rs`): `a_menu_opens_as_a_popup_on_the_real_stage_closes_on_a_press_outside_and_reuses_its_id` (DD6, DD7, DD9, DD11, DD14) |
+| DD — the dropdown | 16 | DD1–DD16: `dd_the_mandatory_cases_steps_on_a_dropdown` (`05am` §3 steps 1–12), `dd_arrows_clicks_and_closing`, `dd_the_keyboard_leaving_the_dropdown_closes_its_menu` (DD11), `dd_placeholders_empty_menus_and_new_choices`, `dd_captions_follow_the_available_width`; on the real Stage (`null_stage.rs`): `a_menu_opens_as_a_popup_on_the_real_stage_closes_on_a_press_outside_and_reuses_its_id` (DD6, DD7, DD9, DD11, DD14) |
 | SL — the slider | 12 | SL1–SL5, SL7 (interim), SL9–SL12: `sl_keys_presses_and_the_wheel_move_the_value_by_steps`; `slider::tests` |
 | CP — the colour picker | 16 | CP1–CP3, CP5–CP12, CP15 (interim): `cp_sliders_square_strip_and_hex_share_one_colour_without_duplicate_changes`, `cp_invalid_hex_keeps_the_last_colour_and_opaque_pickers_reject_alpha`; `colour::tests` |
 | QF — the question form | 14 | QF1–QF12: `qf_forms_keep_edits_check_required_fields_and_collect_choices`; `question::tests` |
@@ -46,7 +46,7 @@ Sources: `native/dropdown.rs` and its test `hidden_choices_leave_tab_order_and_s
 | DD8 | Closed, the choices are not in the Tab order; open, they are |
 | DD9 | Choosing an entry (a press, Enter, Space) runs its action, closes the menu and gives the keyboard to the toggle; the toggle itself stays |
 | DD10 | `Escape` while the keyboard is in the dropdown and the menu is open closes it and gives the keyboard to the toggle; nothing is chosen |
-| DD11 | The keyboard leaving the dropdown closes the menu. **changed**: the Stage closes the popup on a press outside it and its toggle; the menu also closes when another popup opens, when its choices change, and with the toggle's rows |
+| DD11 | The keyboard leaving the dropdown closes the menu (built in round 4: on another control it closes; on the toggle, in the menu or nowhere it stays). Also, on the new core: the Stage closes the popup on a press outside it and its toggle, and the menu closes when another popup opens, when its choices change, and with the toggle's rows |
 | DD12 | Tab from the toggle goes into the open menu, and Tab moves through its choices (`05am` §3 step 8) |
 | DD13 | A dropdown may have no choices: its menu is empty. **changed**: an empty menu says "No choices" |
 | DD14 | **added**: `Down` on a closed toggle opens the menu, and on an open one goes to the chosen entry; in the menu `Up` and `Down` move between choices (wrapping), `Home` and `End` to the ends |
@@ -62,7 +62,7 @@ Sources: `native/dropdown.rs` and its test `hidden_choices_leave_tab_order_and_s
 
 | Lines | Today | On the new core | Default |
 | --- | --- | --- | --- |
-| DD6, DD7, DD11 | the menu is a column of buttons shown inline under the toggle, pushing what follows down; it closes when the keyboard leaves the group | a popup pinned to the screen, drawn above everything it overlaps and placed by the Stage; it closes on a press outside, on another popup, on new choices and with its toggle | **changed** (`05am` §3, `05k`, `05m` §10 layer 8) |
+| DD6, DD7, DD11 | the menu is a column of buttons shown inline under the toggle, pushing what follows down; it closes when the keyboard leaves the group | a popup pinned to the screen, drawn above everything it overlaps and placed by the Stage; it closes when the keyboard leaves the dropdown for another control, on a press outside, on another popup, on new choices and with its toggle | **changed** (`05am` §3, `05k`, `05m` §10 layer 8) |
 | DD13 | an empty menu shows nothing | "No choices" | **changed** (`05ac` §10: every state says what it is) |
 | DD14 | Tab and Shift+Tab only | arrows, Home and End move in the menu; Down opens it | **added** (`05ac` §10: keyboard-only use of everything) |
 

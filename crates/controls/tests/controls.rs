@@ -124,6 +124,109 @@ fn popup_escape_closes_from_a_row_built_after_the_popup() {
     assert_eq!(escaped.get(), 3);
 }
 
+/// A panel with a button "Open form": its popup holds a button "First" and, only while `shown`,
+/// a part an effect builds: the text field "Later" and the button "Apply". `escape_closes` runs
+/// when the popup is built, before the part exists when `shown` is false then. Returns how often
+/// the popup closed by Escape.
+fn form_popup(rig: &mut Rig, shown: Signal<bool>) -> Rc<Cell<u32>> {
+    use lince_content::vocab::{layer, PopupSide};
+    use lince_controls::popup::{self, PopupDef};
+    let escaped = Rc::new(Cell::new(0u32));
+    let e = escaped.clone();
+    host(rig, 360.0, move |w, col| {
+        let anchor: Rc<Cell<NodeIdx>> = Rc::new(Cell::new(lince_content::rows::NIL));
+        let (a, e) = (anchor.clone(), e.clone());
+        let b = look::button(w, col, "Open form", move |w| {
+            let e = e.clone();
+            let build: Builder = Rc::new(move |w: &mut World, item, root| {
+                w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0));
+                look::button(w, root, "First", |_| {});
+                let e = e.clone();
+                popup::escape_closes(
+                    w,
+                    root,
+                    Rc::new(move |w: &mut World| {
+                        e.set(e.get() + 1);
+                        popup::close(w, item);
+                    }),
+                );
+                // The part comes after, and is made again each time it is shown.
+                w.effect(move |w| {
+                    if w.get(shown) {
+                        w.untrack(|w| {
+                            look::input(w, root, LayoutStyle::default().w(Sizing::Fill(1.0)), "Later", "", 64);
+                            look::button(w, root, "Apply", |_| {});
+                        });
+                    }
+                });
+            });
+            popup::open(w, a.get(), PopupDef { title: "Form".into(), size: [240.0, 160.0], side: PopupSide::Below, layer: layer::MENU }, build, None);
+        });
+        anchor.set(b);
+    });
+    escaped
+}
+
+#[test]
+fn popup_escape_closes_from_a_text_field_made_after_the_popup() {
+    // A text field uses Escape itself — it gives the keyboard up — so the key never reaches the
+    // popup's root. A field made after `escape_closes` ran is given the popup's Escape when the
+    // keyboard comes to it, by a press or by Tab.
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let shown = signal(&mut rig, false);
+    let escaped = form_popup(&mut rig, shown);
+    rig.click(Role::Button, "Open form");
+    assert_eq!(rig.popups().len(), 1);
+    assert!(!rig.has(Role::TextInput, "Later"), "no field exists when the popup is built");
+    rig.w().set(shown, true);
+    rig.pump();
+    rig.d.attach();
+    // A press gives it the keyboard; it edits as any field; Escape closes the popup, once.
+    let later = rig.find(Role::TextInput, "Later");
+    rig.click_node(later);
+    assert_eq!(rig.focused(), Some(later));
+    rig.text("abc");
+    assert_eq!(look::field_text(&rig.d.c.w, later), "abc");
+    rig.press(keysym::ESCAPE);
+    assert!(rig.popups().is_empty(), "Escape in a field made later closes the popup");
+    assert_eq!(escaped.get(), 1, "once");
+    // Reached by Tab from a control that existed: the same.
+    rig.w().set(shown, false);
+    rig.pump();
+    rig.click(Role::Button, "Open form");
+    rig.w().set(shown, true);
+    rig.pump();
+    let first = rig.find(Role::Button, "First");
+    rig.focus(first);
+    rig.tab();
+    assert!(rig.focused_is(Role::TextInput, "Later"));
+    rig.press(keysym::ESCAPE);
+    assert!(rig.popups().is_empty());
+    assert_eq!(escaped.get(), 2);
+    // The part made again while the popup is open: its new field closes it too, and its button
+    // beside it, each once (a control is given the popup's Escape once, however often the
+    // keyboard comes back to it).
+    rig.click(Role::Button, "Open form");
+    rig.w().set(shown, false);
+    rig.pump();
+    rig.w().set(shown, true);
+    rig.pump();
+    let (later, apply) = (rig.find(Role::TextInput, "Later"), rig.find(Role::Button, "Apply"));
+    for n in [later, apply, later, apply] {
+        rig.focus(n);
+    }
+    rig.press(keysym::ESCAPE);
+    assert!(rig.popups().is_empty());
+    assert_eq!(escaped.get(), 3, "once, not once per visit");
+    // A field built with the popup is covered as before.
+    rig.click(Role::Button, "Open form");
+    let later = rig.find(Role::TextInput, "Later");
+    rig.click_node(later);
+    rig.press(keysym::ESCAPE);
+    assert!(rig.popups().is_empty());
+    assert_eq!(escaped.get(), 4);
+}
+
 // ── DD: the dropdown ─────────────────────────────────────────────────────────────────────────
 
 #[test]
@@ -205,6 +308,49 @@ fn dd_arrows_clicks_and_closing() {
     rig.w().release_item(HOST);
     rig.pump();
     assert!(rig.popups().is_empty(), "releasing the item closes its popup");
+}
+
+#[test]
+fn dd_the_keyboard_leaving_the_dropdown_closes_its_menu() {
+    // DD11: the menu closes when the keyboard leaves the dropdown — its toggle and its menu — for
+    // another control. Inside it stays; a keyboard that goes nowhere keeps it.
+    let mut rig = Rig::new([1280.0, 800.0]);
+    let (a, b) = (signal(&mut rig, 0usize), signal(&mut rig, 0usize));
+    host(&mut rig, 360.0, move |w, col| {
+        controls::select(w, col, "Condition", opts(&["Text contains", "Kind", "Quantity"]), a);
+        controls::select(w, col, "Order", opts(&["Newest", "Oldest"]), b);
+        look::button(w, col, "Apply", |_| {});
+    });
+    rig.click(Role::ComboBox, "Condition");
+    assert_eq!(rig.popups().len(), 1);
+    // Into the menu and between its choices: it stays.
+    rig.tab();
+    assert!(rig.focused_is(Role::Button, "Text contains"));
+    rig.press(keysym::DOWN);
+    assert!(rig.focused_is(Role::Button, "Kind"));
+    assert_eq!(rig.popups().len(), 1, "the keyboard is in the menu");
+    // Back on the toggle: it stays.
+    let toggle = rig.find(Role::ComboBox, "Condition");
+    rig.focus(toggle);
+    assert_eq!(rig.popups().len(), 1, "the keyboard is on the toggle");
+    // The keyboard nowhere: it stays (a press outside is the Stage's to close).
+    rig.w().set_focus(None);
+    rig.pump();
+    assert_eq!(rig.popups().len(), 1);
+    // On another control: the menu closes, and its toggle says collapsed.
+    let apply = rig.find(Role::Button, "Apply");
+    rig.focus(apply);
+    assert!(rig.popups().is_empty(), "the keyboard left the dropdown");
+    assert_eq!(rig.d.c.w.rows.semantics.get(&toggle).and_then(|s| s.expanded), Some(false));
+    assert_eq!(rig.text_of(toggle), "Text contains", "nothing was chosen");
+    // The keyboard going to another dropdown closes this one's menu and leaves the other alone.
+    rig.click(Role::ComboBox, "Condition");
+    let order = rig.find(Role::ComboBox, "Order");
+    rig.focus(order);
+    assert!(rig.popups().is_empty());
+    rig.press(keysym::DOWN);
+    assert_eq!(rig.popups().len(), 1, "the other dropdown opens its own menu");
+    assert!(rig.has(Role::Button, "Oldest") && !rig.has(Role::Button, "Quantity"));
 }
 
 #[test]

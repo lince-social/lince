@@ -13,7 +13,7 @@
 
 use crate::screen;
 use lince_content::reactive::RtExt;
-use lince_content::rows::NodeIdx;
+use lince_content::rows::{KeyHandler, NodeIdx};
 use lince_content::vocab::{ItemId, PopupSide, Pose};
 use lince_content::world::{Builder, DeclareAt, ShellEvent, World};
 use std::cell::{Cell, RefCell};
@@ -135,30 +135,36 @@ pub fn close_for(w: &mut World, item: ItemId) {
 /// Makes `Escape` on any focusable control under `root` run `f` (close the popup and give the
 /// keyboard back), before the control's own keys; a control's other keys are untouched.
 ///
-/// The controls that exist now get it on their own key handler. The ones made later — a list's
-/// rows are built as they come into view, a part an effect builds again — get it through the
-/// root of `root`'s item, which hears the keys a focused control leaves (and every key while the
-/// keyboard is in the item with nothing focused): `Escape` there runs `f` when the focused
-/// control is under `root`, or nothing in the item is focused. A field made later still uses
-/// its own `Escape`.
+/// The controls that exist now get it on their own key handler. One made later — a list's row
+/// built as it comes into view, a part an effect builds again, a text field among them — gets it
+/// when the keyboard comes to it: a control takes keys only while it has the keyboard, and what
+/// a change of focus makes runs before the next key is handled. A text field needs that: it uses
+/// `Escape` itself (it gives the keyboard up), so the key never leaves it. The root of `root`'s
+/// item hears every key while the keyboard is in the item with nothing focused, and the keys a
+/// focused control leaves: `Escape` there runs `f` when the focused control is under `root`, or
+/// nothing in the item is focused.
+///
+/// One case is left to the control's own `Escape`: the key handled in the same batch as the
+/// Stage's own move of the keyboard into the item (`Tab` from another element), before anything
+/// ran in between. A second `Escape` then closes the popup.
 pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
+    let wrapped: Wrapped = Rc::default();
     let mut stack = vec![root];
     while let Some(n) = stack.pop() {
         stack.extend(w.rows.children(n));
-        let Some(h) = w.rows.handlers.get_mut(&n) else { continue };
-        if !h.focusable {
-            continue;
-        }
-        let old = h.key.take();
-        let f = f.clone();
-        h.key = Some(Rc::new(move |w: &mut World, node, ks, repeat| {
-            if ks == lince_content::text::keys::keysym::ESCAPE {
-                f(w);
-                return true;
-            }
-            old.as_ref().is_some_and(|o| o(w, node, ks, repeat))
-        }));
+        wrap(w, n, &f, &wrapped);
     }
+    // A control made after this call is given the popup's `Escape` when the keyboard comes to
+    // it. The effect ends with the scope that called (the popup's rows, or the part that asked).
+    let (f2, known) = (f.clone(), wrapped.clone());
+    w.effect(move |w| {
+        let Some(n) = w.focus_tracked() else { return };
+        w.untrack(|w| {
+            if w.rows.is_live(root) && is_under(w, n, root) {
+                wrap(w, n, &f2, &known);
+            }
+        });
+    });
     // The item's root: the topmost row above `root` (a popup is still being built when this runs).
     let Some(item) = w.rows.item.get(root as usize).copied() else { return };
     let mut item_root = root;
@@ -184,6 +190,35 @@ pub fn escape_closes(w: &mut World, root: NodeIdx, f: Rc<dyn Fn(&mut World)>) {
         }
         old.as_ref().is_some_and(|o| o(w, node, ks, repeat))
     }));
+}
+
+/// The key handlers [`escape_closes`] gave, by control: a control that still carries the one made
+/// for it is not given another (a row index serves another control once its rows went).
+type Wrapped = Rc<RefCell<rustc_hash::FxHashMap<NodeIdx, KeyHandler>>>;
+
+/// Puts `Escape` → `f` before the own keys of control `n`, if it is focusable and does not carry
+/// it already.
+fn wrap(w: &mut World, n: NodeIdx, f: &Rc<dyn Fn(&mut World)>, wrapped: &Wrapped) {
+    let Some(h) = w.rows.handlers.get_mut(&n) else { return };
+    if !h.focusable {
+        return;
+    }
+    if let (Some(now), Some(given)) = (&h.key, wrapped.borrow().get(&n))
+        && Rc::ptr_eq(now, given)
+    {
+        return;
+    }
+    let old = h.key.take();
+    let f = f.clone();
+    let key: KeyHandler = Rc::new(move |w: &mut World, node, ks, repeat| {
+        if ks == lince_content::text::keys::keysym::ESCAPE {
+            f(w);
+            return true;
+        }
+        old.as_ref().is_some_and(|o| o(w, node, ks, repeat))
+    });
+    h.key = Some(key.clone());
+    wrapped.borrow_mut().insert(n, key);
 }
 
 /// Whether row `n` is `root` or under it.

@@ -6,6 +6,46 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
+## Round 4 (2026-11-28, Elements active again)
+
+**A popup's Escape reaches controls made after the popup opened, text fields among them**
+(`popup::escape_closes`; EL-58 in `crates/tools-workspace/DECISIONS.md`). Records' change below
+reached rows built later through the item's root, which hears the keys a focused control leaves;
+a text field does not leave Escape (it gives the keyboard up), so a field made later kept its own.
+Now one effect per call follows the focus (`World::focus_tracked`): a focusable control under the
+popup's root that takes the keyboard and does not carry the popup's handler yet is given it then,
+before its own keys — Content runs what a change of focus made before it handles the next input
+event, so it is there for the first key. A control is given the handler once (the one made for it
+is remembered and compared by identity). Callers need no change. Left: a key handled in the same
+batch as the Stage's own move of the keyboard into the item (Tab from another element) goes to the
+field's own Escape; the next one closes the popup. Test:
+`controls::popup_escape_closes_from_a_text_field_made_after_the_popup` (a field made later reached
+by a press and by Tab, a part made again while the popup is open, a field built with the popup).
+
+**The dropdown's menu closes when the keyboard leaves the dropdown** (DD11, as in the product;
+it was "changed" until Content could tell of the focus). One computation per dropdown follows the
+focus only while its menu is open (`State::is_open`): the keyboard on another control closes the
+menu; on the toggle, in the menu, or nowhere, it stays (a press outside is the Stage's to close).
+Opening a menu and choosing in it re-run one computation more each (`tests/costs.rs`: ≤ 2 and
+≤ 4, and still the same with 7 other dropdowns). Test:
+`controls::dd_the_keyboard_leaving_the_dropdown_closes_its_menu`.
+
+**The parity check of the five controls against the product (main's queue item 5) was not done:**
+the owner parked parity work on 28 November. What a first pass found, for whoever takes it up:
+
+- The user-visible strings of the product's five modules (`native/dropdown.rs`, `slider.rs`,
+  `color_picker.rs`, `question_form.rs`, `schedule_editor.rs`) all have their counterpart here;
+  the dimensions of the slider and the colour picker match the product's.
+- `PARITY.md`'s table is stale in places: SL7, SL8 and CP15 still read "interim", but the Stage
+  drags the slider's track and the picker's square and strip since round 2 (EL-07, EL-08), and
+  the tests drive them (`Rig::drag_value`); CP16 and SE18 are built and not listed as checked.
+- Missing: **CP4**, the channel tracks' gradients — the Stage's primitive shader still culls
+  `PrimKind::Gradient` ("later packages", `crates/stage/shaders/prim.wgsl`) and Content's `Paint`
+  has no gradient, so it needs render's part first; **SE19**, the editor counted as pending by its
+  Protein Area (the Area's to read); the mandatory Protein case on this dropdown (`05am` §3).
+- Not compared line by line: the question form's and the schedule editor's behaviour beyond their
+  strings and limits.
+
 ## 27 November 2026 (Records under main's one-off; Elements paused)
 
 `popup::escape_closes(w, root, f)` now also covers controls made after it is called. It wrapped
@@ -118,13 +158,20 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-elements CARGO_
 
 ## Remaining, in order
 
-1. **The channel tracks' gradients (CP4)**, when the content core draws gradients. (The slider and
-   the picker's square and strip are on the Stage's value dragging since 7f699ef9.)
-2. **DD11.** The menu closing when the keyboard leaves the dropdown, through
-   `World::focus_tracked`, if the owner wants the product's behaviour back (today **changed**: a
-   press outside, another popup, new choices or the toggle's rows going close it).
+**Parked by the owner's decision of 28 November** (the work now is the frontend's performance
+refactor; new elements and parity work wait). The order is kept for whoever takes it up:
+
+1. **The parity check of the five controls against the product** (main's round-4 queue): not
+   done; a first pass is in "Round 4" above (the table's stale lines, what is missing).
+2. **The channel tracks' gradients (CP4)**: needs the Stage to draw `PrimKind::Gradient` (its
+   shader culls it today) and a gradient in Content's `Paint`.
 3. **The mandatory Protein case** (`05am` §3) on this dropdown, once the Protein Area's filter
    editor moves to it.
+4. **A popup's Escape in the one case left** (EL-58): a key handled in the same batch as the
+   Stage's own move of the keyboard into a popup goes to a late field's own Escape. An item-level
+   key hook in Content (keys seen before the focused control) would close it.
+
+(DD11, the menu closing when the keyboard leaves the dropdown, is done: round 4.)
 
 Known limitation: the popup chain and the closed popups' ids are kept per thread, so one `World`
 per Content thread.

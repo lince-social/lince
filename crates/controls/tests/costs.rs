@@ -107,12 +107,15 @@ fn one_change_computes_a_bounded_amount_that_does_not_grow_with_the_panel() {
     eprintln!("slider step {s1} / {s24}; menu open {o12} / {o12x8} / {o120}, choose {c12} / {c12x8} / {c120}; hex {h1} / {h8}; form answer {form4} / {form32}");
     assert_eq!(s1, s24, "a slider step with 23 other sliders");
     assert_eq!((o12, c12), (o12x8, c12x8), "a menu with 7 other dropdowns");
-    assert_eq!(c12, c120, "choosing among 120 choices");
+    // A long menu's rows do not take the keyboard (it stays on the list), so a press on one moves
+    // no focus and the computation that follows it while the menu is open (DD11) does not run.
+    assert!(c120 <= c12, "choosing among 120 choices costs no more than among 12: {c120} against {c12}");
     assert_eq!(h1, h8, "a hex value with 7 other pickers");
     assert_eq!(form4, form32, "an answer with 31 other fields (a form holds 1–32)");
     // The bounds (counted 2026-11-24: 3, 0, 2, 3, 0), with one computation of headroom.
     assert!(s1 <= 4, "a slider step: {s1}");
-    assert!(o12 <= 1 && c12 <= 3, "a menu opened ({o12}), a choice made ({c12})");
+    // One of each is the computation that follows the keyboard while the menu is open (DD11).
+    assert!(o12 <= 2 && c12 <= 4, "a menu opened ({o12}), a choice made ({c12})");
     assert!(h1 <= 4, "a hex value: {h1}");
     assert!(form4 <= 1, "a form answer: {form4}");
 }

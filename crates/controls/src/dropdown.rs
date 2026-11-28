@@ -50,6 +50,8 @@ pub type OnChoose = Rc<dyn Fn(&mut World, usize)>;
 struct State {
     toggle: Cell<NodeIdx>,
     open: Cell<Option<ItemId>>,
+    /// Whether the menu is open, for the computation that follows the keyboard while it is.
+    is_open: Signal<bool>,
     choices: Memo<Vec<Arc<str>>>,
     selected: Memo<Option<usize>>,
     on_choose: OnChoose,
@@ -73,7 +75,8 @@ pub fn dropdown(
 ) -> NodeIdx {
     let choices = w.memo(choices);
     let selected = w.memo(selected);
-    let st = Rc::new(State { toggle: Cell::new(lince_content::rows::NIL), open: Cell::new(None), choices, selected, on_choose: Rc::new(on_choose), rows: RefCell::new(Vec::new()), long: Cell::new(None), title: Arc::from(def.name) });
+    let is_open = w.signal(false);
+    let st = Rc::new(State { toggle: Cell::new(lince_content::rows::NIL), open: Cell::new(None), is_open, choices, selected, on_choose: Rc::new(on_choose), rows: RefCell::new(Vec::new()), long: Cell::new(None), title: Arc::from(def.name) });
     let toggle = w.node(parent, NodeKind::Box, LayoutStyle { padding: [10.0, 7.0, 10.0, 7.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Centre) }, look::control_visual());
     st.toggle.set(toggle);
     let placeholder: Arc<str> = Arc::from(def.placeholder);
@@ -129,6 +132,22 @@ pub fn dropdown(
             w.untrack(|w| close(w, &s3));
         }
     });
+    // The keyboard leaving the dropdown for another control closes its menu (DD11). Only an open
+    // menu follows the keyboard; a keyboard that goes nowhere (out of native content) keeps it,
+    // and a press outside is the Stage's to close.
+    let s5 = st.clone();
+    w.effect(move |w| {
+        if !w.get(s5.is_open) {
+            return;
+        }
+        let Some(n) = w.focus_tracked() else { return };
+        w.untrack(|w| {
+            let inside = n == s5.toggle.get() || !w.rows.is_live(n) || s5.open.get() == Some(w.rows.item[n as usize]);
+            if !inside {
+                close(w, &s5);
+            }
+        });
+    });
     // The menu goes with the toggle's rows.
     let s4 = st.clone();
     w.on_cleanup(move |w| {
@@ -161,10 +180,12 @@ fn open(w: &mut World, st: &Rc<State>) {
         s.open.set(None);
         s.rows.borrow_mut().clear();
         s.long.set(None);
+        w.set(s.is_open, false);
         set_expanded(w, s.toggle.get(), false);
     });
     let p = popup::open(w, toggle, PopupDef { title: format!("{} choices", st.title), size, side: PopupSide::Below, layer: layer::MENU }, build, Some(on_close));
     st.open.set(p);
+    w.set(st.is_open, p.is_some());
     set_expanded(w, toggle, p.is_some());
 }
 

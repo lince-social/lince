@@ -122,6 +122,8 @@ enum Job {
     /// A request, and where its items' offsets start from when not the centre of its view (a
     /// drop's point in the canvas's world).
     Add(Request, Option<[f64; 2]>),
+    /// A tool opens another placement in its own currently shown workspace.
+    AddFrom { request: Request, owner: ItemId, workspace: Pid, beside: bool },
     /// The persistent ids of these items' placements (`None`: not saved), handed to the closure on
     /// the Stage thread (it only sends them on).
     Pids { items: Vec<ItemId>, then: Pids },
@@ -223,6 +225,9 @@ pub struct Adder {
 }
 
 impl Adder {
+    pub(crate) fn add_from(&self, request: Request, owner: ItemId, workspace: Pid, beside: bool) -> bool {
+        self.job(Job::AddFrom { request, owner, workspace, beside })
+    }
     pub(crate) fn capture_source(&self,item:ItemId,window:Option<u32>)->bool {self.job(Job::CaptureSource(item,window))}
     pub(crate) fn hand(&self,job:crate::media::hand::Job)->bool {self.job(Job::Hand(job))}
     pub(crate) fn capture(&self, job: crate::media::capture::Job) -> bool { self.job(Job::Capture(job)) }
@@ -810,6 +815,24 @@ impl Ext {
                         .collect());
                 }
                 Job::Add(request, at) => self.carry_out(stage, request, at),
+                Job::AddFrom { request, owner, workspace, beside } => {
+                    let shown = stage.shown_workspace(0);
+                    let row = stage.item_row(owner).filter(|&row| !stage.shell().placements.hidden(row) && shown.is_some()
+                        && shown == stage.item_workspace(owner)
+                        && shown.and_then(|ws| self.spaces.pid_of(ws)) == Some(workspace));
+                    if let Some(row) = row {
+                        let pl = &stage.shell().placements;
+                        let pose = pl.resolved[row as usize];
+                        let at = beside.then(|| {
+                            let owner_half = f64::from(pl.half_ext[row as usize][0]) * f64::from(pose.scale);
+                            let child_half = request.items.first().map_or(0., |n| f64::from(n.placement.natural[0]) * 0.5);
+                            [pose.pos[0] + owner_half + 24. + child_half, pose.pos[1]]
+                        });
+                        self.carry_out(stage, request, at);
+                    } else {
+                        request.poster.post(move |w| (request.done)(w, &[]));
+                    }
+                }
                 Job::Pids { items, then } => then(items.iter().map(|&i| stage.item_pid(i)).collect()),
                 Job::Granted { requester, grants } => stage.file_granted(requester, grants),
                 Job::Refused { requester, reason } => stage.file_refused(requester, reason),

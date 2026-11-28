@@ -817,6 +817,7 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
                     def.scope = protein::Scope::Clock;
                 }
             }
+            i.records.proteins().declared(item, &def);
             Kind::Protein(def)
         }
         // A rules window on its way gets its Area; one restored has none (an item's id is of one

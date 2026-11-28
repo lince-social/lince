@@ -177,6 +177,15 @@ fn add_karma(w: &mut World, search: &str, opening: Opening) {
     crate::store::add(w, vec![crate::adding::NewItem { placement, area: None, settings: vec![(Text::from(key::KARMA_FILTER), Value::Text(Text::from(filter.as_str())))] }]);
 }
 
+/// Declare this exact, already placed Castle with the originating rule focused.
+/// Other Karma placements may have their own outstanding open requests.
+pub(crate) fn declare_rule(w: &mut World, item: lince_wire::ItemId, n: &crate::adding::NewItem, ws: u8, rule: u64) {
+    let Some(life) = w.ext::<Installed>() else { return };
+    let previous = life.opening.replace(Some(Opening { focus_rule: Some(rule), draft: None }));
+    crate::store::declare_in(w, item, n, Some(ws));
+    life.opening.replace(previous);
+}
+
 fn setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a Value> {
     settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v)
 }

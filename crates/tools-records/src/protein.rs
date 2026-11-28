@@ -241,7 +241,7 @@ pub struct ProteinStore {
 
 impl ProteinStore {
     fn state(&self, w: &mut World, item: ItemId, def: &ProteinDef) -> Rc<ProteinState> {
-        self.defs.borrow_mut().insert(item, def.clone());
+        self.declared(item, def);
         let st = self.items.get_or_make(w, item, |w| ProteinState::new(w, def));
         // The run is followed for as long as the castle exists, built or not.
         if !st.followed.replace(true) {
@@ -254,6 +254,19 @@ impl ProteinStore {
     /// A castle's state, once it was built.
     pub fn get(&self, w: &World, item: ItemId) -> Option<Rc<ProteinState>> {
         self.items.get(w, item)
+    }
+
+    /// Keep the declared query available for an action before its rows are demanded.
+    pub fn declared(&self, item: ItemId, def: &ProteinDef) {
+        self.defs.borrow_mut().insert(item, def.clone());
+    }
+
+    /// Start the placed Castle's own Run immediately, including when the new
+    /// placement is outside the current view. Its builder shares this state.
+    pub fn run_on_open(&self, w: &mut World, item: ItemId) {
+        let Some(def) = self.defs.borrow().get(&item).cloned() else { return };
+        let state = self.state(w, item, &def);
+        run(w, &state, item, false);
     }
 
     /// What a castle saves: its settings with the name, the slug and the query as typed (PC79).

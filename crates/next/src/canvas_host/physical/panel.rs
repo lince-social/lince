@@ -1,0 +1,61 @@
+use super::*;
+use lince_content::{reactive::{RtExt,Signal},rows::{NodeIdx,NodeKind},style::{LayoutStyle,Sizing,Visual}};
+use lince_controls::look;
+#[derive(Clone,Copy)]
+struct Controls{owner:Pid,status:Signal<Arc<str>>,projection:Signal<Arc<str>>,descriptor:Signal<Arc<str>>,config:NodeIdx,busy:Signal<bool>}
+impl Controls{
+    fn send(self,w:&mut World,op:Op){
+        if w.peek(self.busy)==Some(true){return;}
+        let Some(tx)=w.ext::<Service>()else{return};
+        let load=matches!(op,Op::Show|Op::Configure(_));let poster=w.poster();
+        let reply=Box::new(move|result|poster.post(move|w:&mut World|{
+            if !w.rt.signal_alive(self.status.id){return;}
+            w.set(self.busy,false);match result{
+                Ok(Answer{status,workspace,projections,configuration,descriptor,..})=>{
+                    w.set(self.status,format!("Workspace {workspace} · {status}").into());
+                    w.set(self.projection,projections.join("\n").into());
+                    if load{w.set_field_text(self.config,&configuration);}
+                    if let Some(d)=descriptor{w.set(self.descriptor,d.into());}
+                }
+                Err(e)=>w.set(self.status,Arc::<str>::from(e)),
+            }
+        }));
+        let job=Request{owner:self.owner,op,reply:Box::new(move|value|{reply(value);})};
+        if tx.0.try_send(topology::Job::Physical(job)).is_ok(){w.set(self.busy,true);}else{w.set(self.status,"Physical workspace worker unavailable.".into());}
+    }
+}
+fn input(w:&mut World,parent:NodeIdx,label:&str,default:&str)->NodeIdx{look::label(w,parent,look::SMALL,look::MUTED,label);look::input(w,parent,LayoutStyle::default().w(Sizing::Fill(1.)),label,default,65536)}
+pub(super) fn open(w:&mut World,parent:NodeIdx,owner:Pid){
+    let body=w.node(parent,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(6.).pad(8.).scroll_y(),Visual{fill:look::PANEL,..Visual::NONE});
+    look::label(w,body,20.,look::INK,"Physical Workspace");
+    let config=input(w,body,"Calibration JSON","");
+    if let Some(field)=w.fields.get_mut(&config){field.field.multiline=true;}
+    let p=Controls{owner,status:w.signal("".into()),projection:w.signal("".into()),descriptor:w.signal("".into()),config,busy:w.signal(false)};
+    look::status(w,body,"Installation",move|w|w.get(p.status));
+    let row=look::row(w,body,4.);look::button(w,row,"Refresh",move|w|p.send(w,Op::Show));
+    look::button(w,row,"Register calibration",move|w|{let v=look::field_text(w,config);p.send(w,Op::Configure(v));});
+    let dev=input(w,body,"Device ID","");let surf=input(w,body,"Surface ID","");
+    for (label,action) in [("Connect",0),("Disconnect",1),("Enable capture",2),("Disable capture",3)]{
+        look::button(w,body,label,move|w|{let d=look::field_text(w,dev);p.send(w,match action{0=>Op::Connect(d),1=>Op::Disconnect(d),2=>Op::Capture(d,true),_=>Op::Capture(d,false)});});
+    }
+    look::button(w,body,"Assign selected placements",move|w|{let s=look::field_text(w,surf);p.send(w,Op::Bind(s));});
+    let index=input(w,body,"Camera index","0");
+    look::button(w,body,"Capture one frame",move|w|{let surface=look::field_text(w,surf);match look::field_text(w,index).parse(){Ok(i)=>p.send(w,Op::Sample(surface,i)),Err(_)=>w.set(p.status,"Enter a camera index.".into())}});
+    look::button(w,body,"Start local hardware adapter",move|w|{let Some(service)=w.ext::<Service>()else{return};let s=look::field_text(w,surf);p.send(w,Op::StartAdapter(s,service.0.clone()));});
+    look::button(w,body,"Copy adapter descriptor",move|w|{if let Some(s)=w.peek(p.descriptor).filter(|s|!s.is_empty()){w.copy_text(&s);}});
+    look::button(w,body,"Stop adapters",move|w|{w.set(p.descriptor,"".into());p.send(w,Op::StopAdapter);});
+    let row=look::row(w,body,4.);look::button(w,row,"Show assigned surface preview",move|w|p.send(w,Op::Blank(false)));
+    look::button(w,row,"Blank surfaces",move|w|p.send(w,Op::Blank(true)));
+    look::status(w,body,"Projected corners",move|w|w.get(p.projection));
+    let thread=input(w,body,"Fiote conversation UID","");let prompt=input(w,body,"Request","");
+    for (name,frame) in [("Ask Fiote",false),("Ask with captured frame",true)]{
+        look::button(w,body,name,move|w|{let surface=look::field_text(w,surf);let thread=look::field_text(w,thread);let prompt=look::field_text(w,prompt);p.send(w,Op::Ask{surface,thread,prompt,frame});});
+    }
+    let id=input(w,body,"Physical request ID","");
+    for (label,cancel) in [("Cancel request",true),("Dismiss result",false)]{
+        look::button(w,body,label,move|w|{let id=look::field_text(w,id);p.send(w,if cancel{Op::Cancel(id)}else{Op::Dismiss(id)});});
+    }
+    look::button(w,body,"Undo last physical edit",move|w|p.send(w,Op::Undo));
+    if let Some(service)=w.ext::<Service>(){w.on_cleanup(move|_|{let _=service.0.try_send(topology::Job::Physical(Request{owner,op:Op::Close,reply:Box::new(|_|{})}));});}
+    p.send(w,Op::Show);
+}

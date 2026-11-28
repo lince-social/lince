@@ -1,0 +1,176 @@
+//! Spatial editing for local workspaces. Every edit shares the scene worker's
+//! version check, journal undo group and existing World record-change path.
+mod controls;
+use super::*;
+use lince_content::{jobs::Poster,reactive::{RtExt,Signal},vocab::ItemId,world::World};
+use lince_scene::{Content,NewPlacement,Placement,PlacementValue as P,Room,RoomMember,RoomRole,WorkspaceValue,WorldPos,ZAt,spatial::*};
+use nucleus::terrain::{Preset,TopologyEffect};
+use std::rc::Rc;
+
+pub(crate) const ENTRY:crate::store::Entry=crate::store::Entry{kind:"spaces.topology",name:"Topology",description:"Rooms, object materials, lights, imports and the terrain of this workspace.",size:[720.,760.],group:lince_tools_workspace::model::StoreGroup::Castles};
+pub(crate) enum Job{Edit(Request),Physical(super::physical::Request)}
+struct Service(tokio::sync::mpsc::Sender<Job>);
+pub(crate) fn install(w:&mut World,tx:tokio::sync::mpsc::Sender<Job>){super::physical::install(w,tx.clone());w.set_ext(Rc::new(Service(tx)));}
+pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
+    if !matches!(&n.placement.content,Content::Native{kind} if kind.as_ref()==ENTRY.kind){return false;}
+    let pid=n.placement.pid;
+    w.add_item(item,"Topology",Rc::new(move|w,item,parent|controls::panel(w,item,parent,pid)));
+    true
+}
+
+pub(crate) struct Request {
+    editor:Pid, version:Option<u64>, op:Op, poster:Poster,
+    data:Signal<Option<Arc<Data>>>, status:Signal<Arc<str>>, busy:Signal<bool>,
+}
+#[derive(Clone,Debug,PartialEq)]
+struct Data {
+    version:u64, workspace:Pid, view:lince_scene::View3d,
+    objects:Vec<(Pid,Text)>, rooms:Vec<Room>,
+    positions:std::collections::BTreeMap<Pid,[f64;3]>,
+    selected:BTreeSet<Pid>, terrain:Vec<(Pid,TerrainEffectSpec)>,
+    materials:Vec<(Pid,MaterialSpec)>, lights:Vec<(Pid,LightSpec)>,
+}
+enum Op {
+    Read,
+    View(f64,f64),
+    Room { id:Option<Pid>, name:String, at:[f64;3], rotation:[f32;4], ambient:[f32;4] },
+    Member{room:Option<Pid>,item:Pid,role:RoomRole},
+    Proxy{room:Pid,role:RoomRole},
+    Record{room:Pid,uid:String,at:[f64;3]},
+    Material{item:Pid,spec:MaterialSpec},
+    Light{id:Option<Pid>,spec:LightSpec,at:[f64;3]},
+    Terrain{id:Option<Pid>,effect:TopologyEffect,center:[f64;2]},
+    DeleteTerrain(Pid),
+}
+fn model(scene:&Scene,view:&View,ws:Pid,version:u64)->Result<Data,String>{
+    let w=scene.workspaces.get(&ws).ok_or("Workspace closed.")?;
+    let local=|pid:&Pid|scene.placements.get(pid).is_some_and(|p|p.workspace==ws && setting(scene,p.pid,crate::practice::KEY).is_none());
+    let objects=w.z_order.iter().filter(|p|local(p)).filter_map(|pid|scene.placements.get(pid).map(|p|(*pid,p.summary.title.clone()))).collect();
+    let positions=scene.placements.values().filter(|p|local(&p.pid)).map(|p|(p.pid,p.pos.to_units())).collect();
+    let terrain=scene.spatial.iter().filter(|(p,_)|local(p)).filter_map(|(p,s)|if let Spatial::Terrain(t)=s{Some((*p,t.clone()))}else{None}).collect();
+    let materials=w.z_order.iter().filter(|p|local(p)).filter_map(|&pid|match scene.settings.get(&(pid,MATERIAL_KEY.into())){Some(Value::Pid(m))=>Some((pid,scene.materials.get(m)?.clone())),_=>None}).collect();
+    let lights=scene.lights_of(ws).map(|(pid,s)|(pid,s.clone())).collect();
+    Ok(Data{positions,version,workspace:ws,view:w.view3d,objects,rooms:scene.rooms.values().filter(|r|r.workspace==ws).cloned().collect(),selected:view.selected.clone(),terrain,materials,lights})
+}
+
+pub(super) fn handle(host:&mut Host,req:Request){
+    let result=(||{
+        let (view,version,scene)=host.read()?;
+        let ws=scene.placements.get(&req.editor).filter(|p|matches!(&p.content,Content::Native{kind} if kind.as_ref()==ENTRY.kind)).ok_or("Topology placement closed.")?.workspace;
+        if setting(&scene,ws,crate::practice::KEY).is_some() || crate::trash::trashed_at(&scene,ws).is_some(){return Err("Choose a local workspace.".to_owned());}
+        if req.version.is_some_and(|v|v!=version){return Err("The scene changed. Refresh Topology before applying this edit.".to_owned());}
+        let ops=edit(&scene,ws,req.op)?;
+        if !ops.is_empty(){
+            host.commit(version,ops,Vec::new(),&scene,Box::new(||true))?;
+            let (view,version,scene)=host.read()?;
+            return model(&scene,&view,ws,version)
+        }
+        model(&scene,&view,ws,version)
+    })();
+    req.poster.post(move|w|{
+        if !w.rt.signal_alive(req.data.id){return;}
+        w.set(req.busy,false);
+        match result {Ok(data)=>{w.set(req.data,Some(Arc::new(data)));w.set(req.status,"".into());}Err(e)=>w.set(req.status,e.into())}
+    });
+}
+
+fn edit(s:&Scene,ws:Pid,op:Op)->Result<Vec<SceneOp>,String>{
+    let space=s.workspaces.get(&ws).ok_or("Unknown workspace.")?;
+    let room=|id:Pid| s.rooms.get(&id).filter(|r|r.workspace==ws).ok_or("Choose a room in this workspace.");
+    let item=|id:Pid| s.placements.get(&id).filter(|p|p.workspace==ws && setting(s,p.pid,crate::practice::KEY).is_none()).ok_or("Choose a placement in this workspace.");
+    let add=|p:Placement,settings:Vec<(Text,Value)>|SceneOp::AddPlacement(Box::new(NewPlacement{placement:p,area:None,settings,at:ZAt::Top}));
+    let mut ops=Vec::new();
+    match op {
+        Op::Read=>(),
+        Op::View(working_plane,selection_depth)=>{
+            if !working_plane.is_finite() || !(1.0..=100000.).contains(&selection_depth){return Err("Enter a finite creation height and selection depth from 1 to 100000.".into());}
+            ops.push(SceneOp::SetWorkspace{pid:ws,value:WorkspaceValue::View3d(lince_scene::View3d{working_plane,selection_depth})});
+        }
+        Op::Room{id,name,at,rotation,ambient}=>{
+            let pid=id.unwrap_or_else(Pid::generate);
+            let data=Box::new(Room{pid,workspace:ws,name:name.as_str().into(),home:WorldPos::from_units(at),home_orient:rotation,ambient,parent:id.and_then(|i|s.rooms.get(&i)).and_then(|r|r.parent)});
+            if let Some(id)=id {
+                let previous=room(id)?;
+                let old=glam::DQuat::from_array(previous.home_orient.map(f64::from));
+                let turn=glam::DQuat::from_array(rotation.map(f64::from))*old.inverse();
+                let origin=glam::DVec3::from_array(previous.home.to_units());
+                for p in s.placements.values().filter(|p|p.room.is_some_and(|m|m.room==id)) {
+                    let position=glam::DVec3::from_array(at)+turn*(glam::DVec3::from_array(p.pos.to_units())-origin);
+                    let orient=turn*glam::DQuat::from_array(p.orientation.unwrap_or(lince_scene::IDENTITY).map(f64::from));
+                    ops.push(SceneOp::SetPlacement{pid:p.pid,value:P::Pos(WorldPos::from_units(position.to_array()))});
+                    ops.push(SceneOp::SetPlacement{pid:p.pid,value:P::Orientation(Some(orient.to_array().map(|a|a as f32)))});
+                }
+                ops.push(SceneOp::SetRoom(data));
+                if s.placements.contains_key(&pid){ops.push(SceneOp::SetPlacement{pid,value:P::Pos(WorldPos::from_units(at))});}
+            }else{
+                let mut p=Placement::new(pid,ws,Content::Empty,WorldPos::from_units(at),[480.,320.]);
+                p.summary.title=name.as_str().into();p.orientation=Some(rotation);
+                ops.push(SceneOp::AddRoom{room:data,settings:vec![]});ops.push(add(p,vec![]));
+            }
+            let meta=api::room::Room{name,home:api::Pose{position:at,rotation:rotation.map(f64::from)},ambient_enabled:ambient[3]>0.};
+            if !meta.valid(){return Err("Use a room name and a finite, normalized pose.".into());}
+            let mut m:api::Metadata=setting(s,pid,METADATA).and_then(|t|serde_json::from_str(t).ok()).unwrap_or_default();m.room=Some(meta);
+            ops.push(SceneOp::Setting{pid,key:METADATA.into(),value:Some(Value::Text(serde_json::to_string(&m).map_err(|e|e.to_string())?.into()))});
+        }
+        Op::Member{room:id,item:pid,role}=>{
+            let p=item(pid)?;
+            if s.rooms.contains_key(&pid) || p.pin.is_some(){return Err("Choose an unpinned object for room membership.".into());}
+            let r=id.map(room).transpose()?;
+            ops.push(SceneOp::SetPlacement{pid,value:P::Room(r.map(|r|RoomMember{room:r.pid,role}))});
+        }
+        Op::Proxy{room:id,role}=>{
+            let r=room(id)?;
+            let (name,size,depth,offset)=match role {
+                RoomRole::Floor=>("Floor",[800.,600.],12.,[0.,0.,-6.]),RoomRole::Wall=>("Wall",[800.,16.],260.,[0.,-300.,130.]),
+                RoomRole::Desk=>("Desk",[180.,90.],72.,[0.,0.,36.]),RoomRole::Computer=>("Computer",[60.,45.],40.,[0.,0.,94.]),
+                RoomRole::Content=>return Err("Choose a room proxy.".into()),
+            };
+            let orient=glam::DQuat::from_array(r.home_orient.map(f64::from));
+            let pos=glam::DVec3::from_array(r.home.to_units())+orient*glam::DVec3::from_array(offset);
+            let mut p=Placement::new(Pid::generate(),ws,Content::Native{kind:crate::sands::SQUARE.into()},WorldPos::from_units(pos.to_array()),size);
+            p.summary.title=name.into();p.depth=depth;p.orientation=Some(r.home_orient);p.room=Some(RoomMember{room:id,role});
+            ops.push(add(p,vec![(crate::sands::key::NAME.into(),Value::Text(name.into()))]));
+        }
+        Op::Record{room:id,uid,at}=>{
+            let r=room(id)?;
+            if !nucleus::valid_uid(&uid,"r") {return Err("Choose a stable Record UID.".into());}
+            let offset=glam::DQuat::from_array(r.home_orient.map(f64::from))*glam::DVec3::from_array(at);
+            let position=glam::DVec3::from_array(r.home.to_units())+offset;
+            let mut p=Placement::new(Pid::generate(),ws,Content::Native{kind:crate::records::CASTLE.into()},WorldPos::from_units(position.to_array()),[440.,320.]);
+            p.summary.title=uid.as_str().into();p.orientation=Some(r.home_orient);p.room=Some(RoomMember{room:id,role:RoomRole::Content});
+            ops.push(add(p,vec![("record.uid".into(),Value::Text(uid.into()))]));
+        }
+        Op::Material{item:pid,mut spec}=>{
+            item(pid)?;spec.workspace=ws;
+            if let Some(why)=spec.invalid(){return Err(why.into());}
+            let current=s.settings.get(&(pid,MATERIAL_KEY.into())).and_then(|v|if let Value::Pid(id)=v{Some(*id)}else{None});
+            spec.pid=current.filter(|id|s.settings.iter().all(|((other,k),v)|*other==pid || k.as_ref()!=MATERIAL_KEY || v!=&Value::Pid(*id))).unwrap_or_else(Pid::generate);
+            let material=spec.pid;ops.push(SceneOp::SetMaterial(Box::new(spec)));
+            ops.push(SceneOp::Setting{pid,key:MATERIAL_KEY.into(),value:Some(Value::Pid(material))});
+            
+        }
+        Op::Light{id,spec,at}=>{
+            if let Some(why)=spec.invalid(){return Err(why.into());}
+            let pid=id.unwrap_or_else(Pid::generate);let pos=WorldPos::from_units(at);
+            if id.is_some(){if !matches!(item(pid)?.content,Content::Light){return Err("Choose a light.".into());}ops.push(SceneOp::SetPlacement{pid,value:P::Pos(pos)});}
+            else{let mut p=Placement::new(pid,ws,Content::Light,pos,[36.,36.]);p.summary.title="Light".into();ops.push(add(p,vec![]));}
+            ops.push(SceneOp::SetSpatial{pid,spatial:Some(Box::new(Spatial::Light(spec)))});
+        }
+        Op::Terrain{id,effect,center:at}=>{
+            effect.compile()?;
+            let pid=id.unwrap_or_else(Pid::generate);
+            let pos=WorldPos::from_units([at[0],at[1],space.view3d.working_plane]);
+            if id.is_some(){item(pid)?;if !matches!(s.spatial.get(&pid),Some(Spatial::Terrain(_))){return Err("Choose a terrain effect.".into());}ops.push(SceneOp::SetPlacement{pid,value:P::Pos(pos)});}
+            else{let mut p=Placement::new(pid,ws,Content::Native{kind:TERRAIN_KIND.into()},pos,effect.extent.map(|n|n as f32*2.));p.summary.title=effect.name.as_str().into();ops.push(add(p,vec![]));}
+            let preset=match effect.preset {Preset::Hill=>TerrainPreset::Hill,Preset::Valley=>TerrainPreset::Valley,Preset::Slope=>TerrainPreset::Slope,Preset::Ring=>TerrainPreset::Ring,Preset::Formula=>TerrainPreset::Formula(effect.formula.into())};
+            let spec=TerrainEffectSpec{name:effect.name.into(),enabled:effect.enabled,preset,amplitude:effect.amplitude,radii:effect.extent,rotation:effect.rotation,falloff:effect.falloff};
+            ops.push(SceneOp::SetSpatial{pid,spatial:Some(Box::new(Spatial::Terrain(spec)))});
+        }
+        Op::DeleteTerrain(pid)=>{
+            item(pid)?;
+            if !matches!(s.spatial.get(&pid),Some(Spatial::Terrain(_))){return Err("Choose a terrain effect.".into());}
+            ops.push(SceneOp::RemovePlacement(pid));
+        }
+    }
+    Ok(ops)
+}

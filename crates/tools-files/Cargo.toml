@@ -12,6 +12,8 @@ description = "File tools on the content core: the file explorer, saved Commands
 [dependencies]
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
+# The keys of parts hosted from other tool crates (the Sands' part of the drop chooser).
+lince-tool-hosts = { path = "../tool-hosts" }
 rustc-hash = "=2.1.3"
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 

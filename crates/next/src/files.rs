@@ -74,8 +74,6 @@ pub mod key {
 /// The requester of files dropped on the bare canvas from another program (ED1): no element has
 /// this id; the Program's Stage side asks the grants for it, and the answer is heard here.
 pub const DROP_REQUESTER: ItemId = 0xFFFF_FF00;
-/// The size of an editable text Sand made from a drop (ED8).
-const TEXT_SAND: [f32; 2] = [480.0, 360.0];
 /// The size a file opens at in the code editor.
 const EDITOR_SIZE: [f32; 2] = [760.0, 560.0];
 /// The longest root name kept.
@@ -138,11 +136,16 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         // granted for reading; and native content dragged out of an element (the explorer's files).
         w.on_shell(Rc::new(|w: &mut World, ev: &ShellEvent| match ev {
             ShellEvent::FileGranted { item, grants } if *item == DROP_REQUESTER => {
+                // Where the files were dropped, as the Stage's side said when it asked for them.
+                let at = crate::sands::take_outside_drop(w);
                 if let Some(g) = grants.first() {
-                    dropped(w, Dropped::File { place: Arc::from(&*g.source), name: Arc::from(&*g.name) });
+                    dropped(w, Dropped::File { place: Arc::from(&*g.source), name: Arc::from(&*g.name) }, at);
                 }
             }
-            ShellEvent::FileRefused { item, reason } if *item == DROP_REQUESTER => w.notices.push(Arc::from(&**reason)),
+            ShellEvent::FileRefused { item, reason } if *item == DROP_REQUESTER => {
+                crate::sands::take_outside_drop(w);
+                w.notices.push(Arc::from(&**reason));
+            }
             ShellEvent::Dropped { at, data, .. } if at.over_item.is_none() => {
                 let what = data.iter().find_map(|d| match &d.data {
                     DragBytes::Grant(source) => Some(Dropped::File { place: Arc::from(&**source), name: Arc::from(place::name_of(source)) }),
@@ -150,7 +153,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
                     DragBytes::Bytes(_) => None,
                 });
                 if let Some(what) = what {
-                    dropped(w, what);
+                    dropped(w, what, Some(at.world));
                 }
             }
             _ => {}
@@ -159,11 +162,12 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     installed
 }
 
-/// Something was dropped on the canvas shown (ED1–ED3): the chooser opens, or says why not.
-fn dropped(w: &mut World, what: Dropped) {
+/// Something was dropped on the canvas shown (ED1–ED3), at `at` of its world when that is known:
+/// the chooser opens, or says why not. What is placed of it goes there.
+fn dropped(w: &mut World, what: Dropped, at: Option<[f64; 2]>) {
     let Some(i) = w.ext::<Installed>() else { return };
     let workspace = w.ext::<crate::store::Placing>().map_or(0, |p| p.canvas.get());
-    if let Err(why) = i.files.dropped(w, workspace, what) {
+    if let Err(why) = i.files.dropped(w, workspace, what, at) {
         w.notices.push(Arc::from(why));
     }
 }
@@ -172,6 +176,8 @@ fn dropped(w: &mut World, what: Dropped) {
 /// editable text Sand; an address opens the chooser; a picture or a document that came as data
 /// opens the chooser, which says what it needs. Posted by the Program's Stage side.
 pub fn canvas_drop(w: &mut World, mime: &str, bytes: &[u8]) {
+    // Where it was dropped, when the Stage's side said so with it.
+    let at = crate::sands::take_outside_drop(w);
     let textual = mime.starts_with("text/") || matches!(mime, "UTF8_STRING" | "STRING" | "TEXT");
     let what = if textual {
         let Ok(t) = std::str::from_utf8(bytes) else { return w.notices.push(Arc::from("Drop nonempty UTF-8 text of at most 16 KiB.")) };
@@ -191,25 +197,12 @@ pub fn canvas_drop(w: &mut World, mime: &str, bytes: &[u8]) {
             None => return w.notices.push(Arc::from("No Sand accepts what was dropped.")),
         }
     };
-    dropped(w, what);
+    dropped(w, what, at);
 }
 
-/// A composition of one text part: an editable text Sand (ED8).
-fn text_sand(w: &mut World, text: &str) {
-    use lince_components::composition::{Component, Composition, Document, Part, FORMAT};
-    let text: String = text.chars().take(drop::MAX_SAND_CHARS).collect();
-    let doc = Document {
-        format: FORMAT.to_string(),
-        composition: Composition { name: "Text".into(), parts: vec![Part { settings: Default::default(), id: "text".into(), position: [16, 16], size: [448, 328], component: Component::Text { text }, events: Vec::new() }], origin: None },
-    };
-    let Ok(body) = serde_json::to_string(&doc) else { return };
-    let placement = crate::adding::new_placement(Content::Native { kind: Text::from("composition") }, [0.0, 0.0], TEXT_SAND, "Text");
-    let settings = vec![(Text::from(crate::store::COMPOSITION_BODY), Value::Text(Text::from(body.as_str())))];
-    crate::store::add(w, vec![NewItem { placement, area: None, settings }]);
-}
-
-/// The user's choice for what was dropped (ED6–ED9): the element is placed at the centre of the
-/// view, as one user action.
+/// The user's choice for what was dropped (ED6–ED9): the element is placed where it was dropped
+/// (the centre of the view when that is not known), as one user action. A picture, a Link Sand
+/// and a 3D model are placed by the Sands' side, which hears the same event (`sands`).
 fn place_dropped(w: &mut World, choice: &PlaceDropped) {
     match (&choice.what, choice.choice) {
         (Dropped::File { place, name }, Choice::Show(Shape::Document)) | (Dropped::File { place, name }, Choice::Show(Shape::Text)) if !place.is_empty() => {
@@ -218,18 +211,19 @@ fn place_dropped(w: &mut World, choice: &PlaceDropped) {
             let as_document = choice.choice == Choice::Show(Shape::Document);
             let (kind, size, key) = if as_document { (DOCUMENT, document::SIZE, key::DOC_SOURCE) } else { ("editor", EDITOR_SIZE, crate::store::EDITOR_SOURCE) };
             let placement = crate::adding::new_placement(Content::Native { kind: Text::from(kind) }, [0.0, 0.0], size, name);
-            crate::store::add(w, vec![NewItem { placement, area: None, settings: vec![(Text::from(key), Value::Text(Text::from(&**place)))] }]);
+            crate::store::add_at(w, vec![NewItem { placement, area: None, settings: vec![(Text::from(key), Value::Text(Text::from(&**place)))] }], choice.at);
         }
         (Dropped::Link(url), Choice::Show(Shape::Document)) => {
             let placement = crate::adding::new_placement(Content::Native { kind: Text::from(DOCUMENT) }, [0.0, 0.0], document::SIZE, "Document");
-            crate::store::add(w, vec![NewItem { placement, area: None, settings: vec![(Text::from(key::DOC_SOURCE), Value::Text(Text::from(&**url)))] }]);
+            crate::store::add_at(w, vec![NewItem { placement, area: None, settings: vec![(Text::from(key::DOC_SOURCE), Value::Text(Text::from(&**url)))] }], choice.at);
         }
-        (Dropped::Text(text), Choice::EditableText) | (Dropped::Link(text), Choice::EditableText) => text_sand(w, text),
+        (Dropped::Text(text), Choice::EditableText) | (Dropped::Link(text), Choice::EditableText) => crate::sands::text_sand(w, text, choice.at),
         (Dropped::File { place, .. }, Choice::EditableText) if !place.is_empty() => {
             // The file's text, read through its grant: its first 4,096 characters become the Sand.
             let id = w.fetch(place, 1 << 20);
             let root = w.rt.root();
             let done = std::cell::Cell::new(false);
+            let at = choice.at;
             w.within(root, |w| {
                 w.effect(move |w| {
                     if done.get() {
@@ -238,7 +232,7 @@ fn place_dropped(w: &mut World, choice: &PlaceDropped) {
                     let Some(got) = w.fetched(id) else { return };
                     done.set(true);
                     w.untrack(|w| match got.as_deref().map(std::str::from_utf8) {
-                        Ok(Ok(text)) => text_sand(w, text),
+                        Ok(Ok(text)) => crate::sands::text_sand(w, text, at),
                         Ok(Err(_)) => w.notices.push(Arc::from("This file is not UTF-8 text")),
                         Err(why) => w.notices.push(why.clone()),
                     });

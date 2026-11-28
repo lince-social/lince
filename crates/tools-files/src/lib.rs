@@ -83,9 +83,10 @@ impl Files {
 
     /// Something was dropped on the canvas Stage workspace `workspace` shows (ED1–ED3): dropped
     /// text is placed at once, a file or a link opens the chooser; refused, with why, while a
-    /// choice is open.
-    pub fn dropped(&self, w: &mut World, workspace: u8, what: drop::Dropped) -> Result<(), &'static str> {
-        drop::dropped(w, &self.shared.chooser, workspace, what)
+    /// choice is open. `at`: where it was dropped, in the world of the canvas, when known: what
+    /// is placed goes there.
+    pub fn dropped(&self, w: &mut World, workspace: u8, what: drop::Dropped, at: Option<[f64; 2]>) -> Result<(), &'static str> {
+        drop::dropped(w, &self.shared.chooser, workspace, what, at)
     }
 
     /// The builder of an item of `kind`.

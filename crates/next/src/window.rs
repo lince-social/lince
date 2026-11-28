@@ -1243,6 +1243,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // The file tools (P-69): the file explorer, the Operation Sand, the Command Castle and the
         // document viewer from the store; a file the explorer opens placed in what shows it.
         crate::files::install(&mut c.w, effect_uids.clone());
+        // The Sands (P-69): the Square, the text Sands, the Image Sand and the Link Sand from the
+        // store; their part of the drop chooser, and what a drop becomes placed where it fell.
+        crate::sands::install(&mut c.w, crate::world3d::assets_dir(&lesson_dir));
         crate::drafts::keep(&mut c.w, saved_drafts, drafts_writer);
         crate::saving::install(&mut c.w, Some(adder.clone()));
         // F5: the items that show a Record with an effect show it (P-73).

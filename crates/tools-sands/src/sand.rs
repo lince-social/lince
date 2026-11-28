@@ -1,0 +1,495 @@
+//! The Sand (parity S, `PARITY.md`): a Square — empty space on the canvas, or a button that sends
+//! its event — with the text areas inside it. A Plain text Sand is a Square with one static
+//! area, an Editable text Sand one with an editable area; the text page of the edit panel adds
+//! more, each at its own place.
+//!
+//! **A Square drives others by named events** (`PORTING.md` §6), with plain payloads, so a
+//! composition hears and sends the same ones:
+//!
+//! | Event | Payload | Sent when |
+//! | --- | --- | --- |
+//! | the Square's own event (its setting) | its name | it is clicked |
+//! | [`TOGGLE_SQUARE`] | the name of the Squares to show or hide | a Square that toggles another is clicked; anything may send it |
+//! | [`SQUARE_SHOWN`], [`SQUARE_HIDDEN`] | the Square's name | a Square was toggled |
+//! | [`HOVERED_ON`], [`HOVERED_OFF`] | the Square's name | the pointer enters or leaves a Square that sends hover events |
+//!
+//! A Square hears [`TOGGLE_SQUARE`] from the moment it is declared, built or not, so one that was
+//! never in view is toggled too. Whether it is shown is runtime state, as every element's is.
+//!
+//! **What it keeps** — its name, its events, its areas and their text — lives apart from its rows
+//! ([`Store`]); the rows are built from it inside one effect, so a change of settings builds them
+//! again and typing does not. [`Store::version`] counts every change of what is saved, so the
+//! Program reads the settings only when they changed.
+
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{Dir, LayoutStyle, Overflow, Sizing, Visual};
+use lince_content::view_state::PerItem;
+use lince_content::vocab::{ItemId, Visible};
+use lince_content::world::{Builder, FieldBinding, World};
+use lince_controls::look::{self, BORDER, HOVER_TINT, INK, SURFACE};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// The size of a Square from the store, and of a text Sand (S1, S20).
+pub const SQUARE_SIZE: [f32; 2] = [240.0, 180.0];
+pub const TEXT_SAND_SIZE: [f32; 2] = [248.0, 184.0];
+/// The size of an editable text Sand made from a drop (the file tools' ED8).
+pub const DROPPED_TEXT_SIZE: [f32; 2] = [480.0, 360.0];
+/// The most text areas a Sand has, and the most characters each holds (S22).
+pub const MAX_AREAS: usize = 128;
+pub const MAX_CHARS: usize = 4096;
+/// The longest name of a Square or of an event.
+pub const MAX_NAME_BYTES: usize = 128;
+/// The space between the Sand's edge and an area that fills it.
+pub const INSET: f32 = 16.0;
+/// The text's size.
+pub const TEXT_SIZE: f32 = 22.0;
+/// The least height of a Sand that grows with its text.
+pub const MIN_HEIGHT: f32 = 48.0;
+/// The accessible names (S3, S21, S23).
+pub const SQUARE: &str = "Square";
+pub const STATIC_TEXT: &str = "Text in Sand";
+pub const EDITABLE_TEXT: &str = "Editable text in Sand";
+
+/// Shows or hides every Square named by the payload (`Arc<str>`).
+pub const TOGGLE_SQUARE: &str = "toggle-square";
+/// A Square was shown, or hidden, by [`TOGGLE_SQUARE`]; the payload is its name (`Arc<str>`).
+pub const SQUARE_SHOWN: &str = "square-shown";
+pub const SQUARE_HIDDEN: &str = "square-hidden";
+/// The pointer entered, or left, a Square that sends hover events; the payload is its name.
+pub const HOVERED_ON: &str = "sand-hovered-on";
+pub const HOVERED_OFF: &str = "sand-hovered-off";
+
+/// What a text area does with text taller than it (the Sand's setting "Overflow").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextOverflow {
+    /// The area keeps its height and scrolls.
+    #[default]
+    Scroll,
+    /// The area, and the Sand with it, is as tall as the text.
+    Grow,
+}
+
+/// One text area of a Sand.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextArea {
+    pub editable: bool,
+    /// Where it is inside the Sand: x, y, width, height from the Sand's top left corner, in
+    /// logical px. `None`: it fills the Sand, [`INSET`] from its edges.
+    pub rect: Option<[f32; 4]>,
+    /// "Wrap text": lines break at the area's width; off, they keep their length and the area
+    /// scrolls sideways.
+    pub wrap: bool,
+    pub overflow: TextOverflow,
+    pub text: Arc<str>,
+}
+
+impl TextArea {
+    /// A new area that fills the Sand.
+    pub fn new(editable: bool, text: &str) -> TextArea {
+        TextArea { editable, rect: None, wrap: true, overflow: TextOverflow::Scroll, text: cut(text) }
+    }
+
+    /// A new area the text page adds at its starting place (S24).
+    pub fn placed(editable: bool) -> TextArea {
+        TextArea { rect: Some([16.0, 16.0, 216.0, 152.0]), ..TextArea::new(editable, "") }
+    }
+
+    /// Whether it can be kept: its place finite and inside 100,000 px, its size at least 1 px,
+    /// its text within [`MAX_CHARS`].
+    pub fn valid(&self) -> bool {
+        self.rect.is_none_or(|[x, y, w, h]| [x, y].iter().all(|v| v.is_finite() && (0.0..=100_000.0).contains(v)) && [w, h].iter().all(|v| v.is_finite() && (1.0..=100_000.0).contains(v)))
+            && !(self.text.len() > MAX_CHARS && self.text.chars().count() > MAX_CHARS)
+            && !self.text.contains('\0')
+    }
+}
+
+/// The first [`MAX_CHARS`] characters of `text`.
+pub fn cut(text: &str) -> Arc<str> {
+    match text.char_indices().nth(MAX_CHARS) {
+        Some((at, _)) => Arc::from(&text[..at]),
+        None => Arc::from(text),
+    }
+}
+
+/// A name or an event's name as it is kept: trimmed, at most [`MAX_NAME_BYTES`], no control
+/// characters; anything else is no name.
+pub fn name(text: &str) -> Arc<str> {
+    let t = text.trim();
+    if t.len() > MAX_NAME_BYTES || t.chars().any(char::is_control) { Arc::from("") } else { Arc::from(t) }
+}
+
+/// A Sand's settings.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SandDef {
+    /// Its name: what its events carry, and what [`TOGGLE_SQUARE`] names. Empty: it has none, and
+    /// nothing toggles it.
+    pub name: Arc<str>,
+    /// The named event a click sends, with the Square's name. Empty: none.
+    pub event: Arc<str>,
+    /// The name of the Squares a click shows or hides. Empty: none.
+    pub toggles: Arc<str>,
+    /// Whether the pointer entering and leaving it sends [`HOVERED_ON`] and [`HOVERED_OFF`].
+    pub hover: bool,
+    pub areas: Vec<TextArea>,
+}
+
+impl SandDef {
+    /// The store's Square: empty space (S1).
+    pub fn square() -> SandDef {
+        SandDef::default()
+    }
+
+    /// The store's Plain text Sand (S20).
+    pub fn plain_text() -> SandDef {
+        SandDef { areas: vec![TextArea::new(false, "Text")], ..SandDef::default() }
+    }
+
+    /// The store's Editable text Sand, holding `text` (S21).
+    pub fn editable_text(text: &str) -> SandDef {
+        SandDef { areas: vec![TextArea::new(true, text)], ..SandDef::default() }
+    }
+
+    /// Whether a click does anything: it is a button then.
+    pub fn is_button(&self) -> bool {
+        !self.event.is_empty() || !self.toggles.is_empty()
+    }
+
+    /// The settings as they can be kept: names cleaned, areas that cannot be kept left out, at
+    /// most [`MAX_AREAS`].
+    pub fn cleaned(mut self) -> SandDef {
+        self.name = name(&self.name);
+        self.event = name(&self.event);
+        self.toggles = name(&self.toggles);
+        self.areas.retain(TextArea::valid);
+        self.areas.truncate(MAX_AREAS);
+        self
+    }
+}
+
+/// The areas as the saved scene holds them: a JSON array of
+/// `{"editable","rect","wrap","overflow","text"}`.
+pub fn areas_json(areas: &[TextArea]) -> String {
+    let list: Vec<serde_json::Value> = areas
+        .iter()
+        .map(|a| {
+            serde_json::json!({
+                "editable": a.editable,
+                "rect": a.rect.map(|r| r.to_vec()),
+                "wrap": a.wrap,
+                "overflow": match a.overflow { TextOverflow::Scroll => "scroll", TextOverflow::Grow => "grow" },
+                "text": &*a.text,
+            })
+        })
+        .collect();
+    serde_json::Value::Array(list).to_string()
+}
+
+/// The areas of a saved JSON array: one that does not read, or cannot be kept, is left out; at
+/// most [`MAX_AREAS`] come back.
+pub fn areas_from_json(json: &str) -> Vec<TextArea> {
+    let Ok(serde_json::Value::Array(list)) = serde_json::from_str::<serde_json::Value>(json) else { return Vec::new() };
+    list.iter()
+        .filter_map(|v| {
+            let rect = match v.get("rect") {
+                None | Some(serde_json::Value::Null) => None,
+                Some(r) => {
+                    let r = r.as_array().filter(|r| r.len() == 4)?;
+                    let n = |i: usize| r[i].as_f64().map(|v| v as f32);
+                    Some([n(0)?, n(1)?, n(2)?, n(3)?])
+                }
+            };
+            let area = TextArea {
+                editable: v.get("editable").and_then(serde_json::Value::as_bool).unwrap_or(false),
+                rect,
+                wrap: v.get("wrap").and_then(serde_json::Value::as_bool).unwrap_or(true),
+                overflow: if v.get("overflow").and_then(serde_json::Value::as_str) == Some("grow") { TextOverflow::Grow } else { TextOverflow::Scroll },
+                text: Arc::from(v.get("text").and_then(serde_json::Value::as_str).unwrap_or("")),
+            };
+            area.valid().then_some(area)
+        })
+        .take(MAX_AREAS)
+        .collect()
+}
+
+/// What a Sand keeps apart from its rows.
+struct Kept {
+    def: Rc<RefCell<SandDef>>,
+    /// What "Reset" gives back: the settings it was declared with.
+    start: SandDef,
+    /// Counts every change of what is saved.
+    version: Cell<u64>,
+    /// Marked when the rows must be built again (a setting changed, not typing).
+    shape: Signal<u32>,
+    /// Whether [`TOGGLE_SQUARE`] left it shown.
+    shown: Rc<Cell<bool>>,
+}
+
+impl Kept {
+    fn changed(&self) {
+        self.version.set(self.version.get().wrapping_add(1));
+    }
+
+    /// The text typed into area `index`.
+    fn typed(&self, index: usize, text: &Arc<str>) {
+        let mut d = self.def.borrow_mut();
+        if let Some(a) = d.areas.get_mut(index)
+            && a.text != *text
+        {
+            a.text = text.clone();
+            drop(d);
+            self.changed();
+        }
+    }
+}
+
+/// The Sands' kept state, by item.
+#[derive(Default)]
+pub struct Store {
+    kept: PerItem<Kept>,
+}
+
+impl std::fmt::Debug for Store {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("sand::Store").field("items", &self.kept.items()).finish()
+    }
+}
+
+fn send(w: &mut World, event: &str, payload: &Arc<str>) {
+    let (root, name) = (w.rt.root(), w.rt.event_name(event));
+    w.emit(root, name, Rc::new(payload.clone()));
+}
+
+impl Store {
+    /// The kept state of `item`, made from `def` the first time: from then on it hears
+    /// [`TOGGLE_SQUARE`], built or not.
+    fn keep(&self, w: &mut World, item: ItemId, def: &SandDef) -> Rc<Kept> {
+        self.kept.get_or_make(w, item, |w| {
+            let start = def.clone().cleaned();
+            let (kept, shown) = (Rc::new(RefCell::new(start.clone())), Rc::new(Cell::new(true)));
+            let (d, s) = (kept.clone(), shown.clone());
+            let toggle = w.rt.event_name(TOGGLE_SQUARE);
+            w.listen(toggle, move |w, msg| {
+                let Some(target) = msg.payload.downcast_ref::<Arc<str>>() else { return };
+                if target.is_empty() || **target != *d.borrow().name {
+                    return;
+                }
+                let showing = !s.get();
+                s.set(showing);
+                w.set_visible(item, Visible::Shown(showing));
+                // A hidden Square gives the keyboard up.
+                if !showing && w.focus.is_some_and(|(focused, _)| focused == item) {
+                    w.set_focus(None);
+                }
+                send(w, if showing { SQUARE_SHOWN } else { SQUARE_HIDDEN }, target);
+            });
+            Kept { def: kept, start, version: Cell::new(0), shape: w.signal(0), shown }
+        })
+    }
+
+    /// Declares `item` as a Sand with `def`: its kept state is made now, and its builder given.
+    pub fn declare(self: &Rc<Self>, w: &mut World, item: ItemId, def: SandDef) -> Builder {
+        self.keep(w, item, &def);
+        sand(self.clone(), def)
+    }
+
+    /// The settings of `item` now.
+    pub fn settings(&self, w: &World, item: ItemId) -> Option<SandDef> {
+        self.kept.get(w, item).map(|k| k.def.borrow().clone())
+    }
+
+    /// How many times what `item` saves has changed.
+    pub fn version(&self, w: &World, item: ItemId) -> Option<u64> {
+        self.kept.get(w, item).map(|k| k.version.get())
+    }
+
+    /// Whether `item` is shown, as [`TOGGLE_SQUARE`] left it.
+    pub fn shown(&self, w: &World, item: ItemId) -> Option<bool> {
+        self.kept.get(w, item).map(|k| k.shown.get())
+    }
+
+    /// Changes the settings of `item` (the Sand's settings panel and the text page): `change`
+    /// gets them, what it leaves is cleaned and kept, and the rows are built again. False for an
+    /// item that is no Sand.
+    pub fn change(&self, w: &mut World, item: ItemId, change: impl FnOnce(&mut SandDef)) -> bool {
+        let Some(k) = self.kept.get(w, item) else { return false };
+        let mut next = k.def.borrow().clone();
+        change(&mut next);
+        let next = next.cleaned();
+        if *k.def.borrow() == next {
+            return true;
+        }
+        *k.def.borrow_mut() = next;
+        k.changed();
+        let shape = w.peek(k.shape).unwrap_or(0);
+        w.set(k.shape, shape.wrapping_add(1));
+        true
+    }
+
+    /// "Reset": the settings `item` was declared with, its text as it is (S28).
+    pub fn reset(&self, w: &mut World, item: ItemId) -> bool {
+        let Some(k) = self.kept.get(w, item) else { return false };
+        let start = k.start.clone();
+        self.change(w, item, move |d| {
+            let texts: Vec<Arc<str>> = d.areas.iter().map(|a| a.text.clone()).collect();
+            *d = start;
+            for (a, text) in d.areas.iter_mut().zip(texts) {
+                a.text = text;
+            }
+        })
+    }
+
+    pub fn forget(&self, w: &mut World, item: ItemId) {
+        self.kept.forget(w, item);
+    }
+}
+
+/// The Square's look at rest, and under the pointer when it is a button.
+fn square_visual(hovered: bool) -> Visual {
+    Visual { fill: if hovered { HOVER_TINT } else { SURFACE }, border: 1.0, border_colour: BORDER, radius: 4.0, shadow: None }
+}
+
+/// The builder of a Sand.
+pub fn sand(store: Rc<Store>, def: SandDef) -> Builder {
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        let k = store.keep(w, item, &def);
+        // Everything is built from the kept settings, again when one of them changes.
+        w.effect(move |w| {
+            let _ = w.get(k.shape);
+            let k = k.clone();
+            w.untrack(move |w| build(w, item, root, &k));
+        });
+    })
+}
+
+/// The Sand's rows from its kept settings: the Square, then each text area.
+fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
+    let d = k.def.borrow().clone();
+    // A Sand with an area that grows is as tall as its text: the Stage follows its height.
+    let grows = d.areas.iter().any(|a| a.overflow == TextOverflow::Grow);
+    let height = if grows { Sizing::Fit } else { Sizing::Fill(1.0) };
+    w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(height));
+    let frame = w.node(root, NodeKind::Box, LayoutStyle { dir: Dir::Free, min: [0.0, if grows { MIN_HEIGHT } else { 0.0 }], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(height) }, square_visual(false));
+    let button = d.is_button();
+    let label: Arc<str> = if d.name.is_empty() { Arc::from(SQUARE) } else { d.name.clone() };
+    if button {
+        let (name, event, toggles) = (d.name.clone(), d.event.clone(), d.toggles.clone());
+        look::make_button(w, frame, Some(label), move |w| {
+            if !event.is_empty() {
+                send(w, &event, &name);
+            }
+            if !toggles.is_empty() {
+                send(w, TOGGLE_SQUARE, &toggles);
+            }
+        });
+    } else {
+        // Empty space is still the element's body: a press selects and moves it in edit mode.
+        look::block_input(w, frame);
+        w.semantics(frame, Semantics { role: Role::Group, name: Some(label), ..Default::default() });
+    }
+    if button || d.hover {
+        let (name, hover) = (d.name.clone(), d.hover);
+        w.on_hover(frame, move |w, n, on| {
+            if button {
+                w.set_visual(n, square_visual(on));
+            }
+            if hover {
+                send(w, if on { HOVERED_ON } else { HOVERED_OFF }, &name);
+            }
+        });
+    }
+    for (index, a) in d.areas.iter().enumerate() {
+        area(w, frame, k, index, a);
+    }
+    let _ = item;
+}
+
+/// One text area under the Square: a scroll container at its place, its text inside.
+fn area(w: &mut World, frame: NodeIdx, k: &Rc<Kept>, index: usize, a: &TextArea) {
+    let grow = a.overflow == TextOverflow::Grow;
+    let (at, size, pad) = match a.rect {
+        Some([x, y, width, height]) => ([x, y], [Sizing::Fixed(width), Sizing::Fixed(height)], 0.0),
+        None => ([0.0, 0.0], [Sizing::Fill(1.0), Sizing::Fill(1.0)], INSET),
+    };
+    // Its height is the text's when it grows (never less than its own), else its own, scrolled.
+    let least = match (grow, a.rect) {
+        (true, Some([.., height])) => height,
+        _ => 0.0,
+    };
+    let host = w.node(
+        frame,
+        NodeKind::Scroll,
+        LayoutStyle {
+            dir: Dir::Column,
+            free_pos: at,
+            size: [size[0], if grow { Sizing::Fit } else { size[1] }],
+            min: [0.0, least],
+            padding: [pad; 4],
+            // Unwrapped lines scroll sideways; text taller than a fixed area scrolls.
+            overflow: [if a.wrap { Overflow::Clip } else { Overflow::Scroll }, if grow { Overflow::Clip } else { Overflow::Scroll }],
+            ..LayoutStyle::default()
+        },
+        Visual::NONE,
+    );
+    let line = LayoutStyle::default().w(Sizing::Fill(1.0));
+    if a.editable {
+        let field = w.field(host, line, Visual::NONE, look::text(TEXT_SIZE, INK), FieldBinding::Local, true);
+        w.semantics(field, Semantics { role: Role::TextInput, name: Some(EDITABLE_TEXT.into()), ..Default::default() });
+        if let Some(fs) = w.fields.get_mut(&field) {
+            fs.field.max_chars = MAX_CHARS;
+        }
+        if !a.text.is_empty() {
+            w.set_field_text(field, &a.text);
+        }
+        // What is typed is kept at once: it is what the Sand saves, and what it is built from
+        // when it comes back into view.
+        let k = k.clone();
+        w.effect(move |w| {
+            if let Some((text, _)) = w.field_value(field) {
+                k.typed(index, &text);
+            }
+        });
+    } else {
+        let text = w.label(host, line, look::text(TEXT_SIZE, INK), &a.text);
+        w.semantics(text, Semantics { role: Role::Label, name: Some(STATIC_TEXT.into()), ..Default::default() });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn areas_round_trip_and_bad_ones_are_left_out() {
+        let areas = vec![
+            TextArea::new(false, "Plain \"text\"\nline two"),
+            TextArea { wrap: false, overflow: TextOverflow::Grow, ..TextArea::placed(true) },
+        ];
+        assert_eq!(areas_from_json(&areas_json(&areas)), areas, "S26");
+        assert!(areas_from_json("not json").is_empty() && areas_from_json("{}").is_empty());
+        // A place outside the bounds, a size under 1 px and a rect of three numbers are left out.
+        let bad = r#"[{"rect":[-1,0,10,10],"text":"a"},{"rect":[0,0,0.5,10],"text":"b"},{"rect":[0,0,10],"text":"c"},{"text":"kept"}]"#;
+        let got = areas_from_json(bad);
+        assert_eq!(got.len(), 1);
+        assert_eq!((&*got[0].text, got[0].editable, got[0].wrap, got[0].overflow, got[0].rect), ("kept", false, true, TextOverflow::Scroll, None));
+        let many = format!("[{}]", vec![r#"{"text":"x"}"#; MAX_AREAS + 8].join(","));
+        assert_eq!(areas_from_json(&many).len(), MAX_AREAS, "S22");
+    }
+
+    #[test]
+    fn text_and_names_keep_their_limits() {
+        let long = "é".repeat(MAX_CHARS + 10);
+        assert_eq!(cut(&long).chars().count(), MAX_CHARS);
+        assert!(TextArea::new(true, &long).valid(), "a new area takes the first 4,096 characters");
+        assert!(!TextArea { text: Arc::from(long.as_str()), ..TextArea::new(true, "") }.valid());
+        assert_eq!(&*name("  reply  "), "reply");
+        assert_eq!(&*name(&"n".repeat(MAX_NAME_BYTES + 1)), "");
+        assert_eq!(&*name("a\nb"), "");
+        let def = SandDef { name: " a ".into(), event: "x\0".into(), toggles: "b".into(), hover: false, areas: vec![TextArea { rect: Some([f32::NAN, 0.0, 1.0, 1.0]), ..TextArea::new(false, "") }] }.cleaned();
+        assert_eq!((&*def.name, &*def.event, &*def.toggles, def.areas.len()), ("a", "", "b", 0));
+        assert!(def.is_button() && !SandDef::square().is_button());
+        assert_eq!((SandDef::plain_text().areas.len(), SandDef::editable_text("hi").areas[0].editable), (1, true));
+    }
+}

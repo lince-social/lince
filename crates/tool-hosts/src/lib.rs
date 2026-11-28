@@ -252,3 +252,27 @@ pub struct FioteBalloon(pub Rc<dyn Fn(&mut World, NodeIdx) -> NodeIdx>);
 pub type ThreadSelected = Rc<dyn Fn(&mut World, RecordId)>;
 pub type ThreadSection = dyn Fn(&mut World, NodeIdx, RecordId, Option<RecordId>, ThreadSelected);
 pub struct ThreadsAt(pub Rc<ThreadSection>);
+
+/// The call of the preview of something dropped: `(world, parent, source, name)` builds it under
+/// `parent` for the source to fetch (a granted file's, or an address) and the name to show.
+pub type ForDropped = dyn Fn(&mut World, NodeIdx, &str, &str);
+
+/// The Sands' part of the file tools' drop chooser (Sands' M30–M32). Installed, the chooser
+/// offers the Image Sand for a dropped picture and the Link Sand for a dropped address, and
+/// `(world, parent, source, name)` builds what was dropped as a preview under the chooser's card
+/// (a picture; nothing for anything else). With none installed the chooser says those Sands are
+/// not available. What the user chooses is placed by the Program, which hears the chooser's event.
+#[derive(Clone)]
+pub struct DroppedSands(pub Rc<ForDropped>);
+
+impl std::fmt::Debug for DroppedSands {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DroppedSands")
+    }
+}
+
+/// A dropped 3D model can be placed (the file tools' drop chooser offers "3D model" then): the
+/// Program installs it when its import of a dropped model is wired. A marker, with no call: the
+/// Program places the model when it hears the chooser's event.
+#[derive(Clone, Copy, Debug)]
+pub struct DroppedModels;

@@ -97,7 +97,9 @@ pub type SpatialDone = Box<dyn FnOnce(&mut World, bool) + Send>;
 
 /// What the Stage thread does for the Program.
 enum Job {
-    Add(Request),
+    /// A request, and where its items' offsets start from when not the centre of its view (a
+    /// drop's point in the canvas's world).
+    Add(Request, Option<[f64; 2]>),
     /// The persistent ids of these items' placements (`None`: not saved), handed to the closure on
     /// the Stage thread (it only sends them on).
     Pids { items: Vec<ItemId>, then: Pids },
@@ -167,7 +169,19 @@ impl Adder {
 
     /// Hands `request` to the Stage thread; false when the Stage has stopped.
     pub fn send(&self, request: Request) -> bool {
-        self.job(Job::Add(request))
+        self.job(Job::Add(request, None))
+    }
+
+    /// [`Adder::send`], with the items' offsets starting from `at` of the canvas's world (where
+    /// something was dropped) instead of the centre of the request's view.
+    pub fn send_at(&self, at: Option<[f64; 2]>, request: Request) -> bool {
+        self.job(Job::Add(request, at))
+    }
+
+    /// Where another program's drag was just dropped on the bare canvas, for the Content side to
+    /// place what comes of it there (`sands::outside_drop_at`).
+    pub fn drop_point(poster: &Poster, at: [f64; 2]) {
+        poster.post(move |w: &mut World| crate::sands::outside_drop_at(w, at));
     }
 
     /// Looks up the persistent ids of `items` on the Stage thread and hands them to `then` there.
@@ -560,7 +574,7 @@ impl Ext {
         while matches!(self.wake.read(&mut buf), Ok(n) if n > 0) {}
         while let Ok(job) = self.rx.try_recv() {
             match job {
-                Job::Add(request) => self.carry_out(stage, request),
+                Job::Add(request, at) => self.carry_out(stage, request, at),
                 Job::Pids { items, then } => then(items.iter().map(|&i| stage.item_pid(i)).collect()),
                 Job::Granted { requester, grants } => stage.file_granted(requester, grants),
                 Job::Refused { requester, reason } => stage.file_refused(requester, reason),
@@ -786,9 +800,9 @@ impl Ext {
         }
     }
 
-    fn carry_out<H: Host>(&mut self, stage: &mut Stage<H>, request: Request) {
+    fn carry_out<H: Host>(&mut self, stage: &mut Stage<H>, request: Request, at: Option<[f64; 2]>) {
         let Request { items, groups, view, poster, done, world } = request;
-        let centre = stage.view_camera(view).map_or([0.0, 0.0], |(c, _)| c);
+        let centre = at.filter(|p| p.iter().all(|v| v.is_finite())).unwrap_or_else(|| stage.view_camera(view).map_or([0.0, 0.0], |(c, _)| c));
         // Into the workspace the canvas shows (P-44); in a spatial one each item stands at its 3D
         // pose with its slab's depth, as it will after a restart (P-47).
         let canvas = stage.shown_workspace(0).or_else(|| self.spaces.first()).unwrap_or(0);
@@ -938,11 +952,17 @@ impl<H: Host> StageExtension<H> for Ext {
             // Files dropped onto elements: minted for reading on the grants thread (P-38), never
             // kept.
             let dropped = p.take_dropped();
+            // Where the drop landed goes first, so what Content places of it goes there.
+            let drops = p.take_canvas_drops();
+            if (!dropped.is_empty() || !drops.is_empty())
+                && let (Some(at), Some(poster)) = (p.take_drop_at(), self.content.as_ref())
+            {
+                Adder::drop_point(poster, at);
+            }
             if let Some(g) = self.grants.as_ref().filter(|_| !dropped.is_empty()) {
                 g.gestures(dropped.into_iter().map(|gesture| crate::grants::Asked { gesture, requester: None }).collect());
             }
             // What else was dropped on the bare canvas (`files`): Content makes of it what it can.
-            let drops = p.take_canvas_drops();
             if let Some(poster) = self.content.as_ref() {
                 for (mime, bytes) in drops {
                     poster.post(move |w| crate::files::canvas_drop(w, &mime, &bytes));

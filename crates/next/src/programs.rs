@@ -398,6 +398,9 @@ pub struct Programs {
     file_grants: FileGrantsSlot,
     /// The element a program's drag was released over (off every window), until its drop is read.
     drop_on: Option<lince_wire::ItemId>,
+    /// Where the last drag released off every window, in the world of the canvas: what the drop
+    /// becomes is placed there ([`Programs::take_drop_at`]).
+    drop_at: Option<[f64; 2]>,
     /// Files dropped onto elements, for the Program's grants (read only; [`Programs::take_dropped`]).
     dropped: Vec<lince_stage::shell::files::FileGesture>,
     /// What else was dropped on the bare canvas, with its type, for Content
@@ -724,7 +727,7 @@ impl Programs {
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -799,6 +802,11 @@ impl Programs {
     /// an address, a picture as data), with its type: Content makes of it what it can (`files`).
     pub fn take_canvas_drops(&mut self) -> Vec<(String, Vec<u8>)> {
         std::mem::take(&mut self.canvas_drops)
+    }
+
+    /// Where the last drag released off every window, in the world of the canvas, once.
+    pub fn take_drop_at(&mut self) -> Option<[f64; 2]> {
+        self.drop_at.take()
     }
 
     /// Where the Program puts its engine's file grants once the backend is open: a dropped
@@ -1483,9 +1491,10 @@ impl<H: Host> StageExtension<H> for Programs {
                     self.comp.pointer_motion(target, ms);
                     continue;
                 }
-                ProgramEv::DragRelease { over, local, button, item, .. } => {
+                ProgramEv::DragRelease { over, local, button, item, world, .. } => {
                     // Off every window, the element under the release takes the drop's files.
                     self.drop_on = if over.is_none() { *item } else { None };
+                    self.drop_at = if over.is_none() { Some(*world) } else { None };
                     let target = self.drag_target(*over, *local);
                     self.comp.pointer_motion(target, ms);
                     self.comp.pointer_button(*button, false, ms);

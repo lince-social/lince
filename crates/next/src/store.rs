@@ -49,7 +49,7 @@ pub struct Entry {
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
 /// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
 /// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
-pub const KINDS: [Entry; 26] = [
+pub const KINDS: [Entry; 31] = [
     crate::fiote::ENTRY,
     crate::spaces::tools::ENTRY,
     crate::spaces::tools::CELL_ENTRY,
@@ -76,6 +76,12 @@ pub const KINDS: [Entry; 26] = [
     Entry { kind: crate::files::OPERATION, name: "Operation", description: "Set a Record's quantity to zero by its @slug, or run a /command.", size: lince_tools_files::operation::SIZE, group: StoreGroup::Sands },
     Entry { kind: crate::files::COMMAND, name: "Command Castle", description: "A saved shell script: edit it, run it on this machine, and read its recent runs.", size: lince_tools_files::command::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::files::DOCUMENT, name: "Document Viewer Castle", description: "Read PDF and EPUB books and keep your place across restarts.", size: lince_tools_files::document::SIZE, group: StoreGroup::Castles },
+    // The Sands (`sands`): the Square, the text Sands, the Image Sand and the Link Sand.
+    crate::sands::ENTRIES[0],
+    crate::sands::ENTRIES[1],
+    crate::sands::ENTRIES[2],
+    crate::sands::ENTRIES[3],
+    crate::sands::ENTRIES[4],
     Entry { kind: crate::records::PROTEIN, name: "Protein Castle", description: "Build a query and browse live results.", size: lince_tools_records::protein::SIZE, group: StoreGroup::Castles },
     // The Relation Castle (`records`, RL1): an Area of Influence, placed by `records::relation_area`.
     Entry { kind: crate::records::RELATION, name: "Relation Castle", description: "Connected Records pull toward one another, settle around their spawn center and repel overlapping cards.", size: crate::records::RELATION_SIZE, group: StoreGroup::Castles },
@@ -105,7 +111,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 11] = [crate::fiote::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
+pub const TOOLS: [ToolKinds; 12] = [crate::sands::TOOLS, crate::fiote::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -417,7 +423,13 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
 
 /// Adds `items` at the centre of the view through the Stage thread; Content declares each once it
 /// is placed.
-pub fn add(w: &mut World, mut items: Vec<NewItem>) -> bool {
+pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {
+    add_at(w, items, None)
+}
+
+/// [`add`], with the items' offsets starting from `at` of the canvas's world (where something was
+/// dropped) instead of the view's centre.
+pub fn add_at(w: &mut World, mut items: Vec<NewItem>, at: Option<[f64; 2]>) -> bool {
     let Some(p) = w.ext::<Placing>() else { return false };
     let Some(adder) = p.adder.clone() else { return false };
     if let Some(source) = crate::workspace::active(w).and_then(|pid| crate::practice::source(w, pid)) {
@@ -428,7 +440,7 @@ pub fn add(w: &mut World, mut items: Vec<NewItem>) -> bool {
         }
     }
     let kept = items.clone();
-    adder.send(Request {
+    adder.send_at(at, Request {
         items,
         groups: Vec::new(),
         world: Default::default(),

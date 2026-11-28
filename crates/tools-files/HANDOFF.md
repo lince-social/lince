@@ -34,8 +34,8 @@ The file tools on the content core (the Files workstream, round 1, 28 November):
 1. **Run the tests** of this crate, of `crates/next/src/files.rs` and of `crates/next/src/adapter/files.rs` (two of the adapter's use a temporary folder).
 2. **Try each tool once in `lince-next`.** Most likely to need a correction, because they could not be seen: the grid's cells per row and the list rebuilt on a resize (`explorer::list_host`); the Operation Sand's height following its suggestions; the document viewer's sideways scroll at a zoom above 1 (a list inside a box that scrolls on x) and where a document reopens (`document::Store::strip` reads the list's live rows); the terminal view of a run's output inside the scrolling history.
 3. **`file-moved`** (the explorer sends it after a rename or a move) has no listener: an editor showing the old place should follow it (`DocStore` has no re-key yet; the editor is `crates/tools-ide`'s now).
-4. **An item's place at a drop**: what a drop places goes to the centre of the view, like every addition; the drop's point (`DropAt::world`) is not used.
-5. **Pictures and 3D models dropped**: the chooser says they are not available. When the media tools have an Image Sand and the spaces tools an import by grant, add their arms in `files::place_dropped` and take the shapes out of `drop::Shape::unavailable`.
+4. **An item's place at a drop**: done by the Sands workstream (28 November) — what a drop places goes where it was dropped (`PlaceDropped::at`, `store::add_at`; `crates/tools-sands/HANDOFF.md`, "A drop's point").
+5. **Pictures, links and 3D models dropped**: done by the Sands workstream — the chooser offers the Image Sand, the Link Sand and the 3D model when the Program installed `lince_tool_hosts::DroppedSands` and `DroppedModels`, and shows a dropped picture's preview; `crates/next/src/sands.rs` places them (it hears `place-dropped` beside `files.rs`). Dropped text is the Sands' Editable text Sand now, no longer a composition.
 
 ## Waits on the backend
 

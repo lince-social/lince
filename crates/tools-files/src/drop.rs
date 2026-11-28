@@ -8,6 +8,11 @@
 //! Program places the element. A dropped file is a grant for reading (`05u` #40): the chooser
 //! and what it places hold the grant's place, never a path. Dropped text is placed at once as an
 //! editable text Sand.
+//!
+//! The Image Sand and the Link Sand are the Sands' (`lince-tools-sands`), hosted through
+//! `lince_tool_hosts::DroppedSands`: with it installed the chooser offers them and shows a dropped
+//! picture's preview; without it, it says they are not available. What is placed goes where it
+//! was dropped ([`PlaceDropped::at`]).
 
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -84,13 +89,14 @@ impl Shape {
         }
     }
 
-    /// Why the shape cannot be placed yet, when it cannot: its element is another tool family's
-    /// and is not on the new core yet.
-    pub fn unavailable(self) -> Option<&'static str> {
+    /// Why the shape cannot be placed, when it cannot: its element is another tool family's.
+    /// `sands`: the Sands are installed (`lince_tool_hosts::DroppedSands`), `models`: so is the
+    /// import of a dropped 3D model (`lince_tool_hosts::DroppedModels`).
+    pub fn unavailable(self, sands: bool, models: bool) -> Option<&'static str> {
         match self {
-            Shape::Image => Some("The Image Sand is not available here yet."),
-            Shape::Model => Some("Importing a 3D model by a drop is not available here yet."),
-            Shape::Document | Shape::Text => None,
+            Shape::Image if !sands => Some("The Image Sand is not available here yet."),
+            Shape::Model if !models => Some("Importing a 3D model by a drop is not available here yet."),
+            _ => None,
         }
     }
 }
@@ -160,25 +166,31 @@ pub enum Choice {
     /// As an editable text Sand: a text file's first 4,096 characters, a dropped text, or a
     /// link's address.
     EditableText,
+    /// A dropped address as a Link Sand: the address, with "Open in browser".
+    Link,
 }
 
 /// What [`PLACE_DROPPED`] carries.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PlaceDropped {
     pub what: Dropped,
     pub choice: Choice,
+    /// Where it was dropped, in the world of the canvas; `None`: the centre of the view.
+    pub at: Option<[f64; 2]>,
 }
 
 /// One button of the chooser: its caption and what it chooses.
 pub type Offer = (String, Choice);
 
 /// What the chooser says and offers for `what` (ED4–ED9): a line about it, and its choices.
-pub fn offers(what: &Dropped) -> (String, Vec<Offer>) {
+/// `sands`, `models`: whether the Sands and the model import are installed
+/// ([`Shape::unavailable`]).
+pub fn offers(what: &Dropped, sands: bool, models: bool) -> (String, Vec<Offer>) {
     match what {
         // A picture or a document that came as data, without its file: nothing reads it yet.
         Dropped::File { place, name } if place.is_empty() => (format!("{} What was dropped came as data, without a file: drop the file itself.", shape(name).map_or_else(|why| why, |s| s.explanation().to_string())), Vec::new()),
         Dropped::File { name, .. } => match shape(name) {
-            Ok(s) => match s.unavailable() {
+            Ok(s) => match s.unavailable(sands, models) {
                 Some(why) => (format!("{} {why}", s.explanation()), Vec::new()),
                 None => {
                     let mut offers = vec![(format!("Display as {}", if s == Shape::Text { "plain text in the code editor" } else { s.name() }), Choice::Show(s))];
@@ -196,8 +208,16 @@ pub fn offers(what: &Dropped) -> (String, Vec<Offer>) {
             if path.ends_with(".pdf") || path.ends_with(".epub") {
                 offers.push((format!("Display as {}", Shape::Document.name()), Choice::Show(Shape::Document)));
             }
+            // A picture on the web, by the address's extension: the Image Sand shows it.
+            if sands && shape(&path) == Ok(Shape::Image) {
+                offers.push((format!("Display as {}", Shape::Image.name()), Choice::Show(Shape::Image)));
+            }
+            if sands {
+                offers.push(("Use Link Sand".into(), Choice::Link));
+            }
             offers.push(("Keep the address as an editable text Sand".into(), Choice::EditableText));
-            ("A link. Web pages have no embedded viewer; the Link Sand is not available here yet.".into(), offers)
+            let says = if sands { "A link. Web pages have no embedded viewer: a Link Sand keeps the address and opens it in your browser." } else { "A link. Web pages have no embedded viewer; the Link Sand is not available here yet." };
+            (says.into(), offers)
         }
         Dropped::Text(_) => ("Text.".into(), vec![("Use editable text Sand".into(), Choice::EditableText)]),
     }
@@ -208,6 +228,8 @@ pub fn offers(what: &Dropped) -> (String, Vec<Offer>) {
 pub struct Chooser {
     item: Cell<Option<ItemId>>,
     what: RefCell<Option<Dropped>>,
+    /// Where it was dropped.
+    at: Cell<Option<[f64; 2]>>,
 }
 
 impl std::fmt::Debug for Chooser {
@@ -216,21 +238,23 @@ impl std::fmt::Debug for Chooser {
     }
 }
 
-fn send(w: &mut World, what: Dropped, choice: Choice) {
+fn send(w: &mut World, what: Dropped, choice: Choice, at: Option<[f64; 2]>) {
     let (root, name) = (w.rt.root(), w.rt.event_name(PLACE_DROPPED));
-    w.emit(root, name, Rc::new(PlaceDropped { what, choice }));
+    w.emit(root, name, Rc::new(PlaceDropped { what, choice, at }));
 }
 
 /// Something was dropped on the canvas `workspace` shows (ED1–ED3): dropped text is placed at
-/// once; a file or a link opens the chooser. Refused while a choice is open.
-pub fn dropped(w: &mut World, st: &Rc<Chooser>, workspace: u8, what: Dropped) -> Result<(), &'static str> {
+/// once; a file or a link opens the chooser. Refused while a choice is open. `at`: where it was
+/// dropped, in the world of the canvas, when that is known.
+pub fn dropped(w: &mut World, st: &Rc<Chooser>, workspace: u8, what: Dropped, at: Option<[f64; 2]>) -> Result<(), &'static str> {
     if st.item.get().is_some() {
         return Err(BUSY);
     }
     if matches!(what, Dropped::Text(_)) {
-        send(w, what, Choice::EditableText);
+        send(w, what, Choice::EditableText, at);
         return Ok(());
     }
+    st.at.set(at);
     let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
     st.item.set(Some(item));
     *st.what.borrow_mut() = Some(what);
@@ -261,14 +285,25 @@ fn chooser(st: Rc<Chooser>) -> Builder {
         let title = w.label(card, LayoutStyle::default(), look::text(22.0, INK), TITLE);
         w.semantics(title, Semantics { role: Role::Label, name: Some(TITLE.into()), ..Default::default() });
         look::paragraph(w, card, BODY, INK, &crate::explorer::cut(&what.name(), 160));
-        let (says, offers) = offers(&what);
+        // The Sands' part (hosted): a dropped picture's preview, and whether their Sands are offered.
+        let sands = w.ext::<lince_tool_hosts::DroppedSands>();
+        let models = w.ext::<lince_tool_hosts::DroppedModels>().is_some();
+        if let Some(sands) = &sands {
+            match &what {
+                Dropped::File { place, name } => (sands.0)(w, card, place, name),
+                Dropped::Link(url) => (sands.0)(w, card, url, url),
+                Dropped::Text(_) => {}
+            }
+        }
+        let (says, offers) = offers(&what, sands.is_some(), models);
         look::paragraph(w, card, SMALL, MUTED, &says);
         let mut first = None;
         for (caption, choice) in offers {
             let (s, what) = (st.clone(), what.clone());
             let b = look::boxed_button(w, card, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(8.0), &caption, move |w| {
+                let at = s.at.get();
                 close(w, &s);
-                send(w, what.clone(), choice);
+                send(w, what.clone(), choice, at);
             });
             first.get_or_insert(b);
         }
@@ -311,17 +346,29 @@ mod tests {
     #[test]
     fn the_chooser_offers_what_can_be_placed() {
         let file = |name: &str| Dropped::File { place: "file:0123456789abcdef0123456789abcdef".into(), name: name.into() };
-        let (_, o) = offers(&file("book.pdf"));
+        let (_, o) = offers(&file("book.pdf"), false, false);
         assert_eq!(o, vec![("Display as Document Viewer Castle".to_string(), Choice::Show(Shape::Document))]);
-        let (_, o) = offers(&file("notes.txt"));
+        let (_, o) = offers(&file("notes.txt"), false, false);
         assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Show(Shape::Text), Choice::EditableText]);
-        let (says, o) = offers(&file("photo.png"));
+        let (says, o) = offers(&file("photo.png"), false, false);
         assert!(o.is_empty() && says.ends_with("not available here yet."), "{says}");
-        let (says, o) = offers(&file("clip.mov"));
+        // With the Sands installed a picture is offered as an Image Sand; a model still waits.
+        let (_, o) = offers(&file("photo.png"), true, false);
+        assert_eq!(o, vec![("Display as Image Sand".to_string(), Choice::Show(Shape::Image))]);
+        let (says, o) = offers(&file("room.glb"), true, false);
+        assert!(o.is_empty() && says.ends_with("not available here yet."), "{says}");
+        let (_, o) = offers(&file("room.glb"), true, true);
+        assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Show(Shape::Model)]);
+        let (says, o) = offers(&file("clip.mov"), true, true);
         assert!(o.is_empty() && says.contains("no standalone audio or video"));
-        let (_, o) = offers(&Dropped::Link("https://example.org/paper.PDF?x=1".into()));
+        let (_, o) = offers(&Dropped::Link("https://example.org/paper.PDF?x=1".into()), false, false);
         assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Show(Shape::Document), Choice::EditableText]);
-        let (_, o) = offers(&Dropped::Link("https://example.org/".into()));
+        let (_, o) = offers(&Dropped::Link("https://example.org/".into()), false, false);
         assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::EditableText]);
+        // With the Sands: a Link Sand for any address, an Image Sand for a picture's.
+        let (_, o) = offers(&Dropped::Link("https://example.org/".into()), true, false);
+        assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Link, Choice::EditableText]);
+        let (_, o) = offers(&Dropped::Link("https://example.org/cat.JPEG#x".into()), true, false);
+        assert_eq!(o.iter().map(|(_, c)| *c).collect::<Vec<_>>(), [Choice::Show(Shape::Image), Choice::Link, Choice::EditableText]);
     }
 }

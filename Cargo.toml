@@ -59,6 +59,7 @@ members = [
     "crates/tools-instinct",
     "crates/tools-trust",
     "crates/tools-files",
+    "crates/tools-sands",
     "crates/tools-insight",
     "crates/tools-ide",
     "crates/tools-spaces",

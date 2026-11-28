@@ -216,7 +216,7 @@ fn place_dropped(w: &mut World, choice: &PlaceDropped) {
 
 /// A dropped 3D model (M34): its file read through its grant, written into the asset folder on a
 /// worker, then placed where it was dropped.
-fn place_model(w: &mut World, place: &Arc<str>, name: &Arc<str>, at: Option<[f64; 2]>) {
+pub(crate) fn place_model(w: &mut World, place: &Arc<str>, name: &Arc<str>, at: Option<[f64; 2]>) {
     let Some(i) = w.ext::<Installed>() else { return };
     let extension = name.rsplit_once('.').map_or("", |(_, e)| e).to_ascii_lowercase();
     if !matches!(extension.as_str(), "glb" | "gltf" | "gcloud") {

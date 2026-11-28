@@ -57,6 +57,7 @@ impl World {
             self.items_gen += 1;
         }
         if !keys.is_empty() {
+            if let Some(sig)=self.placed_sig{crate::reactive::RtExt::notify(self,sig);}
             self.shell.push(ShellRequest::Despawn { owner, keys });
         }
     }

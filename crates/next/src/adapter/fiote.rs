@@ -10,7 +10,7 @@ mod listening;
 mod speaking;
 use super::{Adapter, runs::Outcome};
 use crate::bus::{MutationId, Reply};
-pub(super) use audio::Voice;
+pub(super) use audio::{Voice, Input as SpeechInput, encode as encode_speech};
 use lince_tools_fiote::session::{PREFIX, SPEECH, Status, WATCH, Watch};
 
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
@@ -38,6 +38,26 @@ async fn execute(cell: cell::CellRuntime, body: String) -> Outcome {
         .as_ref()
         .ok_or("Fiote is unavailable in this Cell")?;
     let mut request = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    use cell::FioteRequest::*;
+    let directories = match &mut request {
+        AgentConfigure { config, .. } | AgentDiscover { config, .. }
+        | AgentCheck { config, .. } | AgentOptions { config, .. } => Some(&mut config.additional_directories),
+        SessionDirectories { directories, .. } => Some(directories),
+        _ => None,
+    };
+    if let Some(dirs) = directories {
+        let mut unique = std::collections::HashSet::new();
+        for path in dirs.iter_mut() {
+            let Some(line) = path.to_str() else { continue };
+            let Some((_, grant)) = line.rsplit_once(" [file:") else { continue };
+            let Some(grant) = grant.strip_suffix(']') else { continue };
+            let token = engine::file_grants::GrantToken::parse(grant).ok_or("Invalid directory grant")?;
+            *path = cell.engine.file_grants.grant(token)
+                .filter(|g| g.scope == engine::file_grants::Scope::Folder)
+                .ok_or("Choose the directory again. Its folder grant has expired.")?.path;
+        }
+        dirs.retain(|path| unique.insert(path.clone()));
+    }
     if let cell::FioteRequest::Activate { request_id, .. } = &mut request
         && request_id.is_empty()
     {
@@ -89,6 +109,11 @@ async fn watch(cell: cell::CellRuntime, query: Watch, ctx: super::runs::RunCtx) 
 
 impl Adapter {
     pub(super) fn fiote_run(&mut self, id: MutationId, spec: &str) -> bool {
+        if let Some(body)=spec.strip_prefix(crate::fiote::login::PREFIX) {
+            let identity=serde_json::from_str(body).map_err(|e|e.to_string());
+            let cell=self.runtime.clone();
+            self.runs.start(id,false,move|ctx|Box::pin(async move{crate::fiote::login::serve(cell,identity?,ctx).await}));return true;
+        }
         if let Some(body) = spec.strip_prefix(lince_tools_fiote::session::assistant::PREFIX) {
             let request = serde_json::from_str(body).map_err(|e| e.to_string());
             let entries = self.entries.clone();

@@ -308,7 +308,8 @@ pub struct Installed {
     /// Each bell declared: its Stage workspace and item ("Always show controls" sets its rule).
     bells: RefCell<Vec<(u8, ItemId)>>,
     /// Each Protein Area declared: its Stage workspace, item and reference (C54).
-    areas: RefCell<Vec<(u8, ItemId, AreaRef)>>,
+    areas: RefCell<Vec<(u8, ItemId, Pid, AreaRef)>>,
+    areas_changed:lince_content::reactive::Signal<()>,
     /// The Stage workspace the first output shows.
     shown: Cell<u8>,
 }
@@ -325,7 +326,7 @@ impl std::fmt::Debug for Installed {
 pub fn install(w: &mut World, shown: u8) -> Rc<Installed> {
     let boards = Boards::install(w);
     let notices = w.own_sub();
-    let installed = Rc::new(Installed { boards: boards.clone(), notices, bells: RefCell::new(Vec::new()), areas: RefCell::new(Vec::new()), shown: Cell::new(shown) });
+    let installed = Rc::new(Installed { boards: boards.clone(), notices, bells: RefCell::new(Vec::new()), areas: RefCell::new(Vec::new()), areas_changed:w.signal(()), shown: Cell::new(shown) });
     w.set_ext(installed.clone());
     install_hosts(w, &boards);
     keep_today(w, boards);
@@ -393,11 +394,11 @@ fn install_hosts(w: &mut World, boards: &Boards) {
     // A Record's threads (T1–T91) in the full Record view (RV47); a view built again (its
     // item released and shown again) opens the same two subscriptions again, so they resume.
     let (outbox,drafts)=(boards.outbox(),boards.drafts());
-    w.set_ext(Rc::new(lince_tool_hosts::ThreadsAt(Rc::new(move|w,parent,record,initial,changed|{
+    w.set_ext(Rc::new(lince_tool_hosts::ThreadsWithCatalog(Rc::new(move|w,parent,record,initial,changed,catalog|{
         let item=w.rows.item[parent as usize];
         let threads=w.own_sub();let messages=w.own_sub();
         let def=lince_tools_boards::threads::ThreadsDef{record,threads,messages};
-        lince_tools_boards::threads::threads_at(w,item,parent,def,outbox.clone(),drafts.clone(),initial,Some(changed));
+        lince_tools_boards::threads::threads_at(w,item,parent,def,outbox.clone(),drafts.clone(),initial,Some(changed),Some(catalog));
         w.on_cleanup(move|w|{for sub in [threads,messages]{w.unsubscribe(sub);}});
     }))));
     let (outbox, drafts) = (boards.outbox(), boards.drafts());
@@ -464,10 +465,12 @@ pub fn bell_of(w: &World, ws: u8) -> Option<ItemId> {
 
 /// A Protein Area declared in Stage workspace `ws` (item `item`, titled `title`, its query): a
 /// calendar there can link it (C54).
-pub fn note_area(w: &mut World, ws: u8, item: ItemId, title: &str, query: &str) {
+pub fn note_area(w: &mut World, ws: u8, item: ItemId, pid:Pid, title: &str, query: &str) {
     let Some(b) = w.ext::<Installed>() else { return };
     let name = if title.is_empty() { "Area of influence" } else { title };
-    b.areas.borrow_mut().push((ws, item, AreaRef { name: Arc::from(name), query: Arc::from(query) }));
+    b.areas.borrow_mut().retain(|(_,i,_,_)|*i!=item);
+    b.areas.borrow_mut().push((ws, item, pid, AreaRef { name: Arc::from(name), query: Arc::from(query) }));
+    w.notify(b.areas_changed.id);
     if ws == b.shown.get() {
         set_areas(w, &b);
     }
@@ -482,6 +485,11 @@ pub fn shown(w: &mut World, ws: u8) {
     }
 }
 
+pub fn map_sources(w:&mut World,item:ItemId,ws:u8)->Vec<lince_tools_spaces::map::feed::Area>{
+    let Some(b)=w.ext::<Installed>() else{return vec![];};w.get(b.areas_changed);
+    b.areas.borrow().iter().filter(|(s,other,..)|*s==ws && w.cell_source(*other)==w.cell_source(item)).map(|(_,_,pid,a)|lince_tools_spaces::map::feed::Area{id:pid.to_string(),name:a.name.to_string(),query:a.query.clone()}).collect()
+}
+
 fn set_areas(w: &mut World, b: &Installed) {
     let ws = b.shown.get();
     let areas: Vec<AreaRef> = b.areas.borrow().iter().filter(|(s, ..)| *s == ws).map(|(.., a)| a.clone()).collect();
@@ -493,8 +501,9 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(b) = w.ext::<Installed>() else { return };
     b.bells.borrow_mut().retain(|(_, i)| !items.contains(i));
     let before = b.areas.borrow().len();
-    b.areas.borrow_mut().retain(|(_, i, _)| !items.contains(i));
+    b.areas.borrow_mut().retain(|(_, i, _, _)| !items.contains(i));
     if b.areas.borrow().len() != before {
+        w.notify(b.areas_changed.id);
         set_areas(w, &b);
     }
 }

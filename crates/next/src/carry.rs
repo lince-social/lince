@@ -7,8 +7,6 @@
 //!   the folder granted is answered with "folder-chosen"; "Edit firmware" and "Firmware
 //!   resources" ("open-file" with a path as text) open the file in the code editor, through the
 //!   grant of the folder the user chose.
-//! - **"Open Video Castle"** ("open-signal-video") and **"Open Simulation"** ("open-simulation"):
-//!   neither castle is on the new core yet, and the Program says so in a line.
 //! - **A query the Protein Castle's editor ran for Boards' assertion view** ("query-run"): the
 //!   view takes it (Records' own listener saves a Protein Area's).
 //! - **A file moved or renamed in the file explorer** ("file-moved"): sent on as
@@ -27,15 +25,13 @@ use lince_content::reactive::RtExt;
 use lince_content::vocab::{FileMode, FileScope, ItemId};
 use lince_content::world::{ShellEvent, World};
 use lince_tools_files::explorer::{self, Moved, OpenFile};
-use lince_tools_life::karma::{firmware, sim};
+use lince_tools_life::karma::firmware;
 use lince_tools_records::protein;
 
 /// The Cell's file grants, set once the backend is open: a granted folder's path is read from
 /// them, on the Content thread (a lookup in a table, no file work).
 pub type GrantsSlot = Arc<OnceLock<FileGrants>>;
 
-pub const NO_VIDEO: &str = "The Video Castle is not available yet.";
-pub const NO_SIMULATION: &str = "The Simulation Castle is not available yet.";
 pub const CHOOSE_FIRST: &str = "Choose the project folder with \"Choose project folder\" first: its files open through that choice.";
 pub const NOT_TEXT: &str = "The chosen folder's path is not readable text.";
 pub const NOT_READY: &str = "The Cell is not open yet. Choose the folder again in a moment.";
@@ -97,8 +93,6 @@ pub fn install(w: &mut World, grants: GrantsSlot) {
     let open_file = w.rt.event_name(firmware::OPEN_FILE);
     let choose = w.rt.event_name(firmware::CHOOSE_FOLDER);
     let chosen = w.rt.event_name(firmware::FOLDER_CHOSEN);
-    let open_video = w.rt.event_name(firmware::OPEN_SIGNAL_VIDEO);
-    let open_simulation = w.rt.event_name(sim::OPEN_SIMULATION);
     let ran = w.rt.event_name(protein::QUERY_RUN);
     let moved = w.rt.event_name(explorer::FILE_MOVED);
     let source_moved = w.rt.event_name(lince_tool_hosts::SOURCE_MOVED);
@@ -131,8 +125,6 @@ pub fn install(w: &mut World, grants: GrantsSlot) {
                 asking.push(item);
             }
         });
-        w.listen(open_video, |w, _| w.notices.push(Arc::from(NO_VIDEO)));
-        w.listen(open_simulation, |w, _| w.notices.push(Arc::from(NO_SIMULATION)));
         // Boards' assertion view lists its own Protein, not one of a subscription the castle can
         // issue again: it takes the query here, and its settings save it.
         w.listen(ran, |w, msg| {

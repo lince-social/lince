@@ -276,7 +276,9 @@ fn picture(w: &mut World, row: NodeIdx, source: &str, alt: &str, look: &MdLook) 
     if let Some(reference) = source.strip_prefix("asset:") {
         // A drawing or picture stored with a Record (DE47): no frame.
         let valid = reference.split_once('/').is_some_and(|(record, hash)| !record.is_empty() && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()));
-        if valid {
+        if valid && let Some(drawing) = w.ext::<lince_tool_hosts::DrawingAsset>() {
+            (drawing.0)(w, row, source, alt);
+        } else if valid {
             let n = w.image_source(row, fit, Visual::NONE, source, ASSET_BYTES, ImageFit::Contain);
             named(w, n, if alt.is_empty() { "Drawing" } else { alt });
         } else {

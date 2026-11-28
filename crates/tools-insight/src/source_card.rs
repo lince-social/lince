@@ -175,8 +175,11 @@ fn build(w: &mut World, k: &Rc<Kept>, parent: NodeIdx, row: &Row) -> NodeIdx {
         Row::Resource { label, resource } => {
             let line = look::row(w, parent, 8.0);
             look::label(w, line, BODY, INK, &label);
-            // Its preview, made in the background: a picture, a video's frame, a document's excerpt.
-            crate::preview::resource_preview(w, parent, &resource);
+            if let Some(host)=w.ext::<lince_tool_hosts::EmbeddedResource>() {
+                (host.0)(w,parent,&resource);
+            } else {
+                crate::preview::resource_preview(w,parent,&resource);
+            }
             look::button(w, line, OPEN, move |w| emit(w, scope, OPEN_RESOURCE, resource.clone()));
             line
         }

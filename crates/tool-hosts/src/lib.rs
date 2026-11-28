@@ -515,3 +515,61 @@ impl std::fmt::Debug for DesktopSettings {
         f.write_str("DesktopSettings")
     }
 }
+
+/// An in-memory request to open a map. Private invitation text stays outside the saved scene.
+#[derive(Default, Clone)]
+pub struct MapTarget {
+    pub records: Vec<String>,
+    pub person: String,
+    pub authority: Option<String>,
+    pub invitation: Option<String>,
+}
+pub struct OpenMap(pub Rc<dyn Fn(&mut World, MapTarget)>);
+
+/// A player for a source in the requesting item's Cell. The calling view owns its lifetime.
+pub type ForMediaPreview = dyn Fn(&mut World, lince_content::vocab::ItemId, NodeIdx, &str);
+pub struct MediaPreview(pub Rc<ForMediaPreview>);
+
+pub type InsertTranscript = Rc<dyn Fn(&mut World, &str) -> Result<(), Arc<str>>>;
+pub type ForDictation = dyn Fn(&mut World, lince_content::vocab::ItemId, NodeIdx, InsertTranscript);
+pub struct Dictation(pub Rc<ForDictation>);
+
+
+pub struct EmbeddedResource(pub Rc<dyn Fn(&mut World,NodeIdx,&str)>);
+
+/// A pair of coarse public transport areas, valid until the supplied Unix time.
+pub struct PublicMap(pub Rc<dyn Fn(&mut World, [(f64, f64, u32); 2], i64)>);
+pub struct DrawingDescription(pub Rc<dyn Fn(&mut World, NodeIdx, NodeIdx, lince_content::bus::RecordId)>);
+pub struct DrawingAsset(pub Rc<dyn Fn(&mut World, NodeIdx, &str, &str)>);
+pub struct OpenSimulation(pub Rc<dyn Fn(&mut World, String)>);
+pub struct SimulationDiscussion(pub Rc<dyn Fn(&mut World, String, String)>);
+pub struct TransferSimulation(pub Rc<dyn Fn(&mut World, TransferSimulationRequest)>);
+
+pub enum TransferSimulationRequest {
+    Promise {
+        transfer: serde_json::Value,
+        promise_uid: String,
+        person: String,
+        shared: Option<String>,
+        assumption: usize,
+        loan: bool,
+    },
+    Balance(serde_json::Value),
+    Group { rows: Vec<serde_json::Value>, root: String, person: String },
+}
+
+/// A conversation known to the Fiote even before its thread view is mounted.
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct ConversationTab {
+    pub thread:RecordId,
+    pub task:Option<RecordId>,
+    pub title:String,
+    pub working:bool,
+}
+pub type ThreadCatalog=Rc<dyn Fn(&mut World)->Vec<ConversationTab>>;
+pub type CatalogThreadSection=dyn Fn(&mut World,NodeIdx,RecordId,Option<RecordId>,ThreadSelected,ThreadCatalog);
+pub struct ThreadsWithCatalog(pub Rc<CatalogThreadSection>);
+
+/// The capture controls in Edit mode and the sound cues attached to an Area.
+pub struct CapturePage(pub Rc<ForPage>);
+pub struct AreaSounds(pub Rc<ForArea>);

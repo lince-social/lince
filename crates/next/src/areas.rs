@@ -350,7 +350,8 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         });
     });
     let spec_signal = entry.spec;
-    crate::saving::watch(w, item, pid, &n.settings, Rc::new(move |w: &mut World, _| w.peek(spec_signal).map(|s| settings_of(&s)).unwrap_or_default()));
+    crate::media::areas::remember(w, item, &n.settings, spec_signal);
+    crate::saving::watch(w, item, pid, &n.settings, Rc::new(move |w: &mut World, _| { let mut out = w.peek(spec_signal).map(|s| settings_of(&s)).unwrap_or_default(); out.extend(crate::media::areas::settings(w, item)); out }));
 }
 
 #[cfg(test)]

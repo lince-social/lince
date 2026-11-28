@@ -416,6 +416,7 @@ pub(crate) struct Seat {
     /// gesture; another button pressed meanwhile is swallowed, press and release. `0`: the
     /// gesture was not begun by a press of its own (a program's own move), and any release ends it.
     pub drag_button: u32,
+    hand_owner: Option<ItemId>,
     deliveries: Vec<Delivery<RoutedEv>>,
 }
 
@@ -587,10 +588,16 @@ impl Default for Seat {
             configures: Vec::new(),
             configure_at: None,
             drag_button: 0,
+            hand_owner: None,
             deliveries: Vec::new(),
         }
     }
 }
+
+/// Local Hand Camera input can manipulate a flat placement or pan its view. It never delivers
+/// mouse buttons, keys, or touch events to a program or native control.
+#[derive(Clone, Copy, Debug)]
+pub enum HandMotion { Pan([f32;2]), Begin([f32;2]), Move([f32;2]), End([f32;2]), Cancel }
 
 /// What a hit test found.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -950,12 +957,65 @@ impl<H: Host> Stage<H> {
 
     // ── pointer ─────────────────────────────────────────────────────────────────────────────
 
+    pub fn hand_motion(&mut self, item:ItemId, output:usize, motion:HandMotion) {
+        let mine=self.seat.hand_owner==Some(item);
+        let Some((view,workspace))=self.item_row(item).and_then(|r| {
+            let ws=self.shell.placements.workspace[r as usize];
+            self.shell.views.iter().position(|v| usize::from(v.output)==output && v.workspace==ws && v.kind==crate::shell::view::ViewKind::Canvas).map(|i|(i as u32,ws))
+        }) else { if mine {self.cancel_manipulation();} return };
+        if !self.session_active() || self.is_spatial(view) || self.seat.program_drag || matches!(motion,HandMotion::Cancel) {
+            if mine {self.cancel_manipulation();} return;
+        }
+        let v=&self.shell.views[view as usize];
+        let target=v.target;
+        let extent=[f64::from(target.x1-target.x0),f64::from(target.y1-target.y0)];
+        let point=match motion {
+            HandMotion::Pan(d) => {
+                if self.seat.grab==Grab::None && d.iter().all(|n| n.is_finite()) {
+                    let ppu=v.px_per_unit().max(0.0001) as f64;
+                    let c=v.camera.centre;let z=v.camera.zoom;
+                    self.user_camera(view,[c[0]+f64::from(d[0])*extent[0]/ppu,c[1]+f64::from(d[1])*extent[1]/ppu],z);
+                }
+                return;
+            }
+            HandMotion::Begin(p)|HandMotion::Move(p)|HandMotion::End(p)=>p, HandMotion::Cancel=>return,
+        };
+        if !point.iter().all(|n| n.is_finite() && (0.0..=1.0).contains(n)) { if mine {self.cancel_manipulation();} return; }
+        let pos=[f64::from(target.x0)+extent[0]*f64::from(point[0]),f64::from(target.y0)+extent[1]*f64::from(point[1])];
+        match motion {
+            HandMotion::Begin(_) if self.seat.grab==Grab::None => {
+                if output!=self.seat.output { self.seat.output=output; return; }
+                let Some(hit)=self.hit_displayed(output,pos) else {return};
+                if !self.gate_allows(&hit,Gesture::Move) {return;}
+                let row=match hit {Hit::Item{row,view:v,..}|Hit::Window{row,view:v,..} if v==view=>row,_=>return};
+                if self.shell.placements.workspace[row as usize]!=workspace {return;}
+                let origin=self.shell.placements.resolved[row as usize].pos;
+                let world=hit.world();
+                self.seat.grab=Grab::Move{row,view,offset:[world[0]-origin[0],world[1]-origin[1]],start:[origin[0],origin[1]]};
+                self.seat.hand_owner=Some(item);self.seat.drag_button=0;
+                self.seat.moving=self.companions(output,row);
+                if self.is_graph_body(row) { self.hold_body(row); }
+                for k in 0..self.seat.moving.len() {
+                    let r=self.seat.moving[k].0;
+                    if self.is_graph_body(r) {self.hold_body(r);}
+                }
+            }
+            HandMotion::Move(_)|HandMotion::End(_) if mine && matches!(self.seat.grab,Grab::Move{view:v,..} if v==view) => {
+                self.pointer_motion(output,pos,now_ns());
+                if matches!(motion,HandMotion::End(_)) {self.seat.hand_owner=None;self.pointer_release(output,pos,0,now_ns());}
+            }
+            _=>if mine {self.cancel_manipulation();},
+        }
+    }
+
     /// A pointer event on output `o` at device point `pos` (`StageCtl::Pointer`, and the
     /// display-plane host's input).
     pub fn pointer(&mut self, o: usize, pos: [f64; 2], kind: PointerCtl, t_dev: Ns) {
         if o >= self.outputs.len() {
             return;
         }
+        if self.seat.hand_owner.is_some() && matches!(kind,PointerCtl::Press {..}|PointerCtl::Leave) { self.cancel_manipulation(); }
+        if self.seat.hand_owner.is_some() && matches!(kind,PointerCtl::Motion|PointerCtl::Relative{..}|PointerCtl::Release{..}) {return;}
         // A button, the wheel or a gesture acts after the motion that came before it (DS-39).
         if !matches!(kind, PointerCtl::Motion | PointerCtl::Relative { .. }) {
             self.flush_motion();
@@ -2646,6 +2706,7 @@ impl<H: Host> Stage<H> {
     /// where and as large as they were, tiled members to their slots, held graph cards back to
     /// the layout; nothing is saved and nothing can be undone.
     fn cancel_manipulation(&mut self) {
+        self.seat.hand_owner=None;
         let mut rows: Vec<Row> = Vec::new();
         match std::mem::replace(&mut self.seat.grab, Grab::None) {
             Grab::Move { row, view, start, .. } => {

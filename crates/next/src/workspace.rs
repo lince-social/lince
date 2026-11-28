@@ -86,7 +86,7 @@ pub struct Saved {
 
 impl Saved {
     /// Workspace `ws` as `scene` holds it.
-    fn of(scene: &Scene, ws: &SavedWorkspace) -> Saved {
+    pub(crate) fn of(scene: &Scene, ws: &SavedWorkspace) -> Saved {
         let saved = crate::elements::saved(scene, ws.pid);
         let pid_of = |kind: lince_tools_workspace::Kind| saved.iter().find(|e| e.kind == kind).map(|e| (e.pid, e.visibility));
         let toolbar = pid_of(lince_tools_workspace::Kind::Toolbar);
@@ -667,6 +667,24 @@ fn place_created(w: &mut World, adder: &Adder, ops: Vec<SceneOp>, then: Created)
     );
 }
 
+/// A canvas Action has changed these workspaces in the journal. Merge their
+/// persisted values while preserving the feed's live stage and configuration.
+pub(crate) fn canvas_changed(w:&mut World, updates:Vec<Saved>, created:Vec<crate::spaces::Placed>) {
+    let Some(sh)=w.ext::<Shared>() else { return };
+    {
+        let mut feed=sh.feed.borrow_mut();
+        for update in updates {
+            if let Some(current)=feed.workspaces.iter_mut().find(|entry|entry.pid==update.pid) {
+                current.name=update.name;
+                current.trashed=update.trashed;
+            } else {feed.workspaces.push(update);}
+        }
+    }
+    for space in created {placed(w,space);}
+    sh.adder.order(sh.feed.borrow().order());
+    set_workspaces(w,&sh);
+}
+
 /// Sets the panel's workspace signals from the feed: the list, the trash, the settings.
 fn set_workspaces(w: &mut World, sh: &Shared) {
     let m = sh.tools.model();
@@ -835,6 +853,9 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
                 let items = shared.feed.borrow().items();
                 run_command(w, &shared.tools, items, &path);
             }
+            Op::SurfaceEffect(item) => crate::spaces::tools::surface::open(w,item),
+            // "Edit native component": the inspector over the element's parts (the tools' own).
+            Op::EditComponent(item) => lince_tools_workspace::component::open(w, item),
             Op::SaveBindings(b) => save_bindings(w, &shared, b, adder.clone()),
             // The Stage shows it; the feed follows `WorkspaceShown`.
             Op::SwitchWorkspace(id) | Op::OpenWorkspace { workspace: id, .. } => {

@@ -7,53 +7,32 @@ use cell::{
     fiote_communication::speech::{input, wake},
     speech::{Request, Service},
 };
-use lince_av::audio::{Audio, AudioEvent, Listener, ListenerState};
+use lince_av::audio::{Audio, Listener, ListenerState};
 use lince_tools_fiote::session::voice::{Command, Feedback, Operation};
 use lince_wire::Wake;
 use std::{
     collections::HashMap,
     os::fd::OwnedFd,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
 #[derive(Default)]
 struct Inner {
-    audio: OnceLock<Result<Arc<Audio>, String>>,
     examples: Mutex<HashMap<String, Vec<Vec<f32>>>>,
     listener: Mutex<Option<(String, std::sync::Weak<std::sync::atomic::AtomicBool>)>>,
     input: tokio::sync::Mutex<()>,
     pub(super) output: tokio::sync::Mutex<()>,
     pub(super) speaking: std::sync::atomic::AtomicBool,
-    output_error: Arc<Mutex<Option<String>>>,
 }
 #[derive(Default, Clone)]
 pub(in crate::adapter) struct Voice(Arc<Inner>);
 impl Voice {
     pub(super) fn device(&self) -> Result<Arc<Audio>, String> {
-        let error = self.0.output_error.clone();
-        self.0
-            .audio
-            .get_or_init(|| {
-                Audio::start(
-                    Box::new(lince_av::audio::system::System),
-                    Box::new(move |event| {
-                        if let Ok(mut slot) = error.lock() {
-                            match event {
-                                AudioEvent::OutputFailed(e) => *slot = Some(e),
-                                AudioEvent::OutputOpened { .. } => *slot = None,
-                                _ => (),
-                            }
-                        }
-                    }),
-                )
-                .map(Arc::new)
-                .map_err(|e| e.to_string())
-            })
-            .clone()
+        crate::media::devices::audio()
     }
     pub(super) fn speaker_error(&self) -> Option<String> {
-        self.0.output_error.lock().ok().and_then(|e| e.clone())
+        crate::media::devices::output_error()
     }
     pub(super) fn output(&self) -> &tokio::sync::Mutex<()> {
         &self.0.output
@@ -258,7 +237,7 @@ pub(super) fn note(ctx: &RunCtx, text: &str) {
     });
 }
 
-pub(super) struct Input {
+pub(in crate::adapter) struct Input {
     listener: Listener,
     fd: async_io::Async<OwnedFd>,
     block: Vec<f32>,
@@ -266,9 +245,14 @@ pub(super) struct Input {
     ticks: u32,
     sum: f64,
     quality: input::Quality,
+    _lease: crate::media::devices::MicrophoneLease,
 }
 impl Input {
     pub fn open(audio: &Audio, device: Option<String>) -> Result<Self, String> {
+        Self::open_for(audio, device, "Fiote")
+    }
+    pub fn open_for(audio: &Audio, device: Option<String>, owner: &str) -> Result<Self, String> {
+        let lease = crate::media::devices::claim_microphone(owner)?;
         let wake = Wake::eventfd_always().map_err(|e| e.to_string())?;
         let fd = wake
             .fd()
@@ -279,6 +263,7 @@ impl Input {
         let listener = audio.listen(device, 2., Some(wake.clone()));
         listener.notify_at(480);
         Ok(Self {
+            _lease: lease,
             listener,
             fd,
             block: vec![0.; 8192],
@@ -362,7 +347,7 @@ fn resample(rate: u32, ticks: &mut u32, sum: &mut f64, samples: &[f32]) -> Vec<f
     }
     out
 }
-pub(super) fn encode(samples: &[f32]) -> Result<String, String> {
+pub(in crate::adapter) fn encode(samples: &[f32]) -> Result<String, String> {
     if samples.is_empty() || samples.len() > 1_920_000 || samples.iter().all(|s| s.abs() < 0.00001)
     {
         return Err("No usable speech was captured".into());

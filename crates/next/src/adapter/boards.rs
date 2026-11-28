@@ -16,13 +16,13 @@
 //! mean: a message's `parts` to its content extension, and a date written to a field that holds a
 //! timestamp keeps its time (B-52).
 
-mod calls;
+pub(super) mod calls;
 #[cfg(test)]
 mod flow_tests;
 #[cfg(test)]
 mod live_tests;
 mod ontology;
-mod threads;
+pub(super) mod threads;
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};

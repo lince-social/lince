@@ -121,6 +121,12 @@ enum Job {
     /// Scene operations of one user action of the Program's (the workspace model's, P-41): one
     /// batch of its undo range, through the Stage's own sink lane.
     Save(Vec<SceneOp>),
+    CanvasView(mpsc::Sender<crate::canvas_host::View>),
+    CanvasDocument(crate::scene_doc::canvas::Task),
+    CanvasCall(Pid,nucleus::component::CallStart),
+    CanvasParts(Pid, mpsc::Sender<Vec<nucleus::canvas::authoring::PartInfo>>),
+    CanvasEdits(Vec<SceneOp>, Vec<NewItem>),
+    CanvasSpaces(Vec<crate::workspace::Saved>,Vec<crate::spaces::Load>),
     /// Key chords bound to Stage commands, or unbound (`Stage::set_binding`): mods as the wire's
     /// bits, the keysym, the command.
     Bind(Vec<(u32, u32, Option<u32>)>),
@@ -165,6 +171,9 @@ enum Job {
     /// What the desktop settings do on the Stage thread (`desktop_settings`): give the Stage
     /// what it keeps of a saved setting, name the outputs.
     Desktop(crate::desktop_settings::StageJob),
+    Capture(crate::media::capture::Job),
+    Hand(crate::media::hand::Job),
+    CaptureSource(ItemId,Option<u32>),
     /// The theme's canvas (`None`) or a workspace's own changed (P-89): shown at once.
     Canvas(Option<Pid>, crate::background::Canvas),
     /// Content's flag for the session lock (P-88): kept current with the Compositor's.
@@ -185,6 +194,10 @@ pub struct Adder {
 }
 
 impl Adder {
+    pub(crate) fn capture_source(&self,item:ItemId,window:Option<u32>)->bool {self.job(Job::CaptureSource(item,window))}
+    pub(crate) fn hand(&self,job:crate::media::hand::Job)->bool {self.job(Job::Hand(job))}
+    pub(crate) fn capture(&self, job: crate::media::capture::Job) -> bool { self.job(Job::Capture(job)) }
+
     fn job(&self, job: Job) -> bool {
         if self.tx.send(job).is_err() {
             return false;
@@ -254,6 +267,27 @@ impl Adder {
     /// own batches.
     pub fn save(&self, ops: Vec<SceneOp>) -> bool {
         !ops.is_empty() && self.job(Job::Save(ops))
+    }
+
+    pub(crate) fn canvas_document(&self, task: crate::scene_doc::canvas::Task) -> bool {self.job(Job::CanvasDocument(task))}
+
+    pub(crate) fn canvas_call(&self,pid:Pid,call:nucleus::component::CallStart)->bool{self.job(Job::CanvasCall(pid,call))}
+
+    pub(crate) fn canvas_parts(&self,pid:Pid)->Option<mpsc::Receiver<Vec<nucleus::canvas::authoring::PartInfo>>>{
+        let (reply,answer)=mpsc::channel();self.job(Job::CanvasParts(pid,reply)).then_some(answer)
+    }
+
+    pub(crate) fn canvas_view(&self) -> Option<mpsc::Receiver<crate::canvas_host::View>> {
+        let (reply, answer) = mpsc::channel();
+        self.job(Job::CanvasView(reply)).then_some(answer)
+    }
+
+    pub(crate) fn canvas_spaces(&self, updates: Vec<crate::workspace::Saved>, new:Vec<crate::spaces::Load>) -> bool {
+        self.job(Job::CanvasSpaces(updates,new))
+    }
+
+    pub(crate) fn canvas_edits(&self, ops: Vec<SceneOp>, refresh: Vec<NewItem>) -> bool {
+        self.job(Job::CanvasEdits(ops, refresh))
     }
 
     /// Runs a desktop-settings job on the Stage thread; false when the Stage has stopped.
@@ -360,7 +394,12 @@ impl Adder {
 
 /// An effect as the Stage is given it: the program it checks and the report that names the
 /// user's text.
-type Shown = (Arc<str>, (u64, u64));
+type Shown = (Arc<str>, (u64, u64), bool);
+
+fn effect_cadence(frozen:bool)->lince_stage::stage::spatial::Cadence{
+    use lince_stage::stage::spatial::Cadence;
+    if frozen{Cadence::Frozen}else{Cadence::EveryFrame}
+}
 
 /// The mesh effects the Program shows (F5's albedo rule, P-85). A mesh effect goes onto the
 /// material its item's placement names (`3d.material`) while the item's workspace shows in 3D
@@ -544,6 +583,7 @@ impl Ext {
         let done = undone.map(|u| {
             let spaces = &self.spaces;
             let replay = crate::undo::replay(stage, &|ws| spaces.stage_of(ws), &u.applied);
+            self.spaces.world_changes(stage, &u.applied);
             (replay, u.label.unwrap_or_else(|| std::sync::Arc::from("change")), u.conflicts.len())
         });
         if done.is_some() {
@@ -719,6 +759,74 @@ impl Ext {
                         sink.push(Batch { group, ops });
                     }
                 }
+                Job::CanvasDocument(task) => {
+                    let active = stage.canvas_view(0).and_then(|v| self.spaces.pid_of(stage.shell().views[v as usize].workspace));
+                    if active != Some(task.workspace) || self.locked.as_ref().is_some_and(|l| l.load(std::sync::atomic::Ordering::Acquire)) {
+                        let _ = task.reply.send(Err("Scene request is outside the active local workspace.".into()));
+                    } else if let Some(poster) = self.content.as_ref() {
+                        poster.post(move |w| crate::scene_doc::canvas::dispatch(w, task));
+                    }
+                }
+                Job::CanvasCall(pid,call)=>{
+                    if self.locked.as_ref().is_some_and(|l|l.load(std::sync::atomic::Ordering::Acquire)){continue;}
+                    let item=stage.shell().placements.content.iter().find_map(|c|match c{lince_stage::shell::placements::ContentRef::Native(i) if stage.item_pid(*i)==Some(pid)=>Some(*i),_=>None});
+                    if let (Some(owner),Some(poster))=(item,self.content.as_ref()){poster.post(move|w|crate::canvas_host::balloon::call(w,owner,call));}
+                }
+                Job::CanvasParts(pid,reply)=>{
+                    let item=stage.shell().placements.content.iter().find_map(|c|match c{
+                        lince_stage::shell::placements::ContentRef::Native(i) if stage.item_pid(*i)==Some(pid)=>Some(*i),_=>None});
+                    if let (Some(item),Some(poster))=(item,self.content.as_ref()){
+                        poster.post(move|w|{let _=reply.send(crate::canvas_host::native_parts::describe(w,item));});
+                    }else{let _=reply.send(Vec::new());}
+                }
+                Job::CanvasView(reply) => {
+                    let active = stage.canvas_view(0).and_then(|v| self.spaces.pid_of(stage.shell().views[v as usize].workspace));
+                    let selected = stage.selection().into_iter().filter_map(|item| stage.item_pid(item)).collect();
+                    let locked = self.locked.as_ref().is_some_and(|l| l.load(std::sync::atomic::Ordering::Acquire));
+                    let _ = reply.send(crate::canvas_host::View { active, selected, locked });
+                }
+                Job::CanvasSpaces(updates, new) => {
+                    let mut created=Vec::new();
+                    for load in new {
+                        if self.spaces.stage_of(load.pid).is_some() {continue;}
+                        let space=crate::spaces::place(stage,&load);
+                        self.spaces.placed(load.pid,space.stage,load.cameras);
+                        self.spaces.set_world(load.pid,space.world,&load);
+                        created.push(space);
+                    }
+                    if let Some(poster)=&self.content {
+                        poster.post(move|w|crate::workspace::canvas_changed(w,updates,created));
+                    }
+                }
+                Job::CanvasEdits(ops, refresh) => {
+                    self.spaces.world_changes(stage, &ops);
+                    let replay = crate::undo::replay(stage, &|ws| self.spaces.stage_of(ws), &ops);
+                    let items = &stage.shell().placements.content;
+                    let refreshed: Vec<_> = refresh.into_iter().filter_map(|n| {
+                        let item = items.iter().find_map(|c| match c {
+                            lince_stage::shell::placements::ContentRef::Native(i) if stage.item_pid(*i) == Some(n.placement.pid) => Some(*i),
+                            _ => None,
+                        })?;
+                        Some((self.spaces.stage_of(n.placement.workspace)?, item, n))
+                    }).collect();
+                    if let Some(poster) = &self.content {
+                        poster.post(move |w| {
+                            w.remove(&replay.removed);
+                            crate::store::forget(w, &replay.removed);
+                            for (n, ws, item) in replay.placed { crate::store::declare_in(w, item, &n, Some(ws)); }
+                            for (ws, item, n) in refreshed {
+                                let early=w.items.get(&item).map(|old|lince_content::world::Early {
+                                    config:Some((old.size_serial,old.size,old.px_per_logical)),demand:Some(old.demand),
+                                });
+                                w.remove_item(item);
+                                if let Some(state)=early {w.early.insert(item,state);}
+                                crate::store::forget(w, &[item]);
+                                crate::store::declare_in(w, item, &n, Some(ws));
+                            }
+                        });
+                    }
+                    self.moved(stage);
+                }
                 Job::Undone { undone, redo } => self.undone(stage, undone, redo),
                 Job::Moved { m, verdict } => {
                     self.moves_checking = self.moves_checking.saturating_sub(1);
@@ -748,38 +856,29 @@ impl Ext {
                     let views: Vec<u32> = (0..stage.output_descs().len()).filter_map(|o| stage.canvas_view(o)).collect();
                     let mut mesh_moved = false;
                     for c in changes {
-                        match c {
-                            // A mesh effect: where it goes is matched below (P-85). What the
-                            // item showed as a surface effect until now goes first.
-                            crate::effects::Change::Show { item, program, report, mesh: true } => {
-                                if self.mesh.wanted.insert(item, (program, report)).is_none() {
-                                    for &v in &views {
-                                        stage.hide_effect(v, item);
-                                    }
-                                }
-                                mesh_moved = true;
-                            }
-                            crate::effects::Change::Show { item, program, report, mesh: false } => {
-                                // Until now a mesh effect: off its material (matched below);
-                                // on its item it takes the new program as any effect does.
-                                if self.mesh.wanted.remove(&item).is_some() {
+                        let (item,program,report,mesh,frozen)=match c {
+                            crate::effects::Change::Hide{item}=>{
+                                if self.mesh.wanted.remove(&item).is_some(){
                                     self.mesh.on_item.remove(&item);
-                                    mesh_moved = true;
+                                    mesh_moved=true;
                                 }
-                                for &v in &views {
-                                    // An effect already shown takes the new program as its candidate.
-                                    stage.show_effect(v, item, &program, lince_stage::stage::spatial::Cadence::EveryFrame, Some(report));
-                                }
+                                for &v in &views{stage.hide_effect(v,item);}
+                                continue;
                             }
-                            crate::effects::Change::Hide { item } => {
-                                if self.mesh.wanted.remove(&item).is_some() {
-                                    self.mesh.on_item.remove(&item);
-                                    mesh_moved = true;
-                                }
-                                for &v in &views {
-                                    stage.hide_effect(v, item);
-                                }
+                            crate::effects::Change::Show{item,program,report,mesh}=>(item,program,report,mesh,false),
+                            crate::effects::Change::Snapshot{item,program,report,mesh}=>(item,program,report,mesh,true),
+                        };
+                        if mesh{
+                            if self.mesh.wanted.insert(item,(program,report,frozen)).is_none(){
+                                for &v in &views{stage.hide_effect(v,item);}
                             }
+                            mesh_moved=true;
+                        }else{
+                            if self.mesh.wanted.remove(&item).is_some(){
+                                self.mesh.on_item.remove(&item);
+                                mesh_moved=true;
+                            }
+                            for &v in &views{stage.show_effect(v,item,&program,effect_cadence(frozen),Some(report));}
                         }
                     }
                     if mesh_moved {
@@ -795,6 +894,9 @@ impl Ext {
                     let slots = materials.iter().map(|(ws, material)| stage.world_material(*ws, *material)).collect();
                     let _ = reply.send(MeshProbe { on_material, on_item, views: stage.effects_probe().views, slots });
                 }
+                Job::CaptureSource(item,window)=>stage.capture_window_source(item,window),
+                Job::Hand(job) => crate::media::hand::apply(stage,self.programs.as_ref().is_some_and(|p| p.locked()),job),
+                Job::Capture(job) => crate::media::capture::apply(stage, self.programs.as_mut(), job),
                 Job::Desktop(job) => job(stage),
                 Job::Bind(chords) => {
                     for (mods, keysym, cmd) in chords {
@@ -918,7 +1020,6 @@ impl Ext {
             return;
         }
         let views: Vec<u32> = (0..stage.output_descs().len()).filter_map(|o| stage.canvas_view(o)).collect();
-        let cadence = lince_stage::stage::spatial::Cadence::EveryFrame;
         let mut to_material: HashMap<(usize, u16), (ItemId, Pid, Shown)> = HashMap::new();
         let mut to_item: HashMap<ItemId, Shown> = HashMap::new();
         for (&item, shown) in &self.mesh.wanted {
@@ -948,7 +1049,7 @@ impl Ext {
                 continue;
             }
             // The same material with another program: its candidate, shown once it is ready.
-            if stage.show_effect_on_material(at.0, at.1, &want.2.0, cadence, Some(want.2.1)).is_some() {
+            if stage.show_effect_on_material(at.0, at.1, &want.2.0, effect_cadence(want.2.2), Some(want.2.1)).is_some() {
                 self.mesh.on_material.insert(at, want);
             } else {
                 // The World let the material go since it was asked: on the item.
@@ -960,7 +1061,7 @@ impl Ext {
                 continue;
             }
             for &v in &views {
-                stage.show_effect(v, item, &want.0, cadence, Some(want.1));
+                stage.show_effect(v, item, &want.0, effect_cadence(want.2), Some(want.1));
             }
             self.mesh.on_item.insert(item, want);
         }
@@ -1045,6 +1146,7 @@ pub fn place_with<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], i
             };
             let item = stage.add_item(canvas, pose, half, crate::window::literal_colour(p.summary.colour), Authority::Authored)?;
             stage.set_item_pid(item, p.pid);
+            if matches!(&p.content,lince_scene::Content::Native {kind} if kind.as_ref()==crate::records::WINDOW) {stage.capture_window_source(item,None);}
             Some(item)
         })
         .collect();
@@ -1115,6 +1217,11 @@ impl<H: Host> StageExtension<H> for Ext {
         self.take_requests(stage);
         if let Some(p) = self.programs.as_mut() {
             p.dispatch(stage, now);
+            if p.sharing_changed && let Some(poster) = &self.content {
+                p.sharing_changed = false;
+                let sessions = p.sharing();
+                poster.post(move |w| crate::media::capture::publish(w, sessions));
+            }
             // The session lock, for the commands that may not run while locked (P-88): one
             // relaxed store a turn.
             if let Some(flag) = &self.locked {

@@ -111,6 +111,7 @@ pub(crate) struct NewMember {
 pub(crate) struct Cards {
     owners: HashMap<ItemId, Owner>,
     owner_of: HashMap<ItemId, ItemId>,
+    window_sources: HashMap<ItemId, Option<u32>>,
     /// Members bound before their rows arrived: (owner, key) → item.
     bound: HashMap<(ItemId, u64), ItemId>,
     /// The workspaces whose Dynamics world the Stage made, by workspace.
@@ -132,7 +133,7 @@ pub(crate) struct Cards {
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { owners: HashMap::new(), owner_of: HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
+        Cards { owners: HashMap::new(), owner_of: HashMap::new(), window_sources:HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
     }
 }
 
@@ -883,9 +884,51 @@ impl<H: Host> Stage<H> {
         self.place_cards(owner);
     }
 
+    /// A window Record is excluded until the actual window is known and grants capture.
+    /// Restored Records default to excluded because their old surface no longer exists.
+    pub fn capture_window_source(&mut self, item:ItemId, source:Option<u32>) {
+        self.cards.window_sources.insert(item,source);
+        self.refresh_family_capture(item);
+    }
+    pub(crate) fn refresh_window_views(&mut self, window:u32) {
+        let views:Vec<_>=self.cards.window_sources.iter().filter(|(_,source)| **source==Some(window)).map(|(&item,_)|item).collect();
+        for item in views { self.refresh_family_capture(item); }
+    }
+
+    /// Every owner in a card's layout must permit capture before its content can appear.
+    pub(crate) fn refresh_family_capture(&mut self, root: ItemId) {
+        let mut pending = vec![root];
+        let mut visited = std::collections::HashSet::new();
+        while let Some(item) = pending.pop() {
+            if !visited.insert(item) { continue; }
+            let Some(row) = self.item_row(item) else { continue };
+            let mut cursor = item;
+            let mut depth = 0;
+            let allowed = loop {
+                let Some(r) = self.item_row(cursor) else { break false };
+                if !self.capture_policy(r).1 { break false; }
+                if let Some(source)=self.cards.window_sources.get(&cursor) {
+                    let granted=source.and_then(|w| self.surfaces.windows.get(w as usize)).is_some_and(|w| w.mapped && self.capture_policy(w.row).1);
+                    if !granted {break false;}
+                }
+                let Some(owner) = self.cards.owner_of.get(&cursor) else { break true };
+                depth += 1;
+                if depth >= 64 { break false; }
+                cursor = *owner;
+            };
+            self.set_capture_allowed(row, allowed);
+            if let Some(children) = self.cards.owners.get(&item) {
+                pending.extend(children.cards.iter().map(|c| c.item));
+            }
+            pending.extend(self.cards.bound.iter().filter(|((owner, _), _)| *owner == item).map(|(_, id)| *id));
+        }
+    }
+
     /// The Program binds a saved Member placement (an ordinary item it made) to `(owner, key)`
     /// before the row arrives: Spawn returns it instead of making a card.
     pub fn bind_member(&mut self, owner: ItemId, key: u64, item: ItemId) {
+        self.cards.owner_of.insert(item, owner);
+        self.refresh_family_capture(item);
         if let Some(c) = self.cards.owners.get_mut(&owner).and_then(|o| o.cards.iter_mut().find(|c| c.key == key)) {
             c.item = item;
             c.member = true;

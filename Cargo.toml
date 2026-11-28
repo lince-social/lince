@@ -66,6 +66,7 @@ members = [
     "crates/tools-spaces",
     "crates/tools-sync",
     "crates/tools-fiote",
+    "crates/tools-media",
     "crates/tool-hosts",
     "crates/host-drm",
     "crates/av",

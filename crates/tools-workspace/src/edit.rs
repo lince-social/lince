@@ -296,6 +296,7 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
         Tab::Store => store(w, page, m, st),
         Tab::Licenses => licences(w, page, m),
         Tab::Park => {
+            if let Some(capture) = w.ext::<lince_tool_hosts::CapturePage>() { (capture.0)(w, page); }
             look::paragraph(w, page, SMALL, MUTED, "Session status, sharing and desktop automation. Desktop settings are in Customization.");
             // Desktop automation, when the Program installed it (`lince_tool_hosts`): who is
             // connected, and revoking.

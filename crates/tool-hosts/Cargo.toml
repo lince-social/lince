@@ -10,6 +10,7 @@ description = "The shapes of tools hosted inside other tools' views: keys and ha
 # when it installs them. Content only, as every tool (`05x`).
 
 [dependencies]
+serde_json = { workspace = true }
 lince-content = { path = "../content" }
 
 [lints]

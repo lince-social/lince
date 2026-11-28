@@ -1,5 +1,6 @@
 //! Fiote placements, scoped Record entry points and shared character settings.
 mod character;
+pub(crate) mod login;
 use crate::{
     adapter::rows::Interner,
     adding::{NewItem, new_placement},
@@ -134,7 +135,7 @@ impl lince_tools_boards::threads::ThreadAgent for ThreadAgent {
         open(w, &record, &thread, self.source.as_ref(), true);
     }
 }
-fn open(w: &mut World, record: &str, thread: &str, source: Option<&Text>, account: bool) {
+pub(crate) fn open(w: &mut World, record: &str, thread: &str, source: Option<&Text>, account: bool) {
     let placement = new_placement(
         Content::Native { kind: KIND.into() },
         [0., 0.],
@@ -158,6 +159,8 @@ fn open(w: &mut World, record: &str, thread: &str, source: Option<&Text>, accoun
     );
 }
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
+    login::install(w);
+    w.set_ext(Rc::new(crate::canvas_host::balloon::LocalIds(uids.clone())));
     w.set_ext(Rc::new(lince_tools_fiote::session::Browser(Rc::new(move|w,url,status|{
         let host=url.strip_prefix("https://").or_else(||url.strip_prefix("http://"))
             .and_then(|s|s.split(['/', '?','#']).next()).filter(|host|!host.is_empty());
@@ -187,8 +190,8 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     ))));
     let ids = uids.clone();
     w.set_ext(Rc::new(lince_tools_fiote::session::Conversations(Rc::new(
-        move |w, parent, item, uid, thread, changed| {
-            let Some(view) = w.ext::<lince_tool_hosts::ThreadsAt>() else {
+        move |w, parent, item, uid, thread, changed,catalog| {
+            let Some(view) = w.ext::<lince_tool_hosts::ThreadsWithCatalog>() else {
                 return;
             };
             let source = w.cell_source(item).cloned();
@@ -200,6 +203,15 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
                 };
                 (intern(uid), (!thread.is_empty()).then(|| intern(thread)))
             };
+            let catalog_ids = ids.clone();
+            let catalog=Rc::new(move|w:&mut World|{
+                let tabs=catalog(w);
+                let mut ids=catalog_ids.lock().unwrap_or_else(PoisonError::into_inner);
+                let mut intern=|id:&str|match &source{Some(s)=>ids.scoped_id(s,id),None=>ids.id(id)};
+                tabs.into_iter().filter(|(t,..)|nucleus::valid_uid(t,"r")).map(|(thread,task,title,working)|lince_tool_hosts::ConversationTab{
+                    thread:intern(&thread),task:nucleus::valid_uid(&task,"r").then(||intern(&task)),title,working,
+                }).collect()
+            });
             let ids = ids.clone();
             (view.0)(
                 w,
@@ -215,7 +227,7 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
                     if let Some(uid) = uid {
                         changed(w, uid.to_string());
                     }
-                }),
+                }),catalog,
             );
         },
     ))));

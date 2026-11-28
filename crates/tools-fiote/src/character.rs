@@ -38,13 +38,13 @@ impl Preferences {
 
 pub trait Portrait {
     fn draw(&self, w: &mut World, parent: NodeIdx, palette: Palette, animated: bool) -> NodeIdx;
-    fn save(&self, w: &mut World, preferences: Preferences, palette: Palette);
+    fn save(&self, w: &mut World, preferences: Preferences, palette: Option<Palette>);
     fn save_color(&self, w: &mut World, item: ItemId, palette: Option<Palette>);
 }
 
 pub struct Character {
     pub preferences: Signal<Preferences>,
-    pub palette: Signal<Palette>,
+    pub palette: Signal<Option<Palette>>,
     pub status: Signal<Arc<str>>,
     pub editing: Signal<bool>,
     local: RefCell<HashMap<ItemId, Signal<Option<Palette>>>>,
@@ -62,7 +62,7 @@ impl Character {
         w: &mut World,
         host: Rc<dyn Portrait>,
         preferences: Preferences,
-        palette: Palette,
+        palette: Option<Palette>,
         error: Option<String>,
     ) {
         let character = Rc::new(Self {
@@ -93,6 +93,18 @@ impl Character {
         signal
     }
 
+    fn theme(w: &mut World, parent: NodeIdx) -> Palette {
+        w.track_theme();
+        let theme=w.theme_of(w.rows.item[parent as usize]);
+        use lince_content::theme::slot::{SAND_BACKGROUND,SAND_INK,ACCENT};
+        let get=|slot:u8|{
+            let [r,g,b,a]=theme.colours[usize::from(slot)].to_le_bytes();
+            let straight=|c:u8|if a==0{0}else{((u16::from(c)*255+u16::from(a)/2)/u16::from(a)).min(255) as u8};
+            [straight(r),straight(g),straight(b),a]
+        };
+        Palette{fur:get(SAND_BACKGROUND),light:get(SAND_INK),accent:get(ACCENT)}
+    }
+
     fn avatar(
         w: &mut World,
         parent: NodeIdx,
@@ -103,7 +115,7 @@ impl Character {
             return;
         };
         w.effect(move |w| {
-            let palette = w.get(local).unwrap_or_else(|| w.get(character.palette));
+            let palette = w.get(local).or_else(|| w.get(character.palette)).unwrap_or_else(|| Self::theme(w,parent));
             let preferences = w.get(character.preferences);
             let image = character
                 .host
@@ -143,13 +155,14 @@ impl Character {
         w.effect(move |w| {
             let current = w.get(c.preferences);
             let global = w.get(c.palette);
-            let palette = own.and_then(|(_, s)| w.get(s)).unwrap_or(global);
+            let palette = own.and_then(|(_, s)| w.get(s)).or(global).unwrap_or_else(||Self::theme(w,parent));
             let row = look::row(w, parent, 4.);
             for (label, p) in [
                 (
                     "Static Fiote",
                     Preferences {
                         appearance: Appearance::Static,
+                        paused: false,
                         ..current
                     },
                 ),
@@ -157,6 +170,7 @@ impl Character {
                     "Animated Fiote",
                     Preferences {
                         appearance: Appearance::Animated,
+                        paused: false,
                         ..current
                     },
                 ),
@@ -191,6 +205,10 @@ impl Character {
                 w.set(editing, !on);
             });
             if w.get(editing) {
+                if own.is_none() && global.is_some(){
+                    let c=c.clone();
+                    look::button(w,parent,"Use theme colors",move|w|c.change(w,current,None));
+                }
                 if let Some((item, signal)) = own {
                     let c = c.clone();
                     look::button(w, parent, "Use shared Fiote colors", move |w| {
@@ -242,7 +260,7 @@ impl Character {
                         w.set(signal, Some(next));
                         c.host.save_color(w, item, Some(next));
                     } else {
-                        c.change(w, current, next);
+                        c.change(w, current, Some(next));
                     }
                 });
             }
@@ -251,7 +269,7 @@ impl Character {
         look::status(w, parent, "Fiote appearance", move |w| w.get(status));
     }
 
-    fn change(&self, w: &mut World, p: Preferences, palette: Palette) {
+    fn change(&self, w: &mut World, p: Preferences, palette: Option<Palette>) {
         w.set(self.preferences, p);
         w.set(self.palette, palette);
         self.host.save(w, p, palette);

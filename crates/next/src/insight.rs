@@ -183,7 +183,7 @@ fn open_resource_in(w: &mut World, resource: &str) {
     };
     match opens(media_type) {
         Opens::Source => place_source(w, uri, false),
-        Opens::Media => w.notices.push(Arc::from(NO_PLAYER)),
+        Opens::Media => crate::media::embedded::place(w,resource),
         Opens::Document => {
             use lince_tools_files::document;
             let placement = crate::adding::new_placement(Content::Native { kind: Text::from(crate::files::DOCUMENT) }, [0.0, 0.0], document::SIZE, data["title"].as_str().filter(|t| !t.is_empty()).unwrap_or("Document"));

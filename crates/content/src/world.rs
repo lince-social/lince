@@ -177,6 +177,7 @@ pub struct Item {
     pub live_at: Option<u64>,
     /// Marked when the size changes, made by the first tracked read ([`World::item_size`]).
     pub size_sig: Option<crate::reactive::SignalId>,
+    pub(crate) demand_sig: Option<crate::reactive::SignalId>,
 }
 
 impl Item {
@@ -208,6 +209,7 @@ impl Item {
             release_at: None,
             live_at: None,
             size_sig: None,
+            demand_sig: None,
         }
     }
 
@@ -277,6 +279,7 @@ pub struct World {
     pub ime_dirty: bool,
     /// Native selections offered to the Stage, by id.
     pub selections: FxHashMap<u32, Arc<str>>,
+    pub(crate) binary_selections: FxHashMap<u32, (Arc<str>, Arc<[u8]>)>,
     /// Pastes asked for and not answered yet, by the input that asked (C-127).
     pub pastes: FxHashMap<lince_wire::InputSeq, PendingPaste>,
     pub next_selection: u32,
@@ -450,6 +453,7 @@ pub type ShellFn = Rc<dyn Fn(&mut World, &ShellEvent)>;
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ShellEvent {
+    AreaCrossing { item: ItemId, change: lince_wire::dynamics::AreaChange },
     /// A press outside a popup's chain and its anchor closed the popup.
     PopupDismissed { popup: ItemId },
     /// A control with a tooltip was entered or reached by keyboard (`on`: show it now, there is no
@@ -660,6 +664,7 @@ impl World {
             building: None,
             ime_dirty: false,
             selections: FxHashMap::default(),
+            binary_selections: FxHashMap::default(),
             pastes: FxHashMap::default(),
             next_selection: 1,
             shell: Vec::new(),
@@ -1877,6 +1882,7 @@ impl World {
     pub fn copy_text(&mut self, text: &str) {
         let id = self.next_selection;
         self.next_selection += 1;
+        self.binary_selections.retain(|&older, _| id.wrapping_sub(older) < 4);
         self.selections.insert(id, text.into());
         if self.selections.len() > 4 {
             let oldest = *self.selections.keys().min().unwrap_or(&id);
@@ -1890,6 +1896,15 @@ impl World {
     /// and all.
     pub fn paste(&mut self, item: ItemId) {
         self.shell.push(ShellRequest::Paste { item, seq: self.input_seq, mimes: Vec::new() });
+    }
+
+    /// Offer encoded bytes under their MIME type using the same selection protocol as text.
+    pub fn copy_bytes(&mut self, mime: &str, data: Arc<[u8]>) {
+        let id = self.next_selection;
+        self.next_selection += 1;
+        self.binary_selections.retain(|&older, _| id.wrapping_sub(older) < 4);
+        self.binary_selections.insert(id, (mime.into(), data));
+        self.shell.push(ShellRequest::SetSelection { id, mimes: vec![mime.into()] });
     }
 
     /// Asks for the clipboard's content for control `n` (a "Paste image" button): the first of
@@ -2162,6 +2177,20 @@ impl World {
         };
         self.track_signal(s);
         size
+    }
+
+    /// Current detail and display scale, tracked for features with a distance policy.
+    pub fn item_demand(&mut self,item:ItemId)->(Lod,f32){
+        let Some(it)=self.items.get(&item)else{return (Lod::Hidden,0.)};
+        let (level,scale,signal)=(it.demand,it.scale,it.demand_sig);
+        let signal=signal.unwrap_or_else(||{
+            let scope=self.kept_scope(item);
+            let signal=self.within(scope,|w|w.signal(())).id;
+            if let Some(it)=self.items.get_mut(&item){it.demand_sig=Some(signal);}
+            signal
+        });
+        self.track_signal(signal);
+        (level,scale)
     }
 
     pub fn placed_signal(&mut self) -> crate::reactive::SignalId {

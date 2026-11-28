@@ -12,6 +12,7 @@ description = "Lists and boards on the content core: calendar, threads, communic
 [dependencies]
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
+lince-tool-hosts = { path = "../tool-hosts" }
 rustc-hash = "=2.1.3"
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 

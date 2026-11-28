@@ -1531,6 +1531,7 @@ impl<H: Host> Stage<H> {
         }
         self.set_hidden(row, true);
         self.refresh_occluder(window);
+        self.refresh_window_views(window);
         self.input_window_unmapped(window);
         self.arm_dirty(now_ns());
     }

@@ -121,7 +121,7 @@ pub(super) fn run(s: &mut Session, action: &view::Action, canvas: Option<&bridge
                 expected: s.revision.clone().ok_or(view::SAVE_SCENE_FIRST)?,
                 operation,
             };
-            submit(s, &edit, canvas, moves)?;
+            submit(s, &edit, canvas, moves, None, || false)?;
             Ok(view::PUBLISHED.into())
         }
     }
@@ -133,12 +133,12 @@ fn bound_changed(before: &Scene, after: &Scene) -> bool {
 }
 
 /// Publishes `edit` to the folder's scene and takes the published scene as the session's.
-fn submit(s: &mut Session, edit: &Edit, canvas: Option<&bridge::Canvas>, moves: &mut Vec<bridge::Move>) -> Result<(), String> {
+pub(super) fn submit(s: &mut Session, edit: &Edit, canvas: Option<&bridge::Canvas>, moves: &mut Vec<bridge::Move>, origin: Option<&nucleus::component::composition::Origin>, cancelled: impl Fn() -> bool) -> Result<Receipt, String> {
     let scene = s.scene.as_ref().ok_or(view::OPEN_SAVED)?;
     let directory = s.directory.as_ref().ok_or(view::OPEN_SAVED)?;
     let local = LocalScene { directory: &directory.path, document: &scene.document, dirty: s.dirty };
     // Where the linked canvas item would go is checked before anything is published.
-    let outcome = local.submit(edit, None, || false, |next: &Scene| {
+    let outcome = local.submit(edit, origin, cancelled, |next: &Scene| {
         if bound_changed(scene, next) {
             bridge::projection(canvas, next)?;
         }
@@ -146,8 +146,8 @@ fn submit(s: &mut Session, edit: &Edit, canvas: Option<&bridge::Canvas>, moves: 
     })?;
     let result = match outcome {
         Outcome::RecoveredWithDraft(receipt) => {
-            s.accepted.receipt = Some(receipt);
-            return Ok(());
+            s.accepted.receipt = Some(receipt.clone());
+            return Ok(receipt);
         }
         Outcome::Published(result) => result,
     };
@@ -177,6 +177,6 @@ fn submit(s: &mut Session, edit: &Edit, canvas: Option<&bridge::Canvas>, moves: 
     s.scene = Some(current.scene);
     s.revision = Some(current.revision);
     s.dirty = false;
-    s.accepted.receipt = Some(result.receipt);
-    Ok(())
+    s.accepted.receipt = Some(result.receipt.clone());
+    Ok(result.receipt)
 }

@@ -176,7 +176,7 @@ fn confirmable(operation: Operation) -> bool {
     if matches!(operation, Operation::StartTimer | Operation::StopTimer) {
         return true;
     }
-    matches!(operation, Operation::ReadRecord | Operation::ShowNotice | Operation::DismissNotice | Operation::OpenDatedRecord | Operation::SendPracticeMessage | Operation::ApplyAssertion | Operation::ReadVocabulary | Operation::CompleteTask | Operation::UndoTask | Operation::PreviewRule) || crate::instinct::confirmable(operation)
+    matches!(operation, Operation::ReadRecord | Operation::InspectFiote | Operation::AddShaderExample | Operation::ShowNotice | Operation::DismissNotice | Operation::OpenDatedRecord | Operation::SendPracticeMessage | Operation::ApplyAssertion | Operation::ReadVocabulary | Operation::CompleteTask | Operation::UndoTask | Operation::PreviewRule) || crate::instinct::confirmable(operation)
 }
 
 /// A page's text as a lesson shows it: without the triple quotes a long body is written in.

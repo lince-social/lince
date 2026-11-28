@@ -14,7 +14,7 @@
 //!
 //! What the body holds beyond text — links that open, embedded Records, pictures by their kind
 //! of source, diagrams — and the "Transclude…" panel are [`crate::body`]'s, through Content's
-//! Markdown hooks. "Draw…" (DE72–DE74) waits for the Drawing tool on the new core.
+//! Markdown hooks. "Draw…" opens the native drawing editor for the current description.
 
 use crate::kit;
 use lince_content::bus::{FieldId, RecordId};
@@ -197,6 +197,9 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
     // under the description. The item's embedded Records start their chain at this Record.
     let transclude = Rc::new(crate::body::Panels::new(w));
     if def.editable {
+        if let Some(draw) = w.ext::<lince_tool_hosts::DrawingDescription>() {
+            (draw.0)(w, col, tabs, record);
+        }
         let t = transclude.clone();
         let b = kit::button(w, tabs, "Transclude…", move |w| t.add(w));
         w.set_layout(b, LayoutStyle::default().pad(6.0).min_w(30.0));

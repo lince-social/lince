@@ -171,6 +171,8 @@ pub struct Handlers {
     pub cursor: CursorShape,
     /// Keys while the node has focus, before the defaults (Tab, Enter, Space, Escape).
     pub key: Option<KeyHandler>,
+    /// A key released while this node owns keyboard focus.
+    pub key_release: Option<std::rc::Rc<dyn Fn(&mut crate::world::World, NodeIdx, u32)>>,
     /// The wheel over the node, in wheel steps (x, y): its region asks the Stage for wheels.
     pub wheel: Option<WheelHandler>,
     /// Keys with their modifiers (Shift+Tab inside a dialog), before `key`.

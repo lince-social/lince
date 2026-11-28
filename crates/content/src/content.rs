@@ -241,6 +241,7 @@ impl Content {
                 }
             }
             UiEvent::Demand { item, level, scale, moving } => {
+                let demand_signal=w.items.get(&item).filter(|it|it.scale!=scale || it.demand!=level).and_then(|it|it.demand_sig);
                 let now = w.now_ns;
                 if let Some(it) = w.items.get_mut(&item) {
                     if it.scale != scale || (it.demand != level && w.images.summaries.contains_key(&item)) {
@@ -280,6 +281,7 @@ impl Content {
                 } else {
                     w.early.entry(item).or_default().demand = Some(level);
                 }
+                if let Some(sig)=demand_signal{w.notify(sig);}
                 // A frame asked for while it was not shown is asked for again.
                 if level == Lod::Live && !w.terms.is_empty() {
                     w.term_shown(item);
@@ -289,6 +291,12 @@ impl Content {
                 self.covers_input = self.covers_input.max(seq);
                 if pressed {
                     self.key(seq, item, keysym, mods, text.as_deref(), repeat);
+                } else if let Some((owner, node)) = self.w.focus
+                    && owner == item
+                    && let Some(release) = self.w.rows.handlers.get(&node).and_then(|h| h.key_release.clone())
+                {
+                    self.w.input_seq = seq;
+                    release(&mut self.w, node, keysym);
                 }
             }
             UiEvent::Ime { seq, item, ev, .. } => {
@@ -324,7 +332,11 @@ impl Content {
                 }
             }
             UiEvent::SelectionRequest { id, mime } => {
-                if let Some(t) = self.w.selections.get(&id).cloned() {
+                if let Some((offered, data)) = self.w.binary_selections.get(&id)
+                    && **offered == *mime
+                {
+                    self.w.shell.push(ShellRequest::SelectionData { id, mime, data: data.clone() });
+                } else if let Some(t) = self.w.selections.get(&id).cloned() {
                     let data: Arc<[u8]> = Arc::from(t.as_bytes());
                     self.w.shell.push(ShellRequest::SelectionData { id, mime, data });
                 }
@@ -421,6 +433,7 @@ impl Content {
                 }
             }
             UiEvent::Spawned { owner, batch, items } => self.w.spawned(owner, batch, items),
+            UiEvent::Area { item, change } => self.w.shell_event(&crate::world::ShellEvent::AreaCrossing { item, change }),
             UiEvent::AreaOf { item, key, world, area } => self.w.area_of(item, key, world, area),
             UiEvent::Block { index, grant } => self.w.enc.add_block(index, grant),
             UiEvent::ImageFailed { slot } => self.w.image_failed(slot),

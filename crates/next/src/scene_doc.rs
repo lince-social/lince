@@ -25,6 +25,7 @@
 //! agent's requests on the open document (inspect, receipts, submit: the canvas host's).
 
 mod accepted;
+pub(crate) mod canvas;
 pub mod bridge;
 mod library;
 

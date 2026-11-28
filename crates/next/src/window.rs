@@ -946,7 +946,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let since = || t_start.elapsed().as_secs_f64() * 1e3;
     let after_start = |t: Ns| t.saturating_sub(t_start_ns) as f64 / 1e6;
     // The saved scene, at once: the window shows it before the Cell answers (`05h` §5).
-    let (journal, recovered, mut senders) = Journal::open(&config.scene_dir(), Options::default())?;
+    let (journal, recovered, mut senders) = Journal::open(&config.scene_dir(), Options { senders: 3, ..Options::default() })?;
     let mut scene = recovered.scene;
     // The trash's retention (P-45): what was in the trash longer goes before anything is placed;
     // its operations are the journal's first batch.
@@ -1065,6 +1065,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     });
     // The other sender reads the saved scene for custom Castles (P-37).
     let castle_reader = senders.pop();
+    let canvas_writer = senders.pop();
+    let (topology_ui,topology_jobs)=tokio::sync::mpsc::channel(16);
     // What was added at runtime in earlier runs, restored the same way (P-36).
     let restored_items = crate::store::restorable(&scene, workspace, rel.area);
     // The Cell opens on a thread of its own from the start, while the Stage and Content show the
@@ -1254,6 +1256,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let grants = started.grants;
     let (area_item, echo_item) = (started.area_item, started.echo_item);
     let area_title = rel.title.clone();
+    let map_area_pid=rel.area;
     let placed_elements = started.elements.clone();
     let canvas = started.canvas;
     let terminal_item = started.terminal_item;
@@ -1325,6 +1328,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::insight::hear_restart(&mut c.w, park_session, content_restart);
         // A Record's properties attached to an element or a window (Item controls' page).
         crate::item_properties::install(&mut c.w, content_uids.clone());
+        crate::canvas_host::topology::install(&mut c.w, topology_ui);
+        crate::media::install(&mut c.w, content_uids.clone());
         crate::spaces::tools::install(&mut c.w, content_uids.clone());
         crate::sync::install(&mut c.w, content_backup, park_session, content_carry_grants.clone(), content_uids.clone());
         crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
@@ -1375,7 +1380,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         let model = workspace_tools.model();
         let tools = if start_shown {
             if let Some(item) = area_item {
-                crate::boards::note_area(&mut c.w, canvas, item, &area_title, &def.query);
+                crate::boards::note_area(&mut c.w, canvas, item, map_area_pid, &area_title, &def.query);
             }
             let tools = crate::tools::install_relation(&mut c, &def, area_item.map(|i| (i, area_title.as_str())), &[]);
             if let (Some(item), Some(rules)) = (area_item, &relation_rules) {
@@ -1390,7 +1395,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
                     &mut c.w,
                     canvas,
                     Box::new(move |w: &mut lince_content::world::World| {
-                        crate::boards::note_area(w, canvas, item, &title, &d.query);
+                        crate::boards::note_area(w, canvas, item, map_area_pid, &title, &d.query);
                         t.declare(w, item, &title, lince_components::Kind::ProteinArea(d));
                         if let Some(rules) = &rules {
                             crate::records::restore_rules(w, item, rules);
@@ -1638,6 +1643,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     started.minter.engine_ready(backend.cell().engine.file_grants.clone());
     let _ = carry_grants.set(backend.cell().engine.file_grants.clone());
     let practice_worker = content_poster.clone().map(|poster| backend.handle().spawn(practice_server.serve(poster)));
+    let canvas_worker = canvas_writer.map(|writer| crate::canvas_host::start(&backend.handle(), backend.cell().clone(), started.adder.clone(), workspace, writer, topology_jobs,crate::world3d::assets_dir(&config.data_dir))).transpose().map_err(io::Error::other)?;
     let link = adapter::start_at(&backend.handle(), backend.cell().clone(), Box::new(combined_bus), Arc::clone(&interner), Some(config.data_dir.clone()));
     // The interface's language: the Cell's setting, read while the Cell opened, reaches Content;
     // what was built in English meanwhile is built again in it (`World::set_language`). A change
@@ -2433,6 +2439,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     journal.close();
     if let Some(request) = backup.take() {
         return Err(crate::sync::capture_and_reopen(&config.cell_dir(),request));
+    if let Some(worker) = canvas_worker { worker.abort(); }
     }
     if let Some(program) = restart_to {
         return Err(crate::insight::start_again(&program));

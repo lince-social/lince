@@ -64,6 +64,21 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             step_list(w, p, &s);
             question_form(w, p, &s, question_open, kind, question);
         }
+        if let Some(host) = w.ext::<lince_tool_hosts::Dictation>() {
+            let st = s.clone();
+            let thread = w.get(st.shown);
+            (host.0)(w, st.item, p, Rc::new(move |w, transcript| {
+                if thread.is_none() || w.peek(st.shown) != Some(thread) { return Err("This draft has changed".into()); }
+                if w.peek(st.sending).unwrap_or_default().iter().any(|m| Some(m.thread) == thread) { return Err("Wait for the message to finish sending".into()); }
+                let field = st.composer.field.get();
+                let original = w.field_text(field).ok_or("The draft is closed")?;
+                let separator = if original.is_empty() || original.ends_with(char::is_whitespace) { "" } else { " " };
+                let combined = format!("{original}{separator}{transcript}");
+                if combined.len() > super::drafts::MAX_TEXT { return Err(super::drafts::TOO_LONG.into()); }
+                kit::set_field_text(w, field, &combined);
+                Ok(())
+            }));
+        }
         attached(w, p, &s);
         if !private {
             command_list(w, p, &s, commands);

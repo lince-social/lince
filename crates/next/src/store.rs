@@ -49,7 +49,7 @@ pub struct Entry {
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
 /// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
 /// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
-pub const KINDS: [Entry; 37] = [
+pub const KINDS: &[Entry] = &[
     crate::fiote::ENTRY,
     crate::terminal::ENTRY,
     crate::spaces::tools::ENTRY,
@@ -59,6 +59,16 @@ pub const KINDS: [Entry; 37] = [
     crate::sync::TRANSFERS,
     crate::sync::ORGAN,
     crate::sync::LOCATION,
+    crate::canvas_host::topology::ENTRY,
+    crate::canvas_host::physical::ENTRY,
+    crate::media::RECORDER_ENTRY,
+    crate::media::VIDEO_ENTRY,
+    crate::media::PREVIEW_ENTRY,
+    crate::media::hand::ENTRY,
+    crate::spaces::tools::MAP_ENTRY,
+    crate::spaces::tools::SIMULATION_ENTRY,
+    crate::spaces::tools::FREEDOOM_ENTRY,
+    crate::spaces::tools::DRAWING_ENTRY,
     crate::spaces::tools::SHADER_ENTRY,
     Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
     Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
@@ -118,7 +128,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 14] = [crate::sync::TOOLS, crate::sands::TOOLS, crate::fiote::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
+pub const TOOLS: &[ToolKinds] = &[crate::sync::TOOLS, crate::sands::TOOLS, crate::fiote::TOOLS, crate::media::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,
@@ -244,7 +254,7 @@ pub fn starter_composition() -> Arc<str> {
 }
 
 /// The settings a new item of `kind` starts with.
-fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
+pub(crate) fn starting_settings(kind: &str) -> Vec<(Text, Value)> {
     match kind {
         "composition" => vec![(Text::from(COMPOSITION_BODY), Value::Text(Text::from(&*starter_composition())))],
         k => TOOLS.iter().find(|t| (t.is_kind)(k)).map_or_else(Vec::new, |t| (t.starting)(k)),
@@ -309,7 +319,7 @@ pub fn set_placed(w: &mut World) {
 
 /// Items removed: they leave the Sands, the tool crates' records and the saved view state's watch.
 pub fn forget(w: &mut World, items: &[ItemId]) {
-    for t in &TOOLS {
+    for t in TOOLS {
         (t.forget)(w, items);
     }
     crate::saving::forget(w, items);
@@ -358,9 +368,6 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem) {
 /// [`declare`] for an item of Stage workspace `ws` (`None`: the one the canvas shows); one of the
 /// store's kinds joins the Sands the panel lists (P-48).
 pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
-    let Some(p) = w.ext::<Placing>() else { return };
-    let title = n.placement.summary.title.to_string();
-    crate::fiote::restore_colors(w, item, &n.settings);
     if let Some(source) = crate::practice::item_source(w, n.placement.workspace, &n.settings) {
         w.store.cell_sources.insert(item, source);
     }
@@ -374,6 +381,15 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
                 let doc = p.tools.docs.open_file(w, &def, Arc::from(source));
                 w.add_item(item, &title, editor::editor(doc, def.face, def.size));
                 // The file the user picks there later is saved in its place (C-108, P-75).
+    crate::spaces::tools::surface::restore(w,item,n,ws);
+    declare_base(w,item,n,ws);
+    crate::canvas_host::native_parts::decorate(w,item,n);
+}
+fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
+    if crate::canvas_host::physical::declare(w,item,n) || crate::canvas_host::kanban::declare(w,item,n) || crate::canvas_host::balloon::declare(w,item,n) || crate::canvas_host::topology::declare(w,item,n) { return; }
+    let Some(p) = w.ext::<Placing>() else { return };
+    let title = n.placement.summary.title.to_string();
+    crate::fiote::restore_colors(w, item, &n.settings);
                 let (docs, kept) = (p.tools.docs.clone(), Arc::<str>::from(source));
                 crate::saving::watch(
                     w,
@@ -430,7 +446,7 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             }
             if let Some(def) = crate::tools::protein_def_of(&title, |key| n.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), sub, crate::fixtures::CARD) {
                 // A calendar of its workspace can link it (C54).
-                crate::boards::note_area(w, ws.unwrap_or(p.canvas.get()), item, &title, &def.query);
+                crate::boards::note_area(w, ws.unwrap_or(p.canvas.get()), item, n.placement.pid, &title, &def.query);
                 p.tools.declare(w, item, &title, Kind::ProteinArea(def));
                 // Its relation colour rules, if it saved any (records, RL70).
                 crate::records::area_declared(w, item, &n.settings);

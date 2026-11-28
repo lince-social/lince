@@ -499,15 +499,20 @@ fn attachment(w: &mut World, slot: NodeIdx, r: RecordId, index: usize, name: Arc
     kit::button(w, bar, "Close preview / stop", move |w| w.set(open, false));
     let state = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::MUTED), move |w| w.get(saving));
     w.semantics(state, Semantics { role: Role::Label, name: Some("Attachment status".into()), live: Some(Live::Polite), ..Default::default() });
+    let item = st.item;
     let view = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
     w.effect(move |w| {
         if !w.get(open) {
             return;
         }
-        let playable = media_type.starts_with("image/") || parts::is_text(&media_type);
-        if !playable {
-            let m = if media_type.starts_with("audio/") || media_type.starts_with("video/") { "Playback is not available on this interface yet. Save this attachment to open it in an application that supports its format." } else { "Save this attachment to open it in an application that supports its format." };
-            kit::label(w, view, 12.0, kit::MUTED, m);
+        if media_type.starts_with("audio/") || media_type.starts_with("video/") || &*media_type == "image/gif" {
+            if let Some(player) = w.ext::<lince_tool_hosts::MediaPreview>() {
+                (player.0)(w, item, view, &attachment_source(r, index));
+                return;
+            }
+        }
+        if !media_type.starts_with("image/") && !parts::is_text(&media_type) {
+            kit::label(w, view, 12.0, kit::MUTED, "Save this attachment to open it in a supporting application.");
             return;
         }
         let id = w.fetch(&attachment_source(r, index), parts::MAX_BYTES as u64);

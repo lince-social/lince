@@ -389,6 +389,7 @@ const NOT_RESPONDING_AFTER: Duration = Duration::from_secs(5);
 /// The Compositor as the Stage's extension.
 pub struct Programs {
     comp: Compositor,
+    pub(crate) sharing_changed: bool,
     events: Vec<Event>,
     /// The Compositor's id of each Stage output, by the Stage's output number.
     outputs: Vec<OutputId>,
@@ -754,7 +755,7 @@ impl Programs {
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
         let automation = automation::AutomationState::new(wake.1.try_clone().map_err(|e| format!("the automation wake-up: {e}"))?);
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), profile: profile::Homes::default(), stats })
+        Ok(Programs { comp: c, sharing_changed: true, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, opening: opening::Opening::default(), profile: profile::Homes::default(), stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -849,6 +850,27 @@ impl Programs {
 
     /// Whether the session is locked, or a locker has asked to lock it (the Compositor's session
     /// lock): the Program's rule for the commands that may not run then (P-88).
+    pub(crate) fn sharing(&self) -> Vec<crate::media::capture::Session> {
+        self.comp.capture_sessions().into_iter().map(|(session, source, client)| {
+            let label = match source {
+                comp::CaptureSource::Output(o) => format!("Output {}", o.0),
+                comp::CaptureSource::Window(s) => format!("Window {}", s.0),
+            };
+            crate::media::capture::Session { id: session.0, client: client.0, label: label.into() }
+        }).collect()
+    }
+    pub(crate) fn stop_capture(&mut self, session: &crate::media::capture::Session) -> bool {
+        if !self.sharing().contains(session) { return false; }
+        self.comp.stop_capture(comp::CaptureSessionId(session.id));
+        true
+    }
+    pub(crate) fn capture_surface(&self, window: u32) -> Option<u64> { self.by_stage.get(&window).map(|surface| surface.0) }
+    pub(crate) fn allow_capture(&mut self, surface: u64, allowed: bool) {
+        let surface = SurfaceId(surface);
+        if let Some((_,flags)) = self.windows.get_mut(&surface).and_then(|window| window.pid.as_mut()) { *flags = flags.with(lince_scene::PlacementFlags::CAPTURE_OK, allowed); }
+        self.comp.set_capture_allowed(surface, allowed);
+    }
+
     pub fn locked(&self) -> bool {
         self.comp.is_locked()
     }
@@ -1347,6 +1369,7 @@ impl Programs {
                         // Its whole flags (stage DS-86): floating, minimised, maximised,
                         // fullscreen; the user's toggles are saved for it from now on.
                         stage.set_window_flags(id, flags);
+                        self.comp.set_capture_allowed(surface, flags.has(lince_scene::PlacementFlags::CAPTURE_OK));
                     }
                 }
                 // A dialog goes over its parent, and the dialogs that waited for this window over
@@ -1555,11 +1578,11 @@ impl Programs {
             // A program pastes what native content holds: the Stage asks Content for the data and
             // a worker writes the program's pipe.
             Event::SelectionRequested { kind, mime_type, fd } => stage.selection_requested(kind == comp::SelectionKind::Primary, &mime_type, fd),
-            Event::CaptureSessionStarted { .. } => self.stats.capture_sessions += 1,
+            Event::CaptureSessionStarted { .. } => { self.stats.capture_sessions += 1; self.sharing_changed = true; }
             Event::CaptureRefused { .. } => self.stats.captures_refused += 1,
             Event::CaptureFrame(f) => self.capture(stage, f),
             Event::CaptureFrameCancelled { frame } => stage.cancel_capture(frame.0),
-            Event::CaptureSessionEnded { session } => stage.end_capture_session(session.0),
+            Event::CaptureSessionEnded { session } => { stage.end_capture_session(session.0); self.sharing_changed = true; }
             Event::XwaylandReady { display } => {
                 self.stats.x_display = Some(display);
                 self.stats.x_ready = true;

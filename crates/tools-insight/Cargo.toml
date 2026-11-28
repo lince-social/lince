@@ -12,6 +12,7 @@ description = "Tools that explain the running program on the content core: Infor
 
 [dependencies]
 lince-content = { path = "../content" }
+lince-tool-hosts = { path = "../tool-hosts" }
 lince-controls = { path = "../controls" }
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 

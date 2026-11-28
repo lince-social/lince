@@ -62,7 +62,8 @@ pub fn resource_preview(w: &mut World, parent: NodeIdx, resource: &str) -> Optio
     let slot = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
     // What the slot shows is kept here: the run's own state goes a while after it ended.
     let shown = w.signal(Shown::Loading);
-    let run = w.run(None, None, &InsightRun::Preview { resource: resource.into() }.spec());
+    let owner = w.rows.item[parent as usize];
+    let run = w.run(Some(owner), None, &InsightRun::Preview { resource: resource.into() }.spec());
     w.on_cleanup(move |w| w.forget_run(run));
     w.on_run_end(run, move |w, state| {
         // The rows may be gone: the signal went with them.

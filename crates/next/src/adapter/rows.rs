@@ -34,6 +34,8 @@ impl Interner {
         Self { namespace: Some((source, primary)), ..Self::default() }
     }
 
+    pub fn is_practice(&self) -> bool { self.namespace.is_some() }
+
     pub fn source(&self, record: RecordId) -> Option<&Arc<str>> {
         self.origins.get(&record)
     }

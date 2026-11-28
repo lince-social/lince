@@ -424,6 +424,8 @@ pub fn target(operation: Operation) -> Option<lince_tools_workspace::tutorial::T
         O::PreviewProtein => (Role::Button, lince_tools_records::protein::RUN),
         // The Time Castle's stopwatch (one control starts and pauses it), the Karma Castle.
         O::StartTimer | O::StopTimer => (Role::Button, "Start"),
+        O::StepSimulation => (Role::Button,"Next event"),
+        O::StopSimulation => (Role::Button,"Stop"),
         O::PreviewRule => (Role::Button, "Simulation"),
         O::RunRule => (Role::Button, "Save"),
         O::SaveCommand => (Role::Button, "Save command"),

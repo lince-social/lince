@@ -162,6 +162,12 @@ impl Panel {
 
     pub fn resource(w: &mut World, item: ItemId, parent:NodeIdx, json:&str, position_ms:u64) {
         let panel=Self::new(w,item,Settings {source:format!("resource:{json}"),file:true,paused:true,position_ms,..Settings::default()});
+        let still=look::column(w,parent,0.);
+        let run=panel.run;let resource=json.to_owned();
+        w.effect(move|w|{
+            if !w.get(run).and_then(|id|control(w,Some(id))).is_some_and(|p|p.picture.is_some())
+                && let Some(preview)=w.ext::<lince_tool_hosts::SourcePreview>(){(preview.0)(w,still,&resource);}
+        });
         panel.transport(w,parent);
         w.on_cleanup(move |w| panel.stop(w));
     }

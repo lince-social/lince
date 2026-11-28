@@ -24,7 +24,16 @@ name = "children"
 path = "tests/children.rs"
 harness = false
 
+[build-dependencies]
+cc = "1.2"
+
 [dependencies]
+lince-hand-input = { path = "../hand-input" }
+lince-tools-media = { path = "../tools-media" }
+lince-map = { path = "../map", default-features = false, features = ["software"] }
+futures.workspace = true
+zbus = { version = "=5.19.0", default-features = false, features = ["tokio"] }
+lince-media = { workspace = true, features = ["native"] }
 # The saved scene and its journal.
 lince-scene = { path = "../scene" }
 lince-journal = { path = "../journal" }

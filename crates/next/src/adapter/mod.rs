@@ -17,6 +17,7 @@ pub mod spaces;
 mod files;
 pub mod ide;
 mod fiote;
+pub(crate) mod media;
 pub(crate) mod sync;
 mod insight;
 mod instinct;
@@ -223,7 +224,10 @@ type Computed = (SubId, u64, Result<Vec<serde_json::Value>, String>);
 struct Adapter {
     voice: fiote::Voice,
     sharing: sync::Sessions,
+    maps: spaces::map::Maps,
+    simulations: spaces::simulation::Service,
     location_capture: Option<tokio::task::JoinHandle<()>>,
+    media: media::Service,
     entries:fiote::Entries,
     runtime: cell::CellRuntime,
     out: Box<dyn BusOut>,
@@ -704,7 +708,7 @@ impl Adapter {
             }
             Request::Run { id, record, spec } => {
                 // The Files tools' runs (`files`), else a run of the tools' table (`runs`).
-                if !self.sync_run(id, &spec) && !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
+                if !self.sync_run(id, &spec) && !self.media_run(id, &spec) && !self.shader_reference(id, &spec) && !self.numeric_run(id, record, &spec) && !self.simulation_run(id, &spec) && !self.map_run(id, &spec) && !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
                     self.run_start(id, record, &spec);
                 }
             }
@@ -1144,6 +1148,9 @@ pub fn start_at(handle:&tokio::runtime::Handle,runtime:cell::CellRuntime,out:Box
     let (runs, runs_heard) = runs::Runs::new();
     // Karma's Simulation (Life's previews): the engine's preview runner.
     if let Err(e) = simulation::karma_preview::install(&runtime.engine) {
+        maps: spaces::map::Maps::new(directory.clone()),
+        simulations: spaces::simulation::Service::new(directory.clone()),
+        media: media::Service::new(directory.clone()),
         eprintln!("lince-next: Karma's simulation service is not installed: {e}");
     }
     let location_capture = sync::start_location(handle, runtime.clone(), lock(&interner).cell_namespace().is_none());

@@ -225,6 +225,7 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
     // An Area's settings shown are the tutorial's "inspect an Area" (`World::report_operation`).
     w.report_operation(item, "inspect an Area");
     look::heading(w, col, "Area");
+    if let Some(host) = w.ext::<lince_tool_hosts::AreaSounds>() { (host.0)(w, col, item); }
     value_field(w, col, areas, &e, "Area name", "Not saved. A name has 1 to 80 characters.", super::MAX_NAME, |s| s.name.to_string(), |s, t| {
         let t = t.trim();
         if t.is_empty() || t.chars().count() > super::MAX_NAME {

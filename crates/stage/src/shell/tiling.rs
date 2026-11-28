@@ -1361,6 +1361,15 @@ impl<H: Host> Stage<H> {
     /// A placement's whole flags from the saved scene (the Program, at load and when it places
     /// one): floating, minimised, maximised, fullscreen and windowed fullscreen are applied, and
     /// the Stage may save its changes to them from now on. Nothing is saved.
+    pub fn capture_policy(&self, row: Row) -> (Option<Pid>, bool) {
+        (self.saved.pid(row), self.shell.tiling.bits(row) & PlacementFlags::CAPTURE_OK != 0)
+    }
+
+    pub fn save_capture_policy(&mut self, row: Row, allowed: bool) {
+        let flags = PlacementFlags(self.shell.tiling.bits(row)).with(PlacementFlags::CAPTURE_OK, allowed);
+        self.user_flags(row, flags.0);
+    }
+
     pub fn set_item_flags(&mut self, item: lince_wire::ItemId, flags: PlacementFlags) {
         match self.item_row(item) {
             Some(row) => self.apply_scene_flags(row, flags.0, true),
@@ -1392,6 +1401,13 @@ impl<H: Host> Stage<H> {
         entry.bits = bits;
         entry.known |= known;
         let changed = old ^ bits;
+        if changed & PlacementFlags::CAPTURE_OK != 0 {
+            match self.shell.placements.content[row as usize] {
+                ContentRef::Native(item) => self.refresh_family_capture(item),
+                ContentRef::Window(id) => { self.set_capture_allowed(row,bits & PlacementFlags::CAPTURE_OK != 0); self.refresh_window_views(id); }
+                _ => self.set_capture_allowed(row, bits & PlacementFlags::CAPTURE_OK != 0),
+            }
+        }
         let ws = self.shell.placements.workspace[row as usize];
         if changed & PlacementFlags::MINIMISED != 0 {
             if bits & PlacementFlags::MINIMISED != 0 {

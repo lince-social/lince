@@ -71,7 +71,10 @@ pub fn show(w: &mut World, parent: NodeIdx, json: &str) {
         lince_tools_media::video::Panel::resource(w,item,root,json,r.locator.start_ms.unwrap_or(0));
         return;
     }
-    if !r.media_type.starts_with("image/") && !matches!(r.media_type.as_str(),"model/gltf-binary"|"model/gltf+json") { return; }
+    if !r.media_type.starts_with("image/") && !matches!(r.media_type.as_str(),"model/gltf-binary"|"model/gltf+json") {
+        if let Some(preview)=w.ext::<lince_tool_hosts::SourcePreview>(){(preview.0)(w,root,json);}
+        return;
+    }
     let image=w.signal(None);
     let status=w.signal(Arc::<str>::from(""));
     let run=w.signal(None);

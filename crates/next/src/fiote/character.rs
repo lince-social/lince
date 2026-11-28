@@ -26,7 +26,7 @@ use std::{
 const PNG: &[u8] = include_bytes!("../../../../institute/assets/characters/fiote/fiote-seated.png");
 
 enum Job {
-    Save(Preferences, Palette),
+    Save(Preferences, Option<Palette>),
     Stream(Palette, bool, lince_wire::media::StreamWriter),
     End,
 }
@@ -69,7 +69,7 @@ pub fn install(w: &mut World, data: &Path) {
         w,
         host,
         Preferences::default(),
-        Palette::default(),
+        None,
         start.err().map(|e| e.to_string()),
     );
 }
@@ -153,7 +153,7 @@ fn run(base: PathBuf, poster: Poster, rx: mpsc::Receiver<Job>, wake: Arc<Wake>) 
     let path = base.join("fiote-appearance.json");
     let colors = base.join("fiote-colors.json");
     let prefs = read::<Preferences>(&path);
-    let palette = read::<Palette>(&colors);
+    let palette = read::<Option<Palette>>(&colors);
     poster.post(move |w| {
         if let Some(c) = w.ext::<Character>() {
             match (prefs, palette) {
@@ -243,7 +243,7 @@ impl Portrait for Host {
         );
     }
 
-    fn save(&self, w: &mut World, p: Preferences, palette: Palette) {
+    fn save(&self, w: &mut World, p: Preferences, palette: Option<Palette>) {
         if self.tx.send(Job::Save(p, palette)).is_err()
             && let Some(c) = w.ext::<Character>()
         {

@@ -820,10 +820,12 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
         // under its saved identity.
         WINDOW => {
             let saved = |key: &str| text(settings, key).map(|t| Arc::<str>::from(&**t));
+            let window=i.window_adds.borrow_mut().remove(&pid);
+            if let Some(adder)=w.ext::<crate::store::Placing>().and_then(|p|p.adder.clone()) {adder.capture_source(item,window);}
             Kind::Window(WindowDef {
                 record: record.as_ref().map(|(r, _)| *r),
                 sub: w.own_sub(),
-                window: i.window_adds.borrow_mut().remove(&pid),
+                window,
                 title: saved(WINDOW_TITLE).unwrap_or_else(|| Arc::from("")),
                 app_id: saved(WINDOW_APP).unwrap_or_else(|| Arc::from("")),
                 identity: saved(WINDOW_IDENTITY).unwrap_or_else(lince_tools_records::create::identity),

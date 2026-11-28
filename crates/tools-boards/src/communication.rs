@@ -62,7 +62,16 @@ pub struct CallRequest {
 pub struct CallDef;
 
 /// The call window's view state, outside every item.
+pub trait Media {
+    fn active(&self, w: &World) -> bool;
+    fn start(&self, w: &mut World, item: ItemId, thread: RecordId, person: RecordId, intent: Intent);
+    fn controls(&self, w: &mut World, root: NodeIdx);
+}
+pub struct MediaHost(pub Rc<dyn Media>);
+
 pub struct CallState {
+    owner: Cell<ItemId>,
+    intent: Cell<Option<Intent>>,
     thread: Signal<Option<RecordId>>,
     collapsed: Signal<bool>,
     status: Signal<Arc<str>>,
@@ -73,7 +82,7 @@ pub struct CallState {
 
 impl CallState {
     pub fn new(w: &mut World, scope: ScopeId) -> CallState {
-        w.within(scope, |w| CallState { thread: w.signal(None), collapsed: w.signal(false), status: w.signal(Arc::from(FIRST_STATUS)), person: w.signal(None), organs: w.signal(Vec::new()), group_name: w.signal(Arc::from("Group conversation")) })
+        w.within(scope, |w| CallState { owner: Cell::new(0), intent: Cell::new(None), thread: w.signal(None), collapsed: w.signal(false), status: w.signal(Arc::from(FIRST_STATUS)), person: w.signal(None), organs: w.signal(Vec::new()), group_name: w.signal(Arc::from("Group conversation")) })
     }
 
     /// The thread the window is open for, if it is.
@@ -142,6 +151,7 @@ pub fn call_bar(w: &mut World, parent: NodeIdx, thread: RecordId) {
 /// The call window (M9–M20, M46–M50): open for one thread at a time; closed, it draws nothing and
 /// takes no input (as the notifications panel, B-11).
 pub fn call_window(w: &mut World, item: ItemId, root: NodeIdx, st: Rc<CallState>, outbox: Rc<Outbox>) {
+    st.owner.set(item);
     let membership = w.own_sub();
     w.on_cleanup(move |w| crate::threads::unsubscribe(w, membership));
     let name = w.rt.event_name(OPEN_CALL);
@@ -152,8 +162,9 @@ pub fn call_window(w: &mut World, item: ItemId, root: NodeIdx, st: Rc<CallState>
             Some(t) if t != req.thread => w.set(s.status, Arc::from(OTHER_THREAD)),
             _ => {
                 w.set(s.thread, Some(req.thread));
-                if req.intent != Intent::Group && w.peek(s.person).flatten().is_some() {
-                    w.set(s.status, Arc::from(NO_MEDIA));
+                if req.intent != Intent::Group {
+                    s.intent.set(Some(req.intent));
+                    start(w, &s);
                 }
             }
         }
@@ -186,6 +197,15 @@ pub fn call_window(w: &mut World, item: ItemId, root: NodeIdx, st: Rc<CallState>
     });
 }
 
+fn start(w: &mut World, state: &CallState) {
+    let Some(intent) = state.intent.get() else { return };
+    let Some(person) = w.peek(state.person).flatten() else { return w.set(state.status, "Choose your Person first".into()); };
+    let Some(thread) = w.peek(state.thread).flatten() else { return };
+    state.intent.set(None);
+    if let Some(media) = w.ext::<MediaHost>() { w.set(state.status, "".into()); media.0.start(w, state.owner.get(), thread, person, intent); }
+    else { w.set(state.status, NO_MEDIA.into()); }
+}
+
 fn window(w: &mut World, root: NodeIdx, st: &Rc<CallState>, membership: SubId, outbox: &Rc<Outbox>) {
     let col = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0).scroll_y(), Visual { fill: kit::PANEL, border: 1.0, border_colour: kit::ACCENT, radius: 8.0, shadow: None });
     w.semantics(col, Semantics { role: Role::Dialog, name: Some("Thread call".into()), ..Default::default() });
@@ -198,6 +218,11 @@ fn window(w: &mut World, root: NodeIdx, st: &Rc<CallState>, membership: SubId, o
     });
     let s = st.clone();
     kit::button(w, head, "Close", move |w| {
+        if w.ext::<MediaHost>().is_some_and(|m| m.0.active(w)) {
+            return w.set(s.status, "Leave the call before closing its controls".into());
+        }
+        s.intent.set(None);
+        w.set(s.person, None);
         w.set(s.thread, None);
         w.set(s.status, Arc::from(FIRST_STATUS));
     });
@@ -231,21 +256,19 @@ fn controls(w: &mut World, body: NodeIdx, st: &Rc<CallState>, membership: SubId,
             let label = if chosen == Some(r) { format!("✓ {n}") } else { n.to_string() };
             let s2 = s.clone();
             let b = kit::button(w, persons, &label, move |w| {
+                if w.ext::<MediaHost>().is_some_and(|m| m.0.active(w)) { return w.set(s2.status, "Leave before changing your Person".into()); }
                 w.set(s2.person, Some(r));
-                w.set(s2.status, Arc::from(NO_MEDIA));
+                start(w, &s2);
             });
             w.semantics(b, Semantics { role: Role::Button, name: Some(n), selected: Some(chosen == Some(r)), ..Default::default() });
         }
     });
-    // M21: starting or joining needs the media core (B-51).
     let calls = kit::row(w, body, 6.0);
-    for label in ["Audio call", "Video call", "Share screen", "Join call"] {
+    for (label, intent) in [("Audio call", Intent::Audio), ("Video call", Intent::Video), ("Share screen", Intent::Screen), ("Join call", Intent::Join)] {
         let s = st.clone();
-        kit::button(w, calls, label, move |w| {
-            let m = if w.peek(s.person).flatten().is_none() { "Choose your person first" } else { NO_MEDIA };
-            w.set(s.status, Arc::from(m));
-        });
+        kit::button(w, calls, label, move |w| { s.intent.set(Some(intent)); start(w, &s); });
     }
+    if let Some(media) = w.ext::<MediaHost>() { media.0.controls(w, body); }
     // M13, M46–M50: the group section.
     kit::label(w, body, 12.0, kit::MUTED, "Choose Organs for a new group. Current Organs are selected. The current thread stays private; everyone accepts separately.");
     let group_field = kit::input(w, body, "New group name", 4096);

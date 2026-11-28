@@ -124,6 +124,8 @@ pub(crate) struct St {
     pub f: F,
     /// The threads shown: (row key, thread Record), without the deleted ones.
     pub threads: Memo<Vec<(RowKey, RecordId)>>,
+    catalog: Option<lince_tool_hosts::ThreadCatalog>,
+    picked: Cell<bool>,
     pub shown: Signal<Option<RecordId>>,
     /// Whether the shown thread is a private conversation (T80).
     pub private: Memo<bool>,
@@ -204,13 +206,13 @@ fn next_title(titles: &[Arc<str>]) -> Arc<str> {
 
 /// A Record's threads section under `parent`, in item `item`.
 pub fn threads(w: &mut World, item: ItemId, parent: NodeIdx, def: ThreadsDef, outbox: Rc<Outbox>, drafts: Rc<drafts::Drafts>) {
-    threads_at(w,item,parent,def,outbox,drafts,None,None);
+    threads_at(w,item,parent,def,outbox,drafts,None,None,None);
 }
 
 /// The same conversation view opened at a particular thread. Selection waits for the first
 /// page so an unloaded query cannot replace a saved tab with the first one.
 pub fn threads_at(w:&mut World,item:ItemId,parent:NodeIdx,def:ThreadsDef,outbox:Rc<Outbox>,drafts:Rc<drafts::Drafts>,
-    initial:Option<RecordId>,changed:Option<Rc<dyn Fn(&mut World, RecordId)>>) {
+    initial:Option<RecordId>,changed:Option<Rc<dyn Fn(&mut World, RecordId)>>,catalog:Option<lince_tool_hosts::ThreadCatalog>) {
     let id = |n: &str| w.schema.id(n);
     let f = F {
         head: id("head"),
@@ -233,11 +235,22 @@ pub fn threads_at(w:&mut World,item:ItemId,parent:NodeIdx,def:ThreadsDef,outbox:
     }
     let gone = w.signal(Vec::<RecordId>::new());
     let tsub = def.threads;
+    let reported=catalog.clone();
     let threads = w.memo(move |w| {
         let keys = w.sub_keys(tsub);
         let g = w.get(gone);
         let recs = w.store.subs.get(&tsub).map(|s| s.records.clone()).unwrap_or_default();
-        keys.into_iter().map(|k| (k, recs.get(&k).copied().unwrap_or(k))).filter(|(_, r)| !g.contains(r)).collect::<Vec<_>>()
+        let mut list:Vec<_>=keys.into_iter().map(|k| (k, recs.get(&k).copied().unwrap_or(k))).filter(|(_, r)| !g.contains(r)).collect();
+        if let Some(reported)=&reported {
+            let tasks=reported(w);
+            list.reverse();
+            for t in tasks.iter().rev(){
+                if g.contains(&t.thread){continue;}
+                list.retain(|(_,r)|*r!=t.thread);
+                list.insert(0,(t.thread,t.thread));
+            }
+        }
+        list
     });
     let shown = w.signal(None::<RecordId>);
     let privacy = f.privacy;
@@ -246,6 +259,8 @@ pub fn threads_at(w:&mut World,item:ItemId,parent:NodeIdx,def:ThreadsDef,outbox:
         _ => false,
     });
     let st = Rc::new(St {
+        picked:Cell::new(initial.is_some()),
+        catalog,
         agent:w.signal(None),
         agent_commands:w.signal(false),
         def,
@@ -277,7 +292,7 @@ pub fn threads_at(w:&mut World,item:ItemId,parent:NodeIdx,def:ThreadsDef,outbox:
     let top = kit::row(w, col, 8.0);
     w.label(top, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(20.0, kit::INK), "Threads");
     let s = st.clone();
-    kit::button(w, top, "+", move |w| create_thread(w, &s));
+    kit::button(w, top, if st.catalog.is_some() {"New thread"}else{"+"}, move |w| create_thread(w, &s));
     let s = st.clone();
     kit::status(w, col, move |w| w.get(s.status));
     tabs(w, col, &st);
@@ -310,21 +325,30 @@ fn create_thread(w: &mut World, st: &Rc<St>) {
 /// The tabs (T4, T88): a tab list, one tab per thread with its "×", the shown one selected and on
 /// the accent background; a tab being created shows at once.
 fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
-    let row = kit::row(w, col, 6.0);
+    let row = if st.catalog.is_some() {
+        let mut layout=LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(4.);
+        layout.max[1]=112.;
+        w.node(col,NodeKind::Scroll,layout,Visual::NONE)
+    }else{kit::row(w,col,6.)};
     w.semantics(row, Semantics { role: Role::TabList, name: Some("Threads".into()), ..Default::default() });
     let s = st.clone();
     w.effect(move |w| {
         let threads = w.read(s.threads);
         let shown = w.get(s.shown);
+        let catalog=s.catalog.as_ref().map(|c|c(w)).unwrap_or_default();
+        if s.catalog.is_some() && threads.is_empty(){kit::label(w,row,14.,kit::MUTED,"No conversations yet. Start a thread to message this Fiote.");}
         for (_, r) in threads {
+            let metadata=catalog.iter().find(|t|t.thread==r).cloned();
             let selected = shown == Some(r);
             let tab = w.node(row, NodeKind::Box, LayoutStyle::row().gap(4.0).pad(4.0), Visual { fill: if selected { kit::SELECTED } else { kit::PANEL }, radius: 4.0, ..Visual::NONE });
             let s2 = s.clone();
             let s3 = s.clone();
-            let t = kit::text_button(w, tab, LayoutStyle::default(), kit::text(14.0, kit::INK), move |w| {
+            let mut tab_size=LayoutStyle::default();tab_size.max[0]=210.;
+            let t = kit::text_button(w, tab, tab_size, kit::text(14.0, kit::INK), move |w| {
                 let t = s2.text(w, r, s2.f.head);
-                if t.is_empty() { Arc::from("Thread") } else { t }
-            }, move |w| w.set(s3.shown, Some(r)));
+                let name=metadata.as_ref().map(|m|m.title.as_str()).filter(|s|!s.is_empty()).unwrap_or(if t.is_empty(){"Thread"}else{&t});
+                if metadata.as_ref().is_some_and(|m|m.working){format!("{name} · Working").into()}else{name.into()}
+            }, move |w| {s3.picked.set(true);w.set(s3.shown, Some(r));});
             w.semantics(t, Semantics { role: Role::Tab, selected: Some(selected), ..Default::default() });
             let s4 = s.clone();
             let x = kit::button(w, tab, "×", move |w| w.set(s4.confirm, Some(r)));
@@ -344,11 +368,19 @@ fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
 /// the window it had (T30).
 fn follow_threads(w: &mut World, st: &Rc<St>,initial:Option<RecordId>) {
     let mut initial=initial;
+    let mut running=None;
     let s = st.clone();
     w.effect(move |w| {
         let threads = w.read(s.threads);
         let shown = w.get(s.shown);
         if !threads.is_empty() && let Some(thread)=initial.take() && threads.iter().any(|(_,r)|*r==thread){w.set(s.shown,Some(thread));return;}
+        if let Some(catalog)=&s.catalog {
+            let working=catalog(w).into_iter().find(|t|t.working).map(|t|t.thread);
+            if working!=running && !s.picked.get() && let Some(t)=working {
+                running=working;w.set(s.shown,Some(t));return;
+            }
+            running=working;
+        }
         if shown.is_none_or(|x| !threads.iter().any(|(_, r)| *r == x)) {
             w.set(s.shown, threads.first().map(|x| x.1));
         }
@@ -406,6 +438,13 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     w.effect(move |w| {
         if let Some(t) = w.get(s.shown) {
             crate::communication::call_bar(w, bar, t);
+            if let Some(catalog)=&s.catalog {
+                let row=kit::row(w,bar,4.);
+                let open=s.clone();kit::button(w,row,"Open thread Record",move|w|open.open(w,t));
+                if let Some(task)=catalog(w).iter().find(|m|m.thread==t).and_then(|m|m.task) {
+                    let open=s.clone();kit::button(w,row,"Open task Record",move|w|open.open(w,task));
+                }
+            }
         }
     });
     if let Some(host)=w.ext::<AgentHost>() {

@@ -21,6 +21,9 @@ use lince_stage::shell::placements::Pose;
 use lince_stage::stage::{AxisSource, PointerConstraint, ProgramCursor, ProgramEv, ProgramInput, Stage};
 use lince_stage::surfaces::{self, Attach, StageExtension, SurfaceEvent, TreeSurface};
 
+mod automation;
+pub use automation::{AutomationLink, park_page, parse_grants, spawn_helper};
+
 /// The Program's engine file grants, filled once the backend is open: only the glue turns a
 /// grant's source into a `file://` URI, on a drop the user makes onto a program (stage DS-43).
 pub type FileGrantsSlot = Arc<std::sync::OnceLock<engine::file_grants::FileGrants>>;
@@ -228,6 +231,12 @@ pub struct ProgramStats {
     pub captures_failed: u64,
     /// Requests to enter or leave fullscreen.
     pub fullscreen_requests: u64,
+    /// A program's own move, resize, maximise and minimise requests carried to the Stage, and
+    /// dialogs told to it with their parents.
+    pub window_requests: u64,
+    pub dialogs: u64,
+    /// Commands helpers invoked through desktop automation (run or refused).
+    pub automation: u64,
     /// When things happened, for the run record's per-second timeline.
     pub events: GlueEvents,
 }
@@ -299,7 +308,7 @@ impl ProgramStats {
             "drags": self.drags, "drops": self.drops, "drop_bytes": self.drop_bytes, "drops_truncated": self.drops_truncated,
             "capture_sessions": self.capture_sessions, "captures_refused": self.captures_refused, "capture_frames": self.capture_frames,
             "captures_done": self.captures_done, "captures_failed": self.captures_failed,
-            "fullscreen_requests": self.fullscreen_requests,
+            "fullscreen_requests": self.fullscreen_requests, "window_requests": self.window_requests, "dialogs": self.dialogs, "automation": self.automation,
             "surfaces": self.surfaces_json(),
         })
     }
@@ -359,6 +368,11 @@ struct Window {
     /// The Stage's ask the program has not answered: its serial, and the configure whose
     /// acknowledging commit answers it (none for an X11 window: its next commit does).
     asked: Option<(u32, Option<comp::ConfigureSerial>)>,
+    /// The window it belongs to (`xdg_toplevel.set_parent`, X11's `WM_TRANSIENT_FOR`): a dialog's
+    /// parent. The Stage keeps the dialog over it, above it and with it (stage DS-96).
+    parent: Option<SurfaceId>,
+    /// Its app id, as its program set it (desktop automation's window list).
+    app_id: Option<String>,
 }
 
 /// The layer of a fullscreen window: above the canvas and the pinned controls, below the edit
@@ -392,6 +406,9 @@ pub struct Programs {
     /// Toplevels that asked for fullscreen before their first configure (a game does it first
     /// thing): they are configured fullscreen from the start.
     fullscreen_first: HashSet<SurfaceId>,
+    /// Toplevels that asked to be maximised before they were shown (a program that starts
+    /// maximised asks first thing): maximised when they map.
+    maximised_first: HashSet<SurfaceId>,
     /// Native content being dragged into programs (DS-43): what it offers, until the program it
     /// was dropped on has it.
     canvas_offer: Option<Arc<[lince_wire::DragData]>>,
@@ -422,6 +439,9 @@ pub struct Programs {
     /// Programs that stopped answering pings: Wayland programs by client, X11 windows each.
     unresponsive: HashSet<comp::ClientId>,
     unresponsive_x11: HashSet<SurfaceId>,
+    /// Desktop automation for external helpers (`automation`): the snapshot helpers read and the
+    /// owner's link.
+    automation: automation::AutomationState,
     pub stats: ProgramStats,
 }
 
@@ -727,7 +747,8 @@ impl Programs {
         wake.0.set_nonblocking(true).map_err(|e| format!("the drop wake-up: {e}"))?;
         // The Compositor judges the pings input sends, on a timer in its own pollable set.
         c.set_ping_timeout(Some(NOT_RESPONDING_AFTER));
-        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), stats })
+        let automation = automation::AutomationState::new(wake.1.try_clone().map_err(|e| format!("the automation wake-up: {e}"))?);
+        Ok(Programs { comp: c, events: Vec::new(), outputs, workspace, places, windows: HashMap::new(), by_stage: HashMap::new(), refused: HashSet::new(), drops: mpsc::channel(), wake, keymap_serial: 0, fullscreen_first: HashSet::new(), maximised_first: HashSet::new(), canvas_offer: None, file_grants: FileGrantsSlot::default(), drop_on: None, drop_at: None, dropped: Vec::new(), canvas_drops: Vec::new(), pastes: mpsc::channel(), answered: Vec::new(), titles: HashMap::new(), window_list: WindowList::default(), pinged: HashMap::new(), unresponsive: HashSet::new(), unresponsive_x11: HashSet::new(), automation, stats })
     }
 
     /// The saved Program placements of a Stage workspace placed after the start (back from the
@@ -1093,6 +1114,42 @@ impl Programs {
         }
     }
 
+    /// Tells the Stage whom window `surface` belongs to, and which shown windows belong to it
+    /// (stage DS-96): a dialog is put over its parent, stays above it, moves with it and takes its
+    /// workspace, its screen layer when it is fullscreen or maximised, and its hiding. Told when
+    /// either maps and when the parent changes; the Stage forgets a relation when either unmaps,
+    /// so a parent shown again takes its dialogs back here.
+    fn adopt<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId) {
+        let Some((id, parent)) = self.windows.get(&surface).and_then(|w| Some((w.stage?, w.parent))) else {
+            return;
+        };
+        let parent_id = parent.filter(|p| *p != surface).and_then(|p| self.windows.get(&p)).and_then(|p| p.stage);
+        stage.set_window_parent(id, parent_id);
+        self.stats.dialogs += u64::from(parent_id.is_some());
+        // The dialogs opened from it that were shown before it was.
+        for (child, w) in &self.windows {
+            if w.parent == Some(surface)
+                && *child != surface
+                && let Some(c) = w.stage
+            {
+                stage.set_window_parent(c, Some(id));
+            }
+        }
+    }
+
+    /// Sends window `surface`'s program its size and states again: the answer to a request that
+    /// changed nothing.
+    fn tell_again(&mut self, surface: SurfaceId) {
+        let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
+        let Some(w) = self.windows.get_mut(&surface) else {
+            return;
+        };
+        let cfg = toplevel_configure(w, bounds);
+        if let Some(c) = self.comp.configure_toplevel(surface, &cfg) {
+            w.configured = Some(c);
+        }
+    }
+
     /// A program asked to be fullscreen, or to leave it (`xdg_toplevel.set_fullscreen`): its window
     /// fills the output in [`FULLSCREEN_LAYER`], configured at the output's size; leaving, it goes
     /// back to the canvas where it shows, at its own size. Not saved: fullscreen is the program's
@@ -1196,14 +1253,15 @@ impl Programs {
                     }
                 }
             }
-            Event::ToplevelNeedsConfigure { surface, app_id, .. } => {
+            Event::ToplevelNeedsConfigure { surface, app_id, parent, .. } => {
                 if !self.windows.contains_key(&surface) {
                     self.stats.toplevels += 1;
-                    // The shown workspace's saved placement of its app id, once (P-45).
+                    // The shown workspace's saved placement of its app id, once (P-45). A dialog
+                    // takes none: its place is its parent's.
                     let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
-                    let saved = self.places.take_saved(ws, app_id.as_deref()).map(|p| (ws, p));
+                    let saved = if parent.is_some() { None } else { self.places.take_saved(ws, app_id.as_deref()).map(|p| (ws, p)) };
                     let size = saved.as_ref().map_or(self.places.size(), |(_, p)| p.2);
-                    self.windows.insert(surface, Window { stage: None, size, saved, centre: None, pid: None, geometry: None, entries: Vec::new(), fullscreen: None, constrained: None, states: Default::default(), activated: true, configured: None, acked: None, asked: None });
+                    self.windows.insert(surface, Window { stage: None, size, saved, centre: None, pid: None, geometry: None, entries: Vec::new(), fullscreen: None, constrained: None, states: Default::default(), activated: true, configured: None, acked: None, asked: None, parent, app_id: app_id.clone() });
                 }
                 let first = self.fullscreen_first.remove(&surface).then(|| {
                     stage.output_descs().first().map(|o| {
@@ -1214,6 +1272,7 @@ impl Programs {
                 self.comp.set_surface_outputs(surface, &self.outputs);
                 let bounds = self.outputs.first().and_then(|o| self.comp.usable_area(*o)).map(|r| [r.w, r.h]);
                 let Some(w) = self.windows.get_mut(&surface) else { return };
+                w.parent = parent;
                 w.fullscreen = w.fullscreen.or(first.flatten());
                 let cfg = toplevel_configure(w, bounds);
                 let sent = self.comp.configure_toplevel(surface, &cfg);
@@ -1227,11 +1286,15 @@ impl Programs {
                 // it took one, else at the shown view (P-45); a later map keeps its first place.
                 let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
                 let view_centre = stage.canvas_view(0).and_then(|v| stage.view_camera(v)).map_or([0.0, 0.0], |(c, _)| c);
+                // A dialog whose parent is shown goes over it (below): it takes no place of the
+                // cascade in view.
+                let over_parent = self.windows.get(&surface).and_then(|w| w.parent).and_then(|p| self.windows.get(&p)).is_some_and(|p| p.stage.is_some());
                 if let Some(w) = self.windows.get_mut(&surface) {
                     w.entries = entries;
                     let (size, tree) = window_tree(&w.entries, w.geometry);
                     let centre = match (w.centre, w.saved.take()) {
                         (Some(c), _) => c,
+                        (None, None) if over_parent => view_centre,
                         (None, Some((at, p))) if at == ws => {
                             w.pid = Some((p.3, p.4));
                             p.1
@@ -1264,6 +1327,15 @@ impl Programs {
                         stage.set_window_flags(id, flags);
                     }
                 }
+                // A dialog goes over its parent, and the dialogs that waited for this window over
+                // it (stage DS-96).
+                self.adopt(stage, surface);
+                // A program that asked to start maximised.
+                if self.maximised_first.remove(&surface)
+                    && let Some(id) = self.windows.get(&surface).and_then(|w| w.stage)
+                {
+                    stage.program_maximise(id, true);
+                }
                 self.publish_windows();
             }
             Event::Unmapped { surface, role: comp::Role::Toplevel } => {
@@ -1295,12 +1367,23 @@ impl Programs {
                     stage.unmap_window(id);
                 }
                 self.titles.remove(&surface);
+                self.maximised_first.remove(&surface);
                 self.pinged.remove(&surface);
                 self.unresponsive_x11.remove(&surface);
                 self.publish_windows();
             }
             // What the workspace tools call the window (the edit panel's selection, the deletion
             // dialog).
+            Event::AppIdChanged { surface, app_id } => {
+                if let Some(w) = self.windows.get_mut(&surface) {
+                    w.app_id = Some(app_id);
+                }
+            }
+            // Desktop automation (the Compositor's X-11): a helper reads the desktop's state or
+            // invokes a command; each is answered in this turn.
+            Event::AutomationSnapshot { request, revision, cursor } => self.automation_snapshot(stage, request, revision, cursor),
+            Event::AutomationInvoke { request, grants, body } => self.automation_invoke(stage, request, grants, &body),
+            Event::AutomationStatusChanged { status } => self.automation_status(stage, status),
             Event::TitleChanged { surface, title } => {
                 self.titles.insert(surface, Arc::from(title));
                 if self.windows.get(&surface).is_some_and(|w| w.stage.is_some()) {
@@ -1322,6 +1405,60 @@ impl Programs {
             }
             Event::PointerConstraintRemoved { surface } => self.pointer_constraint(stage, surface, None),
             Event::FullscreenRequested { surface, fullscreen, .. } => self.fullscreen(stage, surface, fullscreen),
+            // A window was given a parent, another one, or none (`xdg_toplevel.set_parent`, X11's
+            // `WM_TRANSIENT_FOR`).
+            Event::ParentChanged { surface, parent } => {
+                if let Some(w) = self.windows.get_mut(&surface) {
+                    w.parent = parent;
+                    self.adopt(stage, surface);
+                }
+            }
+            // What a program asks of its own window (the Compositor's W-10, stage DS-96). A move or
+            // a resize answers a press its window holds: the press becomes the Stage's own grab,
+            // and the program no longer has the pointer — `leave`, and no release, as under any
+            // compositor. A touch or a key starts none here.
+            Event::MoveRequested { surface, source: comp::InputSource::Pointer } => {
+                if let Some(id) = self.windows.get(&surface).and_then(|w| w.stage)
+                    && stage.program_move(id)
+                {
+                    self.comp.pointer_taken((lince_wire::now_ns() / 1_000_000) as u32);
+                    self.stats.window_requests += 1;
+                }
+            }
+            Event::ResizeRequested { surface, edges, source: comp::InputSource::Pointer } => {
+                if let Some(id) = self.windows.get(&surface).and_then(|w| w.stage)
+                    && stage.program_resize(id, edges.left, edges.right, edges.top, edges.bottom)
+                {
+                    self.comp.pointer_taken((lince_wire::now_ns() / 1_000_000) as u32);
+                    self.stats.window_requests += 1;
+                }
+            }
+            // Maximised or not: the Stage's flag, which the user's command toggles too. The Stage
+            // then asks the program for its new size and states; a request that changes nothing is
+            // still answered with what the window has (xdg-shell asks for a configure either way).
+            Event::MaximizeRequested { surface, maximized } => match self.windows.get(&surface).map(|w| w.stage) {
+                Some(Some(id)) => {
+                    self.stats.window_requests += 1;
+                    if !stage.program_maximise(id, maximized) {
+                        self.tell_again(surface);
+                    }
+                }
+                // Not shown yet: kept for its map.
+                _ if maximized => {
+                    self.maximised_first.insert(surface);
+                }
+                _ => {
+                    self.maximised_first.remove(&surface);
+                }
+            },
+            // Minimised: hidden, the keyboard back to what had it; the window list and the
+            // switcher bring it back.
+            Event::MinimizeRequested { surface } => {
+                if let Some(id) = self.windows.get(&surface).and_then(|w| w.stage) {
+                    self.stats.window_requests += 1;
+                    stage.program_minimise(id);
+                }
+            }
             Event::SurfaceDestroyed { surface } => stage.destroy_surface(surface.0),
             Event::BufferDestroyed { buffer } => {
                 self.refused.remove(&buffer.0);
@@ -1430,6 +1567,8 @@ impl<H: Host> StageExtension<H> for Programs {
         // Drops the workers finished reading: the dragging program is told the drop is done.
         let mut buf = [0u8; 64];
         while matches!(self.wake.0.read(&mut buf), Ok(n) if n > 0) {}
+        // What the session's owner asked of desktop automation: helpers to connect, a revoke.
+        self.automation_owner();
         // Selections the workers finished reading: the native pastes that asked are answered.
         while let Ok((ticket, data)) = self.pastes.1.try_recv() {
             stage.selection_read(ticket, data);
@@ -1473,6 +1612,10 @@ impl<H: Host> StageExtension<H> for Programs {
         if self.comp.dispatch().is_err() {
             self.stats.dispatch_errors += 1;
         }
+        self.drain_events(stage);
+        // Helpers bound for automation hear what this turn changed, and the owner the new count
+        // (nothing while none is bound and none came or went).
+        self.automation_refresh(stage);
         self.drain_events(stage);
         self.comp.flush();
     }

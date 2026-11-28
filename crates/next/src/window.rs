@@ -562,6 +562,9 @@ struct Started {
     /// The program windows and their titles, when the Compositor runs (the workspace tools'
     /// `Model::windows`).
     window_list: Option<programs::WindowList>,
+    /// The session owner's hold on desktop automation, when the Compositor runs (the Park page's
+    /// status and revoke, `--helper`).
+    automation: Option<programs::AutomationLink>,
     /// The other saved workspaces the Stage holds (P-44): their items, for Content to declare when
     /// each is first shown.
     spaces: Vec<crate::spaces::Placed>,
@@ -868,6 +871,7 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     // Filled with the engine's file grants once the Cell opens (a grant dragged onto a program).
     let file_grants = programs.as_ref().map(programs::Programs::file_grants);
     let window_list = programs.as_ref().map(programs::Programs::window_list);
+    let automation = programs.as_ref().map(programs::Programs::automation_link);
     let output = stage.output_descs().first().map_or(([1_600, 900], 1.0), |o| ([o.width, o.height], o.scale));
     // The Program's extension: the Compositor when it runs, and what is added at runtime (P-36).
     let (mut ext, adder) = crate::adding::Ext::new(programs, ws, s.workspace, s.sink).map_err(|e| format!("the additions' wake-up: {e}"))?;
@@ -891,7 +895,7 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     ext.set_grants(minter.clone());
     // `--switch`'s empty workspace: no persistent id, nothing saved of it.
     let empty = s.switch.then(|| stage.add_workspace());
-    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter, window_list, spaces, outputs, empty });
+    let _ = s.started_tx.send(Started { grants, area_item: area, area_row, echo_item: echo, echo_row, socket, x_display, output, elements, canvas: ws, terminal_item, editor_item, image_items, adder, restored, file_grants, minter, window_list, automation, spaces, outputs, empty });
     let report = stage.run_with(&mut ext);
     if save_cameras {
         ext.save_cameras(&stage);
@@ -1066,7 +1070,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let centre = opts.centre.unwrap_or(rel.camera);
     let zoom = opts.zoom;
     let nested = NestedOptions { outputs: 1, fullscreen: opts.fullscreen, size: (opts.width, opts.height), ..NestedOptions::default() };
-    let compositor = opts.compositor || opts.xwayland || !opts.programs.is_empty();
+    let compositor = opts.compositor || opts.xwayland || !opts.programs.is_empty() || !opts.helpers.is_empty();
     let xwayland = opts.xwayland;
     // Each output starts on its saved workspace and keeps its record (P-45), except in a run of
     // the workloads (scripted or recorded), which name theirs: the relation Area's.
@@ -1193,6 +1197,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let adder = started.adder.clone();
     let restored_ids = started.restored.clone();
     let window_list = started.window_list.clone();
+    let automation = started.automation.clone();
     let other_spaces = started.spaces;
     // The relation Area's workspace is shown at start unless the first output's record named
     // another (P-45): then its items wait for its first showing like any other workspace's.
@@ -1320,6 +1325,11 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // Castles (P-37); declared with the tools from the World; the earlier additions restored.
         c.w.set_ext(std::rc::Rc::new(crate::store::Placing { tools: tools.clone(), workspace: workspace_tools.clone(), canvas: std::cell::Cell::new(first_shown), adder: Some(adder.clone()), view: 0, sands: Default::default() }));
         c.w.set(model.store, crate::store::catalogue());
+        // Desktop automation on the edit panel's Park page: who is connected, and "Revoke
+        // automation connections" (the Compositor's X-11); the status follows the glue's.
+        if let Some(link) = &automation {
+            crate::programs::park_page(&mut c.w, link);
+        }
         // The program windows and their titles (the edit panel's selection, the deletion dialog):
         // set whenever the glue's list changes, through this thread's poster.
         if let Some(list) = &window_list {
@@ -1513,6 +1523,15 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         for cmd in &opts.programs {
             // Without the Stage's driver settings (render's DR-79).
             children.push(crate::launch::at_base(|| crate::launch::program(cmd, socket, started.x_display).spawn())?);
+        }
+        // Helpers the owner grants desktop automation: each on a connection of its own, which
+        // carries its grants (the Compositor's X-11).
+        if let Some(link) = &started.automation {
+            for spec in &opts.helpers {
+                let (grants, cmd) = spec.split_once('=').unwrap_or(("", spec));
+                let grants = programs::parse_grants(grants).map_err(std::io::Error::other)?;
+                children.push(crate::launch::at_base(|| programs::spawn_helper(link, grants, crate::launch::program(cmd, socket, started.x_display)))?);
+            }
         }
     }
 

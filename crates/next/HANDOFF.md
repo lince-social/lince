@@ -1259,3 +1259,10 @@ Lince's data directory (a process-wide setting) at it.
    completions, assertions and the ontology's lists. Remeasure typing
    (`adapter::live_tests::keystroke`, ignored) after any change to the path.
 3. Concept and assignee changes (`Request::Change`), when the backend's change request has them.
+
+## From the Compositor workstream (28 November; the glue, code only, never run)
+
+- `src/programs.rs`: dialogs follow their parents (`Window::parent`, `adopt` → `Stage::set_window_parent`); a program's own move, resize, maximise and minimise reach the Stage (`program_move`, `program_resize`, `program_maximise`, `program_minimise`, then the Compositor's `pointer_taken`). Details: `crates/compositor/DECISIONS.md`, the glue section.
+- `src/programs/automation.rs` (new): desktop automation for external helpers — the product's contract as it is, the snapshot, the permissions, invocations run through `Stage::asked_command` onto the command table, and `AutomationLink` (status, revoke, a helper's connection).
+- Shared files, small additions: `config.rs` (`--helper GRANTS=CMD`, `WindowOptions::helpers`), `window.rs` (`Started::automation`, the Park page's rows through `programs::park_page`, the helpers' launch), `crates/tool-hosts` (`ParkAutomation`), `crates/tools-workspace/src/edit.rs` (the Park tab calls it).
+- Left for the Program: workspace names and the focused native item for automation's snapshot; `AutomationLink::helper` for session programs started with capabilities (then `--helper` can go); whether the program is the session, for `session.logout`.

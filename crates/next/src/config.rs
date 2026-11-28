@@ -110,6 +110,9 @@ pub struct WindowOptions {
     /// these commands are started on its socket (`--program CMD`, repeatable).
     pub compositor: bool,
     pub programs: Vec<String>,
+    /// Helpers started with desktop-automation permissions (`--helper GRANTS=CMD`, repeatable;
+    /// implies the Compositor): each gets a connection of its own with exactly those grants.
+    pub helpers: Vec<String>,
     /// Xwayland for X11 programs (`--xwayland`; implies the Compositor).
     pub xwayland: bool,
     /// A headless output at 1000 Hz instead of a window: frames back to back (`--back-to-back`).
@@ -169,7 +172,7 @@ pub struct WindowOptions {
 
 impl Default for WindowOptions {
     fn default() -> Self {
-        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false, trim: true, host: Host::Nested, session: false }
+        WindowOptions { script: true, physics: false, seconds: 0, priorities: true, backend_load: 0, zoom: 1.0, centre: None, fullscreen: false, width: 1600, height: 900, record: None, compositor: false, programs: Vec::new(), helpers: Vec::new(), xwayland: false, back_to_back: false, access: true, elements: false, terminal: false, editor: false, snapshot: false, pan_seconds: 0, elements_remove: false, images: 0, room: false, switch: false, trim: true, host: Host::Nested, session: false }
     }
 }
 
@@ -241,6 +244,9 @@ commands:
            layout; pan, zoom, drag and local echo measured over the cards (H3), or with --physics
            the overview while the layout runs, a card carried while the canvas pans (H1); with
            --compositor other programs' windows (each --program CMD is started on its socket);
+           --helper GRANTS=CMD starts a helper with desktop-automation permissions on a connection
+           of its own (window-list, window-control, output-control, capture, desktop-control,
+           launch, comma-separated);
            with --elements the default toolbar moved to a new place, saved for the next run;
            with --terminal a shell in a terminal on the canvas, a line typed and a flood of output;
            with --editor a 100,000-line document in a code editor, scrolled and typed into;
@@ -357,6 +363,15 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Config, String> {
                         "--xwayland" => o.xwayland = true,
                         "--back-to-back" => o.back_to_back = true,
                         "--program" => o.programs.push(args.next().ok_or("--program needs a command")?),
+                        "--helper" => {
+                            let spec = args.next().ok_or("--helper needs GRANTS=CMD")?;
+                            let (grants, cmd) = spec.split_once('=').ok_or("--helper needs GRANTS=CMD")?;
+                            crate::programs::parse_grants(grants)?;
+                            if cmd.trim().is_empty() {
+                                return Err("--helper needs a command after GRANTS=".into());
+                            }
+                            o.helpers.push(spec);
+                        }
                         "--session" => {
                             o.session = true;
                             o.script = false;

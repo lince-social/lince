@@ -215,6 +215,21 @@ impl std::fmt::Debug for InformationPage {
     }
 }
 
+/// Desktop automation as the edit panel's Park page shows it (the Program's, from the glue of
+/// other programs' windows): who is connected, as a sentence kept current, and what "Revoke
+/// automation connections" does. With none installed the page shows its introduction only.
+#[derive(Clone)]
+pub struct ParkAutomation {
+    pub status: lince_content::reactive::Signal<std::sync::Arc<str>>,
+    pub revoke: Rc<dyn Fn()>,
+}
+
+impl std::fmt::Debug for ParkAutomation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ParkAutomation")
+    }
+}
+
 /// Inspection's toggles (Records' IN1–IN3), hosted by the edit panel's General page:
 /// `(world, row, workspace)` builds "Click", "Hover", "Groups", "Events" and "Hidden" under the
 /// page's row, for the canvas of the panel's workspace. Installed, it takes the place of the

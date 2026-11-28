@@ -251,6 +251,16 @@ Round 6's queue is done but for item 3's end-to-end test through the real Stage 
 
 0. **Round 7's leftovers** (28 November):
    - Run round 7's tests and try it nested when testing is allowed again (the list above).
+   - Tests still to write (round 7 has unit tests only: `control.rs`'s rate, flow, sealed
+     reply and failure text; `automation.rs`'s pages, change bits, permissions, schema): in
+     `tests/control.rs` here, a client without grants cannot see the global, a snapshot and an
+     invocation go to the caller and its reply comes back sealed, the 33rd request of a burst
+     is `rate-limited`, an unacknowledged helper is disconnected at 256 events, a revoke ends
+     every binding; in the glue's `programs::tests::end_to_end`, a toplevel with `set_parent`
+     maps over its parent and follows its move, `xdg_toplevel.move` during a press moves the
+     window and the next click reaches what is under the pointer, `set_maximized` is answered
+     with a maximised configure, `set_minimized` hides the window. `shell/program_asks.rs` in
+     the Stage has no test of its own.
    - Automation: workspace names and the native item of a context need the Program to tell the
      glue (as `WindowList` goes the other way); the session programs' launcher should call
      `AutomationLink::helper` for helpers with capabilities, and `--helper` can go then.

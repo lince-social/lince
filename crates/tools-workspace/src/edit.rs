@@ -279,6 +279,14 @@ fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<Panel
         Tab::Licenses => licences(w, page, m),
         Tab::Park => {
             look::paragraph(w, page, SMALL, MUTED, "Session status, sharing and desktop automation. Desktop settings are in Customization.");
+            // Desktop automation, when the Program installed it (`lince_tool_hosts`): who is
+            // connected, and revoking.
+            if let Some(a) = w.ext::<lince_tool_hosts::ParkAutomation>() {
+                look::label(w, page, BODY, INK, "Desktop automation");
+                let status = a.status;
+                w.bound_label(page, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), move |w| w.get(status));
+                look::button(w, page, "Revoke automation connections", move |_| (a.revoke)());
+            }
         }
         Tab::Shortcuts => crate::shortcuts::editor(w, page, m, &st.editor, st.item.get(), if fixed { None } else { Some(4.0 * crate::shortcuts::ROW_H) }),
         // Records' Information page, when the Program installed it (`lince_tool_hosts`: the

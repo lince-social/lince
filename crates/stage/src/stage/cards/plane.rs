@@ -5,7 +5,7 @@ use lince_world::math::{DVec3, Quat};
 
 // Face-to-face draw and pick order for two independently presented placements.
 // The owner's slab extends inward from its face; a card has no slab thickness.
-const FACE_LIFT: f64 = 0.125;
+pub(super) const FACE_LIFT: f64 = 0.125;
 
 impl<H: Host> Stage<H> {
     pub(crate) fn card_plane_layout(&self, owner: ItemId) -> Option<(LayoutRules, Option<f32>)> {

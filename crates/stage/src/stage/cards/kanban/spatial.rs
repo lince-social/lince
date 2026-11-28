@@ -20,7 +20,6 @@ pub(super) struct HeldPlane {
     presenting: bool,
     original: Pose,
     grip: [f64; 2],
-    lift: f64,
 }
 
 impl<H: Host> Stage<H> {
@@ -106,14 +105,12 @@ impl<H: Host> Stage<H> {
         let v = self.shell.views.get(view as usize)?;
         let (origin, direction) = ray(&self.spatial.view(view)?.camera, v.target, pos);
         let (_, at) = face_hit(origin, direction, &original, h)?;
-        let offset = DVec3::from_array(original.pos) - DVec3::from_array(centre);
-        let lift = Quat::from_array(original.rot).normalize().conjugate().rotate_d(offset).z / f64::from(original.scale);
         let grip = [f64::from(at[0]-h[0]), f64::from(at[1]-h[1])];
         let frame = pl.resolved[self.item_row(p.owner)? as usize];
         let h = pl.half_ext[self.item_row(p.owner)? as usize];
         let (distance, _) = face_hit(origin, direction, &frame, h)?;
         let pointer = (origin + direction.as_dvec3()*distance).to_array();
-        Some((HeldPlane { item:p.item, row:p.row, view, board, owner:p.owner, presenting:true, original, grip, lift }, centre, pointer))
+        Some((HeldPlane { item:p.item, row:p.row, view, board, owner:p.owner, presenting:true, original, grip }, centre, pointer))
     }
 
     fn held_at(&self, held: &HeldPlane, view: u32, pos: [f64; 2], frame: Pose, lift: f64) -> Option<(Pose, [f64; 3])> {
@@ -143,19 +140,19 @@ impl<H: Host> Stage<H> {
         };
         if self.cards.kanban.columns.get(&owner)?.board != held.board { return None; }
         let r = self.item_row(owner)? as usize;
-        let (frame, active) = if let Some((_, frame, spec)) = self.cards.kanban.planes.get(&owner).and_then(|p| p.installed.as_ref()) {
-            (*frame, spec.active)
+        let (frame, active, lift) = if let Some((_, frame, spec)) = self.cards.kanban.planes.get(&owner).and_then(|p| p.installed.as_ref()) {
+            (*frame, spec.active, super::super::plane::FACE_LIFT)
         } else {
             let (key, id, def) = self.cards.owners.get(&owner)?.areas.iter().find(|(k, ..)| *k == 0)?;
             let area = self.flat_kanban_area(owner, *key, *id, def)?;
-            (area.frame?, area.spec.active)
+            (area.frame?, area.spec.active, 0.)
         };
         if !active || self.shell.placements.resolved[r] != frame { return None; }
         let (origin, direction) = ray(&self.spatial.view(view)?.camera, self.shell.views.get(view as usize)?.target, pos);
         // The card and the actual pointer must both be over the drawn aperture.
         let (distance, _) = face_hit(origin, direction, &frame, self.shell.placements.half_ext[r])?;
         let at = (origin + direction.as_dvec3()*distance).to_array();
-        let (pose, centre) = self.held_at(held, view, pos, frame, held.lift)?;
+        let (pose, centre) = self.held_at(held, view, pos, frame, lift)?;
         Some((owner, pose, centre, at))
     }
 

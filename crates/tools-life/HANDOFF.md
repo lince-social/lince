@@ -15,11 +15,12 @@ in `DECISIONS.md` (LF-1 onwards). Demeter is not here: the owner is changing it 
 | Curves as strokes | `src/draw.rs` | built, tested: polylines mitred so joints stay closed at any zoom |
 | The Time Castle's face geometry | `src/castle/geometry.rs` | built, tested: the coiled spiral and the straight timeline, the cursor's phase, the redraw rate |
 | The Time Castle's entries | `src/castle/entries.rs` | built, tested: rows to entries, lanes, the upcoming order, time labels |
-| The Time Castle | `src/castle/{mod,face,geometry,entries,panel}.rs` | built, tested on the stage double (7 protocol tests) and the real Stage's null host (`tests/null_stage.rs`); measured (a tick about 41 µs, `DECISIONS.md`). Its parity status is `PARITY.md`'s; not built: cards, cues, animations, the straight face's peek (LF-9) |
+| The Time Castle | `src/castle/{mod,face,geometry,entries,panel}.rs` | built, tested on the stage double (7 protocol tests) and the real Stage's null host (`tests/null_stage.rs`); measured (a tick about 41 µs, `DECISIONS.md`). Its parity status is `PARITY.md`'s; not built: cards, cues, animations, the straight face's peek (LF-9). Round 2: the schedule's rows stay while a slid window loads through `World::keep_rows_on_reissue` (Content's C-124), so the castle keeps no copy of its entries |
 | The work timer | `src/castle/timer.rs` | standalone built and tested; bound to a Record built, waiting for the adapter's `work log` query and actions; hosted rows for the Record view (`Life::work_timer_row`, `work_logs_row`, LF-14) |
 | The typed contract | `src/queries.rs`, `src/actions.rs`, `src/runs.rs` | `LifeQuery::{Schedule, WorkLog, KarmaRules}`, `LifeAction::{Timer, WorkLog, DeleteWorkLog, SaveRule, PauseRule, DeleteRule}`, `LifeRun::{Simulate, Reading}` with the reply types `SimReport` and `Reading` (Content's C-122: a run's reply is typed data the adapter makes), round-trip tested; the adapter answers the queries and actions (`crates/next/src/adapter/life.rs`); its run parser comes with the Program's P-76 (below) |
 | The Karma Castle | `src/karma.rs` | the rule table (one live query; create, edit several, save, pause, resume, delete; selection, filter; checks before saving; "@name" tokens accented, K18), tested on the stage double (`tests/karma.rs`, 5), wired into lince-next (`a79f0bf0`, `fe98babc`); a cell is re-made only when its editor opens or closes (LF-24) |
-| Karma's Simulation panel | `src/karma/sim.rs` | built on Content's runs (LF-19–LF-23): one run per Simulation, Stop in the same turn, progress as its own text and bar, the report as typed data, a changed draft ending the run in flight, "Earlier draft or data" computed, the form kept and saved, other tools by named events; tested on the stage double (`tests/karma_sim.rs`, 6) and on the real Stage's null host (`tests/karma_null_stage.rs`: keys through the Stage; a run under way composes nothing while nothing arrives). The adapter's side (the engine's `PreviewKarmaProposal` as a run) is the next step |
+| Karma's Simulation panel | `src/karma/sim.rs` | built on Content's runs (LF-19–LF-23): one run per Simulation, Stop in the same turn, progress as its own text and bar, the report as typed data, a changed draft ending the run in flight, "Earlier draft or data" computed, the form kept and saved, other tools by named events; tested on the stage double (`tests/karma_sim.rs`, 6) and on the real Stage's null host (`tests/karma_null_stage.rs`: keys through the Stage; a run under way composes nothing while nothing arrives), and end to end on a real Cell through the adapter (`crates/next/src/adapter/life/live_tests.rs`) |
+| Karma's readings (hints) | `src/karma/hint.rs` | first cut (LF-25): pointing at a field's cell for 0.35 s shows each token's reading below it, each a `LifeRun::Reading` run that follows the Cell's data and is forgotten when the pointer leaves; tested on the stage double (`tests/karma.rs`) and on a real Cell. Not built: what a token names (K46, K47), the rule's bindings (K49), the keyboard's way to the hint |
 | Frequency, Trust, instinct | — | not started (order in `PARITY.md`'s status) |
 
 Made for this crate under main's one-off: `World::set_strokes` in `crates/content` (`2cd14860`).
@@ -41,7 +42,8 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
   measure`, record the tree beside the binary (`git rev-parse HEAD; git status --porcelain; git diff |
   sha256sum` into `target/next-life/fast/examples/measure.tree`), then `crates/tools-life/scripts/measure.sh`
   (takes the lock with `take-lock.sh`, waits for quiet, three runs with the ambient conditions,
-  releases). Figures in `DECISIONS.md`, "Measurements".
+  releases; `LIVE=<lince-next's test binary>` also runs the real-Cell tests three times in the same
+  hold). Figures in `DECISIONS.md`, "Measurements".
 
 ## API
 
@@ -81,49 +83,57 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
 - Round 2: `life.rs` saves and restores the Simulation form (`karma_settings`, `karma_def`: one setting
   per field while it differs from a new castle's, `karma.sim.*`; anything over its limit comes back as a
   new castle's).
-- **Agreed with the Program (P-76, its `adapter/runs.rs`, landing in its next commit):** a tool's run
-  parser is `fn(spec, record uid, &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>>`
-  (the resolver turns Content's Record ids into uids: a Simulation names each proposed rule by id);
-  `Run::start(self, engine, ctx) -> Work`, `Run::preview()` (at most four at once), `RunCtx::progress`
-  (latest-only, 16 ms), `RunCtx::stopped()`, `RunCtx::changed()` (resolves at the Cell's next data
-  event: a reading that follows); Stop aborts the run's task, and the engine's preview yields after
-  every step, so the work ends at its next await; lince-next installs `simulation::karma_preview`.
-  Life adds `life::run` to `RUNNERS` when that commit is in.
+- **Life's runs on the Program's P-76** (`c47d2f95`: `adapter/runs.rs`): `adapter/life/karma_runs.rs`
+  (Life's, LF-26) — `run(spec, record uid, &dyn Fn(u64) -> Option<String>)`, Life's line in
+  `runs::RUNNERS`; `Simulate` (a preview: at most four at once) awaits the engine's
+  `PreviewKarmaProposal` inside the run's task and answers a `SimReport` with names resolved; `Read`
+  evaluates `PreviewKarmaReading`, reports each new value as `Progress.partial` and waits for
+  `RunCtx::changed()` (the Cell's next data event), at most once a second. Stop aborts the run's task; the
+  engine's preview yields after every step, so the work ends at its next await. lince-next installs
+  `simulation::karma_preview` at the adapter's start (the Program's line).
+- `adapter/life/live_tests.rs` (Life's): the castles against a Cell in the test's own directory, with
+  the backend's Karma fixture (`crates/engine/tests/support/karma.rs`, included as the Simulation
+  service's tests do): the rules saved, paused and deleted with the live query following; a schedule
+  following a Record's dates; a Simulation on a copy, its Stop ending the work (the runtime's tasks back
+  to their count); a reading following the data. Each prints what it measured:
+  `ENGINE=1 crates/tools-life/scripts/cargo.sh test -p lince-next --bin lince-next adapter::life -- --nocapture --test-threads=1`.
 
 ## Next steps (in order)
 
-1. **The adapter's side of Karma's runs** (`crates/next/src/adapter/life.rs`, when the Program's P-76 is
-   committed): `pub fn run(spec, record, uid)` reading `LifeRun::parse`; `Simulate` builds
-   `engine::karma_preview::Request` (each proposal's rule through `uid`; `copied`'s checks and limits),
-   runs `Action::PreviewKarmaProposal` inside the run's task (a preview) and answers a `SimReport` with
-   names resolved (Record heads, rule names, else ids); `Reading` evaluates `PreviewKarmaReading`, reports
-   it as `Progress.partial`, and again after `ctx.changed()`, at most once a second. Then Life's line in
-   `runs::RUNNERS` (a private-index commit). The backend's runner reports no progress yet: the panel shows
-   it when it comes.
-2. **The hints (K45–K50)** on the `Reading` run: pointing at a field's cell (or focusing it) shows its
-   tokens' readings in a live popup (`lince_controls::popup`), after a short dwell; the run is forgotten
-   when the hint goes. Decided so far: no node and no hit region per token (LF-24: a press on a token must
-   still open the cell's editor, and Content does not pass a press to an ancestor), so the hint is the
-   cell's, listing each token; the adapter resolves what a token names (a Record's head and quantity, a
-   Frequency's next beat) through the rule's bindings (K49) and evaluates the enclosing reading (K48).
-3. Run both castles in lince-next on a real Cell with a dev data directory (the schedule's rows, the
-   rules' actions, a Simulation and its Stop end to end) and measure them there.
-4. The Protein Area's "Record selected" listener (TC60–TC62), under `main`'s one-off in
-   `crates/components/src/protein.rs`, with a test and a note in `crates/content/HANDOFF.md`. It needs two
-   parts: the Area's `listen_record_selection` setting and its listener (the payload is the Record's
-   `u64`), and a query by Record id the adapter resolves to the uid through its interner (Content never
-   knows uids): for example `record {id}` answered as `{"source":"record","where":[{"uid_eq":…}]}` with the
-   Area's fields; the unsaved-edits refusal (TC61) reads Content's text sessions.
-5. The Time Castle's remaining lines: Content's C-124 (`d6940206`) lets LF-11's workaround go — call
-   `w.keep_rows_on_reissue(sub)` once and drop the kept entries; the straight face's peek (TC63), the
-   button's tint (TC67); cards (TC39–TC46) on the shell's anchored-cards arrangement (agreed with Shell on
-   27 November: `Arrangement::Anchored`, `ShellRequest::CardAnchors` with points in the dial's node, the
-   Stage's springs instead of Dynamics bodies, a string per card in its row's colour; Shell tells the
-   commit); cues (TC82–TC87) when the core has audio; a Stage-rotated face for the fixed cursor (LF-6).
-6. Karma beyond the table and the Simulation (K34–K85, K98–K144): suggestions (a completion query),
-   history, scheduled changes, commands, Ailuros, the execution line; the new rule and the open edits saved
-   with the castle (K135); per-rule draft signals if rule tables grow (a keystroke runs one memo per row
-   that exists today). Live sources still to ask for: Records with numeric extensions, Frequencies,
-   Transfers, the execution state. Field ids: 97–99 are left in Life's range; ask `main` for a second
-   range before Frequency and Trust.
-7. Frequency (F1–F62), Trust (TR1–TR143), instinct's reader, import and habit helper (I1–I62).
+1. **The hints' remaining lines (K46, K47, K49)**: what a token names — a Record's head and quantity, a
+   Frequency's next beat with its countdown (the shared second, LF-3) — and the rule's saved bindings; they
+   need the adapter to resolve a token (the rule row's `bindings` and `record`, a Frequency by slug): extend
+   `LifeRun::Reading` with the rule's field and the token, and its reply with what the token names. The
+   keyboard's way to the hint (a focused cell shows it, X3).
+2. Run lince-next itself with a dev data directory (nested in a window, the hang watcher armed) and check
+   both castles there by hand; the adapter-level tests on a real Cell are in.
+3. The Protein Area's projection preview (TC62): the "Record selected" listener is built (LF-27,
+   `crates/components/src/protein.rs` under `main`'s one-off, noted in `crates/content/HANDOFF.md`): an
+   Area with `listen_record_selection` re-issues its query as `record {id}` (Records' query, answered by
+   the adapter) unless one of its Records has unsaved edits. Left: the Program's setting for it ("Record
+   selected listener: on" in the Area's settings, and saving it), and TC62's read-only panel for a
+   projection preview, which needs the entry's preview flag (a second event, with `open-what-if`).
+4. The Time Castle's remaining lines: the straight face's peek (TC63), the button's tint (TC67); cards
+   (TC39–TC46) on the shell's anchored-cards arrangement, agreed with Shell on 27 November (its final
+   shapes, landing later in its round 12; Shell tells Life and Content the commit, Content adds
+   `w.card_anchors(owner, points)`): `Arrangement::Anchored(AnchoredLayout { node /* the dial's inner slot;
+   0: the owner's space */, centre, radius, clearance /* 18 */, reach /* 30 */, gap /* "Clock event
+   spacing", 8 */, slide /* "Card physics" */, string: Option<StyleId> })` and `ShellRequest::CardAnchors {
+   owner, points: Vec<CardPoint { key, at /* in the node's space */, colour /* the string's: the band's
+   colour at 45 %, premultiplied */ }> }`, which replaces the points whole (a card with no point is hidden).
+   Life's side: spawn one card per band within the next aperture (at most 64; `ShellRequest::Spawn` as a
+   Protein Area's cards, each an item of Life's with its own hit map and accessible name "{title} {time}"),
+   send the points in the `dial` node's space when the bands change — and, for bands that follow a moving
+   cursor (queued work, past points), when the seam redraws, never more often; despawn a leaving band's
+   card; no floating cards in straight mode (TC45); hover cards (TC44) through `ShellRequest::Popup` at
+   the pointer. TC41 changes to the Stage's row springs (no Dynamics bodies); the first cut may jump where
+   a slide is asked. Cues (TC82–TC87) when the core has audio; a Stage-rotated face for the fixed cursor
+   (LF-6).
+5. Karma beyond the table, the Simulation and the readings (K34–K44, K67–K85, K98–K144): suggestions (a
+   completion query), history, scheduled changes, commands, Ailuros, the execution line; the new rule and
+   the open edits saved with the castle (K135); per-rule draft signals if rule tables grow (a keystroke
+   runs one memo per row that exists today). Live sources still to ask for: Records with numeric
+   extensions, Frequencies, Transfers, the execution state. Progress of a Simulation needs the backend's
+   runner to report it (it reports none). Field ids: 97–99 are left in Life's first range; the second is
+   100–139 (`main`, 27 November; 07 §2).
+6. Frequency (F1–F62), Trust (TR1–TR143), instinct's reader, import and habit helper (I1–I62).

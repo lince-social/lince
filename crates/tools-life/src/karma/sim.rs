@@ -338,8 +338,6 @@ pub(super) fn button(w: &mut World, row: NodeIdx, k: &Rc<Castle>) {
     let b = look::button(w, row, "Simulation", move |w| {
         let open = w.peek(k1.sim.open).unwrap_or(false);
         w.set(k1.sim.open, !open);
-        // The panel's controls exist before the next key (`05d` §7).
-        w.flush();
     });
     let k2 = k.clone();
     w.effect(move |w| {
@@ -492,8 +490,6 @@ fn result_rows(w: &mut World, out: NodeIdx, state: &RunState, earlier: bool) {
 /// The run button: starts a run, or stops the one under way.
 fn run_or_stop(w: &mut World, cx: &Rc<Ctx>) {
     let k = &cx.k;
-    // What was typed just before the press is in the drafts and the form first.
-    w.flush();
     match k.sim.state(w) {
         Some((id, RunState::Running(_))) => return w.stop(id),
         Some((_, RunState::Stopping(_))) => return,
@@ -625,8 +621,8 @@ mod tests {
         assert_eq!(with(4, r#"[{"kind":"occurrence","after_ms":86400001,"proposal":0}]"#), Err(LIMITS_REFUSAL.into()), "an input after the span");
         let r = with(3, " @savings, rent ,, ").expect("records");
         assert_eq!(r.records, vec![Arc::<str>::from("savings"), Arc::from("rent")], "K88: a leading @ dropped");
-        let r = with(4, "[ {\"kind\": \"quantity\", \"after_ms\": 0, \"record\": \"x\", \"value\": \"-2\"} ]").expect("inputs");
-        assert_eq!(&*r.inputs, r#"[{"kind":"quantity","after_ms":0,"record":"x","value":"-2"}]"#, "compact");
+        let r = with(4, "[ {\"kind\": \"quantity\", \"after_ms\": 0, \"record\": \"x\", \"value\": {\"scale\": 0, \"value\": \"-2\"}} ]").expect("inputs");
+        assert_eq!(&*r.inputs, r#"[{"kind":"quantity","after_ms":0,"record":"x","value":{"scale":0,"value":"-2"}}]"#, "compact");
         assert_eq!(with(5, " checks-1 ").map(|r| r.saved_checks), Ok(Some("checks-1".into())));
     }
 

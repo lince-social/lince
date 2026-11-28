@@ -23,7 +23,9 @@
 //! - a progress report (its text and its bar);
 //! - "Stop" (shown in the same turn);
 //! - a report of 12 lines landing;
-//! - the draft changing under a shown result (marked "Earlier draft or data").
+//! - the draft changing under a shown result (marked "Earlier draft or data");
+//! - a field's readings: the hint shown after the dwell (three readings asked), a value arriving
+//!   (its own line), the pointer leaving (the readings stopped).
 //!
 //! `crates/tools-life/scripts/cargo.sh build -p lince-tools-life --profile fast --example measure`
 
@@ -39,7 +41,7 @@ use lince_tools_life::castle::geometry::Cursor;
 use lince_tools_life::castle::CastleDef;
 use lince_tools_life::civil::MINUTE;
 use lince_tools_life::karma::KarmaDef;
-use lince_tools_life::runs::{SimCycle, SimCycleKind, SimFailure, SimReport, SimStop, SimValue, SimWitness};
+use lince_tools_life::runs::{LifeRun, Reading, SimCycle, SimCycleKind, SimFailure, SimReport, SimStop, SimValue, SimWitness};
 use lince_tools_life::Kind;
 use std::sync::Arc;
 
@@ -291,4 +293,35 @@ fn karma() {
     report("Karma: the Program's Stopped answer", &mut stopped);
     report("Karma: a report of 12 lines landing", &mut lands);
     report("Karma: the draft changing under a shown result (marked, then unmarked)", &mut stale);
+    // A field's readings: Rule 2's condition has three.
+    d.attach();
+    let cell = d.find(Role::Button, "Edit condition for Rule 2").expect("Rule 2's condition");
+    let r = d.node_rect(cell).expect("its box");
+    let over = [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5];
+    let (mut shows, mut values, mut leaves) = (Vec::new(), Vec::new(), Vec::new());
+    for round in 0..20u64 {
+        d.hover(Some(over));
+        shows.push(timed(&mut d, |d| {
+            d.w().run_timers(u64::MAX);
+            d.pump();
+        }));
+        let ids: Vec<u64> = d.c.w.store.out.iter().rev().filter_map(|r| match r {
+            Request::Run { id, spec, .. } if matches!(LifeRun::parse(spec), Some(LifeRun::Reading { .. })) => Some(*id),
+            _ => None,
+        }).take(3).collect();
+        assert_eq!(ids.len(), 3, "three readings asked");
+        for step in 0..5u64 {
+            for &id in &ids {
+                values.push(timed(&mut d, |d| {
+                    let value = Reading { value: Some(format!("{}", round * 10 + step).into()) };
+                    d.c.bus.push_back(Envelope { stamp: 4, body: Body::Progress { id, progress: Progress { partial: Some(Reply::new(value)), ..Progress::default() } } });
+                    d.pump();
+                }));
+            }
+        }
+        leaves.push(timed(&mut d, |d| d.hover(None)));
+    }
+    report("Karma: a field's hint shown (three readings asked)", &mut shows);
+    report("Karma: a reading's value arriving (its own line)", &mut values);
+    report("Karma: the pointer leaving a hint (its readings stopped)", &mut leaves);
 }

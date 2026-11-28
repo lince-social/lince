@@ -12,6 +12,11 @@ use lince_tools_life::actions::LifeAction;
 use lince_tools_life::queries::LifeQuery;
 use serde_json::{Value as J, json};
 
+/// Life's runs: Karma's Simulation and its readings.
+pub mod karma_runs;
+#[cfg(test)]
+mod live_tests;
+
 /// A Life query the adapter computes.
 pub struct Computed(pub LifeQuery);
 

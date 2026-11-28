@@ -6,9 +6,11 @@
 //! several may be under way together; each answers by its own receipt, and a refusal keeps its draft
 //! open (or brings the rule back) with the reason. The table is one continuous list of fixed
 //! columns (K15, K17 changed). The Simulation panel ([`sim`], K86–K97) runs the unsaved rules as a
-//! run the user can Stop. Suggestions, the execution line and the other panels (scheduled changes,
-//! commands, Ailuros) wait for the backend's live sources (DECISIONS LF-16).
+//! run the user can Stop; pointing at a field shows its readings ([`hint`], K45, K48), each a run
+//! that follows the Cell's data. Suggestions, the execution line and the other panels (scheduled
+//! changes, commands, Ailuros) wait for the backend's live sources (DECISIONS LF-16).
 
+pub mod hint;
 pub mod sim;
 
 use crate::actions::LifeAction;
@@ -156,6 +158,8 @@ struct Kept {
     filter_text: RefCell<Arc<str>>,
     /// The Simulation panel's state.
     sim: sim::Kept,
+    /// The readings' hint, when one is waited for or shown.
+    hint: hint::Kept,
 }
 
 /// The castles' kept state, by item.
@@ -186,6 +190,7 @@ impl Store {
             hidden: w.signal(Rc::new(Vec::new())),
             filter_text: RefCell::new(def.filter.clone()),
             sim: sim::Kept::new(w, &def.sim),
+            hint: hint::Kept::default(),
         })
     }
 
@@ -447,8 +452,6 @@ fn create(w: &mut World, k: &Rc<Kept>) {
     if !w.peek(k.creating).unwrap_or(false) {
         return;
     }
-    // What was typed just before the press is in the row's texts first.
-    w.flush();
     let d = Draft { texts: k.new_texts.borrow().clone(), revision: None, sent: false };
     if let Err(e) = check(&d) {
         return say(w, k, e);
@@ -473,8 +476,6 @@ fn create(w: &mut World, k: &Rc<Kept>) {
 
 /// "Save": every open edit at once, each closing when it is saved (K52–K54 changed).
 fn save_all(w: &mut World, k: &Rc<Kept>) {
-    // What was typed just before the press is in the drafts first.
-    w.flush();
     let drafts = w.peek(k.drafts).unwrap_or_default();
     for (rule, d) in drafts.iter().filter(|(_, d)| !d.sent) {
         if let Err(e) = check(d) {
@@ -651,14 +652,13 @@ fn rule_row(w: &mut World, row: NodeIdx, k: &Rc<Kept>, r: Rule) {
         w.effect(move |w| {
             let on = w.read(editing);
             let (k, r) = (k4.clone(), r4.clone());
-            w.untrack(|w| if on { cell_editor(w, cell, &k, &r, c) } else { cell_text(w, cell, &r, c, draft) });
+            w.untrack(|w| if on { cell_editor(w, cell, &k, &r, c) } else { cell_text(w, cell, &k, &r, c, draft) });
         });
         let k5 = k.clone();
         let r5 = r.clone();
         look::make_button(w, cell, Some(format!("Edit {} for {label}", what[c]).into()), move |w| {
+            hint::hide(w, &k5, None);
             open_edit(w, &k5, &r5, c);
-            // The editor exists and has the keyboard before the next key (`05d` §7).
-            w.flush();
         });
     }
     // An edited rule's cells are tinted (K32).
@@ -707,16 +707,22 @@ pub fn tokens(text: &str) -> Vec<std::ops::Range<usize>> {
 
 /// A cell's text (K16, K18): the rule's open edit as typed, else what is saved; the slug as
 /// "@slug"; in the three fields each "@name" token outside quotes in the accent colour.
-fn cell_text(w: &mut World, cell: NodeIdx, r: &Rule, c: usize, draft: lince_content::reactive::Memo<Option<[Arc<str>; 5]>>) {
-    let r = r.clone();
-    w.bound_rich_label(cell, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| {
-        let text = w.read(draft).map(|t| t[c].clone()).unwrap_or_else(|| r.text(c));
+fn cell_text(w: &mut World, cell: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize, draft: lince_content::reactive::Memo<Option<[Arc<str>; 5]>>) {
+    let rule = r.clone();
+    let label = w.bound_rich_label(cell, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| {
+        let text = w.read(draft).map(|t| t[c].clone()).unwrap_or_else(|| rule.text(c));
         if c == 1 {
             return (if text.is_empty() { text } else { format!("@{text}").into() }, None);
         }
         let spans: Vec<(std::ops::Range<usize>, u32)> = if c >= 2 { tokens(&text).into_iter().map(|t| (t, ACCENT)).collect() } else { Vec::new() };
         (text, (!spans.is_empty()).then(|| spans.into()))
     });
+    if c >= 2 {
+        // Pointing at a field shows its readings (K45, K48); they stop with the cell's text.
+        hint::attach(w, cell, label, k, r.id);
+        let k2 = k.clone();
+        w.on_cleanup(move |w| hint::hide(w, &k2, Some(cell)));
+    }
 }
 
 /// A cell's editor (K31–K33): it starts from the rule's open edit and writes what is typed there.

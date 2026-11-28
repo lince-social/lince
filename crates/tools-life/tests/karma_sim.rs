@@ -249,7 +249,7 @@ fn a_changed_draft_ends_the_run_in_flight_and_marks_an_earlier_result() {
 #[test]
 fn the_form_is_kept_while_the_panel_is_closed_and_saved_with_the_castle() {
     let (mut d, life) = castle();
-    let inputs = r#"[{"kind":"quantity","after_ms":0,"record":"instinct-note","value":"-2"}]"#;
+    let inputs = r#"[{"kind":"quantity","after_ms":0,"record":"instinct-note","value":{"scale":0,"value":"-2"}}]"#;
     for (i, text) in [(0, "1m"), (1, "100"), (2, "5s"), (3, "@instinct-note"), (4, inputs)] {
         let f = d.find(Role::TextInput, sim::CAPTIONS[i]).expect("a form field");
         d.w().set_field_text(f, text);

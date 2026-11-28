@@ -39,4 +39,12 @@ for run in 1 2 3; do
   "$BIN" > "$OUT/run$run.txt" 2>&1
   echo "run $run done" >&2
 done
+# LIVE: lince-next's test binary (a debug build; `cargo test -p lince-next --bin lince-next --no-run` with
+# ENGINE=1 names it): the castles against a Cell in the test's own directory, three runs under the same hold.
+if [ -n "${LIVE:-}" ] && [ -x "$LIVE" ]; then
+  for run in 1 2 3; do
+    "$LIVE" adapter::life::live_tests --nocapture --test-threads=1 > "$OUT/live$run.txt" 2>&1
+    echo "live run $run done" >&2
+  done
+fi
 echo "$OUT"

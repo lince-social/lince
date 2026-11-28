@@ -180,8 +180,6 @@ pub(crate) struct Kept {
     pub status: Signal<Arc<str>>,
     /// Records completed here and not yet confirmed: hidden at once (TC54 changed).
     pub done: Signal<Rc<Vec<RecordId>>>,
-    /// The last entries shown, kept while a new window loads (TC29 changed).
-    pub last: RefCell<Rc<Vec<Entry>>>,
     /// The Clock tab's two fields' text while the controls are closed (TC66).
     pub aperture_text: RefCell<Arc<str>>,
     pub zone_text: RefCell<Arc<str>>,
@@ -226,7 +224,6 @@ impl Store {
             active: w.signal(0u32),
             status: w.signal(Arc::<str>::from("Loading schedule")),
             done: w.signal(Rc::new(Vec::new())),
-            last: RefCell::new(Rc::new(Vec::new())),
             aperture_text: RefCell::new(Arc::from(minutes_text(def.aperture_ms))),
             zone_text: RefCell::new(def.zone.clone()),
             hits: RefCell::new([Vec::new(), Vec::new()]),
@@ -519,7 +516,9 @@ pub fn castle(store: Rc<Store>, clock: Rc<Clock>, zones: Rc<RefCell<Rc<dyn Zones
             now - now.rem_euclid(SLIDE_MS)
         });
         // The query: re-issued as the window slides or the settings change; it belongs to the item
-        // (paused while the clock is not shown, ended when it is closed).
+        // (paused while the clock is not shown, ended when it is closed). A re-issue keeps the rows
+        // it had until the new answer lands, so the face never flashes empty.
+        w.keep_rows_on_reissue(sub);
         let k1 = k.clone();
         let fields: Arc<[FieldId]> = f.all().into();
         w.effect(move |w| {
@@ -531,18 +530,13 @@ pub fn castle(store: Rc<Store>, clock: Rc<Clock>, zones: Rc<RefCell<Rc<dyn Zones
             let demand = SubDemand { live: true, window: 0..u32::MAX, fields: fields.clone(), keys_only: false };
             w.untrack(|w| w.open_query(item, sub, q, demand));
         });
-        // The entries: what the rows say, kept while a new window loads (TC29 changed).
+        // The entries: what the rows say. While a slid window loads, the store keeps showing the
+        // previous answer (TC29 changed; Content's C-124).
         let k2 = k.clone();
         let entries = w.memo(move |w| {
             let done = w.get(k2.done);
             let _ = w.sub_keys(sub);
-            let loading = w.store.subs.get(&sub).is_none_or(|s| s.rev == 0 && s.closed.is_none());
-            if loading {
-                return k2.last.borrow().clone();
-            }
-            let v = Rc::new(read_entries(w, sub, f, &done));
-            *k2.last.borrow_mut() = v.clone();
-            v
+            Rc::new(read_entries(w, sub, f, &done))
         });
         let k3 = k.clone();
         let z0 = zones_now.clone();

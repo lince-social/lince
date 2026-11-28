@@ -183,11 +183,12 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   Simulation Castles, so the form goes back and the message says to open one; with none, the message stays. A
   confirmed run (K97) is reported as the operation "simulate unsaved rules". The Simulation Castle itself is not
   Life's: until it exists nothing answers.
-- **LF-23 — A capturing press settles what was typed first; what a press opens exists before the next key** (gap;
-  `05d` §7). Content handles the input of a turn and then runs its effects once, so a key and a press in one turn
-  would capture a draft the key had not reached yet, and a key typed right after Enter on a cell would find no
-  editor. "Create", "Save" and "Run unsaved Rules" run the pending reactive work before they read the drafts; a
-  cell's press and "Simulation" run it after opening. Found by the real-Stage test, which sends its keys at once.
+- **LF-23 — A key sees what the key before it made: found here, fixed in Content** (gap; `05d` §7). Content
+  handled the input of a turn and then ran its effects once, so a key and a press in one turn captured a draft
+  the key had not reached yet, and a key typed right after Enter on a cell found no editor. The real-Stage test,
+  which sends its keys at once, found both. Life first ran the pending reactive work in its own handlers; Content
+  then made it a rule of the core (C-129, `5744ff9a`: each input event's dependents run before the next event is
+  handled), and Life's handlers no longer flush anything. The test still sends its keys at once.
 - **LF-24 — A rule's cell is re-made only when its editor opens or closes** (round 1's defect, found by the
   real-Stage test). Round 1's cells each read every draft, so one keystroke rebuilt every visible cell, the open
   editor included: its caret went to the end and it took the keyboard back from wherever it had gone. Now a row
@@ -197,6 +198,45 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   label — no node and no hit region per token; an edited rule's cells are tinted, since the accent now means a
   token (K32). Refusals show their plain reason, without "conflict: ", "forbidden: " or "store: " (K142 changed).
 
+- **LF-25 — A field's hint is the cell's, and each reading is a run that follows the data** (K45, K48, K50
+  changed; `05ag` §A "latest-only values"). Pointing at a field's cell for 0.35 s opens a hint below it
+  (`lince_controls::popup`, on the tooltip layer, never taking the pointer) that lists the reading of each token:
+  the innermost call still open around it (`sum(@balance, 30d)`), else the token alone, whose value is its
+  Record's quantity. Each reading is `LifeRun::Reading`, a run that stays under way while the hint shows: the
+  adapter evaluates it on the Cell at once and again after the Cell's next data event, at most once a second, and
+  an unchanged value sends nothing; a value is the run's partial result (`Progress.partial`, typed, no field id,
+  nothing in the Record store). The hint's lines read their run's state: "Loading reading…", "{reading}: {value}",
+  "No reading", or the Cell's refusal. The pointer leaving, a press on the cell, a dismissal, the cell's text going
+  and the castle closing each forget the runs (stopped). A pointer passing over a cell starts nothing. Not built:
+  what a token names (a Frequency's next beat with its countdown, K46; a Record's head, K47), the rule's saved
+  bindings (K49: a reading is evaluated as written), and the keyboard's way to the hint. Not per token (K18's
+  hints on each token) because a token has no node of its own (LF-24).
+- **LF-26 — The adapter's side of Life's runs** (`crates/next/src/adapter/life/karma_runs.rs`, on the Program's
+  P-76). A Simulation is the engine's `PreviewKarmaProposal` awaited inside the run's own task: the Simulation
+  service copies the Cell's data, steps the copy and yields after every step, so the adapter's Stop (the task
+  aborted) ends the work at its next await and the temporary copy goes with the dropped future. The request is
+  built from Life's typed one (each proposed rule's uid through the adapter's interner; the copied checks and
+  limits; checked with the backend's own `Request::validate`); the report is converted to Life's `SimReport` with
+  its names resolved there (every readable rule's name, the head of each Record it names), so the castle holds
+  no list of Records. The backend's runner reports no progress, so the panel's bar shows only when a later
+  backend sends some. A test Cell needs the backend's Karma fixture (an Organ, its roster and keys) before it
+  may run rules; lince-next installs `simulation::karma_preview` at the adapter's start (the Program's line).
+
+- **LF-27 — The Protein Area hears "Record selected"** (TC60–TC61; `crates/components/src/protein.rs` under
+  `main`'s one-off). An Area with `listen_record_selection` listens in its kept scope and re-issues its own query
+  as `record {id}` — the text of Records' `RecordQuery::Record`, which the adapter answers by the Record's id, so
+  neither crate names the other and no new adapter arm is needed. While one of its Records has an edit not yet
+  saved (`World::save_status` of the card's fields, the body and the quantity) the query stays and the Area's
+  status line says "Save the current Record edits before selecting another occurrence." The switched query is
+  view state, not saved. TC62 (the projection preview's panel) is not built: the event carries the Record only
+  (LF-10).
+
+## The Time Castle after Content's C-124 (round 2)
+
+- **LF-11 is superseded**: `World::keep_rows_on_reissue` (C-124, `d6940206`) keeps a subscription's rows while
+  it is issued again, so the castle no longer keeps its own copy of the last entries; the face still never
+  flashes empty when the window slides (the same test).
+
 ## Commit checks under 07 §4's snapshot rule (27 November, evening)
 
 - After Records found that a snapshot and the shared tree built into one target directory share each
@@ -205,3 +245,7 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   snapshot directory with `target/next-life-snap` (`cargo check` of the packages it touches:
   `lince-tools-life` for 92db653f, 12542a47 and 88857051; `lince-next` with the wrapper for 4373c9ac and
   a79f0bf0), and the crate's 40 tests were run again in the shared tree with fresh artifacts: all pass.
+- Round 2: each commit that touches Rust code is checked on its own tree the same way (`cargo check
+  -p lince-tools-life -p lince-next --tests` with the wrapper, in `target/next-life-snap`, which holds
+  checks only): 1cd0e620 (the Simulation panel and `life.rs`) is clean; the later ones are listed in
+  the hand-off.

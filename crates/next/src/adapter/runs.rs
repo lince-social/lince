@@ -45,7 +45,7 @@ pub const PREVIEWS: usize = 4;
 pub const PROGRESS_EVERY: Duration = Duration::from_millis(16);
 
 /// The tools' run parsers, asked in order: each tool's adapter file adds its line.
-pub const RUNNERS: &[Parse] = &[];
+pub const RUNNERS: &[Parse] = &[super::life::karma_runs::run];
 
 /// The run `spec` asks for, from the first tool that reads it.
 pub fn parse(spec: &str, record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
@@ -66,7 +66,6 @@ pub trait Run: Send + 'static {
 /// What a run sees while it works: its Stop, where its progress goes, and the Cell's data
 /// changing.
 #[derive(Clone)]
-#[cfg_attr(not(test), allow(dead_code, reason = "the tools' runners read it (Life's comes next)"))]
 pub struct RunCtx {
     stop: Arc<AtomicBool>,
     progress: Arc<Mutex<Option<Progress>>>,
@@ -77,7 +76,6 @@ pub struct RunCtx {
     seen: Arc<std::sync::atomic::AtomicU64>,
 }
 
-#[cfg_attr(not(test), allow(dead_code, reason = "the tools' runners call it (Life's comes next)"))]
 impl RunCtx {
     /// Whether the user stopped the run.
     pub fn stopped(&self) -> bool {

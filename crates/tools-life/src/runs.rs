@@ -221,7 +221,7 @@ mod tests {
                 evaluations: 100,
                 wall_ms: Some(5_000),
                 records: vec!["instinct-note".into()],
-                inputs: r#"[{"kind":"quantity","after_ms":0,"record":"instinct-note","value":"-2"}]"#.into(),
+                inputs: r#"[{"kind":"quantity","after_ms":0,"record":"instinct-note","value":{"scale":0,"value":"-2"}}]"#.into(),
                 saved_checks: Some("checks-1".into()),
                 copied: Some(r#"{"checks":[],"checks_start_ms":5,"steps":10000,"evidence_bytes":4096}"#.into()),
             }),

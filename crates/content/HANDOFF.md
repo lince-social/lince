@@ -764,6 +764,16 @@ description on `recut`, Boards' threads on `md_block_update`/`md_block_owned`/`r
 5. The Protein Area through `Tools::declare` (open question below); a cache of cuts shared by two
    views of one body (low value since C-126).
 
+6. **Links in Markdown that can be opened** (Records' request, DE30–DE34, DE57; ac14b0ebcdb3e1b1f,
+   27 November): keep each link span's target in `Block` (a `links` list beside `spans`); a link
+   callback beside `on_task` (`LinkFn = Rc<dyn Fn(&mut World, &Block, &str)>`; a primary press on a
+   link's text calls it, a press elsewhere in the paragraph is not taken); one Tab stop per link
+   with role link, its target as its name, Enter opening it; accent colour and an underline; the
+   product's forms `[[target]]`, `[[Title|target]]`, `@slug` (not inside code or escaped text, not
+   after a letter, digit or `_`); `![[target]]` as a block of its own (`BlockKind` with the target)
+   whose rows the host builds (a transclusion). Prefer adding hooks in a struct over changing
+   `md_block`'s signature (Boards, Records and the card call it).
+
 ## Next steps, in order (after round 9, 2026-11-26; the owner's priority: interface speed first)
 
 1. **The text tools: done.** The phrase comes from round 2's plan ("the text tools, the code

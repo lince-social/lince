@@ -1887,6 +1887,7 @@ impl<H: Host> Stage<H> {
         if g.is_begin() {
             self.seat.gesture = if let PadGesture::SwipeBegin { fingers } = g
                 && g.kept_by_stage()
+                && self.shell.switching.gestures.enabled
             {
                 Some(GestureAt::Kept { fingers, travel: [0.0; 2], axis: 0, view: self.view_at(o, pos).map(|(v, _)| v), speed: 0.0, last: t_dev })
             } else {
@@ -1916,6 +1917,9 @@ impl<H: Host> Stage<H> {
             }
             Some(GestureAt::Kept { fingers, travel, axis, view, speed, last }) => {
                 if let PadGesture::SwipeUpdate { delta } = g {
+                    // The fingers' travel times the user's sensitivity (`05d` §10, DS-121).
+                    let k = self.shell.switching.gestures.sensitivity;
+                    let delta = [delta[0] * k, delta[1] * k];
                     let t = [travel[0] + delta[0], travel[1] + delta[1]];
                     let decided = match axis {
                         0 if t[0].abs() >= SWIPE_DECIDE && t[0].abs() >= 1.5 * t[1].abs() => 1,
@@ -3924,8 +3928,8 @@ impl<H: Host> Stage<H> {
     }
 
     /// Four fingers moved `travel` logical px down (negative: up), lifting at `speed` logical px a
-    /// second, on output `o`: past a quarter of the output, or released fast that way, they open
-    /// Overview (down) or close it (up) — Content's commands, run when the gesture ends (`05d`
+    /// second, on output `o`: past the commit travel (a quarter of the output, or the user's
+    /// threshold; DS-121), or released fast that way, they open Overview (down) or close it (up) — Content's commands, run when the gesture ends (`05d`
     /// §10). Overview is Content's element, so nothing follows the fingers meanwhile (DS-55).
     fn overview_swipe(&mut self, o: usize, travel: f32, speed: f32) {
         let Some(out) = self.outputs.get(o) else {
@@ -3934,7 +3938,7 @@ impl<H: Host> Stage<H> {
         let h = f64::from(out.desc.height) / f64::from(out.desc.scale.max(1e-3));
         let (travel, speed) = (f64::from(travel), f64::from(speed));
         let fast = speed.abs() >= crate::shell::workspaces::FLING_LPX_S && speed * travel > 0.0;
-        if travel == 0.0 || (travel.abs() < h * 0.25 && !fast) {
+        if travel == 0.0 || (travel.abs() < self.shell.switching.gestures.commit_travel(h, 1.0) && !fast) {
             return;
         }
         let command = if travel > 0.0 { lince_wire::screen::command::OPEN_OVERVIEW } else { lince_wire::screen::command::CLOSE_OVERVIEW };

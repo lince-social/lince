@@ -3190,6 +3190,28 @@ differently from what it says; **interim** something that stands in until a late
   divides by the spacing). The pattern's strength is not in `Background`: `GridParams::strength`
   exists and fades the grid with zoom, so it is one field and one multiplication in
   `stage/compose.rs` — render's file, left to render.
+- **DS-120 — The tiling window gap is one setting, set alone** (`customization/layout.rs`;
+  `Stage::set_tiling_gap`, `shell/tiling/steps.rs`). The product has one gap (0–256 px) for every
+  workspace; the Stage kept a gap per workspace, taken only inside a whole saved arrangement. The
+  setter keeps the user's gap in `Tiling::gap`, gives it to every strip and rearranges the tiled
+  workspaces at once. While it is set it stands over the gap of an arrangement given later
+  (`set_arrangement`, an undo's replay) and is the gap of a strip made later (`tiling_on`); a
+  Stage never given one keeps each arrangement's own. Nothing is saved by the Stage: the setting
+  is the Program's (`tiling.gap` of the scene, `crates/next/src/theme.rs`). **Never compiled or
+  run.**
+- **DS-121 — The gesture settings are the user's, live** (`05d` §10; `GestureSettings`,
+  `Stage::set_gesture_settings`, `shell/workspaces.rs`). *Enabled:* off, the Stage keeps no
+  swipe — three and four fingers go to the window under the pointer like any other gesture;
+  turned off during a swipe, the swipe ends and a workspace slide springs back. *Sensitivity*
+  (10–800 %): the fingers' deltas are multiplied where they arrive (`pointer_gesture`), so the
+  direction's decision, the pan, the slide, the Overview swipe and the release speed all carry
+  it (the constant `SENSITIVITY` is gone). *Threshold* (16–400 logical px): the travel past
+  which a lifted slide or Overview swipe commits; **none keeps `05u` #33's quarter of the
+  output**, which stays the Stage's default — the product's fixed 80 applies only once the
+  interface file names a threshold (the editor writes one at its first save). The fast release
+  commits as before. Overview's edge scroll speed is Content's
+  (`lince_tools_workspace::overview::set_edge_speed`), not the Stage's. **Never compiled or
+  run.**
 - **Not built: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer

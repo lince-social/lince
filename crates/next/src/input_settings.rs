@@ -1,6 +1,6 @@
 //! The interface settings the Stage and the physical-session host keep (stage DS-111, DS-113,
-//! DS-116, DS-117): the focus policy, the size step, Overview's hover delay, the keyboard and the
-//! touch and tablet preferences.
+//! DS-116, DS-117, DS-121): the focus policy, the size step, Overview's hover delay, the keyboard,
+//! the touch and tablet preferences and the touchpad's desktop gestures.
 //! They are fields of the interface document (`interface.lingua`, beside the bindings): `focus`
 //! and `resize_step` under the product's names, `keyboard` and `absolute` as the product's
 //! session settings named them. The rules are the wire's (`lince_wire::input`, the product's
@@ -10,6 +10,7 @@
 use std::path::Path;
 
 use lince_stage::host::Host;
+use lince_stage::shell::workspaces::GestureSettings;
 use lince_stage::stage::Stage;
 use lince_wire::input::{AbsolutePreference, AbsolutePreferences, FocusPolicy, KeyboardSettings, validate_absolute};
 use serde_json::{Map, Value};
@@ -27,6 +28,10 @@ pub struct InputSettings {
     /// How long a drag rests over a workspace's preview in Overview before the workspace opens,
     /// ms (100 to 2,000); none: the Stage's 400 (stage DS-116).
     pub hover_delay_ms: Option<u32>,
+    /// The touchpad's desktop gestures (`gestures`: enabled, the sensitivity in percent, the
+    /// commit threshold in logical px); none: the Stage's — on, 100 %, a quarter of the output
+    /// (stage DS-121).
+    pub gestures: Option<GestureSettings>,
     /// The fields left at their defaults, each with the rule it broke.
     pub refused: Vec<String>,
 }
@@ -56,6 +61,21 @@ pub fn decode(doc: &Map<String, Value>) -> InputSettings {
         Some(ms) if (100..=2000).contains(&ms) => s.hover_delay_ms = Some(ms as u32),
         Some(_) => s.refused.push("The Overview hover delay must be between 100 and 2,000 ms.".into()),
         None => {}
+    }
+    if let Some(g) = doc.get("gestures").and_then(Value::as_object) {
+        let d = GestureSettings::default();
+        let mut gestures = GestureSettings { enabled: g.get("enabled").and_then(Value::as_bool).unwrap_or(d.enabled), ..d };
+        match g.get("sensitivity").and_then(Value::as_u64) {
+            Some(percent) if (10..=800).contains(&percent) => gestures.sensitivity = percent as f32 / 100.0,
+            Some(_) => s.refused.push("The gesture sensitivity must be between 10 and 800 percent.".into()),
+            None => {}
+        }
+        match g.get("threshold").and_then(Value::as_u64) {
+            Some(travel) if (16..=400).contains(&travel) => gestures.threshold = Some(travel as f32),
+            Some(_) => s.refused.push("The gesture commit threshold must be between 16 and 400.".into()),
+            None => {}
+        }
+        s.gestures = Some(gestures);
     }
     if let Some(k) = doc.get("keyboard").and_then(Value::as_object) {
         let d = KeyboardSettings::default();
@@ -143,6 +163,7 @@ pub fn apply<H: Host>(stage: &mut Stage<H>, s: &InputSettings) {
     if let Err(why) = stage.set_absolute_preferences(&s.absolute) {
         eprintln!("lince-next: touch and tablet settings: {why}");
     }
+    stage.set_gesture_settings(s.gestures.unwrap_or_default());
 }
 
 #[cfg(test)]

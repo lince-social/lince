@@ -40,6 +40,41 @@ impl<H: Host> Stage<H> {
         }
     }
 
+    /// The gap between tiled windows and round them, logical px (the product's "tiling window
+    /// gap", 0 to 256; DS-120): the user's one gap, for every workspace. Tiled workspaces take
+    /// it at once, the others when tiling next turns on, and it stands over the gap of a saved
+    /// arrangement given later ([`Stage::set_arrangement`]). Nothing is saved: the setting is
+    /// the Program's.
+    pub fn set_tiling_gap(&mut self, px: f32) {
+        if !px.is_finite() {
+            return;
+        }
+        let gap = px.clamp(0.0, 256.0);
+        if self.shell.tiling.gap == Some(gap) {
+            return;
+        }
+        self.shell.tiling.gap = Some(gap);
+        let mut tiled: Vec<u8> = Vec::new();
+        for (&ws, s) in self.shell.tiling.strips.iter_mut() {
+            if s.gap != gap {
+                s.gap = gap;
+                if s.tiled() {
+                    tiled.push(ws);
+                }
+            }
+        }
+        tiled.sort_unstable();
+        for ws in tiled {
+            self.arrange_ws(ws);
+            self.follow_strip(ws);
+        }
+    }
+
+    /// The gap the Program set for every workspace, if it set one.
+    pub fn tiling_gap(&self) -> Option<f32> {
+        self.shell.tiling.gap
+    }
+
     /// The element or window a per-item command acts on: the one with the keyboard, else the one
     /// selected alone; never a removed one.
     pub(crate) fn acted_row(&self) -> Option<Row> {

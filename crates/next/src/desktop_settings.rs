@@ -10,8 +10,8 @@
 //! | window focus | `interface.lingua` | `focus` | at once (`Stage::set_focus_policy`) |
 //! | keyboard | `interface.lingua` | `keyboard` | at once (`Stage::set_keyboard_settings`) |
 //! | Overview's hover delay | `interface.lingua` | `overview.hover_delay_ms` | at once |
-//! | Overview's edge scroll speed | `interface.lingua` | `overview.edge_scroll` | not yet: nothing reads it |
-//! | desktop gestures | `interface.lingua` | `gestures` | not yet: nothing reads it |
+//! | Overview's edge scroll speed | `interface.lingua` | `overview.edge_scroll` | at once (`overview::set_edge_speed`, Content's) |
+//! | desktop gestures | `interface.lingua` | `gestures` | at once (`Stage::set_gesture_settings`) |
 //! | touch and tablets | `interface.lingua` | `absolute` (a list) | at once (`Stage::set_absolute_preferences`) |
 //! | pointer and touchpad | `park.json` | `pointer` | at the next start (the host's input configuration) |
 //! | external commands | `park.json` | `external` | at once (`desktop::replace`) |
@@ -70,6 +70,9 @@ pub trait StageSide {
     fn apply(&mut self, s: &InputSettings) -> Vec<String>;
     /// The outputs now.
     fn outputs(&self) -> Vec<Output>;
+    /// Gives the Stage the user's one tiling window gap, logical px (`theme`, the Customization
+    /// page's; stage DS-120).
+    fn take_tiling_gap(&mut self, px: u16);
 }
 
 /// What runs on the Stage thread for the settings (`adding::Adder::desktop`).
@@ -93,7 +96,12 @@ impl<H: Host> StageSide for Stage<H> {
         if let Err(why) = self.set_absolute_preferences(&s.absolute) {
             refused.push(why);
         }
+        self.set_gesture_settings(s.gestures.unwrap_or_default());
         refused
+    }
+
+    fn take_tiling_gap(&mut self, px: u16) {
+        self.set_tiling_gap(f32::from(px));
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -201,11 +209,11 @@ fn carry_out(w: &mut World, change: Change) {
                 overview.insert("edge_scroll".into(), json!(o.edge_scroll));
                 doc.insert("overview".into(), Value::Object(overview));
             }),
-            "Saved. The hover delay applies now. The edge scroll speed is kept: Overview does not scroll at its edges yet.",
+            "Saved. Applies now.",
         ),
         Change::Gestures(g) => (
             interface(move |doc: &mut Doc| drop(doc.insert("gestures".into(), json!({ "enabled": g.enabled, "sensitivity": g.sensitivity, "threshold": g.threshold })))),
-            "Saved. Not applied: the desktop does not take gesture settings yet. They are kept for when it does.",
+            "Saved. Applies from the next swipe.",
         ),
         Change::Tablet(t) => {
             let mut all = me.input.borrow().absolute.clone();
@@ -524,6 +532,8 @@ fn shown(w: &mut World, read: Read, outputs: &[Output], replaced: Option<crate::
         crate::desktop::replace(w, settings);
     }
     me.show(w, &read, outputs);
+    // Overview's lists scroll at their edges at the speed the file holds, from the next drag step.
+    lince_tools_workspace::overview::set_edge_speed(w, read.edge_scroll);
     match (answer, written) {
         (Answer::Quiet, _) => {}
         (Answer::Reloaded, _) => {

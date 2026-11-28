@@ -41,9 +41,9 @@ pub const KEY: &str = "theme";
 pub const ITEM_KEY: &str = "theme.tokens";
 /// The saved scene's global setting that holds the tiling window gap, logical px.
 pub const GAP_KEY: &str = "tiling.gap";
-/// What the Customization page is told after the gap was saved: the Stage's tiling takes a gap
-/// only inside a whole saved arrangement, so nothing sets it alone yet.
-pub const GAP_SAVED: &str = "Saved. It is not applied yet: the Stage takes no tiling gap on its own.";
+/// What the Customization page is told after the gap was saved and given to the Stage
+/// (`Stage::set_tiling_gap`, stage DS-120).
+pub const GAP_SAVED: &str = "Saved. Tiled workspaces take it now.";
 /// A saved theme longer than this is not read.
 const MAX_JSON: usize = 256 << 10;
 
@@ -54,6 +54,8 @@ pub struct Saved {
     pub settings: Option<ThemeSettings>,
     /// The tiling window gap.
     pub gap: u16,
+    /// The scene holds a gap: the Stage takes it over the gaps of the saved arrangements.
+    pub gap_set: bool,
 }
 
 /// The Program's part of the theme, a World extension.
@@ -96,10 +98,19 @@ pub fn saved(scene: &Scene) -> Saved {
         _ => None,
     };
     let gap = match global(scene, GAP_KEY) {
-        Some(Value::Int(g)) => u16::try_from(*g).ok().filter(|g| *g <= customization::MAX_GAP).unwrap_or(0),
-        _ => 0,
+        Some(Value::Int(g)) => u16::try_from(*g).ok().filter(|g| *g <= customization::MAX_GAP),
+        _ => None,
     };
-    Saved { settings, gap }
+    Saved { settings, gap: gap.unwrap_or(0), gap_set: gap.is_some() }
+}
+
+/// Gives the Stage thread the user's tiling window gap.
+fn stage_gap(adder: Option<&Adder>, gap: u16) {
+    if let Some(adder) = adder {
+        let job: crate::desktop_settings::StageJob = Box::new(move |stage: &mut dyn crate::desktop_settings::StageSide| stage.take_tiling_gap(gap));
+        // A Stage that has stopped takes no job: the program is ending.
+        let _ = adder.desktop(job);
+    }
 }
 
 /// The type whose values a store kind takes (the product's Sand types; whatever is none of them
@@ -131,6 +142,9 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
     crate::background::set(w, None, theme_canvas(&themes));
     let page = customization::state(w);
     w.set(page.gap, saved.gap);
+    if saved.gap_set {
+        stage_gap(kept.adder.as_ref(), saved.gap);
+    }
     page.set_canvas_source(Rc::new(|w: &World, stage: u8| {
         crate::workspace::pid_of_stage(w, stage).map_or_else(CanvasColours::default, |pid| {
             let own = crate::background::saved(w, Some(pid));
@@ -161,6 +175,7 @@ pub fn install(w: &mut World, saved: Saved, adder: Option<Adder>) -> Rc<Kept> {
             match ask {
                 Ask::TilingGap(gap) => {
                     ops.push(SceneOp::Setting { pid: Pid::NIL, key: Text::from(GAP_KEY), value: Some(Value::Int(i64::from(gap))) });
+                    stage_gap(k.adder.as_ref(), gap);
                     w.set(page.gap_status, std::sync::Arc::from(GAP_SAVED));
                 }
                 Ask::Canvas { workspace, colours } => {

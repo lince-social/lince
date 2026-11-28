@@ -39,8 +39,34 @@ use lince_wire::UiEvent;
 use lince_world::camera::Camera;
 use std::sync::atomic::Ordering;
 
-/// The fingers' travel times this is the slide's (`05d` §10: the sensitivity, 100 % by default).
-const SENSITIVITY: f64 = 1.0;
+/// The user's settings of the touchpad's desktop gestures (`05d` §10; DS-121), the Program's
+/// from the interface settings ([`Stage::set_gesture_settings`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GestureSettings {
+    /// Off: the Stage keeps no swipe. Three and four fingers then go to the window under the
+    /// pointer, as every other gesture does.
+    pub enabled: bool,
+    /// The fingers' travel times this is the gesture's (0.1 to 8; 1, the product's 100 %, by
+    /// default): the pan, the workspace slide and the Overview swipe alike.
+    pub sensitivity: f32,
+    /// The travel, logical px after the sensitivity, past which a lifted workspace slide or
+    /// Overview swipe commits (16 to 400); none: a quarter of the output (`05u` #33).
+    pub threshold: Option<f32>,
+}
+
+impl Default for GestureSettings {
+    fn default() -> Self {
+        GestureSettings { enabled: true, sensitivity: 1.0, threshold: None }
+    }
+}
+
+impl GestureSettings {
+    /// The travel past which a lifted swipe commits on an output `extent` px along it, in the
+    /// same px (`per_logical` of them to a logical px).
+    pub(crate) fn commit_travel(&self, extent: f64, per_logical: f64) -> f64 {
+        self.threshold.map_or(extent * COMMIT_SHARE, |t| (f64::from(t) * per_logical).min(extent))
+    }
+}
 /// The share of the output a slide must travel to commit when the fingers lift (`05u` #33).
 const COMMIT_SHARE: f64 = 0.25;
 /// A release this fast along the slide, logical px a second, commits however short the travel.
@@ -140,6 +166,8 @@ pub(crate) struct Switching {
     /// Per output: the workspaces its canvas showed before the one it shows now, the latest last
     /// (`05m` §2: each output keeps its own history; DS-70), each once, at most [`HISTORY`].
     pub history: Vec<Vec<u8>>,
+    /// The user's gesture settings (DS-121).
+    pub gestures: GestureSettings,
 }
 
 impl Switching {
@@ -612,7 +640,8 @@ impl<H: Host> Stage<H> {
                 WsSlide { output: v.output as usize, view, from: v.workspace, base: v.camera, to: None, to_camera: FlatCamera::default(), offset: 0.0, speed: 0.0, release: None }
             }
         };
-        let scale = f64::from(self.shell.views[view as usize].px_per_logical) * SENSITIVITY;
+        // The travel and the speed carry the user's sensitivity already (`pointer_gesture`).
+        let scale = f64::from(self.shell.views[view as usize].px_per_logical);
         let h = f64::from(self.outputs[s.output].desc.height);
         s.offset = (f64::from(travel) * scale).clamp(-h, h);
         s.speed = f64::from(speed) * scale;
@@ -637,8 +666,33 @@ impl<H: Host> Stage<H> {
         self.apply_slide(&s);
     }
 
+    /// The user's gesture settings (the Program's, from the interface settings; DS-121): whether
+    /// the Stage keeps three- and four-finger swipes at all, the sensitivity (10 % to 800 %) and
+    /// the commit travel (16 to 400 logical px; none: a quarter of the output). They hold from
+    /// the next swipe event on; turned off during a swipe, the swipe ends there — a workspace
+    /// slide springs back.
+    pub fn set_gesture_settings(&mut self, settings: GestureSettings) {
+        let sensitivity = if settings.sensitivity.is_finite() { settings.sensitivity.clamp(0.1, 8.0) } else { 1.0 };
+        let threshold = settings.threshold.filter(|t| t.is_finite()).map(|t| t.clamp(16.0, 400.0));
+        let settings = GestureSettings { enabled: settings.enabled, sensitivity, threshold };
+        if settings == self.shell.switching.gestures {
+            return;
+        }
+        self.shell.switching.gestures = settings;
+        if !settings.enabled && matches!(self.seat.gesture, Some(crate::stage::input::GestureAt::Kept { .. })) {
+            self.seat.gesture = None;
+            self.slide_released(true, 0.0);
+        }
+    }
+
+    /// The gesture settings now.
+    pub fn gesture_settings(&self) -> GestureSettings {
+        self.shell.switching.gestures
+    }
+
     /// The fingers lifted (or the swipe was cancelled): the slide springs to its end — the whole
-    /// output, past a quarter of it or on a fast release towards a neighbour, else back.
+    /// output, past the commit travel (a quarter of it, or the user's threshold) or on a fast
+    /// release towards a neighbour, else back.
     pub(crate) fn slide_released(&mut self, cancelled: bool, speed: f32) {
         let Some(mut s) = self.shell.switching.slide else {
             return;
@@ -651,11 +705,11 @@ impl<H: Host> Stage<H> {
             self.end_slide(false);
             return;
         }
-        let scale = f64::from(self.shell.views[s.view as usize].px_per_logical) * SENSITIVITY;
+        let scale = f64::from(self.shell.views[s.view as usize].px_per_logical);
         s.speed = f64::from(speed) * scale;
         let h = f64::from(self.outputs[s.output].desc.height);
         let fast = s.speed.abs() >= FLING_LPX_S * scale && s.speed * s.offset > 0.0;
-        let commit = !cancelled && s.to.is_some() && s.offset != 0.0 && (s.offset.abs() >= h * COMMIT_SHARE || fast);
+        let commit = !cancelled && s.to.is_some() && s.offset != 0.0 && (s.offset.abs() >= self.shell.switching.gestures.commit_travel(h, scale) || fast);
         let end = if commit { h * s.offset.signum() } else { 0.0 };
         s.release = Some((Spring { x0: s.offset, v0: s.speed, to: end, omega: SLIDE_OMEGA, t0: now_ns() }, commit));
         self.shell.switching.slide = Some(s);

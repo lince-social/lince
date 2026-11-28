@@ -212,6 +212,9 @@ pub(crate) struct Tiling {
     pub groups_told: HashMap<u32, (u8, Vec<Row>, usize)>,
     /// The step of the size commands, px, when the Program set one (DS-111).
     pub resize_step: Option<f32>,
+    /// The user's one gap for every workspace, px, when the Program set it
+    /// (`Stage::set_tiling_gap`, DS-120): it stands over the gap a saved arrangement holds.
+    pub gap: Option<f32>,
 }
 
 /// A row's placement flags as the Stage knows them.
@@ -486,7 +489,7 @@ impl<H: Host> Stage<H> {
         });
         {
             let s = self.shell.tiling.strips.entry(ws).or_default();
-            s.gap = a.gap.max(0.0);
+            s.gap = self.shell.tiling.gap.unwrap_or(a.gap.max(0.0));
             s.zoom = if a.zoom.is_finite() && a.zoom > 0.0 { a.zoom } else { 1.0 };
             if !a.width_presets.is_empty() {
                 s.presets = a.width_presets.iter().copied().take(32).collect();
@@ -608,9 +611,11 @@ impl<H: Host> Stage<H> {
             Target::Program(window) => self.window_row(window),
             Target::None => None,
         };
+        let gap = self.shell.tiling.gap;
         let s = self.shell.tiling.strips.entry(ws).or_default();
         s.mode = mode;
         s.last_tiled = mode;
+        s.gap = gap.unwrap_or(s.gap);
         if let Some(c) = camera {
             s.saved_camera = Some((c.centre, c.zoom, c.rot));
         }

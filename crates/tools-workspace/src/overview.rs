@@ -213,9 +213,27 @@ pub fn open(w: &mut World, st: &Rc<OverviewState>, model: &Rc<Model>, monitor: O
     w.build_item(item);
 }
 
-/// The full speed of edge scrolling, in viewport heights per second (OV34's "Edge scroll speed",
-/// 100 % by default).
+/// The full speed of edge scrolling, in viewport heights per second (OV34's "Edge scroll speed"),
+/// until the Program sets the user's ([`set_edge_speed`]).
 pub const EDGE_SPEED: f32 = 1.0;
+
+/// The user's edge scroll speed, shared by every Overview (`World::ext`).
+struct EdgeSpeed(Cell<f32>);
+
+/// The user's "Edge scroll speed": `percent` of the list's viewport a second at the very edge
+/// (0 to 100; 0 turns edge scrolling off). It holds from the next step of a drag.
+pub fn set_edge_speed(w: &mut World, percent: u32) {
+    let speed = percent.min(100) as f32 / 100.0;
+    match w.ext::<EdgeSpeed>() {
+        Some(kept) => kept.0.set(speed),
+        None => w.set_ext(Rc::new(EdgeSpeed(Cell::new(speed)))),
+    }
+}
+
+/// The full speed of edge scrolling now, in viewport heights per second.
+pub fn edge_speed(w: &World) -> f32 {
+    w.ext::<EdgeSpeed>().map_or(EDGE_SPEED, |kept| kept.0.get())
+}
 
 /// A drag's pointer at height `y` in the list's viewport, or gone: near an edge the list scrolls
 /// by itself, both elements as one, faster the nearer the edge (OV33).
@@ -227,7 +245,8 @@ pub fn edge(w: &mut World, st: &OverviewState, y: Option<f32>) {
         Some(y) if st.open.get() => lince_content::scroll::edge_depth(y, w.rows.lbox[list as usize].h),
         _ => 0.0,
     };
-    w.edge_scroll(st.scroll_group(), list, depth, EDGE_SPEED);
+    let speed = edge_speed(w);
+    w.edge_scroll(st.scroll_group(), list, depth, speed);
 }
 
 /// Closes Overview, if it is open: the Stage hides it and its backdrop and gives the keyboard back

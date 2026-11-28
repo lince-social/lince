@@ -325,7 +325,6 @@ pub(crate) fn save(w: &mut World, k: &Rc<Kept>) {
         return say(w, k, "Waiting for file access; try saving again shortly");
     }
     editor::save(w, &doc);
-    w.report_operation(k.item, OP_SAVE);
 }
 
 /// "Save as…": the interface's picker gives a new file, and the document becomes that file's.
@@ -657,6 +656,27 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
                 say(w, &k2, &format!("File watching failed: {why}. Use Refresh."));
             }
         });
+    });
+    // A save of the file that shows landed (the button, Ctrl+S in the text, autosave): the
+    // tutorial hears "save a file".
+    let k1 = k.clone();
+    let mut seen: Option<(Arc<str>, u64)> = None;
+    w.effect(move |w| {
+        let Some(source) = w.get(k1.active) else {
+            return;
+        };
+        let Some(doc) = k1.docs.doc(&source) else {
+            return;
+        };
+        let p = editor::pulse(w, &doc);
+        w.get(p);
+        let saves = doc.borrow().saves();
+        let landed = matches!(&seen, Some((s, n)) if *s == source && *n < saves);
+        seen = Some((source, saves));
+        if landed {
+            let k2 = k1.clone();
+            w.untrack(|w| w.report_operation(k2.item, OP_SAVE));
+        }
     });
     // What is saved with the workspace has a revision, so the Program reads it only when it moved.
     let k1 = k.clone();

@@ -409,6 +409,8 @@ pub struct Doc {
     /// follow the document ([`pulse`]): a host's tab marks, autosave and language tools read it.
     pulse: Option<lince_content::reactive::Signal<u64>>,
     beats: u64,
+    /// Saves that landed.
+    saves: u64,
 }
 
 /// The colour of a line the check of an effect's program found something on (stage DS-83).
@@ -494,6 +496,7 @@ impl Doc {
             conflict: false,
             pulse: None,
             beats: 0,
+            saves: 0,
         }))
     }
 
@@ -506,6 +509,11 @@ impl Doc {
     /// Whether its file changed on disk under unsaved edits.
     pub fn conflict(&self) -> bool {
         self.conflict
+    }
+
+    /// How many saves of it landed (a host reports "saved" when this moves).
+    pub fn saves(&self) -> u64 {
+        self.saves
     }
 
     /// Whether a save is on its way.
@@ -871,6 +879,7 @@ pub fn save_as(w: &mut World, docs: &Rc<DocStore>, doc: &Rc<RefCell<Doc>>, sourc
                     d.disk = Some(hash);
                     d.saved = revision;
                     d.conflict = false;
+                    d.saves += 1;
                     d.key.replace(source.clone())
                 };
                 if doc.borrow().status.is_none() {
@@ -936,6 +945,7 @@ pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
                 d.disk = Some(hash);
                 d.saved = revision;
                 d.conflict = false;
+                d.saves += 1;
                 Arc::from("Saved")
             }
             // The file changed on disk: the editor keeps the text for the user to review.

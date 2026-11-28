@@ -5,12 +5,15 @@
 //! On the new core (K52–K54, K64–K66 changed): a save, a pause or a deletion shows at once and
 //! several may be under way together; each answers by its own receipt, and a refusal keeps its draft
 //! open (or brings the rule back) with the reason. The table is one continuous list of fixed
-//! columns (K15, K17 changed). Suggestions, live readings, the execution line and the four panels
-//! (scheduled changes, simulation, commands, Ailuros) wait for the backend's live sources and for
-//! receipts that carry data (DECISIONS LF-16).
+//! columns (K15, K17 changed). The Simulation panel ([`sim`], K86–K97) runs the unsaved rules as a
+//! run the user can Stop. Suggestions, the execution line and the other panels (scheduled changes,
+//! commands, Ailuros) wait for the backend's live sources (DECISIONS LF-16).
+
+pub mod sim;
 
 use crate::actions::LifeAction;
 use crate::queries::LifeQuery;
+use crate::runs::Proposal;
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
@@ -40,6 +43,8 @@ pub struct KarmaDef {
     pub sub: SubId,
     /// The filter's text.
     pub filter: Arc<str>,
+    /// The Simulation form (K135).
+    pub sim: sim::SimForm,
 }
 
 /// A rule as its row says.
@@ -138,6 +143,8 @@ struct Kept {
     /// A new rule is being created (K27); its five texts, as typed.
     creating: Signal<bool>,
     new_texts: RefCell<[Arc<str>; 5]>,
+    /// Counts the changes of the new rule's texts, for what follows them (the Simulation).
+    new_rev: Signal<u32>,
     /// Open edits, by rule (K32).
     drafts: Signal<Rc<Vec<(RecordId, Draft)>>>,
     /// The cell that shows its editor: (rule, column).
@@ -147,6 +154,8 @@ struct Kept {
     /// Rules deleted or paused here and not yet confirmed (shown at once).
     hidden: Signal<Rc<Vec<RecordId>>>,
     filter_text: RefCell<Arc<str>>,
+    /// The Simulation panel's state.
+    sim: sim::Kept,
 }
 
 /// The castles' kept state, by item.
@@ -169,19 +178,21 @@ impl Store {
             selected: w.signal(Rc::new(Vec::new())),
             creating: w.signal(false),
             new_texts: RefCell::new(Default::default()),
+            new_rev: w.signal(0),
             drafts: w.signal(Rc::new(Vec::new())),
             editing: w.signal(None),
             question: w.signal(None),
             status: w.signal(Arc::<str>::from("")),
             hidden: w.signal(Rc::new(Vec::new())),
             filter_text: RefCell::new(def.filter.clone()),
+            sim: sim::Kept::new(w, &def.sim),
         })
     }
 
-    /// The settings to save (K26).
+    /// The settings to save (K26, K135).
     pub fn settings(&self, w: &World, item: ItemId) -> Option<KarmaDef> {
         let k = self.kept.get(w, item)?;
-        Some(KarmaDef { sub: k.sub, filter: w.peek(k.filter)? })
+        Some(KarmaDef { sub: k.sub, filter: w.peek(k.filter)?, sim: k.sim.form(w) })
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
@@ -231,6 +242,26 @@ fn say(w: &mut World, k: &Kept, msg: impl Into<Arc<str>>) {
     w.set(k.status, msg.into());
 }
 
+/// A refusal's plain reason (K142 changed): without the backend's "conflict: ", "forbidden: " or
+/// "store: " in front.
+pub fn plain(reason: &str) -> &str {
+    ["conflict: ", "forbidden: ", "store: "].iter().find_map(|p| reason.strip_prefix(p)).unwrap_or(reason)
+}
+
+/// The unsaved rules (K88): the new rule, then every open edit, each as it would be saved.
+fn proposals(w: &mut World, k: &Kept) -> Vec<Proposal> {
+    let make = |rule: Option<RecordId>, revision: Option<i64>, t: &[Arc<str>; 5]| Proposal { rule, revision, name: t[0].trim().into(), slug: t[1].trim().into(), condition: t[2].clone(), threshold: t[3].trim().into(), consequence: t[4].clone() };
+    let mut out = Vec::new();
+    if w.get(k.creating) {
+        let _ = w.get(k.new_rev);
+        out.push(make(None, None, &k.new_texts.borrow()));
+    }
+    for (rule, d) in w.get(k.drafts).iter() {
+        out.push(make(Some(*rule), d.revision, &d.texts));
+    }
+    out
+}
+
 /// The builder of a Karma Castle item.
 pub fn karma(store: Rc<Store>, def: KarmaDef) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
@@ -259,6 +290,9 @@ pub fn karma(store: Rc<Store>, def: KarmaDef) -> Builder {
                 w.untrack(|w| w.set(k3.selected, Rc::new(kept)));
             }
         });
+        // The Simulation follows the unsaved rules whether or not its panel is open.
+        let sim = sim::Ctx::new(w, item, k.clone(), all);
+        let earlier = sim::follow(w, &sim);
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
         look::block_input(w, col);
         header(w, col, &k, shown);
@@ -291,6 +325,15 @@ pub fn karma(store: Rc<Store>, def: KarmaDef) -> Builder {
             w.untrack(|w| creating_row(w, new_row, &k));
         });
         table(w, col, &k, shown);
+        // The panels, below the rules (K4); each is built only while it is open (K144 changed).
+        let k7 = k.clone();
+        w.effect(move |w| {
+            if !w.get(k7.sim.open) {
+                return;
+            }
+            let sim = sim.clone();
+            w.untrack(|w| sim::panel(w, col, &sim, earlier));
+        });
     })
 }
 
@@ -335,9 +378,10 @@ fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::react
             }
         });
     });
-    // The filter (K25), saved with the castle (K26).
+    // The tool buttons (K2), then the filter (K25), saved with the castle (K26).
     let spacer = w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
     let _ = spacer;
+    sim::button(w, row, k);
     let initial = k.filter_text.borrow().clone();
     let filter = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(200.0)).pad(4.0), "Filter rules", &initial, MAX_FILTER_CHARS);
     let k2 = k.clone();
@@ -389,7 +433,11 @@ fn creating_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
         // start from the same stale draft).
         w.effect(move |w| {
             let t: Arc<str> = w.field_value(f).map(|(t, _)| t).unwrap_or_default();
-            k2.new_texts.borrow_mut()[i] = t;
+            if k2.new_texts.borrow()[i] != t {
+                k2.new_texts.borrow_mut()[i] = t;
+                let rev = w.untrack(|w| w.peek(k2.new_rev)).unwrap_or(0);
+                w.untrack(|w| w.set(k2.new_rev, rev.wrapping_add(1)));
+            }
         });
     }
 }
@@ -399,6 +447,8 @@ fn create(w: &mut World, k: &Rc<Kept>) {
     if !w.peek(k.creating).unwrap_or(false) {
         return;
     }
+    // What was typed just before the press is in the row's texts first.
+    w.flush();
     let d = Draft { texts: k.new_texts.borrow().clone(), revision: None, sent: false };
     if let Err(e) = check(&d) {
         return say(w, k, e);
@@ -416,13 +466,15 @@ fn create(w: &mut World, k: &Rc<Kept>) {
                 w.set(k.creating, false);
                 say(w, &k, "");
             }
-            Err(reason) => say(w, &k, reason),
+            Err(reason) => say(w, &k, plain(&reason)),
         }
     });
 }
 
 /// "Save": every open edit at once, each closing when it is saved (K52–K54 changed).
 fn save_all(w: &mut World, k: &Rc<Kept>) {
+    // What was typed just before the press is in the drafts first.
+    w.flush();
     let drafts = w.peek(k.drafts).unwrap_or_default();
     for (rule, d) in drafts.iter().filter(|(_, d)| !d.sent) {
         if let Err(e) = check(d) {
@@ -447,7 +499,7 @@ fn save_all(w: &mut World, k: &Rc<Kept>) {
                 }
                 Err(reason) => {
                     mark_sent(w, &k2, rule, false);
-                    say(w, &k2, reason);
+                    say(w, &k2, plain(&reason));
                 }
             }
         });
@@ -510,7 +562,7 @@ fn confirm(w: &mut World, k: &Rc<Kept>, q: &Question, rules: &[Rule]) {
                 let mut h = (*w.peek(k2.hidden).unwrap_or_default()).clone();
                 h.retain(|r| *r != rid);
                 w.set(k2.hidden, Rc::new(h));
-                say(w, &k2, reason);
+                say(w, &k2, plain(&reason));
             }
         });
     };
@@ -583,19 +635,39 @@ fn rule_row(w: &mut World, row: NodeIdx, k: &Rc<Kept>, r: Rule) {
     });
     w.set_layout(boxed, LayoutStyle::default().fixed(29.0, 24.0));
     let what = ["name", "slug", "condition", "threshold", "consequence"];
+    // The rule's open edit, if it has one: its texts as typed. Typing in another rule's editor
+    // changes nothing here.
+    let k2 = k.clone();
+    let draft = w.memo(move |w| w.with(k2.drafts, |d| d.iter().find(|(x, _)| *x == id).map(|(_, d)| d.texts.clone())));
+    let mut cells = [0 as NodeIdx; 5];
     for (c, (_, width)) in COLUMNS.iter().enumerate() {
         let cell = w.node(row, NodeKind::Box, LayoutStyle::row().w(Sizing::Fixed(*width)).h(Sizing::Fixed(26.0)).align(Align::Start, Align::Centre), Visual::NONE);
-        let (k2, r2) = (k.clone(), r.clone());
-        w.effect(move |w| {
-            let editing = w.get(k2.editing) == Some((id, c));
-            let draft = w.get(k2.drafts).iter().find(|(x, _)| *x == id).map(|(_, d)| d.clone());
-            let (k, r) = (k2.clone(), r2.clone());
-            w.untrack(|w| cell_contents(w, cell, &k, &r, c, editing, draft));
-        });
+        cells[c] = cell;
+        // A cell is re-made only when its editor opens or closes: while it is open the field
+        // holds the text, so typing never rebuilds it (the caret and the keyboard stay).
         let k3 = k.clone();
-        let r3 = r.clone();
-        look::make_button(w, cell, Some(format!("Edit {} for {label}", what[c]).into()), move |w| open_edit(w, &k3, &r3, c));
+        let editing = w.memo(move |w| w.get(k3.editing) == Some((id, c)));
+        let (k4, r4) = (k.clone(), r.clone());
+        w.effect(move |w| {
+            let on = w.read(editing);
+            let (k, r) = (k4.clone(), r4.clone());
+            w.untrack(|w| if on { cell_editor(w, cell, &k, &r, c) } else { cell_text(w, cell, &r, c, draft) });
+        });
+        let k5 = k.clone();
+        let r5 = r.clone();
+        look::make_button(w, cell, Some(format!("Edit {} for {label}", what[c]).into()), move |w| {
+            open_edit(w, &k5, &r5, c);
+            // The editor exists and has the keyboard before the next key (`05d` §7).
+            w.flush();
+        });
     }
+    // An edited rule's cells are tinted (K32).
+    w.effect(move |w| {
+        let edited = w.read(draft).is_some();
+        for cell in cells {
+            w.set_visual(cell, if edited { Visual { fill: look::SELECTED, radius: 3.0, ..Visual::NONE } } else { Visual::NONE });
+        }
+    });
     let k4 = k.clone();
     let (pause_name, q) = if r.paused { ("Resume rule", Question::Resume(id)) } else { ("Pause rule", Question::Pause(vec![id])) };
     look::button(w, row, pause_name, move |w| w.set(k4.question, Some(q.clone())));
@@ -604,30 +676,69 @@ fn rule_row(w: &mut World, row: NodeIdx, k: &Rc<Kept>, r: Rule) {
     w.semantics(del, Semantics { role: Role::Button, name: Some(format!("Delete {label}").into()), ..Default::default() });
 }
 
-fn cell_contents(w: &mut World, cell: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize, editing: bool, draft: Option<Draft>) {
-    let text = draft.as_ref().map_or_else(|| r.text(c), |d| d.texts[c].clone());
-    if editing {
-        let max = if c < 2 { MAX_NAME_BYTES } else { MAX_FIELD_BYTES };
-        let f = look::input(w, cell, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(2.0), "Edit", &text, max);
-        w.set_focus(Some(f));
-        let (k2, id) = (k.clone(), r.id);
-        w.effect(move |w| {
-            let t: Arc<str> = w.field_value(f).map(|(t, _)| t).unwrap_or_default();
-            w.untrack(|w| {
-                let mut v = (*w.peek(k2.drafts).unwrap_or_default()).clone();
-                if let Some((_, d)) = v.iter_mut().find(|(x, _)| *x == id)
-                    && d.texts[c] != t
-                {
-                    d.texts[c] = t;
-                    w.set(k2.drafts, Rc::new(v));
-                }
-            });
-        });
-    } else {
-        let shown = if c == 1 && !text.is_empty() { format!("@{text}") } else { text.to_string() };
-        let colour = if draft.is_some() { ACCENT } else { INK };
-        w.label(cell, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, colour), &shown);
+/// The "@name" tokens of a field outside quotes (K18), as byte ranges: "@" and the letters, digits,
+/// "-", "_" and "." after it.
+pub fn tokens(text: &str) -> Vec<std::ops::Range<usize>> {
+    let mut out = Vec::new();
+    let (mut quoted, mut escaped, mut from) = (false, false, 0);
+    for (at, ch) in text.char_indices() {
+        if quoted {
+            if ch == '"' && !escaped {
+                quoted = false;
+            }
+            escaped = ch == '\\' && !escaped;
+            continue;
+        }
+        if ch == '"' {
+            quoted = true;
+            continue;
+        }
+        if ch != '@' || at < from {
+            continue;
+        }
+        let end = text[at + 1..].char_indices().find(|(_, c)| !c.is_alphanumeric() && !matches!(c, '-' | '_' | '.')).map_or(text.len(), |(o, _)| at + 1 + o);
+        if end > at + 1 {
+            out.push(at..end);
+            from = end;
+        }
     }
+    out
+}
+
+/// A cell's text (K16, K18): the rule's open edit as typed, else what is saved; the slug as
+/// "@slug"; in the three fields each "@name" token outside quotes in the accent colour.
+fn cell_text(w: &mut World, cell: NodeIdx, r: &Rule, c: usize, draft: lince_content::reactive::Memo<Option<[Arc<str>; 5]>>) {
+    let r = r.clone();
+    w.bound_rich_label(cell, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| {
+        let text = w.read(draft).map(|t| t[c].clone()).unwrap_or_else(|| r.text(c));
+        if c == 1 {
+            return (if text.is_empty() { text } else { format!("@{text}").into() }, None);
+        }
+        let spans: Vec<(std::ops::Range<usize>, u32)> = if c >= 2 { tokens(&text).into_iter().map(|t| (t, ACCENT)).collect() } else { Vec::new() };
+        (text, (!spans.is_empty()).then(|| spans.into()))
+    });
+}
+
+/// A cell's editor (K31–K33): it starts from the rule's open edit and writes what is typed there.
+fn cell_editor(w: &mut World, cell: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize) {
+    let id = r.id;
+    let text = w.peek(k.drafts).and_then(|d| d.iter().find(|(x, _)| *x == id).map(|(_, d)| d.texts[c].clone())).unwrap_or_else(|| r.text(c));
+    let max = if c < 2 { MAX_NAME_BYTES } else { MAX_FIELD_BYTES };
+    let f = look::input(w, cell, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(2.0), "Edit", &text, max);
+    w.set_focus(Some(f));
+    let k2 = k.clone();
+    w.effect(move |w| {
+        let t: Arc<str> = w.field_value(f).map(|(t, _)| t).unwrap_or_default();
+        w.untrack(|w| {
+            let mut v = (*w.peek(k2.drafts).unwrap_or_default()).clone();
+            if let Some((_, d)) = v.iter_mut().find(|(x, _)| *x == id)
+                && d.texts[c] != t
+            {
+                d.texts[c] = t;
+                w.set(k2.drafts, Rc::new(v));
+            }
+        });
+    });
 }
 
 /// Opens an editor over a cell (K31–K33); while a rule is being created, none opens (K29).
@@ -662,6 +773,15 @@ mod tests {
         assert_eq!(check(&d), Ok(()));
         d.texts[2] = Arc::from(" ");
         assert_eq!(check(&d), Err("Fields must contain 1–16384 bytes".into()));
+    }
+
+    #[test]
+    fn tokens_are_names_outside_quotes() {
+        let text = r#"@balance * freq(@weekly) + extension(@x.y-1, "ns@q", "p") - @"#;
+        let found: Vec<&str> = tokens(text).into_iter().map(|r| &text[r]).collect();
+        assert_eq!(found, ["@balance", "@weekly", "@x.y-1"], "K18: not inside quotes, not a lone @");
+        assert!(tokens(r#"@target: command("echo \"@no\" @no")"#).len() == 1);
+        assert!(tokens("always").is_empty());
     }
 
     #[test]

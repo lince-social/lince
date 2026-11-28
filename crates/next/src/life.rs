@@ -16,6 +16,7 @@ use lince_scene::{Pid, SceneOp, Text, Value};
 use lince_tools_life::castle::geometry::{Cursor, Mode};
 use lince_tools_life::castle::timer::{Interval, TimerDef};
 use lince_tools_life::castle::{Cards, CastleDef, SoundDef, SoundMode};
+use lince_tools_life::karma::{KarmaDef, sim};
 use lince_tools_life::{Kind, Life};
 use nucleus::schedule::Tz;
 
@@ -48,10 +49,17 @@ pub mod key {
     pub const TIMER_LOGS: &str = "castle.timer.logs";
     /// A Karma Castle's filter (K26).
     pub const KARMA_FILTER: &str = "karma.filter";
+    /// A Karma Castle's Simulation form (K135): its six texts, each saved only while it differs
+    /// from a new castle's.
+    pub const KARMA_SIM: [&str; 6] = ["karma.sim.span", "karma.sim.evaluations", "karma.sim.real-span", "karma.sim.records", "karma.sim.inputs", "karma.sim.saved-checks"];
+    /// The checks and limits a Karma Castle copied from a Simulation Castle (K95), as JSON.
+    pub const KARMA_SIM_COPIED: &str = "karma.sim.copied";
 }
 
 /// The longest standalone log kept (TC99).
 const MAX_TIMER_BYTES: usize = 65_536;
+/// The largest copied checks and limits kept (K136).
+const MAX_COPIED_BYTES: usize = 1 << 20;
 
 pub fn is_kind(kind: &str) -> bool {
     kind == TIME_CASTLE || kind == KARMA
@@ -183,16 +191,44 @@ pub fn castle_settings(d: &CastleDef) -> Settings {
     s
 }
 
+/// A Karma Castle's settings as the saved scene holds them (K26, K135).
+pub fn karma_settings(d: &KarmaDef) -> Settings {
+    let mut s = vec![(Text::from(key::KARMA_FILTER), Value::Text(d.filter.clone()))];
+    for (i, k) in key::KARMA_SIM.iter().enumerate() {
+        if &*d.sim.texts[i] != sim::DEFAULTS[i] {
+            s.push((Text::from(*k), Value::Text(d.sim.texts[i].clone())));
+        }
+    }
+    if let Some(copied) = &d.sim.copied {
+        s.push((Text::from(key::KARMA_SIM_COPIED), Value::Text(copied.clone())));
+    }
+    s
+}
+
+/// A Karma Castle from its saved settings: anything unreadable or over its limit is a new
+/// castle's (K26: a filter over 256 characters comes back empty; K136).
+pub fn karma_def(settings: &[(Text, Value)], sub: SubId) -> KarmaDef {
+    let filter = text(settings, key::KARMA_FILTER).filter(|f| f.chars().count() <= lince_tools_life::karma::MAX_FILTER_CHARS).unwrap_or("");
+    let mut form = sim::SimForm::default();
+    for (i, k) in key::KARMA_SIM.iter().enumerate() {
+        let max = if sim::CAPTIONS[i] == "Controlled inputs" { sim::MAX_INPUTS_CHARS } else { sim::MAX_LINE_CHARS };
+        if let Some(t) = text(settings, k).filter(|t| t.chars().count() <= max) {
+            form.texts[i] = Arc::from(t);
+        }
+    }
+    form.copied = text(settings, key::KARMA_SIM_COPIED).filter(|c| c.len() <= MAX_COPIED_BYTES && serde_json::from_str::<serde_json::Value>(c).is_ok_and(|v| v.is_object())).map(Arc::from);
+    KarmaDef { sub, filter: Arc::from(filter), sim: form }
+}
+
 /// Declares item `item` of a Life kind, the placement `pid` with `settings`: its builder from its
 /// settings, its settings watched for saving; false for another kind (or before Life is installed).
 pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
     let Some(l) = w.ext::<Installed>() else { return false };
     if kind == KARMA {
-        // K26: the filter is saved; one over 256 characters comes back empty.
-        let filter = text(settings, key::KARMA_FILTER).filter(|f| f.chars().count() <= lince_tools_life::karma::MAX_FILTER_CHARS).unwrap_or("");
-        let def = lince_tools_life::karma::KarmaDef { sub: w.own_sub(), filter: Arc::from(filter) };
+        // K26, K135: the filter and the Simulation form are saved.
+        let def = karma_def(settings, w.own_sub());
         let life = l.life.clone();
-        crate::saving::watch(w, item, pid, settings, Rc::new(move |w: &mut World, item| life.karma_settings(w, item).map(|d| vec![(Text::from(key::KARMA_FILTER), Value::Text(Text::from(&*d.filter)))]).unwrap_or_default()));
+        crate::saving::watch(w, item, pid, settings, Rc::new(move |w: &mut World, item| life.karma_settings(w, item).map(|d| karma_settings(&d)).unwrap_or_default()));
         w.add_item(item, title, l.life.builder(Kind::Karma(def)));
         return true;
     }
@@ -284,6 +320,27 @@ mod tests {
         let c = castle_def(&bad, 1, 2);
         assert_eq!(c.aperture_ms, 3_600_000, "TC95: an aperture out of range is the default");
         assert!(c.zone.parse::<Tz>().is_ok(), "an unknown zone is the device's or UTC");
+    }
+
+    #[test]
+    fn a_karma_castles_filter_and_simulation_form_round_trip() {
+        let mut d = KarmaDef { sub: 3, filter: Arc::from("pay"), sim: sim::SimForm::default() };
+        assert_eq!(karma_settings(&d).len(), 1, "a new castle's form saves nothing: only the filter");
+        d.sim.texts[0] = Arc::from("1m");
+        d.sim.texts[4] = Arc::from(r#"[{"kind":"quantity","after_ms":0,"record":"instinct-note","value":"-2"}]"#);
+        d.sim.copied = Some(Arc::from(r#"{"checks":[],"steps":20000}"#));
+        let saved = karma_settings(&d);
+        assert_eq!(saved.len(), 4);
+        assert_eq!(karma_def(&saved, 3), d, "K135");
+        // K26, K136: what is over its limit or unreadable comes back as a new castle's.
+        let long = "x".repeat(sim::MAX_LINE_CHARS + 1);
+        let bad = vec![
+            (Text::from(key::KARMA_FILTER), Value::Text(Text::from("y".repeat(257).as_str()))),
+            (Text::from(key::KARMA_SIM[1]), Value::Text(Text::from(long.as_str()))),
+            (Text::from(key::KARMA_SIM[2]), Value::Int(5)),
+            (Text::from(key::KARMA_SIM_COPIED), Value::Text(Text::from("[1, 2]"))),
+        ];
+        assert_eq!(karma_def(&bad, 3), KarmaDef { sub: 3, ..Default::default() });
     }
 
     #[test]

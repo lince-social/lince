@@ -14,8 +14,8 @@
 //! | [`civil`] | civil time without a zone database; the countdown text |
 //! | [`draw`] | curves as strokes, joints closed at any zoom |
 //! | [`castle`] | the Time Castle: its face, schedule, countdowns, work timer and time limits |
-//! | [`karma`] | the Karma Castle's rule table |
-//! | [`queries`], [`actions`] | the typed contract with the Program's adapter |
+//! | [`karma`] | the Karma Castle: its rule table and its Simulation panel |
+//! | [`queries`], [`actions`], [`runs`] | the typed contract with the Program's adapter |
 //!
 //! The Program installs the tools once ([`Life::install`]).
 
@@ -26,6 +26,7 @@ pub mod clock;
 pub mod draw;
 pub mod karma;
 pub mod queries;
+pub mod runs;
 
 /// Fields the tools read beyond the Program's Record fields, by name: the Program's catalogue must
 /// name them (`05x`: Content never hard-codes an id). Life's range there is 80–99, in this order:
@@ -67,7 +68,7 @@ use std::sync::Arc;
 pub enum Kind {
     /// The Time Castle (TC1–TC106), with its stopwatch (WT).
     TimeCastle(castle::CastleDef),
-    /// The Karma Castle (K1–K144; round 1: the rule table).
+    /// The Karma Castle (K1–K144: the rule table and the Simulation panel so far).
     Karma(karma::KarmaDef),
 }
 

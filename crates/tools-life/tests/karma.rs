@@ -17,7 +17,7 @@ const SUB: u32 = 80;
 
 fn castle() -> (StageDouble, Life) {
     let (mut d, life, _clock) = setup();
-    d.w().add_item(1, "Karma", life.builder(Kind::Karma(KarmaDef { sub: SUB, filter: "".into() })));
+    d.w().add_item(1, "Karma", life.builder(Kind::Karma(KarmaDef { sub: SUB, ..Default::default() })));
     d.place(1, [0.0, 0.0], [980.0, 620.0], Lod::Live);
     d.pump();
     let rule = |id: u64, name: &str, slug: &str, state: &str, cond: &str| {
@@ -159,4 +159,38 @@ fn pausing_and_deleting_ask_first_and_deletions_show_at_once() {
     receipt(&mut d, 2, pay.2, Some("conflict: Cancel the scheduled change to stop its remaining work. Its Rule and outcomes are kept in history."));
     d.pump();
     assert!(has(&mut d, Role::Button, "Select Weekly pay"), "back after the refusal");
+}
+
+#[test]
+fn tokens_are_accented_and_typing_re_makes_no_cell() {
+    let (mut d, _life) = castle();
+    // K18: each "@name" token of a field is in the accent colour, as spans of the cell's one label.
+    let cell = d.find(Role::Button, "Edit condition for Weekly pay").expect("the condition's cell");
+    let label = d.c.w.rows.children(cell).next().expect("the cell's text");
+    let spans = d.c.w.rows.text.get(&label).and_then(|t| t.spans.clone()).expect("colour spans");
+    let text = "@balance * freq(@weekly)";
+    let accented: Vec<&str> = spans.iter().map(|(r, _)| &text[r.clone()]).collect();
+    assert_eq!(accented, ["@balance", "@weekly"]);
+    assert!(spans.iter().all(|(_, colour)| *colour == lince_controls::look::ACCENT));
+    // K31: the editor opens over the cell; typing keeps that editor (its caret and the keyboard)
+    // and re-makes no cell: one memo per visible row and the draft's own readers run.
+    d.click(Role::Button, "Edit condition for Weekly pay").unwrap();
+    d.pump();
+    d.attach();
+    let ed = d.find(Role::TextInput, "Edit").expect("the editor");
+    let rows0 = d.c.w.rows.live.iter().filter(|l| **l).count();
+    d.w().set_field_text(ed, "@balance * 2");
+    let ran = common::runs(&mut d);
+    d.attach();
+    assert_eq!(d.find(Role::TextInput, "Edit"), Some(ed), "the same editor");
+    assert_eq!(d.c.w.rows.live.iter().filter(|l| **l).count(), rows0, "no row was made or disposed");
+    assert!(ran <= 10, "a keystroke ran {ran} computations");
+    assert_eq!(d.c.w.focus.map(|f| f.1), Some(ed), "the keyboard stays in the editor");
+    // The other cells of the edited rule show its draft; the editor closes when another opens.
+    d.click(Role::Button, "Edit threshold for Weekly pay").unwrap();
+    d.pump();
+    d.attach();
+    let cell = d.find(Role::Button, "Edit condition for Weekly pay").expect("the condition's cell");
+    let label = d.c.w.rows.children(cell).next().expect("its text again");
+    assert_eq!(d.c.w.text_of(label).as_deref(), Some("@balance * 2"), "K32: the edited text");
 }

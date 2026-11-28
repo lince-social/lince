@@ -1,5 +1,6 @@
-//! Content time per event for the Time Castle (`05ah` step 6), on the stage double: no GPU, Content's
-//! time only (its handlers, turns and deferred units; the double's own work is excluded).
+//! Content time per event for the Time Castle and the Karma Castle (`05ah` step 6), on the stage
+//! double: no GPU, Content's time only (its handlers, turns and deferred units; the double's own
+//! work is excluded).
 //!
 //! A 420 × 420 clock with a day's schedule (40 entries over the window, 12 of them within the
 //! aperture), and these events, each repeated; the median and the spread (max − min) are printed
@@ -14,19 +15,31 @@
 //! - a press that selects a band ("Record selected");
 //! - opening and closing the controls.
 //!
+//! Then a 980 × 620 Karma Castle with 40 rules and its Simulation panel:
+//!
+//! - a keystroke in a rule's editor (one memo per visible row; no cell is re-made);
+//! - opening the Simulation panel;
+//! - "Run unsaved Rules" (the request built and sent);
+//! - a progress report (its text and its bar);
+//! - "Stop" (shown in the same turn);
+//! - a report of 12 lines landing;
+//! - the draft changing under a shown result (marked "Earlier draft or data").
+//!
 //! `crates/tools-life/scripts/cargo.sh build -p lince-tools-life --profile fast --example measure`
 
 #[path = "../tests/common/mod.rs"]
 mod common;
 
 use common::{pass, row, setup, snapshot, T0};
-use lince_content::bus::{Row, Value};
+use lince_content::bus::{Body, Envelope, Progress, Receipt, Reply, Request, Row, Value};
 use lince_content::harness::StageDouble;
 use lince_content::rows::Role;
 use lince_content::vocab::Lod;
 use lince_tools_life::castle::geometry::Cursor;
 use lince_tools_life::castle::CastleDef;
 use lince_tools_life::civil::MINUTE;
+use lince_tools_life::karma::KarmaDef;
+use lince_tools_life::runs::{SimCycle, SimCycleKind, SimFailure, SimReport, SimStop, SimValue, SimWitness};
 use lince_tools_life::Kind;
 use std::sync::Arc;
 
@@ -158,4 +171,124 @@ fn main() {
     }
     report("a tick, fixed cursor (the face turning about every 1.7 s, in the tail)", &mut fixed);
     println!("ticks run by the shared second: {}", life.clock().ticks());
+    karma();
+}
+
+const RULES: u32 = 80;
+
+fn press(d: &mut StageDouble, name: &str) {
+    d.attach();
+    d.click(Role::Button, name).unwrap_or_else(|e| panic!("{name}: {e}"));
+    d.pump();
+}
+
+/// The newest run asked for.
+fn run_id(d: &StageDouble) -> u64 {
+    d.c.w.store.out.iter().rev().find_map(|r| if let Request::Run { id, .. } = r { Some(*id) } else { None }).expect("a run")
+}
+
+fn sim_report() -> SimReport {
+    SimReport {
+        stop: SimStop::Restriction,
+        stopped_at_ms: T0 + 3_600_000,
+        evaluations: 4_812,
+        incomplete: true,
+        current: true,
+        values: (0..8).map(|i| SimValue::Quantity { name: format!("Account {i}").into(), value: Some(format!("{}", 40 * i).into()) }).collect(),
+        failure: Some(SimFailure { check: "Never negative".into(), at_ms: 3_600_000, witness: SimWitness::Quantity { record: "Account 3".into(), expected: "0".into(), found: "-5".into() } }),
+        cycles: vec![SimCycle { kind: SimCycleKind::Feedback, rules: vec!["Rule 1".into(), "Rule 2".into()] }, SimCycle { kind: SimCycleKind::Recurring, rules: vec!["Rule 3".into()] }],
+        unsupported: vec!["A resulting action failed".into()],
+    }
+}
+
+/// The Karma Castle: 40 rules, an open edit, and the Simulation panel's events.
+fn karma() {
+    let (mut d, life, _clock) = setup();
+    d.w().add_item(1, "Karma", life.builder(Kind::Karma(KarmaDef { sub: RULES, ..Default::default() })));
+    d.place(1, [0.0, 0.0], [980.0, 620.0], Lod::Live);
+    d.pump();
+    let rules: Vec<Row> = (1..=40u64)
+        .map(|i| {
+            row(i, &[
+                ("name", Value::Text(format!("Rule {i}").into())),
+                ("slug", Value::Text(format!("rule-{i}").into())),
+                ("revision", Value::Int(i as i64)),
+                ("rule_state", Value::Text("active".into())),
+                ("karma_condition", Value::Text(format!("@balance * freq(@weekly) + sum(@account-{i}, 30d)").into())),
+                ("karma_threshold", Value::Text(">0".into())),
+                ("karma_consequence", Value::Text(format!("@savings-{i}").into())),
+            ])
+        })
+        .collect();
+    snapshot(&mut d, RULES, 1, rules);
+    d.pump();
+    // A keystroke in a rule's editor.
+    press(&mut d, "Edit condition for Rule 1");
+    d.attach();
+    let editor = d.find(Role::TextInput, "Edit").expect("the editor");
+    let mut keys = Vec::new();
+    for i in 0..60 {
+        keys.push(timed(&mut d, |d| {
+            d.w().set_field_text(editor, &format!("@balance * {i}"));
+            d.pump();
+        }));
+    }
+    report("Karma: a keystroke in a rule's editor (40 rules)", &mut keys);
+    // Opening the panel.
+    let mut opens = Vec::new();
+    for _ in 0..20 {
+        d.attach();
+        opens.push(timed(&mut d, |d| {
+            d.click(Role::Button, "Simulation").unwrap();
+            d.pump();
+        }));
+        press(&mut d, "Simulation");
+    }
+    report("Karma: opening the Simulation panel", &mut opens);
+    press(&mut d, "Simulation");
+    let (mut starts, mut progress, mut stops, mut stopped, mut lands, mut stale) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for round in 0..20u64 {
+        d.attach();
+        starts.push(timed(&mut d, |d| {
+            d.click(Role::Button, "Run unsaved Rules").unwrap();
+            d.pump();
+        }));
+        let id = run_id(&d);
+        for step in 1..=10u64 {
+            progress.push(timed(&mut d, |d| {
+                d.c.bus.push_back(Envelope { stamp: 2, body: Body::Progress { id, progress: Progress { done: step * 480, total: 100_000, note: Some(format!("day {step}").into()), partial: None } } });
+                d.pump();
+            }));
+        }
+        if round % 2 == 0 {
+            // Stop, then the Program's answer.
+            d.attach();
+            stops.push(timed(&mut d, |d| {
+                d.click(Role::Button, "Stop").unwrap();
+                d.pump();
+            }));
+            stopped.push(timed(&mut d, |d| {
+                d.c.bus.push_back(Envelope { stamp: 3, body: Body::Receipt(Receipt::Stopped { id, partial: None }) });
+                d.pump();
+            }));
+        } else {
+            lands.push(timed(&mut d, |d| {
+                d.c.bus.push_back(Envelope { stamp: 3, body: Body::Receipt(Receipt::Done { id, result: Ok(Some(Reply::new(sim_report()))) }) });
+                d.pump();
+            }));
+            // The draft changes under the shown result, and changes back.
+            for text in ["@balance * 77", "@balance * 59"] {
+                stale.push(timed(&mut d, |d| {
+                    d.w().set_field_text(editor, text);
+                    d.pump();
+                }));
+            }
+        }
+    }
+    report("Karma: Run unsaved Rules (the request built and sent)", &mut starts);
+    report("Karma: a progress report (its text and its bar)", &mut progress);
+    report("Karma: Stop (Stopping… in the same turn)", &mut stops);
+    report("Karma: the Program's Stopped answer", &mut stopped);
+    report("Karma: a report of 12 lines landing", &mut lands);
+    report("Karma: the draft changing under a shown result (marked, then unmarked)", &mut stale);
 }

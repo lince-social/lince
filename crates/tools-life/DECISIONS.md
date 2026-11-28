@@ -153,6 +153,50 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   rule" and "Delete {label}" are always shown beside a row, so the keyboard and a screen reader reach them
   (X3), not only on hover.
 
+- **LF-19 — A Simulation is one run; a change of what it captured ends it; nothing restarts by itself** (K90
+  changed, open question Q4 settled; `05ag` §A–§B, Content's C-122). "Run unsaved Rules" starts a run owned by
+  the castle's item with the typed request `LifeRun::Simulate` (`src/runs.rs`: the new rule and every open edit as
+  they would be saved, the form's spans, limits, inputs and checks). The button is "Stop" while the run is under
+  way; "Stopping…" shows in the same turn and the Program is asked once; progress costs its own text and its own
+  bar (at most 3 computations a report); the report is typed data (`SimReport`, its names resolved by the
+  adapter) and the panel writes its lines. Changing a rule or the form the run captured forgets the run — stopped,
+  its late answer dropped by its id — and says so; a new run starts only when the user asks, because a run costs
+  up to its real running span (a minute by default, 12 hours at most), so the design's "cancels the preview in
+  flight and asks for a new one" stops at cancelling. The Cell's own changes (another rule saved, data moving)
+  never end a run: on a busy Cell no run would finish.
+- **LF-20 — "Earlier draft or data" is computed, not latched** (K94, reading). A finished result is marked while
+  the unsaved rules or the form differ from what it ran on, while the saved rules differ from those it ran among,
+  or when its report says the Cell's data changed during the run; typing the same text again takes the mark away.
+  Changes of other Records after the run are not marked: on the new core the castle holds no list of every Record
+  (K6 changed), and the result's first line carries its time.
+- **LF-21 — The panel shows its buttons and its result first, then the form; it is built only while open** (K86,
+  K87, K144 changed). The panel shares the castle's height with the rules and scrolls on its own; "Run unsaved
+  Rules" and what the run says are at its top, so they stay in view; the six fields follow. The form's texts live
+  in the castle's kept state and are saved with it (K135): one setting per field, kept only while it differs from
+  a new castle's, so a keystroke saves one short text and a 64 KiB "Controlled inputs" is never copied (the
+  saved scene shares the text). A saved text over its limit, or copied checks over 1 MiB, come back as a new
+  castle's (K136 changed: nothing is skipped).
+- **LF-22 — Other tools through named events** (K95–K97 changed). "Open Simulation" emits `open-simulation` with
+  the castle's item. "Use Simulation checks and limits" emits `simulation-limits-wanted` with a token and applies
+  the first `simulation-limits` answer that carries the token (the span as milliseconds, the evaluations, the real
+  span; its checks and limits kept as JSON and sent with the run); a second answer with the same token means two
+  Simulation Castles, so the form goes back and the message says to open one; with none, the message stays. A
+  confirmed run (K97) is reported as the operation "simulate unsaved rules". The Simulation Castle itself is not
+  Life's: until it exists nothing answers.
+- **LF-23 — A capturing press settles what was typed first; what a press opens exists before the next key** (gap;
+  `05d` §7). Content handles the input of a turn and then runs its effects once, so a key and a press in one turn
+  would capture a draft the key had not reached yet, and a key typed right after Enter on a cell would find no
+  editor. "Create", "Save" and "Run unsaved Rules" run the pending reactive work before they read the drafts; a
+  cell's press and "Simulation" run it after opening. Found by the real-Stage test, which sends its keys at once.
+- **LF-24 — A rule's cell is re-made only when its editor opens or closes** (round 1's defect, found by the
+  real-Stage test). Round 1's cells each read every draft, so one keystroke rebuilt every visible cell, the open
+  editor included: its caret went to the end and it took the keyboard back from wherever it had gone. Now a row
+  has one memo of its own draft, a cell one memo of "my editor is open", and its text is a bound label: a
+  keystroke runs one memo per row that exists and the edited rule's own labels, and no row is made or disposed
+  (asserted). "@name" tokens outside quotes are in the accent colour (K18) as colour spans of the cell's one
+  label — no node and no hit region per token; an edited rule's cells are tinted, since the accent now means a
+  token (K32). Refusals show their plain reason, without "conflict: ", "forbidden: " or "store: " (K142 changed).
+
 ## Commit checks under 07 §4's snapshot rule (27 November, evening)
 
 - After Records found that a snapshot and the shared tree built into one target directory share each

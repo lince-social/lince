@@ -11,12 +11,13 @@
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 TOOLS="$REPO/.agents/reports/interface-architecture/tools"
-BIN="$REPO/target/next-life/fast/examples/measure"
+# BIN: the measured binary (default: the shared tree's build; a snapshot's: target/next-life-snap/fast/examples/measure).
+BIN="${BIN:-$REPO/target/next-life/fast/examples/measure}"
 OUT="$REPO/target/next-life/measure/$(date +%Y%m%d-%H%M%S)"
 [ -x "$BIN" ] || { echo "build the example first" >&2; exit 2; }
 mkdir -p "$OUT"
 cp "$BIN.tree" "$OUT/tree.txt" 2>/dev/null || true
-"$TOOLS/take-lock.sh" life "measure: Content time per event of the Time Castle" || exit 75
+"$TOOLS/take-lock.sh" life "measure: Content time per event of the Time Castle and the Karma Castle" || exit 75
 trap '"$TOOLS/release-lock.sh" life' EXIT
 LABEL="quiet"
 "$TOOLS/wait-quiet.sh" life "${MEASURE_QUIET_MAX:-10}" || LABEL="${MEASURE_LABEL:-not quiet: other work running}"

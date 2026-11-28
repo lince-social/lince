@@ -1290,3 +1290,9 @@ Lince's data directory (a process-wide setting) at it.
 - `src/programs/automation.rs` (new): desktop automation for external helpers — the product's contract as it is, the snapshot, the permissions, invocations run through `Stage::asked_command` onto the command table, and `AutomationLink` (status, revoke, a helper's connection).
 - Shared files, small additions: `config.rs` (`--helper GRANTS=CMD`, `WindowOptions::helpers`), `window.rs` (`Started::automation`, the Park page's rows through `programs::park_page`, the helpers' launch), `crates/tool-hosts` (`ParkAutomation`), `crates/tools-workspace/src/edit.rs` (the Park tab calls it).
 - Left for the Program: workspace names and the focused native item for automation's snapshot; `AutomationLink::helper` for session programs started with capabilities (then `--helper` can go); whether the program is the session, for `session.logout`.
+
+## Item properties and a Sand's settings (28 November, by Elements; written, never compiled)
+
+- `src/item_properties.rs` (new; `mod` line in `main.rs`, install line in `window.rs` after Insight's): `lince_tool_hosts::ItemRecords` for the workspace tools' "Record properties" page. Attachments by uid in one signal; the values through `RecordQuery::Record` on one subscription of Content's own range; "Open attached Record" places a Record view saved by its uid.
+- **Left:** attachments are not saved (a placement setting `record-properties.uid` for elements, the window profile Record for windows); the last attached Record's subscription stays open under the panel's item while nothing is attached.
+- `src/sands.rs`: one install line for `lince_tool_hosts::SandSettings`.

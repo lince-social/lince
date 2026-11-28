@@ -1341,3 +1341,28 @@ owner's order of 28 November).
 | AR87 | the Area's colour and opacity | not built | not built |
 | AR88 | Record changes on entry and exit, creation defaults for new Records | not built (the backend's part is deferred) | not built |
 | AR89 | graph layout of an ordinary Area | the relation view's (Records) | not here |
+
+---
+
+## IT. The selected item's tools (round 5, 28 November; `src/item/`)
+
+Sources: `native/canvas_item.rs`, `edit_mode/panels.rs`, `item_properties.rs` and its four files,
+`layout/desktop/compact/chooser.rs`, `compact/properties.rs`, `scratch/chooser.rs`,
+`sand_settings.rs`, `sand_text_editor.rs`. The numbered lines are EM26–EM29, EM86–EM88 and
+CG11–CG22 above.
+
+| Lines | State |
+| --- | --- |
+| EM26 | built for the selection (`item::bar`); **dropped**: following the hovered item with "Hover: on" (the Stage reports no hover of an element to Content) |
+| EM27 | **changed**: above the element, or below with no room (the Stage's popup placement), 4 px away; on a window's top edge |
+| EM28 | built: Layout, Area, Record, Pin, the four orders, Delete, Group, Ungroup, Detach. **Dropped**: "Configure Protein" (the Protein Area's own control), the date-event boundary (no such boundary in the new core) |
+| EM29 | the Stage's refusals, shown in Item controls (group commands) and the notice (the others); Delete goes through the confirmation |
+| EM30, EM33 | the Item controls title moves its panel in edit mode; the edit panel itself stays where the owner's requirement puts it (EL-16) |
+| EM86 | built (`item::controls`); **changed**: minimised it keeps its width |
+| EM87 | built: size, width and height steps, pin, the orders, floating. **Waits on the Stage**: depth, position and rotation steps, model, material, light, room, floor |
+| EM88 | built |
+| CG11–CG17 | built (`item::chooser`); CG17's fullscreen reason is the Stage's refusal |
+| CG18–CG22 | built; a button that cannot act is not disabled: the Stage refuses with its reason |
+| Item properties | built (`item::properties`, the Program's `item_properties.rs`): Record UID, Attach, Detach, Open, live values; a window's metadata is its title; not saved across a restart yet |
+| Scratch chooser | built over the items marked through Item controls; **waits on the Stage** for the marks made elsewhere |
+| Sand settings, text page | built in `lince-tools-sands` `settings` (EM74–EM76 **changed**: every area's controls on one page, no selected area; applied as typed) |

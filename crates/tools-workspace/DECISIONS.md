@@ -578,6 +578,27 @@ between possible readings.
   **Cost:** one computation per change of focus while such a popup is open. Test: `controls`
   `popup_escape_closes_from_a_text_field_made_after_the_popup`.
 
+- **EL-59 — The selected item's tools are ordinary elements around one subject** (gap: `05ac` gives
+  the edit panel the selection, and nothing beside it). The action bar is a popup against the
+  subject's root (`World::popup`): the Stage keeps it above or below the element while the element
+  moves, which is the nearest thing it has to "beside the selection" (EM27). The Stage closes every
+  popup at a press outside them: the bar goes back in the same turn while its subject stands. For
+  a program window it is pinned to the window's top edge. Its buttons are short words (the
+  product's are icons; the new core writes names), each with its full name as accessible name and
+  tooltip.
+- **EL-60 — Item controls is hidden, not removed, between selections**, so the Stage keeps where
+  the user dragged it and the tools keep its page and its minimised state until Lince closes
+  (EM86). Minimised it keeps its width and shows its title only (changed: the product shrinks it to
+  180 × 56). Its card is its body: in edit mode a press on the title moves it, as any element.
+  A press there selects the panel itself; the subject then stays what it was.
+- **EL-61 — A chooser joins tiles with one request** (`World::join_tile`), in the order listed; the
+  Stage skips what is no tile of that workspace, so eligibility here is only "in no compact group
+  and not one of the tools' own elements" (the tools do not know what is tiled or floating).
+- **EL-62 — Record properties are attached by uid and shown by the Program** (`ItemRecords`): the
+  tools keep no Record data. One subscription of Content's own range serves the page.
+- **EL-63 — A Sand's settings are built by the Sands crate and hosted here** (`SandSettings`): a
+  tools crate never depends on another. They apply as typed, with no rebuild of the rows.
+
 ## What remains
 
 Parked by the owner's decision of 28 November (the frontend's performance refactor first); the

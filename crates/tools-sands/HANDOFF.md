@@ -79,3 +79,7 @@ nix develop .#interface -c env CARGO_TARGET_DIR=$PWD/target/next-sands CARGO_BUI
 ```
 
 and, with `RUSTC_WORKSPACE_WRAPPER=$PWD/.agents/reports/interface-architecture/tools/lince-rustc-wrapper.sh`, the same with `-p lince-next --bins --tests` (it builds into `target/next-backend`, 07 §3).
+
+## The settings panel and the text page (28 November, by Elements; written, never compiled)
+
+`src/settings.rs`: `settings::panel(w, parent, &store, item)` builds a Sand's settings under a parent another tool gives — a Square's name, click event, toggle target and hover events; "Text inside this Sand" with "Add static text", "Add editable text", each area's "Wrap text", "Overflow", position, size, a static area's text and "Remove text area"; "Reset". The Program installs it as `lince_tool_hosts::SandSettings` (`crates/next/src/sands.rs`), and the workspace tools' Item controls show it for the selected element. `sand_settings.rs` and `sand_text_editor.rs` are ticked.

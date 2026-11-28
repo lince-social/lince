@@ -603,3 +603,29 @@ tutorial's cut-out and gate (EL-40, EL-43), the picker's name field (EL-54).
 
 - `src/areas.rs`, `src/areas/view.rs`, `src/areas/page.rs` (new): Areas of influence the user draws — the model and the `Areas` World extension, the Area on the canvas, and the panel's Areas tab (parity AR). In `edit.rs` one arm (`Tab::Areas => areas::page::page`), in `lib.rs` one `pub mod` line.
 - The Program's side, what is left and what was never checked: `crates/next/HANDOFF.md`, "Areas the user draws".
+
+## Round 5 (2026-11-28, Elements; code only — written against the code read, never compiled or run)
+
+The owner's order stopped every `cargo` run mid-round: **nothing below was compiled**. Commit 961bc44f.
+
+- **`src/item.rs`** (EL-59): the selected item's tools share one subject (`ItemTools::target`): in edit mode the first selected element that is not one of these tools' own, else the first selected window. Installed by `Workspace::install` (`item::install`), kept as a World extension (`World::ext::<item::ItemTools>()`).
+- **`src/item/bar.rs`** (EM26–EM29, EL-59): the action bar beside the subject, a popup against the element's root (`World::popup`, above or below) or pinned to a window's top edge (`World::pin_to_window`). Layout, Area, Record, Pin, the four orders, Delete, Group, Ungroup, Detach: Stage commands on the selection. Put back after the Stage closes popups at a press beside it.
+- **`src/item/controls.rs`** (EM86–EM88, CG19–CG22, EL-60): the Item controls panel pinned at the right, moved by its title in edit mode, minimised with "−" / "+", two pages (Controls, Record properties). Size steps, pin, orders, floating, the compact-group section, the scratch section, and a Sand's settings when installed.
+- **`src/item/chooser.rs`** (CG11–CG18, EL-61): "Create compact group" / "Add compact members" (`World::join_tile`) and "Show a scratch item here" (`World::activate`).
+- **`src/item/properties.rs`** (EL-62): Record UID, Attach / Detach Record properties, Open attached Record, the live values. The data is the Program's (`lince_tool_hosts::ItemRecords`, `crates/next/src/item_properties.rs`).
+- **A Sand's settings and text page** (EL-63): `crates/tools-sands/src/settings.rs`, hosted in Item controls through `lince_tool_hosts::SandSettings` (installed in `crates/next/src/sands.rs`).
+- **The toolbar's Focus / Unfocus** (`toolbar::Control::Focus`, `command::FOCUS_TOGGLE`), last in `CONTROLS`.
+
+**Not built, and why**
+- The bar for a subject whose rows are not built (too small on the screen to be Live): a popup needs a control's box. It waits for the next change of the selection. A Stage placement "beside the selection" (EM27: the side that fits best, nearest the clicked point) would replace the popup.
+- "Configure Protein" on the bar: a Protein Area has it under its own title (`lince_tool_hosts::AreaControls`). The group's date-event boundary (C71): the new core has no date-event boundary of a group.
+- Item controls' depth, X / Y / Z steps, rotation, model, material, light, room and floor controls (EM87): no Stage command moves, turns or deepens an element; they wait on the Stage and the 3D tools.
+- The Layout panel (`layout/panel.rs`, chunk 5e): the bar's "Layout" opens Item controls' size steps.
+- **The scratch chooser lists only items marked through Item controls** (`ControlsState::scratch`): the Stage tells Content nothing about scratch marks, so one marked by a key binding is missing. It needs an event from the Stage (the marked placements, as `TileGroup` does for groups), then `chooser::open_scratch` reads that list. `scratch/chooser.rs` is left unticked for this.
+- A window's metadata on the Record properties page is its title and number only (`Model::windows` holds titles).
+- The Scene document inspector, its accepted edits, bridge and library, and the "Native component" inspector (list item 6): not started.
+
+**To check at the first compile and run**
+- `tests/costs.rs` asserts computations per event: the item tools add one computation that follows the mode and the selection, so "entering edit mode" and a selection change run one more.
+- `tests/edit_panel.rs` and `null_stage.rs` index `toolbar::CONTROLS` by position: Focus was appended, so they hold.
+- No tests were written for `item` (they could not be run); the pure helpers to test first: `chooser::eligible`, `controls::member_line`, `item::sync` on the stage double (select in edit mode: the bar is anchored, the panel shown).

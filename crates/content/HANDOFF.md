@@ -1115,3 +1115,31 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
   handler should only write a signal when what it shows changes. A control that both asks for
   hover motion (`WANTS_MOTION`) and hears held presses would get the two kinds of motion mixed.
   Escape does not end a held press: the Stage owns the press.
+
+## Made under the port, 28 November night: a face loaded on first need (the CJK face; code only, never compiled or run)
+
+The port's line `theme/cjk.rs`. Content's side of it; the whole is in `crates/next/HANDOFF.md`,
+"The CJK face on first need".
+
+- **`src/text/late.rs`** (new): `LateLoader`, `TextSys::set_late_loader`, `note_late` (called
+  where text is first shaped: a word-cache miss in `TextSys::word`, `parley_into_scratch`,
+  `Area::ensure`; one flag while no loader waits), `take_late_want`, `take_late_face` (registers
+  the database's late face under `FontDb::late_id()`, appends its family as the fallback of
+  `FALLBACK_FAMILIES`' scripts for it or `LATE_SCRIPTS`, drops the words and cells that hold its
+  characters), `CellTable::forget_late`. `glyph_bbox` and `coverage` read faces through
+  `FontDb::face`, which answers the late id.
+- **`src/late_face.rs`** (new): `World::set_late_face_loader`, `late_face_poll` (one line at the
+  end of `Content::turn`: the loader as a job), `late_face_arrived` (in place: labels and code
+  lines lose their cached layout and are marked `MEASURE | PLACE | HIT`; fields get
+  `Area::fonts_changed`, new in `text/area.rs`, then `field_rows::sync` or a `MEASURE` mark;
+  items whose title holds such characters get `summary_dirty`; terminals' tables forget those
+  cells and every terminal row is painted again).
+- **Tests written, never run:** `text::late::tests` (the loader handed out once; a face set
+  while running registered once and used as a fallback — DejaVu Sans stands in for the 16 MB
+  face), `late_face::tests` (a Kana label loads the face once and loses its layout, a Latin label
+  keeps its own).
+- **To check when this first runs:** that Parley takes the late family for Han text set in Lato
+  (the fallback list for `Hani` then holds the two symbol families before it: fontique takes
+  the first family that has the character); that a list's virtual rows built after the face
+  came need nothing more (they shape on demand); and the cost of the turn the face lands in on
+  a canvas with many CJK labels (every one is laid out again in that turn, once per run).

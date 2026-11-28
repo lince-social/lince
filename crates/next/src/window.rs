@@ -1345,6 +1345,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::boards::install(&mut c.w, first_shown);
         // The Ithkuil script's face: labels take it when that language is chosen.
         c.w.set_script_face(Some(SCRIPT_FACE));
+        // The CJK face (Han, Kana, Hangul): read the first time a text needs it (`cjk.rs`).
+        crate::cjk::install(&mut c.w);
         // Life (P-69): the Time Castle and its stopwatch, with the time-zone database.
         crate::life::install(&mut c.w);
         // Instinct: the handbook reader; its book comes from the lessons worker.

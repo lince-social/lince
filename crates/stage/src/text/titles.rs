@@ -23,6 +23,8 @@ pub struct TitleShaper {
     tick: u64,
     /// Titles shaped (the cache's misses).
     pub shaped: u64,
+    /// The database's late face (the CJK face, `lince_wire::fonts`) was seen set.
+    late: bool,
 }
 
 impl std::fmt::Debug for TitleShaper {
@@ -33,7 +35,7 @@ impl std::fmt::Debug for TitleShaper {
 
 impl TitleShaper {
     pub fn new(db: Arc<FontDb>) -> TitleShaper {
-        TitleShaper { db, shaper: None, line: ShapedLine::default(), cache: HashMap::new(), tick: 0, shaped: 0 }
+        TitleShaper { db, shaper: None, line: ShapedLine::default(), cache: HashMap::new(), tick: 0, shaped: 0, late: false }
     }
 
     /// Titles kept now.
@@ -45,6 +47,15 @@ impl TitleShaper {
     /// and width. From the cache when it was shaped before.
     pub fn shape(&mut self, req: &TitleReq) -> ShapedTitle {
         self.tick += 1;
+        // The late face came since the last title (one atomic load until then): the shaper takes
+        // it, and the titles kept that hold its characters are shaped again when asked for.
+        if !self.late && self.db.late().is_some() {
+            self.late = true;
+            if let Some(shaper) = &mut self.shaper {
+                shaper.take_late();
+            }
+            self.cache.retain(|key, _| !lince_wire::fonts::needs_late_face(&key.0));
+        }
         let key = (req.text.clone(), req.face, req.size.to_bits());
         if let Some((title, used)) = self.cache.get_mut(&key) {
             *used = self.tick;

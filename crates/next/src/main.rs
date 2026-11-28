@@ -52,6 +52,7 @@ mod caps;
 mod carry;
 mod canvas_host;
 mod castles;
+mod cjk;
 mod commands;
 mod config;
 mod containers;

@@ -18,6 +18,7 @@
 pub mod area;
 pub mod field;
 pub mod keys;
+pub mod late;
 pub mod session;
 pub mod undo;
 #[cfg(test)]
@@ -502,6 +503,9 @@ pub struct TextSys {
     pub new_fonts: Vec<FontDef>,
     pub new_glyphs: Vec<GlyphDef>,
     pub stats: TextStats,
+    /// The face that comes while running (the CJK face): its loader and whether it was taken
+    /// ([`late`]).
+    late: late::Late,
 }
 
 impl std::fmt::Debug for TextSys {
@@ -587,6 +591,7 @@ impl TextSys {
             new_fonts: Vec::new(),
             new_glyphs: Vec::new(),
             stats: TextStats::default(),
+            late: late::Late::default(),
         })
     }
 
@@ -670,6 +675,8 @@ impl TextSys {
             return w.clone();
         }
         self.stats.word_misses += 1;
+        // A word shaped for the first time: the late face is wanted if it holds its characters.
+        self.note_late(word);
         // Bounded: a long session of ever-new words starts the cache again rather than growing.
         if self.words.len() >= MAX_WORDS {
             self.words.clear();
@@ -1081,6 +1088,7 @@ impl TextSys {
     /// Builds `text` with Parley into the scratch layout, unbroken: the family of `style.face`,
     /// its size, line height and colour, `spans`' colours and `faces`' weights and slants.
     fn parley_into_scratch(&mut self, text: &str, style: &TextStyle, spans: &[(std::ops::Range<usize>, u32)], faces: &[(std::ops::Range<usize>, u8)]) {
+        self.note_late(text);
         let fam = self.families.get(style.face as usize).cloned().unwrap_or_default();
         let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::named(&fam)));
@@ -1158,7 +1166,7 @@ impl TextSys {
     }
 
     fn glyph_bbox(&mut self, face: FaceId, gid: u16) -> [i16; 4] {
-        let Some(f) = self.db.faces.get(face as usize) else {
+        let Some(f) = self.db.face(face) else {
             return [0; 4];
         };
         let Some(font) = swash::FontRef::from_index(&f.data, f.index as usize) else {
@@ -1187,7 +1195,7 @@ impl TextSys {
         if let Some(m) = self.coverage.get(&key) {
             return m.clone();
         }
-        let f = self.db.faces.get(face as usize)?;
+        let f = self.db.face(face)?;
         let font = swash::FontRef::from_index(&f.data, f.index as usize)?;
         let mut scaler = self.scale.builder(font).size(ppem).hint(true).build();
         let img = Render::new(&[Source::Outline, Source::Bitmap(StrikeWith::BestFit)]).format(Format::Alpha).offset(Vector::new(bin as f32 * 0.25, 0.0)).render(&mut scaler, gid);

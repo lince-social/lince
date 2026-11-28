@@ -1931,3 +1931,20 @@ in words on the edit panel's Park tab).
 places most likely to need a touch are `stage/overlay.rs` (borrows around `self.titles.shaped`
 while prims are pushed), `scene/overlay.rs`'s tests (the placement table's `push`), and
 `scene/drawlist.rs`'s `shadow` closure beside `close`.
+
+## The port's CJK face and container overflow (28 November night; code only, never compiled or run)
+
+Two lines of `port-chunks.md`: `theme/cjk.rs` and the overflow left of `layout/engine.rs`.
+
+**A face that comes while running** (`theme/cjk.rs`; the whole is in `crates/next/HANDOFF.md`,
+"The CJK face on first need"). No GPU path is new: the face is data to the glyph raster path.
+- `crates/wire/src/fonts.rs`: `FontDb` has one late slot (`late_id`, `late`, `set_late`), an
+  `Arc<OnceLock<Face>>` every clone shares; `face(id)` answers it once set, with no lock. The
+  file also holds `LATE_SCRIPTS`, `is_late_char` and `needs_late_face`.
+- `text/raster.rs` needed nothing: it reads faces through `FontDb::face`.
+- `text/shape.rs`: `Shaper::take_late` registers the late face under its id and names it the
+  fallback of `LATE_SCRIPTS` (the Stage's shaper has no other fallback); `Shaper::new` calls it.
+  `text/titles.rs`: `TitleShaper::shape` looks at the slot once per title until it is set, then
+  takes the face and drops the kept titles that hold its characters.
+- **Left:** the Stage's stand-in titles resolved before the face came (`stage/titles.rs`) keep
+  their boxes until Content builds the item; nothing tells the Stage that the face came.

@@ -650,7 +650,8 @@ read first. Expect small compile errors in this round's hunks; each decision is 
     `Cargo.lock` through the old interface; a thread of its own that sleeps in D-Bus), "Quit"
     as the session's end (`session_end`), and the single-instance lock and socket of
     `crates/interface/src/activation.rs` (engine-free: `claim`, `InstanceEvents::take_show`).
-  - **The CJK face** (`theme/cjk.rs`, unticked): P-93.
+  - **The CJK face** (`theme/cjk.rs`): built later that night, see "The CJK face on first
+    need" below.
   - **The opening rules' list and editor** (chunk 5d, eight files): not started.
     `crates/tools-desktop` exists and its agent was still at work. The Program's side is
     ready: `opening::rows` (the listed rules in order and the unlisted ones), `set_order`
@@ -718,22 +719,41 @@ compiled or run; expect small compile errors in these hunks.
   start. Left unticked (`crates/host/src/display.rs`, `layout/desktop/monitors.rs`):
   Identify, rotation, colour mode, a display turned off, an arrangement tried at once, and
   position, scale and adaptive sync applied while running.
-- **Not started: the CJK face on first need** (`crates/interface/src/theme/cjk.rs`, left
-  unticked). What it needs, in order:
-  1. `lince_wire::fonts::FontDb` is an immutable `Arc<FontDb>` shared by Content's `TextSys`
-     and the Stage's raster worker. Give it one late slot: the face id after the start's
-     faces is reserved, and `FontDb::face(id)` answers it from a `OnceLock<Face>` once set
-     (no lock on the worker's path; every id handed out stays valid).
-  2. Content (`crates/content/src/text/mod.rs`): where a label's or a field's text is set,
-     one test of the text (the old module's `needed`: Hangul Jamo, CJK 2E80–9FFF, Hangul
-     syllables, the compatibility and full-width blocks, the supplementary planes' kana and
-     ideographs; ASCII text returns at once). On the first hit: read
-     `institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf` on a worker (it
-     is 16 MB: never on the Content thread, and not `include_bytes!`), set the slot,
-     register the family with Parley's collection, append it as the fallback of `Hani`,
-     `Hira`, `Kana`, `Hang`, `Bopo` (as `FALLBACK_FAMILIES` does at start), and lay the
-     labels that held such text out again.
-  3. The raster worker needs nothing but item 1, if it reads faces through `FontDb::face`.
+- **The CJK face on first need** (`crates/interface/src/theme/cjk.rs`, ticked; 28 November
+  night, code only, never compiled or run). No GPU path is new: a face is data to the glyph
+  raster path that exists, so nothing is behind the gate.
+  1. **The database** (`crates/wire/src/fonts.rs`): `FontDb` has one late slot, an
+     `Arc<OnceLock<Face>>` shared by every clone. Its id is `FontDb::late_id()` (the one after
+     the start's faces: 8 in `window::font_db`), `FontDb::set_late` sets it once from any
+     thread, `FontDb::face(id)` answers it with no lock. The same file holds what the face is
+     for: `is_late_char`, `needs_late_face` (text with no byte ≥ 0xE1 returns after one pass)
+     and `LATE_SCRIPTS`.
+  2. **Content** (`crates/content/src/text/late.rs`, `crates/content/src/late_face.rs`): a word
+     shaped for the first time, a Parley paragraph and a field's paragraph each test their
+     text once while a loader waits (`TextSys::note_late`); `Content::turn` ends with
+     `World::late_face_poll`, which runs the loader as a job (a worker in the real loop) and
+     sets the slot there; the job's answer calls `World::late_face_arrived`:
+     `TextSys::take_late_face` registers the family with Parley as the fallback of its
+     scripts and drops the words and cells shaped without it, then the labels, code lines,
+     fields, Summary titles and terminal cells that hold such characters are laid out and
+     drawn again in place (nothing is rebuilt; a composition in a field goes on).
+  3. **The Stage** (`crates/stage/src/text/shape.rs`, `titles.rs`): the raster worker reads
+     faces through `FontDb::face`, so glyphs of the late face raster as any other; its title
+     shaper takes the face too (`Shaper::take_late`) and shapes titles holding such
+     characters again when they are next asked for.
+  4. **The Program** (`src/cjk.rs`, one line in `window.rs`): the loader reads the file from
+     `LINCE_CJK_FONT`, else `share/lince/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf`
+     beside the program's `bin/`, else the repository's `institute/assets/fonts/`. It is not
+     in the program's bytes. `licences.rs` lists the face.
+  - **Left:** (a) **the package does not install the file yet**: `flake.nix` needs one line
+    installing `institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf` to
+    `$out/share/lince/fonts/NotoSansMonoCJK/` (the root files are the coordinator's); until
+    then a packaged build says on standard error that the face was not loaded and shows
+    boxes. (b) The Stage's stand-in titles (dormant cards, `stage/titles.rs`) that were shaped
+    before the face came keep their boxes until Content builds the item: the Stage is not
+    told that the face came. A canvas that shows such text in stand-ins only never asks for
+    the face (only Content's layout does). (c) When this first runs, check a field in the
+    middle of an input-method composition when the face lands, and a terminal printing CJK.
 
 ## Uncommitted or half-done
 
@@ -900,7 +920,10 @@ never compiled — the owner's order of no cargo).** Items 3 and 6 above are sup
   changes, whether they are enabled and its creation defaults. "Remove behavior" on a line is not
   built.
 - **The colour** (`area_panel.rs`): "Area background" with its opacity (`Spec::background`,
-  `area.background`). **`area_panel.rs` is not ticked: its hole control is another agent's.**
+  `area.background`). **The hole** (28 November night, a render agent; stage DR-110):
+  `Spec::hole`, saved as `area.hole`; an effect of `areas::declare` sends `World::hole` with the
+  workspace `workspace::before` names (the one before the Area's in the user's order) and
+  declares that workspace's waiting items; `area_panel.rs` is ticked.
 - **Not checked, nothing was run:** that the Stage names a drawn Area to Content
   (`UiEvent::AreaOf` for key 0 of `World::areas`), on which the rules and "Preview" → "enabled"
   depend; that a card of a Protein Area crossing a drawn Area is reported with its Record; the

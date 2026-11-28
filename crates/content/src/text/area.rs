@@ -416,6 +416,28 @@ impl Area {
         self.changes.marks = true;
     }
 
+    /// The fonts changed under the text (the late face came: `TextSys::take_late_face`): every
+    /// layout is one of the old fonts, as after a new width or a new face.
+    pub fn fonts_changed(&mut self) {
+        let total = self.heights.total();
+        for k in 0..self.paras.len() {
+            let p = &mut self.paras[k];
+            p.measured = false;
+            p.stale = p.lay.is_some();
+            if p.stale {
+                self.stamp = self.stamp.wrapping_add(1);
+                p.stamp = self.stamp;
+            }
+            let e = self.estimate(k);
+            self.heights.set(k, e);
+        }
+        let d = self.heights.total() - total;
+        if d != 0.0 {
+            self.changes.moved.push((0.0, d));
+        }
+        self.changes.marks = true;
+    }
+
     /// The height of the whole text: laid-out paragraphs at their height, the others estimated.
     pub fn height(&mut self) -> f32 {
         self.heights.total().round().max(self.line_h)
@@ -483,6 +505,8 @@ impl Area {
                 }
                 _ => &self.text[r.start..r.end + brk as usize],
             };
+            // The late face is wanted once a field holds its characters (typed, pasted, composed).
+            sys.note_late(text);
             let mut b = sys.lcx.ranged_builder(&mut sys.fcx, text, 1.0, true);
             b.push_default(StyleProperty::FontSize(self.style.size));
             b.push_default(StyleProperty::FontFamily(FontFamily::named(&self.family)));

@@ -48,6 +48,8 @@ pub struct Shaper {
     families: Vec<String>,
     /// (blob id, index in file) → face.
     blobs: Vec<(u64, u32, FaceId)>,
+    /// The database's late face was taken (`lince_wire::fonts`: the CJK face, set while running).
+    late: bool,
 }
 
 impl std::fmt::Debug for Shaper {
@@ -74,7 +76,44 @@ impl Shaper {
             families.push(name);
             blobs.push((blob_id, face.index, id as FaceId));
         }
-        Ok(Shaper { db, fcx, lcx: LayoutContext::new(), layout: Layout::new(), families, blobs })
+        let mut shaper = Shaper { db, fcx, lcx: LayoutContext::new(), layout: Layout::new(), families, blobs, late: false };
+        // A shaper made after the late face came starts with it.
+        shaper.take_late();
+        Ok(shaper)
+    }
+
+    /// Takes the database's late face (the CJK face) once it is set: registered under the id
+    /// after the start's faces and named as the fallback of its scripts
+    /// (`lince_wire::fonts::LATE_SCRIPTS`), as Content's text system does. `true` the one time it
+    /// registered the face: what was shaped before shows missing-glyph boxes for its characters.
+    pub fn take_late(&mut self) -> bool {
+        if self.late {
+            return false;
+        }
+        let Some(face) = self.db.late().cloned() else {
+            return false;
+        };
+        self.late = true;
+        let id = self.db.late_id();
+        // `families` is indexed by face id: the late face goes right after the start's.
+        if self.families.len() != id as usize {
+            return false;
+        }
+        let blob: Blob<u8> = Blob::new(face.data.clone());
+        let blob_id = blob.id();
+        let registered = self.fcx.collection.register_fonts(blob, None);
+        let Some((family_id, _)) = registered.first() else {
+            return false;
+        };
+        let Some(name) = self.fcx.collection.family_name(*family_id).map(str::to_owned) else {
+            return false;
+        };
+        for tag in lince_wire::fonts::LATE_SCRIPTS {
+            self.fcx.collection.append_fallbacks(parley::fontique::Script::from_bytes(*tag), std::iter::once(*family_id));
+        }
+        self.families.push(name);
+        self.blobs.push((blob_id, face.index, id));
+        true
     }
 
     pub fn db(&self) -> &Arc<FontDb> {

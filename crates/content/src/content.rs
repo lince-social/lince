@@ -1033,6 +1033,9 @@ impl Content {
         // `Tab` left an item: the Stage picks the next element (stage DS-58).
         txn.tab_out = self.tab_out.take();
         self.w.text.take_defs(&mut txn.font_defs, &mut txn.glyph_defs);
+        // A text laid out in this turn holds characters of the face that is loaded on first
+        // need (the CJK face): its loader starts on a worker (`late_face.rs`).
+        self.w.late_face_poll();
         self.w.flush_text_ops();
         if let Some(a) = &mut self.access {
             a.update(&mut self.w);

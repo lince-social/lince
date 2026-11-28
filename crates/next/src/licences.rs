@@ -36,6 +36,7 @@ const ENTRIES: &[(&str, &str, Terms)] = &[
     ("DejaVu Sans Mono (font)", "the DejaVu fonts team, after Bitstream Vera by Bitstream, Inc.", Terms::DejaVu),
     ("DejaVu Sans (font)", "the DejaVu fonts team, after Bitstream Vera by Bitstream, Inc.", Terms::DejaVu),
     ("Noto Sans Symbols 2 (font)", "The Noto Project Authors", Terms::Notice(include_str!("../../../institute/assets/fonts/NotoSansSymbols2/OFL.txt"))),
+    ("Noto Sans Mono CJK JP (font)", "Adobe; designed by Ryoko Nishizuka, Paul D. Hunt and Sandoll Communications", Terms::Notice(include_str!("../../../institute/assets/fonts/NotoSansMonoCJK/OFL.txt"))),
     ("ash (Vulkan)", "Maik Klein, Benjamin Saunders, Marijn Suijten", Terms::MitOrApache),
     ("Parley (text layout)", "The Parley Authors", Terms::NoticeOrApache(include_str!("../../vendor/parley/LICENSE-MIT"))),
     ("Fontique (font selection)", "The Parley Authors", Terms::NoticeOrApache(include_str!("../licenses/fontique-MIT.txt"))),

@@ -171,6 +171,7 @@ fn update_preview(cell:&cell::CellRuntime,s:&mut Session,scene:&Scene,snap:&api:
     if s.released(){s.outputs.clear();return}
     if s.watch.is_none() && s.outputs.is_empty(){return}
     let mut frame=projected(cell,s,scene,snap);
+    if s.released(){s.outputs.clear();return}
     output::update(s,&frame.surfaces);
     if let Some(surface)=s.pattern.as_ref().and_then(|id|s.model.surface(id,s.ws).ok()) {
         frame=Default::default();

@@ -83,7 +83,12 @@ impl Output {
         if let Some(job)=&self.job {
             match job.result.try_recv(){
                 Ok(result)=>{
-                    if matches(&job.picture) {
+                    // At projector resolutions a pointer can move several times during one frame.
+                    // Keep completed motion visible if the rest of the authorized scene still agrees.
+                    let pointer_update=matches!(&*job.picture,Picture::Content(old) if !self.pattern &&
+                        old.bounds==content.bounds && old.labels==content.labels && old.parts==content.parts &&
+                        old.pointers.len()==content.pointers.len());
+                    if matches(&job.picture) || pointer_update {
                         self.window.present(result?)?;
                         self.previous=Some(job.picture.clone());
                     }

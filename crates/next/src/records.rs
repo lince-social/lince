@@ -78,6 +78,12 @@ const AREA_PROTEIN: &str = "area.protein";
 const AREA_RULES: &str = "area.relation-rules";
 /// A Protein Area's extension columns (RX72), as `lince_tools_records::columns::to_json` writes them.
 const AREA_COLUMNS: &str = "area.extension-columns";
+/// A Protein Area's own settings — its view, its row template, its date order, whether it runs —
+/// as `lince_components::protein::to_json` writes them (`tools::protein_def_of` reads them).
+const AREA_PRESENTATION: &str = "area.presentation";
+/// What a Protein Area saved before it had [`AREA_PRESENTATION`]; removed with its Protein.
+const AREA_LAYOUT: &str = "area.layout";
+const AREA_CARD: &str = "area.card";
 /// A window Record view's title and app id as last seen, and the identity its Record is created
 /// with while it does not exist (RV77).
 const WINDOW_TITLE: &str = "window.title";
@@ -107,6 +113,8 @@ pub struct Installed {
     window_identities: RefCell<HashMap<lince_content::vocab::WindowId, Arc<str>>>,
     /// The window headers follow the Stage's windows (made with the first window view).
     window_feed: std::cell::Cell<bool>,
+    /// The Protein Areas whose definition is followed for saving.
+    followed: RefCell<std::collections::HashSet<ItemId>>,
 }
 
 pub fn is_kind(kind: &str) -> bool {
@@ -143,13 +151,21 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
 /// (`fields::FIELDS` does).
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let records = Records::install(w);
-    let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default(), rule_windows: RefCell::default(), window_adds: RefCell::default(), window_identities: RefCell::default(), window_feed: std::cell::Cell::new(false) });
+    let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default(), rule_windows: RefCell::default(), window_adds: RefCell::default(), window_identities: RefCell::default(), window_feed: std::cell::Cell::new(false), followed: RefCell::default() });
     w.set_ext(installed.clone());
     // The parts other tools host (`lince_tool_hosts`): a Protein Area's own controls, and the
     // colour rules' editor for the edit panel's Areas page (RL55).
     w.set_ext(Rc::new(lince_tool_hosts::AreaControls(Rc::new(|w: &mut World, parent: lince_content::rows::NodeIdx, area: ItemId, arrows: bool| rules::area_controls(w, parent, area, arrows)))));
     let relations = installed.records.relations();
-    w.set_ext(Rc::new(lince_tool_hosts::RelationRules(Rc::new(move |w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| rules::section(w, section, &relations, area)))));
+    w.set_ext(Rc::new(lince_tool_hosts::RelationRules(Rc::new(move |w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| {
+        // On the Areas page an Area the user drew gets its Protein controls first.
+        area_section(w, section, area);
+        rules::section(w, section, &relations, area)
+    }))));
+    // A Protein Area's own controls, in the window of its settings.
+    w.set_ext(Rc::new(lince_tool_hosts::ProteinControls(Rc::new(|w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId| area_section(w, section, area)))));
+    // The Areas ordered by the nearest date follow the local date.
+    keep_area_today(w);
     // An extension column under a card of a Protein Area (RX70).
     let column_store = installed.records.columns();
     w.set_ext(Rc::new(lince_tool_hosts::ExtensionColumn(Rc::new(move |w: &mut World, cell: lince_content::rows::NodeIdx, card: ItemId, record: u64, binding: &str| columns::column(w, cell, card, record, binding, &column_store)))));
@@ -219,6 +235,23 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         w.listen(columns_changed, |w, msg| {
             if let Some(c) = msg.payload.downcast_ref::<columns::ColumnsChanged>() {
                 save_area_setting(w, c.owner, AREA_COLUMNS, Text::from(&*c.columns));
+            }
+        });
+        // An Area made a Protein Area in place is saved as one at once, and followed; one that
+        // stopped being one loses what it saved as one.
+        let made = w.rt.event_name(lince_components::protein::MADE);
+        w.listen(made, |w, msg| {
+            if let Some(area) = msg.payload.downcast_ref::<ItemId>() {
+                follow_area(w, *area, true);
+            }
+        });
+        let removed = w.rt.event_name(lince_components::protein::REMOVED);
+        w.listen(removed, |w, msg| {
+            if let Some(area) = msg.payload.downcast_ref::<ItemId>() {
+                if let Some(i) = w.ext::<Installed>() {
+                    i.followed.borrow_mut().remove(area);
+                }
+                save_area_values(w, *area, [AREA_PROTEIN, AREA_PRESENTATION, AREA_LAYOUT, AREA_CARD].into_iter().map(|key| (key, None)).collect());
             }
         });
         let present = w.rt.event_name(protein::PRESENT);
@@ -391,6 +424,100 @@ pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
     if let Some(saved) = text(settings, AREA_COLUMNS) {
         columns::restore(w, item, saved);
     }
+    // What its own controls change is saved with it.
+    follow_area(w, item, false);
+}
+
+/// The Protein controls of Area `area` under `section` (`lince_tool_hosts::ProteinControls`): the
+/// Protein Area's own; for an Area the user drew, also what makes it a Protein Area in place and
+/// the editor of the filter of the Records it moves.
+fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId) {
+    let drawn = w.ext::<lince_tools_workspace::areas::Areas>().is_some_and(|a| a.entry(area).is_some());
+    lince_components::protein::panel::section(w, section, area, drawn);
+    if drawn {
+        // The filter is a Protein: the Protein Castle edits it, and what it runs is the filter.
+        lince_controls::look::button(w, section, FILTER_EDITOR, move |w| {
+            let (name, root) = (w.rt.event_name(protein::EDIT_QUERY), w.rt.root());
+            w.emit(root, name, Rc::new(area));
+        });
+    }
+}
+
+/// On an Area the user drew: opens the Protein Castle on the filter of the Records it moves.
+pub const FILTER_EDITOR: &str = "Configure the Protein filter of the Records moved";
+
+/// Follows the Protein definition of Area `item` for saving: its query ([`AREA_PROTEIN`]) and its
+/// own settings ([`AREA_PRESENTATION`]) are saved with its placement whenever they change, for
+/// as long as it is a Protein Area. `fresh`: made one just now, so saved at once.
+fn follow_area(w: &mut World, item: ItemId, fresh: bool) {
+    use lince_components::protein as area;
+    let Some(i) = w.ext::<Installed>() else { return };
+    let Some(def) = area::Areas::def(w, item) else { return };
+    if !i.followed.borrow_mut().insert(item) {
+        return;
+    }
+    let mut saved = if fresh { None } else { w.peek(def).map(|d| (d.query.clone(), area::to_json(&d))) };
+    area::Areas::within(w, item, |w| {
+        w.effect(move |w| {
+            let d = w.get(def);
+            let now = (d.query.clone(), area::to_json(&d));
+            if saved.as_ref() == Some(&now) {
+                return;
+            }
+            let mut values = Vec::new();
+            if saved.as_ref().map(|s| &s.0) != Some(&now.0) {
+                values.push((AREA_PROTEIN, Some(Value::Text(Text::from(&*now.0)))));
+            }
+            if saved.as_ref().map(|s| &s.1) != Some(&now.1) {
+                values.push((AREA_PRESENTATION, Some(Value::Text(Text::from(now.1.as_str())))));
+            }
+            w.untrack(|w| save_area_values(w, item, values));
+            saved = Some(now);
+        });
+    });
+}
+
+/// Saves `values` with the placement of item `owner`, as one user action: a value that is none
+/// removes its setting.
+fn save_area_values(w: &mut World, owner: ItemId, values: Vec<(&'static str, Option<Value>)>) {
+    if values.is_empty() {
+        return;
+    }
+    let Some(placing) = w.ext::<crate::store::Placing>() else { return };
+    let Some(adder) = placing.adder.clone() else { return };
+    let saver = adder.clone();
+    adder.pids(
+        vec![owner],
+        Box::new(move |pids| {
+            if let Some(Some(pid)) = pids.first() {
+                saver.save(values.into_iter().map(|(key, value)| SceneOp::Setting { pid: *pid, key: Text::from(key), value }).collect());
+            }
+        }),
+    );
+}
+
+/// Sets the Protein Areas' local date and looks again at the next local midnight: an Area ordered
+/// by the nearest date is ordered again then.
+fn keep_area_today(w: &mut World) {
+    let (today, wait) = crate::boards::local_today();
+    lince_components::protein::Areas::set_today(w, today);
+    w.after(wait, keep_area_today);
+}
+
+/// Declares item `item` when it is an Area the user drew that was made a Protein Area in place
+/// (`n` holds both the drawing's mark and a Protein): its own element as drawn (`areas`), and the
+/// Protein's binding on the same item, with what it saved. False for any other item: nothing is
+/// declared.
+pub fn declare_drawn_protein(w: &mut World, item: ItemId, n: &NewItem, ws: u8, sub: lince_content::bus::SubId) -> bool {
+    if !crate::areas::is_drawn(&n.settings) {
+        return false;
+    }
+    let title = n.placement.summary.title.to_string();
+    let Some(def) = crate::tools::protein_def_of(&title, |key| n.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), sub, crate::fixtures::CARD) else { return false };
+    crate::areas::declare(w, item, n, ws);
+    lince_components::protein::Areas::bind(w, item, &def);
+    area_declared(w, item, &n.settings);
+    true
 }
 
 /// The saved colour rules of the Area placed as `area` in `scene`, for an Area the Program
@@ -413,6 +540,21 @@ pub fn restore_rules(w: &mut World, item: ItemId, rules: &Text) {
 /// Protein Area keeps it as its saved query. A tool that saves its own query (a Todo, a Kanban)
 /// is not an Area.
 fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
+    // The subscription the editor ran on, and the one of the owner's Protein, if it has one.
+    let ran = protein::owner_query(w, run.owner).map(|(sub, _, _)| sub);
+    let area_sub = lince_components::protein::Areas::sub(w, run.owner);
+    // On an Area the user drew, a query that is not its Protein's is the filter of the Records
+    // it moves: the Area's own setting, saved by the Area.
+    if let Some(areas) = w.ext::<lince_tools_workspace::areas::Areas>().filter(|a| a.entry(run.owner).is_some())
+        && (area_sub.is_none() || ran != area_sub)
+    {
+        areas.edit(w, run.owner, |s| s.filter = run.query.clone());
+        return;
+    }
+    // A Protein Area's definition takes the query (saved from there, `follow_area`).
+    if ran.is_some() && ran == area_sub {
+        lince_components::protein::Areas::edit(w, run.owner, |d| d.query = run.query.clone());
+    }
     let Some(placing) = w.ext::<crate::store::Placing>() else { return };
     let Some(adder) = placing.adder.clone() else { return };
     if placing.tools.settings(w, run.owner).is_some() || protein::owner_query(w, run.owner).is_none() {
@@ -643,6 +785,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     for item in items {
         i.records.forget(w, *item);
         i.saved.borrow_mut().remove(item);
+        i.followed.borrow_mut().remove(item);
         // An editor that went, or the item it edited for.
         i.editing.borrow_mut().retain(|castle, owner| castle != item && owner != item);
     }

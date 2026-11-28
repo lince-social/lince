@@ -43,6 +43,10 @@ pub fn protein_def_of<'a>(title: &str, setting: impl Fn(&str) -> Option<&'a Scen
     };
     def.card = card_for(&names, member);
     def.arrows = def.view == View::Relation;
+    // The Area's own settings, once its controls changed them (`area.presentation`, records).
+    if let Some(SceneValue::Text(saved)) = setting("area.presentation") {
+        lince_components::protein::apply_json(&mut def, saved);
+    }
     Some(def)
 }
 

@@ -83,6 +83,8 @@ impl Tools {
     /// Installs the tools into Content's state.
     pub fn install(w: &mut World) -> Tools {
         let views = Rc::new(card::ViewStore::new(w));
+        // A Protein Area shown as Record cards builds them with the same view state (protein).
+        protein::Areas::set_views(w, views.clone());
         let compositions = Rc::new(composition::CompositionStore::default());
         compositions.parts.set_views(views.clone());
         let castles = castles::Castles::new(w);

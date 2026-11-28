@@ -2041,3 +2041,18 @@ Changes to the tables above. The decisions are `DECISIONS.md` RE-26 onwards.
 | RX | as round 4, and RX3 changed (a popup of the Area's own button, with the columns' removal), RX4, RX27 (every field that is not archived), RX70–RX72 (RE-64) | RX12, RX15, RX16, RX18, RX19, RX51, RX76 | as round 3 |
 | RV | as round 3, and RV48 (extension columns), RV70 (the Fiote arrangement; its content a hosted part, RE-66), RV72 ("open-fiote-castle"), RV73 (the header; no app id yet), RV74, RV77 changed (the view owns the creation, RE-65), "Simulate" and "Inspect permitted Transfer experience" under "Record actions" (RE-67) | RV10, RV11, RV51, RV56, RV58, RV64, RV69, RV83, RV88 | RV71 (the store's "Fiote Castle": the backend's request, the assistant's tool), RV75 (the desktop tools' panels), RV76 (capture: the Stage's) |
 | DE | as round 5, and DE30 changed back to the product's: a link opens on a press in the text itself (RE-68) | as round 5 | as round 5 |
+
+## Status after round 7 (28 November: code only — never compiled, nothing run)
+
+The Protein Area (the old `protein_area*`; no parity list of its own: the lines of chunk 5e in
+`.agents/port-chunks.md`), `DECISIONS.md` RE-69 to RE-74.
+
+| Old file | Built | Not built |
+| --- | --- | --- |
+| `protein_area/rows.rs` | a card's actions: "Open Record", "Simulate", "WGSL effect…", "Extensions…", the date pickers, "Delete this Record" (RE-70) | — |
+| `protein_area/ui.rs` | "Make this a Protein Area", "Configure Protein", "Stop Protein" / "Start Protein", columns, gap, card width, "Record Castle", "Record effects", the row template's properties, the delete button, the listener, the arrows, the match filter with its count (RE-69) | spawn placement, destination Areas, grouping's controls, the starting accordion layout |
+| `protein_area.rs` | an Area turned into a Protein Area in place and back, started and stopped, saved and restored | the data source "Organ" (backend) |
+| `protein_area/filter.rs` | "Use a Protein filter for existing Sands" (`View::MatchOnly`), and the Protein Castle on a drawn Area's filter (RE-72) | the second filter ("Match for property changes": Record changes on entry are not on the new core) |
+| `protein_area/date_order.rs` | "Nearest to today first", again at local midnight (RE-73) | — |
+| `protein_area/presentation/fields.rs`, `presentation/ui.rs` | a field's width, height and wrapping; "Present as" with its preview, "Apply presentation", "Undo presentation" (RE-74) | the fields' comparison, local values in the preview |
+

@@ -368,6 +368,20 @@ impl std::fmt::Debug for FioteCastle {
 #[derive(Clone)]
 pub struct RelationRules(pub Rc<ForArea>);
 
+/// The Protein controls of one Area (ProteinControls; the Protein Area's own, `lince-components`),
+/// hosted by Records' window of an Area's settings: `(world, section, area)` builds the Area's
+/// status, "Stop Protein", the match-only filter, the row template and "Change presentation" —
+/// or, for an Area the user drew that has no Protein, "Make this a Protein Area" (ProteinControls).
+/// With none installed the window shows the colour rules only.
+#[derive(Clone)]
+pub struct ProteinControls(pub Rc<ForArea>);
+
+impl std::fmt::Debug for ProteinControls {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ProteinControls")
+    }
+}
+
 impl std::fmt::Debug for AreaControls {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("AreaControls")

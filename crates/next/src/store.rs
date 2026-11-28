@@ -412,6 +412,11 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
         }
         Content::Area => {
             let sub = w.own_sub();
+            // An Area the user drew that was made a Protein Area in place keeps its own element
+            // and gets the Protein's binding (records::declare_drawn_protein).
+            if crate::records::declare_drawn_protein(w, item, n, ws.unwrap_or(p.canvas.get()), sub) {
+                return;
+            }
             if let Some(def) = crate::tools::protein_def_of(&title, |key| n.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), sub, crate::fixtures::CARD) {
                 // A calendar of its workspace can link it (C54).
                 crate::boards::note_area(w, ws.unwrap_or(p.canvas.get()), item, &title, &def.query);

@@ -66,6 +66,8 @@ pub struct RulesApplied {
 pub const HEADING: &str = "Relation color rules";
 pub const CONFIGURE: &str = "Configure color rules";
 pub const CONFIGURE_PROTEIN: &str = "Configure Protein";
+/// On a Protein Area: opens the window of its settings (its Protein controls and its colour rules).
+pub const AREA_SETTINGS: &str = "Area settings…";
 pub const APPLY: &str = "Apply color rules";
 pub const DISCARD: &str = "Discard changes";
 pub const ALWAYS: &str = "This rule always matches.";
@@ -835,6 +837,12 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
                     let (name, scope) = (w.rt.event_name(protein::EDIT_QUERY), w.rt.root());
                     w.emit(scope, name, Rc::new(owner));
                 });
+                // The Area's own Protein controls (its status, "Stop Protein", the row template,
+                // "Change presentation"), built by the tool that owns them.
+                if let Some(controls) = w.ext::<lince_tool_hosts::ProteinControls>() {
+                    let part = kit::column(w, body, 4.0);
+                    (controls.0)(w, part, owner);
+                }
                 section(w, body, &store, owner);
             }
             None => {
@@ -861,6 +869,11 @@ pub fn area_controls(w: &mut World, parent: NodeIdx, area: ItemId, arrows: bool)
     }
     // Its cards' extension columns (RX3).
     crate::columns::add_button(w, row, area);
+    // Its own settings (the Protein Area's controls and these rules), in the same window.
+    kit::button(w, row, AREA_SETTINGS, move |w| {
+        let (name, scope) = (w.rt.event_name(EDIT_RULES), w.rt.root());
+        w.emit(scope, name, Rc::new(area));
+    });
 }
 
 #[cfg(test)]

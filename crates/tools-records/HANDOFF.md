@@ -10,6 +10,36 @@ tables at its end, one per round); how it does it, and every departure from the 
 
 Workstream `records` (from 27 November); coordinator `main`. Message content is Boards' (RE-3).
 
+## Round 7 (28 November, code only — **never compiled**: no cargo at all this round)
+
+The Records files of chunk 5e (`DECISIONS.md` RE-69 onwards; `PARITY.md`, "Status after round 7").
+This round also owned `crates/components/src/protein.rs` (the Protein Area).
+
+- **The Protein Area's definition is live** (`components::protein::Areas`): a signal per Area; a
+  change binds again. `Areas::bind` / `unbind` on any item: a drawn Area becomes a Protein Area in
+  place. Its controls are `components::protein::panel::section`, hosted through
+  `lince_tool_hosts::ProteinControls` in the Area's settings window (`rules::window`, opened by
+  "Area settings…" or "Configure color rules") and, by the Program's `RelationRules` closure, on
+  the edit panel's Areas tab.
+- **A card's actions** (`protein::card_actions`): "Open Record"; on Record cards "Simulate",
+  "WGSL effect…", "Extensions…"; date pickers; "Delete this Record".
+- **The Program** (`crates/next/src/records.rs`): `area_section` (the key), `follow_area` (saves
+  `area.protein` and `area.presentation` as the definition changes), `declare_drawn_protein`
+  (called first in `store::declare_in`'s Area arm), `keep_area_today` (local midnight),
+  `save_owner_query` (a drawn Area's filter takes the query its editor ran). `tools::protein_def_of`
+  reads `area.presentation`.
+
+**First things to look at when it is compiled** (written against the code read, never checked):
+`components/src/protein.rs` (`Areas`, `bind`, `run`), `components/src/protein/panel.rs`, the new
+functions of `next/src/records.rs`. Tests written, never run: `components::protein::tests` (3).
+Existing tests that may now differ: a match-only Area shows its controls too; a card is 24 px
+taller (its actions' row); a template card's delete is a button of that row.
+
+**Left of these files, and why:** the data source "Organ" (backend: reading another Organ with
+its login); spawn placement, destination Areas, grouping's controls and the starting accordion
+layout (not asked for by the list's lines); the fields' comparison in "Present as". A drawn Area
+made a Protein Area is not listed for calendars (`boards::note_area`).
+
 ## Round 6 (28 November, code only — nothing of rounds 4 to 6 was run)
 
 Built and wired into lince-next (`DECISIONS.md` RE-64 to RE-68):
@@ -72,6 +102,8 @@ at `git diff -U0` before committing either whole. Ticked in `.agents/port-chunks
 
 ## Waits on the backend
 
+- A Protein Area reading another Organ's data ("Data source: Organ", with its login and
+  sessions): the Area's controls say it is not available yet.
 - The local Organ's Fiotes (RV71), for the store's "Fiote Castle".
 - A connection state for Content ("No Cell connection", PC39, PC48).
 

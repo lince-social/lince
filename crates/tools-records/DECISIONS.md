@@ -529,6 +529,58 @@ between possible readings.
   a block's text opens the link there. The controls under the text stay: they are the
   keyboard's way to each link and say its target.
 
+## Round 7 (28 November): the Protein Area's own controls and its cards' actions (code only, never compiled)
+
+- **RE-69 — A Protein Area's definition is live, in the component** (`crates/components/src/protein.rs`,
+  `protein::Areas`; the old `protein_area.rs`, `ui.rs`). The definition was fixed when the Area was
+  declared. It is now a signal kept outside the Area's rows; the binding of one definition (query,
+  cards, groups, arrows) is made inside a computation that reads it, so a change despawns what the
+  definition before placed and binds again. `Areas::bind` gives any item the binding, `unbind`
+  takes it: an Area of influence the user drew becomes a Protein Area in place ("Make this a
+  Protein Area") and keeps its own element, force and filter. `enabled` stops and starts it (a
+  stopped Area ends its query and places nothing).
+  - *Changed:* the product's settings panel is one section, `protein::panel::section`, hosted where
+    there is room — Records' window of an Area's settings (the colour rules' window, now opened
+    also by "Area settings…" on every Protein Area) and the edit panel's Areas tab — through the
+    key `lince_tool_hosts::ProteinControls`. Records has no dependency on the component.
+  - *Changed:* every change applies at once and rebuilds the section; the keyboard stays on the
+    control that made it. A change of any setting places the cards again (the product kept the
+    cards for a change of columns or gap).
+  - *Saved* as one setting of the placement, `area.presentation` (`protein::to_json`), beside
+    `area.protein`; `area.layout` and `area.card` are still read when it is absent. The Program
+    follows the definition (`records::follow_area`) and saves what changed.
+  - *Not built:* the data source "Organ" (reading another Organ's data with its login: backend);
+    spawn placement and destination Areas; grouping's controls (the definition has the two axes,
+    nothing sets them); the starting accordion layout.
+- **RE-70 — A card's actions are a row under the card** (`rows.rs`): "Open Record" on a template
+  card; "Simulate", "WGSL effect…" (with "Record effects: On") and "Extensions…" on a Record card
+  ("Record Castle": the Record card's own shape, `card::record_card_body`); Boards' date picker
+  beside "Start" and "Due" for the date fields the card edits; "Delete this Record" when the Area
+  offers it. Each asks the Program by the named event of the tool that hears it ("open-record",
+  "open-simulation", "edit-effect", "edit-extensions"), with the Record. The row is 24 px and part
+  of the size a card is spawned at.
+- **RE-71 — "Record effects" is a setting, not a rendering path**: on, a Record card offers its
+  Record's effect editor. Effects drawn behind cards are GPU work and not built.
+- **RE-72 — The match-only filter has two homes.** A Protein Area's "Use a Protein filter for
+  existing Sands" sets `View::MatchOnly`: the Protein places nothing and its matches are the
+  filter of the Area's rules. An Area the user drew has its own filter (`area.filter`), which the
+  Protein Castle now edits ("Configure the Protein filter of the Records moved": the query the
+  editor runs on such an Area is saved as its filter, never as a Protein).
+  - *Known:* on a drawn Area that has both a Protein and a filter, the editor opens on whichever
+    subscription has the lower id (`protein::owner_query`).
+- **RE-73 — "Nearest to today first" is ordered in the component** (`protein::nearest_first`,
+  `date_order.rs`): by each member's due date against the local date the Program sets at start
+  and at local midnight (`records::keep_area_today`), followed as a date is edited. The backend's
+  `arrange.nearest` exists and is the path for a windowed result; the Area asks for the whole
+  result today, as its groups do.
+- **RE-74 — "Present as" previews on the first Record and applies at once** (`presentation/ui.rs`,
+  `fields.rs`): five presentations (`protein::presets`); the preview is a card of the chosen one
+  for the first Record of the result; "Apply presentation" changes the cards and keeps the one
+  before for "Undo presentation" (16 deep, not saved). A field's width, height and wrapping are
+  the property's size and fit ("Wrap text" switches between the down and the right forms).
+  - *Not built:* the comparison of fields (matching, missing, extra) and local values typed in the
+    preview.
+
 ## Measurements
 
 - **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in

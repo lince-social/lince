@@ -6,7 +6,7 @@ its date picker, threads with message content, communication, and the ontology, 
 parity list (`PARITY.md`; status tables at its end, rounds 1 and 3); how it does it, and every departure
 from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measurements).
 
-## State (27 November, end of round 3)
+## State (27 November, round 4)
 
 | Tool | Module | State |
 | --- | --- | --- |
@@ -19,8 +19,8 @@ from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measu
 | Communication | `src/communication.rs` | the call bar and the call window without media (B-51); tested |
 | Ontology | `src/ontology/` | six tabs; publishing and packages, wording, meanings, feature meanings, reduced knowledge sources (B-47–B-50); tested |
 | Calls (M) with media | — | blocked: media surfaces and audio are not on the core (queued by `main` as a core item) |
-
-Nothing of this crate is uncommitted after the commit that adds this file.
+| The adapter's answers | `crates/next/src/adapter/boards.rs`, `adapter/boards/` | round 4: every query, action, write, deletion and fetch of the boards answered in lince-next (below) |
+| A day for its host | `src/date_picker.rs` (`date_choice`) | round 4 (B-61): Records' creation form's date, through `lince_tool_hosts::DateChoice` |
 
 ## Round 3 in short (27 November)
 
@@ -97,15 +97,32 @@ Nothing of this crate is uncommitted after the commit that adds this file.
 - Tutorial operations (B-46): the strings in `notifications::OP_*`, `calendar::OP_OPEN_DATED`,
   `threads::OP_SEND`, `assertions::editor::OP_ASSERT`, `ontology::OP_*`.
 
-## The adapter (`crates/next/src/adapter/boards.rs`)
+## The adapter (`crates/next/src/adapter/boards.rs` and `adapter/boards/`)
 
-`main` let Boards edit it while the Backend boundary waits. **Nothing of round 3 is answered there yet**: the
-Program was factoring the computed-subscription machinery into `adapter/computed.rs` (boards.rs keeps the
-queries and answers, as a plug-in) and asked Boards to hold the file until that commit. Every new query falls
-back to "not answered yet" (the boards show it: a closed search says "Record search is disconnected.") and every
-new action to a refusal; nothing breaks. Next, in boards.rs: the mention search, `PostMessage` (with
-`mentions::encode`), message rows' new fields, `parts` writes, the attachment fetch, the ontology's
-inspections and actions, calls and membership, the timestamp rule.
+`main` let Boards edit it while the Backend boundary waits. **Round 4 answers every query, action, field
+write, deletion and fetch of round 3** (B-53–B-60), on the Program's `computed.rs` plug-in:
+
+| File | Contents |
+| --- | --- |
+| `boards.rs` | the plug-in (`Board`: a `BoardQuery` with the uid of the Record it names), the dispatch methods mod.rs calls (`boards_subscribe`, `boards_action`, `boards_write`, `boards_delete`, `boards_fetch`; `writes`, `deletes`, `attachment` say which), notices, assertions, completions, the calendar, Linguas and concepts |
+| `boards/threads.rs` | a Record's threads (`privacy`), a thread's messages (`parts`, `plan`, `tool`, `transcript`, `mentions`, `delivery`, `delivery_error`, private authors), the mention search, a posted message's body and parts, a `parts` write, an attachment's bytes, the date rule |
+| `boards/calls.rs` | a thread's calls (live participants asked of the coordinator, finished calls) and membership (Persons and admission, group members, contacts), membership row uids |
+| `boards/ontology.rs` | every active assertion, terms, definitions, history, publications, head search, knowledge sources, search and items, the nine inspections, the list writes, the deletions of notices, Linguas, concepts and terms |
+| `boards/live_tests.rs` | the computations and the engine's actions against a Cell in a temporary directory |
+| `boards/flow_tests.rs` | the adapter's own loop end to end: a message sent arriving with its mention linked and its attachment fetched, a calendar entry moving when its date is written (and a timestamp keeping its time), a notice deleted |
+
+**mod.rs** (not Boards' file) holds one line per arm, applied by `main` (round 4): Subscribe, Mutate (after
+Records' branch), Delete, Action and Fetch call the methods above; its old `board_action` and
+`board_subscribe` are gone. `rows.rs` keeps repeats in a message's `mentions` (main's one-off).
+
+Tests: `crates/tools-boards/scripts/cargo.sh` cannot run them (they are lince-next's); use the wrapper:
+`RUSTC_WORKSPACE_WRAPPER=…/lince-rustc-wrapper.sh CARGO_INCREMENTAL=0 crates/tools-boards/scripts/cargo.sh test -p lince-next --bin lince-next -- adapter::boards`
+(target `target/next-boards`; a commit's check from a clean snapshot goes to `target/next-boards-snap`
+only, 07 §4).
+
+Known limits: live call presence follows general changes only (no backend signal, B-56); a thread's
+messages and the ontology's lists are computed again on every fact batch while shown (a finer rule, as
+`effects.rs` has, is a next step).
 
 ## Made by Content under main's one-off (26 November, round 8; Boards paused)
 
@@ -114,12 +131,19 @@ inspections and actions, calls and membership, the timestamp rule.
 
 ## Next steps, in order
 
-1. The adapter in `adapter/boards.rs` after the Program's refactor (above).
-2. The streamed reply's cost (DECISIONS, round 3 measurements): update a growing block's text in place instead
-   of rebuilding its row, toward `05aa`'s 20–50 µs.
-3. The ontology's knowledge archives and imports, previews and saving (B-49); the pasted-package inspections'
-   tests.
-4. With the media core: calls (M21–M45), attachment audio and video, dictation; with clipboard images in
-   Content: "Paste image"; with the Fiote's catalogue as a query: an agent's commands.
-5. Waiting on others: the assertion view's parse and sort (assertion rows and ordering from the backend, B-15);
-   the Program's wiring of the boards (`main` queued it for the Program).
+1. (Done in round 4: the streamed reply, 31.0 µs per update, B-62; the panel's open and delete, a test
+   protocol artifact fixed by Content's C-130, measured within 10 % of 24 November's. Figures in DECISIONS,
+   session 5.) If long replies matter: Content's next step is a layout that resumes at the last line (its
+   C-128 notes: a 1,000-character paragraph costs about 61–67 µs per update in place on the double).
+2. (Done.)
+3. End to end, measured: `adapter/boards/flow_tests.rs` can carry an ignored measurement of a send to its
+   row and a date write to the calendar's patch (a draft is in the round's notes); run it under the lock.
+4. The adapter's finer rules: a thread's messages and the ontology's lists recompute on every fact batch
+   while shown; a rule on the result's members (as `effects.rs`) would skip unrelated batches.
+5. The ontology's knowledge archives and imports, previews and saving (B-49); the pasted-package
+   inspections' tests.
+6. With the media core: calls (M21–M45), attachment audio and video, dictation; with clipboard images in
+   Content: "Paste image"; with the Fiote's catalogue as a query: an agent's commands; with a presence
+   signal from the call coordinator: live participants as they change (B-56).
+7. Waiting on others: the assertion view's parse and sort (assertion rows and ordering from the backend,
+   B-15).

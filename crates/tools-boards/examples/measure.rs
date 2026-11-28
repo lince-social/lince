@@ -58,6 +58,19 @@ fn timed(d: &mut StageDouble) -> (f64, u64) {
     ((d.content_ns - c0) as f64 / 1e3, d.c.w.rt.stats.runs - r0)
 }
 
+/// Content's work counters: nodes built, layouts, text layouts, chunks and primitives encoded.
+fn work(d: &StageDouble) -> [u64; 5] {
+    let s = &d.c.w.stats;
+    [s.nodes_built, s.layouts, s.text_layouts, s.chunks_encoded, s.prims_encoded]
+}
+
+/// The work done since `before`, per event over `events`.
+fn work_line(name: &str, d: &StageDouble, before: [u64; 5], events: usize) {
+    let now = work(d);
+    let per = |i: usize| (now[i] - before[i]) as f64 / events.max(1) as f64;
+    println!("{name}: per event {:.1} nodes built, {:.1} layouts, {:.1} text layouts, {:.1} chunks and {:.1} primitives encoded", per(0), per(1), per(2), per(3), per(4));
+}
+
 fn stats(mut v: Vec<f64>) -> (f64, f64) {
     v.sort_by(|a, b| a.total_cmp(b));
     (v[v.len() / 2], v[v.len() - 1] - v[0])
@@ -180,6 +193,7 @@ fn threads() {
     d.pump();
     let mut body = String::from("Let me look.\n\nFirst, the **plan**: three steps.\n\nThen");
     let (mut grow, mut runs_grow) = (Vec::new(), 0);
+    let before = work(&d);
     for k in 0..60 {
         body.push_str(&format!(" word{k}"));
         let p = Patch { record: 2000, rev: rev + 1, field: common::field("body"), value: Value::Text(body.as_str().into()) };
@@ -190,6 +204,7 @@ fn threads() {
         runs_grow = runs_grow.max(r);
     }
     report("threads: a streamed reply growing by a word (one body patch)", grow, Some(runs_grow));
+    work_line("threads: a streamed reply growing by a word", &d, before, 60);
     // Keystrokes in the composer: the draft kept, the mention check.
     click(&mut d, Role::TextInput, "Message");
     let (mut keys, mut runs_keys) = (Vec::new(), 0);
@@ -256,18 +271,23 @@ fn main() {
     }
     // Opening the panel over the full log, then deleting the newest notice from it.
     let (mut open, mut delete) = (Vec::new(), Vec::new());
+    let (mut opened, mut deleted) = ([0u64; 5], [0u64; 5]);
     for _ in 0..20 {
         let bell = d.find(Role::Button, "Notifications (63)").or_else(|| d.find(Role::Button, "Notifications (62)")).expect("the bell");
         let r = d.node_rect(bell).unwrap();
-        let c0 = d.content_ns;
+        let (c0, w0) = (d.content_ns, work(&d));
         d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]);
         open.push((d.content_ns - c0) as f64 / 1e3);
+        let w1 = work(&d);
+        (0..5).for_each(|i| opened[i] += w1[i] - w0[i]);
         let all = d.c.access.as_ref().map(|a| a.find_all(Role::Button, "Delete notification")).unwrap_or_default();
         let del = all.into_iter().filter(|n| d.visible(*n)).min_by(|a, b| d.node_rect(*a).unwrap()[1].total_cmp(&d.node_rect(*b).unwrap()[1])).expect("a card");
         let r = d.node_rect(del).unwrap();
-        let c0 = d.content_ns;
+        let (c0, w0) = (d.content_ns, work(&d));
         d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]);
         delete.push((d.content_ns - c0) as f64 / 1e3);
+        let w1 = work(&d);
+        (0..5).for_each(|i| deleted[i] += w1[i] - w0[i]);
         // The backend confirms the deletion and a new notice replaces it; the panel closes.
         let gone = d.c.w.store.out.iter().rev().find_map(|q| if let lince_content::bus::Request::Delete { record, .. } = q { Some(*record) } else { None }).unwrap();
         let Some(at) = d.c.w.store.subs[&SUB].keys.iter().position(|k| *k == gone).map(|i| i as u32) else {
@@ -286,6 +306,9 @@ fn main() {
     }
     report("notifications: a new notice (toast, badge, eviction)", arrive, Some(runs_arrive));
     report("notifications: a repeat (one count patch)", repeat, Some(runs_repeat));
+    let n = open.len();
     report("notifications: opening the panel over 63 notices", open, None);
     report("notifications: deleting a notice from the panel", delete, None);
+    println!("notifications: opening the panel: per event {:?} (nodes built, layouts, text layouts, chunks, primitives)", opened.map(|x| x / n as u64));
+    println!("notifications: deleting a notice: per event {:?} (nodes built, layouts, text layouts, chunks, primitives)", deleted.map(|x| x / n as u64));
 }

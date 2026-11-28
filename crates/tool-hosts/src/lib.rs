@@ -59,6 +59,20 @@ pub trait AssertionDraftHandle {
 #[derive(Clone)]
 pub struct DatePicker(pub Rc<dyn Fn(&mut World, NodeIdx, RecordId, bool)>);
 
+/// The date picker giving a day to its host (Boards' B-61), for a date field whose Record does not
+/// exist yet (Records' creation form): `(world, parent, name, current, chosen)` builds a "▦" button
+/// named `name` under `parent`; its month popup opens on the day `current` gives (else this month),
+/// gives the day clicked (days since 1970-01-01) to `chosen` and closes. Nothing is written.
+#[derive(Clone)]
+#[allow(clippy::type_complexity, reason = "the call's shape is the key")]
+pub struct DateChoice(pub Rc<dyn Fn(&mut World, NodeIdx, &str, Rc<dyn Fn(&mut World) -> Option<i32>>, Rc<dyn Fn(&mut World, i32)>)>);
+
+impl std::fmt::Debug for DateChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DateChoice")
+    }
+}
+
 /// Boards' threads of a Record (T1–T91), hosted by the full Record view (RV47): `(world, parent,
 /// record)` builds them under `parent`; their queries belong to `parent`'s item.
 #[derive(Clone)]

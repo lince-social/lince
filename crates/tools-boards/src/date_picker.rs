@@ -12,6 +12,10 @@
 //!
 //! The backend places a date on the field: a date written to a field that holds a timestamp keeps
 //! its local time on the new day (the adapter's rule, DECISIONS B-52).
+//!
+//! **A day for its host** ([`date_choice`], B-61): the same popup for a field whose Record does not
+//! exist yet (Records' creation form): it opens on the day the host gives, gives the day clicked
+//! back to the host and closes; nothing is written.
 
 use crate::date::{civil_from_days, days_from_civil, days_in_month, iso, month_index, month_of_index, weekday};
 use crate::kit;
@@ -64,11 +68,20 @@ fn held(w: &mut World, record: RecordId, f: Option<FieldId>) -> Held {
     }
 }
 
+/// The day a host keeps, read when the popup opens and while it shows.
+pub type Current = Rc<dyn Fn(&mut World) -> Option<i32>>;
+/// What a host does with the day clicked (days since 1970-01-01).
+pub type Chosen = Rc<dyn Fn(&mut World, i32)>;
+
+/// What a picker edits: a Record's date fields, or a day its host keeps.
+enum Target {
+    Record { record: RecordId, start: Option<FieldId>, due: Option<FieldId> },
+    Host { current: Current, chosen: Chosen },
+}
+
 /// One picker's state, made when it opens.
 struct Picker {
-    record: RecordId,
-    start: Option<FieldId>,
-    due: Option<FieldId>,
+    target: Target,
     which: Signal<DateEnd>,
     /// The shown month, as a month index.
     month: Signal<i32>,
@@ -76,6 +89,21 @@ struct Picker {
     chooser: Signal<Option<bool>>,
     note: Signal<Arc<str>>,
     today: i32,
+    /// The popup's item, once it is built (a host's day closes it).
+    item: std::cell::Cell<Option<lince_content::vocab::ItemId>>,
+}
+
+impl Picker {
+    /// What field `end` holds (a host keeps one day, shown as the start).
+    fn held(&self, w: &mut World, end: DateEnd) -> Held {
+        match &self.target {
+            Target::Record { record, start, due } => held(w, *record, if end == DateEnd::Start { *start } else { *due }),
+            Target::Host { current, .. } => match (end, current(w)) {
+                (DateEnd::Start, Some(d)) => Held::Day(d),
+                _ => Held::Empty,
+            },
+        }
+    }
 }
 
 /// A "▦" button opening the picker of `record`'s dates on the `which` field (C58).
@@ -93,16 +121,31 @@ pub fn date_button(w: &mut World, parent: NodeIdx, record: RecordId, which: Date
 /// Opens the picker for control `anchor` (C59, C60): one per Record row; opening it from either
 /// field shows that field's month, or the current month.
 pub fn open(w: &mut World, anchor: NodeIdx, record: RecordId, which: DateEnd) {
+    let (start, due) = (w.schema.id("start_date"), w.schema.id("due_date"));
+    show(w, anchor, Target::Record { record, start, due }, which);
+}
+
+/// A "▦" button named `name` that opens the month popup on the day `current` gives (else this
+/// month) and gives the day clicked to `chosen`, then closes (B-61): the picker of a field whose
+/// Record does not exist yet, reached by its host through the Program as [`date_button`] is.
+pub fn date_choice(w: &mut World, parent: NodeIdx, name: &str, current: Current, chosen: Chosen) -> NodeIdx {
+    let b = kit::button(w, parent, "▦", move |_| {});
+    w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), ..Default::default() });
+    w.on_click(b, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, node| show(w, node, Target::Host { current: current.clone(), chosen: chosen.clone() }, DateEnd::Start))));
+    b
+}
+
+/// Opens the popup of `target` for control `anchor`, on the edited field's month or this one.
+fn show(w: &mut World, anchor: NodeIdx, target: Target, which: DateEnd) {
     let today = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| (d.as_secs() / 86_400) as i32);
-    let start = w.schema.id("start_date");
-    let due = w.schema.id("due_date");
-    let shown = match held(w, record, if which == DateEnd::Start { start } else { due }) {
+    let root = w.rt.root();
+    let p = w.within(root, |w| Rc::new(Picker { target, which: w.signal(which), month: w.signal(0), chooser: w.signal(None), note: w.signal(Arc::from("")), today, item: std::cell::Cell::new(None) }));
+    let shown = match p.held(w, which) {
         Held::Day(d) => d,
         _ => today,
     };
     let (y, m, _) = civil_from_days(shown);
-    let root = w.rt.root();
-    let p = w.within(root, |w| Rc::new(Picker { record, start, due, which: w.signal(which), month: w.signal(month_index(y, m)), chooser: w.signal(None), note: w.signal(Arc::from("")), today }));
+    w.set(p.month, month_index(y, m));
     let p2 = p.clone();
     let build: lince_content::world::Builder = Rc::new(move |w: &mut World, item, root| content(w, item, root, &p2));
     let back = anchor;
@@ -115,6 +158,7 @@ pub fn open(w: &mut World, anchor: NodeIdx, record: RecordId, which: DateEnd) {
 }
 
 fn content(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, p: &Rc<Picker>) {
+    p.item.set(Some(item));
     let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(4.0), Visual { fill: kit::SURFACE, border: 2.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None });
     w.semantics(col, Semantics { role: Role::Dialog, name: Some("Calendar".into()), ..Default::default() });
     // The header (C62): "‹" year "›" "‹" month "›" "×".
@@ -151,13 +195,14 @@ fn content(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, p: 
     named(w, head, "›", "Next month", step(1, p));
     let x = kit::button(w, head, "×", move |w| popup::close(w, item));
     w.semantics(x, Semantics { role: Role::Button, name: Some("Close calendar".into()), ..Default::default() });
-    // C63: one button per field; the edited one on the accent background.
+    // C63: one button per field; the edited one on the accent background (a host's day has one
+    // field, its own).
     let fields = kit::row(w, col, 6.0);
-    for end in [DateEnd::Start, DateEnd::Due] {
+    let ends: &[DateEnd] = if matches!(p.target, Target::Record { .. }) { &[DateEnd::Start, DateEnd::Due] } else { &[] };
+    for &end in ends {
         let p2 = p.clone();
         let b = kit::bound_button(w, fields, &format!("Choose {} date", end.word()), move |w| {
-            let f = if end == DateEnd::Start { p2.start } else { p2.due };
-            let shown = match held(w, p2.record, f) {
+            let shown = match p2.held(w, end) {
                 Held::Day(d) => iso(d),
                 Held::Empty => "yyyy-mm-dd".into(),
                 Held::Invalid => "Invalid date".into(),
@@ -183,6 +228,7 @@ fn content(w: &mut World, item: lince_content::vocab::ItemId, root: NodeIdx, p: 
         Some(false) => years(w, body, &p2),
         None => grid(w, body, &p2),
     });
+    // Escape closes it, on day buttons built later too (lince-controls 12c82bfd).
     popup::escape_closes(w, col, Rc::new(move |w: &mut World| popup::close(w, item)));
 }
 
@@ -234,7 +280,7 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
     let (y, m) = month_of_index(month);
     let n = days_in_month(y, m) as i32;
     let lead = weekday(first) as i32;
-    let (start, due) = (held(w, p.record, p.start), held(w, p.record, p.due));
+    let (start, due) = (p.held(w, DateEnd::Start), p.held(w, DateEnd::Due));
     let (lo, hi) = match (start, due) {
         (Held::Day(a), Held::Day(b)) => (a, b),
         (Held::Day(a), _) => (a, a),
@@ -264,13 +310,24 @@ fn grid(w: &mut World, body: NodeIdx, p: &Rc<Picker>) {
 /// A day click (C65, C66 changed): the edited field takes the day at once; a start after the end
 /// or an end before the start is refused, in the popup.
 fn choose(w: &mut World, p: &Rc<Picker>, d: i32) {
+    let (record, start, due) = match &p.target {
+        Target::Record { record, start, due } => (*record, *start, *due),
+        Target::Host { chosen, .. } => {
+            // A host's day: given back, the popup closed (B-61).
+            let chosen = chosen.clone();
+            if let Some(item) = p.item.get() {
+                popup::close(w, item);
+            }
+            return chosen(w, d);
+        }
+    };
     let which = w.peek(p.which).unwrap_or(DateEnd::Start);
     let (this, other) = match which {
-        DateEnd::Start => (p.start, p.due),
-        DateEnd::Due => (p.due, p.start),
+        DateEnd::Start => (start, due),
+        DateEnd::Due => (due, start),
     };
     let Some(f) = this else { return };
-    let other_day = match w.untrack(|w| held(w, p.record, other)) {
+    let other_day = match w.untrack(|w| held(w, record, other)) {
         Held::Day(x) => Some(x),
         _ => None,
     };
@@ -280,7 +337,7 @@ fn choose(w: &mut World, p: &Rc<Picker>, d: i32) {
         _ => {}
     }
     w.set(p.note, Arc::from(""));
-    let id = w.mutate(p.record, f, Value::Date(d));
+    let id = w.mutate(record, f, Value::Date(d));
     let note = p.note;
     w.on_receipt(id, move |w, result| {
         if let Err(e) = result {

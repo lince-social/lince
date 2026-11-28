@@ -473,3 +473,42 @@ fn private_conversations_name_authors_hide_edit_and_show_delivery() {
     d.click(Role::Button, "Delete message").unwrap();
     d.wait(Wait::Visible(Role::Label, "Delete this retained Message on your devices? This cannot erase the other person's copy.".into()), 3).unwrap();
 }
+
+/// The visible texts of the labels of item 1 that contain `needle`.
+fn labels_with(d: &StageDouble, needle: &str) -> Vec<String> {
+    d.c.w.rows.text.values().map(|t| t.text.to_string()).filter(|t| t.contains(needle)).collect()
+}
+
+#[test]
+fn a_streamed_reply_grows_in_place_and_is_made_again_only_when_it_must() {
+    let (mut d, b) = common::setup();
+    place_with(&mut d, &b, vec![row(201, &[("head", t("Thread 1"))])], vec![message(305, "Fiote", "Let me look.\n\nThe answer", "writing")]);
+    let mut rev = 1;
+    let mut grow = |d: &mut StageDouble, body: &str, state: Option<&str>| {
+        patch(d, MESSAGES, rev, 1, 305, "body", t(body));
+        rev += 1;
+        if let Some(s) = state {
+            patch(d, MESSAGES, rev, 1, 305, "message_state", t(s));
+            rev += 1;
+        }
+        d.pump();
+    };
+    // `05aa`, C-128: a word more updates the open last block in place: nothing is made.
+    let built = d.c.w.stats.nodes_built;
+    grow(&mut d, "Let me look.\n\nThe answer is", None);
+    grow(&mut d, "Let me look.\n\nThe answer is **forty-two**", None);
+    assert_eq!(d.c.w.stats.nodes_built, built, "the growing block is updated in place");
+    assert_eq!(labels_with(&d, "The answer"), ["The answer is forty-two"]);
+    assert_eq!(labels_with(&d, "Let me look"), ["Let me look."], "the first block stays");
+    // A new paragraph: the old last block gets a row of its own, the new one takes the tail's.
+    grow(&mut d, "Let me look.\n\nThe answer is **forty-two**\n\nWhy", None);
+    assert_eq!(labels_with(&d, "The answer"), ["The answer is forty-two"]);
+    assert_eq!(labels_with(&d, "Why"), ["Why"]);
+    // Another kind of block, then the writing's end: the last block is made again each time.
+    grow(&mut d, "Let me look.\n\nThe answer is **forty-two**\n\n# Why", None);
+    assert_eq!(labels_with(&d, "Why"), ["Why"]);
+    let built = d.c.w.stats.nodes_built;
+    grow(&mut d, "Let me look.\n\nThe answer is **forty-two**\n\n# Why", Some("finished"));
+    assert!(d.c.w.stats.nodes_built > built, "made again outside its own chunk once finished");
+    assert_eq!(labels_with(&d, "Let me look"), ["Let me look."]);
+}

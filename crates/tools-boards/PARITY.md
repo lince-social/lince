@@ -1082,3 +1082,20 @@ Rows changed since round 1; the rest of the round-1 table stands.
 | O | O28–O30, O33, O34 (export fills the field), O29 (reserved Local), O31 (adopting a package), O62, O63 (context, restore), O64 (preview and apply), O67–O71 (search, sources, item, keep) | O27 (the rest of the buttons: inspect pasted package, inspect and add translations), O32, O35, O36, O51, O56, O58 (its uses), O63 (the other wording choices) | O66 and O71's archives, imports, storage, previews and saving (B-49) | O31 (adopted into this Cell's Organ, B-48) |
 | M | M1, M4, M5, M6, M8 changed, M9 (one window), M10 (header, show / hide), M11, M17 changed, M18, M46 changed, M47, M48 changed, M49 changed | M7 changed (presence as rows), M13 (the group name field), M15, M50 changed ("Refresh membership" re-issues) | M12 (sources, devices, tiles), M14, M16, M19–M45, M51–M54, M58 (media core, B-51) | M2, M3, M57 |
 | C (picker) | C58, C60, C63, C65 changed, C66 (start after end), C40 (the picker's year chooser), C68 ("×") | C59 (placed by the Stage beside its control), C61, C62, C64, C67 changed (no event leaves the popup), C69 | — | C65 (a timestamp keeps its local time: the adapter's rule, B-52) |
+
+## Status after round 4 (27 November): the adapter answers
+
+Round 4 connects the round-3 boards to the backend in lince-next (`crates/next/src/adapter/boards*`, DECISIONS
+B-53–B-61). "End to end" lines are checked through the adapter's own loop and a Cell, with the requests the
+boards make (`adapter/boards/flow_tests.rs`); "against the Cell" lines by the adapter's computations and the
+engine's actions in a temporary database (`adapter/boards/live_tests.rs`); the Content side of each is the
+boards' own suites above.
+
+| Tool | End to end | Against the Cell | Answered, not yet checked | Still waiting |
+| --- | --- | --- | --- | --- |
+| T | T7 (the message list), T13/T61/T62 (a mention sent as a link and its Record named), T37 (a send with content parts), T71 (an attachment's bytes) | T6 (threads; T80's privacy), T14 (plan), T15 (parts), T57 (the mention search's ranking), T67 (a step's status written back), T73, T74 (tool call and transcript thread) | T69 (a question's answer: the engine checks the responder), T81 (private authors), T82 (delivery stages), T76 (Stop) | T49, T55, T63, T72 (audio, video), T77–T79 (as round 3) |
+| N | N38 changed (a notice deleted leaves the log: the deletion was refused in lince-next before round 4) | — | N34–N37 (served since round 2) | — |
+| C | C13 (an entry moves when its Record's date is written), C65 (a timestamp keeps its time and offset, B-52, B-60) | C65 (the stored value) | — | — |
+| M | — | M15, M18 (Persons, admission), M5–M6 (no live call, no history yet) | M7 changed (presence: general changes only, B-56), M46–M49 (writes: admit, revoke, remove; InviteGroup) | M12, M14, M16, M19–M45, M51–M54, M58 (media core) |
+| O | — | O28–O30, O33 (publish, list, inspect, withdraw), O34 (export, preview), O54, O55 (definitions, terms; a term renamed), O58 (a meaning's origin), O63 (terminology), O64 (a feature, a reviewed change), O65 (history), O67–O70 (head search, sources, search, item), O45 changed (a parent link written) | O31, O32, O35, O36 (adopting, pasted packages, importing), O51, O62 (context, language), O56 (a new meaning), O71 (keep a reference), the term and Lingua deletions | O66's archives and imports (B-49) |
+| C (picker) | — | — | B-61: a day for its host (Records' creation form), tested on the double | — |

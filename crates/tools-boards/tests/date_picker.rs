@@ -67,3 +67,41 @@ fn the_picker_shows_the_fields_month_and_a_day_click_writes_the_field_at_once() 
     d.pump();
     assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::ClosePopup { .. })), "the popup closes");
 }
+
+#[test]
+fn a_hosts_picker_gives_the_day_clicked_back_and_writes_nothing() {
+    use lince_tools_boards::date_picker::date_choice;
+    use std::cell::Cell;
+    let (mut d, _b) = common::setup();
+    let kept: Rc<Cell<Option<i32>>> = Rc::new(Cell::new(Some(days_from_civil(2026, 3, 14))));
+    let k = kept.clone();
+    d.w().add_item(1, "Form", Rc::new(move |w: &mut World, _, root| {
+        let (k1, k2) = (k.clone(), k.clone());
+        date_choice(w, root, "Choose date and time", Rc::new(move |_| k1.get()), Rc::new(move |_, day| k2.set(Some(day))));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 80.0], Lod::Live);
+    d.pump();
+    d.attach();
+    // B-61: it opens on the host's day, with no field buttons; a day click goes back to the host.
+    d.click(Role::Button, "Choose date and time").unwrap();
+    place_popups(&mut d);
+    d.wait(Wait::Visible(Role::Button, "Choose month".into()), 3).unwrap();
+    assert_eq!(d.c.w.text_of(d.find(Role::Button, "Choose month").unwrap()).as_deref(), Some("March"));
+    assert!(d.find(Role::Button, "Choose Start date").is_none(), "a host's day has no field buttons");
+    // Escape on a day button made after the popup opened (another month) closes it too.
+    d.click(Role::Button, "Next month").unwrap();
+    d.click(Role::Button, "Previous month").unwrap();
+    let day = d.find(Role::Button, "Select 2026-03-05").unwrap();
+    d.w().set_focus(Some(day));
+    d.press(lince_content::text::keys::keysym::ESCAPE);
+    d.pump();
+    assert!(std::mem::take(&mut d.shell).iter().any(|r| matches!(r, ShellRequest::ClosePopup { .. })), "Escape closes it");
+    d.click(Role::Button, "Choose date and time").unwrap();
+    place_popups(&mut d);
+    d.wait(Wait::Visible(Role::Button, "Select 2026-03-20".into()), 3).unwrap();
+    d.click(Role::Button, "Select 2026-03-20").unwrap();
+    d.pump();
+    assert_eq!(kept.get(), Some(days_from_civil(2026, 3, 20)));
+    assert!(!d.c.w.store.out.iter().any(|r| matches!(r, Request::Mutate { .. })), "nothing written");
+    assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::ClosePopup { .. })), "the popup closes");
+}

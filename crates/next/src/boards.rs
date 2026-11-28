@@ -386,6 +386,10 @@ fn install_hosts(w: &mut World, boards: &Boards) {
         use lince_tools_boards::date_picker::{DateEnd, date_button};
         date_button(w, parent, record, if due { DateEnd::Due } else { DateEnd::Start });
     }))));
+    // A day for a date field whose Record does not exist yet (B-61), given back to its host.
+    w.set_ext(Rc::new(lince_tool_hosts::DateChoice(Rc::new(|w: &mut World, parent, name: &str, current: lince_tools_boards::date_picker::Current, chosen: lince_tools_boards::date_picker::Chosen| {
+        lince_tools_boards::date_picker::date_choice(w, parent, name, current, chosen);
+    }))));
     // A Record's threads (T1–T91) in the full Record view (RV47); a view built again (its
     // item released and shown again) opens the same two subscriptions again, so they resume.
     let (outbox, drafts) = (boards.outbox(), boards.drafts());

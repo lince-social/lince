@@ -291,6 +291,23 @@ workstream delivers; **reading**: a choice between possible readings.
   the adapter writes the new day with the old time and offset. Not built: following the field as it moves while
   open (the Stage keeps a popup by its control), closing with its row (the popup closes with its control's item).
 
+## Round 4: a day for a host, the streamed reply
+
+- **B-61 — The date picker can give a day to its host** (Records' request, through `main`):
+  `date_picker::date_choice(w, parent, name, current, chosen)` is the same popup for a field whose
+  Record does not exist yet (Records' creation form, "Date / time"): it opens on the day `current`
+  gives (else this month), shows no field buttons, gives the day clicked to `chosen` and closes;
+  nothing is written. Hosts reach it through the Program as `lince_tool_hosts::DateChoice`, as the
+  Record fields reach `date_button` (B-52). The host keeps the time of day.
+- **B-62 — A streamed reply's growing block is updated in place** (round 3's next step, on Content's
+  C-126 and C-128): a body is cut again with `markdown::recut` from the text it was last cut from (only
+  the open last block is cut again; the earlier blocks keep their ids); the blocks are keyed by id
+  except the last, keyed by the tail's key, so its row stays while only its text grows and
+  `World::md_block_update` shows the new text, colours and faces in it; while the reply is written
+  its row is a chunk of its own (`md_block_owned`), so an update re-encodes that block alone. A block
+  that cannot be updated (another kind) or the writing's end makes it again under a new generation of
+  the tail's key.
+
 ## Needs sent to `main` (with the local stand-in used meanwhile)
 
 Recorded as they are sent; each names the capability, its owner and the stand-in.
@@ -363,6 +380,30 @@ computations. A streamed reply's update costs about 130 µs, above `05aa`'s 20�
 rebuilt (its rows made again, the paragraph shaped and broken whole); updating that block's text in place is
 the next step (HANDOFF). Opening and deleting in the notification panel are about 1.5× session 2's (24
 November, a different Content and load); not investigated this round.
+
+**Round 4 (27 November, 23:24, session 5)**, the fast profile, three runs each under the lock, interleaved
+with 24 November's build (a clean snapshot of 4df8e53f with the same work counters,
+`target/next-boards/bins/measure-4df8e53f`; today's `measure-shared-r4`, its tree beside it), results in
+`target/next-boards/measure/20261127-232423-ab/`. **Conditions:** quiet (no compile for 30 s), load average
+4.9–14.6 falling, package 82–83 °C, CPU 0.4–4.1 GHz. Median of the run medians (range of the run medians);
+work per event from Content's counters (nodes built, layouts, text layouts, chunks, primitives encoded):
+
+| Event | 24 Nov build | Today | Work today |
+| --- | --- | --- | --- |
+| Threads: a streamed reply growing by a word (B-62: recut, the tail updated in place in its own chunk) | — | 31.0 µs (30.3–33.6); round 3: 130.8 µs | 0.1, 1, 1, 1.1, 184 (round 3: 2, 1, 1, 1, 229) |
+| Threads: a keystroke in the composer | — | 19.9 µs (18.8–22.1) | — |
+| Threads: a send | — | 189.2 µs (188.2–210.0) | — |
+| Threads: a mention search's 12 options arriving | — | 90.6 µs (70.8–142.5) | — |
+| Notifications: opening the panel over 63 notices | 245.0 µs (243.1–245.8) | 269.0 µs (260.5–270.0) | 127–129, 2, 56–57, 16, 1,950–1,993 (24 Nov: 132, 2, 58, 16, 2,043) |
+| Notifications: deleting a notice from the panel | 228.6 µs (227.3–235.3) | 236.0 µs (224.5–255.0) | 22–25, 3, 34–38, 11–12, 1,305–1,468 (24 Nov: 28, 4, 43, 13, 1,580) |
+
+Readings: the streamed reply is inside `05aa`'s 20–50 µs. **The panel's "1.5×" of round 3 was the test
+protocol's**: `StageDouble::attach()` attached the accessibility tree as a screen reader does, and since
+Content's C-117 that lays out every changed label again for its text runs (about 12 µs each), charged to every
+event; Content's C-130 makes `attach()` keep only the name index (`attach_reader()` keeps the reader). Measured
+together today, the panel costs what it cost on 24 November for the same work (within 10 %). With a real
+screen reader the runs still cost about 12 µs per changed label until Content reuses a label's layout for
+them. The round-3 figures above that include text layouts (the panel's, the send's) carried the same charge.
 
 Idle: no computation and no transaction (asserted in the notification tests); on the real Stage an idle scene
 composes no frame (`tests/null_stage.rs`).

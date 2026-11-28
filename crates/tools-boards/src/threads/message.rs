@@ -19,7 +19,7 @@ use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::vocab::{FileMode, FileScope};
 use lince_content::world::{FieldBinding, World};
 use serde_json::Value as J;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -28,6 +28,8 @@ const UNREADABLE: &str = "Message contents are unavailable or use an unsupported
 const TEXT_PREVIEW: usize = 16_384;
 /// The widest picture preview (T72).
 const IMAGE_WIDTH: f32 = 480.0;
+/// The key of a body's last block, less its generation (no block id is this large in practice).
+const TAIL: u64 = u64::MAX;
 
 /// How message bodies look.
 fn look(w: &World) -> MdLook {
@@ -211,39 +213,88 @@ fn body(w: &mut World, row: NodeIdx, r: RecordId, st: &Rc<St>) {
         }
         let look = look(w);
         let blocks: Signal<Arc<[Block]>> = w.signal(Arc::from([]));
+        // The text the blocks were cut from: a streamed reply's update cuts only its open last
+        // block again, the earlier ones keeping their ids (Content's `recut`, C-126).
+        let cut: Rc<RefCell<Arc<str>>> = Rc::default();
         let job: Rc<Cell<Option<lince_content::jobs::JobId>>> = Rc::default();
+        let c = cut.clone();
         w.effect(move |w| {
             let t = w.cell(r, b).display();
             if let Some(j) = job.take() {
                 w.cancel_job(j);
             }
             if t.len() <= markdown::INLINE_PARSE_BYTES {
-                let parsed = Arc::<[Block]>::from(markdown::parse(&t));
-                if w.peek(blocks).as_deref() != Some(&*parsed) {
+                let old = w.peek(blocks).unwrap_or_else(|| Arc::from([]));
+                let was = c.replace(t.clone());
+                let parsed = Arc::<[Block]>::from(if old.is_empty() || was.is_empty() { markdown::parse(&t) } else { markdown::recut(&was, &old, &t) });
+                if *old != *parsed {
                     w.set(blocks, parsed);
                 }
             } else {
-                let j2 = job.clone();
-                let id = w.job(move || Arc::<[Block]>::from(markdown::parse(&t)), move |w: &mut World, parsed: Arc<[Block]>| {
+                let (j2, c2) = (job.clone(), c.clone());
+                let src = t.clone();
+                let id = w.job(move || Arc::<[Block]>::from(markdown::parse(&src)), move |w: &mut World, parsed: Arc<[Block]>| {
                     j2.set(None);
+                    c2.replace(t);
                     w.set(blocks, parsed);
                 });
                 job.set(Some(id));
             }
         });
         let col = w.node(slot, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+        // The blocks keyed by id, but the last one by the tail's key: its row stays while only its
+        // text grows and is updated in place in a chunk of its own while the reply is written
+        // (Content's `md_block_update` and `md_block_owned`, C-128); a new generation of the key
+        // makes it again when it cannot be updated (another kind, or the writing ended).
+        let generation = w.signal(0u64);
+        let tail: Rc<Cell<NodeIdx>> = Rc::new(Cell::new(lince_content::rows::NIL));
+        let shown: Rc<RefCell<Option<(Block, bool)>>> = Rc::default();
+        let state = s.f.state;
+        let writing = move |w: &mut World| state.is_some_and(|f| &*w.cell(r, f).display() == "writing");
+        let (t2, s2) = (tail.clone(), shown.clone());
+        let look2 = look;
         kit::keyed(
             w,
             col,
-            move |w| w.with(blocks, |b| b.iter().map(|x| x.id).collect::<Vec<u64>>()),
-            move |w, parent, id| {
-                let block = w.peek(blocks).and_then(|b| b.iter().find(|x| x.id == id).cloned());
-                match block {
-                    Some(b) => w.md_block(parent, &b, &look, None),
+            move |w| {
+                let g = w.get(generation);
+                w.with(blocks, |b| b.iter().enumerate().map(|(i, x)| if i + 1 == b.len() { TAIL - g } else { x.id }).collect::<Vec<u64>>())
+            },
+            move |w, parent, key| {
+                let all = w.peek(blocks).unwrap_or_else(|| Arc::from([]));
+                if key == TAIL - w.peek(generation).unwrap_or(0) {
+                    let owned = w.untrack(|w| writing(w));
+                    let row = match all.last() {
+                        Some(b) if owned => w.md_block_owned(parent, b, &look2, None),
+                        Some(b) => w.md_block(parent, b, &look2, None),
+                        None => w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE),
+                    };
+                    t2.set(row);
+                    *s2.borrow_mut() = all.last().cloned().map(|b| (b, owned));
+                    return row;
+                }
+                match all.iter().find(|x| x.id == key) {
+                    Some(b) => w.md_block(parent, b, &look2, None),
                     None => w.node(parent, NodeKind::Box, LayoutStyle::default(), Visual::NONE),
                 }
             },
         );
+        w.effect(move |w| {
+            let now = w.with(blocks, |b| b.last().cloned());
+            let owned = writing(w);
+            w.untrack(|w| {
+                let was = shown.borrow().clone();
+                match (was, now) {
+                    (Some((was, o)), Some(now)) if o == owned && (was == now || w.md_block_update(tail.get(), &was, &now, &look)) => *shown.borrow_mut() = Some((now, owned)),
+                    // The keyed rows make the first block's row and drop the last one's.
+                    (None, _) | (_, None) => {}
+                    _ => {
+                        let g = w.peek(generation).unwrap_or(0);
+                        w.set(generation, g + 1);
+                    }
+                }
+            });
+        });
     });
 }
 

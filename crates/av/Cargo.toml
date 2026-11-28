@@ -10,12 +10,18 @@ description = "Media on the new interface core: one media thread per source, fra
 # exchange in `src/exchange.rs`. No engine, no GPU binding, no async runtime: the Stage and
 # Content never wait on anything here.
 
+[features]
+# The system's audio devices (`cpal`), behind the trait of `audio::device`. Off by default: tests
+# and measurements use the null device and never open a real one; the Program turns it on.
+device = ["dep:cpal"]
+
 [dependencies]
 lince-wire = { path = "../wire" }
 bytemuck = "=1.25.2"
 gif = "=0.14.2"
 rtrb = "=0.3.5"
 rustix = { version = "=1.1.6", features = ["event", "fs", "pipe", "process", "time"] }
+cpal = { workspace = true, optional = true }
 
 [dev-dependencies]
 # Tests only: the reference GIF decoder the compositor is checked against, and the virtual

@@ -189,6 +189,78 @@ workstream's part lands; **reading**: a choice between possible readings.
   `Player::position` reads the clock whenever the tool wants a number. Nothing is sent per
   frame. `Player::settle` and `Player::turns` exist for tests and measurements only.
 
+## Sound (`src/audio`)
+
+- **MD-20 — The mixer mixes interleaved stereo `f32` at 48 kHz, whatever the device** (gap: the
+  design names "the audio clock" and no format). One format for every voice means a source's
+  sound decoder is started once with fixed arguments, before any device is open, and a device
+  that closes and opens again with another format changes nothing for the sources. The device's
+  side converts on the way out, only where the device differs: channels mapped (one: the two
+  mixed; more than two: the first two), the rate changed by linear interpolation, samples
+  converted. The system's output is asked for the mixer's own format first, so on a sound
+  server the conversion is its (better) resampler's and this one is not used. A clip (a cue, a
+  recording, speech) is one channel at its own rate and is resampled as it plays, as the
+  product did.
+- **MD-21 — Devices are behind a trait and opened by one thread** (`audio::device::Backend`,
+  `audio::service`). A `cpal` stream cannot leave the thread that made it, and opening a device
+  can take tens of milliseconds: the audio thread (`av-audio`) is the only one that opens, holds
+  and closes devices, and nothing else ever waits for one. The system's devices are
+  `audio::system::System` behind the `device` feature (off by default, `cpal` 0.18.2 as the
+  lock has it); `audio::device::Null` is the only device tests and measurements use: `manual`
+  moves when the test's `Pump` moves it, on the test's clock; `paced` takes a buffer every 10 ms
+  on a thread, and is what sound plays to when no output works.
+- **MD-22 — A source with sound runs on its sound's clock, set by the device's callback**
+  (the hand-off's step 4; this replaces MD-12's rule for such sources). The sound of a file is a
+  second `ffmpeg` (`-vn`, `f32le`), read by the same media thread into a voice of the mixer: a
+  ring of half a second. With every buffer the device takes, the callback stores the voice's
+  `MediaClock`: "the first frame of this buffer is at `media` on the source's timeline and is
+  heard at `sounds_at`" (the callback's time plus the device's own delay). So the latch needs no
+  change: pictures follow what is heard, and the device's drift is absorbed buffer by buffer.
+  While the source stands (opened, paused, sought, ended) the media thread holds the clock at
+  the position and the callback takes nothing. It runs when the first sound is in the voice
+  (a twentieth of a second) and, where something shows it, the picture of its position is out;
+  a source with sound does not wait for a picture nothing shows ("picture decoding pauses;
+  audio continues", `05l` §2). Sound that has not arrived stops the clock (the pictures wait
+  with it); a mute is a gain of 0 with the clock running; after the last sample the clock runs
+  on by itself. When the callback starts the clock it wakes the media thread, which kicks the
+  consumer (a paused clock arms nothing, MD-17). A sound decoder that fails or gives nothing
+  for `stuck_after` is dropped with `Event::SoundFailed`, and the source plays on silent on the
+  media thread's clock; a file with sound alone has no picture (`Info::size` is `[0, 0]`) and
+  is as long as its sound.
+- **MD-23 — Two writers, one clock word: the callback's stores are guarded** (gap). The media
+  thread sets the clock at a pause, a seek and the end; the callback sets it with every buffer.
+  A buffer in flight when the user pauses or seeks must not put the old position back, so the
+  callback reads the clock's word before it mixes a voice and stores with a compare-and-swap
+  against it (`MediaClock::play_if`, `pause_if`): a store by the media thread in between wins.
+  If the pause came before the word was read, the callback sees "not playing" after its store
+  and puts the word back (`restore_if`). The media thread itself never reads the clock for the
+  position it stood the source at: it keeps that (`stand`), so a transient word cannot move a
+  decoder to a wrong place.
+- **MD-24 — The callback takes no lock, allocates nothing and frees nothing** (`04` thread
+  rules; gap for sound). Voices reach the Renderer through a ring and leave it through another;
+  the audio thread, woken for it, drops them and runs a clip's `on_end` there. Controls are
+  atomic words (gain, playing, the seek's cut as a seqlock). The Renderer's only writes outside
+  its own memory are the clocks, counters and at most one eventfd write per event (a writer
+  waiting for room, a clock started, a voice over). The microphone's capture function follows
+  the same rules.
+- **MD-25 — A device is open only while something sounds or listens** (the owner's priority:
+  the least resources). The output opens when the first sound needs it (a clip, or a voice that
+  plays) and closes two seconds after the last (`OUTPUT_IDLE_NS`, as a stream's rest); a paused
+  video keeps no device open. A microphone opens for its first consumer and closes with its
+  last. At rest the audio thread sleeps with no timer: its one deadline is the output's two
+  seconds. An output that cannot open or stops is reported (`AudioEvent::OutputFailed`, the
+  product's words) and sound plays to the paced null device, so voices still run and clips
+  still end; the system's device is tried again the next time one is needed or chosen.
+- **MD-26 — One acquisition of a microphone, a ring for each consumer** (`05l` §3 applied to
+  sound; the hand-off's step 5). The capture function writes what the device gives, mixed to
+  one channel at the device's rate, into every consumer's ring; a consumer that does not read
+  loses its own oldest sound and nobody else's (`Listener::lost`). A `Listener` is read by its
+  own thread (speech, a call) and may be woken; a `Take` is gathered by the audio thread
+  (woken when its one-second ring is half full) into one recording of at most 120 s
+  (`MAX_TAKE_SECONDS`, the product's limit), ended by `finish`, by its limit, or by its
+  microphone stopping (what it had is kept, then the reason is told). A take is a `Clip`: the
+  sound library's WAV files are the tools' (`sound/library.rs`, reused as it is).
+
 ## Tests
 
 - **MD-14 — Time in tests is a virtual clock; decoders are real** (as the Stage's DS-79). The

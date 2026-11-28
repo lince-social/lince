@@ -9170,6 +9170,7 @@ name = "lince-av"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "cpal 0.18.2",
  "gif",
  "image 0.25.10",
  "lince-stage",

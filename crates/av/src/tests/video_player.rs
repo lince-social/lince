@@ -235,3 +235,117 @@ fn closing_a_video_ends_its_decoder() {
     assert_eq!(decoders(&scratch, "close.mkv"), 0);
     assert!(screen.source.producer_gone());
 }
+
+#[test]
+fn a_video_with_sound_runs_by_what_its_voice_has_played() {
+    let scratch = Scratch::new("video-sound");
+    let path = make_video(&scratch, "sound.mkv", [32, 18], 10, 20, true);
+    // The test is the device: it takes each buffer when it says, and says when it is heard.
+    let (mixer, mut device) = crate::audio::Mixer::new();
+    let mut rig = Rig::open(Media::File(path), Options { sound: Some(mixer.clone()), ..Options::default() });
+    rig.screen.show(true, 1.0);
+    assert!(rig.ready().sound);
+    assert_eq!(rig.frame(), None);
+    // Its first picture and its first sound come from two decoders. Until both are there it
+    // stands at its start; then its voice plays, and the clock waits for the device.
+    published(&mut rig, 1);
+    rig.until("the first sound in the voice", |rig| {
+        rig.settle();
+        mixer.wanted()
+    });
+    assert_eq!((rig.player.position(), rig.frame()), (0, Some(0)));
+    // Each buffer the test takes is 100 ms of sound: it waits for the decoder to have given it.
+    let decoded = |rig: &mut Rig, frames: u64| rig.until("the sound decoder", |rig| rig.player.sound_written() >= frames);
+    decoded(&mut rig, 4_800);
+    let mut heard = vec![0.0f32; 4_800 * 2];
+    let now = rig.now();
+    device.render(&mut heard, now);
+    assert!(heard.iter().any(|s| s.abs() > 0.01), "the tone is in the mix");
+    rig.settle();
+    assert_eq!(rig.player.position(), 0, "the first sample is heard now");
+    // The next buffer is taken 100 ms later, and the device says it will be heard 30 ms after
+    // that: the source is where its sound is heard, 30 ms behind what was taken.
+    decoded(&mut rig, 9_600);
+    rig.clock.advance(100 * MS as u64);
+    let now = rig.now();
+    device.render(&mut heard, now + 30 * MS as u64);
+    assert_eq!(rig.player.position(), 70 * MS);
+    rig.clock.advance(30 * MS as u64);
+    published(&mut rig, 2);
+    assert_eq!((rig.player.position(), rig.frame()), (100 * MS, Some(100 * MS)), "the second picture with the sound of its time");
+    assert_eq!(frame_of(rig.screen.texel(0, 0), 20), Some(1));
+    // Muted, the sound is still taken and the clock still runs by it.
+    rig.player.set_muted(true);
+    rig.settle();
+    decoded(&mut rig, 14_400);
+    rig.clock.advance(70 * MS as u64);
+    let now = rig.now();
+    device.render(&mut heard, now);
+    assert!(heard.iter().all(|s| *s == 0.0), "unheard");
+    assert_eq!(rig.player.position(), 200 * MS);
+    // Paused, nothing is taken and the source stands, whatever the device does.
+    rig.player.pause();
+    rig.settle();
+    let stood = rig.player.position();
+    assert!(!mixer.wanted(), "a paused source does not keep the device open");
+    rig.clock.advance(500 * MS as u64);
+    let now = rig.now();
+    device.render(&mut heard, now);
+    assert_eq!(rig.player.position(), stood);
+    // A seek while paused: the sound of the old position is never heard, and the source runs
+    // from the new one when its picture and its sound are there.
+    rig.player.set_muted(false);
+    rig.player.seek(1_000 * MS);
+    rig.player.play();
+    rig.settle();
+    assert_eq!(rig.player.position(), 1_000 * MS);
+    rig.until("the sound of the new position", |rig| {
+        rig.settle();
+        rig.frame();
+        mixer.wanted()
+    });
+    let now = rig.now();
+    device.render(&mut heard, now);
+    rig.settle();
+    assert_eq!(rig.player.position(), 1_000 * MS);
+    rig.next();
+    assert_eq!(frame_of(rig.screen.texel(0, 0), 20), Some(10), "the picture of the new position");
+    rig.clock.advance(50 * MS as u64);
+    assert_eq!(rig.player.position(), 1_050 * MS);
+    assert!(rig.events().iter().all(|e| !matches!(e, Event::SoundFailed(_))), "{:?}", rig.events());
+}
+
+#[test]
+fn sound_alone_plays_without_a_picture_and_a_new_consumer_gets_the_picture_of_the_position() {
+    let scratch = Scratch::new("video-attach");
+    // Sound alone: a tone, no picture.
+    let tone = scratch.path("tone.flac");
+    let ffmpeg = crate::process::tool("ffmpeg").expect("ffmpeg in the development shell");
+    assert!(Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1"]).arg(&tone).status().expect("ffmpeg runs").success());
+    // Without a mixer there is nothing of it to play.
+    let mut rig = Rig::open(Media::File(tone.clone()), Options::default());
+    assert_eq!(rig.failed(), Error::Empty);
+    let (mixer, mut device) = crate::audio::Mixer::new();
+    let mut rig = Rig::open(Media::File(tone), Options { sound: Some(mixer.clone()), ..Options::default() });
+    let info = rig.ready();
+    assert_eq!((info.size, info.sound), ([0, 0], true));
+    rig.until("the sound in the voice", |rig| {
+        rig.settle();
+        mixer.wanted()
+    });
+    let mut heard = vec![0.0f32; 480 * 2];
+    let now = rig.now();
+    device.render(&mut heard, now);
+    rig.clock.advance(10 * MS as u64);
+    assert_eq!((rig.player.position(), rig.player.state()), (10 * MS, State::Playing));
+    // A video whose picture is shown by a new consumer: it starts whole, at the position.
+    let mut rig = playing(&scratch, "attach.mkv", 20, Options { paused: true, position: 500 * MS, ..Options::default() });
+    published(&mut rig, 1);
+    assert_eq!(rig.next(), Some(500 * MS));
+    rig.screen = Screen::new(rig.player.stream()).expect("a screen");
+    rig.screen.show(true, 1.0);
+    rig.settle();
+    assert_eq!(rig.frame(), None, "the new consumer sees the layout and grants memory");
+    rig.until("the picture again", |rig| rig.frame().is_some());
+    assert_eq!(frame_of(rig.screen.texel(0, 0), 20), Some(5));
+}

@@ -24,10 +24,20 @@
 //! slow start loses nothing, and a source never shown has not begun). Once it runs it runs on
 //! unseen; a source that fell behind (it was hidden, the machine was busy) repositions its
 //! decoder at the clock's position rather than showing what is already over.
+//!
+//! **Sound** (MD-22). A source with sound and a mixer to play it through writes its sound into a
+//! voice of the mixer: a second decoder, so the pictures can stop while the sound goes on. The
+//! clock is then the sound's. While the source stands (opened, paused, sought, at its end) this
+//! thread holds the clock at the position; when it runs, the mixer's device callback stores the
+//! clock with every buffer it takes, so the pictures follow what is heard. It starts to run when
+//! the first sound is in the voice and, where something shows it, the picture of its position
+//! is out. Sound that fails leaves the source playing silent on this thread's clock.
 
+use crate::audio::mixer::ROOM_FRAMES;
+use crate::audio::{RATE, VoiceWriter};
 use crate::error::Error;
 use crate::exchange::{Layout, MediaClock, MediaNs, Memory, StreamWriter};
-use crate::ffmpeg::{FfmpegEngine, Input, MAX_POSITION};
+use crate::ffmpeg::{FfmpegEngine, FfmpegSound, Input, MAX_POSITION, Pumped};
 use crate::gif::GifEngine;
 use crate::player::{Command, Event, Events, Info, Media, Options, Shared, State};
 use lince_wire::sync::{Receiver, Wake};
@@ -44,6 +54,41 @@ pub const STUCK_NS: Ns = 10_000_000_000;
 /// How long a decoder in the middle of writing a frame is left to fill its pipe (a megabyte is
 /// copied in well under this).
 pub const SOON_NS: Ns = 300_000;
+
+/// Sound in its voice before a source with sound starts to run: a twentieth of a second.
+pub const PRIME_FRAMES: usize = RATE as usize / 20;
+
+/// What the sound waits for before more can be written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SoundWait {
+    Nothing,
+    /// Its decoder's pipe is empty.
+    Pipe,
+    /// Its voice is full.
+    Room,
+}
+
+/// A source's sound: its decoder and its voice in the mixer.
+struct Sound {
+    decoder: FfmpegSound,
+    voice: VoiceWriter,
+    /// The decoder must be positioned where the source stands before its next sample (the
+    /// start, a seek).
+    jump: bool,
+    /// The sound from the position on is all in the voice.
+    done: bool,
+    wait: SoundWait,
+    /// Since when the decoder has been asked for sound and given none.
+    waiting_since: Option<Ns>,
+}
+
+/// What a turn did about the sound.
+enum SoundTurn {
+    Idle,
+    /// Something was done: look again.
+    Again,
+    Failed(String),
+}
 
 /// What a decoder gave when asked for its next frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,18 +140,27 @@ pub(crate) struct Ends {
 
 enum Flow {
     Again,
-    Sleep { deadline: Option<Ns>, decoder: bool },
+    /// Sleeps until the wake, the deadline, and — where it is waited for — the picture
+    /// decoder's or the sound decoder's output.
+    Sleep { deadline: Option<Ns>, decoder: bool, sound: bool },
     Exit,
 }
 
 struct Run {
+    /// The pictures' decoder; `None`: the source has no picture (sound alone), or it failed.
     engine: Option<Box<dyn Engine>>,
+    sound: Option<Sound>,
     writer: StreamWriter,
     commands: Receiver<Command>,
     wake: Arc<Wake>,
     shared: Arc<Shared>,
     events: Events,
     clock: Arc<MediaClock>,
+    /// Where this thread stood the source (it opened, paused, sought, ended): the clock is
+    /// this thread's and holds this. `None`: the source runs and the clock tells where it is.
+    stand: Option<MediaNs>,
+    volume: f32,
+    muted: bool,
     /// What the user asked for: playing, or standing still.
     playing: bool,
     /// The media's length on its own timeline, once known.
@@ -117,7 +171,8 @@ struct Run {
     exhausted: bool,
     /// No frame of the position the source stands at has been published yet.
     still_owed: bool,
-    /// The clock starts when the next frame is published.
+    /// The source runs as soon as what it starts with is ready (the frame of its position, the
+    /// first sound).
     rolling: bool,
     /// The decoder must be positioned at the clock's position before its next frame (a seek).
     jump: bool,
@@ -149,12 +204,16 @@ pub(crate) fn run(media: Media, options: Options, ends: Ends) {
     let clock = shared.clock.clone();
     let mut run = Run {
         engine: None,
+        sound: None,
         writer,
         commands,
         wake,
         shared,
         events,
         clock,
+        stand: Some(0),
+        volume: options.volume,
+        muted: options.muted,
         playing: !options.paused,
         length: None,
         ended: false,
@@ -175,16 +234,35 @@ pub(crate) fn run(media: Media, options: Options, ends: Ends) {
         stuck_after: options.stuck_after,
         settling: Vec::new(),
     };
-    run.open(media, options);
+    run.open(media, &options);
     loop {
         match run.turn() {
             Flow::Again => {}
-            Flow::Sleep { deadline, decoder } => run.sleep(deadline, decoder),
+            Flow::Sleep { deadline, decoder, sound } => run.sleep(deadline, decoder, sound),
             Flow::Exit => break,
         }
     }
-    run.engine = None;
+    (run.engine, run.sound) = (None, None);
     run.set_state(State::Closed);
+}
+
+/// What an input played through `ffmpeg` is: its pictures' decoder (if it has pictures), what
+/// it is, and its sound's input when it has sound and there is a mixer to play it.
+type Opened = (Option<Box<dyn Engine>>, Info, Option<Input>);
+
+fn open_ffmpeg(input: Input, options: &Options) -> Result<Opened, Error> {
+    let probe = crate::ffmpeg::probe(&input, std::time::Duration::from_nanos(options.stuck_after))?;
+    let sound = (probe.sound && options.sound.is_some()).then(|| input.clone());
+    let alone = Info { size: [0, 0], duration: probe.duration, frames: None, rate: None, sound: probe.sound };
+    match FfmpegEngine::open(input, probe, options.max_size)? {
+        Some(engine) => {
+            let info = engine.info();
+            Ok((Some(Box::new(engine)), info, sound))
+        }
+        None if sound.is_some() => Ok((None, alone, sound)),
+        // No picture, and no sound that could be played.
+        None => Err(Error::Empty),
+    }
 }
 
 impl Run {
@@ -203,37 +281,77 @@ impl Run {
         if self.playing { State::Playing } else { State::Paused }
     }
 
+    /// Where the source is: where this thread stood it, else what its clock says.
+    fn position(&self, now: Ns) -> MediaNs {
+        self.stand.unwrap_or_else(|| self.clock.at(now))
+    }
+
+    /// Stands the source at `at`: its sound stops being taken, and the clock is this thread's
+    /// until the source runs again.
+    fn stand_at(&mut self, at: MediaNs) {
+        if let Some(sound) = self.sound.as_mut() {
+            sound.voice.set_playing(false);
+        }
+        self.clock.pause(at);
+        self.stand = Some(at);
+    }
+
+    fn gain(&self) -> f32 {
+        if self.muted { 0.0 } else { self.volume }
+    }
+
     fn fail(&mut self, error: Error) {
         self.failed = true;
-        self.engine = None;
+        (self.engine, self.sound) = (None, None);
         if let Some(mem) = self.have.take() {
             self.writer.put_back(mem);
         }
-        let pos = self.clock.at(now_ns());
+        let pos = self.position(now_ns());
         self.clock.pause(pos);
+        self.stand = Some(pos);
         self.shared.state.store(State::Failed as u8, Ordering::Release);
         self.emit(Event::Failed(error));
     }
 
-    fn open(&mut self, media: Media, options: Options) {
-        let patience = std::time::Duration::from_nanos(options.stuck_after);
-        let engine: Result<Box<dyn Engine>, Error> = match media {
-            Media::Gif(path) => GifEngine::open(&path).map(|e| Box::new(e) as Box<dyn Engine>),
-            Media::File(path) => FfmpegEngine::open(Input::File(path), options.max_size, patience).map(|e| Box::new(e) as Box<dyn Engine>),
-            Media::Url(url) => FfmpegEngine::open(Input::Url(url), options.max_size, patience).map(|e| Box::new(e) as Box<dyn Engine>),
+    fn open(&mut self, media: Media, options: &Options) {
+        let opened: Result<Opened, Error> = match media {
+            Media::Gif(path) => GifEngine::open(&path).map(|e| {
+                let info = e.info();
+                (Some(Box::new(e) as Box<dyn Engine>), info, None)
+            }),
+            Media::File(path) => open_ffmpeg(Input::File(path), options),
+            Media::Url(url) => open_ffmpeg(Input::Url(url), options),
         };
-        let engine = match engine {
-            Ok(engine) => engine,
+        let (engine, info, sound) = match opened {
+            Ok(opened) => opened,
             Err(e) => return self.fail(e),
         };
-        let info = engine.info();
         self.set_length(info.duration);
-        self.writer.configure(engine.layout());
-        self.engine = Some(engine);
+        match &engine {
+            Some(engine) => self.writer.configure(engine.layout()),
+            // Sound alone: no picture is ever owed.
+            None => (self.exhausted, self.still_owed) = (true, false),
+        }
+        self.engine = engine;
+        if let (Some(input), Some(mixer)) = (sound, options.sound.as_ref()) {
+            match mixer.voice(self.clock.clone(), self.wake.clone()) {
+                Ok(voice) => {
+                    voice.set_gain(self.gain());
+                    self.sound = Some(Sound { decoder: FfmpegSound::new(input), voice, jump: true, done: false, wait: SoundWait::Nothing, waiting_since: None });
+                }
+                Err(e) => self.emit(Event::SoundFailed(e.to_string())),
+            }
+        }
+        if self.engine.is_none() && self.sound.is_none() {
+            return self.fail(Error::Empty);
+        }
         self.emit(Event::Ready(info));
-        // It stands at its start position until its first frame is out.
+        // It stands at its start position until what it starts with is ready.
         let at = self.hold(options.position);
-        self.clock.pause(at);
+        if let Some(sound) = self.sound.as_mut() {
+            sound.voice.seek(at);
+        }
+        self.stand_at(at);
         self.start_clock();
         self.set_state(self.running_state());
     }
@@ -250,16 +368,35 @@ impl Run {
         at.clamp(0, self.length.unwrap_or(MAX_POSITION).min(MAX_POSITION))
     }
 
-    /// The source should run from where it stands: now when the frame of that position is out,
-    /// else as soon as it is published.
+    /// Whether what the source starts with is there: the frame of its position, where it has
+    /// pictures (a source with sound does not wait for a picture nothing shows), and the first
+    /// sound in its voice.
+    fn ready(&self) -> bool {
+        let shown = self.writer.shown() && !self.writer.consumer_gone();
+        let picture = !self.still_owed || self.engine.is_none() || (self.sound.is_some() && !shown);
+        let sound = self.sound.as_ref().is_none_or(|s| s.done || s.voice.since_seek() >= PRIME_FRAMES as u64);
+        picture && sound
+    }
+
+    /// The source should run from where it stands: now when what it starts with is ready, else
+    /// as soon as it is.
     fn start_clock(&mut self) {
-        self.rolling = self.playing && !self.ended && self.still_owed;
-        if !self.playing || self.ended || self.still_owed {
+        let wants = self.playing && !self.ended;
+        self.rolling = wants && !self.ready();
+        if !wants || self.rolling {
             return;
         }
-        let now = now_ns();
-        self.clock.play(now, self.clock.at(now));
-        self.writer.kick();
+        match self.sound.as_mut() {
+            // The mixer starts the clock with the first buffer it takes, and this thread is
+            // told (`take_started`).
+            Some(sound) => sound.voice.set_playing(true),
+            None => {
+                let now = now_ns();
+                self.clock.play(now, self.position(now));
+                self.writer.kick();
+            }
+        }
+        self.stand = None;
     }
 
     fn play(&mut self) {
@@ -279,8 +416,8 @@ impl Run {
         }
         self.playing = false;
         self.rolling = false;
-        let pos = self.clock.at(now_ns());
-        self.clock.pause(pos);
+        let pos = self.position(now_ns());
+        self.stand_at(pos);
         if !self.ended {
             self.set_state(State::Paused);
         }
@@ -288,12 +425,103 @@ impl Run {
 
     fn seek(&mut self, to: MediaNs) {
         let to = self.hold(to);
-        // What is queued is of the old position; the decoder moves when a frame is next wanted.
+        // What is queued is of the old position; the decoders move when they are next wanted.
         self.writer.seek();
-        (self.jump, self.ended, self.exhausted, self.still_owed, self.waiting_since) = (true, false, false, true, None);
-        self.clock.pause(to);
+        let pictures = self.engine.is_some();
+        (self.jump, self.ended, self.exhausted, self.still_owed, self.waiting_since) = (true, false, !pictures, pictures, None);
+        if let Some(sound) = self.sound.as_mut() {
+            sound.voice.set_playing(false);
+            sound.voice.seek(to);
+            (sound.jump, sound.done, sound.waiting_since) = (true, false, None);
+        }
+        self.stand_at(to);
         self.start_clock();
         self.set_state(self.running_state());
+    }
+
+    /// Another consumer shows the pictures from now on: the next frame is whole, and of the
+    /// position the source is at.
+    fn attach(&mut self, writer: StreamWriter) {
+        // The memory being filled was the consumer's before.
+        self.have = None;
+        self.writer = writer;
+        if let Some(engine) = self.engine.as_mut() {
+            self.writer.configure(engine.layout());
+            engine.release();
+            (self.released, self.exhausted, self.still_owed, self.waiting_since, self.soon) = (true, false, true, None, None);
+        }
+    }
+
+    /// The sound stopped or could not start: the source goes on silent, on this thread's clock.
+    fn drop_sound(&mut self, why: String) {
+        self.sound = None;
+        if self.engine.is_none() {
+            // Sound was all it had.
+            return self.fail(Error::Decoder(why));
+        }
+        self.emit(Event::SoundFailed(why));
+        if self.stand.is_none() {
+            let now = now_ns();
+            self.clock.play(now, self.clock.at(now));
+            self.writer.kick();
+        } else if self.rolling {
+            self.start_clock();
+        }
+    }
+
+    /// The sound: its decoder's output into its voice, while the source plays or is about to.
+    fn pump_sound(&mut self, now: Ns) -> SoundTurn {
+        let (pos, wanted, patience) = (self.position(now), self.playing && !self.ended, self.stuck_after);
+        let Some(sound) = self.sound.as_mut() else {
+            return SoundTurn::Idle;
+        };
+        if sound.voice.take_started() {
+            // The clock runs: whoever shows the pictures looks again.
+            self.writer.kick();
+        }
+        sound.wait = SoundWait::Nothing;
+        if !wanted || sound.done {
+            sound.waiting_since = None;
+            return SoundTurn::Idle;
+        }
+        if sound.jump {
+            if let Err(e) = sound.decoder.start_at(pos) {
+                return SoundTurn::Failed(e.to_string());
+            }
+            (sound.jump, sound.waiting_since) = (false, None);
+        }
+        let pumped = sound.decoder.pump(&mut sound.voice);
+        self.shared.sound.store(sound.voice.since_seek(), Ordering::Relaxed);
+        match pumped {
+            Ok(Pumped::Wait { wrote }) => {
+                if wrote {
+                    sound.waiting_since = None;
+                }
+                let since = *sound.waiting_since.get_or_insert(now);
+                if now.saturating_sub(since) >= patience {
+                    return SoundTurn::Failed("The sound decoder stopped answering".into());
+                }
+                sound.wait = SoundWait::Pipe;
+                SoundTurn::Idle
+            }
+            Ok(Pumped::Full) => {
+                sound.waiting_since = None;
+                if sound.voice.wait_room() {
+                    return SoundTurn::Again;
+                }
+                sound.wait = SoundWait::Room;
+                SoundTurn::Idle
+            }
+            Ok(Pumped::End { at }) => {
+                (sound.done, sound.waiting_since) = (true, None);
+                if self.engine.is_none() {
+                    // Sound alone: it is as long as its sound.
+                    self.set_length(Some(self.length.map_or(at, |l| l.max(at))));
+                }
+                SoundTurn::Idle
+            }
+            Err(e) => SoundTurn::Failed(e.to_string()),
+        }
     }
 
     fn turn(&mut self) -> Flow {
@@ -307,6 +535,19 @@ impl Run {
                 Command::Play => self.play(),
                 Command::Pause => self.pause(),
                 Command::Seek(to) => self.seek(to),
+                Command::Volume(volume) => {
+                    self.volume = volume;
+                    if let Some(sound) = &self.sound {
+                        sound.voice.set_gain(self.gain());
+                    }
+                }
+                Command::Mute(muted) => {
+                    self.muted = muted;
+                    if let Some(sound) = &self.sound {
+                        sound.voice.set_gain(self.gain());
+                    }
+                }
+                Command::Attach(writer) => self.attach(writer),
             }
         }
         if self.commands.is_abandoned() {
@@ -319,18 +560,18 @@ impl Run {
         self.turns += 1;
         self.shared.turns.store(self.turns, Ordering::Relaxed);
         if self.failed {
-            return Flow::Sleep { deadline: None, decoder: false };
+            return Flow::Sleep { deadline: None, decoder: false, sound: false };
         }
         let now = now_ns();
 
-        // 2. The end: the clock stops at the media's length. A decoder that has not given its
+        // 2. The end: the source stands at the media's length. A decoder that has not given its
         // last frame yet (the stream was hidden) owes the picture of the end.
         if let Some(length) = self.length
             && self.playing
             && !self.ended
-            && self.clock.at(now) >= length
+            && self.position(now) >= length
         {
-            self.clock.pause(length);
+            self.stand_at(length);
             (self.ended, self.rolling) = (true, false);
             self.still_owed |= !self.exhausted;
             self.set_state(State::Ended);
@@ -359,7 +600,7 @@ impl Run {
         }
         if want && self.soon.is_none_or(|at| now >= at) {
             self.soon = None;
-            match self.produce(now, self.clock.at(now)) {
+            match self.produce(now, self.position(now)) {
                 Ok(true) => return Flow::Again,
                 Ok(false) => {}
                 Err(e) => {
@@ -369,7 +610,20 @@ impl Run {
             }
         }
 
-        // 5. Sleep until something changes, or one deadline.
+        // 5. The sound, and the start it may have been waited for.
+        match self.pump_sound(now) {
+            SoundTurn::Idle => {}
+            SoundTurn::Again => return Flow::Again,
+            SoundTurn::Failed(why) => {
+                self.drop_sound(why);
+                return Flow::Again;
+            }
+        }
+        if self.rolling {
+            self.start_clock();
+        }
+
+        // 6. Sleep until something changes, or one deadline.
         let mut deadline: Option<Ns> = None;
         let mut by = |t: Ns| deadline = Some(deadline.map_or(t, |d: Ns| d.min(t)));
         if let Some(length) = self.length
@@ -385,7 +639,11 @@ impl Run {
         if let Some(at) = self.soon {
             by(at);
         }
-        Flow::Sleep { deadline, decoder: want && self.have.is_some() && self.waiting_since.is_some() && self.soon.is_none() }
+        if let Some(since) = self.sound.as_ref().and_then(|s| s.waiting_since) {
+            by(since.saturating_add(self.stuck_after));
+        }
+        let sound = self.sound.as_ref().is_some_and(|s| s.wait == SoundWait::Pipe);
+        Flow::Sleep { deadline, decoder: want && self.have.is_some() && self.waiting_since.is_some() && self.soon.is_none(), sound }
     }
 
     /// Tries to publish the decoder's next frame. `Ok(true)`: something was done, look again.
@@ -463,9 +721,10 @@ impl Run {
             || resting != self.rest_seen
             || (self.writer.shown() && !gone) != self.shown_seen
             || ((self.wants_memory || resting || gone) && self.writer.has_memory())
+            || self.sound.as_ref().is_some_and(|s| s.voice.started() || (s.wait == SoundWait::Room && s.voice.room() >= ROOM_FRAMES))
     }
 
-    fn sleep(&mut self, deadline: Option<Ns>, decoder: bool) {
+    fn sleep(&mut self, deadline: Option<Ns>, decoder: bool, sound: bool) {
         self.wake.arm();
         if self.pending() {
             self.wake.disarm();
@@ -480,15 +739,20 @@ impl Run {
             rustix::time::Timespec { tv_sec: (left / 1_000_000_000) as i64, tv_nsec: (left % 1_000_000_000) as i64 }
         });
         let decoder_fd = if decoder { self.engine.as_ref().and_then(|e| e.fd()) } else { None };
-        match (self.wake.fd(), decoder_fd) {
-            (Some(wake), Some(decoder)) => {
-                let _ = poll(&mut [PollFd::new(&wake, PollFlags::IN), PollFd::new(&decoder, PollFlags::IN)], timeout.as_ref());
+        let sound_fd = if sound { self.sound.as_ref().and_then(|s| s.decoder.fd()) } else { None };
+        let ready = PollFlags::IN;
+        match (self.wake.fd(), decoder_fd, sound_fd) {
+            (Some(wake), Some(a), Some(b)) => {
+                let _ = poll(&mut [PollFd::new(&wake, ready), PollFd::new(&a, ready), PollFd::new(&b, ready)], timeout.as_ref());
             }
-            (Some(wake), None) => {
-                let _ = poll(&mut [PollFd::new(&wake, PollFlags::IN)], timeout.as_ref());
+            (Some(wake), Some(a), None) | (Some(wake), None, Some(a)) => {
+                let _ = poll(&mut [PollFd::new(&wake, ready), PollFd::new(&a, ready)], timeout.as_ref());
+            }
+            (Some(wake), None, None) => {
+                let _ = poll(&mut [PollFd::new(&wake, ready)], timeout.as_ref());
             }
             // A media thread's wake is an eventfd; without one there is nothing to sleep on.
-            (None, _) => std::thread::yield_now(),
+            (None, ..) => std::thread::yield_now(),
         }
         self.wake.disarm();
         self.wake.drain();

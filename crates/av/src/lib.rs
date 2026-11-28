@@ -13,10 +13,15 @@
 //! What a frame path may assume (`05l` §11): the newest frame at each latch; when a source is
 //! late, the previous frame is shown again. The Stage and Content never wait on anything here,
 //! and a source nothing shows decodes nothing.
+//!
+//! Sound ([`audio`]): one mixer for the process, whose device callback sets the clock of every
+//! source it plays, so pictures follow what is heard; cues and recordings are clips; a
+//! microphone is acquired once and shared by everything that listens.
 
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
 
+pub mod audio;
 pub mod error;
 pub mod exchange;
 pub mod ffmpeg;

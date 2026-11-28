@@ -183,7 +183,7 @@ pub(crate) fn fit(size: [u32; 2], limit: [u32; 2]) -> [u32; 2] {
 }
 
 /// Asks `ffprobe` about `input`, giving it `patience` to answer.
-fn probe(input: &Input, patience: Duration) -> Result<Probe, Error> {
+pub(crate) fn probe(input: &Input, patience: Duration) -> Result<Probe, Error> {
     let mut args: Vec<OsString> = ["-v", "error"].iter().map(OsString::from).collect();
     args.extend(input.guard().iter().map(OsString::from));
     args.extend(["-show_entries", "stream=index,codec_type,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,duration:stream_side_data=rotation:format=duration", "-of", "flat=s=_"].iter().map(OsString::from));
@@ -213,16 +213,16 @@ impl std::fmt::Debug for FfmpegEngine {
 }
 
 impl FfmpegEngine {
-    /// Probes `input`; no decoder runs until a frame is wanted. `limit`: the largest frame to
-    /// decode (the product's limit applies besides). `patience`: how long the probe may take.
-    pub fn open(input: Input, limit: [u32; 2], patience: Duration) -> Result<FfmpegEngine, Error> {
-        let probe = probe(&input, patience)?;
+    /// The pictures of `input`, which `probe` describes; `None` when it has none. No decoder
+    /// runs until a frame is wanted. `limit`: the largest frame to decode (the product's limit
+    /// applies besides).
+    pub fn open(input: Input, probe: Probe, limit: [u32; 2]) -> Result<Option<FfmpegEngine>, Error> {
         let Some(size) = probe.size else {
-            return Err(Error::Empty);
+            return Ok(None);
         };
         let [w, h] = fit(size, [limit[0].min(MAX_SIZE[0]), limit[1].min(MAX_SIZE[1])]);
         let layout = Layout::new(w, h, PixelFormat::Rgbx8).ok_or(Error::TooLarge { limit: MAX_SIZE })?;
-        Ok(FfmpegEngine { input, probe, layout, process: None, start: 0, produced: 0, filled: 0 })
+        Ok(Some(FfmpegEngine { input, probe, layout, process: None, start: 0, produced: 0, filled: 0 }))
     }
 
     /// When frame `n` of the running process begins.
@@ -342,6 +342,121 @@ impl Engine for FfmpegEngine {
 
     fn release(&mut self) {
         self.process = None;
+    }
+}
+
+/// What the sound decoder did when asked for more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Pumped {
+    /// Its pipe is empty: more comes when its descriptor is readable. `wrote`: some sound was
+    /// written first.
+    Wait { wrote: bool },
+    /// The voice has no room.
+    Full,
+    /// The sound is over: `at` is where on the source's timeline.
+    End { at: MediaNs },
+}
+
+/// Bytes of a frame of sound in the pipe: two `f32`.
+const FRAME_BYTES: usize = 8;
+
+/// A file's or an address's sound through a second `ffmpeg` (so the pictures can stop while the
+/// sound goes on): interleaved stereo `f32` at the mixer's rate, read from its pipe without
+/// blocking, straight into the voice.
+pub(crate) struct FfmpegSound {
+    input: Input,
+    process: Option<Child>,
+    /// Bytes read and not yet written: at most one buffer, and the end of a frame cut by a read.
+    bytes: Vec<u8>,
+    filled: usize,
+    samples: Vec<f32>,
+    /// Where the running process started, and the frames it has given.
+    start: MediaNs,
+    frames: u64,
+}
+
+impl std::fmt::Debug for FfmpegSound {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FfmpegSound").field("input", &self.input).field("start", &self.start).field("frames", &self.frames).finish_non_exhaustive()
+    }
+}
+
+impl FfmpegSound {
+    pub fn new(input: Input) -> FfmpegSound {
+        FfmpegSound { input, process: None, bytes: vec![0; 64 << 10], filled: 0, samples: vec![0.0; (64 << 10) / 4], start: 0, frames: 0 }
+    }
+
+    /// Starts a decoder whose first sample is the one heard at `at`.
+    pub fn start_at(&mut self, at: MediaNs) -> Result<(), Error> {
+        self.process = None;
+        let at = at.clamp(0, MAX_POSITION);
+        let mut args: Vec<OsString> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "1"].iter().map(OsString::from).collect();
+        args.extend(self.input.guard().iter().map(OsString::from));
+        args.extend(["-ss".into(), format!("{}.{:06}", at / 1_000_000_000, (at % 1_000_000_000) / 1_000).into(), "-i".into(), self.input.arg()]);
+        args.extend(["-map", "0:a:0", "-vn", "-sn", "-dn", "-acodec", "pcm_f32le", "-ar"].iter().map(OsString::from));
+        args.push(crate::audio::RATE.to_string().into());
+        args.extend(["-ac".into(), crate::audio::CHANNELS.to_string().into()]);
+        args.extend(["-f", "f32le", "pipe:1"].iter().map(OsString::from));
+        self.process = Some(Child::start(&tool("ffmpeg")?, args)?);
+        (self.start, self.frames, self.filled) = (at, 0, 0);
+        Ok(())
+    }
+
+    /// Where the sound given so far ends on the source's timeline.
+    fn given(&self) -> MediaNs {
+        self.start + (u128::from(self.frames) * 1_000_000_000 / u128::from(crate::audio::RATE)) as MediaNs
+    }
+
+    /// Moves what the decoder has written into `voice`, as much as there is and as it has room
+    /// for.
+    pub fn pump(&mut self, voice: &mut crate::audio::VoiceWriter) -> Result<Pumped, Error> {
+        let mut wrote = false;
+        loop {
+            let room = voice.room();
+            if room == 0 {
+                return Ok(Pumped::Full);
+            }
+            let Some(process) = self.process.as_mut() else {
+                return Ok(Pumped::End { at: self.given() });
+            };
+            // Never more than the voice takes: nothing read has to wait outside it.
+            let limit = (room * FRAME_BYTES).min(self.bytes.len());
+            match process.out.read(&mut self.bytes[self.filled..limit]) {
+                Ok(0) => {
+                    let Some(mut process) = self.process.take() else {
+                        continue;
+                    };
+                    if !process.finish() {
+                        return Err(Error::Decoder(process.last_error().unwrap_or_else(|| "the sound decoder ended with an error".into())));
+                    }
+                    voice.end();
+                    return Ok(Pumped::End { at: self.given() });
+                }
+                Ok(n) => {
+                    self.filled += n;
+                    let whole = self.filled / FRAME_BYTES * FRAME_BYTES;
+                    let count = whole / 4;
+                    for (to, from) in self.samples.iter_mut().zip(self.bytes[..whole].as_chunks::<4>().0) {
+                        *to = f32::from_le_bytes(*from);
+                    }
+                    self.frames += voice.write(&self.samples[..count]) as u64;
+                    self.bytes.copy_within(whole..self.filled, 0);
+                    self.filled -= whole;
+                    wrote = true;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    process.drain_errors();
+                    return Ok(Pumped::Wait { wrote });
+                }
+                Err(e) => return Err(Error::Decoder(e.to_string())),
+            }
+        }
+    }
+
+    /// Readable when [`FfmpegSound::pump`] can go on after [`Pumped::Wait`].
+    pub fn fd(&self) -> Option<BorrowedFd<'_>> {
+        self.process.as_ref().map(|p| p.out.as_fd())
     }
 }
 

@@ -121,6 +121,33 @@ impl MediaClock {
         if w & 1 == 1 { w >> 1 } else { (w >> 1).wrapping_add(mono as i64) }
     }
 
+    /// The clock's word as it stands: what a guarded store compares ([`MediaClock::play_if`]).
+    pub fn word(&self) -> i64 {
+        self.word.load(Ordering::Acquire)
+    }
+
+    /// As [`MediaClock::play`], unless the clock was set since `seen` was read
+    /// ([`MediaClock::word`]): then nothing is stored. `Ok`: the word now in the clock.
+    ///
+    /// For a writer that shares the clock with another: the audio callback stores it for the
+    /// voice it plays, with every buffer, while the source's own thread stores it at a pause, a
+    /// seek and the end. A guarded store computed before the other's never replaces it.
+    pub fn play_if(&self, seen: i64, mono: Ns, media: MediaNs) -> Result<i64, i64> {
+        let word = media.wrapping_sub(mono as i64).wrapping_shl(1);
+        self.word.compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire).map(|_| word)
+    }
+
+    /// As [`MediaClock::pause`], guarded like [`MediaClock::play_if`].
+    pub fn pause_if(&self, seen: i64, media: MediaNs) -> Result<i64, i64> {
+        let word = media.wrapping_shl(1) | 1;
+        self.word.compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire).map(|_| word)
+    }
+
+    /// Puts `word` back if the clock still holds `seen`: a guarded store taken back.
+    pub fn restore_if(&self, seen: i64, word: i64) -> bool {
+        self.word.compare_exchange(seen, word, Ordering::AcqRel, Ordering::Acquire).is_ok()
+    }
+
     /// The monotonic time at which the source reaches `media`; `None` while it is paused. A
     /// position already passed gives a time in the past (0 at the earliest).
     pub fn when(&self, media: MediaNs) -> Option<Ns> {
@@ -891,6 +918,31 @@ mod tests {
         // A source that starts before its origin (a negative position) and a late monotonic time.
         c.play(86_400_000 * MS as u64 * 365, -2_000 * MS);
         assert_eq!(c.at(86_400_000 * MS as u64 * 365 + 500 * MS as u64), -1_500 * MS);
+    }
+
+    #[test]
+    fn a_guarded_store_never_replaces_one_made_after_the_clock_was_read() {
+        let c = MediaClock::new();
+        c.pause(5_000);
+        // Nothing else wrote: the guarded store lands.
+        let seen = c.word();
+        let stored = c.play_if(seen, 1_000, 5_000).expect("nothing wrote in between");
+        assert_eq!((c.at(1_500), c.word()), (5_500, stored));
+        // The other writer pauses after the clock was read: the store computed before it is dropped.
+        let seen = c.word();
+        c.pause(9_000);
+        assert!(c.play_if(seen, 2_000, 6_000).is_err());
+        assert!(c.pause_if(seen, 6_000).is_err());
+        assert_eq!((c.is_paused(), c.at(0)), (true, 9_000));
+        // A guarded store is taken back while the clock still holds it, and not after.
+        let seen = c.word();
+        let stored = c.pause_if(seen, 7_000).expect("nothing wrote in between");
+        assert!(c.restore_if(stored, seen));
+        assert_eq!(c.at(0), 9_000);
+        let stored = c.play_if(c.word(), 0, 100).expect("nothing wrote in between");
+        c.pause(1);
+        assert!(!c.restore_if(stored, seen));
+        assert_eq!(c.at(0), 1);
     }
 
     #[test]

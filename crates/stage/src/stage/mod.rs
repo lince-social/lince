@@ -1788,6 +1788,8 @@ impl<H: Host> Stage<H> {
         self.tables.roots.write(row, self.shell.placements.root(row));
         self.shell.mark_placements_changed(self.shell.placements.workspace[row as usize]);
         self.damage_row(row, &bounds);
+        if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
+            && self.card_plane_layout(item).is_some() { self.layout_carry(item); }
     }
 
     /// Hides or shows a placement (minimised, a batch not yet placed). One root write.
@@ -1813,6 +1815,8 @@ impl<H: Host> Stage<H> {
         self.shell.area_bodies.touch(self.shell.placements.workspace[row as usize]);
         let bounds = self.row_text_bounds(row);
         self.damage_row(row, &bounds);
+        if let ContentRef::Native(item) = self.shell.placements.content[row as usize]
+            && self.card_plane_layout(item).is_some() { self.layout_carry(item); }
     }
 
     /// Reads an output's image back into the shared status. Test and dump path: blocks.

@@ -35,6 +35,7 @@
 //!   proxy's colour).
 
 pub mod kanban;
+mod plane;
 use super::Stage;
 use crate::host::Host;
 use crate::shell::arrange::{AnchoredCard, AnchoredRule, Card, anchored, arrange, graph_seeds};
@@ -952,13 +953,33 @@ impl<H: Host> Stage<H> {
             Arrangement::Graph(l) => Some(*l),
             _ => None,
         };
-        let container = if let Arrangement::Container(rules) = &arrangement { Some(*rules) } else { None };
-        let old_layout = if container.is_none() { std::mem::take(&mut o.layout_rows) } else { Vec::new() };
+        let container = match &arrangement {
+            Arrangement::Container(rules) | Arrangement::Plane { rules, .. } => Some(*rules),
+            _ => None,
+        };
+        let new_width = match &arrangement { Arrangement::Plane { card_width, .. } => *card_width, _ => None };
+        let old_width = match &o.arrangement { Arrangement::Plane { card_width, .. } => *card_width, _ => None };
+        let was_plane = matches!(o.arrangement, Arrangement::Plane { .. });
+        let plane = matches!(arrangement, Arrangement::Plane { .. });
+        let old_layout = if container.is_none() || was_plane != plane || old_width != new_width {
+            std::mem::take(&mut o.layout_rows)
+        } else { Vec::new() };
+        let leaving: Vec<_> = if was_plane && !plane {
+            o.cards.iter().filter(|c| !c.member).map(|c|c.item).collect()
+        } else { Vec::new() };
         o.arrangement = arrangement;
         // An owner that is no longer anchored loses its strings, and its hidden cards show.
         let strings = if matches!(o.arrangement, Arrangement::Anchored(_)) { Vec::new() } else { std::mem::take(&mut o.strings) };
         let cards: Vec<ItemId> = if strings.is_empty() { Vec::new() } else { o.cards.iter().map(|c| c.item).collect() };
         self.drop_strings(owner, strings);
+        for item in leaving {
+            if let Some(row) = self.item_row(item) {
+                let pos = self.shell.placements.resolved[row as usize].pos;
+                let half = self.shell.placements.half_ext[row as usize];
+                self.place_presentation(item, Pose::flat(pos[0],pos[1]), half);
+                self.set_hidden(row,false);
+            }
+        }
         if !old_layout.is_empty() { self.layout_result_rows(owner, &old_layout, &[]); }
         if let Some(rules) = container { self.set_layout_rules(owner, Some(rules)); }
         for item in cards {
@@ -1284,7 +1305,7 @@ impl<H: Host> Stage<H> {
         for row in rows {
             let Some(crate::shell::placements::ContentRef::Native(item)) = self.shell.placements.content.get(row as usize).copied() else { continue };
             let Some(&owner) = self.cards.owner_of.get(&item) else { continue };
-            if !self.cards.owners.get(&owner).is_some_and(|o| matches!(o.arrangement, Arrangement::Container(_))) { continue; }
+            if !self.cards.owners.get(&owner).is_some_and(|o| matches!(o.arrangement, Arrangement::Container(_) | Arrangement::Plane { .. })) { continue; }
             if let Some(offset) = self.layout_result_offset(owner, item) {
                 self.cards.lifted_layout_rows.insert(item, (owner, offset));
                 owners.insert(owner);
@@ -1309,7 +1330,7 @@ impl<H: Host> Stage<H> {
         let Some(o) = self.cards.owners.get(&owner) else {
             return;
         };
-        if matches!(o.arrangement, Arrangement::Container(_)) {
+        if matches!(o.arrangement, Arrangement::Container(_) | Arrangement::Plane { .. }) {
             if self.layout_reflowing() { return; }
             let mut order: Vec<_> = o.cards.iter()
                 .filter(|c| !c.member && !self.cards.lifted_layout_rows.contains_key(&c.item))

@@ -292,6 +292,7 @@ impl<H: Host> Stage<H> {
         if self.is_graph_body(row) || self.is_anchored_card(row) {
             return;
         }
+        let orientation = pose.is_rotated().then_some(pose.rot);
         let Some(card) = self.cards.make_member(item) else {
             return;
         };
@@ -301,6 +302,7 @@ impl<H: Host> Stage<H> {
         };
         let pid = Pid::generate();
         let mut placement = Placement::new(pid, ws, Content::Member { owner, key: card.key, record: "".into() }, pos, natural);
+        placement.orientation = orientation;
         placement.summary = Summary { title: card.title, colour: scene_colour(card.colour), ..Summary::default() };
         let at = self.saved_below(row).map_or(ZAt::Bottom, ZAt::Above);
         ops.push(SceneOp::AddPlacement(Box::new(NewPlacement { placement, at, area: None, settings: Vec::new() })));

@@ -121,10 +121,11 @@ impl<H: Host> Stage<H> {
         let mut faces: Vec<(f64, usize, [f32; 2])> = Vec::new();
         for (k, vr) in view.visible.iter().enumerate() {
             let i = vr.row as usize;
-            if vr.lod == Lod::Hidden || pl.flags[i] & pl_flags::REMOVED != 0 || pl.workspace[i] != view.workspace {
+            if vr.lod == Lod::Hidden || pl.flags[i] & (pl_flags::REMOVED | pl_flags::HIDDEN) != 0 || pl.workspace[i] != view.workspace {
                 continue;
             }
-            if let Some((t, local)) = face_hit(origin, dir, &pl.resolved[i], pl.half_ext[i]) {
+            if let Some((t, local)) = face_hit(origin, dir, &pl.resolved[i], pl.half_ext[i])
+                && (pl.clip[i] == 0 || self.layout_shows(vr.row, local)) {
                 faces.push((t, k, local));
             }
         }

@@ -143,8 +143,12 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
     let Some(entry)=crate::areas::install(w).entry(item)else{return true;};
     if remote::area(w,item,n,*owner,slot,&r,&entry){return true;}
     let spatial=super::spatial_region(&n.placement,&n.settings);
-    if spatial && let Some(builder)=w.items.get(&item).and_then(|p|p.builder.clone()){
-        w.set_builder(item,Rc::new(move|w,i,root|{builder(w,i,root);look::paragraph(w,root,look::SMALL,look::MUTED,"This spatial Kanban region retains its pose. Card placement and Record crossings require a coplanar region.");}));
+    let screen_pinned = n.placement.pin.is_some();
+    if screen_pinned && let Some(builder)=w.items.get(&item).and_then(|p|p.builder.clone()){
+        w.set_builder(item,Rc::new(move|w,i,root|{
+            builder(w,i,root);
+            look::paragraph(w,root,look::SMALL,look::MUTED,"Screen-pinned regions cannot place Kanban cards.");
+        }));
     }
     let scope=w.kept_scope(item);let id=r.id.clone();let cfg=region::config(&r).unwrap_or_default();
     let remote_filter=remote::boundary(n).0;
@@ -181,27 +185,27 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
                 let records=feed.records(w,item,query).or_else(||(!waiting).then(||Arc::new(Records::new())));
                 let mut m=w.peek(s.members).unwrap_or_default();
                 if spec.enabled && !remote_filter {
-                    m.columns.insert(slot,Column{id:id.clone(),records,placed:!spatial});
+                    m.columns.insert(slot,Column{id:id.clone(),records,placed:!screen_pinned});
                 }else{m.columns.remove(&slot);}
                 w.set(s.members,m);
             });
         }
         let s=shared.clone();w.on_cleanup(move|w|{let mut m=w.peek(s.members).unwrap_or_default();if m.placements.get(&slot)!=Some(&item){return;}m.placements.remove(&slot);if slot==0{m.source=false;}else{m.columns.remove(&slot);}w.set(s.members,m);});
         let width=cfg["protein"]["width"].as_f64().unwrap_or(320.).clamp(80.,8000.) as f32;
-        region::arrange_cards(w, item, width, layout, slot != 0 && !spatial,
+        region::arrange_cards(w, item, width, layout, slot != 0 && !spatial, spatial && !screen_pinned,
             r.layout.is_some() || saved(n,crate::containers::RULES_KEY).is_some());
         let views=Rc::new(card::ViewStore::new(w));let builder=card::record_card(views);
         let mut prior=BTreeMap::new();let head=w.schema.id("head");let shared=shared.clone();
         let listener=shared.clone();
         w.on_shell(Rc::new(move|w,event|{
             if let lince_content::world::ShellEvent::AreaCrossing{item:card,change}=event
-                && !change.held && !change.entered.is_empty() && !change.left.is_empty()
+                && !spatial && !change.held && !change.entered.is_empty() && !change.left.is_empty()
                 && w.items.get(card).is_some_and(|p|p.owner==Some(item))
                 && let Some(Some((board,_)))=w.peek(listener.feed){w.report_operation(board,"move a task");}
         }));
         w.effect(move|w|{
             let feed=w.get(shared.feed);let m=w.get(shared.members);let mut now=BTreeMap::new();let mut spawned=Vec::new();let mut moved=Vec::new();
-            if !spatial && m.source && let Some((source,sub))=feed{
+            if !screen_pinned && m.source && let Some((source,sub))=feed{
                 for (key,record) in source_rows(w,source,sub){
                     if selected(&m,record)!=Some(slot){continue;}
                     let order=now.len() as u32;now.insert(key,order);

@@ -26,7 +26,7 @@ pub struct Slot {
 /// nothing (Dynamics does): every card keeps `None`.
 pub fn arrange(arrangement: &Arrangement, cards: &[Card]) -> Vec<Option<Slot>> {
     match arrangement {
-        Arrangement::Container(_) => vec![None; cards.len()],
+        Arrangement::Container(_) | Arrangement::Plane { .. } => vec![None; cards.len()],
         Arrangement::Grid { columns, card_width, gap, inset, min_height, max_height } => {
             let mut idx: Vec<usize> = (0..cards.len()).collect();
             idx.sort_by_key(|&i| (cards[i].order, i));

@@ -2101,7 +2101,7 @@ impl<H: Host> Stage<H> {
         let focal = cam.focal_px(target.height() as f32) as f64;
         let rows: Vec<Row> = self.shell.workspaces.get(workspace as usize).map(|w| w.z_list.clone()).unwrap_or_default();
         let pl = &self.shell.placements;
-        let mut vis: Vec<(f64, VisRow, i8)> = Vec::with_capacity(rows.len());
+        let mut vis: Vec<(f64, bool, VisRow, i8)> = Vec::with_capacity(rows.len());
         let (cpos, fwd) = (cam.pos, cam.forward());
         for &r in &rows {
             let i = r as usize;
@@ -2122,15 +2122,22 @@ impl<H: Host> Stage<H> {
             // The face's logical px per logical px of its content, in eighth octaves (steps of
             // about 9 %, 1/8 to 8).
             let scale = (side / (2.0 * h[0].min(h[1]).max(1e-3) as f64)).clamp(0.125, 8.0);
-            vis.push((depth, VisRow { row: r, lod, occluded: false }, (8.0 * scale.log2()).round() as i8));
+            // A card is in front of its own face on every covered pixel. Its centre
+            // can nevertheless be farther from the camera than a tilted owner's centre.
+            let parent = match pl.content[i] { ContentRef::Native(item) => self.plane_parent_row(item), _ => None };
+            let order_depth = parent.map_or(depth, |p| {
+                let at = pl.resolved[p as usize].pos;
+                depth.min((at[0]-cpos.x)*f64::from(fwd.x)+(at[1]-cpos.y)*f64::from(fwd.y)+(at[2]-cpos.z)*f64::from(fwd.z))
+            });
+            vis.push((order_depth, parent.is_some(), VisRow { row: r, lod, occluded: false }, (8.0 * scale.log2()).round() as i8));
         }
-        vis.sort_by(|a, b| b.0.total_cmp(&a.0));
+        vis.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         // At the camera's rest each face's demand carries the scale it is shown at, sent when it
         // changed by an eighth of an octave; during a flight none is sent, so a picture is decoded
         // once for where the camera stops, not at every step on the way, and a drag on a face
         // measures its travel within 5 % (render's round 12, main's one-off).
         if !self.spatial.moving(vi, crate::time::now_ns()) {
-            for &(_, v, q) in &vis {
+            for &(_, _, v, q) in &vis {
                 let slot = v.row as usize;
                 if self.spatial.row_scale.len() <= slot {
                     self.spatial.row_scale.resize(slot + 1, 0);
@@ -2149,7 +2156,7 @@ impl<H: Host> Stage<H> {
                 }
             }
         }
-        let visible: Vec<VisRow> = vis.into_iter().map(|(_, v, _)| v).collect();
+        let visible: Vec<VisRow> = vis.into_iter().map(|(_, _, v, _)| v).collect();
         let view = &mut self.shell.views[vi as usize];
         let changed = view.visible.len() != visible.len() || view.visible.iter().zip(&visible).any(|(a, b)| a.row != b.row || a.lod != b.lod);
         if !changed {

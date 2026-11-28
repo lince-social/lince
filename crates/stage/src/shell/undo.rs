@@ -209,6 +209,7 @@ impl<H: Host> Stage<H> {
                 }
                 let q = q.map(|c| c / n);
                 self.replay_body(row, |s| s.repose_row(row, |pose, _| pose.rot = q));
+                self.owner_changed(row);
             }
             PlacementValue::Pin(p) => match p {
                 Some(p) => {

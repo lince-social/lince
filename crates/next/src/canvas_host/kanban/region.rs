@@ -66,7 +66,7 @@ pub(super) fn declare_layout(
 }
 
 pub(super) fn arrange_cards(
-    w: &mut lince_content::world::World, item: lince_wire::ItemId, width: f32, initial: LayoutRules, planar_column: bool, has_layout: bool,
+    w: &mut lince_content::world::World, item: lince_wire::ItemId, width: f32, initial: LayoutRules, planar_column: bool, plane: bool, has_layout: bool,
 ) {
     use lince_content::{place::Arrangement, reactive::RtExt};
     let container = lince_tools_workspace::layout_container::Containers::of(w);
@@ -74,7 +74,11 @@ pub(super) fn arrange_cards(
     w.effect(move |w| {
         let rules = container.current(w, item).unwrap_or(initial);
         let columns = match rules.flow { Flow::Row => u16::MAX, Flow::Grid => rules.columns, _ => 1 };
-        let arrangement = if planar_column && (has_layout || rules != LayoutRules::default()) {
+        let arrangement = if plane {
+            let authored = has_layout || rules != LayoutRules::default();
+            let rules = if authored { rules } else { LayoutRules { flow: Flow::Column, ..rules } };
+            Arrangement::Plane { rules, card_width: (!authored).then_some(width) }
+        } else if planar_column && (has_layout || rules != LayoutRules::default()) {
             Arrangement::Container(rules)
         } else {
             Arrangement::Grid { columns, card_width: width, gap: rules.gap, inset: rules.padding, min_height: 48., max_height: 4000. }

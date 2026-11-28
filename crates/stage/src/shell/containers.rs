@@ -574,7 +574,8 @@ impl<H: Host> Stage<H> {
             let s = s.max(1e-9);
             // Its place is kept unscrolled: what the container is scrolled by is added back.
             let scroll = self.shell.layouts.scroll_of(container);
-            let offset = [((tl[0] - ctl[0]) / s) as f32 + scroll[0], ((tl[1] - ctl[1]) / s) as f32 + scroll[1]];
+            let local = self.plane_offset(container,item).unwrap_or([((tl[0] - ctl[0]) / s) as f32, ((tl[1] - ctl[1]) / s) as f32]);
+            let offset = [local[0]+scroll[0], local[1]+scroll[1]];
             let flow = self.shell.layouts.rules.get(&container).map_or(Flow::Free, |r| r.flow);
             let centre = [offset[0] + size[0] * 0.5, offset[1] + size[1] * 0.5];
             // Its turn: before the first other member whose centre lies past its own.
@@ -627,7 +628,7 @@ impl<H: Host> Stage<H> {
 
     /// Carries what is inside `item` to where `item` is now: each member at its offset from its
     /// container's corner, less what the container is scrolled by. No solving.
-    fn layout_carry(&mut self, item: ItemId) {
+    pub(crate) fn layout_carry(&mut self, item: ItemId) {
         if self.shell.layouts.placing || !self.shell.layouts.members.contains_key(&item) {
             return;
         }
@@ -639,6 +640,7 @@ impl<H: Host> Stage<H> {
             for member in self.shell.layouts.members.get(&container).cloned().unwrap_or_default() {
                 let (Some(o), Some((_, size, _))) = (self.shell.layouts.offset.get(&member).copied(), self.layout_frame(member)) else { continue };
                 let o = [o[0] - scroll[0], o[1] - scroll[1]];
+                if self.place_plane_card(container, member, o, size) { continue; }
                 let centre = [ctl[0] + (f64::from(o[0]) + f64::from(size[0]) * 0.5) * s, ctl[1] + (f64::from(o[1]) + f64::from(size[1]) * 0.5) * s];
                 self.move_item(member, centre[0], centre[1]);
                 // What rests beside the member's own points goes with it too (DS-93).
@@ -750,7 +752,16 @@ impl<H: Host> Stage<H> {
             let at = self.shell.placements.resolved[row as usize].pos;
             let moved = (at[0] - centre[0]).abs() > 1e-6 || (at[1] - centre[1]).abs() > 1e-6;
             if resized && size[0] > 0.0 && size[1] > 0.0 {
+                let root_plane = if nodes[i].parent.is_none() { self.resized_plane(items[i],size) } else { None };
                 self.resize_item(items[i], size);
+                if let Some((frame,half)) = root_plane {
+                    self.place_presentation(items[i],frame,half);
+                    continue;
+                }
+            }
+            if let Some(p) = nodes[i].parent {
+                let offset = [nodes[i].offset[0]-shift[p][0], nodes[i].offset[1]-shift[p][1]];
+                if self.place_plane_card(items[p], items[i], offset, size) { continue; }
             }
             if moved || resized {
                 self.stop_row_slide(row);
@@ -918,9 +929,23 @@ impl<H: Host> Stage<H> {
             return;
         };
         let i = row as usize;
-        let rect = match self.layout_frame(item) {
-            Some((tl, size, s)) if !self.shell.placements.resolved[i].is_rotated() => clip_rect(cut, tl, size, s),
-            _ => None,
+        let plane = self.shell.layouts.parent.get(&item).copied().filter(|_| self.plane_parent_row(item).is_some());
+        let rect = if self.shell.layouts.lifted == Some(item) {
+            None
+        } else if let Some(parent) = plane {
+            let (_, box_size, _) = self.layout_frame(parent).expect("the plane of this card");
+            let (_, size, _) = self.layout_frame(item).expect("the card row");
+            let rules = self.shell.layouts.rules.get(&parent).copied().unwrap_or_default();
+            let offset = self.shell.layouts.offset[&item];
+            let scroll = self.shell.layouts.scroll_of(parent);
+            let tl = [f64::from(offset[0]-scroll[0]), f64::from(offset[1]-scroll[1])];
+            let cut = cut_below([None,None], [[0.,f64::from(box_size[0])],[0.,f64::from(box_size[1])]], &rules);
+            clip_rect(cut, tl, size, 1.)
+        } else {
+            match self.layout_frame(item) {
+                Some((tl, size, s)) if !self.shell.placements.resolved[i].is_rotated() => clip_rect(cut, tl, size, s),
+                _ => None,
+            }
         };
         let slot = match (rect, had) {
             (None, None) => return,

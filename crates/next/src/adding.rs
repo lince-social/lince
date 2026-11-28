@@ -1316,7 +1316,9 @@ pub fn place_with<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], i
             let p = &n.placement;
             let off = p.pos.to_units();
             let at = if p.pin.is_some() { [0.0, 0.0] } else { [centre[0] + off[0], centre[1] + off[1]] };
-            let (pose, half) = if spatial && p.pin.is_none() {
+            // A Kanban region keeps its authored plane even when the initial view is flat.
+            let plane = crate::canvas_host::kanban::spatial_region(p, &n.settings);
+            let (pose, half) = if (spatial || plane) && p.pin.is_none() {
                 (Pose { pos: [at[0], at[1], off[2]], ..crate::world3d::pose(p) }, crate::world3d::half_ext(p))
             } else {
                 (Pose::flat(at[0], at[1]), [p.natural[0] / 2.0, p.natural[1] / 2.0, 0.0])

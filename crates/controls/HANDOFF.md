@@ -332,7 +332,11 @@ the sites (string literals equal to a catalogue text, outside tests):
 | `controls` | done (the schedule editor's four; nothing else has a key) |
 | `tools-workspace` | done: edit panel, toolbar, confirmations, customization, overview, pickers, refusals, switcher, tutorial card, item bar's Delete, Areas page, shortcut editor (command names and the reference through `tr_text`). Left as English: `lib.rs`'s default elements' titles, `palette::STAGE_COMMANDS`, `areas::Tool::label`, `item::bar::ORDER` (tables of constants) |
 | `tools-boards` | notifications and ontology done; left: `calendar.rs` (Start, Apply), `date_picker.rs`, `communication.rs` (Close), `threads/` (Edit, Delete, Cancel, Remove, Stop, Message), `ontology/knowledge.rs` |
-| `tools-records` (39 sites), `tools-life` (37), `components` (36), `tools-files` (23), `tools-ide` (18), `tools-insight` (12), `tools-trust` (6), `tools-desktop` (5), `tools-sands` (2), `tools-instinct` (1) | not swept: English |
+| `tools-records` | the plain buttons and status lines done (`kit::tr`: Loading, Saving, Cancel, Back, Remove, Stop, Save); left: labels that are also names tests and lessons look for (the Protein editor's presses, `create::Input`, `view::Prop`, the query's field names), `body.rs` and `description.rs` (were being edited) |
+| `tools-life` | Karma's, Frequency's and the Time Castle's buttons, tips and status lines done; left: tables of column names, the fields' names, the confirmations' verbs, the Time Castle's title |
+| `tools-files` | the explorer's toolbar done; left: `document.rs` (Open, Previous, Next, Zoom), `drop.rs` (Cancel), `command.rs` (Stop), the explorer's "Ready" |
+| `tools-ide` | the toolbar and the closing question done (through `tr_text`); left: `lang.rs` (Disconnect), `state.rs` (Saving) |
+| `components` (36 sites), `tools-insight` (12), `tools-trust` (6), `tools-desktop` (5), `tools-sands` (2), `tools-instinct` (1) | not swept: English |
 | codex's: `tools-sync` (33), `tools-spaces` (25), `tools-fiote` (18), `tools-media` (4) | not touched; `tools-spaces` reads `Token::text()` (the language of the start) |
 
 Also not done: the lesson targets in `crates/next/src/instinct.rs` and the Program's command

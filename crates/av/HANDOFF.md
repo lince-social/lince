@@ -18,7 +18,7 @@ in messages) are other workstreams'. Every choice is in `DECISIONS.md` (MD-1 onw
 | GIF | `src/gif.rs` (`Gif`, `GifEngine`) | built, tested (7 unit tests against the `image` crate's decoder, 11 through the media thread): the timeline without decoding, one canvas, damage per frame, the product's limits (MD-8) |
 | Standard video | `src/ffmpeg.rs` (`FfmpegEngine`), `src/process.rs` | built, tested with the dev shell's `ffmpeg` (7 tests on files whose frames name themselves) and with fault scripts (`tests/faults.rs`, 8): exact seeks, hidden and at rest, stuck, crashing, missing, wrapped, the environment hook (MD-9, MD-10). Pictures only: sound is slice 3 |
 | The media thread | `src/source.rs`, `src/player.rs` (`Player`, `Media`, `Options`, `Event`, `State`) | built, tested on a virtual clock: play, pause, seek, the end, hidden, at rest, failures, closing (MD-11–MD-14) |
-| Measurements | `examples/measure.rs`, `scripts/measure.sh` | written; figures below once taken under the lock |
+| Measurements | `examples/measure.rs`, `scripts/measure.sh` | slice 1 measured under the lock, quiet (`DECISIONS.md`, "Measurements"): a 640 × 360 video at 24 costs the media thread 0.21 ms a frame and the decoder 1.8 ms; 1080p at 30, 2.3 ms and 13.3 ms (41 % of a core, 173 MiB resident); a small-change GIF 0.1 ms a frame; hidden, nothing runs |
 | The Stage's side | `crates/stage/src/stage/media.rs`, `crates/wire/src/media.rs` | approved by main (27 November), not started: slice 2 |
 | Audio out, audio in, cameras | — | slices 3–5 |
 

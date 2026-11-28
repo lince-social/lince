@@ -152,3 +152,48 @@ workstream's part lands; **reading**: a choice between possible readings.
   FFmpeg tests run the dev shell's real `ffmpeg` on files made in the test from frames that
   name themselves, stored without loss; fault tests (`tests/faults.rs`, its own process) put
   scripts in the decoders' place: missing, mute, crashing, wrapped.
+
+## Measurements
+
+### Slice 1 — what a source costs while it plays (28 November, 00:20–00:27)
+
+`crates/av/scripts/measure.sh`: the `measure` example (`--profile fast`, built from the shared
+tree at `1a9e3c2d` with `crates/av` and `crates/wire` clean), under the measuring lock, quiet by
+`wait-quiet.sh` (other workstreams' compilers capped to one core at idle priority; the owner's
+desktop in use: a browser at 20–40 % of a core, load average 8–12, package 75 °C, CPUs at
+2.0–2.8 GHz). The Stage's side is `exchange::double::Screen` presenting at 60 Hz in real time,
+each frame one period after its latch. Three runs; median [range]. Results:
+`target/next-media/measure/20261128-001946/`.
+
+| Source | Frames shown / passed over | Media thread, ms a frame (share of a core) | Decoder process, ms a frame (share) | Decoder resident | Frame memory (3) |
+| --- | --- | --- | --- | --- | --- |
+| GIF 480 × 270 at 25, every frame whole | 151 / 0 | 0.81 [0.80–0.86] (2.1 %) | — | — | 1.5 MiB |
+| GIF 480 × 270 at 25, a 64 × 64 change | 151 / 0 | 0.095 [0.091–0.101] (0.24 %) | — | — | 1.5 MiB |
+| GIF 1280 × 720 at 25, every frame whole | 111 / 0 [0–1] | 5.6 [5.2–6.5] (13.7 %) | — | — | 10.5 MiB |
+| GIF 1920 × 1080 at 25, every frame whole | 42 / 0 | 11.7 [11.1–12.2] (29 %) | — | — | 23.7 MiB |
+| GIF 1920 × 1080 at 25, a 64 × 64 change | 151 / 0 | 0.80 (2.0 %) | — | — | 23.7 MiB |
+| H.264 640 × 360 at 24 | 145 / 0 | 0.21 [0.20–0.22] (0.52 %) | 1.83 [1.78–1.93] (4.5 %) | 52 MiB | 2.6 MiB |
+| H.264 1280 × 720 at 30 | 181 / 0 | 0.94 [0.89–0.95] (2.9 %) | 6.29 [6.15–6.34] (19 %) | 94 MiB | 10.5 MiB |
+| H.264 1920 × 1080 at 30 | 181 / 0 | 2.34 [2.09–2.40] (7.2 %) | 13.3 [13.1–14.4] (41 %) | 173 MiB [173–181] | 23.7 MiB |
+| the same file decoded at 640 × 360 | 181 / 0 | 0.21 (0.64 %) | 7.99 [7.67–8.14] (24 %) | 81 MiB | 2.6 MiB |
+| H.264 1920 × 1080 at 60 | 361 / 1 | 2.80 [2.56–2.80] (16.9 %) | 15.3 [14.0–15.5] (92 %) | 192 MiB [169–208] | 23.7 MiB |
+| a hidden GIF, 3 s | — | 0 turns, 0 ms | — | — | — |
+| a hidden video, 3 s | — | 0 turns | 0.2 ms in all, with the thread | — | — |
+
+- No frame was shown later than a period after its time in any run but one (one frame of the
+  720p GIF in run 2); the frames passed over are the ones a newer due frame replaced.
+- The whole-frame GIFs are near the worst the product admits: banded pictures with noise,
+  sized to stay within the 32 MiB file limit (which cuts the 720p one to 111 frames and the
+  1080p one to 42). Their cost is the LZW decoding of the `gif` crate; a GIF that changes a
+  small rectangle costs 0.1 ms a frame at 480 × 270.
+- A 1080p GIF with a small change still costs 0.8 ms a frame: the whole canvas is copied
+  into each frame memory (MD-4). Copying only what changed since that memory was last filled
+  (each memory's age) would bring it to the 480 × 270 figure; next step.
+- The external decoder is the cost of standard video: 41 % of a core for 1080p at 30, of
+  which the conversion to RGB at full size is about half (the same file decoded at 640 × 360
+  costs 24 %). The media thread itself is the pipe: 8.3 MiB a 1080p frame in about five turns.
+  The levers, in order: decode at the displayed size (main's ruling 5), NV12 through the pipe
+  with a colour matrix in the Stage's shader, the GPU's video decoder (MD-9).
+- 1080p at 60 is at the edge: the decoder takes 92 % of a core with two threads.
+- At rest nothing runs: a hidden source's thread takes no turn and its decoder stands on its
+  full pipe.

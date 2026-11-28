@@ -184,9 +184,12 @@ fn the_extension_editor_opens_its_schema_form_from_the_keyboard_through_the_real
     let f0 = rig.frames();
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(rig.frames(), f0, "an idle editor composes nothing");
-    // Tab enters the editor at its first control, "New schema"; Enter presses it.
+    // Tab enters the editor and moves on through "Record reference (optional)", "Open Record"
+    // and "Browse Records" to "New schema"; Enter presses it.
     rig.stage.send(StageCtl::Focus { item: rig.item });
-    rig.stage.send(StageCtl::Key { code: 0xff09, t_dev: lince_wire::now_ns() });
+    for _ in 0..4 {
+        rig.stage.send(StageCtl::Key { code: 0xff09, t_dev: lince_wire::now_ns() });
+    }
     rig.stage.send(StageCtl::Key { code: 0xff0d, t_dev: lince_wire::now_ns() });
     assert!(rig.stage.wait_until(Duration::from_secs(10), |s| s.frames[0].load(Ordering::Relaxed) > f0), "the form caused a frame");
     rig.settle();

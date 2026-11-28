@@ -1,12 +1,12 @@
 //! Parts of other tool crates a Record tool shows (DECISIONS RE-4, RE-6). Each is a key of
 //! `lince-tool-hosts` (P-74) the Program installs with `World::set_ext`, adapting the providing
 //! crate's own function, so this crate never depends on the provider: Boards' assertion editor
-//! (saved and draft modes), date picker and threads; Life's work timer and work-log editor. A part
+//! (saved and draft modes), date pickers (a Record's field, or a day for the host) and threads; Life's work timer and work-log editor. A part
 //! the Program did not install is not shown.
 
 use lince_content::world::World;
 
-pub use lince_tool_hosts::{AssertionDraft, AssertionDraftHandle, AssertionEditor, DatePicker, Threads, WorkLogs, WorkTimer};
+pub use lince_tool_hosts::{AssertionDraft, AssertionDraftHandle, AssertionEditor, DateChoice, DatePicker, Threads, WorkLogs, WorkTimer};
 
 /// Boards' assertion editor in saved mode, if installed (RV38).
 pub fn assertion_editor(w: &World) -> Option<AssertionEditor> {
@@ -21,6 +21,12 @@ pub fn assertion_draft(w: &World) -> Option<AssertionDraft> {
 /// Boards' date picker of a Record's date field, if installed (RV37).
 pub fn date_picker(w: &World) -> Option<DatePicker> {
     w.ext::<DatePicker>().map(|k| (*k).clone())
+}
+
+/// Boards' date picker that gives the chosen day to its host, if installed (RC9: a creation
+/// form's "Date / time", where no Record exists yet).
+pub fn date_choice(w: &World) -> Option<DateChoice> {
+    w.ext::<DateChoice>().map(|k| (*k).clone())
 }
 
 /// Boards' threads of a Record, if installed (RV47).

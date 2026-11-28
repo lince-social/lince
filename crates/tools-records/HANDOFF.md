@@ -15,8 +15,8 @@ Workstream `records` (from 27 November); coordinator `main`. Message content is 
 | Tool | Prefix | State |
 | --- | --- | --- |
 | The full Record view | RV | **core built, tested, measured** (`src/view.rs`): one live query, loading / missing / closed / invalid states, the title through its text session, the identity row, filled properties, the toolbar and accordion, title-only per Record, one-line properties that save as they change, the three arrangements, named events, "Delete this Record", the assignee picker (`src/assign.rs`). Parts of other tools through the keys of `lince-tool-hosts` (RE-19): Boards' assertion editor, date picker (beside Start and Due), threads; Life's work timer and work logs. Round 3: undo and redo in the one-line properties and the assignees (RV56, RE-26), the title-only and accordion choices saved by the Program (RV82, RE-31). Measured round 1 (`DECISIONS.md` "Measurements"). Not yet: extension columns, the application-window header, the Fiote variant |
-| Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names; round 3: **schema editing** (`src/schema.rs`, RE-33, RE-34: "New schema", "Edit schema", fields, choices, preset assertions, saved whole through `RecordAction::SaveSchema`). Not yet: the Record/concept picker, the reference field, the Dropdown Sand, extension columns (RE-18) |
-| Record creation and search | RC | **the Record Castle built and tested** (`src/create.rs`, RE-22–RE-25): the form "Find or create a Record", the matches of one windowed query in a popup under Title or Slug (Up, Down, Enter, Escape), assignee and work-log rows, the hosted draft assertion editor, "Create" through `RecordAction::Create` (the Record shown in place), "Cancel"; round 3: the matches kept while their query is issued again, a press on a match with the keyboard handed back (RE-28, RE-29). Not yet: the Command variant, Area defaults, "Date / time", conditions on assertions and rows, "100 of N" |
+| Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names; round 3: **schema editing** (`src/schema.rs`, RE-33, RE-34: "New schema", "Edit schema", fields, choices, preset assertions, saved whole through `RecordAction::SaveSchema`), **the picker** (`src/pick.rs`, RE-35: "Browse Records", a preset's "Choose …"), the Record opened by a typed reference (RE-36). Not yet: the Dropdown Sand, extension columns (RE-18) |
+| Record creation and search | RC | **the Record Castle built and tested** (`src/create.rs`, RE-22–RE-25): the form "Find or create a Record", the matches of one windowed query in a popup under Title or Slug (Up, Down, Enter, Escape), assignee and work-log rows, the hosted draft assertion editor, "Create" through `RecordAction::Create` (the Record shown in place), "Cancel"; round 3: the matches kept while their query is issued again, a press on a match with the keyboard handed back (RE-28, RE-29), "100 of N matches shown" (RE-37), "Date / time" through Boards' `DateChoice` (RE-38). Not yet: the Command variant, Area defaults, conditions on assertions and rows |
 | The relation Castle | RL | parity list (arrows and graph layout already in `components::protein`) |
 | The Protein Castle | PC | parity list |
 | The description | DE | **core built** (`src/description.rs`), round 1; round 3: the body cut again only around an edit (RE-27). Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…" |
@@ -29,12 +29,13 @@ Records saved by uid, RE-20), the Extension Editor and the Record Castle in the 
 (`crates/next/src/adapter/records.rs`, RE-21, 05997438); the `records.record-castle` kind and its store
 line (with the castle's commit).
 
-Tests: `tests/view.rs` (23), `tests/assign.rs` (6), `tests/ext.rs` (11: the editor and its schema form),
-`tests/create.rs` (10: the castle), `tests/null_stage.rs` (3 on the real Stage's null host: the view, the
-castle and the editor's schema form take the keyboard; idle composes nothing), unit tests (10); 63 in
-all, clippy clean. The adapter's unit tests are in `crates/next/src/adapter/records.rs` (8) and the
-Program side's in `crates/next/src/records.rs` (2): `test -p lince-next --bin lince-next -- records`
-(with the rustc wrapper).
+Tests: `tests/view.rs` (24), `tests/assign.rs` (6), `tests/ext.rs` (15: the editor, its schema form, the
+picker and the Record opened), `tests/create.rs` (12: the castle), `tests/null_stage.rs` (3 on the real
+Stage's null host: the view, the castle and the editor's schema form take the keyboard; idle composes
+nothing), unit tests (11); 71 in all, clippy clean. The adapter's unit tests are in
+`crates/next/src/adapter/records.rs` (9) and the Program side's in `crates/next/src/records.rs` (2):
+`test -p lince-next --bin lince-next -- records` (with the rustc wrapper; it builds in the shared
+`target/next-backend`, 07 §3).
 
 ## Build, test, measure
 
@@ -70,7 +71,9 @@ Program side's in `crates/next/src/records.rs` (2): `test -p lince-next --bin li
 - `Kind::RecordView(view::ViewDef { record, sub, arrangement, delete })`,
   `Kind::Extensions(ext::ExtensionsDef { record, sub, schema })`,
   `Kind::Castle(create::CastleDef { record, sub, find })` (none: the form), plain data.
-- Hosted parts: the keys of `lince-tool-hosts` (`host` re-exports them and looks them up).
+- Hosted parts: the keys of `lince-tool-hosts` (`host` re-exports them and looks them up): Boards'
+  `AssertionEditor`, `AssertionDraft`, `DatePicker`, `DateChoice`, `Threads`; Life's `WorkTimer`,
+  `WorkLogs`.
 - Events (root scope by default, payload `RecordId`): `open-record` (`view::OPEN_RECORD`, also emitted by
   Boards), `edit-extensions` (`view::EDIT_EXTENSIONS`).
 
@@ -79,7 +82,9 @@ Program side's in `crates/next/src/records.rs` (2): `test -p lince-next --bin li
 - Queries: `queries::RecordQuery` (`to_query` / `queries::parse`): `record {id}`, `people matching: {text}`,
   `extensions of record {id}` / `extension schemas` (rows per pair: `name`, `schema` with preset names,
   `schema_values`), `find records: {json}` (field and text pairs: `head`, `body`, `slug`, `quantity`,
-  `start_date`, `due_date`, `estimate_min`). Each variant documents its rows.
+  `start_date`, `due_date`, `estimate_min`; every match's key, the window's rows in full),
+  `pick records: {text}` / `pick concepts: {text}` (a picker's results), `record reference: {text}` (the
+  Record an identity or a slug names). Each variant documents its rows.
 - Actions: `actions::RecordAction` (`json` / `parse`, one object under `"records"`): `Assign`, `Create`
   (with `actions::DraftAssertion`s from Boards' draft editor, `DraftAssertion::from_entry`), `SaveSchema`
   (a schema's whole definition; its receipt names a new schema's Record).
@@ -91,8 +96,12 @@ Program side's in `crates/next/src/records.rs` (2): `test -p lince-next --bin li
 
 ## Uncommitted or half-done
 
-Nothing in the tree. Not measured yet: the castle, the schema form, and the long body's figures with
-Content's C-123 and C-126 (`examples/measure.rs` covers all three).
+Nothing in the tree.
+
+**Known, not this crate's to fix:** a key typed in a long description is slow — 1.55 ms in a 6 KB body,
+17 ms in a 58 KB one, almost all of it in Content's multi-line field, which handles and encodes its
+whole text on every key (`DECISIONS.md`, round 3's measurements; told to `main` for Content's next
+round). The rendered body's own part is about 0.5 ms at 58 KB; look at it again once the field is fixed.
 
 **Changing a shared file or a wide part of this crate:** develop it in a private copy and apply it
 whole. Lay the changed files in a directory with the repository's paths and run
@@ -102,22 +111,22 @@ never held a half-wired state (07 §3).
 
 ## Next steps, in order
 
-1. **Measure** (`examples/measure.rs`, under the lock): the castle (the form built, a key in Title
-   re-issuing the query, 100 matches arriving, Down, "Create" sent, the Record shown in place), and the
-   Record view again — the 2,000-block body's open in steps (Content's C-123) and a key typed in it with
-   the re-cut in the same turn (C-126).
-2. **RX**: the Record and concept picker (RX66–RX68: a windowed query re-issued as the text changes —
-   a `RecordQuery` for Records and one for concepts, computed in the adapter; "Browse Records", the
-   presets' "Choose …", which fill a `schema::Part`), "Record reference" (RX20), the Dropdown Sand
-   (RX69: the editor narrowed to one choice field), extension columns (RX70–RX72, RV48: needs a field
-   kind in Content's template card).
-3. **The rest of RC**: "Date / time" beside Start and Due with Boards' `lince_tool_hosts::DateChoice`
-   (in Boards' working tree on 27 November 21:45, to use once it is in HEAD: `(world, parent, name,
-   current, chosen)`), conditions on assertions and rows (extend `RecordQuery::Find` and the adapter's
-   `found`), the "100 of N" line (a total in the computed result), Area defaults (the Program knows the
-   Areas at a castle's position: a hook it fills), the Command variant.
+1. **Measured in round 3** (the view, the castle, the editor and its schema form: `DECISIONS.md`).
+   Measure again when Content's field no longer handles its whole text per key.
+2. **RX**: the Dropdown Sand (RX69, RX27: the editor narrowed to one choice field of one Record — a
+   second store kind, `ExtensionsDef` with the field chosen, the list offering "<field> · <type>" per
+   choice field; its store line in `crates/next/src/store.rs` through `scripts/commit.sh --hunks`),
+   extension columns (RX70–RX72, RV48: needs a field kind in Content's template card).
+3. **The rest of RC**: conditions on assertions and rows (RC27–RC29: extend `RecordQuery::Find` and the
+   adapter's `found`), Area defaults (RC53: the Program knows the Areas at a castle's position: a hook
+   it fills), the Command variant (RC2, RC3, RC11, RC26, RC68–RC71).
 4. **RV**: the application-window header, the Fiote variant, extension columns.
-5. **DE**'s links, pictures' sources and limits, Mermaid, transclusion, "Draw…", "Transclude…".
+5. **DE**: links (DE30–DE38) and transclusion (DE57–DE68) wait for Content's next round — asked on
+   27 November and queued as step 6 of `crates/content/HANDOFF.md` (d4e2c8d8): link targets kept in
+   `Block`, a link callback beside `on_task`, one Tab stop per link, the wiki forms, `![[target]]` as a
+   block the host builds. With it: a slug or identity is looked up with `RecordQuery::Reference` and
+   opened with "open-record"; an address goes to the source view by a named event. Then pictures'
+   sources and limits, Mermaid, "Draw…", "Transclude…".
 6. **The relation and Protein castles** (RL, PC) beyond what the Protein Area covers; **SV**; **IF, IN,
    IR** as components Elements' edit panel hosts (its hook in `crates/tools-workspace`: exact lines
    through `main`).

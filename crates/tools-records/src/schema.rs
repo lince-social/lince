@@ -21,6 +21,8 @@
 use crate::actions::RecordAction;
 use crate::ext::{Kind, Schema};
 use crate::kit;
+use crate::pick;
+use crate::queries::Pick;
 use lince_content::list::ListDef;
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -89,31 +91,58 @@ impl Kind {
     }
 }
 
-/// A part of a preset: the text shown, and the identity it stands for while the text stays as it
-/// was shown (a part read from a saved schema, RX61).
+/// A part of a preset: the text shown, and what it stands for while the text stays as it was
+/// shown — the identity of a part read from a saved schema, or what a picker gave (RX61, RX68).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Part {
     pub text: String,
     /// The identity stored, and the name it was shown as.
     stored: Option<(String, String)>,
+    /// The Record or concept a picker gave, and the name it was listed under.
+    picked: Option<(u64, String)>,
+}
+
+/// What a part saves: text (an identity as stored, or a name as typed, for the backend to
+/// resolve), or the Record or concept a picker gave.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PartValue {
+    Text(String),
+    Picked(u64),
 }
 
 impl Part {
     /// A part read from a saved schema: its identity, shown as `name`.
     pub fn stored(identity: &str, name: &str) -> Part {
-        Part { text: name.to_string(), stored: Some((identity.to_string(), name.to_string())) }
+        Part { text: name.to_string(), stored: Some((identity.to_string(), name.to_string())), picked: None }
     }
 
-    /// What is saved: the stored identity while the text is the name it was shown as, else the
-    /// text as typed, trimmed; none when blank.
-    pub fn value(&self) -> Option<String> {
+    /// Takes what a picker gave: the text becomes its name (RX68).
+    pub fn pick(&mut self, id: u64, name: &str) {
+        self.text = name.to_string();
+        self.picked = Some((id, name.to_string()));
+    }
+
+    /// What is saved: what a picker gave, or the stored identity, while the text is the name it
+    /// was shown as; else the text as typed, trimmed; none when blank.
+    pub fn value(&self) -> Option<PartValue> {
         let t = self.text.trim();
         if t.is_empty() {
             return None;
         }
-        match &self.stored {
-            Some((identity, name)) if name.trim() == t => Some(identity.clone()),
-            _ => Some(t.to_string()),
+        match (&self.picked, &self.stored) {
+            (Some((id, name)), _) if name.trim() == t => Some(PartValue::Picked(*id)),
+            (_, Some((identity, name))) if name.trim() == t => Some(PartValue::Text(identity.clone())),
+            _ => Some(PartValue::Text(t.to_string())),
+        }
+    }
+
+    /// The part in a schema's definition: its text, `{"id": n}` for what a picker gave, null
+    /// when blank.
+    fn json(&self) -> J {
+        match self.value() {
+            Some(PartValue::Text(t)) => J::String(t),
+            Some(PartValue::Picked(id)) => json!({ "id": id }),
+            None => J::Null,
         }
     }
 }
@@ -326,7 +355,7 @@ impl Draft {
                     return Err("Choices need unique IDs, names and at most 16 preset assertions");
                 }
                 for p in &c.presets {
-                    let over = |part: &Part| part.value().is_some_and(|v| v.len() > PART_BYTES);
+                    let over = |part: &Part| matches!(part.value(), Some(PartValue::Text(v)) if v.len() > PART_BYTES);
                     if p.concept.value().is_none() || over(&p.concept) || over(&p.object) || over(&p.unit) || p.quantity.trim().len() > QUANTITY_BYTES {
                         return Err("Invalid preset assertion");
                     }
@@ -341,7 +370,8 @@ impl Draft {
 
     /// The schema as its definition is saved: `{"name", "fields": [{"id", "name", "kind",
     /// "archived", "choices": [{"id", "name", "archived", "assertions": [{"predicate", "object",
-    /// "quantity", "unit"}]}]}]}`.
+    /// "quantity", "unit"}]}]}]}`; a preset's concept, target and unit are text, or `{"id": n}`
+    /// for the Record or concept a picker gave.
     pub fn definition(&self) -> J {
         let fields: Vec<J> = self
             .fields
@@ -356,7 +386,7 @@ impl Draft {
                             .iter()
                             .map(|p| {
                                 let quantity = Some(p.quantity.trim()).filter(|q| !q.is_empty());
-                                json!({ "predicate": p.concept.value().unwrap_or_default(), "object": p.object.value(), "quantity": quantity, "unit": p.unit.value() })
+                                json!({ "predicate": p.concept.json(), "object": p.object.json(), "quantity": quantity, "unit": p.unit.json() })
                             })
                             .collect();
                         json!({ "id": &*c.id, "name": c.name.trim(), "archived": c.archived, "assertions": presets })
@@ -838,21 +868,42 @@ fn preset_rows(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, field: Arc<st
     w.semantics(group, Semantics { role: Role::Group, name: Some("Preset assertion".into()), ..Default::default() });
     let now = st.with(|d| d.field(&field).and_then(|f| f.choices.iter().find(|c| c.id == choice)).and_then(|c| c.presets.iter().find(|p| p.key == key)).cloned()).flatten().unwrap_or_default();
     type Set = fn(&mut DraftPreset, &str);
-    let parts: [(&str, &str, usize, Set); 4] = [
-        ("Assertion concept", &now.concept.text, PART_BYTES, |p, t| p.concept.text = t.to_string()),
-        ("Object Record (optional)", &now.object.text, PART_BYTES, |p, t| p.object.text = t.to_string()),
-        ("Quantity (optional)", &now.quantity, QUANTITY_BYTES, |p, t| p.quantity = t.to_string()),
-        ("Unit concept (optional)", &now.unit.text, PART_BYTES, |p, t| p.unit.text = t.to_string()),
+    type Take = fn(&mut DraftPreset, u64, &str);
+    type Chooser = Option<(&'static str, Pick, Take)>;
+    let parts: [(&str, &str, usize, Set, Chooser); 4] = [
+        ("Assertion concept", &now.concept.text, PART_BYTES, |p, t| p.concept.text = t.to_string(), Some(("Choose assertion concept", Pick::Concepts, |p, id, n| p.concept.pick(id, n)))),
+        ("Object Record (optional)", &now.object.text, PART_BYTES, |p, t| p.object.text = t.to_string(), Some(("Choose object Record", Pick::Records, |p, id, n| p.object.pick(id, n)))),
+        ("Quantity (optional)", &now.quantity, QUANTITY_BYTES, |p, t| p.quantity = t.to_string(), None),
+        ("Unit concept (optional)", &now.unit.text, PART_BYTES, |p, t| p.unit.text = t.to_string(), Some(("Choose unit concept", Pick::Concepts, |p, id, n| p.unit.pick(id, n)))),
     ];
-    for (name, text, max, set) in parts {
+    for (name, text, max, set, chooser) in parts {
+        let line = kit::row(w, group, 8.0);
         let (s, f, c) = (st.clone(), field.clone(), choice.clone());
-        text_input(w, group, name, text, max, move |_, t| {
+        let input = text_input(w, line, name, text, max, move |_, t| {
             s.change(|d| {
                 if let Some(p) = d.choice_mut(&f, &c).and_then(|x| x.presets.iter_mut().find(|p| p.key == key)) {
                     set(p, t);
                 }
             });
         });
+        // "Choose …": a picker fills the part with what was picked, shown by its name (RX68).
+        if let Some((label, what, take)) = chooser {
+            let (s, f, c) = (st.clone(), field.clone(), choice.clone());
+            pick::button(
+                w,
+                line,
+                label,
+                what,
+                Rc::new(move |w: &mut World, id, picked: Arc<str>| {
+                    w.set_field_text(input, &picked);
+                    s.change(|d| {
+                        if let Some(p) = d.choice_mut(&f, &c).and_then(|x| x.presets.iter_mut().find(|p| p.key == key)) {
+                            take(p, id, &picked);
+                        }
+                    });
+                }),
+            );
+        }
     }
     let (s, f, c) = (st.clone(), field, choice);
     kit::button(w, group, "Remove preset", move |w| {
@@ -978,6 +1029,25 @@ mod tests {
         assert_eq!(j["fields"][0]["choices"][0]["name"], "Started");
         let p = &j["fields"][0]["choices"][0]["assertions"][0];
         assert_eq!(p, &json!({ "predicate": "c_need", "object": "Bakery", "quantity": "2", "unit": "litre" }));
+    }
+
+    #[test]
+    fn a_picked_part_is_saved_by_what_was_picked_until_it_is_retyped() {
+        // RX61, RX68
+        let mut d = Draft::of(&saved(), "Task");
+        let p = &mut d.choice_mut("state", "open").expect("the choice").presets[0];
+        p.concept.pick(77, "requires");
+        p.unit.pick(78, "litre");
+        assert_eq!(p.concept.text, "requires", "shown by its name");
+        let j = d.definition();
+        let preset = &j["fields"][0]["choices"][0]["assertions"][0];
+        assert_eq!(preset, &json!({ "predicate": { "id": 77 }, "object": "r_dairy", "quantity": "2", "unit": { "id": 78 } }));
+        assert!(d.validate().is_ok());
+        // Retyped, it is text again; retyped to the name it was read under, the stored identity.
+        d.choice_mut("state", "open").expect("the choice").presets[0].concept.text = "wants".into();
+        assert_eq!(d.definition()["fields"][0]["choices"][0]["assertions"][0]["predicate"], "wants");
+        d.choice_mut("state", "open").expect("the choice").presets[0].concept.text = "needs".into();
+        assert_eq!(d.definition()["fields"][0]["choices"][0]["assertions"][0]["predicate"], "c_need");
     }
 
     #[test]

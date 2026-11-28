@@ -342,6 +342,28 @@ fn the_description_opens_rendered_and_its_modes_switch_without_losing_the_text()
 }
 
 #[test]
+fn typing_in_the_editor_shows_in_the_rendered_body_in_the_same_turn() {
+    // DE13 (typing shows at once in every view of the Record), DE75–DE77 changed (cut again
+    // around the edit, here and now)
+    let (mut d, _r) = shown();
+    d.click(Role::Tab, "Side by side").unwrap();
+    d.pump();
+    let editor = d.find(Role::TextInput, "Description").expect("the editor");
+    let heading = d.find(Role::Label, "Shopping").expect("the rendered heading");
+    d.focus = Some(1);
+    d.w().set_focus(Some(editor));
+    d.type_keys("x");
+    d.pump();
+    let typed = d.c.w.field_text(editor).unwrap_or_default().to_string();
+    assert!(typed.contains('x'), "the editor took the key: {typed:?}");
+    assert_eq!(d.c.w.store.peek(R, field("body")), text(&typed), "the Record's cell follows the session");
+    let rendered: Vec<String> = d.c.w.rows.semantics.iter().filter(|(_, s)| s.role == Role::Label).filter_map(|(n, _)| d.c.w.text_of(*n).map(|t| t.to_string())).collect();
+    assert!(rendered.iter().any(|t| t.contains('x')), "the rendered body shows the typed character: {rendered:?}");
+    assert_eq!(d.c.w.jobs.stats.started, 0, "a short body is cut here and now");
+    let _ = heading;
+}
+
+#[test]
 fn an_edit_of_the_body_rebuilds_only_the_blocks_it_changed() {
     // DE13, DE75–DE77 changed
     let (mut d, _r) = shown();

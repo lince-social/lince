@@ -253,7 +253,12 @@ type Undo = Option<(u64, Map<String, J>, bool)>;
 
 /// What an editor keeps apart from its rows.
 pub struct ExtState {
-    record: Option<RecordId>,
+    /// The Record whose values it edits (RX20, RX21: another can be opened; saved, RX73).
+    pub record: Signal<Option<RecordId>>,
+    /// The name the Record was picked under, until its title is known here.
+    record_name: Signal<Option<Arc<str>>>,
+    /// The subscription that finds the Record a typed reference names (RX20).
+    lookup: SubId,
     /// The chosen schema's id (RX73: saved).
     pub chosen: Signal<Option<u64>>,
     /// Field id → the value typed or chosen, until applied or discarded (RX40).
@@ -278,13 +283,16 @@ pub struct ExtStore {
 impl ExtStore {
     fn state(&self, w: &mut World, item: ItemId, def: &ExtensionsDef) -> Rc<ExtState> {
         let (record, schema) = (def.record, def.schema);
-        self.items.get_or_make(w, item, |w| ExtState { record, chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None) })
+        self.items.get_or_make(w, item, |w| ExtState { record: w.signal(record), record_name: w.signal(None), lookup: w.own_sub(), chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None) })
     }
 
-    /// What an editor saves: its settings with the schema chosen now (RX73).
+    /// What an editor saves: its settings with the Record it shows and the schema chosen now
+    /// (RX73).
     pub fn settings(&self, w: &World, item: ItemId, def: &ExtensionsDef) -> ExtensionsDef {
-        let schema = self.items.get(w, item).and_then(|s| w.peek(s.chosen).flatten());
-        ExtensionsDef { schema, ..def.clone() }
+        match self.items.get(w, item) {
+            Some(s) => ExtensionsDef { record: w.peek(s.record).flatten(), schema: w.peek(s.chosen).flatten(), ..def.clone() },
+            None => def.clone(),
+        }
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
@@ -310,21 +318,30 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
     let sub = def.sub;
     let cells = Cells { name: w.schema.id("name"), schema: w.schema.id("schema"), values: w.schema.id("schema_values") };
     let fields: Arc<[FieldId]> = [cells.name, cells.schema, cells.values].into_iter().flatten().collect();
-    let query = RecordQuery::Extensions { record: def.record }.to_query();
     let demand = SubDemand { live: true, window: 0..256, fields, keys_only: false };
-    w.open_query(item, sub, query.clone(), demand.clone());
+    // Its data: one live query for the Record it shows, issued again when another Record is
+    // opened (RX11 changed, RX20, RX21).
+    let (s0, d0) = (st.clone(), demand.clone());
+    w.effect(move |w| {
+        let record = w.get(s0.record);
+        let d = d0.clone();
+        w.untrack(|w| w.open_query(item, sub, RecordQuery::Extensions { record }.to_query(), d));
+    });
     let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual { fill: kit::SURFACE, radius: 8.0, ..Visual::NONE });
     let col = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(10.0).gap(8.0), Visual::NONE);
     let h = w.label(col, LayoutStyle::default(), kit::text(20.0, kit::INK), "Extension Editor");
     w.semantics(h, Semantics { role: Role::Label, name: Some("Extension Editor".into()), ..Default::default() });
-    // The Record (RX7): its title, or "Selected Record" while it is not known here.
-    if let Some(record) = def.record {
-        let head = w.schema.id("head");
-        kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "Record", move |w| {
-            let t = head.map(|f| w.cell(record, f).display()).filter(|t| !t.trim().is_empty());
-            Arc::from(format!("Record: {}", t.as_deref().unwrap_or("Selected Record")))
-        });
-    }
+    // The Record (RX7): its title, the name it was picked under, or "Selected Record" while
+    // neither is known here.
+    let head = w.schema.id("head");
+    let s0 = st.clone();
+    kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 14.0, kit::INK, "Record", move |w| {
+        let Some(record) = w.get(s0.record) else { return Arc::from("") };
+        let picked = w.get(s0.record_name);
+        let title = head.map(|f| w.cell(record, f).display()).filter(|t| !t.trim().is_empty()).or(picked);
+        Arc::from(format!("Record: {}", title.as_deref().unwrap_or("Selected Record")))
+    });
+    record_row(w, item, col, &st);
     let bar = kit::row(w, col, 8.0);
     // "New schema" (RX55): the schema form on a new schema.
     let s1 = st.clone();
@@ -344,7 +361,8 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
             return;
         }
         w.set(s2.message, None);
-        w.subscribe(sub, query.clone(), demand.clone());
+        let record = w.peek(s2.record).flatten();
+        w.subscribe(sub, RecordQuery::Extensions { record }.to_query(), demand.clone());
     });
     let s3 = st.clone();
     kit::status(w, col, move |w| {
@@ -360,9 +378,10 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
             _ => Arc::from(""),
         }
     });
-    if def.record.is_none() {
-        kit::label(w, col, 13.0, kit::MUTED, "Open a Record to enter values. Schemas are reusable across Records.");
-    }
+    // Without a Record (RX22).
+    let s0 = st.clone();
+    let hint = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), move |w| Arc::from(if w.get(s0.record).is_none() { NO_RECORD } else { "" }));
+    w.semantics(hint, Semantics { role: Role::Label, name: Some("Record hint".into()), ..Default::default() });
     // The chosen schema's row, or the list.
     let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
     let s4 = st.clone();
@@ -411,6 +430,92 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
             }
         });
     });
+}
+
+/// Shown while the editor has no Record (RX22).
+pub const NO_RECORD: &str = "Open a Record to enter values. Schemas are reusable across Records.";
+/// A typed reference is at most this many bytes (RX20).
+pub const REFERENCE_BYTES: usize = 200;
+
+/// Makes `record` the editor's Record (RX20, RX21): the undo step goes, and the query is issued
+/// again for it. Refused over a draft of values or an edited schema form.
+fn set_record(w: &mut World, st: &Rc<ExtState>, record: Option<RecordId>, name: Option<Arc<str>>, over_draft: &'static str) -> bool {
+    if w.peek(st.draft).is_some_and(|d| !d.is_empty()) {
+        w.set(st.message, Some(Arc::from(over_draft)));
+        return false;
+    }
+    if st.schema_form.edited() {
+        w.set(st.message, Some(Arc::from(schema::UNSAVED)));
+        return false;
+    }
+    if w.peek(st.schema_form.open) == Some(true) {
+        st.schema_form.close(w);
+    }
+    w.set(st.undo, None);
+    w.set(st.message, None);
+    w.set(st.record_name, name);
+    w.set(st.record, record);
+    true
+}
+
+/// The Record's row (RX7, RX20, RX21): "Record reference (optional)" with "Open Record", and
+/// "Browse Records".
+fn record_row(w: &mut World, item: ItemId, parent: NodeIdx, st: &Rc<ExtState>) {
+    let row = kit::row(w, parent, 8.0);
+    let reference = kit::input(w, row, "Record reference (optional)", TEXT_MAX);
+    w.rows.handlers.entry(reference).or_default().tooltip = Some("Record reference (optional)".into());
+    let lookup = st.lookup;
+    let fields: Arc<[FieldId]> = ["head", "slug"].iter().filter_map(|n| w.schema.id(n)).collect();
+    let demand = SubDemand { live: true, window: 0..1, fields, keys_only: false };
+    // "Open Record": the typed reference's Record, found by the backend (RX20); blank: no Record.
+    let s = st.clone();
+    let open = Rc::new(move |w: &mut World| {
+        let text = kit::field_text(w, reference);
+        if text.len() > REFERENCE_BYTES || text.contains('\0') {
+            w.set(s.message, Some(Arc::from("Choose a Record from the list or enter its reference")));
+            return;
+        }
+        if text.is_empty() {
+            set_record(w, &s, None, None, "Apply or discard your draft before changing Records");
+            return;
+        }
+        if w.peek(s.draft).is_some_and(|d| !d.is_empty()) {
+            w.set(s.message, Some(Arc::from("Apply or discard your draft before changing Records")));
+            return;
+        }
+        w.set(s.message, Some(Arc::from("Finding the Record…")));
+        w.unsubscribe(lookup);
+        w.open_query(item, lookup, RecordQuery::Reference { text: text.into() }.to_query(), demand.clone());
+    });
+    let o = open.clone();
+    kit::button(w, row, "Open Record", move |w| o(w));
+    kit::on_submit(w, reference, move |w| open(w));
+    // Its answer: the Record it names, or none.
+    let head = w.schema.id("head");
+    let s = st.clone();
+    w.effect(move |w| {
+        let keys = w.sub_keys(lookup);
+        let answered = w.store.subs.get(&lookup).is_some_and(|s| s.rev > 0 || s.closed.is_some());
+        if !answered {
+            return;
+        }
+        let found = keys.first().map(|k| w.sub_record(lookup, *k).unwrap_or(*k));
+        w.untrack(|w| {
+            match found {
+                Some(record) => {
+                    let name = head.map(|f| w.store.peek(record, f).display()).filter(|t| !t.trim().is_empty());
+                    set_record(w, &s, Some(record), name, "Apply or discard your draft before changing Records");
+                }
+                None => w.set(s.message, Some(Arc::from("This Record is unavailable"))),
+            }
+            w.unsubscribe(lookup);
+        });
+    });
+    // "Browse Records": the picker (RX21, RX66).
+    let s = st.clone();
+    crate::pick::button(w, row, "Browse Records", crate::queries::Pick::Records, Rc::new(move |w: &mut World, record, name: Arc<str>| {
+        set_record(w, &s, Some(record), Some(name), "Save or discard your draft first");
+    }));
 }
 
 /// "Edit schema" (RX55): the schema form on the saved schema of row `row`.
@@ -857,7 +962,7 @@ fn menu(w: &mut World, _item: ItemId, root: NodeIdx, st: &Rc<ExtState>, values: 
 /// the schema hidden with `remove` (RX46, RX49). Shown at once; a refusal brings the earlier values
 /// back with its reason and keeps the draft (RX52).
 fn apply(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, schema: Memo<Option<Schema>>, values: Memo<Option<Values>>, remove: bool) {
-    if st.record.is_none() {
+    if w.peek(st.record).flatten().is_none() {
         w.set(st.message, Some(Arc::from("These fields are read only or unavailable")));
         return;
     }

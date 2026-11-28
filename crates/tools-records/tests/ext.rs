@@ -10,7 +10,8 @@ use lince_content::rows::Role;
 use lince_content::text::keys::keysym;
 use lince_content::vocab::Lod;
 use lince_tools_records::actions::RecordAction;
-use lince_tools_records::ext::{values_of, ExtensionsDef};
+use lince_tools_records::ext::{self, values_of, ExtensionsDef};
+use lince_tools_records::pick;
 use lince_tools_records::schema;
 use lince_tools_records::{Kind, Records};
 
@@ -225,7 +226,7 @@ fn without_a_record_the_schemas_are_listed_and_values_are_read_only() {
     // RX22
     let (d, _r) = open(None);
     assert_eq!(subscriptions(&d), vec![(SUB, "extension schemas".to_string())]);
-    assert!(d.find(Role::Label, "Open a Record to enter values. Schemas are reusable across Records.").is_some());
+    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(ext::NO_RECORD));
 }
 
 #[test]
@@ -420,4 +421,133 @@ fn a_schema_is_checked_before_it_is_sent_and_a_values_draft_keeps_the_form_close
     activate(&mut d, Role::Button, "New schema");
     assert_eq!(status(&d), schema::UNSAVED);
     assert!(d.find(Role::TextInput, "Schema name").is_none());
+}
+
+// ── the picker and the editor's Record (RX20, RX21, RX66–RX68) ────────────────────────────────
+
+const MILK: u64 = 31;
+const BREAD: u64 = 32;
+
+/// The newest subscription whose query starts with `prefix`: (sub, query).
+fn asked(d: &StageDouble, prefix: &str) -> Option<(u32, String)> {
+    subscriptions(d).into_iter().rev().find(|(_, q)| q.starts_with(prefix))
+}
+
+#[test]
+fn browse_records_picks_the_editors_record_from_a_list_that_narrows_as_it_is_typed() {
+    // RX21, RX66 and RX67 changed (a windowed query re-issued as the text changes), RX68, RX73
+    let (mut d, r) = open(None);
+    snapshot(&mut d, SUB, 1, vec![]);
+    pump_popups(&mut d, 1);
+    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(ext::NO_RECORD));
+    d.click(Role::Button, "Browse Records").unwrap();
+    pump_popups(&mut d, 1);
+    let filter = d.find(Role::TextInput, "Find by name").expect("the picker's filter");
+    assert_eq!(d.c.w.focus.map(|f| f.1), Some(filter), "the filter takes the keyboard");
+    let (sub, q) = asked(&d, "pick records:").expect("the picker's query");
+    assert_eq!(q, "pick records: ");
+    assert_eq!(label_text(&d, "Results status").as_deref(), Some(pick::LOADING));
+    snapshot(&mut d, sub, 1, vec![row(MILK, &[("head", text("Buy milk")), ("slug", text("milk"))]), row(BREAD, &[("slug", text("bread"))])]);
+    pump_popups(&mut d, 1);
+    assert!(d.find(Role::Button, "Buy milk").is_some());
+    assert!(d.find(Role::Button, "@bread").is_some(), "a Record without a title is listed by its slug");
+    d.text("mil");
+    pump_popups(&mut d, 1);
+    assert_eq!(asked(&d, "pick records:").map(|(_, q)| q).as_deref(), Some("pick records: mil"), "re-issued as it is typed");
+    assert!(d.find(Role::Button, "Buy milk").is_some(), "the results stay until the newer answer lands");
+    // A press picks: the picker closes, the editor reads that Record's extensions.
+    d.click(Role::Button, "Buy milk").unwrap();
+    pump_popups(&mut d, 1);
+    assert!(d.find(Role::TextInput, "Find by name").is_none(), "the picker closed");
+    assert_eq!(asked(&d, "extension").map(|(_, q)| q).as_deref(), Some("extensions of record 31"));
+    assert_eq!(label_text(&d, "Record").as_deref(), Some("Record: Buy milk"), "under the name it was picked by");
+    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(""));
+    assert_eq!(r.settings(d.w(), 1), Some(Kind::Extensions(ExtensionsDef { record: Some(MILK), sub: SUB, schema: None })), "saved with the editor");
+    let b = d.find(Role::Button, "Browse Records").unwrap();
+    assert_eq!(d.c.w.focus.map(|f| f.1), Some(b), "the keyboard is back on its button");
+}
+
+#[test]
+fn open_record_finds_a_typed_reference_and_a_draft_keeps_the_record() {
+    // RX20, RX22
+    let (mut d, _r) = answered(true);
+    let reference = d.find(Role::TextInput, "Record reference (optional)").unwrap();
+    d.w().set_field_text(reference, "  @milk ");
+    activate(&mut d, Role::Button, "Open Record");
+    let (sub, q) = asked(&d, "record reference:").expect("the lookup");
+    assert_eq!(q, "record reference: @milk");
+    snapshot(&mut d, sub, 1, vec![row(MILK, &[("head", text("Buy milk")), ("slug", text("milk"))])]);
+    pump_popups(&mut d, 1);
+    assert_eq!(asked(&d, "extension").map(|(_, q)| q).as_deref(), Some("extensions of record 31"));
+    assert_eq!(label_text(&d, "Record").as_deref(), Some("Record: Buy milk"));
+    assert!(d.c.w.store.out.iter().any(|q| matches!(q, Request::Unsubscribe { sub: s } if *s == sub)), "the lookup ends with its answer");
+    // A reference no Record has.
+    d.w().set_field_text(reference, "nobody");
+    activate(&mut d, Role::Button, "Open Record");
+    let (sub, _) = asked(&d, "record reference:").expect("the lookup");
+    snapshot(&mut d, sub, 1, vec![]);
+    pump_popups(&mut d, 1);
+    assert_eq!(status(&d), "This Record is unavailable");
+    assert_eq!(asked(&d, "extension").map(|(_, q)| q).as_deref(), Some("extensions of record 31"), "the Record stays");
+    // Too long, or blank.
+    d.w().set_field_text(reference, &"x".repeat(ext::REFERENCE_BYTES + 1));
+    activate(&mut d, Role::Button, "Open Record");
+    assert_eq!(status(&d), "Choose a Record from the list or enter its reference");
+    d.w().set_field_text(reference, "");
+    activate(&mut d, Role::Button, "Open Record");
+    assert_eq!(asked(&d, "extension").map(|(_, q)| q).as_deref(), Some("extension schemas"), "blank: no Record");
+    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(ext::NO_RECORD));
+}
+
+#[test]
+fn a_draft_of_values_keeps_the_editors_record() {
+    // RX20, RX21 (with draft edits)
+    let (mut d, _r) = answered(true);
+    choose_groceries(&mut d);
+    fill(&mut d, "Store", "Market");
+    let reference = d.find(Role::TextInput, "Record reference (optional)").unwrap();
+    d.w().set_field_text(reference, "@milk");
+    activate(&mut d, Role::Button, "Open Record");
+    assert_eq!(status(&d), "Apply or discard your draft before changing Records");
+    assert!(asked(&d, "record reference:").is_none(), "nothing is looked up");
+    activate(&mut d, Role::Button, "Browse Records");
+    let (sub, _) = asked(&d, "pick records:").expect("the picker's query");
+    snapshot(&mut d, sub, 1, vec![row(MILK, &[("head", text("Buy milk"))])]);
+    pump_popups(&mut d, 1);
+    d.click(Role::Button, "Buy milk").unwrap();
+    pump_popups(&mut d, 1);
+    assert_eq!(status(&d), "Save or discard your draft first");
+    assert_eq!(asked(&d, "extension").map(|(_, q)| q).as_deref(), Some("extensions of record 7"), "the Record stays");
+}
+
+#[test]
+fn a_presets_pickers_fill_its_parts_with_what_was_picked() {
+    // RX61, RX66–RX68
+    let (mut d, _r) = answered(true);
+    activate(&mut d, Role::Button, "New schema");
+    activate(&mut d, Role::Button, "New choice · 0 assertions");
+    activate(&mut d, Role::Button, "Add preset assertion");
+    activate(&mut d, Role::Button, "Choose assertion concept");
+    let (sub, q) = asked(&d, "pick concepts:").expect("the picker's query");
+    assert_eq!(q, "pick concepts: ");
+    snapshot(&mut d, sub, 1, vec![row(71, &[("name", text("needs"))]), row(72, &[("name", text("section"))])]);
+    pump_popups(&mut d, 1);
+    // Enter picks the first result.
+    d.press(keysym::RETURN);
+    pump_popups(&mut d, 1);
+    assert_eq!(field_text(&d, Role::TextInput, "Assertion concept").as_deref(), Some("needs"), "shown by its name");
+    activate(&mut d, Role::Button, "Choose object Record");
+    let (sub, _) = asked(&d, "pick records:").expect("the picker's query");
+    snapshot(&mut d, sub, 1, vec![row(MILK, &[("head", text("Buy milk"))])]);
+    pump_popups(&mut d, 1);
+    d.click(Role::Button, "Buy milk").unwrap();
+    pump_popups(&mut d, 1);
+    assert_eq!(field_text(&d, Role::TextInput, "Object Record (optional)").as_deref(), Some("Buy milk"));
+    fill(&mut d, "Unit concept (optional)", "litre");
+    fill(&mut d, "Quantity (optional)", "2");
+    activate(&mut d, Role::Button, "Save schema");
+    let saves = schema_saves(&d);
+    assert_eq!(saves.len(), 1, "{}", status(&d));
+    let preset = &saves[0].3["fields"][0]["choices"][0]["assertions"][0];
+    assert_eq!(preset, &serde_json::json!({ "predicate": { "id": 71 }, "object": { "id": 31 }, "quantity": "2", "unit": "litre" }), "picked parts by what was picked, a typed one as text");
 }

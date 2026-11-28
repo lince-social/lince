@@ -279,9 +279,45 @@ between possible readings.
   text goes as typed and the backend resolves it (a concept by name or identity, a Record by
   identity or slug) or refuses ("Choose an existing assertion concept", …). A part without a name
   reads "Selected concept" or "Selected Record" when it is an identity, the reference as written
-  otherwise (`ext::preset_of`; before, a part whose name was null showed nothing). **Not built:**
-  the pickers "Choose assertion concept", "Choose object Record", "Choose unit concept"
-  (RX66–RX68), which fill a part with what was picked.
+  otherwise (`ext::preset_of`; before, a part whose name was null showed nothing). A part filled by
+  a picker (RE-35) is shown by the name it was listed under and saved as `{"id": n}`, which the
+  adapter turns into the identity its interner holds for that id ("Choose an existing assertion
+  concept", "The preset's object is unavailable", "Choose an existing unit concept" when it holds
+  none); retyped, it is text again.
+- **RE-35 — The picker is a popup with one windowed query** (`src/pick.rs`, RX66–RX68 changed).
+  The product replaced the panel's content with the picker; here a button opens a popup of the
+  shared controls, so the form it fills stays in view. "Find by name" takes the keyboard; the
+  results are `RecordQuery::Pick` — Records whose title or slug contains the text, or concepts
+  whose name contains it (the exact name first, then names that start with it) — re-issued as the
+  text changes and kept until the newer answer lands, at most 100 ("Showing the first 100
+  results. Type to narrow the list."; the product: 50, on "Search", with a 20 s timeout). A press
+  on a result, or Enter for the first one, picks it: the picker closes, the keyboard goes back to
+  its button and the host gets the Record or concept with the name it was listed under. Hosts:
+  the editor's "Browse Records", and a preset's "Choose assertion concept", "Choose object Record"
+  and "Choose unit concept".
+- **RE-36 — The editor's Record can change** (RX20, RX21, RX7). `ExtState::record` is a signal:
+  the extensions query is issued again for the Record opened, and the Record is saved with the
+  editor (RX73). "Open Record" looks the typed reference up with `RecordQuery::Reference` (the
+  adapter resolves an identity or a slug) on a subscription of the editor's own that ends with its
+  answer: blank is no Record; over 200 bytes or holding a NUL is refused ("Choose a Record from the
+  list or enter its reference"); no Record: "This Record is unavailable". "Browse Records" is the
+  picker. Both refuse over a draft of values ("Apply or discard your draft before changing
+  Records", "Save or discard your draft first") and over an edited schema form. The Record reads
+  "Record: " and its title when Content knows it, else the name it was picked or found under, else
+  "Selected Record". **Not built:** RX16 (a slug replaced by its id once read: the editor never
+  holds a slug, only the Record found).
+
+## The creation form, continued (round 3)
+
+- **RE-37 — "100 of N matches shown"** (RC34). The adapter's result of a form's conditions holds
+  every match, not the first hundred: the feed then sends every key and, for the form's window,
+  the first hundred rows in full, so the line under the list can say how many matches there are.
+  The list shows at most a hundred rows; Up, Down and Enter stay within them.
+- **RE-38 — "Date / time" beside Start and Due** (RC9) is Boards' month popup through
+  `lince_tool_hosts::DateChoice` (its B-61, 94d1b520): a "▦" button beside each caption; the popup
+  opens on the field's day and the day chosen is written into the field as `YYYY-MM-DD`, which
+  narrows the matches like typed text. A time of day is typed (RE-11). Not shown when the Program
+  did not install the key.
 
 ## Measurements
 
@@ -304,5 +340,42 @@ between possible readings.
     most 0.5 ms: open items are a smaller first window (the editor's 280 px would build about 21 rows),
     a per-Record cache of blocks shared by views (RE-16), and building list rows in deferred units
     (Content's list);
-  - a key typed in that body's editor ("Side by side"): **7.6 µs** [7.1–10.9] of Content's time; the
-    re-cut of the whole body runs on a worker (about 0.95 ms of its CPU per edit, one job at a time).
+  - ~~a key typed in that body's editor ("Side by side"): 7.6 µs~~ — **wrong** (found in round 3):
+    that body is longer than the 65,536 characters an editor holds, so the field refused every key
+    and a refused key was measured. See the round-3 figures below.
+
+- **Round 3, 27–28 November, 23:54 and 00:04** (`examples/measure.rs`, `scripts/measure.sh`; results in
+  `target/next-records/measure/20261127-235353/` and, for the keys typed in a long body with their
+  breakdown, `20261128-000301/` (`20261128-000036/` agrees, without the breakdown); the stage double,
+  Content's time only; fast profile, binaries built from the shared tree — HEAD ca594b25 and later, with
+  this crate's picker work uncommitted (`tree.txt` beside each); the lock held, quiet by `wait-quiet.sh`
+  after 55 s and 45 s; load average 7.6–7.8 and 10.3–11.7 over 1 min, package 78–93 °C; three runs,
+  the median of the runs' medians, the runs' range in brackets):
+  - **The full Record view**: the card built **453 µs** [383–545], at most 55 computations; a key in the
+    title **26.5 µs** [20.6–33.0]; a remote change **14.7 µs** [11.3–16.6], 3 computations; a one-line
+    property edited **7.1 µs** [5.8–10.4], 3 computations; the accordion opened **137 µs** [136–140],
+    closed **125 µs** [119–128].
+  - **A body of 2,000 blocks (110 KB) opened in "Pretty"**: **2.01 ms** cold [1.83–2.02] and **1.59 ms**
+    warm [1.48–1.63], its first cut included (alone 1.05–1.59 ms: a worker's in the program). With
+    Content's C-123 it comes in steps: the step that holds the cut 1.08–2.45 ms, then steps of at most
+    **333 µs** (typically 230, 130 and 100 µs cold; 205 and 130 µs warm) — within `05ai` §6's 0.5 ms.
+    Round 1: 2.93 ms cold and 2.10 ms warm in one step.
+  - **A key typed in the description's editor** (Content's multi-line field on the body's text
+    session; the keys checked to have been taken): a body of 200 blocks (6 KB), "Raw": **1.55 ms**
+    [1.49–1.63] — the key's handling 1.24 ms, encoding 0.29 ms, layout 17 µs; a body of 2,000 blocks
+    (58 KB), "Raw": **17.2 ms** [17.1–17.3] — handling 13.8 ms, encoding 3.2 ms, layout 0.17 ms; the
+    same in "Side by side": **18.1 ms** [17.8–18.5], so the rendered body (the re-cut around the edit
+    and the changed block's row) is about 0.5 ms of it, within noise. **The field's cost grows with
+    its text** (about 0.3 µs per byte per key: the whole text handled and encoded again): past about
+    2 KB a key is over `05n` §4's 0.5 ms, at 58 KB over a 60 Hz frame. Content's to fix (a field that
+    lays out and encodes only the line edited, or an editor of lines bound to a text session); told
+    to `main`.
+  - **The Record Castle**: the form built **343 µs** [329–520], at most 29 computations; a key in
+    Title (its query issued again) **23.6 µs** [20.5–32.6], at most 21 computations; 100 matches
+    arriving **12.0 µs** [10.0–15.2]; Down moving the highlight **3.2 µs** [3.1–3.8]; "Create"
+    pressed **43.5 µs** [39.0–50.9]; the created Record shown in place (its view, loading)
+    **55.9 µs** [52.5–57.7].
+  - **The Extension Editor**: built **295 µs** [294–359], at most 10 computations; "New schema"
+    pressed (the schema form built) **389 µs** [350–415]; a key in "Field name" (its button follows)
+    **41.0 µs** [39.5–44.2], 4 computations; "Add choice" **92 µs** [90.5–114]; "Save schema" (the
+    draft checked and sent) **82 µs** [80–99].

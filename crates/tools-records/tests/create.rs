@@ -184,6 +184,52 @@ fn the_query_says_what_it_holds() {
 }
 
 #[test]
+fn a_hosted_date_popup_writes_the_day_chosen_into_start_and_due() {
+    // RC9 ("Date / time" beside Start and Due, hosted: Boards' `DateChoice`)
+    use lince_tools_records::host::DateChoice;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    type Current = Rc<dyn Fn(&mut lince_content::world::World) -> Option<i32>>;
+    type Chosen = Rc<dyn Fn(&mut lince_content::world::World, i32)>;
+    let (mut d, r) = setup();
+    // A stand-in for the popup: a button per field that remembers its two callbacks.
+    let calls: Rc<RefCell<Vec<(String, Current, Chosen)>>> = Rc::default();
+    let c2 = calls.clone();
+    d.w().set_ext(Rc::new(DateChoice(Rc::new(move |w: &mut lince_content::world::World, parent, name: &str, current: Current, chosen: Chosen| {
+        w.label(parent, lince_content::style::LayoutStyle::default(), lince_content::style::TextStyle { face: 0, size: 13.0, line_height: 1.3, colour: 0xff }, "▦");
+        c2.borrow_mut().push((name.to_string(), current, chosen));
+    }))));
+    d.w().add_item(CASTLE, "Record Castle", r.builder(Kind::Castle(CastleDef { record: None, sub: VIEW_SUB, find: FIND })));
+    d.place(CASTLE, [0.0, 0.0], create::SIZE, Lod::Live);
+    d.focus = Some(CASTLE);
+    pump(&mut d);
+    d.attach();
+    let names: Vec<String> = calls.borrow().iter().map(|c| c.0.clone()).collect();
+    assert_eq!(names, ["Start date", "Due date"], "one beside each date field, nowhere else");
+    let (current, chosen) = { let c = calls.borrow(); (c[1].1.clone(), c[1].2.clone()) };
+    assert_eq!(current(d.w()), None, "a blank field: the popup opens on this month");
+    chosen(d.w(), 20_787);
+    pump(&mut d);
+    assert_eq!(field_text(&d, Role::TextInput, "Due").as_deref(), Some("2026-11-30"), "the day chosen, as a date");
+    assert_eq!(current(d.w()), Some(20_787), "the popup opens on the field's day");
+    assert_eq!(finds(&d).last(), Some(&vec![pair("due_date", "2026-11-30")]), "and narrows the matches like typed text");
+}
+
+#[test]
+fn at_most_a_hundred_matches_show_and_a_line_says_how_many_there_are() {
+    // RC34: every match's key comes, the first hundred rows in full (the query's window)
+    use lince_content::bus::Snapshot;
+    let (mut d, _r) = opened();
+    let keys: Vec<u64> = (0..150).map(|k| 1_000 + k).collect();
+    let rows: Vec<lince_content::bus::Row> = keys.iter().take(100).map(|k| row(*k, &[("head", text(&format!("Record {k}")))])).collect();
+    d.c.bus.push_back(Envelope { stamp: 1, body: Body::Snapshot(Box::new(Snapshot { sub: FIND, rev: 1, total: 150, keys: Arc::from(keys), window: 0..100, rows: Arc::from(rows) })) });
+    pump(&mut d);
+    assert_eq!(label_text(&d, "Matches status").as_deref(), Some("100 of 150 matches shown. Keep typing to narrow the list."));
+    let list = d.find(Role::List, "Matches").expect("the matches");
+    assert_eq!(d.c.w.lists.get(&list).map(|l| l.count), Some(100), "a hundred rows, not one per match");
+}
+
+#[test]
 fn create_sends_one_creation_and_shows_the_new_record_in_place() {
     // RC49, RC50, RC51, RC54, RC62, RC66
     let (mut d, _r) = opened();

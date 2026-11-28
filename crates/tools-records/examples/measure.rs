@@ -210,26 +210,73 @@ fn record_view() {
             println!("record view: the 2,000-block body's open, {name}, run {k}: steps of 20 µs or more [{}] µs", shown.join(", "));
         }
     }
-    let (mut d, r) = setup();
-    open(&mut d, &r);
-    snapshot(&mut d, SUB, 1, vec![milk(&long)]);
-    wait_blocks(&mut d);
-    let _ = click(&mut d, Role::Tab, "Side by side");
-    wait_blocks(&mut d);
-    // The editor holds the whole body: press near its top, where it shows.
-    let ed = d.find(Role::TextInput, "Description").expect("the body's editor");
-    let rect = d.node_rect(ed).unwrap();
-    d.click_at([rect[0] + 20.0, rect[1] + 10.0]);
-    d.pump();
-    let mut body_keys = Vec::new();
-    for k in 0..40 {
-        let ch = (b'a' + (k % 26) as u8) as char;
-        d.type_keys(&ch.to_string());
-        let c0 = d.content_ns;
+    // A key typed in a long body: 2,000 blocks again, short enough for the editor to hold (the
+    // body above is longer than the 65,536 characters an editor takes, so it refuses every key),
+    // and one of 200 blocks to show how the editor's cost follows the body's length.
+    let body_of = |blocks: usize| {
+        let mut body = String::new();
+        for k in 0..blocks {
+            if k % 10 == 0 {
+                body.push_str(&format!("## Section {k}\n\n"));
+            } else {
+                body.push_str(&format!("Paragraph {k}, *some* text.\n\n"));
+            }
+        }
+        body
+    };
+    let typed = body_of(2_000);
+    assert!(typed.chars().count() < lince_tools_records::description::BODY_MAX);
+    let small = body_of(200);
+    // In "Raw" only the editor shows (nothing is cut); in "Side by side" the rendered body follows
+    // each key: the body cut again around the edit in the same turn, the changed block's row made
+    // again.
+    let cases = [
+        ("Raw", &small, "record view: a key typed in a 200-block body of 6 KB (Raw: the editor alone)"),
+        ("Raw", &typed, "record view: a key typed in a 2,000-block body of 58 KB (Raw: the editor alone)"),
+        ("Side by side", &typed, "record view: a key typed in a 2,000-block body of 58 KB (Side by side: the editor, the body cut again around the edit, the changed block)"),
+    ];
+    for (mode, body, name) in cases {
+        let (mut d, r) = setup();
+        open(&mut d, &r);
+        snapshot(&mut d, SUB, 1, vec![milk(body)]);
+        wait_blocks(&mut d);
+        let _ = click(&mut d, Role::Tab, mode);
         d.pump();
-        body_keys.push((d.content_ns - c0) as f64 / 1e3);
+        if mode != "Raw" {
+            wait_blocks(&mut d);
+        }
+        // The keyboard in the body's editor, the caret at its start: each key edits the first block.
+        let ed = d.find(Role::TextInput, "Description").expect("the body's editor");
+        d.focus = Some(1);
+        d.w().set_focus(Some(ed));
+        d.pump();
+        let before = d.c.w.field_text(ed).map(str::len).unwrap_or(0);
+        let jobs = d.c.w.jobs.stats.started;
+        let mut body_keys = Vec::new();
+        // Where a key's time goes: the turn's dependents, its layout, its encoding; the rest is
+        // the key's own handling (the edit of the text and of its session).
+        let (mut dependents, mut layout, mut encoding, mut handling) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for k in 0..40 {
+            let ch = (b'a' + (k % 26) as u8) as char;
+            d.type_keys(&ch.to_string());
+            let (c0, r0) = (d.content_ns, d.c.records.len());
+            d.pump();
+            let total = (d.content_ns - c0) as f64 / 1e3;
+            body_keys.push(total);
+            let part = |a: u64, b: u64| b.saturating_sub(a) as f64 / 1e3;
+            let turns = d.c.records.get(r0..).unwrap_or(&[]);
+            let (dep, lay, enc) = turns.iter().fold((0.0, 0.0, 0.0), |(a, b, c), r| (a + part(r.t_handlers, r.t_flush), b + part(r.t_flush, r.t_layout), c + part(r.t_layout, r.t_publish)));
+            dependents.push(dep);
+            layout.push(lay);
+            encoding.push(enc);
+            handling.push((total - dep - lay - enc).max(0.0));
+        }
+        // The keys were typed into the body, and each cut ran in its turn: no job was started.
+        assert_eq!(d.c.w.field_text(ed).map(str::len), Some(before + 40), "the editor took every key");
+        assert_eq!(d.c.w.jobs.stats.started, jobs, "a small edit is cut again here and now");
+        report(name, body_keys, None);
+        println!("    of which, medians: the key's handling {:.0} µs, dependents {:.0} µs, layout {:.0} µs, encoding {:.0} µs", stats(handling).0, stats(dependents).0, stats(layout).0, stats(encoding).0);
     }
-    report("record view: a key typed in a 2,000-block body (Side by side; the body cut again around the edit, here and now)", body_keys, None);
 }
 
 const FIND: u32 = 41;

@@ -11,8 +11,13 @@
 //!   row per pair of Record and schema with an identity of its own (`ext:{record}:{schema}`, or
 //!   `ext:{schema}` without a Record), so two Records' values never share a cell (RE-17). Computed.
 //! - **`find records: {json}`**: the Records a creation form's fields match (RC25, RC30): for each
-//!   condition the field's text (trimmed, lower-cased) appears in the Record's value; by title, at
-//!   most `queries::FIND`. Computed.
+//!   condition the field's text (trimmed, lower-cased) appears in the Record's value; by title;
+//!   every match (the form's window takes the first `queries::FIND` in full, RC34). Computed.
+//! - **`pick records: {text}` / `pick concepts: {text}`**: what a picker lists (RX66–RX67 changed):
+//!   Records whose title or slug contains the text, by title, or concepts whose name contains it
+//!   (the exact name first, then names that start with it), at most `queries::PICKS`. Computed.
+//! - **`record reference: {text}`**: the Record a typed identity or slug names (RX20), one row or
+//!   none. Computed.
 //! - **Writes of `schema_values`**: `RecordExtensions::Apply` with the revisions the editor read
 //!   (RX46, RX49).
 //! - **`RecordAction::Assign`**: the assignment meaning's assertion added or retracted through the
@@ -29,7 +34,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use lince_tools_records::actions::{DraftAssertion, RecordAction};
-use lince_tools_records::queries::{self, RecordQuery};
+use lince_tools_records::queries::{self, Pick, RecordQuery};
 use serde_json::{Value as J, json};
 
 use super::computed::{Event, Query, Rows};
@@ -57,6 +62,10 @@ pub enum Computed {
     Extensions { record: Option<String>, uids: Arc<Mutex<Interner>> },
     /// A creation form's conditions: field name and its text (lower-cased, trimmed, not blank).
     Find { conditions: Vec<(String, String)> },
+    /// A picker's Records or concepts whose name contains `text` (lower-cased, trimmed).
+    Pick { what: Pick, text: String },
+    /// The Record a typed reference names (trimmed, without a leading "@").
+    Reference { text: String },
 }
 
 impl Query for Computed {
@@ -69,7 +78,23 @@ impl Query for Computed {
         Box::pin(async move {
             match self {
                 Computed::Empty => Ok(Vec::new()),
-                Computed::People { text } => Ok(people(&records(engine, &json!([{ "kind_eq": "person" }]), &["slug"]).await?, text)),
+                Computed::People { text } => Ok(named(&records(engine, &json!([{ "kind_eq": "person" }]), &["slug"]).await?, text, queries::PEOPLE)),
+                Computed::Pick { what: Pick::Records, text } => Ok(named(&records(engine, &json!([]), &["slug"]).await?, text, queries::PICKS)),
+                Computed::Pick { what: Pick::Concepts, text } => {
+                    let query = if text.is_empty() { json!({ "source": "concept" }) } else { json!({ "source": "concept", "where": [{ "text_contains": text }] }) };
+                    let protein: protein::Protein = serde_json::from_value(query).map_err(|e| e.to_string())?;
+                    let rows = protein::execute(&engine.store, &protein).await.map_err(|e| format!("Concepts unavailable: {e}"))?;
+                    Ok(concepts(&rows, text))
+                }
+                Computed::Reference { text } => {
+                    if text.is_empty() {
+                        return Ok(Vec::new());
+                    }
+                    match store::records::resolve_uid(&engine.store.pool, text).await.map_err(|e| e.to_string())? {
+                        Some(uid) => Ok(records(engine, &json!([{ "uid_eq": uid }]), &["slug"]).await?.iter().take(1).map(listed).collect()),
+                        None => Ok(Vec::new()),
+                    }
+                }
                 Computed::Extensions { record, uids } => {
                     let inspection = engine.inspect_extensions(record.as_deref(), true, &[], None).await.map_err(|e| e.to_string())?;
                     let mut uids = lock(uids);
@@ -120,17 +145,32 @@ fn listed(r: &J) -> J {
     json!({ "uid": r.get("uid"), "head": r.get("head"), "slug": r.get("slug") })
 }
 
-/// People whose title or slug contains `text`, at most [`queries::PEOPLE`] (RV41).
-fn people(rows: &[J], text: &str) -> Vec<J> {
+/// The rows whose title or slug contains `text`, in the query's order, at most `max` (RV41, RX66).
+fn named(rows: &[J], text: &str, max: u32) -> Vec<J> {
     let hit = |r: &J, k: &str| text_of(r.get(k)).is_some_and(|v| v.contains(text));
-    rows.iter().filter(|r| text.is_empty() || hit(r, "head") || hit(r, "slug")).take(queries::PEOPLE as usize).map(listed).collect()
+    rows.iter().filter(|r| text.is_empty() || hit(r, "head") || hit(r, "slug")).take(max as usize).map(listed).collect()
 }
 
-/// The rows every condition matches, in the query's order, at most [`queries::FIND`] (RC25, RC30,
-/// RC34). A condition on a field the form does not offer matches nothing.
+/// Concepts as a picker lists them (RX67): the one named exactly `text` first, then those whose
+/// name starts with it, then the rest, each by name; at most [`queries::PICKS`]; `uid`, `name`.
+fn concepts(rows: &[J], text: &str) -> Vec<J> {
+    let mut found: Vec<(String, J)> = rows
+        .iter()
+        .filter_map(|r| {
+            let name = r.get("name")?.as_str()?;
+            Some((name.to_lowercase(), json!({ "uid": r.get("uid"), "name": name })))
+        })
+        .collect();
+    found.sort_by(|(a, _), (b, _)| (a != text, !a.starts_with(text), a).cmp(&(b != text, !b.starts_with(text), b)));
+    found.into_iter().take(queries::PICKS as usize).map(|(_, row)| row).collect()
+}
+
+/// The rows every condition matches, in the query's order (RC25, RC30): every one of them, so
+/// the form can say how many there are; its window takes the first hundred in full (RC34). A
+/// condition on a field the form does not offer matches nothing.
 fn found(rows: &[J], conditions: &[(String, String)]) -> Vec<J> {
     let matches = |r: &J| conditions.iter().all(|(f, t)| FIND_FIELDS.contains(&f.as_str()) && text_of(r.get(f)).is_some_and(|v| v.contains(t.as_str())));
-    rows.iter().filter(|r| matches(r)).take(queries::FIND as usize).map(listed).collect()
+    rows.iter().filter(|r| matches(r)).map(listed).collect()
 }
 
 /// One row per schema of `inspection` (RE-17): `name`, the definition as JSON in `schema` (its
@@ -264,10 +304,20 @@ fn draft(identity: &str, head: &str, body: &str, slug: Option<&str>, quantity: O
 }
 
 /// The backend's request that saves a schema whole (RX63): a creation for a new one, else a save
-/// checked against the revision the form read.
-fn schema_request(new: bool, revision: u64, definition: &str) -> Result<nucleus::record_extension::Request, Arc<str>> {
+/// checked against the revision the form read. A preset's part a picker gave (`{"id": n}`, RX68)
+/// becomes the identity `uid_of` knows it by.
+fn schema_request(new: bool, revision: u64, definition: &str, uid_of: impl Fn(RecordId) -> Option<String>) -> Result<nucleus::record_extension::Request, Arc<str>> {
     use nucleus::record_extension::Request;
-    let schema: nucleus::record_extension::Schema = serde_json::from_str(definition).map_err(|e| Arc::<str>::from(format!("This schema could not be read: {e}")))?;
+    let unread = |e: serde_json::Error| Arc::<str>::from(format!("This schema could not be read: {e}"));
+    let mut definition: J = serde_json::from_str(definition).map_err(unread)?;
+    let presets = definition.get_mut("fields").and_then(J::as_array_mut).into_iter().flatten().filter_map(|f| f.get_mut("choices")?.as_array_mut()).flatten().filter_map(|c| c.get_mut("assertions")?.as_array_mut()).flatten();
+    for preset in presets {
+        for (part, gone) in [("predicate", "Choose an existing assertion concept"), ("object", "The preset's object is unavailable"), ("unit", "Choose an existing unit concept")] {
+            let Some(id) = preset.get(part).and_then(|v| v.get("id")).and_then(J::as_u64) else { continue };
+            preset[part] = J::String(uid_of(id).ok_or_else(|| Arc::<str>::from(gone))?);
+        }
+    }
+    let schema: nucleus::record_extension::Schema = serde_json::from_value(definition).map_err(unread)?;
     let id = nucleus::new_uid("op");
     Ok(if new { Request::Create { id, schema } } else { Request::Save { id, expected_revision: revision, schema } })
 }
@@ -283,6 +333,8 @@ impl super::Adapter {
                 None => Computed::Empty,
             },
             RecordQuery::People { text } => Computed::People { text: text.trim().to_lowercase() },
+            RecordQuery::Pick { what, text } => Computed::Pick { what, text: text.trim().to_lowercase() },
+            RecordQuery::Reference { text } => Computed::Reference { text: text.trim().trim_start_matches('@').to_string() },
             RecordQuery::Extensions { record: None } => Computed::Extensions { record: None, uids: Arc::clone(&self.interner) },
             RecordQuery::Extensions { record: Some(record) } => match uid(&self.interner, record) {
                 Some(uid) => Computed::Extensions { record: Some(uid), uids: Arc::clone(&self.interner) },
@@ -338,7 +390,9 @@ impl super::Adapter {
                     },
                     None => Ok(None),
                 };
-                let result = match target.and_then(|target| Ok((schema_request(target.is_none(), revision, &definition)?, target))) {
+                let uids = Arc::clone(&self.interner);
+                let uid_of = |id: RecordId| lock(&uids).uid(id).map(|u| u.to_string());
+                let result = match target.and_then(|target| Ok((schema_request(target.is_none(), revision, &definition, uid_of)?, target))) {
                     Ok((request, target)) => self.act(engine::actions::Action::RecordExtensions { target, request }).await,
                     Err(reason) => Err(reason),
                 };
@@ -391,10 +445,20 @@ mod tests {
     #[test]
     fn people_match_title_or_slug_ignoring_case_at_most_a_hundred() {
         let rows: Vec<J> = (0..150).map(|i| json!({ "uid": format!("r_{i}"), "head": format!("Person {i}"), "slug": if i == 7 { json!("ana.maria") } else { J::Null }, "kind": "person" })).collect();
-        assert_eq!(people(&rows, "").len(), 100, "RV41: at most 100");
-        let ana = people(&rows, "maria");
+        assert_eq!(named(&rows, "", queries::PEOPLE).len(), 100, "RV41: at most 100");
+        let ana = named(&rows, "maria", queries::PEOPLE);
         assert_eq!(ana, vec![json!({ "uid": "r_7", "head": "Person 7", "slug": "ana.maria" })]);
-        assert_eq!(people(&rows, "person 14").len(), 11, "14 and 140–149");
+        assert_eq!(named(&rows, "person 14", queries::PEOPLE).len(), 11, "14 and 140–149");
+        assert_eq!(named(&rows, "person", 3).len(), 3, "a picker's cap");
+    }
+
+    #[test]
+    fn concepts_are_ranked_exact_then_by_prefix_then_by_name() {
+        let rows = vec![json!({ "uid": "c_3", "name": "Kneeds" }), json!({ "uid": "c_2", "name": "needs more" }), json!({ "uid": "c_1", "name": "Needs" }), json!({ "uid": "c_4" })];
+        let names = |v: Vec<J>| v.iter().map(|r| r["name"].as_str().unwrap_or("").to_string()).collect::<Vec<_>>();
+        assert_eq!(names(concepts(&rows, "needs")), ["Needs", "needs more", "Kneeds"], "RX67: the exact name, then a prefix, then the rest; a concept without a name is left out");
+        assert_eq!(concepts(&rows, "needs")[0], json!({ "uid": "c_1", "name": "Needs" }));
+        assert_eq!(names(concepts(&rows, "")), ["Kneeds", "Needs", "needs more"], "no text: by name");
     }
 
     #[test]
@@ -474,17 +538,29 @@ mod tests {
     fn a_schema_is_saved_whole_as_a_creation_or_a_checked_save() {
         use nucleus::record_extension::Request;
         let definition = r#"{"name":"Task","fields":[{"id":"state","name":"State","kind":"select","archived":false,"choices":[{"id":"open","name":"Open","archived":false,"assertions":[{"predicate":"needs","object":"r_dairy","quantity":"2","unit":null}]}]},{"id":"done","name":"Done","kind":"boolean","archived":true,"choices":[]}]}"#;
-        let Request::Create { id, schema } = schema_request(true, 0, definition).expect("a creation") else { panic!("a creation") };
+        let none = |_: RecordId| None;
+        let Request::Create { id, schema } = schema_request(true, 0, definition, none).expect("a creation") else { panic!("a creation") };
         assert!(id.starts_with("op_"));
         assert_eq!((schema.name.as_str(), schema.fields.len()), ("Task", 2));
         assert_eq!((schema.fields[0].kind, schema.fields[1].kind, schema.fields[1].archived), (FieldKind::Select, FieldKind::Boolean, true));
         let preset = &schema.fields[0].choices[0].assertions[0];
         assert_eq!((preset.predicate.as_str(), preset.object.as_deref(), preset.quantity.as_deref(), preset.unit.as_deref()), ("needs", Some("r_dairy"), Some("2"), None), "names and identities as the form sent them: the backend resolves them");
         assert!(schema.validate().is_ok(), "the backend's own checks pass");
-        let Request::Save { expected_revision, schema, .. } = schema_request(false, 3, definition).expect("a save") else { panic!("a save") };
+        let Request::Save { expected_revision, schema, .. } = schema_request(false, 3, definition, none).expect("a save") else { panic!("a save") };
         assert_eq!((expected_revision, schema.fields[0].choices[0].id.as_str()), (3, "open"));
-        assert!(schema_request(true, 0, r#"{"name":"Task","fields":[{"id":"x","name":"X","kind":"date","choices":[]}]}"#).is_err(), "a kind the backend does not know");
-        assert!(schema_request(true, 0, "not json").is_err());
+        assert!(schema_request(true, 0, r#"{"name":"Task","fields":[{"id":"x","name":"X","kind":"date","choices":[]}]}"#, none).is_err(), "a kind the backend does not know");
+        assert!(schema_request(true, 0, "not json", none).is_err());
+        // What a picker gave (RX68) goes by the identity the adapter knows it by.
+        let picked = r#"{"name":"Task","fields":[{"id":"state","name":"State","kind":"select","archived":false,"choices":[{"id":"open","name":"Open","archived":false,"assertions":[{"predicate":{"id":7},"object":{"id":9},"quantity":null,"unit":null}]}]}]}"#;
+        let known = |id: RecordId| match id {
+            7 => Some("c_needs".to_string()),
+            9 => Some("r_dairy".to_string()),
+            _ => None,
+        };
+        let Request::Create { schema, .. } = schema_request(true, 0, picked, known).expect("a creation") else { panic!("a creation") };
+        let preset = &schema.fields[0].choices[0].assertions[0];
+        assert_eq!((preset.predicate.as_str(), preset.object.as_deref()), ("c_needs", Some("r_dairy")));
+        assert_eq!(schema_request(true, 0, picked, |id| (id == 7).then(|| "c_needs".to_string())).err().as_deref(), Some("The preset's object is unavailable"));
     }
 
     #[test]

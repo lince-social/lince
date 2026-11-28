@@ -13,7 +13,8 @@
 //!   the form opens, RC54), a creation on its way, the status, the matches' highlight and whether
 //!   Escape hid them.
 //! - **Its rows**: the heading, the fields in one scrolling column, Boards' assertion editor in draft
-//!   mode when the Program installed it (`host::assertion_draft`), the rows, then the status and
+//!   mode and its date popup beside Start and Due when the Program installed them
+//!   (`host::assertion_draft`, `host::date_choice`), the rows, then the status and
 //!   "Create" / "Cancel" always in view (RC7–RC13); the matches in a popup under Title or Slug
 //!   (RC31–RC42).
 //! - **Its handlers**: Up, Down, Enter and Escape on Title and Slug before their editing (RC37–RC40),
@@ -334,9 +335,29 @@ fn form(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<CastleState>, find: 
     let saved = |s: Slot| st.texts.borrow().get(&s).cloned().unwrap_or_default();
     let add = |w: &mut World, parent: NodeIdx, i: Input| {
         let col = kit::column(w, parent, 4.0);
-        caption(w, col, i.label());
+        let head = kit::row(w, col, 6.0);
+        caption(w, head, i.label());
         let f = input(w, col, st, i.label(), i == Input::Description, &saved(Slot::Field(i)));
         fm.inputs.borrow_mut().insert(Slot::Field(i), f);
+        // "Date / time" beside Start and Due (RC9): Boards' month popup, when the Program installed
+        // it, opens on the field's day and writes the day chosen into the field.
+        if matches!(i, Input::Start | Input::Due)
+            && let Some(choice) = host::date_choice(w)
+        {
+            let pending = st.pending;
+            (choice.0)(
+                w,
+                head,
+                if i == Input::Start { "Start date" } else { "Due date" },
+                Rc::new(move |w: &mut World| w.field_text(f).and_then(|t| crate::date::parse_iso(t.trim()))),
+                Rc::new(move |w: &mut World, day| {
+                    // Nothing while a creation is on its way (RC62).
+                    if !w.peek(pending).unwrap_or(false) {
+                        w.set_field_text(f, &crate::date::iso(day));
+                    }
+                }),
+            );
+        }
     };
     add(w, fields, Input::Title);
     // Slug and quantity side by side (RC9).
@@ -566,7 +587,8 @@ fn list_key(w: &mut World, st: &Rc<CastleState>, fm: &Rc<Form>, n: NodeIdx, ks: 
         return false;
     }
     let hidden = w.peek(st.hidden).unwrap_or(false);
-    let count = w.sub_keys(fm.find).len() as u32;
+    // The rows shown: at most the first hundred matches (RC34).
+    let count = (w.sub_keys(fm.find).len() as u32).min(FIND);
     match ks {
         keysym::UP | keysym::DOWN => {
             if hidden {
@@ -671,8 +693,10 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
     fm.list.set(Some(list));
     let f5 = fm.clone();
     w.on_cleanup(move |_| f5.rows_at.borrow_mut().clear());
+    // At most a hundred rows (RC34): the query's window holds their values; every match's key
+    // comes, so the line under them can say how many there are.
     w.effect(move |w| {
-        let n = w.sub_keys(find).len() as u32;
+        let n = (w.sub_keys(find).len() as u32).min(FIND);
         w.untrack(|w| w.set_list_count(list, n));
     });
     let state = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), move |w| {
@@ -681,6 +705,7 @@ fn matches_rows(w: &mut World, root: NodeIdx, st: &Rc<CastleState>, fm: &Rc<Form
             Some(s) if s.closed.is_some() => s.closed.clone().unwrap_or_else(|| Arc::from("")),
             Some(s) if s.rev == 0 => Arc::from(LOADING),
             Some(_) if n == 0 => Arc::from(NO_MATCHES),
+            Some(_) if n > FIND as usize => Arc::from(format!("{FIND} of {n} matches shown. Keep typing to narrow the list.")),
             None => Arc::from(LOADING),
             _ => Arc::from(""),
         }

@@ -15,7 +15,9 @@
 # - The message file ends with the `Co-Authored-By:` line of the harness that runs the agent.
 # - `DRY=1` commits nothing: it writes the touched files as the commit would hold them into a
 #   directory and prints it as its last line, to lay over a snapshot and check the commit's own
-#   tree first (`snapshot.sh <rev> --over <dir> check ...`).
+#   tree first (`snapshot.sh <rev> --over <dir> ...`).
+# - `SRC=<dir>` takes the own paths from that directory instead of the working tree: a commit of
+#   the files a DRY run wrote and a snapshot checked, after the tree has moved on.
 #
 # Afterwards the shared index's entries of the touched paths follow the new HEAD.
 set -euo pipefail
@@ -82,12 +84,13 @@ for patch in "${patches[@]}"; do
   git apply --cached "$patch"
   while IFS= read -r path; do touched+=("$path"); done < <(git apply --numstat "$patch" | cut -f3)
 done
+src=${SRC:-.}
 for path in "$@"; do
-  if [ -e "$path" ]; then
-    blob=$(git hash-object -w -- "$path")
+  if [ -e "$src/$path" ]; then
+    blob=$(git hash-object -w --path "$path" -- "$src/$path")
     mode=$(git ls-tree "$old" -- "$path" | awk '{print $1}')
     if [ -z "$mode" ]; then
-      if [ -x "$path" ]; then mode=100755; else mode=100644; fi
+      if [ -x "$src/$path" ]; then mode=100755; else mode=100644; fi
     fi
     git update-index --add --cacheinfo "$mode,$blob,$path"
   else

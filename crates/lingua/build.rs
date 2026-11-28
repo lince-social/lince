@@ -154,8 +154,15 @@ fn main() {
             std::fs::read_to_string(directory.join("parser.c")).expect("read generated parser"),
             std::fs::read_to_string(directory.join("tree_sitter/parser.h"))
                 .expect("read generated parser header"),
-            compiler.to_command(),
-            archiver,
+            (
+                compiler.path(),
+                compiler.args(),
+                compiler.get_envs().collect::<Vec<_>>()
+            ),
+            (
+                archiver.get_program(),
+                archiver.get_args().collect::<Vec<_>>()
+            ),
         );
         let compiled_stamp = directory.join("compiled.inputs");
         if std::fs::read_to_string(&compiled_stamp).ok().as_deref() == Some(&compilation)

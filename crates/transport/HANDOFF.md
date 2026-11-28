@@ -213,6 +213,37 @@ reading the code, for whoever resumes:
      starts them is not found yet;
    - bounded caches to check: the adapter's 32 joined documents and SQLite's 100 statements per
      connection.
+7. **Done early, 28 November: lingua's build script made every build recompile the engine**
+   (`crates/lingua/build.rs`; the Program, under `main`'s one-off).
+   - **Why early:** it is build-only, nothing of the product changes, and every workstream paid
+     for it on every `cargo` call: lingua was rebuilt, then nucleus, store, protein, the engine,
+     transport, the Cell and whatever was on top.
+   - **The cause.** The script keeps a stamp of what the compiled parser was made from
+     (`compiled.inputs` in its output directory) and compiles again when the stamp differs. The
+     stamp held cc's `Tool::to_command()` and the archiver's command in debug form, which list
+     every variable of the calling shell. Some differ on every call (`INVOCATION_ID`, and the
+     `TMPDIR` of each `nix develop` with its four siblings), so the stamp never matched. Every
+     call compiled the parser and rewrote `liblingua.a`, which cargo watches.
+   - **Now** the stamp holds the compiler's path, its arguments and the variables cc sets for
+     it, and the archiver's program and arguments. The variables that do change a compilation
+     were already in the stamp one by one (`PATH`, `NIX_CFLAGS_COMPILE` and the rest of the
+     script's list). The archive's bytes are the same as before.
+   - **Measured** in the Program's snapshot directory (check only, each call in a `nix develop`
+     of its own, the machine loaded by the other workstreams' builds):
+     - `cargo check -p lingua`: before, 4 calls of 4 compiled the parser and rewrote the
+       archive; after, "Fresh" in about 1 s, the archive untouched;
+     - a snapshot check of lince-next with nothing changed: before, 8 min 2 s (lingua and the 13 crates
+       above it checked again); after, 1.3 to 1.5 s (nothing to do);
+     - a changed `CFLAGS` and a changed `parser.c` still compile it again, and undoing either
+       gives the first archive back, byte for byte.
+   - **Still so:** after a real recompilation of the parser, the next call runs the script once
+     more and builds lingua's dependents once more. The archive the script wrote is newer than
+     cargo's record of that run. The script compiles nothing that time, and the call after is
+     quiet. So each build directory paid twice more after this fix, then no more. Ending that
+     too means not watching the archive, or giving it an older time: not done (the one-off was
+     the stamp only).
+   - A touched `parser.c` with the same text runs the script and compiles nothing: the stamp
+     holds the text.
 
 ## Next steps, in order
 

@@ -509,6 +509,14 @@ pub enum Paint {
 /// A straight stroke from `a` to `b` in a node's box space, `width` logical px wide, in
 /// `colour` (premultiplied literal, as `style::rgba` makes). Its ends are square.
 #[derive(Clone, Copy, Debug, PartialEq)]
+    /// A linear gradient from `from` to `to` (premultiplied literals, as `style::rgba` makes)
+    /// along `angle`, radians: 0 from left to right, π/2 from top to bottom (the colour picker's
+    /// channel tracks, CP4). It takes the visual's corners; the visual must draw (a fill or a
+    /// border) for the box to be painted at all. Exact when one end is opaque or fully
+    /// transparent; two half-transparent ends are approximated. The Stage draws gradients only
+    /// behind its gate of unvalidated GPU paths (`lince_wire::unvalidated`, render's DR-89):
+    /// without it the box shows `to` alone.
+    Gradient { from: u32, to: u32, angle: f32 },
 pub struct Stroke {
     pub a: [f32; 2],
     pub b: [f32; 2],

@@ -21,6 +21,7 @@ pub mod driver_env;
 pub mod fence;
 pub mod frame;
 pub mod freq;
+pub mod gradient;
 pub(crate) mod heap;
 pub mod ledger;
 pub(crate) mod loader;

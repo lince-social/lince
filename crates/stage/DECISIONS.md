@@ -5498,6 +5498,31 @@ differently from what it says; **interim** something that stands in until a late
   `gpu::staging::tests::a_ring_made_on_a_worker_is_pinned_in_its_place` on lavapipe with
   validation and GPU-assisted validation, then the GPU under the hang watcher.
 
+- **DR-89 — One gate for GPU paths that never passed validation; `Kind::Gradient` is the first
+  behind it** (28 November evening, the port's render lines; code only, never compiled or run).
+  - **The gate.** The owner ordered code only — no compile, no run — while unvalidated GPU code
+    can hang the machine. So every GPU path written in this round is off unless the process was
+    started with `LINCE_UNVALIDATED_GPU=1`: `lince_wire::unvalidated` (`on()`, read once;
+    `allows(path)`; `PATHS`, the list with what each runs on the GPU). It lives in `lince-wire`
+    because both sides ask it: the Stage, which would run the code, and Content or a tool, which
+    would otherwise ask for something the Stage does not draw. With the gate off each feature
+    shows what was drawn before. A path leaves the gate after lavapipe with validation and
+    GPU-assisted validation, then the GPU under the hang watcher (HANDOFF, "Gated GPU paths").
+  - **The gradient is spliced into `prim.wgsl` at translation time, not written in the file**
+    (`gpu/gradient.rs`): with the gate off the source, the SPIR-V and the cache key are byte for
+    byte what they were, which no `if` in the shader could promise. Each splice names a line by
+    its exact text and count; one that no longer fits turns the gradient off whole (`spliced` is
+    `None`), never half on. Rejected: a `const GRADIENT: bool` in the file (other source and
+    other SPIR-V for every run, validated or not).
+  - **What a gradient prim is:** the Rect's box, corners, clips and anti-aliasing; `colour` at the
+    start, the style's `colour2` at the end, mixed premultiplied as encoded along `params.x`
+    (radians, 0 = left to right), the ends on the box's extreme corners. No border.
+  - **Content encodes a gradient as two prims** (`Paint::Gradient { from, to, angle }`): one end
+    solid, the other over it fading to transparent, so the colours stay in the prims and the
+    fade's style is one per radius and angle. A style per colour pair would grow the append-only
+    style table with every step of a drag on the picker (CP4's tracks change with each colour).
+    Exact when one end is opaque or fully transparent, which the picker's tracks always are.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

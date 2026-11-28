@@ -29,8 +29,15 @@ pub fn prim_source(spatial: bool) -> String {
     prim_source_for(spatial, prim_class::ALL)
 }
 
-/// `prim.wgsl` with its `SPATIAL` and `PRIM_CLASS` constants set.
+/// `prim.wgsl` with its `SPATIAL` and `PRIM_CLASS` constants set, as this run translates it: with
+/// the gradient kind spliced in when the gate of unvalidated GPU paths is open (render's DR-89,
+/// `super::gradient`), else exactly the file.
 pub fn prim_source_for(spatial: bool, class: u32) -> String {
+    super::gradient::applied(prim_source_for_file(spatial, class))
+}
+
+/// `prim.wgsl` as it is in the file, with its `SPATIAL` and `PRIM_CLASS` constants set.
+pub fn prim_source_for_file(spatial: bool, class: u32) -> String {
     PRIM_WGSL.replacen("enable wgpu_binding_array;", &format!("enable wgpu_binding_array;\nconst SPATIAL: bool = {spatial};\nconst PRIM_CLASS: u32 = {class}u;"), 1)
 }
 
@@ -178,6 +185,11 @@ fn first_frame_key() -> u64 {
     bytes.extend_from_slice(PRIM_WGSL.as_bytes());
     bytes.extend_from_slice(GRID_WGSL.as_bytes());
     bytes.extend_from_slice(b"naga =30.0.2");
+    // The gradient splice makes other SPIR-V (render's DR-89): nothing added while it is off, so
+    // the key of a run without it is what it always was.
+    if super::gradient::drawn() {
+        bytes.extend_from_slice(b"gradient");
+    }
     for size in [size_of::<t::Prim>(), size_of::<t::Style>(), size_of::<t::ViewGpu>(), size_of::<t::RootGpu>(), size_of::<t::InnerGpu>(), size_of::<t::ClipGpu>(), size_of::<t::GlyphInfo>(), size_of::<t::FontInstGpu>(), size_of::<t::SurfaceGpu>()] {
         bytes.extend_from_slice(&(size as u64).to_le_bytes());
     }

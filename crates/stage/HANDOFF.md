@@ -1580,6 +1580,29 @@ DR-88).
 
 - `input/bindings.rs`, `desktop_chord`: a hardware key (`hardware_key`: XF86's block, `Print`) passes keyboard focus to the binding table with any modifiers (DS-118): the Program's brightness, volume, media and capture commands ran only while nothing had the keyboard.
 
+## From the Compositor workstream (28 November; additive, code only, never run)
+
+- `shell/program_asks.rs` (new, DS-96): what a program asks about its own window — `set_window_parent` (a dialog over its parent, above it, moving with it, in its workspace and screen layer, hidden with it), `program_move` / `program_resize` (the press a window holds becomes the Stage's move or resize grab), `program_maximise` / `program_minimise` (the user's flags), and for desktop automation `asked_command`, `asked_command_busy`, `canvas_workspaces`.
+- Hooks, one line each: `Screen::parents` (`shell/screen.rs`), `window_parents_unmapped` in `input_window_unmapped`, `window_children_follow` in `move_row`'s window branch, `window_children_tick` in `input_tick` (`stage/input.rs`); no GPU-path code, nothing per frame while no window has a parent.
+
+## Gated GPU paths (render's port lines, 28 November evening; code only, never compiled or run)
+
+**The gate:** `lince_wire::unvalidated` (`crates/wire/src/unvalidated.rs`, render's DR-89) —
+`LINCE_UNVALIDATED_GPU=1`, read once; `PATHS` lists every path behind it. A normal start runs none
+of them and shows what was drawn before. Nothing below has been compiled, run or validated.
+**Each path: validate on lavapipe (validation and GPU-assisted validation) before first real-GPU
+use**, then run it on the GPU under the hang watcher, then take its name out of `PATHS` and its
+`allows(…)` test out of the code.
+
+| Path (`unvalidated::path`) | What runs on the GPU with the gate on | Where | With the gate off |
+| --- | --- | --- | --- |
+| `gradient` | `prim.wgsl` with `Kind::Gradient` and its fragment mode spliced in at translation time: other SPIR-V for the flat, edge, rect and spatial pipelines, and another first-frame cache key. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** | `gpu/gradient.rs` (the splice, its three tests), `gpu/shaders.rs` (`prim_source_for`, `first_frame_key`); Content `Paint::Gradient` (`encode.rs`), the picker's tracks (`crates/controls/src/colour.rs`) | the file's shader, byte for byte; Content encodes no gradient prim; the picker's tracks are the plain slider tracks |
+
+To validate `gradient`: `gpu::gradient::tests` first (the splice fits; naga translates it for
+both stages, flat and spatial), then a GPU test beside `tests/picker_gpu.rs` drawing
+`Prim::rect(Kind::Gradient, …)` with a style of `colour2` and `params[0]` and reading the two
+ends and the middle, on lavapipe with `LINCE_UNVALIDATED_GPU=1`.
+
 ## From Areas (28 November; additive, code only, never run)
 
 - `crates/wire/src/cards.rs`: `AreaDef::drawn: Option<Box<DrawnArea>>` (default `None`) — the drawn shape, reach, forces, size multiplier, depth, matches and on/off of an Area the user drew, with `DrawnArea::apply(&mut AreaSpec, scale)`; re-exported from the crate root.

@@ -258,8 +258,11 @@ refactor; new elements and parity work wait). The order is kept for whoever take
 
 1. **The parity check of the five controls against the product** (main's round-4 queue): not
    done; a first pass is in "Round 4" above (the table's stale lines, what is missing).
-2. **The channel tracks' gradients (CP4)**: needs the Stage to draw `PrimKind::Gradient` (its
-   shader culls it today) and a gradient in Content's `Paint`.
+2. **The channel tracks' gradients (CP4)**: written by render on 28 November, never compiled or
+   run — `Paint::Gradient` in Content, `channel_ends` and one effect per track in `colour.rs`, the
+   Stage's splice in `gpu/gradient.rs`. They show only with `LINCE_UNVALIDATED_GPU=1` (the gate of
+   unvalidated GPU paths, stage DR-89); a normal start keeps the plain tracks until the path is
+   validated (`crates/stage/HANDOFF.md`, "Gated GPU paths").
 3. **The mandatory Protein case** (`05am` §3) on this dropdown, once the Protein Area's filter
    editor moves to it.
 4. **A popup's Escape in the one case left** (EL-58): a key handled in the same batch as the

@@ -81,6 +81,7 @@ pub mod screen;
 pub mod sync;
 pub mod time;
 pub mod txn;
+pub mod unvalidated;
 pub mod watchdog;
 
 pub use cards::{AnchoredLayout, AreaDef, Arrangement, CardPoint, DrawnArea, NO_GROUP, SpawnMode, SpawnRow};

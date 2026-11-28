@@ -1,0 +1,71 @@
+//! The gate of GPU paths that have never passed validation (render's DR-89).
+//!
+//! GPU code that has never run under the validation layers can hang the machine it runs on. The
+//! paths listed in [`PATHS`] were written on 28 November under the owner's order to write code
+//! only, with nothing compiled or run, so every one of them is off unless the process was started
+//! with `LINCE_UNVALIDATED_GPU=1`. With the gate off each feature shows its plain fallback: what
+//! was drawn before the path existed.
+//!
+//! The gate is read once, the first time anything asks, and never changes afterwards: every
+//! thread sees the same answer for the whole run. It lives in this crate because both sides of a
+//! gated feature ask it — the Stage, which would run the GPU code, and Content, which would
+//! otherwise encode prims the Stage cannot draw.
+//!
+//! **Before a path leaves the gate** it is run on lavapipe with validation and GPU-assisted
+//! validation, then on the real GPU under the hang watcher (`crates/stage/HANDOFF.md`, "Gated GPU
+//! paths"). Then its name is removed from [`PATHS`] and its `on()` test from the code.
+
+use std::sync::OnceLock;
+
+/// The environment variable that opens the gate: exactly `1`.
+pub const ENV: &str = "LINCE_UNVALIDATED_GPU";
+
+/// The names of the gated paths, as the code and the hand-off use them.
+pub mod path {
+    /// `Kind::Gradient` drawn by the ubershader (`crates/stage/src/gpu/gradient.rs`).
+    pub const GRADIENT: &str = "gradient";
+    /// A placement's opacity animated when it appears and when it takes the focus
+    /// (`crates/stage/src/stage/appearance.rs`).
+    pub const APPEARANCE_FADE: &str = "appearance-fade";
+    /// An item's own chunks drawn over its effect's image (`crates/stage/src/scene/drawlist.rs`).
+    pub const OVER_EFFECT: &str = "over-effect";
+    /// A volume effect's march program and its slices (`crates/world/src/effect/volume.rs`,
+    /// `crates/stage/src/stage/spatial/effect.rs`).
+    pub const VOLUME_EFFECT: &str = "volume-effect";
+    /// An effect drawn into a surface slot Content names, for a preview inside an item
+    /// (`crates/stage/src/stage/spatial/embedded.rs`).
+    pub const EMBEDDED_EFFECT: &str = "embedded-effect";
+}
+
+/// Every gated path: its name and what runs on the GPU when the gate is on.
+pub const PATHS: &[(&str, &str)] = &[
+    (path::GRADIENT, "prim.wgsl with the gradient kind and fragment mode spliced in: other SPIR-V for every flat and spatial pipeline"),
+    (path::APPEARANCE_FADE, "placement roots written with an opacity below 1 while an item fades in"),
+    (path::OVER_EFFECT, "an item's chunks drawn after its effect's Surface prim in the same list"),
+    (path::VOLUME_EFFECT, "the volume tile program (a march loop around the user's function) in effect slices"),
+    (path::EMBEDDED_EFFECT, "effect rings whose front image a Content image slot names"),
+];
+
+/// Whether the gate is open: `LINCE_UNVALIDATED_GPU=1` when the process first asked.
+pub fn on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os(ENV).is_some_and(|v| v == "1"))
+}
+
+/// Whether gated path `name` may run: the gate is open and the path is one of [`PATHS`].
+pub fn allows(name: &str) -> bool {
+    on() && PATHS.iter().any(|(p, _)| *p == name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_named_path_is_listed_once() {
+        for name in [path::GRADIENT, path::APPEARANCE_FADE, path::OVER_EFFECT, path::VOLUME_EFFECT, path::EMBEDDED_EFFECT] {
+            assert_eq!(PATHS.iter().filter(|(p, _)| *p == name).count(), 1, "{name}");
+        }
+        assert_eq!(PATHS.len(), 5);
+    }
+}

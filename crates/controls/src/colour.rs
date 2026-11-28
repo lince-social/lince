@@ -100,6 +100,20 @@ pub fn from_hsv(h: f32, s: f32, v: f32, a: u8) -> [u8; 4] {
     [q(r), q(g), q(b), a]
 }
 
+/// The two ends of channel `i`'s track for colour `c` (CP4): the colour with that channel at 0
+/// and at 255, the other channels as they are — opaque for the colour channels, so the opacity
+/// track alone shows transparency. Premultiplied literals.
+fn channel_ends(mut c: [u8; 4], i: usize) -> (u32, u32) {
+    if i < 3 {
+        c[3] = 255;
+    }
+    let i = i.min(3);
+    c[i] = 0;
+    let from = rgba(c[0], c[1], c[2], c[3]);
+    c[i] = 255;
+    (from, rgba(c[0], c[1], c[2], c[3]))
+}
+
 /// A channel's slider value: 0–255, or 0–100 % for opacity.
 fn channel_value(c: [u8; 4], i: usize) -> f64 {
     if i == 3 { f64::from(c[3]) * 100.0 / 255.0 } else { f64::from(c[i]) }
@@ -349,7 +363,18 @@ fn picker(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         look::label(w, frame, SMALL, MUTED, name);
         let def = if i == 3 { SliderDef::new(0.0, 100.0, 1.0, 0, "%") } else { SliderDef::new(0.0, 255.0, 1.0, 0, "") };
         let ch = st.channels[i];
-        slider::slider(w, frame, &format!("{} {name}", st.title), def, ch);
+        let track = slider::slider(w, frame, &format!("{} {name}", st.title), def, ch);
+        // The track shows its channel from 0 to 255 with the other channels as they are, opaque
+        // for the colour channels (CP4), where the Stage draws gradients: behind its gate of
+        // unvalidated GPU paths (`lince_wire::unvalidated`, render's DR-89). Else the plain track.
+        if let Some(track) = track.filter(|_| lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GRADIENT)) {
+            w.set_visual(track, Visual { fill: look::TRACK, radius: 6.0, ..Visual::NONE });
+            let s = st.clone();
+            w.effect(move |w| {
+                let (from, to) = channel_ends(w.get(s.value), i);
+                w.set_paint(track, Paint::Gradient { from, to, angle: 0.0 });
+            });
+        }
         let s = st.clone();
         let mut first = true;
         w.effect(move |w| {

@@ -375,6 +375,28 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             // The colour picker's square and strip, drawn by the Stage's shader.
             Some(crate::world::Paint::PickerHsv { hue }) => out.push(Prim::rect(Kind::PickerHsv, [pos[0], pos[1], b.w, b.h], picker_word(Some(hue)), 0, rect_style, slot, clip), r),
             Some(crate::world::Paint::PickerHue) => out.push(Prim::rect(Kind::PickerHue, [pos[0], pos[1], b.w, b.h], picker_word(None), 0, rect_style, slot, clip), r),
+            // A gradient is two prims (render's DR-89): one end as a solid box, the other over it
+            // fading out along the angle, so the colours stay in the prims and the fade's style
+            // is one per corner radius and angle. The end drawn solid is the one the other may
+            // cover exactly: `to` under an opaque `from`, else `from` under `to` fading the other
+            // way. Without the Stage's gate the fade is not encoded and the box shows `to`.
+            Some(crate::world::Paint::Gradient { from, to, angle }) => {
+                let xywh = [pos[0], pos[1], b.w, b.h];
+                if !lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GRADIENT) || !angle.is_finite() {
+                    if to >> 24 != 0 {
+                        out.push(Prim::rect(Kind::Rect, xywh, to, 0, rect_style, slot, clip), r);
+                    }
+                } else {
+                    let (under, over, along) = if from >> 24 == 255 || to >> 24 == 0 { (to, from, angle) } else { (from, to, angle + std::f32::consts::PI) };
+                    if under >> 24 != 0 {
+                        out.push(Prim::rect(Kind::Rect, xywh, under, 0, rect_style, slot, clip), r);
+                    }
+                    if over >> 24 != 0 {
+                        let fade = w.styles.gpu_style(lince_wire::Style { radii: [v.radius; 4], params: [along, 0.0], ..Default::default() });
+                        out.push(Prim::rect(Kind::Gradient, xywh, over, 0, fade, slot, clip), r);
+                    }
+                }
+            }
             _ => {
                 if v.fill >> 24 != 0 || v.border > 0.0 {
                     let flags = if v.opaque() { lince_wire::prim_flags::OPAQUE } else { 0 };

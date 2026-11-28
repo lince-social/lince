@@ -31,7 +31,6 @@
 
 use std::cell::RefCell;
 mod feeds;
-pub mod volume;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -90,9 +89,7 @@ fn choose_effect(effect:&nucleus::shader_effect::Effect,quantity:Option<&str>,in
     let placing = match effect.mode {
         Mode::Surface => Placing::Item,
         Mode::Mesh(_) => Placing::Material,
-        // Marched by the Stage's volume mode where it runs (its gate of unvalidated GPU paths,
-        // stage DR-93); elsewhere a volume effect is not shown, as before.
-        Mode::Volume(ref settings) => return volume::chosen(name, text, settings, inputs),
+        Mode::Volume(_) => return None,
     };
     Some(Chosen { name: Arc::from(name), program: Arc::from(program(&text, inputs)), text, placing })
 }
@@ -441,7 +438,7 @@ fn wanted(w: &mut World, e: &Installed, requested:Option<ItemId>) -> (HashMap<It
         let Some(chosen)=choose_effect(effect,qty,inputs,&numbers)else{continue};
         let mesh=chosen.placing==Placing::Material;
         let (text,program)=if let Some(edit)=edit.filter(|ed|ed.name==chosen.name){
-            (edit.text.clone(),Arc::from(volume::edited(effect,&edit.text,inputs)))
+            (edit.text.clone(),Arc::from(program(&edit.text,inputs)))
         }else{(chosen.text,chosen.program)};
         out.insert(item,(program,report(report_id,&text),mesh,frozen));
     }

@@ -367,7 +367,7 @@ fn picker(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         // The track shows its channel from 0 to 255 with the other channels as they are, opaque
         // for the colour channels (CP4), where the Stage draws gradients: behind its gate of
         // unvalidated GPU paths (`lince_wire::unvalidated`, render's DR-89). Else the plain track.
-        if let Some(track) = track.filter(|_| lince_wire::unvalidated::allows(lince_wire::unvalidated::path::GRADIENT)) {
+        if let Some(track) = track.filter(|_| lince_content::vocab::unvalidated::allows(lince_content::vocab::unvalidated::path::GRADIENT)) {
             w.set_visual(track, Visual { fill: look::TRACK, radius: 6.0, ..Visual::NONE });
             let s = st.clone();
             w.effect(move |w| {

@@ -389,9 +389,9 @@ pub struct World {
     /// The monospace face tools use for code they show inside other text (a description's code
     /// block): the Program sets it to its monospace family's face; 0 until then.
     pub mono_face: crate::text::FaceId,
-    /// Command handlers by command id, run in input order ([`World::on_command`]).
     /// The interface's language: the computations that follow it, its own script ([`crate::lang`]).
     pub(crate) lang: crate::lang::Lang,
+    /// Command handlers by command id, run in input order ([`World::on_command`]).
     commands: FxHashMap<u32, Vec<(u64, CommandFn)>>,
     /// Shell event listeners ([`World::on_shell`]).
     shell_listeners: Vec<(u64, ShellFn)>,
@@ -562,11 +562,6 @@ pub enum Paint {
     PickerHsv { hue: f32 },
     /// Every hue along the longer side.
     PickerHue,
-}
-
-/// A straight stroke from `a` to `b` in a node's box space, `width` logical px wide, in
-/// `colour` (premultiplied literal, as `style::rgba` makes). Its ends are square.
-#[derive(Clone, Copy, Debug, PartialEq)]
     /// A linear gradient from `from` to `to` (premultiplied literals, as `style::rgba` makes)
     /// along `angle`, radians: 0 from left to right, π/2 from top to bottom (the colour picker's
     /// channel tracks, CP4). It takes the visual's corners; the visual must draw (a fill or a
@@ -575,6 +570,11 @@ pub enum Paint {
     /// behind its gate of unvalidated GPU paths (`lince_wire::unvalidated`, render's DR-89):
     /// without it the box shows `to` alone.
     Gradient { from: u32, to: u32, angle: f32 },
+}
+
+/// A straight stroke from `a` to `b` in a node's box space, `width` logical px wide, in
+/// `colour` (premultiplied literal, as `style::rgba` makes). Its ends are square.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stroke {
     pub a: [f32; 2],
     pub b: [f32; 2],
@@ -747,10 +747,10 @@ impl World {
             focus_sig: None,
             focus_ring: Visual { fill: 0, border_colour: crate::theme::colour(crate::theme::slot::ACCENT), border: 2.0, radius: 4.0, shadow: None },
             mono_face: 0,
+            lang: crate::lang::Lang::new(),
             commands: FxHashMap::default(),
             shell_listeners: Vec::new(),
             next_handler: 1,
-            lang: crate::lang::Lang::new(),
             paints: FxHashMap::default(),
             over_effect: FxHashSet::default(),
             strokes: FxHashMap::default(),
@@ -1200,10 +1200,10 @@ impl World {
 
     /// A label with fixed text (shaped once per distinct text through the word cache).
     pub fn label(&mut self, parent: NodeIdx, l: LayoutStyle, style: TextStyle, text: &str) -> NodeIdx {
-        let ts = self.styles.intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
-        let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
         // A word of the chosen language's own script is set in the script's face ([`crate::lang`]).
         let (style, text): (TextStyle, Arc<str>) = self.lang.native(style, text).unwrap_or_else(|| (style, text.into()));
+        let ts = self.styles.intern_text_in(self.styles.scope_of(self.item_of(parent)), style);
+        let n = self.node(parent, NodeKind::Text, l, Visual::NONE);
         self.rows.text.insert(n, TextData { text: text.clone(), style: ts, source: TextSource::Static(text), layout: None, version: 0, spans: None, faces: None, mono: None });
         n
     }

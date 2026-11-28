@@ -15,7 +15,7 @@
 
 use lince_content::effect_preview::{self, Preview};
 use lince_content::markdown::MdLook;
-use lince_content::reactive::{RtExt, Signal};
+use lince_content::reactive::{Host as _, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::vocab::EffectDiagnostic;

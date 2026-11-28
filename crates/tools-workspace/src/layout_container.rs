@@ -24,7 +24,8 @@ use lince_content::style::{LayoutStyle, Sizing as Size};
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
-use lince_wire::container::{Flow, LIMIT, LayoutRules, MAX_COLUMNS, Overflow, Sizing};
+use lince_content::vocab::container::{Flow, LIMIT, LayoutRules, MAX_COLUMNS, Overflow, Sizing};
+use lince_content::vocab::unvalidated;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -52,7 +53,7 @@ pub const OVERFLOW_NOTE_CUT: &str = "Clip cuts items that do not fit at the box.
 
 /// The page's line on overflow: whether items are cut at the box in this run.
 pub fn overflow_note() -> &'static str {
-    if lince_wire::unvalidated::allows(lince_wire::unvalidated::path::PLACEMENT_CLIP) { OVERFLOW_NOTE_CUT } else { OVERFLOW_NOTE }
+    if unvalidated::allows(unvalidated::path::PLACEMENT_CLIP) { OVERFLOW_NOTE_CUT } else { OVERFLOW_NOTE }
 }
 
 /// The Program's side: it keeps an item's rules with its saved placement and tells the Stage.

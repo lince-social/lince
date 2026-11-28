@@ -76,4 +76,7 @@ pub mod vocab {
     pub use lince_wire::drag::{DragActions, DragBytes, DragData, DropAt, PreviewAt};
     pub use lince_wire::effects::{source_revision, EffectDiagnostic};
     pub use lince_wire::overlay::{OverlayAt, OverlayShape};
+    // A Sand's layout rules, and the gate of unvalidated GPU paths a control or a tool asks before
+    // it builds what only a gated path draws.
+    pub use lince_wire::{container, unvalidated};
 }

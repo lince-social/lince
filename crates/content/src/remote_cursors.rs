@@ -101,8 +101,8 @@ impl RemoteCursors {
     pub fn set(&mut self, record: RecordId, field: FieldId, cursors: Vec<RemoteCursor>) -> bool {
         let mut kept: Vec<RemoteCursor> = Vec::with_capacity(cursors.len().min(MAX_CURSORS));
         for cursor in cursors {
-            match kept.iter_mut().find(|k| k.session == cursor.session) {
-                Some(k) => *k = cursor,
+            match kept.iter().position(|k| k.session == cursor.session) {
+                Some(at) => kept[at] = cursor,
                 None if kept.len() < MAX_CURSORS => kept.push(cursor),
                 None => {}
             }

@@ -273,3 +273,69 @@ refactor; new elements and parity work wait). The order is kept for whoever take
 
 Known limitation: the popup chain and the closed popups' ids are kept per thread, so one `World`
 per Content thread.
+
+## Language (28 November; chunk 5b's `app.rs` and `ithkuil.rs`; code only, never compiled or run)
+
+**What it is.** The interface's language (English, Brazilian Portuguese, Ithkuil) is one value on
+the Content thread, beside the theme: `crates/content/src/lang.rs`. The catalogue is
+`lince-i18n`'s, unchanged (404 keys, `Token`).
+
+**The call a tool uses for a label:**
+
+```rust
+look::button(w, row, look::tr(look::Tr::Save), move |w| ..);   // lince-controls' re-export
+kit::label(w, col, 13.0, kit::INK, kit::tr(kit::Tr::FeatureMeanings));   // tools-boards' re-export
+lince_content::lang::tr(lince_content::lang::Token::Save)       // the function itself
+```
+
+- `tr(Token) -> &'static str`: a plain function (no `World`, so it can sit inside a call that
+  already borrows it). It reads a thread-local once, when the row is built: nothing at rest.
+- A label with a key in the catalogue uses it; **a label with no key stays an English literal.**
+- `tr_text("Edit mode") -> &str`: for a name that comes as English text — a table of constants,
+  the Program's command names, the control a lesson's step names. The text itself when the
+  catalogue has no key; nothing is looked up in English.
+- Name constants that tests, lessons and the test driver look for (`toolbar::EDIT_OFF`,
+  `picker::CANCEL`, ..) stay English constants; what is shown is `tr(..)`. `tutorial::find` finds
+  a step's control by its English name or by that name in the interface's language.
+
+**How it changes.** `World::set_language(Language)` builds again every item that has rows, each
+by its own builder, in the same turn (as `World::set_builder` does for one item): view state kept
+apart from rows, queries and text sessions stay. The same language changes nothing. A computation
+outside every item that holds translated text calls `w.track_language()` (as `track_theme`).
+`World::language()` and `lang::language()` read it. A new `World` starts in English.
+
+**Who sets it.** The Program (`crates/next/src/window.rs`): the Cell's setting, read while the
+Cell opens (`lince_i18n::initialize`, codex's lines), is posted to Content right after
+(`set_language`). **Left, in codex's crate:** the Configuration tool
+(`crates/tools-spaces/src/configuration.rs`) saves a new language but does not call
+`w.set_language` yet, so a change made there applies at the next start; the one call is written
+under "Messages between agents" in `.agents/port-chunks.md`.
+
+**The Ithkuil script.** No GPU code: the script is a font. `IthkuilBasic.ttf` is face 7 of the
+Program's font table (`window::SCRIPT_FACE`, `World::set_script_face`). When Ithkuil is chosen, a
+label with fixed text (`World::label`, so every `look::label`, `look::button`, ..) whose text is
+an Ithkuil word of the catalogue is set in that face with the word's encoding
+(`lince_ithkuil::render`; the face's own substitutions compose the characters, shaped by Parley
+like any word). `World::text_of` (accessible names, the test protocol) still gives the word in
+Latin letters. Known limits: the catalogue has six Ithkuil words (the rest falls back to English,
+as before); a label kept up to date by a computation (`bound_label`) shows the word in Latin
+letters; a word with digits would be cut at them by the label path's number pieces
+(`TextSys::placed_word`) — none of the six has any; the text is not searched for words inside a
+longer label.
+
+**The sweep: where labels use the catalogue, and where not yet.** A site is one exact edit:
+`"Save"` becomes `look::tr(look::Tr::Save)`. `python3` over the catalogue's English texts found
+the sites (string literals equal to a catalogue text, outside tests):
+
+| Crate | State |
+| --- | --- |
+| `controls` | done (the schedule editor's four; nothing else has a key) |
+| `tools-workspace` | done: edit panel, toolbar, confirmations, customization, overview, pickers, refusals, switcher, tutorial card, item bar's Delete, Areas page, shortcut editor (command names and the reference through `tr_text`). Left as English: `lib.rs`'s default elements' titles, `palette::STAGE_COMMANDS`, `areas::Tool::label`, `item::bar::ORDER` (tables of constants) |
+| `tools-boards` | notifications and ontology done; left: `calendar.rs` (Start, Apply), `date_picker.rs`, `communication.rs` (Close), `threads/` (Edit, Delete, Cancel, Remove, Stop, Message), `ontology/knowledge.rs` |
+| `tools-records` (39 sites), `tools-life` (37), `components` (36), `tools-files` (23), `tools-ide` (18), `tools-insight` (12), `tools-trust` (6), `tools-desktop` (5), `tools-sands` (2), `tools-instinct` (1) | not swept: English |
+| codex's: `tools-sync` (33), `tools-spaces` (25), `tools-fiote` (18), `tools-media` (4) | not touched; `tools-spaces` reads `Token::text()` (the language of the start) |
+
+Also not done: the lesson targets in `crates/next/src/instinct.rs` and the Program's command
+names stay English text (looked up with `tr_text` where shown); item titles given to
+`World::declare` are English; the catalogue's `VocabularyLanguageHelp` and `RestartRequired`
+still say "restart Lince".

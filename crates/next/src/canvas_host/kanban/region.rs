@@ -190,7 +190,7 @@ fn native(cfg:&Json,pid:Pid,size:[f32;2],activate:bool)->Result<(Area,Vec<(Text,
 }
 const AREA_KEYS:&[&str]=&[areas::NAME,areas::FORCE,areas::TARGET,areas::SORT,areas::SCALE,areas::IMMUNITY,areas::FILTER,areas::ENTER,areas::LEAVE,areas::CHANGES_OFF,areas::ORIGIN,areas::ASSERTIONS,areas::EVERYWHERE,areas::BACKGROUND,"area.sound.enter","area.sound.leave","area.sound.enabled","area.sound.volume"];
 pub(super) fn owned_setting(key:&str)->bool{
-    AREA_KEYS.contains(&key)||matches!(key,OWNER|SLOT|SOURCE|areas::DRAWN|crate::containers::RULES_KEY|"kanban.change-filter")
+    AREA_KEYS.contains(&key)||matches!(key,OWNER|SLOT|SOURCE|REMOTE|areas::DRAWN|crate::containers::RULES_KEY|"kanban.change-filter")
 }
 fn scene_value(v:&Json)->Result<Value,String>{match v{
     Json::String(s)=>Ok(Value::Text(s.as_str().into())),Json::Bool(b)=>Ok(Value::Bool(*b)),Json::Number(n)=>if let Some(i)=n.as_i64(){Ok(Value::Int(i))}else{Ok(Value::Float(n.as_f64().ok_or("Invalid Area number")?))},
@@ -213,7 +213,7 @@ fn serde_reach(v:&Json)->Result<Reach,String>{
 pub(super) fn decode(r:&Region,pid:Pid)->Result<(Area,Vec<(Text,Value)>,String),String>{
     let cfg=config(r)?;let activate=r.settings.get("activate").and_then(Json::as_bool).unwrap_or(false);
     for key in ["filter","change_filter","protein"]{
-        if query(&cfg[key]).is_some() && !cfg[key]["source"].is_null() && cfg[key]["source"]!="Local"{return Err("This board needs a local source for each Area Protein.".into());}
+        remote::organ(&cfg[key])?;
     }
     let (area,mut options,name)=native(&cfg,pid,r.geometry.size.map(|n|n as f32),activate)?;
     if let Some(raw)=&r.layout{options.push((crate::containers::RULES_KEY.into(),Value::Text(layout(raw)?.to_text().into())));}

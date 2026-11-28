@@ -402,8 +402,11 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
     let scope = w.kept_scope(item);
     let (pid, adder) = (p.pid, w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()));
     let first_record = n.area.clone();
+    let (remote_filter,remote_changes)=crate::canvas_host::kanban::remote_boundary(n);
     let spatial_kanban=crate::canvas_host::kanban::spatial_region(p,&n.settings);
     w.within(scope, |w| {
+        if remote_filter || remote_changes {w.set_area_rules(item,0,None);}
+        if remote_filter {w.areas(item,Vec::new());}
         if spatial_kanban {
             w.set_area_rules(item, 0, None);
             w.areas(item, Vec::new());
@@ -416,7 +419,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         let mut asked: Arc<str> = Arc::from("");
         w.effect(move |w| {
             let filter = w.with(e.spec, |s| Arc::<str>::from(s.filter.trim()));
-            if spatial_kanban || filter.is_empty() || filter == asked {
+            if spatial_kanban || remote_filter || filter.is_empty() || filter == asked {
                 return;
             }
             asked = filter.clone();
@@ -428,7 +431,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         w.effect(move |w| {
             let spec = w.get(e.spec);
             let size = w.item_size(item);
-            let selector = if spatial_kanban || spec.filter.trim().is_empty() {
+            let selector = if spatial_kanban || remote_filter || spec.filter.trim().is_empty() {
                 None
             } else {
                 let keys = w.sub_keys(sub);
@@ -445,7 +448,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                 w.untrack(|w| {
                     let area = def(&spec, size, selector);
                     let depth = area.drawn.as_ref().map_or(0.0, |d| d.depth as f32);
-                    if !spatial_kanban {
+                    if !spatial_kanban && !remote_filter {
                         w.areas(item, vec![area]);
                     }
                     // Its depth, in a 3D view: the edges of the box below its face, drawn by the
@@ -459,7 +462,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
         // Its Record changes: the rules the physics thread decides its crossings with, for the
         // Records its filter matches, and where they stand (enabled, or why not). The Cell's
         // preview and application of each change are the adapter's (`adapter::areas`).
-        if !spatial_kanban {
+        if !spatial_kanban && !remote_filter && !remote_changes {
         let changes_sub=if let Some(q)=text(&n.settings,"kanban.change-filter"){
             let id=w.own_sub();w.hold_query(item,id,Arc::from(q),SubDemand {live:true,window:0..u32::MAX,fields:Arc::from([]),keys_only:true});id
         }else{sub};

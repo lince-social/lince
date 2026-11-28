@@ -37,6 +37,7 @@ fn selected(m:&Members,record:u64)->Option<usize>{
 fn saved<'a>(n:&'a NewItem,key:&str)->Option<&'a Value>{n.settings.iter().find(|(k,_)|k.as_ref()==key).map(|(_,v)|v)}
 pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
     if !matches!(&n.placement.content,Content::Native{kind} if kind.as_ref()=="kanban"){return false;}
+    if let Some(host)=remote::board_source(n){return remote::declare(w,item,n,host);}
     if saved(n,MATERIALIZED)!=Some(&Value::Bool(true)){
         // Existing local boards retain their original inline regions. A Canvas
         // edit or copy materializes the authored blueprint in one journal batch.
@@ -91,11 +92,13 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
     let layout = region::declare_layout(w, item, n, &r);
     crate::areas::declare(w,item,n,ws);
     let Some(entry)=crate::areas::install(w).entry(item)else{return true;};
+    if remote::area(w,item,n,*owner,slot,&r,&entry){return true;}
     let spatial=super::spatial_region(&n.placement,&n.settings);
     if spatial && let Some(builder)=w.items.get(&item).and_then(|p|p.builder.clone()){
         w.set_builder(item,Rc::new(move|w,i,root|{builder(w,i,root);look::paragraph(w,root,look::SMALL,look::MUTED,"This spatial Kanban region retains its pose. Card placement and Record crossings require a coplanar region.");}));
     }
     let scope=w.kept_scope(item);let id=r.id.clone();let cfg=region::config(&r).unwrap_or_default();
+    let remote_filter=remote::boundary(n).0;
     let filter_sub=w.own_sub();
     w.within(scope,|w|{
         let s=shared.clone();
@@ -107,9 +110,9 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
         }else{
             w.effect(move|w|{
                 let spec=w.get(entry.spec);
-                if !spec.filter.is_empty(){let query=spec.filter.clone();w.untrack(|w|w.hold_query(item,filter_sub,query,crate::bus::everything()));}
+                if !remote_filter && !spec.filter.is_empty(){let query=spec.filter.clone();w.untrack(|w|w.hold_query(item,filter_sub,query,crate::bus::everything()));}
                 let rows=(!spec.filter.is_empty()).then(||Arc::new(w.sub_keys(filter_sub).iter().map(|k|w.sub_record(filter_sub,*k).unwrap_or(*k)).collect::<Records>()));
-                let mut m=w.peek(s.members).unwrap_or_default();if spec.enabled&&!spatial{m.columns.insert(slot,(id.clone(),rows));}else{m.columns.remove(&slot);}w.set(s.members,m);
+                let mut m=w.peek(s.members).unwrap_or_default();if spec.enabled&&!spatial&&!remote_filter{m.columns.insert(slot,(id.clone(),rows));}else{m.columns.remove(&slot);}w.set(s.members,m);
             });
         }
         let s=shared.clone();w.on_cleanup(move|w|{let mut m=w.peek(s.members).unwrap_or_default();if m.placements.get(&slot)!=Some(&item){return;}m.placements.remove(&slot);if slot==0{m.source=false;}else{m.columns.remove(&slot);}w.set(s.members,m);});

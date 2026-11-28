@@ -5,6 +5,8 @@ use serde_json::json;
 mod replica;
 pub enum Command{
     Capture,
+    BoardFeed{host:String,query:Value},
+    EditBoardField{host:String,lease:String,uid:String,field:String,baseline:Value,value:String},
     FollowProtein{host:String,query:Value},
     Follow{host:String,workspace:String,permitted:bool},
     Connect{host:String,catalogue:bool},Login{host:String,username:String,password:String,catalogue:bool},Logout{host:String},

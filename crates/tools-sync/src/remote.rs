@@ -50,3 +50,52 @@ pub fn mount(w: &mut World, parent: Node, draft: &Value) {
         button(w,parent,"Close remote Protein",move |w|w.set(open,false));
     });
 }
+
+/// The host comes from the saved Area's source. Credentials and its live rows
+/// stay within the Cell's mounted panel and signed Organ connection.
+pub fn connection(w:&mut W,parent:Node,panel:&Rc<Panel>,host:&str,refresh:Signal<Option<u64>>){
+    if host.trim().is_empty(){note(w,parent,"Choose an Organ Record for the board source.");return;}
+    note(w,parent,&format!("Source Organ · {host}"));
+    let user=field(w,parent,"Username","",256);
+    let password=secret(w,parent,"Password");
+    let sequence=w.signal(0u64);
+    for login in [false,true] {
+        let p=panel.clone();let host=host.to_owned();
+        button(w,parent,if login{"Sign in to source Organ"}else{"Connect to source Organ"},move|w|{
+            if p.pending.get().is_some(){return;}
+            let next=w.peek(sequence).unwrap_or(0).wrapping_add(1);w.set(sequence,next);w.set(refresh,None);
+            let request=if login{
+                let credential=value(w,password);w.set_field_text(password,"");
+                Command::Login{host:host.clone(),username:value(w,user),password:credential,catalogue:false}
+            }else{Command::Connect{host:host.clone(),catalogue:false}};
+            p.call(w,Request::Workspace(request),move|w,response|{
+                if response["login_required"]!=true{w.set(refresh,Some(next));}
+            });
+        });
+    }
+    let p=panel.clone();let host=host.to_owned();
+    button(w,parent,"Sign out of source Organ",move|w|{
+        if p.pending.get().is_some(){return;}
+        w.set(refresh,None);p.send(w,Request::Workspace(Command::Logout{host:host.clone()}));
+    });
+    let status=panel.status;look::status(w,parent,"Organ",move|w|w.get(status));
+}
+
+/// The server validates the signed action. A completion receipt and a new live
+/// publication are independent; only the publication changes the displayed row.
+pub fn record(w:&mut W,parent:Node,p:&Rc<Panel>,host:&str,lease:&str,row:&Value,bindings:&Value){
+    let Some(uid)=row["uid"].as_str()else{return};
+    info(w,parent,row);
+    for binding in bindings.as_array().into_iter().flatten(){
+        let Some(key)=binding["property"].as_str()else{continue};
+        if binding["editable"]!=true || !matches!(key,"head"|"body"|"slug"|"quantity"|"start_date"|"due_date"|"estimate_min"){continue;}
+        let Some(base)=row.get(key)else{continue};
+        let initial=match base{Value::String(s)=>s.clone(),Value::Null=>String::new(),v=>v.to_string()};
+        let input=field(w,parent,key,&initial,65536);
+        let (p,host,lease,uid,key,base)=(p.clone(),host.to_owned(),lease.to_owned(),uid.to_owned(),key.to_owned(),lince_presentation_models::records::baseline(row,key));
+        button(w,parent,&format!("Save {key} on source Organ"),move|w|{
+            let request=Command::EditBoardField{host:host.clone(),lease:lease.clone(),uid:uid.clone(),field:key.clone(),baseline:base.clone(),value:value(w,input)};
+            p.send(w,Request::Workspace(request));
+        });
+    }
+}

@@ -82,7 +82,8 @@ impl Panel{
         let status=self.status;
         w.effect(move|w|{
             if let Some(state)=w.run_state(id){
-                if let RunState::Failed(e)=&state {w.set(status,e.clone());w.untrack(|w|update(w,&Value::Null));}
+                if let RunState::Failed(e)=&state {w.set(status,e.clone());}
+                if !matches!(state,RunState::Running(_)){w.untrack(|w|update(w,&Value::Null));return;}
                 if let Some(p)=state.progress(){
                     if let Some(note)=&p.note {w.set(status,note.clone());}
                     if let Some(data)=p.partial.as_ref().and_then(|r|r.get::<Data>()){w.untrack(|w|update(w,&data.0));}

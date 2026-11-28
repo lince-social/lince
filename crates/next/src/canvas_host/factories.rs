@@ -136,7 +136,7 @@ pub(super) fn capture(s:&Scene,p:&Placement)->Result<api::Component,String>{
                 setting(s,p.pid,"record.uid").filter(|u|nucleus::valid_uid(u,"r")).map(str::to_owned).into_iter().collect()
             } else {
                 let mut ids:BTreeSet<_>=region_bindings.into_iter().collect();
-                for value in settings.values(){if let Some(s)=value.as_str() && let Ok(v)=serde_json::from_str::<Json>(s){references(&v,&mut ids);}}
+                for (key,value) in &settings{if kind.as_ref()=="kanban" && (key=="state"||(key=="kanban.query"&&kanban::remote_query(&settings))){continue;}if let Some(s)=value.as_str() && let Ok(v)=serde_json::from_str::<Json>(s){references(&v,&mut ids);}}
                 ids.into_iter().collect()
             };
             native(&slug(kind),settings,binding)
@@ -197,7 +197,7 @@ pub(super) fn build(component:&api::Component,pid:Pid,ws:Pid,g:&api::Geometry)->
                             ("records.protein-castle","query")=>{let _:Json=serde_json::from_str(raw).map_err(|e|e.to_string())?;}
                             _=>(),
                         }
-                        if let Ok(v)=serde_json::from_str::<Json>(raw){let mut ids=BTreeSet::new();references(&v,&mut ids);if ids.iter().any(|id|!bindings.contains(id)){return Err("Include the referenced Record UIDs in bindings.".into());}}
+                        if !(e.kind=="kanban"&&(key=="state" || key=="kanban.query"&&kanban::remote_query(fields))) && let Ok(v)=serde_json::from_str::<Json>(raw){let mut ids=BTreeSet::new();references(&v,&mut ids);if ids.iter().any(|id|!bindings.contains(id)){return Err("Include the referenced Record UIDs in bindings.".into());}}
                         Value::Text(text.into())
                     }
                     Json::Bool(b)=>Value::Bool(*b),Json::Number(n) if key=="document.zoom"=>Value::Float(n.as_f64().ok_or("Invalid zoom.")?),

@@ -10,6 +10,7 @@ type Feed=watch::Sender<Option<Answer>>;
 type Routes=Arc<std::sync::Mutex<HashMap<String,Feed>>>;
 pub(super) type Connections=HashMap<String,Arc<Connection>>;
 pub(super) struct Connection{
+    generation:String,
     send:mpsc::Sender<ClientMessage>,routes:Routes,login:watch::Receiver<Option<Result<bool,String>>>,
     transport:tokio::task::JoinHandle<()>,dispatch:tokio::task::JoinHandle<()>,
 }
@@ -47,7 +48,10 @@ async fn connect(cell:&CellRuntime,organ:&str)->Result<Arc<Connection>,String>{
     let listeners=routes.clone();let dispatch=tokio::spawn(async move{
         while let Some(reply)=replies.recv().await{
             let(id,data)=match reply{
-                ServerMessage::LiveHello{login_required:true}=>{auth.send_replace(Some(Ok(false)));continue;}
+                ServerMessage::LiveHello{login_required:true}=>{
+                    if matches!(&*auth.borrow(),Some(Ok(true))){auth.send_replace(Some(Err("Organ session expired".into())));break;}
+                    auth.send_replace(Some(Ok(false)));continue;
+                }
                 ServerMessage::SessionAuthenticated{..}=>{auth.send_replace(Some(Ok(true)));continue;}
                 ServerMessage::LiveLoginError{message}=>{auth.send_replace(Some(Err(message)));break;}
                 ServerMessage::Error{id,message,..}if id=="connection"=>{auth.send_replace(Some(Err(message)));break;}
@@ -60,7 +64,7 @@ async fn connect(cell:&CellRuntime,organ:&str)->Result<Arc<Connection>,String>{
         }
         if let Ok(mut routes)=listeners.lock(){for (_,tx) in routes.drain(){tx.send_replace(Some(Err("Organ disconnected".into())));}}
     });
-    Ok(Arc::new(Connection{send,routes,login,transport,dispatch}))
+    Ok(Arc::new(Connection{generation:nucleus::new_uid("connection"),send,routes,login,transport,dispatch}))
 }
 impl Connection{
     async fn access(&self,wait_login:bool)->Result<bool,String>{
@@ -110,7 +114,8 @@ pub(super) async fn execute(cell:&CellRuntime,sessions:&Sessions,cmd:ui::workspa
         }
         Operation{host,op}=>{let cmd=parse(op)?;if host.is_empty(){act(cell,action(cmd)).await}else{get(sessions,&host).await?.action(cmd).await}}
         Protein{host,query:q}=>if host.is_empty(){Ok(json!(query(cell,q).await?))}else{let protein=serde_json::from_value(q).map_err(strerr)?;get(sessions,&host).await?.once(move|id|ClientMessage::Subscribe{id,protein},true).await},
-        Follow{..}|FollowProtein{..}=>Err("Workspace subscriptions require a mounted reader".into()),
+        EditBoardField{host,lease,uid,field,baseline,value}=>edit_board_field(sessions,&host,&lease,uid,field,baseline,value).await,
+        Follow{..}|FollowProtein{..}|BoardFeed{..}=>Err("Workspace subscriptions require a mounted reader".into()),
     }
 }
 pub(super) async fn follow(cell:&CellRuntime,sessions:&Sessions,host:String,workspace:String,permitted:bool,ctx:RunCtx)->Outcome{
@@ -191,4 +196,62 @@ async fn capture(cell:&CellRuntime)->Answer{
         match snap.next_offset{Some(next)if next>offset=>offset=next,None=>break,_=>return Err("Invalid workspace page".into())}
     }
     serde_json::to_value(layout).map_err(strerr)
+}
+
+/// A publication lease belongs to a single signed connection and subscription.
+pub(super) async fn board_feed(sessions:&Sessions,host:String,query:Value,ctx:RunCtx)->Outcome {
+    let mut protein:protein::Protein=serde_json::from_value(query).map_err(strerr)?;
+    if protein.source!=protein::Source::Record || protein.aggregate.is_some(){
+        return Err("A Kanban needs individual Record rows.".into());
+    }
+    if let Some(fields)=&mut protein.fields && !fields.iter().any(|f|f=="uid"){
+        fields.push("uid".into());
+    }
+    let connection=get(sessions,&host).await?;
+    let (lease,mut answers)=connection.open(move|id|ClientMessage::Subscribe{id,protein},true).await?;
+    loop {
+        answers.changed().await.map_err(|_|"Organ disconnected")?;
+        let next=answers.borrow_and_update().clone();
+        if let Some(answer)=next {
+            let rows=answer?;
+            if !rows.is_array(){return Err("Organ returned an invalid Record publication".into());}
+            let publication=json!({"session":connection.generation,"lease":lease.id,"rows":rows});
+            ctx.progress(Progress{partial:Some(Reply::new(ui::Data(Arc::new(publication)))),..Default::default()});
+        }
+    }
+}
+
+async fn edit_board_field(sessions:&Sessions,host:&str,lease:&str,uid:String,field:String,baseline:Value,value:String)->Answer {
+    if !nucleus::valid_uid(&uid,"r") || value.len()>65536 {return Err("Invalid remote Record edit".into());}
+    let connection=get(sessions,host).await?;
+    {
+        let routes=connection.routes.lock().map_err(|_|"Organ disconnected")?;
+        let feed=routes.get(lease).ok_or("This Record publication has closed")?;
+        let published=feed.borrow();
+        let Some(Ok(Value::Array(rows)))=published.as_ref() else{return Err("The Organ has withdrawn this publication".into());};
+        let current=rows.iter().find(|row|row["uid"].as_str()==Some(uid.as_str())).ok_or("The Organ has withdrawn this Record")?;
+        if current.get(field.as_str()).is_none()||!lince_presentation_models::records::baseline_matches(&baseline,current,&field){return Err("This field changed. Reopen the current Record before editing.".into());}
+    }
+    use engine::record_change::{Mutation,WorkField};
+    let action=match field.as_str(){
+        "head"=>Action::EditRecordText{target:uid,head:Some(value),body:None},
+        "body"=>Action::EditRecordText{target:uid,head:None,body:Some(value)},
+        field=>{
+            let mutation=match field {
+                "slug"=>Mutation::Slug{value:(!value.trim().is_empty()).then(||value.trim().to_owned())},
+                "quantity"=>Mutation::Quantity{value},
+                "start_date"|"due_date"|"estimate_min"=>{
+                    let work=match field{"start_date"=>WorkField::Start,"due_date"=>WorkField::Due,_=>WorkField::Estimate};
+                    let value=if value.trim().is_empty(){Value::Null}else if field=="estimate_min"{
+                        let minutes=value.trim().parse::<f64>().ok().filter(|n|n.is_finite()).ok_or("Enter a finite estimate")?;
+                        json!(minutes)
+                    }else{json!(value.trim())};
+                    Mutation::Work{field:work,value}
+                }
+                _=>return Err("This remote Record field is read-only".into()),
+            };
+            Action::ChangeRecord{request:engine::record_change::Request{id:nucleus::new_uid("op"),record_uid:uid,mutation}}
+        }
+    };
+    connection.once(move|id|ClientMessage::Act{id,action},false).await
 }

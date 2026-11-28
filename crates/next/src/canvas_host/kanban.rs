@@ -7,12 +7,16 @@ use serde_json::{Value as Json,json};
 use std::collections::BTreeMap;
 mod region;
 mod live;
+mod remote;
+pub(crate) use remote::boundary as remote_boundary;
+pub(super) use remote::remote_query;
 
 const OWNER:&str="kanban.owner";
 const SLOT:&str="kanban.column";
 const STATE:&str="kanban.blueprint";
 const QUERY:&str=crate::tool_settings::key::KANBAN_QUERY;
 const SOURCE:&str="kanban.source";
+const REMOTE:&str="kanban.remote-organ";
 const MATERIALIZED:&str="kanban.placements";
 pub(crate) use live::{declare,declare_region,projected,ProjectedBoard,ProjectedColumn};
 
@@ -71,10 +75,8 @@ fn read(raw:&str,pid:Pid)->Result<Blueprint,String>{
 pub(super) fn validate(raw:&str,bindings:&[String])->Result<(),String>{
     let blueprint=read(raw,Pid::NIL)?;
     for r in &blueprint.areas{
-        let cfg=region::config(r)?;let mut refs=BTreeSet::new();factories::references(&cfg,&mut refs);
-        for q in [cfg.get("area.filter"),cfg.get("kanban.query")].into_iter().flatten().filter_map(Json::as_str){
-            if let Ok(q)=serde_json::from_str::<Json>(q){factories::references(&q,&mut refs);}
-        }
+        let cfg=region::config(r)?;let mut refs=BTreeSet::new();
+        remote::references(&cfg,remote::organ(&region::config(&blueprint.areas[0])?["protein"])?.is_some(),&mut refs)?;
         if refs.iter().any(|id|!bindings.contains(id)){return Err("List the Kanban's referenced Records in bindings.".into());}
     }
     Ok(())
@@ -139,7 +141,7 @@ pub(super) fn expand(scene:&Scene,index:&snapshot::Index,before:&api::Snapshot,a
         let mut canonical=blueprint.clone();
         let source_query=settings.get(QUERY).and_then(Json::as_str).filter(|s|!s.is_empty()).map(str::to_owned)
             .or_else(||region::query(&source["protein"])).unwrap_or_else(||crate::tool_settings::kanban_query().to_string());
-        if !source["protein"]["source"].is_null()&&source["protein"]["source"]!="Local"{return Err("Choose a local Protein for this Kanban source.".into());}
+        let remote=remote::organ(&source["protein"])?;
         if source_query.len()>65536{return Err("Kanban source query exceeds 64 KiB.".into());}
         let group=if let Some(group)=p.group{Some(group)}else if b.is_none(){
             let group=Pid::generate();
@@ -150,6 +152,7 @@ pub(super) fn expand(scene:&Scene,index:&snapshot::Index,before:&api::Snapshot,a
         for (slot,r) in blueprint.areas.iter().enumerate(){
             let pid=ids[slot];let mut r=r.clone();let mut cfg=region::config(&r)?;remap(&mut cfg,&remapping);r.id=format!("{:032x}",pid.0);r.settings.insert("configuration".into(),json!(cfg.to_string()));canonical.areas[slot]=r.clone();
             let (area,mut options,name)=region::decode(&r,pid)?;
+            if let Some(host)=remote {options.push((REMOTE.into(),Value::Text(host.into())));}
             let world=api::room::compose(&pose(p),&local_pose(&r));let pos=WorldPos::from_units(snapshot::axis(world.position));
             let mut placement=Placement::new(pid,p.workspace,Content::Area,pos,r.geometry.size.map(|f|f as f32));
             placement.summary.title=name.into();placement.summary.colour=0;
@@ -187,7 +190,7 @@ pub(super) fn expand(scene:&Scene,index:&snapshot::Index,before:&api::Snapshot,a
         canonical.board=Board{source:canonical.areas[0].id.clone(),columns:canonical.areas[1..].iter().map(|r|Column{area:r.id.clone()}).collect()};
         let encoded=serde_json::to_string(&canonical).map_err(|e|e.to_string())?;
         if encoded.len()>65536{return Err("The saved Kanban configuration exceeds 64 KiB.".into());}
-        for (key,val) in [(MATERIALIZED,Value::Bool(true)),(QUERY,Value::Text(source_query.into())),(STATE,Value::Text(encoded.into()))]{
+        for (key,val) in [(MATERIALIZED,Value::Bool(true)),(REMOTE,remote.map_or(Value::Bool(false),|organ|Value::Text(organ.into()))),(QUERY,Value::Text(source_query.into())),(STATE,Value::Text(encoded.into()))]{
             if let Some(new)=ops.iter_mut().find_map(|op|match op{SceneOp::AddPlacement(new) if new.placement.pid==host=>Some(new),_=>None}){
                 new.settings.retain(|(k,_)|k.as_ref()!=key);new.settings.push((key.into(),val));
             }else if trial.settings.get(&(host,key.into()))!=Some(&val){ops.push(SceneOp::Setting{pid:host,key:key.into(),value:Some(val)});}
@@ -227,7 +230,7 @@ pub(super) fn capture(s:&Scene,p:&Placement)->Result<Option<(String,Vec<String>)
     let data=json!(Blueprint{board,areas:regions});let mut ids=BTreeSet::new();
     for r in data["areas"].as_array().into_iter().flatten(){
         let config:Json=serde_json::from_str(r["settings"]["configuration"].as_str().unwrap_or("{}")).map_err(|e|e.to_string())?;
-        factories::references(&config,&mut ids);
+        remote::references(&config,setting(s,p.pid,REMOTE).is_some(),&mut ids)?;
     }
     let raw=data.to_string();if raw.len()>65536{return Err("Captured Kanban exceeds 64 KiB.".into());}
     Ok(Some((raw,ids.into_iter().collect())))

@@ -879,6 +879,12 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
                                     Box::new(move |w: &mut World, p: Option<crate::spaces::Placed>| {
                                         if let Some(p) = p {
                                             placed(w, p);
+                                            // It has its Stage workspace now: what says where an
+                                            // item is names it at once (the switcher's rows),
+                                            // as a created workspace's is.
+                                            if let Some(sh) = w.ext::<Shared>() {
+                                                set_workspaces(w, &sh);
+                                            }
                                         }
                                         a.order(order);
                                     }),

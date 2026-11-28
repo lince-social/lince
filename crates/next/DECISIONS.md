@@ -1909,3 +1909,56 @@ requirement needs it).
     (the material removed while its effect shows; another taking its slot, in a later batch and
     in the same one; a workspace shown flat; no slot for a flat workspace or an unknown
     material), `effects::tests` (a mesh effect says so; a volume effect waits).
+
+- **P-86 — The Program's command range is the wire's, and every command of shell's has a row**
+  (round 13, the owner's wrap-up; `main`'s one-off for the lines in `crates/wire`).
+  `crates/wire/src/screen.rs`, `commands.rs`, `workspace.rs`.
+  - **The range.** `lince_wire::screen::command::PROGRAM..PROGRAM_END` (0x0002_0000 to
+    0x0002_FFFF), with `program(index)` and `program_index(command)`. The Program's own
+    command of a table entry is `program(its place in the table)` (P-84's rule). The
+    stand-in `commands::PROGRAM_BASE` is gone. The value did not change, and nothing saved
+    names these ids (the bindings file names commands by their text), so a run behaves as
+    before.
+  - **Rows for shell's commands.** A command of the Stage's that a user runs must be
+    findable in the palette. The table gives each a row and `stage_command` its id:
+    - tabs (stage DS-87): the product's `item.group-next`, `-previous`, `-earlier`, `-later`,
+      `-detach`, `-dissolve`; two new rows, `item.group-join-left` and `-right`, because on
+      the new core a compact group forms by joining the neighbouring tile;
+    - scratch items (DS-88): the product's `item.scratch-mark` and `-unmark` on
+      `TOGGLE_SCRATCH`, `item.scratch-show` and `-hide` on `SCRATCH_CALL`;
+    - the switcher (DS-89): the product's `focus.recent` and `focus.recent-previous`
+      (Alt+Tab, Alt+Shift+Tab by default);
+    - `workspace.back` (DS-70), new.
+    The layouts, widths, directional focus and move, item states, undo and redo had rows
+    since P-71 and P-77.
+  - **Scratch commands are toggles.** The Stage has one command that marks or unmarks the
+    item with the keyboard, and one that calls a parked item or parks the called one. Each
+    of the product's four ids runs the one that does what its name says for the item it is
+    meant for. Run on the other kind of item it does the opposite: "Mark this item as
+    scratch" on a called scratch item unmarks it. A parked item cannot have the keyboard, so
+    this needs a called one. Exact commands need the item's state in the Program, or one-way
+    commands from shell: left open.
+  - **Not given a command:** the product's groups from a selection (`item.group-create`,
+    `item.group-add`) and its width and height steps (`item.shrink-width` and the like). The
+    palette lists them as not available yet, as before.
+  - **The Stage's own extra chords go with their command's default.** The Stage binds a few
+    chords by itself beside the table's defaults: Ctrl+Y for Redo, the logo key with Tab and
+    with Shift+Tab for the switcher. Before, they stayed bound when the user unbound the
+    command or gave it another combination, so a chord ran a command the shortcut editor
+    showed without it. Now `stage_bindings` lists them for a command while it keeps its
+    default combination and not otherwise, and the start's `rebind` takes them off the
+    Stage. A chord of theirs that the user gave to another command is that command's.
+    - Gap: the shortcut editor shows one combination for a command. The second one is not
+      listed there.
+  - **`Shift+Tab` and the hardware keys reach their commands.** With Shift, the keymap
+    delivers `ISO_Left_Tab` for Tab. The key table scanned two ranges of keysyms that held
+    neither it nor the XF86 keys, so "Alt+Shift+Tab" bound nothing a keyboard could send.
+    The table is now built once for a set of bindings, in one pass over every keysym a key
+    name can have (`keysyms_by_name`); before, each bound command scanned the ranges again.
+  - **A workspace restored from the trash is named at once** where items say which
+    workspace they are in (`Model::workspace_names`, Elements' switcher rows). The list was
+    set before the Stage had placed the workspace, and not again.
+  - **Not run.** The owner's wrap-up asked for code only: `cargo check --tests` passes for
+    lince-next and the wire on the shared tree, and for the wire on a clean snapshot of the
+    commit. The tests that state these rules (`commands::tests`, the wire's
+    `the_programs_commands_have_a_range_of_their_own`) have never run.

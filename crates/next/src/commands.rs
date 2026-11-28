@@ -1,10 +1,12 @@
 //! The command table (Elements' EL-25: the product's 121 commands, their scopes and defaults,
 //! PARITY SK16 and SK24; and the new core's `view.spatial` and `view.flat`, P-60, and
-//! `item.move-to-workspace-1`…`9`, P-61) and the bindings file, `interface.lingua`. One table feeds the shortcut
+//! `item.move-to-workspace-1`…`9`, P-61; shell's commands the product has no id for, P-86) and
+//! the bindings file, `interface.lingua`. One table feeds the shortcut
 //! editor (`Model::command_table`), the palette's desktop commands (`Model::commands`) and the
 //! chords the Stage binds (`Stage::set_binding`) for the commands it carries out, so the three
 //! cannot disagree (P-41).
 
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -14,7 +16,7 @@ use lince_tools_workspace::palette::CommandRow;
 
 /// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
 /// order (the editor lists them so).
-const TABLE: [(&str, &str, Scope, &str, bool); 146] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 149] = [
     ("view.overview", "Overview", Scope::Desktop, "Mod+Shift+Space", false),
     ("view.tiled", "Tiled view", Scope::Desktop, "Mod+Space", false),
     // The shown workspace in 3D or flat, as its View control turns it (P-60; not in the product's
@@ -88,6 +90,10 @@ const TABLE: [(&str, &str, Scope, &str, bool); 146] = [
     ("item.group-later", "Move compact member later", Scope::Desktop, "", false),
     ("item.group-detach", "Remove item from compact group", Scope::Desktop, "", false),
     ("item.group-dissolve", "Ungroup compact members", Scope::Desktop, "", false),
+    // On the new core a compact group forms by joining the neighbouring tile (stage DS-87; not
+    // in the product's table, whose groups start from a selection).
+    ("item.group-join-left", "Join the tile on the left as a compact member", Scope::Desktop, "", false),
+    ("item.group-join-right", "Join the tile on the right as a compact member", Scope::Desktop, "", false),
     ("item.scratch-mark", "Mark this item as scratch", Scope::Desktop, "", false),
     ("item.scratch-show", "Show a scratch item here", Scope::Desktop, "", false),
     ("item.scratch-hide", "Hide this scratch item", Scope::Desktop, "", false),
@@ -113,6 +119,9 @@ const TABLE: [(&str, &str, Scope, &str, bool); 146] = [
     ("workspace.select-9", "Select workspace 9", Scope::Desktop, "Mod+9", false),
     ("workspace.previous", "Previous workspace", Scope::Desktop, "", false),
     ("workspace.next", "Next workspace", Scope::Desktop, "", false),
+    // The workspace this output showed before the one it shows now: twice goes there and back
+    // (stage DS-70; not in the product's table).
+    ("workspace.back", "Back to the workspace shown before", Scope::Desktop, "", false),
     ("workspace.move-earlier", "Move workspace earlier", Scope::Desktop, "", false),
     ("workspace.move-later", "Move workspace later", Scope::Desktop, "", false),
     // The selection, or the focused item, to the workspace at a position of the user's order
@@ -215,9 +224,31 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "item.fullscreen" => Some(command::TOGGLE_FULLSCREEN),
         "item.windowed-fullscreen" => Some(command::TOGGLE_WINDOWED_FULLSCREEN),
         "item.minimize" => Some(command::MINIMISE),
-        // The user's order of workspaces (P-44, stage DS-54): next, previous, the one at a place.
+        // Compact groups as tabs (stage DS-87), under the product's ids where it has one: each
+        // acts on the tile of the item with the keyboard, in a tiled workspace.
+        "item.group-next" => Some(command::TAB_NEXT),
+        "item.group-previous" => Some(command::TAB_PREVIOUS),
+        "item.group-join-left" => Some(command::TAB_JOIN_LEFT),
+        "item.group-join-right" => Some(command::TAB_JOIN_RIGHT),
+        "item.group-detach" => Some(command::TAB_DETACH),
+        "item.group-earlier" => Some(command::TAB_MOVE_EARLIER),
+        "item.group-later" => Some(command::TAB_MOVE_LATER),
+        "item.group-dissolve" => Some(command::TAB_DISSOLVE),
+        // Scratch items (stage DS-88). The Stage has one command that marks or unmarks the item
+        // with the keyboard and one that calls a parked item or parks the called one: each of
+        // the product's four ids is the one that does what its name says for the item it is
+        // meant for (P-86).
+        "item.scratch-mark" | "item.scratch-unmark" => Some(command::TOGGLE_SCRATCH),
+        "item.scratch-show" | "item.scratch-hide" => Some(command::SCRATCH_CALL),
+        // The most-recently-used switcher (stage DS-89): held by its chord's modifiers, it
+        // steps; run from the palette, it switches at once.
+        "focus.recent" => Some(command::SWITCH_RECENT),
+        "focus.recent-previous" => Some(command::SWITCH_RECENT_BACK),
+        // The user's order of workspaces (P-44, stage DS-54): next, previous, the one at a place;
+        // and the one shown before (stage DS-70).
         "workspace.next" => Some(command::WORKSPACE_NEXT),
         "workspace.previous" => Some(command::WORKSPACE_PREVIOUS),
+        "workspace.back" => Some(command::WORKSPACE_BACK),
         // The 3D camera's held keys (stage DS-68): taken only without keyboard focus while the
         // pointer's output shows a 3D canvas, so they never steal typing.
         "camera.forward" => Some(command::CAMERA_FORWARD),
@@ -239,18 +270,17 @@ pub fn stage_command(id: &str) -> Option<u32> {
     }
 }
 
-/// The first id of the Program's own commands (P-84): a command of the table the Program runs
-/// and the Stage does not — zoom, the edit mode's toggles, the 3D and flat views, an effect's
-/// editor, the session's end — is bound on the Stage as this plus its place in the table. The
-/// Stage runs none of them, so it delivers a bound chord to Content (stage DS-56), where the
-/// workspace model runs the command as the palette does. A stand-in until the wire names the
-/// range: every id of `lince_wire::screen::command` is 0x0001_xxxx or above 0x8000_0000.
-pub const PROGRAM_BASE: u32 = 0x0002_0000;
-
 /// The Program's own command of the table's `index`-th entry `id`, when the Program runs it and
-/// the Stage does not; `session` as [`unavailable`] takes it.
+/// the Stage does not — zoom, the edit mode's toggles, the 3D and flat views, an effect's
+/// editor, the session's end; `session` as [`unavailable`] takes it. Its id is the wire's for
+/// that place in the table (`command::program`, P-84, P-86): the Stage runs none of that range,
+/// so it delivers a bound chord to Content (stage DS-56), where the workspace model runs the
+/// command as the palette does.
 pub fn program_command(index: usize, id: &str, scope: Scope, session: bool) -> Option<u32> {
-    (stage_command(id).is_none() && unavailable(id, scope, session).is_none()).then(|| PROGRAM_BASE + index as u32)
+    if stage_command(id).is_some() || unavailable(id, scope, session).is_some() {
+        return None;
+    }
+    u16::try_from(index).ok().map(lince_wire::screen::command::program)
 }
 
 /// Whether a command is a held key the Stage reads while it is down (the 3D camera's, DS-68).
@@ -322,22 +352,36 @@ fn wire_mods(physical: u8) -> u32 {
     [(keys::m::SHIFT, 1u32), (keys::m::CTRL, 2), (keys::m::ALT, 4), (keys::m::SUPER, 8)].iter().filter(|(bit, _)| physical & bit != 0).map(|(_, w)| w).sum()
 }
 
-/// The keysyms a key name stands for, as the Stage's keymap may deliver it: a letter in both
-/// cases, a symbol key with and without Shift (US layout), the keypad's twin where it has one.
-fn keysyms(key: &str) -> Vec<u32> {
-    let mut out = Vec::new();
-    for keysym in (0x20u32..0x7f).chain(0xff08..0xffff).chain(std::iter::once(0xffff)) {
-        if keys::chord_of(keysym, 0, ModKey::Super).is_some_and(|c| &*c.key == key) {
-            out.push(keysym);
+/// The keysyms each key name stands for, as the Stage's keymap may deliver it: a letter in both
+/// cases, a symbol key with and without Shift (US layout), the keypad's twin where it has one,
+/// `Tab` as `Shift` gives it (`ISO_Left_Tab`, 0xfe20) and the hardware keys (the XF86 block).
+/// Made once for a set of bindings: one pass over the keysyms a key name can have.
+fn keysyms_by_name() -> HashMap<Arc<str>, Vec<u32>> {
+    let mut by: HashMap<Arc<str>, Vec<u32>> = HashMap::new();
+    for keysym in (0x20u32..0x7f).chain(std::iter::once(0xfe20)).chain(0xff08..=0xffff).chain(0x1008_ff00..=0x1008_ffff) {
+        if let Some(c) = keys::chord_of(keysym, 0, ModKey::Super) {
+            by.entry(c.key).or_default().push(keysym);
         }
     }
-    out
+    by
 }
+
+/// The chords the Stage binds by itself beside the table's defaults (its own
+/// `Bindings::default`; stage DS-84, DS-89): `Ctrl+Y` redoes, and the logo key with `Tab` steps
+/// the switcher, with `Shift` back. (command, physical modifiers, key.)
+const STAGE_EXTRA: [(&str, u8, &str); 3] = [("edit.redo", keys::m::CTRL, "Y"), ("focus.recent", keys::m::SUPER, "Tab"), ("focus.recent-previous", keys::m::SUPER | keys::m::SHIFT, "Tab")];
 
 /// The Stage's bindings for a set of bindings: each command the Stage carries out, and each the
 /// Program runs itself under its own id ([`program_command`]), with every keysym of its chord
 /// (mods as the wire's bits). Mouse chords are not the Stage's key bindings.
+///
+/// The Stage's own extra chords ([`STAGE_EXTRA`]) go with their command's default (P-86): a
+/// command that keeps its default combination keeps them; one the user gave another combination
+/// or unbound loses them, and one the user gave to another command is that command's. So no
+/// chord runs a command the shortcut editor shows without one.
 pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<(u32, u32, u32)> {
+    let keysyms = keysyms_by_name();
+    let of = |key: &str| keysyms.get(key).map(Vec::as_slice).unwrap_or_default();
     let mut out = Vec::new();
     for (index, c) in table.iter().enumerate() {
         let (Some(cmd), Some(ch)) = (stage_command(&c.id).or_else(|| program_command(index, &c.id, c.scope, session)), b.of(c)) else { continue };
@@ -345,8 +389,21 @@ pub fn stage_bindings(table: &[CommandDef], b: &Bindings, session: bool) -> Vec<
             continue;
         }
         let mods = wire_mods(ch.physical(b.mod_key));
-        for k in keysyms(&ch.key) {
+        for &k in of(&ch.key) {
             out.push((mods, k, cmd));
+        }
+    }
+    let named = out.len();
+    for (id, mods, key) in STAGE_EXTRA {
+        let (Some(c), Some(cmd)) = (table.iter().find(|c| &*c.id == id), stage_command(id)) else { continue };
+        if c.default.is_none() || b.of(c) != c.default {
+            continue;
+        }
+        let mods = wire_mods(mods);
+        for &k in of(key) {
+            if !out[..named].iter().any(|o| (o.0, o.1) == (mods, k)) {
+                out.push((mods, k, cmd));
+            }
         }
     }
     out
@@ -487,17 +544,17 @@ mod tests {
 
     /// The table is the product's 121 commands and the new core's own (`view.spatial`,
     /// `view.flat`, P-60; `item.move-to-workspace-1`…`9`, P-61; undo and redo, P-71; shell's C2,
-    /// P-77; `effect.edit`, P-78): unique ids, the scopes' counts of SK24 with the new ones on
-    /// the desktop and one in the interface, every default a combination the rules accept for
-    /// its command.
+    /// P-77; `effect.edit`, P-78; joining a tile and the workspace shown before, P-86): unique
+    /// ids, the scopes' counts of SK24 with the new ones on the desktop and one in the
+    /// interface, every default a combination the rules accept for its command.
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 146);
+        assert_eq!(t.len(), 149);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 146, "unique ids");
+        assert_eq!(ids.len(), 149, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
-        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [4, 10, 93, 39]);
+        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [4, 10, 96, 39]);
         assert!(unavailable("effect.edit", Scope::Interface, false).is_none(), "it runs");
         // "Log out of Park" runs in the desktop session only (P-82); the other Park commands wait.
         assert!(unavailable("session.logout", Scope::Park, false).is_some() && unavailable("session.logout", Scope::Park, true).is_none());
@@ -519,6 +576,28 @@ mod tests {
         assert_eq!(stage_command("item.move-up-arrow"), Some(lince_wire::screen::command::MOVE_UP));
         assert_eq!(stage_command("item.minimize"), Some(lince_wire::screen::command::MINIMISE));
         assert_eq!(stage_command("edit.undo"), Some(lince_wire::screen::command::UNDO));
+        // Shell's tabs, scratch items, switcher and the workspace shown before (P-86): every one
+        // of the Stage's commands a user runs has a row, a name, and runs from the palette.
+        use lince_wire::screen::command;
+        let shells = [
+            command::TAB_NEXT, command::TAB_PREVIOUS, command::TAB_JOIN_LEFT, command::TAB_JOIN_RIGHT, command::TAB_DETACH, command::TAB_MOVE_EARLIER, command::TAB_MOVE_LATER, command::TAB_DISSOLVE,
+            command::TOGGLE_SCRATCH, command::SCRATCH_CALL, command::SWITCH_RECENT, command::SWITCH_RECENT_BACK, command::WORKSPACE_BACK, command::UNDO, command::REDO,
+            command::LAYOUT_FREE, command::LAYOUT_COLUMNS, command::LAYOUT_ROW, command::LAYOUT_COLUMN, command::LAYOUT_GRID, command::TOGGLE_TILING, command::COLUMN_WIDTH_NEXT, command::COLUMN_WIDTH_PREVIOUS,
+            command::FOCUS_LEFT, command::FOCUS_RIGHT, command::FOCUS_UP, command::FOCUS_DOWN, command::MOVE_LEFT, command::MOVE_RIGHT, command::MOVE_UP, command::MOVE_DOWN, command::TILED_VIEW,
+            command::TOGGLE_FLOATING, command::TOGGLE_MAXIMISED, command::TOGGLE_FULLSCREEN, command::TOGGLE_WINDOWED_FULLSCREEN, command::MINIMISE,
+        ];
+        let listed = rows(&t, &Bindings::default(), &nothing, false);
+        for cmd in shells {
+            let c = t.iter().find(|c| stage_command(&c.id) == Some(cmd)).unwrap_or_else(|| panic!("no row runs {cmd:#x}"));
+            let row = listed.iter().find(|r| &*r.path == path_of(&c.id)).expect("its palette row");
+            assert!(!row.label.is_empty() && row.unavailable.is_none(), "{} runs", c.id);
+        }
+        assert_eq!(stage_command("item.group-next"), Some(command::TAB_NEXT));
+        assert_eq!(stage_command("item.scratch-unmark"), stage_command("item.scratch-mark"));
+        assert_eq!(stage_command("item.scratch-hide"), Some(command::SCRATCH_CALL));
+        assert_eq!(stage_command("focus.recent-previous"), Some(command::SWITCH_RECENT_BACK));
+        // The product's groups from a selection have no command on the new core yet.
+        assert!(stage_command("item.group-create").is_none() && unavailable("item.group-create", Scope::Desktop, false).is_some());
         assert!(unavailable("view.spatial", Scope::Desktop, false).is_none() && unavailable("view.flat", Scope::Desktop, false).is_none(), "both run");
         for (c, raw) in t.iter().zip(TABLE.iter()) {
             assert_eq!(c.default.is_some(), !raw.3.is_empty(), "{}'s default reads", c.id);
@@ -567,7 +646,8 @@ mod tests {
         let own = |id: &str, session: bool| t.iter().position(|c| &*c.id == id).and_then(|i| program_command(i, id, t[i].scope, session));
         let toggle = own("edit.toggle", false).expect("the Program runs it");
         assert!(d.contains(&(8, 0x65, toggle)) && d.contains(&(8, 0x45, toggle)), "Mod+E, e and E");
-        assert!(toggle >= PROGRAM_BASE && &*t[(toggle - PROGRAM_BASE) as usize].id == "edit.toggle", "its place in the table");
+        assert_eq!(command::program_index(toggle).map(|i| &*t[usize::from(i)].id), Some("edit.toggle"), "the wire's id of its place in the table");
+        assert!(t.iter().all(|c| stage_command(&c.id).is_none_or(|cmd| command::program_index(cmd).is_none())), "no Stage command is in the Program's range");
         assert_eq!(own("view.overview", false), None, "the Stage's own command keeps its id");
         assert_eq!(own("launch.terminal", true), None, "a command that cannot run is not bound");
         assert_eq!(own("session.logout", false), None);
@@ -598,5 +678,27 @@ mod tests {
         let a = stage_bindings(&t, &b, false);
         assert!(a.contains(&(5, 0x20, command::OPEN_OVERVIEW)), "Mod is Alt (4) now");
         assert!(!a.iter().any(|x| x.2 == command::DELETE_SELECTION), "unbound");
+        // The switcher (P-86): Alt+Tab steps it, Alt+Shift+Tab back (Shift gives ISO_Left_Tab).
+        assert!(d.contains(&(4, 0xff09, command::SWITCH_RECENT)) && d.contains(&(5, 0xfe20, command::SWITCH_RECENT_BACK)));
+        // The Stage's own extra chords go with their commands' defaults: Ctrl+Y redoes and the
+        // logo key with Tab steps the switcher while those commands keep their combinations.
+        assert!(d.contains(&(2, 0x79, command::REDO)) && d.contains(&(8, 0xff09, command::SWITCH_RECENT)) && d.contains(&(9, 0xfe20, command::SWITCH_RECENT_BACK)));
+        // Unbound, Redo runs on no chord at all: the start's `rebind` takes Ctrl+Y off the Stage.
+        let mut b = Bindings::default();
+        b.set.insert(Arc::from("edit.redo"), None);
+        let a = stage_bindings(&t, &b, false);
+        assert!(!a.iter().any(|x| x.2 == command::REDO));
+        assert!(rebind(&d, &a).contains(&(2, 0x79, None)) && rebind(&d, &a).contains(&(3, 0x5a, None)), "Ctrl+Y and Ctrl+Shift+Z are unbound");
+        // Given another combination, the switcher keeps that one only.
+        let mut b = Bindings::default();
+        b.set.insert(Arc::from("focus.recent"), Some(Chord::new(keys::m::CTRL, "Tab")));
+        let a = stage_bindings(&t, &b, false);
+        assert!(a.contains(&(2, 0xff09, command::SWITCH_RECENT)) && !a.contains(&(8, 0xff09, command::SWITCH_RECENT)) && !a.contains(&(4, 0xff09, command::SWITCH_RECENT)));
+        // A chord of the Stage's the user gave to another command is that command's.
+        let mut b = Bindings::default();
+        b.set.insert(Arc::from("view.overview"), Some(Chord::new(keys::m::CTRL, "Y")));
+        let a = stage_bindings(&t, &b, false);
+        assert!(a.contains(&(2, 0x79, command::OPEN_OVERVIEW)) && !a.contains(&(2, 0x79, command::REDO)));
+        assert!(a.contains(&(3, 0x5a, command::REDO)), "Redo keeps its own combination");
     }
 }

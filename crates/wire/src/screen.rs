@@ -276,6 +276,26 @@ pub mod command {
     pub const fn camera_bit(cmd: u32) -> Option<u16> {
         if cmd >= CAMERA_FORWARD && cmd <= CAMERA_TURN_DOWN { Some(1 << (cmd - CAMERA_FORWARD)) } else { None }
     }
+
+    /// The Program's own commands: `PROGRAM + k` is entry `k` of the Program's command table, for
+    /// a command the Program runs itself and the Stage does not — zoom, the edit mode's toggles,
+    /// the 3D and flat views, an effect's editor, the session's end. The Stage runs none of
+    /// them: a chord bound to one (`Stage::set_binding`) is delivered to Content as
+    /// `UiEvent::Command`, in input order (stage DS-56), where the Program runs it as its palette
+    /// does. No shared command is numbered in `PROGRAM..PROGRAM_END`, and none ever will be.
+    pub const PROGRAM: u32 = 0x0002_0000;
+    /// One past the last id of the Program's range: its table holds at most 65,536 commands.
+    pub const PROGRAM_END: u32 = 0x0003_0000;
+
+    /// The Program's command of entry `index` of its table.
+    pub const fn program(index: u16) -> u32 {
+        PROGRAM + index as u32
+    }
+
+    /// The entry of the Program's table a command names; `None` for a command outside its range.
+    pub const fn program_index(cmd: u32) -> Option<u16> {
+        if cmd >= PROGRAM && cmd < PROGRAM_END { Some((cmd - PROGRAM) as u16) } else { None }
+    }
 }
 
 /// The colour of the tutorial's dim around its cut-out (`ShellRequest::Highlight`): black at 55 %,
@@ -375,5 +395,26 @@ mod tests {
         assert_eq!(r, [100.0, 314.0, 100.0, 278.0]);
         // Asked above with room above: above.
         assert_eq!(place_popup([100.0, 300.0, 200.0, 30.0], [200.0, 100.0], out, PopupSide::Above), [100.0, 196.0, 200.0, 100.0]);
+    }
+
+    /// The Program's range names its table's entries and holds no shared command: the first
+    /// and last of each shared block, and the blocks' counted ends, lie outside it.
+    #[test]
+    fn the_programs_commands_have_a_range_of_their_own() {
+        assert_eq!(command::program_index(command::program(0)), Some(0));
+        assert_eq!(command::program_index(command::program(u16::MAX)), Some(u16::MAX));
+        assert_eq!(command::program(u16::MAX) + 1, command::PROGRAM_END);
+        for shared in [
+            command::OPEN_OPERATION,
+            command::REDO,
+            command::select_workspace(u8::MAX),
+            command::CAMERA_TURN_DOWN,
+            command::move_to_workspace(u8::MAX),
+            command::LAYOUT_FREE,
+            command::SWITCH_RECENT_BACK,
+        ] {
+            assert_eq!(command::program_index(shared), None, "{shared:#x}");
+        }
+        assert_eq!(command::program_index(command::PROGRAM_END), None);
     }
 }

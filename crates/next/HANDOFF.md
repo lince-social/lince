@@ -19,7 +19,7 @@ November; its section is below), `crates/journal`, `crates/scene`.
 > never load the handbook: they give the engine a handbook of their own. The same holds for any
 > crate that resolves Lince's default directories (P-01: the data directory).
 
-## State (28 November, round 12)
+## State (28 November, round 12; round 13's few changes are under "Round 13")
 
 | Part | Built | Tested | Measured |
 | --- | --- | --- | --- |
@@ -491,8 +491,47 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
   hand-off's commit (the workspace names, the test profile, DECISIONS P-78 to P-85). Each
   checked on its own tree in the Program's snapshot (07 §4) before it went in.
 
+### Round 13 (28 November; the owner's wrap-up: code only, nothing run)
+
+The owner's order for this round changed three times and ended as: wrap up quickly, **do not
+test or measure**, fix only faults and stand-ins in what lince-next already delivers. So every
+line below was checked with `cargo check --tests` only: lince-next and the wire on the shared
+tree, and the wire again on a clean snapshot of the commit. For lince-next's part of the
+commit, every name its hunks use was read against `HEAD` instead (the lesser check of 07 §4):
+a snapshot check of lince-next starts from nothing and checks the whole backend.
+**No test was run, on any host; nothing was measured.**
+
+- **The Program's command range is the wire's** (P-86): `lince_wire::screen::command::PROGRAM`
+  to `PROGRAM_END`, `program(index)` and `program_index(command)`, added to `crates/wire` under
+  `main`'s one-off (shell had ended its round). `commands::PROGRAM_BASE` is gone. The value is
+  the stand-in's (0x0002_0000), and nothing saved names these ids, so nothing changes at run
+  time.
+- **Every command of shell's that a user runs has a palette row and a name** (P-86): tabs
+  (the product's `item.group-*` ids, and two new rows for joining the tile on the left or
+  right), scratch items (the product's four `item.scratch-*` ids on the Stage's two
+  commands), the switcher (`focus.recent`, `focus.recent-previous`: Alt+Tab and
+  Alt+Shift+Tab by default) and `workspace.back`. The table has 149 commands.
+- **Faults fixed in delivered behaviour** (P-86):
+  - A chord with `Shift+Tab` never reached its command: the keymap delivers `ISO_Left_Tab`,
+    which the Program's key table did not list. The hardware keys (the XF86 block) were
+    missing the same way.
+  - The Stage's own extra chords (Ctrl+Y for Redo, the logo key with Tab for the switcher)
+    stayed bound when the user unbound or changed the command in the shortcut editor. They
+    now go with the command's default combination.
+  - A workspace restored from the trash had no name in the switcher's rows until the list
+    next changed. It is named as soon as the Stage has placed it.
+- **Untested**, in order of risk: the switcher from Alt+Tab end to end (its session, the
+  list, the release of Alt); the tab and scratch commands run from the palette (the palette
+  has the keyboard when a command runs: the Stage must act on the item that had it before,
+  as it does for maximise); the unbinding of the Stage's extra chords at start; the
+  restored workspace's name. The tests of `commands::tests` and the wire's new test state
+  what is expected and have never run.
+- **Dropped by the owner, parked with their design:** `window --drive FILE`, its drive files
+  and the gate table ("Next steps" 0). Nothing of them is in the tree.
+
 ## Uncommitted or half-done
 
+- Round 13: nothing of the Program's is uncommitted at the round's end.
 - Round 12: nothing of the Program's is uncommitted at the round's end. Not done:
   - **The ThinLTO comparison** (queue item 7, "Next steps" 1): the machine never had room. Every
     workstream was building all night, and an optimised build of lince-next beside them would
@@ -559,8 +598,7 @@ GPU p50 3.4 ms, H1 GPU p50 5.0 ms. Gate figures still need the optimised backend
   builds with warnings denied and none appear.
 - Removing an element: the Program carries out the deletion dialog's `DeleteItems` at the end
   of each Content turn as `World::remove` (`elements::carry_out`, closing a removed terminal's
-  session); the Stage saves the removal (DS-36). `lince_controls::screen::take()` (the tutorial's
-  highlight) is not drained yet.
+  session); the Stage saves the removal (DS-36).
 
 ## Build, test, measure
 
@@ -743,28 +781,78 @@ owner's desktop runs at 0.
 
 ## Next steps, in order
 
-0. **From round 12, first:**
-   - **`window --drive FILE`, approved by `main` as this round's first item** (round 12 could not
-     check the whole thing by hand: nothing drives a window with arbitrary input, `window`'s
-     scripts are fixed workloads, and typing into a nested window from outside is input into the
-     owner's session).
-     - **Lane and addressing.** Steps go on the Stage's own control lane (`StageCtl`, as the
-       built-in scripts use), never the host's input. Elements are addressed by accessible role
-       and name, as the test protocol does (`05e`, E6).
-     - **Steps:** a chord, a click, text, a wait for rest, a snapshot to a PNG, a dump of the
-       accessible tree, and an assertion that a named element exists or shows a text, so a
-       script fails with a clear line.
-     - **The owner's first written requirement** (`05am`): the first drive file is the mandatory
-       Protein case. It opens a Protein Area's "Add filter" dropdown, checks the choices'
-       visible text, and selects one. It is meant to run first in every suite run. The
-       edit-panel geometry case is second.
-     - **Then one drive file per tool family**, so every workstream can check its tool in the
-       real window: on a dev data directory, under the hang watcher on the GPU host, or on the
-       headless host. `main`'s list for the first pass by hand: the boards, a Record's full
-       view, the Time Castle, undo with its notice and Show, the tiling commands, the clipboard
-       between a field and a program; and F5's editor on a card.
-     - **Record per step:** the frames composed and any late frame, so a drive run is also a
-       measurement.
+0. **Parked by the owner's wrap-up of 28 November** (`05-staged-plan.md`, "Wrapping up the
+   performance refactor"; not taken up unless a big bug), in the order they were queued:
+   - **`window --drive FILE`: the real program driven by a script**, then the owner's two
+     mandatory cases (`05am`) as its first files, then the gate table on the real program.
+     Round 13 designed it and read every interface it needs; none of it is built. The design:
+     - **Why.** Nothing can open a board, press a chord or paste into a program in a running
+       window on request: `window`'s scripts are fixed workloads, and input from outside the
+       window would be input into the owner's session.
+     - **Lane.** Input steps go on the Stage's control lane, as the built-in scripts do
+       (`StageCtl::Pointer`, `KeyEvent` with its `mods`, `Ime` for text, `Usable` for a bar's
+       rectangle), never the host's input. A real click is `Motion`, `Press`, `Release` at the
+       control's centre, so the Stage's own hit test routes it.
+     - **Addressing by accessible role and name.** Content's real loop keeps no name index
+       (`Access::attach(false)`), so a step posts a closure to the Content thread
+       (`World::poster`) that walks `World::rows.semantics`: the name is `Semantics::name`,
+       else `World::text_of` (a field: its static name only); what it shows is the field's
+       text, `Semantics::value`, else `text_of`. `World::region_of(node)` gives (item, inner
+       slot, rectangle). Only the Stage knows where that is on the output:
+       **`Stage::control_on_screen(output, item, slot, rect)` is public since shell's
+       `d6c8889b`, made so for this**; call it from the Program's extension (a `Job::Locate`
+       in `adding.rs`, answered on the Stage thread), with
+       `stage.shell().placements.hidden(row)` for an element the Stage hides (the edit
+       panel's rows live 2 s after edit mode ends).
+     - **Steps:** a chord (`keys::parse`, then the key table of `commands.rs`), a click and a
+       hover on a named control, text, a wait for rest (every output idle, text quiet, the
+       layout at rest, no frame for 250 ms), assertions that poll until a deadline (is on the
+       output, shows a text, is absent, has the keyboard, its box, one box a gap above
+       another), the accessible tree as text with each node's box, the usable rectangle. A
+       failing step ends the run with its file, line and reason, and a non-zero exit.
+     - **Record per step:** each step's window runs to the next step's start; its frames,
+       late frames and longest late run come from `phase_record` over the Stage's frame
+       records, so a drive run is also a measurement.
+     - **Hosts:** `--host null` (`NullHost` with `Stage::new_null`: no GPU, for the suite) and
+       the GPU's headless host (`--back-to-back`, with `--hz` and `--scale` for its output);
+       never the displays. A drive file names its output's size and scale itself. Always a
+       dev data directory; a real-GPU run only under `tools/hang-watch.sh`, with
+       `LINCE_STAGE_CACHE_DIR` set, after lavapipe with validation.
+     - **The owner's Protein case cannot pass on the new core as written** (it is meant to
+       run first in every suite run, the edit panel's second). Its subject, the
+       Protein Area's query editor ("Add a condition", the "Condition" dropdown, "Record
+       kind", "Run this query and keep results live"), is Records' Protein Castle, which has
+       only a parity list and is parked. `main` put the decision to the owner: until then
+       requirements `protein-laboratory` and `protein-readable-text` are not met on the new
+       core and are kept by the current interface's Laboratory suite. The shared dropdown
+       the editor would use exists (`lince-controls`): a combo box named after the dropdown,
+       its choices buttons named by their text.
+     - **The edit panel's case can run today.** Names: the corner mark is the button "Show
+       controls" (pointing at it reveals the toolbar), the toggle is the button "Edit mode"
+       ("Done editing" while on), the panel is the group "Edit panel". Elements' own test of
+       the same rule on Content's stage double is `edit_panel_usable_bounds`.
+     - **Paint checks** (`05am` §5) need a host that reads its picture back
+       (`StageCtl::Snapshot`): inside the control's box, pixels with a contrast of 3 against
+       the box's background.
+   - **The gate table on the real program** (H1 to H3, the targets of `01` §13, the workload
+     suite, start-up, memory and wake-ups at rest): not started. `fast-r13` is from
+     26 November (6b139576), before rounds 11 and 12 and before shell's arrangement,
+     clipboard and tiling: every figure needs a new optimised build and a new run.
+   - **Drive files per tool family** (`main`'s list: the boards — the bell, a thread send, a
+     calendar date move —, a Record's full view and the Record Castle, the Time Castle and
+     Karma's rule table, undo and redo of a move with its notice and Show, the tiling
+     commands, copy and paste between a field and a program, F5's editor on a card), each
+     reporting what does not work as a user would expect;
+     **clippy for lince-next** (keep the engine's compiler
+     flag under clippy, so the crates above the engine can be linted); **the ThinLTO
+     comparison** (step 1 below); **the stale optimised test variants in
+     `target/next-backend/debug`** (left by a killed build; remove them when no build runs
+     there).
+   - **Left of P-86:** the product's groups from a selection (`item.group-create`,
+     `item.group-add`) and its width and height steps have no command on the Stage; the
+     scratch commands are toggles, so "Mark" on a scratch item unmarks it (exact commands
+     need the item's state, or one-way commands from shell); the Stage's two chords for one
+     command show as one in the shortcut editor.
    - **The Information tab's page** (Elements, 57cbc42d): `lince_tool_hosts::InformationPage` is
      installed where the Record tools are installed, once Records has built the page;
      `InspectionToggles` and `InfluenceReport` follow the same way.
@@ -788,9 +876,6 @@ owner's desktop runs at 0.
      - The flake's binary-release packages (`lince`, `lince-ui`, `lince-park`) did not evaluate
        on 28 November, with or without this package: the pinned release tarball's hash no longer
        matches. `main` told the owner; the pins are the owner's.
-   - **The wire should name the Program's command range.** `commands::PROGRAM_BASE` is
-     0x0002_0000, a stand-in (P-84). Shell's new commands (tabs, scratch, the switcher:
-     0x0001_0416 to 0421) have no rows in the palette's table yet.
    - **The lesson engine's names still missing** (P-81): Life does not yet report the stopwatch's
      Start and Stop or a rule saved or paused; it suggested "start the stopwatch", "stop the
      stopwatch", "save a rule" and "pause a rule". Then the operation-to-control table and the

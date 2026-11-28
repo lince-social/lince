@@ -148,7 +148,7 @@ pub fn blueprint_parts(def:KanbanDef,store:Rc<KanbanStore>,blueprint:Option<Arc<
         let title = w.label(bar, LayoutStyle::default(), card::text(15.0, card::INK), "Kanban");
         w.semantics(title, Semantics { role: Role::Label, ..Default::default() });
         let k1 = k.clone();
-        let sb = w.label(bar, LayoutStyle::default().pad(2.0), card::text(12.0, card::ACCENT), "Settings");
+        let sb = w.label(bar, LayoutStyle::default().pad(2.0), card::text(12.0, card::ACCENT), crate::look::tr(crate::look::Tr::Settings));
         w.on_click(sb, Action::Fn(Rc::new(move |w: &mut World, _| {
             let open = w.peek(k1.settings).unwrap_or(false);
             w.set(k1.settings, !open);
@@ -224,7 +224,7 @@ fn column_status(w: &mut World, col: lince_content::rows::NodeIdx, item: ItemId,
         };
         let l = w.label(holder, LayoutStyle::default().w(Sizing::Fill(1.0)), card::text(11.0, MUTED), why);
         w.semantics(l, Semantics { role: Role::Label, name: Some(format!("{title} rules").into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
-        let b = w.label(holder, LayoutStyle::default().pad(2.0), card::text(12.0, card::ACCENT), "Resume");
+        let b = w.label(holder, LayoutStyle::default().pad(2.0), card::text(12.0, card::ACCENT), crate::look::tr(crate::look::Tr::Resume));
         w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| w.resume_area(area))));
         w.semantics(b, Semantics { role: Role::Button, name: Some(format!("Resume {title}").into()), ..Default::default() });
     });
@@ -250,7 +250,7 @@ fn settings_panel(w: &mut World, panel: lince_content::rows::NodeIdx, k: &Rc<Kep
     });
     let msg = w.signal(Arc::<str>::from(""));
     let ka = k.clone();
-    let apply = w.label(row, LayoutStyle::default().pad(4.0), card::text(13.0, card::ACCENT), "Apply");
+    let apply = w.label(row, LayoutStyle::default().pad(4.0), card::text(13.0, card::ACCENT), crate::look::tr(crate::look::Tr::Apply));
     w.on_click(apply, Action::Fn(Rc::new(move |w: &mut World, _| {
         let name = w.field_text(f).map(|t| t.trim().to_string()).unwrap_or_default();
         if name.is_empty() {
@@ -269,7 +269,7 @@ fn settings_panel(w: &mut World, panel: lince_content::rows::NodeIdx, k: &Rc<Kep
     })));
     w.semantics(apply, Semantics { role: Role::Button, name: Some("Apply".into()), ..Default::default() });
     let kc = k.clone();
-    let cancel = w.label(row, LayoutStyle::default().pad(4.0), card::text(13.0, MUTED), "Cancel");
+    let cancel = w.label(row, LayoutStyle::default().pad(4.0), card::text(13.0, MUTED), crate::look::tr(crate::look::Tr::Cancel));
     w.on_click(cancel, Action::Fn(Rc::new(move |w: &mut World, _| w.set(kc.settings, false))));
     w.semantics(cancel, Semantics { role: Role::Button, name: Some("Cancel".into()), ..Default::default() });
     let m = w.bound_label(panel, LayoutStyle::default(), card::text(12.0, MUTED), move |w| w.get(msg));

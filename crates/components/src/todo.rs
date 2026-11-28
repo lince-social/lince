@@ -249,7 +249,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         });
         let st = Rc::new(State { k: k.clone(), item, open });
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: crate::look::PANEL, radius: 8.0, ..Visual::NONE });
-        let title = w.label(col, LayoutStyle::default(), card::text(15.0, card::INK), "Todo focus");
+        let title = w.label(col, LayoutStyle::default(), card::text(15.0, card::INK), crate::look::tr(crate::look::Tr::TodoFocus));
         w.semantics(title, Semantics { role: Role::Label, ..Default::default() });
         // The Protein field and its buttons.
         let prow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
@@ -260,7 +260,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         w.set_field_text(pf, &saved);
         for label in ["Use Protein", "Refresh"] {
             let s = st.clone();
-            let b = w.label(prow, LayoutStyle::default().pad(4.0), card::text(13.0, card::ACCENT), label);
+            let b = w.label(prow, LayoutStyle::default().pad(4.0), card::text(13.0, card::ACCENT), crate::look::tr_text(label));
             w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| {
                 if label == "Use Protein" {
                     let name = w.field_text(pf).map(|t| t.trim().to_string()).unwrap_or_default();
@@ -276,7 +276,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         // Ids toggle and undo.
         let trow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
         let k3 = k.clone();
-        let ids = w.bound_label(trow, LayoutStyle::default().pad(3.0), card::text(12.0, card::ACCENT), move |w| if w.get(k3.show_ids) { "Show ids: on".into() } else { "Show ids: off".into() });
+        let ids = w.bound_label(trow, LayoutStyle::default().pad(3.0), card::text(12.0, card::ACCENT), move |w| if w.get(k3.show_ids) { crate::look::tr(crate::look::Tr::ShowIdsOn).into() } else { crate::look::tr(crate::look::Tr::ShowIdsOff).into() });
         let k4 = k.clone();
         w.on_click(ids, Action::Fn(Rc::new(move |w: &mut World, _| {
             let v = w.peek(k4.show_ids).unwrap_or(false);
@@ -284,7 +284,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         })));
         w.semantics(ids, Semantics { role: Role::Button, name: Some("Show ids".into()), ..Default::default() });
         let s5 = st.clone();
-        let undo_b = w.label(trow, LayoutStyle::default().pad(3.0), card::text(12.0, card::ACCENT), "Undo completion");
+        let undo_b = w.label(trow, LayoutStyle::default().pad(3.0), card::text(12.0, card::ACCENT), crate::look::tr(crate::look::Tr::UndoCompletion));
         w.on_click(undo_b, Action::Fn(Rc::new(move |w: &mut World, _| undo(w, &s5))));
         w.semantics(undo_b, Semantics { role: Role::Button, name: Some("Undo completion".into()), ..Default::default() });
         // Status: a message, else the save state of the last change, else the query's state; a
@@ -507,7 +507,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         if let Some(fs) = w.fields.get_mut(&nf) {
             fs.on_submit = Some(Action::Fn(add.clone()));
         }
-        let b = w.label(nrow, LayoutStyle::default().pad(4.0), card::text(13.0, card::ACCENT), "Add task");
+        let b = w.label(nrow, LayoutStyle::default().pad(4.0), card::text(13.0, card::ACCENT), crate::look::tr(crate::look::Tr::AddTask));
         w.on_click(b, Action::Fn(add));
         w.semantics(b, Semantics { role: Role::Button, name: Some("Add task".into()), ..Default::default() });
     })

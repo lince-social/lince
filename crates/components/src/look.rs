@@ -5,6 +5,12 @@
 
 use lince_content::theme::{colour, mixed, slot};
 
+/// A label in the interface's language: `look::tr(look::Tr::Save)`, from the product's catalogue
+/// (`lince_content::lang`). A label the catalogue has no key for is plain English text; a name
+/// that comes as English text (a table of constants) goes through `look::tr_text`. The accessible
+/// names tests and lessons look for stay English.
+pub use lince_content::lang::{tr, tr_text, Token as Tr};
+
 /// Text and icons.
 pub const INK: u32 = colour(slot::INK);
 /// Secondary text.

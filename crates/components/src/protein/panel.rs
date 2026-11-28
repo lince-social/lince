@@ -325,17 +325,17 @@ fn properties(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) {
         w.semantics(holder, Semantics { role: Role::Group, name: Some(format!("Property {field}").into()), ..Default::default() });
         caption(w, holder, &field);
         let switches = row(w, holder);
-        set_button(w, switches, cx, if p.show == Show::Square { "Square" } else { "Text" }, &format!("Switch between Square and text: {field}"), move |d| {
+        set_button(w, switches, cx, look::tr_text(if p.show == Show::Square { "Square" } else { "Text" }), &format!("Switch between Square and text: {field}"), move |d| {
             if let Some(p) = d.card.properties.get_mut(i) {
                 p.show = if p.show == Show::Square { Show::Text } else { Show::Square };
             }
         });
-        set_button(w, switches, cx, if p.mode == Mode::Edit { "Edit" } else { "Display" }, &format!("Switch between display and editing the Record property: {field}"), move |d| {
+        set_button(w, switches, cx, look::tr_text(if p.mode == Mode::Edit { "Edit" } else { "Display" }), &format!("Switch between display and editing the Record property: {field}"), move |d| {
             if let Some(p) = d.card.properties.get_mut(i) {
                 p.mode = if p.mode == Mode::Edit { Mode::Display } else { Mode::Edit };
             }
         });
-        set_button(w, switches, cx, "Up", &format!("Move property up: {field}"), move |d| {
+        set_button(w, switches, cx, look::tr(look::Tr::Up), &format!("Move property up: {field}"), move |d| {
             if i > 0 && i < d.card.properties.len() {
                 d.card.properties.swap(i - 1, i);
             }
@@ -345,7 +345,7 @@ fn properties(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) {
                 d.card.properties.swap(i, i + 1);
             }
         });
-        set_button(w, switches, cx, "Remove", &format!("Remove this property from the template: {field}"), move |d| {
+        set_button(w, switches, cx, look::tr(look::Tr::Remove), &format!("Remove this property from the template: {field}"), move |d| {
             // A template keeps at least one property.
             if d.card.properties.len() > 1 && i < d.card.properties.len() {
                 d.card.properties.remove(i);
@@ -460,7 +460,7 @@ fn presentation(w: &mut World, col: NodeIdx, cx: &Rc<Cx>) {
             }
             note(w, preview, PRESENT_NOTE);
             let actions = row(w, preview);
-            plain_button(w, actions, "Cancel", move |w| w.set(chosen, None));
+            plain_button(w, actions, look::tr(look::Tr::Cancel), move |w| w.set(chosen, None));
             plain_button(w, actions, APPLY, move |w| {
                 // Applied, the section is built again for the new definition; the same
                 // presentation again only closes the preview.

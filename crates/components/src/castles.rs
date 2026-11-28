@@ -227,10 +227,10 @@ pub fn castles_tool(castles: Rc<Castles>) -> Builder {
                 let t = w.label(r, LayoutStyle::default().w(Sizing::Fill(1.0)), text(13.0, INK), &format!("{} · {} items · {kb} KB", e.name, e.items));
                 w.semantics(t, Semantics { role: Role::Label, name: Some(e.name.clone()), ..Default::default() });
                 let (c1, f1) = (c.clone(), e.file.clone());
-                let add = button(w, r, "Add", move |w| c1.add(w, f1.clone()));
+                let add = button(w, r, crate::look::tr(crate::look::Tr::Add), move |w| c1.add(w, f1.clone()));
                 w.semantics(add, Semantics { role: Role::Button, name: Some(Arc::from(format!("Add {}", e.name))), ..Default::default() });
                 let (c2, f2) = (c.clone(), e.file.clone());
-                let del = button(w, r, "Delete", move |w| c2.delete(w, f2.clone()));
+                let del = button(w, r, crate::look::tr(crate::look::Tr::Delete), move |w| c2.delete(w, f2.clone()));
                 w.semantics(del, Semantics { role: Role::Button, name: Some(Arc::from(format!("Delete {}", e.name))), ..Default::default() });
             }
         });

@@ -312,7 +312,7 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
                     w.set(o2.status, Some(Arc::from(format!("Adding “{n}” to the canvas"))));
                 });
                 let o3 = o.clone();
-                button(w, r, "Delete", &format!("Delete {name}"), move |w| o3.delete(w, record));
+                button(w, r, crate::look::tr(crate::look::Tr::Delete), &format!("Delete {name}"), move |w| o3.delete(w, record));
             }
         });
         // The inspected component.

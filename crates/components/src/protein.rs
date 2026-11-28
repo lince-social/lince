@@ -23,7 +23,7 @@ use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId, Value};
 use lince_content::place::{Arrangement, SpawnMode, SpawnRow};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, LayoutStyle, Sizing, Visual};
+use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{AreaRules, GraphLayout, ItemId, RecordSet};
 use lince_content::view_state::PerItem;
 use lince_content::world::{Builder, World};
@@ -438,7 +438,7 @@ impl Areas {
         let n = w.sub_keys(b.sub).len();
         match w.store.subs.get(&b.sub) {
             Some(s) if s.closed.is_some() => "Closed · rejoin the view".into(),
-            Some(s) if s.rev == 0 => "Loading…".into(),
+            Some(s) if s.rev == 0 => crate::look::tr(crate::look::Tr::Loading).into(),
             _ if matching => format!("Live · {n} matches").into(),
             _ => format!("Live · {n} results").into(),
         }
@@ -499,7 +499,7 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
     let d2 = def.clone();
     let binder: lince_content::world::Binder = Rc::new(move |w: &mut World, item| Areas::bind(w, item, &d2));
     let builder: Builder = Rc::new(move |w: &mut World, item, root| {
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(4.0), Visual { fill: rgba(236, 239, 245, 255), border_colour: rgba(150, 160, 190, 255), border: 1.0, radius: 10.0, shadow: None });
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(4.0), Visual { fill: lince_content::theme::colour(lince_content::theme::slot::SAND_BACKGROUND), border_colour: crate::look::CARD_EDGE, border: 1.0, radius: 10.0, shadow: None });
         let t = w.label(col, LayoutStyle::default(), card::text(15.0, card::INK), &def.title);
         w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
         // Input only on the outline band, the title and the controls: the interior is canvas
@@ -836,7 +836,7 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
                 match p.rows.get(&k) {
                     None => {
                         let title = head.map_or_else(|| Arc::from(""), |f| w.store.peek(r, f).display());
-                        spawn.push(SpawnRow { key: k, record: r, order: i as u32, group, size: card_size, title, colour: rgba(52, 58, 72, 255) });
+                        spawn.push(SpawnRow { key: k, record: r, order: i as u32, group, size: card_size, title, colour: w.theme().colour(crate::look::CARD) });
                     }
                     Some(&(o, g)) if o != i as u32 || g != group => moved.push((k, i as u32, group)),
                     _ => {}
@@ -866,6 +866,9 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
             let keys = w.sub_keys(sub);
             let _ = w.placed_signal();
             let Some(lf) = links else { return };
+            // An arrow nobody coloured is drawn in the theme's colours, resolved when the arrows
+            // are handed over: handed over again when the theme changes.
+            w.track_theme();
             // A link another tool coloured (the relation colour rules) is drawn in that colour.
             let tints = lince_content::tint::Tints::of(w, item);
             let tints = w.get(tints);
@@ -881,11 +884,11 @@ fn run(w: &mut World, item: ItemId, def: &ProteinDef, notice: Signal<Arc<str>>, 
                             // Only links whose two ends are members (R28).
                             if let (Some(a), Some(b)) = (w.item_of_row(item, k), by_record.get(to).and_then(|kb| w.item_of_row(item, *kb))) {
                                 let colour = tints.links.get(&(r, *to)).copied();
-                                out.push((a, b, colour.unwrap_or(rgba(120, 130, 160, 255))));
+                                out.push((a, b, colour.unwrap_or(crate::look::BORDER)));
                                 // The relation's name on the arrow (the old Relation Castle's
                                 // arrow label), where the link runs this way round: once a link.
                                 if let Some(name) = tints.names.get(&(r, *to)) {
-                                    labels.push(lince_content::vocab::OverlayShape::EdgeLabel { a, b, text: name.clone(), colour: colour.unwrap_or(rgba(190, 196, 212, 255)) });
+                                    labels.push(lince_content::vocab::OverlayShape::EdgeLabel { a, b, text: name.clone(), colour: colour.unwrap_or(crate::look::MUTED) });
                                 }
                             }
                         }

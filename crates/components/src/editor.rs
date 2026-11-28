@@ -416,7 +416,7 @@ pub struct Doc {
 }
 
 /// The colour of a line the check of an effect's program found something on (stage DS-83).
-pub const FINDING: u32 = rgba(196, 40, 40, 255);
+pub const FINDING: u32 = lince_content::theme::colour(lince_content::theme::slot::ERROR);
 
 /// The document key of the source of effect `effect` (its record): an editor showing it hears the
 /// check of each text it shows (`ShellEvent::EffectChecked`, stage DS-83).
@@ -967,7 +967,7 @@ pub fn save(w: &mut World, doc: &Rc<RefCell<Doc>>) {
     let revision = doc.borrow().revision;
     doc.borrow_mut().saving = Some((id, revision));
     if let Some(s) = status {
-        w.set(s, Some(Arc::from("Saving…")));
+        w.set(s, Some(Arc::from(crate::look::tr(crate::look::Tr::Saving))));
     }
     let d2 = doc.clone();
     w.on_saved(id, move |w: &mut World, outcome: lince_content::bus::SaveOutcome| {
@@ -1038,7 +1038,7 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let files = files.clone();
         let doc = doc.clone();
-        let style = TextStyle { face, size, line_height: 1.4, colour: rgba(36, 38, 46, 255) };
+        let style = TextStyle { face, size, line_height: 1.4, colour: crate::look::INK };
         let d2 = doc.clone();
         let line: LineFn = Rc::new(move |w: &mut World, i: u32| {
             let (text, spans, want) = {
@@ -1075,7 +1075,7 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
         };
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
         let bar = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
-        let view = w.code_view(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: rgba(250, 250, 248, 255), ..Visual::NONE }, def, line);
+        let view = w.code_view(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: crate::look::FIELD, ..Visual::NONE }, def, line);
         let find = Finder::new(w);
         find_bar(w, &doc, item, view, bar, find);
         // An effect's source says what its check found on that line (stage DS-83).
@@ -1095,7 +1095,7 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
                 let Some(m) = w.get(status).filter(|m| !m.is_empty()) else {
                     return;
                 };
-                let t = w.label(foot, LayoutStyle::default().pad(4.0), TextStyle { face: 0, size: 12.0, line_height: 1.3, colour: rgba(96, 102, 116, 255) }, &m);
+                let t = w.label(foot, LayoutStyle::default().pad(4.0), TextStyle { face: 0, size: 12.0, line_height: 1.3, colour: crate::look::MUTED }, &m);
                 w.semantics(t, Semantics { role: Role::Label, name: Some("file status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
             });
         }
@@ -1390,7 +1390,7 @@ pub fn find(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, focus: FindFocu
 /// keyboard back to the text.
 fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, bar: NodeIdx, find: Finder) {
     let doc = doc.clone();
-    let ink = TextStyle { face: 0, size: 13.0, line_height: 1.3, colour: rgba(36, 38, 46, 255) };
+    let ink = TextStyle { face: 0, size: 13.0, line_height: 1.3, colour: crate::look::INK };
     w.effect(move |w| {
         if !w.get(find.open) {
             w.set(find.field, NIL);
@@ -1398,10 +1398,10 @@ fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, 
             w.set(find.line, NIL);
             return;
         }
-        let white = Visual { fill: rgba(255, 255, 255, 255), radius: 3.0, ..Visual::NONE };
-        let muted = TextStyle { colour: rgba(96, 102, 116, 255), ..ink };
-        let link = TextStyle { colour: rgba(36, 82, 190, 255), ..ink };
-        let panel = w.node(bar, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(4.0), Visual { fill: rgba(236, 238, 244, 255), ..Visual::NONE });
+        let white = Visual { fill: crate::look::FIELD, radius: 3.0, ..Visual::NONE };
+        let muted = TextStyle { colour: crate::look::MUTED, ..ink };
+        let link = TextStyle { colour: crate::look::ACCENT, ..ink };
+        let panel = w.node(bar, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(4.0), Visual { fill: crate::look::RAISED, ..Visual::NONE });
         let frame = w.node(panel, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
         let field = w.field(frame, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), white, ink, FieldBinding::Local, false);
         w.semantics(field, Semantics { role: Role::TextInput, name: Some("Find".into()), ..Default::default() });

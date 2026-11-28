@@ -19,6 +19,7 @@ pub mod images;
 pub mod media;
 pub mod proto;
 pub mod spatial;
+pub mod appearance;
 pub(crate) mod windows;
 pub(crate) mod cards;
 pub mod input;
@@ -418,6 +419,8 @@ pub struct Stage<H: Host> {
     pub(crate) cards: cards::Cards,
     /// Worlds and spatial views (C9).
     pub(crate) spatial: spatial::Spatial,
+    /// The user's appearance settings and the fades under way (render's DR-91).
+    pub(crate) appearance: appearance::Appearance,
     /// The user's changes saved as scene operations (J-21): persistent ids and the batch sink.
     pub(crate) saved: crate::shell::saved::Saved,
     /// The shell's own items in screen layers (Chrome's rules).
@@ -685,6 +688,7 @@ impl<H: Host> Stage<H> {
             seat: Default::default(),
             cards: Default::default(),
             spatial: Default::default(),
+            appearance: Default::default(),
             saved: Default::default(),
             screen: Default::default(),
             frames: Default::default(),
@@ -768,6 +772,8 @@ impl<H: Host> Stage<H> {
         self.items.push(ItemContent { row, ..Default::default() });
         self.shell.placements.content[row as usize] = ContentRef::Native(item);
         self.items[item as usize].size_serial = 1;
+        // It fades in when the user set an appearance fade (render's DR-91; one branch otherwise).
+        self.row_appeared(row);
         Some(item)
     }
 
@@ -1898,6 +1904,8 @@ impl<H: Host> Stage<H> {
         // The nodes the Stage turns: written when the turn would show (shell's DS-94; one branch
         // while there is none).
         any |= self.spins_due();
+        // The placements fading in (render's DR-91; one branch while no fade is set).
+        any |= self.fades_due();
         // The placements that slide to their places: stepped once per refresh while one is on
         // its way (shell's DS-122; one branch while there is none).
         any |= self.row_slides_due();

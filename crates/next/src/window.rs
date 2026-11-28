@@ -1509,6 +1509,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         }
         // What the workspace tools hand back (a confirmed removal) is carried out at the end of
         // each turn; a removed terminal's session ends with it.
+        // The edit panel's shadow radius, blur radius and appearance fade, on the Stage (DR-91).
+        crate::appearance::install(&mut c.w, workspace_tools.model().settings, adder.clone());
         let sessions = tools.sessions.clone();
         crate::elements::carry_out(&mut c.w, &workspace_tools, std::rc::Rc::new(move |items: &[u32]| {
             if terminal_item.is_some_and(|t| items.contains(&t)) {

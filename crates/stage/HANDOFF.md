@@ -1602,6 +1602,13 @@ use**, then run it on the GPU under the hang watcher, then take its name out of 
 | Path (`unvalidated::path`) | What runs on the GPU with the gate on | Where | With the gate off |
 | --- | --- | --- | --- |
 | `gradient` | `prim.wgsl` with `Kind::Gradient` and its fragment mode spliced in at translation time: other SPIR-V for the flat, edge, rect and spatial pipelines, and another first-frame cache key. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use** | `gpu/gradient.rs` (the splice, its three tests), `gpu/shaders.rs` (`prim_source_for`, `first_frame_key`); Content `Paint::Gradient` (`encode.rs`), the picker's tracks (`crates/controls/src/colour.rs`) | the file's shader, byte for byte; Content encodes no gradient prim; the picker's tracks are the plain slider tracks |
+| `appearance-fade` | placement roots written with an opacity below 1 while a placement fades in (appearing: 0 → 1; taking the focus: 0.85 → 1), for native items and program windows; no new shader, pass or command. **Validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use**, and on the KMS host with a window that rides a plane | `stage/appearance.rs` (`fades_due`, `row_appeared`, `write_row_opacity`; two unit tests); hooks in `stage/mod.rs`, `stage/input.rs`, `stage/windows.rs` (DR-91); the Program's `crates/next/src/appearance.rs` | the values are kept (`Stage::appearance`), no opacity is written, every placement is opaque at once |
+
+**The appearance values** (DR-91): `Stage::set_appearance` / `Stage::appearance` hold the edit
+panel's shadow radius (0–32), background blur radius (0–24) and fade (0–200 ms). **The shadow and
+blur passes are not built** (the port list's `topology/compositor*` lines, another agent's): they
+read `self.appearance().shadow_radius` and `.blur_radius`; until then the two fields change
+nothing on screen.
 
 To validate `gradient`: `gpu::gradient::tests` first (the splice fits; naga translates it for
 both stages, flat and spatial), then a GPU test beside `tests/picker_gpu.rs` drawing

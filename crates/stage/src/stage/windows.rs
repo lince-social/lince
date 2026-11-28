@@ -1433,6 +1433,8 @@ impl<H: Host> Stage<H> {
         self.surfaces.windows.push(WindowContent { row, tree: Vec::new(), chunk: ArenaRange::EMPTY, bounds: Rect::from_xywh(0.0, 0.0, size[0], size[1]), views: 0, shown_in: 0, told: (0, 0), mapped: true, occluder: None });
         self.shell.placements.content[row as usize] = ContentRef::Window(id);
         self.set_window_tree(id, size, tree);
+        // It fades in when the user set an appearance fade (render's DR-91; one branch otherwise).
+        self.row_appeared(row);
         Some(id)
     }
 

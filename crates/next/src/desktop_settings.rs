@@ -73,6 +73,10 @@ pub trait StageSide {
     /// Gives the Stage the user's one tiling window gap, logical px (`theme`, the Customization
     /// page's; stage DS-120).
     fn take_tiling_gap(&mut self, px: u16);
+    /// Gives the Stage the user's window and canvas appearance (`appearance`, the edit panel's
+    /// shadow radius, blur radius and appearance fade; stage DR-91). Values come inside the
+    /// Stage's ranges, so a refusal is not expected and changes nothing.
+    fn take_appearance(&mut self, appearance: lince_stage::stage::appearance::AppearanceSettings);
 }
 
 /// What runs on the Stage thread for the settings (`adding::Adder::desktop`).
@@ -102,6 +106,10 @@ impl<H: Host> StageSide for Stage<H> {
 
     fn take_tiling_gap(&mut self, px: u16) {
         self.set_tiling_gap(f32::from(px));
+    }
+
+    fn take_appearance(&mut self, appearance: lince_stage::stage::appearance::AppearanceSettings) {
+        let _ = self.set_appearance(appearance);
     }
 
     fn outputs(&self) -> Vec<Output> {

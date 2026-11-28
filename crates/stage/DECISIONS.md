@@ -5523,6 +5523,33 @@ differently from what it says; **interim** something that stands in until a late
     style table with every step of a drag on the picker (CP4's tracks change with each colour).
     Exact when one end is opaque or fully transparent, which the picker's tracks always are.
 
+- **DR-91 — The user's appearance values live on the Stage; the appearance fade is the
+  placement's root opacity** (28 November evening; code only, never compiled or run).
+  - `Stage::set_appearance(AppearanceSettings { shadow_radius, blur_radius, fade_ms, motion })`
+    and `Stage::appearance()` (`stage/appearance.rs`): the Program gives the edit panel's three
+    values (EM46) with reduced motion and the effects switch folded into `motion`
+    (`crates/next/src/appearance.rs`, one Content effect over the model's settings, through
+    `Adder::desktop`). The shadow and blur passes are the compositor lines' work: they read the
+    radii here; nothing reads them yet.
+  - **The fade** (the old `shader_effects/compositor.rs`): a placement that appears goes from 0
+    to 1 over `fade_ms`, one that takes the keyboard focus from 0.85 to 1. It writes the row's
+    `Placements::opacity` and its root, nothing else: no prim is encoded again and Content is
+    not involved. Rejected: fading in Content (every chunk of the item encoded again per step,
+    and a program window has no chunks of Content's).
+  - **Cost at rest:** no fade set, one branch a turn (`fades_due`, after `spins_due` in
+    `on_mail`); a fade set and nothing fading, one comparison of the focus. While fading, one
+    root write per placement at most every 8 ms, woken by `appearance.next` among the input
+    tick's deadlines (the turning nodes' way, DS-94). At most 256 placements fade at once; one
+    beyond them is opaque at once.
+  - **Gated** (`appearance-fade`): every root's opacity has always been 1, so a translucent
+    root — on a program window above all, which may ride a plane — is a path no run has drawn.
+    With the gate off the values are kept and no opacity is written.
+  - Hooks in files that are not render's, one line each: `row_appeared(row)` in
+    `add_item_quiet` and `any |= self.fades_due()` in `on_mail` (`stage/mod.rs`, with the field
+    and its `mod` line); `self.appearance.next` in `input_deadline`'s list (`stage/input.rs`).
+    In render's `stage/windows.rs`: `row_appeared(row)` in `map_window`. Cards placed by an
+    owner (`stage/cards.rs`) do not fade.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

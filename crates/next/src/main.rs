@@ -56,6 +56,7 @@ mod config;
 mod cursor;
 mod desktop;
 mod desktop_settings;
+mod appearance;
 mod drafts;
 mod driver;
 mod e2e;

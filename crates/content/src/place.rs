@@ -86,6 +86,14 @@ impl World {
         self.shell.push(ShellRequest::Areas { owner, areas });
     }
 
+    /// The Record element `item` shows (`None`: none any more), for the Areas the user draws: an
+    /// Area's forces move only the items whose Record its filter allows (R44; stage DS-125). A
+    /// card's Record comes with its [`SpawnRow`]; this names the Record of an element placed on
+    /// the canvas by itself (a Record view).
+    pub fn item_record(&mut self, item: ItemId, record: Option<u64>) {
+        self.shell.push(ShellRequest::ItemRecord { item, record });
+    }
+
     /// The item showing result row `key` of `owner`.
     pub fn item_of_row(&self, owner: ItemId, key: u64) -> Option<ItemId> {
         self.placed.get(&owner).and_then(|o| o.items.get(&key).copied())

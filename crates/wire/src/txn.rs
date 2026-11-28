@@ -496,6 +496,11 @@ pub enum ShellRequest {
     /// for it. Sent again when points move in their node's space, not when the node itself moves
     /// (stage DS-93).
     CardAnchors { owner: ItemId, points: Vec<crate::cards::CardPoint> },
+    /// The Record element `item` shows (`None`: none any more): what a drawn Area's filter is
+    /// asked about before its forces move the element (R44; stage DS-125). A card's Record comes
+    /// with its `Spawn` row; this is for an element the user placed himself, such as a Record
+    /// view. Kept by the Stage until the element is removed.
+    ItemRecord { item: ItemId, record: Option<crate::dynamics::RecordKey> },
 }
 
 /// A font instance the Stage must learn about.

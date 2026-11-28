@@ -2046,6 +2046,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::SelectionData { id, mime, data } => self.selection_data(id, &mime, data),
                 ShellRequest::Paste { item, seq, mimes } => self.paste(false, item, seq, &mimes),
                 ShellRequest::PastePrimary { item, seq, mimes } => self.paste(true, item, seq, &mimes),
+                ShellRequest::ItemRecord { item, record } => self.set_item_record(item, record),
                 ShellRequest::Command { command } => {
                     if !self.run_command(command) {
                         self.counters.requests_ignored += 1;

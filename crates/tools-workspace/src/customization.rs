@@ -318,9 +318,9 @@ pub fn page(w: &mut World, page: NodeIdx, m: &Rc<Model>, item: ItemId, workspace
 /// "Appearance": the scheme, Reset, and the export controls.
 fn appearance(w: &mut World, page: NodeIdx, st: &Rc<Customization>, themes: &Rc<Themes>, item: ItemId) {
     let head = look::row(w, page, 8.0);
-    look::label(w, head, BODY, INK, "Appearance");
+    look::label(w, head, BODY, INK, look::tr(look::Tr::Appearance));
     let (s, t) = (st.clone(), themes.clone());
-    look::button(w, head, "Reset", move |w| {
+    look::button(w, head, look::tr(look::Tr::Reset), move |w| {
         let due = s.pending.borrow_mut().take();
         if let Some(p) = due {
             w.cancel_timer(p.timer);
@@ -393,7 +393,7 @@ fn sands(w: &mut World, m: &Rc<Model>) -> Vec<(ItemId, Arc<str>)> {
 fn levels(w: &mut World, m: &Rc<Model>) -> Vec<(Scope, Arc<str>)> {
     let mut out: Vec<(Scope, Arc<str>)> = vec![(Scope::All, Arc::from("All Sands"))];
     out.extend(SandStyleKind::ALL.iter().map(|k| (Scope::Kind(*k), Arc::from(k.name()))));
-    out.push((Scope::Workspace, Arc::from("Workspace")));
+    out.push((Scope::Workspace, Arc::from(look::tr(look::Tr::Workspace))));
     out.extend(sands(w, m).into_iter().map(|(i, name)| (Scope::Item(i), name)));
     out
 }
@@ -627,7 +627,7 @@ fn token_row(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc
         }
     }
     let s = st.clone();
-    look::button(w, row, "Reset", move |w| {
+    look::button(w, row, look::tr(look::Tr::Reset), move |w| {
         w.set(note, Arc::from(""));
         now(w, &s, scope, token, None);
     });
@@ -639,7 +639,7 @@ fn pattern(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<T
     let head = look::row(w, parent, 8.0);
     look::label(w, head, BODY, INK, "Pattern");
     let s = st.clone();
-    look::button(w, head, "Reset", move |w| now(w, &s, Scope::All, token, None));
+    look::button(w, head, look::tr(look::Tr::Reset), move |w| now(w, &s, Scope::All, token, None));
     let t = themes.clone();
     look::status(w, parent, "Pattern source", move |w| {
         t.track(w);
@@ -696,7 +696,7 @@ fn canvas(w: &mut World, parent: NodeIdx, st: &Rc<Customization>, themes: &Rc<Th
     let head = look::row(w, parent, 8.0);
     look::label(w, head, BODY, INK, "Canvas colors");
     let s = st.clone();
-    look::button(w, head, "Reset", move |w| set_canvas(w, &s, workspace, CanvasColours::default()));
+    look::button(w, head, look::tr(look::Tr::Reset), move |w| set_canvas(w, &s, workspace, CanvasColours::default()));
     for (name, token, grid) in [("Background", Token::CanvasBackground, false), ("Thin grid", Token::CanvasGrid, true)] {
         let group = look::column(w, parent, 4.0);
         look::label(w, group, SMALL, MUTED, name);

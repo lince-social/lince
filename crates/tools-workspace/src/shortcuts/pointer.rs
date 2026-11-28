@@ -102,7 +102,7 @@ pub fn choices(w: &mut World, cap: NodeIdx, st: &Rc<EditorState>, model: &Rc<Mod
         look::toggle(
             w,
             row,
-            move |w| -> Arc<str> { format!("{name}: {}", if w.get(mods) & bit != 0 { "on" } else { "off" }).into() },
+            move |w| -> Arc<str> { format!("{name}: {}", if w.get(mods) & bit != 0 { look::tr(look::Tr::On) } else { look::tr(look::Tr::Off) }).into() },
             move |w| {
                 let now = w.peek(mods).unwrap_or(m::MOD);
                 w.set(mods, now ^ bit);

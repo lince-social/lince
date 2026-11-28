@@ -216,7 +216,7 @@ fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, seve
             command_button(w, card, b, ACCENT);
         }
     }
-    command_button(w, card, DELETE, DANGER);
+    command_button(w, card, (look::tr(look::Tr::Delete), look::tr(look::Tr::Delete), DELETE.2), DANGER);
     if matches!(target, Placed::Item(_)) {
         if several {
             command_button(w, card, GROUP, ACCENT);

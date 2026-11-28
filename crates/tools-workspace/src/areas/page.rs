@@ -237,7 +237,7 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
     let spec = e.spec;
     look::status(w, col, "Area shape", move |w| {
         w.with(spec, |s| match &s.outline {
-            Outline::Square => Arc::from("Square"),
+            Outline::Square => Arc::from(look::tr(look::Tr::Square)),
             Outline::Circle => Arc::from("Circle"),
             Outline::Drawn(p) => Arc::from(format!("Drawn outline, {} points", p.len())),
         })
@@ -338,7 +338,7 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
         value_field(w, col, areas, &e, name, "Not saved. A target offset is within 100000 units of the centre.", 16, read, write);
     }
     // The Records the force moves.
-    look::label(w, col, BODY, INK, "Filter");
+    look::label(w, col, BODY, INK, look::tr(look::Tr::Filter));
     look::paragraph(w, col, SMALL, MUTED, "A Protein query of the Records the force moves. Without one, sorting, immunity and size affect every Sand, and attraction and repulsion affect none.");
     value_field(w, col, areas, &e, "Area filter", "Not saved. A filter has at most 2000 characters.", 2_000, |s| s.filter.to_string(), |s, t| {
         s.filter = Arc::from(t.trim());

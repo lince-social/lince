@@ -114,8 +114,8 @@ pub fn explanation(name: &str, scope: FileScope) -> String {
 /// The confirm button: "Open" to read, "Save" to read and write.
 pub fn confirm_caption(mode: FileMode) -> &'static str {
     match mode {
-        FileMode::Read => "Open",
-        FileMode::ReadWrite | FileMode::Create => "Save",
+        FileMode::Read => look::tr(look::Tr::Open),
+        FileMode::ReadWrite | FileMode::Create => look::tr(look::Tr::Save),
     }
 }
 
@@ -419,7 +419,7 @@ fn run(w: &mut World, st: &Rc<PickerState>, select: Option<Arc<str>>, work: impl
     if let Some(j) = st.job.take() {
         w.cancel_job(j);
     }
-    w.set(st.status, Arc::from(LOADING));
+    w.set(st.status, Arc::from(look::tr(look::Tr::Loading)));
     let s = st.clone();
     let id = w.job(work, move |w, l: Listed| {
         if s.closed.get() {
@@ -783,7 +783,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
     escape_cancels(w, loc, st);
     // A file to create: its name, typed (Return confirms as Save does).
     if st.ask.mode == FileMode::Create {
-        let nf = look::input(w, card, LayoutStyle::default().w(Sizing::Fill(1.0)), NAME, "", 255);
+        let nf = look::input(w, card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::tr(look::Tr::Name), "", 255);
         st.name_field.set(Some(nf));
         let s = st.clone();
         look::on_submit(w, nf, move |w| choose(w, &s));
@@ -811,7 +811,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
     // What the confirm would choose: the row where a name field goes once a new file can be
     // granted.
     let chosen = look::row(w, card, 8.0);
-    look::label(w, chosen, SMALL, MUTED, "Name");
+    look::label(w, chosen, SMALL, MUTED, look::tr(look::Tr::Name));
     let s = st.clone();
     look::value_label(w, chosen, LayoutStyle::default().w(Sizing::Fill(1.0)), BODY, INK, CHOSEN, move |w| {
         w.get(s.generation);
@@ -825,7 +825,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<PickerState>) {
     let row = look::row(w, card, 8.0);
     w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
     let s = st.clone();
-    button(w, row, LayoutStyle::row().h(Sizing::Fixed(36.0)).min_w(96.0).pad(8.0), CANCEL, st, move |w| close(w, &s));
+    button(w, row, LayoutStyle::row().h(Sizing::Fixed(36.0)).min_w(96.0).pad(8.0), look::tr(look::Tr::Cancel), st, move |w| close(w, &s));
     let s = st.clone();
     let confirm = button(w, row, LayoutStyle::row().h(Sizing::Fixed(36.0)).min_w(96.0).pad(8.0), confirm_caption(ask.mode), st, move |w| choose(w, &s));
     // The Stage's confirm flag (published while the session is open, C-93).

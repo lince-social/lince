@@ -137,11 +137,11 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
             look::boxed_button(w, card, LayoutStyle { min: [0.0, 40.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)) }, s, f)
         };
         let s = st.clone();
-        let cancel = button(w, "Cancel", Box::new(move |w| close(w, &s)));
+        let cancel = button(w, look::tr(look::Tr::Cancel), Box::new(move |w| close(w, &s)));
         let (s, m) = (st.clone(), model.clone());
         let delete = button(
             w,
-            "Delete",
+            look::tr(look::Tr::Delete),
             Box::new(move |w| {
                 if let Some((items, windows)) = w.peek(s.pending).flatten() {
                     delete(w, &m, items, windows);

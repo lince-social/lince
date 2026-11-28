@@ -196,6 +196,6 @@ fn notice(st: Rc<RefusedState>) -> Builder {
             });
         });
         let s = st.clone();
-        look::button(w, card, DISMISS, move |w| close(w, &s));
+        look::button(w, card, look::tr(look::Tr::Dismiss), move |w| close(w, &s));
     })
 }

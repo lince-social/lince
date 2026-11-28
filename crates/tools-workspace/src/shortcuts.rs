@@ -284,14 +284,17 @@ fn command_row(w: &mut World, list: NodeIdx, cmd: Signal<Option<CommandDef>>, st
                 return;
             };
             let chord = d.of(&c).map_or_else(|| "Unbound".to_string(), |x| x.text());
-            w.set_text(title, format!("{} · {}", c.name, c.scope.label()).into());
+            // The Program names its commands in English; a name of the catalogue is shown in the
+            // interface's language.
+            let name = look::tr_text(&c.name);
+            w.set_text(title, format!("{} · {}", name, c.scope.label()).into());
             w.set_text(combo, chord.as_str().into());
             if let Some(sem) = w.rows.semantics.get_mut(&combo) {
-                sem.name = Some(format!("Change {}: {chord}", c.name).into());
+                sem.name = Some(format!("Change {}: {chord}", name).into());
             }
             w.sem_dirty.insert(combo);
             if let Some(sem) = w.rows.semantics.get_mut(&row) {
-                sem.name = Some(c.name.clone());
+                sem.name = Some(name.into());
             }
             w.sem_dirty.insert(row);
             let o = d.others(&cmds, &c.id);

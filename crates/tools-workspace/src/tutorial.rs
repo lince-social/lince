@@ -48,13 +48,16 @@ pub const DOUBLED: &str = "More than one control matches this step. Interaction 
 /// only a target found exactly once is highlighted). One pass over the rows' semantics.
 pub fn find(w: &World, t: &Target) -> Found {
     let mut found = None;
+    // A step names its control in English; a control that shows a label of the catalogue has the
+    // name in the interface's language.
+    let shown = look::tr_text(&t.name);
     for (&n, s) in &w.rows.semantics {
         if s.role != t.role || !w.rows.is_live(n) || !w.items.get(&w.rows.item[n as usize]).is_some_and(|it| it.is_live()) {
             continue;
         }
         let named = match &s.name {
-            Some(name) => **name == *t.name,
-            None => w.text_of(n).is_some_and(|x| *x == *t.name),
+            Some(name) => **name == *t.name || **name == *shown,
+            None => w.text_of(n).is_some_and(|x| *x == *t.name || *x == *shown),
         };
         if named {
             if found.is_some() {
@@ -178,7 +181,7 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
             let top = look::row(w, card, 6.0);
             look::button(w, top, "Free", op(&m, TutorialOp::Mode(Mode::Free)));
             look::button(w, top, "Assisted", op(&m, TutorialOp::Mode(Mode::Assisted)));
-            look::button(w, top, "Close", op(&m, TutorialOp::Close));
+            look::button(w, top, look::tr(look::Tr::Close), op(&m, TutorialOp::Close));
             look::label(w, card, 16.0, INK, &l.title);
             let mode = if l.mode == Mode::Free { "Free" } else { "Assisted" };
             look::paragraph(w, card, SMALL, MUTED, &format!("{mode} · disposable practice. Close offers Keep or Discard."));
@@ -209,13 +212,13 @@ pub fn card(model: Rc<Model>, found: Signal<Found>) -> Builder {
             if l.can_perform {
                 look::button(w, row, "Perform this sample action", op(&m, TutorialOp::Perform));
             }
-            look::button(w, row, "Next", op(&m, TutorialOp::Next));
+            look::button(w, row, look::tr(look::Tr::Next), op(&m, TutorialOp::Next));
             look::button(w, row, "Skip", op(&m, TutorialOp::Skip));
             if let Some(p) = &l.next_page {
                 look::button(w, row, &format!("Continue: {p}"), op(&m, TutorialOp::Continue));
             }
             if l.can_retry {
-                look::button(w, row, "Retry", op(&m, TutorialOp::Retry));
+                look::button(w, row, look::tr(look::Tr::Retry), op(&m, TutorialOp::Retry));
             }
             let pages = w.get(m.lesson_pages);
             if !pages.is_empty() {

@@ -82,10 +82,13 @@ pub fn reference(w: &mut World, parent: NodeIdx) {
     look::label(w, parent, BODY, INK, TITLE);
     look::paragraph(w, parent, SMALL, MUTED, NOTE);
     for (group, entries) in GROUPS {
+        // The table is English text; what the catalogue has a key for is shown in the language.
+        let group = look::tr_text(group);
         let list = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
         w.semantics(list, Semantics { role: Role::List, name: Some(group.into()), ..Default::default() });
         w.label(list, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), group);
         for (keys, what) in entries {
+            let what = look::tr_text(what);
             let entry = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
             w.semantics(entry, Semantics { role: Role::ListItem, name: Some(format!("{keys}: {what}").into()), ..Default::default() });
             w.label(entry, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), keys);

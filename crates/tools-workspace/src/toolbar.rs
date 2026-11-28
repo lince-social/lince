@@ -34,7 +34,8 @@ pub const SIZE: [f32; 2] = [760.0, ROW_H];
 /// The zoom steps of the zoom buttons (CC16).
 pub const ZOOM_STEP: f64 = 1.2;
 
-/// The accessible name of the Edit toggle while edit mode is off, and on (EM1).
+/// The accessible name of the Edit toggle while edit mode is off, and on (EM1), in English: what
+/// is shown is `look::tr(look::Tr::EditMode)` and `DoneEditing`, in the interface's language.
 pub const EDIT_OFF: &str = "Edit mode";
 pub const EDIT_ON: &str = "Done editing";
 
@@ -121,7 +122,7 @@ pub fn toolbar(model: Rc<Model>, edit: Signal<bool>, workspace: u8) -> Builder {
         // Edit mode: its name and caption follow the mode (EM1); a press asks the Stage. Every
         // control names itself in a tooltip anchored to it, with no time limit (CC12).
         let toggle = control(w, row, Some(EDIT_W));
-        look::tip_label(w, toggle, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.get(edit) { EDIT_ON } else { EDIT_OFF }));
+        look::tip_label(w, toggle, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.get(edit) { look::tr(look::Tr::DoneEditing) } else { look::tr(look::Tr::EditMode) }));
         look::make_button(w, toggle, None, move |w| {
             let on = w.peek(edit).unwrap_or(false);
             w.set_edit_mode(!on);
@@ -168,7 +169,7 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
         Control::Tiling => {
             let tiling = control(w, parent, width);
             let m1 = m.clone();
-            look::tip_label(w, tiling, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.with(m1.settings, |s| s.tiling) { "Tiling on" } else { "Tiling off" }));
+            look::tip_label(w, tiling, LayoutStyle::default(), look::text(look::BODY, INK), true, move |w| Arc::from(if w.with(m1.settings, |s| s.tiling) { look::tr(look::Tr::TilingOn) } else { look::tr(look::Tr::TilingOff) }));
             let m2 = m.clone();
             look::make_button(w, tiling, None, move |w| {
                 let on = m2.settings_now(w).tiling;
@@ -209,9 +210,9 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
             let m1 = m.clone();
             let pct = control(w, parent, width);
             w.bound_label(pct, LayoutStyle::default(), look::text(look::BODY, INK), move |w| zoom_text(w.with(m1.zooms, |z| z.get(&workspace).copied().unwrap_or(1.0))).into());
-            look::make_button(w, pct, Some(RESET_ZOOM.into()), move |w| w.camera(item, CameraOp::ResetZoom));
+            look::make_button(w, pct, Some(look::tr(look::Tr::ResetZoom).into()), move |w| w.camera(item, CameraOp::ResetZoom));
             w.set_navigates(pct, true);
-            look::tip(w, pct, RESET_ZOOM, true);
+            look::tip(w, pct, look::tr(look::Tr::ResetZoom), true);
             pct
         }
         Control::Focus => {
@@ -219,22 +220,30 @@ fn make_control(w: &mut World, parent: NodeIdx, c: Control, width: Option<f32>, 
             // nothing, given to the selected (else the last used, else the nearest) element or
             // window with the camera following (stage DS-113). The Stage holds which it is.
             let b = control(w, parent, width);
-            w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), "Focus");
-            look::make_button(w, b, Some(FOCUS.into()), |w| w.stage_command(lince_content::vocab::command::FOCUS_TOGGLE));
+            w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), look::tr(look::Tr::Focus));
+            look::make_button(w, b, Some(look::tr(look::Tr::ShortcutUnfocus).into()), |w| w.stage_command(lince_content::vocab::command::FOCUS_TOGGLE));
             w.set_navigates(b, true);
-            look::tip(w, b, FOCUS, true);
+            look::tip(w, b, look::tr(look::Tr::ShortcutUnfocus), true);
             b
         }
         Control::Recenter | Control::BringHere | Control::ZoomOut | Control::ZoomIn => {
             let (label, name, op) = match c {
-                Control::Recenter => ("Recenter", "Recenter", CameraOp::Recenter),
-                Control::BringHere => ("Bring here", "Bring Sands here", CameraOp::BringHere),
-                Control::ZoomOut => ("−", "Zoom out", CameraOp::Zoom(1.0 / ZOOM_STEP)),
-                _ => ("+", "Zoom in", CameraOp::Zoom(ZOOM_STEP)),
+                Control::Recenter => (look::tr(look::Tr::Recenter), look::tr(look::Tr::Recenter), CameraOp::Recenter),
+                Control::BringHere => ("Bring here", look::tr(look::Tr::BringHere), CameraOp::BringHere),
+                Control::ZoomOut => ("−", look::tr(look::Tr::ZoomOut), CameraOp::Zoom(1.0 / ZOOM_STEP)),
+                _ => ("+", look::tr(look::Tr::ZoomIn), CameraOp::Zoom(ZOOM_STEP)),
             };
             let b = control(w, parent, width);
             w.label(b, LayoutStyle::default(), look::text(look::BODY, INK), label);
-            look::make_button(w, b, Some(name.into()), move |w| w.camera(item, op));
+            look::make_button(w, b, Some(name.into()), move |w| {
+                w.camera(item, op);
+                // Framing the canvas and moving Sands are a lesson's steps (`World::report_operation`).
+                match c {
+                    Control::Recenter => w.report_operation(item, "frame the canvas"),
+                    Control::BringHere => w.report_operation(item, "move a Sand"),
+                    _ => {}
+                }
+            });
             // The camera only navigates (TU26); bringing Sands here moves them.
             w.set_navigates(b, c != Control::BringHere);
             look::tip(w, b, name, true);

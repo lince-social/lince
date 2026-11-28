@@ -303,7 +303,7 @@ fn save(w: &mut World, st: &Rc<State>, v: String) {
     match st.target {
         Target::Cell { record, field } => {
             let id = w.mutate(record, field, if v.is_empty() { Value::None } else { Value::Text(v.into()) });
-            say(w, st, "Saving…");
+            say(w, st, look::tr(look::Tr::Saving));
             let s = st.clone();
             w.on_receipt(id, move |w, r| match r {
                 Ok(()) => close(w, &s),
@@ -392,7 +392,7 @@ fn editor(w: &mut World, root: NodeIdx, st: &Rc<State>) {
     });
     let row = look::row(w, frame, 6.0);
     let s = st.clone();
-    look::button(w, row, "Apply", move |w| apply(w, &s));
+    look::button(w, row, look::tr(look::Tr::Apply), move |w| apply(w, &s));
     let s = st.clone();
     look::button(w, row, "All day", move |w| {
         if let Some([_, ft, _]) = s.fields.get() {
@@ -401,9 +401,9 @@ fn editor(w: &mut World, root: NodeIdx, st: &Rc<State>) {
         apply(w, &s);
     });
     let s = st.clone();
-    look::button(w, row, "Clear", move |w| save(w, &s, String::new()));
+    look::button(w, row, look::tr(look::Tr::Clear), move |w| save(w, &s, String::new()));
     let s = st.clone();
-    look::button(w, row, "Close", move |w| close(w, &s));
+    look::button(w, row, look::tr(look::Tr::Close), move |w| close(w, &s));
     // Escape from any control of the editor closes it and gives its button the keyboard (SE21).
     let s = st.clone();
     popup::escape_closes(

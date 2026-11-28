@@ -406,22 +406,22 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
     w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(PAD).gap(10.0).align(Align::Centre, Align::Start));
     w.set_visual(root, Visual { fill: if controls { 0 } else { look::SURFACE }, ..Visual::NONE });
     let head = w.node(root, NodeKind::Box, LayoutStyle { max: [CARD_W, f32::INFINITY], ..LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0).align(Align::Start, Align::Centre) }, Visual::NONE);
-    let title = monitor.map_or_else(|| "Overview".to_string(), |n| format!("Overview · Monitor {n}"));
+    let title = monitor.map_or_else(|| look::tr(look::Tr::ShortcutOverview).to_string(), |n| format!("{} · {} {n}", look::tr(look::Tr::ShortcutOverview), look::tr(look::Tr::OverviewMonitor)));
     let h = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(24.0, part.ink(INK)), &title);
     // `look::button`'s layout, so both elements lay it out alike.
-    let back = w.label(head, LayoutStyle::default().pad(4.0), look::text(look::BODY, part.ink(ACCENT)), "Back");
+    let back = w.label(head, LayoutStyle::default().pad(4.0), look::text(look::BODY, part.ink(ACCENT)), look::tr(look::Tr::Back));
     if controls {
         w.semantics(h, Semantics { role: Role::Label, name: Some(title.as_str().into()), ..Default::default() });
         let s = st.clone();
-        look::make_button(w, back, Some("Back".into()), move |w| close(w, &s));
+        look::make_button(w, back, Some(look::tr(look::Tr::Back).into()), move |w| close(w, &s));
     }
     let m1 = model.clone();
     let help = w.bound_label(root, LayoutStyle::default(), look::text(look::SMALL, part.ink(MUTED)), move |w| {
         let b = w.with(m1.bindings, |b| b.clone());
         let key = w.with(m1.command_table, |t| t.iter().find(|c| &*c.id == "view.overview").and_then(|c| b.of(c)).map(|c| c.text()));
         match key {
-            Some(k) => format!("{k} · {HELP}").into(),
-            None => HELP.into(),
+            Some(k) => format!("{k} · {}", look::tr(look::Tr::OverviewKeys)).into(),
+            None => look::tr(look::Tr::OverviewKeys).into(),
         }
     });
     let list = w.node(root, NodeKind::Scroll, LayoutStyle { max: [CARD_W, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(16.0).scroll_y() }, Visual::NONE);
@@ -435,7 +435,7 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
     }
     if controls {
         w.semantics(help, Semantics { role: Role::Label, name: Some("Overview help".into()), ..Default::default() });
-        w.semantics(list, Semantics { role: Role::List, name: Some("Workspaces".into()), ..Default::default() });
+        w.semantics(list, Semantics { role: Role::List, name: Some(look::tr(look::Tr::Workspaces).into()), ..Default::default() });
     }
     let (m, s) = (model.clone(), st.clone());
     w.effect(move |w| {

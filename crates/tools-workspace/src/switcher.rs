@@ -176,9 +176,9 @@ fn list(m: Rc<Model>, st: Rc<SwitcherState>) -> Builder {
         }
         w.set_layout(root, LayoutStyle { padding: [8.0; 4], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre) });
         let card = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [PAD; 4], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(GAP) }, look::floating_visual());
-        w.semantics(card, Semantics { role: Role::Dialog, name: Some(TITLE.into()), ..Default::default() });
+        w.semantics(card, Semantics { role: Role::Dialog, name: Some(look::tr(look::Tr::RecentWindows).into()), ..Default::default() });
         look::block_input(w, card);
-        look::heading(w, card, TITLE);
+        look::heading(w, card, look::tr(look::Tr::RecentWindows));
         look::paragraph(w, card, SMALL, MUTED, HELP);
         // The entries: only the rows in view exist.
         let (s, m1) = (st.clone(), m.clone());

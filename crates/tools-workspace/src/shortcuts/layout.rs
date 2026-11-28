@@ -605,7 +605,7 @@ fn presets(w: &mut World, body: NodeIdx, st: &Rc<LayoutState>, texts: &[String],
         if focus == Some(Slot::Preset(kind, i)) {
             w.set_focus(Some(f));
         }
-        action(w, row, st, "Up", format!("Move up {} {}", kind.noun(), i + 1), i > 0, move |d| {
+        action(w, row, st, look::tr(look::Tr::Up), format!("Move up {} {}", kind.noun(), i + 1), i > 0, move |d| {
             kind.list(d).swap(i, i - 1);
             Some(Slot::Preset(kind, i - 1))
         });
@@ -613,7 +613,7 @@ fn presets(w: &mut World, body: NodeIdx, st: &Rc<LayoutState>, texts: &[String],
             kind.list(d).swap(i, i + 1);
             Some(Slot::Preset(kind, i + 1))
         });
-        action(w, row, st, "Remove", format!("Remove {} {}", kind.noun(), i + 1), n > 1, move |d| {
+        action(w, row, st, look::tr(look::Tr::Remove), format!("Remove {} {}", kind.noun(), i + 1), n > 1, move |d| {
             let list = kind.list(d);
             list.remove(i);
             // The row that takes its place.

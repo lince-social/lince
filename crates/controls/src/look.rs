@@ -17,6 +17,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 pub use crate::theme::{faded, length, mixed, token};
+/// A label in the interface's language: `look::tr(look::Tr::Save)`, from the product's catalogue
+/// (`lince_content::lang`). A label the catalogue has no key for is plain English text; a name
+/// that comes as English text (a table of constants) goes through `look::tr_text`.
+pub use lince_content::lang::{tr, tr_text, Token as Tr};
 
 /// Text and icons ("Interface text and icons").
 pub const INK: u32 = token(Token::Ink);

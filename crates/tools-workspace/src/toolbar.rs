@@ -13,7 +13,7 @@ use lince_controls::look::{self, INK};
 use crate::model::{Model, Setting, Op};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, Align, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{CameraOp, ItemId};
 use lince_content::world::{BodyHit, Builder, World};
 use std::rc::Rc;
@@ -289,13 +289,22 @@ pub fn corner(colour: u32) -> Builder {
         // covers the corner (CC3), so in edit mode it moves with a right drag or Mod + drag.
         look::edit_body(w, root);
         let mark = w.node(root, NodeKind::Box, LayoutStyle { padding: [2.0, 2.0, 2.0, 2.0], ..LayoutStyle::default().fixed(CORNER, CORNER) }, Visual::NONE);
-        w.node(mark, NodeKind::Box, LayoutStyle::default().fixed(CORNER - 4.0, CORNER - 4.0), Visual { fill: colour, radius: 2.0, ..Visual::NONE });
+        let dot = w.node(mark, NodeKind::Box, LayoutStyle::default().fixed(CORNER - 4.0, CORNER - 4.0), Visual { fill: colour, radius: 2.0, ..Visual::NONE });
+        // Its transparency is a theme token too (0–100 %), followed while it shows.
+        if lince_content::theme::is_reference(colour) {
+            w.effect(move |w| {
+                let transparency = lince_controls::theme::number(w, lince_controls::theme::Token::ControlsCornerTransparency).clamp(0.0, 100.0);
+                let alpha = (255.0 * (1.0 - transparency / 100.0)).round() as u8;
+                w.set_visual(dot, Visual { fill: look::faded(colour, alpha), radius: 2.0, ..Visual::NONE });
+            });
+        }
         look::make_button(w, mark, Some("Show controls".into()), |_w| {});
     })
 }
 
-/// The corner mark's default colour (CC2: "#646470" in the light scheme).
-pub const CORNER_COLOUR: u32 = rgba(100, 100, 112, 255);
+/// The corner mark's colour: the theme's "Controls corner color" (CC2: "#646470" in the light
+/// scheme).
+pub const CORNER_COLOUR: u32 = look::token(lince_controls::theme::Token::ControlsCornerColor);
 
 #[cfg(test)]
 mod tests {

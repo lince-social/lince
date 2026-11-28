@@ -527,6 +527,18 @@ pub fn active(w: &World) -> Option<Pid> {
     w.ext::<Shared>().map(|sh| sh.feed.borrow().active)
 }
 
+/// The saved workspace Stage workspace `stage` holds (the canvas colours editor names a workspace
+/// by its Stage workspace; `theme`).
+pub fn pid_of_stage(w: &World, stage: u8) -> Option<Pid> {
+    w.ext::<Shared>().and_then(|sh| sh.feed.borrow().workspaces.iter().find(|x| x.stage == Some(stage)).map(|x| x.pid))
+}
+
+/// Every saved workspace the model lists, those in the trash too (`theme`: "Reset" takes every
+/// workspace's own canvas colours away).
+pub fn saved_pids(w: &World) -> Vec<Pid> {
+    w.ext::<Shared>().map(|sh| sh.feed.borrow().workspaces.iter().map(|x| x.pid).collect()).unwrap_or_default()
+}
+
 /// Shows the saved workspace Stage workspace `stage` holds on the first output's canvas (an
 /// undo's "Show").
 pub fn show_stage(w: &World, stage: u8) {

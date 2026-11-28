@@ -27,7 +27,7 @@ use crate::model::{Model, Op};
 use lince_content::drag::{PreviewDragEvent, PreviewDragStart};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, Align, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{layer, CoverRect, ItemId, Pose, Visible};
 use lince_content::world::{BodyHit, Builder, DeclareAt, World};
@@ -46,7 +46,7 @@ pub const PAD: f32 = 24.0;
 pub const BACKDROP: &str = "Overview backdrop";
 /// A preview's background: the canvas under the workspace's items (the Stage draws a preview with
 /// no background of its own).
-pub const CANVAS: u32 = rgba(232, 235, 241, 255);
+pub const CANVAS: u32 = look::token(lince_controls::theme::Token::CanvasBackground);
 /// The share of a preview the Stage leaves free around the fitted content, each side (stage
 /// DS-76's `PREVIEW_MARGIN`).
 pub const PREVIEW_MARGIN: f64 = 0.05;

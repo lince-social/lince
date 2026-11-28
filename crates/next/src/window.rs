@@ -986,6 +986,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // The IDE's recovery drafts are kept beside the workspace (`adapter::ide`).
     crate::adapter::ide::keep_drafts(config.data_dir.join(crate::adapter::ide::DRAFTS_DIR));
     let saved_drafts = crate::drafts::read(&drafts_file);
+    // The theme (the Theme workstream): the colour scheme and the token values the scene saved.
+    let saved_theme = crate::theme::saved(&scene);
     let stage_chords = crate::commands::rebind(&crate::commands::stage_bindings(&feed.table, &Default::default(), opts.session), &crate::commands::stage_bindings(&feed.table, &feed.bindings, opts.session));
     let members: Vec<SavedMember> = scene
         .members_of(rel.area)
@@ -1290,6 +1292,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // The session programs and external commands the table's commands start (P-88).
         crate::desktop::install(&mut c.w, desktop_settings, desktop_problem, desktop_socket, desktop_x_display, desktop_session);
         crate::background::install(&mut c.w, canvas_looks, Some(adder.clone()));
+        // The theme: restored before anything is built, saved as it changes; its canvas tokens
+        // are the canvas background's theme (`theme`).
+        crate::theme::install(&mut c.w, saved_theme, Some(adder.clone()));
         // The session lock reaches the commands' locked rule from the Stage thread (P-88).
         if let Some(flag) = crate::desktop::lock_flag(&c.w) {
             adder.locked(flag);

@@ -10,7 +10,7 @@
 use super::{Areas, Entry, Outline, Reach, Spec};
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, ValueHandler, ValueSpec};
-use lince_content::style::{rgba, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::ItemId;
 use lince_content::world::{BodyHit, Builder, Stroke, World};
@@ -19,15 +19,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 /// The outline and the arrows of an Area that is on.
-pub const LINE: u32 = rgba(36, 82, 190, 255);
+pub const LINE: u32 = look::ACCENT;
 /// The same of an Area that is off.
-pub const LINE_OFF: u32 = rgba(120, 126, 140, 255);
+pub const LINE_OFF: u32 = MUTED;
 /// The reach preview.
-pub const REACH: u32 = rgba(36, 82, 190, 150);
+pub const REACH: u32 = look::faded(look::ACCENT, 150);
 /// The tint inside a Square Area.
-pub const TINT: u32 = rgba(36, 82, 190, 16);
+pub const TINT: u32 = look::faded(look::ACCENT, 16);
 /// The label's plate.
-pub const PLATE: u32 = rgba(255, 255, 255, 230);
+pub const PLATE: u32 = look::faded(look::SURFACE, 230);
 /// The band along the box that takes the pointer.
 pub const BAND: f32 = 10.0;
 /// The target handle's side.

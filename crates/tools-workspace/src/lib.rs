@@ -36,6 +36,7 @@
 
 pub mod areas;
 pub mod confirm;
+pub mod customization;
 pub mod edit;
 pub mod item;
 pub mod keys;

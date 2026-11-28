@@ -633,8 +633,44 @@ read first. Expect small compile errors in this round's hunks; each decision is 
   running needs Content's `TextSys` and render's raster worker to take one (`theme/cjk.rs`
   stays unticked).
 
+- **Commits of round 15:** d978cd9a (the canvas background, the held keys, the lock, the
+  assertion view's query), 1def4660 (opening rules), 3fe8c0ec (a window's saved profile),
+  the Terminal's commit, the fonts' and "Window properties", Park's file and the hardware
+  keys, and this hand-off. Additive hunks in `crates/stage` (DS-118, DS-119, two helpers: its
+  HANDOFF, "From the Program, round 15"), `crates/tools-boards/src/lib.rs` and
+  `crates/content/src/text/mod.rs`.
+- **Not done, with what each needs:**
+  - **The tray** (`tray.rs`, unticked): the icon ("Show Lince", "Quit Lince"), closing the
+    window to the tray, a second launch showing the running one. Nothing was written. What
+    it needs first is the nested host's: hiding and showing its window (winit cannot hide a
+    Wayland window; the old interface destroyed and re-made it, which here is the swapchain:
+    GPU-path code), and a close that reaches the Program — `HostEvent::Close` only sets
+    `StageStatus::close_requested`, which nothing in lince-next reads. Then the Program's part
+    is small: the old tray's service as it is (`ksni` `=0.3.7`, `async-io`, already in
+    `Cargo.lock` through the old interface; a thread of its own that sleeps in D-Bus), "Quit"
+    as the session's end (`session_end`), and the single-instance lock and socket of
+    `crates/interface/src/activation.rs` (engine-free: `claim`, `InstanceEvents::take_show`).
+  - **The CJK face** (`theme/cjk.rs`, unticked): P-93.
+  - **The opening rules' list and editor** (chunk 5d, eight files): not started.
+    `crates/tools-desktop` exists and its agent was still at work. The Program's side is
+    ready: `opening::rows` (the listed rules in order and the unlisted ones), `set_order`
+    (after the list saved `opening_rules` in `interface.lingua`) and `save` (a rule at its
+    next revision). A new rule is a plain Record (`create-record`) and then `save`.
+  - **Opening rules:** a window's own overrides, the rule's `focus` (P-90).
+  - **A window's profile:** theme overrides, capture exclusion, the command that starts it
+    again (P-91).
+  - **The session lock is never answered** (`Event::LockRequested`, `confirm_lock`): the
+    Compositor's glue shows no lock surface, so a locker waits; the locked rule itself works
+    from the moment a locker asks.
+  - **Everything of this round is uncompiled.** Likely places for a first error: the closures
+    over `self` in `adding.rs`'s `Job::Create` arm (`self.paint` inside the `then` closure),
+    `programs/opening.rs` (`reapply_opening`'s borrows of `self.windows`), and the wire and
+    Stage calls named from memory of one reading (`Stage::workspace_camera`,
+    `Stage::selected_windows`, `Collection::append_fallbacks`).
+
 ## Uncommitted or half-done
 
+- Round 15: nothing of the Program's is uncommitted at the round's end.
 - Round 14: nothing of the Program's is uncommitted at the round's end.
 - Round 13: nothing of the Program's is uncommitted at the round's end.
 - Round 12: nothing of the Program's is uncommitted at the round's end. Not done:

@@ -29,6 +29,11 @@ pub enum RecordAction {
     /// are identities or names, which the backend resolves (RX61). The receipt names a new
     /// schema's Record: its id is the id the extension rows give that schema.
     SaveSchema { schema: Option<u64>, revision: u64, definition: Arc<str> },
+    /// Saves a Protein Castle's query as a named Protein (PC67–PC70): a Record of kind protein
+    /// with `slug`, `name` as its title and the query as its description, at quantity 1; an
+    /// existing slug updates that Protein. `query` is the draft as the backend takes it
+    /// (`query::compile`). The receipt answers with [`crate::runs::ProteinSaved`].
+    SaveProtein { slug: Arc<str>, name: Arc<str>, query: Arc<str> },
 }
 
 /// An assertion a new Record is created with (RC52): the concept (an identity or a name), the
@@ -66,6 +71,7 @@ impl RecordAction {
                 "logs": logs.iter().map(|(s, e)| json!([&**s, e.as_deref()])).collect::<Vec<_>>(),
             } } }),
             RecordAction::SaveSchema { schema, revision, definition } => json!({ "records": { "save_schema": { "schema": schema, "revision": revision, "definition": &**definition } } }),
+            RecordAction::SaveProtein { slug, name, query } => json!({ "records": { "save_protein": { "slug": &**slug, "name": &**name, "query": &**query } } }),
         };
         v.to_string()
     }
@@ -100,6 +106,7 @@ impl RecordAction {
                 logs: args.get("logs")?.as_array()?.iter().filter_map(|l| Some((Arc::from(l.get(0)?.as_str()?), l.get(1).and_then(J::as_str).map(Arc::from)))).collect(),
             }),
             "save_schema" => Some(RecordAction::SaveSchema { schema: id("schema"), revision: id("revision")?, definition: text("definition")? }),
+            "save_protein" => Some(RecordAction::SaveProtein { slug: text("slug")?, name: text("name")?, query: text("query")? }),
             _ => None,
         }
     }
@@ -115,7 +122,8 @@ mod tests {
         let create = RecordAction::Create { identity: "r_new".into(), head: " Buy milk ".into(), body: "".into(), slug: Some("milk".into()), quantity: None, start: Some("2026-11-28".into()), due: None, estimate: Some("30".into()), assertions: vec![needs], assignees: vec!["@ana".into()], logs: vec![("2026-11-27T09:00:00-03:00".into(), None)] };
         let new_schema = RecordAction::SaveSchema { schema: None, revision: 0, definition: r#"{"name":"Task","fields":[]}"#.into() };
         let saved_schema = RecordAction::SaveSchema { schema: Some(42), revision: 3, definition: r#"{"name":"Task \"2\"","fields":[]}"#.into() };
-        let all = [RecordAction::Assign { record: 7, person: u64::MAX, on: true }, RecordAction::Assign { record: 7, person: 9, on: false }, create, new_schema, saved_schema];
+        let protein = RecordAction::SaveProtein { slug: "open-tasks".into(), name: "Open tasks".into(), query: r#"{"source":"record","where":[]}"#.into() };
+        let all = [RecordAction::Assign { record: 7, person: u64::MAX, on: true }, RecordAction::Assign { record: 7, person: 9, on: false }, create, new_schema, saved_schema, protein];
         for a in all {
             assert_eq!(RecordAction::parse(&a.json()), Some(a.clone()), "{}", a.json());
         }

@@ -92,6 +92,24 @@ pub fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 
     n
 }
 
+/// A button whose accessible name says more than its label (a short word under a full sentence,
+/// as an icon button's): the name is its tooltip too.
+pub fn named_button(w: &mut World, parent: NodeIdx, label: &str, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle::default().pad(3.0), text(13.0, ACCENT), label);
+    make_button(w, n, Some(name.into()), f);
+    if label != name {
+        tip(w, n, name);
+    }
+    n
+}
+
+/// Gives control `n` the tooltip `text` (shown on hover, or when the keyboard reaches it).
+pub fn tip(w: &mut World, n: NodeIdx, text: &str) {
+    w.rows.handlers.entry(n).or_default().tooltip = Some(text.into());
+    let item = w.rows.item[n as usize];
+    w.hit_dirty.insert(item);
+}
+
 /// A button whose label a computation keeps current, under a fixed accessible name.
 pub fn bound_button(w: &mut World, parent: NodeIdx, name: &str, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
     let n = w.bound_label(parent, LayoutStyle::default().pad(3.0), text(13.0, ACCENT), label);

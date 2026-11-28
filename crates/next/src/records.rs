@@ -3,8 +3,10 @@
 //! view when a tool asks for it ("open-record": Boards' assertion view and calendar, the Record
 //! view's "Edit Record data…"; RV2–RV3 changed); the Extension Editor added from the store (RX2)
 //! or for a Record ("edit-extensions", RX1 changed); the Dropdown Sand from the store (RX2, RX69); the Record Castle from the store ("Find or
-//! create a Record", RC1), which shows the Record it opens or creates in place; their settings
-//! saved with their placements. They have no default elements.
+//! create a Record", RC1), which shows the Record it opens or creates in place; the Protein Castle
+//! from the store (PC83), as another item's query editor ("edit-query", PC72 changed) and, for its
+//! "Change presentation…", a Protein Area of its query ("present-protein", PC60 changed); their
+//! settings saved with their placements. They have no default elements.
 //!
 //! **A Record is saved by its uid** (`record.uid`) beside its id (`record.id`). An id is the
 //! backend's fixed row key of the uid (`adapter::rows::Interner`): the same in every run, but the
@@ -23,6 +25,7 @@ use lince_content::world::World;
 use lince_scene::{Content, Pid, SceneOp, Text, Value};
 use lince_tools_records::create::CastleDef;
 use lince_tools_records::ext::{self, ExtensionsDef, Scope};
+use lince_tools_records::protein::{self, ProteinDef};
 use lince_tools_records::view::{self, ViewDef};
 use lince_tools_records::{Kind, Records};
 
@@ -35,6 +38,7 @@ pub const RECORD_VIEW: &str = "records.record-view";
 pub const EXTENSIONS: &str = "records.extensions";
 pub const DROPDOWN: &str = "records.dropdown";
 pub const CASTLE: &str = "records.record-castle";
+pub const PROTEIN: &str = "records.protein-castle";
 
 /// The workspace setting that says its default elements were seeded (it has none).
 pub const SEEDED: &str = "records.seeded";
@@ -50,6 +54,12 @@ const SCHEMA: &str = "extensions.schema";
 const FIELD: &str = "extensions.field";
 const TITLE_ONLY: &str = "record.title-only";
 const OPEN: &str = "record.properties-open";
+/// A Protein Castle's name, slug and query as typed (PC79).
+const PROTEIN_NAME: &str = "protein.name";
+const PROTEIN_SLUG: &str = "protein.slug";
+const PROTEIN_QUERY: &str = "protein.query";
+/// A Protein Area's query, as the Program saves it (`tools::protein_def`).
+const AREA_PROTEIN: &str = "area.protein";
 
 /// The installed Record tools, in Content's World.
 pub struct Installed {
@@ -59,10 +69,14 @@ pub struct Installed {
     /// The Record and its uid of each item, read when its settings are saved: a castle's Record
     /// changes (RC47, RC66), and its uid is then looked up once.
     saved: RefCell<HashMap<ItemId, (u64, Text)>>,
+    /// The owner of a query editor on its way: the castle's placement, added and not yet declared.
+    editors: RefCell<HashMap<Pid, ItemId>>,
+    /// The query editors open, each with the item whose query it edits (PC72: one per owner).
+    editing: RefCell<HashMap<ItemId, ItemId>>,
 }
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == RECORD_VIEW || kind == EXTENSIONS || kind == DROPDOWN || kind == CASTLE
+    kind == RECORD_VIEW || kind == EXTENSIONS || kind == DROPDOWN || kind == CASTLE || kind == PROTEIN
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -95,7 +109,7 @@ fn flag(settings: &[(Text, Value)], key: &str) -> bool {
 /// (`fields::FIELDS` does).
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
     let records = Records::install(w);
-    let installed = Rc::new(Installed { records, uids, saved: RefCell::default() });
+    let installed = Rc::new(Installed { records, uids, saved: RefCell::default(), editors: RefCell::default(), editing: RefCell::default() });
     w.set_ext(installed.clone());
     let root = w.rt.root();
     let open = w.rt.event_name(view::OPEN_RECORD);
@@ -111,8 +125,96 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
                 add(w, EXTENSIONS, *r, ext::SIZE, "Extension Editor");
             }
         });
+        // The Protein Castle as another item's query editor, the query an editor ran, and a
+        // castle's results as cards.
+        let edit = w.rt.event_name(protein::EDIT_QUERY);
+        w.listen(edit, |w, msg| {
+            if let Some(owner) = msg.payload.downcast_ref::<ItemId>() {
+                edit_query(w, *owner);
+            }
+        });
+        let ran = w.rt.event_name(protein::QUERY_RUN);
+        w.listen(ran, |w, msg| {
+            if let Some(run) = msg.payload.downcast_ref::<protein::QueryRun>() {
+                save_owner_query(w, run);
+            }
+        });
+        let present = w.rt.event_name(protein::PRESENT);
+        w.listen(present, |w, msg| {
+            if let Some(p) = msg.payload.downcast_ref::<protein::Present>() {
+                present_protein(w, p);
+            }
+        });
     });
     installed
+}
+
+/// Opens a Protein Castle as the query editor of item `owner` (PC72 changed), holding the
+/// Protein its subscription runs; one editor per owner: a second request changes nothing.
+fn edit_query(w: &mut World, owner: ItemId) {
+    let Some(i) = w.ext::<Installed>() else { return };
+    if i.editing.borrow().values().any(|o| *o == owner) || i.editors.borrow().values().any(|o| *o == owner) {
+        return;
+    }
+    let title = w.items.get(&owner).map(|it| it.title.clone()).filter(|t| !t.trim().is_empty());
+    let placement = crate::adding::new_placement(Content::Native { kind: Text::from(PROTEIN) }, [0.0, 0.0], protein::SIZE, "Protein Castle");
+    let mut settings = Vec::new();
+    if let Some(title) = title {
+        settings.push((Text::from(PROTEIN_NAME), Value::Text(Text::from(&*title))));
+    }
+    if let Some((_, query, _)) = protein::owner_query(w, owner) {
+        settings.push((Text::from(PROTEIN_QUERY), Value::Text(Text::from(query.to_string().as_str()))));
+    }
+    i.editors.borrow_mut().insert(placement.pid, owner);
+    if !crate::store::add(w, vec![NewItem { placement, area: None, settings }]) {
+        i.editors.borrow_mut().clear();
+    }
+}
+
+/// An editor ran its query on `run.owner`, whose subscription now holds it (PC74 changed): a
+/// Protein Area keeps it as its saved query. A tool that saves its own query (a Todo, a Kanban)
+/// is not an Area.
+fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
+    let Some(placing) = w.ext::<crate::store::Placing>() else { return };
+    let Some(adder) = placing.adder.clone() else { return };
+    if placing.tools.settings(w, run.owner).is_some() || protein::owner_query(w, run.owner).is_none() {
+        return;
+    }
+    let (saver, query) = (adder.clone(), Text::from(&*run.query));
+    adder.pids(
+        vec![run.owner],
+        Box::new(move |pids| {
+            if let Some(Some(pid)) = pids.first() {
+                saver.save(vec![SceneOp::Setting { pid: *pid, key: Text::from(AREA_PROTEIN), value: Some(Value::Text(query)) }]);
+            }
+        }),
+    );
+}
+
+/// Places a Protein Area showing a castle's query as cards (PC60 changed): 640 × 640, 600 units
+/// to the right of the view's centre, named after the Protein; the castle becomes its editor.
+fn present_protein(w: &mut World, p: &protein::Present) {
+    let Some(placing) = w.ext::<crate::store::Placing>() else { return };
+    let Some(adder) = placing.adder.clone() else { return };
+    let placement = crate::adding::new_placement(Content::Area, [600.0, 0.0], [640.0, 640.0], &p.name);
+    let area = lince_scene::Area::new(placement.pid);
+    let item = NewItem { placement, area: Some(area), settings: vec![(Text::from(AREA_PROTEIN), Value::Text(Text::from(&*p.query)))] };
+    let (kept, castle) = (item.clone(), p.castle);
+    adder.send(crate::adding::Request {
+        items: vec![item],
+        groups: Vec::new(),
+        world: Default::default(),
+        view: placing.view,
+        poster: w.poster(),
+        done: Box::new(move |w: &mut World, ids: &[Option<ItemId>]| {
+            let Some(Some(area)) = ids.first() else { return };
+            crate::store::declare(w, *area, &kept);
+            if let Some(i) = w.ext::<Installed>() {
+                i.records.proteins().presented(w, castle, *area);
+                i.editing.borrow_mut().insert(castle, *area);
+            }
+        }),
+    });
 }
 
 /// Adds an item of `kind` for `record` at the centre of the view, as one user action.
@@ -132,6 +234,7 @@ fn record_in(kind: &Kind) -> Option<u64> {
         Kind::RecordView(d) => Some(d.record),
         Kind::Extensions(d) => d.record,
         Kind::Castle(d) => d.record,
+        Kind::Protein(_) => None,
     }
 }
 
@@ -163,6 +266,12 @@ fn settings_of(kind: &Kind, uid: Option<&Text>, state: (bool, bool)) -> Settings
             // A Dropdown Sand's choice field (RX69, RX73).
             if let Scope::Dropdown { field: Some(field) } = scope {
                 s.push((Text::from(FIELD), Value::Text(Text::from(&**field))));
+            }
+        }
+        // A Protein Castle: its name, slug and query as typed (PC79); never what it edits for.
+        Kind::Protein(d) => {
+            for (key, value) in [(PROTEIN_NAME, &d.name), (PROTEIN_SLUG, &d.slug), (PROTEIN_QUERY, &d.query)] {
+                s.push((Text::from(key), Value::Text(Text::from(&**value))));
             }
         }
         _ => {}
@@ -207,6 +316,20 @@ pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &
             Kind::Extensions(ExtensionsDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), schema: int(settings, SCHEMA).map(|s| s as u64), scope })
         }
         CASTLE => Kind::Castle(CastleDef { record: record.as_ref().map(|(r, _)| *r), sub: w.own_sub(), find: w.own_sub() }),
+        PROTEIN => {
+            // What was typed comes back as typed, blank too (PC79, PC80); an editor on its way
+            // gets its owner (PC72).
+            let typed = |key: &str| settings.iter().find(|(k, _)| &**k == key).and_then(|(_, v)| if let Value::Text(t) = v { Some(Arc::<str>::from(&**t)) } else { None });
+            let mut def = ProteinDef::new(w.own_sub());
+            def.name = typed(PROTEIN_NAME).unwrap_or(def.name);
+            def.slug = typed(PROTEIN_SLUG).unwrap_or(def.slug);
+            def.query = typed(PROTEIN_QUERY).unwrap_or(def.query);
+            def.owner = i.editors.borrow_mut().remove(&pid);
+            if let Some(owner) = def.owner {
+                i.editing.borrow_mut().insert(item, owner);
+            }
+            Kind::Protein(def)
+        }
         _ => return false,
     };
     // What the Record's views kept comes back with the first of them (RV82).
@@ -243,6 +366,8 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     for item in items {
         i.records.forget(w, *item);
         i.saved.borrow_mut().remove(item);
+        // An editor that went, or the item it edited for.
+        i.editing.borrow_mut().retain(|castle, owner| castle != item && owner != item);
     }
 }
 
@@ -280,7 +405,14 @@ mod tests {
         assert!(!flag(&saved, TITLE_ONLY) && !flag(&saved, OPEN), "an editor shows no Record card");
         let empty = Kind::Extensions(ExtensionsDef::editor(None, 1, None));
         assert!(settings_of(&empty, None, (false, false)).is_empty(), "a new editor from the store saves nothing (RX2)");
-        assert!(is_kind(RECORD_VIEW) && is_kind(EXTENSIONS) && is_kind(DROPDOWN) && is_kind(CASTLE) && !is_kind("boards.calendar"));
+        assert!(is_kind(RECORD_VIEW) && is_kind(EXTENSIONS) && is_kind(DROPDOWN) && is_kind(CASTLE) && is_kind(PROTEIN) && !is_kind("boards.calendar"));
+        // A Protein Castle saves its name, slug and query as typed, an unfinished one too (PC79).
+        let castle = Kind::Protein(ProteinDef { name: "Open tasks".into(), slug: "".into(), query: r#"{"source":"record","where":[{"all":[{"kind_eq":""}]}]}"#.into(), saved: 3, owner: Some(9), scope: Default::default() });
+        let saved = settings_of(&castle, None, (false, false));
+        assert_eq!(saved.len(), 3, "never the item it edits for");
+        assert_eq!(saved[0], (Text::from(PROTEIN_NAME), Value::Text(Text::from("Open tasks"))));
+        assert_eq!(saved[1], (Text::from(PROTEIN_SLUG), Value::Text(Text::from(""))));
+        assert!(matches!(&saved[2], (k, Value::Text(q)) if &**k == PROTEIN_QUERY && q.contains("kind_eq")));
         // A Dropdown Sand saves its schema and its choice field (RX69, RX73).
         let dropdown = Kind::Extensions(ExtensionsDef { record: Some(9), sub: 1, schema: Some(42), scope: Scope::Dropdown { field: Some("f_aisle".into()) } });
         let saved = settings_of(&dropdown, None, (false, false));

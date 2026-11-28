@@ -17,6 +17,8 @@
 //! | [`date`] | civil dates as day counts |
 //! | [`queries`] | the queries the Record tools subscribe to: the typed contract with the Program |
 //! | [`actions`] | the actions they send that are not field writes: the typed contract with the Program |
+//! | [`runs`] | the runs they start and what those answer with: the typed contract with the Program |
+//! | [`query`] | the Protein a Protein Castle edits: the draft's model, edits and checks (PC6–PC38) |
 //! | [`assign`] | a Record's assignees and their picker (RV39–RV43) |
 //! | [`host`] | parts of other tool crates, installed by the Program |
 //! | [`description`] | a Record's body: Raw, Pretty, Side by side (DE) |
@@ -25,6 +27,7 @@
 //! | [`schema`] | editing an extension schema: the editor's schema form (RX55–RX65) |
 //! | [`pick`] | the picker of Records and concepts (RX66–RX68) |
 //! | [`create`] | Record creation and search: the Record Castle (RC) |
+//! | [`protein`] | the Protein Castle: a query's form, its live results, saved Proteins (PC) |
 //!
 //! The Program installs the tools once ([`Records::install`]) and gives each native item the
 //! builder of its kind ([`Records::builder`]); it reads what to save with [`Records::settings`]
@@ -39,7 +42,10 @@ pub mod ext;
 pub mod host;
 pub mod kit;
 pub mod pick;
+pub mod protein;
 pub mod queries;
+pub mod query;
+pub mod runs;
 pub mod schema;
 pub mod view;
 
@@ -63,12 +69,15 @@ pub enum Kind {
     Extensions(ext::ExtensionsDef),
     /// The Record Castle: "Find or create a Record", then the Record in place (RC1–RC79).
     Castle(create::CastleDef),
+    /// The Protein Castle: a query's form and its live results (PC1–PC90).
+    Protein(protein::ProteinDef),
 }
 
 struct Shared {
     views: Rc<view::ViewStore>,
     extensions: Rc<ext::ExtStore>,
     castles: Rc<create::CastleStore>,
+    proteins: Rc<protein::ProteinStore>,
     /// The Extension Editors' settings, as declared (the chosen schema is read at save time).
     ext_defs: std::cell::RefCell<rustc_hash::FxHashMap<ItemId, ext::ExtensionsDef>>,
 }
@@ -90,7 +99,7 @@ impl Records {
     /// (`World::schema`) should name [`FIELDS`] before the first tool is built.
     pub fn install(w: &mut World) -> Records {
         let views = Rc::new(view::ViewStore::new(w));
-        Records { shared: Rc::new(Shared { views, extensions: Rc::default(), castles: Rc::default(), ext_defs: Default::default() }) }
+        Records { shared: Rc::new(Shared { views, extensions: Rc::default(), castles: Rc::default(), proteins: Rc::default(), ext_defs: Default::default() }) }
     }
 
     /// The Record views' state: per Record, what to save ([`view::ViewStore::snapshot`]).
@@ -98,9 +107,16 @@ impl Records {
         self.shared.views.clone()
     }
 
+    /// The Protein Castles' state: an editor's owner, a presentation's Area
+    /// ([`protein::ProteinStore::presented`]).
+    pub fn proteins(&self) -> Rc<protein::ProteinStore> {
+        self.shared.proteins.clone()
+    }
+
     /// The builder of an item of `kind`.
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {
+            Kind::Protein(def) => protein::castle(def, self.shared.proteins.clone()),
             Kind::RecordView(def) => view::view(def, self.shared.views.clone()),
             Kind::Castle(def) => create::castle(def, self.shared.castles.clone(), self.shared.views.clone()),
             Kind::Extensions(def) => {
@@ -124,6 +140,9 @@ impl Records {
         if let Some(d) = self.shared.views.def(item) {
             return Some(Kind::RecordView(d));
         }
+        if let Some(d) = self.shared.proteins.settings(w, item) {
+            return Some(Kind::Protein(d));
+        }
         let def = self.shared.ext_defs.borrow().get(&item).cloned()?;
         Some(Kind::Extensions(self.shared.extensions.settings(w, item, &def)))
     }
@@ -140,6 +159,7 @@ impl Records {
         self.shared.views.forget(w, item);
         self.shared.extensions.forget(w, item);
         self.shared.castles.forget(w, item);
+        self.shared.proteins.forget(w, item);
         self.shared.ext_defs.borrow_mut().remove(&item);
     }
 }

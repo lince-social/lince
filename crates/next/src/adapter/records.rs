@@ -25,6 +25,12 @@
 //!   identity fixed when the form opened (RC49–RC54).
 //! - **The `assignees` field** of every row: each person's Record id added, since Content keys
 //!   people by id (RE-15).
+//! - **The run `RecordsRun::Protein`** (a Protein Castle's "Run", PC39–PC49): the query checked and
+//!   its meanings resolved by the backend's vocabulary (`BindQuery`), then its rows, read again
+//!   when the Cell's data changes (at once after a quiet second, else once a second), each result
+//!   that differs reported as the run's partial result, until Stop.
+//! - **`RecordAction::SaveProtein`**: the backend's `SaveProtein` (PC67–PC70); its receipt carries
+//!   the stored query, the saved Protein's Record and the warnings.
 //!
 //! A Record query names its Records by Content's ids; a Record this run has not seen yet has no
 //! uid here, and its query answers with no rows (the view shows the Record unavailable). The
@@ -35,12 +41,14 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use lince_tools_records::actions::{DraftAssertion, RecordAction};
 use lince_tools_records::queries::{self, Pick, RecordQuery};
+use lince_tools_records::runs::{ProteinRows, ProteinSaved, RecordsRun};
 use serde_json::{Value as J, json};
 
 use super::computed::{Event, Query, Rows};
 use super::lock;
 use super::rows::Interner;
-use crate::bus::{FieldId, MutationId, MutationOk, RecordId, SubDemand, SubId, Value};
+use super::runs::{Run, RunCtx, Work};
+use crate::bus::{Body, FieldId, MutationId, MutationOk, Progress, Receipt, RecordId, Reply, SubDemand, SubId, Value};
 use crate::fields;
 
 /// The `assignees` field (the Records' range, 63–79).
@@ -322,6 +330,69 @@ fn schema_request(new: bool, revision: u64, definition: &str, uid_of: impl Fn(Re
     Ok(if new { Request::Create { id, schema } } else { Request::Save { id, expected_revision: revision, schema } })
 }
 
+/// A live Protein's rows are read again at most this often while the Cell's data keeps changing.
+const PROTEIN_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The Record tools' run parser, for `runs::RUNNERS`: `None` for another tool's spec.
+pub fn run(spec: &str, _record: Option<&str>, _uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
+    Some(match RecordsRun::parse(spec)? {
+        RecordsRun::Protein { query } => Ok(Box::new(ProteinRun { query }) as Box<dyn Run>),
+    })
+}
+
+/// A result's columns (PC54): every property name found in any row, by name, at most
+/// `query::COLUMNS`.
+fn columns(rows: &[J]) -> Vec<Arc<str>> {
+    let mut names: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    for row in rows {
+        names.extend(row.as_object().into_iter().flat_map(|o| o.keys().map(String::as_str)));
+    }
+    names.into_iter().take(lince_tools_records::query::COLUMNS).map(Arc::from).collect()
+}
+
+/// What a Protein run reports of `rows`.
+fn protein_rows(query: &Arc<str>, rows: &Arc<Vec<J>>) -> Progress {
+    Progress { done: rows.len() as u64, total: rows.len() as u64, note: None, partial: Some(Reply::new(ProteinRows { query: Arc::clone(query), loaded: true, columns: columns(rows), rows: Arc::clone(rows) })) }
+}
+
+/// A Protein Castle's live results, ready to run.
+struct ProteinRun {
+    query: Arc<str>,
+}
+
+impl Run for ProteinRun {
+    /// Not a preview: a live result waits for the Cell's data most of its life, and would hold
+    /// one of the four preview turns while it does (RE-41).
+    fn start(self: Box<Self>, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work {
+        Box::pin(async move {
+            let unresolved = || Arc::<str>::from("Selected meanings could not be resolved");
+            // The backend checks the query and turns the concept names it holds into identities
+            // (PC39–PC41); its refusal is the run's.
+            let request = nucleus::vocabulary::Command::BindQuery { query: self.query.to_string() };
+            let outcome = engine.act(engine::actions::Action::Vocabulary { request }, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+            let bound = outcome.data.and_then(|mut d| d.get_mut("query").map(J::take)).ok_or_else(unresolved)?;
+            let query: Arc<str> = Arc::from(bound.to_string());
+            let protein: protein::Protein = serde_json::from_value(bound).map_err(|_| unresolved())?;
+            ctx.progress(Progress { partial: Some(Reply::new(ProteinRows { query: Arc::clone(&query), loaded: false, columns: Vec::new(), rows: Arc::default() })), ..Default::default() });
+            let mut shown: Option<Arc<Vec<J>>> = None;
+            loop {
+                let read = std::time::Instant::now();
+                let rows = protein::execute(&engine.store, &protein).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+                // An unchanged result reports nothing.
+                if shown.as_deref() != Some(&rows) {
+                    let rows = Arc::new(rows);
+                    ctx.progress(protein_rows(&query, &rows));
+                    shown = Some(rows);
+                }
+                ctx.changed().await;
+                // A change after a quiet second is followed at once; a stream of them costs one
+                // read a second.
+                tokio::time::sleep(PROTEIN_EVERY.saturating_sub(read.elapsed())).await;
+            }
+        })
+    }
+}
+
 impl super::Adapter {
     /// A subscription to one of the Record tools' queries: the Protein to watch for one Record,
     /// or `None` when it is computed here (or closed).
@@ -398,7 +469,22 @@ impl super::Adapter {
                 };
                 self.receipt(id, result);
             }
+            RecordAction::SaveProtein { slug, name, query } => {
+                // Answered with data: the stored query, the Protein's Record, the warnings.
+                let result = self.protein_save(&slug, &name, &query).await;
+                self.emit(Body::Receipt(Receipt::Done { id, result }));
+            }
         }
+    }
+
+    /// Saves a Protein Castle's query as a named Protein (PC67–PC70): the backend's `SaveProtein`.
+    async fn protein_save(&mut self, slug: &str, name: &str, query: &str) -> Result<Option<Reply>, Arc<str>> {
+        let ast: J = serde_json::from_str(query).map_err(|e| Arc::<str>::from(format!("invalid Protein: {e}")))?;
+        let action = engine::actions::Action::SaveProtein { slug: slug.to_string(), head: name.to_string(), ast };
+        let outcome = self.runtime.engine.act(action, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+        let record = outcome.created.as_deref().map(|uid| lock(&self.interner).id(uid));
+        let stored = outcome.data.as_ref().and_then(|d| d.get("query")).map_or_else(|| query.to_string(), J::to_string);
+        Ok(Some(Reply::new(ProteinSaved { query: Arc::from(stored), record, warnings: outcome.warnings.into_iter().map(Arc::from).collect() })))
     }
 
     /// The change that makes `person` assigned to `record` (`on`) or not: the assignment meaning's

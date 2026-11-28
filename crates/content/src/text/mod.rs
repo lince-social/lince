@@ -15,10 +15,13 @@
 //! written once, before any prim names it, and travels to the Stage in the transaction that
 //! first uses it (stage D-31).
 
+pub mod area;
 pub mod field;
 pub mod keys;
 pub mod session;
 pub mod undo;
+#[cfg(test)]
+pub(crate) mod whole;
 
 use crate::style::TextStyle;
 use lince_wire::gpu::{MAX_FONT_INST, NONE};

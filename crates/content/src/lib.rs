@@ -28,6 +28,7 @@ pub mod bus;
 pub mod content;
 pub mod drag;
 pub mod encode;
+pub mod field_rows;
 pub mod files;
 pub mod gate;
 pub mod harness;

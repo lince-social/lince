@@ -482,6 +482,12 @@ pub fn take_scroll_props(w: &mut World, list: NodeIdx, slot: u32, out: &mut Vec<
     if let Some(on) = w.scroll_sticks.remove(&list) {
         out.push(PropPatch::ScrollStickEnd { slot, on });
     }
+    // What changed height above what a plain scroll node shows (a field's paragraphs, C-131).
+    if let Some(adjusts) = w.scroll_adjusts.remove(&list) {
+        for (at, delta) in adjusts {
+            out.push(PropPatch::ScrollAdjust { slot, at, delta });
+        }
+    }
     if let Some(rect) = w.scroll_tos.remove(&list) {
         out.push(PropPatch::ScrollTo { slot, rect });
     }

@@ -322,7 +322,7 @@ impl Content {
                 }
             }
             UiEvent::Access { item, node, action } => self.access_action(item, node.0, action),
-            UiEvent::Scroll { item: _, slot, offset } => {
+            UiEvent::Scroll { item, slot, offset } => {
                 let list = self.w.lists.iter().find(|(n, _)| self.w.rows.inner[**n as usize] == slot).map(|(n, _)| *n);
                 // A member of a scroll group: Content's offset holds unless the Stage clamped it.
                 let grouped = if self.w.scroll_groups.is_empty() { None } else { self.w.scroll_groups.member_with_slot(&self.w.rows, slot) };
@@ -330,9 +330,18 @@ impl Content {
                     self.w.scroll_group_heard(n, offset);
                 } else if let Some(l) = list {
                     crate::list::on_scroll(&mut self.w, l, offset[1]);
-                } else if !self.w.terms.is_empty() {
-                    // A terminal scrolled back: its history rows follow.
-                    self.w.term_scrolled(slot, offset[1]);
+                } else {
+                    // A plain scroll node: its offset is kept for what shows only the part of
+                    // itself that can be seen (a multi-line field's rows, C-131).
+                    self.w.scroll_offsets.insert(slot, offset[1]);
+                    if !self.w.terms.is_empty() {
+                        // A terminal scrolled back: its history rows follow.
+                        self.w.term_scrolled(slot, offset[1]);
+                    }
+                }
+                // The item's multi-line fields look at their rows again.
+                if !self.w.area_fields.is_empty() {
+                    self.w.area_scrolled(item);
                 }
             }
             UiEvent::Focus { item, gained, .. } => {
@@ -645,6 +654,10 @@ impl Content {
             };
             (f(&mut fs.field, text), rows.item[n as usize])
         };
+        // An input that moved the caret or changed the text brings the caret into view.
+        if matches!(edit, Edit::View | Edit::Text(_) | Edit::Cut(..)) {
+            self.w.reveal_caret(n);
+        }
         match edit {
             Edit::None => {}
             Edit::View => self.w.field_changed(n),
@@ -722,7 +735,11 @@ impl Content {
                     let shift = mods.has(Mods::SHIFT);
                     // A press on the selection may drag it into a program (C-114): the caret
                     // moves only if it stays a click.
-                    if clicks == 1 && !shift && self.w.fields.get(&n).is_some_and(|fs| fs.field.on_selection(x, y)) {
+                    let on_selection = clicks == 1 && !shift && {
+                        let World { fields, text, .. } = &mut self.w;
+                        fields.get_mut(&n).is_some_and(|fs| fs.field.on_selection(text, x, y))
+                    };
+                    if on_selection {
                         self.w.field_drag_press(item, n, local, [x, y]);
                     } else {
                         self.edit_field(n, |f, sys| f.press(sys, x, y, clicks, shift), self.covers_input);
@@ -827,21 +844,26 @@ impl Content {
         let Some((item, n)) = self.w.focus else {
             return Some(None);
         };
-        let Some(fs) = self.w.fields.get(&n) else {
+        let l = *self.w.styles.l(self.w.rows.lstyle[n as usize]);
+        let World { fields, text, rows, .. } = &mut self.w;
+        let Some(fs) = fields.get_mut(&n) else {
             return Some(None);
         };
-        let l = *self.w.styles.l(self.w.rows.lstyle[n as usize]);
-        let a = fs.field.ime_area();
+        let a = fs.field.ime_area(text);
         let caret = [a[0] + l.padding[0], a[1] + l.padding[1], a[2] - a[0], a[3] - a[1]];
-        let (head, anchor) = fs.field.selection_bytes();
-        let surrounding = if fs.field.secret { None } else { Some((Arc::from(fs.field.text()), head as u32, anchor as u32)) };
-        Some(Some(ImeState { item, node: self.w.rows.inner[n as usize], caret, surrounding, multiline: fs.field.multiline, secret: fs.field.secret }))
+        // What surrounds the caret: the whole text of a short field, a window of a long one.
+        let surrounding = if fs.field.secret { None } else { Some(fs.field.surrounding()) };
+        Some(Some(ImeState { item, node: rows.inner[n as usize], caret, surrounding, multiline: fs.field.multiline, secret: fs.field.secret }))
     }
 
     /// Lays out every item marked for layout that is being shown, then brings list rows into
     /// existence; repeats while that creates new work (rows built this turn are laid out this
     /// turn).
     fn layout(&mut self) {
+        // Multi-line fields owing rows are looked at again (C-131).
+        if !self.w.area_fields.is_empty() {
+            self.w.touch_owing_fields();
+        }
         // Lists owing rows (C-123) are laid out again so this step builds the next ones; a list
         // whose item is not laid out owes nothing.
         if self.w.lists_owe() {
@@ -856,7 +878,7 @@ impl Content {
         }
         for _ in 0..4 {
             let items: Vec<ItemId> = self.w.layout_dirty.drain().collect();
-            if items.is_empty() {
+            if items.is_empty() && self.w.area_touched.is_empty() {
                 break;
             }
             let mut created = false;
@@ -885,6 +907,11 @@ impl Content {
                 for l in lists {
                     created |= crate::list::materialise(&mut self.w, l);
                 }
+            }
+            // Multi-line fields that changed, moved or were scrolled bring the rows of what can
+            // be seen of them into existence (C-131).
+            for f in std::mem::take(&mut self.w.area_touched) {
+                created |= crate::field_rows::materialise(&mut self.w, f);
             }
             if created {
                 self.w.flush();
@@ -1055,7 +1082,7 @@ impl Content {
     /// Whether deferred work can be done now: an item to build, or list rows owed (C-123), which
     /// the next turn builds.
     pub fn deferred_due(&self) -> bool {
-        self.items_due() || self.w.lists_owe()
+        self.items_due() || self.w.lists_owe() || self.w.fields_owe()
     }
 
     /// When the next waiting item's dwell ends.

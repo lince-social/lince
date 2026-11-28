@@ -1262,6 +1262,107 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   (the C-110 and C-117 tests, `load access_text`). With a screen reader attached the cost stays
   until a label's layout is kept for its runs (C-117's follow-up). Tests unchanged in substance.
 
+## Round 11
+
+- **C-131 — A field's text is paragraphs, each laid out on its own; a multi-line field shows each
+  as a row** (main's first item of round 11, from Records' measurement: a key typed in a long
+  description cost time linear in the text — 1.55 ms a key at 6 KB, 17.2 ms at 58 KB, about 0.3 µs
+  a byte; `05b` §5, `02c` §7.2 "Caret, selection, IME"). Every field was Parley's `PlainEditor`
+  over the whole text: an edit laid the whole buffer out again (shaping included), the committed
+  text was copied and compared whole to find the splice, and the field's one chunk — every glyph
+  of the text — was encoded again. **Reading:** a field's text is a sequence of paragraphs, one
+  per hard line (`text::area::Area`); it is the one engine of every field (a single-line field is
+  one paragraph), and `PlainEditor` is gone from the crate's code.
+  - **The text** is one string changed in place by each edit (`String::replace_range`: the tail
+    moves, nothing is copied whole), with the paragraphs as byte ranges of it; the input method's
+    preedit is never part of it, so the committed text and an edit's splice are exact without
+    comparing two texts.
+  - **Layout** is per paragraph, with Parley, and lazy: an edit lays out the paragraph it is in; a
+    paragraph nobody asks for holds only a height, estimated from its length (half an em a Latin
+    character) until it was laid out once at the width. A paragraph is laid out *with the line
+    break that ends it*, so a caret before the break, a selection through it and the word rules at
+    a paragraph's two ends are Parley's own; the empty line Parley lays after that break is left
+    out of the paragraph's height, and a place there is the next paragraph's start.
+  - **The caret and the selection** are places (paragraph, byte, the side they lean to). Inside a
+    paragraph every move is Parley's cursor rule on that paragraph's layout — clusters, words,
+    visual lines, bidirectional text, the preedit — and across paragraphs: a cluster step at a
+    paragraph's end goes to the next one's start (and back); a line move from a paragraph's last
+    line goes to the next one's first at the same x, kept through a run of moves; a word move and
+    Ctrl+Backspace go on through the break as Parley's walk does in one layout (to the left past
+    leading spaces to the break above; to the right to the start of the paragraph below). The
+    affinities after each kind of edit are Parley's (after a Backspace the caret leans forward,
+    after an insertion back, a forward Delete keeps it and the x of a run of line moves).
+  - **Rows** (`field_rows`, multi-line fields): each paragraph the field shows is a chunk owner
+    under the field's node (`NodeKind::Para`), so a key draws its paragraph again and nothing
+    else, and the paragraphs below one that gained a line are moved by their transforms. The
+    field's own chunk holds its box and the selection, under the rows; the caret is one more
+    owner above them, so a caret that moves is a new transform and no drawing. Only the
+    paragraphs near what can be seen of the field have rows: the part of the field inside the
+    boxes that clip it and the scroll containers that hold it, at the offsets the Stage reports
+    (`UiEvent::Scroll`, now kept for plain scroll nodes too: `World::scroll_offsets`), with a
+    margin of one such window on each side (at most 2,000 px). Rows that come in are built within
+    the step's budget, those in view first (C-123's rule: `World::fields_owe`). A height that
+    changes above what a scroll container shows — an estimate becoming a measurement — is
+    reported to it (`ScrollAdjust` for a plain scroll node: `World::scroll_adjusts`), so what is
+    read does not move. The field keeps its meaning for the tools: its node is as tall as its text
+    and scrolls in whatever holds it; no tool changes. A single-line field has no rows: its one
+    paragraph is drawn by the field's own chunk, as before.
+  - **The caret is brought into view** when input moves it (a key, the input method, a press) or
+    the keyboard brings the focus (`World::scroll_into_view` of the caret's node); select all
+    leaves the view where it is. Before, a caret typed past a scroll container's edge stayed out
+    of sight (a gap).
+  - **Undo** (C-125) is unchanged: it works on splices, and the field reports each edit's splice
+    exactly. **The input method** composes inside a paragraph; its preedit is drawn underlined in
+    that paragraph's row; what surrounds the caret is given whole for a text of at most 4,000
+    bytes and as a window around the caret for a longer one (`Field::surrounding`; the Stage does
+    not read it yet). **Assistive technology** gets the text runs of the paragraphs that have
+    rows, each with its break, the caret and the selection among them; a key sends its
+    paragraph's runs again and names the others (`Area::access_runs`); the run Parley makes for
+    the empty line after a break is left out, except the one that is the text's last, empty line.
+    A multi-line field's node is a `MultilineTextInput` and carries no copy of the whole text (its
+    runs are its text); the test protocol's `Access::values` still holds every field's text.
+  **Why paragraphs with Parley, and not the code view's line model or the label's word path:**
+  the code view's lines are monospace cells with no wrapping — a field's text is proportional,
+  wrapped, in any script, with an input method composing in it; Parley already answers every
+  question about a caret in such a paragraph, and a paragraph is the unit it lays out
+  independently (line breaking and shaping never cross a hard break), so a paragraph laid out
+  alone is a slice of the whole text's layout. The word path (cached words, about ten times faster
+  per byte) would need its own cluster, caret and selection rules and still fall back to Parley
+  for other scripts and for a preedit: two engines to keep exact. **Exactness** is tested against
+  the old engine, kept for tests only (`text::whole::Whole`: `PlainEditor` over the whole text with
+  the field's former key mapping): `text::area::tests::paragraphs_agree_with_one_layout_of_the_whole_text`
+  drives both with the same random keys (typing, Enter, Backspace and Delete with and without
+  Ctrl, arrows with Shift and Ctrl, Home and End, select all, cut), presses (one, two and three,
+  with Shift), input-method events, pastes, outside splices, replaced texts and width changes —
+  three widths of a multi-line field and a single-line field — and compares after every one the
+  text, the caret and the anchor, the caret's rectangle, every selection and preedit rectangle
+  and every glyph (four seeds in the suite, `LINCE_AREA_SEEDS` for more; 400 seeds — 840,000
+  inputs — ran once on the multi-line widths, 60 with the single-line field). **Deviations from
+  one layout of the whole text, deliberate:** (1) a paragraph's lines stand on whole pixels from
+  its own top, so a line can sit one pixel from where the whole layout put it, and a multi-line
+  field's height is a whole number of pixels; (2) a paragraph's scripts are resolved on its own:
+  punctuation at a paragraph's start no longer takes the script of the paragraph above (Parley's
+  itemization let it through the break, which split a shaping run there); (3) a paragraph's base
+  direction is its own; (4) a key that deletes while the input method composes ends the
+  composition first (Parley edited the preedit as if it were text; an input method keeps the keys
+  while it composes); (5) an edit that puts back what it took is no change of text and no step of
+  the history — as before, where comparing the two texts found nothing; a splice names the bytes
+  it changed, where the comparison could name an equal neighbour (two line breaks in a row).
+  **Figures** (fast profile, the stage double, **not under the lock** — a first look on the
+  night of 27 November while another build ran; the owner's order of 28 November ended measuring
+  before the locked run): Records' cases, one binary with the old engine and the new one — a key
+  in a 6 KB body 1,870 µs → 22 µs, in a 58 KB body 21,350 µs → 47 µs (the key's handling 15 µs,
+  layout 1 µs, encoding and publication 30 µs, of which about 20 µs were two copies of the text
+  for the test protocol, since removed); `load field_long` at 58 KB: a key 45–80 µs, an arrow key
+  17 µs, Enter about 120 µs, the Backspace that joins about 200 µs, opening about 1.1 ms in four
+  or five steps (the longest about 0.5–0.6 ms), a 58 KB paste about 1.1 ms (the longest step
+  about 0.6 ms), select all then a key about 85 µs. **What stays linear in the text:** the text
+  session's own copy moved in place and the cell's overlay value made again (`Arc<str>`, one copy
+  per edit, a few µs at 58 KB). **What stays linear in a paragraph:** Parley lays a paragraph out
+  whole; a key in a 500-byte paragraph cost about 320 µs in that first look (about 0.6 µs a byte
+  with its drawing), so one paragraph of 1 KB or more is over the 0.5 ms step — the word path as
+  the layout of plain paragraphs, or a layout that resumes at the edited line, is the follow-up.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

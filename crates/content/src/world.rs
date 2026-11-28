@@ -70,6 +70,8 @@ pub struct FieldState {
     /// The text before the newest undo or redo, and which it was (true: an undo), while nothing
     /// else changed the field: a reset to that text is that step refused (RV56).
     pub before_history: Option<(String, bool)>,
+    /// A multi-line field's rows: the paragraphs that have a node, and its caret's (C-131).
+    pub rows: Option<crate::field_rows::FieldRows>,
 }
 
 /// A chunk owner: a node that has its own chunk and inner node (an item root, a list row, an
@@ -404,6 +406,17 @@ pub struct World {
     pub(crate) previews: crate::previews::Previews,
     /// Scroll containers that share one offset ([`World::share_scroll`]).
     pub scroll_groups: crate::scroll::ScrollGroups,
+    /// The multi-line fields of each item: they show their paragraphs as rows (C-131).
+    pub(crate) area_fields: FxHashMap<ItemId, smallvec::SmallVec<[NodeIdx; 1]>>,
+    /// Those to look at this turn: changed, laid out, scrolled, or owing rows.
+    pub(crate) area_touched: Vec<NodeIdx>,
+    /// Those that owe rows to the next steps (C-123).
+    pub(crate) area_owed: Vec<NodeIdx>,
+    /// The offsets of plain scroll nodes as the Stage last reported them, by inner slot.
+    pub(crate) scroll_offsets: FxHashMap<u32, f32>,
+    /// What changed height above what a plain scroll node shows, for its next update:
+    /// (content y, change).
+    pub(crate) scroll_adjusts: FxHashMap<NodeIdx, Vec<(f32, f32)>>,
 }
 
 /// What the Program runs at the end of a turn in which tool code ran ([`World::on_turn_end`]).
@@ -538,6 +551,9 @@ impl Host for World {
         }
         let item = self.rows.item[n as usize];
         let parent = self.rows.parent[n as usize];
+        if let Some(o) = self.owners.get(&n) {
+            self.scroll_offsets.remove(&o.slot);
+        }
         if let Some(o) = self.owners.remove(&n)
             && let Some(it) = self.items.get_mut(&item)
         {
@@ -552,7 +568,17 @@ impl Host for World {
                 self.items_dirty.insert(item);
             }
         }
-        self.fields.remove(&n);
+        if self.fields.remove(&n).is_some_and(|fs| fs.rows.is_some())
+            && let Some(v) = self.area_fields.get_mut(&item)
+        {
+            v.retain(|f| *f != n);
+            if v.is_empty() {
+                self.area_fields.remove(&item);
+            }
+            self.area_owed.retain(|f| *f != n);
+            self.area_touched.retain(|f| *f != n);
+        }
+        self.scroll_adjusts.remove(&n);
         self.paints.remove(&n);
         self.strokes.remove(&n);
         self.image_node_released(n);
@@ -667,6 +693,11 @@ impl World {
             term_rows: FxHashMap::default(),
             term_screens: FxHashMap::default(),
             scroll_tos: FxHashMap::default(),
+            area_fields: FxHashMap::default(),
+            area_touched: Vec::new(),
+            area_owed: Vec::new(),
+            scroll_offsets: FxHashMap::default(),
+            scroll_adjusts: FxHashMap::default(),
             term_tables: FxHashMap::default(),
             term_changed: Vec::new(),
             term_stats: Default::default(),
@@ -1030,6 +1061,24 @@ impl World {
         self.owners.get(&n).map_or(0, |o| o.slot)
     }
 
+    /// A chunk-owner row of `kind` under `parent`, before its child `before`, owned by scope
+    /// `s`: a row made later than the scope that built its parent (a multi-line field's
+    /// paragraph, C-131). Its parent places it; it takes no part in layout, hit testing or the
+    /// accessibility tree.
+    pub(crate) fn owner_node_before(&mut self, parent: NodeIdx, before: NodeIdx, kind: NodeKind, s: crate::reactive::ScopeId) -> NodeIdx {
+        let item = self.rows.item[parent as usize];
+        let (lid, vid) = (self.styles.intern_layout(LayoutStyle::default()), self.styles.intern_visual(Visual::NONE));
+        let n = self.rows.alloc(kind, item, lid, vid);
+        self.make_owner(n);
+        self.rows.insert_before(parent, n, before);
+        self.rows.mark(parent, dirty::STRUCT);
+        self.own_node_in(s, n);
+        self.paint_dirty.insert(n);
+        self.moved_owners.insert(n);
+        self.stats.nodes_built += 1;
+        n
+    }
+
     fn make_owner(&mut self, n: NodeIdx) {
         let slot = self.enc.alloc_inner();
         self.rows.inner[n as usize] = slot;
@@ -1330,9 +1379,20 @@ impl World {
         if let Some(s) = self.fields.get(&n).map(|f| f.changed) {
             self.notify(s);
         }
-        self.rows.mark(n, dirty::MEASURE);
-        self.layout_dirty.insert(self.rows.item[n as usize]);
-        self.paint_dirty.insert(n);
+        if self.fields.get(&n).is_some_and(|f| f.rows.is_some()) {
+            // A multi-line field: the paragraphs that changed are drawn again, the others moved
+            // if a height changed, and layout runs only then (C-131).
+            crate::field_rows::sync(self, n);
+        } else {
+            // A single-line field is one paragraph drawn by the field's own chunk: laid out and
+            // drawn again whole. What its paragraphs report is for rows; nothing reads it here.
+            if let Some(fs) = self.fields.get_mut(&n) {
+                let _ = fs.field.area_mut().take_changes();
+            }
+            self.rows.mark(n, dirty::MEASURE);
+            self.layout_dirty.insert(self.rows.item[n as usize]);
+            self.paint_dirty.insert(n);
+        }
         self.sem_dirty.insert(n);
         if self.focus.is_some_and(|f| f.1 == n) {
             self.ime_dirty = true;
@@ -1462,6 +1522,11 @@ impl World {
                 // pointer.
                 fs.field.focused = true;
                 fs.field.caret_to_end(text);
+                // The keyboard brought the focus: the caret is brought into view (a press puts
+                // it where it pressed, which is in view).
+                if by_keyboard {
+                    self.reveal_caret(n);
+                }
                 self.field_changed(n);
             }
         }

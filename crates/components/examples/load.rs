@@ -714,6 +714,101 @@ fn stream_reply() -> String {
     format!("A streamed reply's growing paragraph, 200 updates of a word: {}", out.join("; "))
 }
 
+/// A long multi-line field on a text session, in a scroll container 280 px tall (a Record
+/// description's editor; Records' finding of 27 November: a key cost 0.3 µs per byte of the text;
+/// C-131): opening it, a key at its end and at its start, the arrows, Enter and the Backspace that
+/// joins, select all then a key, and a large paste — each with Content's time per event, where a
+/// turn spends it, and its longest step (`05ai` §6: at most 0.5 ms).
+fn field_long() -> String {
+    use lince_content::text::keys::keysym;
+    use lince_content::vocab::Mods;
+    let body_of = |blocks: usize| {
+        let mut body = String::new();
+        for k in 0..blocks {
+            if k % 10 == 0 {
+                body.push_str(&format!("## Section {k}\n\n"));
+            } else {
+                body.push_str(&format!("Paragraph {k}, *some* text.\n\n"));
+            }
+        }
+        body
+    };
+    // One paragraph of `bytes` of prose after the short ones: what a key costs in it.
+    let prose = |blocks: usize, bytes: usize| {
+        let mut body = body_of(blocks);
+        let sentence = "A paragraph of ordinary prose, long enough to wrap over several lines of the editor. ";
+        body.push_str(&sentence.repeat(bytes.div_ceil(sentence.len())));
+        body
+    };
+    let mut out = Vec::new();
+    for (name, body) in [("6 KB", body_of(200)), ("58 KB", body_of(2_000)), ("58 KB ending in a 500-byte paragraph", prose(2_000, 500)), ("58 KB ending in a 2 KB paragraph", prose(2_000, 2_000))] {
+        let mut d = double([1280.0, 800.0]);
+        d.w().store_patch(&Patch { record: 7, rev: 1, field: 2, value: Value::Text(body.clone().into()) });
+        d.w().add_item(1, "Editor", Rc::new(|w: &mut World, _, root| {
+            let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(280.0)).scroll_y(), Visual { fill: rgba(255, 255, 255, 255), ..Visual::NONE });
+            let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, ink(14.0), FieldBinding::Cell { record: 7, field: 2 }, true);
+            w.semantics(f, Semantics { role: Role::TextInput, name: Some("Body".into()), ..Default::default() });
+            if let Some(fs) = w.fields.get_mut(&f) {
+                fs.field.max_chars = 65_536;
+            }
+        }));
+        d.steps.clear();
+        let c0 = d.content_ns;
+        d.place(1, [0.0, 0.0], [520.0, 400.0], Lod::Live);
+        d.pump();
+        let open = ((d.content_ns - c0) as f64 / 1e3, d.steps.iter().copied().max().unwrap_or(0) as f64 / 1e3);
+        d.attach();
+        let ed = d.find(Role::TextInput, "Body").expect("the editor");
+        d.focus = Some(1);
+        d.w().set_focus(Some(ed));
+        d.pump();
+        // A run of one kind of event: Content's time per event (median, p95, max), the longest
+        // step any of them took, and the medians of where the turns spent it — the event's own
+        // handling, the dependents, layout, encoding and publication.
+        let series = |d: &mut StageDouble, n: usize, f: &dyn Fn(&mut StageDouble, usize)| -> String {
+            let (mut t, mut longest) = (Vec::new(), 0.0f64);
+            let mut parts = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+            for k in 0..n {
+                d.steps.clear();
+                let (c0, r0) = (d.content_ns, d.c.records.len());
+                f(d, k);
+                d.pump();
+                let total = (d.content_ns - c0) as f64 / 1e3;
+                let us = |a: u64, b: u64| b.saturating_sub(a) as f64 / 1e3;
+                let (dep, lay, enc) = d.c.records.get(r0..).unwrap_or(&[]).iter().fold((0.0, 0.0, 0.0), |(a, b, c), r| (a + us(r.t_handlers, r.t_flush), b + us(r.t_flush, r.t_layout), c + us(r.t_layout, r.t_publish)));
+                for (v, x) in parts.iter_mut().zip([(total - dep - lay - enc).max(0.0), dep, lay, enc]) {
+                    v.push(x);
+                }
+                t.push(total);
+                longest = longest.max(d.steps.iter().copied().max().unwrap_or(0) as f64 / 1e3);
+            }
+            let (m, p95, max) = spread(t);
+            let [h, dp, l, e] = parts.map(|v| spread(v).0);
+            if n == 1 { format!("{m:.1} µs (longest step {longest:.1})") } else { format!("median {m:.1} µs, p95 {p95:.1}, max {max:.1}, longest step {longest:.1} (handling {h:.1}, dependents {dp:.1}, layout {l:.1}, encoding {e:.1})") }
+        };
+        let letter = |k: usize| ((b'a' + (k % 26) as u8) as char).to_string();
+        let end = series(&mut d, 40, &|d, k| d.type_keys(&letter(k)));
+        let home = series(&mut d, 1, &|d, _| d.key(keysym::HOME, Mods(Mods::CTRL), None));
+        let start = series(&mut d, 40, &|d, k| d.type_keys(&letter(k)));
+        let right = series(&mut d, 20, &|d, _| d.key(keysym::RIGHT, Mods(0), None));
+        let down = series(&mut d, 20, &|d, _| d.key(keysym::DOWN, Mods(0), None));
+        let enter = series(&mut d, 5, &|d, _| d.key(keysym::RETURN, Mods(0), None));
+        let back = series(&mut d, 5, &|d, _| d.key(keysym::BACKSPACE, Mods(0), None));
+        let len = d.c.w.field_text(ed).map_or(0, str::len);
+        let all = series(&mut d, 1, &|d, _| d.key(keysym::LOWER_A, Mods(Mods::CTRL), None));
+        let over = series(&mut d, 1, &|d, _| d.type_keys("x"));
+        assert_eq!(d.c.w.field_text(ed), Some("x"), "select all, then a key, leaves the key");
+        d.clipboard = vec![("text/plain;charset=utf-8".into(), Arc::from(body.as_bytes()))];
+        let paste = series(&mut d, 1, &|d, _| d.key(keysym::LOWER_V, Mods(Mods::CTRL), None));
+        assert_eq!(d.c.w.field_text(ed).map(str::len), Some(body.len() + 1), "the paste landed whole");
+        out.push(format!(
+            "{name} ({len} bytes): opened in {:.1} µs (longest step {:.1}); a key at the end {end}; Ctrl+Home {home}; a key at the start {start}; Right {right}; Down {down}; Enter {enter}; Backspace joining {back}; select all {all}; then a key {over}; the text pasted back {paste}",
+            open.0, open.1
+        ));
+    }
+    format!("A long multi-line field on a text session: {}", out.join("\n    "))
+}
+
 /// 1,000 cards that show their Record's description as Markdown blocks: Content time per card
 /// built, memory per card.
 fn markdown_cards() -> String {
@@ -1261,7 +1356,7 @@ type Scenario = (&'static str, fn() -> String);
 fn main() {
     // `load [name…]` runs only the scenarios whose names contain one of the words.
     let only: Vec<String> = std::env::args().skip(1).collect();
-    let scenarios: [Scenario; 22] = [
+    let scenarios: [Scenario; 23] = [
         ("list_scroll", list_scroll),
         ("long_document", long_document),
         ("typing_alone", typing_alone),
@@ -1281,6 +1376,7 @@ fn main() {
         ("markdown_document", markdown_document),
         ("markdown_open", markdown_open),
         ("stream_reply", stream_reply),
+        ("field_long", field_long),
         ("markdown_cards", markdown_cards),
         ("summary_pictures", summary_pictures),
         ("thumbs_from_live", thumbs_from_live),

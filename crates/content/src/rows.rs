@@ -30,6 +30,9 @@ pub enum NodeKind {
     Scroll,
     /// A virtualising list: only rows near the viewport exist.
     List,
+    /// A paragraph of a multi-line field: its glyphs, drawn from the field's layout of it
+    /// (`field_rows`, C-131).
+    Para,
 }
 
 /// Change propagation bits (`02a` §3.1).
@@ -405,6 +408,29 @@ impl Rows {
             self.first[p] = child;
         }
         self.last[p] = child;
+        self.dirty[p] |= dirty::STRUCT;
+    }
+
+    /// Inserts `child` among `parent`'s children just before `before` (when `before` is not a
+    /// child of `parent`: at the end).
+    pub fn insert_before(&mut self, parent: NodeIdx, child: NodeIdx, before: NodeIdx) {
+        if before == NIL || self.parent.get(before as usize).copied() != Some(parent) {
+            return self.append(parent, child);
+        }
+        let (p, c, b) = (parent as usize, child as usize, before as usize);
+        if self.inner[c] == NONE || matches!(self.kind[c], NodeKind::Scroll | NodeKind::List) {
+            self.boundary[c] = self.content_boundary(parent);
+        }
+        let prev = self.prev[b];
+        self.parent[c] = parent;
+        self.prev[c] = prev;
+        self.next[c] = before;
+        self.prev[b] = child;
+        if prev != NIL {
+            self.next[prev as usize] = child;
+        } else {
+            self.first[p] = child;
+        }
         self.dirty[p] |= dirty::STRUCT;
     }
 

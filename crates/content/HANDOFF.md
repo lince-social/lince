@@ -7,6 +7,120 @@ and `crates/components` (the built-in tools on it). Decisions are in
 [`../components/PORTING.md`](../components/PORTING.md). The design is the clean-room reference
 in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`–`04d`, `05*`).
 
+## Round 11 (2026-11-27 to 28): what changed, what is untested, what is parked
+
+**Changed** (C-131, [`DECISIONS.md`](DECISIONS.md); main's first item, from Records' finding that a
+key in a long description cost its whole text — 17 ms at 58 KB):
+
+- **A field's text is paragraphs** (`src/text/area.rs`, `Area`): one string changed in place, a
+  paragraph per hard line, each laid out with Parley on its own and only when asked; the caret and
+  the selection are places (paragraph, byte) moved by Parley's rules inside a paragraph and by the
+  module's own across them. It is the engine of every field (`src/text/field.rs` is the thin part
+  around it: the filter and the limit, held input, the keys); `PlainEditor` is used by nothing but
+  the tests' reference (`src/text/whole.rs`, the old field).
+- **A multi-line field shows its paragraphs as rows** (`src/field_rows.rs`, `NodeKind::Para`): a
+  chunk owner per paragraph near what can be seen, the selection in the field's own chunk, the
+  caret a node above the rows; rows follow the scroll container that holds the field
+  (`World::scroll_offsets`, `scroll_adjusts`) and are built in steps (`World::fields_owe`). A key
+  lays out and draws one paragraph; an arrow key draws nothing. The caret is brought into view
+  when input moves it. A single-line field is one paragraph drawn by the field's own chunk.
+- **For the tools nothing changes** in what they call. `Field::editor` is gone (nothing used it);
+  `Field::area()` gives the paragraphs; a multi-line field's AccessKit role is
+  `MultilineTextInput`, and its node carries no value (its runs are its text; `Access::values`
+  still holds every field's text for the test protocol).
+- For Elements: `ShellEvent::{TileGroup, Switcher}`, `World::{tab_strip, activate, join_tile}`,
+  `vocab::{Placed, SwitchEntry, SwitcherEvent}` (4bfdd1b9, dacb9f33).
+
+**Tested, and when.** On the night of 27 November, with the engine behind a switch: the
+comparison with the old engine (`text::area::tests`, 840,000 random inputs once), five tests on
+the stage double (`tests/field_rows.rs`), the whole content and components suites with every
+field on the new engine, and Records' and Boards' suites. **Not run since** (the owner's order of
+28 November: compile checks only): the last edits — the switch and the old path removed, the
+field rewritten around the one engine, the test reference moved to `whole.rs`, `Access::values`
+restored for fields, `World::area_owed`, a lint fix in `field_rows::materialise`. Everything
+compiles (`cargo check --tests --examples` of content, components, the tool crates, lince-next;
+clippy clean on content and components). **Run first:** `cargo test -p lince-content
+-p lince-components`, then controls' and tools-workspace's suites (they read fields' values; they
+failed on a mistake of mine since fixed, and were not run again), then Life's `castle` and
+`castle_cards_null_stage` (two tests about card sizes failed once that night in a run with other
+workstreams' edits in the tree; they hold no field, and I could not look further).
+**Not measured under the lock.** Unlocked first figures are in C-131 (a key in a 58 KB body
+21 ms → 47 µs). `examples/load.rs` has the scenario (`load field_long`); the binaries kept from
+before the change are `target/next-content/bins/{records-measure,load}-before-c131`.
+
+**Known limits.** A key costs its paragraph: Parley lays a paragraph out whole, about 320 µs a
+key in a 500-byte paragraph in the first look, so one paragraph of 1 KB or more is over the
+0.5 ms step. A field with a maximum height and a clip (Boards' composer) is still not clipped to
+its box and does not scroll itself. The first step of opening a 58 KB field was 0.5–0.6 ms in the
+first look (the item's build, the paragraphs' split and the first rows in one step).
+
+**Not done, with what I found** (the performance items main listed after the field):
+- *One Parley layout per label while a screen reader is attached* (C-117): not written. Keeping
+  the Parley layout made for a label's runs and drawing from it saves only the word path's own
+  layout (1–2 µs of about 16 µs a label); the 10 µs is Parley itself. The real saving is runs made
+  from the word path's data — each shaped word keeping its clusters' lengths and advances — with no
+  Parley layout at all for plain text. That is a design to measure, not a small change.
+- *A composition's template released when no item uses it* (C-116): not written. It needs: a
+  count of the items holding a `Doc` (`composition.rs`: `ItemState::doc`, `CompositionStore::docs`),
+  the template's slot in `World::templates` freed for reuse only when no `Instance` names it, the
+  document's `checked` signal (made in the root scope) and the logic's kept values dropped, and a
+  job still checking the document finding it gone. I was not sure of the last two without tests.
+- *A label layout that resumes at its last line when its text only grew*, and *the cost of one
+  very long paragraph*: not started.
+
+## Parked by the owner's change of scope (28 November): not started, with what was agreed
+
+The owner's order of 28 November: wrap up the frontend's performance refactor; nothing outside it
+unless it is a big bug. These three were in round 11's queue and are **not built**:
+
+1. **Markdown links that can be opened, and `![[target]]` blocks** (Records' DE30–DE38 and
+   DE57–DE68). The shape was agreed with Records on 27 November ("land it like that"); nothing of it
+   is in the tree. Whoever builds it should keep to it, or agree a change with Records:
+   - **Parsing:** `Block.links: Arc<[Link]>`, `Link { range: Range<u32> /* bytes of Block.text */,
+     target: Arc<str> }`, ascending. Forms: `[text](target)`, `<address>`, `[[target]]`,
+     `[[Title|target]]` (shows Title), `@slug` (letters, digits, `-`, `_`; not after a letter, a
+     digit or `_`; the target is the slug without `@`, the text keeps it). None in code or escaped
+     text. Targets are raw (Records does DE35's trimming and the lookup). `BlockKind::Embed {
+     target }` for `![[target]]` and `![[Title|target]]`: a block of its own; the paragraph around
+     it is split into the text before and the text after. A link's target is part of the block's
+     identity (id, equality), so a changed target makes its row again.
+     pulldown-cmark 0.13.6 has `Options::ENABLE_WIKILINKS`: `[[a|b]]` comes as `Tag::Link {
+     link_type: WikiLink { has_pothole }, dest_url: a }` with `b` as its text, and `![[…]]` as
+     `Tag::Image` with the same link type; it honours escapes and code spans. The product's order
+     is the other way round (Title first), so take both parts from the tag's source range and
+     split at the first `|`. `@slug` is not pulldown's: scan a leaf's text when it is finished,
+     leaving out code spans, existing links and an `@` whose source has an odd run of backslashes
+     before it.
+   - **Rows:** a hooks struct, the old signatures kept —
+     `MdHooks { on_task: Option<TaskFn>, on_link: Option<LinkFn>, embed: Option<EmbedFn>,
+     links_navigate: bool }`, `LinkFn = Rc<dyn Fn(&mut World, NodeIdx /* the link's node */,
+     &Block, &Link)>`, `EmbedFn = Rc<dyn Fn(&mut World, NodeIdx /* parent */, &Block, &str)>`
+     (built in the row's own scope: what it subscribes to ends when the row goes);
+     `World::markdown_with`, `md_block_with`, `md_block_owned_with`, `markdown_list_with`;
+     `md_block_update` keeps its signature and keeps a row's links working.
+   - **On screen:** each link a real node, a child of its paragraph's label: `Role::Link` (new),
+     its name the link's text, the target as its description and as its tooltip when it differs;
+     one Tab stop per link, Enter or Space opens; the focus ring around the link's text, line by
+     line when it wraps; hit regions over the link's text only, pointer cursor (a press elsewhere
+     in the paragraph is not taken); `MdLook.link` colour and an underline; struck text a real line
+     through it; links inside table cells too. Without `on_link` links show but take nothing;
+     without `embed` an Embed block shows its target as a link line.
+   - **How (designed, not written):** the text layer reports where marked byte ranges landed —
+     `text::Mark { range, line, colour }` on a text node, `TextLayout.marks: Vec<MarkRect { mark,
+     line, x0, x1 }>` filled by the word path (cuts at mark boundaries, as colour spans cut) and by
+     Parley's selection geometry on its path; the encoder draws the underlines from them; a link's
+     node (`World::mark_node(label, mark)`) is placed by layout's pass 5 over its mark, and the hit
+     map and the focus ring take one rectangle per line from it. Nothing is cut or laid out for a
+     hover: the cursor and the tooltip are the Stage's. `colours()` in `markdown.rs` should flatten
+     overlapping inline spans with links first (a link inside strong text loses its colour today).
+2. **The clipboard's remaining forwards** (shell's wire: `ShellRequest::Paste { item, seq, mimes }`
+   is in — shell made the edits in `world.rs` and `harness.rs`; `World::card_anchors` is in, by
+   shell). Left: the stage double reading the request's `mimes` instead of `World::paste_mimes`;
+   the primary selection (`SetPrimary { id, mimes }`, `PastePrimary { item, seq, mimes }`): a field
+   whose selection becomes non-empty offers it, a middle press in a field pastes it.
+3. **The Protein Area through `Tools::declare`** (the Program still adds Protein Areas with
+   `add_item`; the one-line move makes an Area seen only as a summary place its cards).
+
 ## Round 10 (2026-11-27, from 20:18): what is added
 
 - **Runs** (C-122, queue item 1, agreed with Life; the adapter side is the Program's, told and
@@ -758,7 +872,15 @@ files (2 ignored).
   not follow the item's size yet (`Session::resize` exists; nothing calls it on `Configure`); no
   scrollback (`05k`: the Stage owns scrolling back).
 
-## Next steps, in order (after round 10, 2026-11-27)
+## Next steps, in order (after round 11, 2026-11-28)
+
+1. Run the suites named in round 11's section above (nothing was run after the last edits), and
+   measure the field under the lock (`load field_long`, Records' `measure`).
+2. The performance items of round 11 that are not done (above): runs from the word path, a label
+   layout that resumes, a composition's template released, a long paragraph's cost.
+3. The parked items (above), when the owner opens them again.
+
+## Next steps after round 10 (kept for reference)
 
 Round 10 did the queue's items 1–5 (C-122 runs, C-123 list steps, C-124 kept rows, C-125 field
 undo, C-126 recut, C-127 pasted pictures, C-128 streamed blocks) and C-129 (input in order), C-130

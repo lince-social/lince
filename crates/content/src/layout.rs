@@ -82,16 +82,17 @@ pub fn text_layout(w: &mut World, n: NodeIdx, wrap: f32) -> Arc<TextLayout> {
     l
 }
 
-fn field_measure(w: &mut World, n: NodeIdx, wrap: Option<f32>) -> (f32, f32) {
+/// A field's natural width (`wrap` none: its text with no soft break taken) or its height at
+/// wrap width `wrap`.
+fn field_measure(w: &mut World, n: NodeIdx, wrap: Option<f32>) -> f32 {
     let World { fields, text, .. } = w;
-    match fields.get_mut(&n) {
-        Some(f) => {
-            if let Some(wr) = wrap {
-                f.field.set_width(wr);
-            }
-            f.field.measure(text)
+    match (fields.get_mut(&n), wrap) {
+        (Some(f), Some(wr)) => {
+            f.field.set_width(wr);
+            f.field.height(text)
         }
-        None => (0.0, 0.0),
+        (Some(f), None) => f.field.natural_width(text),
+        (None, _) => 0.0,
     }
 }
 
@@ -110,7 +111,7 @@ pub fn nat_w(w: &mut World, n: NodeIdx) -> f32 {
         _ => {
             let content = match w.rows.kind[i] {
                 NodeKind::Text => text_layout(w, n, f32::INFINITY).max_content,
-                NodeKind::Editable => field_measure(w, n, None).0,
+                NodeKind::Editable => field_measure(w, n, None),
                 NodeKind::List => 0.0,
                 _ => match w.image_width(n) {
                     Some(pw) => pw,
@@ -281,7 +282,7 @@ pub fn nat_h(w: &mut World, n: NodeIdx) -> f32 {
             let inner_w = (width - pad_x(&l)).max(0.0);
             let content = match w.rows.kind[i] {
                 NodeKind::Text => text_layout(w, n, inner_w).height,
-                NodeKind::Editable => field_measure(w, n, Some(inner_w)).1,
+                NodeKind::Editable => field_measure(w, n, Some(inner_w)),
                 NodeKind::List => 0.0,
                 _ => match w.image_aspect(n) {
                     Some(a) => inner_w * a,
@@ -431,7 +432,14 @@ pub fn place(w: &mut World, n: NodeIdx, resized: bool) {
     let l = style(w, n);
     let b = w.rows.lbox[i];
     match w.rows.kind[i] {
-        NodeKind::Text | NodeKind::Editable => return,
+        NodeKind::Text => return,
+        NodeKind::Editable => {
+            // A multi-line field's rows go to their paragraphs' tops (C-131).
+            if w.rows.first[i] != crate::rows::NIL {
+                crate::field_rows::place(w, n);
+            }
+            return;
+        }
         NodeKind::List => {
             crate::list::place_rows(w, n);
             return;

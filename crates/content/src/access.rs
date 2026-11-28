@@ -61,7 +61,8 @@ pub struct Access {
     pub updates: Vec<TreeUpdate>,
     built: bool,
     pub nodes_sent: u64,
-    /// Values of nodes with a value (fields), for `Wait::Value`.
+    /// Values of nodes with a value, for `Wait::Value` and tests: a field's text (while the test
+    /// protocol is attached), a slider's text, a combo box's choice, a label's text.
     pub values: FxHashMap<NodeIdx, Arc<str>>,
     /// AccessKit node id → row and its version, for actions from assistive technology.
     by_id: FxHashMap<u64, (NodeIdx, u32)>,
@@ -233,7 +234,9 @@ impl Access {
             let World { fields, text, .. } = w;
             if let Some(fs) = fields.get_mut(&n) {
                 let seq = &mut self.run_seq;
-                fs.field.access_runs(text, &mut update, &mut node, || {
+                // Of a multi-line field, the paragraphs that have rows (C-131).
+                let paras = fs.rows.as_ref().map(|v| v.range());
+                fs.field.access_runs(text, paras, &mut update, &mut node, || {
                     *seq += 1;
                     NodeId(RUN_BASE | *seq)
                 }, origin);
@@ -301,7 +304,9 @@ impl Access {
     fn node(&mut self, w: &World, n: NodeIdx) -> Node {
         self.by_id.insert(node_id(w, n).0, (n, w.rows.ver[n as usize]));
         let sem = w.rows.semantics.get(&n).cloned().unwrap_or_default();
-        let mut node = Node::new(ak_role(sem.role));
+        // A multi-line field (its paragraphs are rows, C-131) says so.
+        let rows = sem.role == Role::TextInput && w.fields.get(&n).is_some_and(|f| f.rows.is_some());
+        let mut node = Node::new(if rows { accesskit::Role::MultilineTextInput } else { ak_role(sem.role) });
         let name: Option<Arc<str>> = match sem.role {
             // A field's name is its static label; its text is its value.
             Role::TextInput => sem.name.clone(),
@@ -311,11 +316,17 @@ impl Access {
             node.set_label(&**nm);
         }
         if sem.role == Role::TextInput {
-            let v = w.fields.get(&n).map(|f| Arc::<str>::from(f.field.text())).unwrap_or_else(|| Arc::from(""));
-            if !sem.secret {
-                node.set_value(&*v);
+            // A single-line field's text is its value. A multi-line field's text is its runs —
+            // those of the paragraphs it shows — and its node carries no second copy of the
+            // whole text at every key.
+            let text = w.fields.get(&n).map_or("", |f| f.field.text());
+            if !sem.secret && !rows {
+                node.set_value(text);
             }
-            self.values.insert(n, if sem.secret { Arc::from("") } else { v });
+            // The test protocol reads every field's value from here (`Wait::Value`, tests).
+            if self.test {
+                self.values.insert(n, Arc::from(if sem.secret { "" } else { text }));
+            }
         } else if let Some(v) = &sem.value {
             // A control that is not a text field states its value (a slider's text, a choice).
             node.set_value(&**v);

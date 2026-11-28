@@ -298,7 +298,7 @@ impl Encoder {
 
 /// Selection highlight and caret colours of fields.
 const SELECTION: u32 = crate::style::rgba(80, 140, 255, 90);
-const CARET: u32 = crate::style::rgba(30, 90, 220, 255);
+pub(crate) const CARET: u32 = crate::style::rgba(30, 90, 220, 255);
 
 /// The glyph list of a chunk, grouped by font instance (C6.5).
 fn glyph_uses(uses: &mut Vec<(u32, u32)>) -> Option<GlyphUses> {
@@ -467,10 +467,22 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 return;
             };
             let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
+            if let Some(view) = &fs.rows {
+                // A multi-line field (C-131): its paragraphs are rows of their own and its caret
+                // a node above them; its own chunk holds the selection, under the rows.
+                let (first, last) = view.range();
+                if fs.field.focused && first <= last {
+                    for s in fs.field.area_mut().selection_drawn(first, last) {
+                        let r = [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]];
+                        out.push(Prim::rect(Kind::Rect, r, SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(r[0], r[1], r[2], r[3]));
+                    }
+                }
+                return;
+            }
             let tl = fs.field.layout(text);
             let st = fs.field.style;
             if fs.field.focused {
-                for s in fs.field.selection() {
+                for s in fs.field.selection(text) {
                     out.push(Prim::rect(Kind::Rect, [o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]], SELECTION, 0, StyleId(0), slot, clip), Rect::from_xywh(o[0] + s[0], o[1] + s[1], s[2] - s[0], s[3] - s[1]));
                 }
             }
@@ -490,17 +502,58 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             }
             out.has_text |= !tl.glyphs.is_empty();
             // The preedit is underlined, not yet part of the field (`02c` §7.2).
-            for r in fs.field.preedit() {
+            for r in fs.field.preedit(text) {
                 let u = [o[0] + r[0], o[1] + r[3] - 1.5, r[2] - r[0], 1.5];
                 out.prims.push(Prim::rect(Kind::Rect, u, st.colour, 0, StyleId(0), slot, clip));
                 out.bounds = out.bounds.union(&Rect::from_xywh(u[0], u[1], u[2], u[3]));
             }
             if fs.field.focused
-                && let Some(c) = fs.field.caret()
+                && let Some(c) = fs.field.caret(text)
             {
                 let cr = [o[0] + c[0], o[1] + c[1], (c[2] - c[0]).max(1.5), c[3] - c[1]];
                 out.prims.push(Prim::rect(Kind::Rect, cr, CARET, 0, StyleId(0), slot, clip));
                 out.bounds = out.bounds.union(&Rect::from_xywh(cr[0], cr[1], cr[2], cr[3]));
+            }
+        }
+        NodeKind::Para => {
+            // A paragraph of a multi-line field (C-131): its glyphs from the field's layout of
+            // it, and the input method's preedit underlined.
+            let field = w.rows.parent[i];
+            let World { fields, text, .. } = &mut *w;
+            let Some(fs) = fields.get_mut(&field) else {
+                return;
+            };
+            let Some(k) = fs.rows.as_ref().and_then(|v| v.para_of(n)) else {
+                return;
+            };
+            let st = fs.field.style;
+            let a = fs.field.area();
+            if !a.laid(k) {
+                return;
+            }
+            let mut glyphs: smallvec::SmallVec<[(lince_wire::FaceId, u16, f32, f32); 96]> = smallvec::SmallVec::new();
+            a.glyphs(text, k, |face, gid, x, y| glyphs.push((face, gid, x, y)));
+            let mut inst = FontInsts::new(st.size);
+            for &(face, gid, x, y) in &glyphs {
+                let Some((gs, visible)) = text.glyph_slot(face, gid) else {
+                    continue;
+                };
+                let fi = inst.of(text, face);
+                if !visible || fi == NONE {
+                    continue;
+                }
+                let gp = [pos[0] + x, pos[1] + y];
+                out.prims.push(Prim::glyph(gp, gs, fi, st.colour, slot, clip));
+                out.bounds = out.bounds.union(&Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
+                out.uses.push((fi, gs));
+            }
+            out.has_text |= !glyphs.is_empty();
+            let mut under: Vec<[f32; 4]> = Vec::new();
+            a.preedit_in_para(k, &mut under);
+            for r in under {
+                let u = [pos[0] + r[0], pos[1] + r[3] - 1.5, r[2] - r[0], 1.5];
+                out.prims.push(Prim::rect(Kind::Rect, u, st.colour, 0, StyleId(0), slot, clip));
+                out.bounds = out.bounds.union(&Rect::from_xywh(u[0], u[1], u[2], u[3]));
             }
         }
         _ => {}

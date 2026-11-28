@@ -51,7 +51,12 @@ pub fn todo(def: TodoDef) -> Builder {
   own chunk and transform node (list rows, anything that moves or changes alone); `w.label`
   (fixed text, shaped once per distinct word); `w.bound_label(parent, l, style, |w| text)` (an
   effect keeps it current); `w.field(parent, l, v, style, FieldBinding, multiline)` (an editor;
-  `FieldBinding::Cell { record, field }` edits a Record field through its text session).
+  `FieldBinding::Cell { record, field }` edits a Record field through its text session). A
+  multi-line field is as tall as its text: put it in a scroll container (`NodeKind::Scroll`, a
+  fixed or filled height, `.scroll_y()`) to bound it. It keeps its text as paragraphs (C-131): a
+  key lays out and draws the paragraph it is in, only the paragraphs near what the container
+  shows exist as rows, and the caret is brought into view when input moves it — a long text
+  costs what is seen of it. Raise `max_chars` (4,096 by default) for a long text.
 - **Layout**: `LayoutStyle` (`dir`, `size: [Sizing; 2]` with `Fixed`, `Fit`, `Fill(weight)`,
   `min`, `max`, `padding`, `gap`, `align`, `overflow`: `Visible`, `Clip`, `Scroll`). Layout
   never reads position, camera or scroll offset. The item root is `Fill` on both axes; a

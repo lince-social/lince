@@ -16,12 +16,14 @@
 //!
 //! Sound ([`audio`]): one mixer for the process, whose device callback sets the clock of every
 //! source it plays, so pictures follow what is heard; cues and recordings are clips; a
-//! microphone is acquired once and shared by everything that listens.
+//! microphone is acquired once and shared by everything that listens. Cameras ([`camera`]): one
+//! acquisition per camera, shared by its previews and recognisers, released with the last.
 
 #![forbid(unsafe_code)]
 #![warn(missing_debug_implementations)]
 
 pub mod audio;
+pub mod camera;
 pub mod error;
 pub mod exchange;
 pub mod ffmpeg;

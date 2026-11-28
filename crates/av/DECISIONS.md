@@ -261,6 +261,30 @@ workstream's part lands; **reading**: a choice between possible readings.
   microphone stopping (what it had is kept, then the reason is told). A take is a `Clip`: the
   sound library's WAV files are the tools' (`sound/library.rs`, reused as it is).
 
+## Cameras (`src/camera.rs`)
+
+- **MD-27 — One acquisition per camera: a thread that gives each frame to every consumer**
+  (`05l` §3; the hand-off's step 6). `Cameras::camera(index)` is the same acquisition for the
+  same index. A viewer is a stream like any other (`Camera::preview` gives the `StreamSource`
+  for an image slot): each frame captured is copied into the memory of every viewer that is
+  shown and has a memory at home, with its capture time on the camera's clock (the time since
+  it first opened), so the latch shows the newest and a viewer that is late misses frames and
+  never queues them. A recogniser gets copies (`Camera::frames`): the newest frame, scaled by
+  the nearest pixel to the size it asked for, as RGB on memory of its own that it gives back;
+  a frame it did not take is replaced, so recognition sees the present and the frame path never
+  waits for it. Frames are RGBx from the device (`nokhwa` decodes into the acquisition's one
+  buffer), at most 4 Mpx as the product had it.
+- **MD-28 — The camera is on only while a consumer needs frames** (the owner's priority; `05l`
+  §3: "released when its last consumer goes"). A consumer is a recogniser, or a viewer that is
+  shown or was within the last two seconds (the stream's rest, MD-7, so a pan back costs
+  nothing). With every viewer at rest and no recogniser the device is released and the thread
+  sleeps on its wake with no timer; with no consumer left the thread ends, and the next
+  consumer starts one. A camera that fails says why (`CameraEvent::Failed`, `CameraState`) and
+  is opened again only when a consumer is added or `Camera::retry` is called: never in a loop.
+  The system's cameras are `camera::system::System` behind the `device` feature (`nokhwa`
+  0.10.11, as the lock has it); `NullCameras` generates frames that name themselves, paced or
+  given one by one by a test's `CameraPump`.
+
 ## Tests
 
 - **MD-14 — Time in tests is a virtual clock; decoders are real** (as the Stage's DS-79). The

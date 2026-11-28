@@ -11,9 +11,10 @@ description = "Media on the new interface core: one media thread per source, fra
 # Content never wait on anything here.
 
 [features]
-# The system's audio devices (`cpal`), behind the trait of `audio::device`. Off by default: tests
-# and measurements use the null device and never open a real one; the Program turns it on.
-device = ["dep:cpal"]
+# The system's devices: its audio outputs and inputs (`cpal`) and its cameras (`nokhwa`), behind
+# the traits of `audio::device` and `camera`. Off by default: tests and measurements use the null
+# devices and never open a real one; the Program turns it on.
+device = ["dep:cpal", "dep:nokhwa"]
 
 [dependencies]
 lince-wire = { path = "../wire" }
@@ -22,6 +23,7 @@ gif = "=0.14.2"
 rtrb = "=0.3.5"
 rustix = { version = "=1.1.6", features = ["event", "fs", "pipe", "process", "time"] }
 cpal = { workspace = true, optional = true }
+nokhwa = { version = "=0.10.11", default-features = false, features = ["input-native"], optional = true }
 
 [dev-dependencies]
 # Tests only: the reference GIF decoder the compositor is checked against, and the virtual

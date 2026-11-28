@@ -49,7 +49,7 @@ pub struct Entry {
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
 /// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
 /// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
-pub const KINDS: [Entry; 14] = [
+pub const KINDS: [Entry; 15] = [
     Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
     Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
     Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
@@ -65,6 +65,8 @@ pub const KINDS: [Entry; 14] = [
     Entry { kind: crate::records::DROPDOWN, name: "Dropdown Sand", description: "Single or multiple choices", size: [660.0, 640.0], group: StoreGroup::Castles },
     Entry { kind: crate::records::CASTLE, name: "Record Castle", description: "Find a Record by its properties, or create one with the values you enter.", size: [560.0, 680.0], group: StoreGroup::Castles },
     Entry { kind: crate::records::PROTEIN, name: "Protein Castle", description: "Build a query and browse live results.", size: lince_tools_records::protein::SIZE, group: StoreGroup::Castles },
+    // The Relation Castle (`records`, RL1): an Area of Influence, placed by `records::relation_area`.
+    Entry { kind: crate::records::RELATION, name: "Relation Castle", description: "Connected Records pull toward one another, settle around their spawn center and repel overlapping cards.", size: crate::records::RELATION_SIZE, group: StoreGroup::Castles },
 ];
 
 /// A tool crate wired into the Program (P-69): the saved scene's native kinds it builds, which of
@@ -353,6 +355,10 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
 /// kind the store does not offer.
 pub fn add_item(w: &mut World, kind: &str) -> bool {
     let Some(e) = KINDS.iter().find(|e| e.kind == kind) else { return false };
+    // The Relation Castle is an Area of Influence, not a native item (`records`, RL2).
+    if kind == crate::records::RELATION {
+        return add(w, vec![crate::records::relation_area()]);
+    }
     let n = NewItem { placement: adding::new_placement(Content::Native { kind: Text::from(e.kind) }, [0.0, 0.0], e.size, e.name), area: None, settings: starting_settings(e.kind) };
     add(w, vec![n])
 }

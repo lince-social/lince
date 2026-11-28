@@ -39,6 +39,11 @@ pub const EXTENSIONS: &str = "records.extensions";
 pub const DROPDOWN: &str = "records.dropdown";
 pub const CASTLE: &str = "records.record-castle";
 pub const PROTEIN: &str = "records.protein-castle";
+/// The store's "Relation Castle" (RL1–RL9): no native kind of its own — choosing it places an
+/// Area of Influence ([`relation_area`]).
+pub const RELATION: &str = "records.relation-castle";
+/// The Area the Relation Castle places is this large (RL2).
+pub const RELATION_SIZE: [f32; 2] = [1_200.0, 1_200.0];
 
 /// The workspace setting that says its default elements were seeded (it has none).
 pub const SEEDED: &str = "records.seeded";
@@ -147,6 +152,26 @@ pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) -> Rc<Installed> {
         });
     });
     installed
+}
+
+/// What the store's "Relation Castle" places (RL2, RL5, RL7–RL10): a circular Area named "Relation
+/// Castle" whose Protein, every Record of the Cell (at most 100) with its links of every kind in
+/// both directions, shows as a relation view: the graph layout on, an arrow per link between two
+/// members.
+pub fn relation_area() -> NewItem {
+    let placement = crate::adding::new_placement(Content::Area, [0.0, 0.0], RELATION_SIZE, "Relation Castle");
+    let mut area = lince_scene::Area::new(placement.pid);
+    area.shape = lince_scene::Shape::Ellipse;
+    let query = serde_json::json!({
+        "source": "record",
+        "where": [{ "all": [] }],
+        // An include is applied only when its field is asked for.
+        "fields": ["head", "quantity", "kind", "links"],
+        "include": { "links": { "kinds": ["*"], "direction": "both", "depth": 1 } },
+        "limit": 100
+    });
+    let settings = vec![(Text::from(AREA_PROTEIN), Value::Text(Text::from(query.to_string().as_str()))), (Text::from("area.layout"), Value::Text(Text::from("relation")))];
+    NewItem { placement, area: Some(area), settings }
 }
 
 /// Opens a Protein Castle as the query editor of item `owner` (PC72 changed), holding the
@@ -413,6 +438,15 @@ mod tests {
         assert_eq!(saved[0], (Text::from(PROTEIN_NAME), Value::Text(Text::from("Open tasks"))));
         assert_eq!(saved[1], (Text::from(PROTEIN_SLUG), Value::Text(Text::from(""))));
         assert!(matches!(&saved[2], (k, Value::Text(q)) if &**k == PROTEIN_QUERY && q.contains("kind_eq")));
+        // The Relation Castle is an Area, never a native kind (RL2): a round Area whose Protein
+        // asks for every link.
+        assert!(!is_kind(RELATION));
+        let relation = relation_area();
+        assert!(matches!(relation.placement.content, Content::Area) && relation.placement.natural == RELATION_SIZE);
+        assert!(matches!(relation.area.as_ref().map(|a| &a.shape), Some(lince_scene::Shape::Ellipse)));
+        let def = crate::tools::protein_def_of("Relation Castle", |key| relation.settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v), 1, crate::fixtures::CARD).expect("a Protein Area");
+        assert_eq!(def.view, lince_components::protein::View::Relation);
+        assert!(def.arrows && def.query.contains(r#""kinds":["*"]"#));
         // A Dropdown Sand saves its schema and its choice field (RX69, RX73).
         let dropdown = Kind::Extensions(ExtensionsDef { record: Some(9), sub: 1, schema: Some(42), scope: Scope::Dropdown { field: Some("f_aisle".into()) } });
         let saved = settings_of(&dropdown, None, (false, false));

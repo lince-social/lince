@@ -529,7 +529,7 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<ProteinState>, save
     let s = st.clone();
     kit::named_button(w, header, "Stop", STOP, move |w| stop(w, &s));
     let s = st.clone();
-    kit::named_button(w, header, "Saved…", SAVED, move |w| library(w, &s, item, saved));
+    kit::named_button(w, header, "Saved…", SAVED, move |w| library(w, &s, saved));
     let s = st.clone();
     kit::named_button(w, header, "Save", SAVE, move |w| save(w, &s));
     // The removal is one undo step of the Stage's (PC82 changed: undone, not asked).
@@ -835,13 +835,16 @@ fn filter(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, predicate: &Value
             // Choosing "Any" or "All" renames the list's key: its controls are noted under the
             // group's own path, which stays.
             let children = format!("{path}/{key}");
+            // The layout has no wrapping rows: the two buttons get a line of their own, so a
+            // nested group's controls stay inside the form's width.
+            let adds = kit::row(w, group, 10.0);
             if let Some(start) = query::filters(source).first() {
                 let c = children.clone();
-                button(w, line, cx, &children, Press::named("Add a condition"), move |q| query::append(q, &c, query::condition(start)));
+                button(w, adds, cx, &children, Press::named("Add a condition"), move |q| query::append(q, &c, query::condition(start)));
             }
             if depth < query::NEST_OFFERED && query::nested(source) {
                 let c = children.clone();
-                button(w, line, cx, &children, Press::named("Add a nested group"), move |q| query::append(q, &c, json!({"all": []})));
+                button(w, adds, cx, &children, Press::named("Add a nested group"), move |q| query::append(q, &c, json!({"all": []})));
             }
             for (index, child) in value.as_array().into_iter().flatten().enumerate() {
                 let item = boxed(w, group);
@@ -939,7 +942,8 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
         return;
     }
     caption(w, parent, "Sorting", 18.0);
-    let head = kit::row(w, parent, 8.0);
+    // One line each: together they are wider than the form.
+    let head = kit::column(w, parent, 2.0);
     let clock = cx.st.scope == Scope::Clock;
     if !clock {
         let start = offered[0];
@@ -1066,23 +1070,25 @@ pub fn saved_query() -> Arc<str> {
 const SAVED_ROW: f32 = 30.0;
 
 /// "Open saved Proteins" (PC63, PC66): shows the list, or closes it without loading.
-fn library(w: &mut World, st: &ProteinState, item: ItemId, saved: SubId) {
+fn library(w: &mut World, st: &ProteinState, saved: SubId) {
     if w.peek(st.library).unwrap_or(false) {
         w.set(st.library, false);
         w.unsubscribe(saved);
         return;
     }
-    let fields: Arc<[FieldId]> = ["head", "slug", "body"].iter().filter_map(|n| w.schema.id(n)).collect();
-    w.open_query(item, saved, saved_query(), SubDemand { live: true, window: 0..u32::MAX, fields, keys_only: false });
     w.set(st.library, true);
     say(w, st, LOADING_SAVED);
 }
 
 /// The saved Proteins in the form's place (PC63–PC65): one button per Protein, its title or
 /// "Protein", its slug as tooltip; the list is live.
-fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, _item: ItemId, saved: SubId) {
+fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId, saved: SubId) {
     caption(w, parent, SAVED_PROTEINS, 18.0);
     let (head, slug, body) = (w.schema.id("head"), w.schema.id("slug"), w.schema.id("body"));
+    // The list's query belongs to the castle: opened with the list, resumed when the castle is
+    // built again while the list shows, ended when the list closes (PC64 changed).
+    let fields: Arc<[FieldId]> = [head, slug, body].into_iter().flatten().collect();
+    w.open_query(item, saved, saved_query(), SubDemand { live: true, window: 0..u32::MAX, fields, keys_only: false });
     let s = st.clone();
     let rows: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
         let record = w.memo(move |w| {
@@ -1245,7 +1251,7 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
         Arc::from(format!("{n} rows"))
     });
     w.semantics(count, Semantics { role: Role::Label, name: Some("Rows".into()), ..Default::default() });
-    let buttons = kit::row(w, parent, 12.0);
+    let buttons = kit::column(w, parent, 2.0);
     let s = st.clone();
     kit::button(w, buttons, "Change presentation…", move |w| present(w, &s, item));
     let s = st.clone();

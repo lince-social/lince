@@ -10,20 +10,19 @@ tables at its end, one per round); how it does it, and every departure from the 
 
 Workstream `records` (from 27 November); coordinator `main`. Message content is Boards' (RE-3).
 
-## State (28 November, the end of round 3)
+## State (28 November, round 4: the port to completion — code only, nothing of round 4 was run)
 
 | Tool | Prefix | State |
 | --- | --- | --- |
 | The full Record view | RV | **core built, tested, measured** (`src/view.rs`): one live query, loading / missing / closed / invalid states, the title through its text session, the identity row, filled properties, the toolbar and accordion, title-only per Record, one-line properties that save as they change, the three arrangements, named events, "Delete this Record", the assignee picker (`src/assign.rs`). Parts of other tools through the keys of `lince-tool-hosts` (RE-19): Boards' assertion editor, date picker (beside Start and Due), threads; Life's work timer and work logs. Round 3: undo and redo in the one-line properties and the assignees (RV56, RE-26), the title-only and accordion choices saved by the Program (RV82, RE-31). Measured in rounds 1 and 3 (`DECISIONS.md` "Measurements"). Not yet: extension columns, the application-window header, the Fiote variant |
 | Record extensions | RX | **the Extension Editor's core** (`src/ext.rs`), round 1; round 2: writes carry the schema's revision, presets show their names; round 3: **schema editing** (`src/schema.rs`, RE-33, RE-34: "New schema", "Edit schema", fields, choices, preset assertions, saved whole through `RecordAction::SaveSchema`), **the picker** (`src/pick.rs`, RE-35: "Browse Records", a preset's "Choose …"), the Record opened by a typed reference (RE-36), **the Dropdown Sand** (RE-39: the editor narrowed to one choice field, its own store kind). Not yet: extension columns (RE-18) |
 | Record creation and search | RC | **the Record Castle built and tested** (`src/create.rs`, RE-22–RE-25): the form "Find or create a Record", the matches of one windowed query in a popup under Title or Slug (Up, Down, Enter, Escape), assignee and work-log rows, the hosted draft assertion editor, "Create" through `RecordAction::Create` (the Record shown in place), "Cancel"; round 3: the matches kept while their query is issued again, a press on a match with the keyboard handed back (RE-28, RE-29), "100 of N matches shown" (RE-37), "Date / time" through Boards' `DateChoice` (RE-38). Not yet: the Command variant, Area defaults, conditions on assertions and rows |
-| The relation Castle | RL | parity list (arrows and graph layout already in `components::protein`) |
-| The Protein Castle | PC | parity list |
-| The description | DE | **core built** (`src/description.rs`), round 1; round 3: the body cut again only around an edit (RE-27). Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…" |
-| The source view | SV | parity list |
-| Information, inspection, the influence report | IF, IN, IR | parity lists; edit-panel parts hosted by Elements' panel through keys of `lince-tool-hosts`: Information's hook is approved (next step 6), the other two are not designed |
+| The relation Castle | RL | **the store entry** (round 4): "Relation Castle" places a round Area whose Protein asks for every Record's links and shows as a relation view (the Program's `records::relation_area`; arrows and the graph layout are `components::protein`'s). Its colour rules exist as a model with its checks and evaluation (`src/relation.rs`, RE-51; tests written, never run). Not yet: the labels on arrows (the Stage's edges carry none), the rules' editor and the colours shown (next step 2) |
+| The Protein Castle | PC | **built** (round 4, `src/protein.rs`, `src/query.rs`, `src/runs.rs`; RE-40–RE-49): the form (source, filters, sorting, aggregate, fields, included data, limit) under the product's control names, the checks before running or saving, Run and Stop through a run, the results as one continuous list, saved Proteins, Save, "Change presentation…", and the editor of another item's query ("edit-query"). Tests written, never run: `query::tests` (8), `protein::tests` (3), `runs::tests` (1), `tests/protein.rs` (4: the mandatory case's steps on the stage double) |
+| The description | DE | **core built** (`src/description.rs`), round 1; round 3: the body cut again only around an edit (RE-27). Not yet: links, pictures' sources and limits, Mermaid, stored assets, transclusion, "Draw…", "Transclude…"; the wgsl fence's live preview (`description/shader*`) is a render agent's (`main`, 28 November) |
+| The source view, information, inspection, the influence report | SV, IF, IN, IR | **not this crate's any more** (`main`, 28 November): a new agent builds them in `crates/tools-insight`. Their parity lists stay in `PARITY.md` |
 
-**In lince-next**, all committed: the tools installed and saved (`crates/next/src/records.rs`, b0602326:
+**In lince-next** (round 4: the kind `records.protein-castle` with its store entry and settings — name, slug and query as typed —, the events "edit-query" (one editor per owner), "query-run" (a Protein Area's query saved) and "present-protein" (a Protein Area of the castle's query), the store entry "Relation Castle"; the adapter's Protein run and `SaveProtein`), and from the rounds before, all committed: the tools installed and saved (`crates/next/src/records.rs`, b0602326:
 Records saved by uid, RE-20), the Extension Editor, the Dropdown Sand and the Record Castle in the store,
 "open-record" / "edit-extensions"; the parts of other tools through the tool-hosts keys (883e0ffb); the adapter
 (`crates/next/src/adapter/records.rs`, RE-21, 05997438); the `records.record-castle` kind and its store
@@ -124,37 +123,58 @@ deleted; `target/next-records/measure/` keeps the results. The first build of th
 one. The scripts of rounds 2 and 3 in the session's temporary directory are no longer needed:
 `scripts/commit.sh` and `scripts/snapshot.sh` replace them.
 
+## Tracking (from 28 November)
+
+The owner counts old files, not ledger lines: `.agents/port-chunks.md` (git-ignored; its nine
+rules). This workstream's modules are `protein_castle`, `relation_castle`, `full_record`,
+`record_extensions` (chunk 1) and `description` (chunk 2). A file is ticked when what it gives the
+user is in the new code, wired into lince-next and compiling. Ticked so far: `protein_castle.rs`,
+`protein_castle/ui.rs`, `record_extensions/feeds.rs`, `record_extensions/persistence.rs`,
+`description/markup/retention.rs`. `description/shader*` stays unticked and untouched.
+`relation_castle*` stays unticked: its store entry is built, its colour rules are a model only.
+
+## Waits on others
+
+- **The backend** (deferred): nothing the Protein Castle needs is missing. A connection state for
+  Content ("No Cell connection", "Connection closed · results may be stale": PC39, PC48) does not
+  exist; a refused run or save shows the adapter's reason.
+- **Elements** (`crates/tools-workspace`): "Configure Protein" on a selected Protein Area (EM28) is
+  what emits "edit-query" for an Area; until then only Boards' Assertion Castle emits it, and the
+  castle from the store stands alone. The Areas page of the edit panel is where the relation colour
+  rules' editor belongs (RL55); it does not exist yet.
+- **Boards**: its assertion view's query is its own typed text, not a Protein of its subscription,
+  so an editor opened on it starts from a new Protein and its "Run" only emits "query-run"
+  (`protein::QueryRun`): Boards must hear it to take the query.
+- **Content** (no active agent): link targets and a link callback in `content::markdown`, one Tab
+  stop per link, the wiki forms and `![[target]]` (step 6 of `crates/content/HANDOFF.md`): not small,
+  so not added here; DE30–DE38 and DE57–DE68 wait for it. Extension columns need a field kind in
+  the template card (RX70–RX72). Rule colours on a relation view's cards need a colour per card
+  instance in `components::card`, and per-edge colours and labels in `World::set_edges`.
+- **The Program's drive file** for the owner's mandatory Protein case can now be written: place a
+  Protein Area, emit "edit-query" with its item, then drive the names of `05am` §3
+  (`tests/protein.rs` does the same on the stage double).
+
 ## Next steps, in order
 
-1. **Measured in round 3** (the view, the castle, the editor and its schema form: `DECISIONS.md`).
-   Measure again when Content's field no longer handles its whole text per key.
-2. **RX**: extension columns (RX70–RX72, RV48: needs a field kind in Content's template card; then the
-   panel "Add extension column", RX3, and RX27's list of every field).
-3. **The rest of RC**: conditions on assertions and rows (RC27–RC29: extend `RecordQuery::Find` and the
-   adapter's `found`), Area defaults (RC53: the Program knows the Areas at a castle's position: a hook
-   it fills), the Command variant (RC2, RC3, RC11, RC26, RC68–RC71).
-4. **RV**: the application-window header, the Fiote variant, extension columns.
-5. **DE**: links (DE30–DE38) and transclusion (DE57–DE68) wait for Content's next round — asked on
-   27 November and queued as step 6 of `crates/content/HANDOFF.md` (d4e2c8d8): link targets kept in
-   `Block`, a link callback beside `on_task`, one Tab stop per link, the wiki forms, `![[target]]` as a
-   block the host builds. With it: a slug or identity is looked up with `RecordQuery::Reference` and
-   opened with "open-record"; an address goes to the source view by a named event. Then pictures'
-   sources and limits, Mermaid, "Draw…", "Transclude…".
-6. **Information** (IF1–IF54), the next tool: a page of the edit panel. Its hook is approved by `main`
-   (28 November), to apply with the tool's own commit under main's one-off in `crates/tools-workspace`
-   (Elements is paused; that crate's suite green, a note in its HANDOFF):
-   - `crates/tool-hosts/src/lib.rs`: a key `pub struct InformationPage(pub Rc<dyn Fn(&mut World, NodeIdx)>);`
-     (`(world, page)` builds the page's rows under the panel's page);
-   - `crates/tools-workspace/src/edit.rs`, `build_page`: `Tab::Information => { if let Some(p) =
-     w.ext::<lince_tool_hosts::InformationPage>().map(|k| (*k).clone()) { (p.0)(w, page); } }` (today
-     the arm `Tab::Customization | Tab::Information | Tab::Areas => {}` leaves that page empty), and
-     `lince-tool-hosts = { path = "../tool-hosts" }` in its `Cargo.toml`;
-   - the Program installs the key where it installs the Record tools (`crates/next/src/records.rs`).
-   What the page needs from the adapter (not designed yet): the Cell's information service (version,
-   commit, address, folders, dates, the update phase and the last check: `crates/cell/src/information.rs`,
-   `crates/utils/src/self_update.rs`) as one computed row, with actions for "Check for updates", the
-   automatic toggle, "Download and restart" and "Save and restart"; and sync activity (IF26–IF41:
-   `engine::sync_service`, `store::sync_activity`) as pushed rows instead of the product's 3 s polling.
-7. **Inspection and the influence report** (IN, IR): read their parity against the edit panel
-   (`crates/tools-workspace/src/edit.rs`, `model.rs`) and design their hooks the same way; then the
-   **relation and Protein castles** (RL, PC) beyond what the Protein Area covers, and **SV**.
+1. **Run what round 4 wrote** when testing is allowed again: `scripts/cargo.sh test -p
+   lince-tools-records`, and `test -p lince-next --bin lince-next -- records`.
+2. **RL**: the colour rules' model, checks and evaluation are in `src/relation.rs` (RE-51). Left:
+   (a) their editor (RL55–RL69; `relation::Rule::card`/`link` and `Condition::new` are what its
+   "Add" buttons start from, `relation::valid` its status line) as a hosted part of the edit
+   panel's Areas page (a key in `crates/tool-hosts`, through `main`; the page does not exist
+   yet), the rules saved in the Area's settings (`relation::to_json`) by a named event, as
+   "query-run" saves a query; (b) the inputs: a run of the Area's query with
+   `include.relation_context` and the families `relation::families` names (`RecordsRun::Protein`
+   reports rows as JSON, which is what `relation::evaluate` reads); (c) the colours shown: a
+   colour per card instance in `components::card` and per-edge colours in `World::set_edges`
+   (Content's and the Stage's).
+3. **RX**: extension columns (RX70–RX72, RX3, RX4) once the template card has a field kind for
+   them.
+4. **RV / `full_record`**: the application-window header (RV73–RV77: the window's metadata is the
+   Stage's), the Fiote variant (RV70–RV72), the Command variant of the creation form (RC2, RC3,
+   RC11, RC26, RC68–RC71), conditions on assertions and rows (RC27–RC29), Area defaults (RC53).
+5. **DE**: links and transclusion once Content has the hook; then pictures' sources and limits,
+   stored assets, Mermaid, "Draw…", "Transclude…".
+6. **PC, later**: the presentation panel's preview and undo history when the Protein Area has one
+   (RE-45); a window demand for very large results if the backend's rows ever come as changes
+   (RE-41).

@@ -330,6 +330,87 @@ between possible readings.
   narrows the matches like typed text. A time of day is typed (RE-11). Not shown when the Program
   did not install the key.
 
+## The Protein Castle (PC, round 4: the port to completion, code only)
+
+- **RE-40 — The draft is JSON in the tool; the backend's admission stays the backend's** (gap). A tool
+  cannot depend on the query crates (`05x`), so `query.rs` holds the draft as the JSON the backend
+  reads and ports the product's draft checks (PC36–PC37) on that JSON. The backend's own admission
+  rules and its parser's errors (PC38) come back when the query is run or saved: until then such a
+  draft reads "Draft · run to update results".
+- **RE-41 — Results come from a run, not from a subscription** (reading of `05k`: "previews,
+  cancellable"). A Protein's rows are any source's rows and an aggregate's groups: as result rows
+  they would need a field id per property and would share cells between castles. The run
+  (`runs::RecordsRun::Protein`, Content's C-122) reports the query with its meanings resolved, then
+  each result that differs, whole and shared by reference; only the rows in view are formatted.
+  Deviations: no window demand reaches the backend (the backend computes the whole result as it did);
+  a live run is not one of the four previews (it would hold a turn while it waits for data); a
+  result's change is a new result, and a row whose values did not change is not built again
+  (PC42 changed, in the tool instead of in the feed).
+- **RE-42 — The form is built again by part, and the keyboard returns by path and name** (PC12
+  changed). Four parts (name, slug and source; filters; sorting; the rest) each follow a signal of
+  their own; a typed value changes the draft and no row. A press that changes the structure builds
+  its part again and focuses the control at the same query path and name (a moved item's buttons
+  at its new place). Finer than the product's whole form, coarser than `05e` §4's "only the part
+  changed": a condition's rows are not kept across an edit of another condition of the same part.
+- **RE-43 — Result rows are blocks, measured** (deviation from `05k`'s uniform rows): PC53's block —
+  the position, then every property the row has — is kept, in a measured virtual list whose
+  estimate is the row's property count.
+- **RE-44 — An editor issues its owner's subscription again** (PC72–PC78 changed). "edit-query"
+  carries the owner's item; the editor's draft is the Protein of the subscription that item owns
+  (`protein::owner_query`). "Run" resolves meanings, issues that subscription again with the
+  resolved query (`World::subscribe` keeps its owner and demand; an `"arrange"` part is kept) and
+  emits "query-run", which the Program saves as a Protein Area's query. Differences from the
+  product: an edit does not stop the owner (it keeps its results until "Run"); the editor's list
+  shows its own run of the same query, not the owner's rows; "Stop" pauses the owner's
+  subscription; an editor found again after a restart is a castle of its own holding the query it
+  had (PC77, PC78). An owner whose query is not a Protein of its own subscription (Boards'
+  assertion view) hears "query-run" itself: not wired on Boards' side.
+- **RE-45 — "Change presentation…" places a Protein Area through the Program** ("present-protein",
+  PC59–PC62 changed): 640 × 640, 600 units right of the view's centre (the castle's position is the
+  Stage's), named after the Protein; the castle becomes its editor. The presentation panel, its
+  preview and its 20 undo steps are the Protein Area's and are not on the new core: "Undo
+  presentation" removes the Area the castle made and runs again; the refusal over unsaved card
+  edits (PC61) is not checked.
+- **RE-46 — "Remove this Castle from the workspace" asks nothing** (PC82 changed): the removal is one
+  undo step of the Stage's (`World::remove`), as every element that closes itself.
+- **RE-47 — Saving** (PC67–PC70): "Saving…" until the receipt, "Save" still available (the newest
+  save's answer is the one shown). The saved list is not written to ahead of the backend (the
+  changed line's "shown at once in the saved list"): the list is live and gets the row when the
+  backend has it. The form takes the stored query when the backend resolved something in it.
+- **RE-48 — A saved Protein's query is read from its description** (PC64–PC65): the backend writes
+  the query there as JSON (PC68); the `lince.protein` extension the product read has no field in
+  the catalogue.
+- **RE-49 — Buttons are words under the product's names** (PC2, PC18, PC27, PC32–PC33): "Run",
+  "Stop", "Saved…", "Save", "Remove", "Earlier", "Later", "Include", "Exclude" are labels; the
+  accessible names and tooltips are the product's sentences, which the mandatory case finds.
+- **Not built, with why**: "No Cell connection" and "Connection closed · results may be stale"
+  (PC39, PC48, PC63, PC67: Content has no connection state; a refusal is the adapter's reason);
+  the canvas host's "protein" component and its bindings (PC84), the selectors of access control,
+  workspace sync and Demeter's shopping (PC85: theirs, through "edit-query"); the tutorial's markers
+  and practice steps (PC86); the skip report of an invalid saved castle (PC81: an invalid saved
+  query starts as a new Protein's).
+
+## The relation Castle and the extension editor (round 4)
+
+- **RE-50 — The Relation Castle is a store entry that places an Area** (RL1–RL10). No native kind:
+  the Program's `records::relation_area` places a round Area 1,200 × 1,200 whose Protein asks for
+  every Record (at most 100) with its links of every kind in both directions and shows as a
+  relation view; members, the graph layout and an arrow per link between two members are
+  `components::protein`'s. Not carried: the arrows' labels (RL23: the Stage's edges carry no text),
+  the full editable Record card of RL6 (the Area's template card shows title, quantity and kind),
+  the physics switch of RL3 (the Stage's).
+- **RE-51 — Colour rules are evaluated over the backend's rows as JSON, with decimals compared by
+  their digits** (RL39–RL48; `relation.rs`). The product's rule model, checks and evaluation are
+  ported as plain data (the engine-free `styles/preparation.rs`); a tool crate cannot use the
+  backend's exact decimal, and Content's store holds a quantity as a float, so `relation::Decimal`
+  compares a number's digits and the evaluation reads rows as the backend wrote them — the rows
+  a run reports (`runs::ProteinRows`), never cells. A theme colour is its place in `TOKENS`
+  (RL38); resolving it is the theme's. The editor (RL55–RL69) and the colours on cards and
+  arrows are not built: `HANDOFF.md`, next step 2.
+- **RE-52 — "Retry same change" sends the refused write again as it was** (RX9): the write carries
+  the revisions the editor read, so a change the Organ applied meanwhile is refused as stale and
+  never applied twice. "Discard draft" forgets it.
+
 ## Measurements
 
 - **The full Record view, 27 November 11:41** (`examples/measure.rs`, `scripts/measure.sh`; results in

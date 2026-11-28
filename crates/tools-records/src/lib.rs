@@ -28,6 +28,7 @@
 //! | [`pick`] | the picker of Records and concepts (RX66–RX68) |
 //! | [`create`] | Record creation and search: the Record Castle (RC) |
 //! | [`protein`] | the Protein Castle: a query's form, its live results, saved Proteins (PC) |
+//! | [`relation`] | the relation Castle's colour rules: their model, checks and evaluation (RL35–RL53) |
 //!
 //! The Program installs the tools once ([`Records::install`]) and gives each native item the
 //! builder of its kind ([`Records::builder`]); it reads what to save with [`Records::settings`]
@@ -45,6 +46,7 @@ pub mod pick;
 pub mod protein;
 pub mod queries;
 pub mod query;
+pub mod relation;
 pub mod runs;
 pub mod schema;
 pub mod view;

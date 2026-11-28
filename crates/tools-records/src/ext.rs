@@ -27,7 +27,7 @@ use lince_content::vocab::{layer, ItemId, PopupSide};
 use lince_content::world::{Builder, World};
 use lince_controls::popup::{self, PopupDef};
 use serde_json::{json, Map, Value as J};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -271,6 +271,17 @@ fn choice_text(f: &Field, v: Option<&J>) -> String {
 /// whether the schema was attached (RX48).
 type Undo = Option<(u64, Map<String, J>, bool)>;
 
+/// A change as it was sent (RX9): the pair's row, its values field, the write, the values before
+/// it and what its success says.
+#[derive(Clone)]
+struct Retry {
+    row: RecordId,
+    field: FieldId,
+    next: J,
+    before: Values,
+    done: &'static str,
+}
+
 /// What an editor keeps apart from its rows.
 pub struct ExtState {
     /// The Record whose values it edits (RX20, RX21: another can be opened; saved, RX73).
@@ -288,6 +299,9 @@ pub struct ExtState {
     message: Signal<Option<Arc<str>>>,
     /// A change on its way (RX50 changed: the panel stays usable; only the same change waits).
     waiting: Signal<bool>,
+    /// The change the backend refused last, to send again as it was (RX9).
+    retry: RefCell<Option<Retry>>,
+    can_retry: Signal<bool>,
     /// The schema form (RX55–RX65), when one is open.
     pub schema_form: Rc<schema::FormState>,
     /// A schema just saved, chosen before its row arrived (RX63).
@@ -310,7 +324,7 @@ impl ExtStore {
             Scope::Editor => (false, None),
             Scope::Dropdown { field } => (true, field.clone()),
         };
-        self.items.get_or_make(w, item, |w| ExtState { record: w.signal(record), record_name: w.signal(None), lookup: w.own_sub(), chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None), dropdown, field: w.signal(field) })
+        self.items.get_or_make(w, item, |w| ExtState { record: w.signal(record), record_name: w.signal(None), lookup: w.own_sub(), chosen: w.signal(schema), draft: w.signal(Map::new()), undo: w.signal(None), message: w.signal(None), waiting: w.signal(false), retry: RefCell::new(None), can_retry: w.signal(false), schema_form: Rc::new(schema::FormState::new(w)), expecting: Cell::new(None), dropdown, field: w.signal(field) })
     }
 
     /// What an editor saves: its settings with the Record it shows and the schema chosen now
@@ -760,6 +774,7 @@ fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cell
     w.effect(move |w| {
         let can = w.read(writable);
         let has_undo = w.get(s.undo).is_some();
+        let can_retry = w.get(s.can_retry);
         let is_attached = w.read(attached);
         let editable = w.read(schema).is_some_and(|s| s.editable);
         w.untrack(|w| {
@@ -772,8 +787,25 @@ fn form(w: &mut World, item: ItemId, parent: NodeIdx, row: RecordId, cells: Cell
                 let s2 = s.clone();
                 kit::button(w, r, "Discard draft", move |w| {
                     w.set(s2.draft, Map::new());
+                    *s2.retry.borrow_mut() = None;
+                    w.set(s2.can_retry, false);
                     w.set(s2.message, Some(Arc::from("Draft discarded")));
                 });
+                // A refused change can be sent again exactly as it was (RX9): it carries the
+                // revisions the editor read, so one the Organ applied meanwhile is refused as
+                // stale, never applied twice.
+                if can_retry {
+                    let s2 = s.clone();
+                    kit::button(w, r, "Retry same change", move |w| {
+                        if w.peek(s2.waiting).unwrap_or(false) {
+                            return;
+                        }
+                        let again = s2.retry.borrow().clone();
+                        if let Some(c) = again {
+                            write(w, &s2, c.row, c.field, c.next, c.before, c.done);
+                        }
+                    });
+                }
                 if has_undo {
                     let s2 = s.clone();
                     kit::button(w, r, "Undo last change", move |w| undo(w, &s2, row, vf, schema, values));
@@ -1067,9 +1099,16 @@ fn write(w: &mut World, st: &Rc<ExtState>, row: RecordId, vf: FieldId, next: J, 
     w.set(st.waiting, true);
     w.set(st.message, Some(Arc::from("Saving…")));
     let id = w.mutate(row, vf, Value::Text(Arc::from(next.to_string())));
+    *st.retry.borrow_mut() = Some(Retry { row, field: vf, next, before: before.clone(), done });
+    w.set(st.can_retry, false);
     let s = st.clone();
     w.on_receipt(id, move |w, result| {
         w.set(s.waiting, false);
+        // A refused change stays to be sent again (RX9); an applied one is done with.
+        w.set(s.can_retry, result.is_err());
+        if result.is_ok() {
+            *s.retry.borrow_mut() = None;
+        }
         match result {
             Ok(()) => {
                 // The draft goes if it still holds what was sent; the change can be undone.

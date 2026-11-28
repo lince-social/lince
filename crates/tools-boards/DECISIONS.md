@@ -100,6 +100,12 @@ workstream delivers; **reading**: a choice between possible readings.
   delivers no pointer motion to content nodes yet, so a row cannot be dragged inside the view; the buttons
   reorder from the pointer and the keyboard alike (A34 changed: the product had no keyboard reordering).
   Dragging returns when content nodes can receive motion after a press.
+  **28 November: dragging is back** (`assertions/drag.rs`, on Content's held press, `World::on_held`): a
+  press held on a row or its title, past 5 px, shows the 3 px drop line on the row under the pointer and a
+  release moves the row there (A30, A31); a press the Stage cancels changes nothing (A32, without Escape:
+  the Stage owns the press and Content has no way to end it); nothing starts while numbers are being saved
+  (A33). The row under the pointer comes from the rows' fixed height, so a wheel turned during a drag is not
+  followed. The buttons stay for the keyboard. Never compiled or run.
 - **B-18 — Chips stack in a column** (deviation, small). The product's chip box wraps chips into lines;
   Content's rows do not wrap. One chip per line keeps every chip readable; "×" is always shown (Content has no
   hover yet).

@@ -1,9 +1,10 @@
 //! The assertion view, the product's "Assertion Castle" (A1–A45): the Records of a Protein,
 //! ordered by the quantity of one chosen assertion, rearranged by the user and renumbered 1, 2, 3….
 //!
-//! One continuous list where only the rows in view exist (A27 changed); rows move with "Move up"
-//! and "Move down", reachable from the keyboard (A34 changed; pointer dragging inside content
-//! waits for Content to deliver pointer motion, DECISIONS B-17). Renumbering writes every number at
+//! One continuous list where only the rows in view exist (A27 changed); a row is dragged to
+//! another place with the pointer (A30–A33, `drag.rs`, on Content's held press) and moves with
+//! "Move up" and "Move down", reachable from the keyboard (A34 changed, DECISIONS B-17).
+//! Renumbering writes every number at
 //! once, each shown before the backend answers; a refused Record shows its old value again with
 //! the reason in its row (A38, A39 changed). The chosen assertion, the manual order and the
 //! numbers being saved are view state kept apart from the rows ([`State`]).
@@ -119,6 +120,9 @@ struct View {
     edit_query: EventName,
     /// Records the last renumbering wrote.
     total: std::cell::Cell<usize>,
+    /// The row being dragged to another place (A30–A33).
+    drag: Rc<super::drag::RowDrag>,
+    drag_hooks: std::cell::OnceCell<Rc<super::drag::Hooks>>,
 }
 
 /// The distinct numberable assertions among the listed Records, by name then id (A12, A13).
@@ -220,7 +224,21 @@ pub fn view(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, st: Rc<St
         let manual = w.get(s.manual);
         ordered(&l, chosen.as_ref().map(|c| &c.0), &manual)
     });
-    let v = Rc::new(View { st, outbox, listed, order, open_record: w.rt.event_name(OPEN_RECORD), edit_query: w.rt.event_name(EDIT_QUERY), total: std::cell::Cell::new(0) });
+    let drag = Rc::new(super::drag::RowDrag::new(w));
+    let v = Rc::new(View { st, outbox, listed, order, open_record: w.rt.event_name(OPEN_RECORD), edit_query: w.rt.event_name(EDIT_QUERY), total: std::cell::Cell::new(0), drag, drag_hooks: std::cell::OnceCell::new() });
+    // What the row drag asks of the view. The hooks hold the view weakly: the view owns them.
+    {
+        let (count, allowed, moved) = (Rc::downgrade(&v), Rc::downgrade(&v), Rc::downgrade(&v));
+        let _ = v.drag_hooks.set(Rc::new(super::drag::Hooks {
+            count: Rc::new(move |w: &mut World| count.upgrade().map_or(0, |v| w.untrack(|w| w.read(v.order)).map_or(0, |l| l.len()))),
+            allowed: Rc::new(move |w: &mut World| allowed.upgrade().is_some_and(|v| w.peek(v.st.numbering).is_none_or(|n| n.is_empty()))),
+            moved: Rc::new(move |w: &mut World, from: usize, to: usize| {
+                if let Some(v) = moved.upgrade() {
+                    place_row(w, &v, from, to);
+                }
+            }),
+        }));
+    }
     let col = kit::frame(w, root);
     kit::title(w, col, "Assertion Castle");
     let bar = kit::row(w, col, 10.0);
@@ -406,7 +424,22 @@ fn move_row(w: &mut World, v: &View, i: usize, by: isize) {
 }
 
 /// One row (A22–A25): "↕", "N.", the title (opens the Record), the chosen assertion's value
-/// (the number being saved, while it is), "Move up", "Move down", and a refusal's reason.
+/// (the number being saved, while it is), "Move up", "Move down", and a refusal's reason. A
+/// press held on the row or on its title drags it to another place (A30–A33, `drag.rs`).
+/// Takes the row at `from` out and puts it at place `to` of the others (a drop, A31): the
+/// displayed order becomes the manual order.
+fn place_row(w: &mut World, v: &View, from: usize, to: usize) {
+    let Ok(lines) = w.untrack(|w| w.read(v.order)) else { return };
+    if from >= lines.len() || from == to {
+        return;
+    }
+    let mut order: Vec<RecordId> = lines.iter().map(|l| l.record).collect();
+    let record = order.remove(from);
+    order.insert(to.min(order.len()), record);
+    w.set(v.st.manual, order);
+    w.set(v.st.message, Arc::from(MOVED));
+}
+
 fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeIdx {
     let r = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(40.0)).gap(8.0).pad(6.0), Visual::NONE);
     kit::label(w, r, 14.0, kit::MUTED, "↕");
@@ -415,7 +448,11 @@ fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeId
     let v2 = v.clone();
     let from = w.current_scope();
     let v3 = v.clone();
-    kit::text_button(w, r, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| line_at(w, &v2, index).map_or_else(|| Arc::from(""), |(_, l)| l.title), move |w| {
+    let title = kit::text_button(w, r, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| line_at(w, &v2, index).map_or_else(|| Arc::from(""), |(_, l)| l.title), move |w| {
+        // The release that dropped a dragged row opens nothing.
+        if v3.drag.swallowed() {
+            return;
+        }
         if let Some((_, l)) = w.untrack(|w| line_at(w, &v3, index)) {
             w.emit(from, v3.open_record, Rc::new(l.record));
         }
@@ -450,3 +487,6 @@ fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeId
     w.semantics(r, Semantics { role: Role::ListItem, ..Default::default() });
     r
 }
+    if let Some(hooks) = v.drag_hooks.get() {
+        super::drag::install(w, r, &[r, title], index, &v.drag, hooks);
+    }

@@ -217,6 +217,9 @@ pub struct Handlers {
     pub paste: Option<(Arc<[Arc<str>]>, PasteHandler)>,
 }
 
+    /// What hears a press held on the control: its start, the pointer's travel, its end
+    /// (`World::on_held`).
+    pub held: Option<crate::held::HeldFn>,
 impl std::fmt::Debug for Handlers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Handlers").field("click", &self.click).field("focusable", &self.focusable).field("key", &self.key.is_some()).finish_non_exhaustive()

@@ -8,6 +8,7 @@
 //! backend sends as a JSON array in a text cell ([`parse_list`], interim until assertion rows,
 //! DECISIONS B-15). Writes are backend actions through the outbox ([`crate::outbox`]).
 
+mod drag;
 pub mod editor;
 pub mod syntax;
 pub mod view;

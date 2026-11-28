@@ -812,7 +812,9 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
         }
         if let Some(h) = w.rows.handlers.get(&n) {
             let mut flags = 0;
-            if h.click.is_some() || h.press.is_some() {
+            // A control that hears its held press takes the press like one that hears it begin:
+            // in edit mode it keeps it, and a touch presses it (stage DS-29).
+            if h.click.is_some() || h.press.is_some() || h.held.is_some() {
                 flags |= hit_flags::CLICK;
             }
             if h.focusable {
@@ -820,7 +822,7 @@ fn hit_map(w: &World, item: ItemId, root: NodeIdx) -> HitMap {
             }
             // It can be dragged: Content asks for the drag after 5 px (a drag out, DS-43; onto a
             // live preview, DS-81).
-            if h.drag || h.drag_out.is_some() || h.preview_drag.is_some() {
+            if h.drag || h.drag_out.is_some() || h.preview_drag.is_some() || h.held.is_some() {
                 flags |= hit_flags::DRAG;
             }
             // The element's body in edit mode only: the Stage selects and moves it there.

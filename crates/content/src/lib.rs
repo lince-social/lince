@@ -34,6 +34,7 @@ pub mod field_rows;
 pub mod files;
 pub mod gate;
 pub mod harness;
+pub mod held;
 pub mod code;
 pub mod columns;
 pub mod image;

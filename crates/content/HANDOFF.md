@@ -1097,3 +1097,21 @@ The round-4 list follows for reference (items 1, 2 and 6 are done in round 5).
 - Read-modify-intern sites start from the authored style now (`tint_instance`, `field_visual`).
 - Known: the Stage's style table is append-only, so each new border colour a theme brings takes a
   slot for good (see "Theme" in `crates/controls/HANDOFF.md`).
+
+## Made by Stage · shell under main's one-off (28 November, the port; code only, never compiled or run)
+
+- **A held press heard by its control** (`src/held.rs`; for the assertion view's row drag,
+  `crates/tools-boards/src/assertions/drag.rs`). `World::on_held(node, hear)`: the control hears
+  `Held::Begin { point }` at the press (its own box), `Held::Move { travel }` whenever the pointer
+  moved while the press lasts (the travel since the press, in the item's own units) and
+  `Held::End { released }` once. The Stage already sent the motion (its implicit grab,
+  `Grab::Content`); Content dropped it unless a drag out was armed. The hooks are four lines of
+  `content.rs` (`pointer`: press, motion, release, cancel), one field of `rows::Handlers` (`held`),
+  one of `drag::Drags`, and `encode.rs`: a control with `held` carries `hit_flags::CLICK` (it keeps
+  its press in edit mode; a touch presses it) and `DRAG`.
+- Known: the travel is counted from the press's point only when the control's region lies in the
+  item's own space; inside a scroller it is counted from the first motion (as a drag out's 5 px
+  is), so it is short by that first step. Motion arrives per pointer event, not once per turn: a
+  handler should only write a signal when what it shows changes. A control that both asks for
+  hover motion (`WANTS_MOTION`) and hears held presses would get the two kinds of motion mixed.
+  Escape does not end a held press: the Stage owns the press.

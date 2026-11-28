@@ -142,6 +142,8 @@ pub struct Drags {
     field_offer: Option<(NodeIdx, usize, String)>,
     /// (item, control) of the drag onto a live preview the Stage was asked for, until it ends.
     preview: Option<(ItemId, NodeIdx)>,
+    /// The press held on a control that hears it (`held.rs`).
+    pub(crate) held: Option<crate::held::HeldPress>,
 }
 
 impl Drags {

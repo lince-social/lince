@@ -742,6 +742,7 @@ impl Content {
                     let l = *self.w.styles.l(self.w.rows.lstyle[n as usize]);
                     let p = self.w.node_local(n, local);
                     let (x, y) = (p[0] - l.padding[0], p[1] - l.padding[1]);
+                self.w.held_press(item, n, local);
                     let shift = mods.has(Mods::SHIFT);
                     // A press on the selection may drag it into a program (C-114): the caret
                     // moves only if it stays a click.
@@ -768,6 +769,8 @@ impl Content {
                     self.dropped_press.remove(i);
                     return;
                 }
+                // The control a press was held on hears its end before its click runs.
+                self.w.held_end(true);
                 let pressed = self.w.pressed.take();
                 if pressed == Some((item, n)) && self.w.rows.is_live(n) && self.w.rows.ver[n as usize] == bind_gen
                     && let Some(a) = self.w.rows.handlers.get(&n).and_then(|h| h.click.clone())
@@ -779,8 +782,6 @@ impl Content {
                 self.w.pressed = None;
                 let _ = self.w.drag_press_over();
             }
-            // The implicit grab: motion of the held press (a drag out past 5 px).
-            PointerKind::Motion => self.w.drag_motion(item, n, local),
             // A wheel over a region that asked for it (a calendar moves months): the node's
             // wheel handler, if the node is still the one the Stage saw.
             PointerKind::Wheel { steps, delta } => {
@@ -789,6 +790,13 @@ impl Content {
                 // (C-113).
                 if valid && let Some(g) = self.w.scroll_groups.group_of(n) {
                     self.w.scroll_group_by(g, delta);
+                self.w.held_end(false);
+            }
+            // The implicit grab: motion of the held press (a drag out past 5 px; a control that
+            // hears its held press, `held.rs`).
+            PointerKind::Motion => {
+                self.w.drag_motion(item, n, local);
+                self.w.held_motion(item, n, local);
                 } else if valid && let Some(h) = self.w.rows.handlers.get(&n).and_then(|h| h.wheel.clone()) {
                     h(&mut self.w, n, steps);
                 }

@@ -1,0 +1,18 @@
+[package]
+name = "lince-tools-trust"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The Trust Castle on the content core: signed contacts, contact paths, evidence analysis, asking around, Organ roots, evidence sharing, custody, claims and publication recipes."
+
+# `05x`: tools depend on `content` (and the shared controls of `lince-controls`) only; never on
+# stage, wire, a GPU binding, another tools crate or the backend.
+
+[dependencies]
+lince-content = { path = "../content" }
+lince-controls = { path = "../controls" }
+rustc-hash = "=2.1.3"
+serde_json = { version = "=1.0.154", features = ["preserve_order"] }
+
+[lints]
+workspace = true

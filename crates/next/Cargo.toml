@@ -64,6 +64,8 @@ serde.workspace = true
 # The time and habit tools (the Time Castle, its stopwatch), and the typed contract of their queries
 # and actions the adapter answers.
 lince-tools-life = { path = "../tools-life" }
+# The Trust Castle, and the typed contract of the runs the adapter answers.
+lince-tools-trust = { path = "../tools-trust" }
 # The tools that explain the running program (Information, Inspection, the influence report, the
 # Source view), and the typed contract of their queries and actions the adapter answers.
 lince-tools-insight = { path = "../tools-insight" }

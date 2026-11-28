@@ -56,6 +56,7 @@ members = [
     "crates/tools-workspace",
     "crates/tools-records",
     "crates/tools-life",
+    "crates/tools-trust",
     "crates/tools-files",
     "crates/tools-insight",
     "crates/tools-ide",

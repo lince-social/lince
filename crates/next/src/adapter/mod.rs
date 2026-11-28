@@ -28,6 +28,7 @@ pub mod terminal;
 mod tests;
 pub mod text;
 pub mod translate;
+mod trust;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -1220,6 +1220,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::boards::install(&mut c.w, first_shown);
         // Life (P-69): the Time Castle and its stopwatch, with the time-zone database.
         crate::life::install(&mut c.w);
+        // Trust (P-69): the Trust Castle, opened for something when another tool asks.
+        crate::trust::install(&mut c.w, content_uids.clone());
         // Insight (P-69): the edit panel's Information page, Inspection's toggles and the influence report.
         crate::insight::install(&mut c.w, park_session, content_uids.clone());
         crate::spaces::tools::install(&mut c.w, content_uids.clone());

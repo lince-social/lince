@@ -45,7 +45,7 @@ pub const PREVIEWS: usize = 4;
 pub const PROGRESS_EVERY: Duration = Duration::from_millis(16);
 
 /// The tools' run parsers, asked in order: each tool's adapter file adds its line.
-pub const RUNNERS: &[Parse] = &[super::life::karma_runs::run, super::records::run, super::spaces::run, super::spaces::shader::run, super::insight::run];
+pub const RUNNERS: &[Parse] = &[super::life::karma_runs::run, super::records::run, super::spaces::run, super::spaces::shader::run, super::insight::run, super::trust::run];
 
 /// The run `spec` asks for, from the first tool that reads it.
 pub fn parse(spec: &str, record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {

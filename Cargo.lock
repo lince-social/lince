@@ -9679,6 +9679,7 @@ dependencies = [
  "lince-tools-life",
  "lince-tools-records",
  "lince-tools-spaces",
+ "lince-tools-trust",
  "lince-tools-workspace",
  "lince-utils",
  "lince-wire",
@@ -10009,6 +10010,16 @@ dependencies = [
  "lince-controls",
  "lince-i18n",
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lince-tools-trust"
+version = "0.1.0"
+dependencies = [
+ "lince-content",
+ "lince-controls",
+ "rustc-hash 2.1.3",
  "serde_json",
 ]
 

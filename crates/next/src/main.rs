@@ -79,6 +79,7 @@ mod store;
 mod tool_settings;
 mod tools;
 mod trash;
+mod trust;
 mod undo;
 mod window;
 mod workspace;

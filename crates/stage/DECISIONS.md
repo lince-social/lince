@@ -3008,6 +3008,35 @@ differently from what it says; **interim** something that stands in until a late
     writes of a quarter turn. `shell::spin` unit tests (the angle, the turn about a pivot, the
     upright turn, the time for an angle).
 
+- **DS-87 and DS-89, additions asked by Elements for the tab strip and the switcher's list it
+  builds** (28 November; `groups_null`).
+  - **`SwitcherEvent::Opened` says the output and is sent again when the list changes.** `output`
+    is the pointer's output — the one whose canvas shows the chosen entry's workspace when no
+    output shows it — so the list can be made where the user is. While a session is open, an
+    entry that goes (removed) or can no longer be shown leaves it, and Content hears `Opened`
+    again with the entries and the choice as they then stand, once a turn at most (`Opened`
+    while open is a refresh); the choice stays on its entry when that one remains, and a session
+    left with no entry ends (`Closed { chosen: None }`). Before, `Recent::forget` dropped the
+    entry silently and the Stage's index and an element's rows could disagree. Cost: one test per
+    turn while no session is open; a look at each entry per turn while one is.
+  - **`ShellRequest::JoinTile { members, into }`** (the product's "+" on a strip and "Create a
+    compact group"): each listed member that is a tiled member of `into`'s workspace leaves its
+    tile and joins `into`'s after the members it has, in the order given; that tile keeps showing
+    the member it shows, and a joined member that had the keyboard gives it to that one as it
+    hides. One saved action (the arrangement). What is listed and is no tile there — floating,
+    minimised, elsewhere, `into` itself — is skipped, and a request that moves nothing saves
+    nothing.
+  - **A tab strip is never moved by the pointer, and stays removable.** A press on a strip's row
+    always goes to its content: no gesture moves or resizes it, in edit mode either (the row is
+    `tiled` for `gesture::decide`), so a tab can be clicked while editing. It stays selectable by
+    the rubber band, so Delete can ask to remove it: the owner's rule is that such controls are
+    ordinary, removable elements. When its item goes, its band goes; the group works by commands
+    and focus until another `TabStrip`.
+  - Tests: `groups_null` `tiles_join_into_one_group_by_a_request_as_one_saved_action`,
+    `a_session_whose_entry_goes_tells_its_list_again_and_ends_when_none_is_left`, and in
+    `a_tab_strip_is_an_element_kept_in_a_band_above_its_groups_tile` a right-button drag on the
+    strip that leaves it in its band.
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

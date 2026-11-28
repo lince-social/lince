@@ -454,6 +454,12 @@ pub enum ShellRequest {
     /// group: a new request replaces the old one's. A group the Stage does not have: ignored
     /// (stage DS-87).
     TabStrip { item: ItemId, group: u32, height: f32 },
+    /// Joins tiles into one compact group (stage DS-87): each of `members` that is a tiled member
+    /// of `into`'s workspace leaves its tile and joins `into`'s after the members it has, in the
+    /// order given; that tile keeps showing the member it shows. One saved action. What is
+    /// listed and is no tile of that workspace (floating, minimised, elsewhere, `into` itself) is
+    /// skipped; a request that moves nothing saves nothing.
+    JoinTile { members: Vec<crate::event::Placed>, into: crate::event::Placed },
     /// Shows this element or program window and gives it the keyboard, as choosing it in the
     /// most-recently-used switcher does: a minimised one is shown again, a parked scratch item
     /// called, a compact group's member made the shown one, its workspace shown on the output with

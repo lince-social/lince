@@ -6,11 +6,11 @@ use lince_scene::{Arrangement, Batch, BatchSink, Pid, PlacementFlags as F, Place
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null_with};
 use lince_stage::host::null::NullHost;
 use lince_stage::shell::placements::{Authority, Pose};
-use lince_stage::stage::Stage;
 use lince_stage::stage::proto::StageCtl;
+use lince_stage::stage::{PointerCtl, Stage};
 use lince_stage::surfaces::{StageExtension, SurfaceEvent};
 use lince_wire::screen::command;
-use lince_wire::{ContentEnds, ItemId, Mods, Placed, ShellRequest, SwitchEntry, SwitcherEvent, Txn, UiEvent};
+use lince_wire::{ContentEnds, ItemId, Mods, Placed, ShellRequest, SwitchEntry, SwitcherEvent, Txn, UiEvent, button};
 use std::collections::VecDeque;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, mpsc};
@@ -364,6 +364,17 @@ fn a_tab_strip_is_an_element_kept_in_a_band_above_its_groups_tile() {
     r.wait_box(strip, "the strip in its band", band(-200.0, 400.0));
     r.wait_box(b, "B below it", rest(-200.0, 400.0));
     r.wait_box(c, "C keeps its whole tile", ([200.0, 0.0], SLOT));
+    // The pointer never moves the strip: a right-button drag — which moves any other element —
+    // on its row (output (200, 14)) leaves it in its band.
+    assert!(r.stage.settle(Duration::from_millis(20), PATIENCE));
+    r.stage.send(StageCtl::Pointer { output: 0, pos: [200.0, 14.0], kind: PointerCtl::Press { button: button::RIGHT } });
+    r.stage.send(StageCtl::Pointer { output: 0, pos: [260.0, 60.0], kind: PointerCtl::Motion });
+    r.stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 90.0], kind: PointerCtl::Motion });
+    r.barrier();
+    assert_eq!(r.item_box(strip), Some(band(-200.0, 400.0)), "not dragged along");
+    r.stage.send(StageCtl::Pointer { output: 0, pos: [300.0, 90.0], kind: PointerCtl::Release { button: button::RIGHT } });
+    r.barrier();
+    assert_eq!(r.item_box(strip), Some(band(-200.0, 400.0)));
     // Another member shown takes the same rest; the strip stays.
     r.command(command::TAB_NEXT);
     r.wait_box(a, "A below the strip", rest(-200.0, 400.0));
@@ -483,7 +494,7 @@ fn the_switcher_steps_through_what_was_used_last_and_shows_the_one_chosen() {
     // The logo key held with Tab opens a session on the one used before this one; Tab again
     // steps on; letting the logo key go shows the one chosen.
     r.key(TAB, true, Mods::SUPER);
-    assert_eq!(r.switcher("a session opens"), SwitcherEvent::Opened { entries: entries(&[c, b, a], ws), selected: 1 });
+    assert_eq!(r.switcher("a session opens"), SwitcherEvent::Opened { entries: entries(&[c, b, a], ws), selected: 1, output: 0 });
     r.key(TAB, false, Mods::SUPER);
     r.key(TAB, true, Mods::SUPER);
     assert_eq!(r.switcher("Tab steps on"), SwitcherEvent::Moved { selected: 2 });
@@ -494,7 +505,7 @@ fn the_switcher_steps_through_what_was_used_last_and_shows_the_one_chosen() {
     r.wait_focus(Some(a), "A is shown and has the keyboard");
     // Pressed once and let go: the one used before (now C). Shift steps back.
     r.key(TAB, true, Mods::SUPER);
-    assert_eq!(r.switcher("opens"), SwitcherEvent::Opened { entries: entries(&[a, c, b], ws), selected: 1 });
+    assert_eq!(r.switcher("opens"), SwitcherEvent::Opened { entries: entries(&[a, c, b], ws), selected: 1, output: 0 });
     r.key(0xfe20, true, Mods::SUPER | Mods::SHIFT);
     assert_eq!(r.switcher("Shift+Tab steps back"), SwitcherEvent::Moved { selected: 0 });
     r.key(DOWN, true, Mods::SUPER);
@@ -545,5 +556,63 @@ fn the_switcher_steps_through_what_was_used_last_and_shows_the_one_chosen() {
     });
     assert_eq!(shown, w2);
     r.wait_focus(Some(d), "D has the keyboard");
+    r.stage.stop().expect("clean stop");
+}
+
+#[test]
+fn tiles_join_into_one_group_by_a_request_as_one_saved_action() {
+    let mut r = start();
+    let [a, b, c] = r.items;
+    r.command(command::LAYOUT_COLUMNS);
+    r.wait_box(c, "C in column 3", ([600.0, 0.0], SLOT));
+    let _ = r.saved();
+    while r.content.ui_rx.recv().is_some() {}
+    // B and C join A's tile, in the order given; A, named among the members too, is skipped. The
+    // tile keeps showing A.
+    r.request(ShellRequest::JoinTile { members: vec![Placed::Item(b), Placed::Item(a), Placed::Item(c)], into: Placed::Item(a) });
+    let (_, members, active) = r.group("the group formed");
+    assert_eq!((members, active), (vec![Placed::Item(a), Placed::Item(b), Placed::Item(c)], 0));
+    r.wait_hidden(b, "B waits behind A", true);
+    r.wait_hidden(c, "C waits behind A", true);
+    r.wait_box(a, "A keeps its tile", ([-200.0, 0.0], SLOT));
+    assert_eq!(r.arrangements(), vec![vec![vec![(vec![PIDS[0], PIDS[1], PIDS[2]], 0)]]], "one saved action");
+    // Asked again, nothing moves: nothing is saved and nothing is said.
+    r.request(ShellRequest::JoinTile { members: vec![Placed::Item(b), Placed::Item(c)], into: Placed::Item(a) });
+    assert!(r.arrangements().is_empty());
+    // What is no tile is skipped: C detached and floating does not join back.
+    r.request(ShellRequest::Activate { target: Placed::Item(c) });
+    r.wait_focus(Some(c), "C shown, with the keyboard");
+    r.command(command::TAB_DETACH);
+    r.wait_box(c, "C in a column of its own", ([200.0, 0.0], SLOT));
+    r.command(command::TOGGLE_FLOATING);
+    r.barrier();
+    let _ = r.saved();
+    r.request(ShellRequest::JoinTile { members: vec![Placed::Item(c)], into: Placed::Item(a) });
+    assert!(r.arrangements().is_empty(), "a floating element is no tile");
+    r.stage.stop().expect("clean stop");
+}
+
+#[test]
+fn a_session_whose_entry_goes_tells_its_list_again_and_ends_when_none_is_left() {
+    let mut r = start();
+    let [a, b, c] = r.items;
+    let ws = r.ws;
+    let entries = |items: &[ItemId], ws: u8| items.iter().map(|&i| SwitchEntry { target: Placed::Item(i), workspace: ws }).collect::<Vec<_>>();
+    for i in [a, b, c] {
+        r.focus(i);
+    }
+    while r.content.ui_rx.recv().is_some() {}
+    r.key(TAB, true, Mods::SUPER);
+    assert_eq!(r.switcher("a session opens"), SwitcherEvent::Opened { entries: entries(&[c, b, a], ws), selected: 1, output: 0 });
+    // An entry that is not the chosen one goes: the list again, the choice still on B.
+    r.request(ShellRequest::Remove { items: vec![a] });
+    assert_eq!(r.switcher("the list without A"), SwitcherEvent::Opened { entries: entries(&[c, b], ws), selected: 1, output: 0 });
+    // The chosen one goes: the list again, the choice on what is left.
+    r.request(ShellRequest::Remove { items: vec![b] });
+    assert_eq!(r.switcher("the list without B"), SwitcherEvent::Opened { entries: entries(&[c], ws), selected: 0, output: 0 });
+    // The last one goes: the session ends with nothing chosen.
+    r.request(ShellRequest::Remove { items: vec![c] });
+    assert_eq!(r.switcher("no entry left"), SwitcherEvent::Closed { chosen: None });
+    r.key(SUPER_L, false, 0);
     r.stage.stop().expect("clean stop");
 }

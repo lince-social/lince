@@ -231,7 +231,7 @@ fn rs_the_switchers_list_shows_the_session_and_a_press_switches() {
     rig.pump();
     assert!(!rig.has(Role::Dialog, switcher::TITLE), "no session, no list");
     let before = rig.declares.len();
-    rig.switcher(SwitcherEvent::Opened { entries: es.clone(), selected: 1 });
+    rig.switcher(SwitcherEvent::Opened { entries: es.clone(), selected: 1, output: 0 });
     let item = st.item.get().expect("the list's element");
     assert!(st.is_open());
     assert_eq!(&rig.declares[before..], &[(item, 0)]);
@@ -267,13 +267,13 @@ fn rs_the_switchers_list_shows_the_session_and_a_press_switches() {
     assert!(!rig.shown(item), "the list hides with the session");
     // The next session: the same element, shown again, declared no second time.
     let declared = rig.declares.len();
-    rig.switcher(SwitcherEvent::Opened { entries: es[..2].to_vec(), selected: 0 });
+    rig.switcher(SwitcherEvent::Opened { entries: es[..2].to_vec(), selected: 0, output: 0 });
     assert_eq!((st.item.get(), rig.declares.len()), (Some(item), declared));
     assert!(rig.shown(item));
     assert!(rig.has(Role::ListItem, "Notes, Home") && !rig.has(Role::ListItem, "Firefox, Home"), "the new session's entries");
     assert_eq!(rig.value(Role::Label, switcher::CHOSEN), "1 of 2 · Notes · Home");
     // An entry left the open session: the Stage sends the whole list again, and the rows follow.
-    rig.switcher(SwitcherEvent::Opened { entries: es[1..].to_vec(), selected: 1 });
+    rig.switcher(SwitcherEvent::Opened { entries: es[1..].to_vec(), selected: 1, output: 0 });
     assert!(!rig.has(Role::ListItem, "Notes, Home"));
     assert_eq!(selected(&rig, rig.find(Role::ListItem, "Firefox, Home")), Some(true));
     assert_eq!(rig.value(Role::Label, switcher::CHOSEN), "2 of 3 · Firefox · Home");
@@ -291,7 +291,7 @@ fn rs_a_long_list_builds_the_rows_in_view_and_keeps_the_chosen_one_in_view() {
     let st = ws.switcher_state();
     let titles: Vec<String> = (0..300).map(|k| format!("Sand {k}")).collect();
     let es: Vec<SwitchEntry> = elements(&mut rig, 2000, &titles.iter().map(String::as_str).collect::<Vec<_>>()).into_iter().map(|target| SwitchEntry { target, workspace: 0 }).collect();
-    rig.switcher(SwitcherEvent::Opened { entries: es.clone(), selected: 1 });
+    rig.switcher(SwitcherEvent::Opened { entries: es.clone(), selected: 1, output: 0 });
     let list = rig.find(Role::List, switcher::ENTRIES);
     let shown = rig.d.c.w.lists.get(&list).map_or(0, |l| l.rows.len());
     assert!((1..=24).contains(&shown), "{shown} rows built for 300 entries");

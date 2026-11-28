@@ -58,6 +58,8 @@ pub(crate) struct Recent {
     pub session: Option<Session>,
     /// The modifiers of the chord that is running a command now (none for a request).
     pub chord: u32,
+    /// An entry left the open session since Content last heard its list.
+    pub changed: bool,
 }
 
 impl Recent {
@@ -81,6 +83,7 @@ impl Recent {
             if s.selected > k || s.selected >= s.entries.len() {
                 s.selected = s.selected.saturating_sub(1);
             }
+            self.changed = true;
         }
     }
 }
@@ -182,9 +185,48 @@ impl<H: Host> Stage<H> {
             self.activate_row(entries[selected]);
             return;
         }
-        let told: Vec<SwitchEntry> = entries.iter().filter_map(|&r| self.switch_entry(r)).collect();
         self.shell.recent.session = Some(Session { entries, selected, hold });
-        self.send_ui(UiEvent::Switcher(SwitcherEvent::Opened { entries: told, selected: selected as u32 }));
+        self.shell.recent.changed = false;
+        self.switcher_told();
+    }
+
+    /// Content hears the open session's list and choice (`Opened`: at its start, and again as a
+    /// refresh when its entries changed).
+    fn switcher_told(&mut self) {
+        let Some(s) = &self.shell.recent.session else {
+            return;
+        };
+        let entries: Vec<SwitchEntry> = s.entries.iter().filter_map(|&r| self.switch_entry(r)).collect();
+        let selected = s.selected as u32;
+        self.send_ui(UiEvent::Switcher(SwitcherEvent::Opened { entries, selected, output: self.seat.output as u8 }));
+    }
+
+    /// Once a turn while a session is open (one test while none is): an entry that went, or that
+    /// can no longer be shown, leaves the session — the choice stays on its entry when that one
+    /// remains — and Content hears the list again; a session left with no entry ends.
+    pub(crate) fn switcher_tick(&mut self) {
+        let Some(s) = &self.shell.recent.session else {
+            return;
+        };
+        let keep: Vec<bool> = s.entries.iter().map(|&r| self.switch_target(r)).collect();
+        let changed = std::mem::take(&mut self.shell.recent.changed);
+        if !changed && keep.iter().all(|&k| k) {
+            return;
+        }
+        if let Some(s) = &mut self.shell.recent.session {
+            let chosen = s.entries.get(s.selected).copied();
+            let mut k = 0;
+            s.entries.retain(|_| {
+                k += 1;
+                keep[k - 1]
+            });
+            s.selected = chosen.and_then(|c| s.entries.iter().position(|&r| r == c)).unwrap_or(s.selected.min(s.entries.len().saturating_sub(1)));
+            if s.entries.is_empty() {
+                self.switcher_end(false);
+                return;
+            }
+        }
+        self.switcher_told();
     }
 
     /// The open session's choice moves one entry on (back).

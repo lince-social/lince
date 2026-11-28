@@ -372,4 +372,41 @@ impl<H: Host> Stage<H> {
         self.follow_strip(ws);
         self.save_arrangement(ws);
     }
+
+    /// `ShellRequest::JoinTile` (DS-87): each of `members` that is a tiled member of `into`'s
+    /// workspace leaves its tile and joins `into`'s after the members it has, in the order given;
+    /// the tile keeps showing the member it shows, and a joined member that had the keyboard
+    /// gives it to that one as it hides. One saved action; nothing when nothing moves.
+    pub fn join_tile(&mut self, members: &[Placed], into: Placed) {
+        let Some(target) = self.placed_row(into) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        let ws = self.shell.placements.workspace[target as usize];
+        let rows: Vec<Row> = members.iter().filter_map(|&m| self.placed_row(m)).filter(|&r| r != target).collect();
+        let Some(s) = self.shell.tiling.strips.get_mut(&ws).filter(|s| s.mode != TileMode::Off && s.find(target).is_some()) else {
+            self.counters.requests_ignored += 1;
+            return;
+        };
+        let mut moved = false;
+        for row in rows {
+            let Some((c, t)) = s.find(target) else {
+                break;
+            };
+            if s.find(row).is_none() || s.columns[c].tiles[t].members.contains(&row) {
+                continue;
+            }
+            s.take(row);
+            let Some((c, t)) = s.find(target) else {
+                break;
+            };
+            s.columns[c].tiles[t].members.push(row);
+            moved = true;
+        }
+        if !moved {
+            return;
+        }
+        self.arrange_ws(ws);
+        self.save_arrangement(ws);
+    }
 }

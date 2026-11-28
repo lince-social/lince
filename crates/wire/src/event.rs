@@ -41,8 +41,11 @@ pub struct SwitchEntry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SwitcherEvent {
     /// A session began: the entries, the one used last first (those never used after them, in
-    /// stacking order), and the entry chosen so far.
-    Opened { entries: Vec<SwitchEntry>, selected: u32 },
+    /// stacking order), the entry chosen so far, and the output the user is at (the pointer's:
+    /// the one that shows the chosen entry's workspace when no output shows it). Sent again while
+    /// the session is open when its entries change — one went, or can no longer be shown — with
+    /// the entries and the choice as they then stand: a refresh of the list.
+    Opened { entries: Vec<SwitchEntry>, selected: u32, output: u8 },
     /// Another entry of the open session is chosen.
     Moved { selected: u32 },
     /// The session ended: `chosen` was shown and has the keyboard, or nothing changed (`Escape`,

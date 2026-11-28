@@ -1296,12 +1296,12 @@ fn tile_groups_and_the_switcher_reach_tools_and_a_tab_strip_is_asked_for() {
     let members = vec![Placed::Item(7), Placed::Window(3)];
     let entry = SwitchEntry { target: Placed::Item(7), workspace: 2 };
     d.send(UiEvent::TileGroup { workspace: 2, group: 9, members: members.clone(), active: 1 });
-    d.send(UiEvent::Switcher(SwitcherEvent::Opened { entries: vec![entry], selected: 0 }));
+    d.send(UiEvent::Switcher(SwitcherEvent::Opened { entries: vec![entry], selected: 0, output: 0 }));
     d.send(UiEvent::Switcher(SwitcherEvent::Closed { chosen: Some(entry) }));
     d.pump();
     assert_eq!(
         *heard.borrow(),
-        vec![ShellEvent::TileGroup { workspace: 2, group: 9, members, active: 1 }, ShellEvent::Switcher(SwitcherEvent::Opened { entries: vec![entry], selected: 0 }), ShellEvent::Switcher(SwitcherEvent::Closed { chosen: Some(entry) })]
+        vec![ShellEvent::TileGroup { workspace: 2, group: 9, members, active: 1 }, ShellEvent::Switcher(SwitcherEvent::Opened { entries: vec![entry], selected: 0, output: 0 }), ShellEvent::Switcher(SwitcherEvent::Closed { chosen: Some(entry) })]
     );
     d.w().add_item(40, "Tabs", Rc::new(|w: &mut World, _, root| {
         w.label(root, LayoutStyle::default(), ink(12.0), "tabs");

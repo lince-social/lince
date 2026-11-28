@@ -1977,6 +1977,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::PreviewDrag { item, node, carry, follower } => self.preview_drag(item, node, carry, follower),
                 ShellRequest::TabStrip { item, group, height } => self.set_tab_strip(item, group, height),
                 ShellRequest::Activate { target } => self.activate(target),
+                ShellRequest::JoinTile { members, into } => self.join_tile(&members, into),
                 ShellRequest::CardAnchors { owner, points } => self.set_card_anchors(owner, &points),
                 ShellRequest::SetSelection { id, mimes } => self.set_native_selection(false, id, mimes),
                 ShellRequest::SetPrimary { id, mimes } => self.set_native_selection(true, id, mimes),

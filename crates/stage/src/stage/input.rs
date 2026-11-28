@@ -2307,7 +2307,7 @@ impl<H: Host> Stage<H> {
                 // A region that takes presses, text or focus is a control: it keeps its press in
                 // edit mode (DS-29).
                 let control = matches!(hit, Hit::Item { region: Some((_, _, flags, ..)), .. } if flags & (hit_flags::CLICK | hit_flags::TEXT | hit_flags::FOCUSABLE) != 0);
-                Under::Item { size: [2.0 * h[0], 2.0 * h[1]], at: local, units_per_px: 1.0 / (ppu * s).max(1e-6), tiled: false, window: matches!(hit, Hit::Window { .. }), control }
+                Under::Item { size: [2.0 * h[0], 2.0 * h[1]], at: local, units_per_px: 1.0 / (ppu * s).max(1e-6), tiled: self.shell.tiling.strip_rows.contains(&row), window: matches!(hit, Hit::Window { .. }), control }
             }
         };
         let g = gesture::decide(self.seat.mode, btn, self.seat.mods, under);
@@ -3298,6 +3298,8 @@ impl<H: Host> Stage<H> {
         self.release_hidden(now_ns());
         // A selection's owner that did not answer in time is given up on (DS-90).
         self.clipboard_tick(now_ns());
+        // An open switcher session whose entries changed tells Content its list again (DS-89).
+        self.switcher_tick();
         self.report_zoom();
         self.report_shown();
         if self.seat.router.deadline().is_some_and(|d| now_ns() >= d) {

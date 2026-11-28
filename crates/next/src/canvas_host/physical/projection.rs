@@ -1,0 +1,48 @@
+//! Bounded previews of the calibrated projector coordinates. Every corner and
+//! pointer has passed through the same homography used to target input.
+use super::*;
+use image::{Rgb,RgbImage};
+use std::io::Cursor;
+
+const WIDTH:u32=320;
+const HEIGHT:u32=180;
+
+#[derive(Default)]
+pub(super) struct Surface {
+    pub bounds: Vec<[[f64;2];4]>,
+    pub pointers:Vec<[f64;2]>,
+}
+
+fn edge(a:[f64;2], b:[f64;2], x:f64,y:f64)->f64{(b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0])}
+fn paint(image:&mut RgbImage, oy:u32, corners:&[[f64;2];4], colour:Rgb<u8>){
+    let points=corners.map(|[x,y]|[x*f64::from(WIDTH-1),y*f64::from(HEIGHT-1)]);
+    let bounds=points.iter().fold([f64::INFINITY,f64::INFINITY,f64::NEG_INFINITY,f64::NEG_INFINITY],|r,p|[r[0].min(p[0]),r[1].min(p[1]),r[2].max(p[0]),r[3].max(p[1])]);
+    if !bounds.iter().all(|n|n.is_finite()){return;}
+    for y in bounds[1].floor().max(0.) as u32..=(bounds[3].ceil() as u32).min(HEIGHT-1){
+        for x in bounds[0].floor().max(0.) as u32..=(bounds[2].ceil() as u32).min(WIDTH-1){
+            let sides=[0,1,2,3].map(|k|edge(points[k],points[(k+1)%4],f64::from(x)+0.5,f64::from(y)+0.5));
+            if sides.iter().all(|v|*v>=0.) || sides.iter().all(|v|*v<=0.){image.put_pixel(x,oy+y,colour);}
+        }
+    }
+}
+
+pub(super) fn preview(surfaces:&BTreeMap<String,Surface>)->Option<Arc<[u8]>>{
+    let count=surfaces.len().min(8) as u32;
+    if count==0{return None;}
+    let mut frame=RgbImage::from_pixel(WIDTH,count*HEIGHT,Rgb([12,16,21]));
+    let palette=[Rgb([82,171,177]),Rgb([229,154,99]),Rgb([142,127,186]),Rgb([137,166,105])];
+    for (index,surface) in surfaces.values().take(8).enumerate(){
+        let oy=index as u32*HEIGHT;
+        for (i,corners) in surface.bounds.iter().enumerate(){paint(&mut frame,oy,corners,palette[i%palette.len()]);}
+        for &[x,y] in &surface.pointers{
+            if !(0.0..=1.0).contains(&x)||!(0.0..=1.0).contains(&y){continue;}
+            let cx=(x*f64::from(WIDTH-1)).round() as i32;
+            let cy=(y*f64::from(HEIGHT-1)).round() as i32;
+            for d in -5..=5 {for (px,py) in [(cx+d,cy),(cx,cy+d)]{if px>=0 && py>=0 && px<WIDTH as i32 && py<HEIGHT as i32{frame.put_pixel(px as u32,oy+py as u32,Rgb([252,246,193]));}}}
+        }
+        for x in 0..WIDTH {frame.put_pixel(x,oy+HEIGHT-1,Rgb([69,79,92]));}
+    }
+    let mut png=Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(frame).write_to(&mut png,image::ImageFormat::Png).ok()?;
+    Some(png.into_inner().into())
+}

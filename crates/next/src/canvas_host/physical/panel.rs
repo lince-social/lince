@@ -1,8 +1,9 @@
 use super::*;
 use lince_content::{reactive::{RtExt,Signal},rows::{NodeIdx,NodeKind},style::{LayoutStyle,Sizing,Visual}};
 use lince_controls::look;
+use lince_content::image::{ImageFit,ImageKey};
 #[derive(Clone,Copy)]
-struct Controls{owner:Pid,status:Signal<Arc<str>>,projection:Signal<Arc<str>>,descriptor:Signal<Arc<str>>,config:NodeIdx,busy:Signal<bool>}
+struct Controls{owner:Pid,status:Signal<Arc<str>>,projection:Signal<Arc<str>>,image:Signal<Option<ImageKey>>,descriptor:Signal<Arc<str>>,config:NodeIdx,busy:Signal<bool>}
 impl Controls{
     fn send(self,w:&mut World,op:Op){
         if w.peek(self.busy)==Some(true){return;}
@@ -11,7 +12,8 @@ impl Controls{
         let reply=Box::new(move|result|poster.post(move|w:&mut World|{
             if !w.rt.signal_alive(self.status.id){return;}
             w.set(self.busy,false);match result{
-                Ok(Answer{status,workspace,projections,configuration,descriptor,..})=>{
+                Ok(Answer{status,workspace,projections,configuration,descriptor,preview,..})=>{
+                    let key=preview.map(|bytes|w.image_from_bytes(bytes));w.set(self.image,key);
                     w.set(self.status,format!("Workspace {workspace} · {status}").into());
                     w.set(self.projection,projections.join("\n").into());
                     if load{w.set_field_text(self.config,&configuration);}
@@ -30,7 +32,7 @@ pub(super) fn open(w:&mut World,parent:NodeIdx,owner:Pid){
     look::label(w,body,20.,look::INK,"Physical Workspace");
     let config=input(w,body,"Calibration JSON","");
     if let Some(field)=w.fields.get_mut(&config){field.field.multiline=true;}
-    let p=Controls{owner,status:w.signal("".into()),projection:w.signal("".into()),descriptor:w.signal("".into()),config,busy:w.signal(false)};
+    let p=Controls{owner,status:w.signal("".into()),projection:w.signal("".into()),image:w.signal(None),descriptor:w.signal("".into()),config,busy:w.signal(false)};
     look::status(w,body,"Installation",move|w|w.get(p.status));
     let row=look::row(w,body,4.);look::button(w,row,"Refresh",move|w|p.send(w,Op::Show));
     look::button(w,row,"Register calibration",move|w|{let v=look::field_text(w,config);p.send(w,Op::Configure(v));});
@@ -46,6 +48,8 @@ pub(super) fn open(w:&mut World,parent:NodeIdx,owner:Pid){
     look::button(w,body,"Stop adapters",move|w|{w.set(p.descriptor,"".into());p.send(w,Op::StopAdapter);});
     let row=look::row(w,body,4.);look::button(w,row,"Show assigned surface preview",move|w|p.send(w,Op::Blank(false)));
     look::button(w,row,"Blank surfaces",move|w|p.send(w,Op::Blank(true)));
+    let preview=w.node(body,NodeKind::Box,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fit),Visual::NONE);
+    w.effect(move|w|{if let Some(key)=w.get(p.image){w.image(preview,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fixed(240.)),Visual::NONE,key,ImageFit::Contain);}});
     look::status(w,body,"Projected corners",move|w|w.get(p.projection));
     let thread=input(w,body,"Fiote conversation UID","");let prompt=input(w,body,"Request","");
     for (name,frame) in [("Ask Fiote",false),("Ask with captured frame",true)]{

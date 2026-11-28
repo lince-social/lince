@@ -4,6 +4,7 @@ mod adapter;
 mod inference;
 mod media;
 mod panel;
+mod projection;
 use super::*;
 use nucleus::physical_workspace as model;
 use serde::{Deserialize,Serialize};
@@ -44,7 +45,7 @@ impl Session{
 pub(crate) struct Request{owner:Pid,op:Op,reply:Box<dyn FnOnce(Result<Answer,String>)+Send>}
 enum Op{Show,Close,Configure(String),Bind(String),Connect(String),Disconnect(String),Capture(String,bool),Blank(bool),Sample(String,u32),StartAdapter(String,Mail),StopAdapter,Input(adapter::Input),Ask{surface:String,thread:String,prompt:String,frame:bool},Cancel(String),Dismiss(String),Undo}
 #[derive(Default)]
-struct Answer{status:String,configuration:String,workspace:u64,projections:Vec<String>,descriptor:Option<String>,now_ms:u64,receipt:Option<String>}
+struct Answer{preview:Option<Arc<[u8]>>,status:String,configuration:String,workspace:u64,projections:Vec<String>,descriptor:Option<String>,now_ms:u64,receipt:Option<String>}
 fn at(host:&Host)->u64{host.clock.elapsed().as_millis() as u64}
 fn surface_pose(p:&api::Placement,snap:&api::Snapshot)->(api::Pose,Option<api::Pose>,Option<String>){
     let pose=api::Pose{position:[p.geometry.position[0],p.metadata.spatial.elevation,p.geometry.position[1]],rotation:p.metadata.spatial.rotation};
@@ -76,6 +77,7 @@ pub(super) fn handle(host:&mut Host,req:Request){
 fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&api::Snapshot)->Result<Answer,String>{
     let now=at(host);s.model.advance(now)?;
     let mut reply=Answer{now_ms:now,workspace:s.ws,..Default::default()};
+    let preview=!matches!(&op,Op::Input(_));
     match op{
         Op::Show|Op::Close=>(),
         Op::Configure(raw)=>{
@@ -119,15 +121,27 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
         Op::Undo=>{let id=s.receipts.last().ok_or("No surface edit to undo.")?.clone();let rev=revision(host,s.ws)?;
             host.apply_request(api::Request::Mutate{request_id:nucleus::new_uid("request"),expected_revision:rev,mutation:api::Mutation::Undo{receipt:id}},Box::new(||true))?;s.receipts.pop();}
     }
-    if !s.model.blanked{for b in &s.bindings{
+    let mut surfaces:BTreeMap<String,projection::Surface>=BTreeMap::new();
+    if preview && !s.model.blanked{
+        for surface in s.model.configuration.surfaces.iter().filter(|su|su.workspace==s.ws && s.model.connections.contains_key(&su.projector)){
+            let canvas=surfaces.entry(surface.id.clone()).or_default();
+            canvas.pointers.extend(s.model.pointers.values().filter(|p|p.surface==surface.id).filter_map(|p|surface.projector_quad.map(p.local,false).ok()));
+        }
+    }
+    if preview && !s.model.blanked{for b in &s.bindings{
         let Some(p)=snap.placements.iter().find(|p|p.id==b.placement && p.workspace==s.ws)else{continue};
         let (point,_,room)=surface_pose(p,snap);if room!=b.room{continue;}
         let Some(surface)=s.model.configuration.surfaces.iter().find(|su|su.id==b.surface)else{continue};
         if !s.model.connections.contains_key(&surface.projector){continue;}
         let [x,y,w,h]=b.rect(&point);
         let corners=[[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(|point|surface.projector_quad.map(point,false));
-        if let [Ok(a),Ok(b),Ok(c),Ok(d)]=corners{reply.projections.push(format!("{} · {} · {:.2?}",surface.name,p.id,[a,b,c,d]));}
+        if let [Ok(a),Ok(b),Ok(c),Ok(d)]=corners{
+            let points=[a,b,c,d];
+            surfaces.entry(surface.id.clone()).or_default().bounds.push(points);
+            reply.projections.push(format!("{} · {} · {:.2?}",surface.name,p.id,points));
+        }
     }}
+    reply.preview=projection::preview(&surfaces);
     reply.configuration=serde_json::to_string_pretty(&s.model.configuration).map_err(|e|e.to_string())?;
     let requests=s.model.requests.values().map(|r|format!("{} · {:?}{}",r.id,r.status,r.result.as_ref().map(|t|format!(" · {t}")).unwrap_or_default())).collect::<Vec<_>>().join("\n");
     reply.status=format!("{} connected · {} assigned · {} observations{}{}",s.model.connections.len(),s.bindings.len(),s.model.observations.len(),if requests.is_empty(){""}else{"\n"},requests);

@@ -1375,6 +1375,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         crate::effects::install(&mut c.w, std::rc::Rc::new(move |changes| {
             effects.effects(changes);
         }));
+        // Text kept legible over an effect that passed its check (stage DR-92; gated).
+        crate::effect_text::install(&mut c.w);
         // The relation Area's workspace: declared now when it is shown, else at its first showing
         // (P-44, P-45), its Area through a declaration that waits.
         let workspace_tools = crate::elements::declare(&mut c.w, if start_shown { &placed_elements } else { &[] }, canvas);
@@ -1512,13 +1514,13 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         feed.outputs = start_outputs.iter().map(|(key, _)| crate::workspace::OutputRec { key: key.clone(), saved: saved_outputs.get(key).cloned().unwrap_or_default() }).collect();
         feed.show(first_shown);
         let rest = crate::workspace::install(&mut c.w, &workspace_tools, feed, adder.clone());
+        // The edit panel's shadow radius, blur radius and appearance fade, on the Stage (DR-91).
+        crate::appearance::install(&mut c.w, workspace_tools.model().settings, adder.clone());
         for ws in spatial {
             crate::workspace::mark_spatial(&mut c.w, ws, true);
         }
         // What the workspace tools hand back (a confirmed removal) is carried out at the end of
         // each turn; a removed terminal's session ends with it.
-        // The edit panel's shadow radius, blur radius and appearance fade, on the Stage (DR-91).
-        crate::appearance::install(&mut c.w, workspace_tools.model().settings, adder.clone());
         let sessions = tools.sessions.clone();
         crate::elements::carry_out(&mut c.w, &workspace_tools, std::rc::Rc::new(move |items: &[u32]| {
             if terminal_item.is_some_and(|t| items.contains(&t)) {

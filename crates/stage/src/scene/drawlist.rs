@@ -131,6 +131,9 @@ impl DrawList {
     ) {
         self.clear();
         self.rebuilds += 1;
+        // Whether an item's own chunks may be drawn over its effect's image (render's DR-92): only
+        // behind the gate of unvalidated GPU paths.
+        let over_effect = lince_wire::unvalidated::allows(lince_wire::unvalidated::path::OVER_EFFECT);
         self.push_edges(&ws.edge_stream);
 
         // Open run of proxies: stream indices [first, last], which are stacking ranks. A run only
@@ -163,7 +166,20 @@ impl DrawList {
                             close(self, &mut run);
                             self.push(DrawCmd::quads(range.block, range.first, range.count), bounds, v.row);
                         }
-                        continue;
+                        // An item Content encoded to lie over its effect (every Live chunk flagged
+                        // `OVER_EFFECT`: no backdrop of its own, a scrim under each text) is drawn
+                        // after the effect's image, at Live only (render's DR-92). Gated: with the
+                        // gate off, or for any other content, the Stage's picture stands alone.
+                        let over = over_effect && items.get(i as usize).is_some_and(|it| it.drawn_level(v.lod) == Lod::Live && it.chunks.iter().all(|c| c.flags & super::chunk::chunk_flags::OVER_EFFECT != 0));
+                        if !over {
+                            // None of its commands are in this list: a span left from before the
+                            // Stage's picture stood in would let a chunk replacement patch
+                            // another row's command.
+                            if let Some(it) = items.get_mut(i as usize) {
+                                it.clear_span(view_id);
+                            }
+                            continue;
+                        }
                     }
                     items.get_mut(i as usize)
                 }

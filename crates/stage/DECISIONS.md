@@ -5579,6 +5579,38 @@ differently from what it says; **interim** something that stands in until a late
     and its `mod` line); `self.appearance.next` in `input_deadline`'s list (`stage/input.rs`).
     In render's `stage/windows.rs`: `row_appeared(row)` in `map_window`. Cards placed by an
     owner (`stage/cards.rs`) do not fade.
+  - (DR-90 is the overlay streams', written by the render agent of the relation and Inspection
+    lines in the same hours.)
+
+- **DR-92 — An item's content is drawn over its effect when all its chunks say so; Content
+  encodes it for that** (28 November evening; the old `shader_effects/text_protection.rs`, `02c`
+  §7.2 "Legibility over effects"; code only, never compiled or run).
+  - **Before:** a row with an effect drew the effect's Surface prim and nothing of its item
+    (`DrawList::build`'s `stage_row` branch went on to the next row), so a card with a surface
+    effect lost its text altogether.
+  - **Now, behind the gate (`over-effect`):** after the effect's prim the list draws the item's
+    Live chunks, when the item is drawn at Live and every chunk carries
+    `chunk_flags::OVER_EFFECT`. The flag is Content's word that the item was encoded for it
+    (`lince_content::over_effect`): its root box paints no fill, each text node has a scrim under
+    its glyphs (the theme's surface colour at 60 %, a `Rect` prim, rounded), every chunk flagged.
+    Unflagged content — the gate closed, another view's turn, content not yet encoded again — is
+    as before: the effect alone.
+  - **Who says an item is over its effect:** the Program, on the Content thread
+    (`crates/next/src/effect_text.rs`): an item showing a surface effect of a Record one of whose
+    programs passed the Stage's check (`EffectChecked` with no findings), sticky while it shows
+    that effect. A program that never passes never draws, so its item keeps its backdrop. Mesh
+    effects are left out (on a material nothing is drawn on the item).
+  - **The list is rebuilt when a chunk's `OVER_EFFECT` flag changes** (`apply_chunk_patch`,
+    `ChunkPatch::Replace`): the row's commands change in number, not one command in place.
+  - **Found on the way, fixed without the gate:** the `stage_row` branch left the item's span of
+    the view in place, so a chunk replaced later patched whatever command now sat at that index —
+    another row's. The branch clears the span (CPU only; a replacement then patches nothing).
+  - Rejected: the wire's `Scrim` kind for the scrim (no run has drawn it; a `Rect` is the same
+    picture); the Stage skipping an item's backdrop by a per-prim flag in the shader (a change of
+    the ubershader for every frame of every run).
+  - **Known gap:** between the check passing and the effect's first image (one slice) the item
+    is drawn without its backdrop; on a device where slices never run (no frames' timeline) it
+    stays so.
 
 ## Design issues found
 

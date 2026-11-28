@@ -271,6 +271,15 @@ impl std::fmt::Debug for Installed {
     }
 }
 
+impl Installed {
+    /// The effects the Stage shows on items now: each item, the report its check answers with
+    /// (stage DS-83) and whether it is a mesh effect (`effect_text`: an item whose effect passed
+    /// its check keeps its text legible over it).
+    pub fn shown_reports(&self) -> Vec<(ItemId, (u64, u64), bool)> {
+        self.shown.borrow().iter().map(|(item, want)| (*item, want.1, want.2)).collect()
+    }
+}
+
 /// The most Records with an effect Content holds at once.
 const MOST: u32 = 4_096;
 

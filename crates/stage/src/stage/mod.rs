@@ -2247,7 +2247,9 @@ impl<H: Host> Stage<H> {
                                 self.counters.chunk_patches += 1;
                             }
                         }
-                        rebuild = !patched_all;
+                        // A chunk that begins or stops lying over its item's effect changes what
+                        // the list draws for the row, not one command of it (render's DR-92).
+                        rebuild = !patched_all || old.as_ref().is_some_and(|o| (o.flags ^ flags) & lince_wire::chunk_flags::OVER_EFFECT != 0);
                     }
                     None => {
                         // A replace of a chunk that does not exist: treat as an append.

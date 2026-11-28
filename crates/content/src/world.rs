@@ -351,6 +351,8 @@ pub struct World {
     next_handler: u64,
     /// Paints other than a solid fill, by node ([`World::set_paint`]).
     pub paints: FxHashMap<NodeIdx, Paint>,
+    /// Items encoded to show over their shader effect ([`World::set_over_effect`], `over_effect`).
+    pub over_effect: FxHashSet<ItemId>,
     /// Straight strokes drawn over a node's box, by node ([`World::set_strokes`]).
     pub strokes: FxHashMap<NodeIdx, Rc<[Stroke]>>,
     /// Item ids the Stage granted Content (`UiEvent::ItemBlock`), oldest first: (first, count,
@@ -701,6 +703,7 @@ impl World {
             next_handler: 1,
             lang: crate::lang::Lang::new(),
             paints: FxHashMap::default(),
+            over_effect: FxHashSet::default(),
             strokes: FxHashMap::default(),
             item_blocks: std::collections::VecDeque::new(),
             images: crate::image::Images::default(),

@@ -398,7 +398,8 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 }
             }
             _ => {
-                if v.fill >> 24 != 0 || v.border > 0.0 {
+                // The root of an item that shows over its effect paints no backdrop (`over_effect`).
+                if (v.fill >> 24 != 0 || v.border > 0.0) && !crate::over_effect::drops_fill(w, n) {
                     let flags = if v.opaque() { lince_wire::prim_flags::OPAQUE } else { 0 };
                     out.push(Prim::rect(Kind::Rect, [pos[0], pos[1], b.w, b.h], v.fill, flags, rect_style, slot, clip), r);
                 }
@@ -449,6 +450,10 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 return;
             };
             let st = *w.styles.t(ts);
+            // Over its item's effect the text gets a scrim under its glyphs (`over_effect`).
+            if let Some((p, r)) = crate::over_effect::scrim(w, n, [pos[0], pos[1], b.w, b.h], slot, clip) {
+                out.push(p, r);
+            }
             let inner_w = (b.w - l.padding[0] - l.padding[2]).max(0.0);
             let tl = text_layout(w, n, inner_w);
             let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
@@ -1222,7 +1227,7 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
             continue;
         }
         let e = encode_owner(w, o);
-        let flags = if e.no_images { if e.has_text { chunk_flags::HAS_TEXT } else { 0 } } else { flags_of(&e.prims, e.has_text) };
+        let flags = (if e.no_images { if e.has_text { chunk_flags::HAS_TEXT } else { 0 } } else { flags_of(&e.prims, e.has_text) }) | crate::over_effect::chunk_flag(w, item);
         let mut uses = e.uses;
         let gu = if e.uses_unique { glyph_uses_unique(&uses) } else { glyph_uses(&mut uses) };
         let range = {

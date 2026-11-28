@@ -40,7 +40,7 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
             return;
         }
         let create=row["kind"]=="new";let uid=row["uid"].as_str().or(row["id"].as_str()).unwrap_or("").to_owned();
-        let username=field(w,root,"Username",string(&row,"username"),256);let name=field(w,root,"Name",string(&row,"name"),500);let password=secret(w,root,"Password");
+        info(w,root,&row["effective_permissions"]);let username=field(w,root,"Username",string(&row,"username"),256);let name=field(w,root,"Name",string(&row,"name"),500);let password=secret(w,root,"Password");
         let roles:Vec<_>=catalog.borrow().iter().filter(|r|r["kind"]=="role").map(|r|{let role=string(r,"name");(role.to_owned(),toggle(w,root,role,rows(&row,"roles").iter().any(|v|v==role)))}).collect();
         let panel=p.clone();let user=uid.clone();let assigned=roles.clone();
         button(w,root,if create{"Create account"}else{"Update account"},move|w|{
@@ -54,8 +54,11 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
             let record=field(w,root,"Inspect authority for Record","",128);let id=uid.clone();let panel=p.clone();let result=w.signal(Arc::<str>::from(""));
             button(w,root,"Inspect effective authority",move|w|{let uid=value(w,record);panel.call(w,Request::Access(Command(json!({"action":"inspect-record-authority","person":id,"record_uid":uid}))),move|w,v|if w.rt.signal_alive(result.id){w.set(result,pretty(v).into());});});
             look::status(w,root,"Effective authority",move|w|w.get(result));
-            let reason=field(w,root,"Standing note","",512);for (name,active) in [("Activate",true),("Suspend",false)]{let panel=p.clone();let id=uid.clone();button(w,root,name,move|w|{let text=value(w,reason);send(&panel,w,json!({"action":"set-person-standing","person":id,"active":active,"note":Some(text).filter(|s|!s.is_empty())}));});}
-            let panel=p.clone();let remove=toggle(w,root,"Confirm user deletion",false);button(w,root,"Delete user",move|w|if w.get(remove){send(&panel,w,json!({"action":"delete-user","user":uid}));});
+            let reason=field(w,root,"Standing note","",1024);let active=row["active"]==false;
+            let confirm=toggle(w,root,if active{"Confirm restoration"}else{"Confirm soft deletion"},false);
+            let panel=p.clone();button(w,root,if active{"Restore access"}else{"Soft-delete this user"},move|w|if w.get(confirm){
+                let text=value(w,reason);send(&panel,w,json!({"action":"set-person-standing","person":uid,"active":active,"note":Some(text).filter(|s|!active&&!s.is_empty())}));
+            });
         }
     });
 }

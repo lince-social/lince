@@ -15,6 +15,7 @@
 //! Completing an entry (Space) writes its Record's quantity 0 and hides it at once; a refusal brings
 //! it back with its reason (TC54 changed).
 
+pub mod bands;
 pub mod cards;
 pub mod cues;
 pub mod entries;
@@ -41,6 +42,7 @@ use lince_content::world::{Builder, Spin, World};
 use lince_controls::look::{self, INK, MUTED};
 use lince_controls::schedule::Zones;
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -773,12 +775,19 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
     // drawn once, as at the moment `now`, and the Stage turns it from there (LF-29): nothing of it
     // is drawn again for the time alone.
     let full = LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0));
-    let dial = w.owner_node(frame, NodeKind::Box, full, Visual::NONE);
+    // Each band is a node of its own inside its layer, as large as the layer and over the other
+    // bands, so the Stage can move one band by itself (TC37, `bands`): the layers place freely.
+    let dial = w.owner_node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
     let labels = w.owner_node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
-    let seam = w.owner_node(frame, NodeKind::Box, full, Visual::NONE);
+    let seam = w.owner_node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
+    // The bands' nodes, each in a scope of its own under this one: a band that leaves keeps its
+    // node while it falls out.
+    let band_nodes = Rc::new(RefCell::new(bands::Bands::default()));
+    let band_host = w.current_scope();
     // Bumped when the wall clock has stepped away from the turn the Stage was given.
     let redraw = w.signal(0u32);
     let c = cx.clone();
+    let dial_bands = band_nodes.clone();
     w.effect(move |w| {
         let now = w.read(m.dial);
         let sh = w.read(m.shape);
@@ -796,17 +805,25 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         let coiled = sh.0 == Mode::Coiled;
         let mut hits = Vec::new();
         let mut reach = g.radius();
+        let mut shown = Vec::new();
         for b in all.iter().filter(|b| !coiled || face::rests(&es[b.entry], now, sh.3)) {
             let e = &es[b.entry];
             let colour = face::band_colour(&lk, e.order, sel == Some(e.key), b.past);
-            let mut pts = Vec::new();
-            face::band(&g, &lk, b, colour, &mut strokes, &mut pts);
+            let (mut own, mut pts) = (Vec::new(), Vec::new());
+            face::band(&g, &lk, b, colour, &mut own, &mut pts);
+            shown.push(bands::Shown { key: e.key, lane: b.lane, from_ms: e.from_ms, timed: e.queue.is_none() && !b.past, strokes: own });
             reach = reach.max(g.radius() + face::lane_offset(&lk, b.lane) + lk.band);
             hits.push((e.key, pts));
         }
         c.k.floating.set_regions(w, 0, &hits, hover);
         c.k.hits.borrow_mut()[0] = hits;
         w.set_strokes(dial, Rc::from(strokes));
+        // The bands that rest on the dial, each in its own node: one that is new falls in, one
+        // that left falls out, one whose lane or time changed comes from its old place (TC37);
+        // with "Card physics: off" all of it at once.
+        let window: HashSet<RowKey> = all.iter().map(|b| es[b.entry].key).collect();
+        let (physics, epoch) = (w.get(c.k.physics), w.now_ns);
+        w.untrack(|w| bands::sync(w, &dial_bands, bands::DIAL, dial, band_host, shown, &window, physics.then_some(bands::Motion { g: &g, look: &lk, epoch })));
         // The turn: one turn back per aperture about the face's centre, at angle 0 when the wall
         // clock read `now`.
         let turn = (coiled && sh.1 == Cursor::Fixed).then(|| Spin { pivot: g.centre(), rate: g.turn(), epoch: c.clock.mono_at(w, now, sh.3), radius: reach, upright: false });
@@ -849,16 +866,24 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         let hover = w.get(c.k.cards) == Cards::Hover;
         let mut strokes = Vec::new();
         let mut hits = Vec::new();
+        // The seam's bands, each in its own node (TC37, as the dial's).
+        let mut shown = Vec::new();
+        let mut window: HashSet<RowKey> = HashSet::new();
+        let (physics, epoch) = (w.get(c.k.physics), w.now_ns);
         if sh.0 == Mode::Coiled {
             let g = geometry(sh, now, offset);
             let lk = Look::themed(w, c.item);
-            for b in entries::bands(&es, now, now + sh.3, past).iter().filter(|b| !face::rests(&es[b.entry], at, sh.3)) {
+            let all = entries::bands(&es, now, now + sh.3, past);
+            for b in all.iter().filter(|b| !face::rests(&es[b.entry], at, sh.3)) {
                 let e = &es[b.entry];
                 let colour = face::band_colour(&lk, e.order, sel == Some(e.key), b.past);
-                let mut pts = Vec::new();
-                face::band(&g, &lk, b, colour, &mut strokes, &mut pts);
+                let (mut own, mut pts) = (Vec::new(), Vec::new());
+                face::band(&g, &lk, b, colour, &mut own, &mut pts);
+                shown.push(bands::Shown { key: e.key, lane: b.lane, from_ms: e.from_ms, timed: e.queue.is_none() && !b.past, strokes: own });
                 hits.push((e.key, pts));
             }
+            window.extend(all.iter().map(|b| es[b.entry].key));
+            w.untrack(|w| bands::sync(w, &band_nodes, bands::SEAM, seam, band_host, std::mem::take(&mut shown), &window, physics.then_some(bands::Motion { g: &g, look: &lk, epoch })));
             if !open {
                 strokes.push(face::hand(&g, offset, &lk));
             }
@@ -871,6 +896,9 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
                 let n = w.untrack(|w| w.peek(redraw)).unwrap_or(0);
                 w.set(redraw, n.wrapping_add(1));
             }
+        } else {
+            // A timeline has no seam: its bands are the dial layer's, and the seam's go at once.
+            w.untrack(|w| bands::sync(w, &band_nodes, bands::SEAM, seam, band_host, shown, &window, None));
         }
         c.k.floating.set_regions(w, 1, &hits, hover);
         c.k.hits.borrow_mut()[1] = hits;

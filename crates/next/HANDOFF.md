@@ -718,6 +718,22 @@ compiled or run; expect small compile errors in these hunks.
   start. Left unticked (`crates/host/src/display.rs`, `layout/desktop/monitors.rs`):
   Identify, rotation, colour mode, a display turned off, an arrangement tried at once, and
   position, scale and adaptive sync applied while running.
+- **Not started: the CJK face on first need** (`crates/interface/src/theme/cjk.rs`, left
+  unticked). What it needs, in order:
+  1. `lince_wire::fonts::FontDb` is an immutable `Arc<FontDb>` shared by Content's `TextSys`
+     and the Stage's raster worker. Give it one late slot: the face id after the start's
+     faces is reserved, and `FontDb::face(id)` answers it from a `OnceLock<Face>` once set
+     (no lock on the worker's path; every id handed out stays valid).
+  2. Content (`crates/content/src/text/mod.rs`): where a label's or a field's text is set,
+     one test of the text (the old module's `needed`: Hangul Jamo, CJK 2E80–9FFF, Hangul
+     syllables, the compatibility and full-width blocks, the supplementary planes' kana and
+     ideographs; ASCII text returns at once). On the first hit: read
+     `institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf` on a worker (it
+     is 16 MB: never on the Content thread, and not `include_bytes!`), set the slot,
+     register the family with Parley's collection, append it as the fallback of `Hani`,
+     `Hira`, `Kana`, `Hang`, `Bopo` (as `FALLBACK_FAMILIES` does at start), and lay the
+     labels that held such text out again.
+  3. The raster worker needs nothing but item 1, if it reads faces through `FontDb::face`.
 
 ## Uncommitted or half-done
 

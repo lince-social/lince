@@ -369,8 +369,8 @@ impl crate::source::Engine for GifEngine {
         Ok(crate::source::Step::Frame { pts: self.gif.timeline().starts[composed.index], damage })
     }
 
-    fn fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
-        None
+    fn fds(&self) -> [Option<std::os::fd::BorrowedFd<'_>>; 2] {
+        [None, None]
     }
 
     fn release(&mut self) {

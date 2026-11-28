@@ -8,7 +8,9 @@
 //!   two seconds the stream is at rest with no texture and no memory;
 //! - a frame not yet due arms one wake, and nothing is composed before its time;
 //! - at rest the Stage's loop does not wake;
-//! - the Stage stopping, a lost device and `DropImage` end streams and release their memory.
+//! - the Stage stopping, a lost device and `DropImage` end streams and release their memory;
+//! - a new layout keeps the picture before it in the slot until its first frame (MD-30);
+//! - the producer is told the displayed size with "shown", and again once it has settled.
 
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::headless::HeadlessOutput;
@@ -310,25 +312,54 @@ fn the_stage_does_not_wake_for_a_stream_at_rest() {
 }
 
 #[test]
-fn a_new_layout_is_a_new_texture_and_new_memory() {
+fn a_new_layout_shows_the_picture_before_it_until_its_first_frame() {
     let mut rig = start(true);
     rig.media.play(rig.now(), 0);
     rig.publish(0, 1);
     assert!(rig.pass_until(60, |r| r.held().latched == 1));
     let small = rig.held();
-    // The stream grows: its old memories come back and are released, new ones are granted, and
-    // the first frame of the new size shows in a texture of that size.
+    assert_eq!(small.shown_tex, small.tex, "the slot shows the stream's texture");
+    // The stream grows: memory is granted and a texture made for the new size, while the slot
+    // keeps showing the picture it has.
     let big = Layout::new(64, 32, PixelFormat::Rgba8).unwrap();
     rig.writer.configure(big);
     rig.until("the new layout to be seen", |r| r.held().layout == Some(big));
     rig.until("memory of the new size", |r| r.writer.take().map(|m| r.writer.put_back(m)).is_some());
-    assert_eq!(rig.held().memories, MEMORIES);
-    rig.until("the old memory to be released", |r| r.stream_bytes() == (MEMORIES * big.bytes()) as u64);
+    let both = rig.held();
+    assert_eq!(both.memories, MEMORIES);
+    assert_eq!(both.shown_tex, small.tex, "the picture before stays in the slot");
+    assert!(both.tex != 0 && both.tex != small.tex, "the new layout has a texture of its own");
+    // The first frame of the new size: the slot shows the new texture, and the old texture and
+    // the old memory are gone.
     let at = rig.media.at(rig.now()) / MS as i64;
     rig.publish(at, 2);
     assert!(rig.pass_until(60, |r| r.held().latched == 2));
-    assert_ne!(rig.held().tex, 0);
-    let _ = small;
+    let after = rig.held();
+    assert_eq!((after.shown_tex, after.tex), (both.tex, both.tex));
+    rig.until("the old memory to be released", |r| r.stream_bytes() == (MEMORIES * big.bytes()) as u64);
+    rig.stage.stop().unwrap();
+}
+
+#[test]
+fn the_displayed_size_is_told_with_shown_and_again_once_it_has_settled() {
+    let mut rig = start(true);
+    // 200 × 120 px on screen: told at once, with "shown", as the step above it.
+    let first = rig.held();
+    assert_eq!((first.drawn, first.size, rig.writer.shown_size()), (Some([200, 120]), Some([256, 154]), Some([256, 154])));
+    // A zoom in steps of 50 ms: the size moves, and the producer hears nothing.
+    for zoom in [1.2, 1.5, 2.0] {
+        rig.stage.send(StageCtl::Camera { view: 0, centre: [0.0, 0.0], zoom });
+        rig.pass(50 * MS);
+        assert_eq!(rig.writer.shown_size(), Some([256, 154]), "zoom {zoom}");
+    }
+    assert_eq!(rig.held().drawn, Some([400, 240]));
+    // 300 ms after the last step it is told, once, as the step above 400 × 240.
+    assert!(rig.pass_until(400, |r| r.writer.shown_size() != Some([256, 154])), "the settled size is told");
+    assert_eq!((rig.writer.shown_size(), rig.held().size), (Some([512, 307]), Some([512, 307])));
+    // 3 % back: inside the step, nothing is told.
+    rig.stage.send(StageCtl::Camera { view: 0, centre: [0.0, 0.0], zoom: 1.94 });
+    rig.pass(500 * MS);
+    assert_eq!((rig.held().drawn, rig.writer.shown_size()), (Some([388, 233]), Some([512, 307])));
     rig.stage.stop().unwrap();
 }
 

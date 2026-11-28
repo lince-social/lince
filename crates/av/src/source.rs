@@ -10,10 +10,16 @@
 //!   a frame         while a memory is at home and frames are wanted: the decoder's next frame,
 //!                   straight into the memory, published with its time. Up to two frames ahead
 //!                   of the one shown (the memories in circulation are the bound)
-//!   sleep           poll: the wake (a command, memory back, shown, hidden or at rest), the
-//!                   decoder's pipe while its data is awaited, and one deadline at most (the
-//!                   end, or a decoder that answers nothing)
+//!   sleep           poll: the wake (a command, memory back, shown, hidden or at rest, the
+//!                   displayed size), the decoder's pipe while its data is awaited, and one
+//!                   deadline at most (the end, or a decoder that answers nothing)
 //! ```
+//!
+//! **The displayed size** (MD-30). The consumer says how large the picture is drawn; a decoder
+//! that follows it (`Engine::sized`) is told when that, or whether frames are flowing, changes.
+//! Standing or hidden, it starts again at the new size where the source stands; flowing, it
+//! changes over between two frames and says so (`Step::Layout`), and this thread then tells
+//! the consumer the new layout. The frames queued before are still shown at their times.
 //!
 //! The thread never spins and has no periodic timer: a source that plays ahead of its consumer
 //! sleeps until memory returns; a paused, ended or hidden one sleeps until told otherwise.
@@ -103,6 +109,30 @@ pub(crate) enum Step {
     Soon,
     /// No frame is left: the media ends at `at`.
     End { at: MediaNs },
+    /// The frames are of another layout from the next one on ([`Engine::layout`]): nothing was
+    /// written to the memory. Ask again with a memory of the new layout.
+    Layout,
+}
+
+/// What a decoder does when what shows it changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Resize {
+    /// Nothing for this thread to do (the size is the one in use, or the decoder changes over
+    /// by itself between two frames).
+    Nothing,
+    /// The decoder gave up what it had: it is positioned again where the source stands, and its
+    /// next frame is whole, of its new layout.
+    Jump,
+}
+
+/// What a decoder's work beside the frames waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Aside {
+    Nothing,
+    /// The second descriptor of [`Engine::fds`] to be readable.
+    Wait,
+    /// A moment ([`SOON_NS`]): data is being written.
+    Soon,
 }
 
 /// A decoder, as the media thread drives it.
@@ -122,8 +152,27 @@ pub(crate) trait Engine {
     /// by, unless a still is `owed` (then the very next frame is given, whatever its time).
     fn frame(&mut self, mem: &mut [u8], pos: MediaNs, owed: bool) -> Result<Step, Error>;
 
-    /// Readable when [`Engine::frame`] can go on after [`Step::Wait`].
-    fn fd(&self) -> Option<BorrowedFd<'_>>;
+    /// Readable when [`Engine::frame`] can go on after [`Step::Wait`], and when
+    /// [`Engine::aside`] can after [`Aside::Wait`].
+    fn fds(&self) -> [Option<BorrowedFd<'_>>; 2];
+
+    /// Whether its frames' size follows the size they are shown at. Its layout is then told
+    /// to the consumer when its decoder starts, not when it opens, so nothing is made for a
+    /// size that is never decoded.
+    fn sized(&self) -> bool {
+        false
+    }
+
+    /// What shows the stream changed: the box its picture is drawn in (`None`: not known) or
+    /// whether frames are flowing (`live`: shown, playing, with the frame of its position out).
+    fn resize(&mut self, _shown: Option<[u32; 2]>, _live: bool, _now: Ns) -> Resize {
+        Resize::Nothing
+    }
+
+    /// Work beside the frames (a decoder warming up at another size): what it waits for.
+    fn aside(&mut self, _now: Ns) -> Aside {
+        Aside::Nothing
+    }
 
     /// Nothing shows the stream: what the decoder holds goes. A `seek` brings it back.
     fn release(&mut self);
@@ -140,9 +189,9 @@ pub(crate) struct Ends {
 
 enum Flow {
     Again,
-    /// Sleeps until the wake, the deadline, and — where it is waited for — the picture
-    /// decoder's or the sound decoder's output.
-    Sleep { deadline: Option<Ns>, decoder: bool, sound: bool },
+    /// Sleeps until the wake, the deadline, and — where it is waited for — the output of the
+    /// picture decoder, of the one warming up beside it, or of the sound decoder.
+    Sleep { deadline: Option<Ns>, decoder: bool, aside: bool, sound: bool },
     Exit,
 }
 
@@ -186,6 +235,11 @@ struct Run {
     /// The decoder is in the middle of a frame: it is asked again at this time, not sooner.
     soon: Option<Ns>,
     failed: bool,
+    /// The displayed size and whether frames were flowing, as the decoder was last told.
+    size_seen: Option<[u32; 2]>,
+    live_seen: bool,
+    /// The decoder's work beside the frames is asked again at this time.
+    aside_soon: Option<Ns>,
     /// What the last turn saw, for the re-check before sleeping.
     shown_seen: bool,
     rest_seen: bool,
@@ -226,6 +280,9 @@ pub(crate) fn run(media: Media, options: Options, ends: Ends) {
         waiting_since: None,
         soon: None,
         failed: false,
+        size_seen: None,
+        live_seen: false,
+        aside_soon: None,
         shown_seen: false,
         rest_seen: false,
         gone_seen: false,
@@ -238,7 +295,7 @@ pub(crate) fn run(media: Media, options: Options, ends: Ends) {
     loop {
         match run.turn() {
             Flow::Again => {}
-            Flow::Sleep { deadline, decoder, sound } => run.sleep(deadline, decoder, sound),
+            Flow::Sleep { deadline, decoder, aside, sound } => run.sleep(deadline, decoder, aside, sound),
             Flow::Exit => break,
         }
     }
@@ -254,7 +311,7 @@ fn open_ffmpeg(input: Input, options: &Options) -> Result<Opened, Error> {
     let probe = crate::ffmpeg::probe(&input, std::time::Duration::from_nanos(options.stuck_after))?;
     let sound = (probe.sound && options.sound.is_some()).then(|| input.clone());
     let alone = Info { size: [0, 0], duration: probe.duration, frames: None, rate: None, sound: probe.sound };
-    match FfmpegEngine::open(input, probe, options.max_size)? {
+    match FfmpegEngine::open(input, probe, options.max_size, options.stuck_after)? {
         Some(engine) => {
             let info = engine.info();
             Ok((Some(Box::new(engine)), info, sound))
@@ -328,6 +385,8 @@ impl Run {
         };
         self.set_length(info.duration);
         match &engine {
+            // A decoder that follows the displayed size says its layout when it starts.
+            Some(engine) if engine.sized() => {}
             Some(engine) => self.writer.configure(engine.layout()),
             // Sound alone: no picture is ever owed.
             None => (self.exhausted, self.still_owed) = (true, false),
@@ -560,7 +619,7 @@ impl Run {
         self.turns += 1;
         self.shared.turns.store(self.turns, Ordering::Relaxed);
         if self.failed {
-            return Flow::Sleep { deadline: None, decoder: false, sound: false };
+            return Flow::Sleep { deadline: None, decoder: false, aside: false, sound: false };
         }
         let now = now_ns();
 
@@ -593,7 +652,27 @@ impl Run {
             self.writer.surrender();
         }
 
-        // 4. A frame, while frames are wanted and a memory is at home.
+        // 4. What shows the stream, and how large: the decoder follows (MD-30).
+        let live = shown && self.playing && !self.ended && !self.jump && !self.released && !self.still_owed;
+        let size = self.writer.shown_size();
+        if (size, live) != (self.size_seen, self.live_seen) {
+            (self.size_seen, self.live_seen) = (size, live);
+            if let Some(engine) = self.engine.as_mut()
+                && engine.resize(size, live, now) == Resize::Jump
+            {
+                // The decoder starts again at the new size where the source stands: what is
+                // queued and not latched is of the old run.
+                if !self.jump && !self.released {
+                    self.writer.seek();
+                }
+                (self.jump, self.exhausted, self.still_owed, self.waiting_since, self.soon) = (true, false, true, None, None);
+                if let Some(mem) = self.have.take() {
+                    self.writer.put_back(mem);
+                }
+            }
+        }
+
+        // 5. A frame, while frames are wanted and a memory is at home.
         let want = shown && !self.exhausted && ((self.playing && !self.ended) || self.still_owed);
         if !want {
             self.soon = None;
@@ -610,7 +689,18 @@ impl Run {
             }
         }
 
-        // 5. The sound, and the start it may have been waited for.
+        // 6. The decoder's work beside the frames (one warming up at another size).
+        self.aside_soon = None;
+        let aside = match self.engine.as_mut().map_or(Aside::Nothing, |e| e.aside(now)) {
+            Aside::Nothing => false,
+            Aside::Wait => true,
+            Aside::Soon => {
+                self.aside_soon = Some(now.saturating_add(SOON_NS));
+                false
+            }
+        };
+
+        // 7. The sound, and the start it may have been waited for.
         match self.pump_sound(now) {
             SoundTurn::Idle => {}
             SoundTurn::Again => return Flow::Again,
@@ -623,7 +713,7 @@ impl Run {
             self.start_clock();
         }
 
-        // 6. Sleep until something changes, or one deadline.
+        // 8. Sleep until something changes, or one deadline.
         let mut deadline: Option<Ns> = None;
         let mut by = |t: Ns| deadline = Some(deadline.map_or(t, |d: Ns| d.min(t)));
         if let Some(length) = self.length
@@ -639,11 +729,14 @@ impl Run {
         if let Some(at) = self.soon {
             by(at);
         }
+        if let Some(at) = self.aside_soon {
+            by(at);
+        }
         if let Some(since) = self.sound.as_ref().and_then(|s| s.waiting_since) {
             by(since.saturating_add(self.stuck_after));
         }
         let sound = self.sound.as_ref().is_some_and(|s| s.wait == SoundWait::Pipe);
-        Flow::Sleep { deadline, decoder: want && self.have.is_some() && self.waiting_since.is_some() && self.soon.is_none(), sound }
+        Flow::Sleep { deadline, decoder: want && self.have.is_some() && self.waiting_since.is_some() && self.soon.is_none(), aside, sound }
     }
 
     /// Tries to publish the decoder's next frame. `Ok(true)`: something was done, look again.
@@ -660,6 +753,15 @@ impl Run {
             }
             engine.seek(pos)?;
             (self.jump, self.released, self.still_owed, self.waiting_since) = (false, false, true, None);
+            // The decoder runs: its frames' layout, if the consumer does not have it yet. A
+            // memory taken for another layout goes back.
+            let layout = engine.layout();
+            if self.writer.layout() != Some(layout) {
+                if let Some(mem) = self.have.take() {
+                    self.writer.put_back(mem);
+                }
+                self.writer.configure(layout);
+            }
         } else if engine.catch_up(pos)? {
             // What is queued is over as well.
             self.writer.seek();
@@ -694,6 +796,16 @@ impl Run {
                 }
                 Ok(false)
             }
+            Step::Layout => {
+                // A decoder at another size took over between two frames: the consumer makes
+                // what the new layout needs, and the frame comes with a memory of it.
+                self.waiting_since = None;
+                if let Some(mem) = self.have.take() {
+                    self.writer.put_back(mem);
+                }
+                self.writer.configure(engine.layout());
+                Ok(true)
+            }
             Step::End { at } => {
                 (self.waiting_since, self.exhausted) = (None, true);
                 self.set_length(Some(at));
@@ -721,10 +833,11 @@ impl Run {
             || resting != self.rest_seen
             || (self.writer.shown() && !gone) != self.shown_seen
             || ((self.wants_memory || resting || gone) && self.writer.has_memory())
+            || self.writer.shown_size() != self.size_seen
             || self.sound.as_ref().is_some_and(|s| s.voice.started() || (s.wait == SoundWait::Room && s.voice.room() >= ROOM_FRAMES))
     }
 
-    fn sleep(&mut self, deadline: Option<Ns>, decoder: bool, sound: bool) {
+    fn sleep(&mut self, deadline: Option<Ns>, decoder: bool, aside: bool, sound: bool) {
         self.wake.arm();
         if self.pending() {
             self.wake.disarm();
@@ -738,21 +851,17 @@ impl Run {
             let left = d.saturating_sub(now_ns());
             rustix::time::Timespec { tv_sec: (left / 1_000_000_000) as i64, tv_nsec: (left % 1_000_000_000) as i64 }
         });
-        let decoder_fd = if decoder { self.engine.as_ref().and_then(|e| e.fd()) } else { None };
+        let pictures = self.engine.as_ref().map_or([None, None], |e| e.fds());
         let sound_fd = if sound { self.sound.as_ref().and_then(|s| s.decoder.fd()) } else { None };
-        let ready = PollFlags::IN;
-        match (self.wake.fd(), decoder_fd, sound_fd) {
-            (Some(wake), Some(a), Some(b)) => {
-                let _ = poll(&mut [PollFd::new(&wake, ready), PollFd::new(&a, ready), PollFd::new(&b, ready)], timeout.as_ref());
-            }
-            (Some(wake), Some(a), None) | (Some(wake), None, Some(a)) => {
-                let _ = poll(&mut [PollFd::new(&wake, ready), PollFd::new(&a, ready)], timeout.as_ref());
-            }
-            (Some(wake), None, None) => {
-                let _ = poll(&mut [PollFd::new(&wake, ready)], timeout.as_ref());
+        match self.wake.fd() {
+            Some(wake) => {
+                // The descriptors waited for, the wake standing in for those that are not.
+                let waited = [if decoder { pictures[0] } else { None }, if aside { pictures[1] } else { None }, sound_fd].map(|fd| fd.unwrap_or(wake));
+                let ready = PollFlags::IN;
+                let _ = poll(&mut [PollFd::new(&wake, ready), PollFd::new(&waited[0], ready), PollFd::new(&waited[1], ready), PollFd::new(&waited[2], ready)], timeout.as_ref());
             }
             // A media thread's wake is an eventfd; without one there is nothing to sleep on.
-            (None, ..) => std::thread::yield_now(),
+            None => std::thread::yield_now(),
         }
         self.wake.disarm();
         self.wake.drain();

@@ -125,7 +125,7 @@ fn play(name: &str, media: Media, options: Options, seconds: f64, thread: &str) 
     let sink = events.clone();
     let (mut player, source) = Player::open(media, options, Box::new(move |e| sink.lock().expect("events").push(e))).expect("a media thread");
     let mut screen = Screen::new(source).expect("a screen");
-    screen.show(true, 1.0);
+    screen.show(true, None);
     // The first frame out starts the clock: the run is measured from there.
     let opened = Instant::now();
     while screen.frame(now_ns()).is_none() {
@@ -181,13 +181,13 @@ fn play(name: &str, media: Media, options: Options, seconds: f64, thread: &str) 
 fn hidden(name: &str, media: Media, seconds: f64, thread: &str) -> (u64, u64) {
     let (mut player, source) = Player::open(media, Options::default(), Box::new(|_| {})).expect("a media thread");
     let mut screen = Screen::new(source).expect("a screen");
-    screen.show(true, 1.0);
+    screen.show(true, None);
     let opened = Instant::now();
     while screen.frame(now_ns()).is_none() {
         assert!(opened.elapsed() < Duration::from_secs(30), "{name}: no first frame");
         std::thread::sleep(Duration::from_millis(1));
     }
-    screen.show(false, 1.0);
+    screen.show(false, None);
     assert!(player.settle(Duration::from_secs(10)));
     // A decoder in another process goes on until its pipe is full; then it stands.
     std::thread::sleep(Duration::from_millis(700));

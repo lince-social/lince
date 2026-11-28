@@ -3,11 +3,16 @@
 //!
 //! ```text
 //! open      ffprobe once: the picture's displayed size (rotation and pixel shape applied), its
-//!           rate, the duration, whether there is sound. The size decoded is that size fitted
-//!           into the largest frame asked for, never larger than the product's 1920 × 1080.
+//!           rate, the duration, whether there is sound. The largest size decoded is that size
+//!           fitted into the largest frame asked for, never larger than the product's
+//!           1920 × 1080; the size decoded is what the box it is shown in needs (MD-30).
 //! seek(at)  a new ffmpeg whose first frame is the one shown at `at` (-ss before -i: exact),
 //!           writing raw RGBx frames of that size at the picture's rate to a pipe. Its frame n
 //!           is shown from (k + n) / rate, k being the frame shown at `at`.
+//! resize    the box it is shown in changed. No frames flowing (paused, hidden, not started):
+//!           the next seek decodes at the new size. Frames flowing: a second ffmpeg starts at
+//!           the new size a few frames ahead; its first frame is read aside, and between two
+//!           frames, when the pictures reach it, it takes over. Never more than one extra.
 //! frame     the pipe read straight into the frame memory, without blocking: a frame that fits
 //!           the pipe in one read, a larger one in pipefuls; frames that are already over are
 //!           read and passed by.
@@ -20,10 +25,11 @@
 //! DECISIONS.md MD-9.
 
 use crate::error::Error;
-use crate::exchange::{Layout, MediaNs, PixelFormat};
+use crate::exchange::{Layout, MediaNs, PixelFormat, needed_side};
 use crate::player::Info;
 use crate::process::{Child, tool};
-use crate::source::{Engine, Step};
+use crate::source::{Aside, Engine, Resize, Step};
+use lince_wire::time::Ns;
 use std::ffi::OsString;
 use std::io::Read;
 use std::os::fd::{AsFd, BorrowedFd};
@@ -193,56 +199,90 @@ pub(crate) fn probe(input: &Input, patience: Duration) -> Result<Probe, Error> {
     Ok(parse_probe(&String::from_utf8_lossy(&text)))
 }
 
+/// A decoder at another size, started ahead of the pictures: it takes over between two frames.
+struct Next {
+    process: Child,
+    layout: Layout,
+    /// The index of the frame being read into `frame`.
+    index: u64,
+    frame: Vec<u8>,
+    filled: usize,
+    /// Since when it has been asked for that frame.
+    since: Ns,
+}
+
 /// A file or an address played through `ffmpeg`: its pictures.
 pub(crate) struct FfmpegEngine {
     input: Input,
     probe: Probe,
+    /// The largest frames: the picture fitted into the caller's limit and the product's.
+    full: [u32; 2],
+    /// The layout of the frames the running decoder gives; the next decoder starts with it.
     layout: Layout,
     process: Option<Child>,
-    /// Where the running process started, and the frames read whole since.
-    start: MediaNs,
+    /// The index of the running decoder's first frame, and the frames read whole since.
+    first: u64,
     produced: u64,
     /// Bytes of the frame being read.
     filled: usize,
+    next: Option<Next>,
+    /// The first frame of a decoder that took over, read while it waited: handed out first.
+    handover: Option<Vec<u8>>,
+    /// How long a decoder asked for a frame may give nothing.
+    patience: Ns,
 }
 
 impl std::fmt::Debug for FfmpegEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FfmpegEngine").field("input", &self.input).field("layout", &self.layout).field("start", &self.start).field("produced", &self.produced).finish_non_exhaustive()
+        f.debug_struct("FfmpegEngine").field("input", &self.input).field("layout", &self.layout).field("first", &self.first).field("produced", &self.produced).field("changing", &self.next.is_some()).finish_non_exhaustive()
     }
 }
 
 impl FfmpegEngine {
     /// The pictures of `input`, which `probe` describes; `None` when it has none. No decoder
     /// runs until a frame is wanted. `limit`: the largest frame to decode (the product's limit
-    /// applies besides).
-    pub fn open(input: Input, probe: Probe, limit: [u32; 2]) -> Result<Option<FfmpegEngine>, Error> {
+    /// applies besides). `patience`: how long a decoder at another size may take to start.
+    pub fn open(input: Input, probe: Probe, limit: [u32; 2], patience: Ns) -> Result<Option<FfmpegEngine>, Error> {
         let Some(size) = probe.size else {
             return Ok(None);
         };
-        let [w, h] = fit(size, [limit[0].min(MAX_SIZE[0]), limit[1].min(MAX_SIZE[1])]);
-        let layout = Layout::new(w, h, PixelFormat::Rgbx8).ok_or(Error::TooLarge { limit: MAX_SIZE })?;
-        Ok(Some(FfmpegEngine { input, probe, layout, process: None, start: 0, produced: 0, filled: 0 }))
+        let full = fit(size, [limit[0].min(MAX_SIZE[0]), limit[1].min(MAX_SIZE[1])]);
+        let layout = Layout::new(full[0], full[1], PixelFormat::Rgbx8).ok_or(Error::TooLarge { limit: MAX_SIZE })?;
+        Ok(Some(FfmpegEngine { input, probe, full, layout, process: None, first: 0, produced: 0, filled: 0, next: None, handover: None, patience }))
     }
 
     /// When frame `n` of the running process begins.
     fn frame_time(&self, n: u64) -> MediaNs {
-        let [num, den] = self.probe.rate;
-        self.start + (u128::from(n) * u128::from(den) * 1_000_000_000 / u128::from(num)) as MediaNs
+        self.time_of(self.first + n)
     }
 
-    /// Starts a decoder whose first frame is the one shown at `at`.
-    fn start_at(&mut self, at: MediaNs) -> Result<(), Error> {
-        self.process = None;
-        let at = at.clamp(0, MAX_POSITION);
-        let [w, h] = self.layout.size();
+    /// When frame `index` of the media begins.
+    fn time_of(&self, index: u64) -> MediaNs {
         let [num, den] = self.probe.rate;
-        // The frame shown at `at` is frame k, which begins at k / rate. FFmpeg passes by every
-        // frame before the time it is given, so it is given half a frame before k: frame k is
-        // then the first out whatever rounding its timestamps carry.
-        let k = (at as u128 * u128::from(num) / (u128::from(den) * 1_000_000_000)) as u64;
-        let begins = (u128::from(k) * u128::from(den) * 1_000_000_000 / u128::from(num)) as MediaNs;
-        let from = (begins - (u128::from(den) * 500_000_000 / u128::from(num)) as MediaNs).max(0);
+        (u128::from(index) * u128::from(den) * 1_000_000_000 / u128::from(num)) as MediaNs
+    }
+
+    /// The frames a box of `shown` device px needs: the picture at the step its longer side
+    /// needs, never more than its largest; all of it when the box is not known.
+    fn layout_for(&self, shown: Option<[u32; 2]>) -> Option<Layout> {
+        let [w, h] = match shown {
+            Some(shown) => {
+                let side = needed_side(self.full, shown);
+                fit(self.full, [side, side])
+            }
+            None => self.full,
+        };
+        Layout::new(w, h, PixelFormat::Rgbx8)
+    }
+
+    /// Starts a decoder whose first frame is frame `index` of the media, at `layout`.
+    fn spawn(&self, index: u64, layout: Layout) -> Result<Child, Error> {
+        let [w, h] = layout.size();
+        let [num, den] = self.probe.rate;
+        // FFmpeg passes by every frame before the time it is given, so it is given half a frame
+        // before the frame wanted: that frame is then the first out whatever rounding its
+        // timestamps carry.
+        let from = (self.time_of(index) - (u128::from(den) * 500_000_000 / u128::from(num)) as MediaNs).max(0);
         // One decoding thread serves up to about 720p at 30 frames a second with room to spare
         // and keeps the decoder's memory low; larger or faster pictures get two.
         let heavy = u64::from(w) * u64::from(h) * u64::from(num) > 1280 * 720 * 31 * u64::from(den);
@@ -257,14 +297,26 @@ impl FfmpegEngine {
         let child = Child::start(&tool("ffmpeg")?, args)?;
         // A whole frame fits the pipe where the system allows, so the decoder is not stopped
         // in the middle of one.
-        let _ = rustix::pipe::fcntl_setpipe_size(&child.out, self.layout.bytes().next_multiple_of(4096).clamp(64 << 10, 1 << 20));
-        self.process = Some(child);
-        (self.start, self.produced, self.filled) = (begins, 0, 0);
+        let _ = rustix::pipe::fcntl_setpipe_size(&child.out, layout.bytes().next_multiple_of(4096).clamp(64 << 10, 1 << 20));
+        Ok(child)
+    }
+
+    /// Starts a decoder whose first frame is the one shown at `at`, at the layout in use. A
+    /// change-over under way is given up.
+    fn start_at(&mut self, at: MediaNs) -> Result<(), Error> {
+        (self.process, self.next, self.handover) = (None, None, None);
+        let at = at.clamp(0, MAX_POSITION);
+        let [num, den] = self.probe.rate;
+        // The frame shown at `at` is frame k, which begins at k / rate.
+        let k = (at as u128 * u128::from(num) / (u128::from(den) * 1_000_000_000)) as u64;
+        self.process = Some(self.spawn(k, self.layout)?);
+        (self.first, self.produced, self.filled) = (k, 0, 0);
         Ok(())
     }
 
     /// The decoder's output ended.
     fn ended(&mut self) -> Result<Step, Error> {
+        self.next = None;
         let Some(mut process) = self.process.take() else {
             return Ok(Step::End { at: self.frame_time(self.produced) });
         };
@@ -272,22 +324,43 @@ impl FfmpegEngine {
             // It crashed, or gave up on its input.
             return Err(Error::Decoder(process.last_error().unwrap_or_else(|| "it ended with an error".into())));
         }
-        if self.produced == 0 && self.start == 0 {
+        if self.produced == 0 && self.first == 0 {
             // Not one frame from the very start: there is nothing to show.
             return Err(Error::Empty);
         }
         let last = self.frame_time(self.produced);
         Ok(Step::End { at: self.probe.duration.map_or(last, |d| d.max(last)) })
     }
+
+    /// Between two frames: a decoder at another size whose frame is in takes over when that
+    /// frame is the one the running decoder gives next. `true`: it did, and the frames are of
+    /// its layout from the next one on.
+    fn change_over(&mut self) -> bool {
+        let upcoming = self.first + self.produced;
+        if !self.next.as_ref().is_some_and(|n| n.filled == n.frame.len() && n.index == upcoming) {
+            return false;
+        }
+        let Some(next) = self.next.take() else {
+            return false;
+        };
+        self.process = Some(next.process);
+        (self.layout, self.first, self.produced, self.filled) = (next.layout, next.index, 0, 0);
+        self.handover = Some(next.frame);
+        true
+    }
 }
 
 impl Engine for FfmpegEngine {
     fn info(&self) -> Info {
-        Info { size: self.layout.size(), duration: self.probe.duration, frames: None, rate: Some(self.probe.rate), sound: self.probe.sound }
+        Info { size: self.full, duration: self.probe.duration, frames: None, rate: Some(self.probe.rate), sound: self.probe.sound }
     }
 
     fn layout(&self) -> Layout {
         self.layout
+    }
+
+    fn sized(&self) -> bool {
+        true
     }
 
     fn seek(&mut self, at: MediaNs) -> Result<(), Error> {
@@ -302,11 +375,90 @@ impl Engine for FfmpegEngine {
         Ok(true)
     }
 
+    fn resize(&mut self, shown: Option<[u32; 2]>, live: bool, now: Ns) -> Resize {
+        let Some(want) = self.layout_for(shown) else {
+            return Resize::Nothing;
+        };
+        if want == self.layout {
+            // The size in use: a change-over on its way to another is given up.
+            self.next = None;
+            return Resize::Nothing;
+        }
+        if !live || self.process.is_none() {
+            // No frames flow: the next decoder starts at the new size, and the picture the
+            // source stands on is decoded again.
+            (self.process, self.next, self.handover) = (None, None, None);
+            self.layout = want;
+            return Resize::Jump;
+        }
+        if self.next.as_ref().is_some_and(|n| n.layout == want) {
+            return Resize::Nothing;
+        }
+        // Frames flow: a second decoder at the new size, 0.3 s of frames ahead of the pictures
+        // (two at least). Never more than one: the one before, if any, ends first. One that
+        // cannot start leaves the frames as they are.
+        self.next = None;
+        let [num, den] = self.probe.rate;
+        let lead = (u64::from(num) * 3).div_ceil(u64::from(den) * 10).max(2);
+        let index = self.first + self.produced + lead;
+        if let Ok(process) = self.spawn(index, want) {
+            self.next = Some(Next { process, layout: want, index, frame: vec![0; want.bytes()], filled: 0, since: now });
+        }
+        Resize::Nothing
+    }
+
+    fn aside(&mut self, now: Ns) -> Aside {
+        loop {
+            let upcoming = self.first + self.produced;
+            let Some(next) = self.next.as_mut() else {
+                return Aside::Nothing;
+            };
+            if next.filled == next.frame.len() {
+                if next.index >= upcoming {
+                    // Its frame is in: it takes over when the pictures reach it.
+                    return Aside::Nothing;
+                }
+                // The pictures are past it: it drops that frame and reads on until it has
+                // caught up.
+                (next.index, next.filled, next.since) = (next.index + 1, 0, now);
+            }
+            match next.process.out.read(&mut next.frame[next.filled..]) {
+                Ok(0) => {}
+                Ok(n) => {
+                    next.filled += n;
+                    continue;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    next.process.drain_errors();
+                    if now.saturating_sub(next.since) < self.patience {
+                        return if next.filled > 0 { Aside::Soon } else { Aside::Wait };
+                    }
+                }
+                Err(_) => {}
+            }
+            // It ended, failed or gives nothing: it is dropped, and the frames stay as they are.
+            self.next = None;
+            return Aside::Nothing;
+        }
+    }
+
     fn frame(&mut self, mem: &mut [u8], pos: MediaNs, owed: bool) -> Result<Step, Error> {
+        if self.filled == 0 && self.change_over() {
+            return Ok(Step::Layout);
+        }
         let need = self.layout.bytes();
         let Some(target) = mem.get_mut(..need) else {
             return Err(Error::Decode("the frame memory is smaller than a frame".into()));
         };
+        if let Some(first) = self.handover.take() {
+            // The decoder that took over read its first frame while it waited.
+            target.copy_from_slice(&first[..need]);
+            self.produced = 1;
+            if self.frame_time(1) > pos || owed {
+                return Ok(Step::Frame { pts: self.frame_time(0), damage: None });
+            }
+        }
         loop {
             let Some(process) = self.process.as_mut() else {
                 return Ok(Step::End { at: self.frame_time(self.produced) });
@@ -333,15 +485,19 @@ impl Engine for FfmpegEngine {
             if self.frame_time(n + 1) > pos || owed {
                 return Ok(Step::Frame { pts: self.frame_time(n), damage: None });
             }
+            // Between two frames: a decoder at another size may take over here too.
+            if self.change_over() {
+                return Ok(Step::Layout);
+            }
         }
     }
 
-    fn fd(&self) -> Option<BorrowedFd<'_>> {
-        self.process.as_ref().map(|p| p.out.as_fd())
+    fn fds(&self) -> [Option<BorrowedFd<'_>>; 2] {
+        [self.process.as_ref().map(|p| p.out.as_fd()), self.next.as_ref().map(|n| n.process.out.as_fd())]
     }
 
     fn release(&mut self) {
-        self.process = None;
+        (self.process, self.next, self.handover) = (None, None, None);
     }
 }
 

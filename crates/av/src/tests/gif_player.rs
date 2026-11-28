@@ -29,7 +29,7 @@ fn clip(scratch: &Scratch) -> (PathBuf, Vec<Vec<u8>>) {
 fn playing(scratch: &Scratch, options: Options) -> (Rig, Vec<Vec<u8>>) {
     let (path, pictures) = clip(scratch);
     let mut rig = Rig::open(Media::Gif(path), options);
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     rig.ready();
     assert_eq!(rig.frame(), None, "the layout is seen and memory granted; nothing is due yet");
     (rig, pictures)
@@ -40,7 +40,7 @@ fn a_gif_shows_each_frame_at_its_time_and_ends() {
     let scratch = Scratch::new("gif-plays");
     let (path, pictures) = clip(&scratch);
     let mut rig = Rig::open(Media::Gif(path), Options::default());
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     let info = rig.ready();
     assert_eq!(info, Info { size: [8, 6], duration: Some(1000 * MS), frames: Some(10), rate: None, sound: false });
     // The first presented frame sees the layout and grants memory; the thread fills all of it.
@@ -83,12 +83,12 @@ fn nothing_is_decoded_while_nothing_shows_the_stream() {
     rig.settle();
     assert_eq!((rig.stats().published, rig.screen.grants, rig.player.position(), rig.player.state()), (0, 0, 0, State::Playing));
     // Shown: it begins at its first frame.
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     assert_eq!(rig.frame(), None);
     assert_eq!(rig.frame(), Some(0));
     assert_eq!(rig.stats().published, 3);
     // Hidden again. Time passes: the source runs on, its thread sleeps and decodes nothing.
-    rig.screen.show(false, 1.0);
+    rig.screen.show(false, None);
     rig.settle();
     let turns = rig.player.turns();
     rig.clock.advance(650 * MS as u64);
@@ -97,7 +97,7 @@ fn nothing_is_decoded_while_nothing_shows_the_stream() {
     assert_eq!((rig.stats().published, rig.player.position()), (3, 650 * MS));
     // Shown at 650 ms: frames 3 to 5 are over and are never copied or published; the two that
     // were queued are dropped; frame 6 comes whole, and the following ones in step.
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     rig.settle();
     assert_eq!(rig.next(), Some(600 * MS), "the queued frames are over: the next one shown is frame 6");
     assert_eq!(rig.screen.picture(), &pictures[6][..]);
@@ -210,7 +210,7 @@ fn a_stream_at_rest_keeps_nothing_and_comes_back_with_the_picture_of_its_positio
     assert_eq!(rig.screen.grants, MEMORIES);
     // Hidden, and put to rest by its consumer: every memory is released (the queued frames',
     // the one the last frame read), and the thread gives up its decoder and sleeps.
-    rig.screen.show(false, 1.0);
+    rig.screen.show(false, None);
     rig.clock.advance(300 * MS as u64);
     rig.screen.rest();
     rig.settle();
@@ -224,7 +224,7 @@ fn a_stream_at_rest_keeps_nothing_and_comes_back_with_the_picture_of_its_positio
     rig.settle();
     assert_eq!((rig.player.state(), rig.player.position()), (State::Ended, 1000 * MS));
     // Shown again: memory is granted anew and the picture of the end comes whole.
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     assert_eq!(rig.frame(), None);
     assert_eq!(rig.screen.grants, 2 * MEMORIES);
     assert_eq!(rig.frame(), Some(900 * MS));
@@ -275,7 +275,7 @@ fn a_file_cut_short_plays_up_to_the_damage_and_then_fails() {
     bytes.truncate(cut);
     let path = scratch.write("cut.gif", &bytes);
     let mut rig = Rig::open(Media::Gif(path), Options::default());
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     // Either the file is refused when opened, or it plays what it can and then fails; never a
     // panic, never a hang.
     rig.until("the file to open or fail", |rig| rig.events().iter().any(|e| matches!(e, Event::Ready(_) | Event::Failed(_))));

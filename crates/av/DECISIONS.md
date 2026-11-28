@@ -302,6 +302,45 @@ workstream's part lands; **reading**: a choice between possible readings.
   turn for a frame; a tool learns of state changes through whatever the Program posts to it
   (`World::poster`), never per frame.
 
+## Decoding at the displayed size
+
+- **MD-30 — A stream is decoded at the size it is shown, and a change of size never empties the
+  picture** (the hand-off's step 1, approved by main on 28 November; main's ruling 5 of 27
+  November). Measured before: a 1080p file shown 640 × 360 costs its decoder 41 % of a core and
+  173 MiB where 24 % and 81 MiB do, and the GPU a 1.9 ms copy where 0.3 ms does.
+  - *The consumer says how large.* In `stream_shown` the Stage takes the box of each chunk
+    naming the slot in an item a flat view draws Live on its target — the chunk's own bounds
+    by the placement's scale and the view's px per unit, which does not depend on where the
+    item is — and keeps the largest over views and outputs; a view in 3D makes it "not known"
+    and the producer keeps its full size (the projected size at the camera's rest is the
+    follow-up, as pictures have in render's DR-88). The size is sent in steps (64, 96, 128,
+    192, …: `size_step`, `shown_box`) with hysteresis (`next_shown_size`: up when clearly
+    larger, down only when an eighth more would still be clearly smaller), with the first
+    "shown" — so a decoder that starts then starts at that size and no full-size texture is
+    ever made — and afterwards only once the box has stayed the same for `SIZE_SETTLE_NS`
+    (300 ms), with one wake armed for that moment: a zoom under way restarts nothing.
+  - *The exchange keeps two layouts.* `configure` no longer empties the queue: frames of the
+    layout before are still latched at their times, each saying its layout
+    (`Latched::layout`), until the first frame of the new layout is latched; the first frame
+    latched of a layout is whole, and damage is owed only within a layout. Two changes with no
+    frame latched between drop the oldest frames. The rings hold 16 messages (the memories of
+    two layouts are on their way during a change).
+  - *The Stage keeps two textures for that moment.* The slot's record names the texture a
+    frame was latched into last; the new layout's texture is made beside it and the record
+    moves to it with its first frame, when the old texture goes. A copy carries its texture
+    and its layout and is recorded only into a texture the stream still has, of that layout.
+    No new command to the device: the same create, copy and drop as before, in another order.
+  - *The producer follows.* `needed_side` gives the longer side frames need for the box, as a
+    step, never more than the pictures have. Standing or hidden (`live` false: no frames
+    flow), the decoder is positioned again where the source stands and decodes the picture at
+    the new size, while the picture shown stays. Playing, a second `ffmpeg` starts at the new
+    size 0.3 s of frames ahead (two at least), its first frame is read beside the frames, and
+    between two frames, when the pictures reach that frame, it takes over (`Step::Layout`);
+    if the pictures are past it, it drops frames until it has caught up. At most one extra
+    decoder ever: a new size, the size in use again, a seek, a release, a pause or a decoder
+    that fails, ends or gives nothing for `stuck_after` end the one waiting. GIFs and cameras
+    are not scaled.
+
 ## Tests
 
 - **MD-14 — Time in tests is a virtual clock; decoders are real** (as the Stage's DS-79). The
@@ -390,7 +429,7 @@ lavapipe with validation and GPU-assisted validation: all nine scenarios, no err
   completion, the flip). At 24–30 frames a second that is 1–1.3 % of a core.
 - The picture's size is paid on the GPU: the copy of the damaged rectangle is 0.12 ms for a
   64 × 64 change and 1.9 ms for a whole 1080p frame (8.3 MiB). Decoding at the displayed size
-  cuts it with the decoder's cost (MD-20 onwards).
+  cuts it with the decoder's cost (MD-30).
 - The media threads' and the decoder's costs are those of slice 1 (0.1–1.9 ms and 1.8–13.5 ms a
   frame).
 - At rest nothing runs: a paused source costs the Stage no CPU and no wake-up; a hidden one

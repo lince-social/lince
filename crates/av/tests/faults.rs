@@ -76,7 +76,7 @@ fn play(input: PathBuf, options: Options) -> Played {
     let sink = events.clone();
     let (player, source) = Player::open(Media::File(input), options, Box::new(move |e| sink.lock().expect("events").push(e))).expect("a media thread");
     let mut screen = Screen::new(source).expect("a screen");
-    screen.show(true, 1.0);
+    screen.show(true, None);
     Played { player, screen, events }
 }
 

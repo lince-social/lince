@@ -1,303 +1,248 @@
 # Handoff: `lince-av`
 
 Media on the new interface core (`05l` §2, §3, §11; `05-staged-plan.md` "Media on the core"):
-moving pictures and sound for native content. One media thread per source decodes; frames
-reach the Stage through an exchange and are shown in an image slot, the frame chosen by the
-source's clock at each latch; sound goes out through one mixer whose callback sets that clock;
-microphones and cameras are acquired once and shared. The tools on top (calls, the Video
-Castle, embedded media, sound and cues, the recorder, speech, the hand camera, capture, media
-in messages) are other workstreams'. Every choice is in `DECISIONS.md` (MD-1 onwards).
+moving pictures and sound for native content. One media thread per source decodes; frames reach
+the Stage through an exchange and are shown in an image slot, the frame chosen by the source's
+clock at each latch; sound goes out through one mixer whose device callback sets that clock; a
+microphone and a camera are each acquired once and shared. Every choice is in `DECISIONS.md`
+(MD-1 to MD-30).
 
-**Parked by the owner's decision of 28 November.** The work now is to finish the frontend's
-performance refactor; media on the core is a new capability and waits. What has landed stays
-(slices 1 and 2: sources, the exchange, the Stage's side, measured). Nothing below "Parked
-steps" is started in the tree. With no stream attached the Stage pays branches only (H1 before
-and after the hooks, measured three times: `DECISIONS.md`, "Measurements").
+**This crate is the core the media tools are built on; the tools are not here.** They are in
+chunks 7 and 8 of `.agents/port-chunks.md` (`video_castle`, `embedded_media`, `media_sand`,
+`sound`, `sound_area`, `recorder_castle`, `speech`, `capture`, `hand_camera`, the media parts of
+`communication`) and go to whoever takes those chunks: a tools crate on `lince-content`, with
+its Program side in `crates/next`. "Building a tool on this", below, is written for that agent.
 
-## State (28 November, round 1, ended early)
+## State (28 November, round 2)
 
-| Part | Module | State |
+**Everything of round 2 is compiled only, never run** (the owner's order of 28 November: code
+only). `cargo check` and `cargo clippy` pass for `lince-av` (all targets, with and without
+`device`), `lince-wire`, `lince-stage` (lib, `media_null`, `media_gpu`) and `lince-content`
+(lib, tests). The tests are written beside the code and wait for their first run. Round 1's
+parts (slices 1 and 2) were tested and measured; round 2 changed the exchange, the media thread
+and the Stage's side under them, so round 1's suites must be run again too. No real audio
+device, camera or microphone was opened.
+
+| Part | Where | State |
 | --- | --- | --- |
-| The media clock | `crates/wire/src/media.rs` (`MediaClock`), used here as `exchange` | built, tested: one atomic word, playing or paused (MD-3) |
-| The frame exchange | `crates/wire/src/media.rs` (`stream`, `StreamWriter`, `StreamSource`) | built, tested in the wire crate (14 tests, one with two threads): layouts, memory by ownership, the latch by the clock, damage carried over passed frames, seeks, rest, wakes each way, memory let go when the consumer goes (MD-2, MD-4–MD-7) |
-| A consumer for tests | `src/exchange/double.rs` (`Screen`) | built: plays the Stage's side with plain memory |
-| GIF | `src/gif.rs` (`Gif`, `GifEngine`) | built, tested (7 unit tests against the `image` crate's decoder, 11 through the media thread): the timeline without decoding, one canvas, damage per frame, the product's limits (MD-8) |
-| Standard video | `src/ffmpeg.rs` (`FfmpegEngine`), `src/process.rs` | built, tested with the dev shell's `ffmpeg` (7 tests on files whose frames name themselves) and with fault scripts (`tests/faults.rs`, 8): exact seeks, hidden and at rest, stuck, crashing, missing, wrapped, the environment hook (MD-9, MD-10). Pictures only: sound is slice 3 |
-| The media thread | `src/source.rs`, `src/player.rs` (`Player`, `Media`, `Options`, `Event`, `State`) | built, tested on a virtual clock: play, pause, seek, the end, hidden, at rest, failures, closing (MD-11–MD-14) |
-| Measurements | `examples/measure.rs`, `scripts/measure.sh` | slice 1 measured under the lock, quiet (`DECISIONS.md`, "Measurements"): a 640 × 360 video at 24 costs the media thread 0.21 ms a frame and the decoder 1.8 ms; 1080p at 30, 2.3 ms and 13.3 ms (41 % of a core, 173 MiB resident); a small-change GIF 0.1 ms a frame; hidden, nothing runs |
-| The Stage's side | `crates/stage/src/stage/media.rs` (this workstream's), hooks in render's `stage/{windows,compose,images}.rs` and the shared `stage/{mod,proto}.rs`, `ShellRequest::Stream` | built (slice 2), tested: `crates/stage/tests/media_null.rs` (7: the latch by the clock with one composed frame per frame, one wake for a frame not yet due, hidden and at rest, no wake-ups at rest, a new layout, `DropImage`, a lost device and the Stage stopping), `crates/stage/tests/media_gpu.rs` (lavapipe with validation and GPU-assisted validation, then the GPU under the hang watcher: exact texels, a damaged rectangle copied alone, alpha, rest, drop), `tests/stage_null.rs` here (a real GIF through the real Stage on one virtual clock). MD-15–MD-19; `crates/stage/HANDOFF.md`, "Media streams" |
-| The Stage's cost | `examples/measure_stage.rs`, `scripts/measure.sh stage`, `scripts/h1-before-after.sh` | slice 2 measured on the GPU under the lock and the hang watcher (`DECISIONS.md`, "Measurements"): one composed frame for each video frame and none between; 0.4 ms of the Stage's CPU a video frame whatever the picture's size (1–1.3 % of a core at 24–30 frames a second), the copy 0.1–1.9 ms of GPU; never two late frames in a row; paused, no CPU and no wake-up; hidden, one wake-up (the rest). H1 with no stream, before and after the hooks: compose 0.419 and 0.428 ms paced, 0.285 and 0.284 ms back to back, inside the runs' spread; the paced pair twice more with five runs a side: over all 13 runs a side, 32 late frames of 7,800 due before and 31 after, every one late on the GPU at its floor clock and none on the CPU |
-| Decoding at the displayed size, NV12, audio out, audio in, cameras, Content's node | — | not started in the tree: parked (below, in order, with their designs) |
+| The media clock | `crates/wire/src/media.rs` (`MediaClock`) | round 1, tested. Round 2: guarded stores (`word`, `play_if`, `pause_if`, `restore_if`) for the audio callback (MD-23): 1 test, not run |
+| The frame exchange | `crates/wire/src/media.rs` (`stream`, `StreamWriter`, `StreamSource`) | round 1, tested (14). Round 2 (MD-30): the displayed size word (`set_shown(shown, size)`, `shown_size()`), `size_step`, `shown_box`, `next_shown_size`, `needed_side`, two layouts in the queue (`Latched::layout`, `before()`), rings of 16: 3 tests new or rewritten, not run |
+| GIF | `src/gif.rs` | round 1, tested, measured (MD-8). Not scaled |
+| Standard video, pictures | `src/ffmpeg.rs` (`FfmpegEngine`), `src/process.rs` | round 1, tested, measured (MD-9, MD-10). Round 2: decodes at the displayed size, with a change-over decoder while playing (MD-30): 2 tests, not run |
+| Standard video, sound | `src/ffmpeg.rs` (`FfmpegSound`), `src/source.rs` | round 2 (MD-22): a second decoder into a voice of the mixer; the source runs on its sound's clock; sound alone plays without a picture. 2 tests (real `ffmpeg`, the test as the device), not run |
+| The media thread | `src/source.rs`, `src/player.rs` | round 1, tested (MD-11–MD-14). Round 2: sound, standing positions, `Player::stream()` (a new consumer end), the displayed size |
+| The mixer | `src/audio/mixer.rs` (`Mixer`, `Renderer`, `VoiceWriter`, `ClipHandle`) | round 2 (MD-20, MD-22–MD-24): 7 tests, not run |
+| Audio devices | `src/audio/device.rs` (`Backend`, `Null`, `Pump`), `src/audio/system.rs` (`System`, feature `device`) | round 2 (MD-21): the null device (2 tests) and the output conversion (2 tests), not run. `System` (cpal) has never been opened |
+| The audio service | `src/audio/service.rs` (`Audio`, `Listener`, `Take`) | round 2 (MD-25, MD-26): output opened on demand, one microphone acquisition shared, takes of at most 120 s. 5 tests on the manual null device, not run |
+| Cameras | `src/camera.rs` (`Cameras`, `Camera`, `Frames`, `NullCameras`; `system::System`, feature `device`) | round 2 (MD-27, MD-28): 3 tests on the pumped null camera, not run. `System` (nokhwa) has never been opened |
+| The Stage's side | `crates/stage/src/stage/media.rs` | round 1 (slice 2), tested and measured (MD-15–MD-19). Round 2 (MD-30): the displayed size, two textures during a change of layout: `media_null` has 2 tests new or rewritten, not run; `media_gpu` is unchanged and must pass again, on lavapipe first |
+| Content's node | `crates/content/src/media.rs` (`World::media`, `MediaSource`) | round 2 (MD-29, under main's one-off): `tests/media.rs` (2), not run |
+| NV12, one wake-up less a frame | — | not started (below) |
+
+## What to run first, when running is allowed again
+
+1. `crates/av/scripts/cargo.sh test -p lince-wire media` and `test -p lince-av` (needs the dev
+   shell's `ffmpeg`): the exchange, the mixer, the service, cameras, both players. The sound
+   and size tests wait in real time for decoder processes; give them a quiet machine.
+2. `cargo.sh test -p lince-stage --test media_null` and `test -p lince-content --test media`.
+3. **`media_gpu` on lavapipe with validation and GPU-assisted validation before any real-GPU
+   run** (`tools/run-guarded.sh media bash crates/stage/scripts/lavapipe.sh test <binary>`),
+   then under `tools/hang-watch.sh`. MD-30 adds no command to the device, but a stream now has
+   two textures during a change of layout and the order of create, copy and drop changed; the
+   read-back test the hand-off planned ("the old picture between a new layout and its first
+   frame") is not written.
+4. Measure: a 1080p file in a 640 × 360 item before and after MD-30 (`scripts/measure.sh
+   stage`; the "before" figures are in `DECISIONS.md`), the audio callback's time
+   (`Mixer::stats`: `render_ns`, `render_max_ns`) and a picture's offset from its sound.
+5. Only then, with the owner's word: `--features device` on the real output, microphone and
+   camera.
+
+## Building a tool on this
+
+A tool depends on `lince-content` alone, so it never names a type of this crate. The Program
+(`crates/next`) owns the players, the audio service and the cameras, and gives the tool plain
+handles. Nothing below is wired into `lince-next` yet: the agent that ports the tools adds the
+dependency (`lince-av = { path = "../av", features = ["device"] }`), these objects and the
+contract with its tools crate (a host trait installed with `World::set_ext`, as the terminal's
+`SessionIo`, is the direct way; events come back with `World::poster`).
+
+**Once, at start (the Program).** Child programs must not inherit the Stage's GPU driver
+settings; devices are opened by the audio thread only, never by a call of yours.
+
+```rust
+lince_av::process::set_command_hook(|command| lince_stage::gpu::driver_env::remove_from(command));
+let poster = world.poster(); // lince_content::jobs::Poster: runs a closure on the Content thread
+let audio = Audio::start(Box::new(lince_av::audio::system::System), Box::new({
+    let poster = poster.clone();
+    move |event: AudioEvent| poster.post(move |w| { /* OutputFailed(text): show it; InputOpened … */ })
+}))?;
+let cameras = Cameras::new(Box::new(lince_av::camera::system::System), Box::new(/* CameraEvent */));
+```
+
+Every callback of this crate (`Events`, `AudioEvents`, `TakeEvents`, `CameraEvents`, a clip's
+`on_end`) runs on a media or audio thread and must not block: post to Content and return.
+
+**A video with sound.** `Player::open` returns at once; `Event::Ready(info)` says what it is.
+With `Options::sound` the source plays its sound through the mixer and its pictures follow what
+is heard; without, it is silent. The picture is shown by a media node, which asks its
+`MediaSource` for a consumer end each time it is built: the first is the one `open` returned,
+later ones come from `Player::stream()`, so an item released by a zoom and built again shows the
+picture again while the sound never stops.
+
+```rust
+let (player, first) = Player::open(
+    Media::File(path), // or Media::Url(address), Media::Gif(path)
+    Options { sound: Some(audio.mixer().clone()), position: 0, paused: false, ..Options::default() },
+    Box::new({ let poster = poster.clone(); move |event| poster.post(move |w| { /* Ready(info), State(..), Failed(e): e.to_string() is the user's text, SoundFailed(text) */ }) }),
+)?;
+let player = Arc::new(Mutex::new(player));
+let first = Mutex::new(Some(first));
+// After Event::Ready(info), with info.size != [0, 0] (sound alone has no picture):
+let source = MediaSource::new(info.size, {
+    let player = player.clone();
+    move || first.lock().ok()?.take().or_else(|| Some(player.lock().ok()?.stream()))
+});
+// In the tool's builder, on the Content thread:
+let picture = w.media(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit), Visual::NONE, &source, ImageFit::Contain);
+// Controls, from any thread (they are messages to the media thread):
+player.lock()?.pause();        // play(), seek(ns), set_volume(0.0..=1.0), set_muted(bool)
+let at = player.lock()?.position(); // read when a readout needs it; never pushed per frame
+```
+
+Dropping the `Player` closes the source, its decoders and its voice. A hidden picture stops
+its picture decoder and keeps its sound; a paused source keeps no device open. The decoder
+follows the size the picture is drawn at by itself (MD-30): give the media node the box the
+picture should have and nothing else.
+
+**A sound cue.** A clip is one channel of samples at its own rate (the sound library's `Clip`:
+`sound/library.rs` and `sound/dsp.rs` are reused as they are, `.agents/port-reuse.txt`).
+
+```rust
+let cue = Clip { samples: Arc::from(samples), rate: 44_100 };
+let playing = audio.mixer().play(cue.clone(), 0.7, Some(Box::new(move |whole| { /* off the callback: post */ })))?;
+playing.stop(); // with the next buffer; playing.set_gain(..); playing.playing()
+```
+
+The output opens for the first sound and closes two seconds after the last. A tool that
+replaces its own sound (a preview, a spoken reply) keeps the `ClipHandle` and stops the one
+before. `Mixer::play` returns `AudioError::Busy` when 64 sounds wait: show `to_string()`.
+
+**A recording.** A take is gathered by the audio thread from the one acquisition of the
+microphone; other consumers (speech, a call) share it.
+
+```rust
+let take = audio.record(None /* the default microphone, or Some(name) from audio.devices(..) */, lince_av::audio::MAX_TAKE_SECONDS, Box::new({
+    let poster = poster.clone();
+    move |event| poster.post(move |w| match event {
+        TakeEvent::Started { rate } => { /* "Recording microphone · maximum 120 seconds" */ }
+        TakeEvent::Done { clip, full } => { /* library.save_recording(path, &clip); `full`: it reached 120 s */ }
+        TakeEvent::Failed(why) => { /* "No microphone available", "Microphone stopped: …" */ }
+    })
+}));
+take.seconds(); take.level(); // for a counter and a meter, read when drawn
+take.finish(); // "Stop & save": Done follows.   take.cancel(): nothing follows
+```
+
+Speech and calls read the microphone themselves: `audio.listen(device, seconds, wake)` gives a
+`Listener` (`state()`, `read(&mut [f32])`, `available()`, `lost()`, `level()`), one channel at
+the device's rate (`ListenerState::Live { rate }`); resample to what the recogniser wants.
+
+**A camera preview.** One acquisition serves every preview and every recogniser.
+
+```rust
+let camera = cameras.camera(0)?; // cameras.list() off the Content thread, for a chooser
+let source = MediaSource::new(lince_av::camera::WANT_SIZE, { let camera = camera.clone(); move || camera.preview().ok() });
+w.media(parent, layout, Visual::NONE, &source, ImageFit::Contain);
+// The hand tracker, on its worker (`lince-hand-input` takes RGB):
+let frames = camera.frames([640, 480], Some(worker_wake))?;
+if let Some(frame) = frames.take() { /* frame.rgb, frame.size, frame.at */ frames.give_back(frame); }
+```
+
+The camera is on only while a recogniser listens or a preview is shown; `camera.state()` and
+`CameraEvent` say when it is `Live { size }` or `Failed(text)`; `camera.retry()` tries a
+failed one again. A preview built before the camera's size is known uses `WANT_SIZE` for its
+shape; build it again when `Opened { size }` differs.
+
+**A call's tile** is the same as a camera preview with your own producer: make
+`lince_wire::media::stream(clock, wake)`, give the `StreamSource` through a `MediaSource`, and
+on the thread that has the decoded frames `configure(Layout)`, `take()` a memory, fill it and
+`publish(mem, pts, damage)` (`src/camera.rs`'s `run` is the model: 40 lines).
+
+**Tests of a tool** need none of this: Content's stage double keeps the streams a node hands
+over (`StageDouble::streams`), and a test's `MediaSource` can make a `stream` pair itself
+(`crates/content/tests/media.rs`).
 
 ## API
 
-- `Player::open(Media::{Gif(path), File(path), Url(address)}, Options { position, paused,
-  max_size, stuck_after }, events) -> (Player, StreamSource)`: returns at once; the source
-  opens on its own media thread and answers `Event::Ready(Info)` or `Event::Failed(Error)`.
-  `StreamSource` goes to the Stage for the image slot that shows the stream.
-- `Player::{play, pause, seek, position, duration, state, clock}`; dropping the handle closes
-  the source without waiting, `join` waits for its thread.
-- `Event::{Ready(Info), State(State), Failed(Error)}` through the callback, on changes only;
-  `Error`'s `Display` is the text a tool shows (the product's words where it has them).
-- `process::set_command_hook` (the Program's environment for child programs, once) and
-  `process::set_tool("ffmpeg" | "ffprobe", path)`.
-- `exchange::*`: the contract with the Stage (`lince_wire::media`, re-exported), and
-  `exchange::double::Screen`.
-- For a tool: the component allocates an image slot, draws an `Image` prim that names it, and
-  sends `ShellRequest::Stream { slot, source }` with the `StreamSource` `Player::open` gave;
-  `DropImage { slot }` ends the stream. Content has no node for this yet (slice 6): tests play
-  Content with a hand-written chunk.
+- `Player::open(Media, Options, Events) -> io::Result<(Player, StreamSource)>`;
+  `Player::{play, pause, seek, set_volume, set_muted, stream, position, duration, state, clock,
+  join}`; `Event::{Ready(Info), State(State), Failed(Error), SoundFailed(String)}`;
+  `Options { position, paused, max_size, stuck_after, sound, volume, muted }`.
+- `audio::{Audio, AudioEvent, Mixer, VoiceWriter, ClipHandle, Clip, Listener, ListenerState,
+  Take, TakeEvent, RATE, CHANNELS, MAX_TAKE_SECONDS}`; `audio::mixer::{Renderer, AudioError,
+  MixStats}`; `audio::device::{Backend, Stream, Null, Pump, tone}`; `audio::system::System`.
+  `Audio::{start, mixer, set_output, devices, listen, record}`.
+- `camera::{Cameras, Camera, Frames, Frame, CameraInfo, CameraEvent, CameraState,
+  CameraBackend, CameraDevice, NullCameras, CameraPump}`; `camera::system::System`.
+- `process::{set_command_hook, set_tool}`; `exchange::*` (`lince_wire::media`, re-exported) and
+  `exchange::double::Screen` (`show(shown, drawn)`, `frame(t)`, `texel`, `layout`, `sent`).
+- Content: `lince_content::media::MediaSource`, `World::media(parent, layout, visual, &source,
+  fit)` (`crates/content/HANDOFF.md`, "Made by Media under main's one-off").
 
 ## Build and test
 
-- Only through the guard: `crates/av/scripts/cargo.sh test -p lince-av` (the dev shell,
-  `target/next-media`, two jobs). The tests need the dev shell's `ffmpeg` and `/bin/sh`.
-- A commit's own tree: `SNAP=<snapshot dir> crates/av/scripts/cargo.sh check -p lince-av
-  --tests --examples` (into `target/next-media-snap`, check only).
-- The Stage's side: `crates/av/scripts/cargo.sh test -p lince-stage --test media_null`; the GPU
-  test is built with `test -p lince-stage --test media_gpu --no-run` and run first on lavapipe
-  (`tools/run-guarded.sh media bash crates/stage/scripts/lavapipe.sh test <binary>`), then on
-  the GPU (`tools/run-guarded.sh media tools/hang-watch.sh <binary>` with
-  `LINCE_STAGE_CACHE_DIR=/home/user/.claude/jobs/c9fcd6a7/tmp/stage-cache`). A change to
-  `crates/wire` or to a shared enum is checked with `ENGINE=1 crates/av/scripts/cargo.sh check
-  -p lince-next` (it runs in the shared `target/next-backend` and takes its turn there).
-- Measure: `crates/av/scripts/cargo.sh build -p lince-av --profile fast --example measure`
-  (or `measure_stage`), record the tree beside the binary (`git rev-parse HEAD; git status
-  --porcelain; git diff | sha256sum` into `target/next-media/fast/examples/<name>.tree`), then
-  `crates/av/scripts/measure.sh` (the sources alone) or `crates/av/scripts/measure.sh stage`
-  (the real Stage on the GPU's headless host, every run under the hang watcher; run the
-  example once on lavapipe first, `lavapipe.sh test <binary> <a directory>`, after any change
-  to a GPU path). Either takes the lock, waits for quiet, runs three times with the ambient
-  conditions and releases. Results in `target/next-media/measure/<time>-<what>/`.
-- H1 before and after a change to the Stage's frame path: two `stage-proof` binaries built
-  from clean snapshots into `target/next-media/bins/stage-proof-{before,after}` (with main's
-  word: a snapshot build is otherwise check only), then `crates/av/scripts/h1-before-after.sh`
-  (`paced` for five paced runs each with every frame's record, then `scripts/h1-late.py <out
-  dir>` for where each late frame was late).
-- Clippy is part of the check (the workspace denies its warnings): `crates/av/scripts/cargo.sh
-  clippy -p lince-av -p lince-wire --all-targets` and `clippy -p lince-stage --lib --test
-  media_null --test media_gpu` after every change, before a commit.
-- Tests never play through the real output and never open a real camera or microphone: tones
-  and frames are generated, media files are made locally, and there is no network.
+- Only through the guard: `crates/av/scripts/cargo.sh check -p lince-av --tests --examples`
+  (the dev shell, `target/next-media`, two jobs); `--features device` compiles the system's
+  devices too. Tests (`cargo.sh test -p lince-av`) need the dev shell's `ffmpeg` and `/bin/sh`;
+  **not run in round 2**.
+- Clippy is part of the check: `cargo.sh clippy -p lince-av -p lince-wire --all-targets`
+  (again with `--features lince-av/device`), `clippy -p lince-stage --lib --test media_null
+  --test media_gpu`, `clippy -p lince-content --lib --test media`.
+- A change to `crates/wire` or a shared type: `ENGINE=1 cargo.sh check -p lince-next` (the
+  shared `target/next-backend`). On 28 November that check failed only in other workstreams'
+  unfinished files of `crates/next`; everything it depends on compiled.
+- Measuring (`scripts/measure.sh`, `scripts/h1-before-after.sh`) is as in round 1; its figures
+  are in `DECISIONS.md`, "Measurements". Tests never play through the real output and never
+  open a real camera or microphone: tones and frames are generated, files are made locally,
+  and there is no network.
 
 ## Known gaps and open questions
 
-- Sound: nothing plays sound. `Options` has no mute and FFmpeg sources report `Info::sound`
-  without playing it; the clock of a source with sound will be the audio output's (parked
-  step 4), which replaces MD-12's rule for such sources.
-- A new layout empties the slot until its first frame (the Stage drops the texture at once):
-  it happens only when a source changes its frames' size, which nothing does yet; parked
-  step 1 keeps the picture.
-- A stale frame for one refresh when a hidden stream is shown again: the frames queued before
-  it was hidden are the newest available until the decoder's next one arrives, so the latch
-  shows the newest of them first. It goes forward only.
-- An ended source whose stream is hidden keeps its decoder until the consumer puts it to rest.
-- GIF frames with more than 16 Mpx (reaching far past the picture) are refused; unknown
-  extension blocks are refused as the `gif` crate's default does.
-- `Media::Url` is built and not tested: the tests use no network.
+- **Nothing of round 2 has run.** The riskiest parts, in order: the media thread's start with
+  sound (two decoders and the device must meet), the change-over between two decoders, the
+  guarded clock stores under a real callback, and the Stage's two textures on a real GPU.
+- The output's rate conversion is linear interpolation: used only when the device refuses
+  48 kHz stereo (a sound server takes it); a better resampler if such a device matters.
+- A resumed source's clock steps forward by the output's delay (a few tens of ms): the sound
+  taken before the pause was not all heard. Pictures follow; nothing is repeated.
+- A source's sound is one decoder for its whole length, not scaled by what is audible: a
+  muted or hidden source still decodes its sound (the clock runs by it).
+- A stream shown by a view in 3D is decoded at its full size ("not known"); the projected size
+  at the camera's rest is the follow-up (render's DR-88).
+- What shows a slot ignores occlusion and an item's own clip (MD-16).
+- `Media::Url` is built and not tested; the GPU's video decoder is left off (the owner's
+  decision, 27 November).
+- A camera's frames are copied whole to each viewer and scaled by the nearest pixel for a
+  recogniser; neither follows the displayed size.
+- Content's summary of an item (zoomed out) shows no thumbnail of a stream.
 
-## Parked steps, in order, with their designs
+## Next steps, in order
 
-Parked by the owner's decision of 28 November. Each is to be taken up in this order when media
-resumes; main's rulings on each are quoted where they exist.
-
-### 1. Decode at the displayed size (approved by main, 28 November; not in the tree)
-
-Why: a 1080p file shown as a 640 × 360 card costs its decoder 41 % of a core and 173 MiB where
-24 % and 81 MiB would do, the media thread 2.3 ms a frame where 0.2 ms would do, and the GPU a
-1.9 ms copy where 0.3 ms would do (`DECISIONS.md`, "Measurements"). GIFs are not scaled.
-
-**The exchange** (`crates/wire/src/media.rs`; one edit, tell shell first: every crate rebuilds).
-- The `scale` word becomes the displayed box in device px (`width | height << 16`, 0: not
-  known): `StreamSource::set_shown(shown, size: Option<[u32; 2]>)`, `StreamSource::shown_size()`,
-  `StreamWriter::shown_size()`; the producer is woken when it changes. `SIZE_SETTLE_NS` =
-  300 ms. `RING` 8 → 16 (during a change the memories of two layouts are on their way).
-- The box is sent in steps, with hysteresis, by these four functions (drafted and checked by
-  hand against the values below, never compiled):
-
-```rust
-/// The next of 64, 96, 128, 192, 256, 384, … (a power of two, or one and a half times one).
-pub fn size_step(side: u32) -> u32 {
-    let side = side.clamp(64, 0x8000);
-    let power = side.next_power_of_two();
-    if side <= power / 4 * 3 { power / 4 * 3 } else { power }
-}
-/// The box as sent: its longer side raised to its step, the other side by the same factor.
-pub fn shown_box(drawn: [u32; 2]) -> [u32; 2] {
-    let [w, h] = drawn.map(|v| v.clamp(1, 0x8000));
-    let (long, step) = (u64::from(w.max(h)), u64::from(size_step(w.max(h))));
-    let raise = |v: u32| ((u64::from(v) * step + long / 2) / long).clamp(1, 0x8000) as u32;
-    [raise(w), raise(h)]
-}
-/// What to send, given what was sent last. Clearly larger on a side: its step. Smaller: only
-/// when an eighth more would still be clearly smaller. "Clearly": by more than a thirty-second.
-pub fn next_shown_size(sent: Option<[u32; 2]>, drawn: Option<[u32; 2]>) -> Option<[u32; 2]> {
-    let want = shown_box(drawn?);
-    let Some(sent) = sent else { return Some(want) };
-    let more = |a: u32, b: u32| a > b.saturating_add(b / 32);
-    let less = |a: u32, b: u32| a.saturating_add(a / 32) < b;
-    if more(want[0], sent[0]) || more(want[1], sent[1]) {
-        return Some(want);
-    }
-    let roomy = shown_box(drawn?.map(|v| v.saturating_add(v / 8)));
-    let smaller = !more(roomy[0], sent[0]) && !more(roomy[1], sent[1]) && (less(roomy[0], sent[0]) || less(roomy[1], sent[1]));
-    if smaller { Some(want) } else { Some(sent) }
-}
-/// The producer's side: the longer side its frames need (a texel a device px along both
-/// sides), as a step, never more than its frames at their largest (`full`).
-pub fn needed_side(full: [u32; 2], shown: [u32; 2]) -> u32 {
-    let [fw, fh] = full.map(|v| u64::from(v.max(1)));
-    let long = fw.max(fh);
-    let need = (u64::from(shown[0]) * long).div_ceil(fw).max((u64::from(shown[1]) * long).div_ceil(fh));
-    let need = (need - need / 32).min(0x8000) as u32;
-    u64::from(size_step(need)).min(long) as u32
-}
-```
-
-  `shown_box([640, 360])` = `[768, 432]`; sent `[768, 432]`: drawn `[700, 394]`, `[500, 281]` and
-  `[640, 361]` send nothing, `[769, 433]` sends `[1024, 577]`, `[450, 253]` sends `[512, 288]`,
-  `[640, 480]` sends `[768, 576]`; `needed_side([1920, 1080], [768, 432])` = 768,
-  `([1920, 1080], [2048, 1152])` = 1920, `([1920, 1080], [512, 512])` = 1024.
-- **A new layout no longer empties the queue.** `StreamSource` keeps the layout before the
-  current one with its generation (`before`) until a frame of the current one is latched or the
-  stream rests: `look_at_layout` keeps the queued frames of the layout it replaces and drops
-  only older ones (two changes with no frame latched between); `poll` takes a frame of either
-  generation; `Latched` gains `layout` (which layout the frame is of); damage owed is kept per
-  generation (a rectangle of one layout means nothing in another), and the first frame latched
-  of a layout is whole. `configure`'s doc: frames queued before it are shown at their times.
-
-**The Stage** (`crates/stage/src/stage/media.rs`, Media's file; no new hook in render's files).
-- Two textures a stream at most: `tex` (the current layout's) and `shown_tex` with
-  `shown_layout` (what the slot's record names: the one a frame was latched into last). A new
-  layout drops `tex` only if nothing was latched into it; the record changes at the latch of
-  the first frame of the new layout, and the texture shown until then goes with
-  `gfx.drop_texture` (deferred until the frames that drew it are done). A change of layout never
-  shows an empty slot. `Copy` and the `busy` entries carry their texture and row length; a copy
-  given up is merged into a newer one only when both are of the same texture.
-- The displayed box, in `stream_shown`: for each chunk naming the slot in an item a flat view
-  of the output draws Live with its box on the target, the chunk's item-local bounds ×
-  `placements.resolved[row].scale` × `View::px_per_unit()`, rounded (it does not depend on
-  where the item is); the largest over views and outputs. A view in 3D: not known (`None`),
-  and the producer keeps its full size.
-- When it is sent: with the first "shown" (a decoder that starts then starts at that size),
-  and from `media_arm` once the box has stayed the same for `SIZE_SETTLE_NS`, with one wake
-  armed for that moment on an output that shows the stream. `StreamProbe` gains `shown_tex`,
-  `drawn` and `size`.
-- The size is the chunk's box, not the picture's own rectangle (`chunks_naming` gives chunk
-  bounds): a picture sharing a chunk with other content is decoded larger than needed, never
-  smaller. Content's media node should give the picture a chunk of its own.
-
-**The producer** (`crates/av/src/source.rs`, `ffmpeg.rs`, `exchange/double.rs`).
-- `Engine` gains `resize(shown, live) -> Resize::{Nothing, Jump}`, `aside(now) ->
-  Aside::{Nothing, Wait, Soon}` and `fds() -> [Option<BorrowedFd>; 2]` (in `fd`'s place);
-  `Step` gains `Layout` ("the frames are of another layout from the next one on"). The loop
-  tells the engine when `(writer.shown_size(), live)` changes, `live` being "shown, playing,
-  not ended, no seek pending"; `Jump` is `writer.seek()` and positioning again where the source
-  stands; the layout is configured after each `Engine::seek` (not at open, so the first
-  decoder starts at the displayed size and no full-size texture is made first); `pending()`
-  also compares the size word; the sleep polls the second descriptor while `aside` waits.
-- `FfmpegEngine`: `full` (the largest frames: the picture fitted into `Options::max_size`),
-  `want` = `fit(full, [side, side])` with `side = needed_side(full, shown)`. Not live (paused,
-  ended, hidden, not started): `Jump`, so the picture a paused source stands on is decoded
-  again at the new size while the texture shown stays. Live: a second `ffmpeg` (`Next
-  { process, layout, index, frame, filled, since }`) starts at the new size 0.3 s of frames
-  ahead (two at least) and its first frame is read into its own buffer beside the frames
-  (`aside`); the running decoder goes on. Between two frames (`change_over`): when that frame's
-  index is the one the running decoder gives next, the new one takes over (`Step::Layout`, then
-  the buffered frame is handed out first); when the pictures are past it, it drops that frame
-  and reads on until it has caught up.
-- `Screen` (the double): `show(shown, drawn)` sends `next_shown_size` at once; its picture is of
-  the layout of the frame latched last.
-
-**Main's three additions** (28 November):
-- "While two decoders run side by side, the old one's frames keep being shown on time. Test
-  that no frame is late or repeated across a changeover." Plan: a video whose frames name
-  themselves (`tests/video_player.rs`), stepped one frame at a time on the virtual clock with a
-  few real milliseconds between steps; every step latches exactly the next frame, `stats.late`
-  stays 0, the layout changes once.
-- "A changeover is abandoned cleanly if the size changes again before it completes: at most one
-  extra decoder, ever." Plan: `resize` ends the waiting decoder before it starts another, and
-  ends it when the size asked for is the one in use, when the source stops being live, at a
-  seek and at a release; a decoder that fails to start, crashes or answers nothing for
-  `stuck_after` is dropped and the frames stay as they are. Test with the `/proc` scan the video
-  tests have.
-- "For 3D, 'not known' is fine now." The follow-up is the projected size at the camera's rest,
-  as pictures have (render's DR-88).
-
-**Tests to write with it:** in `lince-wire`, the frames queued before a change shown at their
-times with their layout, frames passed over across a change leaving no damage behind, frames
-two changes back dropped, the four functions' values; in `media_null`, "a new layout shows the
-picture before it until its first frame" and "the displayed size is told with shown and again
-once it rests" (zoom in steps of 50 ms: nothing sent; one value 300 ms after the last step;
-a zoom of 3 % back sends nothing); in `media_gpu`, a read-back between the new layout and its
-first frame showing the old picture. Then measure a 1080p file in a 640 × 360 item.
-
-### 2. NV12 with a colour matrix in the Stage's shader (approved in principle by main)
-
-Main, 27 November: "approved in principle, after slice 2. It's a shader change in render's
-files, so send me the exact lines first, with the colour handling stated (BT.601 or BT.709,
-limited or full range, taken from the stream's own tags, never assumed). Run it on lavapipe
-with validation before the GPU."
-
-Design: `ffmpeg … -pix_fmt nv12` writes 12 bits a pixel where RGBx is 32, so the pipe, the
-media thread's copy and the Stage's upload shrink 2.7 times, and FFmpeg's conversion to RGB
-(about half of its cost at 1080p) goes. `PixelFormat::Nv12` in the exchange with the matrix and
-the range in the layout word (from `ffprobe`'s `color_space` and `color_range`; a stream that
-says nothing is converted by FFmpeg to RGB as today rather than guessed); the frame is one
-memory, luma then interleaved chroma; the Stage makes an R8 and an RG8 texture (or one texture
-of two planes) and the `Image` path samples both and applies the matrix when the surface
-record's flag says so. Checked arithmetic for the plane sizes (odd sides round up).
-
-### 3. One wake-up less a video frame (render's file)
-
-Measured: five Stage wake-ups a video frame. The wake one refresh before a frame's vblank and
-the latch that follows are one need; a frame clock that took damage for a named vblank would
-make them one. Written up for render in `crates/stage/HANDOFF.md`, render's next steps, item 3.
-
-### 4. Audio out (slice 3)
-
-One mixer for the process, fed by voices; each voice is a ring of interleaved f32 at the
-device's rate filled by its source's media thread (the sound of a file is a second `ffmpeg`,
-`-vn -f f32le`, so pictures can stop while sound goes on). The output's callback mixes what is
-due and stores each playing voice's `MediaClock` with every buffer (the time on the source's
-timeline of the first sample, against the monotonic time that sample sounds): the clock of a
-source with sound is then the audio's, and the latch needs no change (this replaces MD-12's
-rule for such sources). Pause stops the voice and the clock; a seek flushes the ring with the
-frames; mute is a gain of 0 with the clock running. Cues are short buffers played by the
-mixer with no media thread. Devices: a null device (a thread that takes buffers at the
-device's pace, on the virtual clock in tests) is the only one tests and measurements use;
-`cpal` (pinned to the lock's 0.18.2) behind a `device` feature that is off by default and
-never opened by a test. Measure the callback's time and a picture's offset from its sound.
-
-Main's rule (the brief): "Never play sound through the real audio output."
-
-### 5. Audio in (slice 4)
-
-One acquisition of a microphone shared by its consumers (the recorder, speech, a call), each
-with its own ring; a take of at most 120 s written as WAV; tests feed a generated tone
-through the same path. Never the real microphone in tests.
-
-### 6. The camera (slice 5)
-
-One acquisition shared by a preview (a `StreamWriter`, shown as any stream) and a recogniser's
-copies (the hand camera) at the size it asks for; tests feed generated frames. Never the real
-camera in tests.
-
-### 7. Content's node, then calls and capture (slice 6)
-
-`w.media(..)` in Content with its owner: it allocates the image slot, draws the `Image` prim in
-a chunk of its own (so the displayed size is the picture's), sends `ShellRequest::Stream` and
-`DropImage` with the node's life. Then calls' tiles (frames from the network through a
-`StreamWriter`) and capture.
-
-### Smaller follow-ups
-
-- A GIF copies its whole canvas into each frame memory (0.8 ms a frame at 1080p for a 64 × 64
-  change): copy only what changed since that memory was last filled.
-- What shows a slot ignores occlusion and an item's own clip (MD-16), and is found by a walk
-  over the chunks naming pictures at each composed frame (cache it if a scene holds many).
-- `Media::Url` is untested (no network in tests).
-- The GPU's video decoder (VA-API) is left off: the owner's decision (main, 27 November).
+1. Run and fix what the first run finds ("What to run first", above).
+2. *NV12 with a colour matrix in the Stage's shader* (approved in principle by main, 27
+   November: "send me the exact lines first, with the colour handling stated (BT.601 or BT.709,
+   limited or full range, taken from the stream's own tags, never assumed). Run it on lavapipe
+   with validation before the GPU"). `ffmpeg … -pix_fmt nv12` writes 12 bits a pixel where RGBx
+   is 32: the pipe, the media thread's copy and the upload shrink 2.7 times and FFmpeg's
+   conversion to RGB goes. `PixelFormat::Nv12` with the matrix and range in the layout word
+   (from `ffprobe`'s `color_space` and `color_range`; a stream that says nothing stays RGB);
+   an R8 and an RG8 texture, sampled by the `Image` path when the surface record's flag says
+   so. A new GPU path: not without main's word.
+3. *One wake-up less a video frame* (render's file): `crates/stage/HANDOFF.md`, render's next
+   steps, item 3.
+4. Smaller: a GIF copies its whole canvas into each frame memory (0.8 ms a frame at 1080p for a
+   64 × 64 change): copy what changed since that memory was last filled; cache what shows a
+   slot if a scene holds many streams.
 
 Main's rules for FFmpeg processes stay: started without forking this process (no `pre_exec`),
 never from the Stage thread, their environment through a hook the Program sets; a stuck,

@@ -740,7 +740,7 @@ mod tests {
         let wake = Wake::eventfd().expect("eventfd");
         let recogniser = again.frames([4, 3], Some(wake.clone())).expect("a recogniser");
         let mut screen = Screen::new(camera.preview().expect("a preview")).expect("a screen");
-        screen.show(true, 1.0);
+        screen.show(true, None);
         until("the camera to open", || camera.state() == CameraState::Live { size: [8, 6] });
         assert_eq!((pump.opened(), pump.open()), (1, 1), "one device for both");
         assert_eq!(events.lock().expect("events").first(), Some(&CameraEvent::Opened { index: 0, name: "Null camera".into(), size: [8, 6] }));

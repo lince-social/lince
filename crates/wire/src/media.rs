@@ -12,7 +12,8 @@
 //!                                                           pts ≤ clock.at(t_present); older ones
 //!                                                           go back at once, their damage kept
 //!                                                       next_due(): when the next one is due
-//!  shown(), scale() ◄────────── shown word ◄─────────── set_shown(shown, scale)
+//!  shown(), shown_size() ◄───── shown word ◄─────────── set_shown(shown, size): whether anything
+//!     the decoder decodes for that size                     shows it, and how large it is drawn
 //!  resting(): the decoder goes ◄─── the same ◄───────── rest(): nothing has shown it for a
 //!     and the memory at home is surrendered                 while; what is queued is released
 //!  seek(): epoch + 1 ────────── epoch word ───────────► what was queued before is dropped
@@ -32,6 +33,11 @@
 //! (frames may be dropped, so the next one cannot rely on what the last one left); its damage
 //! names the part that differs from the frame published before it, which is all the consumer
 //! copies and redraws.
+//!
+//! **A new layout** (the producer decodes at another size, MD-30) empties nothing: frames
+//! queued before it are still latched at their times, each with the layout it is of
+//! ([`Latched::layout`]), until the first frame of the new layout is latched. The consumer keeps
+//! showing what it has until then, so a change of size never shows an empty picture.
 //!
 //! The producers are in `lince-av` (decoders, cameras, calls' pictures); the consumer is the
 //! Stage (`stage::media`), which is handed a [`StreamSource`] for an image slot with
@@ -66,8 +72,13 @@ pub const MEMORIES: usize = 3;
 /// freed").
 pub const REST_NS: Ns = 2_000_000_000;
 
-/// Messages each ring holds: every memory of a stream, with room to spare.
-const RING: usize = 8;
+/// A displayed size that has stayed the same for this long is told to the producer
+/// ([`StreamSource::set_shown`]): a zoom under way restarts no decoder.
+pub const SIZE_SETTLE_NS: Ns = 300_000_000;
+
+/// Messages each ring holds: every memory of a stream, of two layouts while one replaces the
+/// other, with room to spare.
+const RING: usize = 16;
 
 /// The shown word: nothing shows the stream; something does; nothing has for a while.
 const HIDDEN: u8 = 0;
@@ -157,6 +168,65 @@ impl MediaClock {
         }
         Some(media.wrapping_sub(w >> 1).max(0) as Ns)
     }
+}
+
+// ── the displayed size ───────────────────────────────────────────────────────────────────────
+
+/// The next of 64, 96, 128, 192, 256, 384, … (a power of two, or one and a half times one): the
+/// sizes a stream is decoded at, so a zoom crosses few of them.
+pub fn size_step(side: u32) -> u32 {
+    let side = side.clamp(64, 0x8000);
+    let power = side.next_power_of_two();
+    if side <= power / 4 * 3 { power / 4 * 3 } else { power }
+}
+
+/// The box as sent to a producer: its longer side raised to its step, the other side by the same
+/// factor. `drawn`: the box a stream's picture is drawn in, in device px.
+pub fn shown_box(drawn: [u32; 2]) -> [u32; 2] {
+    let [w, h] = drawn.map(|v| v.clamp(1, 0x8000));
+    let (long, step) = (u64::from(w.max(h)), u64::from(size_step(w.max(h))));
+    let raise = |v: u32| ((u64::from(v) * step + long / 2) / long).clamp(1, 0x8000) as u32;
+    [raise(w), raise(h)]
+}
+
+/// What to send a producer, given what was sent last. Clearly larger on a side: its step.
+/// Smaller: only when an eighth more would still be clearly smaller, so a size at a step's edge
+/// does not go back and forth. "Clearly": by more than a thirty-second. `None`: the drawn size
+/// is not known (a view in 3D), and the producer keeps its full size.
+pub fn next_shown_size(sent: Option<[u32; 2]>, drawn: Option<[u32; 2]>) -> Option<[u32; 2]> {
+    let drawn = drawn?;
+    let want = shown_box(drawn);
+    let Some(sent) = sent else {
+        return Some(want);
+    };
+    let more = |a: u32, b: u32| a > b.saturating_add(b / 32);
+    let less = |a: u32, b: u32| a.saturating_add(a / 32) < b;
+    if more(want[0], sent[0]) || more(want[1], sent[1]) {
+        return Some(want);
+    }
+    let roomy = shown_box(drawn.map(|v| v.saturating_add(v / 8)));
+    let smaller = !more(roomy[0], sent[0]) && !more(roomy[1], sent[1]) && (less(roomy[0], sent[0]) || less(roomy[1], sent[1]));
+    if smaller { Some(want) } else { Some(sent) }
+}
+
+/// The producer's side: the longer side its frames need for a box of `shown` device px (a
+/// texel a device px along both sides), as a step, never more than its frames at their largest
+/// (`full`).
+pub fn needed_side(full: [u32; 2], shown: [u32; 2]) -> u32 {
+    let [fw, fh] = full.map(|v| u64::from(v.max(1)));
+    let long = fw.max(fh);
+    let need = (u64::from(shown[0]) * long).div_ceil(fw).max((u64::from(shown[1]) * long).div_ceil(fh));
+    let need = (need - need / 32).min(0x8000) as u32;
+    u64::from(size_step(need)).min(long) as u32
+}
+
+/// The displayed box as one word: `width | height << 16`; 0: not known.
+fn size_word(size: Option<[u32; 2]>) -> u32 {
+    size.map_or(0, |[w, h]| w.clamp(1, 0xFFFF) | h.clamp(1, 0xFFFF) << 16)
+}
+
+fn word_size(word: u32) -> Option<[u32; 2]> {
+    (word != 0).then_some([word & 0xFFFF, word >> 16])
 }
 
 // ── frames and their memory ──────────────────────────────────────────────────────────────────
@@ -321,13 +391,17 @@ pub struct Latched {
     pub mem: Memory,
     pub pts: MediaNs,
     /// What differs from the frame latched before (`[x, y, w, h]` in texels): this frame's
-    /// damage and that of every frame dropped since.
+    /// damage and that of every frame dropped since. The first frame latched of a layout is
+    /// whole.
     pub damage: [u32; 4],
+    /// The layout the frame is of: the stream's newest, or the one before it while its queued
+    /// frames are still shown.
+    pub layout: Layout,
 }
 
 impl fmt::Debug for Latched {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Latched").field("pts", &self.pts).field("damage", &self.damage).field("bytes", &self.mem.len()).finish()
+        f.debug_struct("Latched").field("pts", &self.pts).field("damage", &self.damage).field("layout", &self.layout).field("bytes", &self.mem.len()).finish()
     }
 }
 
@@ -341,7 +415,7 @@ pub struct Stats {
     /// Frames passed over because a newer one was due as well (the producer or the display
     /// fell behind).
     pub late: u64,
-    /// Frames dropped unseen for another reason: a seek, a new layout.
+    /// Frames dropped unseen for another reason: a seek, a layout two changes back.
     pub stale: u64,
 }
 
@@ -352,8 +426,8 @@ struct Shared {
     epoch: AtomicU32,
     /// `HIDDEN`, `SHOWN` or `RESTING`.
     shown: AtomicU8,
-    /// The displayed scale as `f32` bits: device px per texel at the stream's native size.
-    scale: AtomicU32,
+    /// The box the stream's picture is drawn in, device px: `width | height << 16`; 0: not known.
+    size: AtomicU32,
     /// The producer asks the consumer to look at the clock again (it resumed).
     kick: AtomicBool,
     producer_gone: AtomicBool,
@@ -392,7 +466,7 @@ pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter
         layout: AtomicU64::new(0),
         epoch: AtomicU32::new(0),
         shown: AtomicU8::new(HIDDEN),
-        scale: AtomicU32::new(1.0f32.to_bits()),
+        size: AtomicU32::new(0),
         kick: AtomicBool::new(false),
         producer_gone: AtomicBool::new(false),
         consumer_gone: AtomicBool::new(false),
@@ -406,7 +480,7 @@ pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter
     let (tx, rx) = rtrb::RingBuffer::new(RING);
     let (free_tx, free_rx) = rtrb::RingBuffer::new(RING);
     let writer = StreamWriter { tx, free: free_rx, shared: shared.clone(), layout: None, generation: 0, epoch: 0, fresh: true, held: VecDeque::new(), spare: Vec::new() };
-    let source = StreamSource { rx, free: free_tx, free_held: VecDeque::new(), shared, pending: VecDeque::new(), seen: 0, layout: None, generation: 0, carry: [0; 4], epoch_seen: 0, shown: HIDDEN, scale: 1.0, gone_seen: false };
+    let source = StreamSource { rx, free: free_tx, free_held: VecDeque::new(), shared, pending: VecDeque::new(), seen: 0, layout: None, generation: 0, before: None, latched_gen: None, carry: [0; 4], epoch_seen: 0, shown: HIDDEN, size: None, gone_seen: false };
     (writer, source)
 }
 
@@ -444,8 +518,8 @@ impl StreamWriter {
     }
 
     /// Frames are `layout` from now on. The consumer makes what it needs to show them and
-    /// grants memory; frames of the layout before that are still queued are dropped, and the
-    /// first frame after this carries the whole picture.
+    /// grants memory; frames of the layout before that are still queued are shown at their
+    /// times, and the first frame after this carries the whole picture.
     pub fn configure(&mut self, layout: Layout) {
         if self.layout == Some(layout) {
             return;
@@ -556,9 +630,11 @@ impl StreamWriter {
         self.shared.shown.load(Ordering::Acquire) == RESTING
     }
 
-    /// The largest scale the stream is shown at, in device px per texel of its layout.
-    pub fn scale(&self) -> f32 {
-        f32::from_bits(self.shared.scale.load(Ordering::Relaxed))
+    /// The box the stream's picture is drawn in, in device px, in steps ([`next_shown_size`]):
+    /// frames need no more texels than [`needed_side`] says. `None`: not known (a view in 3D,
+    /// or nothing has shown it yet): the producer keeps its full size.
+    pub fn shown_size(&self) -> Option<[u32; 2]> {
+        word_size(self.shared.size.load(Ordering::Acquire))
     }
 
     /// The consumer's end was dropped: nobody will show a frame again.
@@ -606,19 +682,26 @@ pub struct StreamSource {
     /// Memories the free ring had no room for.
     free_held: VecDeque<Memory>,
     shared: Arc<Shared>,
-    /// Frames published and not yet latched, oldest first; all of the current layout.
+    /// Frames published and not yet latched, oldest first: of the newest layout, and of the
+    /// one before it while none of the newest has been latched.
     pending: VecDeque<Frame>,
     /// The layout word last looked at.
     seen: u64,
     layout: Option<Layout>,
     generation: u32,
-    /// Damage of frames dropped since the last latch: the next one must copy it too.
+    /// The layout before the newest, with its generation: kept until a frame of the newest is
+    /// latched or the stream rests.
+    before: Option<(Layout, u32)>,
+    /// The generation of the frame latched last: what the consumer's picture is of.
+    latched_gen: Option<u32>,
+    /// Damage of frames of that generation dropped since the last latch: the next one of it
+    /// must copy it too.
     carry: [u32; 4],
     /// The producer's epoch last looked at.
     epoch_seen: u32,
     /// What the shown word says: `HIDDEN`, `SHOWN` or `RESTING`.
     shown: u8,
-    scale: f32,
+    size: Option<[u32; 2]>,
     /// The producer's going was looked at.
     gone_seen: bool,
 }
@@ -641,9 +724,23 @@ impl StreamSource {
         &self.shared.clock
     }
 
-    /// The layout of the frames [`StreamSource::latch`] gives.
+    /// The stream's newest layout: what memory is granted for. A frame latched says its own
+    /// ([`Latched::layout`]).
     pub fn layout(&self) -> Option<Layout> {
         self.layout
+    }
+
+    /// The layout before the newest, while frames of it may still be latched.
+    pub fn before(&self) -> Option<Layout> {
+        self.before.map(|(layout, _)| layout)
+    }
+
+    /// The layout of generation `generation`, if frames of it are still taken.
+    fn layout_of(&self, generation: u32) -> Option<Layout> {
+        if generation == self.generation {
+            return self.layout;
+        }
+        self.before.filter(|(_, g)| *g == generation).map(|(layout, _)| layout)
     }
 
     /// Whether [`StreamSource::poll`] has anything to take. The consumer's loop checks this
@@ -670,10 +767,11 @@ impl StreamSource {
                 Msg::Frame(frame) => {
                     if frame.generation != self.generation {
                         // Published after a layout this poll has not looked at yet, or before the
-                        // one it has: look again, then it is either current or stale.
+                        // one it has: look again, then it is of the newest layout, of the one
+                        // before it, or stale.
                         new = self.look_at_layout(unused).or(new);
                     }
-                    if frame.generation == self.generation && self.shown != RESTING {
+                    if self.layout_of(frame.generation).is_some() && self.shown != RESTING {
                         self.pending.push_back(frame);
                     } else {
                         self.shared.stale.fetch_add(1, Ordering::Relaxed);
@@ -694,14 +792,23 @@ impl StreamSource {
         }
         self.seen = word;
         let (layout, generation) = Layout::from_word(word)?;
+        // What is queued of the layout this one replaces is still shown at its time. What is
+        // older (two changes with no frame latched between) never is.
+        let replaced = self.generation;
+        self.before = self.layout.map(|l| (l, replaced));
         self.layout = Some(layout);
         self.generation = generation;
-        // What is queued is of the layout before: never shown.
-        while let Some(frame) = self.pending.pop_front() {
-            self.shared.stale.fetch_add(1, Ordering::Relaxed);
-            self.recycle(frame.mem, unused);
+        for _ in 0..self.pending.len() {
+            let Some(frame) = self.pending.pop_front() else {
+                break;
+            };
+            if frame.generation == replaced {
+                self.pending.push_back(frame);
+            } else {
+                self.shared.stale.fetch_add(1, Ordering::Relaxed);
+                self.recycle(frame.mem, unused);
+            }
         }
-        self.carry = [0; 4];
         Some(layout)
     }
 
@@ -737,15 +844,31 @@ impl StreamSource {
                 break;
             };
             if let Some(older) = taken.replace(frame) {
-                self.carry = union(self.carry, older.damage);
+                // Its damage is owed only in a picture of its own layout.
+                if Some(older.generation) == self.latched_gen {
+                    self.carry = union(self.carry, older.damage);
+                }
                 self.shared.late.fetch_add(1, Ordering::Relaxed);
                 self.recycle(older.mem, unused);
             }
         }
         let frame = taken?;
+        let Some(layout) = self.layout_of(frame.generation) else {
+            // Of a layout no longer taken: it cannot be queued, and is dropped if it is.
+            self.shared.stale.fetch_add(1, Ordering::Relaxed);
+            self.recycle(frame.mem, unused);
+            return None;
+        };
         self.shared.latched.fetch_add(1, Ordering::Relaxed);
-        let damage = union(std::mem::take(&mut self.carry), frame.damage);
-        Some(Latched { mem: frame.mem, pts: frame.pts, damage })
+        let carried = std::mem::take(&mut self.carry);
+        // The first frame latched of a layout fills a picture that holds nothing of it yet.
+        let damage = if self.latched_gen == Some(frame.generation) { union(carried, frame.damage) } else { layout.full() };
+        self.latched_gen = Some(frame.generation);
+        if frame.generation == self.generation {
+            // The layout before is over: nothing of it is queued behind a frame of the newest.
+            self.before = None;
+        }
+        Some(Latched { mem: frame.mem, pts: frame.pts, damage, layout })
     }
 
     /// A frame latched and never copied (its frame was given up) must not lose its damage: the
@@ -772,22 +895,28 @@ impl StreamSource {
         self.pending.len()
     }
 
-    /// Whether anything shows the stream, and the largest scale it is shown at (device px per
-    /// texel). The producer is woken when either changes. A stream at rest stays at rest until
-    /// it is shown; shown again, the consumer grants it memory anew.
-    pub fn set_shown(&mut self, shown: bool, scale: f32) {
+    /// Whether anything shows the stream, and the box its picture is drawn in, in device px
+    /// (the largest over what shows it, in the steps of [`next_shown_size`]; `None`: not known).
+    /// The producer is woken when either changes, and decodes for that size. A stream at rest
+    /// stays at rest until it is shown; shown again, the consumer grants it memory anew.
+    pub fn set_shown(&mut self, shown: bool, size: Option<[u32; 2]>) {
         let word = match (shown, self.shown) {
             (true, _) => SHOWN,
             (false, RESTING) => RESTING,
             (false, _) => HIDDEN,
         };
-        if word == self.shown && scale == self.scale {
+        if word == self.shown && size == self.size {
             return;
         }
-        (self.shown, self.scale) = (word, scale);
-        self.shared.scale.store(scale.to_bits(), Ordering::Relaxed);
+        (self.shown, self.size) = (word, size);
+        self.shared.size.store(size_word(size), Ordering::Release);
         self.shared.shown.store(word, Ordering::Release);
         self.shared.producer_wake.notify();
+    }
+
+    /// The displayed box the producer was last told.
+    pub fn shown_size(&self) -> Option<[u32; 2]> {
+        self.size
     }
 
     /// Nothing has shown the stream for a while ([`REST_NS`]): it is put to rest. Every frame
@@ -805,7 +934,8 @@ impl StreamSource {
             self.shared.stale.fetch_add(1, Ordering::Relaxed);
             unused(frame.mem);
         }
-        self.carry = self.layout.map_or([0; 4], |l| l.full());
+        // The picture is gone with the rest: the next frame latched fills it whole.
+        (self.before, self.latched_gen, self.carry) = (None, None, [0; 4]);
         self.shared.producer_wake.notify();
     }
 
@@ -1054,43 +1184,111 @@ mod tests {
     }
 
     #[test]
-    fn a_new_layout_drops_the_old_frames_and_returns_memory_that_no_longer_serves() {
+    fn frames_queued_before_a_new_layout_are_shown_at_their_times_with_their_layout() {
         let small = layout(4, 4);
         let (mut w, mut s) = started(small);
         w.clock().play(0, 0);
         publish(&mut w, 0, 1, None);
-        // The stream grows: the queued frame is never shown, and the small memories come back
-        // to the consumer as they surface.
+        publish(&mut w, 40 * MS, 2, Some([0, 0, 1, 1]));
+        // The stream grows. What is queued is still shown at its time, in its own layout, while
+        // the consumer makes what the new layout needs.
         let big = layout(64, 64);
         w.configure(big);
         let mut released = Vec::new();
         assert_eq!(s.poll(&mut |m| released.push(m.len())), Some(big));
-        assert_eq!(released, vec![small.bytes()], "the queued frame's memory does not serve 64 × 64");
-        assert!(s.latch(1_000 * MS as u64, &mut |_| panic!()).is_none());
-        assert!(w.take().is_none(), "the two small memories at home do not serve either");
-        assert_eq!(s.poll(&mut |m| released.push(m.len())), None);
-        assert_eq!(released.len(), 3, "all three are back with the consumer");
+        assert!(released.is_empty(), "the queued frames keep their memory");
+        assert_eq!((s.layout(), s.before(), s.queued()), (Some(big), Some(small), 2));
+        let f = s.latch(0, &mut |_| panic!()).expect("the first frame of the old layout");
+        assert_eq!((f.pts, f.layout, f.damage), (0, small, small.full()));
+        assert!(s.give_back(f.mem).is_err(), "its memory does not serve the new layout: the consumer releases it");
         for _ in 0..MEMORIES {
             s.grant(plain(big.bytes()));
         }
-        publish(&mut w, 40 * MS, 2, Some([0, 0, 1, 1]));
-        s.poll(&mut |_| panic!());
-        let f = s.latch(1_000 * MS as u64, &mut |_| panic!()).expect("a frame of the new layout");
-        assert_eq!((f.mem.len(), f.damage), (big.bytes(), big.full()));
-        // It shrinks a little: the memories still serve, nothing is released or granted.
-        s.give_back(f.mem).ok().expect("fits");
-        let less = layout(64, 48);
+        // The producer's next frame is of the new layout; the small memory it had at home goes
+        // back to the consumer.
+        publish(&mut w, 80 * MS, 3, Some([0, 0, 1, 1]));
+        assert_eq!(s.poll(&mut |m| released.push(m.len())), None);
+        assert_eq!(released, vec![small.bytes()]);
+        // At 40 ms the second frame of the old layout is due: its own damage, in its own layout.
+        let f = s.latch(40 * MS as u64, &mut |_| panic!()).expect("the second frame of the old layout");
+        assert_eq!((f.pts, f.layout, f.damage), (40 * MS, small, [0, 0, 1, 1]));
+        // At 80 ms the first frame of the new layout: whole, whatever its producer named, and
+        // the layout before is over.
+        let f = s.latch(80 * MS as u64, &mut |_| panic!()).expect("the first frame of the new layout");
+        assert_eq!((f.pts, f.layout, f.damage, f.mem.len()), (80 * MS, big, big.full(), big.bytes()));
+        assert_eq!(s.before(), None);
+        assert_eq!(s.stats(), Stats { published: 3, latched: 3, late: 0, stale: 0 });
+        // It shrinks a little: the memories still serve, nothing is released or granted, and
+        // the first frame of that layout is whole again.
+        let less = layout(48, 48);
         w.configure(less);
-        assert_eq!(s.poll(&mut |_| panic!("still serving")), Some(less));
-        assert_eq!(w.take().map(|m| m.len()), Some(big.bytes()));
-        // It shrinks a lot: keeping 16 KiB memories for 64-byte frames would waste them.
-        let tiny = layout(4, 4);
-        w.configure(tiny);
-        let mut released = 0;
-        s.poll(&mut |_| released += 1);
-        assert!(w.take().is_none());
-        s.poll(&mut |_| released += 1);
-        assert_eq!(released, 2, "the two at home came back (the producer took the third before)");
+        assert_eq!(s.poll(&mut |_| panic!()), Some(less));
+        s.give_back(f.mem).ok().expect("it serves the smaller layout");
+        publish(&mut w, 120 * MS, 4, Some([0, 0, 1, 1]));
+        s.poll(&mut |_| panic!());
+        assert_eq!(s.latch(120 * MS as u64, &mut |_| panic!()).map(|f| (f.layout, f.damage)), Some((less, less.full())));
+    }
+
+    #[test]
+    fn frames_passed_over_across_a_change_leave_nothing_owed_and_two_changes_back_are_dropped() {
+        let a = layout(4, 4);
+        let (mut w, mut s) = started(a);
+        w.clock().play(0, 0);
+        publish(&mut w, 0, 1, None);
+        s.poll(&mut |_| panic!());
+        let first = s.latch(0, &mut |_| panic!()).expect("a frame");
+        s.give_back(first.mem).ok().expect("fits");
+        // A frame of layout A is queued; then the layout changes twice with no frame latched
+        // between.
+        publish(&mut w, 40 * MS, 2, Some([0, 0, 1, 1]));
+        let (b, c) = (layout(8, 8), layout(16, 16));
+        w.configure(b);
+        assert_eq!(s.poll(&mut |_| panic!()), Some(b));
+        for _ in 0..MEMORIES {
+            s.grant(plain(b.bytes()));
+        }
+        publish(&mut w, 80 * MS, 3, None);
+        w.configure(c);
+        let mut released = Vec::new();
+        assert_eq!(s.poll(&mut |m| released.push(m.len())), Some(c));
+        // A's frame is two changes back: never shown. B's is still shown at its time.
+        assert_eq!((s.before(), s.queued(), s.stats().stale), (Some(b), 1, 1));
+        assert_eq!(released, vec![a.bytes(); 3], "A's memories are the consumer's to release");
+        for _ in 0..MEMORIES {
+            s.grant(plain(c.bytes()));
+        }
+        publish(&mut w, 120 * MS, 4, Some([0, 0, 1, 1]));
+        s.poll(&mut |m| released.push(m.len()));
+        // Both are due at 200 ms: B's is passed over, and C's is whole: nothing of B is owed in
+        // C's picture.
+        let f = s.latch(200 * MS as u64, &mut |m| released.push(m.len())).expect("the newest");
+        assert_eq!((f.pts, f.layout, f.damage), (120 * MS, c, c.full()));
+        assert_eq!((s.stats().late, s.before()), (1, None));
+    }
+
+    #[test]
+    fn the_displayed_size_is_sent_in_steps_and_does_not_go_back_and_forth() {
+        assert_eq!([1, 64, 65, 96, 97, 128, 129, 192, 300, 385, 700, 769, 1500, 1920].map(size_step), [64, 64, 96, 96, 128, 128, 192, 192, 384, 512, 768, 1024, 1536, 2048]);
+        // The longer side goes up to its step, the other by the same factor.
+        assert_eq!(shown_box([640, 360]), [768, 432]);
+        let sent = Some([768, 432]);
+        assert_eq!(next_shown_size(None, Some([640, 360])), sent);
+        // Smaller within the step, and a touch larger on the short side: nothing new.
+        for drawn in [[700, 394], [500, 281], [640, 361]] {
+            assert_eq!(next_shown_size(sent, Some(drawn)), sent, "{drawn:?}");
+        }
+        // Clearly larger: the next step. Clearly smaller, with an eighth to spare: the step below.
+        assert_eq!(next_shown_size(sent, Some([769, 433])), Some([1024, 577]));
+        assert_eq!(next_shown_size(sent, Some([450, 253])), Some([512, 288]));
+        assert_eq!(next_shown_size(sent, Some([640, 480])), Some([768, 576]));
+        // Not known (a view in 3D): the producer keeps its full size.
+        assert_eq!(next_shown_size(sent, None), None);
+        // What a producer decodes for a box: a texel a device px, as a step, never more than
+        // its pictures have.
+        assert_eq!(needed_side([1920, 1080], [768, 432]), 768);
+        assert_eq!(needed_side([1920, 1080], [2048, 1152]), 1920);
+        assert_eq!(needed_side([1920, 1080], [512, 512]), 1024);
+        assert_eq!(needed_side([640, 360], [16, 9]), 64);
     }
 
     #[test]
@@ -1161,15 +1359,19 @@ mod tests {
         // the same answer again does not.
         producer.arm();
         let before = producer.wakes_sent();
-        s.set_shown(true, 2.0);
+        s.set_shown(true, Some([768, 432]));
         assert_eq!(producer.wakes_sent(), before + 1);
         assert!(w.shown());
-        assert_eq!(w.scale(), 2.0);
+        assert_eq!((w.shown_size(), s.shown_size()), (Some([768, 432]), Some([768, 432])));
         producer.arm();
-        s.set_shown(true, 2.0);
+        s.set_shown(true, Some([768, 432]));
         assert_eq!(producer.wakes_sent(), before + 1, "nothing changed");
+        // Another size wakes it too: it decodes for what is shown.
+        s.set_shown(true, Some([1024, 576]));
+        assert_eq!((producer.wakes_sent(), w.shown_size()), (before + 2, Some([1024, 576])));
+        producer.arm();
         s.grant(plain(l.bytes()));
-        assert_eq!(producer.wakes_sent(), before + 2);
+        assert_eq!(producer.wakes_sent(), before + 3);
     }
 
     #[test]
@@ -1194,7 +1396,7 @@ mod tests {
     fn a_stream_put_to_rest_gives_everything_back_and_starts_whole_when_shown() {
         let l = layout(4, 4);
         let (mut w, mut s) = started(l);
-        s.set_shown(true, 1.0);
+        s.set_shown(true, None);
         w.clock().play(0, 0);
         publish(&mut w, 0, 1, None);
         publish(&mut w, 40 * MS, 2, Some([0, 0, 1, 1]));
@@ -1202,7 +1404,7 @@ mod tests {
         let shown = s.latch(0, &mut |_| panic!()).expect("the first frame");
         // Nothing shows it any more, and after a while it is put to rest: the queued frame's
         // memory comes back, the producer is told, and what was in flight is not recycled.
-        s.set_shown(false, 1.0);
+        s.set_shown(false, None);
         assert!(!w.shown() && !w.resting());
         let mut released = 0;
         s.rest(&mut |_| released += 1);
@@ -1215,9 +1417,9 @@ mod tests {
         assert_eq!(released, 2);
         assert!(w.take().is_none());
         // Still hidden: still at rest. Shown: memory is granted anew and the next frame is whole.
-        s.set_shown(false, 1.0);
+        s.set_shown(false, None);
         assert!(w.resting());
-        s.set_shown(true, 1.0);
+        s.set_shown(true, None);
         assert!(w.shown() && !w.resting() && !s.resting());
         s.grant(plain(l.bytes()));
         publish(&mut w, 80 * MS, 3, Some([1, 1, 1, 1]));

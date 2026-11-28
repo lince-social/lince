@@ -1482,27 +1482,42 @@ Stage composes one frame for each video frame and none between, never two late i
 second; five wake-ups a frame); the copy is 0.1 ms of GPU for a 64 × 64 change and 1.9 ms for a
 whole 1080p frame. Paused: no CPU, no wake-up. Hidden: one wake-up, the rest.
 
+**Round 2 (28 November): the displayed size and two textures during a change of layout
+(`crates/av/DECISIONS.md` MD-30; `stage/media.rs` alone, no hook added).** Compiled and never
+run, by the owner's order of that day.
+- `stream_shown` also finds how large the slot's chunk is drawn: its own bounds by the
+  placement's scale and `View::px_per_unit`, the largest over the flat views and outputs that
+  show it (`Stream::drawn`); a view in 3D makes it "not known". The producer is told the size
+  in steps (`lince_wire::media::next_shown_size`) with the first "shown", and from `media_arm`
+  once the box has stayed the same for `SIZE_SETTLE_NS` (300 ms), with one wake armed for that
+  moment on an output that shows the stream. `StreamProbe` gained `shown_tex`, `drawn`, `size`.
+- A stream has two textures at most: `tex` (its newest layout's) and `shown_tex` with
+  `shown_layout` (what the slot's record names: the one a frame was latched into last). A new
+  layout makes `tex` anew and keeps `shown_tex`; the frames queued of the layout before are
+  still latched into it at their times (`Latched::layout`); the record moves at the latch of
+  the first frame of the new layout, and the texture shown until then is dropped there. A
+  `Copy` carries its texture and its layout and is recorded only into a texture the stream
+  still has, of that layout; a copy given up is merged into a newer one only when both are of
+  the same texture. The device sees the same three calls as before (`create_owned`,
+  `upload_texture`, `drop_texture`), in another order: **`media_gpu` must pass on lavapipe with
+  validation before any real-GPU run**, and the read-back of "the old picture between a new
+  layout and its first frame" is still to be written there.
+- Tests written, not run: `tests/media_null.rs`
+  `a_new_layout_shows_the_picture_before_it_until_its_first_frame` (it replaces "a new layout
+  is a new texture and new memory") and
+  `the_displayed_size_is_told_with_shown_and_again_once_it_has_settled`.
+
 **Known gaps.** An item wholly behind an opaque window, or a chunk scrolled out of its item's
 clip, still counts as shown (MD-16). A frame's damage redraws the whole chunk that names the
 slot, though only its rectangle is copied. What shows a slot is found through `chunks_naming`
 for each attached stream at each composed frame (a walk over the chunks that name pictures):
 fine for a handful of streams, to be cached if a scene holds many. YUV frames and frames from a
-hardware decoder are not taken (RGB only, as program buffers). A new layout empties the slot
-until its first frame (the texture is dropped at once); nothing changes a stream's layout yet.
+hardware decoder are not taken (RGB only, as program buffers). A stream in a 3D view is decoded
+at its full size (the projected size at the camera's rest is the follow-up, as pictures have in
+DR-88).
 
-**Parked by the owner's decision of 28 November** (the frontend's performance refactor comes
-first; media on the core is a new capability). What is above stays in the tree. The steps left,
-in order, with their designs, are in `crates/av/HANDOFF.md`, "Parked steps"; the Stage's part of
-each:
-1. *Decoding at the displayed size* (approved by main, not started in the tree): `stage/media.rs`
-   alone, no new hook. `stream_shown` also finds how large the slot's chunk is drawn (its bounds
-   by the placement's scale and `View::px_per_unit`, the largest over the flat views that show
-   it; a view in 3D: not known, the follow-up being the projected size at the camera's rest, as
-   pictures have in DR-88); the size goes to the producer in steps with the first "shown" and,
-   from `media_arm`, once it has stayed the same for 300 ms. A stream then has two textures
-   during a change of layout: the slot's record keeps naming the one shown, and the frames
-   queued for it are still latched, until the first frame of the new layout.
-2. *NV12 with a colour matrix*: a change to the `Image` path of the shader (render's file): the
+**Left, in order** (`crates/av/HANDOFF.md`, "Next steps"):
+1. *NV12 with a colour matrix*: a change to the `Image` path of the shader (render's file): the
    exact lines go to main first, with the matrix and range taken from the stream's own tags;
    lavapipe with validation before the GPU (main's ruling of 27 November).
-3. *One wake-up less a video frame*: render's next steps, item 3.
+2. *One wake-up less a video frame*: render's next steps, item 3.

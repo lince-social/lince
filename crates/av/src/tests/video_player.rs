@@ -59,7 +59,7 @@ fn decoders(scratch: &Scratch, name: &str) -> usize {
 fn playing(scratch: &Scratch, name: &str, frames: u32, options: Options) -> Rig {
     let path = make_video(scratch, name, [32, 18], 10, frames, false);
     let mut rig = Rig::open(Media::File(path), options);
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     rig.ready();
     assert_eq!(rig.frame(), None, "the layout is seen and memory granted");
     rig
@@ -77,7 +77,7 @@ fn a_video_shows_each_frame_at_its_time_and_ends() {
     let scratch = Scratch::new("video-plays");
     let path = make_video(&scratch, "plays.mkv", [32, 18], 10, 20, false);
     let mut rig = Rig::open(Media::File(path), Options::default());
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     let info = rig.ready();
     assert_eq!((info.size, info.rate, info.frames, info.sound), ([32, 18], Some([10, 1]), None, false));
     assert!(info.duration.is_some_and(|d| (d - 2_000 * MS).abs() <= 50 * MS), "{info:?}");
@@ -115,7 +115,7 @@ fn a_hidden_video_is_not_decoded_and_catches_up_when_shown() {
     published(&mut rig, MEMORIES as u64);
     assert_eq!(rig.frame(), Some(0));
     // Hidden at 0 ms: the thread reads nothing more, so the decoder stands on its full pipe.
-    rig.screen.show(false, 1.0);
+    rig.screen.show(false, None);
     rig.settle();
     let turns = rig.player.turns();
     rig.clock.advance(1_250 * MS as u64);
@@ -124,7 +124,7 @@ fn a_hidden_video_is_not_decoded_and_catches_up_when_shown() {
     assert_eq!(decoders(&scratch, "hidden.mkv"), 1, "the decoder waits, it is not restarted");
     // Shown at 1,250 ms: the frames in between are read and passed by; what is shown goes
     // forward only and arrives at frame 12, then keeps its times.
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     rig.until("the frame of the position", |rig| {
         rig.frame();
         frame_of(rig.screen.texel(0, 0), 40) == Some(12)
@@ -149,7 +149,7 @@ fn a_video_at_rest_has_no_decoder_and_restarts_at_its_position() {
     assert_eq!(rig.frame(), Some(0));
     assert_eq!(decoders(&scratch, "rest.mkv"), 1);
     // Put to rest: the process ends and every memory is released.
-    rig.screen.show(false, 1.0);
+    rig.screen.show(false, None);
     rig.screen.rest();
     rig.settle();
     rig.screen.frame(rig.now());
@@ -157,7 +157,7 @@ fn a_video_at_rest_has_no_decoder_and_restarts_at_its_position() {
     // 2.5 s later it is shown again: a new decoder starts at the position, and its first frame
     // is the frame of that position, whole.
     rig.clock.advance(2_500 * MS as u64);
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     rig.until("the frame of the position", |rig| rig.frame().is_some());
     assert_eq!(rig.screen.shown.last().map(|f| (f.pts, f.damage)), Some((2_500 * MS, [0, 0, 32, 18])));
     assert_eq!(frame_of(rig.screen.texel(0, 0), 200), Some(25));
@@ -200,7 +200,7 @@ fn frames_are_decoded_no_larger_than_asked_and_sound_is_reported() {
     let path = make_video(&scratch, "size.mkv", [64, 36], 10, 5, true);
     // Asked for at most 16 × 16: the picture keeps its shape inside it.
     let mut rig = Rig::open(Media::File(path), Options { max_size: [16, 16], paused: true, ..Options::default() });
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     let info = rig.ready();
     assert_eq!((info.size, info.sound), ([16, 9], true));
     rig.frame();
@@ -243,7 +243,7 @@ fn a_video_with_sound_runs_by_what_its_voice_has_played() {
     // The test is the device: it takes each buffer when it says, and says when it is heard.
     let (mixer, mut device) = crate::audio::Mixer::new();
     let mut rig = Rig::open(Media::File(path), Options { sound: Some(mixer.clone()), ..Options::default() });
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     assert!(rig.ready().sound);
     assert_eq!(rig.frame(), None);
     // Its first picture and its first sound come from two decoders. Until both are there it
@@ -343,9 +343,96 @@ fn sound_alone_plays_without_a_picture_and_a_new_consumer_gets_the_picture_of_th
     published(&mut rig, 1);
     assert_eq!(rig.next(), Some(500 * MS));
     rig.screen = Screen::new(rig.player.stream()).expect("a screen");
-    rig.screen.show(true, 1.0);
+    rig.screen.show(true, None);
     rig.settle();
     assert_eq!(rig.frame(), None, "the new consumer sees the layout and grants memory");
     rig.until("the picture again", |rig| rig.frame().is_some());
     assert_eq!(frame_of(rig.screen.texel(0, 0), 20), Some(5));
+}
+
+/// One step of a playing video: the decoder's frame `k` is waited for (the screen takes what the
+/// producer sends meanwhile, as the Stage does between its frames), then time moves on by a
+/// frame and the screen presents. Returns the time of the frame latched.
+fn play_frame(rig: &mut Rig, k: u64, real: Duration) -> Option<MediaNs> {
+    rig.until("the decoder's frame", |rig| {
+        rig.frame();
+        rig.stats().published > k || rig.player.state() == State::Failed
+    });
+    assert_ne!(rig.player.state(), State::Failed, "{:?}", rig.events());
+    std::thread::sleep(real);
+    rig.step(100)
+}
+
+#[test]
+fn a_change_of_size_while_playing_changes_over_between_two_frames_with_no_frame_late_or_repeated() {
+    let scratch = Scratch::new("video-size");
+    let path = make_video(&scratch, "size.mkv", [320, 180], 10, 40, false);
+    let mut rig = Rig::open(Media::File(path), Options::default());
+    rig.screen.show(true, None);
+    assert_eq!(rig.ready().size, [320, 180]);
+    assert_eq!(rig.frame(), None);
+    published(&mut rig, 1);
+    assert_eq!(rig.frame(), Some(0));
+    let mut sizes = vec![rig.screen.layout().map(|l| l.size())];
+    for k in 1..24u64 {
+        if k == 5 {
+            // The box it is shown in becomes 80 × 45: it needs frames of 96 × 54.
+            rig.screen.show(true, Some([80, 45]));
+            assert_eq!(rig.screen.sent(), Some([96, 54]));
+        }
+        // A few real milliseconds a frame: the second decoder is another process starting up.
+        assert_eq!(play_frame(&mut rig, k, Duration::from_millis(60)), Some(k as i64 * 100 * MS), "frame {k} at its time");
+        assert_eq!(frame_of(rig.screen.texel(0, 0), 40), Some(k as u32), "the picture is frame {k}");
+        assert!(decoders(&scratch, "size.mkv") <= 2, "never more than one extra decoder");
+        if sizes.last() != Some(&rig.screen.layout().map(|l| l.size())) {
+            sizes.push(rig.screen.layout().map(|l| l.size()));
+        }
+    }
+    // Every frame was shown once, at its time, across the change; the layout changed once.
+    assert_eq!(sizes, vec![Some([320, 180]), Some([96, 54])]);
+    let shown: Vec<MediaNs> = rig.screen.shown.iter().map(|s| s.pts).collect();
+    assert_eq!(shown, (0..24).map(|k| k * 100 * MS).collect::<Vec<_>>());
+    assert_eq!((rig.stats().late, rig.stats().stale), (0, 0));
+    rig.until("the decoder of the old size to be gone", |_| decoders(&scratch, "size.mkv") == 1);
+}
+
+#[test]
+fn a_change_of_size_given_up_leaves_one_decoder_and_a_standing_source_is_decoded_again_at_its_size() {
+    let scratch = Scratch::new("video-size-again");
+    let path = make_video(&scratch, "again.mkv", [320, 180], 10, 60, false);
+    let mut rig = Rig::open(Media::File(path), Options::default());
+    rig.screen.show(true, None);
+    rig.ready();
+    assert_eq!(rig.frame(), None);
+    published(&mut rig, 1);
+    assert_eq!(rig.frame(), Some(0));
+    for k in 1..4u64 {
+        assert_eq!(play_frame(&mut rig, k, Duration::ZERO), Some(k as i64 * 100 * MS));
+    }
+    // The size changes, changes again before the first change is done, and comes back to the
+    // size in use: at most one extra decoder at any moment, none at the end, and the frames go
+    // on as they were.
+    for drawn in [Some([80, 45]), Some([160, 90]), None] {
+        rig.screen.show(true, drawn);
+        rig.settle();
+        assert!(decoders(&scratch, "again.mkv") <= 2, "{drawn:?}");
+    }
+    rig.until("the extra decoder to be gone", |_| decoders(&scratch, "again.mkv") == 1);
+    for k in 4..8u64 {
+        assert_eq!(play_frame(&mut rig, k, Duration::ZERO), Some(k as i64 * 100 * MS));
+    }
+    assert_eq!((rig.screen.layout().map(|l| l.size()), rig.stats().late), (Some([320, 180]), 0));
+    // Paused, no frames flow: a new size starts the decoder again where the source stands. The
+    // picture shown stays until the frame of the new size is there, and is then that frame.
+    rig.player.pause();
+    rig.settle();
+    let stood = rig.player.position();
+    rig.screen.show(true, Some([80, 45]));
+    rig.until("the picture at the new size", |rig| {
+        rig.frame();
+        rig.screen.layout().map(|l| l.size()) == Some([96, 54])
+    });
+    assert_eq!(rig.player.position(), stood);
+    assert_eq!(frame_of(rig.screen.texel(0, 0), 60), Some((stood / (100 * MS)) as u32), "the same picture, smaller");
+    rig.until("one decoder", |_| decoders(&scratch, "again.mkv") <= 1);
 }

@@ -6,7 +6,7 @@
 //! time, copies the frame's damaged rectangle (and nothing else) into its picture, and gives the
 //! memory back when the next frame begins, as a frame in flight does when it completes.
 
-use super::{Layout, MEMORIES, MediaNs, Memory, StreamSource, fits};
+use super::{Layout, MEMORIES, MediaNs, Memory, StreamSource, fits, next_shown_size};
 use lince_wire::sync::Wake;
 use lince_wire::time::Ns;
 use rustix::event::{PollFd, PollFlags, poll};
@@ -26,7 +26,12 @@ pub struct Screen {
     pub source: StreamSource,
     wake: Arc<Wake>,
     picture: Vec<u8>,
+    /// The layout of the picture: that of the frame latched last.
     layout: Option<Layout>,
+    /// The stream's newest layout: what memory is granted for.
+    newest: Option<Layout>,
+    /// The displayed size the producer was told.
+    sent: Option<[u32; 2]>,
     /// Bytes of each memory granted last.
     granted: usize,
     /// The memory the last frame read: it goes back when the next frame begins.
@@ -56,13 +61,21 @@ impl Screen {
     pub fn new(mut source: StreamSource) -> std::io::Result<Screen> {
         let wake = Wake::eventfd()?;
         source.bind(wake.clone());
-        Ok(Screen { source, wake, picture: Vec::new(), layout: None, granted: 0, in_flight: None, shown: Vec::new(), copied: 0, released: 0, grants: 0, alive: 0, showing: false })
+        Ok(Screen { source, wake, picture: Vec::new(), layout: None, newest: None, sent: None, granted: 0, in_flight: None, shown: Vec::new(), copied: 0, released: 0, grants: 0, alive: 0, showing: false })
     }
 
-    /// Something shows the stream, or nothing does (`StreamSource::set_shown`).
-    pub fn show(&mut self, shown: bool, scale: f32) {
+    /// Something shows the stream, or nothing does (`StreamSource::set_shown`), with the box
+    /// its picture is drawn in, in device px (`None`: not known, the producer keeps its full
+    /// size). The size is told at once, in steps, as the Stage tells it once it has settled.
+    pub fn show(&mut self, shown: bool, drawn: Option<[u32; 2]>) {
         self.showing = shown;
-        self.source.set_shown(shown, scale);
+        self.sent = next_shown_size(self.sent, drawn);
+        self.source.set_shown(shown, self.sent);
+    }
+
+    /// The displayed size the producer was told.
+    pub fn sent(&self) -> Option<[u32; 2]> {
+        self.sent
     }
 
     /// Nothing has shown the stream for a while: it is put to rest (`StreamSource::rest`), and
@@ -101,16 +114,15 @@ impl Screen {
         self.release(&back);
         back.clear();
         if let Some(layout) = layout {
-            self.layout = Some(layout);
-            self.picture.clear();
-            self.picture.resize(layout.bytes(), 0);
+            // The picture stays as it is until a frame of the new layout is latched.
+            self.newest = Some(layout);
             if !fits(self.granted, layout.bytes()) {
                 // The memories in circulation do not serve it: they come back as they surface.
                 (self.granted, self.alive) = (layout.bytes(), 0);
             }
         }
         // A shown stream has its memories; one at rest gave them up and gets them again here.
-        if self.showing && self.layout.is_some() {
+        if self.showing && self.newest.is_some() {
             while self.alive < MEMORIES {
                 self.source.grant(Box::new(vec![0u8; self.granted]));
                 (self.grants, self.alive) = (self.grants + 1, self.alive + 1);
@@ -119,7 +131,13 @@ impl Screen {
         let latched = self.source.latch(t_present, &mut |m| back.push(m.len()));
         self.release(&back);
         let mut frame = latched?;
-        let layout = self.layout?;
+        let layout = frame.layout;
+        if self.layout != Some(layout) {
+            // The first frame of this layout (it is whole): the picture is of it from now on.
+            self.layout = Some(layout);
+            self.picture.clear();
+            self.picture.resize(layout.bytes(), 0);
+        }
         let [x, y, w, h] = layout.clip(frame.damage).unwrap_or([0; 4]);
         let (row, bpt) = (layout.row_bytes(), layout.format().bytes_per_texel());
         let bytes = frame.mem.bytes_mut();
@@ -160,7 +178,7 @@ impl Screen {
         self.source.has_mail()
     }
 
-    /// The layout of the picture.
+    /// The layout of the picture: that of the frame latched last.
     pub fn layout(&self) -> Option<Layout> {
         self.layout
     }

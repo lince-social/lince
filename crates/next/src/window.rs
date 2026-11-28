@@ -651,15 +651,27 @@ const UI_FAMILY_FACES: [&[u8]; 3] = [
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-BoldItalic.ttf")),
 ];
 
+/// The fallback faces (faces 5 and 6 of [`font_db`], P-93): Noto Sans Symbols 2 and DejaVu Sans,
+/// for the symbols and arrows no UI face has. Content's text names them as fallbacks by their
+/// families (`lince_content::text`, `FALLBACK_FAMILIES`); no text is set in them directly.
+const FALLBACK_FACES: [&[u8]; 2] = [
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/NotoSansSymbols2/NotoSansSymbols2-Regular.ttf")),
+    include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/DejaVuSans/DejaVuSans.ttf")),
+];
+
 /// The faces Content shapes with and the raster worker scales: the UI face (0), a monospace face
-/// (1) for terminals and code, then the UI family's bold, italic and bold italic (2–4). Faces 0
-/// and 1 keep their indices: they are named by index elsewhere ([`MONO_FACE`], the Stage's D-13).
+/// (1) for terminals and code, the UI family's bold, italic and bold italic (2–4), then the
+/// fallback faces (5, 6). Faces 0 and 1 keep their indices: they are named by index elsewhere
+/// ([`MONO_FACE`], the Stage's D-13).
 pub(crate) fn font_db() -> Result<Arc<lince_stage::text::font::FontDb>, String> {
     use lince_stage::text::font::{FontDb, UI_FACE_BYTES, face_from_bytes};
     let mut db = FontDb::default();
     db.push(face_from_bytes(Arc::new(UI_FACE_BYTES.to_vec()), 0)?);
     db.push(face_from_bytes(Arc::new(MONO_BYTES.to_vec()), 0)?);
     for bytes in UI_FAMILY_FACES {
+        db.push(face_from_bytes(Arc::new(bytes.to_vec()), 0)?);
+    }
+    for bytes in FALLBACK_FACES {
         db.push(face_from_bytes(Arc::new(bytes.to_vec()), 0)?);
     }
     Ok(Arc::new(db))

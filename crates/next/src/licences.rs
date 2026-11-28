@@ -34,6 +34,8 @@ enum Terms {
 const ENTRIES: &[(&str, &str, Terms)] = &[
     ("Lato (font)", "Łukasz Dziedzic", Terms::Ofl),
     ("DejaVu Sans Mono (font)", "the DejaVu fonts team, after Bitstream Vera by Bitstream, Inc.", Terms::DejaVu),
+    ("DejaVu Sans (font)", "the DejaVu fonts team, after Bitstream Vera by Bitstream, Inc.", Terms::DejaVu),
+    ("Noto Sans Symbols 2 (font)", "The Noto Project Authors", Terms::Notice(include_str!("../../../institute/assets/fonts/NotoSansSymbols2/OFL.txt"))),
     ("ash (Vulkan)", "Maik Klein, Benjamin Saunders, Marijn Suijten", Terms::MitOrApache),
     ("Parley (text layout)", "The Parley Authors", Terms::NoticeOrApache(include_str!("../../vendor/parley/LICENSE-MIT"))),
     ("Fontique (font selection)", "The Parley Authors", Terms::NoticeOrApache(include_str!("../licenses/fontique-MIT.txt"))),

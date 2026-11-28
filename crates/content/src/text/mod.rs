@@ -521,6 +521,17 @@ pub struct Mask {
     pub alpha: Vec<u8>,
 }
 
+/// Families Parley falls back to when a run's face lacks a glyph, with the scripts each stands
+/// in for (the old theme's rule, `crates/interface/src/theme.rs` and `theme/cjk.rs`): the symbol
+/// faces for Latin, common, inherited and Han text, the CJK face for its scripts. Only the
+/// families the font database holds are named: a database without them shapes as before. Added
+/// by the Program workstream (round 15, its P-93).
+const FALLBACK_FAMILIES: &[(&str, &[[u8; 4]])] = &[
+    ("Noto Sans Symbols2", &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"]),
+    ("DejaVu Sans", &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"]),
+    ("Noto Sans Mono CJK JP", &[*b"Hani", *b"Hira", *b"Kana", *b"Hang", *b"Bopo", *b"Zyyy", *b"Zinh"]),
+];
+
 impl TextSys {
     /// Registers every face with Parley. No system fonts: layout must not depend on the machine.
     pub fn new(db: Arc<FontDb>, font_writer: TableWriter<FontInstGpu>, glyph_writer: TableWriter<GlyphInfo>) -> Result<Self, String> {
@@ -539,6 +550,15 @@ impl TextSys {
             let info = infos.iter().find(|i| i.index() == face.index).or(infos.first());
             attrs.push(info.map_or((400.0, false), |i| (i.weight().value(), !matches!(i.style(), FontStyle::Normal))));
             blobs.push((blob_id, face.index, id as FaceId));
+        }
+        // The fallback families among the faces registered (`FALLBACK_FAMILIES`): a glyph the
+        // run's face lacks is taken from the first of them that has it.
+        for (family, tags) in FALLBACK_FAMILIES {
+            if let Some(id) = fcx.collection.family_id(family) {
+                for tag in *tags {
+                    fcx.collection.append_fallbacks(parley::fontique::Script::from_bytes(*tag), std::iter::once(id));
+                }
+            }
         }
         let n = db.faces.len();
         let font_next = font_writer.range().start;

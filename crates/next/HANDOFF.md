@@ -620,6 +620,14 @@ read first. Expect small compile errors in this round's hunks; each decision is 
   exclusion, the command that starts it again.
 - **A Terminal from the store** (P-92; `src/terminal.rs`): saved and restored, its own shell
   session, the user's shell; removing it ends the shell.
+- **"Window properties"** also opens the Record a selected item shows
+  (`records::window_properties`); an item with no Record is the Item properties panel's
+  (elements', chunk 5d).
+- **Symbol fallback faces** (P-93): Noto Sans Symbols 2 and DejaVu Sans, faces 5 and 6, named
+  as Parley's fallbacks in `crates/content/src/text/mod.rs` (one const, one loop: Content's
+  file). **Not done: the CJK face** — the font database is fixed at start; a face added while
+  running needs Content's `TextSys` and render's raster worker to take one (`theme/cjk.rs`
+  stays unticked).
 
 ## Uncommitted or half-done
 

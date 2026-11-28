@@ -2129,3 +2129,23 @@ requirement needs it).
   - Not done: a Terminal's size in cells following its box (the component's own, as for the
     measured one), the working directory of a restored Terminal.
   - Tests (never compiled or run): `terminal::tests`.
+
+- **P-93 — Symbol fallback faces are in the font database, named as fallbacks by family** (round
+  15; chunk 5c, `crates/interface/src/theme.rs`). `window.rs` (`font_db`, faces 5 and 6),
+  `crates/content/src/text/mod.rs` (`FALLBACK_FAMILIES`), `licences.rs`.
+  - Noto Sans Symbols 2 and DejaVu Sans are faces of the database, so the raster worker has
+    them like any face a run may come back with (`TextSys::face_of_run` finds a fallback run's
+    face among the registered blobs). Content's `TextSys::new` appends them to Parley's
+    fallback families for Latin, common, inherited and Han text, as the old theme did, by
+    family name and only when the database holds the family: the headless tests' database
+    (`ui_font_db`) is unchanged, and so is their layout.
+  - Cost: two more faces registered at start, 1.4 MB of font data copied once
+    (`face_from_bytes` takes owned bytes), their glyphs rasterised only when a text needs one.
+  - Their licences are in the panel's list (DejaVu Sans under DejaVu's, Noto Sans Symbols 2
+    under its own OFL text).
+  - **Not done: the CJK face** (`theme/cjk.rs`, Noto Sans Mono CJK JP, 16 MB). The old theme
+    loaded it at the first text that needed it. The database here is fixed when Content and the
+    raster worker start (`Arc<FontDb>`): loading it at start would copy 16 MB into every run,
+    and adding a face later needs `TextSys` (Content's) and the raster worker (render's) to
+    take one while running. `FALLBACK_FAMILIES` already names its family and scripts for the
+    day the face can be added.

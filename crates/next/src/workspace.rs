@@ -1023,7 +1023,7 @@ fn run_command(w: &mut World, tools: &Workspace, items: Items, path: &str) {
         "window.properties" => {
             if !crate::records::window_properties(w) {
                 let m = tools.model();
-                lince_tools_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a program's window first: its Record opens in a view."));
+                lince_tools_workspace::refused::show(w, &tools.refused_state(), &m, Arc::from("Select a program's window, or an item that shows a Record, first: its Record opens in a view."));
             }
         }
         // F5's editor for the first selected item that shows a Record (P-78).

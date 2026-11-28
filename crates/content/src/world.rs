@@ -494,6 +494,9 @@ pub enum ShellEvent {
     /// The most-recently-used switcher's session opened, moved or closed, for the element that
     /// lists it (stage DS-89).
     Switcher(lince_wire::SwitcherEvent),
+    /// The elements and program windows marked as scratch, in the order they are called,
+    /// whenever the set changes (stage DS-88): for the element that lists them.
+    Scratch { items: Vec<lince_wire::Placed> },
 }
 
 /// How a box is painted, when not with its visual's solid fill (`05d`: the colour picker).

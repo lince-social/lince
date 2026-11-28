@@ -46,8 +46,8 @@ pub const SCRATCH: &str = "Scratch item";
 pub const SCRATCH_MARK: &str = "Mark as scratch / Unmark and restore home";
 pub const SCRATCH_SHOW: &str = "Show a scratch item here";
 pub const SCRATCH_HIDE: &str = "Show or hide the scratch item parked longest";
-/// Whether the subject is a scratch item, as far as this panel marked it.
-pub const SCRATCH_MARKED: &str = "Scratch item · marked from this panel";
+/// Whether the subject is a scratch item, as the Stage tells (`ShellEvent::Scratch`).
+pub const SCRATCH_MARKED: &str = "Scratch item · parked until it is called";
 pub const SCRATCH_ORDINARY: &str = "Ordinary item · scratch is optional";
 
 /// "Compact group · member {i} of {n}" (CG19), `i` counted from 1.
@@ -85,8 +85,9 @@ pub struct ControlsState {
     pub status: Signal<Arc<str>>,
     /// Marked at every change of a compact group (`ShellEvent::TileGroup`).
     pub groups: Signal<u32>,
-    /// The elements and windows marked as scratch through this panel, and the signal marked
-    /// when that list changes.
+    /// The elements and windows marked as scratch, in the order they are called, as the Stage
+    /// tells them (`ShellEvent::Scratch`: marked here, by a key binding, an undo or a load), and
+    /// the signal marked when that list changes.
     pub scratch: RefCell<Vec<Placed>>,
     pub scratch_rev: Signal<u32>,
 }
@@ -323,30 +324,16 @@ fn compact(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
 /// The scratch section: marking the subject, and calling a marked item here.
 fn scratch(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, target: Placed) {
     look::label(w, page, BODY, INK, SCRATCH);
-    // What the subject is now: the panel knows the marks made through it (the Stage's command
-    // answers nothing), so the line follows the same list the chooser reads.
+    // What the subject is now: the Stage tells the scratch items whenever one is marked or
+    // unmarked, so the line follows the same list the chooser reads.
     let (marks, state) = (t.controls.scratch_rev, t.clone());
     look::value_label(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)), SMALL, MUTED, "Scratch state", move |w| {
         w.with(marks, |_| ());
         Arc::from(if state.controls.scratch.borrow().contains(&target) { SCRATCH_MARKED } else { SCRATCH_ORDINARY })
     });
-    let tools = t.clone();
-    look::button(w, page, SCRATCH_MARK, move |w| {
-        // The Stage's one command marks an item or, when it is marked, unmarks it: the panel
-        // keeps the same list for its chooser.
-        w.stage_command(command::TOGGLE_SCRATCH);
-        let st = &tools.controls;
-        {
-            let mut marked = st.scratch.borrow_mut();
-            match marked.iter().position(|m| *m == target) {
-                Some(k) => {
-                    marked.remove(k);
-                }
-                None => marked.push(target),
-            }
-        }
-        mark(w, st.scratch_rev);
-    });
+    // The Stage's one command marks an item or, when it is marked, unmarks it, and tells the
+    // list again.
+    look::button(w, page, SCRATCH_MARK, |w| w.stage_command(command::TOGGLE_SCRATCH));
     let tools = t.clone();
     look::button(w, page, SCRATCH_SHOW, move |w| chooser::open_scratch(w, &tools));
     command_button(w, page, SCRATCH_HIDE, command::SCRATCH_CALL);

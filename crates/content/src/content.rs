@@ -440,6 +440,8 @@ impl Content {
             // them (stage DS-87, DS-89).
             UiEvent::TileGroup { workspace, group, members, active } => self.w.shell_event(&crate::world::ShellEvent::TileGroup { workspace, group, members, active }),
             UiEvent::Switcher(ev) => self.w.shell_event(&crate::world::ShellEvent::Switcher(ev)),
+            // The scratch items, for the element that lists them (stage DS-88).
+            UiEvent::Scratch { items } => self.w.shell_event(&crate::world::ShellEvent::Scratch { items }),
             UiEvent::Stop => self.stop = true,
             _ => {}
         }

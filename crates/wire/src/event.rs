@@ -330,6 +330,11 @@ pub enum UiEvent {
     TileGroup { workspace: u8, group: u32, members: Vec<Placed>, active: u32 },
     /// The most-recently-used switcher's session (stage DS-89).
     Switcher(SwitcherEvent),
+    /// The scratch items (stage DS-88): every element and program window marked as
+    /// scratch, in the order they are called. Sent when one is marked or unmarked by any path (a
+    /// command, a chord, an undo, a load) and when a marked one goes. For the element that lists
+    /// them ("Show a scratch item here"); scratch items work without one.
+    Scratch { items: Vec<Placed> },
 }
 
 /// Where a value drag is (`UiEvent::Value`).

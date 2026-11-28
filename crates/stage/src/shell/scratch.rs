@@ -69,6 +69,14 @@ impl<H: Host> Stage<H> {
                 self.show_row(row);
             }
         }
+        self.scratch_tell();
+    }
+
+    /// Tells Content the scratch items, in the order they are called (`UiEvent::Scratch`; DS-88):
+    /// after one is marked or unmarked by any path, and after a marked one went.
+    pub(crate) fn scratch_tell(&mut self) {
+        let items: Vec<lince_wire::Placed> = self.shell.scratch.order.iter().filter_map(|&r| self.placed(r)).collect();
+        self.send_ui(lince_wire::UiEvent::Scratch { items });
     }
 
     /// A called scratch item goes back to the workspace and the place it had; the keyboard, when

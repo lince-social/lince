@@ -104,9 +104,14 @@ impl<H: Host> Stage<H> {
             self.drop_window_pin(item);
             self.forget_pid(row);
             self.shell.tiling.forget_row(row);
+            let was_scratch = self.shell.scratch.order.contains(&row);
             self.shell.scratch.forget(row);
             self.shell.recent.forget(row);
             self.shell.free_row(row);
+            // The list of scratch items Content was told no longer names it (DS-88).
+            if was_scratch {
+                self.scratch_tell();
+            }
             if let Some(it) = self.items.get_mut(item as usize) {
                 it.row = NO_ROW;
             }

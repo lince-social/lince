@@ -7,8 +7,10 @@
 //!   the subject's tile in the order listed, as one saved action (`World::join_tile`: the Stage
 //!   skips what is no tile of that workspace), and the subject stays the one shown, with the
 //!   keyboard.
-//! - **"Show a scratch item here"**: the items marked as scratch through Item controls; one is
-//!   chosen and called (`World::activate`: a parked scratch item is shown, with the keyboard).
+//! - **"Show a scratch item here"**: the items marked as scratch, as the Stage tells them
+//!   (`ShellEvent::Scratch`: marked through Item controls, a key binding, an undo or a load), in
+//!   the order they are called; one is chosen and called (`World::activate`: a parked scratch
+//!   item is shown, with the keyboard).
 //!
 //! It opens with the keyboard on Cancel, `Escape` cancels, and closing gives the keyboard back
 //! to what had it (`World::dismiss`).
@@ -149,8 +151,8 @@ pub fn open_compact(w: &mut World, t: &Rc<ItemTools>, into: Placed, create: bool
     open(w, t, Ask::Compact { into, create }, candidates);
 }
 
-/// Opens "Show a scratch item here" over the items marked as scratch through Item controls.
-/// With none it does not open, and Item controls says so.
+/// Opens "Show a scratch item here" over the Stage's scratch items (`ShellEvent::Scratch`, kept
+/// in `ControlsState::scratch`). With none it does not open, and Item controls says so.
 pub fn open_scratch(w: &mut World, t: &Rc<ItemTools>) {
     let marked: Vec<Placed> = t.controls.scratch.borrow().clone();
     let m = t.model.clone();

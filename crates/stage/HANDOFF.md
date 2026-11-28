@@ -1585,6 +1585,11 @@ DR-88).
 - `shell/program_asks.rs` (new, DS-96): what a program asks about its own window — `set_window_parent` (a dialog over its parent, above it, moving with it, in its workspace and screen layer, hidden with it), `program_move` / `program_resize` (the press a window holds becomes the Stage's move or resize grab), `program_maximise` / `program_minimise` (the user's flags), and for desktop automation `asked_command`, `asked_command_busy`, `canvas_workspaces`.
 - Hooks, one line each: `Screen::parents` (`shell/screen.rs`), `window_parents_unmapped` in `input_window_unmapped`, `window_children_follow` in `move_row`'s window branch, `window_children_tick` in `input_tick` (`stage/input.rs`); no GPU-path code, nothing per frame while no window has a parent.
 
+## From Elements (28 November evening; additive, code only, never compiled or run)
+
+- `UiEvent::Scratch { items }` (`crates/wire/src/event.rs`): the scratch items in the order they are called, sent by `Stage::scratch_tell` (`shell/scratch.rs`) at the end of `scratch_changed` — every path that sets or clears the flag — and from `shell/recycle.rs` when a marked row goes. Content passes it on as `ShellEvent::Scratch`; the workspace tools' "Show a scratch item here" lists it.
+- Not checked: that the event sent while a saved scene loads reaches Content (it is sent before Content's first turn, like the tile groups').
+
 ## Gated GPU paths (render's port lines, 28 November evening; code only, never compiled or run)
 
 **The gate:** `lince_wire::unvalidated` (`crates/wire/src/unvalidated.rs`, render's DR-89) —

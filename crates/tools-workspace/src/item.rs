@@ -96,6 +96,12 @@ pub fn install(w: &mut World, scope: ScopeId, model: &Rc<Model>, panel: &Rc<Pane
                 // A compact group formed, changed or ended (the tab strips heard it first): the
                 // panel's compact section follows.
                 ShellEvent::TileGroup { .. } => controls::mark(w, t.controls.groups),
+                // The Stage's scratch items, marked by any path (the panel, a key binding, an
+                // undo, a load): the panel's line and the chooser's list follow.
+                ShellEvent::Scratch { items } => {
+                    *t.controls.scratch.borrow_mut() = items.clone();
+                    controls::mark(w, t.controls.scratch_rev);
+                }
                 _ => {}
             }
         }));

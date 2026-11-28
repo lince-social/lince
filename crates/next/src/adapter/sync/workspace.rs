@@ -97,16 +97,16 @@ pub(super) async fn execute(cell:&CellRuntime,sessions:&Sessions,cmd:ui::workspa
     use ui::workspace::Command::*;
     match cmd{
         Capture=>capture(cell).await,
-        Connect{host} if host.is_empty()=>list(cell).await,
-        Connect{host}=>{
+        Connect{host,..} if host.is_empty()=>list(cell).await,
+        Connect{host,catalogue}=>{
             let c=connect(cell,&host).await?;let ready=c.access(false).await?;
             {let mut sessions=sessions.0.lock().await;if sessions.len()>=8&&!sessions.contains_key(&host){return Err("Sign out of another Organ first".into());}if let Some(old)=sessions.insert(host,c.clone()){old.close();}}
-            if ready{c.action(ws::Command::List).await}else{Ok(json!({"login_required":true}))}
+            if ready&&catalogue{c.action(ws::Command::List).await}else{Ok(json!({"login_required":!ready}))}
         }
         Logout{host}=>{if let Some(c)=sessions.0.lock().await.remove(&host){c.close();}Ok(Value::Null)}
-        Login{host,username,password}=>{
+        Login{host,username,password,catalogue}=>{
             let c=get(sessions,&host).await?;if !c.access(false).await?{c.send.send(ClientMessage::LiveLogin{username,password}).await.map_err(|_|"Reconnect to this Organ")?;c.access(true).await?;}
-            c.action(ws::Command::List).await
+            if catalogue{c.action(ws::Command::List).await}else{Ok(json!({"login_required":false}))}
         }
         Operation{host,op}=>{let cmd=parse(op)?;if host.is_empty(){act(cell,action(cmd)).await}else{get(sessions,&host).await?.action(cmd).await}}
         Protein{host,query:q}=>if host.is_empty(){Ok(json!(query(cell,q).await?))}else{let protein=serde_json::from_value(q).map_err(strerr)?;get(sessions,&host).await?.once(move|id|ClientMessage::Subscribe{id,protein},true).await},

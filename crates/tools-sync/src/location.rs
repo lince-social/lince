@@ -94,7 +94,12 @@ pub fn record_panel(panel:&Rc<Panel>,w:&mut W,root:Node,initial_record:&str,init
         });
         let p2=p.clone();w.effect(move|w|{let r=w.get(review);if r.is_null(){return;}let invitation=&r["answer"]["invitation"];let scope=&invitation["grant"];let millis=r["answer"]["remaining_millis"].as_u64().unwrap_or(0);if millis==0{return;}
             let conv=string(&r,"conversation").to_owned();note(w,root,&format!("Recipient {} · conversation {} · radius {} · {} seconds remaining",string(scope,"recipient"),conv,scope["radius_metres"],millis/1000));
-            let req=json!({"operation":"send_invitation","person":actor,"conversation":conv,"invitation":invitation});let p=p2.clone();button(w,root,"Send reviewed invitation",move|w|p.call(w,Request::Location(Command::Live(req.clone())),move|w,_|w.set(review,Value::Null)));
+            let req=json!({"operation":"send_invitation","person":actor,"conversation":conv,"invitation":invitation});let p=p2.clone();let wanted=string(scope,"recipient").to_owned();let expected_radius=scope["radius_metres"].as_u64();let addressed=string(&r,"conversation").to_owned();
+            button(w,root,"Send reviewed invitation",move|w|{
+                let raw=value(w,radius);let radius=if raw.is_empty(){None}else if let Ok(n)=raw.parse::<u64>(){Some(n)}else{w.set(review,Value::Null);return;};
+                if value(w,recipient)!=wanted||value(w,conversation)!=addressed||radius!=expected_radius{w.set(review,Value::Null);w.set(p.status,"Prepare the changed invitation again".into());return;}
+                p.call(w,Request::Location(Command::Live(req.clone())),move|w,_|w.set(review,Value::Null));
+            });
             if let Some(raw)=r["answer"]["reference"].as_str(){let raw=raw.to_owned();button(w,root,"Copy private reference",move|w|w.copy_text(&raw));}
             let token=r.clone();w.after(millis.saturating_mul(1_000_000),move|w|if w.peek(review).as_ref()==Some(&token){w.set(review,Value::Null);});
         });

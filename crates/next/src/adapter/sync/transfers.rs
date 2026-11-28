@@ -30,6 +30,16 @@ pub(super) async fn execute(cell:&CellRuntime,cmd:Command)->Result<Value,String>
         Command::Forms{person,record,discussion}=>{
             let snap=snapshot(cell).await?;let row=current(&snap,&record)?;
             let mut forms=model::actions::lifecycle_forms(row,&person);forms.extend(model::actions::outcome_forms(row,&person));
+            let request=|party:Option<&str>|receipts::action_form(&person,"Prepare original participation request",json!({"kind":"prepare_participation","transfer":record,"expected_revision":row["revision"],"party":party}));
+            forms.push(request(None));
+            for party in model::array(row,"parties"){if let Some(uid)=party["uid"].as_str(){forms.push(request(Some(uid)));}}
+            if forms.iter().any(|form|form.data["action"]=="activate-transfer-occurrence"){
+                let list=json!({"action":"transfer-receipt","person":person,"request_id":nucleus::new_uid("request"),"request":{"kind":"list"}});
+                if let Ok(list)=act(cell,scoped_action(&list)?).await{
+                    let authorities=model::array(&list["receipt_list"],"entries").iter().filter(|e|!e["participation"].is_null()).filter_map(|e|Some((e["record"].as_str()?.to_owned(),format!("{} · {}",e["participation"]["organ"],e["record"])))).collect::<Vec<_>>();
+                    for f in forms.iter_mut().filter(|f|f.data["action"]=="activate-transfer-occurrence"){f.field("/original_authorities","Original participation approvals",model::FieldKind::Selections(authorities.clone()));}
+                }
+            }
             forms.extend(model::transport::journey_forms(row,&person));forms.extend(model::transport::parts(row,&person));
             if model::capability(row,"edit")||row["status"]=="draft"{forms.push(model::edit(row,false,&person));}
             if model::capability(row,"counteroffer"){forms.push(model::edit(row,true,&person));}

@@ -24,13 +24,13 @@ pub fn mount(w: &mut World, parent: Node, draft: &Value) {
             let host = value(w,host);
             if host.is_empty(){w.set(p.status,"Choose a remote Organ".into());return;}
             w.set(chosen,host.clone());
-            p.call(w,Request::Workspace(Command::Connect{host}),move |w,v|w.set(ready,v["login_required"]!=true));
+            p.call(w,Request::Workspace(Command::Connect{host,catalogue:false}),move |w,v|w.set(ready,v["login_required"]!=true));
         });
         let p = panel.clone();
         button(w,parent,"Log in",move |w| {
             let host=w.get(chosen);let username=value(w,username);let password=value(w,pass);
             w.set_field_text(pass,"");
-            p.call(w,Request::Workspace(Command::Login{host,username,password}),move |w,_|w.set(ready,true));
+            p.call(w,Request::Workspace(Command::Login{host,username,password,catalogue:false}),move |w,_|w.set(ready,true));
         });
         let p=panel.clone();
         button(w,parent,"Sign out",move |w| {

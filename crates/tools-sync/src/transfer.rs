@@ -30,7 +30,7 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
         if w.peek(person).is_none_or(|s|s.is_empty()){if let Some(s)=ctx["viewer"]["person"].as_str().or_else(||rows(ctx,"people").first().and_then(|r|r["uid"].as_str())){w.set(person,s.into());}}
     });
     let search=field(w,root,"Search transfers",&initial.search,256);let query=w.signal(initial.search);button(w,root,"Filter list",move|w|{let input=value(w,search);w.set(query,input);});
-    let facet=w.signal(if initial.facet.is_empty(){"all".to_owned()}else{initial.facet});let mine=toggle(w,root,"My transfers",initial.mine);
+    let page_no=w.signal(0usize);let facet=w.signal(if initial.facet.is_empty(){"all".to_owned()}else{initial.facet});let mine=toggle(w,root,"My transfers",initial.mine);
     let transport=toggle(w,root,"Transport workspace",initial.transport);let workflow=w.signal(initial.workflow);journeys::mount(p,w,root,snap,person,selected,form,transport,workflow);let sort=w.signal(if initial.sort.is_empty(){"attention".into()}else{initial.sort});choice(w,root,["attention","name","status"].into_iter().map(|s|(s.into(),s.into())).collect(),sort);
     let kept=p.transfer;w.effect(move|w|{let f=w.get(form);let state=Kept{selected:w.get(selected),person:w.get(person),search:w.get(query),mine:w.get(mine),facet:w.get(facet),sort:w.get(sort),transport:w.get(transport),workflow:w.get(workflow),form:if f["step"].is_number(){f}else{Value::Null}};w.set(kept,state);});
     choice(w,root,["all","awaiting_me","awaiting_others","active","completed","cancelled_or_broken","discoverable_open"].into_iter().map(|f|(f.into(),f.replace('_'," "))).collect(),facet);
@@ -42,9 +42,12 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
     });
     w.effect(move|w|{let data=w.get(snap);let q=w.get(query).trim().to_lowercase();let f=w.get(facet);let own=w.get(mine);
         if w.get(transport){return;}let sort=w.get(sort);let all=rows(&data,"transfers");let hierarchy=model::Hierarchy::new(all);
-        let list=model::filtered_ref(all,own,&f,&q,&sort);
+        let list=model::filtered_ref(all,own,&f,&q,&sort);let max_page=list.len().saturating_sub(1)/40;let current=w.get(page_no).min(max_page);
+        if current>0{button(w,root,"Previous transfers",move|w|w.set(page_no,current-1));}
+        if current<max_page{button(w,root,"More transfers",move|w|w.set(page_no,current+1));}
+        note(w,root,&format!("Transfers {}–{} of {}",(current*40+1).min(list.len()),((current+1)*40).min(list.len()),list.len()));
          
-        for r in list{
+        for r in list.into_iter().skip(current*40).take(40){
             let path=hierarchy.path(r);let name=path.iter().map(|v|v.as_ref()).collect::<Vec<_>>().join(" / ");
             let uid=string(r,"uid").to_owned();button(w,root,&format!("{name} · {}",string(r,"primary_status")),move|w|{w.set(selected,uid.clone());w.set(offered,vec![]);});
         }

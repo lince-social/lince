@@ -2,11 +2,12 @@
 //! stay local, including the host and base revision they were authored against.
 use super::*;
 use serde_json::json;
+mod replica;
 pub enum Command{
     Capture,
     FollowProtein{host:String,query:Value},
     Follow{host:String,workspace:String,permitted:bool},
-    Connect{host:String},Login{host:String,username:String,password:String},Logout{host:String},
+    Connect{host:String,catalogue:bool},Login{host:String,username:String,password:String,catalogue:bool},Logout{host:String},
     Operation{host:String,op:Value},Protein{host:String,query:Value},
 }
 pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
@@ -14,10 +15,10 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
     let destination=w.signal(String::new());let catalogue=w.signal(Value::Null);let selection=w.signal(None::<(String,String)>);
     let result=w.signal(Value::Null);let draft=w.signal(Value::Null);
     let p=panel.clone();button(w,root,"Connect",move|w|{let host=value(w,host);w.set(destination,host.clone());w.set(selection,None);w.set(catalogue,Value::Null);w.set(result,Value::Null);
-        p.call(w,Request::Workspace(Command::Connect{host}),move|w,v|w.set(catalogue,v.clone()));
+        p.call(w,Request::Workspace(Command::Connect{host,catalogue:true}),move|w,v|w.set(catalogue,v.clone()));
     });
     let p=panel.clone();button(w,root,"Sign in",move|w|{let host=w.get(destination);let username=value(w,username);let pw=value(w,password);w.set_field_text(password,"");
-        p.call(w,Request::Workspace(Command::Login{host,username,password:pw}),move|w,v|w.set(catalogue,v.clone()));
+        p.call(w,Request::Workspace(Command::Login{host,username,password:pw,catalogue:true}),move|w,v|w.set(catalogue,v.clone()));
     });
     let p=panel.clone();button(w,root,"Sign out",move|w|{let host=w.get(destination);w.set(catalogue,Value::Null);w.set(selection,None);w.set(result,Value::Null);p.send(w,Request::Workspace(Command::Logout{host}));});
     panel.watch(w,Page::Workspace,move|w,v|if w.peek(destination).is_some_and(|s|s.is_empty()){w.set(catalogue,v.clone());});
@@ -64,6 +65,7 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
                 };w.set_field_text(change,&pretty(&change_value));
             });
         }
+        replica::editor(w,root,target_id,change,p.status);
         let live_revision=w.signal(0_i64);let draft_base=w.signal(None::<i64>);
         let target=host.clone();let ws=workspace.clone();let watcher=p.clone();
         w.effect(move|w|{let permitted=w.get(permitted);let cmd=Command::Follow{host:target.clone(),workspace:ws.clone(),permitted};
@@ -98,18 +100,7 @@ pub(super) fn mount(panel:&Rc<Panel>,w:&mut W,root:Node){
         w.effect(move|w|{
             let snap=w.get(current);if snap.is_null(){return;}
             title(w,root,"Hosted elements");let layout=&snap["layout"];
-            for e in rows(layout,"elements"){
-                let id=string(e,"id").to_owned();let body=&e["component"]["state"];let position=&e["geometry"]["position"];let size=&e["geometry"]["size"];
-                match string(body,"kind"){
-                    "text"=>note(w,root,string(body,"text")),
-                    "record"=>note(w,root,&format!("Record {} · {}",string(body,"record"),id)),
-                    "button"=>{let action=body["action"].clone();let uid=id.clone();button(w,root,body["label"].as_str().unwrap_or("Control"),move|w|{
-                        let cmd=json!({"operation":"invoke","element":uid,"path":[],"event":null,"action":action});w.set_field_text(change,&pretty(&cmd));
-                    });},
-                    _=>info(w,root,&e["component"]),
-                }
-                note(w,root,&format!("{id} · {} × {} at {}, {}",size[0],size[1],position[0],position[1]));
-            }
+            replica::draw(w,root,layout,change,target_id);
         });
     });
     let p=panel.clone();w.effect(move|w|{

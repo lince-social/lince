@@ -47,6 +47,17 @@ its login); spawn placement, destination Areas, grouping's controls and the star
 layout (not asked for by the list's lines); the fields' comparison in "Present as". A drawn Area
 made a Protein Area is not listed for calendars (`boards::note_area`).
 
+**The two Boards lines of the chunk** (line breaks in the assertion input; the knowledge tab's
+archives, imports, storage, previews and saving) are in `crates/tools-boards` and its adapter:
+see `crates/tools-boards/HANDOFF.md`, "Chunk 5e's Records lines", and its DECISIONS B-63, B-64.
+
+**Commits of the round:** ab897c34 (the Protein Area), 6b31a570 (the creation form), 7b504318
+(takes back another workstream's `window_properties` lines that 6b31a570 carried: it took
+`crates/next/src/records.rs` whole), 3a8110aa (the Boards lines). **Other workstreams now edit
+`crates/next/src/records.rs`, `src/protein.rs`, `src/view.rs`, `src/body.rs` and
+`src/description.rs`:** read `git diff -U0` of every path before committing it whole, or use
+`--hunks`. Every chunk 5e line of Records is ticked.
+
 ## Round 6 (28 November, code only — nothing of rounds 4 to 6 was run)
 
 Built and wired into lince-next (`DECISIONS.md` RE-64 to RE-68):

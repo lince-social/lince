@@ -24,8 +24,11 @@ fn staged(bytes: &[u8]) -> Result<(tempfile::NamedTempFile, Media), String> {
 pub(super) async fn play(engine: Arc<engine::Engine>, settings: Settings, attachment: Option<(String, usize)>, physical: bool, ctx: RunCtx) -> Outcome {
     if !settings.file { return super::signal::watch(engine, &settings.source, ctx).await; }
     let source = &settings.source;
+    let mut begin=0u64;
+    let mut end=None;
     let (_file, media) = if let Some(json) = source.strip_prefix("resource:") {
-        let resource = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        let resource:lince_resources::Resource = serde_json::from_str(json).map_err(|e| e.to_string())?;
+        begin=resource.locator.start_ms.unwrap_or(0);end=resource.locator.end_ms;
         let bytes = super::resource::read(&engine, resource, true, physical).await?;
         let (file, media) = tokio::task::spawn_blocking(move || staged(&bytes)).await.map_err(|e| e.to_string())??;
         (Some(file), media)
@@ -47,12 +50,24 @@ pub(super) async fn play(engine: Arc<engine::Engine>, settings: Settings, attach
     let (send, mut events) = tokio::sync::mpsc::unbounded_channel();
     let opts = Options { paused: settings.paused, muted: settings.muted,
         sound: if physical { Some(devices::audio()?.mixer().clone()) } else { None },
-        position: ns(settings.position_ms), ..Default::default() };
+        position: ns(settings.position_ms.max(begin).min(end.unwrap_or(u64::MAX))), ..Default::default() };
     let (player, first) = Player::open(media, opts, Box::new(move |evt| { let _ = send.send(evt); })).map_err(|e| e.to_string())?;
     let player = Arc::new(Mutex::new(player));
     let first = Arc::new(Mutex::new(Some(first)));
     let mut partial = None;
-    while let Some(event) = events.recv().await {
+    let mut at_end=false;
+    loop {
+        let event=tokio::select! {
+            event=events.recv()=>match event{Some(event)=>event,None=>break},
+            _=tokio::time::sleep(std::time::Duration::from_millis(100)),if end.is_some()=>{
+                if let Some(limit)=end && let Ok(mut p)=player.lock() {
+                    if p.position()>=ns(limit) {
+                        if !at_end {p.pause();p.seek(ns(limit));at_end=true;}
+                    } else {at_end=false;}
+                }
+                continue;
+            }
+        };
         let message = match event {
             Event::Ready(info) => {
                 let weak = Arc::downgrade(&player);
@@ -65,8 +80,8 @@ pub(super) async fn play(engine: Arc<engine::Engine>, settings: Settings, attach
                     let Some(player) = weak.upgrade() else { return 0 };
                     let Ok(mut player) = player.lock() else { return 0 };
                     match action {
-                        Action::Pause(true) => player.pause(), Action::Pause(false) => player.play(),
-                        Action::Mute(m) => player.set_muted(m), Action::Seek(ms) => player.seek(ns(ms)), Action::Position => {}
+                        Action::Pause(true) => player.pause(), Action::Pause(false) => { if end.is_some_and(|ms|player.position()>=ns(ms)){player.seek(ns(begin));} player.play(); },
+                        Action::Mute(m) => player.set_muted(m), Action::Seek(ms) => player.seek(ns(ms.max(begin).min(end.unwrap_or(u64::MAX)))), Action::Position => {}
                     }
                     (player.position().max(0) / 1_000_000) as u64
                 }) })));

@@ -87,27 +87,35 @@ fn analyse(camera:Camera,state:Arc<Settings>,adder:crate::adding::Adder,item:Ite
     let mut tracker=None;
     let mut frames=None;
     let mut pointer=PointerTracker::default();let mut pan=HeadRelativePan::default();
-    let mut last_mode=255; let mut last_at=0;
+    let mut last_mode=255; let mut last_at=0; let mut failure=None::<String>;
     while !state.stop.load(Ordering::Acquire) {
         let output=state.output.load(Ordering::Acquire);
         let send=|motion| adder.hand(Job::Motion {item,output,motion,time:Instant::now()});
         let mode=state.mode.load(Ordering::Acquire);
-        if mode!=last_mode {send(HandMotion::Cancel);pan.reset();pointer.disarm();last_mode=mode;}
+        if mode!=last_mode {send(HandMotion::Cancel);pan.reset();pointer.disarm();last_mode=mode;if mode!=0 {failure=None;}}
         let current=match camera.state() {
             CameraState::Failed(e)=>return Err(e),CameraState::Opening|CameraState::Off=>"Starting camera…",
-            _ if mode==0=>"Camera on · analysis off", _ if mode==1=>"Camera on · pan with an open palm", _=>"Camera on · pinch to move",
+            _ if mode==0=>failure.as_deref().unwrap_or("Camera on · analysis off"), _ if mode==1=>"Camera on · pan with an open palm", _=>"Camera on · pinch to move",
         };
         if note!=current {note=current.into();let text:Arc<str>=note.clone().into();let active=state.clone();poster.post(move |w| if !active.stop.load(Ordering::Acquire) && w.rt.signal_alive(status.id) {w.set(status,text);});}
         if mode==0 {frames=None;} else {
             if frames.is_none() {frames=Some(camera.frames([320,240],None).map_err(|e| e.to_string())?);}
             if tracker.is_none() {
-                tracker=Some(HandTracker::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache-lince-hand"))?);
+                match HandTracker::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cache-lince-hand")) {
+                    Ok(loaded)=>tracker=Some(loaded),
+                    Err(e)=>{failure=Some(format!("Camera on · analysis unavailable: {e}"));state.mode.store(0,Ordering::Release);continue;}
+                }
             }
             if let (Some(tap),Some(tracker))=(&frames,&tracker) && let Some(mut frame)=tap.take() {
                 let timestamp=frame.at;
                 let rgb=image::RgbImage::from_raw(frame.size[0],frame.size[1],std::mem::take(&mut frame.rgb)).ok_or("Incomplete camera frame")?;
-                let hands=tracker.observe_hands(&rgb)?;
-                let head=if mode==1 {tracker.head(&rgb)?} else {None};
+                let observation=tracker.observe_hands(&rgb).and_then(|hands| {
+                    if mode==1 {tracker.head(&rgb).map(|head|(hands,head))} else {Ok((hands,None))}
+                });
+                let (hands,head)=match observation {
+                    Ok(sample)=>sample,
+                    Err(reason)=>{failure=Some(format!("Camera on · analysis stopped: {reason}"));state.mode.store(0,Ordering::Release);continue;}
+                };
                 frame.rgb=rgb.into_raw();tap.give_back(frame);
                 let stale=lince_wire::time::now_ns().saturating_sub(timestamp)>350_000_000 || timestamp.saturating_sub(last_at)>350_000_000;
                 last_at=timestamp;

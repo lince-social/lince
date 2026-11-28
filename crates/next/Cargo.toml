@@ -58,6 +58,8 @@ lince-tools-boards = { path = "../tools-boards" }
 # them and installs them with `World::set_ext`.
 lince-tool-hosts = { path = "../tool-hosts" }
 lince-tools-spaces = { path = "../tools-spaces" }
+lince-tools-sync = { path = "../tools-sync" }
+schemars.workspace = true
 lince-tools-fiote = { path = "../tools-fiote" }
 lince-controls = { path = "../controls" }
 glam = "=0.30.10"

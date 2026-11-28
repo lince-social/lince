@@ -226,7 +226,7 @@ pub const RESTART_WAITS: &str = "The restart is still waiting for text to be sav
 
 /// The user's work is saved (IF19): no text field is composing, no change waits for the backend's
 /// answer, and every Record text is on disk (saved, or saved here and still syncing).
-fn work_saved(w: &World) -> bool {
+pub(crate) fn work_saved(w: &World) -> bool {
     w.fields.values().all(|f| !f.field.is_composing()) && w.store.pending_mutations() == 0 && w.store.sessions.values().all(|s| matches!(s.status, SaveStatus::Clean | SaveStatus::Journaled))
 }
 

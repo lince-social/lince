@@ -1174,6 +1174,8 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     // user's work is saved; it ends the wait below as a logout does.
     let restart = crate::insight::Restart::new(session_end.clone());
     let content_restart = restart.clone();
+    let backup = crate::sync::Backup::new(session_end.clone());
+    let content_backup = backup.clone();
     if opts.session {
         feed.logout = Some(session_end);
     }
@@ -1324,6 +1326,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         // A Record's properties attached to an element or a window (Item controls' page).
         crate::item_properties::install(&mut c.w, content_uids.clone());
         crate::spaces::tools::install(&mut c.w, content_uids.clone());
+        crate::sync::install(&mut c.w, content_backup, park_session, content_carry_grants.clone(), content_uids.clone());
         crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
         let opening_uids = content_uids.clone();
         // The Record tools (P-69): a Record's full view and the Extension Editor, placed when a tool
@@ -2426,6 +2429,9 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
     let restart_to = restart.wanted().then(|| backend.cell().information.as_ref().filter(|i| i.ready_to_restart()).map(|i| i.state.borrow().executable.clone())).flatten();
     backend.shutdown();
     journal.close();
+    if let Some(request) = backup.take() {
+        return Err(crate::sync::capture_and_reopen(&config.cell_dir(),request));
+    }
     if let Some(program) = restart_to {
         return Err(crate::insight::start_again(&program));
     }

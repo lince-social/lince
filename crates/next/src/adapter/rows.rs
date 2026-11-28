@@ -28,6 +28,8 @@ pub struct Interner {
 }
 
 impl Interner {
+    pub(super) fn cell_namespace(&self) -> Option<&Arc<str>> { self.namespace.as_ref().map(|(source, _)| source) }
+
     pub fn in_cell(source: Arc<str>, primary: Arc<std::sync::Mutex<Interner>>) -> Self {
         Self { namespace: Some((source, primary)), ..Self::default() }
     }

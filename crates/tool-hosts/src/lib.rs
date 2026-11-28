@@ -342,6 +342,11 @@ pub struct FioteAppearance(pub Rc<ForPage>);
 
 /// Map display and location preferences, shared with the Cell configuration screen.
 pub struct MapSettings(pub Rc<ForPage>);
+/// The authenticated source controls for the Protein currently being edited.
+pub type ForRemoteProtein = dyn Fn(&mut World, NodeIdx, &serde_json::Value);
+pub struct RemoteProtein(pub Rc<ForRemoteProtein>);
+/// Saved places and live location sharing for the Record being viewed.
+pub struct LocationControls(pub Rc<ForRecord>);
 /// Owner backup export and restore, mounted on the Storage page.
 pub struct OwnerBackup(pub Rc<ForPage>);
 /// The Sync Castle embedded in the Cell's Storage page.

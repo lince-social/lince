@@ -9693,6 +9693,7 @@ dependencies = [
  "lince-tools-records",
  "lince-tools-sands",
  "lince-tools-spaces",
+ "lince-tools-sync",
  "lince-tools-trust",
  "lince-tools-workspace",
  "lince-utils",
@@ -9705,6 +9706,7 @@ dependencies = [
  "resvg",
  "rtrb",
  "rustix 1.1.6",
+ "schemars",
  "serde",
  "serde_json",
  "smallvec",
@@ -10069,6 +10071,18 @@ dependencies = [
  "lince-content",
  "lince-controls",
  "lince-i18n",
+ "lince-tool-hosts",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "lince-tools-sync"
+version = "0.1.0"
+dependencies = [
+ "lince-content",
+ "lince-controls",
+ "lince-presentation-models",
  "lince-tool-hosts",
  "serde",
  "serde_json",

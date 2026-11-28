@@ -17,6 +17,7 @@ pub mod spaces;
 mod files;
 pub mod ide;
 mod fiote;
+pub(crate) mod sync;
 mod insight;
 mod instinct;
 mod life;
@@ -221,6 +222,8 @@ type Computed = (SubId, u64, Result<Vec<serde_json::Value>, String>);
 
 struct Adapter {
     voice: fiote::Voice,
+    sharing: sync::Sessions,
+    location_capture: Option<tokio::task::JoinHandle<()>>,
     entries:fiote::Entries,
     runtime: cell::CellRuntime,
     out: Box<dyn BusOut>,
@@ -701,7 +704,7 @@ impl Adapter {
             }
             Request::Run { id, record, spec } => {
                 // The Files tools' runs (`files`), else a run of the tools' table (`runs`).
-                if !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
+                if !self.sync_run(id, &spec) && !self.fiote_run(id, &spec) && !self.configuration_run(id, &spec) && !self.files_run(id, record, &spec) {
                     self.run_start(id, record, &spec);
                 }
             }
@@ -1143,8 +1146,11 @@ pub fn start_at(handle:&tokio::runtime::Handle,runtime:cell::CellRuntime,out:Box
     if let Err(e) = simulation::karma_preview::install(&runtime.engine) {
         eprintln!("lince-next: Karma's simulation service is not installed: {e}");
     }
+    let location_capture = sync::start_location(handle, runtime.clone(), lock(&interner).cell_namespace().is_none());
     let adapter = Adapter {
         voice: Default::default(),
+        sharing: Default::default(),
+        location_capture,
         entries:fiote::Entries::new(directory),
         runtime,
         out,
@@ -1281,4 +1287,5 @@ async fn run(mut adapter: Adapter, channels: Channels) {
         }
         adapter.out.pump();
     }
+    if let Some(task)=adapter.location_capture.take(){task.abort();}
 }

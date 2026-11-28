@@ -49,11 +49,16 @@ pub struct Entry {
 /// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
 /// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
 /// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
-pub const KINDS: [Entry; 32] = [
+pub const KINDS: [Entry; 37] = [
     crate::fiote::ENTRY,
     crate::terminal::ENTRY,
     crate::spaces::tools::ENTRY,
     crate::spaces::tools::CELL_ENTRY,
+    crate::sync::SYNC,
+    crate::sync::ACCESS,
+    crate::sync::TRANSFERS,
+    crate::sync::ORGAN,
+    crate::sync::LOCATION,
     crate::spaces::tools::SHADER_ENTRY,
     Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
     Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
@@ -113,7 +118,7 @@ pub struct ToolKinds {
 }
 
 /// The tool crates wired into the Program.
-pub const TOOLS: [ToolKinds; 13] = [crate::sands::TOOLS, crate::fiote::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
+pub const TOOLS: [ToolKinds; 14] = [crate::sync::TOOLS, crate::sands::TOOLS, crate::fiote::TOOLS, crate::spaces::tools::TOOLS, ToolKinds {
     is_kind: crate::boards::is_kind,
     is_default: crate::boards::is_default,
     declare: crate::boards::declare,

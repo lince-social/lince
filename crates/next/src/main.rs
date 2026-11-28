@@ -92,6 +92,7 @@ mod sands;
 mod saving;
 mod scene_doc;
 mod spaces;
+mod sync;
 mod store;
 mod terminal;
 mod theme;

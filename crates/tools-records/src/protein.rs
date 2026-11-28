@@ -751,6 +751,7 @@ fn top(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
         caption(w, parent, "Record", 14.0);
         return;
     }
+    if let Some(remote) = w.ext::<lince_tool_hosts::RemoteProtein>() { (remote.0)(w,parent,draft); }
     let options = query::SOURCES
         .iter()
         .copied()

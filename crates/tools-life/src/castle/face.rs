@@ -11,11 +11,27 @@ use super::geometry::{local_phase, Cursor, Geometry, Mode};
 use crate::civil::{self, DAY, MINUTE, SECOND};
 use crate::draw::polyline;
 use lince_content::style::rgba;
-use lince_content::world::Stroke;
+use lince_content::vocab::ItemId;
+use lince_content::world::{Stroke, World};
+use lince_controls::look;
+use lince_controls::theme::Token;
 use std::f64::consts::TAU;
 
-/// The face's colours and measures (TC93's defaults for a light theme; theme tokens are not on the
-/// core yet).
+/// The face's colours as references to the theme, for a style (a `Visual`, a text style): they
+/// follow the theme in place. What is computed from a colour (a band's hue, a fade, a colour
+/// handed to the Stage) takes the literals of [`Look::themed`] instead.
+/// "Sand background" at 96 %.
+pub const FACE: u32 = look::faded(look::token(Token::SandBackground), 245);
+/// "Clock events".
+pub const EVENTS: u32 = look::token(Token::ClockEvent);
+/// "Clock present marker".
+pub const PRESENT: u32 = look::token(Token::ClockPresent);
+/// "Clock secondary text".
+pub const SECONDARY: u32 = look::token(Token::ClockMuted);
+
+/// The face's colours and measures, as literals: the bands' colours are computed from them
+/// (TC34). [`Look::themed`] reads them from the theme; the default is TC93's for a light theme,
+/// for what has no World.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     pub face: u32,
@@ -30,6 +46,24 @@ pub struct Look {
 impl Default for Look {
     fn default() -> Look {
         Look { face: rgba(246, 247, 250, 245), track: rgba(120, 128, 140, 255), events: rgba(14, 100, 86, 255), present: rgba(200, 64, 48, 255), secondary: rgba(84, 90, 104, 255), band: 4.0 }
+    }
+}
+
+impl Look {
+    /// The look in `item`'s theme: the Clock tokens and the Sand background, with the item's own
+    /// values and its type's. A tracked read: the computation it is read in runs again when the
+    /// theme changes.
+    pub fn themed(w: &mut World, item: ItemId) -> Look {
+        w.track_theme();
+        let t = w.theme_of(item);
+        Look {
+            face: t.colour(FACE),
+            track: t.colour(look::token(Token::ClockTrack)),
+            events: t.colour(EVENTS),
+            present: t.colour(PRESENT),
+            secondary: t.colour(SECONDARY),
+            band: t.numbers[Token::ClockRangeWidth as usize].clamp(1.0, 12.0),
+        }
     }
 }
 

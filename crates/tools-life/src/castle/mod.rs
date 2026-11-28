@@ -489,7 +489,6 @@ pub(crate) struct Ctx {
     pub scope: ScopeId,
     pub clock: Rc<Clock>,
     pub zones: Rc<dyn Zones>,
-    pub look: Look,
     pub entries: Memo<Rc<Vec<Entry>>>,
     /// The zone's offset now, ms (`None`: an unknown zone).
     pub offset: Memo<Option<i64>>,
@@ -624,7 +623,6 @@ pub fn castle(store: Rc<Store>, clock: Rc<Clock>, zones: Rc<RefCell<Rc<dyn Zones
             scope,
             clock: clock.clone(),
             zones: zones_now,
-            look: Look::default(),
             entries,
             offset,
             selected_event: w.rt.event_name(RECORD_SELECTED),
@@ -762,11 +760,12 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         let on = mode == Mode::Coiled;
         let l = LayoutStyle { free_pos: [ctr[0] - r, ctr[1] - r], ..LayoutStyle::default() }.fixed(if on { 2.0 * r } else { 0.0 }, if on { 2.0 * r } else { 0.0 });
         w.set_layout(disc, l);
-        w.set_visual(disc, if on { Visual { fill: c.look.face, radius: r, ..Visual::NONE } } else { Visual::NONE });
+        w.set_visual(disc, if on { Visual { fill: face::FACE, radius: r, ..Visual::NONE } } else { Visual::NONE });
         // The track and the ring's inner circle never move: drawn with the disc.
         let mut strokes = Vec::new();
         if on {
-            face::circles(&Geometry { aperture_ms: w.get(c.k.aperture), ..g }, &c.look, &mut strokes);
+            let lk = Look::themed(w, c.item);
+            face::circles(&Geometry { aperture_ms: w.get(c.k.aperture), ..g }, &lk, &mut strokes);
         }
         w.set_strokes(disc, Rc::from(strokes));
     });
@@ -790,18 +789,19 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         let hover = w.get(c.k.cards) == Cards::Hover;
         let _ = w.get(redraw);
         let g = geometry(sh, now, offset);
+        let lk = Look::themed(w, c.item);
         let mut strokes = Vec::with_capacity(512);
-        face::dial(&g, sh.1, offset, &c.look, &mut strokes);
+        face::dial(&g, sh.1, offset, &lk, &mut strokes);
         let all = entries::bands(&es, now, now + sh.3, past);
         let coiled = sh.0 == Mode::Coiled;
         let mut hits = Vec::new();
         let mut reach = g.radius();
         for b in all.iter().filter(|b| !coiled || face::rests(&es[b.entry], now, sh.3)) {
             let e = &es[b.entry];
-            let colour = face::band_colour(&c.look, e.order, sel == Some(e.key), b.past);
+            let colour = face::band_colour(&lk, e.order, sel == Some(e.key), b.past);
             let mut pts = Vec::new();
-            face::band(&g, &c.look, b, colour, &mut strokes, &mut pts);
-            reach = reach.max(g.radius() + face::lane_offset(&c.look, b.lane) + c.look.band);
+            face::band(&g, &lk, b, colour, &mut strokes, &mut pts);
+            reach = reach.max(g.radius() + face::lane_offset(&lk, b.lane) + lk.band);
             hits.push((e.key, pts));
         }
         c.k.floating.set_regions(w, 0, &hits, hover);
@@ -830,7 +830,7 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
                     }
                     None => w.node(labels, NodeKind::Box, l, Visual::NONE),
                 };
-                w.label(b, LayoutStyle::default(), look::text(10.0, c.look.secondary), &t);
+                w.label(b, LayoutStyle::default(), look::text(10.0, face::SECONDARY), &t);
             }
         });
     });
@@ -851,15 +851,16 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
         let mut hits = Vec::new();
         if sh.0 == Mode::Coiled {
             let g = geometry(sh, now, offset);
+            let lk = Look::themed(w, c.item);
             for b in entries::bands(&es, now, now + sh.3, past).iter().filter(|b| !face::rests(&es[b.entry], at, sh.3)) {
                 let e = &es[b.entry];
-                let colour = face::band_colour(&c.look, e.order, sel == Some(e.key), b.past);
+                let colour = face::band_colour(&lk, e.order, sel == Some(e.key), b.past);
                 let mut pts = Vec::new();
-                face::band(&g, &c.look, b, colour, &mut strokes, &mut pts);
+                face::band(&g, &lk, b, colour, &mut strokes, &mut pts);
                 hits.push((e.key, pts));
             }
             if !open {
-                strokes.push(face::hand(&g, offset, &c.look));
+                strokes.push(face::hand(&g, offset, &lk));
             }
             // The Stage turns the dial by its own monotonic clock. When the wall clock has stepped
             // away from it since (a suspend, a correction) by half a seam's step, the dial is drawn
@@ -973,7 +974,6 @@ fn clone_ctx(c: &Ctx) -> Ctx {
         scope: c.scope,
         clock: c.clock.clone(),
         zones: c.zones.clone(),
-        look: c.look,
         entries: c.entries,
         offset: c.offset,
         selected_event: c.selected_event,
@@ -1100,7 +1100,7 @@ fn upcoming_list(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, upcoming: Memo<Rc<Ve
         w.effect(move |w| {
             let active = w.get(c3.k.active) == w.get(index);
             let focused = w.focus_tracked().is_some_and(|f| Some(f) == c3.frame);
-            w.set_visual(row, if active && focused { Visual { border: 2.0, border_colour: c3.look.events, ..Visual::NONE } } else { Visual::NONE });
+            w.set_visual(row, if active && focused { Visual { border: 2.0, border_colour: face::EVENTS, ..Visual::NONE } } else { Visual::NONE });
         });
         let c4 = c1.clone();
         w.on_click(row, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| {
@@ -1133,7 +1133,7 @@ fn controls_button(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, mode: Mode, motto:
         let v = w.peek(k.controls).unwrap_or(false);
         w.set(k.controls, !v);
     };
-    let present = cx.look.present;
+    let present = face::PRESENT;
     let tint = move |w: &mut World| if w.read(ready) { INK } else { present };
     // The three dots of a face with no room for the skull, in the tint.
     let dots = move |w: &mut World, b: NodeIdx| {

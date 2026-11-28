@@ -255,10 +255,11 @@ pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) 
         let bands = entries::bands(&es, at, at + sh.3, past);
         let mut edge = g.radius();
         let mut list = Vec::with_capacity(bands.len().min(MAX_CARDS));
+        let lk = Look::themed(w, c.item);
         for b in bands.iter().take(MAX_CARDS) {
             let e = &es[b.entry];
-            edge = edge.max(g.radius() + face::lane_offset(&c.look, b.lane) + c.look.band * 0.5);
-            list.push(card(e, b, at, offset, sh.3, face::band_colour(&c.look, e.order, sel == Some(e.key), b.past)));
+            edge = edge.max(g.radius() + face::lane_offset(&lk, b.lane) + lk.band * 0.5);
+            list.push(card(e, b, at, offset, sh.3, face::band_colour(&lk, e.order, sel == Some(e.key), b.past)));
         }
         // Clear of the face with its bands; strings in each point's colour.
         let layout = AnchoredLayout { node: w.inner_slot(dial), centre: g.centre(), radius: edge, clearance: CLEARANCE, reach: REACH, gap: GAP, slide, string: Some(Default::default()) };
@@ -282,14 +283,15 @@ pub(super) fn floating(w: &mut World, cx: &Rc<Ctx>, m: &Moments, dial: NodeIdx) 
         let now = if follows { w.read(seam_at) } else { at };
         let bands = if now == at { drawn } else { entries::bands(&es, now, now + sh.3, past) };
         let g = geometry(sh, at, offset);
+        let lk = Look::themed(w, c.item);
         let mut points: Vec<CardPoint> = bands
             .iter()
             .take(MAX_CARDS)
             .map(|b| {
                 let e = &es[b.entry];
                 let (instant, _) = anchor(e, b, at, now, sh.3);
-                let colour = face::fade(face::band_colour(&c.look, e.order, sel == Some(e.key), b.past), 0.45);
-                CardPoint { key: e.key, at: g.polar(g.dial_angle(sh.1, instant, offset), g.radius() + face::lane_offset(&c.look, b.lane)), colour }
+                let colour = face::fade(face::band_colour(&lk, e.order, sel == Some(e.key), b.past), 0.45);
+                CardPoint { key: e.key, at: g.polar(g.dial_angle(sh.1, instant, offset), g.radius() + face::lane_offset(&lk, b.lane)), colour }
             })
             .collect();
         points.sort_unstable_by_key(|p| p.key);
@@ -309,6 +311,8 @@ fn place(w: &mut World, cx: &Rc<Ctx>, list: Vec<Card>, layout: AnchoredLayout) {
         w.arrange(cx.item, Arrangement::Anchored(layout));
         k.arranged.set(Some(layout));
     }
+    // A literal: the Stage draws a card's summary in it (the effect that calls this follows the theme).
+    let face_colour = Look::themed(w, cx.item).face;
     let mut placed = k.placed.borrow_mut();
     let gone: Vec<RowKey> = placed.iter().copied().filter(|key| !list.iter().any(|c| c.key == *key)).collect();
     placed.retain(|key| !gone.contains(key));
@@ -316,12 +320,12 @@ fn place(w: &mut World, cx: &Rc<Ctx>, list: Vec<Card>, layout: AnchoredLayout) {
         .iter()
         .enumerate()
         .filter(|(_, c)| !placed.contains(&c.key))
-        .map(|(i, c)| SpawnRow { key: c.key, record: c.record, order: i as u32, group: [NO_GROUP; 2], size: SIZE, title: c.name(), colour: cx.look.face })
+        .map(|(i, c)| SpawnRow { key: c.key, record: c.record, order: i as u32, group: [NO_GROUP; 2], size: SIZE, title: c.name(), colour: face_colour })
         .collect();
     placed.extend(new.iter().map(|r| r.key));
     drop(placed);
     w.despawn(cx.item, gone);
-    w.spawn(cx.item, new, SpawnMode::AtSource, builder(cx.k.clone(), cx.look));
+    w.spawn(cx.item, new, SpawnMode::AtSource, builder(cx.k.clone()));
     if w.peek(k.list).is_none_or(|shown| *shown != list) {
         w.set(k.list, Rc::new(list));
     }
@@ -329,8 +333,8 @@ fn place(w: &mut World, cx: &Rc<Ctx>, list: Vec<Card>, layout: AnchoredLayout) {
 
 /// A card's rows (TC39) under `root`: a bar in its band's colour, then its title over its time,
 /// each wrapped at about 200 px; face-coloured, 6 px corners. Gives the card's body.
-fn rows(w: &mut World, root: NodeIdx, look: Look, colour: impl Fn(&mut World) -> u32 + 'static, title: impl FnMut(&mut World) -> Arc<str> + 'static, when: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
-    let body = w.node(root, NodeKind::Box, LayoutStyle { padding: [4.0, 6.0, 7.0, 6.0], gap: [5.0, 0.0], ..LayoutStyle::row() }, Visual { fill: look.face, radius: 6.0, ..Visual::NONE });
+fn rows(w: &mut World, root: NodeIdx, colour: impl Fn(&mut World) -> u32 + 'static, title: impl FnMut(&mut World) -> Arc<str> + 'static, when: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
+    let body = w.node(root, NodeKind::Box, LayoutStyle { padding: [4.0, 6.0, 7.0, 6.0], gap: [5.0, 0.0], ..LayoutStyle::row() }, Visual { fill: face::FACE, radius: 6.0, ..Visual::NONE });
     let bar = w.node(body, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(2.0)).h(Sizing::Fill(1.0)), Visual::NONE);
     w.effect(move |w| {
         let colour = colour(w);
@@ -346,7 +350,7 @@ fn rows(w: &mut World, root: NodeIdx, look: Look, colour: impl Fn(&mut World) ->
 /// A floating card's own rows; as wide and as tall as its text. It reads what it says from the
 /// clock's kept list, so it outlives a rebuild of the clock, and a change of another card
 /// re-encodes nothing of it.
-fn builder(k: Rc<super::Kept>, look: Look) -> Builder {
+fn builder(k: Rc<super::Kept>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         let owner = w.items.get(&item).and_then(|i| i.owner);
         let key = owner.and_then(|o| k.floating.placed.borrow().iter().copied().find(|key| w.item_of_row(o, *key) == Some(item)));
@@ -359,8 +363,7 @@ fn builder(k: Rc<super::Kept>, look: Look) -> Builder {
         let body = rows(
             w,
             root,
-            look,
-            move |w| w.read(me).map_or(look.events, |c| c.colour),
+            move |w| w.read(me).map_or(face::EVENTS, |c| c.colour),
             move |w| w.read(me).map_or_else(|| Arc::from(""), |c| c.title.clone()),
             move |w| w.read(me).map_or_else(|| Arc::from(""), |c| c.when.clone()),
         );
@@ -465,8 +468,9 @@ fn show(w: &mut World, cx: &Rc<Ctx>, key: RowKey, region: NodeIdx) {
     let Some(b) = bands.iter().find(|b| es[b.entry].key == key) else { return };
     let e = &es[b.entry];
     let selected = w.peek(cx.k.selected).flatten().is_some_and(|s| s.0 == key);
-    let info = card(e, b, now, offset, a, face::band_colour(&cx.look, e.order, selected, b.past));
-    let (look, name) = (cx.look, info.name());
+    let lk = w.untrack(|w| Look::themed(w, cx.item));
+    let info = card(e, b, now, offset, a, face::band_colour(&lk, e.order, selected, b.past));
+    let name = info.name();
     let title = name.to_string();
     let build: Builder = Rc::new(move |w: &mut World, item, root| {
         // It never takes the pointer: the band under it stays hovered.
@@ -475,7 +479,7 @@ fn show(w: &mut World, cx: &Rc<Ctx>, key: RowKey, region: NodeIdx) {
         }
         w.set_layout(root, LayoutStyle::default().w(Sizing::Fit).h(Sizing::Fit));
         let (colour, title, when) = (info.colour, info.title.clone(), info.when.clone());
-        let body = rows(w, root, look, move |_| colour, move |_| title.clone(), move |_| when.clone());
+        let body = rows(w, root, move |_| colour, move |_| title.clone(), move |_| when.clone());
         w.semantics(body, Semantics { role: Role::Group, name: Some(name.clone()), ..Default::default() });
     });
     let k = cx.k.clone();

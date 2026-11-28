@@ -350,12 +350,8 @@ pub(super) fn button(w: &mut World, row: NodeIdx, k: &Rc<Castle>) {
 /// stay in view, then the form.
 pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Ctx>, stale: Memo<bool>) {
     let k = cx.k.clone();
-    let frame = w.node(
-        parent,
-        NodeKind::Scroll,
-        LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.4)).pad(8.0).gap(6.0).scroll_y(),
-        Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None },
-    );
+    // The castle's panels scroll together (K4): the panel is as tall as its rows.
+    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
     look::heading(w, frame, "Simulate unsaved Rules");
     let k3 = k.clone();
     let phase = w.memo(move |w| match w.get(k3.sim.run).and_then(|id| w.run_state(id)) {

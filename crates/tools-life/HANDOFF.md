@@ -6,31 +6,28 @@ shared controls of `lince-controls`) only (`05x`). What each tool can do is its 
 (`PARITY.md`, status table at its end); how it does it, and every departure from the design, is
 in `DECISIONS.md` (LF-1 onwards). Demeter is not here: the owner is changing it (`07` §2).
 
-## State (28 November, the end of round 3)
+## State (28 November, round 4: the port to completion)
 
-**The round ended early.** By the owner's decision of 28 November the work is the frontend's performance
-refactor; rebuilding more tools is parked. What was in the tree and close to done was finished and committed:
-the Time Castle on the Stage's turn and its anchored cards, and the fix of a round-1 defect. Nothing is
-uncommitted. The queue that was left is under "Next steps", in its order.
+By the owner's order of 28 November (`07` §0) the old modules are ported and **compiled only**: `cargo check
+--tests` and clippy on this crate, `cargo check --tests` of lince-next on a clean snapshot of each commit.
+**Nothing of round 4 was run** — no test, no nested program, no measurement. The round's tests are written
+(`tests/frequency.rs`, `tests/karma_panels.rs`, the rewritten hint test in `tests/karma.rs`, unit tests in
+every new module and in the adapter's files) and have never run: run them first.
+
+Trust and instinct are no longer here: `crates/tools-trust` and `crates/tools-instinct` (other agents). Life is
+the Time Castle, Karma and Frequency.
 
 | Part | Module | State |
 | --- | --- | --- |
-| The shared second | `src/clock.rs` | built, tested: armed only while a built readout reads it (LF-3); `Clock::mono_at` gives the Stage's monotonic moment of a wall-clock instant (for a turn the Stage is told) |
-| Civil time, countdown text | `src/civil.rs` | built, tested |
-| Curves as strokes | `src/draw.rs` | built, tested: polylines mitred so joints stay closed at any zoom |
-| The Time Castle's face geometry | `src/castle/geometry.rs` | built, tested: the dial and the timeline, the cursor's phase, the seam's rate, the turn of a fixed cursor's dial |
-| The Time Castle's entries | `src/castle/entries.rs` | built, tested: rows to entries, lanes, the upcoming order, time labels |
-| The Time Castle | `src/castle/{mod,face,geometry,entries,panel,cards}.rs` | built; tested on the stage double (`tests/castle.rs`, 17) and on the real Stage's null host (`tests/null_stage.rs`, `tests/castle_cards_null_stage.rs`); measured (`DECISIONS.md`, "Measurements (28 November, round 3)"). Round 3: a fixed cursor's dial is a node the Stage turns, its labels upright (LF-29); floating cards placed by the Stage beside points of the dial (LF-30); hover cards (LF-31); the straight face's peek and the button's tint (LF-32); a running band no longer leaves the face between two drawings of the dial. Not built: cues (the core's audio), band animations and sliding cards (the Stage's), band drag (the owner's decision) |
-| The work timer | `src/castle/timer.rs` | standalone built and tested; bound to a Record built (the adapter answers its query and actions); hosted rows for the Record view (`Life::work_timer_row`, `work_logs_row`, LF-14) |
-| The typed contract | `src/queries.rs`, `src/actions.rs`, `src/runs.rs` | `LifeQuery::{Schedule, WorkLog, KarmaRules}`, `LifeAction::{Timer, WorkLog, DeleteWorkLog, SaveRule, PauseRule, DeleteRule}`, `LifeRun::{Simulate, Reading}` with the reply types `SimReport` and `Reading`, round-trip tested; the adapter answers all of them (`crates/next/src/adapter/life.rs`, `adapter/life/karma_runs.rs`) |
-| The Karma Castle | `src/karma.rs` | the rule table (one live query; create, edit several, save, pause, resume, delete; selection, filter; checks before saving; "@name" tokens accented, K18), tested on the stage double (`tests/karma.rs`), wired into lince-next; a cell is re-made only when its editor opens or closes (LF-24) |
-| Karma's Simulation panel | `src/karma/sim.rs` | built on Content's runs (LF-19–LF-23); tested on the stage double (`tests/karma_sim.rs`), on the real Stage's null host (`tests/karma_null_stage.rs`) and end to end on a real Cell through the adapter (`crates/next/src/adapter/life/live_tests.rs`) |
-| Karma's readings (hints) | `src/karma/hint.rs` | first cut (LF-25): pointing at a field's cell for 0.35 s shows each token's reading, each a run that follows the Cell's data — three changes at once, then one a second (LF-28) — and is forgotten when the pointer leaves. Not built: what a token names (K46, K47), the rule's bindings (K49), the keyboard's way to the hint |
-| Frequency, Trust, instinct | — | not started; parked |
-
-Made for this crate in other crates: `World::set_strokes` in `crates/content` (`2cd14860`, main's one-off);
-the Protein Area's "Record selected" listener in `crates/components` (`9fbcb57f`, main's one-off); the Stage's
-anchored cards and `Spin` with its upright form (Shell's `2df72886`, `4e08c643`: stage DS-93, DS-94).
+| The shared second, civil time, strokes | `src/{clock,civil,draw}.rs` | as round 3 |
+| The Time Castle, the work timer | `src/castle/**` | as round 3 (built, tested, measured) |
+| What panels share (round 4) | `src/form.rs` | kept form texts, a choice that cycles, the latest question of a kind, a live list's rows, plain refusals (LF-33) |
+| The typed contract | `src/{queries,actions,runs}.rs` | round 3's, plus the three generic shapes: `LifeQuery::Rows`, `LifeAction::Do`, `LifeRun::Ask` → `Answer` (LF-33); `SaveRule` carries the fields' links |
+| The Karma Castle | `src/karma.rs` | the rule table (round 1–2), now with shared fields (links), the execution line, info marks, "History" on each row, the panel buttons, the unsaved rules saved, a rule opened for another tool (K132) |
+| Karma's hint | `src/karma/hint.rs` | what tokens name (one question, following the data), readings of calls, the keyboard's way (LF-35) |
+| Karma's suggestions | `src/karma/suggest.rs` | a popup under the editor; Up, Down, Enter, Escape; links and elements (LF-36) |
+| Karma's panels | `src/karma/{schedules,sim,history,commands,ailuros,firmware}.rs` | each built only while open, in one scrolling area (LF-37); the Simulation as round 2–3 |
+| The Frequency Castle | `src/frequency.rs` | the live list, the countdowns, the form, save and delete (LF-42) |
 
 ## Round 3 in one paragraph
 
@@ -111,7 +108,20 @@ deleted: the next agent's first build is a full one.
 - Runs (`runs::LifeRun::spec`, `World::run`): `Simulate(SimRequest)` ends with a `SimReport`;
   `Reading { source }` reports a `Reading` as its partial result for as long as it is under way.
 - Hosted rows for the Record view: `Life::work_timer_row()`, `Life::work_logs_row()`.
-- The Program's field catalogue must name `lince_tools_life::FIELDS` (Life's range 80–99).
+- The Program's field catalogue must name `lince_tools_life::FIELDS` (Life's range 80–139; 97
+  `karma_links`, 98 `life_data`).
+- Round 4: `Life::builder(Kind::Frequency(FrequencyDef { sub, filter, draft }))`, settings to save:
+  `Life::frequency_settings`. `KarmaDef` also holds `drafts` (the new rule and open edits), `schedule`
+  (the open schedule editor's draft, JSON) and `focus_rule` (a rule to open, not saved).
+- Round 4's events: Karma hears nothing new; it emits `open-file` (`Arc<str>` path), `open-signal-video`
+  (`u64` Signal), `choose-folder` (`u64` item; answered by `folder-chosen`, JSON text). The Program opens a
+  Karma Castle for `open-rule` (the Time Castle's, a rule's uid), `karma::OPEN_RULE_DRAFT` and
+  `karma::OPEN_KARMA`. The Frequency Castle emits `frequency-saved` (`Arc<str>` slug).
+- Operations reported: `karma::OP_SAVE_RULE`, `karma::OP_PAUSE_RULE`, `frequency::OP_SAVE` (the Program's
+  lesson engine does not map them yet: tell it the names).
+- Every question, change and live list is named by a constant in the tool's module, with what it sends
+  and reads: `karma::{EXECUTION, suggest::SUGGEST, hint::NAMES, history::HISTORY, schedules::*,
+  commands::*, ailuros::*, firmware::FIRMWARE}`, `frequency::{FREQUENCIES, SAVE, DELETE}`.
 
 ## The Program side (`crates/next`), committed
 
@@ -149,49 +159,42 @@ deleted: the next agent's first build is a full one.
   prints what it measured:
   `ENGINE=1 crates/tools-life/scripts/cargo.sh test -p lince-next --bin lince-next adapter::life -- --nocapture --test-threads=1`.
 
-## Next steps (parked by the owner's decision of 28 November; the order is kept)
+## Round 4's Program side (`crates/next`)
 
-The owner's order of work was: the interface first, every old tool rebuilt against its parity list. On 28
-November the owner narrowed it to the frontend's performance refactor; what follows waits for the owner's word.
+- `adapter/life.rs`: `LifeQuery::Rows` computed by `adapter/life/{karma,frequency}.rs` (`concerns`, `rows`),
+  `LifeAction::Do` built into the engine's typed action by their `change`, `SaveRule` with references to
+  shared fields, the rule rows' `karma_links`.
+- `adapter/life/asks.rs`: the generic question run (one-shot, or following the data with LF-28's pacing);
+  `adapter/life/karma.rs`: the execution line, schedules, commands, devices, suggestions, names, history,
+  date resolutions, a device's token; `adapter/life/firmware.rs`: the firmware setup's steps on
+  `lince-ailuros`; `adapter/life/frequency.rs`: the list and the two changes; `karma_runs.rs`: a reading on a
+  rule is read as the rule bound it (K49).
+- `life.rs`: the kinds `life.karma` (its drafts and schedule editor saved; the three opening events) and
+  `life.frequency` (filter and draft saved); `store.rs`: the "Frequency Castle" entry; `fields.rs`: 97, 98;
+  `Cargo.toml`: `lince-presentation-models` (models) and `lince-ailuros`.
 
-**For speed, if the Time Castle's tick is looked at again** (the only item here that is performance work):
-a seam's step — 7 ticks of 12 at 420 px and one hour — still draws the seam again and, while a card goes with
-the cursor, sends every card's point. Two changes would leave the countdowns alone on most of those ticks:
-(a) `CardPoint` naming its own node (Shell's wire type), so the cards that go with the cursor rest in a node of
-their own and nothing is sent at a step; (b) the hand, the past points and queued work in one node the Stage
-turns with the moving cursor (it stands still with the fixed one), so a step draws only the running bands.
-Figures and the split are in `DECISIONS.md`, "Measurements (28 November, round 3)".
+## Waits on the backend
 
-1. Both castles in the running program: run lince-next nested in a window with a dev data directory (never
-   the owner's data, never `--host drm`; real-GPU runs under `tools/hang-watch.sh`) and check the Time Castle
-   (cards, a turned dial, hover cards, the peek) and the Karma Castle by hand through its test and snapshot
-   commands. Not done: the round ended first. The adapter-level tests on a real Cell and the null-Stage tests
-   are in.
-2. The operations the tutorial confirms (the Program's P-81 maps the names tools report with
-   `World::report_operation` to `lince_practice::Operation`s): Life reports "simulate unsaved rules"
-   (`PreviewRule`, mapped) and "complete a scheduled entry" (no lesson uses it; it only lets the tutorial
-   forbid a completion). Not reported yet: the stopwatch's Start and Stop (`StartTimer`, `StopTimer`, WT25 —
-   suggested "start the stopwatch", "stop the stopwatch", in `castle/timer.rs` `start_or_pause`) and a rule
-   saved or paused (`RunRule`, `PauseRule`, K138 — suggested "save a rule", "pause a rule", when the
-   receipt accepts); tell the Program the names.
-3. **The hints' remaining lines (K46, K47, K49)**: what a token names — a Record's head and quantity, a
-   Frequency's next beat with its countdown (the shared second, LF-3) — and the rule's saved bindings; they
-   need the adapter to resolve a token (the rule row's `bindings` and `record`, a Frequency by slug): extend
-   `LifeRun::Reading` with the rule's field and the token, and its reply with what the token names. The
-   keyboard's way to the hint (a focused cell shows it, X3).
-4. Karma beyond the table, the Simulation and the readings (K34–K44, K67–K85, K98–K144): suggestions (a
-   completion query), history, scheduled changes, commands, the execution line; the new rule and the open
-   edits saved with the castle (K135); per-rule draft signals if rule tables grow (a keystroke runs one memo
-   per row that exists today). Live sources still to ask for: Records with numeric extensions, Frequencies,
-   Transfers, the execution state. Field ids: 97–99 are left in Life's first range; the second is 100–139
-   (07 §2).
-5. Frequency (F1–F62), then Trust (TR1–TR143), then instinct's reader, import and habit helper (I1–I62):
-   each with its parity lines, tests on the stage double and one on the real Stage's null host, its adapter
-   side on `computed.rs` and `runs.rs`, and a measurement under the lock.
-6. The Time Castle's remaining lines: the Protein Area's projection preview (TC62: the listener is built,
-   LF-27; left are the Program's setting for it and the read-only panel, which needs the entry's preview flag
-   as a second event); cards that slide (TC37, TC41: when the Stage honours `AnchoredLayout::slide`); band
-   animations (the Stage's); band drag (TC106: the owner's decision).
+- A signal when a command's run ends and when a device's reading arrives (until then the lists are computed
+  on every sync event and "Refresh results" / "Refresh access" stay, LF-39); the same for the execution state.
+- A question's Stop ends it at its next await: the engine's own work of one reading, one history or one date
+  resolution is not interrupted (they are short); the firmware steps are cancelled at their next check.
+- Windowed completion: suggestions read every Record of the Cell at most once a second while asked (LF-36).
+- Sound cues (TC82–TC87): the media core's audio; the call sites say so and do nothing.
+
+## Next steps
+
+1. **Run what round 4 wrote** (nothing was run): `crates/tools-life/scripts/cargo.sh test -p lince-tools-life`,
+   then `ENGINE=1 crates/tools-life/scripts/cargo.sh test -p lince-next --bin lince-next adapter::life`. Expect
+   failures where a test's expectation was written without running it; the code's intent is in PARITY's
+   status table and LF-33–LF-42.
+2. Both castles and the Frequency Castle in the running program (round 3's step 1, never done).
+3. The Program's lesson engine: map `karma::OP_SAVE_RULE`, `karma::OP_PAUSE_RULE`, `frequency::OP_SAVE`; the
+   stopwatch's Start and Stop are not reported (its handler has no item at hand).
+4. The Time Castle's remaining lines: TC62 (the projection preview's panel), TC37 and TC41 (cards that slide:
+   the Stage's `slide`), band animations (the Stage's), TC106 (band drag: the owner's decision).
+5. For speed, if the Time Castle's tick is looked at again: see `DECISIONS.md`, "Measurements (28 November,
+   round 3)" and LF-30's last sentence.
 
 **Blocked, noted:** sound cues (TC82–TC87: the media core's audio; the settings are kept and saved); a
 Simulation's progress (the backend's runner reports each step since `869f9396`, 28 November, and the adapter's run passes it on; written and compiled only, never run — check that the panel's bar shows).

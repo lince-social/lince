@@ -418,6 +418,79 @@ Readings:
 The real-Cell tests were not run again under the lock: the adapter changed only in the reading's pacing, whose
 figures are in LF-28 (taken beside other builds).
 
+## The port to completion (round 4, 28 November)
+
+By the owner's order of 28 November (`07` §0): the remaining old modules are ported, compiled with `cargo
+check --tests` and clippy, and **nothing of this round was run or measured** — tests are written beside the
+code and run later.
+
+- **LF-33 — Three generic shapes carry what the panels ask of the Cell** (gap; `05ag`, `05f` §8). Karma's
+  remaining panels and the Frequency Castle need some forty different reads and writes. Each is one of three
+  shapes of the typed contract, named by a constant in the tool's own module and documented there with what it
+  sends and reads: a **question** (`runs::Ask { what, form, follow }` → `runs::Answer`, plain JSON: a run, so it
+  can be stopped, a newer one drops an older answer, and with `follow` the answer comes again when the Cell's
+  data changes — three changes at once, then one a second, LF-28); a **change** (`actions::LifeAction::Do { what,
+  form }`, answered by a receipt, on the Record it is sent on); a **live list** (`queries::LifeQuery::Rows {
+  what }`: rows with `name`, `slug`, `head`, `revision`, `quantity` and `life_data`, the JSON text of
+  everything else — one field id, 98, for every list). `crate::form` holds what the panels share: kept form
+  texts (`Texts`), the latest question of a kind (`Latest`), a list's rows. The adapter builds the engine's
+  typed requests from a form (`crates/next/src/adapter/life/{karma,frequency,firmware}.rs`), so the compiler
+  checks every field the backend is given; an answer's JSON is shaped by the adapter — ids named, numbers
+  written as the Cell writes them, dates written out — never the backend's raw answer.
+- **LF-34 — What reads the rule language stays in the view-model crate, used by the adapter** (reading of
+  `05x`; open question Q3 settled). The suggestion catalogue, the Transfer elements and their names, the rule's
+  bindings, the schedule drafts and the Frequency form's whole logic (`lince-presentation-models`, `models`
+  feature: engine-free of the old interface, but built on `nucleus`) are called from the adapter as they are;
+  the tool keeps a draft as opaque JSON beside the texts it edits and passes back what it did not edit (a
+  schedule's time-zone rules, a frequency's original definition). Only text that needs no backend type is
+  computed in the tool: inserting a suggestion at the caret, the countdowns, the lines.
+- **LF-35 — A hint names its tokens with one question; only calls are evaluated** (K46, K47, K49; LF-25
+  changed). `karma.names` is asked on the rule and follows the data: each token is a Record (its head and
+  quantity) or a Frequency (its next beat, written by the adapter in the device's time; the countdown reads the
+  shared second, so only that line ticks), read from the Record the rule's saved bindings give it, a
+  consequence's from the rule's target. A token alone is no longer evaluated as a reading (its quantity is in
+  its name line); a call around a token still is, as a `Reading` run, whose source the adapter rewrites with the
+  rule's bindings when the run is on a rule. A consequence's field gets names only: what follows its tokens is
+  no reading. The hint also shows when the keyboard comes to a field's cell (X3), and goes with it.
+- **LF-36 — Suggestions are a question per text; a shared field is a link kept beside the text** (K36–K44).
+  The list opens under the editor as a popup on the menu layer; a press on an entry hands the keyboard back to
+  the field. A draft's field remembers the shared field it was linked to and that field's text; it is saved as a
+  reference while it still shows that text, an untouched field as the reference the rule already had
+  (`karma_links`, field 97), anything else as text (`links_to_save`) — so "typing in a linked field turns it
+  into a copy" needs no state of its own, and a restored draft keeps its links. The adapter reads the four lists
+  the catalogue needs at most once a second while suggestions are asked (a word's keystrokes share one read).
+- **LF-37 — One area below the rules holds the open panels** (K4; LF-21 changed). Scheduled changes, the
+  Simulation, a rule's history, commands and Ailuros with the firmware setup are built only while open, each in
+  its own place of one scrolling area, so their order holds; the area has no height while none is open. The
+  Simulation panel no longer scrolls on its own.
+- **LF-38 — History is a button on each rule's row and follows the data** (K68 changed). `karma.history` (20
+  applications) is asked while the panel is open; the adapter writes the applications' lines, since their
+  quantities are the Cell's decimals.
+- **LF-39 — Live lists where the Cell says when they change, and a Refresh where it may not** (K71, K99, K116
+  changed). Scheduled changes follow data events. The execution line, commands and devices are computed again
+  on every sync event (one computation at a time, an unchanged result sends nothing); "Refresh results" and
+  "Refresh access" stay, because a command run's end and a device's reading are not known to be announced
+  (Waits on the backend).
+- **LF-40 — The firmware setup's steps run in the adapter, one question each** (K117–K131; open question Q5).
+  `karma.firmware` carries the step and the form; local work (`lince-ailuros`: ports, probe, project, compile,
+  flash, provisioning) runs on the runtime's blocking threads and is cancelled when the question is stopped
+  (the task's drop cancels it); what later steps need of earlier ones (the probed chip, the inspected firmware,
+  the compiled artifact) travels back and forth as given. "Enroll device and prepare Signal" and "Provision and
+  enable" do their Cell parts in the same step. The Wi-Fi password travels only with "Provision and enable",
+  is never saved, and its field empties after a confirmed write. The folder is typed, or chosen through a named
+  event ("choose-folder" / "folder-chosen") nobody answers yet; "Edit firmware", "Firmware resources" and "Open
+  Video Castle" are named events ("open-file", "open-signal-video").
+- **LF-41 — A castle another tool asks for is opened by the Program** (K132, K133, I61 changed). "open-rule"
+  (the Time Castle's, a rule's uid), "open-rule-draft" (a prepared rule as JSON) and "open-karma" (a filter)
+  each add a Karma Castle at the view's centre; what it starts with (the rule to open, the prepared rule) is
+  handed to the castle when it is declared and never saved.
+- **LF-42 — The Frequency Castle's question sits above the list, and a draft closes when it is saved** (F52,
+  F48–F49 changed). Rows of a virtual list have one height, so "Delete this frequency? …" shows above the list
+  with the frequency's name; a confirmed deletion hides the row at once and brings it back, with the question,
+  on a refusal. "Create"/"Save" sends the draft as it is: the adapter builds the definition with the view
+  model's `Draft::definition`, whose refusals are the form's (F33–F39), and decides the restart (F45). The row
+  appears by the live list; the draft stays open until its receipt accepts it.
+
 ## Commit checks under 07 §4's snapshot rule (27 November, evening)
 
 - After Records found that a snapshot and the shared tree built into one target directory share each

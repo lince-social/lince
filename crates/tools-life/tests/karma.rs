@@ -93,7 +93,7 @@ fn creating_checks_the_slug_then_sends_the_rule_and_its_receipt_closes_the_row()
     let sent = actions(&d);
     let (record, action, id) = sent.last().cloned().expect("the rule was sent");
     assert_eq!(record, None, "a new rule");
-    assert_eq!(action, LifeAction::SaveRule { revision: None, name: "Bonus".into(), slug: "bonus".into(), condition: "@sales * 0.1".into(), threshold: ">0".into(), consequence: "@bonus".into() });
+    assert_eq!(action, LifeAction::SaveRule { revision: None, name: "Bonus".into(), slug: "bonus".into(), condition: "@sales * 0.1".into(), threshold: ">0".into(), consequence: "@bonus".into(), links: Default::default() });
     receipt(&mut d, 2, id, None);
     d.pump();
     assert!(!has(&mut d, Role::Button, "Create"), "K53: the new row closes when it is saved");
@@ -225,42 +225,56 @@ fn pointing_at_a_field_shows_its_readings_and_they_follow_until_the_pointer_leav
     d.w().run_timers(u64::MAX);
     d.pump();
     assert!(readings_asked(&d).is_empty(), "a pass starts no reading");
-    // K45, K48: at rest, each token's reading is asked of the Cell — the call around it, or the token.
+    // K45–K48: at rest, the cell's tokens are named by one question that follows the data, and
+    // each call around a token is read on the Cell; a token alone is named, not evaluated.
     d.hover(Some(over));
     assert!(readings_asked(&d).is_empty(), "not before the dwell");
     d.w().run_timers(u64::MAX);
     d.pump();
     let asked = readings_asked(&d);
-    assert_eq!(asked.iter().map(|a| (a.1, a.2.as_str())).collect::<Vec<_>>(), [(Some(11), "@balance"), (Some(11), "freq(@weekly)")]);
+    assert_eq!(asked.iter().map(|a| (a.1, a.2.as_str())).collect::<Vec<_>>(), [(Some(11), "freq(@weekly)")]);
+    let named: Vec<(u64, Option<u64>, lince_tools_life::runs::Ask)> = d.c.w.store.out.iter().filter_map(|r| match r {
+        Request::Run { id, record, spec } => match lince_tools_life::runs::LifeRun::parse(spec) {
+            Some(lince_tools_life::runs::LifeRun::Ask(a)) if &*a.what == lince_tools_life::karma::hint::NAMES => Some((*id, *record, a)),
+            _ => None,
+        },
+        _ => None,
+    }).collect();
+    assert_eq!(named.len(), 1, "one question names every token of the field");
+    assert_eq!((named[0].1, named[0].2.follow, named[0].2.form.clone()), (Some(11), true, serde_json::json!({"field": 0, "tokens": ["@balance", "@weekly"]})), "K49: asked on the rule");
+    assert_eq!(label(&mut d, "What @balance names").as_deref(), Some("@balance: Loading reading…"), "K45");
     assert_eq!(label(&mut d, "Reading of freq(@weekly)").as_deref(), Some("Loading reading…"));
+    // K46, K47: what the tokens name arrives as the question's partial answer.
+    let names = serde_json::json!({"names": [{"kind": "record", "head": "Balance", "quantity": "40"}, {"kind": "frequency", "status": "paused"}]});
+    d.c.bus.push_back(Envelope { stamp: 4, body: Body::Progress { id: named[0].0, progress: Progress { partial: Some(Reply::new(lince_tools_life::runs::Answer(names))), ..Progress::default() } } });
+    d.pump();
+    assert_eq!(label(&mut d, "What @balance names").as_deref(), Some("@balance: Balance · Current quantity: 40"));
+    assert_eq!(label(&mut d, "What @weekly names").as_deref(), Some("@weekly: Frequency: paused · no scheduled beat"));
     // A value arrives as the run's partial result: its own line changes, and nothing else runs.
     let value = |d: &mut StageDouble, id: u64, v: Option<&str>| {
         d.c.bus.push_back(Envelope { stamp: 5, body: Body::Progress { id, progress: Progress { partial: Some(Reply::new(Reading { value: v.map(Into::into) })), ..Progress::default() } } });
         common::runs(d)
     };
-    let ran = value(&mut d, asked[0].0, Some("40"));
+    let ran = value(&mut d, asked[0].0, Some("1"));
     assert!(ran <= 2, "a value ran {ran} computations");
-    assert_eq!(label(&mut d, "Reading of @balance").as_deref(), Some("@balance: 40"));
-    assert_eq!(label(&mut d, "Reading of freq(@weekly)").as_deref(), Some("Loading reading…"));
+    assert_eq!(label(&mut d, "Reading of freq(@weekly)").as_deref(), Some("freq(@weekly): 1"));
     // K50: the Cell sends the next value by itself; no reading: "No reading"; a refusal: its reason.
-    value(&mut d, asked[0].0, Some("55"));
-    assert_eq!(label(&mut d, "Reading of @balance").as_deref(), Some("@balance: 55"));
-    value(&mut d, asked[1].0, None);
+    value(&mut d, asked[0].0, None);
     assert_eq!(label(&mut d, "Reading of freq(@weekly)").as_deref(), Some("freq(@weekly): No reading"));
-    d.c.bus.push_back(Envelope { stamp: 6, body: Body::Receipt(Receipt::Done { id: asked[1].0, result: Err("forbidden: Record unavailable or not readable".into()) }) });
+    d.c.bus.push_back(Envelope { stamp: 6, body: Body::Receipt(Receipt::Done { id: asked[0].0, result: Err("forbidden: Record unavailable or not readable".into()) }) });
     d.pump();
     assert_eq!(label(&mut d, "Reading of freq(@weekly)").as_deref(), Some("freq(@weekly): Record unavailable or not readable"));
-    // The pointer leaves: the hint goes and its readings are stopped.
+    // The pointer leaves: the hint goes and what follows the data is stopped.
     d.hover(None);
     let stops: Vec<u64> = d.c.w.store.out.iter().filter_map(|r| if let Request::Stop { id } = r { Some(*id) } else { None }).collect();
-    assert_eq!(stops, vec![asked[0].0], "the reading under way is stopped; the refused one had ended");
-    assert_eq!(label(&mut d, "Reading of @balance"), None, "the hint is gone");
-    assert_eq!(d.w().run_state(asked[0].0), None);
+    assert_eq!(stops, vec![named[0].0], "the names' question is stopped; the refused reading had ended");
+    assert_eq!(label(&mut d, "What @balance names"), None, "the hint is gone");
+    assert_eq!(d.w().run_state(named[0].0), None);
     // A threshold has no token: no hint, no reading.
     let cell = d.find(Role::Button, "Edit threshold for Weekly pay").expect("the threshold's cell");
     let r = d.node_rect(cell).expect("its box");
     d.hover(Some([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]));
     d.w().run_timers(u64::MAX);
     d.pump();
-    assert_eq!(readings_asked(&d).len(), 2, "nothing new");
+    assert_eq!(readings_asked(&d).len(), 1, "nothing new");
 }

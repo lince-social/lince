@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use chrono::{LocalResult, NaiveDate, NaiveTime, TimeZone};
 use lince_content::bus::SubId;
+use lince_content::reactive::RtExt;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use lince_tools_life::Zones;
@@ -16,7 +17,7 @@ use lince_scene::{Pid, SceneOp, Text, Value};
 use lince_tools_life::castle::geometry::{Cursor, Mode};
 use lince_tools_life::castle::timer::{Interval, TimerDef};
 use lince_tools_life::castle::{Cards, CastleDef, SoundDef, SoundMode};
-use lince_tools_life::karma::{KarmaDef, sim};
+use lince_tools_life::karma::{KarmaDef, SavedDrafts, SavedEdit, sim};
 use lince_tools_life::{Kind, Life};
 use nucleus::schedule::Tz;
 
@@ -26,6 +27,8 @@ use crate::saving::Settings;
 pub const TIME_CASTLE: &str = "life.time-castle";
 /// The saved scene's kind of a Karma Castle (K1).
 pub const KARMA: &str = "life.karma";
+/// The saved scene's kind of a Frequency Castle (F1).
+pub const FREQUENCY: &str = "life.frequency";
 /// The workspace setting that says Life has seen it (it has no default elements).
 pub const SEEDED: &str = "life.seeded";
 
@@ -54,15 +57,26 @@ pub mod key {
     pub const KARMA_SIM: [&str; 6] = ["karma.sim.span", "karma.sim.evaluations", "karma.sim.real-span", "karma.sim.records", "karma.sim.inputs", "karma.sim.saved-checks"];
     /// The checks and limits a Karma Castle copied from a Simulation Castle (K95), as JSON.
     pub const KARMA_SIM_COPIED: &str = "karma.sim.copied";
+    /// A Karma Castle's unsaved rules (K135), as JSON: `{"new": [text; 5] or null, "edits":
+    /// [{"rule" (the rule's Record id, text), "revision", "texts": [text; 5]}]}`; absent while
+    /// there are none.
+    pub const KARMA_DRAFTS: &str = "karma.drafts";
+    /// A Karma Castle's open schedule editor (K135), as its draft's JSON.
+    pub const KARMA_SCHEDULE: &str = "karma.schedule";
+    /// A Frequency Castle's filter and its open draft, as JSON (F56).
+    pub const FREQUENCY_FILTER: &str = "frequency.filter";
+    pub const FREQUENCY_DRAFT: &str = "frequency.draft";
 }
 
 /// The longest standalone log kept (TC99).
 const MAX_TIMER_BYTES: usize = 65_536;
 /// The largest copied checks and limits kept (K136).
 const MAX_COPIED_BYTES: usize = 1 << 20;
+/// The largest schedule draft kept (K136: its texts are at most 256, 255 and 16,384 bytes each).
+const MAX_SCHEDULE_BYTES: usize = 65_536;
 
 pub fn is_kind(kind: &str) -> bool {
-    kind == TIME_CASTLE || kind == KARMA
+    kind == TIME_CASTLE || kind == KARMA || kind == FREQUENCY
 }
 
 pub fn is_default(_kind: &str) -> bool {
@@ -82,9 +96,21 @@ pub fn starting_settings(kind: &str) -> Settings {
     vec![(Text::from(key::ZONE), Value::Text(Text::from(device_zone().unwrap_or_else(|| "UTC".into()).as_str())))]
 }
 
+/// What a Karma Castle another tool asked for starts with (K132, K133): never saved.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Opening {
+    /// The rule whose condition opens for editing once it arrives.
+    pub focus_rule: Option<u64>,
+    /// A prepared new rule.
+    pub draft: Option<[Arc<str>; 5]>,
+}
+
 /// What the program keeps of Life in Content (`World::ext`).
 pub struct Installed {
     pub life: Life,
+    /// What the next Karma Castle declared starts with: set by the event that asks for one, taken
+    /// when its item is declared.
+    opening: std::cell::RefCell<Option<Opening>>,
 }
 
 impl std::fmt::Debug for Installed {
@@ -101,9 +127,45 @@ pub fn install(w: &mut World) -> Rc<Installed> {
     // The Record views' work timer and work log (P-74): Life's rows under the shared keys.
     w.set_ext(Rc::new(lince_tool_hosts::WorkTimer(life.work_timer_row())));
     w.set_ext(Rc::new(lince_tool_hosts::WorkLogs(life.work_logs_row())));
-    let installed = Rc::new(Installed { life });
+    let installed = Rc::new(Installed { life, opening: std::cell::RefCell::new(None) });
     w.set_ext(installed.clone());
+    // The events that open a Karma Castle (K132, K133 changed; instinct's "Open Karma", I61): at
+    // the centre of the view, as one user action.
+    let root = w.rt.root();
+    let (open_rule, open_draft, open_karma) = (w.rt.event_name(lince_tools_life::castle::OPEN_RULE), w.rt.event_name(lince_tools_life::karma::OPEN_RULE_DRAFT), w.rt.event_name(lince_tools_life::karma::OPEN_KARMA));
+    w.within(root, |w| {
+        // "Open originating rule": the rule's uid; its Record id is the uid's row key, as the
+        // adapter gives it.
+        w.listen(open_rule, |w, msg| {
+            if let Some(uid) = msg.payload.downcast_ref::<Arc<str>>() {
+                add_karma(w, "", Opening { focus_rule: Some(nucleus::rows::key_of(uid).0), draft: None });
+            }
+        });
+        // A prepared rule, as JSON text: `{"name", "slug", "condition", "threshold", "consequence"}`.
+        w.listen(open_draft, |w, msg| {
+            let Some(text) = msg.payload.downcast_ref::<Arc<str>>() else { return };
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return };
+            let t = |key: &str| Arc::<str>::from(v.get(key).and_then(serde_json::Value::as_str).unwrap_or(""));
+            add_karma(w, "", Opening { focus_rule: None, draft: Some([t("name"), t("slug"), t("condition"), t("threshold"), t("consequence")]) });
+        });
+        // A castle filtered on a text (a habit's rule slug).
+        w.listen(open_karma, |w, msg| {
+            if let Some(search) = msg.payload.downcast_ref::<Arc<str>>() {
+                add_karma(w, search, Opening::default());
+            }
+        });
+    });
     installed
+}
+
+/// Adds a Karma Castle at the centre of the view, filtered on `search`, starting with `opening`.
+fn add_karma(w: &mut World, search: &str, opening: Opening) {
+    if let Some(l) = w.ext::<Installed>() {
+        *l.opening.borrow_mut() = Some(opening);
+    }
+    let placement = crate::adding::new_placement(lince_scene::Content::Native { kind: Text::from(KARMA) }, [0.0, 0.0], lince_tools_life::karma::SIZE, "Karma Castle");
+    let filter: String = search.chars().take(lince_tools_life::karma::MAX_FILTER_CHARS).collect();
+    crate::store::add(w, vec![crate::adding::NewItem { placement, area: None, settings: vec![(Text::from(key::KARMA_FILTER), Value::Text(Text::from(filter.as_str())))] }]);
 }
 
 fn setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a Value> {
@@ -202,7 +264,47 @@ pub fn karma_settings(d: &KarmaDef) -> Settings {
     if let Some(copied) = &d.sim.copied {
         s.push((Text::from(key::KARMA_SIM_COPIED), Value::Text(copied.clone())));
     }
+    // K135: the new rule and the open edits, while there are any; the open schedule editor.
+    if d.drafts.new.is_some() || !d.drafts.edits.is_empty() {
+        let texts = |t: &[Arc<str>; 5]| serde_json::Value::from(t.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        let edits: Vec<serde_json::Value> = d.drafts.edits.iter().map(|e| serde_json::json!({ "rule": e.rule.to_string(), "revision": e.revision, "texts": texts(&e.texts) })).collect();
+        let drafts = serde_json::json!({ "new": d.drafts.new.as_ref().map(texts), "edits": edits });
+        s.push((Text::from(key::KARMA_DRAFTS), Value::Text(Text::from(drafts.to_string().as_str()))));
+    }
+    if let Some(schedule) = d.schedule.as_ref().filter(|x| x.len() <= MAX_SCHEDULE_BYTES) {
+        s.push((Text::from(key::KARMA_SCHEDULE), Value::Text(schedule.clone())));
+    }
     s
+}
+
+/// A rule's five texts from saved JSON, when each is within its limit (K136: name and slug 256
+/// bytes, fields 16,384).
+fn rule_texts(v: &serde_json::Value) -> Option<[Arc<str>; 5]> {
+    let list = v.as_array().filter(|l| l.len() == 5)?;
+    let mut out: [Arc<str>; 5] = Default::default();
+    for (i, t) in list.iter().enumerate() {
+        let t = t.as_str()?;
+        if t.len() > if i < 2 { lince_tools_life::karma::MAX_NAME_BYTES } else { lince_tools_life::karma::MAX_FIELD_BYTES } {
+            return None;
+        }
+        out[i] = Arc::from(t);
+    }
+    Some(out)
+}
+
+/// The unsaved rules a castle saved (K135); anything unreadable or over its limit is left out
+/// (K136 changed: the castle comes back without it, never skipped whole).
+fn saved_drafts(text: &str) -> SavedDrafts {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return SavedDrafts::default() };
+    let edits = v
+        .get("edits")
+        .and_then(serde_json::Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .take(lince_tools_life::karma::MAX_SAVED_EDITS)
+        .filter_map(|e| Some(SavedEdit { rule: e.get("rule")?.as_str()?.parse().ok()?, revision: e.get("revision").and_then(serde_json::Value::as_i64), texts: rule_texts(e.get("texts")?)? }))
+        .collect();
+    SavedDrafts { new: v.get("new").and_then(rule_texts), edits }
 }
 
 /// A Karma Castle from its saved settings: anything unreadable or over its limit is a new
@@ -217,7 +319,27 @@ pub fn karma_def(settings: &[(Text, Value)], sub: SubId) -> KarmaDef {
         }
     }
     form.copied = text(settings, key::KARMA_SIM_COPIED).filter(|c| c.len() <= MAX_COPIED_BYTES && serde_json::from_str::<serde_json::Value>(c).is_ok_and(|v| v.is_object())).map(Arc::from);
-    KarmaDef { sub, filter: Arc::from(filter), sim: form }
+    let drafts = text(settings, key::KARMA_DRAFTS).map(saved_drafts).unwrap_or_default();
+    let schedule = text(settings, key::KARMA_SCHEDULE).filter(|x| x.len() <= MAX_SCHEDULE_BYTES).map(Arc::from);
+    KarmaDef { sub, filter: Arc::from(filter), sim: form, drafts, schedule, focus_rule: None }
+}
+
+/// A Frequency Castle's settings as the saved scene holds them (F56).
+pub fn frequency_settings(d: &lince_tools_life::frequency::FrequencyDef) -> Settings {
+    let mut s = vec![(Text::from(key::FREQUENCY_FILTER), Value::Text(d.filter.clone()))];
+    if let Some(draft) = &d.draft {
+        s.push((Text::from(key::FREQUENCY_DRAFT), Value::Text(draft.clone())));
+    }
+    s
+}
+
+/// A Frequency Castle from its saved settings (F57 changed: a filter or a draft over its limit
+/// comes back as a new castle's, the castle is never skipped).
+pub fn frequency_def(settings: &[(Text, Value)], sub: SubId) -> lince_tools_life::frequency::FrequencyDef {
+    use lince_tools_life::frequency::{FrequencyDef, MAX_DRAFT_BYTES, MAX_FILTER_CHARS};
+    let filter = text(settings, key::FREQUENCY_FILTER).filter(|f| f.chars().count() <= MAX_FILTER_CHARS).unwrap_or("");
+    let draft = text(settings, key::FREQUENCY_DRAFT).filter(|d| d.len() <= MAX_DRAFT_BYTES && serde_json::from_str::<serde_json::Value>(d).is_ok_and(|v| v.is_object())).map(Arc::from);
+    FrequencyDef { sub, filter: Arc::from(filter), draft }
 }
 
 /// Declares item `item` of a Life kind, the placement `pid` with `settings`: its builder from its
@@ -225,11 +347,26 @@ pub fn karma_def(settings: &[(Text, Value)], sub: SubId) -> KarmaDef {
 pub fn declare(w: &mut World, item: ItemId, kind: &str, title: &str, settings: &[(Text, Value)], pid: Pid, _ws: u8) -> bool {
     let Some(l) = w.ext::<Installed>() else { return false };
     if kind == KARMA {
-        // K26, K135: the filter and the Simulation form are saved.
-        let def = karma_def(settings, w.own_sub());
+        // K26, K135: the filter, the Simulation form, the unsaved rules and the schedule editor
+        // are saved. A castle another tool asked for starts with what that tool prepared.
+        let mut def = karma_def(settings, w.own_sub());
+        if let Some(opening) = l.opening.borrow_mut().take() {
+            def.focus_rule = opening.focus_rule;
+            if opening.draft.is_some() {
+                def.drafts.new = opening.draft;
+            }
+        }
         let life = l.life.clone();
         crate::saving::watch(w, item, pid, settings, Rc::new(move |w: &mut World, item| life.karma_settings(w, item).map(|d| karma_settings(&d)).unwrap_or_default()));
         w.add_item(item, title, l.life.builder(Kind::Karma(def)));
+        return true;
+    }
+    if kind == FREQUENCY {
+        // F56: the filter and the open draft are saved.
+        let def = frequency_def(settings, w.own_sub());
+        let life = l.life.clone();
+        crate::saving::watch(w, item, pid, settings, Rc::new(move |w: &mut World, item| life.frequency_settings(w, item).map(|d| frequency_settings(&d)).unwrap_or_default()));
+        w.add_item(item, title, l.life.builder(Kind::Frequency(def)));
         return true;
     }
     if kind != TIME_CASTLE {
@@ -324,7 +461,7 @@ mod tests {
 
     #[test]
     fn a_karma_castles_filter_and_simulation_form_round_trip() {
-        let mut d = KarmaDef { sub: 3, filter: Arc::from("pay"), sim: sim::SimForm::default() };
+        let mut d = KarmaDef { sub: 3, filter: Arc::from("pay"), ..Default::default() };
         assert_eq!(karma_settings(&d).len(), 1, "a new castle's form saves nothing: only the filter");
         d.sim.texts[0] = Arc::from("1m");
         d.sim.texts[4] = Arc::from(r#"[{"kind":"quantity","after_ms":0,"record":"instinct-note","value":"-2"}]"#);
@@ -341,6 +478,31 @@ mod tests {
             (Text::from(key::KARMA_SIM_COPIED), Value::Text(Text::from("[1, 2]"))),
         ];
         assert_eq!(karma_def(&bad, 3), KarmaDef { sub: 3, ..Default::default() });
+    }
+
+    #[test]
+    fn a_karma_castles_unsaved_rules_and_schedule_editor_round_trip() {
+        let t = |x: [&str; 5]| x.map(Arc::<str>::from);
+        let mut d = KarmaDef { sub: 3, ..Default::default() };
+        d.drafts = SavedDrafts { new: Some(t(["Bonus", "bonus", "@sales * 0.1", ">0", "@bonus"])), edits: vec![SavedEdit { rule: u64::MAX - 4, revision: Some(7), texts: t(["Pay", "pay", "@balance * 2", ">0", "@savings"]) }] };
+        d.schedule = Some(Arc::from(r#"{"name":"Winter","range":false}"#));
+        assert_eq!(karma_def(&karma_settings(&d), 3), d, "K135: a Record id above 2^53 survives as text");
+        // K136: a text over its limit drops that rule only; nothing unreadable is kept.
+        let long = "x".repeat(lince_tools_life::karma::MAX_NAME_BYTES + 1);
+        let bad = serde_json::json!({"new": [long, "", "1", ">0", "@x"], "edits": [{"rule": "9", "texts": ["a", "b", "c", "d", "e"]}, {"rule": "nine", "texts": ["a", "b", "c", "d", "e"]}]});
+        let back = saved_drafts(&bad.to_string());
+        assert_eq!((back.new, back.edits.len(), back.edits[0].rule), (None, 1, 9));
+        assert_eq!(saved_drafts("not json"), SavedDrafts::default());
+    }
+
+    #[test]
+    fn a_frequency_castles_filter_and_draft_round_trip() {
+        use lince_tools_life::frequency::FrequencyDef;
+        let d = FrequencyDef { sub: 4, filter: Arc::from("week"), draft: Some(Arc::from(lince_tools_life::frequency::new_draft(0).to_string())) };
+        assert_eq!(frequency_def(&frequency_settings(&d), 4), d, "F56");
+        assert_eq!(frequency_settings(&FrequencyDef { sub: 4, ..Default::default() }).len(), 1, "no draft: only the filter");
+        let bad = vec![(Text::from(key::FREQUENCY_FILTER), Value::Text(Text::from("y".repeat(257).as_str()))), (Text::from(key::FREQUENCY_DRAFT), Value::Text(Text::from("[1]")))];
+        assert_eq!(frequency_def(&bad, 4), FrequencyDef { sub: 4, ..Default::default() }, "F57");
     }
 
     #[test]

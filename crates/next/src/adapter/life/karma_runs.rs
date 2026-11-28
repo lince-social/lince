@@ -40,21 +40,23 @@ const READING_BURST: u32 = 3;
 /// the changes followed so far would have been due at one a second (`None`: none followed yet —
 /// the evaluation a reading starts with is its hint opening and does not count); a change may
 /// come up to [`READING_BURST`] − 1 seconds ahead of that.
-fn hold(due: Option<Instant>, now: Instant) -> Duration {
+pub(super) fn hold(due: Option<Instant>, now: Instant) -> Duration {
     let ahead = READING_EVERY * (READING_BURST - 1);
     due.and_then(|due| due.checked_sub(ahead)).map_or(Duration::ZERO, |at| at.saturating_duration_since(now))
 }
 
 /// When the next change is due at one a second, after one was followed at `now`.
-fn due_after(due: Option<Instant>, now: Instant) -> Instant {
+pub(super) fn due_after(due: Option<Instant>, now: Instant) -> Instant {
     due.map_or(now, |due| due.max(now)) + READING_EVERY
 }
 
 /// Life's run parser, for `runs::RUNNERS`: `None` for another tool's spec.
-pub fn run(spec: &str, _record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
+pub fn run(spec: &str, record: Option<&str>, uid: &dyn Fn(u64) -> Option<String>) -> Option<Result<Box<dyn Run>, String>> {
     Some(match LifeRun::parse(spec)? {
         LifeRun::Simulate(request) => simulation(&request, uid).map(|r| Box::new(Simulate(r)) as Box<dyn Run>),
-        LifeRun::Reading { source } => Ok(Box::new(Read(source))),
+        // A reading asked on a rule is read as the rule bound it (K49).
+        LifeRun::Reading { source } => Ok(Box::new(Read(source, record.map(str::to_string)))),
+        LifeRun::Ask(ask) => Ok(Box::new(super::asks::Asked { ask, record: record.map(str::to_string) })),
     })
 }
 
@@ -150,8 +152,9 @@ pub fn sim_progress(step: &SimProgress) -> Progress {
     Progress { done: step.evaluations, total: step.evaluation_limit, note: Some(Arc::from(format!("day {}", step.elapsed_ms / DAY_MS + 1))), partial: None }
 }
 
-/// A reading that follows the Cell's data.
-struct Read(Arc<str>);
+/// A reading that follows the Cell's data; on a rule, its tokens are read from the Records the
+/// rule's saved bindings give them (K49).
+struct Read(Arc<str>, Option<String>);
 
 impl Run for Read {
     fn start(self: Box<Self>, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work {
@@ -160,7 +163,12 @@ impl Run for Read {
             // When the changes followed so far would have been due at one a second.
             let mut due: Option<Instant> = None;
             loop {
-                let value = reading(&engine, &self.0).await?;
+                // The rule's bindings are read again each time: a save may have changed them.
+                let source = match &self.1 {
+                    Some(rule) => super::karma::bound(&engine, rule, &self.0).await,
+                    None => self.0.to_string(),
+                };
+                let value = reading(&engine, &source).await?;
                 // An unchanged value sends nothing.
                 if shown.as_ref() != Some(&value) {
                     ctx.progress(Progress { partial: Some(Reply::new(Reading { value: value.clone() })), ..Progress::default() });

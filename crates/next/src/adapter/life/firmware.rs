@@ -1,0 +1,295 @@
+//! The Karma Castle's firmware setup (`lince_tools_life::karma::firmware`, K117–K131): each step
+//! of installing and connecting an ESP, run here for the tool. Local hardware and project work
+//! (`lince_ailuros`: serial ports, the firmware project, compiling and flashing) runs on the
+//! runtime's blocking threads, one step per question, and ends at its next check when the
+//! question is stopped; the Cell's part (enrolling the device, preparing its Signal, enabling its
+//! access) is the engine's Signal endpoints. What a later step needs of an earlier one — the
+//! probed chip, the inspected firmware, the compiled artifact — travels with the tool's form, as
+//! given here.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use engine::actions::Action;
+use engine::signal_endpoints::Request;
+use lince_ailuros::configuration::{CameraPins, Configuration, Destination, Setup, Workflow};
+use lince_ailuros::project::{self, Toolchain};
+use lince_ailuros::serial::{Cancellation, Session};
+use serde_json::{Value as J, json};
+use store::signal_endpoints::Endpoint;
+
+/// Stops the blocking work when the question's task goes (a Stop aborts it).
+struct CancelOnDrop(Cancellation);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
+/// Runs local work off the runtime's workers; it sees the cancellation at its next check.
+async fn local<T: Send + 'static>(work: impl FnOnce(&Cancellation) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let cancel = Cancellation::default();
+    let _guard = CancelOnDrop(cancel.clone());
+    tokio::task::spawn_blocking(move || work(&cancel)).await.map_err(|e| e.to_string())?
+}
+
+fn text<'a>(v: &'a J, key: &str) -> &'a str {
+    v.get(key).and_then(J::as_str).unwrap_or("")
+}
+
+/// What an earlier step found, when the form still has it.
+fn kept(form: &J, key: &str) -> Option<J> {
+    form.get(key).filter(|v| !v.is_null()).cloned()
+}
+
+fn identity(form: &J) -> Option<lince_ailuros::serial::Identity> {
+    kept(form, "identity").and_then(|v| serde_json::from_value(v).ok())
+}
+
+/// The selected device as the tool's form gives it: its revision and row data.
+struct Device {
+    uid: String,
+    public_key: String,
+    signal_uid: String,
+    credential_epoch: i64,
+    revision: i64,
+}
+
+fn device(form: &J) -> Option<Device> {
+    let d = form.get("device").filter(|d| !d.is_null())?;
+    let data = d.get("data")?;
+    Some(Device { uid: text(data, "uid").to_string(), public_key: text(data, "public_key").to_string(), signal_uid: text(data, "signal_uid").to_string(), credential_epoch: data.get("credential_epoch").and_then(J::as_i64).unwrap_or(0), revision: d.get("revision").and_then(J::as_i64).unwrap_or(0) })
+}
+
+/// The selected device, when the connected firmware is the one it was enrolled for (K128).
+fn selected(form: &J) -> Result<Device, String> {
+    let device = device(form).ok_or("Enroll or select a device first")?;
+    let identity = identity(form).ok_or("Inspect the connected firmware first")?;
+    if identity.public_key != device.public_key {
+        return Err("The connected firmware key differs from this enrolled device".into());
+    }
+    Ok(device)
+}
+
+/// Whether the form's workflow sends pictures (a JPEG stream) or a plain value (K129).
+fn jpeg(values: &J) -> Result<bool, String> {
+    match (text(values, "workflow"), text(values, "custom_output")) {
+        ("camera", _) | ("custom", "jpeg") => Ok(true),
+        ("scalar", _) | ("custom", "scalar") => Ok(false),
+        _ => Err("Choose a supported workflow and output type before changing the Signal".into()),
+    }
+}
+
+/// What the device is given over USB (K130), from the form.
+fn configuration(form: &J, device: &Device, audience: &str) -> Result<Configuration, String> {
+    let values = form.get("values").cloned().unwrap_or(J::Null);
+    let number = |key: &str| text(&values, key).parse::<u32>().map_err(|_| "Enter whole numbers for workflow settings".to_string());
+    let workflow = match text(&values, "workflow") {
+        "camera" => {
+            if form.get("confirmed_pins") != Some(&J::Bool(true)) {
+                return Err("Review the actual board wiring, enter its pin map and choose Confirm camera wiring".into());
+            }
+            let pins: CameraPins = serde_json::from_str(text(&values, "pins")).map_err(|_| "Enter a valid CameraPins JSON object")?;
+            Workflow::Camera { pins, width: number("width")?, height: number("height")?, fps: number("fps")?, quality: number("quality")? }
+        }
+        "scalar" => Workflow::Scalar { value: text(&values, "value").to_string(), interval_seconds: number("interval")? },
+        "custom" => Workflow::Custom { name: text(&values, "custom_name").to_string(), output: text(&values, "custom_output").to_string(), settings: serde_json::from_str(text(&values, "custom_settings")).map_err(|_| "Enter a custom settings JSON object")? },
+        _ => return Err("Choose camera, scalar or custom; edit workflow source in the exported project".into()),
+    };
+    let configuration = Configuration {
+        version: 1,
+        ssid: text(&values, "ssid").to_string(),
+        password: text(form, "password").to_string(),
+        destination: Destination::Https { origin: text(&values, "server").to_string(), ca_pem: text(&values, "ca").to_string() },
+        time_server: text(&values, "time").to_string(),
+        setup: Setup { audience: audience.to_string(), device: device.uid.clone(), signal: device.signal_uid.clone(), key_epoch: device.credential_epoch },
+        workflow,
+    };
+    configuration.validate()?;
+    Ok(configuration)
+}
+
+/// The Cell's device access now: the server's identity, the devices and the Signals' streams.
+async fn access(engine: &engine::Engine, request: Request) -> Result<(J, Vec<Endpoint>, Vec<store::signal_streams::Configuration>), String> {
+    let data = engine.act(Action::SignalEndpoints { request }, None).await.map_err(|e| e.to_string())?.data.ok_or("Cell response was incomplete; refresh access before continuing")?;
+    let endpoints = serde_json::from_value(data.get("endpoints").cloned().unwrap_or(J::Null)).unwrap_or_default();
+    let streams = serde_json::from_value(data.get("streams").cloned().unwrap_or(J::Null)).unwrap_or_default();
+    Ok((data, endpoints, streams))
+}
+
+/// "Prepare selected Signal" (K129): the Signal becomes a JPEG stream, or a plain value.
+async fn prepare(engine: &engine::Engine, form: &J, signal: &str) -> Result<&'static str, String> {
+    let jpeg = jpeg(form.get("values").unwrap_or(&J::Null))?;
+    let (_, _, streams) = access(engine, Request::Inspect).await?;
+    let revision = streams.iter().find(|s| s.signal_uid == signal).map(|s| s.revision);
+    let (data, _, _) = access(engine, Request::ConfigureStream { signal: signal.to_string(), value_type: jpeg.then(|| "jpeg".to_string()), source_url: String::new(), expected_revision: revision }).await?;
+    let stream: Option<store::signal_streams::Configuration> = serde_json::from_value(data.get("stream").cloned().unwrap_or(J::Null)).map_err(|_| "Cell returned an invalid Signal configuration")?;
+    let confirmed = data.as_object().is_some_and(|d| d.contains_key("stream")) && if jpeg { stream.as_ref().is_some_and(|s| s.signal_uid == signal && s.value_type == "jpeg" && s.source_url.is_empty()) } else { stream.is_none() };
+    if !confirmed {
+        return Err("Cell did not confirm the selected workflow's Signal configuration; refresh before provisioning.".into());
+    }
+    Ok("Signal configuration confirmed. Enter Wi-Fi settings and provision the device.")
+}
+
+fn identity_status(identity: &lince_ailuros::serial::Identity) -> String {
+    format!("Firmware {} · flash {} bytes · PSRAM {} bytes · public key {} · USB setup {}", identity.firmware, identity.flash_bytes, identity.psram_bytes, identity.public_key, if identity.provisioning { "open" } else { "closed" })
+}
+
+fn profile_pins(profile: &lince_ailuros::profile::BoardProfile) -> String {
+    profile.camera.as_ref().map(|camera| serde_json::to_string(&camera.pins).unwrap_or_default()).unwrap_or_default()
+}
+
+/// One step of the firmware setup: what the form learns, or why the step was refused.
+pub async fn step(engine: &engine::Engine, form: &J) -> Result<J, String> {
+    let port = text(form, "port").to_string();
+    let project = PathBuf::from(text(form, "project"));
+    let values = form.get("values").cloned().unwrap_or(J::Null);
+    match text(form, "op") {
+        "boards" => Ok(json!({ "boards": lince_ailuros::profile::catalog().iter().map(|(id, _)| json!({ "id": id, "label": match lince_ailuros::profile::builtin(id) {
+            Ok(profile) => format!("Create {} project", profile.name),
+            Err(error) => error,
+        } })).collect::<Vec<J>>() })),
+        "ports" => {
+            let ports = local(|_| lince_ailuros::serial::ports()).await?;
+            Ok(json!({ "ports": ports.iter().map(|p| p.path.clone()).collect::<Vec<_>>(), "status": format!("Found {} serial devices. Select the connected ESP; identical adapters may share a USB identifier.", ports.len()) }))
+        }
+        "probe" => {
+            let chip = local(move |cancel| project::probe(&port, Toolchain::Nix, cancel)).await?;
+            Ok(json!({ "status": format!("Selected {} · MAC {} · flash {} bytes. Install writes firmware to this selected device.", chip.chip, chip.mac, chip.flash_bytes), "probe": chip }))
+        }
+        "profile" => {
+            let profile = local(move |_| project::board(&project)).await?;
+            Ok(json!({ "pins": profile_pins(&profile), "status": format!("Board profile: {}. Confirm camera wiring only after checking the selected hardware. {}", profile.name, profile.reference) }))
+        }
+        "inspect" => {
+            let identity = local(move |cancel| Session::open(&port)?.identity(cancel)).await?;
+            Ok(json!({ "status": identity_status(&identity), "identity": identity }))
+        }
+        "usb-setup" => {
+            let known = identity(form).ok_or("Inspect installed firmware before opening USB setup")?;
+            let identity = local(move |cancel| Session::open(&port)?.begin_setup(&known.public_key, cancel)).await?;
+            Ok(json!({ "status": identity_status(&identity), "identity": identity }))
+        }
+        "export" => {
+            if text(form, "project").trim().is_empty() {
+                return Err("Choose an empty project folder".into());
+            }
+            let board = text(form, "board").to_string();
+            let profile = local(move |_| {
+                project::export_for_board(&project, &board)?;
+                project::board(&project)
+            })
+            .await?;
+            Ok(json!({ "pins": profile_pins(&profile), "workflow": if profile.camera.is_some() { "camera" } else { "scalar" }, "status": format!("Editable {} project created. Review board.json and firmware source, then compile.", profile.name) }))
+        }
+        "compile" => {
+            let artifact = local(move |cancel| project::compile(&project, Toolchain::Nix, cancel)).await?;
+            Ok(json!({ "status": format!("Firmware compiled. Artifact {}. Check the selected serial device before Install.", artifact.fingerprint().unwrap_or_default()), "artifact": artifact }))
+        }
+        "flash" => {
+            let artifact: project::Artifact = kept(form, "artifact").and_then(|v| serde_json::from_value(v).ok()).ok_or("Compile the selected project first")?;
+            if artifact.mode != project::FirmwareMode::Workflow {
+                return Err("Choose compiled workflow firmware for camera setup; device tests and transport qualification have separate installation commands".into());
+            }
+            let fingerprint = artifact.fingerprint()?;
+            let probe: project::ChipProbe = kept(form, "probe").and_then(|v| serde_json::from_value(v).ok()).ok_or("Probe the selected ESP and check its hardware identity before installation")?;
+            local(move |cancel| project::flash(&project, &artifact, &fingerprint, &port, &probe.mac, Toolchain::Nix, cancel)).await?;
+            Ok(json!({ "identity": null, "status": "Firmware write confirmed. Inspect the running firmware, then enroll its key." }))
+        }
+        "enroll" => {
+            // K129: the inspected firmware's key becomes a disabled device, selected, its Signal prepared.
+            let identity = identity(form).ok_or("Inspect installed Lince firmware first")?;
+            let request = Request::Save {
+                endpoint: None,
+                expected_revision: None,
+                name: text(&values, "name").to_string(),
+                public_key: identity.public_key,
+                signal_slug: text(&values, "slug").to_string(),
+                enabled: false,
+                cooldown_seconds: text(&values, "interval").parse().map_err(|_| "Enter a numeric reading interval")?,
+                minimum: "-1000000".into(),
+                maximum: "1000000".into(),
+                expires_at: (chrono::Utc::now() + chrono::Duration::days(90)).to_rfc3339(),
+            };
+            let (data, endpoints, _) = access(engine, request).await?;
+            let saved = endpoints.iter().find(|e| Some(e.uid.as_str()) == data.get("saved").and_then(J::as_str)).ok_or("Cell did not confirm enrollment")?;
+            let row = super::karma::device_row(saved, chrono::Utc::now().timestamp());
+            let selected = json!({ "id": super::karma::id_text(&saved.uid), "revision": saved.revision, "data": row["life_data"] });
+            Ok(match prepare(engine, form, &saved.signal_uid).await {
+                Ok(status) => json!({ "selected": selected, "status": status }),
+                Err(why) => json!({ "selected": selected, "status": why }),
+            })
+        }
+        "prepare" => {
+            let device = selected(form)?;
+            Ok(json!({ "status": prepare(engine, form, &device.signal_uid).await? }))
+        }
+        "provision" => {
+            let device = selected(form)?;
+            let (data, _, streams) = access(engine, Request::Inspect).await?;
+            let configuration = configuration(form, &device, text(&data, "audience"))?;
+            if jpeg(&values)? && !streams.iter().any(|s| s.signal_uid == device.signal_uid && s.value_type == "jpeg" && s.source_url.is_empty()) {
+                return Err("Prepare the selected video Signal before provisioning".into());
+            }
+            let (password, key) = (configuration.password.clone(), device.public_key.clone());
+            local(move |cancel| Session::open(&port)?.configure(&configuration, &key, cancel)).await?;
+            // K130: the configuration is on the ESP; its access is enabled only if nothing changed meanwhile.
+            let (_, endpoints, _) = access(engine, Request::Inspect).await?;
+            let unchanged = endpoints.iter().any(|e| e.uid == device.uid && e.revision == device.revision);
+            let status = if !unchanged {
+                "Configuration stored on the ESP, but access changed during provisioning. Review access before enabling it."
+            } else {
+                match access(engine, Request::SetEnabled { endpoint: device.uid.clone(), expected_revision: device.revision, enabled: true }).await {
+                    Ok((_, endpoints, _)) if endpoints.iter().any(|e| e.uid == device.uid && e.enabled && e.public_key == device.public_key) => "Device configuration and access confirmed. Open Video Castle; the ESP can now use wall USB power.",
+                    Ok(_) => "Cell did not confirm enabled device access; refresh and review access before continuing.",
+                    Err(why) => return Ok(json!({ "password_written": password, "status": why })),
+                }
+            };
+            Ok(json!({ "password_written": password, "status": status }))
+        }
+        "status" => {
+            let device = selected(form)?;
+            let state = local(move |cancel| Session::open(&port)?.status(&device.public_key, cancel)).await?;
+            Ok(json!({ "status": format!("Wi-Fi {} · {}", if state.wifi_connected { "connected" } else { "disconnected" }, state.phase) }))
+        }
+        "confirm-pins" => {
+            let pins: CameraPins = serde_json::from_str(text(&values, "pins")).map_err(|_| "Enter the verified camera pin map in workflow settings first")?;
+            pins.validate()?;
+            Ok(json!({ "confirmed_pins": true, "status": "Camera pin mapping confirmed for this setup. Changing it requires confirmation again." }))
+        }
+        _ => Err("This firmware step is not one the Program knows".into()),
+    }
+}
+
+/// The answer to the firmware question; `None`: another question.
+pub async fn answer(engine: &engine::Engine, what: &str, form: &J) -> Option<Result<J, Arc<str>>> {
+    if what != lince_tools_life::karma::firmware::FIRMWARE {
+        return None;
+    }
+    Some(step(engine, form).await.map_err(Arc::from))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_step_needs_what_the_steps_before_it_found() {
+        let device = json!({ "revision": 3, "data": { "uid": "r_0123456789ABCDEFGHJKMNPQRS", "public_key": "02ab", "signal_uid": "r_S", "credential_epoch": 1 } });
+        assert_eq!(selected(&json!({})).err().as_deref(), Some("Enroll or select a device first"));
+        assert_eq!(selected(&json!({ "device": device })).err().as_deref(), Some("Inspect the connected firmware first"));
+        let identity = |key: &str| json!({ "protocol": 1, "chip": "esp32s3", "public_key": key, "firmware": "f", "provisioning": true, "flash_bytes": 1, "psram_bytes": 1 });
+        assert_eq!(selected(&json!({ "device": device, "identity": identity("03cd") })).err().as_deref(), Some("The connected firmware key differs from this enrolled device"));
+        let ok = selected(&json!({ "device": device, "identity": identity("02ab") })).expect("the selected device");
+        assert_eq!((ok.revision, ok.signal_uid.as_str()), (3, "r_S"));
+        assert_eq!(jpeg(&json!({ "workflow": "camera" })), Ok(true));
+        assert_eq!(jpeg(&json!({ "workflow": "custom", "custom_output": "scalar" })), Ok(false));
+        assert!(jpeg(&json!({ "workflow": "wish" })).is_err());
+        // K128: a camera needs its wiring confirmed; numbers must be whole.
+        let form = json!({ "confirmed_pins": false, "values": { "workflow": "camera" } });
+        assert_eq!(configuration(&form, &ok, "aud").err().as_deref(), Some("Review the actual board wiring, enter its pin map and choose Confirm camera wiring"));
+        let form = json!({ "values": { "workflow": "scalar", "value": "12.5", "interval": "soon" } });
+        assert_eq!(configuration(&form, &ok, "aud").err().as_deref(), Some("Enter whole numbers for workflow settings"));
+    }
+}

@@ -2,9 +2,9 @@
 //! answered with data. The contract with the Program's adapter, typed, with one source of truth
 //! (as [`crate::queries`] and [`crate::actions`]): a tool starts a run with [`LifeRun::spec`]; the
 //! adapter (`crates/next/src/adapter/life.rs`) reads the spec with [`LifeRun::parse`], does the
-//! work on the Cell and answers with the reply type named here ([`SimReport`], [`Reading`]),
-//! which the tool reads with `Reply::get`. A reply is plain data with names already resolved:
-//! the tool writes the text the user reads.
+//! work on the Cell and answers with the reply type named here ([`SimReport`], [`Reading`],
+//! [`Answer`]), which the tool reads with `Reply::get`. A reply is plain data with names already
+//! resolved: the tool writes the text the user reads.
 
 use lince_content::bus::RecordId;
 use serde_json::{Value as J, json};
@@ -21,7 +21,41 @@ pub enum LifeRun {
     /// value is the run's partial result, a [`Reading`]; the run ends when it is stopped or
     /// forgotten (its hint went), or fails with the refusal.
     Reading { source: Arc<str> },
+    /// A question the Cell answers with data ([`Ask`]): it ends with an [`Answer`], or, when it
+    /// follows the data, reports each new answer as its partial result until it is stopped.
+    Ask(Ask),
 }
+
+/// A question a tool asks of the Cell, answered with data: `what` names the question (each tool's
+/// module names its own, with the form it sends and the answer it reads), `form` is a JSON object
+/// of what the question needs. With `follow` the answer is given again whenever the Cell's data
+/// changes it (at most three at once, then one a second, as a reading), for as long as the run is
+/// under way. The Record a question is about is the run's Record.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ask {
+    pub what: Arc<str>,
+    pub form: J,
+    pub follow: bool,
+}
+
+// A form is plain JSON without floats that are not numbers, so equality is total.
+impl Eq for Ask {}
+
+impl Ask {
+    pub fn new(what: &str, form: J) -> Ask {
+        Ask { what: what.into(), form, follow: false }
+    }
+
+    /// The same question, answered again as the Cell's data changes.
+    pub fn following(what: &str, form: J) -> Ask {
+        Ask { what: what.into(), form, follow: true }
+    }
+}
+
+/// The Cell's answer to an [`Ask`]: plain JSON as the question's module describes it, names
+/// already resolved and numbers already written as the Cell writes them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answer(pub J);
 
 /// An unsaved rule a Simulation runs: the rule it edits (none: a new rule), the revision its edit
 /// started from, and its texts.
@@ -161,6 +195,7 @@ impl LifeRun {
                 json!({ "life": "simulate", "proposals": proposals, "span_ms": r.span_ms, "evaluations": r.evaluations, "wall_ms": r.wall_ms, "records": records, "inputs": inputs, "saved_checks": r.saved_checks.as_deref(), "copied": copied }).to_string()
             }
             LifeRun::Reading { source } => json!({ "life": "reading", "source": &**source }).to_string(),
+            LifeRun::Ask(a) => json!({ "life": "ask", "what": &*a.what, "form": &a.form, "follow": a.follow }).to_string(),
         }
     }
 
@@ -170,6 +205,7 @@ impl LifeRun {
         let text = |o: &J, k: &str| o.get(k).and_then(J::as_str).map(Arc::<str>::from);
         match v.get("life")?.as_str()? {
             "reading" => Some(LifeRun::Reading { source: text(&v, "source")? }),
+            "ask" => Some(LifeRun::Ask(Ask { what: text(&v, "what")?, form: v.get("form").filter(|f| f.is_object())?.clone(), follow: v.get("follow").and_then(J::as_bool).unwrap_or(false) })),
             "simulate" => {
                 let proposals = v
                     .get("proposals")?
@@ -226,6 +262,8 @@ mod tests {
                 copied: Some(r#"{"checks":[],"checks_start_ms":5,"steps":10000,"evidence_bytes":4096}"#.into()),
             }),
             LifeRun::Simulate(SimRequest { proposals: Vec::new(), span_ms: 1, evaluations: 1, wall_ms: None, records: Vec::new(), inputs: "[]".into(), saved_checks: None, copied: None }),
+            LifeRun::Ask(Ask::new("karma.suggest", json!({ "kind": 0, "text": "sum(@ba" }))),
+            LifeRun::Ask(Ask::following("karma.history", json!({ "limit": 10 }))),
         ];
         for r in all {
             assert_eq!(LifeRun::parse(&r.spec()), Some(r.clone()), "{}", r.spec());

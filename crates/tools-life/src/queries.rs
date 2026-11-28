@@ -24,17 +24,28 @@ pub enum LifeQuery {
     WorkLog { reference: Arc<str> },
     /// Every Karma rule the Person may read, newest first (K6–K7): `name`, `slug`, `revision`,
     /// `rule_state` ("active" | "paused") and the three fields' text, `karma_condition`,
-    /// `karma_threshold`, `karma_consequence`.
+    /// `karma_threshold`, `karma_consequence`, and `karma_links`: the shared field behind each of
+    /// the three, as JSON text `[[uid, revision], …]` (K33, K44).
     KarmaRules,
+    /// A list a tool shows whole and live: `what` names it (each tool's module names its own, with
+    /// what its rows hold) and `arg` narrows it. Its rows carry `name`, `slug`, `revision` and
+    /// `quantity` where they have them, and `life_data`: JSON text of everything else.
+    Rows { what: Arc<str>, arg: Arc<str> },
 }
 
 impl LifeQuery {
+    /// The live list named `what`.
+    pub fn rows(what: &str) -> LifeQuery {
+        LifeQuery::Rows { what: what.into(), arg: "".into() }
+    }
+
     /// The query text a subscription carries.
     pub fn to_query(&self) -> Arc<str> {
         match self {
             LifeQuery::Schedule { from_ms, until_ms, zone, order, source } => format!("schedule from {from_ms} until {until_ms} in {zone} by {order}: {source}").into(),
             LifeQuery::WorkLog { reference } => format!("work log of {reference}").into(),
             LifeQuery::KarmaRules => "karma rules".into(),
+            LifeQuery::Rows { what, arg } => format!("life rows {what}: {arg}").into(),
         }
     }
 }
@@ -43,6 +54,10 @@ impl LifeQuery {
 pub fn parse(q: &str) -> Option<LifeQuery> {
     if q == "karma rules" {
         return Some(LifeQuery::KarmaRules);
+    }
+    if let Some(r) = q.strip_prefix("life rows ") {
+        let (what, arg) = r.split_once(": ")?;
+        return Some(LifeQuery::Rows { what: what.into(), arg: arg.into() });
     }
     if let Some(r) = q.strip_prefix("work log of ") {
         return Some(LifeQuery::WorkLog { reference: r.into() });
@@ -71,6 +86,8 @@ mod tests {
             LifeQuery::Schedule { from_ms: -5, until_ms: 7, zone: "UTC".into(), order: "".into(), source: "".into() },
             LifeQuery::WorkLog { reference: "review: notes".into() },
             LifeQuery::KarmaRules,
+            LifeQuery::Rows { what: "karma.schedules".into(), arg: "".into() },
+            LifeQuery::Rows { what: "frequencies".into(), arg: "a: b".into() },
         ];
         for q in all {
             assert_eq!(parse(&q.to_query()), Some(q.clone()), "{}", q.to_query());

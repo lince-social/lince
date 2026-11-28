@@ -217,7 +217,7 @@ fn karma_rules_are_saved_paused_and_deleted_and_the_live_query_follows() {
     c.rows(1, "the rules' first answer", |t| t.is_empty());
     let first = t0.elapsed();
     // K51–K56: a new rule; it arrives in the live query by itself, active.
-    let save = LifeAction::SaveRule { revision: None, name: "Pay".into(), slug: "pay".into(), condition: "@balance".into(), threshold: ">0".into(), consequence: "@savings".into() };
+    let save = LifeAction::SaveRule { revision: None, name: "Pay".into(), slug: "pay".into(), condition: "@balance".into(), threshold: ">0".into(), consequence: "@savings".into(), links: Default::default() };
     let saved = c.act(None, &save);
     let t1 = Instant::now();
     let rows = c.rows(1, "the saved rule", |t| t.len() == 1);

@@ -3,10 +3,21 @@
 //! on a Record; the adapter reads it with [`LifeAction::parse`] and makes the backend's change,
 //! journaled like a field edit, answered by a receipt.
 
+use serde_json::{Value as J, json};
 use std::sync::Arc;
 
-/// An action of the Life tools, on the Record it is sent with.
+/// A shared field a rule's field is linked to (K44): the field's uid and the revision it was read at.
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    pub uid: Arc<str>,
+    pub revision: i64,
+}
+
+/// The links of a rule's condition, threshold and consequence; none: the field is saved as text.
+pub type Links = [Option<Link>; 3];
+
+/// An action of the Life tools, on the Record it is sent with.
+#[derive(Clone, Debug, PartialEq)]
 pub enum LifeAction {
     /// Start (`running`) a new interval of the Record's work timer at the backend's now, or end
     /// every running interval (WT12): the backend's `Mutation::Timer`.
@@ -17,12 +28,24 @@ pub enum LifeAction {
     /// Delete work log `id` (WT19): `Mutation::WorkLog` with no value.
     DeleteWorkLog { id: Arc<str> },
     /// Save a Karma rule (K51–K56): sent on the rule (none for a new one), at the revision its edit
-    /// started from: the backend's `SaveKarmaRule` with the three fields as text.
-    SaveRule { revision: Option<i64>, name: Arc<str>, slug: Arc<str>, condition: Arc<str>, threshold: Arc<str>, consequence: Arc<str> },
+    /// started from: the backend's `SaveKarmaRule` with the three fields as text, or as a
+    /// reference to a shared field where `links` names one (K44).
+    SaveRule { revision: Option<i64>, name: Arc<str>, slug: Arc<str>, condition: Arc<str>, threshold: Arc<str>, consequence: Arc<str>, links: Links },
     /// Pause or resume the rule it is sent on, at `revision` (K60–K67): `SetRecurrencePaused`.
     PauseRule { revision: i64, paused: bool },
     /// Delete the rule it is sent on (K62–K66): `DeleteRecurrence`.
     DeleteRule,
+    /// A change the Cell answers with a receipt only: `what` names it (each tool's module names
+    /// its own, with the form it sends), `form` is a JSON object of what it needs. The Record it
+    /// changes is the one it is sent on.
+    Do { what: Arc<str>, form: J },
+}
+
+impl LifeAction {
+    /// A change named `what` with `form`.
+    pub fn change(what: &str, form: J) -> LifeAction {
+        LifeAction::Do { what: what.into(), form }
+    }
 }
 
 fn quoted(s: &str) -> String {
@@ -51,17 +74,41 @@ impl LifeAction {
                 format!(r#"{{"life":"work-log","id":{},"start":{},"end":{end}}}"#, quoted(id), quoted(start))
             }
             LifeAction::DeleteWorkLog { id } => format!(r#"{{"life":"work-log","id":{},"delete":true}}"#, quoted(id)),
-            LifeAction::SaveRule { revision, name, slug, condition, threshold, consequence } => {
-                let rev = revision.map_or_else(|| "null".to_string(), |r| format!("\"{r}\""));
-                format!(r#"{{"life":"save-rule","revision":{rev},"name":{},"slug":{},"condition":{},"threshold":{},"consequence":{}}}"#, quoted(name), quoted(slug), quoted(condition), quoted(threshold), quoted(consequence))
+            LifeAction::SaveRule { revision, name, slug, condition, threshold, consequence, links } => {
+                let links: Vec<J> = links.iter().map(|l| l.as_ref().map_or(J::Null, |l| json!([&*l.uid, l.revision]))).collect();
+                json!({ "life": "save-rule", "revision": revision, "name": &**name, "slug": &**slug, "condition": &**condition, "threshold": &**threshold, "consequence": &**consequence, "links": links }).to_string()
             }
             LifeAction::PauseRule { revision, paused } => format!(r#"{{"life":"pause-rule","revision":"{revision}","paused":{paused}}}"#),
             LifeAction::DeleteRule => r#"{"life":"delete-rule"}"#.to_string(),
+            LifeAction::Do { what, form } => json!({ "life": "do", "what": &**what, "form": form }).to_string(),
         }
     }
 
     /// The Life action an action's JSON names, if it is one (the adapter's side).
     pub fn parse(json: &str) -> Option<LifeAction> {
+        // The actions that carry a form or links are read whole; the others are flat.
+        if let Ok(v) = serde_json::from_str::<J>(json) {
+            let text = |k: &str| v.get(k).and_then(J::as_str).map(Arc::<str>::from);
+            match v.get("life").and_then(J::as_str) {
+                Some("do") => return Some(LifeAction::Do { what: text("what")?, form: v.get("form").filter(|f| f.is_object())?.clone() }),
+                Some("save-rule") => {
+                    let link = |i: usize| {
+                        let l = v.get("links")?.get(i)?;
+                        Some(Link { uid: l.get(0)?.as_str()?.into(), revision: l.get(1)?.as_i64()? })
+                    };
+                    return Some(LifeAction::SaveRule {
+                        revision: v.get("revision").and_then(J::as_i64),
+                        name: text("name")?,
+                        slug: text("slug")?,
+                        condition: text("condition")?,
+                        threshold: text("threshold")?,
+                        consequence: text("consequence")?,
+                        links: [link(0), link(1), link(2)],
+                    });
+                }
+                _ => {}
+            }
+        }
         let v: Fields = Fields::read(json)?;
         match v.get("life")? {
             Val::Str(k) if k == "timer" => match v.get("running")? {
@@ -80,17 +127,6 @@ impl LifeAction {
                     _ => return None,
                 };
                 Some(LifeAction::WorkLog { id: id.as_str().into(), start: start.as_str().into(), end })
-            }
-            Val::Str(k) if k == "save-rule" => {
-                let t = |key: &str| match v.get(key) {
-                    Some(Val::Str(s)) => Some(Arc::<str>::from(s.as_str())),
-                    _ => None,
-                };
-                let revision = match v.get("revision") {
-                    Some(Val::Str(r)) => Some(r.parse().ok()?),
-                    _ => None,
-                };
-                Some(LifeAction::SaveRule { revision, name: t("name")?, slug: t("slug")?, condition: t("condition")?, threshold: t("threshold")?, consequence: t("consequence")? })
             }
             Val::Str(k) if k == "pause-rule" => {
                 let (Some(Val::Str(r)), Some(Val::Bool(paused))) = (v.get("revision"), v.get("paused")) else { return None };
@@ -197,8 +233,9 @@ mod tests {
             LifeAction::WorkLog { id: "work.log:a\"b".into(), start: "2026-11-27T10:00:00-03:00".into(), end: None },
             LifeAction::WorkLog { id: "work.log:1".into(), start: "2026-11-27T10:00:00Z".into(), end: Some("2026-11-27T11:00:00Z".into()) },
             LifeAction::DeleteWorkLog { id: "work.log:1".into() },
-            LifeAction::SaveRule { revision: Some(7), name: "Pay".into(), slug: "pay".into(), condition: "@balance * freq(@weekly)".into(), threshold: ">0".into(), consequence: "@target: command(\"echo \\\"hi\\\"\")".into() },
-            LifeAction::SaveRule { revision: None, name: "".into(), slug: "".into(), condition: "1".into(), threshold: "always".into(), consequence: "@x".into() },
+            LifeAction::SaveRule { revision: Some(7), name: "Pay".into(), slug: "pay".into(), condition: "@balance * freq(@weekly)".into(), threshold: ">0".into(), consequence: "@target: command(\"echo \\\"hi\\\"\")".into(), links: [None, Some(Link { uid: "kf_1".into(), revision: 3 }), None] },
+            LifeAction::SaveRule { revision: None, name: "".into(), slug: "".into(), condition: "1".into(), threshold: "always".into(), consequence: "@x".into(), links: Default::default() },
+            LifeAction::change("karma.cancel-schedule", json!({ "revision": 4 })),
             LifeAction::PauseRule { revision: 3, paused: true },
             LifeAction::DeleteRule,
         ];

@@ -6,14 +6,25 @@
 //! several may be under way together; each answers by its own receipt, and a refusal keeps its draft
 //! open (or brings the rule back) with the reason. The table is one continuous list of fixed
 //! columns (K15, K17 changed). The Simulation panel ([`sim`], K86–K97) runs the unsaved rules as a
-//! run the user can Stop; pointing at a field shows its readings ([`hint`], K45, K48), each a run
-//! that follows the Cell's data. Suggestions, the execution line and the other panels (scheduled
-//! changes, commands, Ailuros) wait for the backend's live sources (DECISIONS LF-16).
+//! run the user can Stop; pointing at a field, or coming to it with the keyboard, shows what its
+//! tokens name and its readings ([`hint`], K45–K50), following the Cell's data; an editor offers
+//! suggestions and shared fields ([`suggest`], K36–K44). Below the rules, each built only while it
+//! is open: scheduled changes ([`schedules`]), the Simulation, a rule's history ([`history`]),
+//! commands ([`commands`]) and Ailuros device access with the firmware setup ([`ailuros`],
+//! [`firmware`]). The execution line (K3, K8) is a live row.
 
+pub mod ailuros;
+pub mod commands;
+pub mod firmware;
 pub mod hint;
+pub mod history;
+pub mod schedules;
 pub mod sim;
+pub mod suggest;
 
-use crate::actions::LifeAction;
+use crate::actions::{LifeAction, Link, Links};
+use crate::clock::Clock;
+use crate::form;
 use crate::queries::LifeQuery;
 use crate::runs::Proposal;
 use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
@@ -38,6 +49,42 @@ pub const MAX_FILTER_CHARS: usize = 256;
 const SLUG_REFUSAL: &str = "Use an optional lowercase slug with letters, numbers, hyphens or dots";
 /// Column widths (K15 changed: fixed, so a row never waits for the widest cell).
 const COLUMNS: [(&str, f32); 5] = [("Name", 150.0), ("Slug", 120.0), ("Condition", 270.0), ("Threshold", 90.0), ("Consequence", 210.0)];
+/// A named event that opens a Karma Castle with a prepared new rule (K133 changed): JSON text
+/// (`Arc<str>`) `{"name", "slug", "condition", "threshold", "consequence"}`. The Program opens it.
+pub const OPEN_RULE_DRAFT: &str = "open-rule-draft";
+/// A named event that opens a Karma Castle filtered on a text (`Arc<str>`): a habit's rule slug
+/// (K26, instinct's "Open Karma"). The Program opens it.
+pub const OPEN_KARMA: &str = "open-karma";
+/// The operations reported when a rule was saved, and when one was paused (K138).
+pub const OP_SAVE_RULE: &str = "save a rule";
+pub const OP_PAUSE_RULE: &str = "pause a rule";
+/// The most open edits saved with a castle (K135).
+pub const MAX_SAVED_EDITS: usize = 1_000;
+/// Whether Karma runs on this Cell (K3, K8): the live list [`LifeQuery::Rows`] of one row, whose
+/// `life_data` is `{"executing": bool, "reason": text or null, "failure": text or null,
+/// "retrying": bool}`, or `{"error": text or null}` when the Cell could not be asked.
+pub const EXECUTION: &str = "karma.execution";
+/// What the three field columns' info marks say (K12–K13).
+const ABOUT: [&str; 3] = [
+    "The condition calculates a quantity from numbers, record quantities and frequencies. For example, @balance * freq(@weekly) uses the balance when the weekly frequency fires. startup(@local-cell) is 1 when this Cell starts after boot and 0 otherwise.",
+    "The threshold decides whether the calculated quantity should trigger the consequence. Use >0 for positive values, >=10 for at least ten, !=0 for any nonzero value, or always.",
+    "The consequence chooses the record to change. @target sets its quantity to the calculated value; @target: command(\"…\") runs a command on that record.",
+];
+
+/// An open edit as it is saved with the castle (K135).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SavedEdit {
+    pub rule: RecordId,
+    pub revision: Option<i64>,
+    pub texts: [Arc<str>; 5],
+}
+
+/// The unsaved rules saved with the castle (K135): the new rule and every open edit.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SavedDrafts {
+    pub new: Option<[Arc<str>; 5]>,
+    pub edits: Vec<SavedEdit>,
+}
 
 /// The castle's settings, saved with the workspace (K26).
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -47,6 +94,13 @@ pub struct KarmaDef {
     pub filter: Arc<str>,
     /// The Simulation form (K135).
     pub sim: sim::SimForm,
+    /// The new rule and the open edits (K135); a castle opened with a prepared rule starts with
+    /// it here (K133).
+    pub drafts: SavedDrafts,
+    /// The open schedule editor (K135), as its draft's JSON.
+    pub schedule: Option<Arc<str>>,
+    /// The rule whose condition opens for editing once it arrives (K132); not saved.
+    pub focus_rule: Option<RecordId>,
 }
 
 /// A rule as its row says.
@@ -59,6 +113,8 @@ pub struct Rule {
     pub paused: bool,
     /// Condition, threshold, consequence.
     pub fields: [Arc<str>; 3],
+    /// The shared field behind each of the three (K33, K44).
+    pub links: Links,
 }
 
 impl Rule {
@@ -96,6 +152,29 @@ pub struct Draft {
     pub revision: Option<i64>,
     /// Sent and not yet answered.
     pub sent: bool,
+    /// The shared field each of the three fields was linked to from the suggestions (K44).
+    pub links: [Option<LinkOf>; 3],
+}
+
+/// A link to a shared field and the text it stands for: the field is saved as a reference while
+/// it still shows that text, and as a copy once it was changed (K44).
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkOf {
+    pub link: Link,
+    pub source: Arc<str>,
+}
+
+/// How the three fields of a draft are saved (K33, K44): a reference to the shared field a field
+/// was linked to while it shows that field's text, a reference to the rule's own field while it
+/// is unchanged, text otherwise.
+pub fn links_to_save(texts: &[Arc<str>; 5], linked: &[Option<LinkOf>; 3], rule: Option<&Rule>) -> Links {
+    std::array::from_fn(|i| {
+        let text = &texts[i + 2];
+        match &linked[i] {
+            Some(l) if l.source == *text => Some(l.link.clone()),
+            _ => rule.filter(|r| r.fields[i] == *text).and_then(|r| r.links[i].clone()),
+        }
+    })
 }
 
 /// Whether a slug is valid (K51): empty, or dot-separated parts of lowercase letters, digits and
@@ -139,12 +218,18 @@ pub enum Question {
 }
 
 struct Kept {
+    /// The castle's item: what its questions and runs belong to.
+    item: std::cell::Cell<ItemId>,
     sub: SubId,
+    /// The execution line's live row (K8).
+    exec_sub: SubId,
+    clock: Rc<Clock>,
     filter: Signal<Arc<str>>,
     selected: Signal<Rc<Vec<RecordId>>>,
     /// A new rule is being created (K27); its five texts, as typed.
     creating: Signal<bool>,
     new_texts: RefCell<[Arc<str>; 5]>,
+    new_links: RefCell<[Option<LinkOf>; 3]>,
     /// Counts the changes of the new rule's texts, for what follows them (the Simulation).
     new_rev: Signal<u32>,
     /// Open edits, by rule (K32).
@@ -160,6 +245,15 @@ struct Kept {
     sim: sim::Kept,
     /// The readings' hint, when one is waited for or shown.
     hint: hint::Kept,
+    /// The suggestions of the editor that has the keyboard.
+    suggest: suggest::Kept,
+    history: history::Kept,
+    schedules: schedules::Kept,
+    commands: commands::Kept,
+    ailuros: ailuros::Kept,
+    firmware: firmware::Kept,
+    /// The rule to open for editing once it arrives (K132).
+    focus_rule: std::cell::Cell<Option<RecordId>>,
 }
 
 /// The castles' kept state, by item.
@@ -175,29 +269,43 @@ impl std::fmt::Debug for Store {
 }
 
 impl Store {
-    fn kept(&self, w: &mut World, item: ItemId, def: &KarmaDef) -> Rc<Kept> {
+    fn kept(&self, w: &mut World, item: ItemId, def: &KarmaDef, clock: &Rc<Clock>) -> Rc<Kept> {
         self.kept.get_or_make(w, item, |w| Kept {
+            item: std::cell::Cell::new(item),
             sub: def.sub,
+            exec_sub: w.own_sub(),
+            clock: clock.clone(),
             filter: w.signal(def.filter.clone()),
             selected: w.signal(Rc::new(Vec::new())),
-            creating: w.signal(false),
-            new_texts: RefCell::new(Default::default()),
+            creating: w.signal(def.drafts.new.is_some()),
+            new_texts: RefCell::new(def.drafts.new.clone().unwrap_or_default()),
+            new_links: RefCell::new(Default::default()),
             new_rev: w.signal(0),
-            drafts: w.signal(Rc::new(Vec::new())),
+            drafts: w.signal(Rc::new(def.drafts.edits.iter().take(MAX_SAVED_EDITS).map(|e| (e.rule, Draft { texts: e.texts.clone(), revision: e.revision, sent: false, links: Default::default() })).collect())),
             editing: w.signal(None),
             question: w.signal(None),
             status: w.signal(Arc::<str>::from("")),
             hidden: w.signal(Rc::new(Vec::new())),
             filter_text: RefCell::new(def.filter.clone()),
             sim: sim::Kept::new(w, &def.sim),
-            hint: hint::Kept::default(),
+            hint: hint::Kept::new(w),
+            suggest: suggest::Kept::new(w),
+            history: history::Kept::new(w),
+            schedules: schedules::Kept::new(w, def.schedule.as_deref()),
+            commands: commands::Kept::new(w),
+            ailuros: ailuros::Kept::new(w),
+            firmware: firmware::Kept::new(w),
+            focus_rule: std::cell::Cell::new(def.focus_rule),
         })
     }
 
-    /// The settings to save (K26, K135).
+    /// The settings to save (K26, K135): the filter, the Simulation form, the new rule, every
+    /// open edit and the open schedule editor.
     pub fn settings(&self, w: &World, item: ItemId) -> Option<KarmaDef> {
         let k = self.kept.get(w, item)?;
-        Some(KarmaDef { sub: k.sub, filter: w.peek(k.filter)?, sim: k.sim.form(w) })
+        let new = w.peek(k.creating).unwrap_or(false).then(|| k.new_texts.borrow().clone());
+        let edits = w.peek(k.drafts).map(|d| d.iter().take(MAX_SAVED_EDITS).map(|(rule, d)| SavedEdit { rule: *rule, revision: d.revision, texts: d.texts.clone() }).collect()).unwrap_or_default();
+        Some(KarmaDef { sub: k.sub, filter: w.peek(k.filter)?, sim: k.sim.form(w), drafts: SavedDrafts { new, edits }, schedule: k.schedules.saved(w), focus_rule: None })
     }
 
     pub fn forget(&self, w: &mut World, item: ItemId) {
@@ -212,6 +320,16 @@ struct Fields {
     revision: Option<FieldId>,
     state: Option<FieldId>,
     fields: [Option<FieldId>; 3],
+    links: Option<FieldId>,
+}
+
+/// A rule's shared fields from its row's `karma_links` (`[[uid, revision], …]`, by field).
+fn links_of(text: &str) -> Links {
+    let v: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
+    std::array::from_fn(|i| {
+        let l = v.get(i)?;
+        Some(Link { uid: l.get(0)?.as_str()?.into(), revision: l.get(1)?.as_i64()? })
+    })
 }
 
 fn rules(w: &mut World, sub: SubId, f: Fields, hidden: &[RecordId]) -> Vec<Rule> {
@@ -238,6 +356,7 @@ fn rules(w: &mut World, sub: SubId, f: Fields, hidden: &[RecordId]) -> Vec<Rule>
                 revision,
                 paused: &*text(w, r, f.state) == "paused",
                 fields: [text(w, r, f.fields[0]), text(w, r, f.fields[1]), text(w, r, f.fields[2])],
+                links: links_of(&text(w, r, f.links)),
             })
         })
         .collect()
@@ -250,7 +369,41 @@ fn say(w: &mut World, k: &Kept, msg: impl Into<Arc<str>>) {
 /// A refusal's plain reason (K142 changed): without the backend's "conflict: ", "forbidden: " or
 /// "store: " in front.
 pub fn plain(reason: &str) -> &str {
-    ["conflict: ", "forbidden: ", "store: "].iter().find_map(|p| reason.strip_prefix(p)).unwrap_or(reason)
+    form::plain(reason)
+}
+
+/// The execution line's text (K8) from its row's data; before the first answer: "Checking Karma
+/// execution…".
+pub fn execution_line(data: Option<&serde_json::Value>) -> String {
+    let Some(d) = data else { return "Checking Karma execution…".into() };
+    if d.get("error").is_some() {
+        return match d.get("error").and_then(|e| e.as_str()) {
+            Some(m) => format!("Could not check Karma execution: {}", plain(m)),
+            None => "Could not check Karma execution.".into(),
+        };
+    }
+    if let Some(m) = d.get("failure").and_then(|f| f.as_str()) {
+        return format!("Karma {}: {m}", if form::jbool(d, "retrying") { "is retrying" } else { "stopped" });
+    }
+    if form::jbool(d, "executing") {
+        return "Karma is running on this Cell.".into();
+    }
+    format!("Karma is not running: {}. Check My devices and Karma authority.", d.get("reason").and_then(|r| r.as_str()).unwrap_or("Execution is unavailable"))
+}
+
+/// Records which shared field a draft's field was linked to (K44); `None`: an element was put in,
+/// so the field is a copy.
+fn set_link(w: &mut World, k: &Kept, target: suggest::Target, link: Option<LinkOf>) {
+    match target {
+        suggest::Target::New(i) => k.new_links.borrow_mut()[i] = link,
+        suggest::Target::Edit(rule, i) => {
+            let mut v = (*w.peek(k.drafts).unwrap_or_default()).clone();
+            if let Some((_, d)) = v.iter_mut().find(|(r, _)| *r == rule) {
+                d.links[i] = link;
+                w.set(k.drafts, Rc::new(v));
+            }
+        }
+    }
 }
 
 /// The unsaved rules (K88): the new rule, then every open edit, each as it would be saved.
@@ -268,13 +421,15 @@ fn proposals(w: &mut World, k: &Kept) -> Vec<Proposal> {
 }
 
 /// The builder of a Karma Castle item.
-pub fn karma(store: Rc<Store>, def: KarmaDef) -> Builder {
+pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
-        let k = store.kept(w, item, &def);
+        let k = store.kept(w, item, &def, &clock);
         let sub = k.sub;
-        let f = Fields { name: w.schema.id("name"), slug: w.schema.id("slug"), revision: w.schema.id("revision"), state: w.schema.id("rule_state"), fields: [w.schema.id("karma_condition"), w.schema.id("karma_threshold"), w.schema.id("karma_consequence")] };
-        let fields: Vec<FieldId> = [f.name, f.slug, f.revision, f.state, f.fields[0], f.fields[1], f.fields[2]].into_iter().flatten().collect();
+        let f = Fields { name: w.schema.id("name"), slug: w.schema.id("slug"), revision: w.schema.id("revision"), state: w.schema.id("rule_state"), fields: [w.schema.id("karma_condition"), w.schema.id("karma_threshold"), w.schema.id("karma_consequence")], links: w.schema.id("karma_links") };
+        let fields: Vec<FieldId> = [f.name, f.slug, f.revision, f.state, f.fields[0], f.fields[1], f.fields[2], f.links].into_iter().flatten().collect();
         w.open_query(item, sub, LifeQuery::KarmaRules.to_query(), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
+        // The execution line's row (K8 changed): pushed when it changes, nothing asked at rest.
+        form::open_rows(w, item, k.exec_sub, EXECUTION, "");
         let k1 = k.clone();
         let all = w.memo(move |w| {
             let hidden = w.get(k1.hidden);
@@ -300,7 +455,23 @@ pub fn karma(store: Rc<Store>, def: KarmaDef) -> Builder {
         let earlier = sim::follow(w, &sim);
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
         look::block_input(w, col);
-        header(w, col, &k, shown);
+        header(w, col, &k, shown, all);
+        // The execution line (K3, K8).
+        let k8 = k.clone();
+        let exec = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), move |w| {
+            let row = form::rows(w, k8.exec_sub).into_iter().next();
+            execution_line(row.as_ref().map(|r| &*r.data)).into()
+        });
+        w.semantics(exec, Semantics { role: Role::Label, name: Some("Karma execution".into()), live: Some(Live::Polite), ..Default::default() });
+        // A rule another tool asked for opens its condition once it arrives (K132).
+        let k9 = k.clone();
+        w.effect(move |w| {
+            let Some(want) = k9.focus_rule.get() else { return };
+            let Some(r) = w.read(all).iter().find(|r| r.id == want).cloned() else { return };
+            k9.focus_rule.set(None);
+            let k = k9.clone();
+            w.untrack(|w| open_edit(w, &k, &r, 2));
+        });
         // The question (K60–K63).
         let q = look::column(w, col, 4.0);
         let k4 = k.clone();
@@ -330,19 +501,54 @@ pub fn karma(store: Rc<Store>, def: KarmaDef) -> Builder {
             w.untrack(|w| creating_row(w, new_row, &k));
         });
         table(w, col, &k, shown);
-        // The panels, below the rules (K4); each is built only while it is open (K144 changed).
-        let k7 = k.clone();
+        // The panels, below the rules in one area that scrolls (K4): scheduled changes, the
+        // Simulation, a rule's history, commands, Ailuros. Each is built only while it is open
+        // (K144 changed), in its own place, so the order holds whichever opens first.
+        let panels = w.node(col, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)).gap(8.0).scroll_y(), Visual::NONE);
+        let k10 = k.clone();
+        let any = w.memo(move |w| w.get(k10.sim.open) || w.get(k10.schedules.open) || w.get(k10.commands.open) || w.get(k10.ailuros.open) || w.get(k10.history.rule).is_some());
         w.effect(move |w| {
-            if !w.get(k7.sim.open) {
-                return;
-            }
-            let sim = sim.clone();
-            w.untrack(|w| sim::panel(w, col, &sim, earlier));
+            let h = if w.read(any) { Sizing::Fill(1.4) } else { Sizing::Fixed(0.0) };
+            w.set_layout(panels, LayoutStyle::column().w(Sizing::Fill(1.0)).h(h).gap(8.0).scroll_y());
+        });
+        let cx = Rc::new(Panels { item, k: k.clone(), all });
+        let c = cx.clone();
+        form::part(w, panels, 0.0, { let k = k.clone(); move |w| w.get(k.schedules.open).then_some(()) }, move |w, slot, ()| schedules::panel(w, slot, &c));
+        let k7 = k.clone();
+        form::part(w, panels, 0.0, move |w| w.get(k7.sim.open).then_some(()), move |w, slot, ()| sim::panel(w, slot, &sim, earlier));
+        let c = cx.clone();
+        form::part(w, panels, 0.0, { let k = k.clone(); move |w| w.get(k.history.rule) }, move |w, slot, rule| history::panel(w, slot, &c, rule));
+        let c = cx.clone();
+        form::part(w, panels, 0.0, { let k = k.clone(); move |w| w.get(k.commands.open).then_some(()) }, move |w, slot, ()| commands::panel(w, slot, &c));
+        let c = cx.clone();
+        form::part(w, panels, 0.0, { let k = k.clone(); move |w| w.get(k.ailuros.open).then_some(()) }, move |w, slot, ()| {
+            ailuros::panel(w, slot, &c);
+            firmware::panel(w, slot, &c);
         });
     })
 }
 
-fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
+/// What the panels below the rules share with the castle.
+struct Panels {
+    item: ItemId,
+    k: Rc<Kept>,
+    /// The saved rules.
+    all: lince_content::reactive::Memo<Rc<Vec<Rule>>>,
+}
+
+/// A header button that opens and closes a panel (K2): it says whether its panel is open.
+fn panel_button(w: &mut World, row: NodeIdx, name: &'static str, open: Signal<bool>) {
+    let b = look::button(w, row, name, move |w| {
+        let now = w.peek(open).unwrap_or(false);
+        w.set(open, !now);
+    });
+    w.effect(move |w| {
+        let on = w.get(open);
+        w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), expanded: Some(on), ..Default::default() });
+    });
+}
+
+fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::reactive::Memo<Rc<Vec<Rule>>>, shown_all: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
     let row = look::row(w, col, 8.0);
     let title = w.label(row, LayoutStyle::default(), look::text(18.0, INK), "Karma");
     w.semantics(title, Semantics { role: Role::Label, name: Some("Karma".into()), ..Default::default() });
@@ -362,13 +568,14 @@ fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::react
                 look::button(w, controls, "Cancel", move |w| cancel(w, &k3));
             } else if editing {
                 let k2 = k.clone();
-                look::button(w, controls, "Save", move |w| save_all(w, &k2));
+                look::button(w, controls, "Save", move |w| save_all(w, &k2, shown_all));
                 let k3 = k.clone();
                 look::button(w, controls, "Cancel", move |w| cancel(w, &k3));
             } else {
                 let k2 = k.clone();
                 let plus = look::button(w, controls, "+", move |w| {
                     *k2.new_texts.borrow_mut() = Default::default();
+                    *k2.new_links.borrow_mut() = Default::default();
                     w.set(k2.creating, true);
                     w.set(k2.question, None);
                 });
@@ -386,6 +593,9 @@ fn header(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::react
     // The tool buttons (K2), then the filter (K25), saved with the castle (K26).
     let spacer = w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
     let _ = spacer;
+    panel_button(w, row, "Scheduled changes", k.schedules.open);
+    panel_button(w, row, "Commands", k.commands.open);
+    panel_button(w, row, "Ailuros", k.ailuros.open);
     sim::button(w, row, k);
     let initial = k.filter_text.borrow().clone();
     let filter = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(200.0)).pad(4.0), "Filter rules", &initial, MAX_FILTER_CHARS);
@@ -416,9 +626,16 @@ fn headings(w: &mut World, col: NodeIdx, k: &Rc<Kept>, shown: lince_content::rea
         }
     });
     w.set_layout(all, LayoutStyle::default().fixed(29.0, 24.0));
-    for (name, width) in COLUMNS {
-        let l = w.label(row, LayoutStyle::default().w(Sizing::Fixed(width)), look::text(look::SMALL, MUTED), name);
+    for (c, (name, width)) in COLUMNS.into_iter().enumerate() {
+        let cell = w.node(row, NodeKind::Box, LayoutStyle::row().w(Sizing::Fixed(width)).gap(4.0).align(Align::Start, Align::Centre), Visual::NONE);
+        let l = w.label(cell, LayoutStyle::default(), look::text(look::SMALL, MUTED), name);
         w.semantics(l, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+        // K12–K13: the three field columns say what they are for.
+        if c >= 2 {
+            let mark = w.label(cell, LayoutStyle::default().pad(1.0), look::text(10.0, MUTED), "ⓘ");
+            look::make_button(w, mark, Some(format!("About {name}").into()), |_w| {});
+            look::tip(w, mark, ABOUT[c - 2], false);
+        }
     }
 }
 
@@ -433,6 +650,9 @@ fn creating_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
         let label = if i < 2 { format!("{name} (optional)") } else { name.to_string() };
         let f = look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(width)).pad(3.0), name, &texts[i], max);
         look::tip(w, f, &label, false);
+        if i >= 2 {
+            suggest::attach(w, k, f, i - 2, suggest::Target::New(i - 2));
+        }
         let k2 = k.clone();
         // Each field keeps its own text (five effects writing one signal in a turn would each
         // start from the same stale draft).
@@ -452,12 +672,13 @@ fn create(w: &mut World, k: &Rc<Kept>) {
     if !w.peek(k.creating).unwrap_or(false) {
         return;
     }
-    let d = Draft { texts: k.new_texts.borrow().clone(), revision: None, sent: false };
+    let d = Draft { texts: k.new_texts.borrow().clone(), revision: None, sent: false, links: k.new_links.borrow().clone() };
     if let Err(e) = check(&d) {
         return say(w, k, e);
     }
     let t = |i: usize| Arc::from(d.texts[i].trim());
-    let id = w.action(None, &LifeAction::SaveRule { revision: None, name: t(0), slug: t(1), condition: d.texts[2].clone(), threshold: t(3), consequence: d.texts[4].clone() }.json());
+    let links = links_to_save(&d.texts, &d.links, None);
+    let id = w.action(None, &LifeAction::SaveRule { revision: None, name: t(0), slug: t(1), condition: d.texts[2].clone(), threshold: t(3), consequence: d.texts[4].clone(), links }.json());
     say(w, k, "Saving…");
     let k = k.clone();
     w.on_receipt(id, move |w, result| {
@@ -468,6 +689,7 @@ fn create(w: &mut World, k: &Rc<Kept>) {
             Ok(()) => {
                 w.set(k.creating, false);
                 say(w, &k, "");
+                w.report_operation(k.item.get(), OP_SAVE_RULE);
             }
             Err(reason) => say(w, &k, plain(&reason)),
         }
@@ -475,14 +697,16 @@ fn create(w: &mut World, k: &Rc<Kept>) {
 }
 
 /// "Save": every open edit at once, each closing when it is saved (K52–K54 changed).
-fn save_all(w: &mut World, k: &Rc<Kept>) {
+fn save_all(w: &mut World, k: &Rc<Kept>, all: lince_content::reactive::Memo<Rc<Vec<Rule>>>) {
     let drafts = w.peek(k.drafts).unwrap_or_default();
+    let saved = w.untrack(|w| w.read(all));
     for (rule, d) in drafts.iter().filter(|(_, d)| !d.sent) {
         if let Err(e) = check(d) {
             return say(w, k, e);
         }
         let t = |i: usize| Arc::from(d.texts[i].trim());
-        let id = w.action(Some(*rule), &LifeAction::SaveRule { revision: d.revision, name: t(0), slug: t(1), condition: d.texts[2].clone(), threshold: t(3), consequence: d.texts[4].clone() }.json());
+        let links = links_to_save(&d.texts, &d.links, saved.iter().find(|r| r.id == *rule));
+        let id = w.action(Some(*rule), &LifeAction::SaveRule { revision: d.revision, name: t(0), slug: t(1), condition: d.texts[2].clone(), threshold: t(3), consequence: d.texts[4].clone(), links }.json());
         mark_sent(w, k, *rule, true);
         let (k2, rule) = (k.clone(), *rule);
         w.on_receipt(id, move |w, result| {
@@ -497,6 +721,7 @@ fn save_all(w: &mut World, k: &Rc<Kept>) {
                     if w.peek(k2.editing).flatten().is_some_and(|(r, _)| r == rule) {
                         w.set(k2.editing, None);
                     }
+                    w.report_operation(k2.item.get(), OP_SAVE_RULE);
                 }
                 Err(reason) => {
                     mark_sent(w, &k2, rule, false);
@@ -518,6 +743,7 @@ fn mark_sent(w: &mut World, k: &Kept, rule: RecordId, sent: bool) {
 
 /// "Cancel" (K30): the new rule and every open edit go, and the status clears.
 fn cancel(w: &mut World, k: &Kept) {
+    *k.new_links.borrow_mut() = Default::default();
     w.set(k.creating, false);
     w.set(k.drafts, Rc::new(Vec::new()));
     w.set(k.editing, None);
@@ -548,6 +774,7 @@ fn question_row(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, all: lince_content
 fn confirm(w: &mut World, k: &Rc<Kept>, q: &Question, rules: &[Rule]) {
     w.set(k.question, None);
     let send = |w: &mut World, rule: &Rule, action: LifeAction, hide: bool| {
+        let pausing = matches!(action, LifeAction::PauseRule { paused: true, .. });
         let id = w.action(Some(rule.id), &action.json());
         if hide {
             let mut h = (*w.peek(k.hidden).unwrap_or_default()).clone();
@@ -559,11 +786,15 @@ fn confirm(w: &mut World, k: &Rc<Kept>, q: &Question, rules: &[Rule]) {
             if !w.rt_ref().signal_alive(k2.status.id) {
                 return;
             }
-            if let Err(reason) = result {
-                let mut h = (*w.peek(k2.hidden).unwrap_or_default()).clone();
-                h.retain(|r| *r != rid);
-                w.set(k2.hidden, Rc::new(h));
-                say(w, &k2, plain(&reason));
+            match result {
+                Ok(()) if pausing => w.report_operation(k2.item.get(), OP_PAUSE_RULE),
+                Ok(()) => {}
+                Err(reason) => {
+                    let mut h = (*w.peek(k2.hidden).unwrap_or_default()).clone();
+                    h.retain(|r| *r != rid);
+                    w.set(k2.hidden, Rc::new(h));
+                    say(w, &k2, plain(&reason));
+                }
             }
         });
     };
@@ -657,7 +888,7 @@ fn rule_row(w: &mut World, row: NodeIdx, k: &Rc<Kept>, r: Rule) {
         let k5 = k.clone();
         let r5 = r.clone();
         look::make_button(w, cell, Some(format!("Edit {} for {label}", what[c]).into()), move |w| {
-            hint::hide(w, &k5, None);
+            hint::hide(w, &k5, None, None);
             open_edit(w, &k5, &r5, c);
         });
     }
@@ -671,6 +902,10 @@ fn rule_row(w: &mut World, row: NodeIdx, k: &Rc<Kept>, r: Rule) {
     let k4 = k.clone();
     let (pause_name, q) = if r.paused { ("Resume rule", Question::Resume(id)) } else { ("Pause rule", Question::Pause(vec![id])) };
     look::button(w, row, pause_name, move |w| w.set(k4.question, Some(q.clone())));
+    // K68 changed: each rule's row opens its history.
+    let k6 = k.clone();
+    let hist = look::button(w, row, "History", move |w| history::open(w, &k6, id));
+    w.semantics(hist, Semantics { role: Role::Button, name: Some(format!("History of {label}").into()), ..Default::default() });
     let k5 = k.clone();
     let del = look::button(w, row, "×", move |w| w.set(k5.question, Some(Question::Delete(vec![id]))));
     w.semantics(del, Semantics { role: Role::Button, name: Some(format!("Delete {label}").into()), ..Default::default() });
@@ -719,9 +954,9 @@ fn cell_text(w: &mut World, cell: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize, dra
     });
     if c >= 2 {
         // Pointing at a field shows its readings (K45, K48); they stop with the cell's text.
-        hint::attach(w, cell, label, k, r.id);
+        hint::attach(w, cell, label, k, r.id, c - 2);
         let k2 = k.clone();
-        w.on_cleanup(move |w| hint::hide(w, &k2, Some(cell)));
+        w.on_cleanup(move |w| hint::hide(w, &k2, Some(cell), None));
     }
 }
 
@@ -732,6 +967,9 @@ fn cell_editor(w: &mut World, cell: NodeIdx, k: &Rc<Kept>, r: &Rule, c: usize) {
     let max = if c < 2 { MAX_NAME_BYTES } else { MAX_FIELD_BYTES };
     let f = look::input(w, cell, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(2.0), "Edit", &text, max);
     w.set_focus(Some(f));
+    if c >= 2 {
+        suggest::attach(w, k, f, c - 2, suggest::Target::Edit(id, c - 2));
+    }
     let k2 = k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(f).map(|(t, _)| t).unwrap_or_default();
@@ -754,7 +992,7 @@ fn open_edit(w: &mut World, k: &Rc<Kept>, r: &Rule, c: usize) {
     }
     let mut v = (*w.peek(k.drafts).unwrap_or_default()).clone();
     if !v.iter().any(|(x, _)| *x == r.id) {
-        v.push((r.id, Draft { texts: [r.name.clone(), r.slug.clone(), r.fields[0].clone(), r.fields[1].clone(), r.fields[2].clone()], revision: Some(r.revision), sent: false }));
+        v.push((r.id, Draft { texts: [r.name.clone(), r.slug.clone(), r.fields[0].clone(), r.fields[1].clone(), r.fields[2].clone()], revision: Some(r.revision), sent: false, links: Default::default() }));
         w.set(k.drafts, Rc::new(v));
     }
     w.set(k.editing, Some((r.id, c)));
@@ -773,7 +1011,7 @@ mod tests {
         assert_eq!(check_threshold("always"), Ok(()));
         assert_eq!(check_threshold("maybe"), Err("cannot read that condition: `maybe` is not a gate".into()));
         assert_eq!(check_threshold(">x"), Err("cannot read that condition: `>x` has no number".into()));
-        let mut d = Draft { texts: [Arc::from("Pay"), Arc::from("Pay"), Arc::from("1"), Arc::from(">0"), Arc::from("@x")], revision: None, sent: false };
+        let mut d = Draft { texts: [Arc::from("Pay"), Arc::from("Pay"), Arc::from("1"), Arc::from(">0"), Arc::from("@x")], revision: None, sent: false, links: Default::default() };
         assert_eq!(check(&d), Err(SLUG_REFUSAL.into()));
         d.texts[1] = Arc::from("pay");
         assert_eq!(check(&d), Ok(()));
@@ -792,8 +1030,37 @@ mod tests {
 
     #[test]
     fn the_filter_matches_names_slugs_and_fields() {
-        let r = Rule { id: 1, name: "Weekly pay".into(), slug: "pay".into(), revision: 1, paused: false, fields: ["@balance * freq(@weekly)".into(), ">0".into(), "@savings".into()] };
+        let r = Rule { id: 1, name: "Weekly pay".into(), slug: "pay".into(), revision: 1, paused: false, fields: ["@balance * freq(@weekly)".into(), ">0".into(), "@savings".into()], links: Default::default() };
         assert!(r.matches("  WEEKLY ") && r.matches("savings") && r.matches("y p") && !r.matches("rent"));
         assert_eq!(&*r.label(), "Weekly pay");
+    }
+
+    #[test]
+    fn an_unchanged_field_keeps_its_link_and_a_changed_one_is_a_copy() {
+        let link = |uid: &str| Link { uid: uid.into(), revision: 2 };
+        let r = Rule { id: 1, name: "Pay".into(), slug: "pay".into(), revision: 1, paused: false, fields: ["@balance".into(), ">0".into(), "@savings".into()], links: links_of(r#"[["kf_c", 2], null, ["kf_q", 2]]"#) };
+        assert_eq!(r.links, [Some(link("kf_c")), None, Some(link("kf_q"))]);
+        let texts = |c: &str| [Arc::from("Pay"), Arc::from("pay"), Arc::from(c), Arc::from(">0"), Arc::from("@savings")];
+        // K33: an edit that leaves a field alone saves it as the reference it was.
+        assert_eq!(links_to_save(&texts("@balance"), &Default::default(), Some(&r)), [Some(link("kf_c")), None, Some(link("kf_q"))]);
+        assert_eq!(links_to_save(&texts("@balance * 2"), &Default::default(), Some(&r)), [None, None, Some(link("kf_q"))], "a changed field is text");
+        // K44: a field linked from the suggestions is that field's reference while it shows its text.
+        let chosen = [Some(LinkOf { link: link("kf_x"), source: "@stock".into() }), None, None];
+        assert_eq!(links_to_save(&texts("@stock"), &chosen, Some(&r))[0], Some(link("kf_x")));
+        assert_eq!(links_to_save(&texts("@stock + 1"), &chosen, Some(&r))[0], None, "typing in a linked field makes it a copy");
+        assert_eq!(links_to_save(&texts("@balance"), &Default::default(), None), [None, None, None], "a new rule's fields are text");
+    }
+
+    #[test]
+    fn the_execution_line_says_whether_karma_runs() {
+        use serde_json::json;
+        assert_eq!(execution_line(None), "Checking Karma execution…");
+        assert_eq!(execution_line(Some(&json!({"executing": true}))), "Karma is running on this Cell.");
+        assert_eq!(execution_line(Some(&json!({"executing": false, "reason": "Karma is stopped on this Cell"}))), "Karma is not running: Karma is stopped on this Cell. Check My devices and Karma authority.");
+        assert_eq!(execution_line(Some(&json!({"executing": false}))), "Karma is not running: Execution is unavailable. Check My devices and Karma authority.");
+        assert_eq!(execution_line(Some(&json!({"executing": true, "failure": "disk full", "retrying": true}))), "Karma is retrying: disk full");
+        assert_eq!(execution_line(Some(&json!({"failure": "disk full", "retrying": false}))), "Karma stopped: disk full");
+        assert_eq!(execution_line(Some(&json!({"error": "forbidden: organ:read"}))), "Could not check Karma execution: organ:read");
+        assert_eq!(execution_line(Some(&json!({"error": null}))), "Could not check Karma execution.");
     }
 }

@@ -14,7 +14,9 @@
 //! | [`civil`] | civil time without a zone database; the countdown text |
 //! | [`draw`] | curves as strokes, joints closed at any zoom |
 //! | [`castle`] | the Time Castle: its face, schedule, countdowns, work timer and time limits |
-//! | [`karma`] | the Karma Castle: its rule table and its Simulation panel |
+//! | [`karma`] | the Karma Castle: its rule table and its panels |
+//! | [`frequency`] | the Frequency Castle: the shared frequencies and their form |
+//! | [`form`] | what panels share: kept form texts, questions asked of the Cell, live lists |
 //! | [`queries`], [`actions`], [`runs`] | the typed contract with the Program's adapter |
 //!
 //! The Program installs the tools once ([`Life::install`]).
@@ -24,14 +26,17 @@ pub mod castle;
 pub mod civil;
 pub mod clock;
 pub mod draw;
+pub mod form;
+pub mod frequency;
 pub mod karma;
 pub mod queries;
 pub mod runs;
 
 /// Fields the tools read beyond the Program's Record fields, by name: the Program's catalogue must
-/// name them (`05x`: Content never hard-codes an id). Life's range there is 80–99, in this order:
-/// the work fields (shared with the Record view), then the Time Castle's Schedule rows.
-pub const FIELDS: [&str; 17] = [
+/// name them (`05x`: Content never hard-codes an id). Life's range there is 80–139, in this order:
+/// the work fields (shared with the Record view), the Time Castle's Schedule rows, the Karma
+/// rules, and `life_data`: the JSON text of a live list's row (`queries::LifeQuery::Rows`).
+pub const FIELDS: [&str; 19] = [
     "estimate_min",
     "spent_seconds",
     "running_since",
@@ -49,6 +54,8 @@ pub const FIELDS: [&str; 17] = [
     "karma_condition",
     "karma_threshold",
     "karma_consequence",
+    "karma_links",
+    "life_data",
 ];
 
 use lince_content::bus::RecordId;
@@ -68,8 +75,10 @@ use std::sync::Arc;
 pub enum Kind {
     /// The Time Castle (TC1–TC106), with its stopwatch (WT).
     TimeCastle(castle::CastleDef),
-    /// The Karma Castle (K1–K144: the rule table and the Simulation panel so far).
+    /// The Karma Castle (K1–K144).
     Karma(karma::KarmaDef),
+    /// The Frequency Castle (F1–F62).
+    Frequency(frequency::FrequencyDef),
 }
 
 /// A row a host builds for a Record (the Record view's work timer and work log).
@@ -85,6 +94,7 @@ struct Shared {
     zones: Rc<RefCell<Rc<dyn Zones>>>,
     castles: Rc<castle::Store>,
     karmas: Rc<karma::Store>,
+    frequencies: Rc<frequency::Store>,
 }
 
 /// The installed tools and the state they keep apart from their rows.
@@ -107,7 +117,7 @@ impl Life {
         let scope = w.new_scope_in(root);
         let clock = w.within(scope, clock::Clock::new);
         let zones: Rc<RefCell<Rc<dyn Zones>>> = Rc::new(RefCell::new(Rc::new(UtcOnly)));
-        Life { shared: Rc::new(Shared { scope, clock, zones, castles: Rc::new(castle::Store::default()), karmas: Rc::new(karma::Store::default()) }) }
+        Life { shared: Rc::new(Shared { scope, clock, zones, castles: Rc::new(castle::Store::default()), karmas: Rc::new(karma::Store::default()), frequencies: Rc::new(frequency::Store::default()) }) }
     }
 
     /// The shared second (a test replaces its wall clock with [`clock::Clock::set_source`]).
@@ -125,7 +135,8 @@ impl Life {
     pub fn builder(&self, kind: Kind) -> Builder {
         match kind {
             Kind::TimeCastle(def) => castle::castle(self.shared.castles.clone(), self.shared.clock.clone(), self.shared.zones.clone(), def),
-            Kind::Karma(def) => karma::karma(self.shared.karmas.clone(), def),
+            Kind::Karma(def) => karma::karma(self.shared.karmas.clone(), self.shared.clock.clone(), def),
+            Kind::Frequency(def) => frequency::frequency(self.shared.frequencies.clone(), self.shared.clock.clone(), def),
         }
     }
 
@@ -145,10 +156,16 @@ impl Life {
         self.shared.karmas.settings(w, item)
     }
 
+    /// A Frequency Castle's settings to save with the workspace (F56).
+    pub fn frequency_settings(&self, w: &World, item: ItemId) -> Option<frequency::FrequencyDef> {
+        self.shared.frequencies.settings(w, item)
+    }
+
     /// An item was closed: its kept state goes (TC101). The Program then removes the item.
     pub fn close(&self, w: &mut World, item: ItemId) {
         self.shared.castles.forget(w, item);
         self.shared.karmas.forget(w, item);
+        self.shared.frequencies.forget(w, item);
     }
 
     /// The Record view's "Work timer" row (WT3), for the Record tools' host slot.

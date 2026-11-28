@@ -1,0 +1,457 @@
+//! Ailuros: installing and connecting an ESP's firmware (K117–K131), below the device list — find
+//! the USB device, create and compile a firmware project, install it, enrol its key, prepare its
+//! Signal, provision its Wi-Fi and destination, enable its access.
+//!
+//! Every step is one question to the Program ([`FIRMWARE`], K126 changed): local hardware and
+//! project work runs there, off the interaction threads, one step at a time; "Cancel local
+//! operation" stops it. The step's answer says what the status line reads and what the form
+//! learns (the ports found, the probed chip, the inspected firmware, the compiled artifact), which
+//! this form keeps and gives back to the later steps that need it. The Wi-Fi password travels only
+//! with "Provision and enable" and is never saved. Other tools are opened through named events
+//! (K120, K131 changed).
+
+use super::{Kept as Castle, Panels, plain};
+use crate::form::{self, Asked, Latest, Texts};
+use crate::runs::Ask;
+use lince_content::reactive::{RtExt, Signal};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::world::World;
+use lince_controls::look::{self, MUTED};
+use serde_json::{Value as J, json};
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// One step of the firmware setup. The form is `{"op", "port", "project", "values": {the form's
+/// texts by [`KEYS`]}, "probe", "identity", "artifact" (what earlier steps answered, as given),
+/// "device": {"revision", "data"} (the selected device's row), "confirmed_pins": bool}`, and for
+/// "export" its `"board"`; `"password"` only for "provision".
+///
+/// `op` is one of "boards", "ports", "probe", "profile", "inspect", "usb-setup", "export",
+/// "compile", "flash", "enroll" (which also prepares the Signal), "prepare", "provision" (which
+/// also enables the device's access), "status", "confirm-pins".
+///
+/// The answer is an object of what the form learns, each key optional: `"status"` (the status
+/// line), `"boards": [{"id", "label"}]`, `"ports": [path]`, `"probe"`, `"identity"` (null: forget
+/// it), `"artifact"`, `"pins"` (the profile's pin map, as JSON text), `"workflow"`,
+/// `"confirmed_pins"`, `"password_written"` (the password a confirmed write used) and `"selected":
+/// {"id" (Content's Record id, text), "revision", "data"}`.
+pub const FIRMWARE: &str = "karma.firmware";
+/// "Edit firmware" and "Firmware resources" (K120 changed): a named event with the file's path
+/// (`Arc<str>`); the Program opens it in an editor.
+pub const OPEN_FILE: &str = "open-file";
+/// "Open Video Castle" (K131 changed): a named event with the selected device's Signal (`u64`).
+pub const OPEN_SIGNAL_VIDEO: &str = "open-signal-video";
+/// "Choose project folder" (K120 changed): a named event with the castle's item (`u64`); the
+/// Program's folder chooser answers with [`FOLDER_CHOSEN`].
+pub const CHOOSE_FOLDER: &str = "choose-folder";
+/// A chosen folder, as JSON text (`Arc<str>`): `{"for": the item, "path"}`.
+pub const FOLDER_CHOSEN: &str = "folder-chosen";
+
+/// The form's texts, in order, and the key each travels under.
+pub const KEYS: [&str; 20] = [
+    "port", "project", "name", "slug", "server", "ssid", "password", "ca", "time", "pins", "width", "height", "fps", "quality", "workflow", "value", "interval", "custom_name", "custom_settings", "custom_output",
+];
+const CAPTIONS: [&str; 20] = [
+    "Selected serial port",
+    "Editable firmware project folder",
+    "Device name",
+    "Signal slug",
+    "Destination Cell HTTPS origin",
+    "Wi-Fi SSID",
+    "Wi-Fi password",
+    "Custom CA PEM (empty uses firmware CA bundle)",
+    "Time server",
+    "Verified camera pin map JSON",
+    "Frame width",
+    "Frame height",
+    "Frames per second",
+    "JPEG quality (10–63)",
+    "Workflow: camera, scalar or custom",
+    "Scalar sample value",
+    "Scalar interval seconds",
+    "Custom workflow name",
+    "Custom workflow settings JSON",
+    "Custom Signal output: scalar or jpeg",
+];
+const DEFAULTS: [&str; 20] = ["", "", "ESP camera", "esp-camera", "", "", "", "", "pool.ntp.org", "", "320", "240", "5", "12", "camera", "12.5", "60", "scalar-demo", r#"{"value":"12.5","interval_seconds":60}"#, "scalar"];
+const PORT: usize = 0;
+const PROJECT: usize = 1;
+const PASSWORD: usize = 6;
+const PINS: usize = 9;
+const WORKFLOW: usize = 14;
+/// The first of the settings shown under "Camera, trust and workflow settings".
+const ADVANCED: usize = 7;
+const MAX_CHARS: usize = 4_096;
+/// The most ports offered (K118).
+const MAX_PORTS: usize = 128;
+
+const INTRO: &str = "USB setup, Wi-Fi video, then wall USB power. The selected Cell receives the Signal. Firmware keys stay on the ESP.";
+const START: &str = "Choose a serial device and an empty project folder. Initial unconfigured firmware permits provisioning; later hold BOOT for two seconds while it is running, then release.";
+const NO_SELECTION: &str = "Inspect the installed firmware, then enroll or select its device above.";
+const RUNNING: &str = "Local operation running; SDK preparation may take time on first use…";
+const CANCELLING: &str = "Cancellation requested. A hardware write may need cable recovery.";
+const CANCELLED: &str = "Local operation cancelled. The ESP may already have stored configuration; inspect it and review access before enabling.";
+const MOVED: &str = "Device or project selection changed during the operation; inspect and compile again before proceeding.";
+const ADVANCED_NOTE: &str = "Choose hardware through the project board.json. Confirm its wiring before provisioning. Supply CameraPins JSON with data[8], xclk, pclk, vsync, href, sda, scl, pwdn and reset. Use -1 only for absent power/reset pins. Memory and clock settings follow the board profile when compiling.";
+/// The firmware's credits (K125).
+const CREDITS: [&str; 10] = ["Iroh", "ESP iroh provider and DNS adapter", "Rustls", "RustCrypto Rustls provider", "Serialport", "ESP-IDF 5.5.2", "ESP32 camera driver 2.1.0", "ESP WebSocket Client 1.6.1", "ESP JPEG 1.3.1", "TJpgDec R0.03"];
+
+/// The board profiles a project can be created for: each one's id and its button's label.
+type Boards = Vec<(Arc<str>, Arc<str>)>;
+
+/// What the form learnt from earlier steps and gives back to later ones, as the Program gave it.
+#[derive(Default)]
+struct Learnt {
+    probe: J,
+    identity: J,
+    artifact: J,
+    /// The selected device: its Record, revision and row data.
+    device: Option<(u64, i64, Rc<J>)>,
+    confirmed_pins: bool,
+    /// The port, project and pin map the above belong to (K124).
+    seen: [Arc<str>; 3],
+}
+
+pub(super) struct Kept {
+    texts: Rc<Texts>,
+    learnt: RefCell<Learnt>,
+    status: Signal<Arc<str>>,
+    selection: Signal<Arc<str>>,
+    ports: Signal<Rc<Vec<Arc<str>>>>,
+    boards: Signal<Rc<Boards>>,
+    advanced: Signal<bool>,
+    credits: Signal<bool>,
+    /// The step under way.
+    step: Latest,
+    /// The port and project the step under way started with.
+    started: RefCell<[Arc<str>; 2]>,
+}
+
+impl Kept {
+    pub(super) fn new(w: &mut World) -> Kept {
+        Kept {
+            texts: Texts::new(w, &DEFAULTS),
+            learnt: RefCell::new(Learnt::default()),
+            status: w.signal(Arc::from(START)),
+            selection: w.signal(Arc::from(NO_SELECTION)),
+            ports: w.signal(Rc::new(Vec::new())),
+            boards: w.signal(Rc::new(Vec::new())),
+            advanced: w.signal(false),
+            credits: w.signal(false),
+            step: Latest::new(w),
+            started: RefCell::new(Default::default()),
+        }
+    }
+}
+
+fn status(w: &mut World, k: &Castle, msg: impl Into<Arc<str>>) {
+    w.set(k.firmware.status, msg.into());
+}
+
+/// "Use for firmware setup" on a device (K122).
+pub(super) fn select(w: &mut World, k: &Rc<Castle>, r: &form::Row) {
+    k.firmware.learnt.borrow_mut().device = Some((r.id, r.revision, r.data.clone()));
+    w.set(k.firmware.selection, format!("Selected device {}. Inspect its firmware before provisioning.", form::jstr(&r.data, "uid")).into());
+}
+
+/// What a change of the port, the project or the pin map forgets (K124).
+fn forget_stale(k: &Castle) {
+    let f = &k.firmware;
+    let now = [f.texts.get(PORT), f.texts.get(PROJECT), f.texts.get(PINS)];
+    let mut l = f.learnt.borrow_mut();
+    if now[0] != l.seen[0] {
+        l.identity = J::Null;
+        l.probe = J::Null;
+        l.device = None;
+        l.confirmed_pins = false;
+    }
+    if now[1] != l.seen[1] {
+        l.artifact = J::Null;
+        l.confirmed_pins = false;
+    }
+    if now[2] != l.seen[2] {
+        l.confirmed_pins = false;
+    }
+    l.seen = now;
+}
+
+/// The form a step sends.
+fn request(w: &mut World, cx: &Panels, op: &str, board: Option<&str>) -> J {
+    let k = &cx.k;
+    let f = &k.firmware;
+    forget_stale(k);
+    let l = f.learnt.borrow();
+    let values: serde_json::Map<String, J> = KEYS.iter().enumerate().filter(|(i, _)| *i != PASSWORD).map(|(i, key)| ((*key).to_string(), J::String(f.texts.get(i).to_string()))).collect();
+    let rows = w.untrack(|w| form::rows(w, k.ailuros.sub));
+    // The selected device as the list has it now: its revision moves when its access changes.
+    let device = l.device.as_ref().map(|(id, revision, data)| match rows.iter().find(|r| r.id == *id) {
+        Some(r) => json!({ "revision": r.revision, "data": &*r.data }),
+        None => json!({ "revision": revision, "data": &**data }),
+    });
+    let mut form = json!({
+        "op": op,
+        "port": &*f.texts.get(PORT),
+        "project": &*f.texts.get(PROJECT),
+        "values": values,
+        "probe": l.probe,
+        "identity": l.identity,
+        "artifact": l.artifact,
+        "device": device,
+        "confirmed_pins": l.confirmed_pins,
+    });
+    if let Some(b) = board {
+        form["board"] = J::String(b.to_string());
+    }
+    // The Wi-Fi password travels with the one step that writes it.
+    if op == "provision" {
+        form["password"] = J::String(f.texts.get(PASSWORD).to_string());
+    }
+    form
+}
+
+/// Starts a step; one runs at a time, and every control but "Cancel local operation" waits for it
+/// (K126).
+fn run(w: &mut World, cx: &Rc<Panels>, op: &'static str, board: Option<Arc<str>>) {
+    let k = &cx.k;
+    let f = &k.firmware;
+    if w.untrack(|w| f.step.waiting(w)) {
+        return;
+    }
+    let form = request(w, cx, op, board.as_deref());
+    *f.started.borrow_mut() = [f.texts.get(PORT), f.texts.get(PROJECT)];
+    if !matches!(op, "boards" | "confirm-pins") {
+        status(w, k, RUNNING);
+    }
+    let id = f.step.ask(w, cx.item, None, Ask::new(FIRMWARE, form));
+    let c = cx.clone();
+    w.on_run_end(id, move |w, state| {
+        let f = &c.k.firmware;
+        if !f.step.alive(w) || f.step.id(w) != Some(id) {
+            return;
+        }
+        let outcome: Result<J, String> = form::with_asked(Some(state), |a| match a {
+            Asked::Answer(v) => Ok(v.clone()),
+            Asked::Failed(why) => Err(plain(why).to_string()),
+            _ => Err(CANCELLED.to_string()),
+        });
+        f.step.clear(w);
+        match outcome {
+            Err(why) => status(w, &c.k, why),
+            // K127: what was found belongs to the port and project the step started with.
+            Ok(_) if *f.started.borrow() != [f.texts.get(PORT), f.texts.get(PROJECT)] => status(w, &c.k, MOVED),
+            Ok(answer) => learn(w, &c, &answer),
+        }
+    });
+}
+
+/// Takes in a step's answer.
+fn learn(w: &mut World, cx: &Rc<Panels>, a: &J) {
+    let k = &cx.k;
+    let f = &k.firmware;
+    if let Some(list) = a.get("boards").and_then(J::as_array) {
+        w.set(f.boards, Rc::new(list.iter().map(|b| (Arc::from(form::jstr(b, "id")), Arc::from(form::jstr(b, "label")))).collect()));
+    }
+    if let Some(list) = a.get("ports").and_then(J::as_array) {
+        w.set(f.ports, Rc::new(list.iter().filter_map(J::as_str).take(MAX_PORTS).map(Arc::from).collect()));
+    }
+    if let Some(pins) = a.get("pins").and_then(J::as_str) {
+        // K124: a loaded profile replaces the pin map and clears the confirmation and the artifact.
+        f.texts.set(w, PINS, pins);
+        let mut l = f.learnt.borrow_mut();
+        l.confirmed_pins = false;
+        l.artifact = J::Null;
+    }
+    if let Some(kind) = a.get("workflow").and_then(J::as_str) {
+        f.texts.set(w, WORKFLOW, kind);
+    }
+    if let Some(written) = a.get("password_written").and_then(J::as_str)
+        && &*f.texts.get(PASSWORD) == written
+    {
+        // K130: the password field empties after a confirmed write, unless it changed since.
+        f.texts.set(w, PASSWORD, "");
+    }
+    {
+        let mut l = f.learnt.borrow_mut();
+        for (key, slot) in [("probe", 0), ("identity", 1), ("artifact", 2)] {
+            if let Some(v) = a.get(key) {
+                match slot {
+                    0 => l.probe = v.clone(),
+                    1 => l.identity = v.clone(),
+                    _ => l.artifact = v.clone(),
+                }
+            }
+        }
+        if let Some(on) = a.get("confirmed_pins").and_then(J::as_bool) {
+            l.confirmed_pins = on;
+        }
+        if let Some(sel) = a.get("selected")
+            && let Some(id) = sel.get("id").and_then(J::as_str).and_then(|t| t.parse::<u64>().ok())
+        {
+            l.device = Some((id, form::jint(sel, "revision").unwrap_or(0), Rc::new(sel.get("data").cloned().unwrap_or(J::Null))));
+        }
+        l.seen = [f.texts.get(PORT), f.texts.get(PROJECT), f.texts.get(PINS)];
+    }
+    if let Some(sel) = a.get("selected") {
+        w.set(f.selection, format!("Selected device {}. Inspect its firmware before provisioning.", sel.get("data").map_or("", |d| form::jstr(d, "uid"))).into());
+    }
+    if let Some(s) = a.get("status").and_then(J::as_str) {
+        status(w, k, s);
+    }
+}
+
+/// The setup, below the device list (K117).
+pub(super) fn panel(w: &mut World, parent: NodeIdx, cx: &Rc<Panels>) {
+    let k = cx.k.clone();
+    let f = &k.firmware;
+    let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(6.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 4.0, shadow: None });
+    look::heading(w, frame, "Install and connect firmware");
+    form::note(w, frame, INTRO);
+    let step = |w: &mut World, row: NodeIdx, label: &'static str, op: &'static str| {
+        let c = cx.clone();
+        look::button(w, row, label, move |w| run(w, &c, op, None));
+    };
+    // K118: the USB device.
+    let row = look::row(w, frame, 8.0);
+    step(w, row, "Find USB devices", "ports");
+    step(w, row, "Probe selected ESP", "probe");
+    step(w, row, "Inspect installed firmware", "inspect");
+    step(w, row, "Open USB setup", "usb-setup");
+    let k1 = k.clone();
+    form::part(w, frame, 2.0, { let k = k.clone(); move |w| Some(w.get(k.firmware.ports)).filter(|p| !p.is_empty()) }, move |w, slot, ports| {
+        for path in ports.iter() {
+            let (k, path) = (k1.clone(), path.clone());
+            look::button(w, slot, &format!("Select {path}"), move |w| k.firmware.texts.set(w, PORT, &path));
+        }
+    });
+    // K119: the fields; the password is masked and never saved.
+    for (i, caption) in CAPTIONS.into_iter().enumerate().take(ADVANCED) {
+        let field = f.texts.input(w, frame, i, caption, MAX_CHARS);
+        if i == PASSWORD {
+            if let Some(fs) = w.fields.get_mut(&field) {
+                fs.field.secret = true;
+                fs.field.max_chars = 32;
+            }
+            w.semantics(field, Semantics { role: Role::TextInput, name: Some(caption.into()), secret: true, ..Default::default() });
+        }
+    }
+    // K120: the firmware project. The board profiles are the Program's: asked once per panel.
+    let project = w.node(frame, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    let c = cx.clone();
+    form::part(w, project, 2.0, { let k = k.clone(); move |w| Some(w.get(k.firmware.boards)) }, move |w, slot, boards| {
+        for (id, label) in boards.iter() {
+            let (c, id) = (c.clone(), id.clone());
+            look::button(w, slot, label, move |w| run(w, &c, "export", Some(id.clone())));
+        }
+    });
+    if w.peek(f.boards).is_some_and(|b| b.is_empty()) {
+        run(w, cx, "boards", None);
+    }
+    let row = look::row(w, project, 8.0);
+    let (scope, choose, chosen, open_file, open_video) = (w.current_scope(), w.rt.event_name(CHOOSE_FOLDER), w.rt.event_name(FOLDER_CHOSEN), w.rt.event_name(OPEN_FILE), w.rt.event_name(OPEN_SIGNAL_VIDEO));
+    let item = cx.item;
+    look::button(w, row, "Choose project folder", move |w| w.emit(scope, choose, Rc::new(u64::from(item))));
+    let k2 = k.clone();
+    w.listen(chosen, move |w, msg| {
+        let Some(text) = msg.payload.downcast_ref::<Arc<str>>() else { return };
+        let Ok(v) = serde_json::from_str::<J>(text) else { return };
+        if v.get("for").and_then(J::as_u64) == Some(u64::from(item))
+            && let Some(path) = v.get("path").and_then(J::as_str)
+        {
+            k2.firmware.texts.set(w, PROJECT, path);
+            status(w, &k2, "Project folder selected. Create a starter project in an empty folder, or compile an existing one.");
+        }
+    });
+    step(w, row, "Load board profile", "profile");
+    for (label, file) in [("Edit firmware", "main/main.c"), ("Firmware resources", "resources.json")] {
+        let k3 = k.clone();
+        look::button(w, row, label, move |w| {
+            let project = k3.firmware.texts.trimmed(PROJECT);
+            if project.is_empty() {
+                return status(w, &k3, "Create or select an existing firmware project");
+            }
+            let path: Arc<str> = format!("{}/{file}", project.trim_end_matches('/')).into();
+            w.emit(scope, open_file, Rc::new(path));
+        });
+    }
+    let row = look::row(w, project, 8.0);
+    step(w, row, "Compile firmware", "compile");
+    step(w, row, "Install compiled firmware", "flash");
+    // K121: the device on the Cell.
+    let row = look::row(w, frame, 8.0);
+    step(w, row, "Enroll device and prepare Signal", "enroll");
+    step(w, row, "Prepare selected Signal", "prepare");
+    step(w, row, "Provision and enable", "provision");
+    step(w, row, "Read device status", "status");
+    let k4 = k.clone();
+    look::button(w, row, "Open Video Castle", move |w| {
+        let signal = k4.firmware.learnt.borrow().device.as_ref().and_then(|d| d.2.get("signal_id").and_then(J::as_str).and_then(|t| t.parse::<u64>().ok()));
+        match signal {
+            Some(signal) => w.emit(scope, open_video, Rc::new(signal)),
+            None => status(w, &k4, "Enroll or select a device first"),
+        }
+    });
+    let k5 = k.clone();
+    look::value_label(w, frame, LayoutStyle::default().w(Sizing::Fill(1.0)), look::SMALL, MUTED, "Selected device", move |w| w.get(k5.firmware.selection));
+    // K123: the camera, trust and workflow settings, shown on request.
+    let adv = f.advanced;
+    let b = look::button(w, frame, "Camera, trust and workflow settings", move |w| {
+        let now = w.peek(adv).unwrap_or(false);
+        w.set(adv, !now);
+    });
+    w.effect(move |w| {
+        let on = w.get(adv);
+        w.semantics(b, Semantics { role: Role::Button, name: Some("Camera, trust and workflow settings".into()), expanded: Some(on), ..Default::default() });
+    });
+    let k6 = k.clone();
+    form::part(w, frame, 4.0, move |w| w.get(adv).then_some(()), move |w, slot, ()| {
+        form::note(w, slot, ADVANCED_NOTE);
+        for (i, caption) in CAPTIONS.into_iter().enumerate().skip(ADVANCED) {
+            k6.firmware.texts.input(w, slot, i, caption, MAX_CHARS);
+        }
+    });
+    let row = look::row(w, frame, 8.0);
+    step(w, row, "Confirm camera wiring", "confirm-pins");
+    // K126: "Cancel local operation" asks the step to stop; it answers when it has.
+    let k7 = k.clone();
+    look::button(w, row, "Cancel local operation", move |w| {
+        if let Some(id) = k7.firmware.step.id(w).filter(|_| w.untrack(|w| k7.firmware.step.waiting(w))) {
+            w.stop(id);
+            status(w, &k7, CANCELLING);
+        }
+    });
+    // K125: the status line, announced politely.
+    let k8 = k.clone();
+    let line = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, look::INK), move |w| w.get(k8.firmware.status));
+    w.semantics(line, Semantics { role: Role::Label, name: Some("Firmware setup status".into()), live: Some(Live::Polite), ..Default::default() });
+    let credits = f.credits;
+    look::button(w, frame, "Licenses and credits", move |w| {
+        let now = w.peek(credits).unwrap_or(false);
+        w.set(credits, !now);
+    });
+    form::part(w, frame, 1.0, move |w| w.get(credits).then_some(()), |w, slot, ()| {
+        let list = w.node(slot, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(240.0)).gap(1.0).scroll_y(), Visual::NONE);
+        w.semantics(list, Semantics { role: Role::List, name: Some("Firmware credits".into()), ..Default::default() });
+        for name in CREDITS {
+            look::label(w, list, look::SMALL, MUTED, name);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_forms_texts_have_a_key_a_caption_and_a_default_each() {
+        assert_eq!(KEYS.len(), CAPTIONS.len());
+        assert_eq!(KEYS[PORT], "port");
+        assert_eq!(KEYS[PROJECT], "project");
+        assert_eq!(KEYS[PASSWORD], "password");
+        assert_eq!(KEYS[PINS], "pins");
+        assert_eq!(KEYS[WORKFLOW], "workflow");
+        assert_eq!((DEFAULTS[2], DEFAULTS[3], DEFAULTS[8], DEFAULTS[WORKFLOW]), ("ESP camera", "esp-camera", "pool.ntp.org", "camera"), "K119, K123");
+        assert_eq!(CAPTIONS[ADVANCED], "Custom CA PEM (empty uses firmware CA bundle)");
+    }
+}

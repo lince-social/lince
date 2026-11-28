@@ -12,6 +12,14 @@ use lince_tools_life::actions::LifeAction;
 use lince_tools_life::queries::LifeQuery;
 use serde_json::{Value as J, json};
 
+/// Life's questions answered with data (`runs::Ask`).
+mod asks;
+/// The Karma Castle's firmware setup.
+mod firmware;
+/// The Frequency Castle: its live list and changes.
+mod frequency;
+/// The Karma Castle's panels: live lists, questions, changes.
+mod karma;
 /// Life's runs: Karma's Simulation and its readings.
 pub mod karma_runs;
 #[cfg(test)]
@@ -26,6 +34,7 @@ impl super::computed::Query for Computed {
         match &self.0 {
             LifeQuery::Schedule { .. } => event.data() || event.projection(),
             LifeQuery::WorkLog { .. } | LifeQuery::KarmaRules => event.data(),
+            LifeQuery::Rows { what, .. } => karma::concerns(what, event).or_else(|| frequency::concerns(what, event)).unwrap_or_else(|| event.data()),
         }
     }
 
@@ -40,6 +49,15 @@ pub async fn rows(engine: &engine::Engine, query: &LifeQuery) -> Result<Vec<J>, 
         LifeQuery::Schedule { from_ms, until_ms, zone, order, source } => schedule(engine, *from_ms, *until_ms, zone, order, source).await,
         LifeQuery::WorkLog { reference } => work_log(engine, reference).await,
         LifeQuery::KarmaRules => karma_rules(engine).await,
+        LifeQuery::Rows { what, .. } => {
+            if let Some(rows) = karma::rows(engine, what).await {
+                return rows;
+            }
+            match frequency::rows(engine, what).await {
+                Some(rows) => rows,
+                None => Err("this list is not one the Program knows".into()),
+            }
+        }
     }
 }
 
@@ -56,25 +74,30 @@ pub fn mutation(action: &LifeAction) -> Option<engine::record_change::Mutation> 
 
 /// The engine action of a Karma action, on the rule whose uid is `rule` (`None`: a stopwatch action,
 /// journaled through [`mutation`]); a refusal when the rule is needed and unknown.
-pub fn engine_action(action: &LifeAction, rule: Option<String>) -> Option<Result<engine::actions::Action, &'static str>> {
+pub fn engine_action(action: &LifeAction, rule: Option<String>) -> Option<Result<engine::actions::Action, String>> {
     use engine::actions::Action;
     use nucleus::karma::rule_field::{RuleFieldInput, RuleIdentity};
     let request_id = || nucleus::new_uid("op");
     Some(match action {
-        LifeAction::SaveRule { revision, name, slug, condition, threshold, consequence } => Ok(Action::SaveKarmaRule {
-            identity: Some(RuleIdentity { name: name.to_string(), slug: slug.to_string() }),
-            rule,
-            expected_revision: *revision,
-            fields: [RuleFieldInput::Text { source: condition.to_string() }, RuleFieldInput::Text { source: threshold.to_string() }, RuleFieldInput::Text { source: consequence.to_string() }],
-            request_id: request_id(),
-        }),
+        LifeAction::SaveRule { revision, name, slug, condition, threshold, consequence, links } => {
+            // K44: a field linked to a shared field is saved as a reference to it, at its revision.
+            let field = |i: usize, source: &str| match &links[i] {
+                Some(l) => RuleFieldInput::Reference { uid: l.uid.to_string(), revision: l.revision },
+                None => RuleFieldInput::Text { source: source.to_string() },
+            };
+            Ok(Action::SaveKarmaRule { identity: Some(RuleIdentity { name: name.to_string(), slug: slug.to_string() }), rule, expected_revision: *revision, fields: [field(0, condition), field(1, threshold), field(2, consequence)], request_id: request_id() })
+        }
         LifeAction::PauseRule { revision, paused } => match rule {
             Some(recurrence) => Ok(Action::SetRecurrencePaused { recurrence, expected_revision: *revision, request_id: request_id(), paused: *paused }),
-            None => Err("Rule not found"),
+            None => Err("Rule not found".into()),
         },
         LifeAction::DeleteRule => match rule {
             Some(recurrence) => Ok(Action::DeleteRecurrence { recurrence }),
-            None => Err("Rule not found"),
+            None => Err("Rule not found".into()),
+        },
+        LifeAction::Do { what, form } => match karma::change(what, form, rule.clone()).or_else(|| frequency::change(what, form, rule)) {
+            Some(action) => action,
+            None => Err("this change is not one the Program knows".into()),
         },
         _ => return None,
     })
@@ -89,12 +112,14 @@ async fn karma_rules(engine: &engine::Engine) -> Result<Vec<J>, String> {
 }
 
 fn karma_rule(r: &J) -> J {
-    let field = |kind: &str| {
-        r.get("fields").and_then(J::as_array).and_then(|fs| fs.iter().find(|f| f.get("kind").and_then(J::as_str) == Some(kind))).and_then(|f| f.get("source")).cloned().unwrap_or(J::Null)
-    };
+    let of = |kind: &str| r.get("fields").and_then(J::as_array).and_then(|fs| fs.iter().find(|f| f.get("kind").and_then(J::as_str) == Some(kind)));
+    let field = |kind: &str| of(kind).and_then(|f| f.get("source")).cloned().unwrap_or(J::Null);
+    // The shared field behind each of the three (K33, K44): its uid and revision.
+    let link = |kind: &str| of(kind).and_then(|f| Some(json!([f.get("uid")?.as_str()?, f.get("revision")?.as_i64()?]))).unwrap_or(J::Null);
     json!({
         "uid": r.get("uid"), "name": r.get("name"), "slug": r.get("slug"), "revision": r.get("revision"), "rule_state": r.get("state"),
         "karma_condition": field("condition"), "karma_threshold": field("threshold"), "karma_consequence": field("consequence"),
+        "karma_links": [link("condition"), link("threshold"), link("consequence")],
     })
 }
 
@@ -252,7 +277,8 @@ mod tests {
         assert!(matches!(engine_action(&LifeAction::PauseRule { revision: 3, paused: true }, Some("k_1".into())), Some(Ok(engine::actions::Action::SetRecurrencePaused { expected_revision: 3, paused: true, .. }))));
         assert!(matches!(engine_action(&LifeAction::DeleteRule, None), Some(Err(_))));
         assert!(engine_action(&LifeAction::Timer { running: true }, None).is_none());
-        let r = karma_rule(&json!({"uid": "k_1", "name": "Pay", "slug": "pay", "revision": 4, "state": "paused", "fields": [{"uid": "f1", "kind": "threshold", "source": ">0"}, {"uid": "f2", "kind": "condition", "source": "@balance"}]}));
+        let r = karma_rule(&json!({"uid": "k_1", "name": "Pay", "slug": "pay", "revision": 4, "state": "paused", "fields": [{"uid": "f1", "kind": "threshold", "source": ">0", "revision": 2}, {"uid": "f2", "kind": "condition", "source": "@balance", "revision": 5}]}));
         assert_eq!((r["rule_state"].clone(), r["karma_condition"].clone(), r["karma_threshold"].clone(), r["karma_consequence"].clone()), (json!("paused"), json!("@balance"), json!(">0"), J::Null));
+        assert_eq!(r["karma_links"], json!([["f2", 5], ["f1", 2], null]), "K33: each field's shared field, by kind");
     }
 }

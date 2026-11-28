@@ -11,7 +11,7 @@ use crate::bus::FieldId;
 /// library's rows 18–62, Records 63–79, Life 80–99, the next tool crate from 100. Ids may have
 /// gaps: `id` finds a field by name and fields travel as lists of ids, so nothing assumes
 /// density. Each name and each id appears once.
-pub const FIELDS: [(FieldId, &str); 82] = [
+pub const FIELDS: [(FieldId, &str); 84] = [
     (1, "head"),
     (2, "body"),
     (3, "quantity"),
@@ -106,6 +106,9 @@ pub const FIELDS: [(FieldId, &str); 82] = [
     (94, "karma_condition"),
     (95, "karma_threshold"),
     (96, "karma_consequence"),
+    // Life (97–139): a rule's shared fields; the JSON text of a live list's row (`LifeQuery::Rows`).
+    (97, "karma_links"),
+    (98, "life_data"),
 ];
 
 pub const HEAD: FieldId = 1;

@@ -395,6 +395,11 @@ impl<H: Host> Stage<H> {
         if in_areas {
             self.place_cards(owner);
         }
+        // A drawn Area came, went or changed: who it makes a body is looked at again at the end
+        // of the turn (DS-125). Columns, bins and shields mark nothing.
+        if areas.iter().any(|d| d.drawn.is_some()) || old.iter().any(|(_, _, d)| d.drawn.is_some()) {
+            self.shell.area_bodies.mark(self.shell.placements.workspace[owner_row as usize]);
+        }
     }
 
     /// The user moved or resized an owner: its Areas follow, and its arranged cards take their
@@ -421,6 +426,12 @@ impl<H: Host> Stage<H> {
             && let Some(spec) = self.graph_area(owner, l)
         {
             self.links.dyn_cmd.send(DynCmd::SetArea { world: g.world, area: g.area, spec: Box::new(spec) });
+        }
+        // A drawn Area that moved or changed size reaches other items now (DS-125).
+        if areas.iter().any(|(_, _, d)| d.drawn.is_some())
+            && let Some(row) = self.item_row(owner)
+        {
+            self.shell.area_bodies.mark(self.shell.placements.workspace[row as usize]);
         }
         self.place_cards(owner);
     }
@@ -854,6 +865,15 @@ impl<H: Host> Stage<H> {
     /// world, and its cards are returned, to be removed with it.
     pub(crate) fn cards_forget(&mut self, item: ItemId) -> Vec<ItemId> {
         self.cards.bound.retain(|_, i| *i != item);
+        // An element a drawn Area made a body leaves the world with it (DS-125).
+        if let Some(row) = self.item_row(item)
+            && self.shell.area_bodies.forget(row, item)
+        {
+            self.links.dyn_cmd.send(DynCmd::RemoveBody { row });
+            self.cards.held.remove(&row);
+            self.cards.hold_targets.remove(&row);
+            self.cards.resize_targets.retain(|&r| r != row);
+        }
         if let Some(owner) = self.cards.owner_of.remove(&item) {
             let graph = self.cards.owners.get(&owner).is_some_and(|o| o.graph.is_some());
             if let Some(o) = self.cards.owners.get_mut(&owner) {
@@ -891,6 +911,11 @@ impl<H: Host> Stage<H> {
         self.cards.batches.retain(|_, owner| *owner != item);
         if let Some(row) = self.item_row(item) {
             self.send_links(self.shell.placements.workspace[row as usize]);
+            // Its drawn Areas went with it: the items they made bodies are looked at again
+            // (DS-125).
+            if o.areas.iter().any(|(_, _, d)| d.drawn.is_some()) {
+                self.shell.area_bodies.mark(self.shell.placements.workspace[row as usize]);
+            }
         }
         cards
     }

@@ -30,6 +30,11 @@ Opening a menu and choosing in it re-run one computation more each (`tests/costs
 ≤ 4, and still the same with 7 other dropdowns). Test:
 `controls::dd_the_keyboard_leaving_the_dropdown_closes_its_menu`.
 
+**State at the round's early end** (the owner's decision of 28 November): both changes above are
+tested (22 tests on the stage double and 1 on the real Stage's null host passed at 10:27 on the
+tree of 3b322be3) and not measured — no figures were taken for them; the dropdown's rows in
+`crates/tools-workspace/HANDOFF.md` ("Measured") are from before DD11's extra computation.
+
 **The parity check of the five controls against the product (main's queue item 5) was not done:**
 the owner parked parity work on 28 November. What a first pass found, for whoever takes it up:
 

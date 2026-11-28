@@ -104,8 +104,16 @@ between possible readings.
   Workspaces, the trash, settings, the selection, the store's catalogue, licences, the command table
   and the bindings are not Records: the Program sets them in `model::Model` and takes `Op`s (scene
   operations, configuration writes). The tools keep no copy beyond the model.
-- **EL-15 — Appearance fields apply on Enter** (interim). The product also applies a value when the
-  keyboard leaves its field; `World::focus_tracked` (in progress) will give that.
+- **EL-15 — Appearance fields apply on Enter** (interim; EM46 also applies a value when the
+  keyboard leaves its field). **Tried in round 4 and taken out:** one computation per field that
+  follows the focus (`World::focus_tracked`) and applies the field's text when the keyboard leaves
+  it. It worked, but every change of focus then re-ran one computation per field while the General
+  page is built — entering edit mode with its rows kept went from 4 computations to 7 and a tab
+  switch from 16 to 19 (`tests/costs.rs` caught it). Do it with one follower for the page (one
+  computation per change of focus, which remembers the field that had the keyboard), or with a
+  hook from Content for a field losing the keyboard (none exists), and skip a field that holds the
+  value already applied, so one only passed through asks the Program nothing. Parked with the
+  rest (the owner's decision of 28 November).
 - **EL-16 — The adjustable panel width, the wider Customization tab and dragging the panel are not
   built** (EM32–EM33): they would layer on the requirement's default geometry.
 - **EL-17 — One edit mode** (reading of EM3 with `ShellEvent::Mode`, which names no output): the
@@ -464,27 +472,132 @@ between possible readings.
   is refused with its reason in the status line, and nothing is handed over. Test
   `fp_a_new_file_is_named_in_the_folder_shown_and_handed_over_as_one_path`.
 
+- **EL-55 — A compact group's tabs are an element made per group, in the band the Stage keeps**
+  (round 4; stage DS-87, Content's 4bfdd1b9; parity CG). `tabs.rs`: the tools hear each group
+  (`ShellEvent::TileGroup`), declare one canvas element for it in the group's workspace and ask
+  for the band in the same transaction (`World::tab_strip`, 36 px: the product's header), so the
+  strip never shows anywhere else; the Stage gives it the tile's width, scrolls it with the strip
+  and hides it when the group ends (`PopupDismissed`), and its id serves the next strip, in
+  whatever workspace (the Stage places a declared id anew). **An element made on demand, not a
+  saved default** (as EL-46's notice and EL-39's picker): a strip belongs to one group, which the
+  Stage names only while it lasts, so nothing of it can be saved.
+  - **What a tab is.** `Role::Tab` in a `Role::TabList`, its caption "{n} · {name}" cut at 16
+    characters (CG3), its accessible name and its tooltip the member's whole name, `selected` on
+    the shown member's, its place said as "n of N". A member is named by the Program's name for it
+    (`Model::placed`), else its element's title; a window by its title (`Model::placed_name`). One
+    computation per tab keeps the three texts in step with the title.
+  - **A press asks; the Stage answers.** A tab runs `World::activate(member)`; nothing changes here
+    until the Stage tells the group again. **Reading:** a press on the bar beside the tabs asks for
+    the shown member, so the keyboard goes back to it as a press on a window's title would (the
+    bar is opaque over the band, so it must take the press, and an element with the keyboard and
+    nothing focused types nowhere).
+  - **What does not fit opens from "More tabs"** (deviation from CG5's sideways scrolling: Content
+    scrolls on one axis, and a control must be reachable on a narrow tile). `tabs::fitting`: every
+    tab shows while each keeps 72 px (they share the width up to 164 px each); else as many as
+    leave room for the "…" button, one at least. `tabs::window`: the tabs in view keep their place
+    while the shown member's is among them, and move by as little as shows it otherwise. The
+    button lists the members not in view in a popup under it.
+  - **The keyboard** (changed, X3): Left and Right move between the tabs in view, Home and End to
+    the ends, without wrapping (as EL-42); Tab reaches them; Return and Space press.
+  - **Edit mode** (agreed with shell): the strip is selectable by the rubber band and removable
+    like any element; a press on it always goes to its content, so it is never moved or resized
+    by a drag. **Reading:** a strip the user removed stays gone while its group lasts — the group's
+    signals outlive the strip's rows, so later changes cost nothing and build nothing — and the
+    next group has one. A setting for "no tab strips" is not built.
+  - **Cost.** Nothing at rest. Another member shown: a memo for the shown member, a memo for the
+    tabs in view, one effect that restyles two tabs (3 computations at most, asserted); the tabs
+    are built again only when the members or the tabs in view change.
+  - **Not built:** the "+" button and the chooser (CG7, CG11–CG18; shell takes
+    `ShellRequest::JoinTile { members, into }` for them), the properties section (CG19–CG22).
+  Tests: `arrangement` `cg_*` (three), `tabs::tests`, `null_stage`
+  `a_compact_groups_tabs_sit_in_the_band_above_its_tile_and_a_real_press_shows_a_member`.
+
+- **EL-56 — The switcher's list is a view of the Stage's session and never has the keyboard**
+  (round 4; stage DS-89; parity RS). `switcher.rs`: on `ShellEvent::Switcher(Opened)` an element
+  over the output (made the first time, shown again afterwards; `layer::MENU`) shows a card in
+  the middle — "Recent windows", the help line, the entries, the line that says the chosen one;
+  `Moved` moves the choice; `Closed` hides it. **Deviation** from the product's modal chooser
+  (RS1): the Stage takes every key while a session lasts, so the list is not modal, takes no key
+  and holds nothing behind it; around its card it lets presses through. The chosen entry is
+  announced by a polite live region ("{i} of {n} · {name} · {place}"), since the keyboard does
+  not move to its row.
+  - **The entries are a virtual list** (RS5 changed): rows of 48 px, only those in view exist; a
+    row binds its texts, name, place and whether it is chosen in one computation; another entry
+    chosen restyles two rows and brings the chosen one into view (`World::list_scroll_to`). The
+    list is as tall as its rows, in whole rows inside 70 % of the output (`switcher::list_height`).
+  - **Where an entry is** (RS6): `Model::place_text` — the workspace's name from
+    `Model::workspace_names` (Stage workspace → name, **the Program's to set** with `workspaces`),
+    and "Monitor {n}" when several outputs show workspaces (`Model::shown`). Empty until the
+    Program names workspaces.
+  - **A press on a row** runs `World::activate(target)`: the Stage ends the session and shows the
+    entry. `Opened` while open replaces the entries (shell sends it again when an entry leaves).
+  - **Where it is made:** the workspace the first output shows, as the notices (EL-50). Shell adds
+    `output` to `Opened` (agreed): then the output with the pointer.
+  - **Cost.** Nothing at rest, nothing between sessions (hidden, its rows kept for Content's
+    grace). Another entry chosen: 2 computations at most (asserted).
+  Tests: `arrangement` `rs_*` (two), `switcher::tests`, `null_stage`
+  `the_switchers_list_shows_over_the_output_and_a_real_press_on_a_row_switches`.
+
+- **EL-57 — The edit panel hosts pages and sections other tool crates build** (round 4; the
+  Program's P-74 pattern, `crates/tool-hosts`). The panel depends on no tool crate: a hosted part
+  is a key in `lince-tool-hosts` that the Program installs with `World::set_ext` and the panel
+  looks up when it builds the page. **`InformationPage(Rc<ForPage>)`** (Records' IF; approved by
+  main): `(world, page)` builds the Information tab's rows under the page's heading; without it
+  the page shows its heading only. A page is built each time its tab is chosen (EL-11), so what a
+  hosted page keeps lives outside its rows, as every tool's view state does. Test: `edit_panel`
+  `em_the_information_tab_hosts_the_page_another_tool_builds`.
+  - **Two parts of the General page, the same way** (approved by main, 28 November):
+    `ForCanvas = dyn Fn(&mut World, NodeIdx, u8)` — `(world, parent, workspace)`, a part built for
+    the canvas of the panel's Stage workspace. **`InspectionToggles(Rc<ForCanvas>)`** builds the
+    five toggles (Records' IN1) in the page's row and, installed, takes the place of the panel's
+    own five, which push `Op::Set(Setting::Inspect)` and stay as the fallback: what the toggles
+    choose is Inspection's view state, per canvas and never saved (IN2), not a setting of the
+    Program's. **`InfluenceReport(Rc<ForCanvas>)`** builds the report's text and controls (IR6–IR27)
+    under the panel's heading "Rules affecting a Sand" and its note (IR1), which stay the panel's;
+    without it the section says the report's line for no subject (`edit::NO_SUBJECT`).
+    **Reading:** neither key carries the selection — the subject (IR3) and the inspected element
+    (IN6, IN35) come from the Stage's selection, which every tool hears with `World::on_shell`, so
+    a hosted part asks the panel for nothing but its place. The report narrowed to one Area (IR2)
+    gets its own key with the Areas page. Test: `edit_panel`
+    `em_the_general_page_hosts_inspections_toggles_and_the_influence_report`.
+
+- **EL-58 — A popup's Escape reaches a control made after the popup opened when the keyboard comes
+  to it** (round 4; `lince-controls` `popup::escape_closes`; main's queue). Records' round made
+  Escape close a popup from rows built later through the item's root, which hears the keys a
+  focused control leaves — but a text field does not leave Escape (it gives the keyboard up), so a
+  field made later kept its own. **Now** one effect per `escape_closes` follows the focus
+  (`World::focus_tracked`): a focusable control under the popup's root that takes the keyboard and
+  does not carry the popup's handler yet is given it then, before its own keys. A control takes
+  keys only while focused, and Content runs what a change of focus made before it handles the
+  next input event (its C-129), so the handler is there for the first key. A control is given it
+  once: the handler made for it is remembered and compared by identity, since a row index serves
+  another control after its rows went. **Left:** a key handled in the same batch as the Stage's
+  own move of the keyboard into the item (`UiEvent::FocusEnter`, Tab from another element) with
+  nothing run in between goes to the field's own Escape; the next Escape closes the popup. An
+  item-level key hook in Content (keys seen before the focused control) would close that too.
+  **Cost:** one computation per change of focus while such a popup is open. Test: `controls`
+  `popup_escape_closes_from_a_text_field_made_after_the_popup`.
+
 ## What remains
 
-In the order of the two hand-offs (`HANDOFF.md` here and in `crates/controls/`):
+Parked by the owner's decision of 28 November (the frontend's performance refactor first); the
+order is the hand-offs' (`HANDOFF.md` here and in `crates/controls/`):
 
-1. Free/Assisted gating: done (EL-43, C-105); the operation-to-control table that fills
-   `Lesson::target` and the samples are the Program's next slice. Not responding: done, its
-   notice on its own window (EL-46, EL-52). A refused command's reason: done (EL-50).
-2. The Program's integration: the model fed, the remaining `Op`s translated, the command table
-   (EL-25), the picker's `Folders`.
-3. The picker: a name field for a new file once the Backend grants create-only paths — still
-   blocked at round 8 (`FileMode` is `Read` or `ReadWrite`; no create-only grant exists). The
-   typed location is done (EL-47); the last folders across restarts (EL-49).
-4. Overview: previews done (EL-51; the Program sets `overview_spaces` since 849ece69, P-62); dragging an
-   item to another workspace, edge scrolling on the Content-owned offset and file hover,
-   four-finger gestures (the Stage's), the settings section (OV43–OV48).
-5. The toolbar on narrow outputs: done (EL-41, with the Stage's DS-46).
-6. The shortcut editor: the review against the file (SK81–SK90), the window-layout dialog
+1. The "+" of a tab strip and its chooser (CG7, CG11–CG18; EL-55): `World::join_tile` and the
+   Stage's `JoinTile` exist. The properties section (CG19–CG22) with the Item controls inspector.
+2. The providers of the edit panel's hosted parts (EL-57): Records' Information page, Inspection's
+   toggles, the influence report; the report narrowed to one Area with the Areas page.
+3. The Program's integration: the remaining `Op`s, the lesson's `target`, the `placed` names
+   (EL-14, EL-25, EL-37).
+4. Overview: slots beside an item (OV27), file hover and four-finger gestures (the Stage's), the
+   settings section (OV43–OV48) (EL-51, EL-53).
+5. The shortcut editor: the review against the file (SK81–SK90), the window-layout dialog
    (SK91–SK100), the file's status (SK80), mouse-button capture (SK42–SK44), the interaction
-   reference (SK9).
-7. The edit panel: the scene document, the text page, the canvas colours, the Item controls
-   inspector, the item action bar, the Area drawing tools (the Stage's), the Customization,
-   Information, Park and Areas pages (their own elements), EL-11 and EL-16.
-8. The controls: the channel tracks' gradients (CP4); DD11's keyboard-leaving close if wanted
-   back; the 05am mandatory Protein case once the Protein Area's filter editor moves.
+   reference (SK9) (EL-24).
+6. The edit panel: the scene document, the text page, the canvas colours, the Item controls
+   inspector, the item action bar, the Area drawing tools (the Stage's), the Customization, Park
+   and Areas pages (their own elements), EL-11 (needs a hidden subtree in Content) and EL-16.
+7. The controls: the parity check against the product's five modules, the channel tracks'
+   gradients (CP4: the Stage does not draw `PrimKind::Gradient` yet), the 05am mandatory Protein
+   case, the one case EL-58 leaves.
+8. A setting for "no tab strips" (EL-55).

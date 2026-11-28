@@ -3,8 +3,108 @@
 Tools that act on the workspace, as ordinary elements on the content core (`05u` #38): the edit
 panel, the toolbar and its corner mark, the Operation palette, the deletion confirmation, tooltips,
 the shortcut editor, the tutorial's card, Overview and the interface's file picker (`05u` #40). Owned by the Elements workstream (guard name
-`elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-33, also for
-`lince-controls`).
+`elements`). Parity lists: `PARITY.md`; decisions: `DECISIONS.md` (EL-01…EL-58, also for
+`lince-controls`). **Round 4 ended early on 28 November by the owner's decision** (the work now is
+the frontend's performance refactor; new elements and parity work are parked): everything is
+committed, and what waits is listed, in its order, under "Remaining, in order" at the end.
+
+## Round 4 (2026-11-28, Elements active again)
+
+**Built this round** (decisions EL-55–EL-58; parity lists CG and RS added to `PARITY.md`):
+
+- **The tabs of a compact group** (`tabs.rs`, EL-55; stage DS-87, Content's 4bfdd1b9): an element
+  made per group on `ShellEvent::TileGroup`, declared in the group's workspace and given the band
+  in the same transaction (`World::tab_strip`, `tabs::HEIGHT` = 36 px). One `Role::Tab` per
+  member ("{n} · {name}", the shown one `selected`); a press runs `World::activate(member)`, and so
+  does a press on the bar beside the tabs, for the shown member. What does not fit the tile's
+  width opens from "More tabs" (`tabs::fitting`, `tabs::window`: the shown member's tab always in
+  view). A strip the user removes stays gone while its group lasts. `Workspace::tabs_state()`
+  (`strip_of`, `state_of`, `strips`, `count`).
+- **The switcher's list** (`switcher.rs`, EL-56; stage DS-89): on `ShellEvent::Switcher(Opened)` an
+  element over the output (made once, hidden between sessions) shows a card with the entries in a
+  virtual list, the chosen one marked, kept in view and said by a polite live line; a press on a
+  row runs `World::activate`. It never takes the keyboard: the Stage holds the session's keys. It
+  is made in the workspace of the output the session names (`Opened { output }`).
+  `Workspace::switcher_state()` (`item`, `is_open`, `entry`, `count`, `selected`).
+- **Parts of the edit panel other tool crates build** (EL-57; `crates/tool-hosts`): the Information
+  tab's page, Inspection's toggles and the influence report on the General page. See "Hosted
+  parts" below for the keys and the install lines.
+- **A popup's Escape reaches text fields made after it opened** (`lince-controls`
+  `popup::escape_closes`, EL-58): a control made later is given the popup's Escape when the
+  keyboard comes to it.
+- **A dropdown's menu closes when the keyboard leaves the dropdown** (`lince-controls`, DD11).
+- `Model::placed_name` (what an element or a window is called in a tab or a row),
+  `Model::place_text` and `Model::workspace_names` (Stage workspace → its name; the Program sets
+  it since fa224f42; the switcher's rows say where an entry is with it).
+
+**Agreed with shell this round** (its f88cf659): `SwitcherEvent::Opened` is sent again when an
+entry leaves an open session and carries `output`; a tab strip is selectable by the rubber band
+and never moved by a drag; `ShellRequest::JoinTile { members: Vec<Placed>, into: Placed }` for the
+product's "+" chooser, with Content's `World::join_tile(members, into)` (dacb9f33). **The chooser
+itself is not built** (CG7, CG11–CG18; parked): both calls it needs exist.
+
+**Reviewed, of what others changed while Elements was paused:** the Program's notice action
+(`refused::say`, `NoticeAction`; d83d76d1): kept as it is. Records' `popup::escape_closes` for rows
+built later (12c82bfd): kept, and extended to text fields (EL-58). Main's earlier queue — Delete in
+edit mode through `World::stage_command(DELETE_SELECTION)` unless a field has the keyboard (EL-38),
+the toolbar's "More controls" on narrow outputs (EL-41), the tutorial's cut-out and gate (EL-40,
+EL-43) — was built in rounds 3 and 6; their tests pass (`edit_panel`
+`em_delete_in_edit_mode_deletes_the_selection_unless_a_field_has_the_keyboard`,
+`cc_on_a_narrow_output_the_toolbar_keeps_what_fits_and_opens_the_rest_from_more`, `null_stage`
+`on_a_narrow_output_the_toolbar_opens_what_does_not_fit_from_more_controls`, `overlays`
+`tu_a_steps_target_is_found_once_highlighted_and_released_when_missing_or_doubled`,
+`tu_assisted_gates_everything_but_the_target_the_card_and_the_samples`).
+
+### Hosted parts: the keys, and the install lines for Records' next round
+
+The edit panel depends on no tool crate. A part another crate builds is a key in
+`crates/tool-hosts/src/lib.rs` that the Program installs with `World::set_ext` and the panel looks
+up when it builds the page (EL-57). All three are in the tree; none is installed yet.
+
+| Key | Shape | Where the panel calls it | Without it |
+| --- | --- | --- | --- |
+| `InformationPage(Rc<ForPage>)` | `(world, page)` | `edit.rs` `build_page`, `Tab::Information`, under the page's heading | the heading only |
+| `InspectionToggles(Rc<ForCanvas>)` | `(world, row, workspace)` | `edit.rs` `general`, the row after the view entry (EM45, IN1) | the panel's five toggles, which push `Op::Set(Setting::Inspect(kind, on))` |
+| `InfluenceReport(Rc<ForCanvas>)` | `(world, section, workspace)` | `edit.rs` `general`, under "Rules affecting a Sand" and its note (EM48, IR1) | "Select a Sand to inspect its evaluated rules." |
+
+`workspace` is the Stage workspace the panel belongs to. The Program installs them where it
+installs the Record tools (`crates/next/src/records.rs`), once the provider exists:
+
+```rust
+w.set_ext(Rc::new(lince_tool_hosts::InformationPage(Rc::new(move |w: &mut World, page| records.information_page(w, page)))));
+w.set_ext(Rc::new(lince_tool_hosts::InspectionToggles(Rc::new(move |w: &mut World, row, workspace| records.inspection_toggles(w, row, workspace)))));
+w.set_ext(Rc::new(lince_tool_hosts::InfluenceReport(Rc::new(move |w: &mut World, section, workspace| records.influence_report(w, section, workspace)))));
+```
+
+(`records.…` stands for whatever the provider's functions are called.) What a provider must know:
+
+- A page is built each time its tab is chosen and its rows go when another is (EL-11): keep what
+  the part holds — queries, toggles, what the user typed — outside its rows (`PerItem`, or a scope
+  of the provider's own), as every tool's view state.
+- Neither key carries the selection. The report's subject (IR3) and the inspected element (IN6,
+  IN35) come from the Stage's selection, which any tool hears itself: `World::on_shell` with
+  `ShellEvent::Selection { items, windows }` and `ShellEvent::Mode { edit }`.
+- The report narrowed to one Area (IR2) gets a key of its own when the Areas page exists.
+- Tests: `edit_panel` `em_the_information_tab_hosts_the_page_another_tool_builds`,
+  `em_the_general_page_hosts_inspections_toggles_and_the_influence_report` (each installed and not
+  installed).
+
+### Round 4: what is tested, what is not measured
+
+- **Tested** (28 November 10:26–10:28, on the tree of 3b322be3, `--profile fast`, each executable
+  through the run guard): `lince-tools-workspace` 73 on the stage double (`arrangement` 5, `costs`
+  1, `dialogs` 7, `edit_panel` 16, `overlays` 11, `palette` 6, `picker` 11, `shortcuts` 2, unit
+  14) and 8 on the real Stage's null host; `lince-controls` 22 and 1. `overview_gpu` is a
+  measurement and stays ignored. HEAD's own tree was checked from a clean snapshot at 23ef2a3a.
+- **Not measured:** the new events have no figures under the lock — the owner's directive of 28
+  November stopped testing and measuring before the run. `examples/measure.rs` has them ready
+  ("a compact group forms", "another member shown", "a member joins or leaves", "a member out of
+  view shown", the switcher's list opened, shown again, stepped next to and far from the choice
+  over 300 entries, closed): build the example and run `scripts/measure.sh <out-dir>` as "Build,
+  test, measure" says. What is asserted meanwhile, in computations: another member shown ≤ 3,
+  another entry chosen ≤ 2, a retitled member ≤ 2 (`arrangement.rs`); a menu opened ≤ 2 and a
+  choice made ≤ 4 with DD11 (`controls/tests/costs.rs`).
+- **Untested since the last run:** nothing in code; the hand-offs' text only.
 
 ## Made by the Program under main's one-off, round 12 (2026-11-27, Elements paused)
 
@@ -209,6 +309,8 @@ naga's expected 10684; `target/next-content/measure/overview-lvp-*.log`).
 | Shortcut editor | `shortcuts.rs`, `keys.rs` | SK | draft, capture (real keys reach it: `keys::chord_of`), rules, conflicts, Mod, search, affected filter, save; the commands a virtual list on a fixed page (EL-24) |
 | Tutorial card | `tutorial.rs` | TU | card over the Program's lesson; the step's target found once by role and name on what is shown (TU13–TU15), its status line (TU22–TU24); the Stage's cut-out (`World::highlight`) over its laid-out region only then, followed when it moves, on the practice workspace only; the target scrolled into view (TU14, EL-40) |
 | Overview | `overview.rs` | OV | frame, cards, item buttons, keyboard; previews wait for the Stage's views |
+| Tab strip | `tabs.rs` | CG | one element per compact group in the band the Stage keeps (`World::tab_strip`): a tab per member, the shown one selected, a press asks `World::activate`; what does not fit opens from "More tabs" (EL-55, round 4) |
+| Switcher's list | `switcher.rs` | RS | a card over the output while the Stage's session is open: a virtual list of the entries, the chosen one marked and kept in view; never has the keyboard (EL-56, round 4) |
 | File picker | `picker.rs` | `05u` #40 | made per request by the opener Content calls (`World::pick_file`); who asks and for what; places, folder, up, hidden files; a virtual list listed and sorted on a worker through the Program's `Folders`; "Open"/"Save" and the entries carry `Handlers::pick`; `file_picked` then `file_picker_closed`; Cancel/Escape cancel (EL-39) |
 
 Everything goes through Content's committed methods: edit mode, visibility, modality and key
@@ -419,8 +521,10 @@ example in the `fast` profile only (`target/next-elements` about 0.8 GB). Buildi
 and running through `run-guarded.sh` keeps test binaries out of another workstream's measurement
 (`cargo test` runs them even when a lock appeared during the build).
 
+- `tests/arrangement.rs` (CG, RS: the tab strip and the switcher's list; the rig plays the
+  Stage's `TabStrip`, `Activate`, `TileGroup` and `Switcher`).
 - `tests/edit_panel.rs` (the requirement and EM lines; the selection listed and deleted through
-  the Stage), `palette.rs` (also `/selection/delete`), `dialogs.rs` (CF; TT: the Stage's tooltip
+  the Stage; the hosted parts installed and not installed), `palette.rs` (also `/selection/delete`), `dialogs.rs` (CF; TT: the Stage's tooltip
   flow, keyboard navigation, help behind the tooltip setting),
   `shortcuts.rs`, `overlays.rs` (TU, OV): the test protocol on the stage double; `tests/common`
   plays the Program's seeding (pins by `ScreenPin::place`, fills) and the Stage's popups, modals,
@@ -455,43 +559,42 @@ and running through `run-guarded.sh` keeps test binaries out of another workstre
 
 ## Remaining, in order
 
-0. **Program windows in the selection: done** (stage DS-48, Content C-103, round 5): the panel
-   lists them by title (`Model::windows`), the deletion dialog closes them with
-   `World::close_windows`.
-0. **The not-responding notice on its window: done** (EL-52, round 8, on stage DS-74).
-1. **Flat and 3D from the interface: done** (EL-48, round 7). The Program adds `view.spatial`
-   and `view.flat` to its command table (scope Canvas, unbound), carries out `Op::SetSpatial`
-   (saves `Cameras::dim`, calls `set_workspace_spatial`, installs the World on a workspace's first
-   turn to spatial) and sets `Model::spatial` from every path that changes a mode.
-1. **The tutorial's gating: done** (EL-43, round 6). What the Program's next lesson slice fills
-   (`Lesson::target` from its operation-to-control table, `samples`) makes it engage; TU27's
-   `Operations::forbidden` is the Program's and independent of the gate.
-2. **The Program's integration** (`crates/next/src/elements.rs` already seeds, places and declares
-   the defaults per workspace and carries out `Op::DeleteItems` and `Op::RemoveItem` through
-   `World::on_turn_end`). Still to agree through main: feeding the model (workspaces, trash,
-   settings, the store's catalogue, `placed` with the names the selection list shows, licences,
-   the command table and the palette's `commands`, bindings, the lesson with its `target`,
-   Overview's items); translating the other `Op`s (settings, workspaces, bindings, the tutorial's
-   choices); the picker's `Folders` in `Env` (main routed it to the Program, 26 November). The
-   store's Remove asks the deletion dialog (CF2), so `Op::RemoveItem` comes only from elsewhere.
-3. **The picker's rest** (EL-39): a name field for a new file once the Backend grants create-only
-   paths (queued for its next round; the row is there). The typed location is done (EL-47, round
-   6); the last folders across restarts are done on this side (EL-49, round 7; the Program's
-   arm and file follow its current items).
-4. **Overview's previews: done** (EL-51, round 8; the Program sets `Model::overview_spaces`
-   since 849ece69, its P-62). Round 9 (EL-53): the hover highlight, the backdrop out of the tree,
-   edge scrolling driven from Content's group (`Workspace::overview_edge`). Round 10 (stage DS-81,
-   shell under main's one-off): dragging an item to another workspace. Left: slots beside an item
-   (OV27, once the Stage tiles), file hover and four-finger gestures (the Stage's); the settings section
-   (OV43–OV48, with "Edge scroll speed").
-5. **The toolbar on narrow outputs** — done (EL-41 with the Stage's DS-46): what does not fit the
-   width opens from "More controls".
-6. **The shortcut editor** (its virtual list is done, EL-24): the review against the file
-   (SK80–SK90; with the Program's file), the window-layout dialog (SK91–SK100), mouse-button
-   capture (SK42–SK44), the interaction reference (SK9).
-7. **The edit panel's other pages.** The scene document, the text page, the canvas colours, the
-   Item controls inspector, the item action bar (its Delete runs the same `DELETE_SELECTION`), the
-   Area drawing tools (the Stage's), the Customization, Information, Park and Areas pages (their
-   own elements), EL-11 and EL-16.
+**Parked by the owner's decision of 28 November**: the work now is the frontend's performance
+refactor, and new interface elements and parity work wait. Nothing below is started in the tree;
+the order is the one the queue had.
+
+1. **The "+" of a tab strip and its chooser** (CG7, CG11–CG18): "Add compact members" and "Create
+   a compact group" — a modal over the workspace's other elements and windows (`Model::placed`,
+   `Model::windows`), check boxes, then one `World::join_tile(chosen, shown member)` (the Stage
+   skips what is no tile of that workspace). The properties section (CG19–CG22) goes with the
+   Item controls inspector.
+2. **The parts Records builds in the edit panel**: the keys are in (`InformationPage`,
+   `InspectionToggles`, `InfluenceReport`; "Hosted parts" above has the install lines); the
+   providers are Records' next round. The report narrowed to one Area (IR2) needs a key with the
+   Areas page.
+3. **The Program's integration** (unchanged from round 3): the remaining `Op`s, the lesson's
+   `target`, `placed` names. `Model::workspace_names` is fed (fa224f42).
+4. **Overview**: slots beside an item (OV27, now that the Stage tiles), file hover and four-finger
+   gestures (the Stage's); the settings section (OV43–OV48, with "Edge scroll speed").
+5. **The shortcut editor**: the review against the file (SK80–SK90), the window-layout dialog
+   (SK91–SK100), mouse-button capture (SK42–SK44), the interaction reference (SK9).
+6. **The edit panel's other pages**: the scene document, the text page, the canvas colours, the
+   Item controls inspector, the item action bar, the Customization, Park and Areas pages (their own
+   elements); EL-11 (a tab's page kept while another shows: needs a hidden subtree in Content,
+   which it does not have) and EL-16 (the adjustable width, dragging the panel).
+7. **The controls** (`crates/controls/HANDOFF.md`): the parity check against the product's five
+   modules (main's round-4 item 5, not done), CP4's gradients, the mandatory Protein case.
+8. **A setting for "no tab strips"**: a strip the user removes stays gone only while its group
+   lasts (EL-55).
+
+9. **The appearance fields applying when the keyboard leaves them** (EM46, EL-15): tried in round
+   4 with one computation per field following the focus, and taken out — every change of focus
+   then re-ran three more computations while the General page is built (`tests/costs.rs` caught
+   it: entering edit mode 4 → 7, a tab switch 16 → 19). Do it with one follower for the page, or
+   a hook from Content for a field losing the keyboard. EL-15 has the details.
+
+Done in round 4 and no longer on the list: the tab strip and the switcher's list (EL-55, EL-56),
+the hosted parts' keys (EL-57), a popup's Escape for late fields (EL-58), DD11. Done before it: Delete in edit mode (EL-38), "More controls" (EL-41), the
+tutorial's cut-out and gate (EL-40, EL-43), the picker's name field (EL-54).
 
 `DECISIONS.md` ("What remains") keeps the same list against the decisions.

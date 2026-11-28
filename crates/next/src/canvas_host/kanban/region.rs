@@ -29,13 +29,88 @@ pub(super) fn layout(raw:&Json)->Result<LayoutRules,String>{
         if !(min..=max).contains(&size){return Err("Kanban layout dimensions exceed their bounds".into());}
         let sizing=match a["sizing"].as_str(){Some("Fixed")=>Sizing::Fixed,Some("Fit")=>Sizing::Fit,Some("Fill")=>Sizing::Fill,_=>return Err("Unknown Kanban sizing".into())};
         rules.axes[i]=AxisRule{sizing,min,max};
-        match a["overflow"].as_str(){Some("Scroll")=>rules.overflow=Overflow::Scroll,Some("Clip")if rules.overflow!=Overflow::Scroll=>rules.overflow=Overflow::Clip,Some("Clip")=>{},_=>return Err("Unknown Kanban overflow".into())};
+        rules.overflow[i] = match a["overflow"].as_str() {
+            Some("Clip" | "Scroll") if a["scene_visible"] == true => Overflow::Visible,
+            Some("Scroll") => Overflow::Scroll,
+            Some("Clip") => Overflow::Clip,
+            _ => return Err("Unknown Kanban overflow".into()),
+        };
     }
     rules.flow=match raw["arrangement"].as_str(){Some("Free")=>Flow::Free,Some("Row")=>Flow::Row,Some("Column")=>Flow::Column,Some("Grid")=>Flow::Grid,_=>return Err("Unknown Kanban arrangement".into())};
     rules.columns=raw["columns"].as_u64().and_then(|c|u16::try_from(c).ok()).ok_or("Missing Kanban layout columns")?;
     rules.padding=raw["padding"].as_f64().ok_or("Invalid layout padding")? as f32;rules.gap=raw["gap"].as_f64().ok_or("Invalid layout gap")? as f32;
     if !rules.valid(){return Err("Kanban layout exceeds the container's limits.".into());}
     Ok(rules)
+}
+
+pub(super) fn declare_layout(
+    w: &mut lince_content::world::World, item: lince_wire::ItemId, n: &NewItem, region: &Region,
+) -> LayoutRules {
+    let authored = region.layout.as_ref().and_then(|raw| layout(raw).ok());
+    let mut settings = std::borrow::Cow::Borrowed(n.settings.as_slice());
+    let mut initial = authored.unwrap_or_default();
+    if let Some(index) = settings.iter().position(|(k, _)| k.as_ref() == crate::containers::RULES_KEY)
+        && let Value::Text(text) = &settings[index].1
+        && let Some(rules) = LayoutRules::from_text_with_overflow(text, authored.map(|r| r.overflow))
+    {
+        initial = rules;
+        if LayoutRules::from_text(text) != Some(rules) {
+            settings.to_mut()[index].1 = Value::Text(rules.to_text().into());
+        }
+    }
+    crate::containers::declared(w, item, n.placement.pid, &settings);
+    initial
+}
+
+pub(super) fn arrange_cards(
+    w: &mut lince_content::world::World, item: lince_wire::ItemId, width: f32, initial: LayoutRules,
+) {
+    use lince_content::{place::Arrangement, reactive::RtExt};
+    let container = lince_tools_workspace::layout_container::Containers::of(w);
+    let mut previous = None;
+    w.effect(move |w| {
+        let rules = container.current(w, item).unwrap_or(initial);
+        let columns = match rules.flow { Flow::Row => u16::MAX, Flow::Grid => rules.columns, _ => 1 };
+        let arrangement = Arrangement::Grid {
+            columns, card_width: width, gap: rules.gap, inset: rules.padding, min_height: 48., max_height: 4000.,
+        };
+        if previous.as_ref() != Some(&arrangement) {
+            w.arrange(item, arrangement.clone());
+            previous = Some(arrangement);
+        }
+    });
+}
+
+fn capture_layout(raw: &mut Json, now: LayoutRules) -> Result<(), String> {
+    let original = layout(raw)?;
+    if original.flow != now.flow { raw["arrangement"] = json!(format!("{:?}", now.flow)); }
+    if original.columns != now.columns { raw["columns"] = json!(now.columns); }
+    if original.gap != now.gap { raw["gap"] = json!(now.gap); }
+    if original.padding != now.padding { raw["padding"] = json!(now.padding); }
+    for (i, axis) in now.axes.iter().enumerate() {
+        let prior = original.axes[i];
+        let a = &mut raw["axes"][i];
+        if prior.sizing != axis.sizing { a["sizing"] = json!(format!("{:?}", axis.sizing)); }
+        if prior.min != axis.min { a["min"] = json!(axis.min); }
+        if prior.max != axis.max { a["max"] = json!(axis.max); }
+        if (prior.min, prior.max) != (axis.min, axis.max)
+            && let Some(size) = a["size"].as_f64()
+            && !(f64::from(axis.min)..=f64::from(axis.max)).contains(&size)
+        {
+            a["size"] = json!(size.clamp(axis.min.into(), axis.max.into()));
+        }
+        if original.overflow[i] != now.overflow[i] {
+            a["overflow"] = json!(if now.overflow[i] == Overflow::Scroll { "Scroll" } else { "Clip" });
+            if now.overflow[i] == Overflow::Visible {
+                // The original blueprint vocabulary has Clip and Scroll. Keep it
+                // readable there and round-trip the scene's explicit Visible choice.
+                a["scene_visible"] = json!(true);
+            } else if let Some(axis) = a.as_object_mut() {
+                axis.remove("scene_visible");
+            }
+        }
+    }
+    Ok(())
 }
 
 fn crossing(cfg:&Json,settings:&mut Vec<(Text,Value)>,key:&str)->Result<(),String>{
@@ -161,12 +236,12 @@ pub(super) fn capture(s:&Scene,p:&Placement,r:&mut Region)->Result<(),String>{
     r.settings.insert("activate".into(),json!(area.enabled));r.settings.insert("configuration".into(),json!(cfg.to_string()));
     let rules=s.settings.get(&(p.pid,crate::containers::RULES_KEY.into()));
     if let Some(Value::Text(text))=rules{
-        let now=LayoutRules::from_text(text).ok_or("Invalid saved Kanban layout")?;
-        if r.layout.as_ref().map(layout).transpose()?!=Some(now){
-            let mut raw=r.layout.take().unwrap_or_else(||default_layout(p.natural.map(f64::from)));
-            raw["arrangement"]=json!(format!("{:?}",now.flow));raw["padding"]=json!(now.padding);raw["gap"]=json!(now.gap);raw["columns"]=json!(now.columns);
-            for(i,axis) in now.axes.iter().enumerate(){raw["axes"][i]["size"]=json!(p.natural[i].clamp(axis.min,axis.max));raw["axes"][i]["sizing"]=json!(format!("{:?}",axis.sizing));raw["axes"][i]["min"]=json!(axis.min);raw["axes"][i]["max"]=json!(axis.max);raw["axes"][i]["overflow"]=json!(if now.overflow==Overflow::Scroll{"Scroll"}else{"Clip"});}
-            r.layout=Some(raw);
+        let authored = r.layout.as_ref().map(layout).transpose()?;
+        let now = LayoutRules::from_text_with_overflow(text, authored.map(|r| r.overflow))
+            .ok_or("Invalid saved Kanban layout")?;
+        if authored != Some(now) {
+            let raw = r.layout.get_or_insert_with(|| default_layout(p.natural.map(f64::from)));
+            capture_layout(raw, now)?;
         }
     }else{r.layout=None;}
     Ok(())

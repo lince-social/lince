@@ -15,7 +15,7 @@ pub const LIMIT: f32 = 100_000.0;
 /// How deep containers may nest.
 pub const MAX_DEPTH: usize = 8;
 /// The most columns a grid may have.
-pub const MAX_COLUMNS: u16 = 64;
+pub const MAX_COLUMNS: u16 = 128;
 
 /// How an item is sized along one axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -89,6 +89,22 @@ pub enum Overflow {
     Scroll,
 }
 
+impl Overflow {
+    fn word(self) -> &'static str {
+        match self { Self::Visible => "visible", Self::Clip => "clip", Self::Scroll => "scroll" }
+    }
+
+    fn parse(word: &str) -> Option<Self> {
+        match word { "visible" => Some(Self::Visible), "clip" => Some(Self::Clip), "scroll" => Some(Self::Scroll), _ => None }
+    }
+}
+
+fn combined(axes: [Overflow; 2]) -> Overflow {
+    if axes.contains(&Overflow::Scroll) { Overflow::Scroll }
+    else if axes.contains(&Overflow::Clip) { Overflow::Clip }
+    else { Overflow::Visible }
+}
+
 /// The layout rules of one item.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayoutRules {
@@ -101,13 +117,14 @@ pub struct LayoutRules {
     pub padding: f32,
     /// Between two members, px (0 to [`LIMIT`]).
     pub gap: f32,
-    pub overflow: Overflow,
+    /// Horizontal and vertical overflow. Older settings held one combined value.
+    pub overflow: [Overflow; 2],
 }
 
 impl Default for LayoutRules {
     /// A fixed box that keeps its members where they are.
     fn default() -> Self {
-        LayoutRules { axes: [AxisRule::default(); 2], flow: Flow::Free, columns: 1, padding: 0.0, gap: 0.0, overflow: Overflow::Visible }
+        LayoutRules { axes: [AxisRule::default(); 2], flow: Flow::Free, columns: 1, padding: 0.0, gap: 0.0, overflow: [Overflow::Visible; 2] }
     }
 }
 
@@ -125,11 +142,8 @@ impl LayoutRules {
             Flow::Column => "column",
             Flow::Grid => "grid",
         };
-        let overflow = match self.overflow {
-            Overflow::Visible => "visible",
-            Overflow::Clip => "clip",
-            Overflow::Scroll => "scroll",
-        };
+        let overflow = combined(self.overflow).word();
+        let [x, y] = self.overflow.map(Overflow::word);
         let axis = |a: &AxisRule| {
             let sizing = match a.sizing {
                 Sizing::Fixed => "fixed",
@@ -138,17 +152,26 @@ impl LayoutRules {
             };
             format!("{sizing},{},{}", a.min, a.max)
         };
-        format!("v1 flow={flow} columns={} padding={} gap={} overflow={overflow} width={} height={}", self.columns, self.padding, self.gap, axis(&self.axes[0]), axis(&self.axes[1]))
+        format!("v1 flow={flow} columns={} padding={} gap={} overflow={overflow} overflow_axes={x},{y} width={} height={}", self.columns, self.padding, self.gap, axis(&self.axes[0]), axis(&self.axes[1]))
     }
 
     /// The rules a saved line holds, if it reads and they are valid. Words it does not know are
     /// skipped; what a line leaves out is the default.
     pub fn from_text(text: &str) -> Option<LayoutRules> {
+        Self::from_text_with_overflow(text, None)
+    }
+
+    /// Earlier Kanban placements stored their authored axis rules in the blueprint
+    /// and only their combined overflow in the scene. Recover the two original
+    /// axes when the saved combined value still agrees with them.
+    pub fn from_text_with_overflow(text: &str, authored: Option<[Overflow; 2]>) -> Option<LayoutRules> {
         let mut words = text.split_whitespace();
         if words.next()? != "v1" {
             return None;
         }
         let mut rules = LayoutRules::default();
+        let mut legacy = None;
+        let mut axes = None;
         let axis = |v: &str| -> Option<AxisRule> {
             let mut parts = v.split(',');
             let sizing = match parts.next()? {
@@ -172,12 +195,11 @@ impl LayoutRules {
                     }
                 }
                 "overflow" => {
-                    rules.overflow = match value {
-                        "visible" => Overflow::Visible,
-                        "clip" => Overflow::Clip,
-                        "scroll" => Overflow::Scroll,
-                        _ => return None,
-                    }
+                    legacy = Some(Overflow::parse(value)?);
+                }
+                "overflow_axes" => {
+                    let (x, y) = value.split_once(',')?;
+                    axes = Some([Overflow::parse(x)?, Overflow::parse(y)?]);
                 }
                 "columns" => rules.columns = value.parse().ok()?,
                 "padding" => rules.padding = value.parse().ok()?,
@@ -187,6 +209,10 @@ impl LayoutRules {
                 _ => {}
             }
         }
+        rules.overflow = axes.unwrap_or_else(|| {
+            let old = legacy.unwrap_or_default();
+            authored.filter(|pair| combined(*pair) == old).unwrap_or([old; 2])
+        });
         rules.valid().then_some(rules)
     }
 }
@@ -197,12 +223,12 @@ mod tests {
 
     #[test]
     fn rules_read_back_from_their_text_and_what_is_wrong_is_refused() {
-        let rules = LayoutRules { axes: [AxisRule { sizing: Sizing::Fill, min: 48.0, max: 900.5 }, AxisRule { sizing: Sizing::Fit, min: 1.0, max: LIMIT }], flow: Flow::Grid, columns: 3, padding: 12.0, gap: 6.5, overflow: Overflow::Scroll };
+        let rules = LayoutRules { axes: [AxisRule { sizing: Sizing::Fill, min: 48.0, max: 900.5 }, AxisRule { sizing: Sizing::Fit, min: 1.0, max: LIMIT }], flow: Flow::Grid, columns: 3, padding: 12.0, gap: 6.5, overflow: [Overflow::Clip, Overflow::Scroll] };
         assert_eq!(LayoutRules::from_text(&rules.to_text()), Some(rules));
         assert_eq!(LayoutRules::from_text(&LayoutRules::default().to_text()), Some(LayoutRules::default()));
         // What a line leaves out is the default; a word it does not know is skipped.
         assert_eq!(LayoutRules::from_text("v1 flow=row later=1"), Some(LayoutRules { flow: Flow::Row, ..LayoutRules::default() }));
-        for bad in ["", "v2 flow=row", "v1 flow=spiral", "v1 columns=0", "v1 columns=65", "v1 padding=-1", "v1 gap=NaN", "v1 width=fixed,10,5", "v1 height=fit,0,10", "v1 width=fill,1"] {
+        for bad in ["", "v2 flow=row", "v1 flow=spiral", "v1 columns=0", "v1 columns=129", "v1 padding=-1", "v1 gap=NaN", "v1 width=fixed,10,5", "v1 height=fit,0,10", "v1 width=fill,1"] {
             assert_eq!(LayoutRules::from_text(bad), None, "{bad}");
         }
     }

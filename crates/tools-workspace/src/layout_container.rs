@@ -39,7 +39,7 @@ pub const APPLIED: &str = "Layout applied.";
 pub const ASKED: &str = "Asked.";
 pub const BAD_NUMBER: &str = "Use numbers for the minimums, the maximums, the columns, the padding and the gap.";
 pub const BAD_BOUNDS: &str = "Use minimums and maximums from 1 to 100000, each minimum at most its maximum.";
-pub const BAD_COLUMNS: &str = "Use 1 to 64 columns.";
+pub const BAD_COLUMNS: &str = "Use 1 to 128 columns.";
 pub const BAD_SPACE: &str = "Use a padding and a gap from 0 to 100000.";
 pub const OVERFLOW_NOTE: &str = "Overflow is saved and not applied yet: items that do not fit show past the box.";
 
@@ -90,6 +90,12 @@ impl Containers {
 
     fn host(&self) -> Option<Rc<dyn Host>> {
         self.host.borrow().clone()
+    }
+
+    /// Read the saved rules again when the user applies an edit.
+    pub fn current(&self, w: &mut World, item: ItemId) -> Option<LayoutRules> {
+        w.get(self.revision);
+        self.host()?.rules(w, item).map(|(rules, _)| rules)
     }
 
     /// The Program says what came of an action (an item put inside another, or refused).
@@ -223,16 +229,17 @@ pub fn section(w: &mut World, card: NodeIdx, item: ItemId) {
             w.set(draft, r);
         },
     );
-    look::toggle(
-        w,
-        inside,
-        move |w| format!("Overflow: {}", overflow_name(w.get(draft).overflow)).into(),
-        move |w| {
-            let mut r = w.peek(draft).unwrap_or(rules);
-            r.overflow = next_overflow(r.overflow);
-            w.set(draft, r);
-        },
-    );
+    for (axis, title) in ["Horizontal overflow", "Vertical overflow"].into_iter().enumerate() {
+        look::toggle(
+            w, inside,
+            move |w| format!("{title}: {}", overflow_name(w.get(draft).overflow[axis])).into(),
+            move |w| {
+                let mut r = w.peek(draft).unwrap_or(rules);
+                r.overflow[axis] = next_overflow(r.overflow[axis]);
+                w.set(draft, r);
+            },
+        );
+    }
     let space = look::row(w, card, 6.0);
     let columns = field(w, space, "columns", f32::from(rules.columns));
     let padding = field(w, space, "padding", rules.padding);
@@ -244,7 +251,10 @@ pub fn section(w: &mut World, card: NodeIdx, item: ItemId) {
         let chosen = w.peek(draft).unwrap_or(rules);
         let said = match typed(chosen, [&texts[0], &texts[1], &texts[2], &texts[3]], &look::field_text(w, columns), &look::field_text(w, padding), &look::field_text(w, gap)) {
             Err(why) => why,
-            Ok(rules) if h.set_rules(w, item, rules) => APPLIED,
+            Ok(rules) if h.set_rules(w, item, rules) => {
+                w.notify(s.revision.id);
+                APPLIED
+            }
             Ok(_) => REFUSED,
         };
         w.set(s.message, Arc::from(said));
@@ -291,7 +301,7 @@ mod tests {
         assert_eq!(typed(choices, ["900", "48", "1", "100"], "3", "12", "6"), Err(BAD_BOUNDS));
         assert_eq!(typed(choices, ["0", "48", "1", "100"], "3", "12", "6"), Err(BAD_BOUNDS));
         assert_eq!(typed(choices, ["48", "900", "1", "100"], "0", "12", "6"), Err(BAD_COLUMNS));
-        assert_eq!(typed(choices, ["48", "900", "1", "100"], "65", "12", "6"), Err(BAD_COLUMNS));
+        assert_eq!(typed(choices, ["48", "900", "1", "100"], "129", "12", "6"), Err(BAD_COLUMNS));
         assert_eq!(typed(choices, ["48", "900", "1", "100"], "3", "-1", "6"), Err(BAD_SPACE));
     }
 

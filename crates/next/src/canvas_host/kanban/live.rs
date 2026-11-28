@@ -2,7 +2,7 @@
 //! order; a column's active Area filter supplies membership at its own pose.
 use super::*;
 use lince_components::{card,kanban::COLUMNS};
-use lince_content::{bus::{SubId,Value as CellValue},place::{Arrangement,SpawnMode,SpawnRow},reactive::{RtExt,Signal},style::{LayoutStyle,Sizing},vocab::ItemId,world::World};
+use lince_content::{bus::{SubId,Value as CellValue},place::{SpawnMode,SpawnRow},reactive::{RtExt,Signal},style::{LayoutStyle,Sizing},vocab::ItemId,world::World};
 use lince_controls::look;
 use std::{cell::RefCell,rc::{Rc,Weak}};
 
@@ -88,7 +88,7 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
     let (Some(Value::Pid(owner)),Some(Value::Int(slot)),Some(Value::Text(raw)))=(saved(n,OWNER),saved(n,SLOT),saved(n,SOURCE))else{return false};
     let Ok(r)=serde_json::from_str::<Region>(raw)else{return false};let Ok(slot)=usize::try_from(*slot)else{return false};
     let shared=live(w,*owner);
-    crate::containers::declared(w,item,n.placement.pid,&n.settings);
+    let layout = region::declare_layout(w, item, n, &r);
     crate::areas::declare(w,item,n,ws);
     let Some(entry)=crate::areas::install(w).entry(item)else{return true;};
     let spatial=super::spatial_region(&n.placement,&n.settings);
@@ -113,10 +113,8 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
             });
         }
         let s=shared.clone();w.on_cleanup(move|w|{let mut m=w.peek(s.members).unwrap_or_default();if m.placements.get(&slot)!=Some(&item){return;}m.placements.remove(&slot);if slot==0{m.source=false;}else{m.columns.remove(&slot);}w.set(s.members,m);});
-        let rules=r.layout.as_ref().and_then(|v|region::layout(v).ok()).unwrap_or_default();
         let width=cfg["protein"]["width"].as_f64().unwrap_or(320.).clamp(80.,8000.) as f32;
-        let columns=match rules.flow{lince_wire::container::Flow::Row=>32,lince_wire::container::Flow::Grid=>rules.columns,_=>1};
-        w.arrange(item,Arrangement::Grid{columns,card_width:width,gap:rules.gap,inset:rules.padding,min_height:48.,max_height:4000.});
+        region::arrange_cards(w, item, width, layout);
         let views=Rc::new(card::ViewStore::new(w));let builder=card::record_card(views);
         let mut prior=BTreeMap::new();let head=w.schema.id("head");let shared=shared.clone();
         let listener=shared.clone();

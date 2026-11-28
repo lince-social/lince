@@ -232,6 +232,14 @@ pub mod command {
     /// with nothing changed. Run with no such modifier held (a button), it switches at once.
     pub const SWITCH_RECENT: u32 = 0x0001_0420;
     pub const SWITCH_RECENT_BACK: u32 = 0x0001_0421;
+    /// Held pointer commands (`01` "Layouts": Mod + left drag moves, Mod + right drag resizes; stage
+    /// DS-110): bound to a pointer chord — `Stage::set_binding` with [`pointer_key`] of a mouse
+    /// button as the chord's key, `Super` + left and `Super` + right by default — a press of that
+    /// button with those modifiers over an element or a program's window moves it, or resizes it
+    /// from the nearest edge or corner, whatever lies under the pointer, until the release;
+    /// `Escape` puts it back. Never run once: from a palette they do nothing.
+    pub const POINTER_MOVE: u32 = 0x0001_0500;
+    pub const POINTER_RESIZE: u32 = 0x0001_0501;
     /// `SELECT_WORKSPACE + k` shows the workspace at position `k` (from 0, below 256) of the user's
     /// order ("Select workspace k + 1", `Mod+1`…`Mod+9`); past the end, nothing.
     pub const SELECT_WORKSPACE: u32 = 0x0001_0100;

@@ -1,5 +1,5 @@
 use crate::{
-    Store, StoreError, linguas, organs, projection, signal_endpoints, transfer_replication,
+    Store, StoreError, linguas, organs, projection, signal_endpoints, transfer_replication, trim,
 };
 use nucleus::performance::Span;
 use sqlx::{
@@ -8,7 +8,7 @@ use sqlx::{
     query, query_as, query_scalar,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
 };
-use std::{path::Path, str::FromStr, time::Duration};
+use std::{path::Path, str::FromStr, sync::Arc, time::Duration};
 
 const READ_LOCK_TIMEOUT: Duration = Duration::from_secs(2);
 const WRITE_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
@@ -90,8 +90,8 @@ impl Store {
     ///
     /// Returns an error if the pool cannot be opened or initialization fails.
     pub async fn open(url: &str) -> Result<Store, StoreError> {
-        let pool = connect_file(url, FileMode::Initialize).await?;
-        initialize(pool).await
+        let (pool, trim) = connect_file(url, FileMode::Initialize).await?;
+        Ok(initialize(pool).await?.trimmed_by(trim))
     }
 
     /// Opens or creates a durable file-backed Store and applies its migrations.
@@ -100,9 +100,9 @@ impl Store {
     ///
     /// Returns an error if a durable file connection or migration fails.
     pub async fn open_durable(url: &str) -> Result<Store, StoreError> {
-        let pool = connect_file(url, FileMode::CreateDurable).await?;
+        let (pool, trim) = connect_file(url, FileMode::CreateDurable).await?;
         migrate(&pool).await?;
-        Ok(Store::from_pool(pool))
+        Ok(Store::from_pool(pool).trimmed_by(trim))
     }
 
     /// Reopens an existing durable file-backed Store with its stored schema.
@@ -111,8 +111,8 @@ impl Store {
     ///
     /// Returns an error if the existing file cannot be opened with durable settings.
     pub async fn open_existing_durable(url: &str) -> Result<Store, StoreError> {
-        let pool = connect_file(url, FileMode::ReopenDurable).await?;
-        Ok(Store::from_pool(pool))
+        let (pool, trim) = connect_file(url, FileMode::ReopenDurable).await?;
+        Ok(Store::from_pool(pool).trimmed_by(trim))
     }
 
     /// Opens and initializes an in-memory Store on one retained connection.
@@ -140,34 +140,46 @@ fn single_connection_pool() -> SqlitePoolOptions {
         .max_lifetime(None)
 }
 
-async fn connect_file(url: &str, mode: FileMode) -> Result<SqlitePool, StoreError> {
+/// The pool of a Store opened by URL, and what keeps its idle-connection trimmer working (`trim`).
+///
+/// sqlx's own reaper is off for this pool: its idle connections are closed by the Store's
+/// trimmer, down to one that stays warm. An in-memory database (`open` takes one; the durable
+/// openers refuse it) gets no trimmer: it lives only while a connection to it is open, so its
+/// connections are left alone for as long as the pool lives.
+async fn connect_file(
+    url: &str,
+    mode: FileMode,
+) -> Result<(SqlitePool, Option<Arc<trim::Trim>>), StoreError> {
     let opts = SqliteConnectOptions::from_str(url)?
         .create_if_missing(!matches!(mode, FileMode::ReopenDurable))
         .foreign_keys(true)
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Full)
         .busy_timeout(WRITE_LOCK_TIMEOUT);
-    let pool = SqlitePoolOptions::new()
-        .max_connections(FILE_CONNECTIONS)
-        .connect_with(opts)
-        .await?;
-    if !matches!(mode, FileMode::Initialize) {
-        require_file_backed_pool(&pool).await?;
-    }
-    Ok(pool)
-}
-
-async fn require_file_backed_pool(pool: &SqlitePool) -> Result<(), StoreError> {
-    let filename: String =
-        query_scalar("SELECT file FROM pragma_database_list WHERE name = 'main'")
-            .fetch_one(pool)
-            .await?;
-    if filename.is_empty() {
+    let (options, trimmer) =
+        trim::prepare(SqlitePoolOptions::new().max_connections(FILE_CONNECTIONS));
+    let pool = options.connect_with(opts).await?;
+    let file_backed = file_backed_pool(&pool).await?;
+    if !file_backed && !matches!(mode, FileMode::Initialize) {
         return Err(StoreError::Configuration(
             "durable Store requires a file-backed SQLite database".into(),
         ));
     }
-    Ok(())
+    let trim = if file_backed {
+        trimmer.start(&pool)
+    } else {
+        None
+    };
+    Ok((pool, trim))
+}
+
+/// Whether the pool's database is a file: an in-memory or temporary database has no file name.
+async fn file_backed_pool(pool: &SqlitePool) -> Result<bool, StoreError> {
+    let filename: String =
+        query_scalar("SELECT file FROM pragma_database_list WHERE name = 'main'")
+            .fetch_one(pool)
+            .await?;
+    Ok(!filename.is_empty())
 }
 
 async fn initialize(pool: SqlitePool) -> Result<Store, StoreError> {

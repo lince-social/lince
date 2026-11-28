@@ -100,6 +100,7 @@ pub mod transfer_replication;
 pub mod transfer_stock;
 pub mod transfers;
 pub mod transport;
+mod trim;
 pub mod trust_queries;
 pub mod visibility;
 pub mod vocabulary;
@@ -116,6 +117,10 @@ pub struct Store {
     /// Connections used by Store queries and write transactions.
     pub pool: SqlitePool,
     execution_identity: Option<&'static ExecutionIdentity>,
+    /// Keeps the idle-connection trimmer of a file-backed pool working for as long as a handle
+    /// from `open`, `open_durable` or `open_existing_durable` lives (`trim`). `None` for every
+    /// other pool, which keeps its connections as it is configured.
+    _idle_trim: Option<std::sync::Arc<trim::Trim>>,
 }
 
 /// Error reported by SQLite operations and Store invariant checks.
@@ -127,7 +132,14 @@ impl Store {
         Self {
             pool,
             execution_identity: None,
+            _idle_trim: None,
         }
+    }
+
+    /// This handle, keeping `trim` working: the file-backed openers' (`database`).
+    pub(crate) fn trimmed_by(mut self, trim: Option<std::sync::Arc<trim::Trim>>) -> Self {
+        self._idle_trim = trim;
+        self
     }
 
     /// Associates a trusted execution identity with this Store handle.

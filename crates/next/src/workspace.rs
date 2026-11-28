@@ -768,7 +768,10 @@ pub fn before(w: &mut World, ws: u8) -> Option<(u8, Arc<str>)> {
     let sh = w.ext::<Shared>()?;
     let rows = sh.tools.model().workspaces;
     w.with(rows, |_| ());
-    let f = sh.feed.borrow();
+    // Asked from an effect, which may run while an operation holds the feed: no answer then
+    // rather than a panic — the hole waits for the effect's next run (the Area or the list of
+    // workspaces changing).
+    let f = sh.feed.try_borrow().ok()?;
     let at = f.workspaces.iter().position(|x| x.stage == Some(ws) && x.trashed.is_none())?;
     let below = f.workspaces[..at].iter().rev().find(|x| x.trashed.is_none())?;
     Some((below.stage?, below.name.clone()))

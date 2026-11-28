@@ -6057,6 +6057,61 @@ differently from what it says; **interim** something that stands in until a late
     then a GPU test beside `tests/preview_gpu.rs` reading a pixel of the lower workspace's
     background inside the hole and of the upper one outside it.
 
+- **DR-111 — Backdrop blur: the backdrop is drawn small before the output pass, not copied out
+  of it. A design; nothing of it is built** (28 November night; the old
+  `topology/compositor/blur.rs` and `blur/draw.rs`; the saved radius,
+  `Stage::appearance().blur_radius`, is still read by nothing).
+  - **Why not "cut the output pass and copy the target".** The nested host's swapchain images
+    are made with `COLOR_ATTACHMENT` usage only (`gpu/swapchain.rs`; the KMS scan-out buffers
+    also have `TRANSFER_SRC`, `gpu/scanout.rs`): a copy or a blit out of the target is invalid
+    there, and another usage flag changes how every swapchain is made. A copy would also need
+    `vkCmdBlitImage` (used nowhere yet), the pass begun a second time with `LOAD` whatever the
+    target's age, and — outside the damage scissors — a target that holds finished pixels of an
+    older frame, items above the cut included, so only the damaged part could ever be copied.
+  - **What is drawn instead.** One image per output, in the target's format (its pipelines
+    exist: `PipelineSet::for_format`), `COLOR_ATTACHMENT | SAMPLED`, at a quarter, an eighth or
+    a sixteenth of the output by the radius in device px (up to 6, up to 12, above; sizes by
+    checked division, at least 1 px, never above the output's), placed in the scene's texture
+    array with `TextureSet::place_external`, kept across frames, made again when the output's
+    size or the step changes and retired past the frames that sample it (as `Captures::retire`),
+    counted in the memory ledger. A **backdrop pass** before the output pass
+    (`FrameEncoder::begin_backdrop` / `end_backdrop`, modelled on `begin_capture` /
+    `end_capture`: cleared on a whole redraw, loaded on a damage-filtered frame, left
+    shader-readable) draws the output's canvas views and workspace holes — never a screen layer
+    — under each damage scissor scaled down and grown by one px: `set_view` with the view's
+    staged uniform and its target scaled, the grid with its centre, spacing and thickness
+    scaled, the view's staged commands. Drawing small and reading back through the linear
+    sampler is the blur (a tent of about the radius); a separable Gaussian over that image is
+    the second form (one pipeline, two small passes) and changes nothing else.
+  - **Where it shows.** `blit.wgsl` draws a texture of the array over a device rectangle with
+    the linear sampler: under a scissor of a row's painted box, with the whole output as its
+    rectangle, it is that row's blurred backdrop with no new shader (`FrameEncoder::blit`, the
+    world layers' call). Recorded before the first command of each blurred row; the scissor and
+    the pipeline are set back after.
+  - **Which rows.** No item is marked translucent: `ItemContent::opaque` and a window's
+    `occluder` say what is opaque, and their absence is not translucency (an Area has no opaque
+    rectangle). First form: rows of a **screen layer** shown at Summary or Live whose placement
+    opacity is below 1 or whose opaque rectangle does not cover their box — the panels, menus
+    and bars over the canvas, which is what the old blur was seen behind. Nothing of a screen
+    layer is in the backdrop, so one backdrop serves all of them; at most 32 a view. A
+    translucent window on the canvas needs the cut inside a list (the backdrop pass drawing a
+    view's commands up to that row only, `Segment`'s "backdrop" kind): the second step.
+  - **A row's first command.** `DrawList::owner` is parallel to `cmds` for a whole list; in a
+    damage-filtered list the `filter_culled` callback gives each kept command's owner, as
+    `split[k]` is found today.
+  - **Only when wanted:** the gate open (`unvalidated::path`, a new name `backdrop-blur`, with
+    its line in `PATHS` and the count in that file's test), the radius above 0, and a blurred
+    row visible in the frame; else no image exists and no pass is recorded. The governor:
+    `FlatTier::reuse_blur` (tier 1 on, read by nothing today) keeps the last backdrop every
+    other frame; from the no-shadow tier the blur is off.
+  - **Cost with it on:** the canvas views' vertex work a second time in the frames that redraw
+    them, and a sixteenth to a 256th of their fragments; one blit draw and two pipeline binds a
+    blurred row.
+  - **To validate when built:** lavapipe with validation and GPU-assisted validation — a
+    translucent panel over two items, reading a pixel behind the panel (a mix of both items'
+    colours), one beside it (sharp), then the same after a damage-filtered frame that moved one
+    item; the image retired by a resize never sampled again.
+
 ## Design issues found
 
 These are not decisions but things in the design that this build shows to be wrong, missing or

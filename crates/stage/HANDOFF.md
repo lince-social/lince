@@ -1960,6 +1960,35 @@ list above, "Not built, and what each needs", are this section's.
   (`Hit` must be `Copy` for the `matches!` before the `return`), and `compose`'s
   `for &k in &order[..view_count]`.
 
+**Backdrop blur — not built; no half-path is in the tree, and no gated path was added.**
+`topology/compositor/blur.rs` and `blur/draw.rs` stay unticked; `Stage::appearance().blur_radius`
+is still read by nothing. The design is DR-111, and it differs from item 1 of the list above:
+
+- **The target cannot be copied on the nested host:** its swapchain images have
+  `COLOR_ATTACHMENT` usage only (`gpu/swapchain.rs`), so "cut the output pass, copy the target"
+  needs another swapchain usage flag (every swapchain is then made another way) and
+  `vkCmdBlitImage`, which nothing uses yet. Outside the damage scissors the target also holds
+  finished pixels of an older frame, so only its damaged part could be copied.
+- **So the backdrop is drawn, small, before the output pass:** one image per output in the
+  target's format at 1/4, 1/8 or 1/16 of its size (`Image::new`, `COLOR_ATTACHMENT | SAMPLED`,
+  `TextureSet::place_external`), a pass modelled on `begin_capture` / `end_capture` that draws
+  the canvas views and holes with scaled targets and a scaled grid, and `FrameEncoder::blit`
+  (the world layers' call, the linear sampler) under each blurred row's box in the output
+  pass. No new shader or pipeline; the new GPU code is the pass pair, the image and the blits,
+  all behind a new gate name (`backdrop-blur`).
+- **Which rows are blurred** is the open half: no item is marked translucent. The first form
+  takes the rows of a screen layer whose opacity is below 1 or whose opaque rectangle does not
+  cover their box (panels, menus, bars over the canvas); a translucent window on the canvas
+  needs the cut inside a list.
+- **In order, for the agent that builds it:** (1) the gate name, its `PATHS` line and the test's
+  count in `crates/wire/src/unvalidated.rs`; (2) the image and its retirement (`gpu/`, beside
+  `capture.rs`), with the ledger; (3) `begin_backdrop` / `end_backdrop` in `gpu/frame.rs`;
+  (4) in `record`: the blurred rows of the frame's screen layers and each one's first command
+  (`DrawList::owner`; `filter_culled`'s callback), the backdrop pass after the tables are
+  flushed and before `begin_pass`, the blits in the screen layer's draw; (5)
+  `FlatTier::reuse_blur` and the no-shadow tier; (6) the row in "Gated GPU paths" with
+  "validate on lavapipe (validation and GPU-assisted validation) before first real-GPU use".
+
 ## The port's CJK face and container overflow (28 November night; code only, never compiled or run)
 
 Two lines of `port-chunks.md`: `theme/cjk.rs` and the overflow left of `layout/engine.rs`.

@@ -61,6 +61,10 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`�
   built list row's glyphs are defined within its step (`list::warm_glyphs`): C-123's cold first
   step 320–390 µs.
 
+- **Input events in order** (C-129, Life's LF-23): each input event's dependents run before the
+  next event is handled (`Content::handle` flushes after input), so keys sent at once see what the
+  keys before them made; tools' own `w.flush()` calls are no longer needed.
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

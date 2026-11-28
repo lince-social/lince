@@ -693,6 +693,43 @@ fn a_field_takes_a_pasted_picture_and_a_button_asks_for_one() {
     assert!(d.c.w.pastes.is_empty(), "every paste answered and forgotten");
 }
 
+/// C-129 (Life's LF-23): keys handled in one turn see what the keys before them made — an Enter
+/// that opens an editor through an effect, then the character typed into it, sent at once.
+#[test]
+fn a_key_sees_what_the_key_before_it_opened() {
+    use lince_content::text::keys::keysym;
+    use lince_content::world::FieldBinding;
+    let mut d = double();
+    let field: Rc<Cell<NodeIdx>> = Rc::new(Cell::new(lince_content::rows::NIL));
+    let f2 = field.clone();
+    d.w().add_item(1, "Cell", Rc::new(move |w: &mut World, _, root| {
+        let open = w.signal(false);
+        w.rows.handlers.entry(root).or_default().key = Some(Rc::new(move |w: &mut World, _, ks, _| {
+            if ks == keysym::RETURN {
+                w.set(open, true);
+                return true;
+            }
+            false
+        }));
+        let f3 = f2.clone();
+        w.effect(move |w| {
+            if w.get(open) {
+                let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)), panel(), ink(14.0), FieldBinding::Local, false);
+                w.set_focus(Some(f));
+                f3.set(f);
+            }
+        });
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 60.0], Lod::Live);
+    d.pump();
+    d.focus = Some(1);
+    // Both keys before Content's turn.
+    d.key(keysym::RETURN, Mods(0), None);
+    d.key(0x61, Mods(0), Some("a"));
+    d.pump();
+    assert_eq!(d.c.w.field_text(field.get()), Some("a"), "the character reached the editor the Enter opened");
+}
+
 /// C7: a plain scroll node (a stack of notices) stays at its end as its content grows.
 #[test]
 fn a_plain_scroll_node_sticks_to_its_end() {

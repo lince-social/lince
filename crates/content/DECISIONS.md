@@ -1236,6 +1236,18 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   step went from 425–640 µs to 320–390 µs (unlocked). Test `markdown`
   `a_growing_block_is_updated_in_place_in_a_chunk_of_its_own`.
 
+- **C-129 — Each input event's dependents run before the next event** (Life's observation, LF-23:
+  keys sent at once). Content took every input event of a turn before the turn's flush (`02a`
+  §1.2's order: every waiting input event, then dependents), so a key could not see what the key
+  before it made through an effect: an Enter that opens a cell's editor by an effect, then a typed
+  character, found no field; a character typed just before Enter on "Run" was not yet in the draft
+  the handler read. Tools worked around it with `w.flush()` in their handlers. **Reading:** after an
+  input event (a key, an input method's event, a pointer event, a paste, an assistive action),
+  `Content::handle` flushes before the next is handled — the order of the user's input is the
+  order of its effects. A flush with nothing marked costs nothing, and the turn's own flush follows
+  as before; layout and encoding still run once per turn. Tools no longer need their own flushes
+  (they do no harm). Test `protocol` `a_key_sees_what_the_key_before_it_opened`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

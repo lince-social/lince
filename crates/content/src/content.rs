@@ -177,8 +177,19 @@ impl Content {
         }
     }
 
-    /// Handles one event from the Stage.
+    /// Handles one event from the Stage. After an input event, what its handler changed runs its
+    /// dependents before the next event is handled, so a key sees what the key before it made —
+    /// the editor an Enter opened, the draft a typed character updated (C-129; Life's LF-23 found
+    /// both with keys sent at once).
     pub fn handle(&mut self, ev: UiEvent) {
+        let input = matches!(ev, UiEvent::Key { .. } | UiEvent::Ime { .. } | UiEvent::Pointer { .. } | UiEvent::Paste { .. } | UiEvent::Access { .. });
+        self.handle_event(ev);
+        if input {
+            self.w.flush();
+        }
+    }
+
+    fn handle_event(&mut self, ev: UiEvent) {
         self.open_step();
         // Everything but the Stage's bookkeeping reaches tool code.
         if !matches!(ev, UiEvent::Configure { .. } | UiEvent::Demand { .. } | UiEvent::Block { .. } | UiEvent::ImageFailed { .. } | UiEvent::Frame { .. } | UiEvent::ItemBlock { .. } | UiEvent::Stop) {

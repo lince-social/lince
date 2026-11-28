@@ -6,6 +6,8 @@
 //! adapter's Stop (the task aborted) ends the work at its next await and its temporary copy goes
 //! with it. Its report comes back as Life's typed [`SimReport`], with names resolved here (a
 //! Record's head, a rule's name, else the id), so the tool holds no list of Records to name them.
+//! While it runs, the service reports each step ([`step_progress`]): the evaluations done of the
+//! run's limit and the simulated day reached, which the Simulation panel shows as its bar and text.
 //!
 //! A reading is `PreviewKarmaReading`, evaluated at once and again whenever the Cell's data
 //! changes, for as long as the run is under way: each new value is the run's partial result. It
@@ -14,16 +16,16 @@
 //! changes costs one evaluation a second. Nothing runs while the data rests.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use engine::actions::Action;
-use engine::karma_preview::{Limits, ProposedRule, Report, Request};
+use engine::karma_preview::{Limits, Progress as SimProgress, ProgressObserver, ProposedRule, Report, Request};
 use lince_tools_life::runs::{LifeRun, Reading, SimCycle, SimCycleKind, SimFailure, SimReport, SimRequest, SimStop, SimValue, SimWitness};
 use nucleus::karma::rule_field::{RuleFieldInput, RuleIdentity};
 use serde_json::{Value as J, json};
 
-use super::super::runs::{Run, RunCtx, Work};
+use super::super::runs::{PROGRESS_EVERY, Run, RunCtx, Work};
 use crate::bus::{Progress, Reply};
 
 /// A reading follows the Cell's changes at most this often, once its burst is spent (K48).
@@ -106,9 +108,11 @@ impl Run for Simulate {
         true
     }
 
-    fn start(self: Box<Self>, engine: Arc<engine::Engine>, _ctx: RunCtx) -> Work {
+    fn start(self: Box<Self>, engine: Arc<engine::Engine>, ctx: RunCtx) -> Work {
         Box::pin(async move {
-            let outcome = engine.act(Action::PreviewKarmaProposal { request: self.0 }, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
+            // The Simulation service runs inside this task, so it reaches the observer set here.
+            let preview = engine.act(Action::PreviewKarmaProposal { request: self.0 }, None);
+            let outcome = engine::karma_preview::with_progress(step_progress(ctx), preview).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
             // No report: the tool says so.
             let Some(data) = outcome.data else { return Ok(None) };
             let report: Report = serde_json::from_value(data).map_err(|e| Arc::<str>::from(format!("Could not read Simulation result: {e}")))?;
@@ -116,6 +120,34 @@ impl Run for Simulate {
             Ok(Some(Reply::new(sim_report(&report, &names))))
         })
     }
+}
+
+/// Hears the Simulation service after each step of a run and passes on how far it got
+/// ([`sim_progress`]). A run can take millions of steps, and the adapter sends at most one
+/// progress per [`PROGRESS_EVERY`] anyway: no more than that is made here, so the other steps
+/// cost a look at the clock.
+fn step_progress(ctx: RunCtx) -> ProgressObserver {
+    let last = Mutex::new(None::<Instant>);
+    Arc::new(move |step: SimProgress| {
+        let now = Instant::now();
+        {
+            let Ok(mut last) = last.lock() else { return };
+            if last.is_some_and(|at| now.duration_since(at) < PROGRESS_EVERY) {
+                return;
+            }
+            *last = Some(now);
+        }
+        ctx.progress(sim_progress(&step));
+    })
+}
+
+/// A Simulation's step as the run's progress, in the unit Life's Simulation panel writes
+/// ("{done} of {total} evaluations"): the Rule evaluations done of the run's limit, with the
+/// simulated day reached as its note (the first day is day 1). No partial result: a Simulation's
+/// report exists only at its end.
+pub fn sim_progress(step: &SimProgress) -> Progress {
+    const DAY_MS: u64 = 86_400_000;
+    Progress { done: step.evaluations, total: step.evaluation_limit, note: Some(Arc::from(format!("day {}", step.elapsed_ms / DAY_MS + 1))), partial: None }
 }
 
 /// A reading that follows the Cell's data.
@@ -331,6 +363,18 @@ mod tests {
             now += ms(1);
         }
         assert!(hold(due, now) > ms(900));
+    }
+
+    /// A step of the Simulation service reads on the panel as evaluations and a simulated day.
+    #[test]
+    fn a_simulations_step_is_evaluations_of_the_limit_and_the_day_reached() {
+        const DAY_MS: u64 = 86_400_000;
+        let step = |evaluations, elapsed_ms| SimProgress { evaluations, evaluation_limit: 100, elapsed_ms, horizon_ms: 30 * DAY_MS };
+        let first = sim_progress(&step(0, 0));
+        assert_eq!((first.done, first.total, first.note.as_deref(), first.partial.is_none()), (0, 100, Some("day 1"), true));
+        let later = sim_progress(&step(30, 11 * DAY_MS + 5));
+        assert_eq!(later.fraction(), Some(0.3));
+        assert_eq!(lince_tools_life::karma::sim::progress_text(&later), "30 of 100 evaluations · day 12");
     }
 
     #[test]

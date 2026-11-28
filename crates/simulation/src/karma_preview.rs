@@ -332,6 +332,14 @@ pub async fn run(
         });
     }
     while session.step().await? {
+        // How far the run got, for whoever asked to hear it (`preview::with_progress`: the
+        // interface's progress bar). When nobody did, this is the lookup of a task-local.
+        preview::report_progress(preview::Progress {
+            evaluations: session.world.control.position().0,
+            evaluation_limit: request.limits.rule_evaluations,
+            elapsed_ms: u64::try_from(session.world.now_ms.saturating_sub(start_ms)).unwrap_or(0),
+            horizon_ms: request.limits.horizon_ms,
+        });
         tokio::task::yield_now().await;
     }
     if records.is_empty() {

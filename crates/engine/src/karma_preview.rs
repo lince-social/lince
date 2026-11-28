@@ -161,6 +161,48 @@ pub struct Report {
 
 pub type PreviewFuture<'a> = Pin<Box<dyn Future<Output = Result<Report, EngineError>> + Send + 'a>>;
 
+/// How far a Simulation got: what the Simulation service reports after each step of a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Progress {
+    /// Rule evaluations so far.
+    pub evaluations: u64,
+    /// The run's limit of Rule evaluations (`Limits::rule_evaluations`).
+    pub evaluation_limit: u64,
+    /// Simulated time covered so far, in milliseconds from the run's start.
+    pub elapsed_ms: u64,
+    /// The simulated span the run was asked for (`Limits::horizon_ms`).
+    pub horizon_ms: u64,
+}
+
+/// Who hears a Simulation's progress.
+pub type ProgressObserver = Arc<dyn Fn(Progress) + Send + Sync>;
+
+tokio::task_local! {
+    /// The observer of the Simulation that the current task runs, when its caller asked for one.
+    static PROGRESS: ProgressObserver;
+}
+
+/// Runs `preview` with `observe` hearing how far its Simulation got, after each of its steps.
+///
+/// `preview` is a future that carries out `Action::PreviewKarmaProposal` in the task that polls
+/// it, such as `Engine::act`: the engine awaits the Simulation service in that same task, so the
+/// observer reaches it as a task-local and nothing is added to the request or to
+/// [`Runner::run`]. The observer is called between two steps of the run, on the task's thread,
+/// and should return at once. Without this, a Simulation reports nothing, as before.
+pub fn with_progress<F: Future>(
+    observe: ProgressObserver,
+    preview: F,
+) -> impl Future<Output = F::Output> {
+    PROGRESS.scope(observe, preview)
+}
+
+/// For the Simulation service: how far the run of the current task got. Nothing happens when
+/// nobody asked to hear it ([`with_progress`]).
+pub fn report_progress(progress: Progress) {
+    // Outside `with_progress` there is no observer, and `try_with` says so.
+    let _ = PROGRESS.try_with(|observe| observe(progress));
+}
+
 pub trait Runner: Send + Sync {
     fn run<'a>(
         &'a self,

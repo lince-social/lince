@@ -1706,6 +1706,13 @@ impl World {
         self.shell.push(ShellRequest::Activate { target });
     }
 
+    /// Joins tiles into one compact group: each of `members` that is a tile of `into`'s
+    /// workspace leaves its tile and joins `into`'s, in the order given, as one saved action;
+    /// what is not such a tile is skipped (a tab strip's "Add compact members"; stage DS-87).
+    pub fn join_tile(&mut self, members: Vec<lince_wire::Placed>, into: lince_wire::Placed) {
+        self.shell.push(ShellRequest::JoinTile { members, into });
+    }
+
     /// The element's box fills the usable rectangle or the whole output (`None`: its own box).
     pub fn fill(&mut self, item: ItemId, fill: Option<lince_wire::screen::CoverRect>) {
         if fill.is_some() {

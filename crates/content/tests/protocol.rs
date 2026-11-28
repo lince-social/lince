@@ -1311,6 +1311,9 @@ fn tile_groups_and_the_switcher_reach_tools_and_a_tab_strip_is_asked_for() {
     d.pump();
     assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::TabStrip { item: 40, group: 9, height } if *height == 28.0)), "{:?}", d.shell);
     assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::Activate { target: Placed::Window(3) })));
+    d.w().join_tile(vec![Placed::Item(7)], Placed::Window(3));
+    d.pump();
+    assert!(d.shell.iter().any(|r| matches!(r, lince_wire::ShellRequest::JoinTile { members, into: Placed::Window(3) } if *members == vec![Placed::Item(7)])));
     assert!(d.c.w.immediate.contains(&40), "a tab strip is built as soon as it is asked for");
 }
 

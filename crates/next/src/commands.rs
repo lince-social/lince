@@ -14,7 +14,7 @@ use lince_tools_workspace::palette::CommandRow;
 
 /// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
 /// order (the editor lists them so).
-const TABLE: [(&str, &str, Scope, &str, bool); 134] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 145] = [
     ("view.overview", "Overview", Scope::Desktop, "Mod+Shift+Space", false),
     ("view.tiled", "Tiled view", Scope::Desktop, "Mod+Space", false),
     // The shown workspace in 3D or flat, as its View control turns it (P-60; not in the product's
@@ -55,6 +55,19 @@ const TABLE: [(&str, &str, Scope, &str, bool); 134] = [
     ("item.move-up", "Move the focused item up", Scope::Desktop, "Mod+Shift+K", false),
     ("item.move-right", "Move the focused item right", Scope::Desktop, "Mod+Shift+L", false),
     ("layout.toggle-tiling", "Toggle workspace tiling", Scope::Desktop, "Mod+T", false),
+    // The arrangements by name and the rest of shell's C2 (stage DS-85, DS-86; not in the
+    // product's table).
+    ("layout.free", "Free layout", Scope::Desktop, "", false),
+    ("layout.columns", "Scrolling columns", Scope::Desktop, "", false),
+    ("layout.row", "One row", Scope::Desktop, "", false),
+    ("layout.column", "One column", Scope::Desktop, "", false),
+    ("layout.grid", "Grid", Scope::Desktop, "", false),
+    ("item.cycle-width-back", "Cycle window width back", Scope::Desktop, "Mod+Shift+R", false),
+    ("item.minimize", "Minimise the focused item", Scope::Desktop, "", false),
+    ("item.move-left-arrow", "Move the focused item left with an arrow key", Scope::Desktop, "Mod+Shift+Left", false),
+    ("item.move-down-arrow", "Move the focused item down with an arrow key", Scope::Desktop, "Mod+Shift+Down", false),
+    ("item.move-up-arrow", "Move the focused item up with an arrow key", Scope::Desktop, "Mod+Shift+Up", false),
+    ("item.move-right-arrow", "Move the focused item right with an arrow key", Scope::Desktop, "Mod+Shift+Right", false),
     ("item.cycle-width", "Cycle window width", Scope::Desktop, "Mod+R", false),
     ("item.shrink-width", "Decrease item width", Scope::Desktop, "", false),
     ("item.grow-width", "Increase item width", Scope::Desktop, "", false),
@@ -175,6 +188,30 @@ pub fn stage_command(id: &str) -> Option<u32> {
         "operation.open-native" => Some(command::OPEN_OPERATION),
         "edit.undo" => Some(command::UNDO),
         "edit.redo" => Some(command::REDO),
+        // Shell's C2 (stage DS-85, DS-86): arrangements, columns' widths, directional focus and
+        // move, the Tiled view, per-item states.
+        "view.tiled" => Some(command::TILED_VIEW),
+        "layout.toggle-tiling" => Some(command::TOGGLE_TILING),
+        "layout.free" => Some(command::LAYOUT_FREE),
+        "layout.columns" => Some(command::LAYOUT_COLUMNS),
+        "layout.row" => Some(command::LAYOUT_ROW),
+        "layout.column" => Some(command::LAYOUT_COLUMN),
+        "layout.grid" => Some(command::LAYOUT_GRID),
+        "item.cycle-width" => Some(command::COLUMN_WIDTH_NEXT),
+        "item.cycle-width-back" => Some(command::COLUMN_WIDTH_PREVIOUS),
+        "focus.left" | "focus.left-arrow" => Some(command::FOCUS_LEFT),
+        "focus.right" | "focus.right-arrow" => Some(command::FOCUS_RIGHT),
+        "focus.up" | "focus.up-arrow" => Some(command::FOCUS_UP),
+        "focus.down" | "focus.down-arrow" => Some(command::FOCUS_DOWN),
+        "item.move-left" | "item.move-left-arrow" => Some(command::MOVE_LEFT),
+        "item.move-right" | "item.move-right-arrow" => Some(command::MOVE_RIGHT),
+        "item.move-up" | "item.move-up-arrow" => Some(command::MOVE_UP),
+        "item.move-down" | "item.move-down-arrow" => Some(command::MOVE_DOWN),
+        "item.toggle-floating" => Some(command::TOGGLE_FLOATING),
+        "item.maximize" => Some(command::TOGGLE_MAXIMISED),
+        "item.fullscreen" => Some(command::TOGGLE_FULLSCREEN),
+        "item.windowed-fullscreen" => Some(command::TOGGLE_WINDOWED_FULLSCREEN),
+        "item.minimize" => Some(command::MINIMISE),
         // The user's order of workspaces (P-44, stage DS-54): next, previous, the one at a place.
         "workspace.next" => Some(command::WORKSPACE_NEXT),
         "workspace.previous" => Some(command::WORKSPACE_PREVIOUS),
@@ -419,14 +456,20 @@ mod tests {
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 134);
+        assert_eq!(t.len(), 145);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 134, "unique ids");
+        assert_eq!(ids.len(), 145, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
-        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [3, 10, 82, 39]);
+        assert_eq!([count(Scope::Interface), count(Scope::Canvas3d), count(Scope::Desktop), count(Scope::Park)], [3, 10, 93, 39]);
         assert_eq!(stage_command("item.move-to-workspace-1"), Some(lince_wire::screen::command::move_to_workspace(0)));
         assert_eq!(stage_command("item.move-to-workspace-9"), Some(lince_wire::screen::command::move_to_workspace(8)));
         assert_eq!(stage_command("item.move-to-workspace-10"), None);
+        // Shell's C2 (P-77): the product's ids and the new ones run on the Stage.
+        assert_eq!(stage_command("view.tiled"), Some(lince_wire::screen::command::TILED_VIEW));
+        assert_eq!(stage_command("focus.left-arrow"), stage_command("focus.left"));
+        assert_eq!(stage_command("item.move-up-arrow"), Some(lince_wire::screen::command::MOVE_UP));
+        assert_eq!(stage_command("item.minimize"), Some(lince_wire::screen::command::MINIMISE));
+        assert_eq!(stage_command("edit.undo"), Some(lince_wire::screen::command::UNDO));
         assert!(unavailable("view.spatial", Scope::Desktop).is_none() && unavailable("view.flat", Scope::Desktop).is_none(), "both run");
         for (c, raw) in t.iter().zip(TABLE.iter()) {
             assert_eq!(c.default.is_some(), !raw.3.is_empty(), "{}'s default reads", c.id);

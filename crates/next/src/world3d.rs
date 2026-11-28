@@ -89,6 +89,7 @@ pub fn place_carriers<H: Host>(stage: &mut Stage<H>, ws: u8, carriers: &[Placeme
         .map(|p| {
             let item = stage.add_item(ws, pose(p), half_ext(p), crate::window::literal_colour(p.summary.colour), Authority::Authored)?;
             stage.set_item_pid(item, p.pid);
+            stage.set_item_flags(item, p.flags);
             Some(item)
         })
         .collect()

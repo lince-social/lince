@@ -1605,3 +1605,20 @@ requirement needs it).
     runs are under way.
   - Karma's Simulation service (`simulation::karma_preview`) is installed when the adapter starts.
     Its preview yields after every step, so an abort ends it at its next await.
+
+- **P-77 — Shell's arrangements and per-item states at load; C2's commands** (stage DS-85 7dadd805,
+  DS-86 cfb7066c; agreed with shell, round 11).
+  - **At load.** Each workspace's saved arrangement goes to `Stage::set_arrangement` once its
+    members are placed (the shown one in `window.rs`, the others in `spaces::place`). An undo of an
+    arrangement lands through `Stage::replay`.
+  - **Whole flags.** Each placement's whole flags go to `set_item_flags` after its id and pin: an
+    addition, a restored placement, a default element, a 3D carrier, and a window's saved place
+    through `set_window_flags`. The Stage applies floating, minimised, maximised and fullscreen,
+    and saves the user's toggles only for the rows given flags. The Program no longer maps
+    maximised and fullscreen to fills. An element now carries its flags, not a fill. Not yet given
+    flags: the relation Area and its saved members (`window.rs`).
+  - **The table.** The product's commands now run on the Stage: the Tiled view, the tiling toggle,
+    the width's cycle, directional focus and move (hjkl and arrows), floating, maximise,
+    fullscreen and windowed fullscreen. New commands without the product's ids, Desktop scope:
+    `layout.free`, `.columns`, `.row`, `.column`, `.grid`, `item.cycle-width-back` (Mod+Shift+R),
+    `item.minimize`, and `item.move-*-arrow` (Mod+Shift+arrows, as niri does).

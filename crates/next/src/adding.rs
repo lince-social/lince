@@ -23,9 +23,9 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
 use lince_content::jobs::Poster;
-use lince_content::vocab::{CoverRect, ScreenPin, Visible};
+use lince_content::vocab::{ScreenPin, Visible};
 use lince_content::world::World;
-use lince_scene::{Area, Batch, BatchSink, Content, Group, NewPlacement, Pid, Placement, PlacementFlags, Scene, SceneOp, Text, UndoGroup, Value, Visibility, WorldPos, ZAt};
+use lince_scene::{Area, Batch, BatchSink, Content, Group, NewPlacement, Pid, Placement, Scene, SceneOp, Text, UndoGroup, Value, Visibility, WorldPos, ZAt};
 use lince_stage::host::Host;
 use lince_stage::shell::placements::{Authority, Pose};
 use lince_stage::stage::{ProgramInput, Stage};
@@ -686,11 +686,9 @@ pub fn place_with<H: Host>(stage: &mut Stage<H>, canvas: u8, centre: [f64; 2], i
         if let Some(pin) = p.pin {
             stage.set_item_pin(item, Some(ScreenPin { anchor: pin.anchor, offset: pin.offset, scale: pin.scale }));
         }
-        if p.flags.has(PlacementFlags::FULLSCREEN) {
-            stage.set_item_fill(item, Some(CoverRect::Output));
-        } else if p.flags.has(PlacementFlags::MAXIMISED) {
-            stage.set_item_fill(item, Some(CoverRect::Usable));
-        }
+        // Its whole flags, after its pin (stage DS-86): floating, minimised, maximised,
+        // fullscreen; the user's toggles are saved for it from now on.
+        stage.set_item_flags(item, p.flags);
         if p.layer != 0 {
             stage.set_layer(item, p.layer);
         }

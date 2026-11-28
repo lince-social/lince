@@ -748,6 +748,8 @@ struct StageSetup {
     /// The shown workspace's saved cameras, the other saved workspaces to place (not in the
     /// trash) or to hold (in the trash), and the user's order of those not in the trash (P-44).
     cameras: lince_scene::Cameras,
+    /// The shown workspace's arrangement, free or tiled (stage DS-85).
+    arrangement: lince_scene::Arrangement,
     others: Vec<crate::spaces::Load>,
     held: Vec<crate::spaces::Load>,
     order: Vec<Pid>,
@@ -814,6 +816,8 @@ fn run_stage<H: lince_stage::host::Host>(mut stage: Stage<H>, grants: lince_wire
     // Saved groups come back as groups (DS-50), once their members are placed.
     placed.extend(s.restored.iter().zip(&restored).filter_map(|(n, i)| i.map(|i| (n.placement.pid, i))));
     crate::adding::regroup(&mut stage, &s.groups, &placed);
+    // Free or tiled as saved, once its members are placed (stage DS-85).
+    stage.set_arrangement(ws, &s.arrangement);
     // The shortcut editor's bindings for the commands the Stage carries out (P-41).
     for (mods, keysym, cmd) in s.chords {
         stage.set_binding(lince_wire::Mods(mods), keysym, cmd);
@@ -1055,6 +1059,7 @@ pub fn run(config: &Config, opts: &WindowOptions) -> io::Result<serde_json::Valu
         chords: stage_chords,
         arrow: crate::cursor::default_arrow(1.0),
         cameras: shown_cameras,
+        arrangement: scene.workspaces.get(&workspace).map(|w| w.arrangement.clone()).unwrap_or_default(),
         others,
         held,
         order,
@@ -2372,7 +2377,7 @@ fn elements_record(ctl: &mut lince_wire::Sender<StageCtl>, placed: &[crate::elem
         .iter()
         .map(|p| {
             let at = item_box(ctl, p.item);
-            let pinned_at = saved.iter().find(|s| s.pid == p.pid).filter(|s| s.fill.is_none()).and_then(|s| s.pin.map(|pin| pin.place(s.natural, area))).map(|b| [f64::from(b[0] + b[2] / 2.0), f64::from(b[1] + b[3] / 2.0)]);
+            let pinned_at = saved.iter().find(|s| s.pid == p.pid).filter(|s| !s.flags.has(lince_scene::PlacementFlags::MAXIMISED) && !s.flags.has(lince_scene::PlacementFlags::FULLSCREEN)).and_then(|s| s.pin.map(|pin| pin.place(s.natural, area))).map(|b| [f64::from(b[0] + b[2] / 2.0), f64::from(b[1] + b[3] / 2.0)]);
             let as_saved = pinned_at.map(|e| at.is_some_and(|(c, _)| (c[0] - e[0]).abs() < 0.5 && (c[1] - e[1]).abs() < 0.5));
             all &= as_saved != Some(false);
             serde_json::json!({ "kind": crate::elements::kind_name(p.kind), "centre": at.map(|b| b.0), "size": at.map(|b| b.1), "pinned_at": pinned_at, "as_saved": as_saved })

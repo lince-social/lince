@@ -125,7 +125,8 @@ pub struct Saved {
     pub title: String,
     pub natural: [f32; 2],
     pub pin: Option<ScreenPin>,
-    pub fill: Option<CoverRect>,
+    /// Its placement's whole flags: maximised or fullscreen for a filling element (stage DS-86).
+    pub flags: PlacementFlags,
     pub layer: u8,
     pub visibility: Visibility,
 }
@@ -143,14 +144,7 @@ pub fn saved(scene: &Scene, workspace: Pid) -> Vec<Saved> {
                 return None;
             };
             let kind = kind_of(kind)?;
-            let fill = if p.flags.has(PlacementFlags::FULLSCREEN) {
-                Some(CoverRect::Output)
-            } else if p.flags.has(PlacementFlags::MAXIMISED) {
-                Some(CoverRect::Usable)
-            } else {
-                None
-            };
-            Some(Saved { pid: p.pid, kind, title: p.summary.title.to_string(), natural: p.natural, pin: p.pin.map(screen_pin), fill, layer: p.layer, visibility: p.visibility })
+            Some(Saved { pid: p.pid, kind, title: p.summary.title.to_string(), natural: p.natural, pin: p.pin.map(screen_pin), flags: p.flags, layer: p.layer, visibility: p.visibility })
         })
         .collect()
 }
@@ -182,9 +176,9 @@ pub fn place<H: Host>(stage: &mut Stage<H>, workspace: u8, saved: &[Saved]) -> V
         if let Some(pin) = s.pin {
             stage.set_item_pin(item, Some(pin));
         }
-        if let Some(rect) = s.fill {
-            stage.set_item_fill(item, Some(rect));
-        }
+        // Its whole flags, after its pin (stage DS-86): a filling element is fullscreen or
+        // maximised.
+        stage.set_item_flags(item, s.flags);
         stage.set_layer(item, s.layer);
         match s.visibility {
             Visibility::Always => stage.set_visible(item, Visible::Always),
@@ -287,18 +281,18 @@ mod tests {
         let corner = &saved[0];
         assert_eq!(corner.kind, Kind::CornerMark);
         assert_eq!(corner.pin, Some(lince_tools_workspace::BOTTOM_LEFT));
-        assert_eq!(corner.fill, None);
+        assert!(!corner.flags.has(PlacementFlags::MAXIMISED) && !corner.flags.has(PlacementFlags::FULLSCREEN));
         assert_eq!(corner.visibility, Visibility::Always);
         // The toolbar is revealed by the corner mark, by its persistent id.
         let bar = saved.iter().find(|e| e.kind == Kind::Toolbar).expect("the toolbar");
         assert_eq!(bar.visibility, Visibility::Reveal { trigger: corner.pid, hide_ms: 1000 });
         assert_eq!(bar.natural, lince_tools_workspace::toolbar::SIZE);
         let panel = saved.iter().find(|e| e.kind == Kind::EditPanel).expect("the panel");
-        assert_eq!((panel.fill, panel.visibility), (Some(CoverRect::Usable), Visibility::EditMode));
+        assert_eq!((panel.flags.has(PlacementFlags::MAXIMISED), panel.visibility), (true, Visibility::EditMode));
         let dialog = saved.iter().find(|e| e.kind == Kind::DeleteDialog).expect("the dialog");
-        assert_eq!((dialog.fill, dialog.visibility), (Some(CoverRect::Output), Visibility::OnDemand));
+        assert_eq!((dialog.flags.has(PlacementFlags::FULLSCREEN), dialog.visibility), (true, Visibility::OnDemand));
         let tip = saved.iter().find(|e| e.kind == Kind::Tooltip).expect("the tooltip");
-        assert_eq!((tip.pin, tip.fill), (None, None));
+        assert_eq!((tip.pin, tip.flags), (None, PlacementFlags::default()));
         // Seeded once: not again, and a default the user removed stays removed.
         assert_eq!(seed(&s, ws), None);
         apply(&mut s, &[SceneOp::RemovePlacement(bar.pid)]);

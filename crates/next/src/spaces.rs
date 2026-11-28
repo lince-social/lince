@@ -42,6 +42,8 @@ pub struct Load {
     pub programs: Vec<crate::programs::SavedPlace>,
     /// Its World's records and the placements that carry them, when it is spatial (P-47).
     pub spatial: Option<crate::world3d::SpatialLoad>,
+    /// Free or tiled, as last saved (stage DS-85).
+    pub arrangement: lince_scene::Arrangement,
 }
 
 impl Load {
@@ -56,6 +58,7 @@ impl Load {
             groups: crate::adding::saved_groups(scene, ws),
             programs: crate::programs::saved_places(scene, ws),
             spatial: None,
+            arrangement: scene.workspaces.get(&ws).map(|w| w.arrangement.clone()).unwrap_or_default(),
         }
     }
 
@@ -125,6 +128,8 @@ pub fn place<H: Host>(stage: &mut Stage<H>, load: &Load) -> Placed {
         stage.set_workspace_spatial(ws, Some((world, lince_world::records::camera(&load.cameras.spatial, a))));
         world
     });
+    // Free or tiled as saved, once its members are placed (stage DS-85).
+    stage.set_arrangement(ws, &load.arrangement);
     Placed { pid: load.pid, stage: ws, elements, restored: load.restored.iter().cloned().zip(ids).collect(), world }
 }
 

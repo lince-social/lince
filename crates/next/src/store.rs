@@ -417,12 +417,6 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
 /// Adds `items` at the centre of the view through the Stage thread; Content declares each once it
 /// is placed.
 pub fn add(w: &mut World, mut items: Vec<NewItem>) -> bool {
-    add_at(w, items, None)
-}
-
-/// [`add`], with the items' offsets starting from `at` of the canvas's world (where something was
-/// dropped) instead of the view's centre.
-pub fn add_at(w: &mut World, mut items: Vec<NewItem>, at: Option<[f64; 2]>) -> bool {
     let Some(p) = w.ext::<Placing>() else { return false };
     let Some(adder) = p.adder.clone() else { return false };
     if let Some(source) = crate::workspace::active(w).and_then(|pid| crate::practice::source(w, pid)) {
@@ -433,7 +427,7 @@ pub fn add_at(w: &mut World, mut items: Vec<NewItem>, at: Option<[f64; 2]>) -> b
         }
     }
     let kept = items.clone();
-    adder.send_at(at, Request {
+    adder.send(Request {
         items,
         groups: Vec::new(),
         world: Default::default(),

@@ -49,7 +49,7 @@ impl Game{
                 w.set(c.status,if paused{"Paused"}else{"Playing"}.into());
             });
             let open=w.signal(false);
-            look::button(w,row,"Credits",move|w|{let show=!w.peek(open);w.set(open,show);});
+            look::button(w,row,"Credits",move|w|{let show=!w.peek(open).unwrap_or(false);w.set(open,show);});
             let credits=state.credits;
             w.effect(move|w|{
                 if !w.get(open){return}

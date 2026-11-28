@@ -112,7 +112,7 @@ impl Canvas{
                     if before!=now{return Err("The description changed. Choose the insertion position and try again".into())}
                     (caret,0,format!("\n![Drawing]({reference})\n"))
                 };
-                if now.len()-delete+insert.len()>65536 || !w.edit_text(record,field,at,delete,&insert){return Err("Description could not accept this drawing".into())}
+                if now.chars().count()-now[at..at+delete].chars().count()+insert.chars().count()>65536 || !w.edit_text(record,field,at,delete,&insert){return Err("Description could not accept this drawing".into())}
                 c.replace.replace(Some(reference.clone()));Ok(())
             })();
             w.set(c.status,result.err().unwrap_or_else(||"Inserted into the description".into()).into());w.forget_run(id);

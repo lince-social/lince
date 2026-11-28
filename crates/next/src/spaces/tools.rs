@@ -16,6 +16,36 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
+mod simulation;
+mod freedoom;
+mod drawing;
+pub(crate) mod surface;
+pub const DRAWING: &str = "spaces.drawing";
+pub const DRAWING_ENTRY: store::Entry = store::Entry {
+    kind: DRAWING, name: "Drawing", description: "Draw, edit and insert native strokes into a Record.", size: [680.,520.],
+    group: lince_tools_workspace::model::StoreGroup::Sands,
+};
+pub const FREEDOOM: &str = "spaces.freedoom";
+pub const FREEDOOM_ENTRY: store::Entry = store::Entry {
+    kind: FREEDOOM, name: "Freedoom", description: "Play the bundled Freedoom game.", size: [640.,520.],
+    group: lince_tools_workspace::model::StoreGroup::Sands,
+};
+pub const SIMULATION: &str = "spaces.simulation";
+pub const SIMULATION_ENTRY: store::Entry = store::Entry {
+    kind: SIMULATION,
+    name: "Simulation Castle",
+    description: "Step through a scenario, compare outcomes and inspect the evidence.",
+    size: [1000., 800.],
+    group: lince_tools_workspace::model::StoreGroup::Castles,
+};
+pub const MAP: &str = "spaces.map";
+pub const MAP_ENTRY: store::Entry = store::Entry {
+    kind: MAP,
+    name: "Map",
+    description: "Offline world overview, Record locations and downloadable detail.",
+    size: [900., 680.],
+    group: lince_tools_workspace::model::StoreGroup::Castles,
+};
 pub const SHADER: &str = "spaces.shader";
 pub const SHADER_ENTRY: store::Entry = store::Entry {
     kind: SHADER,
@@ -42,10 +72,10 @@ pub const ENTRY: store::Entry = store::Entry {
     group: lince_tools_workspace::model::StoreGroup::Castles,
 };
 pub const TOOLS: store::ToolKinds = store::ToolKinds {
-    is_kind: |kind| matches!(kind, VISIBILITY | CONFIGURATION | SHADER),
+    is_kind: |kind| matches!(kind, VISIBILITY | CONFIGURATION | SHADER | MAP | SIMULATION | FREEDOOM | DRAWING | surface::KIND),
     is_default: |_| false,
     declare,
-    forget: |_, _| {},
+    forget: surface::forget,
     starting: |_| Vec::new(),
     seeded: "spaces.seeded",
     seed_ops: |pid, _| {
@@ -98,8 +128,63 @@ fn declare(
     title: &str,
     saved: &[(Text, Value)],
     pid: Pid,
-    _: u8,
+    ws: u8,
 ) -> bool {
+    if kind == surface::KIND {
+        let workspace=crate::workspace::pid_of_stage(w,ws);
+        surface::declare(w,item,title,saved,workspace.unwrap_or(Pid::NIL));
+        return true;
+    }
+    if kind == DRAWING { drawing::declare(w,item,title,saved,pid); return true; }
+    if kind == FREEDOOM { freedoom::declare(w,item,title); return true; }
+    if kind == SIMULATION { simulation::declare(w,item,title,saved,pid,ws); return true; }
+    if kind == MAP {
+        let restored = saved.iter().find_map(|(k, v)| match v {
+            Value::Text(t) if &**k == "map.castle" => {
+                serde_json::from_str::<lince_tools_spaces::map::castle::Saved>(t).ok()
+            }
+            _ => None,
+        });
+        let mut state = restored.unwrap_or_default();
+        state.records.retain(|u| nucleus::valid_uid(u, "r"));
+        state.records.truncate(10_000);
+        if !state.person.is_empty() && !nucleus::valid_uid(&state.person, "r") {
+            state.person.clear();
+        }
+        if state
+            .authority_node_id
+            .as_ref()
+            .is_some_and(|id| id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            state.records.clear();
+            state.authority_node_id = None;
+        }
+        let kept = w.kept_scope(item);
+        let map = w.within(kept, |w| {
+            lince_tools_spaces::map::castle::Castle::new(w, item, state, ws,crate::boards::map_sources,map_reference)
+        });
+        if let Some(pending)=w.ext::<MapRequests>(){
+            let target = pending.0.borrow_mut().remove(&pid);
+            if let Some((_, target)) = target.filter(|(at, _)| at.elapsed().as_secs() < 60) {
+                match target {
+                    MapRequest::Records(records) => map.target(w, records),
+                    MapRequest::Public(points, deadline) if deadline > std::time::Instant::now() => {
+                        w.within(kept, |w| map.public_areas(w, points, deadline));
+                    }
+                    MapRequest::Public(..) => {}
+                }
+            }
+        }
+        w.add_item(item, title, map.builder());
+        crate::saving::watch(
+            w,
+            item,
+            pid,
+            saved,
+            Rc::new(move |w, _| vec![("map.castle".into(), Value::Text(map.snapshot(w).into()))]),
+        );
+        return true;
+    }
     if kind == SHADER {
         let raw = saved
             .iter()
@@ -110,13 +195,14 @@ fn declare(
             .unwrap_or("");
         let kept = w.kept_scope(item);
         let castle = w.within(kept, |w| {
+            crate::adapter::spaces::shader::install_authoring(w);
             lince_tools_spaces::shader::Castle::new(
                 w,
                 item,
                 raw,
                 lince_tools_spaces::shader::Host {
                     preset: crate::adapter::spaces::shader::preset,
-                    selected: crate::adapter::spaces::shader::selected,
+                    selected: crate::adapter::spaces::shader::selected_with_readings,
                     preview: crate::adapter::spaces::shader::preview,
                     release: |w, owner| {
                         if let Some(effects) = w.ext::<crate::effects::Installed>() {
@@ -162,7 +248,75 @@ fn declare(
     true
 }
 
+enum MapRequest {
+    Records(lince_tool_hosts::MapTarget),
+    Public([(f64, f64, u32); 2], std::time::Instant),
+}
+
+#[derive(Default)]
+struct MapRequests(std::cell::RefCell<std::collections::HashMap<Pid, (std::time::Instant, MapRequest)>>);
+
+impl std::fmt::Debug for MapRequests {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Pending map placements")
+    }
+}
+
+fn open_map(w: &mut World, request: MapRequest) {
+    let Some(requests) = w.ext::<MapRequests>() else { return };
+    let placement = new_placement(Content::Native { kind: MAP.into() }, [32., 32.], MAP_ENTRY.size, "Map");
+    let pid = placement.pid;
+    let now = std::time::Instant::now();
+    {
+        let mut pending = requests.0.borrow_mut();
+        pending.retain(|_, (at, _)| now.duration_since(*at).as_secs() < 60);
+        if pending.len() >= 64 { return; }
+        pending.insert(pid, (now, request));
+    }
+    if store::add(w, vec![NewItem { placement, area: None, settings: vec![] }]) {
+        w.after(60_000_000_000, move |_| { requests.0.borrow_mut().remove(&pid); });
+    } else {
+        requests.0.borrow_mut().remove(&pid);
+    }
+}
+fn map_reference(reference:&str)->Result<lince_tool_hosts::MapTarget,String>{
+    let invitation=nucleus::location::Invitation::parse(reference)?;
+    Ok(lince_tool_hosts::MapTarget{records:vec![invitation.record_uid],person:invitation.grant.as_ref().map(|g|g.recipient.clone()).unwrap_or_default(),authority:Some(invitation.authority_node_id),invitation:invitation.grant.map(|_|reference.to_owned())})
+}
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
+    surface::install(w,uids.clone());
+    drawing::install(w, uids.clone());
+    simulation::install(w, uids.clone());
+    w.set_ext(Rc::new(MapRequests::default()));
+    w.set_ext(Rc::new(lince_tool_hosts::OpenMap(Rc::new(|w, mut target| {
+        if let Some(reference) = target.invitation.as_deref() {
+            let Ok(mut parsed) = map_reference(reference) else { return };
+            if parsed.person.is_empty() {
+                parsed.person = target.person;
+            } else if !target.person.is_empty() && target.person != parsed.person {
+                return;
+            }
+            target = parsed;
+        }
+        open_map(w, MapRequest::Records(target));
+    }))));
+    w.set_ext(Rc::new(lince_tool_hosts::PublicMap(Rc::new(|w, mut points, expiry| {
+        for (lat, lon, radius) in &mut points {
+            if !(1000..=1_000_000).contains(&*radius) { return; }
+            let Ok(area) = nucleus::social::transport::Area::approximate(*lat, *lon, *radius) else { return };
+            *lat = f64::from(area.latitude_e5) / 100_000.;
+            *lon = f64::from(area.longitude_e5) / 100_000.;
+        }
+        let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else { return };
+        let remaining = expiry.saturating_sub(now.as_secs() as i64).min(nucleus::social::MAX_LIFETIME);
+        if remaining > 0 {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(remaining as u64);
+            open_map(w, MapRequest::Public(points, deadline));
+        }
+    }))));
+    w.set_ext(Rc::new(lince_tool_hosts::MapSettings(Rc::new(
+        lince_tools_spaces::map::settings,
+    ))));
     w.set_ext(Rc::new(lince_tool_hosts::VisibilityControls(Rc::new(
         move |w, parent, record| {
             let uid = uids

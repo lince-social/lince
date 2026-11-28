@@ -30,6 +30,7 @@
 //!   effect yet shows the one being written.
 
 use std::cell::RefCell;
+mod feeds;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -74,11 +75,16 @@ pub struct Inputs {
 /// The selected program of a Record's extension (its default effect; the rule its quantity
 /// matches, else the fallback), and how it is placed. `None` when the extension does not read,
 /// names no program for the selection, or is a volume effect.
-pub fn choose(extension: &str, quantity: Option<&str>, inputs: Inputs) -> Option<Chosen> {
-    use nucleus::shader_effect::spatial::Mode;
+#[cfg(test)]
+fn choose(extension: &str, quantity: Option<&str>, inputs: Inputs) -> Option<Chosen> {
     let ext: nucleus::shader_effect::Extension = serde_json::from_str(extension).ok()?;
     let effect = ext.selected(None)?;
-    let name = effect.selected(quantity.and_then(nucleus::shader_effect::quantity_text));
+    choose_effect(effect,quantity,inputs,&Default::default())
+}
+
+fn choose_effect(effect:&nucleus::shader_effect::Effect,quantity:Option<&str>,inputs:Inputs,numbers:&nucleus::shader_effect::bindings::NumericValues)->Option<Chosen>{
+    use nucleus::shader_effect::spatial::Mode;
+    let name=effect.selected_with_inputs(quantity.and_then(nucleus::shader_effect::quantity_text),numbers);
     let text: Arc<str> = Arc::from(effect.programs.get(name)?.as_str());
     let placing = match effect.mode {
         Mode::Surface => Placing::Item,
@@ -153,12 +159,13 @@ pub fn report(record: RecordId, text: &str) -> (u64, u64) {
 pub enum Change {
     /// `mesh`: a mesh effect ([`Placing::Material`]).
     Show { item: ItemId, program: Arc<str>, report: (u64, u64), mesh: bool },
+    Snapshot { item: ItemId, program: Arc<str>, report: (u64,u64), mesh: bool },
     Hide { item: ItemId },
 }
 
 /// An effect an item should show: the program the Stage checks, the report that names the
 /// user's text, and whether it is a mesh effect.
-type Want = (Arc<str>, (u64, u64), bool);
+type Want = (Arc<str>, (u64, u64), bool, bool);
 
 /// A program open in an editor (F5's editor): its name among the Record's default effect's
 /// programs, and the text as it is typed.
@@ -191,6 +198,7 @@ pub struct Installed {
     edited: RefCell<HashMap<RecordId, Edited>>,
     /// Explicit previews from open Castles, most recently requested last.
     castles: RefCell<Vec<(ItemId, RecordId, Arc<str>, Option<f32>, bool)>>,
+    feeds: RefCell<feeds::Feeds>,
     send: Rc<dyn Fn(Vec<Change>)>,
 }
 
@@ -222,7 +230,7 @@ impl Installed {
         };
         let wanted = w.untrack(|w| wanted(w, self));
         self.show(wanted);
-        report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown, _)| *shown == r))
+        report.is_some_and(|r| self.shown.borrow().values().any(|(_, shown, _, _)| *shown == r))
     }
 
     pub fn castle_preview(&self, w: &mut World, owner: ItemId, draft: Option<(RecordId, Arc<str>, Option<f32>, bool)>) -> bool {
@@ -235,7 +243,7 @@ impl Installed {
             return false;
         }
         self.show(w.untrack(|w| wanted(w, self)));
-        record.is_some_and(|id| self.shown.borrow().values().any(|(_, (r, _), _)| *r == id))
+        record.is_some_and(|id| self.shown.borrow().values().any(|(_, (r, _), _, _)| *r == id))
     }
 
     /// Tells the Stage what takes it from what it shows to `wanted`.
@@ -274,7 +282,7 @@ pub fn install(w: &mut World, send: Rc<dyn Fn(Vec<Change>)>) {
     let (extension, quantity) = (w.schema.id("extension"), w.schema.id("quantity"));
     let fields: Arc<[FieldId]> = [extension, quantity].into_iter().flatten().collect();
     w.subscribe(sub, Arc::from(crate::adapter::effects::query()), SubDemand { live: true, window: 0..MOST, fields, keys_only: false });
-    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), castles: RefCell::default(), send });
+    let installed = Rc::new(Installed { sub, extension, quantity, shown: RefCell::new(HashMap::new()), edited: RefCell::new(HashMap::new()), castles: RefCell::default(), feeds: RefCell::default(), send });
     w.set_ext(installed.clone());
     let root = w.rt.root();
     w.within(root, |w| {
@@ -303,44 +311,75 @@ fn wanted(w: &mut World, e: &Installed) -> HashMap<ItemId, Want> {
         by_record.insert(record, (Arc::from(""), qty));
     }
     let mut out = HashMap::new();
-    let castles = e.castles.borrow();
-    if by_record.is_empty() && castles.is_empty() {
-        return out;
-    }
-    let items: Vec<(ItemId, RecordId, [f32; 2])> = w.items.iter().filter_map(|(id, it)| it.record.map(|r| (*id, r, it.size))).collect();
-    for (item, record, size) in items {
-        if let Some((_, _, source, quantity, mesh)) = castles.iter().rev().find(|c| c.1 == record) {
-            let inputs = Inputs { size, quantity: *quantity };
-            out.insert(item, (Arc::from(program(source, inputs)), report(record, source), *mesh));
-            continue;
+    let bank = w.ext::<crate::spaces::tools::surface::Bank>();
+    if let Some(bank)=&bank{bank.watch(w);}
+    let castles=e.castles.borrow();
+    let items:Vec<_>=w.items.iter().map(|(&id,it)|(id,it.record,it.size)).collect();
+    let mut feeds=e.feeds.borrow_mut();
+    for (item,record,size) in items {
+        let appearance=bank.as_ref().and_then(|b|b.applied(w,item));
+        let a=appearance.as_deref();
+        if a.is_some_and(|a|!a.enabled){continue}
+        let practice = record.filter(|_|w.cell_source(item).is_some()).and_then(|r|bank.as_ref()?.uid(r));
+        if a.is_none() && practice.is_none() && !record.is_some_and(|r|by_record.contains_key(&r) || castles.iter().any(|c|c.1==r)){continue}
+        let (demand,scale)=w.item_demand(item);
+        let distant=a.is_some_and(|a|feeds.at_distance(item,a.size*scale,a.min_pixels));
+        if distant && a.is_some_and(|a|a.distance=="hide"){continue}
+        let frozen=a.is_some_and(|a|a.frozen || !a.motion || distant && a.distance=="thumbnail");
+        if let Some(record)=record && let Some((_,_,source,quantity,mesh))=castles.iter().rev().find(|c|c.1==record){
+            let inputs=Inputs{size,quantity:*quantity};
+            out.insert(item,(Arc::from(program(source,inputs)),report(record,source),*mesh,frozen));continue
         }
-        let Some((ext, qty)) = by_record.get(&record) else { continue };
-        let quantity = qty.as_deref().and_then(|q| q.parse::<f32>().ok());
-        let inputs = Inputs { size, quantity };
-        let (text, program, mesh) = match (ext.is_empty(), edited.get(&record)) {
-            // No effect yet: the one being written, a surface effect on the item.
-            (true, Some(edit)) => (edit.text.clone(), Arc::from(program(&edit.text, inputs)), false),
-            (true, None) => continue,
-            (false, edit) => {
-                let Some(chosen) = choose(ext, qty.as_deref(), inputs) else { continue };
-                let mesh = chosen.placing == Placing::Material;
-                match edit.filter(|edit| edit.name == chosen.name) {
-                    Some(edit) => (edit.text.clone(), Arc::from(program(&edit.text, inputs)), mesh),
-                    None => (chosen.text, chosen.program, mesh),
-                }
-            }
+        let explicit=a.filter(|a|!a.record.is_empty()).map(|a|(a.organ.as_str(),a.record.as_str()));
+        let reference=explicit.or_else(||practice.as_deref().map(|uid|("",uid)));
+        let manual=a.and_then(|a|(!a.quantity.is_empty()).then_some(a.quantity.as_str()));
+        if explicit.is_none() && let Some(local)=a.filter(|v|!v.source.is_empty()){
+            let inputs=Inputs{size,quantity:manual.and_then(|q|q.parse().ok())};
+            out.insert(item,(Arc::from(program(&local.source,inputs)),report(record.unwrap_or(0),&local.source),false,frozen));
+            continue
+        }
+        let remote;
+        let (ext,qty)=if let Some((organ,uid))=reference {
+            if demand==lince_wire::Lod::Hidden {continue}
+            let Some(value)=feeds.reference(w,item,organ,uid)else{continue};
+            remote=value;
+            (remote.extension.as_str(),remote.quantity.as_deref())
+        }else{
+            let Some((ext,qty))=record.and_then(|r|by_record.get(&r))else{continue};
+            (ext.as_ref(),qty.as_deref())
         };
-        out.insert(item, (program, report(record, &text), mesh));
+        let qty=manual.or(qty);
+        let inputs=Inputs{size,quantity:qty.and_then(|v|v.parse().ok())};
+        let edit=record.and_then(|r|edited.get(&r)).filter(|_|explicit.is_none());
+        let report_id=record.unwrap_or(0);
+        if ext.is_empty(){
+            if let Some(edit)=edit{
+                out.insert(item,(Arc::from(program(&edit.text,inputs)),report(report_id,&edit.text),false,frozen));
+            }
+            continue
+        }
+        let Ok(ext)=serde_json::from_str::<nucleus::shader_effect::Extension>(ext)else{continue};
+        let chosen_id=a.and_then(|v|(!v.effect_id.is_empty()).then_some(v.effect_id.as_str()));
+        let Some(effect)=ext.selected(chosen_id).or_else(||ext.selected(None))else{continue};
+        let readings=if demand!=lince_wire::Lod::Hidden{feeds.readings(w,item,record,reference,effect)}else{Default::default()};
+        let Ok(numbers)=crate::adapter::spaces::shader::numeric_values(effect,&readings)else{continue};
+        let Some(chosen)=choose_effect(effect,qty,inputs,&numbers)else{continue};
+        let mesh=chosen.placing==Placing::Material;
+        let (text,program)=if let Some(edit)=edit.filter(|ed|ed.name==chosen.name){
+            (edit.text.clone(),Arc::from(program(&edit.text,inputs)))
+        }else{(chosen.text,chosen.program)};
+        out.insert(item,(program,report(report_id,&text),mesh,frozen));
     }
+    feeds.finish(w);
     out
 }
 
 /// What to tell the Stage to take `shown` to `wanted`.
 fn changes(shown: &HashMap<ItemId, Want>, wanted: &HashMap<ItemId, Want>) -> Vec<Change> {
-    let mut out: Vec<Change> = wanted.iter().filter(|(item, w)| shown.get(item) != Some(*w)).map(|(item, (program, report, mesh))| Change::Show { item: *item, program: program.clone(), report: *report, mesh: *mesh }).collect();
+    let mut out: Vec<Change> = wanted.iter().filter(|(item, w)| shown.get(item) != Some(*w)).map(|(item,(program,report,mesh,frozen))| if *frozen {Change::Snapshot{item:*item,program:program.clone(),report:*report,mesh:*mesh}}else{Change::Show{item:*item,program:program.clone(),report:*report,mesh:*mesh}}).collect();
     out.extend(shown.keys().filter(|item| !wanted.contains_key(item)).map(|item| Change::Hide { item: *item }));
     out.sort_by_key(|c| match c {
-        Change::Show { item, .. } | Change::Hide { item } => *item,
+        Change::Show { item, .. } | Change::Snapshot { item, .. } | Change::Hide { item } => *item,
     });
     out
 }

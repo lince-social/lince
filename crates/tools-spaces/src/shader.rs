@@ -19,6 +19,12 @@ use std::{
     sync::Arc,
 };
 
+mod catalog;
+pub mod rules;
+pub mod surface;
+mod readings;
+pub use readings::{current as current_readings, READINGS, Readings};
+
 pub const LOOKUP: &str = "spaces.shader.lookup ";
 pub const PUBLISH: &str = "spaces.shader.publish ";
 const MAX_CATALOG: usize = 196_608;
@@ -79,7 +85,7 @@ struct Document {
 
 pub struct Host {
     pub preset: fn(bool) -> Value,
-    pub selected: fn(&Value, &str, &str) -> Result<String, String>,
+    pub selected: fn(&Value, &str, &str, &Readings) -> Result<String, String>,
     pub preview: fn(&mut World, ItemId, RecordId, &Value, &str, &str, &str) -> Result<bool, String>,
     pub release: fn(&mut World, ItemId),
 }
@@ -94,6 +100,8 @@ pub struct Castle {
     live: RefCell<Option<(RecordId, String, Value, String)>>,
     saved: RefCell<Saved>,
     document: RefCell<Option<Document>>,
+    numeric: Cell<Option<lince_content::bus::MutationId>>,
+    previewing: Cell<bool>,
     pending: Cell<bool>,
     stamp: Cell<u64>,
     encoded: RefCell<(u64, Arc<str>)>,
@@ -127,6 +135,8 @@ impl Castle {
             live: Default::default(),
             saved: RefCell::new(saved),
             document: Default::default(),
+            numeric: Cell::new(None),
+            previewing: Cell::new(false),
             pending: Cell::new(false),
             stamp: Cell::new(1),
             encoded: RefCell::new((0, "".into())),
@@ -194,6 +204,7 @@ impl Castle {
             return;
         }
         self.capture();
+        self.previewing.set(false);
         (self.host.release)(w, self.item);
         self.live.take();
         self.document.take();
@@ -397,10 +408,12 @@ impl Castle {
             let (id, _, _, qty) = live.as_ref().ok_or("Choose a Record first")?;
             let saved = self.saved.borrow();
             let draft = saved.drafts.back().ok_or("No shader draft")?;
+            let readings = self.numeric.get().and_then(|id| readings::current(w, id)).unwrap_or_default();
             let program = (self.host.selected)(
                 &draft.catalog,
                 &draft.effect,
                 draft.quantity.as_deref().unwrap_or(qty),
+                &readings,
             )?;
             let source = draft.catalog["effects"][&draft.effect]["effect"]["programs"][&program]
                 .as_str()
@@ -414,6 +427,7 @@ impl Castle {
                 source,
                 draft.quantity.as_deref().unwrap_or(qty),
             )?;
+            self.previewing.set(true);
             let where_shown = if shown {
                 "on the Record"
             } else {
@@ -425,7 +439,7 @@ impl Castle {
     }
 
     fn publish(self: &Rc<Self>, w: &mut World, example: bool) {
-        if self.pending.get() {
+        if self.pending.get() || example && !w.operation_allowed("add a shader example") {
             return;
         }
         self.capture();
@@ -508,6 +522,7 @@ impl Castle {
                 } else {
                     c.reopen(w);
                 }
+                c.previewing.set(false);
                 (c.host.release)(w, c.item);
                 w.set(
                     c.status,
@@ -561,6 +576,9 @@ impl Castle {
                 })
             });
         } else {
+            self.catalog_controls(w, page, d);
+            self.binding_controls(w, page, d);
+            self.rule_controls(w,page,d,qty);
             look::button(w, page, "Edit effect catalog, rules and inputs", move |w| {
                 c.edit(w, |d| {
                     d.json =
@@ -628,6 +646,8 @@ impl Castle {
                 c.preview(w);
             });
         }
+        let c = self.clone();
+        look::button(w, page, "Preview selected program", move |w| c.preview(w));
         if let Some(doc) = self.document.borrow().as_ref().map(|open| open.doc.clone()) {
             let body = w.node(
                 page,

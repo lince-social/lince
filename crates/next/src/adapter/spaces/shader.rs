@@ -10,6 +10,8 @@ use nucleus::shader_effect::{Effect, Extension, NAMESPACE};
 use serde_json::{Value as Json, json};
 use std::sync::Arc;
 
+pub(crate) mod readings;
+
 struct Lookup(String);
 
 pub fn query(spec: &str) -> Option<Arc<dyn computed::Query>> {
@@ -90,7 +92,12 @@ pub fn preset(energy: bool) -> Json {
 }
 
 /// The draft preview uses the same quantity rules as the material on the Record.
+#[cfg(test)]
 pub fn selected(catalog: &Json, effect: &str, quantity: &str) -> Result<String, String> {
+    selected_with_readings(catalog, effect, quantity, &Default::default())
+}
+
+pub fn selected_with_readings(catalog: &Json, effect: &str, quantity: &str, readings: &lince_tools_spaces::shader::Readings) -> Result<String,String> {
     let ext: Extension = serde_json::from_value(catalog.clone()).map_err(|e| e.to_string())?;
     let effect = ext.selected(Some(effect)).ok_or("Select an effect")?;
     let value = if quantity.is_empty() {
@@ -101,7 +108,14 @@ pub fn selected(catalog: &Json, effect: &str, quantity: &str) -> Result<String, 
                 .ok_or("Use a decimal preview quantity")?,
         )
     };
-    Ok(effect.selected(value).to_owned())
+    Ok(effect.selected_with_inputs(value, &numeric_values(effect,readings)?).to_owned())
+}
+
+pub(crate) fn numeric_values(effect: &Effect, readings: &lince_tools_spaces::shader::Readings) -> Result<nucleus::shader_effect::bindings::NumericValues,String> {
+    nucleus::shader_effect::bindings::NumericValues::resolve(&effect.bindings, |source| {
+        let binding = effect.bindings.iter().find(|b| &b.source == source)?;
+        readings.0.get(usize::from(binding.slot))?.clone()
+    })
 }
 
 pub fn preview(w: &mut lince_content::world::World, owner: lince_wire::ItemId, record: crate::bus::RecordId,
@@ -173,4 +187,23 @@ mod tests {
         );
         assert!(catalog.get("body").is_none());
     }
+}
+
+pub(crate) fn install_authoring(w:&mut lince_content::world::World) {
+    use lince_tools_spaces::shader::rules::{Authoring,Preset};
+    use nucleus::shader_effect as model;
+    if w.ext::<Authoring>().is_some(){return;}
+    w.set_ext(std::rc::Rc::new(Authoring {
+        preset:|p|match p {
+            Preset::Energy=>model::ENERGY,Preset::Calm=>model::CALM,Preset::Gradient=>model::GRADIENT,
+            Preset::Ripple=>model::RIPPLE,Preset::Grain=>model::GRAIN,Preset::Numeric=>model::NUMERIC,
+            Preset::Reward=>model::REWARD,Preset::Reminder=>model::REMINDER,Preset::Cleaning=>model::CLEANING,
+            Preset::Mesh=>model::spatial::MESH_SHADE,Preset::Volume=>model::spatial::VOLUME_CLOUD,
+        },
+        mapping:|raw,quantity| {
+            let mapping=if raw.is_null() {model::InputMappings::default()} else {serde_json::from_value(raw.clone()).map_err(|e|e.to_string())?};
+            mapping.validate()?;Ok(mapping.resolve(quantity).label())
+        },
+        threshold:|value| value.len()<=128 && nucleus::DecimalValue::parse_inferred(value).is_ok(),
+    }));
 }

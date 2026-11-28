@@ -274,8 +274,8 @@ impl<R: Read + Seek> Gif<R> {
             // A colour is its four bytes R, G, B, 255 as one word; 0 marks "leave the canvas"
             // (an opaque colour is never 0).
             let mut colours = [0u32; 256];
-            for (colour, rgb) in colours.iter_mut().zip(decoder.palette().map_err(decode_error)?.chunks_exact(3)) {
-                *colour = u32::from_ne_bytes([rgb[0], rgb[1], rgb[2], 255]);
+            for (colour, &[r, g, b]) in colours.iter_mut().zip(decoder.palette().map_err(decode_error)?.as_chunks::<3>().0) {
+                *colour = u32::from_ne_bytes([r, g, b, 255]);
             }
             if let Some(t) = transparent {
                 colours[usize::from(t)] = 0;
@@ -329,7 +329,7 @@ impl crate::source::Engine for GifEngine {
 
     fn layout(&self) -> Layout {
         // The size was held to the product's limit when the file was opened.
-        self.gif.timeline().layout().unwrap_or_else(|| unreachable_layout())
+        self.gif.timeline().layout().unwrap_or_else(unreachable_layout)
     }
 
     fn seek(&mut self, at: MediaNs) -> Result<(), Error> {
@@ -553,7 +553,7 @@ mod tests {
             let composed = gif.advance().expect("decodes").expect("a frame");
             assert_eq!(composed.damage, *want, "frame {k}");
             let [x, y, w, h] = composed.damage.map(|v| v as usize);
-            for (i, (a, b)) in before.chunks_exact(4).zip(gif.canvas().chunks_exact(4)).enumerate() {
+            for (i, (a, b)) in before.as_chunks::<4>().0.iter().zip(gif.canvas().as_chunks::<4>().0).enumerate() {
                 let (px, py) = (i % 16, i / 16);
                 let inside = px >= x && px < x + w && py >= y && py < y + h;
                 assert!(inside || a == b, "frame {k}: texel ({px}, {py}) changed outside the damage");

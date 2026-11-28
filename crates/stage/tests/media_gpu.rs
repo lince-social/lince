@@ -69,8 +69,8 @@ fn publish(stage: &mut DeviceStage, writer: &mut StreamWriter, layout: Layout, p
     until("a memory to fill", || writer.has_memory());
     let mut mem = writer.take().expect("a memory");
     let [w, h] = layout.size();
-    for (i, t) in mem.bytes_mut()[..layout.bytes()].chunks_exact_mut(4).enumerate() {
-        t.copy_from_slice(&texel(i as u32 % w, i as u32 / w));
+    for (i, t) in mem.bytes_mut()[..layout.bytes()].as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        *t = texel(i as u32 % w, i as u32 / w);
     }
     assert_eq!(h * w * 4, layout.bytes() as u32);
     let before = probe(stage).map_or(0, |p| p.latched);

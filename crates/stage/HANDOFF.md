@@ -945,6 +945,18 @@ stepped test flake was fixed by shell's DS-82. The queue now:
 3. **The wake-ups left per program frame** (DR-87's table): each is a frame's own event. The fence's
    could go only if completions were handled lazily with the GPU's own timestamps feeding the lead
    (D-47, DR-51): a design change, measured first. On the KMS host the parent's two become one flip.
+   **From the Media workstream (28 November; main's note for render's next round):** a playing
+   stream wakes the Stage five times a video frame (the GPU's headless host, under the lock:
+   5.0 a frame at 24–30 frames a second, 4.0 at 60, 0.4 ms of Stage CPU a frame in all;
+   `crates/av/DECISIONS.md`, "Slice 2"). Two of the five are one need. `stage/media.rs`
+   `media_arm` cannot ask for "a frame for vblank V": for a frame due after the next vblank it
+   asks for a wake one refresh before V (`media_wake_at` → `FrameClock::request_wake`,
+   `set_timer`), and when that timer fires (`timed_wake` → `media_wake` → `media_arm`) it
+   damages the slot's chunks (`damage_image_slot`), which arms the output's latch for V: two
+   timer wake-ups. A frame clock that took damage for a named vblank (arm V's latch at once,
+   compose nothing before it) would make them one; that is in `present/clock.rs` and
+   `stage/windows.rs`, render's files. (The count is measured; which wake-up is which is read
+   from the code, not traced.)
 4. **Pictures:** measure DR-88 inside lince-next (the Program's images phase) and in a 3D workspace
    with pictures on faces; a picture's first version before its node is laid out still waits for
    the layout.

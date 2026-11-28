@@ -310,4 +310,25 @@ Median [the three runs]. Results: `target/next-media/measure/20261128-012603-h1/
 | back to back: frames composed in 10 s | 2114 [1940, 2114, 2227] | 2147 [2147, 1997, 2272] |
 
 The difference between the medians (2 % paced, −0.6 % back to back) is inside the spread of
-either side's three runs (5–7 %). The late frames are the GPU's first frames of a run in both.
+either side's three runs (5–7 %).
+
+**The paced pair again** (main's ruling: the third "after" run above had 5 late frames, more
+than any "before" run). `h1-before-after.sh paced`, 01:40–01:43: five runs each, interleaved,
+every frame's record kept, the package at 69–76 °C at each run's start, quiet, under the lock
+and the hang watcher. `scripts/h1-late.py` lists each late frame. Results:
+`target/next-media/measure/20261128-014005-h1/`.
+
+| | Before | After |
+| --- | --- | --- |
+| Late frames of the 600 due, per run | 1, 2, 2, 2, 3 | 3, 1, 1, 1, 2 |
+| Longest run of late frames | 1 in every run | 1 in every run |
+| Compose, wall, mean ms, per run | 0.353, 0.345, 0.395, 0.409, 0.423 | 0.362, 0.392, 0.375, 0.423, 0.406 |
+
+The two overlap, so it is closed. Every late frame in the measured window, on both sides, was
+late on the GPU and none on the CPU: the GPU finished 0.07–2.8 ms after the frame's target
+while its clock stood at 100–350 MHz (the driver had asked for its floor between frames; such
+a frame takes 5.4–6.9 ms of GPU where the others take 2.2 ms), and the frame was shown one
+refresh later. They fall anywhere in the run (2.6 s to 11.8 s). Outside the window, the first
+two frames of every run are late (bring-up), and one "after" run had a frame late on the CPU
+at 2.45 s, still in bring-up (a 2.8 ms compose, the GPU done 27 ms after its target, the
+package throttled).

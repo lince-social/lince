@@ -153,11 +153,17 @@ fn projected_query(raw:&str,cfg:&Json)->Result<Json,String>{
             if nucleus::record_extension::column_binding(property).is_some(){continue;}
             if property=="work_timer"{fields.extend(["work_logs","spent_seconds","running_since"].map(str::to_owned));continue;}
             fields.insert(property.to_owned());
-            if property=="threads"{query.include.threads.get_or_insert(protein::ThreadsInclude{messages_limit:50,..Default::default()});}
             if b["editable"]==true && matches!(property,"work_logs"|"start_date"|"due_date"|"estimate_min"){
                 fields.insert("extension".to_owned());
                 query.include.extension=Some(protein::ExtensionInclude{namespace:"work".into()});
             }
+        }
+        if cfg["fiote"]==true || fields.contains("threads"){
+            fields.insert("threads".to_owned());
+            // A Record row opens its first page. Thread cursors, expanded
+            // histories and the source Organ's private Fiote sessions do not
+            // carry over from an independently authored Protein draft.
+            query.include.threads=Some(protein::ThreadsInclude::default());
         }
         if cfg["closest_end_date"]==true{fields.insert("due_date".to_owned());}
         if cfg["calendar_dates"]==true{fields.extend(["head","start_date","due_date"].map(str::to_owned));}

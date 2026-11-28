@@ -83,6 +83,27 @@ invocations of three runs each: the median of nine, range in brackets):
 | One block edited in a 2,000-block body (C-126) | re-cut around the edit 42.9 µs [38.7–61.5]; the whole cut 2.10 ms [1.65–3.78] |
 | The 2,000-block document read upward, 300 wheel steps of 240 px | median 0.3–0.5 µs, p95 262–459 µs per wheel step (round 4: p95 299–491) |
 
+## Made by shell under main's one-off (27–28 November, round 12; Content paused)
+
+- **A node the Stage turns** (stage DS-94; `PropPatch::Spin`). `World::spin(node,
+  Option<world::Spin>)` for an owner node (`owner_node`): `Spin { pivot, rate, epoch, radius }`,
+  the pivot in the node's own box. `Owner` keeps `spin` and `spin_sent`; `encode.rs::owner_props`
+  sends `PropPatch::Spin` — the node's translation as its transform at the epoch, the pivot in
+  the parent's space — when the node is added, moves, or its turn changes, in place of the
+  `SetLocal` a move would send (which would end the turn), and a `SetLocal` when the turn ends.
+  Nothing else is sent while the node turns. The stage double (`harness.rs`) records a node's turn
+  (`Inner::spin`, `spins_told`). Test: `tests/protocol.rs`
+  `a_node_the_stage_turns_is_described_once_and_again_only_when_it_moves_or_its_turn_changes`.
+- **Anchored cards** (stage DS-93). `World::card_anchors(owner, points)` sends
+  `ShellRequest::CardAnchors`; `World::inner_slot(node)` gives an owner node's inner slot for
+  `AnchoredLayout::node` (0 for any other node); `place` re-exports `AnchoredLayout` and
+  `CardPoint`. The same test covers them.
+- **Typed pastes** (stage DS-90, `79a25061`; agreed with Content before its round ended):
+  `World::paste` sends no types (text), `ask_paste` the node's accepted types
+  (`ShellRequest::Paste { item, seq, mimes }`); `SetPrimary` / `PastePrimary` exist on the wire
+  for a middle click and nothing in Content sends them yet. `UiEvent::TileGroup` and
+  `UiEvent::Switcher` (stage DS-87, DS-89) are not forwarded to tools yet either.
+
 ## Made by Life under main's one-off (27 November)
 
 - **The Protein Area hears "Record selected"** (`crates/components/src/protein.rs`; Life's TC60–TC61,

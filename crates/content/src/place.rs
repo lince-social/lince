@@ -10,7 +10,7 @@ use crate::world::{Builder, World};
 use lince_wire::dynamics::{AreaId, AreaRules, WorldId};
 use lince_wire::{DynCmd, ItemId, ShellRequest};
 
-pub use lince_wire::{AreaDef, Arrangement, NO_GROUP, SpawnMode, SpawnRow};
+pub use lince_wire::{AnchoredLayout, AreaDef, Arrangement, CardPoint, NO_GROUP, SpawnMode, SpawnRow};
 
 /// What Content keeps per owner.
 #[derive(Default)]
@@ -70,6 +70,15 @@ impl World {
 
     pub fn arrange(&mut self, owner: ItemId, arrangement: Arrangement) {
         self.shell.push(ShellRequest::Arrange { owner, arrangement });
+    }
+
+    /// Where the cards of an owner arranged [`Arrangement::Anchored`] rest (stage DS-93): each
+    /// row's key with its point — in the space of the layout's node (`World::inner_slot`; 0: the
+    /// owner's own space) — and the colour of its string. The whole set, sent again whenever it
+    /// changes; a row with no point is hidden. A node the Stage turns (`World::spin`) carries its
+    /// points with it: they are not sent again for the turn.
+    pub fn card_anchors(&mut self, owner: ItemId, points: Vec<CardPoint>) {
+        self.shell.push(ShellRequest::CardAnchors { owner, points });
     }
 
     pub fn areas(&mut self, owner: ItemId, areas: Vec<AreaDef>) {

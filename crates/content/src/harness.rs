@@ -48,6 +48,11 @@ pub struct Inner {
     pub t: [f32; 2],
     pub flags: u32,
     pub scroll: Option<ScrollNode>,
+    /// The turn the Stage gives the node (`PropPatch::Spin`, stage DS-94) — its pivot, rate,
+    /// epoch, radius and whether it stays upright — until a `SetLocal` ends it, and how many
+    /// times one was told.
+    pub spin: Option<([f32; 2], f64, lince_wire::Ns, f32, bool)>,
+    pub spins_told: u32,
 }
 
 /// A placement with native content.
@@ -468,11 +473,19 @@ impl StageDouble {
             for p in up.props {
                 match p {
                     PropPatch::Add { slot, parent, xf, flags, .. } => {
-                        it.nodes.insert(slot, Inner { parent, t: [xf[4], xf[5]], flags, scroll: None });
+                        it.nodes.insert(slot, Inner { parent, t: [xf[4], xf[5]], flags, scroll: None, spin: None, spins_told: 0 });
                     }
                     PropPatch::SetLocal { slot, xf } => {
                         if let Some(n) = it.nodes.get_mut(&slot) {
                             n.t = [xf[4], xf[5]];
+                            n.spin = None;
+                        }
+                    }
+                    PropPatch::Spin { slot, xf, pivot, rate, epoch, radius, upright } => {
+                        if let Some(n) = it.nodes.get_mut(&slot) {
+                            n.t = [xf[4], xf[5]];
+                            n.spin = Some((pivot, rate, epoch, radius, upright));
+                            n.spins_told += 1;
                         }
                     }
                     PropPatch::Remove { slot } => {

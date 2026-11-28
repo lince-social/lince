@@ -90,6 +90,30 @@ pub struct Owner {
     pub clip_rect: [f32; 4],
     /// Scroll viewport and content size last sent.
     pub scroll: Option<([f32; 4], [f32; 2])>,
+    /// The turn the Stage gives the node (`World::spin`), and the one last sent.
+    pub spin: Option<Spin>,
+    pub spin_sent: Option<Spin>,
+}
+
+/// A turn at a constant rate that the Stage gives an owner node (`World::spin`; `PropPatch::Spin`,
+/// stage DS-94): the angle is `rate` × (now − `epoch`) radians about `pivot`, positive clockwise on
+/// the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spin {
+    /// The point that stays put, in the node's own box (logical px from its top-left).
+    pub pivot: [f32; 2],
+    /// Radians per second.
+    pub rate: f64,
+    /// When the angle is 0, on `lince_wire::time::now_ns`'s clock: the past or the future.
+    pub epoch: lince_wire::Ns,
+    /// How far from the pivot the node's content reaches, px: the Stage writes the node when a
+    /// point there would have moved half a device pixel.
+    pub radius: f32,
+    /// Only the node's origin goes round the pivot; its axes stay, so what it holds is never
+    /// drawn turned (a label that goes round with a dial: a node beside the dial, with the dial's
+    /// rate, epoch and radius, and the dial's centre as its pivot — given in its own box, so
+    /// usually outside it).
+    pub upright: bool,
 }
 
 /// Where an item takes input on its body (the Stage treats an item as transparent wherever its
@@ -984,6 +1008,26 @@ impl World {
         self.make_owner(n);
         self.attach(parent, n);
         n
+    }
+
+    /// The Stage turns owner node `n` — one made by [`World::owner_node`], with its own chunk and
+    /// inner node — at a constant rate, or stops (`None`: it rests at its own place again). The
+    /// node is encoded once, as at angle 0: while it turns nothing is encoded or sent again, the
+    /// Stage writes its transform when the turn would show (`PropPatch::Spin`, stage DS-94), and
+    /// its hit regions turn with it. Nothing for a node that is no owner.
+    pub fn spin(&mut self, n: NodeIdx, spin: Option<Spin>) {
+        if let Some(o) = self.owners.get_mut(&n)
+            && o.spin != spin
+        {
+            o.spin = spin;
+            self.moved_owners.insert(n);
+        }
+    }
+
+    /// The inner slot of owner node `n`, for a request that names a node of the item
+    /// (`AnchoredLayout::node`): 0, the item's own space, for a node that is no owner.
+    pub fn inner_slot(&self, n: NodeIdx) -> u32 {
+        self.owners.get(&n).map_or(0, |o| o.slot)
     }
 
     fn make_owner(&mut self, n: NodeIdx) {

@@ -620,11 +620,27 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     };
     let xf = [1.0, 0.0, 0.0, 1.0, pos[0], pos[1]];
     let mut o2: Owner = o.clone();
+    let moved = o.xf != pos || o.parent_slot != parent_slot;
     if !o.added {
         props.push(PropPatch::Add { slot: o.slot, parent: parent_slot, xf, flags: 0, opacity: 1.0 });
         o2.added = true;
-    } else if o.xf != pos || o.parent_slot != parent_slot {
+    } else if moved && o.spin.is_none() {
         props.push(PropPatch::SetLocal { slot: o.slot, xf });
+    }
+    // A node the Stage turns (`World::spin`): told when the turn or the node's place changes;
+    // when the turn ends, the node rests at its own transform again.
+    match o.spin {
+        Some(s) if !o.added || moved || o.spin_sent != Some(s) => {
+            props.push(PropPatch::Spin { slot: o.slot, xf, pivot: [pos[0] + s.pivot[0], pos[1] + s.pivot[1]], rate: s.rate, epoch: s.epoch, radius: s.radius, upright: s.upright });
+            o2.spin_sent = Some(s);
+        }
+        None if o.spin_sent.is_some() => {
+            if !moved {
+                props.push(PropPatch::SetLocal { slot: o.slot, xf });
+            }
+            o2.spin_sent = None;
+        }
+        _ => {}
     }
     o2.xf = pos;
     o2.parent_slot = parent_slot;

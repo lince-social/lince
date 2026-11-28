@@ -136,6 +136,7 @@ Presses and the wheel go to it whatever native content covers it, no `Leave` goe
 | Compact groups, scratch items and the switcher (C2 d): a tile's members share its slot, one shown, the others hidden by the Stage and still members; commands for the next or previous member, joining left or right, leaving, reordering, dissolving; `UiEvent::TileGroup` tells Content each group, and an element that asks (`ShellRequest::TabStrip`) is kept in a band at the top of the group's tile — the tab strip is an ordinary element, not the Stage's drawing. Scratch items (`PlacementFlags::SCRATCH`): parked hidden until `SCRATCH_CALL` brings one to the canvas with the pointer, above everything, and parks it again; the flag saved, a call never. The most-recently-used switcher: the order of use kept at every focus change, a session while the chord's modifiers are held (logo+Tab, logo+Shift+Tab by default), `UiEvent::Switcher` for an element to show the list, `Stage::activate` / `ShellRequest::Activate` showing any placement (un-minimised, called, its workspace shown, its tile's member shown). `MINIMISE` gives the keyboard back to what had it | `shell/tabs.rs`, `shell/scratch.rs`, `shell/switcher.rs`, `shell/tiling.rs`, `shell/screen.rs`, `shell/select.rs`, `input/bindings.rs`, `stage/input.rs`, `stage/mod.rs` (shared: two arms), `crates/wire` (`event.rs`, `txn.rs`, `screen.rs`), `tests/groups_null.rs` | built, tested (4 null-Stage tests, unit tests; the shell's 35 suites pass with it); DS-87, DS-88, DS-89. Not yet: the default tab strip and switcher list elements (Elements' or the Program's), joining by a drop, a scratch owner's cards |
 | Sizes asked of programs and layout transactions (C2 g, parts 1 and 2): a program window's box is the size its program committed, and the Stage asks for another — `ProgramEv::Configure { serial, size, states }` to the glue (a tile on every edge, maximised, fullscreen or windowed fullscreen, resizing; active follows the keyboard), answered by `Stage::window_configured(window, serial)` at the program's commit. Nothing is stretched: a program that commits another size keeps it, shown from its slot's top-left corner. An ask equal to the last sends nothing; a pointer resize asks at most once a frame period and once more at its release. A layout that asks programs to resize places every member — native ones too — in one pass when the last program has answered, or 150 ms after it was asked; `Stage::layout_transactions()` counts them (ended by their programs, by the limit). A resize saves the size asked | `shell/sizing.rs`, `shell/tiling.rs` (`place_members`), `shell/saved.rs`, `stage/input.rs`, `tests/sizing_null.rs`; the glue in `crates/next/src/programs.rs` (main's one-off) | built, tested (4 null-Stage tests with a test glue, unit tests; the shell's 36 suites pass); DS-91. The glue's end-to-end test (`a_tiled_program_is_configured_to_its_slot_and_shown_there`) compiles and waits for the shared backend build. Not yet: an early committer's buffer held until the transaction ends (part 3, DS-92); a clip for a program larger than its slot |
 | Cards anchored to points of their owner (C2 i; the Time Castle's floating cards): `Arrangement::Anchored(AnchoredLayout)` and `ShellRequest::CardAnchors { owner, points }` — Content gives each card's point in a node of the owner and a colour, the Stage its place: on its side of the point (away from the owner's centre, or where the user dropped it), 30 px from it, 18 px clear of the owner's disc, 8 px from the other cards, in key order; placed again only when the points, a card's size, the owner's box or the node change, and with the owner while it is dragged; a card with no point hidden; a node that turns carries its points; strings as the Stage's edges from each point to its card; never saved, never a member | `shell/arrange.rs` (`anchored`), `stage/cards.rs`, `shell/saved.rs`, `stage/input.rs`, `stage/mod.rs` (shared: one arm, three lines), `crates/wire` (`cards.rs`, `txn.rs`), `tests/anchored_null.rs` | built, tested (2 null-Stage tests, unit tests of the rule; the shell's 37 suites pass); DS-93. Not yet: `slide` (cards jump), Content's `World::card_anchors` (with DS-94's commit), Life's side |
+| A node the Stage turns at a constant rate (`PropPatch::Spin { slot, xf, pivot, rate, epoch, radius, upright }`): Content describes the turn once; the angle is rate × (now − epoch), computed each time; the Stage writes the node only when a point at the radius would have moved half a device pixel on the largest view that shows the item at Live, at most once per refresh; the next write is one more deadline of the input tick; nothing while no view shows the item, and the angle of now in the frame that shows it again; hit regions and anchored cards follow each write; `upright` turns the node's origin alone, so a label going round with a dial is never drawn turned; a later `SetLocal`, `Spin` or `Remove` replaces it | `shell/spin.rs`, `shell/view.rs` (`View::updates`), `stage/input.rs`, `stage/mod.rs` (shared: the arm, one statement in two arms, one line in `on_mail`), `crates/wire/src/txn.rs`, `tests/spin_null.rs`; Content's `World::spin`, `card_anchors`, `inner_slot` under main's one-off | built, tested (6 tests on the virtual clock, unit tests, one Content test; the shell's 38 suites pass); DS-94; a write measured. Gap: in a 3D view the node is written one frame after its face comes into view. Life adopts it in its next round (below) |
 | Undo's Stage side (the Program's P-71): `command::UNDO` / `REDO` (`Ctrl+Z`, `Ctrl+Shift+Z`, `Ctrl+Y` by default; chord letters case-free) end a move or resize in progress — its batch saved — then queue `UndoRequest` (`take_undo_requests`); `Stage::replay(&[SceneOp]) -> Replayed` by persistent id (a pid → row map), saving nothing: position, natural size about the centre, depth, orientation, pin, fill, visibility, layer, group, stacking and workspace, a member card made again; `shown` and `workspaces` for the Program's notice; `remove_unsaved` for an addition undone; Content forwards an unhandled undo chord (its HANDOFF) | `shell/undo.rs`, `shell/saved.rs`, `shell/select.rs` (`run_command`, `Groups::join`), `input/bindings.rs`, `shell/remove.rs`, `stage/cards.rs` (`unmake_member`), `lince_wire::screen::command`; content's `content.rs` (`forward_undo`) | built, tested (`tests/undo_null.rs`, unit, content `protocol`); the Program replays through it (its `undo.rs`); DS-84 |
 
 **Content's one-off edit (round 4, routed by `main` while no shell agent runs; CC11 of
@@ -211,8 +212,9 @@ its tile's size once with its states and a layout shown when its programs have a
 Life's Time Castle~~ (done, DS-93: `Arrangement::Anchored`, `ShellRequest::CardAnchors`; the World
 call in `crates/content` comes with `Spin`'s commit, under main's one-off); C2 (g) part
 3, the latch hold (two hooks in render's `stage/windows.rs`, approved by main, with three more test
-cases and a cost measurement); `PropPatch::Spin` (a node the Stage turns at a constant rate,
-approved by main: tests on the virtual clock, measured with Life); C2 (h) Overview's slots beside
+cases and a cost measurement); ~~`PropPatch::Spin`, a node the Stage turns
+at a constant rate~~ (done, DS-94, with Content's calls for it and for the anchored cards under
+main's one-off; Life adopts both in its next round — see "For Life's next round" below); C2 (h) Overview's slots beside
 an item. After them: tiling in 3D, the strip snapping after a swipe, tiles sliding, the GPU
 measurements against Niri nested. What is written and not yet landed is in the session's
 `tmp/shell-r12/` as scripts (`apply_g.py`, `apply_g_glue.py`, `apply_g3.py`, `apply_i.py`) with
@@ -325,6 +327,42 @@ Niri, and `pointer_motion` sending nothing to a surface whose lock is active (DS
 the Stage). Done by others in round 6: `ProgramEv::Close` → `close_toplevel` (render, d804fd36);
 windows in the selection, the edit panel and the delete dialog (Content and Elements, 0236d481,
 34eaa25d); the group buttons and `CommandRefused` (04b00fe1).
+
+### For Life's next round: the Time Castle on the turn and the anchored cards
+
+Life's round 2 had ended when DS-93 and DS-94 landed (main's routing: nothing was sent to it).
+What it needs:
+
+- **The dial as a node the Stage turns.** Build the dial as an owner node — `let dial =
+  w.owner_node(face, NodeKind::Box, …)`: its own chunk and inner node — and encode it once, as it
+  stands at an instant `epoch`. Then `w.spin(dial, Some(Spin { pivot: [r, r], rate, epoch, radius:
+  r, upright: false }))` (`lince_content::world::Spin`): `pivot` is the point that stays put, in
+  the dial's own box; `rate` in radians per second, positive clockwise on the screen (a dial that
+  turns once per aperture of `a` seconds: `±TAU / a`); `epoch` on `lince_wire::time::now_ns`'s
+  clock — the past is fine, the Stage starts at the angle of now; `radius` how far the dial's
+  content reaches from the pivot. Call `spin` again when the aperture changes or the dial is
+  encoded again for another instant (one `PropPatch::Spin`); `w.spin(dial, None)` puts the node
+  back at rest. While it turns Content sends nothing and encodes nothing for the dial: the
+  countdown texts stay Content's. Hit regions inside the dial turn with it, and a press reports
+  its point in the dial's own (unturned) space.
+- **The labels that go round and stay upright.** Each label is an owner node *beside* the dial (a
+  child of the face, not of the dial), laid out where it stands at the epoch, with `Spin { pivot:
+  the dial's centre in the label's own box (the centre minus the label's top-left: usually outside
+  the box), rate and epoch: the dial's, radius: the dial's, upright: true }`. Its origin goes
+  round, its axes never turn: exactly upright, on the exact text path, written in the dial's
+  turn. No counter-turns inside the dial (DS-94 says why).
+- **The cards beside the dial's entries.** `w.arrange(owner, Arrangement::Anchored(AnchoredLayout
+  { node: w.inner_slot(dial), centre: [r, r], radius: r, string: Some(style),
+  ..AnchoredLayout::default() }))` (18 px clear of the face, 30 px from the point, 8 px apart),
+  the cards spawned as rows of the owner as before, then `w.card_anchors(owner, points)` — each
+  `CardPoint { key, at, colour }` with the row's key, its point in the dial's own space and its
+  string's colour — whenever entries come, go or move on the dial. Not for the dial's turning: the
+  node carries its points and the Stage places the cards at each write. A card with no point is
+  hidden. The cards are never saved and never members; one the user drops keeps the side of its
+  point it was dropped on. `slide` is not honoured yet (cards jump).
+- **To measure** (main's ask): the Time Castle's fixed-cursor tick before and after — it was
+  147 µs about every 1.7 s; the aim is the countdowns alone. The Stage's own side of a write is in
+  DS-94.
 
 ### Known issues
 

@@ -181,6 +181,9 @@ pub struct View {
     pub list_dirty: bool,
     /// A placement of the workspace moved, resized or was reordered since the last update.
     pub placements_changed: bool,
+    /// How many times the view has classified its rows (`update`): what was read from `visible`
+    /// holds until it changes (DS-94).
+    pub updates: u32,
     /// When the scale last changed / the camera last moved (C6.4).
     pub last_scale_change_ns: Ns,
     pub last_move_ns: Ns,
@@ -224,6 +227,7 @@ impl View {
             classified_zoom: 0.0,
             list_dirty: true,
             placements_changed: true,
+            updates: 0,
             last_scale_change_ns: 0,
             last_move_ns: 0,
             gpu_flags: 0,
@@ -457,6 +461,7 @@ impl View {
         self.classified_zoom = self.camera.zoom;
         self.classified = Some((self.workspace, self.target, self.camera));
         self.placements_changed = false;
+        self.updates = self.updates.wrapping_add(1);
         changed
     }
 

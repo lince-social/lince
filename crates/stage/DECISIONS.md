@@ -2934,6 +2934,80 @@ differently from what it says; **interim** something that stands in until a late
     riding and only the owner saved; a node that turns, the side a card was dropped on kept and
     nothing saved); `shell::arrange` unit tests of the rule.
 
+- **DS-94 — A node the Stage turns at a constant rate: Content describes the turn once, and the
+  Stage writes the node only when the turn would show** (`PropPatch::Spin`, the wire shape
+  approved by main; `05ab`: the Time Castle's dial as "its own node … rotated by a periodic
+  animation on the Stage"; busy spinners later). `shell::spin`; `Stage::set_spin`, `spins_due`.
+  - **The shape.** `PropPatch::Spin { slot, xf, pivot, rate, epoch, radius, upright }`: at time t
+    the node's local transform is `xf` — its transform at `epoch`, as `SetLocal`'s — turned by
+    `rate × (t − epoch)` radians about `pivot` (the parent node's space; positive is clockwise on
+    the screen). `epoch` is on the clock both threads read (`lince_wire::time::now_ns`) and may lie
+    in the past or the future. A later `SetLocal`, `Spin` or `Remove` of the slot replaces it; a
+    rate of 0 leaves the node at `xf` and keeps nothing.
+  - **Upright** (`upright: true`; asked by Life for the dial's labels, approved by main): only
+    the node's origin goes round the pivot and its axes stay `xf`'s to the bit — a translation, so
+    what the node holds is never drawn turned and its text keeps the exact rasters. A label is a
+    node beside the dial (not inside it) with the dial's rate, epoch and radius: the same write
+    rule gives it the dial's deadline, so it is written in the dial's turn, at the same instant
+    and angle. **Reading:** a counter-turn inside the turning dial was the other way; it leaves a
+    label upright only to within its own write cadence (0.7° at 41 px, drifting and snapping back)
+    and almost never exactly upright, so always on the turned-text path — soft labels that wobble,
+    and thirteen deadlines for one.
+  - **The angle is computed from the rate and the time each time** (main's condition): never
+    accumulated, so whatever was skipped it cannot drift. A day of a dial turning once an hour is
+    24 turns to a nanoradian (unit test).
+  - **Written only when it would show.** A node is written when a point `radius` px from the
+    pivot would have moved half a device pixel since the last write on the largest view that
+    shows the item at Live (device scale: the view's zoom and output scale, the item's own scale,
+    the scale of the node's parents), and no more often than that view's output refreshes — a fast
+    spinner is one write per refresh. A 240 px dial turning once an hour: one write about every
+    1.2 s at zoom 1, each a table entry, the item's box (and the disc the node turns in) damaged,
+    and the cards beside the node's points moved (DS-93). Nothing is encoded again; hit regions
+    in the node follow because a hit maps the point through the node.
+  - **The wake** (main's condition): the next write due is one more deadline of the input tick
+    (`input_deadline`), no timer of its own and no polling. Between two writes nothing runs for a
+    spin except, in a turn that happens anyway, one look at whether and how large its item shows.
+  - **Nothing while no view shows the item at Live** — hidden, in a workspace no view shows,
+    outside every view's margin (the classification's fat bounds), below Live, or wholly behind
+    something opaque (read from each flat view's last classification, looked up again only when a
+    view has classified since: `View::updates`): no write and no deadline. The look that first
+    finds it shown again writes the angle of now. That look runs at the end of `on_mail`, which
+    every turn runs and every frame begins with, before the frame classifies its views: the frame
+    that shows the item again draws the current angle. For a flat view the test is the
+    classification's own rule with the camera of now (`classify`), so it does not wait for a
+    frame; a view in 3D lists what it draws, so there the node is written one frame after its face
+    comes into view (**gap**).
+  - **Shared files, additive:** `stage/mod.rs` — the `Spin` arm, one statement in the `SetLocal`
+    and `Remove` arms (a node Content sets or removes is turned no more), one line in `on_mail`
+    (`any |= self.spins_due()`: one branch while nothing turns); `shell/view.rs` — `View::updates`.
+  - **The rounding the clock found.** A write due exactly when the rim reaches the step was put
+    off by one nanosecond whenever the arithmetic rounded just under it, and each such write
+    moved the cadence off its grid; a remainder under a microsecond now counts as due.
+  - **Content's side, under main's one-off (Content paused):** `World::spin(node, Option<Spin>)`
+    for an owner node (`owner_node`: its own chunk and inner node), sent as `PropPatch::Spin` when
+    the turn or the node's place changes, and as `SetLocal` when it ends; the pivot is given in the
+    node's own box (for an upright label: the dial's centre, usually outside its box). Notes in
+    Content's HANDOFF.
+  - **Cost.** No spin: one branch per turn. A spin whose item shows: the look, per turn; a write:
+    one node's subtree recomposed (a few table entries), a damage rectangle, and DS-93's placement
+    when cards rest beside the node. **Measured** (28 November, under the measuring lock, the
+    `fast` profile, `spin_null` `measure_a_look_and_a_write_of_a_node_the_stage_turns`: three
+    runs of 200,000 looks and 2,000 writes, the median [range]): a look with nothing due 41 ns [41–50] and a write 0.13 µs [0.13–0.15] with no card beside the
+    node; with 12 cards resting beside its points, a look 40 ns [39–53] and a write 8.69 µs
+    [8.52–8.98] — each card placed again, about 0.7 µs a card (load 12 during the run, the builds
+    capped to one core). A 240 px dial at zoom 1 is one such write about every 1.2 s. The Time
+    Castle's tick itself (147 µs about every 1.7 s before) is Life's to measure when it adopts
+    the turn.
+  - Tests, on the virtual clock (`spin_null`): no write before one is due, then one per half
+    pixel, each the rate times the time; the cadence follows the view's zoom (0.5 s, 0.25 s, 1 s;
+    below Live nothing; the angle of now at once when it is Live again); an item no view shows is
+    not written however long, and has the angle of now in the turn that shows it (hidden; the
+    camera elsewhere); a rate of 0, a turn whose epoch lies back, a later `SetLocal`, `Spin` and
+    `Remove`; an upright node beside its dial, written at the dial's instant and angle at each of
+    twelve writes with no rotation at any; hit regions and an anchored card follow each of 90
+    writes of a quarter turn. `shell::spin` unit tests (the angle, the turn about a pivot, the
+    upright turn, the time for an angle).
+
 ## Round 3: Stage · render (pictures, capture, explicit sync, the 3D world)
 
 - **DR-1 — A picture is prepared on a worker: its texture, its upload buffer and its mips**

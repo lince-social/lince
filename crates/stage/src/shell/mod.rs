@@ -21,6 +21,7 @@ pub(crate) mod scratch;
 pub(crate) mod screen;
 pub(crate) mod select;
 pub mod sizing;
+pub mod spin;
 pub(crate) mod switcher;
 pub(crate) mod tabs;
 pub(crate) mod tiling;
@@ -188,6 +189,8 @@ pub struct Shell {
     pub(crate) recent: switcher::Recent,
     /// The sizes asked of programs, and the layouts that wait for them (DS-91).
     pub(crate) sizing: sizing::Sizing,
+    /// The nodes the Stage turns at a constant rate (DS-94).
+    pub(crate) spins: spin::Spins,
 }
 
 impl Shell {

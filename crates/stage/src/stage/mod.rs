@@ -1864,6 +1864,9 @@ impl<H: Host> Stage<H> {
         if !self.scroll_events.is_empty() {
             self.flush_scroll_events();
         }
+        // The nodes the Stage turns: written when the turn would show (shell's DS-94; one branch
+        // while there is none).
+        any |= self.spins_due();
         if any {
             self.status.text_quiet.store(self.text.is_quiet(), Ordering::Relaxed);
             self.arm_dirty(now_ns());
@@ -2005,10 +2008,16 @@ impl<H: Host> Stage<H> {
                         nodes.add(slot, upd.item, row, parent, xf, flags, opacity, &mut write);
                         items[upd.item as usize].inner_slots.push(slot);
                     }
-                    PropPatch::SetLocal { slot, xf } => nodes.set_local(slot, xf, &mut write),
+                    PropPatch::SetLocal { slot, xf } => {
+                        nodes.set_local(slot, xf, &mut write);
+                        // A node the Stage was turning rests there (shell's DS-94).
+                        self.shell.spins.forget(slot);
+                    }
+                    PropPatch::Spin { slot, xf, pivot, rate, epoch, radius, upright } => self.set_spin(upd.item, slot, xf, pivot, rate, epoch, radius, upright),
                     PropPatch::SetOpacity { slot, opacity } => nodes.set_opacity(slot, opacity, &mut write),
                     PropPatch::Remove { slot } => {
                         nodes.remove(slot);
+                        self.shell.spins.forget(slot);
                         items[upd.item as usize].inner_slots.retain(|&s| s != slot);
                         self.retire_to_content(FreeMsg::Inner(slot));
                     }

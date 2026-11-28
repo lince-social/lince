@@ -10,7 +10,7 @@ use crate::event::{ItemId, WindowId};
 use crate::geom::Rect;
 use crate::gpu::{ArenaRange, GlyphUses, StyleId};
 use crate::hit::HitMap;
-use crate::time::InputSeq;
+use crate::time::{InputSeq, Ns};
 use std::sync::Arc;
 
 /// Index of a font face in the process's font database.
@@ -167,6 +167,24 @@ pub enum PropPatch {
     Add { slot: u32, parent: u32, xf: [f32; 6], flags: u32, opacity: f32 },
     /// New local transform of an existing node.
     SetLocal { slot: u32, xf: [f32; 6] },
+    /// The Stage turns node `slot` at a constant rate (stage DS-94): at time `t` its local
+    /// transform is `xf` — the transform at `epoch`, as [`PropPatch::SetLocal`]'s — turned by
+    /// `rate` × (`t` − `epoch`) radians about `pivot` (in the parent node's space; a positive
+    /// angle turns x towards y, clockwise on a screen whose y grows downwards). `epoch` is on the
+    /// clock both threads read ([`crate::time::now_ns`]) and may lie in the past or the future.
+    ///
+    /// The Stage writes the node, and composes a frame, only when a point `radius` px from the
+    /// pivot (in the parent node's space) would have moved half a device pixel since the last
+    /// write on a view that shows the item at Live, and no more often than that view's output
+    /// refreshes; nothing runs between two writes, and nothing while no view shows the item — it
+    /// has the angle of now in the frame that shows it again. The angle is computed from the
+    /// rate and the time each time, never accumulated. Hit regions in the node turn with it.
+    /// `upright`: only the node's origin goes round the pivot and its axes stay `xf`'s, so what it
+    /// holds is never drawn turned (a dial's labels: nodes beside the dial with its rate, epoch
+    /// and radius are written in the dial's turn and are always exactly upright).
+    /// A `rate` of 0 (or one that is no number) leaves the node at `xf`. A later `SetLocal`,
+    /// `Spin` or `Remove` of the slot replaces it.
+    Spin { slot: u32, xf: [f32; 6], pivot: [f32; 2], rate: f64, epoch: Ns, radius: f32, upright: bool },
     /// New opacity of an existing node.
     SetOpacity { slot: u32, opacity: f32 },
     Remove { slot: u32 },

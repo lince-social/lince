@@ -2289,3 +2289,73 @@ fn a_press_on_an_item_shown_four_times_larger_drags_after_5_px_on_the_screen() {
     assert_eq!(built.get(), 1, "1.1 of 5 px on the screen: the drag begins");
     assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::DragOut { item: 1, .. })), "{:?}", d.shell);
 }
+
+/// A node the Stage turns (`World::spin`; stage DS-94, made by shell under main's one-off): the
+/// owner node is described once — its transform at the epoch, the pivot in its parent's space —
+/// and again only when it moves or its turn changes, never while it only turns; a turn that ends
+/// puts the node back with a `SetLocal`. And the calls of the anchored cards (stage DS-93): the
+/// slot of an owner node for the layout, the points as a shell request.
+#[test]
+fn a_node_the_stage_turns_is_described_once_and_again_only_when_it_moves_or_its_turn_changes() {
+    use lince_content::place::CardPoint;
+    use lince_content::world::Spin;
+    use lince_wire::ShellRequest;
+    let mut d = double();
+    let nodes = Rc::new(Cell::new((0, 0, 0)));
+    let n2 = nodes.clone();
+    d.w().add_item(1, "Dial", Rc::new(move |w: &mut World, _, root| {
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+        let spacer = w.node(col, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(10.0)).h(Sizing::Fixed(30.0)), Visual::NONE);
+        let dial = w.owner_node(col, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(100.0)).h(Sizing::Fixed(100.0)), panel());
+        n2.set((col, spacer, dial));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 300.0], Lod::Live);
+    d.pump();
+    let (col, spacer, dial) = nodes.get();
+    let slot = d.w().inner_slot(dial);
+    assert!(slot != 0, "an owner node has an inner node of its own");
+    assert_eq!(d.w().inner_slot(col), 0, "any other node lies in the item's own space");
+    // What the Stage holds for the dial's node: its place, its turn, and how many turns it was told.
+    let node = |d: &StageDouble| {
+        let n = d.items[&1].nodes[&slot];
+        (n.t, n.spin, n.spins_told)
+    };
+    let (at, none, told) = node(&d);
+    assert_eq!((none, told), (None, 0), "no turn yet");
+    // The turn: told once, its pivot the middle of the node's box in the parent's space.
+    let turn = Spin { pivot: [50.0, 50.0], rate: 0.25, epoch: 1_000, radius: 50.0, upright: false };
+    d.w().spin(dial, Some(turn));
+    d.pump();
+    let here = |at: [f32; 2], rate: f64| Some(([at[0] + 50.0, at[1] + 50.0], rate, 1_000, 50.0, false));
+    assert_eq!(node(&d), (at, here(at, 0.25), 1));
+    // The same turn asked again, and turns with nothing changed: nothing is sent.
+    d.w().spin(dial, Some(turn));
+    d.pump();
+    assert_eq!(node(&d).2, 1);
+    // The node moves 40 px down: the turn is told again with its new place — not a `SetLocal`,
+    // which would end it.
+    d.w().set_layout(spacer, LayoutStyle::default().w(Sizing::Fixed(10.0)).h(Sizing::Fixed(70.0)));
+    d.pump();
+    let moved = [at[0], at[1] + 40.0];
+    assert_eq!(node(&d), (moved, here(moved, 0.25), 2));
+    // Another rate: told again. The turn ended: the node rests at its own place.
+    d.w().spin(dial, Some(Spin { rate: 0.5, ..turn }));
+    d.pump();
+    assert_eq!(node(&d), (moved, here(moved, 0.5), 3));
+    // The same turn, upright (a label going round a centre outside its box): told as such.
+    d.w().spin(dial, Some(Spin { pivot: [-120.0, 50.0], upright: true, ..turn }));
+    d.pump();
+    assert_eq!(node(&d), (moved, Some(([moved[0] - 120.0, moved[1] + 50.0], 0.25, 1_000, 50.0, true)), 4));
+    d.w().spin(dial, None);
+    d.pump();
+    assert_eq!(node(&d), (moved, None, 4));
+    // A node that is no owner cannot be turned: nothing is sent for it.
+    d.w().spin(col, Some(turn));
+    d.pump();
+    assert_eq!(node(&d), (moved, None, 4));
+    // The anchored cards' points go to the Stage as they are.
+    let points = vec![CardPoint { key: 7, at: [80.0, 0.0], colour: 0xFF10_2030 }];
+    d.w().card_anchors(1, points.clone());
+    d.pump();
+    assert!(d.shell.iter().any(|r| matches!(r, ShellRequest::CardAnchors { owner: 1, points: p } if *p == points)), "{:?}", d.shell);
+}

@@ -12,10 +12,12 @@
 // - [rustc: unreachable_pub] unreachable `pub` item. Sites 67.
 
 use std::sync::{
-    Arc, Mutex, OnceLock, Weak,
+    Mutex, OnceLock, Weak,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
+#[cfg(any(feature = "software", feature = "renderer"))]
+use std::sync::Arc;
 use serde::Serialize;
 
 #[derive(Default)]
@@ -42,6 +44,7 @@ fn registry() -> &'static Mutex<Vec<Weak<Counters>>> {
 }
 
 impl Counters {
+    #[cfg(any(feature = "software", feature = "renderer"))]
     pub(crate) fn new() -> Arc<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let counters = Arc::new(Self {
@@ -80,13 +83,16 @@ pub fn snapshot() -> Vec<Snapshot> {
         .collect()
 }
 
+#[cfg(any(feature = "software", feature = "renderer"))]
 pub(crate) struct Work<'a>(&'a AtomicU64);
+#[cfg(any(feature = "software", feature = "renderer"))]
 impl<'a> Work<'a> {
     pub fn new(counter: &'a AtomicU64) -> Self {
         counter.fetch_add(1, Ordering::Relaxed);
         Self(counter)
     }
 }
+#[cfg(any(feature = "software", feature = "renderer"))]
 impl Drop for Work<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::Relaxed);
@@ -102,6 +108,7 @@ pub struct DeviceSnapshot {
     pub counters_available: bool,
 }
 
+#[cfg(feature = "renderer")]
 pub fn device_snapshot(device: &wgpu::Device) -> DeviceSnapshot {
     let counters = device.get_internal_counters().hal;
     let buffers = counters.buffers.read().max(0) as u64;

@@ -4,12 +4,19 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["renderer"]
+renderer = ["dep:galileo", "dep:wgpu"]
+software = ["dep:tiny-skia", "dep:galileo-types"]
+
 [dependencies]
 async-trait.workspace = true
 bytes = "1"
 flate2 = "1"
 futures.workspace = true
-galileo = { git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6", default-features = false, features = ["wgpu", "geojson", "rustybuzz", "image"] }
+galileo = { optional = true, git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6", default-features = false, features = ["wgpu", "geojson", "rustybuzz", "image"] }
+tiny-skia = { version = "=0.12.0", optional = true }
+galileo-types = { optional = true, git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6" }
 galileo-mvt = { git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6" }
 geojson = "0.24"
 geozero = { version = "0.13", default-features = false, features = ["with-mvt"] }
@@ -19,10 +26,10 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["fs", "net"] }
-wgpu = { version = "=30.0.2", default-features = false, features = ["counters"] }
+wgpu = { optional = true, version = "=30.0.2", default-features = false, features = ["counters"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-galileo = { git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6", default-features = false, features = ["fontconfig-dlopen"] }
+galileo = { optional = true, git = "https://github.com/galileo-map/galileo", rev = "6bd45868da9ba97a4a117b491714a01f1a842da6", default-features = false, features = ["fontconfig-dlopen"] }
 
 [dev-dependencies]
 pmtiles = { version = "=0.24.1", default-features = false, features = ["write"] }

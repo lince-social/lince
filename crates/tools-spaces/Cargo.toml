@@ -6,8 +6,11 @@ publish = false
 description = "Space tools on the Lince content core"
 
 [dependencies]
+image = { workspace = true, features = ["webp"] }
 lince-tool-hosts = { path = "../tool-hosts" }
 lince-content = { path = "../content" }
+lince-map = { path = "../map", default-features = false }
+lince-wire = { path = "../wire" }
 lince-components = { path = "../components" }
 lince-controls = { path = "../controls" }
 serde = { workspace = true, features = ["derive"] }

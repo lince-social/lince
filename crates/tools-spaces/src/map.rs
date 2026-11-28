@@ -1,0 +1,350 @@
+//! Map sources belong to the Cell. New packs are selected with folder grants.
+use lince_content::{
+    bus::MutationId,
+    reactive::{RtExt, Signal},
+    rows::NodeIdx,
+    runs::RunState,
+    style::{LayoutStyle, Sizing},
+    vocab::{FileMode, FileScope, ItemId},
+    world::{ShellEvent, World},
+};
+use lince_controls::look;
+use serde::{Deserialize, Serialize};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    sync::Arc,
+};
+
+pub const PREFIX: &str = "spaces.map.settings ";
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Source {
+    Saved(usize),
+    Pack { name: String, grant: String },
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Draft {
+    pub directory: Option<Source>,
+    pub archives: Vec<Source>,
+    pub server: String,
+    pub version: String,
+    pub zoom: u8,
+    pub storage: u64,
+    pub online: bool,
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Request {
+    Load,
+    Save { revision: u64, draft: Draft },
+}
+pub struct Snapshot {
+    pub revision: u64,
+    pub names: Vec<String>,
+    pub draft: Draft,
+    pub preset: (String, String),
+    pub warning: Option<String>,
+}
+
+struct Editor {
+    item: ItemId,
+    snapshot: RefCell<Option<Arc<Snapshot>>>,
+    directory: RefCell<Option<Source>>,
+    archives: RefCell<Vec<Source>>,
+    online: Cell<bool>,
+    fields: [NodeIdx; 4],
+    picking_archive: Cell<Option<bool>>,
+    changed: Signal<()>,
+    status: Signal<Arc<str>>,
+    job: Signal<Option<MutationId>>,
+}
+
+impl Editor {
+    fn fields(&self, w: &World) -> [String; 4] {
+        self.fields
+            .map(|n| w.field_text(n).unwrap_or_default().to_owned())
+    }
+    fn draft(&self, w: &World) -> Result<Draft, &'static str> {
+        let [server, version, zoom, storage] = self.fields(w);
+        Ok(Draft {
+            server,
+            version,
+            zoom: zoom
+                .trim()
+                .parse()
+                .map_err(|_| "Enter a whole zoom level")?,
+            storage: storage
+                .trim()
+                .parse()
+                .map_err(|_| "Enter a storage limit in MiB")?,
+            online: self.online.get(),
+            directory: self.directory.borrow().clone(),
+            archives: self.archives.borrow().clone(),
+        })
+    }
+    fn request(self: &Rc<Self>, w: &mut World, request: Request) {
+        if w.get(self.job).is_some() {
+            return;
+        }
+        let Ok(json) = serde_json::to_string(&request) else {
+            return;
+        };
+        let id = w.run(Some(self.item), None, &format!("{PREFIX}{json}"));
+        w.set(self.job, Some(id));
+        let before = self.fields(w);
+        let sources = (
+            self.directory.borrow().clone(),
+            self.archives.borrow().clone(),
+            self.online.get(),
+        );
+        let p = self.clone();
+        w.on_run_end(id, move |w, state| {
+            w.set(p.job, None);
+            if let Some(snapshot) = state.reply().and_then(|r| r.get::<Arc<Snapshot>>()) {
+                let after = p.fields(w);
+                let draft = &snapshot.draft;
+                for (i, value) in [
+                    &draft.server,
+                    &draft.version,
+                    &draft.zoom.to_string(),
+                    &draft.storage.to_string(),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    if after[i] == before[i] {
+                        w.set_field_text(p.fields[i], value);
+                    }
+                }
+                // Remap retained references before allowing the next save.
+                let old = p.snapshot.borrow().clone();
+                let remap = |source: &Source| {
+                    if let Source::Saved(idx) = source {
+                        let name = old.as_ref()?.names.get(*idx)?;
+                        return snapshot
+                            .names
+                            .iter()
+                            .position(|v| v == name)
+                            .map(Source::Saved);
+                    }
+                    Some(source.clone())
+                };
+                let current = p.directory.borrow().clone();
+                p.directory.replace(if current == sources.0 {
+                    draft.directory.clone()
+                } else {
+                    current.as_ref().and_then(remap)
+                });
+                let current = p.archives.borrow().clone();
+                p.archives.replace(if current == sources.1 {
+                    draft.archives.clone()
+                } else {
+                    current.iter().filter_map(remap).collect()
+                });
+                if p.online.get() == sources.2 {
+                    p.online.set(draft.online);
+                }
+                p.snapshot.replace(Some(snapshot.clone()));
+                let note =
+                    snapshot
+                        .warning
+                        .as_deref()
+                        .unwrap_or(if matches!(request, Request::Load) {
+                            "Map sources loaded"
+                        } else {
+                            "Map sources verified and saved"
+                        });
+                w.set(p.status, note.into());
+                w.notify(p.changed.id);
+            } else {
+                w.set(
+                    p.status,
+                    match state {
+                        RunState::Failed(e) => e.clone(),
+                        _ => "Map request stopped".into(),
+                    },
+                );
+            }
+            w.forget_run(id);
+        });
+    }
+    fn pick(&self, w: &mut World, archive: bool) {
+        if self.picking_archive.get().is_some() || w.get(self.job).is_some() {
+            return;
+        }
+        self.picking_archive.set(Some(archive));
+        w.pick_file(self.item, FileMode::Read, FileScope::Folder, false);
+    }
+    fn name(&self, s: &Source) -> String {
+        match s {
+            Source::Pack { name, .. } => name.clone(),
+            Source::Saved(i) => self
+                .snapshot
+                .borrow()
+                .as_ref()
+                .and_then(|s| s.names.get(*i))
+                .cloned()
+                .unwrap_or_default(),
+        }
+    }
+}
+
+pub fn settings(w: &mut World, parent: NodeIdx) {
+    let item = w.rows.item[parent as usize];
+    look::label(w, parent, look::BODY, look::INK, "Map sources");
+    let fields = [
+        "Supporting HTTPS tile server with {z}/{x}/{y}",
+        "Dataset version",
+        "Maximum data zoom",
+        "Downloaded map storage limit (MiB)",
+    ]
+    .map(|name| {
+        look::label(w, parent, look::SMALL, look::MUTED, name);
+        look::input(
+            w,
+            parent,
+            LayoutStyle::default().w(Sizing::Fill(1.)),
+            name,
+            "",
+            2048,
+        )
+    });
+    let p = Rc::new(Editor {
+        item,
+        fields,
+        snapshot: Default::default(),
+        directory: Default::default(),
+        archives: Default::default(),
+        online: Cell::new(false),
+        picking_archive: Cell::new(None),
+        changed: w.signal(()),
+        status: w.signal("Loading map sources".into()),
+        job: w.signal(None),
+    });
+    let panel = p.clone();
+    w.on_shell(Rc::new(move |w, event| match event {
+        ShellEvent::FileGranted { item, grants } if *item == panel.item => {
+            if let (Some(archive), Some(g)) = (panel.picking_archive.take(), grants.first()) {
+                let source = Source::Pack {
+                    name: g.name.to_string(),
+                    grant: g.source.to_string(),
+                };
+                if archive {
+                    if panel.archives.borrow().len() >= 16 {
+                        w.set(panel.status, "At most 16 archives".into());
+                        return;
+                    }
+                    panel.archives.borrow_mut().push(source);
+                } else {
+                    panel.directory.replace(Some(source));
+                }
+                w.notify(panel.changed.id);
+            }
+        }
+        ShellEvent::FileRefused { item, reason }
+            if *item == panel.item && panel.picking_archive.take().is_some() =>
+        {
+            w.set(panel.status, reason.clone().into())
+        }
+        _ => (),
+    }));
+    let controls = look::row(w, parent, 4.);
+    for (label, archive) in [
+        ("Choose tile pack folder", false),
+        ("Add PMTiles pack folder", true),
+    ] {
+        let panel = p.clone();
+        look::button(w, controls, label, move |w| panel.pick(w, archive));
+    }
+    let panel = p.clone();
+    w.effect(move |w| {
+        w.get(panel.changed);
+        if let Some(source) = panel.directory.borrow().as_ref() {
+            look::label(w, parent, look::SMALL, look::INK, &panel.name(source));
+            let p = panel.clone();
+            look::button(w, parent, "Remove tile folder", move |w| {
+                p.directory.take();
+                w.notify(p.changed.id);
+            });
+        }
+        for (i, source) in panel.archives.borrow().iter().enumerate() {
+            let p = panel.clone();
+            look::button(
+                w,
+                parent,
+                &format!("Remove archive · {}", panel.name(source)),
+                move |w| {
+                    let mut a = p.archives.borrow_mut();
+                    if i < a.len() {
+                        a.remove(i);
+                    }
+                    drop(a);
+                    w.notify(p.changed.id);
+                },
+            );
+        }
+        let p = panel.clone();
+        look::button(
+            w,
+            parent,
+            if p.online.get() {
+                "External downloads on"
+            } else {
+                "External downloads off"
+            },
+            move |w| {
+                p.online.set(!p.online.get());
+                w.notify(p.changed.id);
+            },
+        );
+    });
+    let panel = p.clone();
+    look::button(w, parent, "Use public VersaTiles source", move |w| {
+        if let Some(s) = panel.snapshot.borrow().as_ref() {
+            w.set_field_text(panel.fields[0], &s.preset.0);
+            w.set_field_text(panel.fields[1], &s.preset.1);
+        }
+    });
+    let row = look::row(w, parent, 4.);
+    let panel = p.clone();
+    look::button(w, row, "Save map sources", move |w| {
+        let revision = panel.snapshot.borrow().as_ref().map(|s| s.revision);
+        if let Some(revision) = revision {
+            match panel.draft(w) {
+                Ok(draft) => panel.request(w, Request::Save { revision, draft }),
+                Err(e) => w.set(panel.status, e.into()),
+            }
+        }
+    });
+    let panel = p.clone();
+    look::button(w, row, "Reload map sources", move |w| {
+        panel.request(w, Request::Load)
+    });
+    let job = p.job;
+    look::button(w, row, "Cancel import", move |w| {
+        if let Some(id) = w.get(job) {
+            w.stop(id);
+        }
+    });
+    let status = p.status;
+    look::status(w, parent, "Map sources", move |w| {
+        if let Some(state) = w.get(job).and_then(|id| w.run_state(id)) {
+            if let Some(progress) = state.progress() {
+                return progress
+                    .note
+                    .clone()
+                    .unwrap_or_else(|| "Checking map sources…".into());
+            }
+        }
+        w.get(status)
+    });
+    w.on_cleanup(move |w| {
+        if let Some(id) = w.get(job) {
+            w.forget_run(id);
+        }
+    });
+    p.request(w, Request::Load);
+}
+
+pub mod castle;
+pub mod feed;
+pub mod navigation;

@@ -1,5 +1,9 @@
 //! Space tools and their contracts with the Program.
 pub mod configuration;
+pub mod map;
+pub mod freedoom;
+pub mod drawing;
 pub mod shader;
+pub mod simulation;
 pub mod visibility;
 pub const FIELDS: [&str; 1] = ["shader_uid"];

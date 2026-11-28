@@ -1,0 +1,289 @@
+//! A CPU-rendered map for an ordinary image slot. A world overview is available
+//! immediately. Encoding and vector tile decoding belong on the image worker.
+use crate::{
+    Camera, Coordinate, Tile,
+    diagnostics::{Counters, Work},
+};
+use galileo_mvt::{MvtGeometry, MvtTile};
+use galileo_types::{Contour, MultiContour, MultiPolygon, Polygon};
+use serde::{Deserialize, Serialize};
+use std::sync::{Arc, OnceLock, atomic::Ordering};
+use tiny_skia::{Color, FillRule, Mask, Paint, Path, PathBuilder, Pixmap, Rect, Stroke, Transform};
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Palette {
+    pub water: [u8; 4],
+    pub land: [u8; 4],
+    pub roads: [u8; 4],
+    pub nature: [u8; 4],
+    pub ink: [u8; 4],
+}
+fn color([r, g, b, a]: [u8; 4]) -> Color {
+    Color::from_rgba8(r, g, b, a)
+}
+fn paint(c: [u8; 4]) -> Paint<'static> {
+    Paint {
+        shader: tiny_skia::Shader::SolidColor(color(c)),
+        ..Default::default()
+    }
+}
+
+fn land() -> Result<&'static [Path], String> {
+    static LAND: OnceLock<Result<Vec<Path>, String>> = OnceLock::new();
+    LAND.get_or_init(|| {
+        let collection: geojson::FeatureCollection =
+            serde_json::from_str(include_str!("../data/world-land.geojson"))
+                .map_err(|e| e.to_string())?;
+        let mut paths = Vec::new();
+        for feature in collection.features {
+            let Some(geometry) = feature.geometry else {
+                continue;
+            };
+            let polygons = match geometry.value {
+                geojson::Value::Polygon(p) => vec![p],
+                geojson::Value::MultiPolygon(p) => p,
+                _ => continue,
+            };
+            for polygon in polygons {
+                let mut path = PathBuilder::new();
+                for ring in polygon {
+                    for (i, point) in ring.iter().enumerate() {
+                        let [x, y, ..] = point[..] else { continue };
+                        let [px, py] = Coordinate {
+                            longitude: x,
+                            latitude: y,
+                        }
+                        .normalized();
+                        if i == 0 {
+                            path.move_to(px as f32, py as f32)
+                        } else {
+                            path.line_to(px as f32, py as f32)
+                        }
+                    }
+                    path.close();
+                }
+                if let Some(path) = path.finish() {
+                    paths.push(path);
+                }
+            }
+        }
+        Ok(paths)
+    })
+    .as_deref()
+    .map_err(Clone::clone)
+}
+
+#[derive(Clone, Debug)]
+pub struct Label {
+    pub name: String,
+    pub at: [f32; 2],
+}
+pub struct Frame {
+    image: Pixmap,
+    route:Option<Path>,
+    camera: Camera,
+    palette: Palette,
+    pub labels: Vec<Label>,
+    stats: Arc<Counters>,
+}
+impl Frame {
+    pub fn new(camera: Camera, size: [u32; 2], palette: Palette) -> Result<Self, String> {
+        if !camera.valid() || size.iter().any(|&v| v == 0 || v > 2048) {
+            return Err("Invalid map viewport".into());
+        }
+        let mut image = Pixmap::new(size[0], size[1]).ok_or("Map image allocation failed")?;
+        image.fill(color(palette.water));
+        let world = 256. * 2_f64.powf(camera.zoom);
+        let [cx, cy] = camera.center.normalized();
+        let tx = f64::from(size[0]) / 2. - cx * world;
+        let ty = f64::from(size[1]) / 2. - cy * world;
+        let min = (-tx / world).floor() as i32;
+        let max = ((f64::from(size[0]) - tx) / world).floor() as i32;
+        let fill = paint(palette.land);
+        for wrap in min..=max {
+            let trans = Transform::from_row(
+                world as f32,
+                0.,
+                0.,
+                world as f32,
+                (tx + f64::from(wrap) * world) as f32,
+                ty as f32,
+            );
+            for path in land()? {
+                image.fill_path(path, &fill, FillRule::EvenOdd, trans, None);
+            }
+        }
+        Ok(Self {
+            route:None,
+            image,
+            camera,
+            palette,
+            labels: Vec::new(),
+            stats: Counters::new(),
+        })
+    }
+    pub fn route(&mut self,points:&[Coordinate]){
+        let size=[f64::from(self.image.width()),f64::from(self.image.height())];
+        let world=256.*2_f64.powf(self.camera.zoom);let mut previous:Option<f64>=None;let mut path=PathBuilder::new();
+        for pt in points{let [x,y]=self.camera.screen(*pt,size);
+            if previous.is_none_or(|old|(x-old).abs()>world/2.){path.move_to(x as f32,y as f32);}else{path.line_to(x as f32,y as f32);}previous=Some(x);
+        }
+        self.route=path.finish();
+    }
+    pub fn statistics(&self) -> (crate::diagnostics::Snapshot, usize) {
+        (self.stats.snapshot(), self.image.data().len())
+    }
+    pub fn png(&self) -> Result<Vec<u8>, String> {
+        if let Some(path)=&self.route{
+            let mut image=self.image.clone();
+            image.stroke_path(path,&paint(self.palette.ink),&Stroke{width:4.,..Default::default()},Transform::identity(),None);
+            image.stroke_path(path,&paint(self.palette.roads),&Stroke{width:2.,..Default::default()},Transform::identity(),None);
+            return image.encode_png().map_err(|e|e.to_string());
+        }
+        self.image.encode_png().map_err(|e| e.to_string())
+    }
+    pub fn tile(&mut self, tile: Tile, bytes: bytes::Bytes) -> Result<(), String> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let _work = Work::new(&self.stats.processors);
+        self.stats
+            .decoded_bytes
+            .fetch_add(bytes.len() as u64, Ordering::Relaxed);
+        let tile_data = MvtTile::decode(bytes, false).map_err(|e| e.to_string())?;
+        let world = 256. * 2_f64.powf(self.camera.zoom);
+        let width = world / f64::from(1_u32 << tile.z);
+        let size = [self.image.width(), self.image.height()];
+        let [cx, cy] = self.camera.center.normalized();
+        let origin = [
+            f64::from(size[0]) * 0.5 + f64::from(tile.x) * width - cx * world,
+            f64::from(size[1]) * 0.5 + f64::from(tile.y) * width - cy * world,
+        ];
+        let min = ((-origin[0] - width) / world).ceil() as i32;
+        let max = ((f64::from(size[0]) - origin[0]) / world).floor() as i32;
+        for wrap in min..=max {
+            let x = origin[0] + f64::from(wrap) * world;
+            let y = origin[1];
+            let Some(clip) = Rect::from_xywh(x as f32, y as f32, width as f32, width as f32) else {
+                continue;
+            };
+            let mut mask =
+                Mask::new(size[0], size[1]).ok_or("Map tile clipping allocation failed")?;
+            mask.fill_path(
+                &PathBuilder::from_rect(clip),
+                FillRule::Winding,
+                false,
+                Transform::identity(),
+            );
+            let location = |p: galileo_mvt::Point| {
+                let [px, py] = p.coords();
+                [
+                    (x + f64::from(px) * width) as f32,
+                    (y + f64::from(py) * width) as f32,
+                ]
+            };
+            let palette = self.palette;
+            for (name, c, line) in [
+                ("land", palette.nature, 0.),
+                ("sites", palette.land, 0.),
+                ("ocean", palette.water, 0.),
+                ("water_polygons", palette.water, 0.),
+                ("water_lines", palette.water, 1.5),
+                ("street_polygons", palette.roads, 0.),
+                ("streets", palette.roads, 2.),
+                ("bridges", palette.roads, 3.),
+                ("ferries", palette.roads, 1.),
+                ("boundaries", palette.ink, 0.5),
+                ("place_labels", palette.ink, 0.),
+            ] {
+                let Some(layer) = tile_data.layers.iter().find(|l| l.name == name) else {
+                    continue;
+                };
+                let fill = paint(c);
+                for f in &layer.features {
+                    let mut path = PathBuilder::new();
+                    match &f.geometry {
+                        MvtGeometry::Point(points)
+                            if name == "place_labels" && self.labels.len() < 128 =>
+                        {
+                            if let (Some(p), Some(value)) =
+                                (points.first(), f.properties.get("name"))
+                            {
+                                let at = location(*p);
+                                if at[0] >= 0.
+                                    && at[1] >= 0.
+                                    && at[0] < size[0] as f32
+                                    && at[1] < size[1] as f32
+                                    && self.labels.iter().all(|l| {
+                                        (at[0] - l.at[0]).abs() > 70.
+                                            || (at[1] - l.at[1]).abs() > 13.
+                                    })
+                                {
+                                    self.labels.push(Label {
+                                        name: value.to_string().chars().take(100).collect(),
+                                        at,
+                                    });
+                                }
+                            }
+                        }
+                        MvtGeometry::LineString(lines) if line > 0. => {
+                            for contour in lines.contours() {
+                                for (i, p) in contour.iter_points().enumerate() {
+                                    let [px, py] = location(p);
+                                    if i == 0 {
+                                        path.move_to(px, py)
+                                    } else {
+                                        path.line_to(px, py)
+                                    }
+                                }
+                            }
+                            if let Some(path) = path.finish() {
+                                self.image.stroke_path(
+                                    &path,
+                                    &fill,
+                                    &Stroke {
+                                        width: line,
+                                        ..Default::default()
+                                    },
+                                    Transform::identity(),
+                                    Some(&mask),
+                                );
+                            }
+                        }
+                        MvtGeometry::Polygon(polygons) => {
+                            for poly in polygons.polygons() {
+                                for contour in poly.iter_contours() {
+                                    for (i, p) in Contour::iter_points(contour).enumerate() {
+                                        let [px, py] = location(p);
+                                        if i == 0 {
+                                            path.move_to(px, py)
+                                        } else {
+                                            path.line_to(px, py)
+                                        }
+                                    }
+                                    path.close();
+                                }
+                            }
+                            if let Some(path) = path.finish() {
+                                self.image.fill_path(
+                                    &path,
+                                    &fill,
+                                    FillRule::EvenOdd,
+                                    Transform::identity(),
+                                    Some(&mask),
+                                );
+                            }
+                        }
+                        _ => (),
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+impl Drop for Frame {
+    fn drop(&mut self) {
+        self.stats.alive.store(false, Ordering::Relaxed);
+    }
+}

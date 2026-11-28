@@ -1,0 +1,615 @@
+//! Map placement state is kept across visibility changes. Device fixes, selections
+//! and the camera of a location-linked map never enter a scene snapshot.
+use super::*;
+use lince_content::{
+    image::ImageFit,
+    rows::{NodeKind, Role, Semantics, ValueSpec},
+    style::{Dir, Overflow, TextStyle, Visual},
+    world::Builder,
+};
+use lince_map::{Bounds, Camera, Coordinate};
+use lince_wire::{Mods, ValuePhase};
+use std::time::Instant;
+
+pub const VIEW: &str = "spaces.map.view ";
+#[derive(Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Saved {
+    pub camera: Camera,
+    pub records: Vec<String>,
+    pub person: String,
+    pub area: Option<String>,
+    pub authority_node_id: Option<String>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub enum Task {
+    Feed(super::feed::Scope),
+    Paint {
+        camera: Camera,
+        size: [u32; 2],
+        colours: [u32; 3],
+        route:Vec<Coordinate>,
+    },
+    Download {
+        area: Bounds,
+        camera: Camera,
+    },
+    Locate,
+    SavePoint {
+        record: String,
+        point: Coordinate,
+    },
+}
+pub struct Picture {
+    pub png: Arc<[u8]>,
+    pub labels: Vec<(String, [f32; 2])>,
+    pub note: String,
+    pub elapsed_us: u64,
+    pub rgba_bytes: usize,
+    pub tasks: lince_map::diagnostics::Snapshot,
+}
+pub enum Answer {
+    Picture(Arc<Picture>),
+    Point(Coordinate),
+    Note(String),
+}
+#[derive(Default)]
+struct Diagnostics {
+    render: std::collections::VecDeque<u64>,
+    input: std::collections::VecDeque<u64>,
+    last: Option<Instant>,
+    bytes: usize,
+    picture_intervals: std::collections::VecDeque<u64>,
+    previous: Option<Instant>,
+    rgba_bytes: usize,
+    tasks: Option<lince_map::diagnostics::Snapshot>,
+}
+impl Diagnostics {
+    fn received(&mut self, p: &Picture) {
+        fn sample(q: &mut std::collections::VecDeque<u64>, v: u64) {
+            if q.len() >= 16384 {
+                q.pop_front();
+            }
+            q.push_back(v);
+        }
+        sample(&mut self.render, p.elapsed_us);
+        if let Some(start) = self.last.take() {
+            sample(
+                &mut self.input,
+                start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64,
+            );
+        }
+        let now=Instant::now();
+        if let Some(last)=self.previous.replace(now) {
+            sample(&mut self.picture_intervals, now.duration_since(last).as_micros().min(u128::from(u64::MAX)) as u64);
+        }
+        self.bytes = p.png.len();
+        self.rgba_bytes = p.rgba_bytes;
+        self.tasks = Some(p.tasks.clone());
+    }
+    fn report(&self) -> String {
+        fn p95(q: &std::collections::VecDeque<u64>) -> Option<u64> {
+            let mut v: Vec<_> = q.iter().copied().collect();
+            let i = v.len().checked_sub(1)? * 95 / 100;
+            Some(*v.select_nth_unstable(i).1)
+        }
+        serde_json::json!({"render_samples":self.render.len(),"raster_p95_us":p95(&self.render),"input_to_picture_p95_us":p95(&self.input),"encoded_image_bytes":self.bytes,"picture_interval_p95_us":p95(&self.picture_intervals),"software_frame_bytes":self.rgba_bytes,"scene_tasks":self.tasks,"gpu_counters":null,"timing_scope":"Raster time includes CPU rendering and encoding. Input latency ends at picture delivery. Picture intervals measure this map; host redraw, GPU and display timing are unavailable."}).to_string()
+    }
+}
+
+pub struct Castle {
+    pub(super) navigation:super::navigation::Navigation,
+    pub(super) feed:super::feed::Feed,
+    pub(super) item: ItemId,
+    pub(super) camera: Signal<Camera>,
+    pub(super) saved: RefCell<Saved>,
+    pub(super) private_center: Cell<bool>,
+    draw: Signal<bool>,
+    pub(super) selection: Signal<Option<Bounds>>,
+    pub(super) picked: Signal<Option<Coordinate>>,
+    pub(super) anchor: Cell<Option<Coordinate>>,
+    changed: Signal<()>,
+    show_settings: Signal<bool>,
+    diag: Signal<bool>,
+    metrics: RefCell<Diagnostics>,
+    pub(super) job: Signal<Option<MutationId>>,
+    pub(super) status: Signal<Arc<str>>,
+}
+impl Castle {
+    pub fn new(w: &mut World, item: ItemId, saved: Saved, workspace:u8, areas:super::feed::Areas, parse:super::feed::ParseReference) -> Rc<Self> {
+        let camera = if saved.camera.valid() {
+            saved.camera
+        } else {
+            Camera::default()
+        };
+        Rc::new(Self {
+            navigation:super::navigation::Navigation::new(w),
+            feed:super::feed::Feed::new(w,workspace,areas,parse,!saved.records.is_empty()||saved.area.is_some()),
+            item,
+            camera: w.signal(camera),
+            saved: RefCell::new(saved),
+            private_center: Cell::new(false),
+            draw: w.signal(false),
+            selection: w.signal(None),
+            picked: w.signal(None),
+            anchor: Default::default(),
+            changed: w.signal(()),
+            show_settings: w.signal(false),
+            diag: w.signal(false),
+            metrics: Default::default(),
+            job: w.signal(None),
+            status: w.signal("World overview".into()),
+        })
+    }
+    pub fn snapshot(&self, w: &mut World) -> String {
+        let mut saved = self.saved.borrow().clone();
+        saved.camera =
+            if self.private_center.get() || !self.feed.public.borrow().is_empty() || !saved.records.is_empty() || saved.area.is_some() {
+                Camera::default()
+            } else {
+                w.get(self.camera)
+            };
+        if self.feed.invitation.borrow().is_some(){saved.records.clear();saved.authority_node_id=None;saved.person.clear();saved.camera=Camera::default();}
+        serde_json::to_string(&saved).unwrap_or_default()
+    }
+    pub(super) fn move_to(&self, w: &mut World, camera: Camera) {
+        self.metrics.borrow_mut().last = Some(Instant::now());
+        w.set(self.feed.cursor, None);
+        w.set(self.camera, camera);
+    }
+    fn zoom(&self, w: &mut World, d: f64, at: [f64; 2], size: [f64; 2]) {
+        let mut c = w.get(self.camera);
+        c.zoom_at(d, at, size);
+        self.move_to(w, c);
+    }
+    fn pick(&self, w: &mut World, point: Coordinate) {
+        if w.get(self.draw) {
+            if let Some(a) = self.anchor.take() {
+                w.set(self.selection, Some(Bounds::between(a, point)));
+                w.set(self.draw, false);
+            } else {
+                self.anchor.set(Some(point));
+            }
+        } else {
+            w.set(self.picked, Some(point));
+        }
+    }
+    fn run(self: &Rc<Self>, w: &mut World, task: Task) {
+        if let Some(id) = w.get(self.job) {
+            w.forget_run(id);
+        }
+        let Ok(body) = serde_json::to_string(&task) else {
+            return;
+        };
+        let id = w.run(Some(self.item), None, &format!("{VIEW}{body}"));
+        let requested_camera = w.peek(self.camera);
+        w.set(self.job, Some(id));
+        let p = self.clone();
+        w.on_run_end(id, move |w, state| {
+            if w.peek(p.job).flatten() != Some(id) { return; }
+            w.set(p.job, None);
+            match state.reply().and_then(|r| r.get::<Answer>()) {
+                Some(Answer::Point(_)) if w.peek(p.camera) != requested_camera => {
+                    w.set(p.status, "Map moved during location lookup".into());
+                }
+                Some(Answer::Point(point)) => {
+                    p.private_center.set(true);
+                    let mut c = w.get(p.camera);
+                    c.center = *point;
+                    c.zoom = c.zoom.max(12.);
+                    p.move_to(w, c);
+                    w.set(p.status, "Centered on the device position".into());
+                }
+                Some(Answer::Note(note)) => w.set(p.status, note.as_str().into()),
+                _ => w.set(
+                    p.status,
+                    match state {
+                        RunState::Failed(e) => e.clone(),
+                        _ => "Map request stopped".into(),
+                    },
+                ),
+            }
+            w.forget_run(id);
+        });
+    }
+
+    pub fn builder(self: &Rc<Self>) -> Builder {
+        let p = self.clone();
+        Rc::new(move |w, _, root| {
+            let body = w.node(
+                root,
+                NodeKind::Scroll,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .scroll_y()
+                    .gap(4.)
+                    .pad(8.),
+                Visual {
+                    fill: look::PANEL,
+                    ..Visual::NONE
+                },
+            );
+            p.feed_controls(w,body);p.navigation(w,body);
+            let row = look::row(w, body, 4.);
+            for (name, step) in [("−", -1.), ("+", 1.)] {
+                let p = p.clone();
+                look::button(w, row, name, move |w| p.zoom(w, step, [0., 0.], [0., 0.]));
+            }
+            let c = p.clone();
+            look::button(w, row, "World", move |w| {
+                c.private_center.set(false);
+                c.move_to(w, Camera::default());
+            });
+            let c = p.clone();
+            look::button(w, row, "Locate me", move |w| c.run(w, Task::Locate));
+            let c = p.clone();
+            look::button(w, row, "Draw area", move |w| {
+                let draw = !w.get(c.draw);
+                w.set(c.draw, draw);
+                w.set(c.selection, None);
+                c.anchor.set(None);
+            });
+            let sig = p.changed;
+            look::button(w, row, "Retry", move |w| w.notify(sig.id));
+            let sig = p.show_settings;
+            look::button(w, row, "Map settings", move |w| {
+                let next = !w.get(sig);
+                w.set(sig, next);
+            });
+            let sig = p.diag;
+            look::button(w, row, "Diagnostics", move |w| {
+                let next = !w.get(sig);
+                w.set(sig, next);
+            });
+            let c = p.clone();
+            w.effect(move |w| {
+                if w.get(c.show_settings) {
+                    super::settings(w, body);
+                }
+            });
+            let c = p.clone();
+            w.effect(move |w| {
+                let bounds = w.item_size(c.item);
+                let size = [
+                    (bounds[0] - 22.).clamp(80., 1536.).round() as u32,
+                    (bounds[1] * 0.53).clamp(100., 768.).round() as u32,
+                ];
+                let view = w.node(
+                    body,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        dir: Dir::Free,
+                        overflow: [Overflow::Clip; 2],
+                        ..Default::default()
+                    }
+                    .fixed(size[0] as f32, size[1] as f32),
+                    Visual::NONE,
+                );
+                w.semantics(
+                    view,
+                    Semantics {
+                        role: Role::Button,
+                        name: Some("Map viewport".into()),
+                        ..Default::default()
+                    },
+                );
+                c.viewport(w, view, size);
+            });
+            let row = look::row(w, body, 4.);
+            let c = p.clone();
+            look::button(w, row, "Save selected area offline", move |w| {
+                if let Some(area) = w.get(c.selection) {
+                    let camera = w.get(c.camera);
+                    c.run(w, Task::Download { area, camera });
+                } else {
+                    w.set(c.status, "Draw an area first".into());
+                }
+            });
+            let job = p.job;
+            look::button(w, row, "Cancel download", move |w| {
+                if let Some(id) = w.get(job) {
+                    w.stop(id);
+                }
+            });
+            let c = p.clone();
+            look::button(w, row, "Save point on Record", move |w| {
+                let records = c.saved.borrow();
+                if let ([record], Some(point)) = (records.records.as_slice(), w.get(c.picked)) {
+                    c.run(
+                        w,
+                        Task::SavePoint {
+                            record: record.clone(),
+                            point,
+                        },
+                    );
+                } else {
+                    w.set(c.status, "Select a point on a single Record map".into());
+                }
+            });
+            let c = p.clone();
+            look::status(w, body, "Map selection", move |w| {
+                if w.get(c.draw) {
+                    "Choose two corners of the area".into()
+                } else if let Some(b) = w.get(c.selection) {
+                    format!(
+                        "Area {:.5}, {:.5} — {:.5}, {:.5}",
+                        b.west, b.south, b.east, b.north
+                    )
+                    .into()
+                } else if let Some(point) = w.get(c.picked) {
+                    format!(
+                        "Selected point {:.6}, {:.6}",
+                        point.latitude, point.longitude
+                    )
+                    .into()
+                } else {
+                    "".into()
+                }
+            });
+            let status = p.status;
+            look::status(w, body, "Map", move |w| {
+                w.get(job)
+                    .and_then(|id| w.run_state(id))
+                    .and_then(|s| s.progress().and_then(|p| p.note.clone()))
+                    .unwrap_or_else(|| w.get(status))
+            });
+            let c = p.clone();
+            w.effect(move |w| {
+                if w.get(c.diag) {
+                    let ctl = look::row(w, body, 4.);
+                    let p = c.clone();
+                    look::button(w, ctl, "Reset measurements", move |w| {
+                        p.metrics.replace(Default::default());
+                        w.notify(p.status.id);
+                    });
+                    let p = c.clone();
+                    look::button(w, ctl, "Copy measurement trace", move |w| {
+                        w.copy_text(&p.metrics.borrow().report())
+                    });
+                    let p = c.clone();
+                    look::status(w, body, "Map diagnostics", move |w| {
+                        w.get(p.status);
+                        p.metrics.borrow().report().into()
+                    });
+                }
+            });
+            look::paragraph(
+                w,
+                body,
+                look::SMALL,
+                look::MUTED,
+                "Made with Natural Earth · © OpenStreetMap contributors · © ESA WorldCover project 2021. Contains modified Copernicus Sentinel data (2021) processed by the ESA WorldCover consortium.",
+            );
+            w.on_cleanup(move |w| {
+                if let Some(id) = w.get(job) {
+                    w.forget_run(id);
+                    w.set(job, None);
+                }
+            });
+        })
+    }
+    fn viewport(self: &Rc<Self>, w: &mut World, view: NodeIdx, size: [u32; 2]) {
+        let background = w.node(
+            view,
+            NodeKind::Box,
+            LayoutStyle {
+                dir: Dir::Free,
+                ..Default::default()
+            }
+            .fixed(size[0] as f32, size[1] as f32),
+            Visual::NONE,
+        );
+        let p = self.clone();
+        w.effect(move |w| {
+            let camera = w.get(p.camera);
+            w.get(p.changed);
+            w.track_theme();
+            let theme = w.theme_of(p.item);
+            let colours = [theme.colours[0], theme.colours[1], theme.colours[2]];
+            let task = Task::Paint {
+                route:(*w.get(p.navigation.route)).clone(),
+                camera,
+                size,
+                colours,
+            };
+            let Ok(body) = serde_json::to_string(&task) else {
+                return;
+            };
+            let id = w.run(Some(p.item), None, &format!("{VIEW}{body}"));
+            w.on_cleanup(move |w| w.forget_run(id));
+            let c = p.clone();
+            let last = RefCell::<Option<Arc<Picture>>>::default();
+            w.effect(move |w| {
+                let Some(state) = w.run_state(id) else { return };
+                if let RunState::Failed(e) = &state {
+                    w.set(c.status, e.clone());
+                    return;
+                }
+                let Some(Answer::Picture(picture)) = state
+                    .reply()
+                    .or_else(|| state.progress().and_then(|p| p.partial.as_ref()))
+                    .and_then(|r| r.get::<Answer>())
+                else {
+                    return;
+                };
+                if !last
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|old| Arc::ptr_eq(old, picture))
+                {
+                    c.metrics.borrow_mut().received(picture);
+                    last.replace(Some(picture.clone()));
+                }
+                let key = w.image_from_bytes(picture.png.clone());
+                w.image(
+                    background,
+                    LayoutStyle::default().fixed(size[0] as f32, size[1] as f32),
+                    Visual::NONE,
+                    key,
+                    ImageFit::Fill,
+                );
+                for (text, at) in &picture.labels {
+                    w.label(
+                        background,
+                        LayoutStyle {
+                            free_pos: *at,
+                            ..Default::default()
+                        },
+                        TextStyle {
+                            size: 12.,
+                            face: 0,
+                            line_height: 1.1,
+                            colour: look::INK,
+                        },
+                        text,
+                    );
+                }
+                w.set(c.status, picture.note.as_str().into());
+            });
+        });
+        let size = size.map(f64::from);
+        self.markers(w,view,size);
+        let p = self.clone();
+        w.effect(move |w| {
+            let c = w.get(p.camera);
+            if let Some(pt) = w.get(p.picked) {
+                let at = c.screen(pt, size);
+                w.node(
+                    view,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        free_pos: [at[0] as f32 - 3., at[1] as f32 - 3.],
+                        ..Default::default()
+                    }
+                    .fixed(6., 6.),
+                    Visual {
+                        fill: look::ACCENT,
+                        radius: 3.,
+                        ..Visual::NONE
+                    },
+                );
+            }
+            if let Some(b) = w.get(p.selection) {
+                let [lo, hi] = c.area_screen(b, size);
+                w.node(
+                    view,
+                    NodeKind::Box,
+                    LayoutStyle {
+                        free_pos: lo.map(|x| x as f32),
+                        ..Default::default()
+                    }
+                    .fixed(
+                        (hi[0] - lo[0]).max(1.) as f32,
+                        (hi[1] - lo[1]).max(1.) as f32,
+                    ),
+                    Visual {
+                        border: 2.,
+                        border_colour: look::ACCENT,
+                        ..Visual::NONE
+                    },
+                );
+            }
+        });
+        let center = size.map(|s| s * 0.5);
+        let p = self.clone();
+        let handler = w.rows.handlers.entry(view).or_default();
+        handler.focusable = true;
+        handler.key_mods = Some(Rc::new(move |w, _, key, mods, repeat| {
+            if mods.0 & (Mods::CTRL | Mods::ALT | Mods::SUPER) != 0 {
+                return false;
+            }
+            let amount = if mods.has(Mods::SHIFT) { 128. } else { 32. };
+            let mut c = w.get(p.camera);
+            match key {
+                0xff51 => c.pan([amount, 0.]),
+                0xff53 => c.pan([-amount, 0.]),
+                0xff52 => c.pan([0., amount]),
+                0xff54 => c.pan([0., -amount]),
+                43 | 61 | 0xffab => c.zoom_at(1., center, size),
+                45 | 0xffad => c.zoom_at(-1., center, size),
+                0xff50 => {
+                    c = Camera::default();
+                    p.private_center.set(false);
+                }
+                0xff0d if !repeat => {
+                    p.pick(w, c.center);
+                    return true;
+                }
+                68 | 100 if !repeat => {
+                    let on = !w.get(p.draw);
+                    w.set(p.draw, on);
+                    p.anchor.set(None);
+                    return true;
+                }
+                0xff1b => {
+                    w.set(p.draw, false);
+                    w.set(p.selection, None);
+                    w.set(p.picked, None);
+                    p.anchor.set(None);
+                    return true;
+                }
+                76 | 108 if !repeat => {
+                    p.run(w, Task::Locate);
+                    return true;
+                }
+                _ => return false,
+            }
+            p.move_to(w, c);
+            true
+        }));
+        let cursor = Rc::new(Cell::new(center));
+        let position = cursor.clone();
+        let p = self.clone();
+        handler.wheel = Some(Rc::new(move |w, _, steps| {
+            p.zoom(w, -f64::from(steps[1]).clamp(-3., 3.), position.get(), size)
+        }));
+        let p = self.clone();
+        let gesture = Cell::new(None);
+        handler.value = Some((
+            ValueSpec {
+                axes: [true, true],
+                steps: [0, 0],
+                thumb: None,
+            },
+            Rc::new(move |w, _, fraction, phase| {
+                let at = [
+                    f64::from(fraction[0]) * size[0],
+                    f64::from(fraction[1]) * size[1],
+                ];
+                cursor.set(at);
+                if phase == ValuePhase::Begin {
+                    gesture.set(Some((w.get(p.camera), at)));
+                    return;
+                }
+                let Some((mut c, from)) = gesture.get() else {
+                    return;
+                };
+                let delta = [at[0] - from[0], at[1] - from[1]];
+                let moved = delta[0].hypot(delta[1]) > 3.;
+                if w.get(p.draw) {
+                    if phase == ValuePhase::End {
+                        if moved {
+                            w.set(p.selection, Some(c.area(from, at, size)));
+                            w.set(p.draw, false);
+                            p.anchor.set(None);
+                        } else {
+                            p.pick(w, c.coordinate(at, size));
+                        }
+                    }
+                } else if moved {
+                    if phase == ValuePhase::End {
+                        c.pan(delta);
+                        p.move_to(w, c);
+                    }
+                } else if phase == ValuePhase::End {
+                    p.pick(w, c.coordinate(at, size));
+                }
+                if phase == ValuePhase::End {
+                    gesture.set(None);
+                }
+            }),
+        ));
+        w.hit_dirty.insert(self.item);
+    }
+}

@@ -605,6 +605,9 @@ impl<H: Host> Stage<H> {
     /// the work rectangle starts under it, every member keeps its own geometry aside and takes its
     /// slot, and the canvas shows the strip.
     fn tiling_on(&mut self, ws: u8, mode: TileMode) {
+        // Tiles place the workspace's elements now: none stays a body a drawn Area moves
+        // (DS-125; one branch while there is none).
+        self.area_bodies_leave(ws);
         let camera = self.canvases_of(ws).first().map(|&v| self.shell.views[v as usize].camera).or_else(|| self.shell.workspaces.get(ws as usize).and_then(|w| w.camera));
         let focus = match self.seat.router.focus() {
             Target::Native(item) => self.item_row(item),
@@ -665,6 +668,8 @@ impl<H: Host> Stage<H> {
         }
         // On a free canvas every member of a compact group shows, at its own place (DS-87).
         self.sync_tabs(ws);
+        // Its drawn Areas reach the elements again, where they are now (DS-125).
+        self.shell.area_bodies.mark(ws);
     }
 
     /// Puts `row` back as it was before tiling placed it, and forgets that.

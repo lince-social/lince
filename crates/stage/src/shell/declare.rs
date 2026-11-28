@@ -100,6 +100,8 @@ impl<H: Host> Stage<H> {
             self.resize_item(item, size);
         }
         self.move_item(item, pose.pos[0], pose.pos[1]);
+        // A body a drawn Area holds rests where and as large as it was declared again (DS-125).
+        self.area_body_placed(row);
         // A pinned element is placed by its pin, inside the usable rectangle (DS-46).
         if self.row_pin(row).is_some() {
             self.place_pinned(row);
@@ -117,9 +119,19 @@ impl<H: Host> Stage<H> {
     pub(crate) fn move_row_to_workspace(&mut self, row: crate::shell::placements::Row, workspace: u8) {
         let h = self.shell.placements.half_ext[row as usize];
         let b = crate::geom::Rect::from_xywh(0.0, 0.0, 2.0 * h[0], 2.0 * h[1]);
+        // A body a drawn Area holds belongs to its workspace's world: it leaves it, and the two
+        // workspaces are looked at again at the end of the turn (DS-125).
+        self.area_body_leave(row);
+        let from = self.shell.placements.workspace[row as usize];
         self.damage_row(row, &b);
         if self.shell.move_to_workspace(row, workspace) {
             self.damage_row(row, &b);
+            self.shell.area_bodies.touch(from);
+            // An owner may bring a drawn Area with it; anything else only joins those there.
+            match self.shell.placements.content[row as usize] {
+                ContentRef::Native(item) if self.is_owner(item) => self.shell.area_bodies.mark(workspace),
+                _ => self.shell.area_bodies.touch(workspace),
+            }
         }
     }
 }

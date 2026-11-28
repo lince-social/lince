@@ -257,10 +257,15 @@ impl<H: Host> Stage<H> {
         }
     }
 
-    /// The Stage put `row` somewhere itself (an element declared again): a body rests there.
+    /// The Stage put `row` somewhere itself, maybe at another size (an element declared again):
+    /// a body rests there, its collider as large; any other element of a workspace with a drawn
+    /// Area on is looked at again at the end of the turn.
     pub(crate) fn area_body_placed(&mut self, row: Row) {
         if self.shell.area_bodies.rows.contains_key(&row) {
+            self.body_resized(row);
             self.body_placed(row);
+        } else if let Some(&ws) = self.shell.placements.workspace.get(row as usize) {
+            self.shell.area_bodies.touch(ws);
         }
     }
 

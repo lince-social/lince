@@ -145,6 +145,8 @@ impl<H: Host> Stage<H> {
     pub fn set_item_pid(&mut self, item: ItemId, pid: Pid) {
         if let Some(row) = self.item_row(item) {
             self.saved.set_pid(row, pid);
+            // A saved element is one a drawn Area of its workspace may make a body (DS-125).
+            self.shell.area_bodies.touch(self.shell.placements.workspace[row as usize]);
         }
     }
 
@@ -189,6 +191,9 @@ impl<H: Host> Stage<H> {
             self.card_dropped(row);
         }
         self.save_action(ops);
+        // What the user dropped inside a drawn Area's reach is a body from now on, and what was
+        // dropped out of every reach is none (DS-125; one branch while no drawn Area is on).
+        self.area_bodies_dropped(rows);
     }
 
     /// A change of groups as one user action (`05al` §7, DS-50): `add`, the new scene group, first;

@@ -316,6 +316,9 @@ impl<H: Host> Stage<H> {
         if depth + 1 + self.shell.layouts.height(item, 0) > MAX_DEPTH {
             return Err("Sands nest eight deep at most.");
         }
+        // The layout places both from now on: neither is a body a drawn Area moves (DS-125).
+        self.area_body_leave_item(item);
+        self.area_body_leave_item(container);
         let old_root = self.shell.layouts.root_of(item).0;
         self.shell.layouts.detach(item);
         // Where it is now, measured from the container's corner.

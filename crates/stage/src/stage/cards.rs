@@ -187,6 +187,8 @@ impl<H: Host> Stage<H> {
         let Some(owner_row) = self.item_row(owner) else {
             return;
         };
+        // An owner is never a body a drawn Area moves: its cards would stay behind (DS-125).
+        self.area_body_leave_item(owner);
         let ws = self.shell.placements.workspace[owner_row as usize];
         let mut spawned = Vec::with_capacity(rows.len());
         let mut fresh = Vec::new();
@@ -353,6 +355,8 @@ impl<H: Host> Stage<H> {
         let Some(owner_row) = self.item_row(owner) else {
             return;
         };
+        // An owner (an Area element is one) is never a body a drawn Area moves (DS-125).
+        self.area_body_leave_item(owner);
         let world = self.ensure_world(self.shell.placements.workspace[owner_row as usize]);
         let old = self.cards.owners.get_mut(&owner).map(|o| std::mem::take(&mut o.areas)).unwrap_or_default();
         let mut next = Vec::with_capacity(areas.len());
@@ -907,6 +911,8 @@ impl<H: Host> Stage<H> {
 
     /// `ShellRequest::Arrange`: how the owner's cards are laid out from now on.
     pub fn arrange_cards(&mut self, owner: ItemId, arrangement: Arrangement) {
+        // An owner is never a body a drawn Area moves (DS-125).
+        self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
         let layout = match &arrangement {
             Arrangement::Graph(l) => Some(*l),
@@ -998,6 +1004,8 @@ impl<H: Host> Stage<H> {
     /// The Program binds a saved Member placement (an ordinary item it made) to `(owner, key)`
     /// before the row arrives: Spawn returns it instead of making a card.
     pub fn bind_member(&mut self, owner: ItemId, key: u64, item: ItemId) {
+        // A card is its owner's: no drawn Area keeps it as a body of its own (DS-125).
+        self.area_body_leave_item(item);
         self.cards.owner_of.insert(item, owner);
         self.refresh_family_capture(item);
         if let Some(c) = self.cards.owners.get_mut(&owner).and_then(|o| o.cards.iter_mut().find(|c| c.key == key)) {
@@ -1022,6 +1030,8 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::CardAnchors` (DS-93): the points of `owner`'s anchored cards, replaced
     /// whole. A side is kept while its card keeps a point.
     pub fn set_card_anchors(&mut self, owner: ItemId, points: &[lince_wire::CardPoint]) {
+        // An owner is never a body a drawn Area moves (DS-125).
+        self.area_body_leave_item(owner);
         let o = self.cards.owners.entry(owner).or_insert_with(new_owner);
         o.points = points.iter().map(|p| (p.key, (p.at, p.colour))).collect();
         let Owner { points, sides, .. } = o;

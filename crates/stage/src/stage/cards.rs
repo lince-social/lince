@@ -396,6 +396,9 @@ impl<H: Host> Stage<H> {
     /// The user moved or resized an owner: its Areas follow, and its arranged cards take their
     /// new targets.
     pub(crate) fn owner_moved(&mut self, owner: ItemId) {
+        // A container's members take their places again; a member takes the place it was
+        // dropped at (DS-123).
+        self.layout_moved(owner);
         let Some(o) = self.cards.owners.get(&owner) else {
             return;
         };
@@ -418,9 +421,9 @@ impl<H: Host> Stage<H> {
         self.place_cards(owner);
     }
 
-    /// Whether `item` owns cards or Areas.
+    /// Whether `item` owns cards or Areas, or is part of a container's layout (DS-123).
     pub(crate) fn is_owner(&self, item: ItemId) -> bool {
-        self.cards.owners.contains_key(&item)
+        self.cards.owners.contains_key(&item) || self.in_layout(item)
     }
 
     /// `ShellRequest::SetSummary`: a card's stored title and colour changed (`05f` §11). The
@@ -862,6 +865,8 @@ impl<H: Host> Stage<H> {
 
     /// A card reported its natural size: its line may grow and the cards below slide.
     pub(crate) fn card_natural_size(&mut self, item: ItemId, size: [f32; 2]) {
+        // A container's member that fits its content takes the new size (DS-123).
+        self.layout_natural(item);
         let Some(&owner) = self.cards.owner_of.get(&item) else {
             return;
         };
@@ -1017,6 +1022,8 @@ impl<H: Host> Stage<H> {
     /// `item` moves under the pointer: when its cards rest beside its points, they move with it
     /// in the same turn (a few dozen cards at most). One map lookup for any other item.
     pub(crate) fn anchors_ride(&mut self, item: ItemId) {
+        // What is inside a container goes with it (DS-123).
+        self.layout_ride(item);
         if self.cards.owners.get(&item).is_some_and(|o| matches!(o.arrangement, Arrangement::Anchored(_))) {
             let was = std::mem::replace(&mut self.shell.slides.riding, true);
             self.place_cards(item);

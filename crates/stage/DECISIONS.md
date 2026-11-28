@@ -3246,6 +3246,36 @@ differently from what it says; **interim** something that stands in until a late
     to another on a spring, stepped by the same look as a slide), with Content keeping a leaving
     band's node for the 700 ms. No GPU-path code is needed; it is the Time Castle's drawing that
     has to be split. **Never compiled or run.**
+- **DS-123 — A container of authored placements** (`layout/engine.rs`: a Sand that lays out the
+  canvas items inside it; `lince_wire::container`, `shell/containers.rs`). The Stage arranged
+  only what an owner spawned (cards) and tiled workspaces; nothing laid out elements the user
+  placed. Reading of the product's engine on the new core:
+  - **Two facts per element, both the Program's to keep:** its rules (`LayoutRules`: each axis
+    Fixed, Fit or Fill with a minimum and a maximum; the flow of what is inside it — Free, Row,
+    Column, Grid with its columns; padding, gap, overflow) and the element it is inside
+    (`Stage::set_layout_rules`, `set_layout_parent`). Any element can hold others, not only a
+    Sand: the Stage does not know what a Sand is.
+  - **The solver** is the product's three passes (inside out, outside in, inside out) over the
+    tree's boxes, as a pure function (`containers::solve`); a tree is solved whole, eight deep
+    at most, only when a rule, a membership, a member's content size or a user's drop or resize
+    changed it (`owner_moved`, `card_natural_size`). Placing is `resize_item` and `move_item`
+    per member that changed: no frame-path code, nothing at rest.
+  - **Fixed is the element's own box** (no size in the rules: a user's resize of a fixed member
+    is its new size). **Fit** of an element that holds nothing is what its content reports.
+  - **A dragged container carries what is inside it** (`layout_ride`, from `anchors_ride`):
+    offsets added to its corner, no solving.
+  - **Order is where the user drops:** members flow in the order they were put in, and a member
+    dropped inside a row, a column or a grid goes before the first member whose centre lies
+    past its own. The order is not saved by the Stage; the Program gives members in the saved
+    scene's order (a dropped order is lost at a restart until the Program keeps one).
+  - **Not built: overflow.** Clip and Scroll are carried and saved; every member shows whole. A
+    member cut by its container's box needs the placement-level clip (`Placements::clip`, a
+    `ClipGpu` slot in the root record), which no code sets today — render's shader path, never
+    drawn with, so it is not switched on from here (the port's rule on unvalidated GPU paths).
+    Scroll is that clip plus an offset the Stage owns, added to the members' corners in
+    `layout_solve`, moved by the wheel over the container (`pointer_axis`). Program windows are
+    not members (their size is asked, not set: DS-91's wait would join the solve).
+  - **Never compiled or run**; the solver's cases are unit tests in the file.
 - **Was not built before DS-122: `AnchoredLayout::slide`** (`time_castle/motion.rs`). Cards jumping to their places
   is all the Stage does; sliding them needs a spring for placements stepped at the frame latch,
   which the Stage has for cameras only (the same gap as "tiles sliding to their slots"). A timer

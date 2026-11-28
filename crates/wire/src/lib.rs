@@ -64,6 +64,7 @@
 #![warn(missing_debug_implementations)]
 
 pub mod cards;
+pub mod container;
 pub mod dynamics;
 pub mod drag;
 pub mod effects;

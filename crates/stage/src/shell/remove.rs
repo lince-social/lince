@@ -103,6 +103,8 @@ impl<H: Host> Stage<H> {
             self.set_body_group(row, None);
         }
         self.frames.forget(item);
+        // It leaves its container, and what was inside it is free (DS-123).
+        self.layout_forget(item);
         if self.shell.forget_edges_of(row) {
             let w = self.shell.placements.workspace[row as usize];
             self.damage_workspace(w);

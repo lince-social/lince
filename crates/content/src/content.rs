@@ -16,7 +16,7 @@ use crate::style::{rgba, Styles, TextStyle};
 use crate::text::field::{Edit, Source};
 use crate::text::keys::keysym;
 use crate::text::TextSys;
-use crate::world::{FieldBinding, World};
+use crate::world::World;
 use lince_wire::dynamics::{AreaId, Conflict, DynContentEvent, PauseReason, QuantityOp, RecordKey, WorldId};
 use lince_wire::{
     AccessAction, ContentEnds, ContentGrants, DynCmd, FontDb, FreeMsg, ImeEvent, ImeState, InputSeq, ItemId, Lod, Mods, PointerKind, ShellRequest, Txn, UiEvent, now_ns,
@@ -611,20 +611,18 @@ impl Content {
 
     /// Runs an edit on field `n` and carries out what it asks for.
     fn edit_field(&mut self, n: NodeIdx, f: impl FnOnce(&mut crate::text::field::Field, &mut TextSys) -> Edit, seq: InputSeq) {
-        let (edit, binding, item) = {
+        let (edit, item) = {
             let World { fields, text, rows, .. } = &mut self.w;
             let Some(fs) = fields.get_mut(&n) else {
                 return;
             };
-            (f(&mut fs.field, text), fs.binding, rows.item[n as usize])
+            (f(&mut fs.field, text), rows.item[n as usize])
         };
         match edit {
             Edit::None => {}
             Edit::View => self.w.field_changed(n),
             Edit::Text(sp) => {
-                if let FieldBinding::Cell { record, field } = binding {
-                    self.w.edit_text(record, field, sp.at, sp.delete, &sp.insert);
-                }
+                self.w.field_edited(n, &sp);
                 self.w.field_changed(n);
             }
             Edit::Submit => {
@@ -637,27 +635,12 @@ impl Content {
             Edit::Copy(t) => self.offer_selection(t),
             Edit::Cut(t, sp) => {
                 self.offer_selection(t);
-                if let FieldBinding::Cell { record, field } = binding {
-                    self.w.edit_text(record, field, sp.at, sp.delete, &sp.insert);
-                }
+                self.w.field_edited(n, &sp);
                 self.w.field_changed(n);
             }
             Edit::Paste => self.w.shell.push(ShellRequest::Paste { item, seq }),
-            Edit::Undo => {
-                if let FieldBinding::Cell { record, field } = binding
-                    && let Some((at, del, ins)) = self.w.store.sessions.get_mut(&(record, field)).and_then(|s| s.undo_edit())
-                {
-                    let e = {
-                        let World { fields, text, .. } = &mut self.w;
-                        fields.get_mut(&n).map(|fs| fs.field.apply_splice(text, at, del, &ins))
-                    };
-                    if let Some(Edit::Text(sp)) = e {
-                        // The undo is itself an edit of the session (an inverse operation).
-                        self.w.edit_text(record, field, sp.at, sp.delete, &sp.insert);
-                    }
-                    self.w.field_changed(n);
-                }
-            }
+            Edit::Undo => self.w.field_history(n, true),
+            Edit::Redo => self.w.field_history(n, false),
         }
     }
 

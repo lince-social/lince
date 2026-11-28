@@ -42,6 +42,13 @@ pub struct FieldState {
     pub on_submit: Option<Action>,
     /// Marked when the text or the caret changes ([`World::field_value`]).
     pub changed: crate::reactive::SignalId,
+    /// A local field's own undo and redo (a field on a text session uses the session's, C-125).
+    pub history: crate::text::undo::TextUndo,
+    /// Undo and redo do nothing while held ([`World::hold_field_history`]).
+    pub history_held: bool,
+    /// The text before the newest undo or redo, and which it was (true: an undo), while nothing
+    /// else changed the field: a reset to that text is that step refused (RV56).
+    pub before_history: Option<(String, bool)>,
 }
 
 /// A chunk owner: a node that has its own chunk and inner node (an item root, a list row, an
@@ -1143,8 +1150,77 @@ impl World {
         let Some(fs) = fields.get_mut(&n) else {
             return;
         };
+        // Replaced from outside, a local field's history starts again (C-125) — unless this is
+        // the text it showed before its newest undo or redo: that step was refused (a save of it
+        // turned down) and goes back where it was, so the user still has it (RV56).
+        match fs.before_history.take() {
+            Some((before, undone)) if before == text => {
+                let _ = if undone { fs.history.redo() } else { fs.history.undo() };
+            }
+            _ => fs.history.clear(),
+        }
         fs.field.replace_text(sys, text);
         self.field_changed(n);
+    }
+
+    /// The user changed field `n`'s text by `sp`: a field on a text session edits the session (a
+    /// step of its history); a local field records the step itself (C-125).
+    pub(crate) fn field_edited(&mut self, n: NodeIdx, sp: &crate::text::field::Splice) {
+        let Some(fs) = self.fields.get_mut(&n) else {
+            return;
+        };
+        match fs.binding {
+            FieldBinding::Cell { record, field } => {
+                self.edit_text(record, field, sp.at, sp.delete, &sp.insert);
+            }
+            FieldBinding::Local => {
+                fs.history.record(sp.at, &sp.removed, &sp.insert, lince_wire::now_ns());
+                fs.before_history = None;
+            }
+        }
+    }
+
+    /// Undoes (`undo`) or redoes the newest step of field `n`'s own history — its session's, or
+    /// its own for a local field — unless it is held: the step's edit is applied to the field as
+    /// an ordinary text change, recorded as no new step (C-125).
+    pub(crate) fn field_history(&mut self, n: NodeIdx, undo: bool) {
+        let Some(fs) = self.fields.get_mut(&n) else {
+            return;
+        };
+        if fs.history_held {
+            return;
+        }
+        let binding = fs.binding;
+        let step = match binding {
+            FieldBinding::Cell { record, field } => self.store.sessions.get_mut(&(record, field)).and_then(|s| if undo { s.undo_edit() } else { s.redo_edit() }),
+            FieldBinding::Local => {
+                let before = fs.field.text().to_string();
+                let step = if undo { fs.history.undo() } else { fs.history.redo() };
+                if step.is_some() {
+                    fs.before_history = Some((before, undo));
+                }
+                step
+            }
+        };
+        let Some((at, delete, insert)) = step else {
+            return;
+        };
+        let e = {
+            let World { fields, text, .. } = &mut *self;
+            fields.get_mut(&n).map(|fs| fs.field.apply_splice(text, at, delete, &insert))
+        };
+        if let (Some(crate::text::field::Edit::Text(sp)), FieldBinding::Cell { record, field }) = (e, binding) {
+            self.edit_text_from_history(record, field, sp.at, sp.delete, &sp.insert);
+        }
+        self.field_changed(n);
+    }
+
+    /// Holds a field's undo and redo (`held`: Ctrl+Z and Ctrl+Shift+Z do nothing, the chord still
+    /// the field's) while a change of it waits (RV56), or lets them go (C-125).
+    pub fn hold_field_history(&mut self, n: NodeIdx, held: bool) {
+        if let Some(fs) = self.fields.get_mut(&n) {
+            fs.history_held = held;
+        }
     }
 
     /// A row now shows other data (a list row whose index holds another Record): presses aimed

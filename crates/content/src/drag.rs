@@ -317,7 +317,7 @@ impl World {
     /// (an edit of the field's session, so undo brings it back) — only if the text there is still
     /// what was offered, so nothing the user did not give away is lost.
     fn field_moved_out(&mut self, n: NodeIdx, at: usize, text: &str) {
-        let (edit, binding) = {
+        let edit = {
             let World { fields, text: sys, .. } = &mut *self;
             let Some(fs) = fields.get_mut(&n) else {
                 return;
@@ -325,12 +325,11 @@ impl World {
             if fs.field.text().get(at..at + text.len()) != Some(text) {
                 return;
             }
-            (fs.field.apply_splice(sys, at, text.len(), ""), fs.binding)
+            fs.field.apply_splice(sys, at, text.len(), "")
         };
-        if let crate::text::field::Edit::Text(sp) = edit
-            && let crate::world::FieldBinding::Cell { record, field } = binding
-        {
-            self.edit_text(record, field, sp.at, sp.delete, &sp.insert);
+        if let crate::text::field::Edit::Text(sp) = edit {
+            // Undoable, like any edit of the field (C-125).
+            self.field_edited(n, &sp);
         }
         self.field_changed(n);
     }

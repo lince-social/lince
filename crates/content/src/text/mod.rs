@@ -18,6 +18,7 @@
 pub mod field;
 pub mod keys;
 pub mod session;
+pub mod undo;
 
 use crate::style::TextStyle;
 use lince_wire::gpu::{MAX_FONT_INST, NONE};

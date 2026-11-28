@@ -569,11 +569,24 @@ impl World {
     }
 
     /// A local text edit of a field: the session applies it, its text becomes the cell's
-    /// overlay, and every other view of the field is marked in this turn (`02b` §4.2).
+    /// overlay, and every other view of the field is marked in this turn (`02b` §4.2). It is a
+    /// step of the text's history (C-125).
     pub fn edit_text(&mut self, record: RecordId, field: FieldId, at: usize, delete: usize, insert: &str) -> bool {
-        let now = self.now_ns;
+        self.edit_text_as(record, field, at, delete, insert, true)
+    }
+
+    /// An undo or a redo of a field's text (`TextSession::undo_edit`, `redo_edit`): an edit like
+    /// [`World::edit_text`] that is not a new step of its history (C-125).
+    pub fn edit_text_from_history(&mut self, record: RecordId, field: FieldId, at: usize, delete: usize, insert: &str) -> bool {
+        self.edit_text_as(record, field, at, delete, insert, false)
+    }
+
+    fn edit_text_as(&mut self, record: RecordId, field: FieldId, at: usize, delete: usize, insert: &str, step: bool) -> bool {
+        // The wall clock, not the turn's: a run of typing ends at a pause (C-125).
+        let now = lince_wire::now_ns();
         let s = self.session(record, field);
-        if s.apply_local(at, delete, insert, now).is_none() {
+        let op = if step { s.apply_local(at, delete, insert, now) } else { s.apply_history(at, delete, insert, now) };
+        if op.is_none() {
             return false;
         }
         let text: Arc<str> = Arc::from(s.text.as_str());

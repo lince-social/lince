@@ -543,6 +543,103 @@ fn a_long_lists_rows_come_in_steps_those_in_view_first() {
     assert_eq!(d.stats.blank_frames, 0);
 }
 
+/// C-125 (Records' RV56): a local field undoes its own text step by step — a run of typing is a
+/// step per word — and redoes it; Ctrl+Z again goes further back instead of toggling; nothing while
+/// the field's history is held; a reset from outside starts the history again, except a reset to
+/// the text before an undo (that undo refused), which gives the step back.
+#[test]
+fn a_local_field_undoes_and_redoes_its_own_text() {
+    use lince_content::text::keys::keysym;
+    use lince_content::world::FieldBinding;
+    let mut d = double();
+    let field: Rc<Cell<NodeIdx>> = Rc::new(Cell::new(lince_content::rows::NIL));
+    let f2 = field.clone();
+    d.w().add_item(1, "Slug", Rc::new(move |w: &mut World, _, root| {
+        let f = w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), panel(), ink(14.0), FieldBinding::Local, false);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Slug".into()), ..Default::default() });
+        f2.set(f);
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 60.0], Lod::Live);
+    d.pump();
+    let f = field.get();
+    d.focus = Some(1);
+    d.w().set_focus(Some(f));
+    d.pump();
+    let text = |d: &StageDouble| d.c.w.field_text(f).unwrap_or_default().to_string();
+    let (ctrl, redo) = (Mods(Mods::CTRL), Mods(Mods::CTRL | Mods::SHIFT));
+    d.type_keys("buy oat");
+    d.pump();
+    assert_eq!(text(&d), "buy oat");
+    d.press_key(keysym::LOWER_Z, ctrl);
+    assert_eq!(text(&d), "buy ", "a step per word");
+    d.press_key(keysym::LOWER_Z, ctrl);
+    assert_eq!(text(&d), "", "further back, not a toggle");
+    d.press_key(keysym::UPPER_Z, redo);
+    assert_eq!(text(&d), "buy ");
+    d.press_key(keysym::LOWER_Y, ctrl);
+    assert_eq!(text(&d), "buy oat");
+    // Held while its change waits: nothing.
+    d.w().hold_field_history(f, true);
+    d.press_key(keysym::LOWER_Z, ctrl);
+    assert_eq!(text(&d), "buy oat");
+    d.w().hold_field_history(f, false);
+    // An undo whose save is refused: the tool puts the text back, and the step is there again.
+    d.press_key(keysym::LOWER_Z, ctrl);
+    assert_eq!(text(&d), "buy ");
+    d.w().set_field_text(f, "buy oat");
+    d.pump();
+    d.press_key(keysym::LOWER_Z, ctrl);
+    assert_eq!(text(&d), "buy ", "the refused undo kept its step");
+    // Any other reset from outside starts the history again.
+    d.w().set_field_text(f, "milk");
+    d.pump();
+    d.press_key(keysym::LOWER_Z, ctrl);
+    assert_eq!(text(&d), "milk");
+    // Caps Lock's capital is still an undo.
+    d.type_keys("s");
+    d.pump();
+    d.press_key(keysym::UPPER_Z, Mods(Mods::CTRL | Mods::CAPS_LOCK));
+    assert_eq!(text(&d), "milk");
+}
+
+/// C-125: a field on a text session undoes through the session's history — an undo is an edit
+/// the backend gets like any other, recorded as no new step — so Ctrl+Z twice goes two steps
+/// back (it toggled before), and Ctrl+Shift+Z redoes.
+#[test]
+fn a_session_field_undoes_step_by_step_and_redoes() {
+    use lince_content::bus::{Patch, Request, Value};
+    use lince_content::text::keys::keysym;
+    use lince_content::world::FieldBinding;
+    let mut d = double();
+    d.w().store_patch(&Patch { record: 7, rev: 1, field: 1, value: Value::Text("Buy".into()) });
+    let field: Rc<Cell<NodeIdx>> = Rc::new(Cell::new(lince_content::rows::NIL));
+    let f2 = field.clone();
+    d.w().add_item(1, "Title", Rc::new(move |w: &mut World, _, root| {
+        f2.set(w.field(root, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), panel(), ink(14.0), FieldBinding::Cell { record: 7, field: 1 }, false));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 60.0], Lod::Live);
+    d.pump();
+    let f = field.get();
+    d.focus = Some(1);
+    d.w().set_focus(Some(f));
+    d.pump();
+    d.press_key(keysym::END, Mods(0));
+    d.type_keys(" oat milk");
+    d.pump();
+    let shown = |d: &StageDouble| d.c.w.store.peek(7, 1).display().to_string();
+    assert_eq!(shown(&d), "Buy oat milk");
+    let ctrl = Mods(Mods::CTRL);
+    d.press_key(keysym::LOWER_Z, ctrl);
+    assert_eq!(shown(&d), "Buy oat ");
+    d.press_key(keysym::LOWER_Z, ctrl);
+    assert_eq!(shown(&d), "Buy ", "two steps back, not a toggle");
+    d.press_key(keysym::UPPER_Z, Mods(Mods::CTRL | Mods::SHIFT));
+    assert_eq!(shown(&d), "Buy oat ");
+    assert_eq!(d.c.w.field_text(f), Some("Buy oat "));
+    let ops: usize = d.c.w.store.out.iter().map(|r| if let Request::TextOps { ops, .. } = r { ops.len() } else { 0 }).sum();
+    assert!(ops >= 10, "the undos and the redo went to the backend as edits: {ops}");
+}
+
 /// C7: a plain scroll node (a stack of notices) stays at its end as its content grows.
 #[test]
 fn a_plain_scroll_node_sticks_to_its_end() {

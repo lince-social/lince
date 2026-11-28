@@ -1145,6 +1145,29 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   shows "Loading Record…" until the answer — so the default stays. Test `store::tests`
   `a_reissued_subscription_keeps_its_rows_until_the_new_answer_when_asked`.
 
+- **C-125 — Every field undoes and redoes its own text** (queue item 3, agreed with Records'
+  RV56; `01`: undo is per feature, a focused field's own first). Local fields had no undo at all
+  (Ctrl+Z did nothing and kept the chord), there was no redo, and a session's undo recorded the
+  undo itself as a new edit, so Ctrl+Z twice toggled between two texts. **Reading:** one history
+  type for both, `text::undo::TextUndo`: each step is the edit as made (at, removed, inserted); an
+  undo applies its inverse and a redo applies it again, moving the step between the two stacks and
+  recording nothing; a new edit clears what could be redone; 256 steps (RV56). A run of typing, or of
+  Backspace or Delete, is one step while each edit continues the last within a second; typing a
+  letter after a space, a line break, a jump or any other edit starts a new one (the wall clock, not
+  the turn's, so a pause ends a run). A field on a text session uses the session's history (shared
+  by every field on it); another replica's operation moves the steps after it, and drops one it
+  overlaps with all older ones. A local field keeps its own in `FieldState`. Ctrl+Z undoes, and
+  Ctrl+Shift+Z or Ctrl+Y redo (`Edit::Redo`; Caps Lock's capital without Shift is still an undo); the
+  field keeps the chord either way, so it never reaches the scene's undo (shell's DS-84). An undo or
+  a redo is an ordinary text change of the field, so a tool that saves as the field changes saves it.
+  `World::hold_field_history(field, held)` stops undo and redo while a change of the field waits
+  (RV56: "nothing while that field's change waits"). `World::set_field_text` (a tool following the
+  Record, or resetting after a refusal) starts a local field's history again — except a reset to
+  exactly the text the field showed before its newest undo or redo: that step was refused, and goes
+  back where it was (RV56: "a refused undo keeps its step"). Edits a drag moved out of a field are
+  steps too. Tests: `text::undo::tests` (3), protocol
+  `a_local_field_undoes_and_redoes_its_own_text`, `a_session_field_undoes_step_by_step_and_redoes`.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

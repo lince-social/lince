@@ -56,8 +56,8 @@ pub struct TextSession {
     pub status: SaveStatus,
     /// Editors attached; the session survives zero editors while its outbox is not empty.
     pub editors: u32,
-    /// Inverse operations, newest last (the field's own undo).
-    undo: Vec<(u32, Arc<str>, Arc<str>)>,
+    /// The text's own undo and redo, shared by every field on the session (C-125).
+    pub history: super::undo::TextUndo,
     /// The latest draft has not loaded yet (R19).
     pub loading: bool,
     /// Bumped on every change, local or remote.
@@ -75,7 +75,7 @@ impl TextSession {
             synced: 0,
             status: SaveStatus::Clean,
             editors: 0,
-            undo: Vec::new(),
+            history: super::undo::TextUndo::default(),
             loading: false,
             version: 0,
         }
@@ -87,21 +87,29 @@ impl TextSession {
     }
 
     /// Applies a local edit and queues it for the backend (`02b` §4.2: "ops leave in the turn
-    /// they are made").
+    /// they are made"); it is a step of the text's history.
     pub fn apply_local(&mut self, at: usize, delete: usize, insert: &str, now_ns: u64) -> Option<TextOp> {
+        self.apply(at, delete, insert, now_ns, true)
+    }
+
+    /// Applies an undo or a redo the history gave ([`TextSession::undo_edit`],
+    /// [`TextSession::redo_edit`]): an edit like any other for the backend, and not a new step.
+    pub fn apply_history(&mut self, at: usize, delete: usize, insert: &str, now_ns: u64) -> Option<TextOp> {
+        self.apply(at, delete, insert, now_ns, false)
+    }
+
+    fn apply(&mut self, at: usize, delete: usize, insert: &str, now_ns: u64, record: bool) -> Option<TextOp> {
         if !self.text.is_char_boundary(at) || at + delete > self.text.len() || !self.text.is_char_boundary(at + delete) {
             return None;
         }
         if delete == 0 && insert.is_empty() {
             return None;
         }
-        let removed: Arc<str> = self.text[at..at + delete].into();
         let insert: Arc<str> = insert.into();
-        self.text.replace_range(at..at + delete, &insert);
-        self.undo.push((at as u32, insert.clone(), removed));
-        if self.undo.len() > 1000 {
-            self.undo.remove(0);
+        if record {
+            self.history.record(at, &self.text[at..at + delete], &insert, now_ns);
         }
+        self.text.replace_range(at..at + delete, &insert);
         let op = TextOp { seq: self.next_seq, at: at as u32, delete: delete as u32, insert };
         self.next_seq += 1;
         self.outbox.push_back(op.clone());
@@ -112,10 +120,15 @@ impl TextSession {
         Some(op)
     }
 
-    /// The edit that undoes the newest local edit, as (at, delete, insert).
+    /// The edit that undoes the newest step of the text's history, as (at, delete, insert); apply
+    /// it with [`TextSession::apply_history`].
     pub fn undo_edit(&mut self) -> Option<(usize, usize, Arc<str>)> {
-        let (at, inserted, removed) = self.undo.pop()?;
-        Some((at as usize, inserted.len(), removed))
+        self.history.undo()
+    }
+
+    /// The edit that redoes the newest undone step, as (at, delete, insert).
+    pub fn redo_edit(&mut self) -> Option<(usize, usize, Arc<str>)> {
+        self.history.redo()
     }
 
     /// Operations not sent yet; marks them sent.
@@ -156,12 +169,14 @@ impl TextSession {
             return None;
         }
         self.text.replace_range(at..at + delete, insert);
+        self.history.remote(at, delete, insert.len());
         self.version += 1;
         Some((at, delete, insert.len()))
     }
 
     /// The loaded draft replaces the text before any held input is applied (R19).
     pub fn loaded(&mut self, text: &str) {
+        self.history.clear();
         self.text = text.to_string();
         self.loading = false;
         self.version += 1;

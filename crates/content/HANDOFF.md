@@ -35,6 +35,12 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`â
   (`SubState::reissued` meanwhile). Opt-in: the default still empties (Records' "Refresh Record"
   relies on it). Test `store::tests::a_reissued_subscription_keeps_its_rows_until_the_new_answer_when_asked`.
 
+- **Field undo and redo** (C-125, queue item 3 with Records' RV56): `text::undo::TextUndo`
+  (256 steps, runs of typing per word); sessions use it (`TextSession::history`, `undo_edit`,
+  `redo_edit`, `apply_history`; `World::edit_text_from_history`), local fields keep their own
+  (`FieldState::history`); Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y (`Edit::Redo`); `World::hold_field_history`;
+  `set_field_text` restarts the history except for a refused undo's reset. `Splice::removed`.
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

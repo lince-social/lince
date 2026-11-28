@@ -43,6 +43,8 @@ pub struct Splice {
     pub at: usize,
     pub delete: usize,
     pub insert: String,
+    /// The `delete` bytes it removed (what an undo puts back, C-125).
+    pub removed: String,
 }
 
 /// What an input did, for the caller.
@@ -66,6 +68,8 @@ pub enum Edit {
     /// Ctrl+V: the caller asks the Stage for the paste data.
     Paste,
     Undo,
+    /// Ctrl+Shift+Z or Ctrl+Y (C-125).
+    Redo,
 }
 
 /// Input held while the draft loads (R19).
@@ -254,7 +258,7 @@ impl Field {
             return Edit::View;
         }
         let (at, delete, insert) = diff(&self.committed, &now);
-        let sp = Splice { at, delete, insert: insert.to_string() };
+        let sp = Splice { at, delete, insert: insert.to_string(), removed: self.committed[at..at + delete].to_string() };
         self.committed = now;
         Edit::Text(sp)
     }
@@ -387,7 +391,10 @@ impl Field {
                 };
             }
             keysym::LOWER_V if word => return Edit::Paste,
-            keysym::LOWER_Z if word => return Edit::Undo,
+            keysym::LOWER_Z | keysym::UPPER_Z if word && shift => return Edit::Redo,
+            // A capital without Shift is Caps Lock's: still an undo.
+            keysym::LOWER_Z | keysym::UPPER_Z if word => return Edit::Undo,
+            keysym::LOWER_Y if word && !shift => return Edit::Redo,
             _ => {
                 if word || alt {
                     return Edit::None;
@@ -526,7 +533,7 @@ mod tests {
         let mut f = Field::new(&sys, "Buy milk", style(), false);
         f.key(&mut sys, keysym::END, Mods(Mods::CTRL), None);
         let e = typed(&mut f, &mut sys, "!");
-        assert_eq!(e, vec![Edit::Text(Splice { at: 8, delete: 0, insert: "!".into() })]);
+        assert_eq!(e, vec![Edit::Text(Splice { at: 8, delete: 0, insert: "!".into(), removed: String::new() })]);
         assert_eq!(f.text(), "Buy milk!");
         f.key(&mut sys, keysym::BACKSPACE, Mods(0), None);
         assert_eq!(f.text(), "Buy milk");
@@ -553,7 +560,7 @@ mod tests {
         assert!(!f.preedit().is_empty(), "the preedit has rectangles to underline");
         f.ime(&mut sys, &ImeEvent::Preedit { text: "にほん".into(), cursor: Some((9, 9)) });
         let e = f.ime(&mut sys, &ImeEvent::Commit { text: "日本".into() });
-        assert_eq!(e, Edit::Text(Splice { at: 2, delete: 0, insert: "日本".into() }));
+        assert_eq!(e, Edit::Text(Splice { at: 2, delete: 0, insert: "日本".into(), removed: String::new() }));
         assert_eq!(f.text(), "ab日本");
         assert!(!f.is_composing());
         assert_eq!(f.selection_bytes(), (8, 8));

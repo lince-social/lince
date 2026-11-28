@@ -48,6 +48,10 @@ fn ak_role(r: Role) -> accesskit::Role {
 pub struct Access {
     /// Keep the (role, name) index for the test protocol.
     pub test: bool,
+    /// Give texts their runs (C-110, C-117) — what a screen reader reads by character and word.
+    /// Every client does; the test protocol only when a test asks ([`Access::attach_reader`]),
+    /// so a measurement taken with the protocol attached is not charged for them (C-130).
+    pub runs: bool,
     index: FxHashMap<(Role, Arc<str>), SmallVec<[NodeIdx; 2]>>,
     named: FxHashMap<NodeIdx, (Role, Arc<str>)>,
     /// The version (`Rows::ver`) of each named row when it was named: a row freed and its slot
@@ -71,9 +75,15 @@ pub struct Access {
 }
 
 impl Access {
-    /// Attaches a client; `test` keeps the name index.
+    /// Attaches a client (with texts' runs), or the test protocol (`test`: the name index, no
+    /// runs).
     pub fn attach(test: bool) -> Access {
-        Access { test, ..Default::default() }
+        Access { test, runs: !test, ..Default::default() }
+    }
+
+    /// The test protocol attached as a screen reader is: the name index and texts' runs.
+    pub fn attach_reader() -> Access {
+        Access { test: true, runs: true, ..Default::default() }
     }
 
     /// Rows with the role and name, newest first.
@@ -211,7 +221,8 @@ impl Access {
         let id = node_id(w, n);
         let mut node = self.node(w, n);
         let role = w.rows.semantics.get(&n).map(|s| (s.role, s.secret));
-        if role == Some((Role::Label, false)) {
+        if !self.runs {
+        } else if role == Some((Role::Label, false)) {
             self.push_label_runs(w, n, id, &mut node, out);
         } else if role == Some((Role::TextInput, false)) && w.fields.contains_key(&n) {
             let root = w.rows.root_of(n);

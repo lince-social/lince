@@ -893,7 +893,16 @@ pub const CANVAS: u32 = crate::style::rgba(30, 33, 40, 255);
 impl StageDouble {
     /// Attaches a test session: the accessibility tree with its name index.
     pub fn attach(&mut self) {
-        self.c.access = Some(Access::attach(true));
+        self.attach_as(Access::attach(true));
+    }
+
+    /// Attaches the test protocol as a screen reader is: texts get their runs too (C-130).
+    pub fn attach_reader(&mut self) {
+        self.attach_as(Access::attach_reader());
+    }
+
+    fn attach_as(&mut self, access: Access) {
+        self.c.access = Some(access);
         let w = &mut self.c.w;
         let all: Vec<NodeIdx> = (0..w.rows.live.len() as u32).filter(|n| w.rows.is_live(*n)).collect();
         w.sem_dirty.extend(all);

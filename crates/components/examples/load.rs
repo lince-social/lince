@@ -1017,7 +1017,7 @@ fn access_text() -> String {
         d.place(1, [0.0, 0.0], [640.0, 1000.0], Lod::Live);
         d.place(2, [700.0, 0.0], [800.0, 1000.0], Lod::Live);
         d.pump();
-        let (attach_us, _) = if attach { timed(&mut d, |d| d.attach()) } else { (0.0, 0) };
+        let (attach_us, _) = if attach { timed(&mut d, |d| d.attach_reader()) } else { (0.0, 0) };
         let runs0 = d.c.w.text.stats.access_runs;
         let mut doc = Vec::new();
         let mut code = Vec::new();

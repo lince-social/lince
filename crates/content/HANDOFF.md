@@ -65,6 +65,10 @@ in `.agents/reports/interface-architecture/` (`04-tuned-architecture.md`, `04a`�
   next event is handled (`Content::handle` flushes after input), so keys sent at once see what the
   keys before them made; tools' own `w.flush()` calls are no longer needed.
 
+- **The test protocol builds no text runs** (C-130, Boards' 3.5–4× finding): `StageDouble::attach()`
+  keeps the name index only; `attach_reader()` attaches as a screen reader (texts' runs). Figures
+  taken with `attach()` before C-130 include C-117's runs (about 12 µs per changed label).
+
 ## Made by render under main's one-off (27 November; Content paused)
 
 - **Pictures' level of detail completed** (stage DR-88; Content's own scheme already decoded a

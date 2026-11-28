@@ -432,7 +432,7 @@ fn a_fields_text_runs_and_caret_reach_assistive_technology() {
     }));
     d.place(1, [0.0, 0.0], [400.0, 200.0], Lod::Live);
     d.pump();
-    d.attach();
+    d.attach_reader();
     d.pump();
     let updates = d.c.take_access_updates();
     let nodes: Vec<(accesskit::NodeId, &accesskit::Node)> = updates.iter().flat_map(|u| u.nodes.iter().map(|(id, n)| (*id, n))).collect();
@@ -2099,7 +2099,7 @@ fn read_only_text_and_code_lines_reach_assistive_technology_as_runs() {
     d.place(1, [0.0, 0.0], [500.0, 300.0], Lod::Live);
     d.pump();
     assert_eq!(d.w().text.stats.access_runs, 0, "nothing for assistive technology without a client");
-    d.attach();
+    d.attach_reader();
     d.pump();
     let updates = d.c.take_access_updates();
     let nodes: Vec<(accesskit::NodeId, &accesskit::Node)> = updates.iter().flat_map(|u| u.nodes.iter().map(|(id, n)| (*id, n))).collect();

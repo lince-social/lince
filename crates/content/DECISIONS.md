@@ -1248,6 +1248,18 @@ it; **deviation**: done differently; **interim**: stands in until another workst
   as before; layout and encoding still run once per turn. Tools no longer need their own flushes
   (they do no harm). Test `protocol` `a_key_sees_what_the_key_before_it_opened`.
 
+- **C-130 — The test protocol builds no text runs unless a test asks** (Boards' measurement:
+  opening its notifications panel cost 790–971 µs against 218–260 µs on 24 November, with less
+  work). The stage double's `attach()` — which every tool test and measurement uses to find
+  controls by name — attached the accessibility tree as a screen reader does, and since C-117 that
+  lays out every changed label again with Parley for its text runs (about 12 µs each; the panel's
+  46 text layouts are the difference). A program without a screen reader attached pays none of it
+  (`02f` X2), so the measurements were charged for work production does not do. **Reading:**
+  `Access::runs` — a client gets texts' runs; the test protocol (`StageDouble::attach`, the name
+  index) does not, and `StageDouble::attach_reader` attaches it as a screen reader is, runs and all
+  (the C-110 and C-117 tests, `load access_text`). With a screen reader attached the cost stays
+  until a label's layout is kept for its runs (C-117's follow-up). Tests unchanged in substance.
+
 ## Not built in this round
 
 Static template layout (C-11); Markdown blocks; the Summary chunk's colours from rules; release of a session's

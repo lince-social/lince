@@ -359,6 +359,14 @@ suites the same before and after).
 commits through a private index (`07` §5). Decisions DR-1–DR-88 in [`DECISIONS.md`](DECISIONS.md).
 Also render's: `virtual_gpu_null` (round 11), `spatial_demand_null` (round 12).
 
+**Made in render's files by shell under main's one-off (round 12, 28 November; render paused):**
+`tests/cursor_null.rs` only — `a_frame_composed_anyway_carries_the_cursor` sent a pointer motion
+and a `Redraw` as two control messages and assumed one turn of the Stage took both; under load the
+Stage woke between them and committed the cursor alone first (one failure in shell's full run).
+The test's host now has a gate that every turn passes before it reads control messages
+(`wants_poll` / `poll`), and the test holds it until both are sent, so one turn reads both: 20 of
+20 alone, 20 of 20 beside eight burners. Nothing of the Stage changed.
+
 **Priorities (the owner, 25 November evening):** 60 Hz only for now (not 120 Hz and above);
 programs' windows keep their native performance (`05-staged-plan.md`, "Programs' windows keep their
 native performance"). Render's order now: P-11 (direct scan-out, overlay planes), the audit of the

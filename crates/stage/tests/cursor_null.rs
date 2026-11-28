@@ -35,12 +35,35 @@ enum Told {
 
 type Calls = Arc<Mutex<Vec<Told>>>;
 
+/// A gate every turn of the Stage passes before it reads its control messages (a turn asks its
+/// host once whether it wants a poll, or polls it): while the test holds it, a turn waits there,
+/// so the control messages sent meanwhile are all read by that one turn. Free, it costs a turn
+/// one uncontended lock.
+#[derive(Default)]
+struct Gate {
+    lock: Mutex<()>,
+    /// The Stage's thread waits at the gate.
+    parked: std::sync::atomic::AtomicBool,
+}
+
+impl Gate {
+    fn pass(&self) {
+        if self.lock.try_lock().is_ok() {
+            return;
+        }
+        self.parked.store(true, Ordering::Release);
+        drop(self.lock.lock().unwrap());
+        self.parked.store(false, Ordering::Release);
+    }
+}
+
 /// The null host with a cursor plane: a cursor-only commit flips at its target vblank like a frame.
 struct CursorHost {
     inner: NullHost,
     plane: bool,
     log: Log,
     calls: Calls,
+    gate: Arc<Gate>,
 }
 
 impl Host for CursorHost {
@@ -85,7 +108,12 @@ impl Host for CursorHost {
         self.calls.lock().unwrap().push(Told::Image(image.map(|i| (i.width, i.hotspot))));
     }
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
+        self.gate.pass();
         self.inner.poll(now, events);
+    }
+    fn wants_poll(&self) -> bool {
+        self.gate.pass();
+        false
     }
 }
 
@@ -94,6 +122,7 @@ struct Running {
     status: Arc<StageStatus>,
     join: std::thread::JoinHandle<Result<StageReport, String>>,
     _content: lince_wire::ContentEnds,
+    gate: Arc<Gate>,
 }
 
 impl Running {
@@ -127,13 +156,15 @@ fn start_told(plane: bool, log: Log, calls: Calls) -> Running {
     let (ctl, ctl_rx) = mailbox::<StageCtl>(4096, Some(wake));
     let links = StageLinks::new(stage_ends, raster_tx, raster_rx, ctl_rx);
     let st = status.clone();
+    let gate: Arc<Gate> = Arc::default();
+    let host_gate = gate.clone();
     let join = std::thread::Builder::new()
         .name("stage".into())
         .spawn(move || -> Result<StageReport, String> {
             let _keep = (_raster_req, _raster_done);
             let outputs = [HeadlessOutput { name: "C".into(), width: 800, height: 480, period_ns: PERIOD, scale: 1.0, phase_offset_ns: 0 }];
             let inner = NullHost::new(&outputs).map_err(|e| e.to_string())?;
-            let (mut stage, _grants) = Stage::new_null(CursorHost { inner, plane, log, calls }, links, StageConfig::default(), ThreadStats::new(), st).map_err(|e| e.to_string())?;
+            let (mut stage, _grants) = Stage::new_null(CursorHost { inner, plane, log, calls, gate: host_gate }, links, StageConfig::default(), ThreadStats::new(), st).map_err(|e| e.to_string())?;
             let ws = stage.add_workspace();
             let view = stage.add_view(0, ws);
             stage.set_camera(view, [0.0, 0.0], 1.0);
@@ -142,7 +173,7 @@ fn start_told(plane: bool, log: Log, calls: Calls) -> Running {
             Ok(report)
         })
         .unwrap();
-    let r = Running { ctl, status, join, _content: content };
+    let r = Running { ctl, status, join, _content: content, gate };
     // The first frame (the empty canvas) and its flip, then idle.
     assert!(r.wait(Duration::from_secs(5), |s| s.flips[0].load(Ordering::Relaxed) >= 1 && s.idle[0].load(Ordering::Relaxed)), "the first frame flips and the output goes idle");
     r
@@ -194,10 +225,25 @@ fn a_frame_composed_anyway_carries_the_cursor() {
     assert!(r.wait(Duration::from_secs(2), |s| s.idle[0].load(Ordering::Relaxed)));
     std::thread::sleep(Duration::from_millis(20));
     log.lock().unwrap().clear();
-    // Damage and a cursor move in the same turn: one frame carries both.
+    // Damage and a cursor move in the same turn: one frame carries both. The two are separate
+    // control messages, so the Stage is held at the gate — before a turn reads any — until both
+    // are sent: a turn between them would commit the cursor alone first, and did under load.
     let flips = r.status.flips[0].load(Ordering::Relaxed);
-    r.ctl.send(StageCtl::Pointer { output: 0, pos: [300.0, 300.0], kind: PointerCtl::Motion });
-    r.ctl.send(StageCtl::Redraw { output: 0 });
+    {
+        let gate = r.gate.clone();
+        let held = gate.lock.lock().unwrap();
+        // A message that changes nothing wakes the Stage for a turn; one in flight that passed
+        // the gate already may take it, the next cannot.
+        let end = Instant::now() + Duration::from_secs(10);
+        while !gate.parked.load(Ordering::Acquire) {
+            r.ctl.send(StageCtl::SweepStop { view: 0 });
+            assert!(Instant::now() < end, "a turn of the Stage reaches the gate");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        r.ctl.send(StageCtl::Pointer { output: 0, pos: [300.0, 300.0], kind: PointerCtl::Motion });
+        r.ctl.send(StageCtl::Redraw { output: 0 });
+        drop(held);
+    }
     assert!(r.wait(Duration::from_secs(2), |s| s.flips[0].load(Ordering::Relaxed) > flips && s.idle[0].load(Ordering::Relaxed)));
     let entries = log.lock().unwrap().clone();
     assert_eq!(entries.len(), 1, "one commit: {entries:?}");

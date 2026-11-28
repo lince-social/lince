@@ -298,7 +298,14 @@ mod tests {
         apply(&mut s, &[SceneOp::RemovePlacement(bar.pid)]);
         assert_eq!(seed(&s, ws), None);
         assert_eq!(saved_kinds(&s, ws).iter().filter(|k| **k == Kind::Toolbar).count(), 0);
-        // The corner mark reveals nothing now, so it can go too.
+        // The corner mark still reveals the tools' own defaults (the notifications' bell, P-69),
+        // and the scene keeps a trigger while something is revealed by it. Those gone, it can
+        // go too.
+        assert!(s.apply(&SceneOp::RemovePlacement(corner.pid)).is_err(), "a trigger in use stays");
+        let revealed: Vec<Pid> = s.revealed_by(corner.pid).map(|p| p.pid).collect();
+        for pid in revealed {
+            apply(&mut s, &[SceneOp::RemovePlacement(pid)]);
+        }
         apply(&mut s, &[SceneOp::RemovePlacement(corner.pid)]);
         s.check().expect("consistent");
         assert_eq!(seed(&s, Pid::generate()), None, "no workspace, no seed");

@@ -481,8 +481,10 @@ mod tests {
         use std::rc::Rc;
         use std::sync::{Arc, Mutex};
         use std::time::{Duration, Instant};
+        // Each wait ends as soon as its event came. The bound is only for a hang: on a loaded
+        // machine (the whole suite in parallel beside other builds) a step has taken over 20 s.
         let wait = |what: &str, mut ok: Box<dyn FnMut() -> bool + '_>| {
-            let deadline = Instant::now() + Duration::from_secs(20);
+            let deadline = Instant::now() + Duration::from_secs(180);
             while !ok() {
                 assert!(Instant::now() < deadline, "timed out: {what}");
                 std::thread::sleep(Duration::from_millis(5));

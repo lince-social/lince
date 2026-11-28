@@ -239,7 +239,7 @@ mod tests {
             "revision": 1,
             "default_effect": "main",
             "effects": { "main": { "label": "Main", "effect": {
-                "version": 1, "mode": mode, "programs": programs,
+                "version": 1, "mode": { "kind": mode }, "programs": programs,
                 "rules": [ { "operator": "less", "value": "0", "program": "low" } ],
                 "fallback": "high"
             } } }

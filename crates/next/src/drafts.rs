@@ -187,7 +187,8 @@ mod tests {
     use super::*;
 
     fn draft(thread: u64, text: &str) -> SavedDraft {
-        SavedDraft { thread, text: Arc::from(text), mentions: vec![(0, 3, 42)], parts: vec![r#"{"kind":"file"}"#.into()] }
+        // A part as the boards send it: a saved draft whose part does not read is not restored.
+        SavedDraft { thread, text: Arc::from(text), mentions: vec![(0, 3, 42)], parts: vec![r#"{"kind":"text","text":"a note"}"#.into()] }
     }
 
     #[test]

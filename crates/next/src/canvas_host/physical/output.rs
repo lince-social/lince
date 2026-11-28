@@ -72,8 +72,9 @@ impl Output {
             return Ok(())
         };
         if let Some(Picture::Content(old))=self.previous.as_deref() &&
-            (old.labels!=content.labels || !old.parts.iter().map(|p|(&p.owner,&p.caption))
-                .eq(content.parts.iter().map(|p|(&p.owner,&p.caption)))) {
+            (old.labels!=content.labels || old.images!=content.images ||
+                !old.parts.iter().map(|p|(&p.owner,&p.caption,&p.image))
+                .eq(content.parts.iter().map(|p|(&p.owner,&p.caption,&p.image)))) {
             self.blank()?;
         }
         let matches=|picture:&Picture|match picture {
@@ -86,7 +87,8 @@ impl Output {
                     // At projector resolutions a pointer can move several times during one frame.
                     // Keep completed motion visible if the rest of the authorized scene still agrees.
                     let pointer_update=matches!(&*job.picture,Picture::Content(old) if !self.pattern &&
-                        old.bounds==content.bounds && old.labels==content.labels && old.parts==content.parts &&
+                        old.quad==content.quad && old.bounds==content.bounds && old.labels==content.labels &&
+                        old.images==content.images && old.parts==content.parts &&
                         old.pointers.len()==content.pointers.len());
                     if matches(&job.picture) || pointer_update {
                         self.window.present(result?)?;

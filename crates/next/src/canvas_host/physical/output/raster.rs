@@ -25,23 +25,65 @@ fn escape_text(svg:&mut String,c:char) {
     }
 }
 
-fn tile(svg:&mut String,quad:&model::Quad,points:&[[f64;2];4],dims:[u32;2],caption:&str,fill:&str,font:f64){
-    let (Ok(a),Ok(b))=(quad.map(points[0],true),quad.map(points[2],true)) else{return};
+struct Layer {
+    pixels: tiny_skia::Pixmap,
+    svg: String,
+}
+
+impl Layer {
+    fn flush(&mut self) -> Result<(),String> {
+        if self.svg.is_empty() { return Ok(()); }
+        let (w,h)=(self.pixels.width(),self.pixels.height());
+        let doc=format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}">{}</svg>"#,self.svg);
+        let tree=usvg::Tree::from_str(&doc,&options()).map_err(|e|e.to_string())?;
+        resvg::render(&tree,tiny_skia::Transform::identity(),&mut self.pixels.as_mut());
+        self.svg.clear();
+        Ok(())
+    }
+
+    fn thumbnail(&mut self, tile:&mesh::Tile, a:[f64;2], b:[f64;2]) -> Result<(),String> {
+        self.flush()?;
+        let (w,h)=(self.pixels.width(),self.pixels.height());
+        let [x,y,width,height]=tile.rect;
+        let left=(a[0].max(x).clamp(0.,1.)*f64::from(w)).floor() as u32;
+        let top=(a[1].max(y).clamp(0.,1.)*f64::from(h)).floor() as u32;
+        let right=(b[0].min(x+width).clamp(0.,1.)*f64::from(w)).ceil() as u32;
+        let bottom=(b[1].min(y+height).clamp(0.,1.)*f64::from(h)).ceil() as u32;
+        for py in top..bottom {
+            let v=(f64::from(py)+0.5)/f64::from(h);
+            if v<a[1] || v>=b[1] {continue}
+            for px in left..right {
+                let u=(f64::from(px)+0.5)/f64::from(w);
+                if u<a[0] || u>=b[0] {continue}
+                if let Some([r,g,b])=tile.colour(u,v) {
+                    let off=(py as usize*w as usize+px as usize)*4;
+                    self.pixels.data_mut()[off..off+4].copy_from_slice(&[r,g,b,255]);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn tile(layer:&mut Layer,quad:&model::Quad,points:&[[f64;2];4],dims:[u32;2],caption:&str,fill:&str,font:f64,image:Option<&mesh::Tile>)->Result<(),String>{
+    let (Ok(a),Ok(b))=(quad.map(points[0],true),quad.map(points[2],true)) else{return Ok(())};
+    let svg=&mut layer.svg;
     let x=a[0]*f64::from(dims[0]);
     let y=a[1]*f64::from(dims[1]);
     let width=(b[0]-a[0])*f64::from(dims[0]);
     let height=(b[1]-a[1])*f64::from(dims[1]);
-    if width<1. || height<1. {return}
+    if width<1. || height<1. {return Ok(())}
     // A nested SVG viewport clips overflowing glyphs to the placement/card.
     let _=write!(svg,r#"<svg x="{x}" y="{y}" width="{width}" height="{height}" overflow="hidden"><rect width="100%" height="100%" fill="{fill}"/>"#);
     let font=font.min(height*0.8).max(5.);
-    let columns=((width-6.)/(font*0.54)).floor().max(1.) as usize;
+    let text_x = image.map_or(3., |t| ((t.rect[0]+t.rect[2]-a[0])*f64::from(dims[0])).max(0.)+3.);
+    let columns=((width-text_x-3.)/(font*0.54)).floor().max(1.) as usize;
     let mut baseline=font;
     for line in caption.lines(){
         let mut chars=line.chars().peekable();
         loop {
             if baseline>height {break}
-            let _=write!(svg,r##"<text x="3" y="{baseline}" font-family="Lato" font-size="{font}" fill="#ffffff">"##);
+            let _=write!(svg,r##"<text x="{text_x}" y="{baseline}" font-family="Lato" font-size="{font}" fill="#ffffff">"##);
             for ch in chars.by_ref().take(columns){escape_text(svg,ch)}
             svg.push_str("</text>");
             baseline+=font*1.2;
@@ -50,27 +92,30 @@ fn tile(svg:&mut String,quad:&model::Quad,points:&[[f64;2];4],dims:[u32;2],capti
         if baseline>height {break}
     }
     svg.push_str("</svg>");
+    if let Some(image)=image {layer.thumbnail(image,a,b)?;}
+    Ok(())
 }
 
 fn local(surface:&projection::Surface,quad:&model::Quad,dims:[u32;2])->Result<tiny_skia::Pixmap,String>{
     let [w,h]=dims;
-    let mut svg=format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"><rect width="{w}" height="{h}" fill="#000000"/>"##);
+    let pixels=tiny_skia::Pixmap::new(w,h).ok_or("Invalid calibrated surface size.")?;
+    let mut layer=Layer {pixels,svg:format!(r##"<rect width="{w}" height="{h}" fill="#000000"/>"##)};
     let mut parts=surface.parts.iter().peekable();
     for (i,bounds) in surface.bounds.iter().enumerate(){
-        tile(&mut svg,quad,bounds,dims,surface.labels.get(i).map_or("",String::as_str),"#293b48",19.);
+        tile(&mut layer,quad,bounds,dims,surface.labels.get(i).map_or("",String::as_str),"#293b48",19.,surface.images.get(&i))?;
         while parts.peek().is_some_and(|p|p.owner==i) {
             let Some(part)=parts.next() else{break};
             let fill=if part.card {"#376378"}else{"#172a36"};
-            tile(&mut svg,quad,&part.points,dims,&part.caption,fill,12.);
+            tile(&mut layer,quad,&part.points,dims,&part.caption,fill,12.,part.image.as_ref())?;
         }
     }
     for pointer in &surface.pointers {
         let Ok([u,v])=quad.map(*pointer,true) else{continue};
         let (x,y)=(u*f64::from(w),v*f64::from(h));
-        let _=write!(svg,r##"<circle cx="{x}" cy="{y}" r="7" fill="#191d20" stroke="#fff399" stroke-width="3"/>"##);
+        let _=write!(layer.svg,r##"<circle cx="{x}" cy="{y}" r="7" fill="#191d20" stroke="#fff399" stroke-width="3"/>"##);
     }
-    svg.push_str("</svg>");
-    rasterize(&svg,dims)
+    layer.flush()?;
+    Ok(layer.pixels)
 }
 
 fn calibration_labels([width,height]:[u32;2])->Result<tiny_skia::Pixmap,String>{

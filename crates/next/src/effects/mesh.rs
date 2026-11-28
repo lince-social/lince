@@ -154,6 +154,18 @@ pub const BODIES_MOST: usize = 64;
 pub struct Bodies {
     wanted: RefCell<HashMap<ItemId, Plan>>,
     built: RefCell<HashMap<ItemId, Plan>>,
+    ready: RefCell<HashMap<ItemId, Arc<Geometry>>>,
+}
+
+impl super::Installed {
+    /// Geometry from this item's current completed mesh plan, with the identity of its source.
+    pub(crate) fn projection_mesh(&self, item: ItemId) -> Option<((u64, u64), Arc<Geometry>)> {
+        if !shown() { return None; }
+        let shown = self.shown.borrow();
+        let (_, report, mesh, _) = shown.get(&item)?;
+        if !*mesh { return None; }
+        Some((*report, self.bodies.ready.borrow().get(&item)?.clone()))
+    }
 }
 
 impl Bodies {
@@ -184,12 +196,14 @@ impl Bodies {
             let gone: Vec<(ItemId, Option<Arc<Geometry>>)> = built.keys().filter(|item| !wanted.contains_key(*item)).map(|item| (*item, None)).collect();
             for (item, _) in &gone {
                 built.remove(item);
+                self.ready.borrow_mut().remove(item);
             }
             if !gone.is_empty() {
                 (to_stage.0)(gone);
             }
             for (item, plan) in wanted.iter() {
                 if built.get(item) != Some(plan) {
+                    self.ready.borrow_mut().remove(item);
                     built.insert(*item, plan.clone());
                     jobs.push((*item, plan.clone()));
                 }
@@ -201,8 +215,11 @@ impl Bodies {
                 move || work.build().ok().map(Arc::new),
                 move |w: &mut World, g: Option<Arc<Geometry>>| {
                     // A plan that changed meanwhile has its own job on the way.
-                    let current = w.ext::<super::Installed>().is_some_and(|e| e.bodies.built.borrow().get(&item) == Some(&landed));
-                    if current {
+                    if let Some(e) = w.ext::<super::Installed>()
+                        && e.bodies.built.borrow().get(&item) == Some(&landed) {
+                        if let Some(geometry) = &g {
+                            e.bodies.ready.borrow_mut().insert(item, geometry.clone());
+                        }
                         (to_stage.0)(vec![(item, g)]);
                     }
                 },
@@ -215,6 +232,13 @@ impl Bodies {
 /// turn about the vertical axis: every triangle, nearest first by a depth buffer, each vertex's
 /// colour lit by its normal. Bounded by the picture's size and [`PICTURE_WORK`].
 pub fn picture(g: &Geometry, size: [u32; 2], turns: u32) -> Result<Arc<[u8]>, String> {
+    let image = picture_rgba(g, size, turns)?;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(image).write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    Ok(png.into_inner().into())
+}
+
+pub(crate) fn picture_rgba(g: &Geometry, size: [u32; 2], turns: u32) -> Result<image::RgbaImage, String> {
     let (width, height) = (size[0].clamp(16, PICTURE_MAX[0]), size[1].clamp(16, PICTURE_MAX[1]));
     let pixels = (width as usize).checked_mul(height as usize).ok_or("The picture is too large")?;
     let bytes = pixels.checked_mul(4).ok_or("The picture is too large")?;
@@ -290,10 +314,7 @@ pub fn picture(g: &Geometry, size: [u32; 2], turns: u32) -> Result<Arc<[u8]>, St
             }
         }
     }
-    let image = image::RgbaImage::from_raw(width, height, rgba).ok_or("The picture could not be made")?;
-    let mut png = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgba8(image).write_to(&mut png, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    Ok(png.into_inner().into())
+    image::RgbaImage::from_raw(width, height, rgba).ok_or_else(|| "The picture could not be made".to_owned())
 }
 
 /// One mesh picture in an item: its plan, the mesh once built, the turn, the image shown.

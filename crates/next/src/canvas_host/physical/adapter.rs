@@ -131,7 +131,7 @@ pub(super) fn apply(host:&mut Host,s:&mut Session,input:Input,scene:&Scene,snap:
                             && board::corners(&quad,rect).is_some()).then_some((b.placement.clone(),rect))
                     });
                     let (board_id,rect)=destination.filter(|(id,_)|id==&drag.id).ok_or("Release over a column of the same projected board.")?;
-                    board::refresh(&host.adder,s,scene);
+                    board::refresh(&host.adder,s,scene,snap);
                     let board=s.boards.get(&(surf,board_id)).ok_or("The board is no longer projected.")?;
                     let column=board.column(rect,point.local).ok_or("Release over a column of this board.")?;
                     if s.released(){return Err("The installation was closed.".into())}

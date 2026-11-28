@@ -1,6 +1,7 @@
 //! Project only rows the assigned Kanban actually placed. The preview and the
 //! camera gesture share the same bounded layout, in calibrated surface space.
 use super::*;
+use lince_content::reactive::RtExt;
 use engine::{actions::Action, area_transition::{RecordChanges, TransitionPreview}};
 use lince_components::kanban::{COLUMNS, column_rules};
 use std::sync::mpsc;
@@ -8,18 +9,43 @@ use std::sync::mpsc;
 pub(crate) struct Read {
     pub workspace: Pid,
     pub placements: BTreeMap<Pid, String>,
-    reply: mpsc::Sender<BTreeMap<String, Board>>,
+    boards: BTreeSet<String>,
+    reply: mpsc::Sender<Assigned>,
+}
+
+#[derive(Default)]
+struct Assigned {
+    boards: BTreeMap<String, Board>,
+    owners: BTreeMap<String, ItemId>,
+    sources: BTreeMap<ItemId, mesh::Source>,
 }
 
 impl Read {
     pub(crate) fn answer(self, w: &mut World, owners: Vec<(String, ItemId)>) {
-        let mut boards = BTreeMap::new();
+        let mut assigned = Assigned::default();
         if crate::workspace::active(w) == Some(self.workspace) {
+            let effects = crate::effects::mesh::shown() && w.ext::<crate::store::Placing>()
+                .is_some_and(|p| w.peek(p.workspace.model().settings).is_some_and(|s| s.shader_effects));
             for (id, owner) in owners {
-                if let Some(board) = snapshot(w, owner) { boards.insert(id, board); }
+                if w.cell_source(owner).is_some() || !w.items.contains_key(&owner) { continue; }
+                if self.boards.contains(&id) {
+                    if let Some(board) = snapshot(w, owner) {
+                        if effects {
+                            for card in board.columns.iter().flat_map(|c| &c.cards) {
+                                if let Some(source) = mesh::Source::read(w, card.item) {
+                                    assigned.sources.insert(card.item, source);
+                                }
+                            }
+                        }
+                        assigned.boards.insert(id, board);
+                    }
+                } else if effects && let Some(source) = mesh::Source::read(w, owner) {
+                    assigned.sources.insert(owner, source);
+                    assigned.owners.insert(id, owner);
+                }
             }
         }
-        let _ = self.reply.send(boards);
+        let _ = self.reply.send(assigned);
     }
 }
 
@@ -140,31 +166,47 @@ fn snapshot(w: &World, owner: ItemId) -> Option<Board> {
 
 pub(super) type Boards = BTreeMap<(String,String), Board>;
 
-pub(super) fn refresh(adder: &Adder, s: &mut Session, scene: &Scene) {
-    s.boards.clear();
-    if s.model.blanked || (s.pattern.is_some() && s.outputs.values().all(|o|o.pattern)) || s.released() {return}
-    let assigned: BTreeSet<_> = s.bindings.iter()
-        .filter(|b| s.model.surface(&b.surface,s.ws).is_ok_and(|surface|s.model.connections.contains_key(&surface.projector)))
-        .map(|b|b.placement.as_str()).collect();
-    if assigned.is_empty() {return}
-    let placements: BTreeMap<_,_> = scene.placements.values()
-        .filter(|p|p.workspace == s.workspace && matches!(&p.content,lince_scene::Content::Native{kind} if &**kind=="kanban")
-            && !crate::canvas_host::snapshot::protected(scene,p))
-        .filter_map(|p| {let id=placement_id(scene,p.pid); assigned.contains(id.as_str()).then_some((p.pid,id))}).collect();
-    if placements.is_empty() {return}
+fn assigned(adder: &Adder, s: &Session, scene: &Scene, snap: &api::Snapshot) -> Option<Assigned> {
+    if s.model.blanked || s.watch.is_none() || s.released() {return None}
+    let visible: BTreeSet<_> = s.bindings.iter().filter_map(|b| {
+        let surface = s.model.surface(&b.surface,s.ws).ok()?;
+        if !s.model.connections.contains_key(&surface.projector) ||
+            s.pattern.is_some() && s.outputs.get(&surface.id).is_none_or(|o|o.pattern) {return None}
+        let p = snap.placements.iter().find(|p| p.workspace == s.ws && p.id == b.placement)?;
+        let (pose,_,room) = surface_pose(p,snap);
+        (room == b.room && corners(&surface.projector_quad,b.rect(&pose)).is_some()).then_some(b.placement.as_str())
+    }).collect();
+    let mut boards = BTreeSet::new();
+    let mut placements = BTreeMap::new();
+    for p in scene.placements.values().filter(|p| p.workspace == s.workspace && !crate::canvas_host::snapshot::protected(scene,p)) {
+        let id = placement_id(scene,p.pid);
+        if !visible.contains(id.as_str()) {continue}
+        if matches!(&p.content,lince_scene::Content::Native{kind} if &**kind=="kanban") { boards.insert(id.clone()); }
+        placements.insert(p.pid,id);
+    }
+    if placements.is_empty() {return None}
     let (reply, rx) = mpsc::channel();
-    if !adder.physical_boards(Read {workspace:s.workspace, placements, reply}) {return}
-    let Ok(boards) = rx.recv_timeout(Duration::from_secs(1)) else {return};
+    if !adder.physical_boards(Read {workspace:s.workspace, placements, boards, reply}) {return None}
+    rx.recv_timeout(Duration::from_secs(1)).ok()
+}
+
+pub(super) fn refresh(adder: &Adder, s: &mut Session, scene: &Scene, snap: &api::Snapshot) {
+    let Assigned {boards, owners, mut sources} = assigned(adder,s,scene,snap).unwrap_or_default();
+    let mut visible: BTreeSet<ItemId> = owners.values().copied().collect();
     let mut budgets = BTreeMap::new();
+    s.boards.clear();
     for b in &s.bindings {
         let Some(mut board) = boards.get(&b.placement).cloned() else {continue};
         let budget = budgets.entry(&b.surface).or_insert(64usize);
         for column in &mut board.columns {
             column.cards.truncate(*budget);
             *budget -= column.cards.len();
+            visible.extend(column.cards.iter().map(|c|c.item));
         }
         s.boards.insert((b.surface.clone(),b.placement.clone()),board);
     }
+    sources.retain(|item,_| visible.contains(item));
+    s.images.update(owners,sources);
 }
 
 type Rect = [f64;4];
@@ -189,18 +231,19 @@ fn card_rect([x,y,w,h]:Rect,index:usize)->Rect {
 }
 
 impl Board {
-    pub(super) fn project(&self, rect:Rect, quad:&model::Quad, surface:&mut projection::Surface, captions:&mut Vec<String>) {
+    pub(super) fn project(&self, rect:Rect, quad:&model::Quad, surface:&mut projection::Surface, captions:&mut Vec<String>, images:&mesh::Cache, meters:[f64;2]) {
         let owner=surface.bounds.len()-1;
         for (i,col) in self.columns.iter().enumerate() {
             let region=column_rect(rect,i);
             let Some(points)=corners(quad,region) else {continue};
             let name=format!("{} ({})",COLUMNS[i].0,col.total);
-            surface.parts.push(projection::Part {owner, points, card:false, caption:name.clone()});
+            surface.parts.push(projection::Part {owner, points, card:false, image:None, caption:name.clone()});
             let mut titles=Vec::new();
             for (j,card) in col.cards.iter().enumerate() {
-                let Some(points)=corners(quad,card_rect(region,j)) else {continue};
+                let rect=card_rect(region,j);
+                let Some(points)=corners(quad,rect) else {continue};
                 let caption=if card.head.is_empty(){card.uid.clone()}else{card.head.clone()};
-                surface.parts.push(projection::Part {owner,points,card:true,caption:format!("{}\nQuantity: {}",caption,card.quantity)});
+                surface.parts.push(projection::Part {owner,points,card:true,image:images.tile(card.item,rect,meters,true),caption:format!("{}\nQuantity: {}",caption,card.quantity)});
                 titles.push(caption);
             }
             if col.total>titles.len(){titles.push(format!("{} more",col.total-titles.len()));}

@@ -5,6 +5,7 @@ pub(crate) mod board;
 mod calibration;
 mod inference;
 mod media;
+mod mesh;
 mod panel;
 mod output;
 pub(crate) use output::Display;
@@ -37,6 +38,7 @@ struct Drag{id:String,room:Option<String>,position:[f64;2],local:[f64;2],span:[f
 pub(super) struct Session{
     model:model::Runtime,bindings:Vec<Binding>,owner:Pid,ws:u64,workspace:Pid,
     boards:board::Boards,
+    images:mesh::Cache,
     outputs:BTreeMap<String,output::Output>,
     output_error:Option<String>,
     saved_source:Option<Text>,
@@ -56,6 +58,7 @@ impl Session{
         self.turns.clear();
         self.frames.clear();
         self.boards.clear();
+        self.images = Default::default();
         self.drags.clear();
         self.receipts.clear();
         self.pattern=None;
@@ -106,7 +109,7 @@ pub(super) fn handle(host:&mut Host,req:Request){
         let snapshot=snapshot::capture(&scene,&index,&view)?;
         let mut session=match host.physical.remove(&ws){Some(session)=>session,None=>{
             let saved:Saved=setting(&scene,ws,SAVED).map(serde_json::from_str).transpose().map_err(|e|e.to_string())?.unwrap_or_default();
-            Session{model:model::Runtime::new(saved.configuration)?,bindings:saved.bindings,owner:owner.pid,ws:ws_id,workspace:ws,saved_source:setting(&scene,ws,SAVED).map(Text::from),output_error:None,outputs:Default::default(),boards:Default::default(),pattern:None,snapshot:None,watch:None,drags:Default::default(),receipts:vec![],frames:Default::default(),endpoints:Default::default(),turns:Default::default()}
+            Session{model:model::Runtime::new(saved.configuration)?,bindings:saved.bindings,owner:owner.pid,ws:ws_id,workspace:ws,saved_source:setting(&scene,ws,SAVED).map(Text::from),output_error:None,outputs:Default::default(),boards:Default::default(),images:Default::default(),pattern:None,snapshot:None,watch:None,drags:Default::default(),receipts:vec![],frames:Default::default(),endpoints:Default::default(),turns:Default::default()}
         }};
         if session.owner!=req.owner{host.physical.insert(ws,session);return Err("Close the installation controls already open in this workspace.".into());}
         let result=session.reload(&scene).and_then(|()|command(host,&mut session,req.op,version,&scene,&snapshot));
@@ -189,7 +192,7 @@ fn command(host:&mut Host,s:&mut Session,op:Op,version:u64,scene:&Scene,snap:&ap
             host.apply_request(api::Request::Mutate{request_id:nucleus::new_uid("request"),expected_revision:rev,mutation:api::Mutation::Undo{receipt:id}},Box::new(||true))?;s.receipts.pop();}
     }
     if s.released(){s.outputs.clear();return Err("The installation controls were closed.".into());}
-    if preview { board::refresh(&host.adder,s,scene); update_preview(&host.cell,s,scene,snap); }
+    if preview { board::refresh(&host.adder,s,scene,snap); update_preview(&host.cell,s,scene,snap); }
     reply.configuration=serde_json::to_string_pretty(&s.model.configuration).map_err(|e|e.to_string())?;
     let requests=s.model.requests.values().map(|r|format!("{} · {:?}{}",r.id,r.status,r.result.as_ref().map(|t|format!(" · {t}")).unwrap_or_default())).collect::<Vec<_>>().join("\n");
     reply.status=format!("{} connected · {} projector windows · {} assigned · {} observations{}{}",s.model.connections.len(),s.outputs.len(),s.bindings.len(),s.model.observations.len(),if requests.is_empty(){""}else{"\n"},requests);
@@ -222,6 +225,7 @@ fn projected(cell:&cell::CellRuntime,s:&Session,scene:&Scene,snap:&api::Snapshot
     if !s.model.blanked{
         for surface in s.model.configuration.surfaces.iter().filter(|su|su.workspace==s.ws && s.model.connections.contains_key(&su.projector)){
             let canvas=surfaces.entry(surface.id.clone()).or_default();
+            canvas.quad=surface.projector_quad;
             canvas.pointers.extend(s.model.pointers.values().filter(|p|p.surface==surface.id).filter_map(|p|surface.projector_quad.map(p.local,false).ok()));
         }
     }
@@ -233,13 +237,17 @@ fn projected(cell:&cell::CellRuntime,s:&Session,scene:&Scene,snap:&api::Snapshot
         let [x,y,w,h]=b.rect(&point);
         if let Some(points)=board::corners(&surface.projector_quad,[x,y,w,h]){
             let canvas=surfaces.entry(surface.id.clone()).or_default();
+            if let Some(tile) = s.images.owners.get(&p.id)
+                .and_then(|&item| s.images.tile(item,[x,y,w,h],surface.size_meters,false)) {
+                canvas.images.insert(canvas.bounds.len(),tile);
+            }
             canvas.bounds.push(points);
             if s.outputs.get(&surface.id).is_some_and(|output| !output.pattern) {
                 canvas.labels.push(output::caption(cell,scene,s,surface,p));
             }
             frame.captions.push(format!("{} · {} · {:.2?}",surface.name,p.id,points));
             if let Some(board)=s.boards.get(&(surface.id.clone(),p.id.clone())) {
-                board.project([x,y,w,h],&surface.projector_quad,canvas,&mut frame.captions);
+                board.project([x,y,w,h],&surface.projector_quad,canvas,&mut frame.captions,&s.images,surface.size_meters);
             }
         }
     }}
@@ -267,7 +275,7 @@ pub(super) fn tick(host:&mut Host){
             }).ok().map(|snap|(version,Arc::new(snap)));
         }
         let snapshot=s.snapshot.as_ref().map(|(_,snap)|snap.clone());
-        if let Some(snap)=snapshot {board::refresh(&host.adder,s,&scene);update_preview(&cell,s,&scene,&snap);}
-        else {s.outputs.clear();if let Some(watch)=&mut s.watch {watch.present(Default::default());}}
+        if let Some(snap)=snapshot {board::refresh(&host.adder,s,&scene,&snap);update_preview(&cell,s,&scene,&snap);}
+        else {s.outputs.clear();s.images=Default::default();if let Some(watch)=&mut s.watch {watch.present(Default::default());}}
     }
 }

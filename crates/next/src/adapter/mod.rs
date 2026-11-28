@@ -13,6 +13,7 @@ mod actions;
 pub mod areas;
 pub mod boards;
 pub mod computed;
+pub(crate) mod kanban;
 pub mod effects;
 pub mod spaces;
 mod files;
@@ -540,6 +541,13 @@ impl Adapter {
                 // Life's queries: a Time Castle's schedule, a stopwatch's Record, the Karma rules.
                 if let Some(q) = lince_tools_life::queries::parse(&query) {
                     self.computed_subscribe(sub, Arc::new(life::Computed(q)), &demand);
+                    return;
+                }
+                if let Some(filter) = kanban::Filter::parse(&query) {
+                    match filter {
+                        Ok(filter) => self.computed_subscribe(sub, Arc::new(filter), &demand),
+                        Err(reason) => self.emit(Body::Closed { sub, reason: reason.into() }),
+                    }
                     return;
                 }
                 if let Some(q) = spaces::shader::query(&query) {

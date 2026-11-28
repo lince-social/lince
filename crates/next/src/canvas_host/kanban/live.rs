@@ -7,13 +7,44 @@ use lince_controls::look;
 use std::{cell::RefCell,rc::{Rc,Weak}};
 
 type Records=BTreeSet<u64>;
+#[derive(Clone,PartialEq)]
+struct Column {
+    id:String,
+    records:Option<Arc<Records>>,
+    placed:bool,
+}
 #[derive(Clone,Default,PartialEq)]
 struct Members{
     source:bool,
+    at_source:bool,
     targets:Option<Vec<String>>,
     placements:BTreeMap<usize,ItemId>,
-    columns:BTreeMap<usize,(String,Option<Arc<Records>>)>,
+    columns:BTreeMap<usize,Column>,
 }
+/// Each version has its own subscription ID. Late replies from a replaced
+/// source query or removed filter cannot become this column's membership.
+#[derive(Default)]
+struct ColumnFeed(Option<(Arc<str>,SubId)>);
+
+impl ColumnFeed {
+    fn records(&mut self,w:&mut World,item:ItemId,query:Option<Arc<str>>)->Option<Arc<Records>> {
+        if self.0.as_ref().map(|(text,_)|text)!=query.as_ref() {
+            if let Some((_,id))=self.0.take(){w.unsubscribe(id);}
+            if let Some(text)=query {
+                let id=w.own_sub();
+                w.untrack(|w|w.hold_query(item,id,text.clone(),crate::bus::everything()));
+                self.0=Some((text,id));
+            }
+        }
+        let (query,sub)=self.0.as_ref()?;
+        let keys=w.sub_keys(*sub);
+        let feed=w.store.subs.get(sub)?;
+        if feed.rev==0 || feed.query!=*query || feed.owner!=Some(item) || feed.closed.is_some()
+            || feed.paused || feed.catching_up || feed.reissued {return None}
+        Some(Arc::new(keys.iter().filter_map(|k|feed.records.get(k).copied()).collect()))
+    }
+}
+
 struct Live{
     feed:Signal<Option<(ItemId,SubId)>>,
     members:Signal<Members>,
@@ -33,10 +64,14 @@ pub(super) fn board_item(w:&World, pid:Pid)->Option<ItemId>{
 }
 fn selected(m:&Members,record:u64)->Option<usize>{
     if !m.source{return None;}
-    let matches=|records:&Option<Arc<Records>>|records.as_ref().is_none_or(|rows|rows.contains(&record));
-    match &m.targets{
-        Some(ids)=>ids.iter().find_map(|id|m.columns.iter().find(|(_, (target,rows))|target==id&&matches(rows)).map(|(slot,_)|*slot)),
-        None=>m.columns.iter().find(|(_,(_,rows))|matches(rows)).map(|(slot,_)|*slot),
+    if m.at_source{return Some(0)}
+    let mut chosen:Option<(usize,&str)>=None;
+    for (&slot,col) in &m.columns {
+        if m.targets.as_ref().is_some_and(|ids|!ids.contains(&col.id)){continue}
+        let records=col.records.as_ref()?;
+        if records.contains(&record) && chosen.is_none_or(|(_,id)|col.id.as_str()<id) {
+            chosen=Some((slot,col.id.as_str()));
+        }
     }
 }
 fn saved<'a>(n:&'a NewItem,key:&str)->Option<&'a Value>{n.settings.iter().find(|(k,_)|k.as_ref()==key).map(|(_,v)|v)}
@@ -107,20 +142,39 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
     if slot>0 && !spatial && remote::boundary(n)==(false,false) && !n.settings.iter().any(|(k,_)|k.as_ref()==crate::practice::KEY) {
         w.within(scope, |w| super::gesture::attach(w,item,*owner,n.placement.pid,ws));
     }
-    let filter_sub=w.own_sub();
     w.within(scope,|w|{
         let s=shared.clone();
         let mut registered=w.peek(s.members).unwrap_or_default();registered.placements.insert(slot,item);w.set(s.members,registered);
         if slot==0{
             let targets=cfg["protein"]["spawn_targets"].as_array().filter(|ids|!ids.is_empty()).map(|ids|ids.iter().filter_map(Json::as_str).map(str::to_owned).collect::<Vec<_>>());
+            let at_source=cfg["protein"]["placement"]=="Source";
             let enabled=cfg["protein"]["enabled"]!=false;
-            w.effect(move|w|{let active=w.with(entry.spec,|s|s.enabled)&&enabled&&!spatial;let mut m=w.peek(s.members).unwrap_or_default();m.source=active;m.targets=targets.clone();w.set(s.members,m);});
+            w.effect(move|w|{let active=w.with(entry.spec,|s|s.enabled)&&enabled;let mut m=w.peek(s.members).unwrap_or_default();m.source=active;m.at_source=at_source;m.targets=targets.clone();w.set(s.members,m);});
         }else{
+            let rules=serde_json::from_value::<Vec<nucleus::property_rule::PropertyRule>>(cfg["rules"].clone()).unwrap_or_default();
+            let all=cfg["match_all"]==true;
+            let filter_enabled=cfg.get("filter").is_none_or(|f|f["enabled"]!=false);
+            let mut feed=ColumnFeed::default();
             w.effect(move|w|{
                 let spec=w.get(entry.spec);
-                if !remote_filter && !spec.filter.is_empty(){let query=spec.filter.clone();w.untrack(|w|w.hold_query(item,filter_sub,query,crate::bus::everything()));}
-                let rows=(!spec.filter.is_empty()).then(||Arc::new(w.sub_keys(filter_sub).iter().map(|k|w.sub_record(filter_sub,*k).unwrap_or(*k)).collect::<Records>()));
-                let mut m=w.peek(s.members).unwrap_or_default();if spec.enabled&&!spatial&&!remote_filter{m.columns.insert(slot,(id.clone(),rows));}else{m.columns.remove(&slot);}w.set(s.members,m);
+                let active=spec.enabled && !remote_filter && filter_enabled;
+                let uses_rules=active && spec.filter.trim().is_empty() && !rules.is_empty();
+                let query=if uses_rules {
+                    w.get(s.feed).and_then(|(_,sub)|{
+                        let _=w.sub_keys(sub);
+                        let source=&w.store.subs.get(&sub)?.query;
+                        Some(crate::adapter::kanban::spec(source,all,&rules).into())
+                    })
+                }else{
+                    (active && !spec.filter.trim().is_empty()).then(||spec.filter.clone())
+                };
+                let waiting=uses_rules || query.is_some();
+                let records=feed.records(w,item,query).or_else(||(!waiting).then(||Arc::new(Records::new())));
+                let mut m=w.peek(s.members).unwrap_or_default();
+                if spec.enabled && !remote_filter {
+                    m.columns.insert(slot,Column{id:id.clone(),records,placed:!spatial});
+                }else{m.columns.remove(&slot);}
+                w.set(s.members,m);
             });
         }
         let s=shared.clone();w.on_cleanup(move|w|{let mut m=w.peek(s.members).unwrap_or_default();if m.placements.get(&slot)!=Some(&item){return;}m.placements.remove(&slot);if slot==0{m.source=false;}else{m.columns.remove(&slot);}w.set(s.members,m);});
@@ -141,7 +195,7 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
             if !spatial && m.source && let Some((_,sub))=feed{
                 for key in w.sub_keys(sub){
                     let record=w.sub_record(sub,key).unwrap_or(key);
-                    if selected(&m,record).unwrap_or(0)!=slot{continue;}
+                    if selected(&m,record)!=Some(slot){continue;}
                     let order=now.len() as u32;now.insert(key,order);
                     if let Some(old)=prior.get(&key){if *old!=order{moved.push((key,order,[u32::MAX;2]));}}
                     else{spawned.push(SpawnRow{key,record,order,group:[u32::MAX;2],size:[width,220.],title:head.map_or_else(||"Task".into(),|h|w.store.peek(record,h).display()),colour:w.theme().colour(look::PANEL)});}
@@ -177,12 +231,12 @@ pub(crate) fn projected(w:&World,board:ItemId)->Option<ProjectedBoard>{
     let mut columns=Vec::with_capacity(7);
     for slot in 1..8{
         let item=*members.placements.get(&slot)?;
-        let active=members.source&&members.columns.contains_key(&slot);
+        let active=members.source&&members.columns.get(&slot).is_some_and(|c|c.placed);
         columns.push(ProjectedColumn{item,active,records:Vec::new()});
     }
     for key in &rows.keys{
         let record=rows.records.get(key).copied().unwrap_or(*key);
-        if let Some(slot)=selected(&members,record){columns[slot-1].records.push(*key);}
+        if let Some(slot)=selected(&members,record).and_then(|slot|slot.checked_sub(1)){columns[slot].records.push(*key);}
     }
     Some(ProjectedBoard{source,sub,query:rows.query.clone(),columns})
 }

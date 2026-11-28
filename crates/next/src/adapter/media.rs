@@ -77,7 +77,10 @@ impl Service {
                     Ok(lince_av::audio::Clip { rate: clip.rate, samples: clip.samples.into() })
                 }).await?;
                 if !physical {
+                    let started=Reply::new(lince_tools_media::practice::PlaybackStarted);
+                    ctx.progress(crate::bus::Progress {partial:Some(started.clone()),note:Some("Playing recording".into()),..Default::default()});
                     tokio::time::sleep(std::time::Duration::from_secs_f64(clip.seconds())).await;
+                    return Ok(Some(started));
                 } else {
                     let (tx, rx) = tokio::sync::oneshot::channel();
                     let handle = devices::audio()?.mixer().play(clip, gain, Some(Box::new(move |_| { let _ = tx.send(()); }))).map_err(|e| e.to_string())?;

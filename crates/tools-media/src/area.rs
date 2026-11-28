@@ -1,12 +1,13 @@
 //! Choosing the recordings an Area plays at its boundary.
+use crate::practice::{self,Ticket,PlaybackStarted};
 use crate::{Library, Request, request};
 use lince_content::{reactive::{RtExt, Signal}, rows::NodeIdx, runs::RunState, style::{LayoutStyle, Sizing}, vocab::ItemId, world::World};
 use lince_controls::look;
 use std::{rc::Rc, sync::Arc};
 
 #[derive(Clone, PartialEq)]
-pub struct Sounds { pub enter: Arc<str>, pub leave: Arc<str>, pub gain: f32 }
-impl Default for Sounds { fn default() -> Self { Self { enter: "".into(), leave: "".into(), gain: 0.7 } } }
+pub struct Sounds { pub enabled:bool, pub enter: Arc<str>, pub leave: Arc<str>, pub gain: f32 }
+impl Default for Sounds { fn default() -> Self { Self { enabled:false, enter: "".into(), leave: "".into(), gain: 0.7 } } }
 
 pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Sounds>) {
     let paths: Signal<Vec<String>> = w.signal(Vec::new());
@@ -23,6 +24,12 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Soun
     });
     (refresh)(w);
     look::heading(w, parent, "Boundary sounds");
+    look::bound_button(w,parent,"Enable boundary sounds",move|w|if w.get(state).enabled {"Disable boundary sounds"} else {"Enable boundary sounds"}.into(),move|w|{
+        let mut sounds=w.get(state);let enable=!sounds.enabled;
+        if enable && !w.operation_allowed(practice::ENABLE){return;}
+        sounds.enabled=enable;w.set(state,sounds);
+        if enable && let Some(ticket)=Ticket::for_item(w,item){ticket.report(w,practice::ENABLE);}
+    });
     look::button(w, parent, "Refresh recordings", move |w| refresh(w));
     for enter in [true, false] {
         let name = if enter { "Enter" } else { "Leave" };
@@ -35,10 +42,13 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Soun
         look::button(w, row, "Silence", move |w| {
             let mut s = w.get(state); if enter { s.enter = "".into() } else { s.leave = "".into() } w.set(state, s);
         });
-        look::button(w, row, "Preview", move |w| {
+        look::button(w, row, if enter {"Preview enter sound"} else {"Preview leave sound"}, move |w| {
             let s = w.get(state);
             let path = if enter { s.enter } else { s.leave };
-            if !path.is_empty() { preview(w, item, &path, s.gain, note); }
+            if s.enabled && !path.is_empty() && w.operation_allowed(practice::PREVIEW) {
+                let ticket=(enter && path.as_ref()==practice::SAMPLE).then(||Ticket::for_item(w,item)).flatten();
+                play(w,item,&path,s.gain,note,ticket);
+            }
         });
         let find = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.)), "Find a recording", "", 180);
         let list = look::column(w, parent, 2.);
@@ -47,10 +57,15 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Soun
             w.get(paths).into_iter().filter(|p| p.to_ascii_lowercase().contains(&q)).take(8).collect()
         }, move |w, list, path: &String| {
             let chosen = Arc::<str>::from(path.as_str());
-            look::button(w, list, path, move |w| {
+            let label=format!("Assign {} sound · {path}",if enter {"enter"} else {"leave"});
+            look::button(w, list, &label, move |w| {
+                if !w.operation_allowed(practice::ASSIGN){return;}
                 let mut s = w.get(state);
+                if !s.enabled { w.set(note,"Enable boundary sounds first".into());return;}
+                if (if enter { &s.enter }else{&s.leave })==&chosen{return;}
                 if enter { s.enter = chosen.clone(); } else { s.leave = chosen.clone(); }
                 w.set(state, s);
+                if enter && chosen.as_ref()==practice::SAMPLE && let Some(ticket)=Ticket::for_item(w,item){ticket.report(w,practice::ASSIGN);}
             })
         });
     }
@@ -63,8 +78,14 @@ pub fn controls(w: &mut World, parent: NodeIdx, item: ItemId, state: Signal<Soun
 }
 
 pub fn preview(w: &mut World, item: ItemId, path: &str, gain: f32, note: Signal<Arc<str>>) {
+    play(w,item,path,gain,note,None);
+}
+fn play(w:&mut World,item:ItemId,path:&str,gain:f32,note:Signal<Arc<str>>,ticket:Option<Ticket>){
     let id = request(w, item, Request::Preview { path: path.to_owned(), gain, effects: None });
     w.on_run_end(id, move |w, end| {
+        if matches!(end,RunState::Done(Some(r)) if r.get::<PlaybackStarted>().is_some()) && let Some(ticket)=ticket {
+            ticket.report(w,practice::PREVIEW);
+        }
         if let RunState::Failed(e) = end && w.rt.signal_alive(note.id) { w.set(note, e.clone()); }
         w.forget_run(id);
     });

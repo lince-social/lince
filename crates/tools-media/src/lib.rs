@@ -4,6 +4,7 @@ pub mod recorder;
 pub mod video;
 pub mod speech;
 pub mod area;
+pub mod practice;
 pub mod calls;
 
 use lince_content::{bus::MutationId, vocab::ItemId, world::World};

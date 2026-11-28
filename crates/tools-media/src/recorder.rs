@@ -1,3 +1,4 @@
+use crate::practice::{self,Ticket,PlaybackStarted};
 use crate::{dsp::{Distortion, Effects}, Finish, Library, Request, request};
 use lince_content::{
     bus::MutationId, reactive::{RtExt, Signal}, rows::NodeIdx, runs::RunState,
@@ -5,7 +6,7 @@ use lince_content::{
 };
 use lince_controls::look;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, rc::Rc, sync::Arc};
+use std::{cell::{Cell,RefCell},collections::BTreeMap, rc::Rc, sync::Arc};
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -22,6 +23,9 @@ pub struct Panel {
     status: Signal<Arc<str>>,
     recording: Signal<Option<MutationId>>,
     playing: Signal<Option<MutationId>>,
+    practice_play:RefCell<Option<(MutationId,Ticket)>>,
+    acknowledged:Cell<Option<MutationId>>,
+    stop_requested:Cell<Option<MutationId>>,
 }
 
 impl Panel {
@@ -29,7 +33,15 @@ impl Panel {
         saved.name = saved.name.chars().take(180).collect();
         saved.effects.retain(|k, v| k.len() <= 200 && v.valid());
         let panel = Rc::new(Self { item, settings: w.signal(saved), paths: w.signal(Arc::from([])),
-            status: w.signal("Ready · up to 120 seconds".into()), recording: w.signal(None), playing: w.signal(None) });
+            status: w.signal("Ready · up to 120 seconds".into()), recording: w.signal(None), playing: w.signal(None),practice_play:Default::default(),
+            acknowledged:Cell::new(None),stop_requested:Cell::new(None) });
+        let p=panel.clone();
+        w.effect(move |w| {
+            if let Some(id)=w.get(p.playing) &&
+                w.run_state(id).and_then(|s|s.progress()?.partial.clone()).is_some_and(|r|r.get::<PlaybackStarted>().is_some()){
+                w.untrack(|w|p.started(w,id));
+            }
+        });
         panel.send(w, Request::Library);
         panel
     }
@@ -46,18 +58,40 @@ impl Panel {
         });
     }
 
+    fn started(&self,w:&mut World,id:MutationId) {
+        if self.acknowledged.get()==Some(id){return;}
+        if let Some((current,ticket))=self.practice_play.borrow().as_ref() && *current==id {
+            self.acknowledged.set(Some(id));ticket.report(w,practice::PLAY);
+        }
+    }
+
     fn send(self: &Rc<Self>, w: &mut World, op: Request) {
         let recording = matches!(op, Request::Record { .. });
         let playing = matches!(op, Request::Preview { .. });
+        if playing && !w.operation_allowed(practice::PLAY){return;}
+        let sample=matches!(&op,Request::Preview{path,effects:None,..} if path==practice::SAMPLE);
         if recording && w.get(self.recording).is_some() { return; }
         if playing && let Some(id) = w.get(self.playing) { w.forget_run(id); }
         let id = request(w, self.item, op);
         if recording { w.set(self.recording, Some(id)); }
-        if playing { w.set(self.playing, Some(id)); w.set(self.status, "Playing recording".into()); }
+        if playing {
+            self.practice_play.replace(if sample {Ticket::for_item(w,self.item).map(|t|(id,t))} else {None});
+            self.stop_requested.set(None);
+            w.set(self.playing, Some(id)); w.set(self.status, "Playing recording".into()); }
         let panel = self.clone();
         w.on_run_end(id, move |w, state| {
             if recording { w.set(panel.recording, None); }
-            if playing { w.set(panel.playing, None); }
+            if playing {
+                if w.peek(panel.playing)!=Some(Some(id)) {w.forget_run(id);return;}
+                if state.reply().is_some_and(|r|r.get::<PlaybackStarted>().is_some()){
+                    panel.started(w,id);
+                    if matches!(state,RunState::Stopped(_)) && panel.stop_requested.get()==Some(id)
+                        && let Some((current,ticket))=panel.practice_play.borrow().as_ref() && *current==id {
+                        ticket.report(w,practice::STOP);
+                    }
+                }
+                panel.practice_play.take();panel.stop_requested.set(None);w.set(panel.playing,None);
+            }
             if let Some(list) = state.reply().and_then(|r| r.get::<Library>()) {
                 w.set(panel.paths, Arc::from(list.paths.as_slice()));
                 if let Some(selected) = &list.selected {
@@ -177,8 +211,12 @@ impl Panel {
                 panel.send(w, op);
             });
         }
-        let playing = self.playing;
-        look::button(w, row, "Stop playback", move |w| if let Some(id) = w.get(playing) { w.stop(id); });
+        let p=self.clone();
+        look::button(w,row,"Stop playback",move |w| {
+            if w.operation_allowed(practice::STOP) && let Some(id)=w.get(p.playing) && matches!(w.run_state(id),Some(RunState::Running(_))) {
+                p.stop_requested.set(Some(id));w.stop(id);
+            }
+        });
     }
 
     pub fn builder(self: &Rc<Self>) -> Builder {

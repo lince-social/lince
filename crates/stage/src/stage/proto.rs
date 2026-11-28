@@ -54,6 +54,10 @@ pub enum SurfaceCtl {
     Formats { reply: mpsc::Sender<DmabufFormats> },
     /// What the Stage holds for a surface.
     Probe { surface: u64, reply: mpsc::Sender<Option<crate::stage::SurfaceProbe>> },
+    /// What the Stage holds for the media stream of image slot `slot` (`Stage::stream_probe`).
+    StreamProbe { slot: u32, reply: mpsc::Sender<Option<crate::stage::media::StreamProbe>> },
+    /// The device was lost, as a frame's copy would report it: every media stream ends.
+    StreamsLost,
     /// `Stage::import_capture_dmabuf`.
     ImportCaptureDmabuf { buffer: u64, desc: DmabufDesc, reply: Option<mpsc::Sender<Result<(), ImportError>>> },
     /// `Stage::capture`.

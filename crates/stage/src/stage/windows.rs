@@ -334,6 +334,8 @@ pub(crate) struct Surfaces {
     pub(crate) images: super::images::Images,
     /// Capture of outputs and windows (`stage::capture`).
     pub(crate) captures: super::capture::Captures,
+    /// Media streams shown in image slots (`stage::media`).
+    pub(crate) media: super::media::Streams,
     /// The DRM render node for programs' syncobjs, opened at the first explicit commit.
     drm: Option<crate::gpu::syncobj::DrmSync>,
     /// Programs' timelines imported into `drm` once each, by the address of the `Arc` the
@@ -595,7 +597,7 @@ impl Surfaces {
     /// One of the Stage's own workers (shared-memory copies, pictures, capture writes) has
     /// results the Stage has not taken yet. Part of the loop's re-check after arming its wake.
     pub(crate) fn has_mail(&self) -> bool {
-        self.upload_rx.as_ref().is_some_and(|rx| !rx.is_empty()) || self.images.has_mail() || self.captures.has_mail()
+        self.upload_rx.as_ref().is_some_and(|rx| !rx.is_empty()) || self.images.has_mail() || self.captures.has_mail() || self.media.has_mail()
     }
 
     /// The window a surface belongs to.
@@ -714,17 +716,19 @@ impl Surfaces {
             s.busy = Some((serial, mem));
             self.reading.push(id);
         }
+        self.media.record(enc, serial)?;
         enc.acquire_foreign(foreign)
     }
 
     /// Whether a frame has shared-memory rows to copy into textures.
     pub(crate) fn has_copies(&self) -> bool {
-        !self.copying.is_empty()
+        !self.copying.is_empty() || self.media.has_copies()
     }
 
     /// A frame that recorded copies was abandoned before submission: its copies go back to be
     /// recorded by the next frame (the GPU never ran them).
     pub(crate) fn requeue_uploads(&mut self, serial: u64) {
+        self.media.requeue(serial);
         let Surfaces { surfaces, copying, reading, .. } = self;
         reading.retain(|id| {
             let Some(s) = surfaces.get_mut(id) else {
@@ -744,6 +748,7 @@ impl Surfaces {
 
     /// With no GPU: the copies "happen" at once; the upload buffers are busy until `serial`.
     pub(crate) fn record_uploads_null(&mut self, serial: u64) {
+        self.media.record_null(serial);
         for id in std::mem::take(&mut self.copying) {
             if let Some(s) = self.surfaces.get_mut(&id)
                 && let Some((_, mem)) = s.copies.take()
@@ -1315,6 +1320,7 @@ impl<H: Host> Stage<H> {
     /// A wake fired on output `o`: a held-back timed commit due by the frame after next makes the
     /// output compose, and its latch admits it when its frame comes (S-10).
     pub(crate) fn timed_wake(&mut self, o: usize, now: Ns) {
+        self.media_wake(o, now);
         if self.surfaces.queued.is_empty() {
             return;
         }
@@ -1554,6 +1560,10 @@ impl<H: Host> Stage<H> {
             C::Probe { surface, reply } => {
                 let _ = reply.send(self.surface_probe(surface));
             }
+            C::StreamProbe { slot, reply } => {
+                let _ = reply.send(self.stream_probe(slot));
+            }
+            C::StreamsLost => self.surfaces.media.lose(),
             C::ImportCaptureDmabuf { buffer, desc, reply } => {
                 let r = self.import_capture_dmabuf(buffer, &desc);
                 if let Some(tx) = reply {
@@ -1786,7 +1796,7 @@ impl<H: Host> Stage<H> {
     /// Copies the worker finished: the shm buffer goes back to its program at once; the GPU copy
     /// and the latch happen at the next compose. Returns whether anything arrived.
     pub(crate) fn on_uploads(&mut self) -> bool {
-        let pictures = self.on_image_results() | self.on_capture_results();
+        let pictures = self.on_image_results() | self.on_capture_results() | self.on_media();
         let mut done = Vec::new();
         if let Some(rx) = self.surfaces.upload_rx.as_mut() {
             while let Some(d) = rx.recv() {
@@ -2289,6 +2299,7 @@ impl<H: Host> Stage<H> {
     pub(crate) fn surfaces_completed(&mut self, serial: u64) {
         self.images_completed(serial);
         self.captures_completed(serial);
+        self.media_completed(serial);
         while self.surfaces.release_points.front().is_some_and(|(f, _)| *f <= serial) {
             if let Some((_, p)) = self.surfaces.release_points.pop_front() {
                 self.signal_release(&p);
@@ -2378,6 +2389,7 @@ impl<H: Host> Stage<H> {
 
     /// Stops the upload worker. Called at shutdown.
     pub(crate) fn stop_surfaces(&mut self) {
+        self.stop_media();
         self.surfaces.upload_tx = None;
         if let Some(j) = self.surfaces.upload_join.take() {
             j.thread().unpark();

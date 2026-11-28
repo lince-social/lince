@@ -16,6 +16,7 @@ pub mod capture;
 pub mod compose;
 pub(crate) mod gfx;
 pub mod images;
+pub mod media;
 pub mod proto;
 pub mod spatial;
 pub(crate) mod windows;
@@ -198,6 +199,8 @@ pub struct StageStatus {
     /// From each landed picture's request to the frame that shows it: the sum and the longest.
     pub images_landing_ns_total: AtomicU64,
     pub images_landing_ns_max: AtomicU64,
+    /// Bytes of frame memory made for media streams and not yet let go (`stage::media`).
+    pub stream_bytes: Arc<AtomicU64>,
     /// Capture events of a Stage with no protocol front end.
     pub capture_events: std::sync::Mutex<Vec<crate::surfaces::CaptureEvent>>,
     /// A thread to unpark whenever `dyn_awake` changes value (a program's rest watch), so it
@@ -1955,6 +1958,7 @@ impl<H: Host> Stage<H> {
                 ShellRequest::Tooltip { item, anchor, node, slot, rect, size, anchored } => self.show_tooltip(item, anchor, node, slot, rect, size, anchored),
                 ShellRequest::Image { slot, width, height, pixels } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
+                ShellRequest::Stream { slot, source } => self.attach_stream(slot, source),
                 ShellRequest::FrameRequest { item } => self.request_frame(item),
                 ShellRequest::Remove { items } => self.remove_items(&items),
                 ShellRequest::Highlight { target } => self.set_highlight(target),

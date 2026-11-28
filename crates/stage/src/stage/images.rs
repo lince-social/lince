@@ -158,7 +158,7 @@ pub(crate) struct Images {
     worker: Option<Worker>,
     next_id: u64,
     /// Chunks that name pictures: arena range → (item, the image slots its prims name).
-    chunks: HashMap<ArenaRange, (ItemId, Box<[u32]>)>,
+    pub(super) chunks: HashMap<ArenaRange, (ItemId, Box<[u32]>)>,
     /// Upload buffers frames in flight still read: (last frame, buffer).
     retire: VecDeque<(u64, UploadMem)>,
     frame: Option<FramePlan>,
@@ -254,7 +254,7 @@ impl Images {
 
 /// The chunks that name `slot`, as (row, item-local bounds). Entries whose chunk is gone (it
 /// was replaced or removed) are forgotten.
-fn chunks_naming(chunks: &mut HashMap<ArenaRange, (ItemId, Box<[u32]>)>, items: &[ItemContent], slot: u32, out: &mut Vec<(Row, Rect)>) {
+pub(super) fn chunks_naming(chunks: &mut HashMap<ArenaRange, (ItemId, Box<[u32]>)>, items: &[ItemContent], slot: u32, out: &mut Vec<(Row, Rect)>) {
     chunks.retain(|range, (item, slots)| {
         let Some(it) = items.get(*item as usize) else {
             return false;
@@ -506,6 +506,8 @@ impl<H: Host> Stage<H> {
     /// `ShellRequest::DropImage`: the slot shows nothing from now on; it comes back to Content
     /// once no frame can sample its texture.
     pub(crate) fn drop_image(&mut self, slot: u32) {
+        // A media stream shown in the slot ends with it (`stage::media`).
+        self.detach_stream(slot);
         self.cancel_image_upload(slot);
         if let Some(s) = self.surfaces.images.slots.remove(&slot)
             && let Some(old) = s.shown
@@ -553,7 +555,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// Damages, on every output, the chunks that name `slot`.
-    fn damage_image_slot(&mut self, slot: u32) {
+    pub(super) fn damage_image_slot(&mut self, slot: u32) {
         let mut damage = Vec::new();
         chunks_naming(&mut self.surfaces.images.chunks, &self.items, slot, &mut damage);
         for (row, bounds) in damage {

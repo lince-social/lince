@@ -160,6 +160,15 @@ the toolbar hide. Test: `elements_null::elements_revealed_by_one_trigger_keep_ea
 pointer on either keeps both past the delay, the keyboard on one keeps the other, and leaving them
 hides both together after the delay).
 
+**Made by the Media workstream (round 1, 27–28 November; main's rulings):** the contract between
+a media thread and the Stage is `crates/wire/src/media.rs` (Media's file: `MediaClock`, `stream()`
+with its `StreamWriter` and `StreamSource`, `FrameMemory`, `Layout`), declared by one line in
+`lib.rs`, and `ShellRequest::Stream { slot, source }` after `DropImage` in `txn.rs`: image slot
+`slot` shows the stream's frames; `DropImage` ends it. In the shared `stage/mod.rs`: `pub mod
+media;`, the arm `ShellRequest::Stream { slot, source } => self.attach_stream(slot, source)` beside
+the `Image` arms, and `StageStatus::stream_bytes`. Nothing in `shell/**`, `input/**`, `host/**` or
+`stage/input.rs`. The rest is in "Media streams" at the end of this file.
+
 ### Building and testing
 
 Inside the development shell, with the shared guard (`07` §3–4):
@@ -447,6 +456,7 @@ program-surface path, program windows in the suite at 60 Hz, then start-up and t
 | **The loop's wake-ups attributed:** `woken_by_host_source`, `host_turns_empty`, `woken_rings_with`; lince-next's record carries every counter (the Program's 2ee940db); `measure.sh programs-next`, `next-wakes.py` | shared `stage/mod.rs`, `scripts/` | a235d138, 926eb88a |
 | **winit's notifier thread gone (DR-87, main's one-off in shell's `host/nested.rs`):** lince-next's wake-ups with Firefox inside 646 → 408 a second, the Stage's 6.9 → 5.8 per program frame | shell's `host/nested.rs` | 926eb88a; measured (below) |
 | **Pictures' level of detail completed (DR-88, main's one-offs in Content and the 3D workstream's `spatial.rs`):** smaller versions after 5 s, JPEG through DCT scaling, a face's projected scale at rest | Content's `image.rs`, `content.rs`; `stage/spatial.rs` | fc76fd71; measured (below) |
+| **Media streams in image slots (the Media workstream, under main's one-off; `crates/av/DECISIONS.md` MD-15–MD-19):** a stream attached to an image slot (`ShellRequest::Stream`) shows the newest frame due on its source's clock at each latch; its frames are copied by `upload_texture` from upload memory the producer filled (one texture per stream, `create_owned`), one damaged rectangle per frame, and the memory returns when the frame completes; nothing shows the slot: nothing is latched, and two seconds later the texture and the memories go | `stage/media.rs` (Media's); one-line hooks in `stage/windows.rs` (`Surfaces::media`, `has_mail`, `record_uploads`, `has_copies`, `requeue_uploads`, `record_uploads_null`, `timed_wake`, `on_uploads`, `surfaces_completed`, `stop_surfaces`, two test arms in `on_surface_ctl`), `stage/compose.rs` (`media_frame` once the views are built), `stage/images.rs` (`chunks`, `chunks_naming`, `damage_image_slot` visible to the module; `drop_image` ends a stream), shared `stage/proto.rs` (`SurfaceCtl::StreamProbe`, `StreamsLost`) | New; `media_null` (7), `media_gpu` on lavapipe with validation and GPU-assisted validation, then on the GPU under the hang watcher; with no stream attached each hook is one branch |
 
 ### Building, testing, measuring
 
@@ -1331,3 +1341,44 @@ watcher (no hang); results in `target/next-world/measure/`:
   shows refusals only for group commands today (Elements').
 - A released cloud keeps its index as an empty record (about 200 bytes) for as long as its World
   lives (DW-13).
+
+## Media streams (the Media workstream, from 27 November)
+
+Moving pictures for native content (`05l` §2 and §11): a media thread per source decodes
+(`crates/av`, its `HANDOFF.md` and `DECISIONS.md` are the place to start), and the Stage shows
+its frames in an image slot. The Stage's part is `src/stage/media.rs`, written and owned by the
+Media workstream, with hooks in render's files made under main's one-off (listed in render's
+table above) and the contract in `crates/wire/src/media.rs`.
+
+**How it works.** `ShellRequest::Stream { slot, source }` attaches a stream to an image slot
+Content allocated; `Image` prims in chunks flagged `HAS_IMAGE` name the slot as they name a
+picture's. When the producer publishes a frame the Stage's wake fires; `on_media` (with the other
+mail) sees a new layout (a texture by `create_owned`, three upload memories granted through the
+exchange) and the frame's time on the source's clock, which gives the vblank it belongs to: the
+output wakes one refresh before it (`media_arm`, `FrameClock::request_wake`), or the chunks
+naming the slot are damaged at once when that is the next vblank. In `compose`, once the views are
+built, `media_frame` judges what shows each stream on that output (an item drawn Live with its box
+on the target) and latches the newest frame due at the frame's presentation time; the frame
+records one `upload_texture` of the damaged rectangle (`Surfaces::record_uploads`), and the memory
+goes back to the producer when the frame completes. Nothing shows the slot: the producer's
+`shown` word says so and nothing is latched; after `REST_NS` (2 s) the stream is put to rest, its
+texture and memories released. `DropImage`, `stop_surfaces` and a copy that reports the device
+lost end streams.
+
+**Tests.** `tests/media_null.rs` (7, the null host, six of them on the virtual clock: the latch by
+the clock with one composed frame per frame latched, one wake for a frame not yet due, hidden and
+at rest, no wake-ups at rest, a new layout, `DropImage`, a lost device and the Stage stopping);
+`tests/media_gpu.rs` (texels exact, a damaged rectangle copied alone, alpha, rest, drop);
+`crates/av/tests/stage_null.rs` (a real GIF through its media thread and the null Stage on one
+virtual clock). Build and run as the other suites, in `target/next-media` with `media` as the
+workstream (`crates/av/scripts/cargo.sh test -p lince-stage --test media_null`); the GPU test
+first through `scripts/lavapipe.sh test <binary>`, then under `tools/hang-watch.sh` with
+`LINCE_STAGE_CACHE_DIR` set.
+
+**Known gaps.** An item wholly behind an opaque window, or a chunk scrolled out of its item's
+clip, still counts as shown (MD-16). A frame's damage redraws the whole chunk that names the
+slot, though only its rectangle is copied. What shows a slot is found through `chunks_naming`
+for each attached stream at each composed frame (a walk over the chunks that name pictures):
+fine for a handful of streams, to be cached if a scene holds many. YUV frames and frames from a
+hardware decoder are not taken (RGB only, as program buffers). Next: the displayed size in the
+`shown` word so producers decode no larger (main's ruling 5), then NV12 with a colour matrix.

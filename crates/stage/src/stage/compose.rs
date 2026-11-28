@@ -506,6 +506,10 @@ impl<H: Host> Stage<H> {
         let t_built_views = now_ns();
         let _ = t_built_views;
 
+        // Media streams (`stage::media`), judged with this frame's views: what shows each on this
+        // output, and the frames due when this frame is presented.
+        self.media_frame(o, t_present);
+
         // 6 + 7. No damage and nothing forced: nothing to draw.
         let continuous = self.continuous(o);
         let quiet = |s: &Self| s.outputs[o].damage.current.is_empty() && !s.text.has_pending() && !s.surfaces.images.wants_frame(o) && !s.surfaces.captures.wants_frame(o);

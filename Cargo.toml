@@ -58,7 +58,6 @@ members = [
     "crates/tools-life",
     "crates/tools-files",
     "crates/tools-insight",
-    "crates/tools-files",
     "crates/tool-hosts",
     "crates/host-drm",
     "crates/av",

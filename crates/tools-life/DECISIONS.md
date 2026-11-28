@@ -237,6 +237,66 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   it is issued again, so the castle no longer keeps its own copy of the last entries; the face still never
   flashes empty when the window slides (the same test).
 
+## Measurements (27 November, round 2)
+
+**Content's time per event** (`examples/measure` on the stage double, the `fast` profile, three runs under the
+lock with `scripts/measure.sh`; quiet by `wait-quiet.sh`, load average 5.5–5.8 falling from 13, package
+79–82 °C, GPU 1–2 % busy; binary built in the shared tree at `939d14c4` with other workstreams' uncommitted
+files recorded beside it). Results in `target/next-life/measure/20261127-234809/`. Median of the three runs'
+medians (their range), the three runs' p90, and the most computations one event ran. The Time Castle's lines are
+round 1's scenarios again (a tick 40.9 µs then; Content has become faster since, and the castle no longer
+copies its entries).
+
+| Event | Content time | p90 | Computations |
+| --- | --- | --- | --- |
+| Time Castle: a tick, moving cursor | 24.4 µs (24.3–27.9) | 28–37 µs | ≤ 12 |
+| Time Castle: a tick, fixed cursor (the face turning) | 77.2 µs (76.3–77.7) | 90–126 µs | ≤ 14 |
+| Time Castle: one entry's time changing | 152.7 µs (152.1–163.8) | 176–248 µs | ≤ 7 |
+| Time Castle: the schedule's answer whole (40 entries) | 201.7 µs (198.6–227.4) | 257–397 µs | ≤ 27 |
+| Time Castle: a press near a band | 2.2 µs (2.1–2.3) | 2–3 µs | ≤ 8 |
+| Time Castle: opening the controls | 110.1 µs (100.6–114.5) | 131–192 µs | ≤ 27 |
+| Karma: a keystroke in a rule's editor, 40 rules (LF-24) | 46.8 µs (46.4–47.7) | 52–72 µs | ≤ 39 (one memo per row that exists) |
+| Karma: opening the Simulation panel | 193.9 µs (193.8–197.0) | 256–306 µs | ≤ 18 |
+| Karma: "Run unsaved Rules" (the request built and sent) | 65.6 µs (65.3–71.3) | 78–122 µs | ≤ 8 |
+| Karma: a progress report (its text and its bar) | 20.7 µs (20.5–21.9) | 24–26 µs | ≤ 3 |
+| Karma: "Stop" ("Stopping…" in the same turn) | 52.4 µs (51.9–58.6) | 71–96 µs | ≤ 7 |
+| Karma: the Program's Stopped answer | 46.1 µs (45.4–52.5) | 64–109 µs | ≤ 6 |
+| Karma: a report of 12 lines landing | 89.4 µs (83.7–93.6) | 197–225 µs | ≤ 6 |
+| Karma: the draft changing under a shown result | 120.9 µs (119.6–126.5) | 142–175 µs | ≤ 43 |
+| Karma: a field's hint shown (three readings asked, the hint built) | 12.1 µs (11.9–13.1) | 22–31 µs | its three labels |
+| Karma: a reading's value arriving | 4.5 µs (4.5–4.6) | 6–7 µs | ≤ 1 |
+| Karma: the pointer leaving a hint (its readings stopped) | 5.1 µs (5.0–5.3) | 8–10 µs | 0 |
+
+Readings: Stop costs Content about 52 µs and shows in the turn of the press; a run under way costs nothing
+between its reports (on the real Stage's null host no frame is composed), and a report costs 21 µs. A keystroke
+in a rule's editor runs one memo for each of the about 30 rows that exist, 47 µs: per-rule draft signals would
+make it constant if rule tables grow.
+
+**On a real Cell** (`crates/next/src/adapter/life/live_tests.rs`: Content's requests through the adapter to an
+engine with its database, edit journal and the Simulation service in the test's own directory; lince-next's test
+binary built from the shared tree in the debug profile — the backend unoptimised — and kept with its tree record;
+three runs under the lock with `scripts/measure.sh` `LIVE=…`; quiet, load average 6.0–6.4 falling from 13,
+package 77–79 °C). Results in `target/next-life/measure/20261127-234315/`. Median (range).
+
+| What | Time |
+| --- | --- |
+| The Karma rules' first answer | 1.1 ms (all three) |
+| A rule saved: accepted, then shown by the live query | 11.7 ms (11.7–16.0), then 1.1 ms (1.1–2.2) |
+| A rule paused; deleted | 7.5 ms (6.3–8.5); 7.6 ms (6.4–8.5) |
+| A Time Castle's schedule: first answer (with the forecast asked) | 77.0 ms (14.9–85.3) |
+| A completed entry gone from the schedule, from the write | 22.4 ms (19.0–25.5) |
+| The practice Simulation (one rule, one input, a minute simulated), to its report | 1,757 ms (1,691–1,819) |
+| **Stop of a hundred-year Simulation: answered** | **1.11 ms (1.09–1.17)** |
+| **Stop: the engine's work ended** (the runtime's tasks back to their count) | **3.3 ms after Stop (3.2–6.5)** |
+| A reading's first value | 3.3 ms (3.3–11.0) |
+| A reading following a write | 1,007 ms (1,003–1,007): the once-a-second bound |
+
+Readings: a Stop ends the engine's work within a few milliseconds, because the Simulation service yields
+after every step and the run's task is aborted at that yield; the practice run's 1.8 s is the backend copying
+the Cell's data and starting a Cell on the copy (a debug build). The once-a-second bound of a reading delays a
+change that arrives just after an evaluation by up to a second; waiting for the data first and holding only the
+next evaluation would show the first change at once.
+
 ## Commit checks under 07 §4's snapshot rule (27 November, evening)
 
 - After Records found that a snapshot and the shared tree built into one target directory share each
@@ -247,5 +307,6 @@ strokes; per-entry memos and a layer per band are the next step if schedules gro
   a79f0bf0), and the crate's 40 tests were run again in the shared tree with fresh artifacts: all pass.
 - Round 2: each commit that touches Rust code is checked on its own tree the same way (`cargo check
   -p lince-tools-life -p lince-next --tests` with the wrapper, in `target/next-life-snap`, which holds
-  checks only): 1cd0e620 (the Simulation panel and `life.rs`) is clean; the later ones are listed in
-  the hand-off.
+  checks only): 1cd0e620 (the Simulation panel and `life.rs`) is clean; a567a821 (the adapter's runs, the
+  hints) and 9fbcb57f (the Protein Area's listener, with `lince-components`) were checked together on
+  9fbcb57f's tree — they touch disjoint files — with `--tests --bins`: clean.

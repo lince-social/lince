@@ -301,10 +301,15 @@ fn karma() {
     let (mut shows, mut values, mut leaves) = (Vec::new(), Vec::new(), Vec::new());
     for round in 0..20u64 {
         d.hover(Some(over));
-        shows.push(timed(&mut d, |d| {
-            d.w().run_timers(u64::MAX);
+        // The dwell's timer does the work (the readings asked, the hint built) outside the
+        // double's own steps: its time is taken here and added to the turn's.
+        let t0 = std::time::Instant::now();
+        d.w().run_timers(u64::MAX);
+        let asked = t0.elapsed().as_secs_f64() * 1e6;
+        let (turn, ran) = timed(&mut d, |d| {
             d.pump();
-        }));
+        });
+        shows.push((asked + turn, ran));
         let ids: Vec<u64> = d.c.w.store.out.iter().rev().filter_map(|r| match r {
             Request::Run { id, spec, .. } if matches!(LifeRun::parse(spec), Some(LifeRun::Reading { .. })) => Some(*id),
             _ => None,

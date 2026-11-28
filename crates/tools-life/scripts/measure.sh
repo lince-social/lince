@@ -14,7 +14,7 @@ TOOLS="$REPO/.agents/reports/interface-architecture/tools"
 # BIN: the measured binary (default: the shared tree's build; a snapshot's: target/next-life-snap/fast/examples/measure).
 BIN="${BIN:-$REPO/target/next-life/fast/examples/measure}"
 OUT="$REPO/target/next-life/measure/$(date +%Y%m%d-%H%M%S)"
-[ -x "$BIN" ] || { echo "build the example first" >&2; exit 2; }
+[ -x "$BIN" ] || [ "${ONLY_LIVE:-0}" = 1 ] || { echo "build the example first" >&2; exit 2; }
 mkdir -p "$OUT"
 cp "$BIN.tree" "$OUT/tree.txt" 2>/dev/null || true
 "$TOOLS/take-lock.sh" life "measure: Content time per event of the Time Castle and the Karma Castle" || exit 75
@@ -34,16 +34,21 @@ ambient() {
   fi
   echo "top cpu users:"; top -b -n 1 -o %CPU | sed -n '7,14p'
 }
-for run in 1 2 3; do
-  { echo "label: $LABEL"; ambient; } > "$OUT/run$run.ambient.txt"
-  "$BIN" > "$OUT/run$run.txt" 2>&1
-  echo "run $run done" >&2
-done
+# ONLY_LIVE=1 skips the example (a hold for the real-Cell tests alone).
+if [ "${ONLY_LIVE:-0}" != 1 ]; then
+  for run in 1 2 3; do
+    { echo "label: $LABEL"; ambient; } > "$OUT/run$run.ambient.txt"
+    "$BIN" > "$OUT/run$run.txt" 2>&1
+    echo "run $run done" >&2
+  done
+fi
 # LIVE: lince-next's test binary (a debug build; `cargo test -p lince-next --bin lince-next --no-run` with
 # ENGINE=1 names it): the castles against a Cell in the test's own directory, three runs under the same hold.
 if [ -n "${LIVE:-}" ] && [ -x "$LIVE" ]; then
   for run in 1 2 3; do
-    "$LIVE" adapter::life::live_tests --nocapture --test-threads=1 > "$OUT/live$run.txt" 2>&1
+    { echo "label: $LABEL"; ambient; } > "$OUT/live$run.ambient.txt"
+    # The binary needs the development shell's libraries; the shell's start is outside what the tests time.
+    (cd "$REPO" && nix develop .#interface -c "$LIVE" adapter::life::live_tests --nocapture --test-threads=1) > "$OUT/live$run.txt" 2>&1
     echo "live run $run done" >&2
   done
 fi

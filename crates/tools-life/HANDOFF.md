@@ -25,6 +25,21 @@ in `DECISIONS.md` (LF-1 onwards). Demeter is not here: the owner is changing it 
 
 Made for this crate under main's one-off: `World::set_strokes` in `crates/content` (`2cd14860`).
 
+## Round 2 in one paragraph
+
+Committed: `1cd0e620` (Karma's Simulation panel on Content's runs, the rule table's cells fixed, `life.rs`
+saving the form), `a567a821` (the adapter's side of Life's runs, the readings' hint, the real-Cell tests, the
+Time Castle on C-124) and `9fbcb57f` (the Protein Area's "Record selected" listener, under `main`'s one-off),
+then the figures. Nothing is uncommitted. Tests: 57 in this crate (34 unit, 7 + 6 + 6 + 2 protocol tests on the
+stage double, 2 on the real Stage's null host), 10 of Life's in lince-next's adapter (4 against a real Cell),
+1 in `lince-components`; clippy clean on this crate and on `lince-components`. Measured under the lock
+(`DECISIONS.md`, "Measurements (27 November, round 2)"): Stop costs Content 52 µs and shows in the turn of the
+press; on a real Cell a Stop is answered in 1.1 ms and the engine's work ends 3.3 ms after it; a tick of the
+Time Castle costs 24 µs. Each commit's own tree was checked from a snapshot (`cargo check`, `--tests`,
+lince-next with the wrapper). At round end the target directory's profiles and the snapshot directory were
+deleted: the next agent's first build is a full one, and lince-next's builds go to the shared
+`target/next-backend` through the guard (07 §3).
+
 ## Build, test, measure
 
 - Build and test only through the guard: `crates/tools-life/scripts/cargo.sh test -p lince-tools-life`
@@ -100,6 +115,10 @@ Made for this crate under main's one-off: `World::set_strokes` in `crates/conten
 
 ## Next steps (in order)
 
+0. A small one first: a reading waits its second before it looks for a change, so a change that arrives
+   just after an evaluation shows up to a second late (measured: 1,007 ms). In `adapter/life/karma_runs.rs`
+   `Read::start`, wait for `ctx.changed()` first and sleep only what is left of the second since the last
+   evaluation; the real-Cell test then shows the write's value at once.
 1. **The hints' remaining lines (K46, K47, K49)**: what a token names — a Record's head and quantity, a
    Frequency's next beat with its countdown (the shared second, LF-3) — and the rule's saved bindings; they
    need the adapter to resolve a token (the rule row's `bindings` and `record`, a Frequency by slug): extend

@@ -13,12 +13,13 @@ use crate::{OPEN_RECORD, OPEN_REFERENCE, ReaderDef, START_LESSON, Shared, StartL
 use lince_content::markdown::{self, MdLook};
 use lince_content::reactive::{Memo, RtExt, ScopeId, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual, rgba};
+use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
 use lince_controls::look;
+use lince_controls::theme::Token;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -97,13 +98,13 @@ fn md_look(w: &World) -> MdLook {
     MdLook {
         body: look::text(look::BODY, look::INK),
         mono: TextStyle { face: w.mono_face, size: 13.0, line_height: 1.35, colour: look::INK },
-        strong: rgba(8, 9, 12, 255),
-        emphasis: rgba(70, 76, 92, 255),
+        strong: look::INK,
+        emphasis: look::mixed(Token::Ink, Token::Surface, 3),
         link: look::ACCENT,
-        code: rgba(170, 64, 40, 255),
+        code: look::WARNING,
         muted: look::MUTED,
-        code_fill: rgba(240, 241, 245, 255),
-        rule: rgba(214, 217, 224, 255),
+        code_fill: look::mixed(Token::Surface, Token::Ink, 2),
+        rule: look::mixed(Token::Surface, Token::Ink, 3),
     }
 }
 
@@ -197,7 +198,7 @@ fn search_row(w: &mut World, body: NodeIdx, k: &Rc<Kept>) {
         w.set(k1.query, Arc::from(text));
     };
     look::on_submit(w, field, find.clone());
-    let b = look::button(w, row, "Find", find);
+    let b = look::button(w, row, look::tr(look::Tr::Find), find);
     w.semantics(b, Semantics { role: Role::Button, name: Some("Find a page or concept".into()), ..Default::default() });
     look::tip(w, b, "Find a page or concept", false);
     let k2 = k.clone();

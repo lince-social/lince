@@ -6,6 +6,7 @@ pub mod speech;
 pub mod area;
 pub mod practice;
 pub mod calls;
+pub mod credits;
 
 use lince_content::{bus::MutationId, vocab::ItemId, world::World};
 use serde::{Deserialize, Serialize};

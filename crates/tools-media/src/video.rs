@@ -24,7 +24,8 @@ pub fn sand_frame(w: &mut World, root: NodeIdx, title: &str) -> NodeIdx {
     use lince_content::rows::NodeKind;
     let f = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).pad(look::PANEL_PAD).gap(look::PANEL_GAP).clip(), look::sand_visual());
     look::heading(w, f, title);
-    w.node(f, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(look::PANEL_GAP), Visual::NONE)
+    // Its children as wide as it, as the old columns' (a lone button spans the panel).
+    w.node(f, NodeKind::Box, look::column_layout().h(Sizing::Fill(1.)).gap(look::PANEL_GAP), Visual::NONE)
 }
 
 pub enum Action { Pause(bool), Mute(bool), Seek(u64), Position }
@@ -208,6 +209,8 @@ impl Panel {
                     });
                 });
             }
+            // "Licenses and credits" under the picture, the body's width, as the old one.
+            crate::credits::credits(w, body, body, crate::credits::VIDEO);
         })
     }
 

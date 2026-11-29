@@ -46,3 +46,7 @@ settle 2
 click group "Video Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: "Licenses and credits" open under the picture.
+click button "Licenses and credits"
+settle
+snapshot "08-licenses"

@@ -15,7 +15,7 @@ use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::runs::RunState;
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
-use lince_controls::look::{self, BODY, DANGER, INK, MUTED, SELECTED, SMALL};
+use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
 use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -23,7 +23,13 @@ use std::sync::Arc;
 
 /// The width of the folders' column.
 pub(crate) const SIDEBAR: f32 = 270.0;
-const ROW_H: f32 = 26.0;
+/// A tree row's height: the old embedded explorer's 30.
+const ROW_H: f32 = 30.0;
+/// A row's look: one of the old explorer's buttons, the file shown filled with the accent at the
+/// old highlight's 35 % opacity.
+fn row_visual(on: bool) -> Visual {
+    Visual { fill: if on { look::faded(look::ACCENT, 89) } else { 0 }, ..look::button_visual() }
+}
 /// The most rows the tree shows (the rest of a very large folder is found by search).
 const MAX_ROWS: usize = 20_000;
 /// The longest line of a match shown.
@@ -204,7 +210,7 @@ pub(crate) fn tree(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     let k1 = k.clone();
     let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| tree_row(w, list, index, &k1));
     let n = w.peek(rows).map_or(0, |r| r.len());
-    let list = w.list(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), look::field_visual(), ListDef { count: n as u32, row_h: ROW_H, estimate: None }, build);
+    let list = w.list(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: n as u32, row_h: ROW_H, estimate: None }, build);
     w.semantics(list, Semantics { role: Role::List, name: Some("Project files".into()), ..Default::default() });
     w.effect(move |w| {
         let n = w.get(rows).len();
@@ -213,11 +219,10 @@ pub(crate) fn tree(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
 }
 
 fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, k: &Rc<Kept>) -> NodeIdx {
-    let row = w.owner_node(list, NodeKind::Box, LayoutStyle { padding: [4.0, 0.0, 4.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre).gap(6.0).clip() }, Visual::NONE);
+    let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre).pad(4.0).clip(), row_visual(false));
     let indent = w.node(row, NodeKind::Box, LayoutStyle::default().fixed(0.0, 1.0), Visual::NONE);
-    let name = w.label(row, LayoutStyle::default(), look::text(BODY, INK), "");
-    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
-    let remove = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, DANGER), "");
+    let name = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), look::text(BODY, INK), "");
+    let remove = w.label(row, LayoutStyle::default().pad_xy(6.0, 0.0), look::text(BODY, INK), "");
     let k1 = k.clone();
     w.effect(move |w| {
         let (rows, i, expanded, active) = (w.get(k1.project.rows), w.get(index) as usize, w.get(k1.expanded), w.get(k1.active));
@@ -225,8 +230,11 @@ fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, k: &Rc<Kept>) -> N
             let Some(r) = rows.get(i) else {
                 w.set_text(name, Arc::from(""));
                 w.set_text(remove, Arc::from(""));
+                w.set_visual(row, Visual::NONE);
+                w.set_visual(remove, Visual::NONE);
                 return w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
             };
+            w.set_visual(remove, if r.root { look::button_visual() } else { Visual::NONE });
             let open = r.directory && expanded.contains(&r.place);
             let mark = if !r.directory { "" } else if open { "▾ " } else { "▸ " };
             w.set_layout(indent, LayoutStyle::default().fixed(f32::from(r.depth) * 14.0, 1.0));
@@ -236,7 +244,7 @@ fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, k: &Rc<Kept>) -> N
             w.semantics(row, Semantics { role: Role::ListItem, name: Some(r.name.clone()), set: Some((i as u32 + 1, rows.len() as u32)), expanded: r.directory.then_some(open), ..Default::default() });
             // The file the editor shows is marked.
             let shown = !r.directory && active.as_deref() == Some(&*r.place);
-            w.set_visual(row, if shown { Visual { fill: SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
+            w.set_visual(row, row_visual(shown));
         });
     });
     let k1 = k.clone();

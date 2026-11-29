@@ -11,7 +11,7 @@ use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::Mods;
 use lince_content::world::World;
-use lince_controls::look::{self, BODY, INK, MUTED, PANEL, SELECTED, SMALL};
+use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -22,7 +22,8 @@ const ISO_LEFT_TAB: u32 = 0xfe20;
 type Act = fn(&mut World, &Rc<Kept>);
 
 pub(crate) fn build(w: &mut World, root: NodeIdx, k: &Rc<Kept>) {
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(4.0), Visual { fill: PANEL, ..Visual::NONE });
+    // The old IDE Castle: the Castle's frame and its 20 px title.
+    let col = look::castle_frame(w, root, "IDE Castle");
     toolbar(w, col, k);
     bars(w, col, k);
     panels(w, col, k);
@@ -52,9 +53,10 @@ fn toggle(w: &mut World, k: &Rc<Kept>, p: Panel) {
 }
 
 fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
-    let first: [(&str, Act); 12] = [
-        ("Open…", |w, k| state::ask_open(w, k)),
+    // One wrapping row of the old buttons, in the old order.
+    let buttons: [(&str, Act); 16] = [
         ("Save", |w, k| state::save(w, k)),
+        ("Open…", |w, k| state::ask_open(w, k)),
         ("Save as…", |w, k| state::ask_save_as(w, k)),
         ("Undo", |w, k| state::undo(w, k, false)),
         ("Redo", |w, k| state::undo(w, k, true)),
@@ -63,23 +65,19 @@ fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         ("Discard…", |w, k| state::discard(w, k)),
         ("Recover drafts", |w, k| state::recover(w, k)),
         ("Find", |w, k| state::find(w, k, FindFocus::Find)),
-        ("Complete", |w, k| lang::complete(w, k)),
-        ("Format", |w, k| lang::format(w, k, false)),
-    ];
-    let second: [(&str, Act); 4] = [
-        ("Search files", |w, k| toggle(w, k, Panel::Search)),
         ("Settings", |w, k| toggle(w, k, Panel::Settings)),
         ("Language tools", |w, k| toggle(w, k, Panel::Tools)),
+        ("Complete code", |w, k| lang::complete(w, k)),
+        ("Format", |w, k| lang::format(w, k, false)),
         ("Info", |w, k| toggle(w, k, Panel::Info)),
+        ("Search files", |w, k| toggle(w, k, Panel::Search)),
     ];
-    for buttons in [&first[..], &second[..]] {
-        let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(10.0).align(Align::Start, Align::Centre).clip(), Visual::NONE);
-        for (name, act) in buttons {
-            let (k1, act) = (k.clone(), *act);
-            // The table is English text; a caption the catalogue has a key for is shown in the
-            // interface's language.
-            look::button(w, row, look::tr_text(name), move |w| act(w, &k1));
-        }
+    let row = look::wrap_row(w, col);
+    for (name, act) in buttons {
+        let k1 = k.clone();
+        // The table is English text; a caption the catalogue has a key for is shown in the
+        // interface's language.
+        look::button(w, row, look::tr_text(name), move |w| act(w, &k1));
     }
 }
 
@@ -181,9 +179,9 @@ fn settings(w: &mut World, host: NodeIdx, k: &Rc<Kept>) {
     );
 }
 
-/// The tabs: a press shows a file; "×" closes it. A file with unsaved edits is marked.
+/// The tabs: a press shows a file. A file with unsaved edits is marked.
 fn tabs(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
-    let strip = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Start, Align::Centre).clip(), Visual::NONE);
+    let strip = look::wrap_row(w, col);
     w.semantics(strip, Semantics { role: Role::TabList, name: Some("Open files".into()), ..Default::default() });
     let (k1, k2) = (k.clone(), k.clone());
     look::keyed(
@@ -207,25 +205,23 @@ fn tab(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, source: Arc<str>) -> NodeId
         let d = doc.borrow();
         d.dirty() || d.conflict()
     });
-    let n1 = name.clone();
-    let label = w.bound_label(cell, LayoutStyle::default().pad(4.0), look::text(BODY, INK), move |w| if w.read(unsaved) { Arc::from(format!("{n1} •")) } else { n1.clone() });
+    // Each tab is one of the old buttons: "› " marks the one that shows, " *" unsaved edits;
+    // "Close tab" closes it.
+    let (n1, k1, s1) = (name.clone(), k.clone(), source.clone());
+    let label = w.bound_label(cell, look::button_layout(), look::text(BODY, INK), move |w| {
+        let on = w.get(k1.active).as_deref() == Some(&*s1);
+        Arc::from(format!("{}{n1}{}", if on { "› " } else { "" }, if w.read(unsaved) { " *" } else { "" }))
+    });
+    w.set_visual(label, look::button_visual());
     let (k1, s1) = (k.clone(), source.clone());
     w.on_click(label, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| state::activate(w, &k1, s1.clone()))));
     w.rows.handlers.entry(label).or_default().focusable = true;
-    let (k1, s1) = (k.clone(), source.clone());
-    look::button(w, cell, "×", move |w| {
-        state::activate(w, &k1, s1.clone());
-        state::close(w, &k1);
-    });
-    // The tab that shows is marked, and says so.
+    // The tab that shows says so.
     let (k1, s1) = (k.clone(), source);
     w.effect(move |w| {
         let on = w.get(k1.active).as_deref() == Some(&*s1);
         let name = name.clone();
-        w.untrack(|w| {
-            w.set_visual(cell, if on { Visual { fill: SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
-            w.semantics(label, Semantics { role: Role::Tab, name: Some(name), selected: Some(on), ..Default::default() });
-        });
+        w.untrack(|w| w.semantics(label, Semantics { role: Role::Tab, name: Some(name), selected: Some(on), ..Default::default() }));
     });
     cell
 }

@@ -79,6 +79,19 @@ fn wait(stage: &mut StageHandle, what: &str, pred: impl Fn(&mut StageHandle) -> 
     panic!("timed out waiting for {what}: {:?}", probe(stage));
 }
 
+/// As `wait`, but reading only the Stage's shared status: no message reaches the Stage while it
+/// waits.
+fn wait_quietly(stage: &StageHandle, what: &str, pred: impl Fn(&StageHandle) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < deadline {
+        if pred(stage) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("timed out waiting for {what}: {:?}", events(stage));
+}
+
 #[test]
 fn a_fence_that_signals_before_the_latch_is_latched_by_it_with_no_wake_of_its_own() {
     let mut stage = start();
@@ -110,9 +123,14 @@ fn a_fence_still_unsignalled_at_the_latch_joins_the_epoll_set_and_its_signal_sho
     let p = probe(&mut stage);
     assert_eq!((p.current, p.pending, p.held_latched), (Some(1), Some(2), 0), "not shown before its fence");
     assert_eq!(stage.status.frames[0].load(Ordering::Relaxed), frames, "nothing composed for a buffer not ready");
-    // Its fence signals: the epoll set wakes the Stage, and the next frame shows the buffer.
+    // Its fence signals: the epoll set wakes the Stage, and the next frame shows the buffer. The
+    // Stage hears nothing from the test until then: a probe waiting in its control ring when the
+    // fence signals makes the turn that handles the fence one that did not block, so not a wake
+    // (`woken_by_buffer_ready` stayed 0 in about half the runs). The buffer's presentation is
+    // seen in the shared status instead, which costs the Stage no message.
     signal(&fence);
-    wait(&mut stage, "buffer 2 shown", |s| probe(s).current == Some(2));
+    wait_quietly(&stage, "buffer 2 presented", |s| events(s).iter().any(|e| matches!(e, SurfaceEvent::Presented { surface: WIN, through: 2, .. })));
+    assert_eq!(probe(&mut stage).current, Some(2), "buffer 2 shown");
     let report = stage.stop().expect("clean stop");
     assert!(report.counters.woken_by_buffer_ready >= 1, "woken by the buffer's readiness");
 }

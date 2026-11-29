@@ -190,6 +190,8 @@ pub struct DrawnArea {
     pub selector: Option<Arc<RecordSet>>,
     /// Off: the Area is kept and drawn, and does nothing.
     pub active: bool,
+    /// The graph layout of the items within reach and the links between them; `None`: none.
+    pub graph: Option<GraphLayout>,
 }
 
 impl DrawnArea {
@@ -212,6 +214,9 @@ impl DrawnArea {
         spec.depth = self.depth;
         spec.selector = self.selector.clone();
         spec.active = self.active;
+        if self.graph.is_some() {
+            spec.graph = self.graph;
+        }
         // Drawn Areas are not columns side by side: the right edge is inside.
         spec.exclude_right_edge = false;
     }

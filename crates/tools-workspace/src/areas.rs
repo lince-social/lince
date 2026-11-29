@@ -23,7 +23,7 @@ pub mod page;
 pub mod view;
 
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::vocab::{AreaId, Immunity, ItemId};
+use lince_content::vocab::{AreaId, GraphLayout, Immunity, ItemId};
 use lince_content::world::{ShellEvent, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -203,6 +203,22 @@ pub struct Spec {
     /// A hole to the workspace before this one: that workspace's background and items show
     /// through the Area ([`hole_part`]; stage DR-110). Only while the Area is on.
     pub hole: bool,
+    /// The graph layout of the matching Sands within reach and the links between them (the old
+    /// "Graph layout" section): `None` while off.
+    pub graph: Option<GraphLayout>,
+}
+
+/// The ranges of a graph layout's five settings (the old `graph_layout::Settings::valid`).
+pub const CENTRE_PULL: std::ops::RangeInclusive<f64> = 0.0..=100.0;
+pub const REPULSION: std::ops::RangeInclusive<f64> = 0.0..=100_000.0;
+pub const LINK_SPACING: std::ops::RangeInclusive<f64> = 0.0..=10_000.0;
+pub const CLEARANCE: std::ops::RangeInclusive<f64> = 0.0..=10_000.0;
+pub const COOLING: std::ops::RangeInclusive<f64> = 0.1..=10.0;
+
+/// Whether every setting of graph layout `g` is in its range.
+pub fn graph_ok(g: &GraphLayout) -> bool {
+    let ok = |v: f64, r: &std::ops::RangeInclusive<f64>| v.is_finite() && r.contains(&v);
+    ok(g.centre_pull, &CENTRE_PULL) && ok(g.repulsion, &REPULSION) && ok(g.link_spacing, &LINK_SPACING) && ok(g.clearance, &CLEARANCE) && ok(g.cooling, &COOLING)
 }
 
 impl Spec {
@@ -224,6 +240,7 @@ impl Spec {
             creation: creation::Defaults::default(),
             background: None,
             hole: false,
+            graph: None,
         }
     }
 
@@ -274,6 +291,7 @@ impl Spec {
             && finite(self.scale, &SCALE)
             && self.changes.valid()
             && self.creation.valid()
+            && self.graph.as_ref().is_none_or(graph_ok)
             && match &self.outline {
                 Outline::Square | Outline::Circle => true,
                 Outline::Drawn(points) => outline_ok(points),

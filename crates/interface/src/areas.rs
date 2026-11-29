@@ -23,7 +23,7 @@ use std::sync::Arc;
 
 use lince_content::bus::SubDemand;
 use lince_content::reactive::RtExt;
-use lince_content::vocab::{Immunity, ItemId, RecordSet};
+use lince_content::vocab::{GraphLayout, Immunity, ItemId, RecordSet};
 use lince_content::world::World;
 use lince_scene::{Area, Content, Pid, SceneOp, Text, Value};
 use lince_tools_workspace::areas::{self as ui, Areas, NewArea, Outline, Pull, Reach, Sorting, Spec};
@@ -63,6 +63,9 @@ pub const EVERYWHERE: &str = "area.creation.everywhere";
 pub const BACKGROUND: &str = "area.background";
 /// `true`: it is a hole to the workspace before its own (absent: no hole).
 pub const HOLE: &str = "area.hole";
+/// Its graph layout while on: a list of five numbers — centre pull, repulsion, link spacing,
+/// clearance and cooling (absent: off).
+pub const GRAPH: &str = "area.graph";
 
 fn setting<'a>(settings: &'a [(Text, Value)], key: &str) -> Option<&'a Value> {
     settings.iter().find(|(k, _)| &**k == key).map(|(_, v)| v)
@@ -193,6 +196,12 @@ pub fn from_saved(title: &str, natural: [f32; 2], area: Option<&Area>, settings:
         spec.background = Some([r, g, b, a]);
     }
     spec.hole = matches!(setting(settings, HOLE), Some(Value::Bool(true)));
+    if let Some(Value::List(l)) = setting(settings, GRAPH)
+        && let [c, r, l, k, q] = &l[..]
+        && let (Value::Float(c), Value::Float(r), Value::Float(l), Value::Float(k), Value::Float(q)) = (c, r, l, k, q)
+    {
+        spec.graph = Some(GraphLayout { centre_pull: *c, repulsion: *r, link_spacing: *l, clearance: *k, cooling: *q });
+    }
     // A saved value out of its range: the Area keeps its shape and takes the defaults.
     if !spec.valid() {
         let mut plain = Spec::new(spec.outline.clone());
@@ -250,6 +259,9 @@ pub fn settings_of(spec: &Spec) -> Vec<(Text, Value)> {
     if spec.hole {
         out.push((Text::from(HOLE), Value::Bool(true)));
     }
+    if let Some(g) = spec.graph {
+        out.push((Text::from(GRAPH), Value::List([g.centre_pull, g.repulsion, g.link_spacing, g.clearance, g.cooling].into_iter().map(Value::Float).collect::<Vec<_>>().into())));
+    }
     out
 }
 
@@ -300,7 +312,7 @@ pub fn def(spec: &Spec, size: [f32; 2], selector: Option<Arc<RecordSet>>) -> Are
         sort: spec.sort.map(|s| Sort { axis: if s.vertical { Axis::Vertical } else { Axis::Horizontal }, reversed: s.reversed, strength: f64::from(s.strength) }),
         attract: false,
         immunity: spec.immunity,
-        drawn: Some(Box::new(DrawnArea { shape, reach, forces, scale: f64::from(spec.scale), depth, selector, active: spec.enabled })),
+        drawn: Some(Box::new(DrawnArea { shape, reach, forces, scale: f64::from(spec.scale), depth, selector, active: spec.enabled, graph: spec.graph })),
     }
 }
 
@@ -560,6 +572,7 @@ mod tests {
         s.creation = ui::creation::Defaults { origin: Arc::from("personal"), assertions: vec![Arc::from("{\"concept\":\"todo\"}")], everywhere: true };
         s.background = Some([51, 170, 255, 89]);
         s.hole = true;
+        s.graph = Some(GraphLayout { centre_pull: 2.5, ..GraphLayout::default() });
         s
     }
 

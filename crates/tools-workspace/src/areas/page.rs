@@ -13,10 +13,11 @@ use lince_content::reactive::RtExt;
 use lince_content::rows::{Live, NodeIdx, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::text::keys::keysym;
-use lince_content::vocab::{command, ItemId};
+use lince_content::vocab::{command, GraphLayout, ItemId};
 use lince_content::world::World;
 use crate::accordion::accordion;
 use lince_controls::dropdown;
+use lince_controls::slider::{self, SliderDef};
 use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, BODY, DANGER, INK, MUTED, SMALL};
 use std::rc::Rc;
@@ -298,11 +299,12 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
     let Some(e) = areas.entry(item) else { return col };
     // An Area's settings shown are the tutorial's "inspect an Area" (`World::report_operation`).
     w.report_operation(item, "inspect an Area");
-    let sections: [(&str, &str, fn(&mut World, NodeIdx, &Rc<Areas>, &Entry)); 7] = [
+    let sections: [(&str, &str, fn(&mut World, NodeIdx, &Rc<Areas>, &Entry)); 8] = [
         ("general", "General", general),
         ("matching", "Matching Sands", matching),
         ("effects", "Presentation and sound", effects),
         ("forces", "Forces and reach", forces),
+        ("graph", GRAPH, graph),
         ("shape", "Shape and position", shape),
         ("changes", super::changes::HEADING, super::changes::section),
         ("creation", super::creation::HEADING, super::creation::section),
@@ -422,16 +424,12 @@ fn forces(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
             set_pull(s, Pull { repel: true, newtonian: false, strength: super::NEW_STRENGTH });
         }
     });
-    value_field(w, col, areas, e, "Force strength", "Not saved. The strength is 0 to 1000000; zero turns the force off.", 16, |s| super::number(pull_of(s).strength), |s, t| {
-        let before = pull_of(s);
-        number_into(t, &super::STRENGTH, |v| set_pull(s, Pull { strength: v, ..before }))
-    });
+    strength(w, col, areas, e);
     choice(w, col, areas, e, "Force law", &["Simple", "Newtonian"], |s| usize::from(pull_of(s).newtonian), |s, i| {
         if s.pull.is_some() {
             set_pull(s, Pull { newtonian: i == 1, ..pull_of(s) });
         }
     });
-    look::status(w, col, "Force note", move |w| w.with(spec, |s| Arc::from(s.force_note())));
     subheading(w, col, "Reach");
     choice(w, col, areas, e, "Force range", &["Unlimited", "Square around the Area", "Follow the shape"], |s| match s.reach {
         Reach::Unlimited => 0,
@@ -545,6 +543,129 @@ fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let a = areas.clone();
     look::button(w, col, RESET_SCALE, move |w| {
         a.edit(w, item, |s| s.scale = 1.0);
+    });
+}
+
+/// The force's strength as the old slider: "Strength" in 14 px over a slider from 0 to 1000 (or
+/// the strength, when larger) by tenths, its readout with one decimal, kept in step with the Area
+/// both ways; zero turns the force off. Its tooltip says what the force does now (the old
+/// `force_status`).
+fn strength(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    let (item, spec) = (e.item, e.spec);
+    look::label(w, col, BODY, INK, STRENGTH);
+    let start = w.peek(spec).map_or(0.0, |s| f64::from(pull_of(&s).strength));
+    let value = w.signal(start);
+    let def = SliderDef::new(0.0, STRENGTH_END.max(start), 0.1, 1, "");
+    let Some(track) = slider::slider(w, col, STRENGTH_SLIDER, def, value) else { return };
+    look::tip(w, track, "", false);
+    w.effect(move |w| {
+        let note = w.with(spec, |s| Arc::<str>::from(s.force_note()));
+        w.rows.handlers.entry(track).or_default().tooltip = Some(note);
+    });
+    w.effect(move |w| {
+        let v = w.with(spec, |s| f64::from(pull_of(s).strength));
+        w.set(value, v);
+    });
+    let a = areas.clone();
+    w.effect(move |w| {
+        let v = w.get(value);
+        w.untrack(|w| {
+            if w.peek(spec).is_some_and(|s| (f64::from(pull_of(&s).strength) - v).abs() > 1e-6) {
+                a.edit(w, item, |s| {
+                    let before = pull_of(s);
+                    set_pull(s, Pull { strength: v as f32, ..before });
+                });
+            }
+        });
+    });
+}
+
+/// The strength slider's caption and accessible name, and the end of its range (the old one's).
+pub const STRENGTH: &str = "Strength";
+pub const STRENGTH_SLIDER: &str = "Area force strength";
+pub const STRENGTH_END: f64 = 1_000.0;
+
+/// The old "Graph layout" section's words.
+pub const GRAPH: &str = "Graph layout";
+pub const GRAPH_ABOUT: &str = "Arrange matching Sands within reach and the arrows between them. Dragging a Sand wakes its neighbors.";
+pub const GRAPH_RUNS: &str = "Runs while workspace physics and Area attraction are enabled.";
+pub const GRAPH_RESTORE: &str = "Restore graph defaults";
+
+/// A graph layout setting's caption, help, range and the refusal of a value out of it, in the old
+/// order.
+const GRAPH_SETTINGS: [(&str, &str, &str); 5] = [
+    ("Center pull", "Pull toward the Area target on its plane (0 to 100).", "Not saved. The center pull is 0 to 100."),
+    ("Node repulsion", "Strength of local repulsion between nearby cards (0 to 100000).", "Not saved. The node repulsion is 0 to 100000."),
+    ("Link spacing", "Preferred gap between the edges of linked cards, in canvas units (0 to 10000).", "Not saved. The link spacing is 0 to 10000."),
+    ("Card clearance", "Space to leave around neighboring cards, in canvas units (0 to 10000).", "Not saved. The card clearance is 0 to 10000."),
+    ("Cooling rate", "How quickly layout forces fade after interaction. Higher values settle sooner (0.1 to 10).", "Not saved. The cooling rate is 0.1 to 10."),
+];
+
+/// Setting `k` of a graph layout, and its range.
+fn graph_slot(g: &mut GraphLayout, k: usize) -> (&mut f64, std::ops::RangeInclusive<f64>) {
+    match k {
+        0 => (&mut g.centre_pull, super::CENTRE_PULL),
+        1 => (&mut g.repulsion, super::REPULSION),
+        2 => (&mut g.link_spacing, super::LINK_SPACING),
+        3 => (&mut g.clearance, super::CLEARANCE),
+        _ => (&mut g.cooling, super::COOLING),
+    }
+}
+
+fn graph_read(s: &Spec, k: usize) -> String {
+    let mut g = s.graph.unwrap_or_default();
+    let (v, _) = graph_slot(&mut g, k);
+    v.to_string()
+}
+
+fn graph_write(s: &mut Spec, text: &str, k: usize) -> bool {
+    let Some(g) = &mut s.graph else { return false };
+    let (v, range) = graph_slot(g, k);
+    match text.trim().parse::<f64>() {
+        Ok(n) if n.is_finite() && range.contains(&n) => {
+            *v = n;
+            true
+        }
+        _ => false,
+    }
+}
+
+/// "Graph layout" (the old section): what it arranges and when it runs, its toggle, and while it
+/// is on its five settings and "Restore graph defaults". Turned on, it starts at the defaults.
+fn graph(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    let (item, spec) = (e.item, e.spec);
+    look::paragraph(w, col, BODY, INK, GRAPH_ABOUT);
+    look::paragraph(w, col, BODY, INK, GRAPH_RUNS);
+    flag(w, col, areas, e, |s| format!("{GRAPH}: {}", if s.graph.is_some() { "On" } else { "Off" }), |s| {
+        s.graph = match s.graph {
+            Some(_) => None,
+            None => Some(GraphLayout::default()),
+        };
+    });
+    let body = look::column(w, col, 8.0);
+    let on = w.memo(move |w| w.with(spec, |s| s.graph.is_some()));
+    let (a, e) = (areas.clone(), e.clone());
+    w.effect(move |w| {
+        if !w.read(on) {
+            return;
+        }
+        w.untrack(|w| {
+            let fields: [(fn(&Spec) -> String, fn(&mut Spec, &str) -> bool); 5] = [
+                (|s| graph_read(s, 0), |s, t| graph_write(s, t, 0)),
+                (|s| graph_read(s, 1), |s, t| graph_write(s, t, 1)),
+                (|s| graph_read(s, 2), |s, t| graph_write(s, t, 2)),
+                (|s| graph_read(s, 3), |s, t| graph_write(s, t, 3)),
+                (|s| graph_read(s, 4), |s, t| graph_write(s, t, 4)),
+            ];
+            for ((name, help, refusal), (read, write)) in GRAPH_SETTINGS.into_iter().zip(fields) {
+                let f = value_field(w, body, &a, &e, name, refusal, 16, read, write);
+                look::tip(w, f, help, false);
+            }
+            let a = a.clone();
+            look::button(w, body, GRAPH_RESTORE, move |w| {
+                a.edit(w, item, |s| s.graph = Some(GraphLayout::default()));
+            });
+        });
     });
 }
 

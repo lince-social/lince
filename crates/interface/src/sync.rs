@@ -66,6 +66,7 @@ pub fn install(w:&mut World,backup:Backup,session:bool,grants:crate::carry::Gran
         let settings=vec![(crate::life::key::KARMA_DRAFTS.into(),Value::Text(draft.to_string().into()))];
         crate::store::add(w,vec![crate::adding::NewItem{placement,area:None,settings}]);
     }))));
+    w.set_ext(Rc::new(ui::transfer::OpenTrust(Rc::new(|w|{crate::store::add_item(w,crate::trust::CASTLE);}))));
     w.set_ext(Rc::new(lince_tool_hosts::RemoteProtein(Rc::new(ui::remote::mount))));
     w.set_ext(Rc::new(ui::Uid(Rc::new(|| nucleus::new_uid("r")))));
     w.set_ext(Rc::new(lince_tool_hosts::SimulationDiscussion(Rc::new(|w,record,body|{

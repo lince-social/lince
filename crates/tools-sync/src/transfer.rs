@@ -25,6 +25,8 @@ pub enum Command {
 const CAPTION:f32=10.;const TITLE:f32=22.;const NUMBER:f32=24.;const SMALL:f32=12.;const DETAIL:f32=15.;
 /// Transfers a page of the list.
 const PAGE:usize=40;
+/// What "Trust and contact paths" does: the Program places a Trust Sand (the old `OpenHere`).
+pub struct OpenTrust(pub Rc<dyn Fn(&mut W)>);
 
 /// The old Transfer Castle (`native/transfer_castle.rs`): "COMMITMENTS" over "Transfers", "+ New
 /// transfer", "Use preset…", "Search transfers" and "Refresh"; the controls (Transport, the
@@ -58,6 +60,8 @@ pub(super) fn mount(p:&Rc<Panel>,w:&mut W,root:Node){
         let data=w.get(snap);let (own,f,q)=(w.get(mine),w.get(facet),w.get(query).trim().to_lowercase());let all=rows(&data,"transfers");
         w.untrack(|w|{
             button(w,controls,"Transport",move|w|{let on=w.peek(transport).unwrap_or(false);w.set(transport,!on);});
+            // The old "Trust and contact paths": a Trust Sand at the centre of the view.
+            button(w,controls,"Trust and contact paths",|w|if let Some(open)=w.ext::<OpenTrust>(){(open.0)(w);});
             for (key,label) in [(false,"All"),(true,"Mine")]{
                 let n=model::filtered_ref(all,key,"all",&q,"attention").len();
                 button(w,controls,&format!("{}{label} {n}",if own==key{"● "}else{""}),move|w|{w.set(mine,key);w.set(page_no,0);});

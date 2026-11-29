@@ -46,3 +46,8 @@ settle 2
 click group "Transfer Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: "Trust and contact paths" after "Transport": a Trust Sand at the centre of the view.
+click button "Trust and contact paths"
+wait for group "Trust"
+settle
+snapshot "08-trust-opened"

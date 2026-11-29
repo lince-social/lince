@@ -10,6 +10,30 @@ tables at its end, one per round); how it does it, and every departure from the 
 
 Workstream `records` (from 27 November); coordinator `main`. Message content is Boards' (RE-3).
 
+## Parity, round 2 (29 November: the old looks and behaviour; `.agents/parity-plan.md`)
+
+- **The Record card's presentation** (RV59, RV69; `src/present.rs`): "Change presentation…" and
+  "Undo presentation" in "Record actions" (not on a Command), before "Edit Record data…". The old
+  panel (its 20 px heading, "Present as", Matching / Missing / Extra, "Extra fields: …", the
+  local edits, "Preview", the note, "Cancel" / "Apply presentation") opens inside the card under
+  the actions (the old opened it in the edit panel's Customization page: up for review). A
+  presentation shows only its fields in its order (captions on a Castle, none on a Sand), then
+  the actions; undo goes back 20 steps. The Program saves it with the view
+  (`record.presentation`, `Presented::to_text`). What the card shows is the Record's own fields,
+  so "Missing from this presentation" is always "None" and the old local fills are not offered;
+  other Areas' presentations are not offered as templates; a Sand presentation keeps the Record
+  Sand type (the old fell back to the Square's).
+- **The Extension Editor**: the old full-width "Search" under "Find schema" (it changes nothing:
+  the list narrows as the name is typed, as the old); the status line and the empty-list
+  sentence take no room while empty (Content's hit regions follow a collapsing line since
+  `3722003d`), so "No saved schemas match…" shows again.
+- Tests: `test -p lince-tools-records` passes on lavapipe (29 November, with `present::tests`).
+  Photographed by `crates/interface/cases/parity/record-castle.case` (states 12–18: the
+  description's modes, the presentation) and `relation-castle.case` (08–09: the colour rules).
+- `theme::style_kind` (the Program): only the views of a Record take the Record Sand type; the
+  Protein Castle, the Extension Editor and Dropdown Sand, the relation rules and the Source view
+  have none (the old `token_style`).
+
 ## Round 7 (28 November, code only — **never compiled**: no cargo at all this round)
 
 The Records files of chunk 5e (`DECISIONS.md` RE-69 onwards; `PARITY.md`, "Status after round 7").

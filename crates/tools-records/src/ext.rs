@@ -639,13 +639,10 @@ fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, 
         let records: Vec<RecordId> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
         records.into_iter().filter(|r| text.is_empty() || cells.name.is_some_and(|f| w.cell(*r, f).display().to_lowercase().contains(&text))).collect()
     });
-    // The old sentence when no schema matches, spawned only then: a line that takes no room
-    // while empty.
+    // The old sentence whenever no schema matches (the old list said it from its first, empty
+    // build), spawned only then: a line that takes no room while empty.
     kit::line_when_said(w, parent, 14.0, kit::INK, "Schemas status", true, move |w| {
-        // Tracked reads first: a computation hears only what it read.
-        let none = w.read(matching).is_empty();
-        let loaded = w.store.subs.get(&sub).is_some_and(|s| s.rev > 0);
-        Arc::from(if loaded && none { "No saved schemas match. Create a schema to define your fields and choices." } else { "" })
+        Arc::from(if w.read(matching).is_empty() { "No saved schemas match. Create a schema to define your fields and choices." } else { "" })
     });
     let s = st.clone();
     let rows: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {

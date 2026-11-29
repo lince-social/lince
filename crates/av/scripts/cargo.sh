@@ -5,7 +5,7 @@
 # guard checks the measuring lock inside the shell, immediately before cargo starts.
 #
 #   crates/av/scripts/cargo.sh test -p lince-av
-#   ENGINE=1 crates/av/scripts/cargo.sh check -p lince-next     (crates that need the engine)
+#   ENGINE=1 crates/av/scripts/cargo.sh check -p lince-interface     (crates that need the engine)
 #   SNAP=<dir> crates/av/scripts/cargo.sh check -p lince-av     (a commit's own tree: check only,
 #                                                                 into target/next-media-snap)
 set -eu

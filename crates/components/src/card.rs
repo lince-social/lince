@@ -387,7 +387,7 @@ pub fn card_text(w: &World, record: RecordId, head: Option<FieldId>, body: Optio
 }
 
 /// A Record to call (a composition's Record part in call mode): its title and what is not there
-/// yet (calls are not on the new core).
+/// yet (calls are not built yet).
 pub fn call_placeholder(w: &mut World, parent: NodeIdx, record: RecordId) {
     let frame = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(4.0), card_visual());
     let head = w.schema.id("head");

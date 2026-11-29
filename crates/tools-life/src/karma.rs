@@ -2,7 +2,7 @@
 //! a threshold and a consequence — listed from one live query, selected, filtered, created, edited
 //! several at once, paused, resumed and deleted after a question.
 //!
-//! On the new core (K52–K54, K64–K66 changed): a save, a pause or a deletion shows at once and
+//! Changed from the earlier castle (K52–K54, K64–K66): a save, a pause or a deletion shows at once and
 //! several may be under way together; each answers by its own receipt, and a refusal keeps its draft
 //! open (or brings the rule back) with the reason. The table is one continuous list of fixed
 //! columns (K15, K17 changed). The Simulation panel ([`sim`], K86–K97) runs the unsaved rules as a

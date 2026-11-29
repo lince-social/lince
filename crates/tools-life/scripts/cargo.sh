@@ -6,7 +6,7 @@
 # under a command line that names itself, not cargo.
 #
 #   crates/tools-life/scripts/cargo.sh test -p lince-tools-life
-#   ENGINE=1 crates/tools-life/scripts/cargo.sh check -p lince-next   (crates that need the engine)
+#   ENGINE=1 crates/tools-life/scripts/cargo.sh check -p lince-interface   (crates that need the engine)
 set -eu
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$REPO"

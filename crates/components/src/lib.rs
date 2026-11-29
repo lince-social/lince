@@ -1,4 +1,4 @@
-//! The built-in tools of the new interface, on the content core (`05ah`, `05y`, `05e` §12).
+//! The built-in tools of the interface, on the content core (`05ah`, `05y`, `05e` §12).
 //!
 //! A tool is rows, bindings, handlers and requests (`05ah` step 2): it never runs every frame,
 //! never knows where it is on the canvas, never keeps its own copy of a Record, never calls the

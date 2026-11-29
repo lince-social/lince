@@ -11,7 +11,7 @@
 #   no-wire=target/next-backend/measure/bin/idle-gated:LINCE_IDLE_WIRE=0
 # Build the binary first (through the guard), copy it out of the target directory:
 #   cargo-guarded.sh backend test -p lince-cell --test idle --no-run
-# Knobs: RUNS (3), SETTLE (s, 15), SECS (s, 20), DATA (~/.local/share/lince-next/dev/cell).
+# Knobs: RUNS (3), SETTLE (s, 15), SECS (s, 20), DATA (~/.local/share/lince-interface/dev/cell).
 set -eu
 tools=/home/user/git/lince-social/lince/.agents/reports/interface-architecture/tools
 out=${1:?usage: measure-idle.sh <out-dir> <variant>...}
@@ -19,7 +19,7 @@ shift
 [ $# -gt 0 ] || { echo "no variant" >&2; exit 2; }
 mkdir -p "$out"
 runs=${RUNS:-3}
-data=${DATA:-$HOME/.local/share/lince-next/dev/cell}
+data=${DATA:-$HOME/.local/share/lince-interface/dev/cell}
 
 ambient() {
     local rc0 rc1

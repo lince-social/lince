@@ -881,7 +881,7 @@ impl<H: Host> Stage<H> {
     }
 
     /// Sets the canvas background of `workspace` (the grid's spacing and thickness, the two
-    /// colours; `canvas_background.rs` of the old interface) and redraws every output that shows
+    /// colours) and redraws every output that shows
     /// it. A spacing or thickness that is no positive finite number keeps the value it has, and
     /// so does a colour with a component that is not finite: the grid divides by the spacing.
     /// False for a workspace the Stage does not hold. The grid's pattern strength (0 to 1) is

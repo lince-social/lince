@@ -1,4 +1,4 @@
-//! Sound on the new interface core (`05l` §2 "audio continues", `05n` §1; DECISIONS.md MD-20
+//! Sound on the interface core (`05l` §2 "audio continues", `05n` §1; DECISIONS.md MD-20
 //! onwards): one mixer for the process, and one microphone acquisition per device shared by
 //! everything that listens.
 //!

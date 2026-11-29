@@ -1,4 +1,4 @@
-//! The saved-scene model of the new interface core and its operations: pure data, no I/O.
+//! The saved-scene model of the interface core and its operations: pure data, no I/O.
 //!
 //! What survives a restart of the canvas (`02a` §2.1, `02c` §6.1, `02f` Part 15): placements
 //! with persistent ids, workspaces with their cameras, arrangement and stacking order, Areas,
@@ -8,7 +8,7 @@
 //!
 //! The Stage emits these ops; the journal (`lince-journal`) stores them and keeps a copy of the
 //! scene. This crate opens no file and starts no thread, so the Stage may depend on it (I1).
-//! Owned by the Program workstream; decisions are in `crates/next/DECISIONS.md` (J-*).
+//! Owned by the Program workstream; decisions are in `crates/interface/DECISIONS.md` (J-*).
 //!
 //! | Module | Contents |
 //! | --- | --- |

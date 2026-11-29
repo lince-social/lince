@@ -3,7 +3,7 @@ name = "lince-dynamics"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The physics thread of the new interface core: rigid bodies, Areas of Influence, the graph layout, pose snapshots."
+description = "The physics thread of the interface core: rigid bodies, Areas of Influence, the graph layout, pose snapshots."
 
 [dependencies]
 # The design's engine (`04c` C10): double precision, the batched SIMD solver (always on since 0.32),

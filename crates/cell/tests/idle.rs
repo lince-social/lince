@@ -5,14 +5,14 @@
 //! A measurement (ignored). Run under the measuring lock, networking off, one test at a time:
 //!
 //! ```text
-//! LINCE_DISCOVERY_INTERNET=0 LINCE_IDLE_DATA=~/.local/share/lince-next/dev/cell \
+//! LINCE_DISCOVERY_INTERNET=0 LINCE_IDLE_DATA=~/.local/share/lince-interface/dev/cell \
 //!   <idle test binary> --ignored --nocapture --test-threads=1
 //! ```
 //!
 //! `LINCE_IDLE_DATA` names a Cell directory (a development one, never the owner's) whose files are
 //! copied to a temporary directory first; without it a new Cell is made. `LINCE_IDLE_SETTLE` (s,
 //! default 20) is the wait after the open; `LINCE_IDLE_SECS` (default 20) the measured window.
-//! The runtime is the one lince-next gives the Cell: four workers named `backend`.
+//! The runtime is the one lince-interface gives the Cell: four workers named `backend`.
 //!
 //! To tell the peer endpoint's share from the rest (its timers run on the same workers):
 //! `LINCE_IDLE_LOCAL=0` turns its local discovery (mDNS) off after the open, and

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Every variant of the nested game-input check (HANDOFF §4): the probe under the inner Niri
-# itself (--direct, the baseline) and inside lince-next, with the lock taken at the first click,
+# itself (--direct, the baseline) and inside lince-interface, with the lock taken at the first click,
 # a lock taken in the middle of one batch (--mid-batch), a confinement (--confine) and a
 # confinement taken in the middle of one batch that carries the pointer past its edge
 # (--confine-mid-batch, round 6). Each run
 # goes through run-guarded.sh (it waits for another workstream's measuring lock) and the
-# kernel-log hang watcher (lince-next draws on the real GPU). Run inside nix develop .#interface.
+# kernel-log hang watcher (lince-interface draws on the real GPU). Run inside nix develop .#interface.
 #
-# usage: lock-check-all.sh <out-dir> <lince-next>
+# usage: lock-check-all.sh <out-dir> <lince-interface>
 set -u
 out=$1; next=$2
 root=/home/user/git/lince-social/lince

@@ -84,7 +84,7 @@ pub struct Options {
     /// that much time per frame would (how much of the refresh a program may use, DR-37).
     pub program_delay_ms: f64,
     /// `program`: each frame is a buffer commit and then a commit that only asks for the frame
-    /// callback, as Firefox's video does inside lince-next (two commits a frame; DR-55).
+    /// callback, as Firefox's video does inside lince-interface (two commits a frame; DR-55).
     pub program_callback_commit: bool,
 }
 

@@ -306,7 +306,7 @@ mod tests {
             Duration::from_micros(8),
         );
         sample.merge(other);
-        let reading = sample.take("lince_park::test").unwrap();
+        let reading = sample.take("lince_mobile::test").unwrap();
         assert_eq!(reading.executing_threads.len(), 2);
         assert_eq!(
             reading
@@ -326,7 +326,7 @@ mod tests {
         );
         assert_eq!(reading.unattributed_thread_samples, 0);
         assert!(sample.threads.is_empty());
-        assert!(sample.take("lince_park::test").is_none());
+        assert!(sample.take("lince_mobile::test").is_none());
     }
 
     #[test]
@@ -339,7 +339,7 @@ mod tests {
             monitor.systems[shard]
                 .lock()
                 .unwrap()
-                .insert("lince_park::same".into(), sample);
+                .insert("lince_mobile::same".into(), sample);
         }
         let report = monitor.snapshot();
         assert_eq!(report.systems.len(), 1);

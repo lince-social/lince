@@ -1,4 +1,4 @@
-//! Media on the new interface core: moving pictures and sound for native content (design:
+//! Media on the interface core: moving pictures and sound for native content (design:
 //! `05l` §2, §3 and §11, `02d` §8.2, `05n` §1; DECISIONS.md, HANDOFF.md).
 //!
 //! ```text

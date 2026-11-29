@@ -109,7 +109,7 @@
         exec "$compiler" "$@"
       '';
 
-      # The CJK face the interface loads from the installation at run time (crates/next/src/cjk.rs
+      # The CJK face the interface loads from the installation at run time (crates/interface/src/cjk.rs
       # looks in share/lince/fonts beside bin/), with its licence.
       installInterfaceFonts = ''
         install -Dm644 institute/assets/fonts/NotoSansMonoCJK/NotoSansMonoCJKjp-Regular.otf \
@@ -205,7 +205,7 @@
               --replace-fail "Exec=lince-park-session" "Exec=$out/bin/lince-park-session"
             cp -r share/licenses/smithay "$out/share/licenses/"
             # The interface's CJK face, in releases packaged since the interface was switched
-            # (crates/next/src/cjk.rs looks in share/lince/fonts beside bin/).
+            # (crates/interface/src/cjk.rs looks in share/lince/fonts beside bin/).
             if [ -d share/lince/fonts ]; then
               mkdir -p "$out/share/lince"
               cp -r share/lince/fonts "$out/share/lince/"
@@ -1110,7 +1110,7 @@
               '' + installParkSession pkgs);
 
               # Built from this source, `lince --park` clears the capability the session's wrapper
-              # hands it before it starts a thread or a program (lince_next::product::start_of_process),
+              # hands it before it starts a thread or a program (lince_interface::product::start_of_process),
               # so the Park module's `gpu.priority` leaves the capability with it. The binary
               # package (mkBinaryPackage) does not declare this: it may be a release from before
               # the interface was switched.
@@ -1203,23 +1203,9 @@
             lince-source = mkLince { pname = "lince"; ui = false; };
             lince-ui-source = mkLince { pname = "lince-ui"; ui = true; };
           } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            # The Park session: its launcher starts `lince --park`, the one interface on the
+            # displays themselves (institute/packaging/linux/park.md).
             lince-park = lince-ui;
-            # `lince-park` above is the Park session: its launcher starts `lince --park`, and
-            # `lince` starts the one interface (lince-next's library) on Lince's own data.
-            # This package is the interface's development program (`lince-next`) as a session
-            # on development data of its own, from before the switch; nothing selects it
-            # (institute/packaging/linux/park-next.md).
-            lince-next-park = pkgs.callPackage ./institute/packaging/linux/park-next.nix {
-              inherit rustPlatform version graphicsWrapperArgs;
-              src = cleanSrc;
-              revision = self.rev or self.dirtyRev or "unknown";
-              cargoDeps = (mkLince { pname = "lince"; ui = false; }).cargoDeps;
-              nativeBuildInputs = interfaceLinuxNativeBuildInputs;
-              buildInputs = interfaceLinuxBuildInputs;
-              runtimeLibraries = interfaceLinuxRuntimeLibraries;
-              runtimeTools = interfaceLinuxRuntimeTools;
-              content = contentPackage;
-            };
           };
 
           apps = {
@@ -1615,7 +1601,7 @@
                   jq
                   orca
                   mold
-                  # The new core's compositor starts Xwayland itself (crates/compositor, X-06).
+                  # The interface's compositor starts Xwayland itself (crates/compositor, X-06).
                   xwayland
                 ]
               )
@@ -1627,7 +1613,6 @@
               export LINCE_CONTENT="''${LINCE_CONTENT-$lince_build_root/institute/trails}"
             ''
             + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
-              export LINCE_PARK_ATSPI_BUS_LAUNCHER="${pkgs.at-spi2-core}/libexec/at-spi-bus-launcher"
               export __EGL_VENDOR_LIBRARY_DIRS="''${__EGL_VENDOR_LIBRARY_DIRS:-${pkgs.mesa}/share/glvnd/egl_vendor.d}"
               export GBM_BACKENDS_PATH="''${GBM_BACKENDS_PATH:-${pkgs.mesa}/lib/gbm}"
               export LD_LIBRARY_PATH="${

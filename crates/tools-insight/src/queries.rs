@@ -1,6 +1,6 @@
 //! The queries these tools subscribe to: the contract with the Program's adapter, typed, with one
 //! source of truth (as tools-life's `queries`). A page subscribes with [`InsightQuery::to_query`];
-//! the adapter (`crates/next/src/adapter/insight.rs`) reads a subscription's query with [`parse`]
+//! the adapter (`crates/interface/src/adapter/insight.rs`) reads a subscription's query with [`parse`]
 //! and answers it from the backend. Every row carries `insight_kind` and `insight_data` (JSON
 //! text): the types below write and read that text, so both sides agree by construction.
 

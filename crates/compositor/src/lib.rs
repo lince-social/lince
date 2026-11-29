@@ -1,4 +1,4 @@
-//! The protocol side of the new interface core: other programs' windows, through Smithay, on the
+//! The protocol side of the interface core: other programs' windows, through Smithay, on the
 //! Stage thread.
 //!
 //! A [`Compositor`] owns the Wayland display and every global. It is a library, not a loop: the

@@ -1,4 +1,4 @@
-//! The Content thread of the new interface core (`04c` C11, `02b` Parts 4–5, `02c` Parts 6–7,
+//! The Content thread of the interface core (`04c` C11, `02b` Parts 4–5, `02c` Parts 6–7,
 //! `02f` Part 16; examples `05e`, `05b`, `05f`, `05h` §8–9).
 //!
 //! | Module | Contents |

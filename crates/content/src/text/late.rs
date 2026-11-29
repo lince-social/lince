@@ -1,5 +1,5 @@
 //! The face that comes while running (`lince_wire::fonts`, "One face may come while running"):
-//! the CJK face, for Han, Kana and Hangul text (the old interface's `theme/cjk.rs`).
+//! the CJK face, for Han, Kana and Hangul text.
 //!
 //! The face is 16 MB, so nothing reads it at start. The Program names a loader
 //! ([`TextSys::set_late_loader`]); the first text laid out that holds a character the face is

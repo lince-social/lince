@@ -256,7 +256,7 @@ pub fn heap() -> HeapStat {
 
 /// With `LINCE_STAGE_MEMORY_REPORT=<file>` set, a thread of its own rewrites that file every two
 /// seconds with the ledger, the heap, resident memory by mapping and the process's DRM clients:
-/// how a session of any program embedding the Stage (lince-next) is audited (DR-66). Without it,
+/// how a session of any program embedding the Stage (lince-interface) is audited (DR-66). Without it,
 /// nothing runs. Started once per process, by the first device.
 pub(crate) fn report_from_env() {
     static ONCE: std::sync::Once = std::sync::Once::new();

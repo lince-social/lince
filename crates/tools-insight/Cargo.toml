@@ -8,7 +8,7 @@ description = "Tools that explain the running program on the content core: Infor
 # `05x`: tools depend on `content` (and view-model crates) only; never on stage, wire, a GPU
 # binding or the backend. `lince-controls` gives the shared controls as ordinary rows. The edit
 # panel hosts this crate's pages through keys of `lince-tool-hosts`; a provider does not depend on
-# that crate: the Program adapts these functions into its shapes (`crates/next/src/insight.rs`).
+# that crate: the Program adapts these functions into its shapes (`crates/interface/src/insight.rs`).
 
 [dependencies]
 lince-content = { path = "../content" }

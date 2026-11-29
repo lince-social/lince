@@ -28,10 +28,11 @@ let
   # gpu.priority: the session starts through a capability wrapper, which raises CAP_SYS_NICE into
   # the ambient set before it runs this launcher, so the program that follows holds it. A program
   # that does not clear inherited capabilities itself would pass that ambient set on to every
-  # program it launches: for such a package (today's lince-park), and whenever the package's
-  # launcher would start a D-Bus daemon of its own (no session bus), the launcher drops the
-  # capability before the program starts. The new core (lince-next) clears them at start, keeps
-  # the capability for its own queue and thread priorities, and launches nothing with it.
+  # program it launches: for such a package (one that does not declare
+  # `lincePark.clearsInheritedCapabilities`), and whenever the package's launcher would start a
+  # D-Bus daemon of its own (no session bus), the launcher drops the capability before the program
+  # starts. `lince --park` built from this source clears them at start, keeps the capability for
+  # its own queue and thread priorities, and launches nothing with it.
   clearsCapabilities = cfg.package.lincePark.clearsInheritedCapabilities or false;
   setpriv = "${pkgs.util-linux}/bin/setpriv --inh-caps=-all --ambient-caps=-all --";
   priorityLauncher = pkgs.writeShellScript "lince-park-session-priority" (''
@@ -170,12 +171,12 @@ in {
           Almost free in GPU wear: priority only reorders work that runs anyway. Clocks,
           voltages, temperatures and the amount of GPU work are unchanged.
 
-          Programs launched from the session never inherit the capability. The new interface
-          core clears it at start, before it starts anything. A package that does not declare
-          it does so (`lincePark.clearsInheritedCapabilities`), such as today's `lince-park`,
-          runs with the capability dropped, so the option is harmless there and takes full
-          effect once the new core is the Park session. The capability is also dropped when no
-          session bus exists, since the launcher would then start a D-Bus daemon of its own.
+          Programs launched from the session never inherit the capability. The interface clears
+          it at start, before it starts anything. A package that does not declare it does so
+          (`lincePark.clearsInheritedCapabilities`), such as a binary release from before this
+          was declared, runs with the capability dropped, so the option is harmless there. The
+          capability is also dropped when no session bus exists, since the launcher would then
+          start a D-Bus daemon of its own.
         '';
       };
       efficientFloor = lib.mkOption {
@@ -189,7 +190,7 @@ in {
 
           Why: the driver drops the GPU to its lowest clock (100 MHz on an Iris Xe) while it is
           still busy, and a frame that starts there takes about twice as long and misses its
-          refresh. Measured on the reference laptop, every late frame of the new interface
+          refresh. Measured on the reference laptop, every late frame of the interface
           started at 100–233 MHz.
 
           Almost free in GPU wear: the idle GPU still power-gates completely (RC6), and the

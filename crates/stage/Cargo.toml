@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 description = "Rendering spine of the Lince compositor core: Stage, scene tables, frame clocks, hosts"
 
-# Member of the main workspace since 24 November (the direct build of the new core).
+# Member of the main workspace since 24 November.
 
 [lib]
 name = "lince_stage"

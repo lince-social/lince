@@ -526,10 +526,10 @@ pub struct Mask {
 }
 
 /// Families Parley falls back to when a run's face lacks a glyph, with the scripts each stands
-/// in for (the old theme's rule, `crates/interface/src/theme.rs` and `theme/cjk.rs`): the symbol
-/// faces for Latin, common, inherited and Han text, the CJK face for its scripts. Only the
-/// families the font database holds are named: a database without them shapes as before. Added
-/// by the Program workstream (round 15, its P-93).
+/// in for (the mobile theme's rule, `crates/mobile-presentation/src/theme.rs` and
+/// `theme/cjk.rs`): the symbol faces for Latin, common, inherited and Han text, the CJK face for
+/// its scripts. Only the families the font database holds are named: a database without them
+/// shapes as before. Added by the Program workstream (round 15, its P-93).
 const FALLBACK_FAMILIES: &[(&str, &[[u8; 4]])] = &[
     ("Noto Sans Symbols2", &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"]),
     ("DejaVu Sans", &[*b"Latn", *b"Zyyy", *b"Zinh", *b"Hani"]),

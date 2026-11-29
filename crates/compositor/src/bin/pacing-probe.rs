@@ -1,7 +1,7 @@
 //! A Wayland program that measures how a compositor paces it: frame callbacks drive a 60 Hz
 //! animation, every commit asks for presentation feedback, and at the end it prints one JSON line
 //! with the intervals between presented frames, the refreshes it missed, the frames discarded and
-//! the commit-to-presented latency. The same binary runs under Niri and inside lince-next, so the
+//! the commit-to-presented latency. The same binary runs under Niri and inside lince-interface, so the
 //! two can be compared at the protocol level (HANDOFF §7, the programs' harness).
 //!
 //! ```text

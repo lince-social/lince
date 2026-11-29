@@ -10,7 +10,7 @@
 //!
 //! `--varied`: each card its own natural size (240–360 × 80–240, as the product's cards), the
 //! seeds from their mean area as the Stage's `graph_seeds` takes them; with `--cards 112` and
-//! `--drag 4`, the Program's cards run (`crates/next/src/window.rs`).
+//! `--drag 4`, the Program's cards run (`crates/interface/src/window.rs`).
 //!
 //! Usage: `dynamics-view [--cards N] [--links M] [--varied] [--ticks K] [--resize-window S | --no-resize |
 //! --open] [--drag S [--drop]] [--no-prelayout] [--pre-iterations I] [--pre-coarse W] [--max S]

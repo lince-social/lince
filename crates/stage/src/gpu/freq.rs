@@ -29,7 +29,7 @@ pub fn record_per_frame(on: bool) {
 }
 
 /// Whether measurements are recorded: the GPU's clock per frame, and the pipeline statistics
-/// (render's DR-58: lince-next pays for neither).
+/// (render's DR-58: lince-interface pays for neither).
 pub(crate) fn recording() -> bool {
     RECORD.load(Ordering::Relaxed) || std::env::var_os("LINCE_STAGE_GPU_FREQ").is_some_and(|v| v == "1")
 }

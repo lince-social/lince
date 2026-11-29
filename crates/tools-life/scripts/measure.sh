@@ -42,7 +42,7 @@ if [ "${ONLY_LIVE:-0}" != 1 ]; then
     echo "run $run done" >&2
   done
 fi
-# LIVE: lince-next's test binary (a debug build; `cargo test -p lince-next --bin lince-next --no-run` with
+# LIVE: lince-interface's test binary (a debug build; `cargo test -p lince-interface --bin lince-interface --no-run` with
 # ENGINE=1 names it): the castles against a Cell in the test's own directory, three runs under the same hold.
 if [ -n "${LIVE:-}" ] && [ -x "$LIVE" ]; then
   for run in 1 2 3; do

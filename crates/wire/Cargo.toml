@@ -3,7 +3,7 @@ name = "lince-wire"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The contract between the threads of the new interface core: the types that cross threads, the records Content writes into GPU memory, and the rings that carry them."
+description = "The contract between the threads of the interface core: the types that cross threads, the records Content writes into GPU memory, and the rings that carry them."
 
 [dependencies]
 bytemuck = { version = "=1.25.2", features = ["derive"] }

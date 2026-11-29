@@ -29,10 +29,10 @@
 #                                             | programs-fast (the program-only frame, FAST_OLD_BIN
 #                                               before; with a callback-only commit after each
 #                                               buffer, headless and nested)
-#                                             | programs-next (round 12: lince-next with mpv and with
-#                                               Firefox playing the 1080p60 video inside, NEXT_OLD_BIN
-#                                               before and NEXT_BIN after, interleaved, each with its
-#                                               own data directory NEXT_DATA; the proof's nested
+#                                             | programs-interface (round 12: lince-interface with mpv and with
+#                                               Firefox playing the 1080p60 video inside, INTERFACE_OLD_BIN
+#                                               before and INTERFACE_BIN after, interleaved, each with its
+#                                               own data directory INTERFACE_DATA; the proof's nested
 #                                               program with a callback-only commit, WAKE_OLD_BIN
 #                                               before; wake-ups per program frame by cause)
 #                                             | programs-wakes (DR-59: wake-ups by cause per program
@@ -40,7 +40,7 @@
 #                                               30 s stall check with parent events at 500 Hz)
 #                                             | programs-fence (DR-60: the frame fence on the timeline
 #                                               against the sync file, FENCE_OLD_BIN before; headless
-#                                               and nested, as lince-next runs)
+#                                               and nested, as lince-interface runs)
 #                                             | programs-held (DR-61: a buffer not ready at its commit
 #                                               looked at again by the latch, HELD_OLD_BIN before;
 #                                               wake-ups per program frame, headless and nested)
@@ -78,7 +78,7 @@ held_at=$(date +%s)
 # A hold lasts at most 20 minutes, the quiet wait included (07 §4): no run starts after 18.
 hold_budget=${HOLD_BUDGET_S:-1080}
 # Measured runs in a cgroup scope of their own that builds (CPU weight 10) cannot starve, as the
-# Program's window.sh runs lince-next (the coordinator, 26 November).
+# Program's window.sh runs lince-interface (the coordinator, 26 November).
 scope=()
 if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope --quiet --collect true 2>/dev/null; then
   scope=(systemd-run --user --scope --quiet --collect -p CPUWeight=1000 -p MemorySwapMax=0 -p MemoryLow=1G)
@@ -225,7 +225,7 @@ for rep in 1 2 3; do
       # their first one across a reset) is a slab entry, mapped and unmapped each time (render's
       # round 11: four `I915_GEM_MMAP_OFFSET` and eight `munmap` a frame in H1); without, they are
       # pooled. H1 paced (frames, Stage CPU, GPU memory by owner at the end), H1 back to back, the
-      # program window alone as lince-next runs it (`--lean`), and the pictures.
+      # program window alone as lince-interface runs it (`--lean`), and the pictures.
       for v in slab noslab; do
         e=""; [ "$v" = noslab ] && e=no-slab
         ANV_DEBUG=$e wrun "sl-$v-h1-$rep" h1-synthetic --seconds 12 --one-output
@@ -402,9 +402,9 @@ for rep in 1 2 3; do
       # The program-only frame before and after the fast-path work (FAST_OLD_BIN: the binary
       # before): one 480x270 program at its own pace, the canvas idle, headless, both binaries; then
       # the new one with a callback-only commit after each buffer (Firefox's pattern inside
-      # lince-next, DR-55), headless and on the nested host (a window in Niri).
+      # lince-interface, DR-55), headless and on the nested host (a window in Niri).
       # From DR-58 also: the new binary with recorded command buffers off (one binary's split) and
-      # as lince-next runs it (--lean: no GPU clock, no pipeline statistics), and the old binary
+      # as lince-interface runs it (--lean: no GPU clock, no pipeline statistics), and the old binary
       # nested.
       old=${FAST_OLD_BIN:?FAST_OLD_BIN: the binary before}
       bin=$old wrun "pf-old-$rep" program --seconds 10 --one-output
@@ -418,7 +418,7 @@ for rep in 1 2 3; do
     programs-wakes)
       # Wake coalescing (render's DR-59), WAKE_OLD_BIN before: what wakes the Stage and its helpers
       # per program frame — a program at its own pace with a callback-only commit after each
-      # buffer (Firefox's pattern), the canvas idle, nested and headless, as lince-next runs
+      # buffer (Firefox's pattern), the canvas idle, nested and headless, as lince-interface runs
       # (--lean) — and the stall check: 30 s of continuous frames (the canvas panned) beside the
       # program with 500 parent events a second (the present thread's acquisitions must not wait
       # for the Stage's read guard). Summarised by wakes.py.
@@ -434,7 +434,7 @@ for rep in 1 2 3; do
       ;;
     programs-fence)
       # The frame fence on the frames' timeline (render's DR-60), FENCE_OLD_BIN before: a program at
-      # its own pace, the canvas idle, as lince-next runs (--lean), headless and nested (a window in
+      # its own pace, the canvas idle, as lince-interface runs (--lean), headless and nested (a window in
       # Niri, a callback-only commit after each buffer, Firefox's pattern); the new binary also
       # with LINCE_STAGE_FENCE_WATCH=sync-file (one binary's split). The Stage CPU per program
       # frame and the submit-to-complete time by summarize.py, the wake-ups by wakes.py; system
@@ -450,17 +450,17 @@ for rep in 1 2 3; do
       bin=$new wrun_nested "pe-new-nested-$rep" "${pe[@]}" --program-callback-commit
       bin=$new LINCE_STAGE_FENCE_WATCH=sync-file wrun_nested "pe-file-nested-$rep" "${pe[@]}" --program-callback-commit
       ;;
-    programs-next)
-      # Round 12, the wake-ups per program frame inside lince-next (its gap against Niri): lince-next
+    programs-interface)
+      # Round 12, the wake-ups per program frame inside lince-interface (its gap against Niri): lince-interface
       # through the Program's window.sh (the hang watcher armed, the window kept visible), a
       # program inside it — mpv playing the 1080p60 video, then Firefox playing it windowed —
-      # NEXT_OLD_BIN before and NEXT_BIN after, interleaved; the record carries every Stage
+      # INTERFACE_OLD_BIN before and INTERFACE_BIN after, interleaved; the record carries every Stage
       # counter (2ee940db) and the CPU and wake-ups of every thread. Then the proof's nested
       # program with a callback-only commit after each buffer (Firefox's pattern), WAKE_OLD_BIN
-      # before. Summarised by next-wakes.py.
-      nold=${NEXT_OLD_BIN:?NEXT_OLD_BIN: lince-next before}; nnew=${NEXT_BIN:?NEXT_BIN: lince-next after}
-      ndata=${NEXT_DATA:?NEXT_DATA: lince-next data directory, never that of the Program}
-      nscripts=$root/crates/next/scripts; media=$root/target/next-runs/media; play=${PLAY_SECONDS:-20}
+      # before. Summarised by interface-wakes.py.
+      nold=${INTERFACE_OLD_BIN:?INTERFACE_OLD_BIN: lince-interface before}; nnew=${INTERFACE_BIN:?INTERFACE_BIN: lince-interface after}
+      ndata=${INTERFACE_DATA:?INTERFACE_DATA: lince-interface data directory, never that of the Program}
+      nscripts=$root/crates/interface/scripts; media=$root/target/next-runs/media; play=${PLAY_SECONDS:-20}
       if [ -z "${mpv_bin:-}" ]; then
         mpv_bin=$(nix build --no-link --print-out-paths nixpkgs#mpv 2>/dev/null)/bin/mpv
         port=$((20000 + RANDOM % 20000))
@@ -483,17 +483,17 @@ for rep in 1 2 3; do
       }
       for which in old new; do
         case $which in old) nb=$nold ;; new) nb=$nnew ;; esac
-        name=next-mpv-$which-$rep
+        name=interface-mpv-$which-$rep
         if [ $(( $(date +%s) - held_at )) -lt "$hold_budget" ]; then
           watch_start
-          LINCE_NEXT_DATA=$ndata "$nscripts/window.sh" "$nb" "$out/$name.json" -- --no-script --compositor --seconds $((play + 6)) --program "$mpv_cmd"
+          LINCE_INTERFACE_DATA=$ndata "$nscripts/window.sh" "$nb" "$out/$name.json" -- --no-script --compositor --seconds $((play + 6)) --program "$mpv_cmd"
           echo "$name: exit $? ($(date +%T))"; watch_stop
         fi
-        name=next-firefox-$which-$rep
+        name=interface-firefox-$which-$rep
         if [ $(( $(date +%s) - held_at )) -lt "$hold_budget" ]; then
           pf=$(ff_profile)
           watch_start
-          LINCE_NEXT_DATA=$ndata "$nscripts/window.sh" "$nb" "$out/$name.json" -- --no-script --compositor --seconds $((play + 10)) \
+          LINCE_INTERFACE_DATA=$ndata "$nscripts/window.sh" "$nb" "$out/$name.json" -- --no-script --compositor --seconds $((play + 10)) \
             --program "MOZ_ENABLE_WAYLAND=1 firefox --profile $pf --no-remote --new-instance 'http://127.0.0.1:$port/video.html?fullscreen=0&run=$name'"
           echo "$name: exit $? ($(date +%T))"; watch_stop
           pkill -f -- "$pf" 2>/dev/null; rm -rf "$pf"
@@ -509,7 +509,7 @@ for rep in 1 2 3; do
       # A program buffer not ready at its commit is looked at again by the next latch (render's
       # DR-61), HELD_OLD_BIN before: wake-ups by cause per program frame (wakes.py) and the Stage
       # CPU per program frame, a program at its own pace with a callback-only commit after each
-      # buffer, as lince-next runs (--lean), nested and headless.
+      # buffer, as lince-interface runs (--lean), nested and headless.
       old=${HELD_OLD_BIN:?HELD_OLD_BIN: the binary before}
       ph=(program --seconds 10 --one-output --program-callback-commit --lean)
       bin=$old wrun_nested "ph-old-nested-$rep" "${ph[@]}"
@@ -646,7 +646,7 @@ done
 done
 python3 "$scripts/ambient.py" > "$out/$tag-ambient-end.json"
 { echo "busy at end:"; busy_now; } >> "$out/$tag-busy.txt"
-# programs-next's page server.
+# programs-interface's page server.
 [ -n "${qserver:-}" ] && kill "$qserver" 2>/dev/null
 trap - EXIT INT TERM
 "$tools/release-lock.sh" render

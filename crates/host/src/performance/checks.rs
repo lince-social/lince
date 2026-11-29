@@ -188,7 +188,7 @@ pub fn system_samples_survive_concurrent_snapshots_and_shard_reuse() {
                 let report = monitor.snapshot();
                 assert_eq!(report.dropped_system_samples, 0);
                 for system in report.systems {
-                    assert_eq!(system.system, "lince_interface::test::concurrent");
+                    assert_eq!(system.system, "lince_mobile_presentation::test::concurrent");
                     count += system.wall.count;
                     cpu += system.exclusive_owner_cpu.total_us;
                 }
@@ -206,7 +206,7 @@ pub fn system_samples_survive_concurrent_snapshots_and_shard_reuse() {
             std::thread::spawn(move || {
                 for _ in 0..500 {
                     monitor.record_system(
-                        "lince_interface::test::concurrent",
+                        "lince_mobile_presentation::test::concurrent",
                         Duration::from_micros(12),
                         Duration::from_micros(8),
                         Duration::from_micros(5),

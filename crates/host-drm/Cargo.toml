@@ -3,7 +3,7 @@ name = "lince-host-drm"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The physical-session host of the new interface core: a session through libseat, outputs through KMS atomic commits with one clock each, input through libinput, behind the Stage's Host trait."
+description = "The physical-session host of the interface core: a session through libseat, outputs through KMS atomic commits with one clock each, input through libinput, behind the Stage's Host trait."
 
 [lib]
 name = "lince_host_drm"

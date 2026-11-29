@@ -1,5 +1,4 @@
-//! Backdrop blur in a frame (render's DR-111, DR-112; the old interface's
-//! `topology/compositor/blur.rs` and `blur/draw.rs`): which rows of a frame are blurred, the pass
+//! Backdrop blur in a frame (render's DR-111, DR-112): which rows of a frame are blurred, the pass
 //! that draws their backdrop, and the blits that show it.
 //!
 //! - **What is blurred.** The rows of an output's screen layers (panels, menus, bars: the views

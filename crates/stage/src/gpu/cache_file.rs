@@ -2,7 +2,7 @@
 //! and device, and their validation before anything of them reaches the driver.
 //!
 //! **Where.** `LINCE_STAGE_CACHE_DIR` when set, else the directory the program gives the Stage
-//! ([`set_cache_dir`], before the Stage starts: lince-next passes its development data's
+//! ([`set_cache_dir`], before the Stage starts: lince-interface passes its development data's
 //! `cache/`). Otherwise nothing is kept: no default under the user's home, so tests and agents'
 //! runs write nothing there (the measurement scripts set the variable to a temporary directory),
 //! and never the owner's Lince cache directory (`~/.cache/lince`, where DR-24's file was).

@@ -258,7 +258,7 @@ async fn measure_work_log_projection() {
     observe();
     for populated in [false, true] {
         let directory =
-            std::path::PathBuf::from(std::env::var_os("LINCE_PARK_TEST_ARTIFACTS").unwrap());
+            std::path::PathBuf::from(std::env::var_os("LINCE_TEST_ARTIFACTS").unwrap());
         let database = directory.join(format!("work-logs-{populated}.sqlite"));
         assert!(!database.exists());
         let store = Store::open(&format!("sqlite://{}", database.display()))

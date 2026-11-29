@@ -1,7 +1,7 @@
 //! The Layout panel of an item (the product's `layout/panel.rs`): how wide and tall the item is,
 //! and by what rule.
 //!
-//! An item on the new core takes one thing of the product's layout rules today: its **size**.
+//! An item takes one thing of the product's layout rules today: its **size**.
 //! Its box is the Stage's; an element whose content decides its height says so itself (its root
 //! fits its content) and the Stage follows. So the panel shows each axis's rule — Fixed, or Fit
 //! contents where the element fits — and sets the exact size of a fixed one: typed, checked,

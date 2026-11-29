@@ -1,5 +1,5 @@
-//! Content drawn over an item's effect, kept legible (`02c` §7.2 "Legibility over effects"; the
-//! old interface's `shader_effects/text_protection.rs`; stage DR-92).
+//! Content drawn over an item's effect, kept legible (`02c` §7.2 "Legibility over effects";
+//! stage DR-92).
 //!
 //! An item that shows a shader effect has the effect's picture as its backdrop: the Stage draws
 //! that picture, then the item's own chunks over it. For that the item is encoded differently

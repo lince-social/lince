@@ -3,7 +3,7 @@ name = "lince-world"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The 3D world of the new interface core as data and jobs: objects, materials, lights, models, terrain, splat clouds, culling and splat ordering, and the world shaders. No GPU objects: the Stage records every pass."
+description = "The 3D world of the interface core as data and jobs: objects, materials, lights, models, terrain, splat clouds, culling and splat ordering, and the world shaders. No GPU objects: the Stage records every pass."
 
 [lib]
 name = "lince_world"

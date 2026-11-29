@@ -302,7 +302,7 @@ fn advice_follows_the_products_rules_in_order() {
     assert_eq!(advice("x", "Disk full while saving"), "Try this: free some disk space, then reopen Lince.");
     assert_eq!(advice("interface::workspaces", "Workspace restored with compatible items. Sands: 1 skipped. Saving is enabled."), "You can keep working. The skipped items remain in the saved original.");
     assert_eq!(advice("x", "Permission denied: /data"), "Try this: check that your account can write to the folder named above, then reopen Lince.");
-    assert_eq!(advice("lince_interface::native::tray", "Tray unavailable"), "You can keep using Lince. Enable a system tray in your desktop if you want its tray icon.");
+    assert_eq!(advice("lince_interface::tray", "Tray unavailable"), "You can keep using Lince. Enable a system tray in your desktop if you want its tray icon.");
     assert_eq!(advice("x", "Malformed reply"), "Try this: keep a copy of the affected data and reopen Lince. If it happens again, share this message when reporting the problem.");
     assert_eq!(advice("interface::connection", "The connection to this Cell stopped."), "Try this: open the Configuration Sand and choose Refresh to reconnect to this Cell. Keep any text whose save was not confirmed until you check its Record.");
     assert_eq!(advice("x", "Peer unreachable"), "Try this: check your network and that the other Cell is running. If the connection stays unavailable, reopen Lince.");

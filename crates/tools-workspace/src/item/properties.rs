@@ -1,5 +1,4 @@
-//! The "Record properties" page of Item controls (the old interface's Item properties panel;
-//! EL-62): a Record attached to any element or program window by its UID, its properties shown
+//! The "Record properties" page of Item controls (EL-62): a Record attached to any element or program window by its UID, its properties shown
 //! under the page and kept live, and its full view one press away.
 //!
 //! The tools keep no Record data and know no backend: which Record is attached to what, and the

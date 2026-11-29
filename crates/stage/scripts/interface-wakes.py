@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Wake-ups per program frame inside lince-next (render's round 12), from `measure.sh programs-next`
-runs (`next-<program>-<old|new>-<rep>.json`, lince-next's own records): the Stage's turns by cause
+"""Wake-ups per program frame inside lince-interface (render's round 12), from `measure.sh programs-interface`
+runs (`interface-<program>-<old|new>-<rep>.json`, lince-interface's own records): the Stage's turns by cause
 (its counters over the whole run, start-up included), and the wake-ups and CPU of the busiest
 threads while the program played (the record's `hold_cpu`). Median [range] over the repetitions.
 
-usage: python3 crates/stage/scripts/next-wakes.py <out dir>
+usage: python3 crates/stage/scripts/interface-wakes.py <out dir>
 """
 import json
 import re
@@ -63,8 +63,8 @@ def figures(d):
 def main():
     out = Path(sys.argv[1])
     groups = defaultdict(list)
-    for p in sorted(out.glob("next-*.json")):
-        m = re.match(r"(next-.+)-(\d+)\.json$", p.name)
+    for p in sorted(out.glob("interface-*.json")):
+        m = re.match(r"(interface-.+)-(\d+)\.json$", p.name)
         if not m:
             continue
         try:

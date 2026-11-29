@@ -1,6 +1,5 @@
-//! Remote collaborators' cursors and selections in a Record's text (the old interface's
-//! `record_binding/cursors.rs`): the marks other editing sessions hold in a title or a body,
-//! drawn in every field bound to that text.
+//! Remote collaborators' cursors and selections in a Record's text: the marks other editing
+//! sessions hold in a title or a body, drawn in every field bound to that text.
 //!
 //! - **What a mark is** ([`RemoteCursor`]): the session it belongs to, who it is (a person's or
 //!   an Organ's name; none: another window of this user, "Local editor"), and its selection's two

@@ -106,10 +106,9 @@ jobs:
           retention-days: 7
   binary:
     if: github.event_name != 'pull_request' && github.ref != 'refs/heads/dev' && (github.event_name != 'workflow_dispatch' || inputs.build_release)
-    # One artifact since the product starts the new interface: the Park measurement probe
-    # (`--example park-responsiveness`) went with the dependency on the old Park, and its
-    # nearest counterpart, `lince drive --suite stress --host headless`, is a run of the
-    # application itself, not a second binary to build and package.
+    # One artifact: the application. Its stress measurement,
+    # `lince drive --suite stress --host headless`, is a run of the application itself, not a
+    # second binary to build and package.
     name: Linux release (${{ matrix.artifact }})
     strategy:
       fail-fast: false
@@ -249,42 +248,27 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Verify release and measurement artifact identities
+      - name: Verify the release artifact identity
         shell: bash
         run: |
-          export LINCE_REVISION=fixture BUILD_TARGET=x86_64-unknown-linux-gnu
           directory=$(mktemp -d)
           trap 'rm -rf -- "$directory"' EXIT
           application="$directory/application.json"
-          probe="$directory/probe.json"
           changed="$directory/changed.json"
           printf '%s\n' '{"version":"0.8.0","revision":"fixture","target":"x86_64-unknown-linux-gnu","optimized":true,"features":{"ui":true,"instinct":true,"park":true}}' > "$application"
-          printf '%s\n' '{"probe":"park-responsiveness-v1","package":"lince","version":"0.8.0","revision":"fixture","optimized":true,"architecture":"x86_64","os":"linux"}' > "$probe"
           validate_release() {
             jq -L institute/packaging/linux -es 'include "build-info"; park_release' "$1" >/dev/null
           }
-          validate_probe() {
-            jq -L institute/packaging/linux -es --arg revision "$LINCE_REVISION" --arg target "$BUILD_TARGET" \
-              --slurpfile application "$1" 'include "build-info"; matching_park_probe($application; $revision; $target)' "$2" >/dev/null
-          }
           validate_release "$application"
-          validate_probe "$application" "$probe"
           for mutation in '.optimized=false' '.features.ui=false' '.target="aarch64-apple-darwin"' '.version=null' '.features.extra=true'; do
             jq "$mutation" "$application" > "$changed"
-            if validate_release "$changed" || validate_probe "$changed" "$probe"; then
+            if validate_release "$changed"; then
               echo "Invalid release was accepted: $mutation" >&2
               exit 1
             fi
           done
-          for mutation in '.revision="other"' '.version="other"' '.optimized=false' '.package="lince-park"' '.probe="unknown"' '.architecture="aarch64"' '.os="macos"'; do
-            jq "$mutation" "$probe" > "$changed"
-            if validate_probe "$application" "$changed"; then
-              echo "Invalid probe was accepted: $mutation" >&2
-              exit 1
-            fi
-          done
-          cat "$probe" "$probe" > "$changed"
-          if validate_probe "$application" "$changed"; then exit 1; fi
+          cat "$application" "$application" > "$changed"
+          if validate_release "$changed"; then exit 1; fi
 
   publish-rolling:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || (inputs.build_release && inputs.publish_release)) }}

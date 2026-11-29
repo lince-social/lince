@@ -1,5 +1,5 @@
 //! A local client's replica of one Record's collaborative text, for a client that edits by byte
-//! splices (the new interface's text sessions: transport DECISIONS-BUS D6).
+//! splices (the interface's text sessions: transport DECISIONS-BUS D6).
 //!
 //! The replica starts from the document a session joined (`ServerMessage::CollabState`), takes
 //! the client's splices as Loro operations of its own peer, and hands them to the Cell as one
@@ -80,8 +80,8 @@ impl TextReplica {
         if cursor.container != text.id() {
             return None;
         }
-        // The place comes in the unit of Loro's events (what the old interface read as
-        // characters); Loro converts it to bytes from the text's own index.
+        // The place comes in the unit of Loro's events (characters); Loro converts it to bytes
+        // from the text's own index.
         let place = self.doc.get_cursor_pos(&cursor).ok()?.current.pos;
         text.convert_pos(place, PosType::Event, PosType::Bytes)
     }

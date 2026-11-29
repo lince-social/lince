@@ -1,4 +1,4 @@
-//! A program on a pseudo-terminal, for a terminal in this process (the new interface's sessions).
+//! A program on a pseudo-terminal, for a terminal in this process (the interface's sessions).
 //!
 //! [`Pty::spawn`] opens a pseudo-terminal and starts the program with `posix_spawn`: until the
 //! child executes the program it shares this process's memory (vfork semantics), so nothing of

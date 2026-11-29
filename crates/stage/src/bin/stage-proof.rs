@@ -34,7 +34,7 @@
 //!             --program-delay MS         program: each program draws MS after its frame callback
 //!             --program-callback-commit  program: each frame a buffer commit, then a callback-only one
 //!             --parent-noise HZ          nested: HZ parent events a second (DR-59)
-//!             --lean                     no GPU clock or pipeline statistics, as lince-next (DR-58)
+//!             --lean                     no GPU clock or pipeline statistics, as lince-interface (DR-58)
 //! ```
 
 use lince_stage::gpu::{DeviceConfig, Gpu};
@@ -129,7 +129,7 @@ fn main() -> ExitCode {
                 "--program-delay" => opts.program_delay_ms = value("--program-delay")?.parse().map_err(|e| format!("--program-delay: {e}"))?,
                 "--program-callback-commit" => opts.program_callback_commit = true,
                 "--parent-noise" => nested_opts.parent_noise_hz = value("--parent-noise")?.parse().map_err(|e| format!("--parent-noise: {e}"))?,
-                // As lince-next runs: no GPU clock or pipeline statistics recorded (DR-58).
+                // As lince-interface runs: no GPU clock or pipeline statistics recorded (DR-58).
                 "--lean" => lince_stage::gpu::freq::record_per_frame(false),
                 "--producers" => opts.producers = value("--producers")?.parse().map_err(|e| format!("--producers: {e}"))?,
                 "--pointer" => opts.pointer = Some(value("--pointer")?.parse().map_err(|e| format!("--pointer: {e}"))?),

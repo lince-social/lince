@@ -1,7 +1,7 @@
 //! The queries the Record tools subscribe to: the contract with the Program's adapter, typed, with
 //! one source of truth. A tool subscribes with [`RecordQuery::to_query`]; the adapter reads a
 //! subscription's query with [`parse`] and translates it into a backend watch
-//! (`crates/next/src/adapter/records.rs`).
+//! (`crates/interface/src/adapter/records.rs`).
 
 use lince_content::bus::RecordId;
 use std::sync::Arc;

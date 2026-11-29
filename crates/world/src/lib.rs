@@ -1,4 +1,4 @@
-//! The 3D world of the new interface core (package F), as data and jobs.
+//! The 3D world of the interface core (package F), as data and jobs.
 //!
 //! The Stage owns the device, the queue and every pass; this crate owns what the world *is* and
 //! the work that prepares it: the world model (objects, materials, lights, rooms, models, terrain,

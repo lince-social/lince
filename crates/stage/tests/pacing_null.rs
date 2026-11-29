@@ -1,7 +1,7 @@
 //! A program that paces on its frame callbacks keeps the display's rate (render's DR-62): any
 //! half-rate pattern with spare frame budget breaks within a few frames.
 //!
-//! The Program's park-mode table found Firefox `--kiosk` inside lince-next locked at 30 Hz for a
+//! The Program's park-mode table found Firefox `--kiosk` inside lince-interface locked at 30 Hz for a
 //! whole run after a late start (26 November, fast-r8, run 1): the callback of its callback-only
 //! commit was answered at a quiet output's late latch (class Partial, about 2 ms before the vblank)
 //! while its buffers' frames latched at the full frame's lead (about 9 ms, a slow GPU). Its

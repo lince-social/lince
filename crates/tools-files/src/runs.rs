@@ -1,7 +1,7 @@
 //! The runs the Files tools start (`World::run`, Content's C-122): work on files and saved
 //! Commands that runs off the interaction threads, answered with data. The contract with the
 //! Program's adapter, typed, with one source of truth: a tool starts a run with
-//! [`FilesRun::spec`]; the adapter (`crates/next/src/adapter/files.rs`) reads the spec with
+//! [`FilesRun::spec`]; the adapter (`crates/interface/src/adapter/files.rs`) reads the spec with
 //! [`FilesRun::parse`], does the work and answers with the reply type named at each run, which
 //! the tool reads with `Reply::get`.
 //!

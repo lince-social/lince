@@ -3,7 +3,7 @@ name = "lince-scene"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The saved-scene model of the new interface core and its operations: pure data, no I/O."
+description = "The saved-scene model of the interface core and its operations: pure data, no I/O."
 
 [features]
 # The seeded generator of scenes, ops and batches, for other crates' tests.

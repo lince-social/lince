@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""The programs' harness (HANDOFF §7): the same program directly under Niri and inside lince-next
+"""The programs' harness (HANDOFF §7): the same program directly under Niri and inside lince-interface
 nested in Niri, with the canvas idle and panning; the program's frame pacing (presentation feedback
 or its commit intervals), its dropped frames, commit-to-presented latency where the program
 reports it, and the compositor's CPU per program frame.
 
 Run inside the development shell, holding the measuring lock (07 §4), launched directly:
 
-  crates/compositor/scripts/programs-harness.py --next <lince-next> --probe <pacing-probe> \
+  crates/compositor/scripts/programs-harness.py --interface <lince-interface> --probe <pacing-probe> \
       --out <dir> [--runs 3] [--seconds 8] [--clients probe,vkcube,mpv] [--modes niri,idle,pan]
 
 Test programs come from nix (`vulkan-tools`, `mpv`) and a local generated video; never the
-owner's programs or data. lince-next runs on a fresh data directory of its own.
+owner's programs or data. lince-interface runs on a fresh data directory of its own.
 """
 import argparse
 import glob
@@ -220,8 +220,8 @@ def children(pid):
 
 def run_nested(kind, args, tag, pan):
     cmd, out, err = (client_command(kind, args, tag, args.out) if kind else (None, None, None))
-    rec = os.path.join(args.out, f"{tag}.next.json")
-    nxt = [args.next, "--data", args.data, "window", "--compositor", "--no-access", "--size", "1600x900",
+    rec = os.path.join(args.out, f"{tag}.interface.json")
+    nxt = [args.interface, "--data", args.data, "window", "--compositor", "--no-access", "--size", "1600x900",
            "--seconds", str(args.seconds + 4), "--record", rec]
     if not pan:
         nxt.append("--no-script")
@@ -229,13 +229,13 @@ def run_nested(kind, args, tag, pan):
         nxt += ["--program", cmd]
     if args.scope:
         # The high-weight scope `main` asks for measured runs (systemd-run --scope execs the
-        # command, so the pid sampled is lince-next's).
+        # command, so the pid sampled is lince-interface's).
         nxt = ["systemd-run", "--user", "--scope", "--quiet", "-p", "CPUWeight=1000", "-p", "MemorySwapMax=0",
                "-p", "MemoryLow=1G", "--"] + nxt
     env = dict(os.environ)
     env["WAYLAND_DISPLAY"] = os.environ.get("WAYLAND_DISPLAY_FOR_STAGE", "wayland-1")
     samples = []  # (time, total ms, stage thread ms, client alive)
-    with open(os.path.join(args.out, f"{tag}.next.err"), "w") as e, open(os.path.join(args.out, f"{tag}.next.out"), "w") as o:
+    with open(os.path.join(args.out, f"{tag}.interface.err"), "w") as e, open(os.path.join(args.out, f"{tag}.interface.out"), "w") as o:
         t_start = time.time()
         p = subprocess.Popen(nxt, env=env, stdout=o, stderr=e)
         focused = False
@@ -250,10 +250,10 @@ def run_nested(kind, args, tag, pan):
     record = {}
     try:
         record = json.load(open(rec))
-        r["next"] = record.get("programs")
+        r["interface"] = record.get("programs")
     except (OSError, json.JSONDecodeError):
-        r["next"] = None
-    # lince-next's start-up settles the scene (Dynamics lays out its cards for a few seconds): CPU
+        r["interface"] = None
+    # lince-interface's start-up settles the scene (Dynamics lays out its cards for a few seconds): CPU
     # is counted only after its rest watch's last change to rest (`rest.changes`, ms after the
     # start), with half a second's margin (the Program, 26 November).
     changes = (record.get("rest") or {}).get("changes") or []
@@ -268,31 +268,31 @@ def run_nested(kind, args, tag, pan):
         alive = [x for x in samples if max(samples[0][0] + 2.0, after_rest) <= x[0] <= samples[-1][0] - 1.0]
     if len(alive) >= 2:
         dt = alive[-1][0] - alive[0][0]
-        r["compositor"] = {"name": "lince-next", "seconds": dt, "cpu_ms": alive[-1][1] - alive[0][1], "stage_ms": alive[-1][2] - alive[0][2],
+        r["compositor"] = {"name": "lince-interface", "seconds": dt, "cpu_ms": alive[-1][1] - alive[0][1], "stage_ms": alive[-1][2] - alive[0][2],
                            "cpu_ms_per_s": (alive[-1][1] - alive[0][1]) / dt, "stage_ms_per_s": (alive[-1][2] - alive[0][2]) / dt,
                            "frames": frames_of(kind, r) if kind else 0}
     else:
-        r["compositor"] = {"name": "lince-next", "error": "too few samples", "samples": len(samples)}
+        r["compositor"] = {"name": "lince-interface", "error": "too few samples", "samples": len(samples)}
     return r
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--next", required=True)
+    ap.add_argument("--interface", required=True)
     ap.add_argument("--probe", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--data", default="/tmp/lince-compositor-harness/next-data")
+    ap.add_argument("--data", default="/tmp/lince-compositor-harness/interface-data")
     ap.add_argument("--video", default="/tmp/lince-compositor-harness/testsrc-1080p60.mp4")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--seconds", type=int, default=8)
     ap.add_argument("--clients", default="probe,vkcube,mpv")
     ap.add_argument("--modes", default="niri,idle,pan")
-    ap.add_argument("--scope", action="store_true", help="run lince-next in a high-weight systemd scope")
+    ap.add_argument("--scope", action="store_true", help="run lince-interface in a high-weight systemd scope")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     results = []
     for run in range(1, args.runs + 1):
-        # lince-next alone, idle and panning: the baseline its CPU per program frame is taken from.
+        # lince-interface alone, idle and panning: the baseline its CPU per program frame is taken from.
         for mode in [m for m in args.modes.split(",") if m != "niri"]:
             tag = f"none-{mode}-{run}"
             r = run_nested(None, args, tag, pan=(mode == "pan"))

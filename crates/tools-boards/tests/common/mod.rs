@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
 
-/// The Program's interim field numbering (`crates/next/src/fields.rs`), and the boards' fields (`lince_tools_boards::FIELDS`) numbered after them.
+/// The Program's interim field numbering (`crates/interface/src/fields.rs`), and the boards' fields (`lince_tools_boards::FIELDS`) numbered after them.
 pub const FIELDS: [(&str, u32); 53] = [
     ("head", 1),
     ("body", 2),

@@ -3,7 +3,7 @@ name = "lince-compositor"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The protocol side of the new interface core: other programs' windows on Smithay, driven from the Stage thread."
+description = "The protocol side of the interface core: other programs' windows on Smithay, driven from the Stage thread."
 
 [lib]
 name = "lince_compositor"
@@ -17,7 +17,7 @@ path = "src/bin/compositor-demo.rs"
 required-features = ["demo"]
 
 # Measures how a compositor paces a program (frame callbacks, presentation feedback): the same
-# binary under Niri and inside lince-next (HANDOFF §7).
+# binary under Niri and inside lince-interface (HANDOFF §7).
 [[bin]]
 name = "pacing-probe"
 path = "src/bin/pacing-probe.rs"

@@ -2,7 +2,7 @@
 //! of the selected element, one chosen and looked at, and the edits of an instance — its text,
 //! its layout, its tokens, removing, duplicating, undoing, saving it as a library component.
 //!
-//! **What it is built over.** On the new core an element exposes its parts as rows: every row
+//! **What it is built over.** An element exposes its parts as rows: every row
 //! of it with a role and a name is a part ([`parts`]: its role, name, text and laid-out size).
 //! The inspector lists them from Content's own rows, a page at a time, and shows the chosen
 //! one. That half needs nothing else and is always there.
@@ -67,7 +67,7 @@ pub struct Part {
     pub size: Option<[f32; 2]>,
 }
 
-/// A property of a part (the old interface's "Part properties").
+/// A property of a part ("Part properties").
 #[derive(Clone, Debug, PartialEq)]
 pub enum Property {
     /// Its children flow in a row (`true`) or a column.

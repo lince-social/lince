@@ -2,7 +2,7 @@
 //! Cell is a run — an analysis, a path search and asking around are long work the user can Stop,
 //! and every one of them is answered with data. The contract with the Program's adapter, typed,
 //! with one source of truth: the tool starts a run with [`TrustRun::spec`]; the adapter
-//! (`crates/next/src/adapter/trust.rs`) reads it with [`TrustRun::parse`], builds the backend's
+//! (`crates/interface/src/adapter/trust.rs`) reads it with [`TrustRun::parse`], builds the backend's
 //! request from the [`Form`] (what the user typed, checked there: a refusal is the run's error, in
 //! the user's words), and answers with an [`Answer`].
 //!

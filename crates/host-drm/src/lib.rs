@@ -1,4 +1,4 @@
-//! The physical-session host of the new interface core (package B5): the program running on a
+//! The physical-session host of the interface core (package B5): the program running on a
 //! TTY as the desktop, directly on KMS (design: `04-tuned-architecture.md` §2, `04c` C4 step 11,
 //! C7, C10; `05c`, `05m` §6 and §8).
 //!

@@ -5,7 +5,7 @@
 //! schedules it can express, renames the others, and a frequency nothing uses is deleted after a
 //! question.
 //!
-//! On the new core: one live list ([`FREQUENCIES`]) in one continuous list of rows (F24 changed),
+//! Changed from the earlier castle: one live list ([`FREQUENCIES`]) in one continuous list of rows (F24 changed),
 //! paused while the castle is not shown (F12 changed); a row's countdown reads the shared second
 //! only while the row exists and has a beat (F21 changed); a save and a deletion are changes
 //! answered by their own receipts — a deleted row goes at once and comes back with the reason on a

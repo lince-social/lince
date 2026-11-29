@@ -1,6 +1,6 @@
 //! The interaction reference (parity SK9): the gestures and keys that are fixed, in six groups,
 //! each entry its keys above what they do. Nothing here can be edited: what can be bound is in
-//! the command list. The entries say what the new core does (the Stage's press rules, Content's
+//! the command list. The entries say what the interface does (the Stage's press rules, Content's
 //! fields, the Operation palette).
 
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};

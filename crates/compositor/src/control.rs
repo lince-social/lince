@@ -1,7 +1,6 @@
 //! Desktop automation for external helpers: the transport of `lince_park_control_v1` (X-11).
 //!
-//! The protocol and its limits are the product's (`crates/host/src/control.rs`, served until now
-//! by the old park-mode runtime): a helper whose connection was granted `WINDOW_LIST` may read the
+//! The protocol and its limits are the product's (`crates/host/src/control.rs`): a helper whose connection was granted `WINDOW_LIST` may read the
 //! desktop's state in bounded pages and subscribe to its changes; one granted `DESKTOP_CONTROL`
 //! may invoke registered commands against a captured context. Every reply is a sealed memory file
 //! of at most 48 KiB of JSON; every reply and change carries a serial and an unguessable token

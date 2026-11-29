@@ -11,7 +11,7 @@
 //!   the reach preview and the behaviour summary, and the target's handle while it is dragged;
 //! - [`page`]: the Areas tab of the edit panel.
 //!
-//! Drawing a new Area with the pointer is the Program's (`crates/next/src/area_draw.rs`): it
+//! Drawing a new Area with the pointer is the Program's (`crates/interface/src/area_draw.rs`): it
 //! takes the tool in hand from [`Areas::tool`] and asks for the Area like the page does.
 //!
 //! Nothing here knows a canvas position: a new Area is asked for as an offset from the view's

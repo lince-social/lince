@@ -19,7 +19,7 @@
 //! | [`service`] | The journal thread and its wait-free senders |
 //!
 //! Record and text edits are not saved here: they go to the backend's edit journal (`05f` §9).
-//! Choices where the design leaves a gap are recorded in `crates/next/DECISIONS.md`.
+//! Choices where the design leaves a gap are recorded in `crates/interface/DECISIONS.md`.
 
 #![forbid(unsafe_code)]
 

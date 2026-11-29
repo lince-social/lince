@@ -1,7 +1,7 @@
 //! The runs the Record tools start (Content's C-122) and what they answer with: the contract with
 //! the Program's adapter, typed, with one source of truth. A tool starts one with
 //! `World::run(owner, None, &run.spec())`; the adapter reads it back with [`RecordsRun::parse`]
-//! and carries it out (`crates/next/src/adapter/records.rs`); the tool reads its progress and its
+//! and carries it out (`crates/interface/src/adapter/records.rs`); the tool reads its progress and its
 //! reply as the types here (`Reply::get`). Every spec is one JSON object under the key
 //! `"records-run"`, so it never collides with another crate's runs.
 

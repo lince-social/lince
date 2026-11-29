@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 pub const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
 
-/// The Program's field numbering (`crates/next/src/fields.rs`): its Record fields, the Record
+/// The Program's field numbering (`crates/interface/src/fields.rs`): its Record fields, the Record
 /// tools' fields (63–79) and Life's work fields (80–99), which the Record view reads by name.
 pub const FIELDS: [(&str, u32); 25] = [
     ("head", 1),

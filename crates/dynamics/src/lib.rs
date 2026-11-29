@@ -1,4 +1,4 @@
-//! The physics thread of the new interface core (`02f` Part 12, `04c` C10 and C13, `05g` §1–6,
+//! The physics thread of the interface core (`02f` Part 12, `04c` C10 and C13, `05g` §1–6,
 //! `05z`).
 //!
 //! - [`world`]: one workspace's physics at a fixed 1/120 s — held bodies, sleep, Areas, the graph

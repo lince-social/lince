@@ -15,7 +15,7 @@
 //! that sleeps in `accept`; what a request does is given later with [`Instance::on_show`], and a
 //! request that came before waits for it.
 //!
-//! The product (`crates/lince`), the new interface's own program (`crates/next`) and the facade's
+//! The product (`crates/lince`), the interface's development program (`crates/interface`) and the facade's
 //! checks all claim through here. The names and the request's bytes are those every earlier Lince
 //! used, so a Lince of either age finds the other.
 

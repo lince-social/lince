@@ -4,14 +4,14 @@
 #   try-on-a-tty.sh build      from the desktop: builds drm-check and drm-probe (optimised)
 #   try-on-a-tty.sh probe      anywhere: reads the KMS device without DRM master (safe in a session)
 #   try-on-a-tty.sh run [N]    on a free virtual terminal: the check for N seconds (default 60)
-#   try-on-a-tty.sh next [N] [--priority] [-- window options...]
-#                              on a free virtual terminal: the whole interface (lince-next window
+#   try-on-a-tty.sh interface [N] [--priority] [-- window options...]
+#                              on a free virtual terminal: the whole interface (lince-interface window
 #                              --host drm) for N seconds (default 60), its programs' windows and
 #                              Xwayland included, then a summary of its run record. --priority
 #                              gives it CAP_SYS_NICE as the park module's wrapper does (sudo asks
-#                              for your password once). LINCE_NEXT_BIN names the binary (default:
-#                              target/next-backend/fast/lince-next, built from the desktop with
-#                              `nix develop .#interface -c crates/next/scripts/build-measure.sh build --profile fast`).
+#                              for your password once). LINCE_INTERFACE_BIN names the binary (default:
+#                              target/next-backend/fast/lince-interface, built from the desktop with
+#                              `nix develop .#interface -c crates/interface/scripts/build-measure.sh build --profile fast`).
 #
 # Both refuse to run inside a desktop session. While they run, Ctrl+Alt+F1…F12 switch terminals
 # and they end by themselves after N seconds. In the check, Escape or Ctrl+Alt+Backspace ends it.
@@ -58,7 +58,7 @@ run)
     grep -E "output [0-9]+:|stats|failed|error|refuse" "$log" || true
     echo "the whole log: $log"
     ;;
-next)
+interface)
     cd "$repo"
     shift
     priority=0
@@ -72,8 +72,8 @@ next)
         esac
         shift
     done
-    next_bin="${LINCE_NEXT_BIN:-$repo/target/next-backend/fast/lince-next}"
-    [ -x "$next_bin" ] || { echo "no lince-next at $next_bin: build it from the desktop (see '$0' without arguments), or name one with LINCE_NEXT_BIN" >&2; exit 1; }
+    interface_bin="${LINCE_INTERFACE_BIN:-$repo/target/next-backend/fast/lince-interface}"
+    [ -x "$interface_bin" ] || { echo "no lince-interface at $interface_bin: build it from the desktop (see '$0' without arguments), or name one with LINCE_INTERFACE_BIN" >&2; exit 1; }
     if [ -n "${WAYLAND_DISPLAY:-}" ] || [ -n "${DISPLAY:-}" ]; then
         echo "a desktop session runs here: switch to a free virtual terminal (Ctrl+Alt+F3), log in, and run this again" >&2
         exit 2
@@ -82,17 +82,17 @@ next)
     /dev/tty[0-9]*) ;;
     *) echo "not on a virtual terminal ($(tty)): switch to one (Ctrl+Alt+F3) and log in there" >&2; exit 2 ;;
     esac
-    out="$target/next-drm-$(date +%Y%m%d-%H%M%S)"
+    out="$target/interface-drm-$(date +%Y%m%d-%H%M%S)"
     if [ "$priority" = 1 ]; then
-        echo "lince-next on the displays for $seconds s, with CAP_SYS_NICE as the park module's wrapper gives it"
+        echo "lince-interface on the displays for $seconds s, with CAP_SYS_NICE as the park module's wrapper gives it"
         sudo -v || exit 1
     else
-        echo "lince-next on the displays for $seconds s, without a grant"
+        echo "lince-interface on the displays for $seconds s, without a grant"
     fi
     echo "its record: $out.json (standard error: $out.err)"
     sleep 2
     status=0
-    nix develop .#interface -c bash "$0" next-inner "$next_bin" "$out" "$seconds" "$priority" "${extra[@]}" || status=$?
+    nix develop .#interface -c bash "$0" interface-inner "$interface_bin" "$out" "$seconds" "$priority" "${extra[@]}" || status=$?
     echo
     echo "exit status $status (99: the GPU hang watcher stopped it)"
     if [ -f "$out.json" ]; then
@@ -118,9 +118,9 @@ print(f"GPU floor: {f}" if f else "GPU floor: not read (no i915 or xe card)")
 SUMMARY
     fi
     ;;
-next-inner)
+interface-inner)
     # Inside the development shell (its libraries): the run itself, under the GPU hang watcher.
-    next_bin=$2
+    interface_bin=$2
     out=$3
     seconds=$4
     priority=$5
@@ -132,9 +132,9 @@ next-inner)
         # this user, with this environment (sudo would drop it).
         mapfile -d '' vars < <(env -0)
         exec sudo "$(command -v setpriv)" --reuid="$(id -u)" --regid="$(id -g)" --init-groups \
-            --inh-caps=+sys_nice --ambient-caps=+sys_nice -- env -i "${vars[@]}" "$hang" "$next_bin" "${args[@]}" > "$out.stdout" 2> "$out.err"
+            --inh-caps=+sys_nice --ambient-caps=+sys_nice -- env -i "${vars[@]}" "$hang" "$interface_bin" "${args[@]}" > "$out.stdout" 2> "$out.err"
     fi
-    exec "$hang" "$next_bin" "${args[@]}" > "$out.stdout" 2> "$out.err"
+    exec "$hang" "$interface_bin" "${args[@]}" > "$out.stdout" 2> "$out.err"
     ;;
 *)
     sed -n '2,20p' "$0"

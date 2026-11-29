@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// The Program's interim field numbering (`crates/next/src/fields.rs`).
+/// The Program's interim field numbering (`crates/interface/src/fields.rs`).
 fn catalogue() -> FieldCatalogue {
     FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("slug", 5), ("links", 16)])
 }

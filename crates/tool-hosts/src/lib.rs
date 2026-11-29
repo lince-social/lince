@@ -12,7 +12,7 @@
 //!   up with `World::ext::<Key>()`; with none installed, it shows what it can without it;
 //! - **the provider** (tools-boards, tools-life) does not depend on it: the Program adapts the
 //!   provider's own functions into these shapes and installs them with `World::set_ext` when it
-//!   installs the provider (`lince-next`'s `boards::install_hosts`).
+//!   installs the provider (`lince-interface`'s `boards::install_hosts`).
 //!
 //! **A new hosted part is three small edits:** one key here (a newtype around the call, and a
 //! handle trait when the host keeps talking to the part), one install line in the Program, and one
@@ -484,8 +484,7 @@ pub type ForPlaced = dyn Fn(&mut World, lince_content::vocab::Placed);
 /// A part built for one element or window: `(world, parent, target)`.
 pub type ForPlacedIn = dyn Fn(&mut World, NodeIdx, lince_content::vocab::Placed);
 
-/// A Record's properties attached to any element or program window (the old interface's Item
-/// properties), hosted by the workspace tools' Item controls on its "Record properties" page.
+/// A Record's properties attached to any element or program window, hosted by the workspace tools' Item controls on its "Record properties" page.
 /// The Program keeps which Record is attached to what and reads the Record through the adapter;
 /// the page builds the field, the buttons and the status itself. With none installed the page
 /// says Record properties are not available.
@@ -581,7 +580,7 @@ pub struct AreaSounds(pub Rc<ForArea>);
 
 /// The "Rendering" diagnostics of the edit panel's Park tab (the old `topology/surface_budget`
 /// readout): what the interface holds of GPU memory, by what it is for. The Program builds it
-/// from the Stage's memory ledger (`crates/next/src/rendering.rs`).
+/// from the Stage's memory ledger (`crates/interface/src/rendering.rs`).
 pub struct RenderingPage(pub Rc<ForPage>);
 
 /// The call that asks for the creation defaults of the Areas a form is in: `(world, form,

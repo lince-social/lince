@@ -17,7 +17,7 @@
 //! | [`message`] | one message: body, parts, plan, tool call and transcript, edit and delete |
 //! | [`mentions`], [`parts`], [`drafts`] | their models, plain data |
 //!
-//! **Changed on the new core** (PARITY T): no "Older messages" button; a sent message appears at
+//! **Changed from the earlier threads** (PARITY T): no "Older messages" button; a sent message appears at
 //! once marked "sending" and a refusal returns its text to the composer with the reason; a new
 //! thread's tab and a deletion are shown at once; Stop sits beside the composer while a reply is
 //! written and says "stopping" at once; a step's status and a question's answer show at once.

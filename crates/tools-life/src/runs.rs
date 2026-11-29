@@ -1,7 +1,7 @@
 //! The runs the Life tools start (`World::run`, Content's C-122): long work the user can Stop,
 //! answered with data. The contract with the Program's adapter, typed, with one source of truth
 //! (as [`crate::queries`] and [`crate::actions`]): a tool starts a run with [`LifeRun::spec`]; the
-//! adapter (`crates/next/src/adapter/life.rs`) reads the spec with [`LifeRun::parse`], does the
+//! adapter (`crates/interface/src/adapter/life.rs`) reads the spec with [`LifeRun::parse`], does the
 //! work on the Cell and answers with the reply type named here ([`SimReport`], [`Reading`],
 //! [`Answer`]), which the tool reads with `Reply::get`. A reply is plain data with names already
 //! resolved: the tool writes the text the user reads.

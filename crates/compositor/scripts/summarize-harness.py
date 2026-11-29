@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Summarizes programs-harness.py's results.json: per program and mode, the median and range over
-runs of the program's pacing and the compositor's CPU per program frame (lince-next's over its
+runs of the program's pacing and the compositor's CPU per program frame (lince-interface's over its
 own baseline without the program, in the same mode and run).
 
 usage: summarize-harness.py <results.json>
@@ -57,13 +57,13 @@ def main():
             b = (base.get((m, run)) or {}).get("compositor") or {}
             if comp.get("cpu_ms_per_s") is not None and b.get("cpu_ms_per_s") is not None and fps:
                 d.setdefault("compositor ms/frame", []).append((comp["cpu_ms_per_s"] - b["cpu_ms_per_s"]) / fps)
-                d.setdefault("lince-next ms/s", []).append(comp["cpu_ms_per_s"])
+                d.setdefault("lince-interface ms/s", []).append(comp["cpu_ms_per_s"])
                 d.setdefault("Stage thread ms/s", []).append(comp.get("stage_ms_per_s"))
     for (b_mode, run), b in sorted(base.items()):
         pass
     for mode in ("idle", "pan"):
         v = [((base.get((mode, run)) or {}).get("compositor") or {}).get("cpu_ms_per_s") for run in range(1, 10)]
-        print(f"lince-next alone, {mode}: CPU ms/s {med(v)}")
+        print(f"lince-interface alone, {mode}: CPU ms/s {med(v)}")
     for (k, m), d in sorted(rows.items()):
         print(f"{k} / {m}")
         for name, v in d.items():
@@ -112,12 +112,12 @@ if __name__ == "__main__":
         # Runs before render's DR-37 (callbacks after the presentation): --callbacks-after.
         with_frame = "--callbacks-after" not in sys.argv[3:]
         for f in sorted(_g.glob(sys.argv[2] + "/probe-*.frames.csv")):
-            # The compositor's real lead, from lince-next's record of the run when there is one
+            # The compositor's real lead, from lince-interface's record of the run when there is one
             # (its phases' latch_to_flip_ms p50): a commit later than a period minus it missed
             # the latch. Under Niri, or without the record, 3 ms.
             lead = 3.0
             try:
-                rec = json.load(open(f.replace(".frames.csv", ".next.json")))
+                rec = json.load(open(f.replace(".frames.csv", ".interface.json")))
                 leads = [(ph.get("latch_to_flip_ms") or {}).get("p50") for ph in rec.get("phases") or []]
                 leads = [x for x in leads if x]
                 if leads:

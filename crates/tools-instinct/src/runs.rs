@@ -1,7 +1,7 @@
 //! The runs Instinct starts (`World::run`, Content's C-122): the handbook import and the daily
 //! habit helper ask the Cell for previews and changes that answer with data. The contract with the
 //! Program's adapter, typed, with one source of truth: a tool starts a run with
-//! [`InstinctRun::spec`]; the adapter (`crates/next/src/adapter/instinct.rs`) reads the spec with
+//! [`InstinctRun::spec`]; the adapter (`crates/interface/src/adapter/instinct.rs`) reads the spec with
 //! [`InstinctRun::parse`], does the work on the Cell and answers with the reply type named here,
 //! which the tool reads with `Reply::get`. A reply is plain data: the tool writes the text the
 //! user reads.

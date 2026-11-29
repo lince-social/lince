@@ -3,7 +3,7 @@ name = "lince-content"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The Content thread of the new interface core: values and their readers, rows, layout, text, encoding, accessibility."
+description = "The Content thread of the interface core: values and their readers, rows, layout, text, encoding, accessibility."
 
 # `05x`: content may depend on wire, bus, measure, the text and shaping libraries and the
 # accessibility library; not on stage, a GPU binding, the backend or the file system.

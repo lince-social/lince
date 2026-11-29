@@ -9,7 +9,7 @@
 //! One Record's date changing is one patch: it moves one entry between two cells and nothing else
 //! is rebuilt (`05aj` §3). Navigating or changing the zone changes the query's range.
 //!
-//! **Changed on the new core** (PARITY C): each day cell lists all its entries in a list that
+//! **Changed from the earlier calendar** (PARITY C): each day cell lists all its entries in a list that
 //! scrolls inside the cell (no month-wide pages); the calendar never changes the Area's settings;
 //! today's mark moves when the Program's day changes; closing the calendar is the shell's.
 

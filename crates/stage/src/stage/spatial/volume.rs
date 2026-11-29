@@ -15,7 +15,7 @@
 //!   one of the three).
 //! - **Density** is the program's: `shade`'s alpha is the density per unit of length, 0 to 64.
 //!   The Program multiplies the product's density setting into it when it adapts a Record's
-//!   volume program (`crates/next/src/effects/volume.rs`), so a changed density is a new program.
+//!   volume program (`crates/interface/src/effects/volume.rs`), so a changed density is a new program.
 //! - **Presets and the mesh mode** need nothing here: a preset is a program's text (the Shader
 //!   Castle writes it), and a mesh effect is the albedo mode (`show_effect_on_material`) or, with
 //!   no material, the flat one.

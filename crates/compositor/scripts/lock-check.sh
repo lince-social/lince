@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Game input end to end, nested (HANDOFF §7): a Niri of its own runs as a window inside the
-# desktop's Niri; lince-next runs inside that one; lock-probe runs inside lince-next and takes the
+# desktop's Niri; lince-interface runs inside that one; lock-probe runs inside lince-interface and takes the
 # pointer at its first click. virtual-pointer moves the inner Niri's pointer (never the desktop's):
 # onto the probe, a click, then a burst of relative motion. The probe releases its lock after a
 # given number of relative motions, as a game opening its menu does; the rest of the burst must
@@ -8,7 +8,7 @@
 #
 # What it checks: the lock activates (pointer over the window, keyboard there after the click);
 # every relative motion of the inner Niri reaches the probe; under the lock the probe gets no
-# absolute motion (lince-next locked the inner Niri's pointer, DS-39); after the release it does;
+# absolute motion (lince-interface locked the inner Niri's pointer, DS-39); after the release it does;
 # the pointer leaving for the canvas is the probe's leave (DS-40); the probe's hidden cursor is
 # hidden (no cursor pixels at the pointer in a capture of the inner output). With --confine, the
 # probe confines instead: its motions stay inside its surface, with no leave until it releases.
@@ -22,13 +22,13 @@
 # With --confine-mid-batch (round 6, the Compositor's I-11 for confinements) the probe asks at
 # start for a confinement to the middle half of its surface; the click that gives it the
 # keyboard comes in one write with 100 relative motions of (3, 1), which carry the pointer
-# 300 px right, past the region's edge (225 px from the middle), before lince-next hears of the
+# 300 px right, past the region's edge (225 px from the middle), before lince-interface hears of the
 # confinement. Every motion while it holds must stay inside the region (the summary's
-# held_outside: 0). The inner Niri's own pointer escaped meanwhile (lince-next could not confine
+# held_outside: 0). The inner Niri's own pointer escaped meanwhile (lince-interface could not confine
 # it in time, nested), so 100 motions back bring it into the region, where it is confined from
 # then on; the clicks, the wheel and 200 more follow, and the probe lets go after 300.
 #
-# usage: lock-check.sh <out-dir> <lince-next | --direct> [--confine | --mid-batch | --confine-mid-batch]
+# usage: lock-check.sh <out-dir> <lince-interface | --direct> [--confine | --mid-batch | --confine-mid-batch]
 # --direct runs the probe in the inner Niri itself: the baseline, the same program under Niri.
 # Needs, built with --features demo: target/next-compositor/fast/{lock-probe,virtual-pointer}.
 set -u
@@ -80,7 +80,7 @@ if [ "$next" = "--direct" ]; then
   next_pid=$!
   sleep 3
 else
-  # lince-next inside it, with the probe as its program, on a copy of the harness's data.
+  # lince-interface inside it, with the probe as its program, on a copy of the harness's data.
   cp -r /tmp/lince-compositor-harness/next-data "$work/next-data"
   WAYLAND_DISPLAY=$inner "$next" --data "$work/next-data" window --compositor --no-access --size 1280x800 \
     --seconds 34 --no-script --record "$out/next.json" --program "$bin/lock-probe $probe_args > $out/probe.jsonl 2> $out/probe.err" \
@@ -89,14 +89,14 @@ else
   sleep 8
 fi
 
-# The pointer onto the middle of the inner output (lince-next's window, the probe at its centre),
+# The pointer onto the middle of the inner output (lince-interface's window, the probe at its centre),
 # a click, 200 relative motions of (3, 1) at 500 Hz, then to a corner of the output (the canvas):
 # the probe hears the pointer leave. The inner output is captured with its cursor before the
 # click (the default arrow over the probe) and while the probe holds the pointer with its cursor
 # hidden.
 vp() { WAYLAND_DISPLAY=$inner "$bin/virtual-pointer" "$@" >> "$out/pointer.jsonl" 2>> "$out/pointer.err"; }
 shot() { WAYLAND_DISPLAY=$inner grim -t ppm -c "$out/$1.ppm" 2>> "$out/grim.err"; }
-# The probe must have the pointer before the click, and lince-next's elements pinned to the screen
+# The probe must have the pointer before the click, and lince-interface's elements pinned to the screen
 # may cover parts of its window: try points from the middle outwards until the probe's last
 # pointer event is an enter that holds for 300 ms.
 holds() { [ "$(grep -o '"event":"\(enter\|leave\)"' "$out/probe.jsonl" 2>/dev/null | tail -1)" = '"event":"enter"' ]; }

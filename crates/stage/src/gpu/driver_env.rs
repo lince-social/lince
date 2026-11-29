@@ -19,7 +19,7 @@
 //! defaults).
 //!
 //! The environment can only be written safely while the process has one thread, so the program
-//! that embeds the Stage calls [`set_for_process`] first thing in `main` (lince-next, the proof),
+//! that embeds the Stage calls [`set_for_process`] first thing in `main` (lince-interface, the proof),
 //! and it refuses when the process has more. Programs launched from that process get the
 //! environment the user gave, not the Stage's settings: [`remove_from`] on every `Command`.
 

@@ -1,4 +1,4 @@
-//! The contract between the threads of the new interface core.
+//! The contract between the threads of the interface core.
 //!
 //! Every type that crosses from one thread to another, and every record a thread other than the
 //! Stage writes into GPU memory, is defined here, together with the rings that carry them. The

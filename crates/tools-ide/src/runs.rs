@@ -1,7 +1,7 @@
 //! The runs the IDE starts (`World::run`, Content's C-122): work on a project's files and with
 //! the installed language tools that runs off the interaction threads, answered with data. The
 //! contract with the Program's adapter, typed, with one source of truth: the IDE starts a run with
-//! [`IdeRun::spec`]; the adapter (`crates/next/src/adapter/ide.rs`) reads the spec with
+//! [`IdeRun::spec`]; the adapter (`crates/interface/src/adapter/ide.rs`) reads the spec with
 //! [`IdeRun::parse`], does the work and answers with the reply type named at each run, which the
 //! IDE reads with `Reply::get`.
 //!

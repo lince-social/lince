@@ -1,6 +1,6 @@
 //! The queries the Life tools subscribe to: the contract with the Program's adapter, typed, with
 //! one source of truth (as tools-boards' `queries`). A tool subscribes with
-//! [`LifeQuery::to_query`]; the adapter (`crates/next/src/adapter/life.rs`) reads a subscription's
+//! [`LifeQuery::to_query`]; the adapter (`crates/interface/src/adapter/life.rs`) reads a subscription's
 //! query with [`parse`] and answers it from the backend.
 
 use std::sync::Arc;

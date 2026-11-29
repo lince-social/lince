@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 const LATO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"));
 
-/// The Program's interim field numbering (`crates/next/src/fields.rs`).
+/// The Program's interim field numbering (`crates/interface/src/fields.rs`).
 pub fn catalogue() -> FieldCatalogue {
     FieldCatalogue::new(&[("head", 1), ("body", 2), ("quantity", 3), ("kind", 4), ("slug", 5), ("concept", 6), ("unit", 7), ("place", 8), ("organ", 9), ("start_date", 10), ("due_date", 11), ("assertions", 15), ("links", 16), ("extension", 17)])
 }

@@ -486,7 +486,7 @@ fn sections(w: &mut World, card: NodeIdx, def: &ViewDef, rs: RecordState, hovere
             description_part(w, card, record, rs);
         }
         Arrangement::Call => {
-            // The controls of a call are Boards' (M3); calls are not on the new core yet.
+            // The controls of a call are Boards' (M3); calls are not built yet.
             if let Some(t) = host::threads(w) {
                 (t.0)(w, card, record);
             }

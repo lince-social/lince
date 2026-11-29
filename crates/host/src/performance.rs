@@ -203,10 +203,6 @@ pub struct Report {
     pub counters: Vec<CountReading>,
     pub input_trace: Vec<InputTrace>,
     pub dropped_input_trace: u64,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub park_frames: Vec<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dropped_park_frames: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -277,7 +273,6 @@ pub fn thread_id() -> u64 {
 }
 
 const INPUT_TRACE_LIMIT: usize = 1024;
-const PARK_FRAME_TRACE_LIMIT: usize = 1024;
 
 #[derive(Serialize)]
 pub struct CountReading {
@@ -307,8 +302,6 @@ struct Monitor {
     counters: Vec<AtomicU64>,
     input_trace: ArrayQueue<InputTrace>,
     dropped_input_trace: AtomicU64,
-    park_frames: Option<ArrayQueue<serde_json::Value>>,
-    dropped_park_frames: AtomicU64,
 }
 
 impl Monitor {
@@ -378,9 +371,6 @@ impl Monitor {
             counters: Count::ALL.iter().map(|_| AtomicU64::new(0)).collect(),
             input_trace: ArrayQueue::new(INPUT_TRACE_LIMIT),
             dropped_input_trace: AtomicU64::new(0),
-            park_frames: std::env::var_os("LINCE_PARK_TRACE_FRAMES")
-                .map(|_| ArrayQueue::new(PARK_FRAME_TRACE_LIMIT)),
-            dropped_park_frames: AtomicU64::new(0),
         }
     }
 
@@ -562,19 +552,6 @@ impl Monitor {
                 .take(INPUT_TRACE_LIMIT)
                 .collect(),
             dropped_input_trace: self.dropped_input_trace.swap(0, Ordering::Relaxed),
-            park_frames: self
-                .park_frames
-                .as_ref()
-                .map(|queue| {
-                    std::iter::from_fn(|| queue.pop())
-                        .take(PARK_FRAME_TRACE_LIMIT)
-                        .collect()
-                })
-                .unwrap_or_default(),
-            dropped_park_frames: self
-                .park_frames
-                .as_ref()
-                .map(|_| self.dropped_park_frames.swap(0, Ordering::Relaxed)),
         }
     }
 
@@ -835,40 +812,14 @@ pub fn accepts_system_name(name: &str) -> bool {
     name.len() <= 512
         && (name.starts_with("bevy_")
             || name.starts_with("avian3d::")
-            || name.starts_with("lince_interface::")
-            || name.starts_with("lince_park::"))
+            || name.starts_with("lince_mobile::")
+            || name.starts_with("lince_mobile_presentation::"))
 }
 
 pub fn record_system(name: &str, wall: Duration, cpu: Duration, exclusive_cpu: Duration) {
     if let Some(monitor) = monitor() {
         monitor.record_system(name, wall, cpu, exclusive_cpu);
     }
-}
-
-pub fn record_park_frame(mut sample: serde_json::Value) -> Result<(), serde_json::Value> {
-    let Some(monitor) = monitor() else {
-        return Err(sample);
-    };
-    let Some(queue) = &monitor.park_frames else {
-        return Err(sample);
-    };
-    if monitor.finalized.load(Ordering::Acquire) {
-        return Ok(());
-    }
-    if sample["event"] == "render-start" {
-        let workload = monitor
-            .workload
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        sample["workload"] = serde_json::json!(*workload);
-        sample["phase"] = Phase::ALL[monitor.phase.load(Ordering::Relaxed) as usize]
-            .label()
-            .into();
-    }
-    if queue.push(sample).is_err() {
-        monitor.dropped_park_frames.fetch_add(1, Ordering::Relaxed);
-    }
-    Ok(())
 }
 
 pub fn set_phase(phase: Phase) {

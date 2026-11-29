@@ -14,7 +14,7 @@
 # e.g. TARGET=spatial_records_null crates/world/scripts/snapshot.sh HEAD records-room test --release -p lince-stage --test spatial_records_null --no-run
 # (TARGET names the executable to keep when the command builds several: a test also builds its
 # package's bins.)
-#      crates/world/scripts/snapshot.sh HEAD lince-next-room build -p lince-next --profile fast
+#      crates/world/scripts/snapshot.sh HEAD lince-interface-room build -p lince-interface --profile fast
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 rev=$(git -C "$root" rev-parse --verify "${1:?usage: snapshot.sh <rev> <name> <cargo arguments...>}^{commit}")

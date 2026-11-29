@@ -5,10 +5,10 @@
 #
 #   snapshot.sh <rev> [--over <dir>] [cargo check arguments...]
 #
-#   snapshot.sh HEAD -p lince-tools-records -p lince-next --tests
-#   snapshot.sh HEAD --over "$(DRY=1 scripts/commit.sh msg.txt -- <paths> | tail -1)" -p lince-next --tests
+#   snapshot.sh HEAD -p lince-tools-records -p lince-interface --tests
+#   snapshot.sh HEAD --over "$(DRY=1 scripts/commit.sh msg.txt -- <paths> | tail -1)" -p lince-interface --tests
 #
-# With no arguments it checks `-p lince-tools-records -p lince-next --tests`.
+# With no arguments it checks `-p lince-tools-records -p lince-interface --tests`.
 #
 # The snapshot is a source tree, so it lives outside target/ (AGENTS.md), in SNAP_DIR (default:
 # this session's temporary directory). It is one directory, refreshed in place: `git archive
@@ -32,7 +32,7 @@ if [ "${1:-}" = "--over" ]; then
   over=${2:?--over needs a directory}
   shift 2
 fi
-[ $# -gt 0 ] || set -- -p lince-tools-records -p lince-next --tests
+[ $# -gt 0 ] || set -- -p lince-tools-records -p lince-interface --tests
 case "$1" in check|build|test|run|bench|clippy|doc) echo "snapshot.sh: give only the arguments of cargo check (the snapshot's target directory is for cargo check only, 07 §4)" >&2; exit 2 ;; esac
 snap=${SNAP_DIR:-/home/user/.claude/jobs/c9fcd6a7/tmp/snap-records}
 case "$snap" in "$root"/*) echo "snapshot.sh: the snapshot must live outside the repository ($snap)" >&2; exit 2 ;; esac

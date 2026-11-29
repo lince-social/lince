@@ -1,4 +1,4 @@
-//! Backdrop images (render's DR-111, DR-112; the old interface's `topology/compositor/blur.rs`).
+//! Backdrop images (render's DR-111, DR-112).
 //!
 //! The backdrop of an output is its canvas views drawn small — a quarter, an eighth or a sixteenth
 //! of the output on each axis — into an image of the Stage's own, by a pass of its own before the

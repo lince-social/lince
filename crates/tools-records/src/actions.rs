@@ -1,7 +1,7 @@
 //! The actions the Record tools send that are not field writes: the contract with the Program's
 //! adapter, typed, with one source of truth. A tool sends `World::action(record, &action.json())`;
 //! the adapter reads it back with [`RecordAction::parse`] and carries it out
-//! (`crates/next/src/adapter/records.rs`); the receipt names what it made. Every action is one
+//! (`crates/interface/src/adapter/records.rs`); the receipt names what it made. Every action is one
 //! JSON object under the key `"records"`, so it never collides with another crate's actions.
 
 use lince_content::bus::RecordId;

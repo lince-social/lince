@@ -64,7 +64,7 @@ impl Default for AppearanceSettings {
 }
 
 impl AppearanceSettings {
-    /// Whether every value is inside its range (the old interface's `Settings::valid`).
+    /// Whether every value is inside its range.
     pub fn valid(&self) -> bool {
         self.shadow_radius.is_finite() && (0.0..=SHADOW_RADIUS_MAX).contains(&self.shadow_radius) && self.blur_radius.is_finite() && (0.0..=BLUR_RADIUS_MAX).contains(&self.blur_radius) && self.fade_ms <= FADE_MS_MAX
     }

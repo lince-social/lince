@@ -4,7 +4,7 @@
 //! header and year and month choosers, the two fields' buttons, the Record's period highlighted,
 //! and day buttons that write the edited field.
 //!
-//! **Changed on the new core** (PARITY C): a day click writes the field with `World::mutate`, so
+//! **Changed from the earlier date picker** (PARITY C): a day click writes the field with `World::mutate`, so
 //! the date shows at once in the field and in every calendar, saves may overlap and the two
 //! "Wait…" refusals go; a refusal brings the old date back, its reason in the popup (C65, C66).
 //! The popup and its field form one boundary: no event leaves it (C67 changed). It is not a canvas

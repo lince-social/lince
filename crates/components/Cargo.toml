@@ -3,7 +3,7 @@ name = "lince-components"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The built-in tools of the new interface, on the content core."
+description = "The built-in tools of the interface, on the content core."
 
 # `05x`: components depend on `content` (and view-model crates) only; never on stage, wire, a
 # GPU binding or the backend.

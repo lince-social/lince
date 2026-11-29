@@ -2,7 +2,7 @@
 //! preview of the daily task, its Frequency and its reset Rule, their import, and the task's
 //! completion.
 //!
-//! On the new core (I58–I60 changed): the task's quantity is followed only while the helper is
+//! Changed from the earlier helper (I58–I60): the task's quantity is followed only while the helper is
 //! shown; "Cleaning Room completed" shows "☑" at once and goes back with the reason if the Cell
 //! refuses; there is no single-request lock — the form, the toggles and "Open Karma" stay usable,
 //! a newer preview drops an older answer, and an answer for an older form is marked out of date

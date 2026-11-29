@@ -41,7 +41,7 @@ pub const PREVIEW_H: f32 = 180.0;
 pub const HELP: &str = "Arrow keys: choose · Enter: open · Escape: back";
 /// Overview's padding around its column: a card is as wide as the output less twice this, at most
 /// [`CARD_W`].
-pub const PAD: f32 = 24.0;
+pub const PAD: f32 = 12.0;
 /// The named event that opens Overview, from anything (the Overview Sand's button sends it from
 /// the root, with no payload).
 pub const OPEN_EVENT: &str = "open-overview";
@@ -418,20 +418,23 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
     w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(PAD).gap(10.0).align(Align::Centre, Align::Start));
     // The old Overview's background: the panel background.
     w.set_visual(root, Visual { fill: if controls { 0 } else { look::PANEL }, ..Visual::NONE });
-    let head = w.node(root, NodeKind::Box, LayoutStyle { max: [CARD_W, f32::INFINITY], ..LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0).align(Align::Start, Align::Centre) }, Visual::NONE);
+    // The old header: the title at the output's left, Back at its right, the help line under the
+    // title; the workspaces' column centred below.
+    let head = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0).align(Align::Start, Align::Centre), Visual::NONE);
     let title = monitor.map_or_else(|| look::tr(look::Tr::ShortcutOverview).to_string(), |n| format!("{} · {} {n}", look::tr(look::Tr::ShortcutOverview), look::tr(look::Tr::OverviewMonitor)));
     let h = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(24.0, part.ink(INK)), &title);
     // `look::button`'s layout, so both elements lay it out alike.
     // Back: the old bordered button, its caption in the interface colour.
     let back = w.label(head, LayoutStyle::default().pad_xy(8.0, 5.0), look::text(look::BODY, part.ink(INK)), look::tr(look::Tr::Back));
+    // The backdrop takes the same border in no colour, so both lay out alike.
+    w.set_visual(back, if controls { TITLE_VISUAL } else { Visual { border_colour: 0, ..TITLE_VISUAL } });
     if controls {
-        w.set_visual(back, TITLE_VISUAL);
         w.semantics(h, Semantics { role: Role::Label, name: Some(title.as_str().into()), ..Default::default() });
         let s = st.clone();
         look::make_button(w, back, Some(look::tr(look::Tr::Back).into()), move |w| close(w, &s));
     }
     let m1 = model.clone();
-    let help = w.bound_label(root, LayoutStyle::default(), look::text(OVERVIEW_HELP, part.ink(INK)), move |w| {
+    let help = w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(OVERVIEW_HELP, part.ink(INK)), move |w| {
         let b = w.with(m1.bindings, |b| b.clone());
         let key = w.with(m1.command_table, |t| t.iter().find(|c| &*c.id == "view.overview").and_then(|c| b.of(c)).map(|c| c.text()));
         match key {
@@ -459,7 +462,9 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
         if !controls {
             for r in &rows {
                 let card = w.node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-                w.label(card, title_layout(), look::text(look::BODY, 0), &card_title(r));
+                let t = w.label(card, title_layout(), look::text(look::BODY, 0), &card_title(r));
+                // The same border as Overview's own row, drawn in no colour: the layouts agree.
+                w.set_visual(t, Visual { border_colour: 0, ..TITLE_VISUAL });
                 let pv = w.node(card, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(PREVIEW_H)), Visual { fill: CANVAS, ..Visual::NONE });
                 if let Some(sp) = spaces.iter().find(|sp| sp.workspace == r.id) {
                     w.preview(pv, r.id, Some(sp.stage));
@@ -490,8 +495,11 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
             // items' buttons over it.
             let space = spaces.iter().find(|sp| sp.workspace == r.id);
             let live = space.is_some();
-            let preview = w.node(card, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(PREVIEW_H)), preview_visual(s.target.get() == Some(r.id)));
-            previews.push((r.id, preview));
+            let preview = w.node(card, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fixed(PREVIEW_H)), Visual::NONE);
+            // Its outline on a frame of its own under the buttons: a border takes room in its box,
+            // and the buttons must lie where the Stage draws the items.
+            let frame = w.node(preview, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), preview_visual(s.target.get() == Some(r.id)));
+            previews.push((r.id, frame));
             let fitted = space.and_then(OverviewSpace::fitted);
             let mut its: Vec<(OverviewItem, [f32; 4])> = items
                 .iter()

@@ -460,7 +460,9 @@ fn ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keybo
     let work_preview = {
         let w = rig.w();
         let card_node = w.rows.parent[work_title as usize];
-        w.rows.children(card_node).nth(1).expect("the preview's box")
+        let pbox = w.rows.children(card_node).nth(1).expect("the preview's box");
+        // Its outline is on a frame of its own, first under the item buttons.
+        w.rows.children(pbox).next().expect("the preview's frame")
     };
     let border = |rig: &mut Rig, n: NodeIdx| {
         let w = rig.w();

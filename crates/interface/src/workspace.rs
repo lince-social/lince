@@ -852,6 +852,14 @@ pub fn install(w: &mut World, tools: &Workspace, feed: Feed, adder: Adder) -> Rc
     w.on_command(lince_wire::screen::command::OPEN_OVERVIEW, Rc::new(move |w: &mut World, _item, _seq| {
         a.held(w.poster(), Box::new(set_overview));
     }));
+    // The same when the Overview Sand's button opens it (the named event the tools answer).
+    let a = adder.clone();
+    let (root, opened) = (w.rt.root(), w.rt.event_name(lince_tools_workspace::overview::OPEN_EVENT));
+    w.within(root, |w| {
+        w.listen(opened, move |w, _| {
+            a.held(w.poster(), Box::new(set_overview));
+        });
+    });
     // The Program's own commands by their keys (P-84): the Stage delivers a bound chord of a
     // command it does not run, and the command runs as the palette runs it.
     let own: Vec<(u32, Arc<str>)> = {

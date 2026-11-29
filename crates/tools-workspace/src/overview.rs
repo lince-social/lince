@@ -22,7 +22,7 @@
 //! that workspace (and focuses the item), Escape closes Overview and the Stage gives the keyboard
 //! back.
 
-use lince_controls::look::{self, ACCENT, BORDER, INK};
+use lince_controls::look::{self, ACCENT, INK};
 use crate::model::{Model, Op};
 use lince_content::drag::{PreviewDragEvent, PreviewDragStart};
 use lince_content::reactive::{RtExt, Signal};
@@ -319,9 +319,10 @@ fn drag_card_builder(text: Signal<Arc<str>>) -> Builder {
     })
 }
 
-/// The look of a card's preview box: its border, or the target's outline (OV26).
+/// The look of a card's preview box: none, as the old one (its picture of the workspace only, the
+/// item buttons drawing the boxes around the items), or the target's outline (OV26).
 fn preview_visual(target: bool) -> Visual {
-    if target { Visual { border: TARGET_BORDER, border_colour: ACCENT, ..Visual::NONE } } else { Visual { border: 1.0, border_colour: BORDER, ..Visual::NONE } }
+    if target { Visual { border: TARGET_BORDER, border_colour: ACCENT, ..Visual::NONE } } else { Visual::NONE }
 }
 
 /// Outlines the card of workspace row `card` as the drag's target, or none (OV26).
@@ -515,9 +516,10 @@ fn skeleton(w: &mut World, model: &Rc<Model>, st: &Rc<OverviewState>, root: Node
                 .collect();
             its.sort_by(|(_, a), (_, b)| (a[0] + a[2] * 0.5).total_cmp(&(b[0] + b[2] * 0.5)).then((a[1] + a[3] * 0.5).total_cmp(&(b[1] + b[3] * 0.5))));
             for (it, rect) in its {
-                // Transparent over the live preview, its border above it (OV17).
+                // Transparent over the live preview, its border above it (OV17): the old item
+                // button's Sand border, the accent's 2 px for the focused item.
                 let fill = if live { 0 } else { look::SURFACE };
-                let rest = Visual { fill, border: if it.focused { 2.0 } else { 1.0 }, border_colour: if it.focused { ACCENT } else { BORDER }, ..Visual::NONE };
+                let rest = Visual { fill, border: if it.focused { 2.0 } else { 1.0 }, border_colour: if it.focused { ACCENT } else { look::SAND_EDGE }, ..Visual::NONE };
                 let b = w.node(preview, NodeKind::Box, LayoutStyle { free_pos: [rect[0], rect[1]], ..LayoutStyle::default().fixed(rect[2].max(12.0), rect[3].max(12.0)) }, rest);
                 // Under the pointer: tinted over the preview, its border the accent's.
                 look::hover_visual(w, b, rest, Visual { fill: if live { look::HOVER_TINT } else { fill }, border: 2.0, border_colour: ACCENT, ..Visual::NONE });

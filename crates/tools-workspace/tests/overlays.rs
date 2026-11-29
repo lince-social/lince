@@ -472,7 +472,8 @@ fn ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keybo
         let v = *w.styles.v(w.rows.vstyle[n as usize]);
         (v.border, v.border_colour)
     };
-    assert_eq!(border(&mut rig, work_preview).0, 1.0);
+    // At rest the preview has no border, as the old one (the item buttons draw the boxes).
+    assert_eq!(border(&mut rig, work_preview).0, 0.0);
     let to_work = PreviewAt { owner: backdrop, key: 2, workspace: 12 };
     rig.d.send(UiEvent::PreviewDrag { item: items.overview, over: Some(to_work), at: [200.0, 200.0] });
     rig.pump();
@@ -494,7 +495,7 @@ fn ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keybo
     // Released over Work: the outline goes, the scrolling stops, nothing else moves yet.
     rig.d.send(UiEvent::PreviewDragEnded { item: items.overview, carry: 10, moved: Some(to_work) });
     rig.pump();
-    assert_eq!(border(&mut rig, work_preview).0, 1.0);
+    assert_eq!(border(&mut rig, work_preview).0, 0.0);
     assert!(!rig.w().edge_scrolling(group), "the end stops it");
     // The Program carried the move out and refreshed Overview: Notes is in Work's card, and its
     // button there has the keyboard; Overview is still open on the same active workspace.

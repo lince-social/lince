@@ -43,6 +43,15 @@ pub fn protein_def_of<'a>(title: &str, setting: impl Fn(&str) -> Option<&'a Scen
     };
     def.card = card_for(&names, member);
     def.arrows = def.view == View::Relation;
+    // The Area's own colour at its opacity (red, green, blue, opacity, 0–255), as an Area the
+    // user drew keeps it (`areas::BACKGROUND`).
+    if let Some(SceneValue::List(l)) = setting(crate::areas::BACKGROUND)
+        && let [r, g, b, a] = &l[..]
+        && let (SceneValue::Int(r), SceneValue::Int(g), SceneValue::Int(b), SceneValue::Int(a)) = (r, g, b, a)
+    {
+        let byte = |v: &i64| u8::try_from(*v).unwrap_or(255);
+        def.colour = Some(lince_content::style::rgba(byte(r), byte(g), byte(b), byte(a)));
+    }
     // The Area's own settings, once its controls changed them (`area.presentation`, records).
     if let Some(SceneValue::Text(saved)) = setting("area.presentation") {
         lince_components::protein::apply_json(&mut def, saved);

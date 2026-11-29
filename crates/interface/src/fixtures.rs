@@ -216,11 +216,6 @@ fn item(workspace: Pid, content: Content, x: f64, y: f64, size: [f32; 2], title:
     NewPlacement { placement: p, at: ZAt::Top, area: None, settings: Vec::new() }
 }
 
-/// Where the graph workspace's relation Area (20,000 wide, drawn in its Area colour) stands, and
-/// its camera looks: away from the origin, so what is placed at the view's centre of a fresh
-/// workspace (the parity captures) is not under it.
-const GRAPH_AT: f64 = 60_000.0;
-
 fn area(workspace: Pid, x: f64, y: f64, size: [f32; 2], title: &str, enabled: bool, settings: Vec<(Text, Value)>) -> NewPlacement {
     let mut np = item(workspace, Content::Area, x, y, size, title, 0x1E2A_3A80);
     let pid = np.placement.pid;
@@ -263,7 +258,7 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
         if pid == graph_ws {
             w.physics = true;
             // H3 starts zoomed out to 0.164 over the whole graph (`05o` §3).
-            w.cameras = Cameras { flat: FlatCamera { centre: WorldPos::from_units([GRAPH_AT, 0.0, 0.0]), zoom: 0.164, rot: 0.0 }, ..Cameras::default() };
+            w.cameras = Cameras { flat: FlatCamera { centre: WorldPos::ORIGIN, zoom: 0.164, rot: 0.0 }, ..Cameras::default() };
         }
         ws_ops.push(SceneOp::AddWorkspace(Box::new(NewWorkspace { workspace: w, settings: Vec::new() })));
     }
@@ -327,8 +322,12 @@ fn scene(daily: &[(String, String)], seed: u64) -> (Vec<Batch>, usize) {
         (Text::from("area.card"), Value::List(Arc::from([Value::Text(Text::from("head")), Value::Text(Text::from("quantity")), Value::Text(Text::from("kind"))]))),
         // R24: centre pull, repulsion, link spacing, clearance, settle rate.
         (Text::from("area.graph"), Value::List(Arc::from([Value::Float(0.02), Value::Float(900.0), Value::Float(160.0), Value::Float(24.0), Value::Float(0.9)]))),
+        // The Area's own colour: clear. It is 20,000 wide at the origin, under everything a fresh
+        // workspace places at its centre (the parity captures), and an Area is drawn in its
+        // colour at its opacity.
+        (Text::from(crate::areas::BACKGROUND), Value::List(Arc::from([Value::Int(0), Value::Int(0), Value::Int(0), Value::Int(0)]))),
     ];
-    let mut relation = area(graph_ws, GRAPH_AT, 0.0, [20_000.0, 20_000.0], "Relation view", true, graph_settings);
+    let mut relation = area(graph_ws, 0.0, 0.0, [20_000.0, 20_000.0], "Relation view", true, graph_settings);
     relation.at = ZAt::Bottom;
     if let Some(a) = &mut relation.area {
         a.shape = Shape::Box;

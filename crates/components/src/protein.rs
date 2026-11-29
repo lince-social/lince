@@ -70,6 +70,9 @@ pub struct ProteinDef {
     pub effects: bool,
     /// Whether the Area runs: stopped, it asks nothing and places nothing.
     pub enabled: bool,
+    /// The Area's own colour at its opacity (an old Area's colour and opacity); `None`: the old
+    /// default, [`AREA_FILL`].
+    pub colour: Option<u32>,
 }
 
 /// The event a Time Castle emits when an entry is selected; its payload is the Record (`u64`).
@@ -79,7 +82,7 @@ pub const UNSAVED_EDITS: &str = "Save the current Record edits before selecting 
 
 impl ProteinDef {
     pub fn new(title: &str, query: &str, sub: SubId) -> ProteinDef {
-        ProteinDef { title: title.into(), query: query.into(), sub, card: CardDef::default(), columns: 1, gap: 16.0, group_x: None, group_y: None, spawn: SpawnMode::AtSource, view: View::Cards, arrows: false, listen_record_selection: false, record_cards: false, closest_date: false, effects: false, enabled: true }
+        ProteinDef { title: title.into(), query: query.into(), sub, card: CardDef::default(), columns: 1, gap: 16.0, group_x: None, group_y: None, spawn: SpawnMode::AtSource, view: View::Cards, arrows: false, listen_record_selection: false, record_cards: false, closest_date: false, effects: false, enabled: true, colour: None }
     }
 }
 
@@ -103,6 +106,12 @@ pub const DEFAULT_QUERY: &str = r#"{"source":"record","where":[{"all":[]}],"limi
 pub const AREA_FILL: u32 = lince_content::style::rgba(128, 102, 217, 128);
 pub const AREA_EDGE: u32 = lince_content::style::rgba(128, 102, 217, 64);
 const CAPTION: f32 = 12.0;
+
+/// A premultiplied colour at half its opacity.
+fn half(c: u32) -> u32 {
+    let ch = |s: u32| ((c >> s) & 0xff) / 2;
+    ch(0) | (ch(8) << 8) | (ch(16) << 16) | (ch(24) << 24)
+}
 /// A card's action button is at least this tall (the old buttons' 30).
 pub const ACTIONS_H: f32 = 30.0;
 /// The old buttons' padding, caption, the actions' gaps (8 on a line, the old section's 6 between
@@ -514,7 +523,8 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
         // The old Protein Area was an Area of influence: its own colour at its opacity, edged by
         // the same colour at half of it, its caption ("name · No force") on a plate at its
         // top-left corner; the cards inside keep their Sand frame.
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual { fill: AREA_FILL, border: 1.0, border_colour: AREA_EDGE, ..Visual::NONE });
+        let (fill, edge) = def.colour.map_or((AREA_FILL, AREA_EDGE), |c| (c, half(c)));
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual { fill, border: 1.0, border_colour: edge, ..Visual::NONE });
         let t = w.label(col, LayoutStyle::default().pad_xy(2.0, 1.0), card::text(CAPTION, card::ACCENT), &format!("{} · No force", def.title));
         w.set_visual(t, Visual { fill: crate::look::PANEL, ..Visual::NONE });
         w.semantics(t, Semantics { role: Role::Label, ..Default::default() });

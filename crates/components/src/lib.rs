@@ -27,6 +27,7 @@ pub mod editor;
 pub mod kanban;
 pub mod look;
 pub mod organ;
+pub mod parts;
 pub mod protein;
 pub mod terminal;
 pub mod todo;
@@ -46,6 +47,8 @@ pub enum Kind {
     Editor(editor::EditorDef),
     /// A terminal showing a session (several items may show one).
     Terminal(terminal::TerminalDef),
+    /// The Terminal Castle: a terminal in the old Castle's frame, with its buttons.
+    TerminalCastle(terminal::TerminalDef),
     /// A user-authored composition, from its saved document.
     Composition(composition::CompositionDef),
     /// The custom Castles library (saved groups of items).
@@ -134,6 +137,10 @@ impl Tools {
             Kind::Kanban(def) => kanban::kanban_in(def, self.kanbans.clone()),
             Kind::Editor(def) => editor::editor_in(def, self.docs.clone()),
             Kind::Terminal(def) => terminal::terminal(self.sessions.open(&def), def.face, def.size),
+            Kind::TerminalCastle(def) => {
+                self.sessions.open(&def);
+                terminal::terminal_castle(self.sessions.clone(), def)
+            }
             Kind::Composition(def) => composition::composition_in(def, self.compositions.clone()),
             Kind::Castles => castles::castles_tool(self.castles.clone()),
             Kind::Organ(def) => organ::organ_tool(def, self.organ.clone()),

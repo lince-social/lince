@@ -14,7 +14,8 @@
 //! from the primary one, which alone feeds the history), erasing the history (`CSI 3 J`). Not
 //! covered: mouse reporting, replies to device queries.
 
-use lince_content::rows::NodeIdx;
+use lince_content::reactive::RtExt;
+use lince_content::rows::{NodeIdx, NodeKind};
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::term::{cell_flags, Cell, Grid, TermShared};
 use lince_content::text::keys::keysym;
@@ -28,7 +29,8 @@ use std::sync::{Arc, Mutex};
 
 /// The default colours.
 pub const FG: u32 = rgba(220, 222, 228, 255);
-pub const BG: u32 = rgba(24, 26, 32, 255);
+/// The screen: black, as the old Terminal's (a literal there; put up for the owner's review).
+pub const BG: u32 = rgba(0, 0, 0, 255);
 
 /// The 16 base colours, then the 6 × 6 × 6 cube and 24 greys of xterm's 256.
 pub fn palette() -> [u32; 256] {
@@ -1043,7 +1045,76 @@ pub const SCROLL_LINES: i32 = 10;
 /// The builder of a terminal over `session`, in `face` (monospace) at `size`.
 pub fn terminal(session: Rc<Session>, face: u16, size: f32) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        let style = TextStyle { face, size, line_height: 1.3, colour: FG };
+        grid(w, item, root, &session, face, size);
+    })
+}
+
+/// The Terminal Castle, as the old one (`terminal.rs` at `51684cbe`): the panel's frame titled
+/// "Terminal"; its buttons (Open shell, Close, Copy screen, Paste, Scroll up, Scroll down); the
+/// terminal; the line under it. "Open shell" starts the shell again once it has ended or was
+/// closed; "Close" ends it.
+pub fn terminal_castle(store: Rc<SessionStore>, def: TerminalDef) -> Builder {
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        let body = crate::parts::frame(w, root, "Terminal");
+        let bar = crate::parts::row(w, body);
+        // Changed when the session is closed or opened again: the terminal is built again.
+        let generation = w.signal(0u32);
+        let view: Rc<std::cell::Cell<Option<NodeIdx>>> = Rc::default();
+        let (s, d) = (store.clone(), def.clone());
+        crate::parts::button(w, bar, "Open shell", move |w| {
+            let ended = s.session(&d.session).is_none_or(|x| x.exit_code().is_some());
+            if ended {
+                s.close(&d.session);
+                s.open(&d);
+                let g = w.peek(generation).unwrap_or(0);
+                w.set(generation, g.wrapping_add(1));
+            }
+        });
+        let (s, key) = (store.clone(), def.session.clone());
+        crate::parts::button(w, bar, "Close", move |w| {
+            if s.session(&key).is_some() {
+                s.close(&key);
+                let g = w.peek(generation).unwrap_or(0);
+                w.set(generation, g.wrapping_add(1));
+            }
+        });
+        let (s, key) = (store.clone(), def.session.clone());
+        crate::parts::button(w, bar, "Copy screen", move |w| {
+            if let Some(x) = s.session(&key) {
+                let text = x.shared.read(|g| (0..g.rows()).map(|r| g.row_text(r)).collect::<Vec<_>>().join("\n"));
+                w.copy_text(text.trim_end());
+            }
+        });
+        crate::parts::button(w, bar, "Paste", move |w| w.paste(item));
+        for (name, lines) in [("Scroll up", -SCROLL_LINES), ("Scroll down", SCROLL_LINES)] {
+            let v = view.clone();
+            crate::parts::button(w, bar, name, move |w| {
+                if let Some(n) = v.get() {
+                    w.term_scroll_lines(n, lines);
+                }
+            });
+        }
+        let holder = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: BG, ..Visual::NONE });
+        let (s, d, v) = (store.clone(), def.clone(), view.clone());
+        w.effect(move |w| {
+            let _ = w.get(generation);
+            let (s, d, v) = (s.clone(), d.clone(), v.clone());
+            w.untrack(move |w| match s.session(&d.session) {
+                Some(session) => v.set(Some(grid(w, item, holder, &session, d.face, d.size))),
+                None => v.set(None),
+            });
+        });
+        crate::parts::label(w, body, crate::parts::CAPTION, "Open a local shell. Click the terminal to type.");
+    })
+}
+
+/// The terminal's grid under `parent`, over `session`: its view, which takes the keyboard.
+fn grid(w: &mut World, item: ItemId, parent: NodeIdx, session: &Rc<Session>, face: u16, size: f32) -> NodeIdx {
+    let session = session.clone();
+    {
+        let root = parent;
+        // The old cells: 18 px high at 15 px.
+        let style = TextStyle { face, size, line_height: 1.2, colour: FG };
         let view = w.terminal(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: BG, ..Visual::NONE }, session.shared.clone(), style);
         // A terminal shown is the tutorial's "inspect a terminal" (`World::report_operation`).
         w.report_operation(item, "inspect a terminal");
@@ -1092,8 +1163,8 @@ pub fn terminal(session: Rc<Session>, face: u16, size: f32) -> Builder {
             s.send(text.replace("\r\n", "\r").replace('\n', "\r").as_bytes());
             true
         }));
-        let _ = item;
-    })
+        view
+    }
 }
 
 #[cfg(test)]

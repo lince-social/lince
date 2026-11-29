@@ -5,7 +5,7 @@
 //! workspace saves (#34). Its query belongs to the item: paused while the item has no rows, ended
 //! when the Todo is closed.
 
-use crate::card::{self, MUTED};
+use crate::parts;
 use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId, Value};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{Memo, RtExt, Signal};
@@ -14,7 +14,7 @@ use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, FieldBinding, World};
+use lince_content::world::{Builder, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -29,6 +29,13 @@ pub const MAX_PROTEIN_BYTES: usize = 1024;
 /// How much of a body a row shows, in characters (`05ah` #14).
 pub const BODY_CHARS: usize = 1000;
 
+/// Previous and Next move the selection this many tasks (the old page).
+const PAGE: u32 = 40;
+/// An entry's padding and estimated height (its buttons' line, a gap and its 12 px line, padded),
+/// and the text of the list's message when it has no rows (16 px).
+const ENTRY_PAD: f32 = 6.0;
+const ENTRY_H: f32 = 2.0 * ENTRY_PAD + parts::BUTTON_MIN_H + parts::GAP + parts::STATUS * 1.2;
+const EMPTY_TEXT: f32 = 16.0;
 const CONNECTING: &str = "Connecting to the focus queue…";
 const LOADING: &str = "Loading tasks…";
 const LIVE: &str = "Live · j/k or arrows select; Enter or Space completes";
@@ -248,20 +255,17 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                 .collect::<Vec<_>>()
         });
         let st = Rc::new(State { k: k.clone(), item, open });
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), crate::look::panel_visual());
-        let title = w.label(col, LayoutStyle::default(), card::text(15.0, card::INK), crate::look::tr(crate::look::Tr::TodoFocus));
-        w.semantics(title, Semantics { role: Role::Label, ..Default::default() });
-        // The Protein field and its buttons.
-        let prow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-        let field_look = crate::look::field_visual();
-        let pf = w.field(prow, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), field_look, card::text(13.0, card::INK), FieldBinding::Local, false);
-        w.semantics(pf, Semantics { role: Role::TextInput, name: Some("Saved Protein name, slug or uid (blank uses the focus queue)".into()), ..Default::default() });
+        // The old Todo (`todo.rs` at `51684cbe`): the panel's frame titled "Todo focus"; the saved
+        // Protein's field; a row of buttons (Use Protein, Refresh, Show ids, Undo completion); the
+        // status line; the list; Previous and Next; the new task's field and "Add task".
+        let col = parts::frame(w, root, crate::look::tr(crate::look::Tr::TodoFocus));
+        let pf = parts::field(w, col, crate::look::tr(crate::look::Tr::SavedProteinQuery), "Saved Protein name, slug or uid (blank uses the focus queue)");
         let saved = k.protein_text.borrow().clone();
         w.set_field_text(pf, &saved);
+        let prow = parts::row(w, col);
         for label in ["Use Protein", "Refresh"] {
             let s = st.clone();
-            let b = w.label(prow, LayoutStyle::default().pad(4.0), card::text(13.0, card::ACCENT), crate::look::tr_text(label));
-            w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| {
+            parts::named_button(w, prow, crate::look::tr_text(label), label, move |w: &mut World| {
                 if label == "Use Protein" {
                     let name = w.field_text(pf).map(|t| t.trim().to_string()).unwrap_or_default();
                     if name.len() > MAX_PROTEIN_BYTES {
@@ -270,27 +274,21 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                     w.set(s.k.protein, Arc::from(name));
                 }
                 restart(w, &s);
-            })));
-            w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), ..Default::default() });
+            });
         }
-        // Ids toggle and undo.
-        let trow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
+        // Ids toggle and undo, on the same row.
         let k3 = k.clone();
-        let ids = w.bound_label(trow, LayoutStyle::default().pad(3.0), card::text(12.0, card::ACCENT), move |w| if w.get(k3.show_ids) { crate::look::tr(crate::look::Tr::ShowIdsOn).into() } else { crate::look::tr(crate::look::Tr::ShowIdsOff).into() });
         let k4 = k.clone();
-        w.on_click(ids, Action::Fn(Rc::new(move |w: &mut World, _| {
+        parts::bound_button(w, prow, "Show ids", move |w| if w.get(k3.show_ids) { crate::look::tr(crate::look::Tr::ShowIdsOn).into() } else { crate::look::tr(crate::look::Tr::ShowIdsOff).into() }, move |w| {
             let v = w.peek(k4.show_ids).unwrap_or(false);
             w.set(k4.show_ids, !v);
-        })));
-        w.semantics(ids, Semantics { role: Role::Button, name: Some("Show ids".into()), ..Default::default() });
+        });
         let s5 = st.clone();
-        let undo_b = w.label(trow, LayoutStyle::default().pad(3.0), card::text(12.0, card::ACCENT), crate::look::tr(crate::look::Tr::UndoCompletion));
-        w.on_click(undo_b, Action::Fn(Rc::new(move |w: &mut World, _| undo(w, &s5))));
-        w.semantics(undo_b, Semantics { role: Role::Button, name: Some("Undo completion".into()), ..Default::default() });
+        parts::named_button(w, prow, crate::look::tr(crate::look::Tr::UndoCompletion), "Undo completion", move |w| undo(w, &s5));
         // Status: a message, else the save state of the last change, else the query's state; a
         // query the backend closed shows why (#33).
         let k6 = k.clone();
-        let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), card::text(12.0, MUTED), move |w| {
+        let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), parts::text(parts::STATUS), move |w| {
             let _ = w.sub_keys(sub);
             let msg = w.get(k6.status);
             let (is_loaded, closed) = (loaded(w, sub), w.store.subs.get(&sub).and_then(|s| s.closed.clone()));
@@ -339,7 +337,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         w.effect(move |w| {
             let msg = w.read(empty);
             if !msg.is_empty() {
-                let l = w.label(holder, LayoutStyle::default().pad(4.0), card::text(13.0, MUTED), msg);
+                let l = w.label(holder, LayoutStyle::default(), parts::text(EMPTY_TEXT), msg);
                 w.semantics(l, Semantics { role: Role::Label, ..Default::default() });
             }
         });
@@ -348,10 +346,11 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         let body_f = w.schema.id("body");
         let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
             let s = s7.clone();
-            let mut rl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(4.0).gap(2.0);
-            rl.min[1] = 28.0;
+            // An entry as the old one: padded 6, its Done and title buttons on a row, then the
+            // body (13 px) and the quantity or the id (12 px).
+            let rl = LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(ENTRY_PAD).gap(parts::GAP);
             let row = w.owner_node(list, NodeKind::Box, rl, Visual::NONE);
-            let line = w.node(row, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(20.0)).gap(8.0), Visual::NONE);
+            let line = parts::row(w, row);
             // The Record this row shows. When the index comes to hold another Record, a press
             // aimed at what the row showed before does nothing (C12.3).
             let s0 = s.clone();
@@ -367,36 +366,23 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                     w.rebind(row);
                 }
             });
-            // The selected row has the surface background (#16).
+            // The selected entry has the panel background, as the old one (#16).
             let k8 = s.k.clone();
             w.effect(move |w| {
                 let sel = w.get(k8.selected) == w.get(index);
-                w.set_visual(row, if sel { Visual { fill: crate::look::SELECTED, ..Visual::NONE } } else { Visual::NONE });
+                w.set_visual(row, if sel { Visual { fill: crate::look::PANEL, ..Visual::NONE } } else { Visual::NONE });
             });
-            let done = w.label(line, LayoutStyle::default().pad(2.0), card::text(12.0, card::ACCENT), "Done");
             let s9 = s.clone();
             let sh9 = shown.clone();
-            w.on_click(done, Action::Fn(Rc::new(move |w: &mut World, _| complete(w, &s9, sh9.get()))));
-            w.semantics(done, Semantics { role: Role::Button, name: Some("Done".into()), ..Default::default() });
-            let t = w.bound_label(line, LayoutStyle::default().w(Sizing::Fill(1.0)), card::text(13.0, card::INK), move |w| match w.read(rec) {
+            parts::button(w, line, "Done", move |w| complete(w, &s9, sh9.get()));
+            let s11 = s.clone();
+            parts::bound_button(w, line, "", move |w| match w.read(rec) {
                 Some(r) => title_of(w, r),
                 None => "".into(),
-            });
-            let s11 = s.clone();
-            w.on_click(t, Action::Fn(Rc::new(move |w: &mut World, _| {
+            }, move |w| {
                 let i = w.peek(index).unwrap_or(0);
                 let open = w.untrack(|w| w.read(s11.open));
                 select(w, &s11, &open, i);
-            })));
-            w.semantics(t, Semantics { role: Role::Button, ..Default::default() });
-            let k12 = s.k.clone();
-            w.bound_label(line, LayoutStyle::default().w(Sizing::Fixed(110.0)), card::text(11.0, MUTED), move |w| {
-                let Some(r) = w.read(rec) else { return "".into() };
-                if w.get(k12.show_ids) {
-                    format!("#{r}").into()
-                } else {
-                    format!("quantity {}", q.map(|q| w.cell(r, q).display()).unwrap_or_default()).into()
-                }
             });
             // The first 1,000 characters of the body, when there is one (#14).
             let body = w.memo(move |w| {
@@ -406,17 +392,28 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                 (!t.is_empty()).then(|| Arc::<str>::from(t.chars().take(BODY_CHARS).collect::<String>()))
             });
             let has_body = w.memo(move |w| w.read(body).is_some());
+            let body_slot = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
             w.effect(move |w| {
                 if w.read(has_body) {
-                    let l = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), card::text(11.0, MUTED), move |w| w.read(body).unwrap_or_default());
+                    let l = w.bound_label(body_slot, LayoutStyle::default().w(Sizing::Fill(1.0)), parts::text(parts::CAPTION), move |w| w.read(body).unwrap_or_default());
                     w.semantics(l, Semantics { role: Role::Label, ..Default::default() });
+                }
+            });
+            // The quantity, or the Record's id while ids are shown (12 px).
+            let k12 = s.k.clone();
+            w.bound_label(row, LayoutStyle::default(), parts::text(parts::STATUS), move |w| {
+                let Some(r) = w.read(rec) else { return "".into() };
+                if w.get(k12.show_ids) {
+                    format!("#{r}").into()
+                } else {
+                    format!("quantity {}", q.map(|q| w.cell(r, q).display()).unwrap_or_default()).into()
                 }
             });
             w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
             row
         });
-        let est = |_: u32| 28.0;
-        let list = w.list(area, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: crate::look::FIELD, ..Visual::NONE }, ListDef { count: 0, row_h: 28.0, estimate: Some(&est) }, build);
+        let est = |_: u32| ENTRY_H;
+        let list = w.list(area, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: 0, row_h: ENTRY_H, estimate: Some(&est) }, build);
         w.semantics(list, Semantics { role: Role::List, name: Some("tasks".into()), ..Default::default() });
         // The list's length follows the open tasks; the selection follows its task, or keeps its
         // position when the task is gone (#24).
@@ -454,10 +451,21 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             w.list_scroll_to(list, s);
             true
         }));
-        // New task (#31, #32).
-        let nrow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-        let nf = w.field(nrow, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), field_look, card::text(13.0, card::INK), FieldBinding::Local, false);
-        w.semantics(nf, Semantics { role: Role::TextInput, name: Some("New task".into()), ..Default::default() });
+        // Previous and Next: the selection forty tasks up or down, as the old pages.
+        let nav = parts::row(w, col);
+        for (name, token, up) in [("Previous", crate::look::Tr::Previous, true), ("Next", crate::look::Tr::Next, false)] {
+            let s = st.clone();
+            parts::named_button(w, nav, crate::look::tr(token), name, move |w| {
+                let open = w.untrack(|w| w.read(s.open));
+                let n = open.len() as u32;
+                let sel = w.peek(s.k.selected).unwrap_or(0);
+                let to = if up { sel.saturating_sub(PAGE) } else { (sel + PAGE).min(n.saturating_sub(1)) };
+                select(w, &s, &open, to);
+                w.list_scroll_to(list, to);
+            });
+        }
+        // New task (#31, #32): its caption and field, then "Add task" across the panel.
+        let nf = parts::field(w, col, crate::look::tr(crate::look::Tr::NewTask), "New task");
         let draft = k.new_task.borrow().clone();
         w.set_field_text(nf, &draft);
         // Long enough that a reference over 1,024 bytes is refused, not cut (#9).
@@ -507,8 +515,8 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
         if let Some(fs) = w.fields.get_mut(&nf) {
             fs.on_submit = Some(Action::Fn(add.clone()));
         }
-        let b = w.label(nrow, LayoutStyle::default().pad(4.0), card::text(13.0, card::ACCENT), crate::look::tr(crate::look::Tr::AddTask));
+        let b = parts::named_button(w, col, crate::look::tr(crate::look::Tr::AddTask), "Add task", |_| {});
+        w.set_layout(b, parts::button_style().w(Sizing::Fill(1.0)));
         w.on_click(b, Action::Fn(add));
-        w.semantics(b, Semantics { role: Role::Button, name: Some("Add task".into()), ..Default::default() });
     })
 }

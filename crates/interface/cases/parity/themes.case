@@ -1,5 +1,7 @@
 # Parity capture (.agents/parity-plan.md): the showoff workspace in each of the old themes
-# (.agents/parity/old/themes.md), switched on the Customization page as the owner does.
+# (.agents/parity/old/themes.md), switched on the Customization page as the owner does. The
+# scene is placed 40,000 px from the origin: the driver's fixture Cell has a 20,000 px Area of
+# influence ("Relation view") there, which would cover the canvas.
 # Run: .agents/parity/capture-new.sh themes     -> .agents/parity/new/themes/<state>.png
 case themes
 tags parity
@@ -8,24 +10,24 @@ timeout 60
 continue
 record plain "Showoff record"
 
-camera -1000 -500
+camera 39000 39500
 place "Time Castle"
 wait for group "Time Castle"
-camera 0 -500
+camera 40000 39500
 place "Todo"
 wait for group "Todo"
-camera 1000 -500
+camera 41000 39500
 place "Calendar"
 wait for group "Calendar"
-camera -1000 500
+camera 39000 40500
 place "Record Castle"
 wait for group "Record Castle"
-camera 0 500
+camera 40000 40500
 place "Protein Castle"
-camera 1000 500
+camera 41000 40500
 place "Operation"
 wait for group "Operation"
-camera 0 0 zoom 0.5
+camera 40000 40000 zoom 0.5
 settle
 snapshot "theme-lince-dark"
 

@@ -6,6 +6,27 @@ elements). Owned by the Elements workstream (guard name `elements`). Decisions f
 `lince-tools-workspace` are in `crates/tools-workspace/DECISIONS.md` (EL-01…EL-33); the parity
 lists are in `PARITY.md` here.
 
+## Theme, round 2 (29 November: the old themes and tokens back)
+
+The owner: the basic elements must take the tokens their old counterparts took (`51684cbe`), with
+nothing hardcoded and theme use as cheap as possible. What changed (the section below still holds
+for the mechanism):
+
+- **The elements' tokens are the old ones** (`look`): every basic element draws from Surface, Ink,
+  Accent, Warning, Error; a canvas item's frame from the Sand tokens (`look::sand_visual`); buttons
+  and fields take Control border / Button roundness; tooltips Tooltip roundness; a slider's track
+  Canvas grid. The invented mixes (muted text, a raised step, a selected tint) are gone: `MUTED` is
+  Ink, `SELECTED` is an Accent fill, `BORDER` is Accent. In a styled item's table the Ink slot holds
+  its Sand text (`theme::table`), the old `text_token` rule.
+- **The old panel kit** (`look::frame`, `castle_frame`, `field`, `wrap_row`, `stack`, `button`) and
+  **the old icons** (`icon`: the 46 SVGs, tinted pictures through `World::glyph_image`).
+- **Efficiency.** Items share a scope per class (type + own values: `World::set_item_theme(item,
+  Some((class, table)))`), so a theme switch resolves one table per class, in one walk over the rows
+  (`World::set_themes`), never per item. GPU styles held by visuals are counted; one let go goes back
+  for reuse once a chunk replaced after it has come back through the free ring (`Styles::gpu_witness`),
+  so the Stage's 4,096-entry style table does not grow with switches or overrides. Fixed sizes and
+  paddings may name a token (`theme::size`, `size_plus`). Measured in `tests/theme_switch.rs`.
+
 ## Theme (28 November, the Theme workstream; code only — see "State")
 
 One theme value on the Content side; controls and tools read it; a change restyles what is on

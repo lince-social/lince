@@ -959,17 +959,18 @@ fn flags_of(prims: &[Prim], has_text: bool) -> u32 {
     f
 }
 
-/// The summary frame's border and corner radius, in item units.
-const SUMMARY_BORDER: f32 = 2.0;
-const SUMMARY_RADIUS: f32 = 8.0;
+/// The summary frame's border and corner radius: the old canvas item's frame ("Sand border
+/// thickness", "Sand roundness"), as the item's theme gives them.
+const SUMMARY_BORDER: f32 = crate::theme::length(crate::theme::slot::BORDER_WIDTH);
+const SUMMARY_RADIUS: f32 = crate::theme::length(crate::theme::slot::ROUNDNESS);
 /// The band behind a picture card's summary title: its height on the screen (the title's line
-/// and padding, in logical px), and its colour (premultiplied).
+/// and padding, in logical px), and its colour: the Sand background, two thirds opaque.
 const SUMMARY_BAND_H: f32 = 17.0;
-const SUMMARY_BAND: u32 = crate::style::rgba(16, 18, 24, 170);
-/// A summary card's frame, border and title: the theme's Sand colours (the fill a little off the
-/// canvas, so a card shows on it).
-const SUMMARY_FILL: u32 = crate::theme::mixed(crate::theme::slot::SAND_BACKGROUND, crate::theme::slot::SAND_INK, 2);
-const SUMMARY_EDGE: u32 = crate::theme::mixed(crate::theme::slot::SAND_BACKGROUND, crate::theme::slot::SAND_INK, 6);
+const SUMMARY_BAND: u32 = crate::theme::faded(crate::theme::colour(crate::theme::slot::SAND_BACKGROUND), 170);
+/// A summary card's frame, border and title: the old canvas item's ("Sand background", "Sand
+/// border", "Sand text").
+const SUMMARY_FILL: u32 = crate::theme::colour(crate::theme::slot::SAND_BACKGROUND);
+const SUMMARY_EDGE: u32 = crate::theme::colour(crate::theme::slot::SAND_BORDER);
 const SUMMARY_INK: u32 = crate::theme::colour(crate::theme::slot::SAND_INK);
 
 /// Summary chunk of an item (`04c` C3): one frame `Rect` under the item's identity node and the
@@ -999,19 +1000,21 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         old_clip
     } else {
         let c = w.enc.alloc_clip();
-        let radii = if rounded { [SUMMARY_RADIUS; 4] } else { [0.0; 4] };
+        let radius = w.styles.theme(w.styles.scope_of(item)).length(SUMMARY_RADIUS);
+        let radii = if rounded { [radius; 4] } else { [0.0; 4] };
         up.props.push(PropPatch::AddClip { slot: c, node: id_slot, rect: [0.0, 0.0, size[0], size[1]], radii });
         if old_clip != NONE {
             up.props.push(PropPatch::RemoveClip { slot: old_clip });
         }
         c
     };
-    let st = crate::style::TextStyle { face: 0, size: 11.0, line_height: 1.2, colour: w.styles.colour(SUMMARY_INK) };
-    let frame = w.styles.intern_visual(crate::style::Visual { fill: SUMMARY_FILL, border_colour: SUMMARY_EDGE, border: SUMMARY_BORDER, radius: SUMMARY_RADIUS, shadow: None });
+    let scope = w.styles.scope_of(item);
+    let st = crate::style::TextStyle { face: 0, size: 11.0, line_height: 1.2, colour: w.styles.theme(scope).colour(SUMMARY_INK) };
+    let frame = w.styles.intern_visual_in(scope, crate::style::Visual { fill: SUMMARY_FILL, border_colour: SUMMARY_EDGE, border: SUMMARY_BORDER, radius: SUMMARY_RADIUS, shadow: None });
     let (frame_style, _) = w.styles.visual_gpu[frame.0 as usize];
     let layout = w.text.label(&title, &st, f32::INFINITY);
     let mut inst = FontInsts::new(st.size);
-    let mut prims = vec![Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], w.styles.colour(SUMMARY_FILL), 0, frame_style, id_slot, 0)];
+    let mut prims = vec![Prim::rect(Kind::Rect, [0.0, 0.0, size[0], size[1]], w.styles.v(frame).fill, 0, frame_style, id_slot, 0)];
     if let Some((slot, average, natural, fit)) = pic {
         let b = SUMMARY_BORDER;
         let inner = [b, b, (size[0] - 2.0 * b).max(1.0), (size[1] - 2.0 * b).max(1.0)];
@@ -1031,7 +1034,7 @@ fn encode_summary(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         }
         // The band: in the label's screen-sized space from the box's top-left corner, as wide as
         // anything and cut to the box by the clip.
-        prims.push(Prim::rect(Kind::Rect, [-4.0, -2.0, 1.0e5, SUMMARY_BAND_H], SUMMARY_BAND, 0, lince_wire::StyleId(0), label_slot, clip));
+        prims.push(Prim::rect(Kind::Rect, [-4.0, -2.0, 1.0e5, SUMMARY_BAND_H], w.styles.theme(scope).colour(SUMMARY_BAND), 0, lince_wire::StyleId(0), label_slot, clip));
     }
     let mut uses = Vec::new();
     for g in &layout.glyphs {
@@ -1274,13 +1277,18 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
         w.enc.scratch = e.prims;
         w.enc.uses = uses;
         let Some(range) = range else {
-            // No room: try again next turn, once the Stage granted a block.
+            // No room: try again next turn, once the Stage granted a block. The old chunk still
+            // draws, so no witness taken so far holds.
+            w.styles.gpu_defer();
             w.paint_dirty.insert(o);
             continue;
         };
         let bounds = if e.bounds.is_empty() { Rect::from_xywh(0.0, 0.0, 0.0, 0.0) } else { e.bounds };
-        if let Some(rec) = w.owners.get_mut(&o) {
-            rec.chunk = Some(range);
+        let old = w.owners.get_mut(&o).and_then(|rec| rec.chunk.replace(range));
+        // GPU styles a theme change let go: the chunk replaced now witnesses that nothing encoded
+        // after this draws them (`Styles::gpu_witness`).
+        if let Some(old) = old.filter(|_| !is_new && w.styles.gpu_retiring()) {
+            w.styles.gpu_witness(old);
         }
         if is_new {
             chunks.push(ChunkPatch::Insert { at: at as u32, range, bounds, flags, glyph_uses: gu });

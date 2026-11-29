@@ -28,7 +28,7 @@ use std::sync::{mpsc, Arc, Mutex};
 pub struct ImageKey(pub u64);
 
 /// What a picture shows before anything of it is known (its bytes on their way).
-pub const PENDING: u32 = crate::theme::mixed(crate::theme::slot::SURFACE, crate::theme::slot::INK, 2);
+pub const PENDING: u32 = crate::theme::colour(crate::theme::slot::SURFACE);
 
 /// How a picture fills its node's box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -226,6 +226,10 @@ pub struct Entry {
 pub struct ImageNode {
     pub key: ImageKey,
     pub fit: ImageFit,
+    /// A glyph's colour (a literal or a theme reference, resolved against the item's theme when
+    /// drawn): the picture's pixels are multiplied by it, and no placeholder is drawn under it
+    /// ([`crate::world::World::glyph_image`]). `None`: a picture, drawn as it is.
+    pub tint: Option<u32>,
 }
 
 /// A decode job, and its result.
@@ -571,13 +575,36 @@ impl crate::world::World {
         if fills && !self.images.summaries.contains_key(&item) && self.items.contains_key(&item) {
             self.set_summary_picture(item, Some((key, fit)));
         }
-        self.images.nodes.insert(n, ImageNode { key, fit });
+        self.images.nodes.insert(n, ImageNode { key, fit, tint: None });
         self.images.ask = true;
         if let Some(e) = self.images.entries.get_mut(&key) {
             e.users += 1;
         }
         self.rows.semantics.entry(n).or_insert(crate::rows::Semantics { role: crate::rows::Role::Image, ..Default::default() });
         n
+    }
+
+    /// A node showing picture `key` as a glyph: fitted in (`ImageFit::Contain`), its pixels
+    /// multiplied by `tint` (a colour or a theme reference, such as an icon's Ink: a change of
+    /// theme draws it in the new colour, as any style), with no placeholder under it. For
+    /// pictures that are white with alpha, such as the shared icons (`lince_controls::icon`).
+    pub fn glyph_image(&mut self, parent: NodeIdx, l: crate::style::LayoutStyle, key: ImageKey, tint: u32) -> NodeIdx {
+        let n = self.image(parent, l, crate::style::Visual::NONE, key, ImageFit::Contain);
+        if let Some(im) = self.images.nodes.get_mut(&n) {
+            im.tint = Some(tint);
+        }
+        self.rows.semantics.remove(&n);
+        n
+    }
+
+    /// Changes the colour of glyph `n` ([`World::glyph_image`]).
+    pub fn set_glyph_tint(&mut self, n: NodeIdx, tint: u32) {
+        if let Some(im) = self.images.nodes.get_mut(&n)
+            && im.tint != Some(tint)
+        {
+            im.tint = Some(tint);
+            self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        }
     }
 
     /// The node `n` went (its scope was disposed).
@@ -962,6 +989,14 @@ impl crate::world::World {
             }
             _ => [x, y, w, h],
         };
+        if let Some(tint) = im.tint {
+            if let Some(slot) = e.slot {
+                let item = self.rows.item[n as usize];
+                let colour = self.styles.theme(self.styles.scope_of(item)).colour(tint);
+                out.push(lince_wire::Prim::surface(lince_wire::Kind::Image, rect, slot, colour, 0, node, clip));
+            }
+            return out;
+        }
         if e.average >> 24 != 0 {
             out.push(lince_wire::Prim::rect(lince_wire::Kind::Rect, rect, e.average, 0, lince_wire::StyleId(0), node, clip));
         } else if e.slot.is_none() && e.error.is_none() {

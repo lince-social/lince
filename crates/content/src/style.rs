@@ -28,6 +28,11 @@ pub enum Dir {
     Row,
     Column,
     Grid { cols: u16 },
+    /// A row that wraps: children go left to right and start a new line when the next one does
+    /// not fit (the old interface's `flex_wrap` rows). `gap[0]` is between children on a line,
+    /// `gap[1]` between lines; `align[0]` places each line, `align[1]` a child within its line.
+    /// A `Fill` child takes what is left of its line.
+    Wrap,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +111,24 @@ impl LayoutStyle {
         self.gap = [g, g];
         self
     }
+    /// A wrapping row ([`Dir::Wrap`]).
+    pub fn wrap() -> Self {
+        LayoutStyle { dir: Dir::Wrap, ..Default::default() }
+    }
+    /// Gaps between children along x and along y (a wrapping row's: on a line, between lines).
+    pub fn gaps(mut self, x: f32, y: f32) -> Self {
+        self.gap = [x, y];
+        self
+    }
+    /// Padding along x and along y.
+    pub fn pad_xy(mut self, x: f32, y: f32) -> Self {
+        self.padding = [x, y, x, y];
+        self
+    }
+    pub fn min_h(mut self, v: f32) -> Self {
+        self.min[1] = v;
+        self
+    }
     pub fn align(mut self, x: Align, y: Align) -> Self {
         self.align = [x, y];
         self
@@ -138,6 +161,7 @@ impl LayoutStyle {
             Dir::Row => 1,
             Dir::Column => 2,
             Dir::Grid { cols } => 3 | ((cols as u32) << 8),
+            Dir::Wrap => 4,
         };
         let (s0, s1) = (s(self.size[0]), s(self.size[1]));
         [
@@ -170,15 +194,28 @@ impl LayoutStyle {
 
     /// Whether the theme's ratios change it.
     fn themed(&self) -> bool {
-        self.gap != [0.0, 0.0] || self.padding != [0.0; 4]
+        self.gap != [0.0, 0.0] || self.padding != [0.0; 4] || self.size_refs()
+    }
+
+    /// Whether a fixed size names a slot (`theme::size`).
+    fn size_refs(&self) -> bool {
+        use crate::theme::is_size_ref;
+        self.size.iter().any(|s| matches!(s, Sizing::Fixed(v) if is_size_ref(*v)))
     }
 
     fn resolved(&self, th: &Theme) -> LayoutStyle {
+        use crate::theme::is_size_ref;
         let (g, p) = (th.spacing(), th.padding());
-        if g == 1.0 && p == 1.0 {
+        if g == 1.0 && p == 1.0 && !self.padding.iter().any(|v| is_size_ref(*v)) && !self.size_refs() {
             return *self;
         }
-        LayoutStyle { gap: self.gap.map(|v| v * g), padding: self.padding.map(|v| v * p), ..*self }
+        let size = self.size.map(|s| match s {
+            Sizing::Fixed(v) => Sizing::Fixed(th.size(v)),
+            other => other,
+        });
+        // A padding that names a slot is the slot's value; any other is scaled.
+        let padding = self.padding.map(|v| if is_size_ref(v) { th.size(v) } else { v * p });
+        LayoutStyle { gap: self.gap.map(|v| v * g), padding, size, ..*self }
     }
 }
 
@@ -274,15 +311,33 @@ pub struct Styles {
     pub text: Vec<TextStyle>,
     text_src: Vec<(TextStyle, u32)>,
     text_map: FxHashMap<[u32; 5], TextStyleId>,
-    /// GPU styles: interned 64-byte entries written once into Content's slice of the table.
+    /// GPU styles: interned 64-byte entries written into Content's slice of the table.
     gpu_map: FxHashMap<[u32; 16], StyleId>,
     gpu_next: u32,
+    /// The GPU styles the visuals hold, with how many hold each (and its key). A theme change
+    /// resolves a visual to another GPU style and lets go of the old one; one no visual holds goes
+    /// back for reuse once no frame can draw it, so the Stage's style table (4,096 entries for
+    /// everyone) does not grow with theme and override changes. Styles interned through
+    /// [`Styles::gpu_style`] are never counted: they stay.
+    gpu_counts: FxHashMap<u32, (u32, [u32; 16])>,
+    /// Let go this turn or earlier, waiting for a chunk replaced after it (the witness).
+    gpu_retiring: Vec<u32>,
+    /// Waiting for the witness range to come back through the free ring: once it has, every frame
+    /// that could draw them has completed.
+    gpu_waiting: Vec<(lince_wire::ArenaRange, Vec<u32>)>,
+    /// Free for reuse.
+    gpu_free: Vec<u32>,
     gpu: TableWriter<Style>,
     /// GPU style of each visual: (rect style, shadow style).
     pub visual_gpu: Vec<(StyleId, StyleId)>,
-    /// The themes by scope: `[0]` is every item's; the others belong to the items of `scopes`.
+    /// The themes by scope: `[0]` is every item's; each other belongs to one class of items
+    /// (the items that share a type and own values: one scope however many items are in it).
     themes: Vec<Theme>,
-    /// The items with a theme of their own, and its scope. Empty in most runs.
+    /// Each scope's class and how many items are in it.
+    scope_class: Vec<(u64, u32)>,
+    /// The scope of each class.
+    classes: FxHashMap<u64, u16>,
+    /// The items in a class, and its scope. Empty in most runs.
     scopes: FxHashMap<ItemId, u16>,
     free_scopes: Vec<u16>,
     /// The authored text style of each field (a field holds its resolved style by value).
@@ -312,9 +367,15 @@ impl Styles {
             text_map: FxHashMap::default(),
             gpu_map: FxHashMap::default(),
             gpu_next,
+            gpu_counts: FxHashMap::default(),
+            gpu_retiring: Vec::new(),
+            gpu_waiting: Vec::new(),
+            gpu_free: Vec::new(),
             gpu,
             visual_gpu: Vec::new(),
             themes: vec![Theme::default()],
+            scope_class: vec![(0, 0)],
+            classes: FxHashMap::default(),
             scopes: FxHashMap::default(),
             free_scopes: Vec::new(),
             field_src: FxHashMap::default(),
@@ -366,14 +427,119 @@ impl Styles {
         id
     }
 
-    /// The GPU styles (rect, shadow) of a resolved visual.
+    /// The GPU styles (rect, shadow) of a resolved visual, held by it ([`Styles::gpu_release`]).
     fn visual_gpu_styles(&mut self, v: &Visual) -> (StyleId, StyleId) {
-        let rect = self.gpu_style(Style { radii: [v.radius; 4], border: [v.border; 4], colour2: v.border_colour, ..Default::default() });
+        let rect = self.gpu_acquire(Style { radii: [v.radius; 4], border: [v.border; 4], colour2: v.border_colour, ..Default::default() });
         let shadow = match v.shadow {
-            Some((p, c)) => self.gpu_style(Style { radii: [v.radius; 4], border: p, colour2: c, ..Default::default() }),
+            Some((p, c)) => self.gpu_acquire(Style { radii: [v.radius; 4], border: p, colour2: c, ..Default::default() }),
             None => StyleId(0),
         };
         (rect, shadow)
+    }
+
+    fn gpu_key(st: &Style) -> [u32; 16] {
+        let mut k = [0u32; 16];
+        let f = |v: f32| v.to_bits();
+        k[..4].copy_from_slice(&st.radii.map(f));
+        k[4..8].copy_from_slice(&st.border.map(f));
+        k[8] = st.colour2;
+        k[9] = st.tex;
+        k[10] = f(st.params[0]);
+        k[11] = f(st.params[1]);
+        k[12..16].copy_from_slice(&st.uv_xf.map(f));
+        k
+    }
+
+    /// A slot for a new GPU style: one given back, else the next never used; written now.
+    fn gpu_alloc(&mut self, k: [u32; 16], st: &Style) -> Option<StyleId> {
+        let slot = match self.gpu_free.pop() {
+            Some(s) => s,
+            None if self.gpu_next < self.gpu.range().end => {
+                self.gpu_next += 1;
+                self.gpu_next - 1
+            }
+            None => return None,
+        };
+        if self.gpu.write(slot, st).is_err() {
+            return None;
+        }
+        let id = StyleId(slot);
+        self.gpu_map.insert(k, id);
+        Some(id)
+    }
+
+    /// A GPU style held by a visual: counted, and given back when no visual holds it.
+    fn gpu_acquire(&mut self, st: Style) -> StyleId {
+        let k = Self::gpu_key(&st);
+        if let Some(&id) = self.gpu_map.get(&k) {
+            if let Some(c) = self.gpu_counts.get_mut(&id.0) {
+                c.0 += 1;
+            }
+            return id;
+        }
+        match self.gpu_alloc(k, &st) {
+            Some(id) => {
+                self.gpu_counts.insert(id.0, (1, k));
+                id
+            }
+            // The table is full: the default style draws a plain rectangle.
+            None => StyleId(0),
+        }
+    }
+
+    /// A visual lets go of GPU style `id`.
+    fn gpu_release(&mut self, id: StyleId) {
+        let Some(c) = self.gpu_counts.get_mut(&id.0) else { return };
+        c.0 -= 1;
+        if c.0 == 0 {
+            let (_, k) = self.gpu_counts.remove(&id.0).expect("counted above");
+            self.gpu_map.remove(&k);
+            self.gpu_retiring.push(id.0);
+        }
+    }
+
+    /// Whether GPU styles wait for a witness ([`Styles::gpu_witness`]).
+    #[inline]
+    pub(crate) fn gpu_retiring(&self) -> bool {
+        !self.gpu_retiring.is_empty()
+    }
+
+    /// Chunk range `old` was replaced, after the GPU styles let go so far stopped being drawn by
+    /// anything encoded: once the Stage gives `old` back, no frame draws them.
+    pub(crate) fn gpu_witness(&mut self, old: lince_wire::ArenaRange) {
+        if !self.gpu_retiring.is_empty() && !old.is_empty() {
+            let slots = std::mem::take(&mut self.gpu_retiring);
+            self.gpu_waiting.push((old, slots));
+        }
+    }
+
+    /// A chunk could not be encoded again (no room in the arena): its old prims keep drawing, so
+    /// every style still waiting waits for a later witness.
+    pub(crate) fn gpu_defer(&mut self) {
+        for (_, slots) in self.gpu_waiting.drain(..) {
+            self.gpu_retiring.extend(slots);
+        }
+    }
+
+    /// Chunk range `range` came back through the free ring.
+    pub(crate) fn gpu_range_freed(&mut self, range: lince_wire::ArenaRange) {
+        if self.gpu_waiting.is_empty() {
+            return;
+        }
+        if let Some(i) = self.gpu_waiting.iter().position(|(r, _)| *r == range) {
+            let (_, slots) = self.gpu_waiting.swap_remove(i);
+            self.gpu_free.extend(slots);
+        }
+    }
+
+    /// GPU slots in use by Content (for the measurements): written, minus those given back.
+    pub fn gpu_styles_in_use(&self) -> usize {
+        (self.gpu_next - self.gpu.range().start.max(slots::STAGE_STYLES)) as usize - self.gpu_free.len()
+    }
+
+    /// Visual styles interned so far (for the measurements).
+    pub fn visual_count(&self) -> usize {
+        self.visual.len()
     }
 
     pub fn intern_text(&mut self, t: TextStyle) -> TextStyleId {
@@ -443,27 +609,62 @@ impl Styles {
         self.themes[0].colour(c)
     }
 
-    pub(crate) fn add_scope(&mut self, item: ItemId, theme: Theme) -> u16 {
-        let scope = match self.free_scopes.pop() {
+    /// The scope of class `class`, if it has items.
+    pub(crate) fn class_scope(&self, class: u64) -> Option<u16> {
+        self.classes.get(&class).copied()
+    }
+
+    /// The scopes of the classes.
+    pub(crate) fn class_scopes(&self) -> Vec<(u64, u16)> {
+        self.classes.iter().map(|(c, s)| (*c, *s)).collect()
+    }
+
+    /// A new scope for class `class` with theme `theme` (a freed one when there is one: its
+    /// styles are resolved for the new theme). `None` when every scope is taken.
+    pub(crate) fn add_class(&mut self, class: u64, theme: Theme) -> (Option<u16>, Restyle) {
+        let (scope, change) = match self.free_scopes.pop() {
             Some(s) => {
-                // Styles interned for the scope's earlier item are resolved for this one.
-                let _ = self.set_theme(s, theme);
-                s
+                let change = self.set_theme(s, theme);
+                (s, change)
             }
             None if self.themes.len() < u16::MAX as usize => {
                 self.themes.push(theme);
-                (self.themes.len() - 1) as u16
+                self.scope_class.push((0, 0));
+                ((self.themes.len() - 1) as u16, Restyle::default())
             }
-            None => return 0,
+            None => return (None, Restyle::default()),
         };
-        self.scopes.insert(item, scope);
-        scope
+        self.scope_class[scope as usize] = (class, 0);
+        self.classes.insert(class, scope);
+        (Some(scope), change)
     }
 
-    pub(crate) fn drop_scope(&mut self, item: ItemId) {
-        if let Some(s) = self.scopes.remove(&item) {
-            self.free_scopes.push(s);
+    /// Moves item `item` into scope `scope` (0: the shared one); a class left without items gives
+    /// its scope back.
+    pub(crate) fn move_item(&mut self, item: ItemId, scope: u16) {
+        let before = self.scope_of(item);
+        if before == scope {
+            return;
         }
+        if before != 0 {
+            self.scopes.remove(&item);
+            let (class, users) = &mut self.scope_class[before as usize];
+            *users -= 1;
+            if *users == 0 {
+                let class = *class;
+                self.classes.remove(&class);
+                self.free_scopes.push(before);
+            }
+        }
+        if scope != 0 {
+            self.scopes.insert(item, scope);
+            self.scope_class[scope as usize].1 += 1;
+        }
+    }
+
+    /// How many scopes are in use besides the shared one (for the measurements).
+    pub fn class_count(&self) -> usize {
+        self.classes.len()
     }
 
     /// Sets the theme of `scope` and resolves its styles again in place; what changed.
@@ -490,7 +691,11 @@ impl Styles {
             if s == word {
                 let r = src.resolved(&th);
                 if r != self.visual[i] {
+                    // The new GPU styles first, so one both resolve to is kept, not churned.
+                    let old = self.visual_gpu[i];
                     self.visual_gpu[i] = self.visual_gpu_styles(&r);
+                    self.gpu_release(old.0);
+                    self.gpu_release(old.1);
                     self.visual[i] = r;
                     change.paint = true;
                 }
@@ -529,28 +734,16 @@ impl Styles {
     }
 
     /// Interns a GPU style; a new one is written into the table before any prim names it.
+    /// It stays for the life of the World (a gradient's fade, a stroke's width).
     pub fn gpu_style(&mut self, st: Style) -> StyleId {
-        let mut k = [0u32; 16];
-        let f = |v: f32| v.to_bits();
-        k[..4].copy_from_slice(&st.radii.map(f));
-        k[4..8].copy_from_slice(&st.border.map(f));
-        k[8] = st.colour2;
-        k[9] = st.tex;
-        k[10] = f(st.params[0]);
-        k[11] = f(st.params[1]);
-        k[12..16].copy_from_slice(&st.uv_xf.map(f));
+        let k = Self::gpu_key(&st);
         if let Some(&id) = self.gpu_map.get(&k) {
+            // Held by visuals so far: from now on it stays.
+            self.gpu_counts.remove(&id.0);
             return id;
         }
-        let slot = self.gpu_next;
-        if slot >= self.gpu.range().end || self.gpu.write(slot, &st).is_err() {
-            // The table is full: the default style draws a plain rectangle.
-            return StyleId(0);
-        }
-        self.gpu_next += 1;
-        let id = StyleId(slot);
-        self.gpu_map.insert(k, id);
-        id
+        // The table is full: the default style draws a plain rectangle.
+        self.gpu_alloc(k, &st).unwrap_or(StyleId(0))
     }
 
     #[inline]

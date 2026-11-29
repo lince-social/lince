@@ -135,7 +135,8 @@ fn children_nat_w(w: &mut World, n: NodeIdx, l: &LayoutStyle) -> f32 {
     }
     let gaps = l.gap[0] * (ks.len() as f32 - 1.0);
     match l.dir {
-        Dir::Row => ks.iter().map(|&c| nat_w(w, c)).sum::<f32>() + gaps,
+        // A wrapping row is as wide as its children on one line.
+        Dir::Row | Dir::Wrap => ks.iter().map(|&c| nat_w(w, c)).sum::<f32>() + gaps,
         Dir::Column => ks.iter().map(|&c| nat_w(w, c)).fold(0.0, f32::max),
         Dir::Free => ks.iter().map(|&c| style(w, c).free_pos[0] + nat_w(w, c)).fold(0.0, f32::max),
         Dir::Grid { cols } => {
@@ -216,6 +217,35 @@ pub fn set_w(w: &mut World, n: NodeIdx, width: f32) {
                 set_w(w, c, wc);
             }
         }
+        Dir::Wrap => {
+            // Each child at its own width (never wider than a line); then a Fill child takes
+            // what is left of the line it ends up on.
+            let mut ws: SmallVec<[f32; 16]> = SmallVec::new();
+            for &c in &ks {
+                let cl = style(w, c);
+                let wc = match cl.size[0] {
+                    Sizing::Fixed(v) => clamp_axis(&cl, 0, v),
+                    Sizing::Fit | Sizing::Fill(_) => nat_w(w, c).min(avail).max(cl.min[0]),
+                };
+                ws.push(wc);
+            }
+            if !scroll_x {
+                for (a, b) in wrap_lines(&ws, inner, l.gap[0]) {
+                    let fills: SmallVec<[(usize, f32); 8]> = (a..b).filter_map(|k| match style(w, ks[k]).size[0] {
+                        Sizing::Fill(weight) => Some((k, weight.max(0.0))),
+                        _ => None,
+                    }).collect();
+                    if fills.is_empty() {
+                        continue;
+                    }
+                    let used: f32 = (a..b).filter(|k| !fills.iter().any(|f| f.0 == *k)).map(|k| ws[k]).sum::<f32>() + l.gap[0] * (b - a - 1) as f32;
+                    distribute(w, &ks, &mut ws, &fills, (inner - used).max(0.0), 0);
+                }
+            }
+            for (k, &c) in ks.iter().enumerate() {
+                set_w(w, c, ws[k]);
+            }
+        }
         Dir::Grid { cols } => {
             let cols = cols.max(1) as f32;
             let cell = ((inner - l.gap[0] * (cols - 1.0)) / cols).max(0.0);
@@ -230,6 +260,32 @@ pub fn set_w(w: &mut World, n: NodeIdx, width: f32) {
             }
         }
     }
+}
+
+/// The lines of a wrapping row: ranges of children whose widths `ws` fit in `inner` with `gap`
+/// between them (a child wider than a line has a line of its own).
+fn wrap_lines(ws: &[f32], inner: f32, gap: f32) -> SmallVec<[(usize, usize); 8]> {
+    let mut out = SmallVec::new();
+    let (mut start, mut x) = (0, 0.0);
+    for (k, &wc) in ws.iter().enumerate() {
+        if k > start && x + gap + wc > inner + 0.01 {
+            out.push((start, k));
+            start = k;
+            x = wc;
+        } else {
+            x += if k > start { gap + wc } else { wc };
+        }
+    }
+    if start < ws.len() {
+        out.push((start, ws.len()));
+    }
+    out
+}
+
+/// The lines of wrapping row `n` at the widths its children were given.
+fn wrap_lines_of(w: &World, ks: &[NodeIdx], inner: f32, gap: f32) -> SmallVec<[(usize, usize); 8]> {
+    let ws: SmallVec<[f32; 16]> = ks.iter().map(|&c| w.rows.lbox[c as usize].w).collect();
+    wrap_lines(&ws, inner, gap)
 }
 
 /// Shares `leftover` among the `Fill` children by weight, clamped to their min and max, with
@@ -309,6 +365,15 @@ fn children_nat_h(w: &mut World, n: NodeIdx, l: &LayoutStyle) -> f32 {
     match l.dir {
         Dir::Column => ks.iter().map(|&c| nat_h(w, c)).sum::<f32>() + gaps,
         Dir::Row => ks.iter().map(|&c| nat_h(w, c)).fold(0.0, f32::max),
+        Dir::Wrap => {
+            let inner = (w.rows.lbox[n as usize].w - pad_x(l)).max(0.0);
+            let lines = wrap_lines_of(w, &ks, inner, l.gap[0]);
+            let mut total = 0.0;
+            for &(a, b) in &lines {
+                total += ks[a..b].iter().map(|&c| nat_h(w, c)).fold(0.0, f32::max);
+            }
+            total + l.gap[1] * (lines.len().max(1) as f32 - 1.0)
+        }
         Dir::Free => ks.iter().map(|&c| style(w, c).free_pos[1] + nat_h(w, c)).fold(0.0, f32::max),
         Dir::Grid { cols } => {
             let cols = cols.max(1) as usize;
@@ -389,6 +454,22 @@ pub fn set_h(w: &mut World, n: NodeIdx, height: f32) {
                     Sizing::Fit => nat_h(w, c).min(avail).max(cl.min[1]),
                 };
                 set_h(w, c, hc);
+            }
+        }
+        Dir::Wrap => {
+            let inner_w = (w.rows.lbox[i].w - pad_x(&l)).max(0.0);
+            for (a, b) in wrap_lines_of(w, &ks, inner_w, l.gap[0]) {
+                let row_h = ks[a..b].iter().map(|&c| nat_h(w, c)).fold(0.0, f32::max);
+                for &c in &ks[a..b] {
+                    let cl = style(w, c);
+                    let hc = match cl.size[1] {
+                        Sizing::Fixed(v) => clamp_axis(&cl, 1, v),
+                        Sizing::Fill(_) => clamp_axis(&cl, 1, row_h),
+                        Sizing::Fit if l.align[1] == Align::Stretch => clamp_axis(&cl, 1, row_h),
+                        Sizing::Fit => nat_h(w, c),
+                    };
+                    set_h(w, c, hc);
+                }
             }
         }
         Dir::Grid { cols } => {
@@ -476,6 +557,21 @@ pub fn place(w: &mut World, n: NodeIdx, resized: bool) {
             for &c in &ks {
                 let fp = style(w, c).free_pos;
                 set_pos(w, c, px + fp[0], py + fp[1]);
+            }
+        }
+        Dir::Wrap => {
+            let lines = wrap_lines_of(w, &ks, inner_w, l.gap[0]);
+            let heights: SmallVec<[f32; 8]> = lines.iter().map(|&(a, b)| ks[a..b].iter().map(|&c| w.rows.lbox[c as usize].h).fold(0.0, f32::max)).collect();
+            let mut y = py;
+            for (&(a, b), &row_h) in lines.iter().zip(&heights) {
+                let line_w = ks[a..b].iter().map(|&c| w.rows.lbox[c as usize].w).sum::<f32>() + l.gap[0] * (b - a - 1) as f32;
+                let mut x = px + offset(l.align[0], (inner_w - line_w).max(0.0));
+                for &c in &ks[a..b] {
+                    let cb = w.rows.lbox[c as usize];
+                    set_pos(w, c, x, y + offset(l.align[1], row_h - cb.h));
+                    x += cb.w + l.gap[0];
+                }
+                y += row_h + l.gap[1];
             }
         }
         Dir::Grid { cols } => {

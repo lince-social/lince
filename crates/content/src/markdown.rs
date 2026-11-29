@@ -893,7 +893,7 @@ impl World {
         row_l.padding[0] = indent;
         let row = if owned { self.owner_node(parent, NodeKind::Box, row_l, Visual::NONE) } else { self.node(parent, NodeKind::Box, row_l, Visual::NONE) };
         for _ in 0..b.quote.min(4) {
-            self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(3.0)).h(Sizing::Fill(1.0)), Visual { fill: look.rule, radius: 1.5, ..Visual::NONE });
+            self.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(3.0)).h(Sizing::Fill(1.0)), Visual { fill: look.rule, ..Visual::NONE });
         }
         let fill = LayoutStyle::default().w(Sizing::Fill(1.0));
         if matches!(b.kind, BlockKind::Embed { .. } | BlockKind::Image { .. } | BlockKind::Code { .. })
@@ -939,7 +939,7 @@ impl World {
                 self.md_link_press(t, b, 0);
             }
             BlockKind::Code { .. } => {
-                let frame = self.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(look.body.size * 0.5).clip(), Visual { fill: look.code_fill, radius: 4.0, ..Visual::NONE });
+                let frame = self.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(look.body.size * 0.5).clip(), Visual { fill: look.code_fill, ..Visual::NONE });
                 for line in b.text.split('\n') {
                     let t = self.mono_label(frame, LayoutStyle::default(), look.mono, line);
                     self.semantics(t, Semantics { role: Role::Label, ..Default::default() });

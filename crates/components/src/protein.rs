@@ -499,7 +499,7 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
     let d2 = def.clone();
     let binder: lince_content::world::Binder = Rc::new(move |w: &mut World, item| Areas::bind(w, item, &d2));
     let builder: Builder = Rc::new(move |w: &mut World, item, root| {
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(4.0), Visual { fill: lince_content::theme::colour(lince_content::theme::slot::SAND_BACKGROUND), border_colour: crate::look::CARD_EDGE, border: 1.0, radius: 10.0, shadow: None });
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(4.0), crate::look::card_visual());
         let t = w.label(col, LayoutStyle::default(), card::text(15.0, card::INK), &def.title);
         w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
         // Input only on the outline band, the title and the controls: the interior is canvas

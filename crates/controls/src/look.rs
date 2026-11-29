@@ -22,55 +22,151 @@ pub use crate::theme::{faded, length, mixed, token};
 /// that comes as English text (a table of constants) goes through `look::tr_text`.
 pub use lince_content::lang::{tr, tr_text, Token as Tr};
 
-/// Text and icons ("Interface text and icons").
+// ── colours: the old interface's tokens, as its elements took them ─────────────────────────
+//
+// The old interface (`51684cbe`) drew every basic element from five tokens: "Panel background"
+// (Surface), "Interface text and icons" (Ink), "Accent and focus" (Accent), "Warning" and "Error";
+// a Sand's or Castle's own frame from the Sand tokens; a slider's track from "Canvas grid". These
+// names keep their places in the API; what they stand for is the old element's token.
+
+/// Text and icons ("Interface text and icons"). Inside a Sand or a Castle it is the Sand's text
+/// colour ("Sand text"), as the old interface's text was: Content's table for a styled item
+/// gives this slot the item's Sand text (`theme::table`).
 pub const INK: u32 = token(Token::Ink);
-/// Secondary text: hints, descriptions, counts.
-pub const MUTED: u32 = mixed(Token::Ink, Token::Surface, 6);
-/// Controls ("Accent and focus").
+/// Secondary text: hints, descriptions, counts. The old interface had no second text colour:
+/// its descriptions were Ink, at a smaller size.
+pub const MUTED: u32 = token(Token::Ink);
+/// Controls ("Accent and focus"): a button's and a field's border, the caret, a divider.
 pub const ACCENT: u32 = token(Token::Accent);
 /// Errors and destructive controls.
 pub const DANGER: u32 = token(Token::Error);
 /// Warnings.
 pub const WARNING: u32 = token(Token::Warning);
-/// A panel's frame ("Panel background").
+/// A panel's background ("Panel background").
 pub const PANEL: u32 = token(Token::Surface);
-/// Fields, menus, cards: a step off the panel they sit on.
-pub const SURFACE: u32 = mixed(Token::Surface, Token::Ink, 1);
-/// The highlighted or chosen row.
-pub const SELECTED: u32 = mixed(Token::Surface, Token::Accent, 5);
-/// Field borders and separators.
-pub const BORDER: u32 = mixed(Token::Surface, Token::Ink, 6);
-/// A slider's track.
-pub const TRACK: u32 = mixed(Token::Surface, Token::Ink, 4);
-/// The screen behind a modal (`05ac` §6: "the screen behind is dimmed").
-pub const SCRIM: u32 = rgba(10, 12, 16, 120);
+/// Menus, dropdowns, popups, tooltips, icon buttons: the old ones were "Panel background" too.
+pub const SURFACE: u32 = token(Token::Surface);
+/// The highlighted or chosen row: the old interface filled it with the accent.
+pub const SELECTED: u32 = token(Token::Accent);
+/// Borders of fields, panels, popups and separators: the old interface's were the accent.
+pub const BORDER: u32 = token(Token::Accent);
+/// A slider's track and its value box's border ("Canvas grid", as the old slider's).
+pub const TRACK: u32 = token(Token::CanvasGrid);
+/// A table's lines ("Table grid").
+pub const TABLE: u32 = token(Token::TableGrid);
+/// A Sand's or Castle's frame: "Sand background", "Sand border", "Sand text".
+pub const SAND_FILL: u32 = token(Token::SandBackground);
+pub const SAND_EDGE: u32 = token(Token::SandBorder);
+pub const SAND_INK: u32 = token(Token::SandInk);
+/// Edit mode's connections ("Edit mode connections", "Edit mode connection fill").
+pub const CONNECTIONS: u32 = token(Token::Connections);
+pub const CONNECTION_FILL: u32 = token(Token::ConnectionFill);
+/// The screen behind a modal: black at half opacity, the old interface's own literal (it had no
+/// token for it).
+pub const SCRIM: u32 = rgba(0, 0, 0, 128);
 /// A control's corner radius ("Button roundness") and border thickness ("Control border
 /// thickness"), for a `Visual`.
 pub const RADIUS: f32 = length(Token::ControlRoundness);
 pub const EDGE: f32 = length(Token::ControlBorder);
+/// A Sand's or Castle's corner radius ("Sand roundness") and border ("Sand border thickness").
+pub const SAND_RADIUS: f32 = length(Token::Roundness);
+pub const SAND_BORDER: f32 = length(Token::BorderWidth);
+/// A tooltip's corner radius ("Tooltip roundness").
+pub const TIP_RADIUS: f32 = length(Token::TooltipRoundness);
+/// The thin line the old panels, menus and tooltips were drawn with (a literal 1 px there).
+pub const LINE: f32 = 1.0;
 
-/// Body text size (the product's panels use 14 px labels and 12 px descriptions).
+// ── sizes: written at the default theme's values; Content scales them by the theme ─────────
+//
+// Every gap is multiplied by "Spacing" / 8, every padding by "Padding" / 8 and every text size by
+// "Text size" / 16 (the old interface's token metrics, `token_metrics.rs`), so these are written as
+// the old elements had them at the default values.
+
+/// A button's label (the old 14 px).
 pub const BODY: f32 = 14.0;
-pub const SMALL: f32 = 12.0;
+/// A field's caption (the old 13 px).
+pub const SMALL: f32 = 13.0;
+/// A field's text (the old editors' 16 px).
+pub const INPUT: f32 = 16.0;
+/// A panel's or Castle's title (the old 20 px).
+pub const TITLE: f32 = 20.0;
+/// The old line height: Bevy's default, 1.2 times the size.
+pub const LINE_HEIGHT: f32 = 1.2;
+/// A panel row's gaps: 8 between controls, 6 between wrapped lines (the old `controls::row`).
+pub const ROW_GAP: [f32; 2] = [8.0, 6.0];
+/// A column's gap (the old `controls::column`).
+pub const COLUMN_GAP: f32 = 8.0;
+/// A button's padding (8 × 5) and least height (30), the old `sand_panel::button`'s.
+pub const BUTTON_PAD: [f32; 2] = [8.0, 5.0];
+pub const BUTTON_MIN_H: f32 = 30.0;
+/// A one-line field's padding (the old `single_line_editor`'s 4) and line height (20 px of 16).
+pub const INPUT_PAD: f32 = 4.0;
+pub const INPUT_LINE_HEIGHT: f32 = 1.25;
+/// A panel's padding and gap (the old `sand_panel::frame`: 10 and 8).
+pub const PANEL_PAD: f32 = 10.0;
+pub const PANEL_GAP: f32 = 8.0;
+/// A Castle's frame: padding 8, gap 6 (the old Castles').
+pub const CASTLE_PAD: f32 = 8.0;
+pub const CASTLE_GAP: f32 = 6.0;
+/// A menu's or dropdown's choice: padding 10 × 7 (the old dropdown's).
+pub const CHOICE_PAD: [f32; 2] = [10.0, 7.0];
+/// A tooltip's padding (8) and text (14), the old tooltip's.
+pub const TIP_PAD: f32 = 8.0;
 
-/// A text style of the shared face.
+/// A text style of the shared face, at the old line height.
 pub fn text(size: f32, colour: u32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: 1.3, colour }
+    TextStyle { face: 0, size, line_height: LINE_HEIGHT, colour }
 }
 
-/// The look of an editable field.
+/// A field's text style: 16 px Ink on a 20 px line, the old editors'.
+pub fn input_text() -> TextStyle {
+    TextStyle { face: 0, size: INPUT, line_height: INPUT_LINE_HEIGHT, colour: INK }
+}
+
+/// The look of an editable field: no fill, the control border in the accent (the old editors';
+/// their corners were square).
 pub fn field_visual() -> Visual {
-    Visual { fill: SURFACE, border: EDGE, border_colour: BORDER, radius: RADIUS, shadow: None }
+    Visual { fill: 0, border: EDGE, border_colour: ACCENT, radius: 0.0, shadow: None }
 }
 
-/// The look of a bordered control (a dropdown's toggle, a menu's choice).
+/// The look of a button: no fill, the control border in the accent, the button roundness (the
+/// old `sand_panel::button`, its border and roundness set for every button by the old
+/// `button_borders` and `button_roundness`).
+pub fn button_visual() -> Visual {
+    Visual { fill: 0, border: EDGE, border_colour: ACCENT, radius: RADIUS, shadow: None }
+}
+
+/// The look of a bordered control on a panel background (a dropdown's toggle, a menu's choice, an
+/// icon button): "Panel background", the control border in the accent, the button roundness.
 pub fn control_visual() -> Visual {
     Visual { fill: SURFACE, border: EDGE, border_colour: ACCENT, radius: RADIUS, shadow: None }
 }
 
-/// The look of a popup or a panel floating above the canvas.
+/// The look of a popup or a panel floating above the canvas (a menu, the canvas item bar):
+/// "Panel background" with a 1 px accent line and square corners, as the old ones.
 pub fn floating_visual() -> Visual {
-    Visual { fill: SURFACE, border: EDGE, border_colour: BORDER, radius: RADIUS, shadow: Some(([0.0, 2.0, 6.0, 0.0], rgba(0, 0, 0, 70))) }
+    Visual { fill: SURFACE, border: LINE, border_colour: ACCENT, radius: 0.0, shadow: None }
+}
+
+/// The look of a panel (an edit panel, a dialog): "Panel background", square, no border.
+pub fn panel_visual() -> Visual {
+    Visual { fill: PANEL, ..Visual::NONE }
+}
+
+/// The look of a tooltip: "Panel background", a 1 px accent line, "Tooltip roundness".
+pub fn tip_visual() -> Visual {
+    Visual { fill: SURFACE, border: LINE, border_colour: ACCENT, radius: TIP_RADIUS, shadow: None }
+}
+
+/// The frame of a Sand or a Castle on the canvas: "Sand background", "Sand border" at "Sand
+/// border thickness", "Sand roundness" (the old interface gave every canvas item this frame).
+pub fn sand_visual() -> Visual {
+    Visual { fill: SAND_FILL, border: SAND_BORDER, border_colour: SAND_EDGE, radius: SAND_RADIUS, shadow: None }
+}
+
+/// A Castle's own frame inside its Sand: "Panel background", square corners (the old Castles').
+pub fn castle_visual() -> Visual {
+    Visual { fill: PANEL, ..Visual::NONE }
 }
 
 /// A row of controls.
@@ -78,9 +174,57 @@ pub fn row(w: &mut World, parent: NodeIdx, gap: f32) -> NodeIdx {
     w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(gap).align(Align::Start, Align::Centre), Visual::NONE)
 }
 
+/// A wrapping row of controls, the old panels' (`controls::row`): the width of its parent, 8
+/// between controls, 6 between lines, each line's controls centred on it.
+pub fn wrap_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(ROW_GAP[0], ROW_GAP[1]).align(Align::Start, Align::Centre), Visual::NONE)
+}
+
+/// A column the width of its parent, 8 between its children (the old `controls::column`).
+pub fn stack(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    column(w, parent, COLUMN_GAP)
+}
+
+// ── the old panel kit (`sand_panel`, `lince_interface::controls`) ──────────────────────────
+
+/// A panel filling `parent`: "Panel background", padding 10, 8 between its parts, clipped, a
+/// 20 px Ink title, and under it the body this returns (a column that takes the rest, 8 between
+/// its children). The old `sand_panel::frame`.
+pub fn frame(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
+    titled(w, parent, title, PANEL_PAD, PANEL_GAP)
+}
+
+/// A Castle's frame filling `parent`: "Panel background", square, padding 8, 6 between its
+/// parts, a 20 px Ink title, and the body this returns (6 between its children). The old Castles'.
+pub fn castle_frame(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
+    titled(w, parent, title, CASTLE_PAD, CASTLE_GAP)
+}
+
+fn titled(w: &mut World, parent: NodeIdx, title: &str, pad: f32, gap: f32) -> NodeIdx {
+    let f = w.node(parent, NodeKind::Box, column_layout().h(Sizing::Fill(1.0)).pad(pad).gap(gap).clip(), castle_visual());
+    if !title.is_empty() {
+        heading(w, f, title);
+    }
+    w.node(f, NodeKind::Box, column_layout().h(Sizing::Fill(1.0)).gap(gap), Visual::NONE)
+}
+
+/// A captioned one-line field: a 13 px Ink caption, then the old one-line editor (16 px Ink,
+/// padding 4, the accent border at "Control border thickness"), the width of `parent`, holding
+/// `value`. Its accessible name is the caption. The old `sand_panel::field`.
+pub fn field(w: &mut World, parent: NodeIdx, caption: &str, value: &str, max_chars: usize) -> NodeIdx {
+    label(w, parent, SMALL, INK, caption);
+    input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)), caption, value, max_chars)
+}
+
 /// A column filling its parent's width.
 pub fn column(w: &mut World, parent: NodeIdx, gap: f32) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(gap), Visual::NONE)
+    w.node(parent, NodeKind::Box, column_layout().gap(gap), Visual::NONE)
+}
+
+/// A column the width of its parent whose children are as wide as it (the old columns: Bevy's
+/// `align_items` stretched by default, so a button in a column was the column's width).
+pub fn column_layout() -> LayoutStyle {
+    LayoutStyle::column().w(Sizing::Fill(1.0)).align(Align::Stretch, Align::Start)
 }
 
 /// A fixed label with a role and a name.
@@ -129,32 +273,53 @@ pub fn hover_visual(w: &mut World, n: NodeIdx, rest: Visual, hovered: Visual) {
     w.on_hover(n, move |w, n, on| w.set_visual(n, if on { hovered } else { rest }));
 }
 
-/// A text button with a fixed label; its accessible name is the label.
+/// The layout of a text button: padding 8 × 5, at least 30 high (the old `sand_panel::button`).
+pub fn button_layout() -> LayoutStyle {
+    LayoutStyle::default().pad_xy(BUTTON_PAD[0], BUTTON_PAD[1]).min_h(BUTTON_MIN_H)
+}
+
+/// A text button with a fixed label; its accessible name is the label. The old button: no fill,
+/// the control border in the accent, the button roundness, a 14 px Ink label, padding 8 × 5, at
+/// least 30 high. It is one row (the label carries the frame), so `w.text_of` reads its label.
 pub fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default().pad(4.0), text(BODY, ACCENT), s);
+    let n = w.label(parent, button_layout(), text(BODY, INK), s);
+    w.set_visual(n, button_visual());
     make_button(w, n, Some(s.into()), f);
     n
 }
 
-/// A bordered button (the product's square buttons), its label centred.
+/// A bordered button at layout `l`, its label centred (the old buttons, at a size of the
+/// caller's).
 pub fn boxed_button(w: &mut World, parent: NodeIdx, l: LayoutStyle, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, l.align(Align::Centre, Align::Centre), control_visual());
+    let b = w.node(parent, NodeKind::Box, l.align(Align::Centre, Align::Centre), button_visual());
     w.label(b, LayoutStyle::default(), text(BODY, INK), s);
     make_button(w, b, Some(s.into()), f);
     b
 }
 
-/// A button whose label a computation keeps current, under a fixed accessible name.
+/// A button whose label a computation keeps current, under a fixed accessible name (the old
+/// button's look).
 pub fn bound_button(w: &mut World, parent: NodeIdx, name: &str, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.bound_label(parent, LayoutStyle::default().pad(4.0), text(BODY, ACCENT), label);
+    let n = w.bound_label(parent, button_layout(), text(BODY, INK), label);
+    w.set_visual(n, button_visual());
     make_button(w, n, Some(name.into()), f);
     n
 }
 
+/// A link-like text button with no frame: a 14 px accent label, padding 4 (for a row of choices
+/// inside a line of text; the old buttons all had frames, so prefer [`button`]).
+pub fn text_button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle::default().pad(INPUT_PAD), text(BODY, ACCENT), s);
+    make_button(w, n, Some(s.into()), f);
+    n
+}
+
 /// A one-line text input of its own (not bound to a Record), at most `max_chars` characters,
-/// starting with `initial`.
+/// starting with `initial`. The old one-line editor: 16 px Ink on a 20 px line, padding 4, the
+/// control border in the accent, no fill.
 pub fn input(w: &mut World, parent: NodeIdx, l: LayoutStyle, name: &str, initial: &str, max_chars: usize) -> NodeIdx {
-    let f = w.field(parent, l, field_visual(), text(BODY, INK), FieldBinding::Local, false);
+    let l = if l.padding == [0.0; 4] { l.pad(INPUT_PAD) } else { l };
+    let f = w.field(parent, l, field_visual(), input_text(), FieldBinding::Local, false);
     w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = max_chars;
@@ -247,8 +412,8 @@ pub fn help(w: &mut World, row: NodeIdx, help: impl Into<Arc<str>>) {
             return;
         }
         w.untrack(|w| {
-            let mark = w.node(row, NodeKind::Box, LayoutStyle::row().fixed(INFO, INFO).align(Align::Centre, Align::Centre), Visual { fill: SURFACE, border: 1.0, border_colour: MUTED, radius: INFO * 0.5, shadow: None });
-            w.label(mark, LayoutStyle::default(), text(10.0, MUTED), "i");
+            // The old info mark: the Info icon, 16 × 16, in the text colour.
+            let mark = crate::icon::glyph(w, row, crate::icon::Icon::Info, INFO, INK);
             make_button(w, mark, Some(format!("Info: {help}").into()), |_w| {});
             tip(w, mark, &help, false);
         });
@@ -263,14 +428,15 @@ pub fn say(w: &mut World, s: lince_content::reactive::Signal<Arc<str>>, msg: &st
 /// A button whose text a computation keeps current and whose accessible name is that text (a
 /// toggle that reads "Tiling on" or "Tiling off").
 pub fn toggle(w: &mut World, parent: NodeIdx, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.bound_label(parent, LayoutStyle::default().pad(4.0), text(BODY, ACCENT), label);
+    let n = w.bound_label(parent, button_layout(), text(BODY, INK), label);
+    w.set_visual(n, button_visual());
     make_button(w, n, None, f);
     n
 }
 
-/// A section heading.
+/// A section heading, or a panel's or Castle's title: 20 px Ink (the old `frame`'s title).
 pub fn heading(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default(), text(16.0, INK), s);
+    let n = w.label(parent, LayoutStyle::default(), text(TITLE, INK), s);
     w.semantics(n, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
     n
 }

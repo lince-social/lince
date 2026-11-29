@@ -37,9 +37,24 @@ pub mod slot {
     pub const ACCENT: u8 = 2;
     pub const WARNING: u8 = 3;
     pub const ERROR: u8 = 4;
+    pub const CANVAS_BACKGROUND: u8 = 5;
+    pub const CANVAS_GRID: u8 = 6;
+    pub const TABLE_GRID: u8 = 7;
     pub const SAND_BACKGROUND: u8 = 9;
     pub const SAND_BORDER: u8 = 10;
     pub const SAND_INK: u8 = 11;
+    pub const CONNECTIONS: u8 = 19;
+    pub const CONNECTION_FILL: u8 = 20;
+    /// "Sand roundness" and "Sand border thickness".
+    pub const ROUNDNESS: u8 = 23;
+    pub const BORDER_WIDTH: u8 = 24;
+    pub const ICON_SIZE: u8 = 28;
+    pub const ICON_PADDING: u8 = 29;
+    /// "Button roundness" and "Control border thickness".
+    pub const CONTROL_ROUNDNESS: u8 = 30;
+    pub const CONTROL_BORDER: u8 = 31;
+    pub const TOOLTIP_WIDTH: u8 = 34;
+    pub const TOOLTIP_ROUNDNESS: u8 = 35;
     /// Gaps: the ratio to [`super::BASE_SPACING`] multiplies every authored gap.
     pub const SPACING: u8 = 25;
     /// Padding: the ratio to [`super::BASE_PADDING`] multiplies every authored padding.
@@ -81,6 +96,29 @@ pub const fn is_reference(c: u32) -> bool {
 /// thickness (a negative length, which no authored one is).
 pub const fn length(slot: u8) -> f32 {
     -1.0 - (slot & 0x3F) as f32
+}
+
+/// The first value of a size reference ([`size`], [`size_plus`]): far below any size a tool
+/// computes, so a negative size that came out of arithmetic is never taken for one.
+const SIZE_REF: f32 = -1_000_001.0;
+
+/// A reference to slot `slot`'s number, usable as a [`crate::style::LayoutStyle`]'s fixed size
+/// (`Sizing::Fixed(size(..))`) or padding: the slot's value as it is, not scaled by the theme's
+/// padding ratio (an icon's size and padding, the old `IconSize` and `IconPadding`).
+pub const fn size(slot: u8) -> f32 {
+    SIZE_REF - (slot & 0x3F) as f32
+}
+
+/// The sum of slots `a`'s and `b`'s numbers, as [`size`] (an icon button's padding: the icon
+/// padding and the control's border).
+pub const fn size_plus(a: u8, b: u8) -> f32 {
+    SIZE_REF - (a & 0x3F) as f32 - 64.0 * ((b & 0x3F) as f32 + 1.0)
+}
+
+/// Whether `v` is a size reference.
+#[inline]
+pub fn is_size_ref(v: f32) -> bool {
+    v <= SIZE_REF + 0.5
 }
 
 /// The theme's tables.
@@ -179,6 +217,17 @@ impl Theme {
         if v < 0.0 { self.numbers[((-v - 1.0) as usize).min(SLOTS - 1)] } else { v }
     }
 
+    /// The size `v` stands for ([`size`], [`size_plus`]): itself when it is not a reference.
+    #[inline]
+    pub fn size(&self, v: f32) -> f32 {
+        if !is_size_ref(v) {
+            return v;
+        }
+        let x = (SIZE_REF - v).round() as usize;
+        let (a, b) = (x % 64, x / 64);
+        self.numbers[a] + if b > 0 { self.numbers[(b - 1).min(SLOTS - 1)] } else { 0.0 }
+    }
+
     /// What every authored gap is multiplied by.
     pub fn spacing(&self) -> f32 {
         ratio(self.numbers[slot::SPACING as usize], BASE_SPACING)
@@ -231,8 +280,22 @@ impl World {
     /// the style tables are resolved again in place and the rows drawn again (laid out again only
     /// if a size changed); nothing is rebuilt. An equal theme changes nothing.
     pub fn set_theme(&mut self, theme: Theme) {
-        let change = self.styles.set_theme(0, theme);
-        self.restyle(0, change);
+        self.set_themes(theme, &[]);
+    }
+
+    /// The shared theme and the themes of the classes named (a class no item is in is skipped),
+    /// in one pass: every style table is resolved again in place, and the rows of the scopes that
+    /// changed are drawn again in one walk over the rows (laid out again only if a size changed).
+    /// What a change of the colour scheme or of all items' values does.
+    pub fn set_themes(&mut self, shared: Theme, classes: &[(u64, Theme)]) {
+        let mut changes: Vec<(u16, Restyle)> = Vec::with_capacity(classes.len() + 1);
+        changes.push((0, self.styles.set_theme(0, shared)));
+        for (class, theme) in classes {
+            if let Some(s) = self.styles.class_scope(*class) {
+                changes.push((s, self.styles.set_theme(s, theme.clone())));
+            }
+        }
+        self.restyle_scopes(&changes);
     }
 
     /// The theme every item without its own takes (not tracked).
@@ -245,32 +308,45 @@ impl World {
         self.styles.theme(self.styles.scope_of(item))
     }
 
-    /// Gives item `item` a theme of its own (its own values over its type's, all items' and the
-    /// theme's, already resolved by the caller), or takes it away (`None`: the shared one again).
-    /// Its rows take styles resolved against it, those already built too.
-    pub fn set_item_theme(&mut self, item: ItemId, theme: Option<Theme>) {
-        let before = self.styles.scope_of(item);
-        match theme {
-            Some(theme) if before != 0 => {
-                let change = self.styles.set_theme(before, theme);
-                self.restyle(before, change);
-            }
-            Some(theme) => {
-                let scope = self.styles.add_scope(item, theme);
-                self.rescope(item, scope);
-            }
-            None if before != 0 => {
-                self.styles.drop_scope(item);
-                self.rescope(item, 0);
-            }
-            None => {}
+    /// Puts item `item` in class `class`, whose theme is `theme` (its type's and its own values
+    /// over all items' and the theme's, resolved by the caller), or back in the shared theme
+    /// (`None`). Items of one class share one scope, so their styles are interned and resolved
+    /// once however many items there are; `class` is the caller's name for what decides the theme
+    /// (an item's type and own values), and `theme` replaces the class's theme for all its items.
+    /// The item's rows take styles resolved against it, those already built too.
+    pub fn set_item_theme(&mut self, item: ItemId, class: Option<(u64, Theme)>) {
+        let scope = match class {
+            Some((class, theme)) => match self.styles.class_scope(class) {
+                Some(s) => {
+                    let change = self.styles.set_theme(s, theme);
+                    self.restyle_scopes(&[(s, change)]);
+                    s
+                }
+                None => match self.styles.add_class(class, theme) {
+                    (Some(s), change) => {
+                        self.restyle_scopes(&[(s, change)]);
+                        s
+                    }
+                    (None, _) => 0,
+                },
+            },
+            None => 0,
+        };
+        if self.styles.scope_of(item) != scope {
+            self.styles.move_item(item, scope);
+            self.rescope(item, scope);
         }
+    }
+
+    /// The classes with items, and their scopes (not tracked).
+    pub fn theme_classes(&self) -> Vec<(u64, u16)> {
+        self.styles.class_scopes()
     }
 
     /// A removed item's theme goes with it.
     pub(crate) fn forget_item_theme(&mut self, item: ItemId) {
         if self.styles.scope_of(item) != 0 {
-            self.styles.drop_scope(item);
+            self.styles.move_item(item, 0);
         }
     }
 
@@ -303,12 +379,27 @@ impl World {
         self.styles.theme(0).colour(c)
     }
 
-    /// Moves every row of `item` to styles resolved in `scope`.
+    /// Moves every row of `item` to styles resolved in `scope`: a walk of the item's own rows
+    /// (from its root), not of the World's.
     fn rescope(&mut self, item: ItemId, scope: u16) {
-        for n in 0..self.rows.len() as NodeIdx {
-            if !self.rows.is_live(n) || self.rows.item[n as usize] != item {
-                continue;
+        let mut nodes: Vec<NodeIdx> = Vec::new();
+        match self.items.get(&item).map(|it| it.root) {
+            // Declared, not built: no rows yet.
+            Some(root) if root == crate::rows::NIL || !self.rows.is_live(root) => return,
+            Some(root) => {
+                let mut stack = vec![root];
+                while let Some(n) = stack.pop() {
+                    if !self.rows.is_live(n) || self.rows.item[n as usize] != item {
+                        continue;
+                    }
+                    nodes.push(n);
+                    stack.extend(self.rows.children(n));
+                }
             }
+            // Rows of no declared item (made directly): found by a walk of every row.
+            None => nodes.extend((0..self.rows.len() as NodeIdx).filter(|&n| self.rows.is_live(n) && self.rows.item[n as usize] == item)),
+        }
+        for &n in &nodes {
             let i = n as usize;
             self.rows.lstyle[i] = self.styles.rescope_layout(self.rows.lstyle[i], scope);
             self.rows.vstyle[i] = self.styles.rescope_visual(self.rows.vstyle[i], scope);
@@ -316,15 +407,45 @@ impl World {
                 td.style = self.styles.rescope_text(td.style, scope);
             }
         }
-        self.restyle_rows(Some(item), scope, Restyle { paint: true, layout: true, text: true });
+        let all = Restyle { paint: true, layout: true, text: true };
+        for &n in &nodes {
+            self.restyle_row(n, all);
+        }
+        self.restyle_fields(&[(scope, all)], Some(item));
     }
 
-    /// What a change of the theme of `scope` changed reaches the rows that take it.
-    fn restyle(&mut self, scope: u16, change: Restyle) {
-        if !change.any() {
+    /// What changes of the themes of some scopes changed reaches the rows that take them, in one
+    /// walk over the rows.
+    fn restyle_scopes(&mut self, changes: &[(u16, Restyle)]) {
+        if !changes.iter().any(|(_, c)| c.any()) {
             return;
         }
-        self.restyle_rows(None, scope, change);
+        let only_shared = changes.iter().all(|(s, c)| *s == 0 || !c.any());
+        for n in 0..self.rows.len() as NodeIdx {
+            if !self.rows.is_live(n) {
+                continue;
+            }
+            let scope = self.styles.scope_of(self.rows.item[n as usize]);
+            let change = if only_shared {
+                if scope != 0 { continue } else { changes[0].1 }
+            } else {
+                match changes.iter().find(|(s, _)| *s == scope) {
+                    Some((_, c)) if c.any() => *c,
+                    _ => continue,
+                }
+            };
+            self.restyle_row(n, change);
+        }
+        self.restyle_fields(changes, None);
+        // Summaries (an item drawn zoomed out) are drawn with their item's Sand colours.
+        let changed: Vec<u16> = changes.iter().filter(|(_, c)| c.any()).map(|(s, _)| *s).collect();
+        let summaries: Vec<ItemId> = self.items.iter().filter(|(id, it)| it.summary.is_some() && changed.contains(&self.styles.scope_of(**id))).map(|(id, _)| *id).collect();
+        for id in summaries {
+            if let Some(it) = self.items.get_mut(&id) {
+                it.summary_dirty = true;
+            }
+            self.items_dirty.insert(id);
+        }
         if let Some(s) = self.styles.theme_sig {
             use crate::reactive::RtExt;
             let generation = self.peek(s).unwrap_or(0);
@@ -332,37 +453,42 @@ impl World {
         }
     }
 
-    fn restyle_rows(&mut self, only: Option<ItemId>, scope: u16, change: Restyle) {
-        let relayout = change.layout || change.text;
-        for n in 0..self.rows.len() as NodeIdx {
-            if !self.rows.is_live(n) {
-                continue;
-            }
-            let item = self.rows.item[n as usize];
-            if only.is_some_and(|o| o != item) || (only.is_none() && self.styles.scope_of(item) != scope) {
-                continue;
-            }
-            self.paint_dirty.insert(self.rows.boundary[n as usize]);
-            if self.owners.contains_key(&n) {
-                self.paint_dirty.insert(n);
-            }
-            if relayout {
-                if change.text
-                    && let Some(td) = self.rows.text.get_mut(&n)
-                {
-                    td.layout = None;
-                }
-                self.rows.mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
-                self.layout_dirty.insert(item);
-                self.hit_dirty.insert(item);
-            }
+    /// Row `n` is drawn again, and laid out again if a size changed.
+    fn restyle_row(&mut self, n: NodeIdx, change: Restyle) {
+        let item = self.rows.item[n as usize];
+        self.paint_dirty.insert(self.rows.boundary[n as usize]);
+        if self.owners.contains_key(&n) {
+            self.paint_dirty.insert(n);
         }
-        // Fields hold their text style by value.
+        if change.layout || change.text {
+            if change.text
+                && let Some(td) = self.rows.text.get_mut(&n)
+            {
+                td.layout = None;
+            }
+            self.rows.mark(n, dirty::MEASURE | dirty::PLACE | dirty::HIT);
+            self.layout_dirty.insert(item);
+            self.hit_dirty.insert(item);
+        }
+    }
+
+    /// Fields hold their text style by value: those of the scopes changed (or of item `only`)
+    /// take theirs again.
+    fn restyle_fields(&mut self, changes: &[(u16, Restyle)], only: Option<ItemId>) {
+        if self.fields.is_empty() {
+            return;
+        }
         let fields: Vec<NodeIdx> = self.fields.keys().copied().filter(|&n| self.rows.is_live(n)).collect();
         for n in fields {
             let item = self.rows.item[n as usize];
-            if only.is_some_and(|o| o != item) || (only.is_none() && self.styles.scope_of(item) != scope) {
+            if only.is_some_and(|o| o != item) {
                 continue;
+            }
+            if only.is_none() {
+                let scope = self.styles.scope_of(item);
+                if !changes.iter().any(|(s, c)| *s == scope && c.any()) {
+                    continue;
+                }
             }
             let Some(authored) = self.styles.field_src.get(&n).copied() else { continue };
             let style = self.styles.resolved_text(self.styles.scope_of(item), authored);
@@ -442,7 +568,7 @@ mod tests {
         // An item's own theme: its rows move to styles of their own, the others keep theirs.
         let mut own = light;
         own.colours[slot::SURFACE as usize] = rgba(1, 2, 3, 255);
-        w.set_item_theme(1, Some(own));
+        w.set_item_theme(1, Some((7, own)));
         assert_ne!(w.rows.vstyle[boxed as usize], vid);
         assert_eq!(w.styles.v(w.rows.vstyle[boxed as usize]).fill, rgba(1, 2, 3, 255));
         assert_eq!(w.styles.v(vid).fill, rgba(248, 250, 252, 255));

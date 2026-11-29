@@ -591,7 +591,7 @@ fn read_resources(w: &mut World, lab: &Lab) {
 /// The builder of a Laboratory panel.
 fn builder(lab: Rc<Lab>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(6.0).clip(), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
+        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(6.0).clip(), look::panel_visual());
         w.semantics(frame, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
         let header = look::row(w, frame, 12.0);
         let title = w.label(header, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(22.0, look::INK), HEADING);

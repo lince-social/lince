@@ -42,6 +42,12 @@ const _: () = {
     assert!(Token::Warning as u8 == slot::WARNING && Token::Error as u8 == slot::ERROR);
     assert!(Token::SandBackground as u8 == slot::SAND_BACKGROUND && Token::SandBorder as u8 == slot::SAND_BORDER && Token::SandInk as u8 == slot::SAND_INK);
     assert!(Token::Spacing as u8 == slot::SPACING && Token::Padding as u8 == slot::PADDING && Token::FontSize as u8 == slot::FONT_SIZE);
+    assert!(Token::CanvasBackground as u8 == slot::CANVAS_BACKGROUND && Token::CanvasGrid as u8 == slot::CANVAS_GRID && Token::TableGrid as u8 == slot::TABLE_GRID);
+    assert!(Token::Connections as u8 == slot::CONNECTIONS && Token::ConnectionFill as u8 == slot::CONNECTION_FILL);
+    assert!(Token::Roundness as u8 == slot::ROUNDNESS && Token::BorderWidth as u8 == slot::BORDER_WIDTH);
+    assert!(Token::IconSize as u8 == slot::ICON_SIZE && Token::IconPadding as u8 == slot::ICON_PADDING);
+    assert!(Token::ControlRoundness as u8 == slot::CONTROL_ROUNDNESS && Token::ControlBorder as u8 == slot::CONTROL_BORDER);
+    assert!(Token::TooltipWidth as u8 == slot::TOOLTIP_WIDTH && Token::TooltipRoundness as u8 == slot::TOOLTIP_ROUNDNESS);
     assert!(Token::GridThickness as usize + 1 < lince_content::theme::SLOTS);
 };
 
@@ -65,6 +71,19 @@ pub const fn length(t: Token) -> f32 {
     lince_content::theme::length(t as u8)
 }
 
+/// A reference to number token `t`, usable as a fixed size (`Sizing::Fixed(size(..))`) or a
+/// padding in a `LayoutStyle`: the token's value as it is, not scaled by the theme's padding
+/// ratio (an icon's "Icon size", "Icon padding").
+pub const fn size(t: Token) -> f32 {
+    lince_content::theme::size(t as u8)
+}
+
+/// The sum of number tokens `a` and `b`, as [`size`] (an icon button's padding: "Icon padding"
+/// and "Control border thickness").
+pub const fn size_plus(a: Token, b: Token) -> f32 {
+    lince_content::theme::size_plus(a as u8, b as u8)
+}
+
 /// Number token `t` in the shared theme. A tracked read: the computation it is read in runs again
 /// when the theme changes.
 pub fn number(w: &mut World, t: Token) -> f32 {
@@ -78,6 +97,11 @@ pub fn literal(w: &mut World, c: u32) -> u32 {
 
 /// Content's tables for an item of type `kind` with its own values `own`: every token resolved
 /// through the inheritance.
+///
+/// In a Sand or a Castle (`kind` given) the "Interface text and icons" slot holds the item's
+/// "Sand text": the old interface drew every text inside a canvas item that had a Sand type in its
+/// Sand text (`token_style::presentation::text_token`), so text written in [`crate::look::INK`]
+/// takes it there and the interface's own text elsewhere.
 pub fn table(settings: &ThemeSettings, kind: Option<SandStyleKind>, own: &TokenOverrides) -> Theme {
     let mut t = Theme { colours: [0; lince_content::theme::SLOTS], numbers: [0.0; lince_content::theme::SLOTS] };
     for d in TOKENS {
@@ -86,6 +110,9 @@ pub fn table(settings: &ThemeSettings, kind: Option<SandStyleKind>, own: &TokenO
             TokenValue::Color([r, g, b, a]) => t.colours[slot] = rgba(r, g, b, a),
             TokenValue::Number(v) => t.numbers[slot] = v,
         }
+    }
+    if kind.is_some() {
+        t.colours[Token::Ink as usize] = t.colours[Token::SandInk as usize];
     }
     t
 }
@@ -105,6 +132,8 @@ pub struct Themes {
     /// Marked at every change of the settings or of an item's part (the Customization page reads
     /// through it).
     changed: Signal<u32>,
+    /// The item styles met so far; class `i + 1` is style `i` ([`Themes::class_of`]).
+    classes: RefCell<Vec<ItemStyle>>,
     unsaved_theme: Cell<bool>,
     unsaved_items: RefCell<Vec<ItemId>>,
 }
@@ -129,7 +158,7 @@ pub fn themes(w: &mut World) -> Rc<Themes> {
     }
     let root = w.rt.root();
     let changed = w.within(root, |w| w.signal(0u32));
-    let t = Rc::new(Themes { settings: RefCell::new(ThemeSettings::default()), items: RefCell::new(FxHashMap::default()), changed, unsaved_theme: Cell::new(false), unsaved_items: RefCell::new(Vec::new()) });
+    let t = Rc::new(Themes { settings: RefCell::new(ThemeSettings::default()), items: RefCell::new(FxHashMap::default()), changed, classes: RefCell::new(Vec::new()), unsaved_theme: Cell::new(false), unsaved_items: RefCell::new(Vec::new()) });
     w.set_ext(t.clone());
     t
 }
@@ -170,11 +199,9 @@ impl Themes {
             return true;
         }
         *self.settings.borrow_mut() = settings;
+        // One table per class of items, not per item: a heavy scene switches as fast as a light
+        // one.
         self.apply(w);
-        let items: Vec<ItemId> = self.items.borrow().keys().copied().collect();
-        for item in items {
-            self.apply_item(w, item);
-        }
         self.unsaved_theme.set(self.unsaved_theme.get() || unsaved);
         self.mark(w);
         true
@@ -256,18 +283,44 @@ impl Themes {
         w.set(self.changed, generation.wrapping_add(1));
     }
 
+    /// The class of item style `style`: items that share a type and own values share one scope in
+    /// Content, so their styles are interned and resolved once however many there are.
+    fn class_of(&self, w: &World, style: &ItemStyle) -> u64 {
+        let mut classes = self.classes.borrow_mut();
+        if let Some(i) = classes.iter().position(|c| c == style) {
+            return i as u64 + 1;
+        }
+        // A class no item is in any more is reused, so the list stays as long as the classes in
+        // use (a Sand's own colour changed many times leaves none behind).
+        let used: Vec<u64> = w.theme_classes().into_iter().map(|(c, _)| c).collect();
+        if let Some(i) = (0..classes.len()).find(|i| !used.contains(&(*i as u64 + 1))) {
+            classes[i] = style.clone();
+            return i as u64 + 1;
+        }
+        classes.push(style.clone());
+        classes.len() as u64
+    }
+
+    /// The shared table and every class's, in one restyle.
     fn apply(&self, w: &mut World) {
-        let t = table(&self.settings.borrow(), None, &TokenOverrides::default());
-        w.set_theme(t);
+        let (shared, classes) = {
+            let s = self.settings.borrow();
+            let known = self.classes.borrow();
+            let classes: Vec<(u64, Theme)> = w.theme_classes().into_iter().filter_map(|(c, _)| known.get(c as usize - 1).map(|st| (c, table(&s, st.kind, &st.own)))).collect();
+            (table(&s, None, &TokenOverrides::default()), classes)
+        };
+        w.set_themes(shared, &classes);
     }
 
     fn apply_item(&self, w: &mut World, item: ItemId) {
         let style = self.item(item);
-        let (shared, own) = {
-            let s = self.settings.borrow();
-            (table(&s, None, &TokenOverrides::default()), table(&s, style.kind, &style.own))
-        };
-        w.set_item_theme(item, (own != shared).then_some(own));
+        if style == ItemStyle::default() {
+            w.set_item_theme(item, None);
+            return;
+        }
+        let class = self.class_of(w, &style);
+        let t = table(&self.settings.borrow(), style.kind, &style.own);
+        w.set_item_theme(item, Some((class, t)));
     }
 }
 

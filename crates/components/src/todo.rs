@@ -248,12 +248,12 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                 .collect::<Vec<_>>()
         });
         let st = Rc::new(State { k: k.clone(), item, open });
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: crate::look::PANEL, radius: 8.0, ..Visual::NONE });
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), crate::look::panel_visual());
         let title = w.label(col, LayoutStyle::default(), card::text(15.0, card::INK), crate::look::tr(crate::look::Tr::TodoFocus));
         w.semantics(title, Semantics { role: Role::Label, ..Default::default() });
         // The Protein field and its buttons.
         let prow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-        let field_look = Visual { fill: crate::look::FIELD, border: 1.0, border_colour: crate::look::BORDER, radius: 4.0, shadow: None };
+        let field_look = crate::look::field_visual();
         let pf = w.field(prow, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), field_look, card::text(13.0, card::INK), FieldBinding::Local, false);
         w.semantics(pf, Semantics { role: Role::TextInput, name: Some("Saved Protein name, slug or uid (blank uses the focus queue)".into()), ..Default::default() });
         let saved = k.protein_text.borrow().clone();
@@ -371,7 +371,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             let k8 = s.k.clone();
             w.effect(move |w| {
                 let sel = w.get(k8.selected) == w.get(index);
-                w.set_visual(row, if sel { Visual { fill: crate::look::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
+                w.set_visual(row, if sel { Visual { fill: crate::look::SELECTED, ..Visual::NONE } } else { Visual::NONE });
             });
             let done = w.label(line, LayoutStyle::default().pad(2.0), card::text(12.0, card::ACCENT), "Done");
             let s9 = s.clone();
@@ -416,7 +416,7 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
             row
         });
         let est = |_: u32| 28.0;
-        let list = w.list(area, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: crate::look::FIELD, radius: 4.0, ..Visual::NONE }, ListDef { count: 0, row_h: 28.0, estimate: Some(&est) }, build);
+        let list = w.list(area, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: crate::look::FIELD, ..Visual::NONE }, ListDef { count: 0, row_h: 28.0, estimate: Some(&est) }, build);
         w.semantics(list, Semantics { role: Role::List, name: Some("tasks".into()), ..Default::default() });
         // The list's length follows the open tasks; the selection follows its task, or keeps its
         // position when the task is gone (#24).

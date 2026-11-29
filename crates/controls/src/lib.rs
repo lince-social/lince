@@ -10,7 +10,8 @@
 //!
 //! | Module | Contents |
 //! | --- | --- |
-//! | [`look`] | colours, text styles and the small parts controls and tools are made of |
+//! | [`look`] | colours, text styles and the small parts controls and tools are made of: the old interface's elements and their tokens, and its panel kit |
+//! | [`icon`] | the old interface's icons (its SVGs, tinted by the theme) and its icon button |
 //! | [`theme`] | the theme: tokens in place of literals, the colour schemes, the World's one theme value |
 //! | [`screen`] | what an element asks of the Stage about pinned placements (interim queue) |
 //! | [`popup`] | menus and pickers as items pinned to the screen, anchored to a control |
@@ -20,6 +21,8 @@
 
 pub mod colour;
 pub mod dropdown;
+pub mod icon;
+mod icon_art;
 pub mod look;
 pub mod popup;
 pub mod question;

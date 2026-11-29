@@ -1398,7 +1398,7 @@ fn find_bar(w: &mut World, doc: &Rc<RefCell<Doc>>, item: ItemId, view: NodeIdx, 
             w.set(find.line, NIL);
             return;
         }
-        let white = Visual { fill: crate::look::FIELD, radius: 3.0, ..Visual::NONE };
+        let white = crate::look::field_visual();
         let muted = TextStyle { colour: crate::look::MUTED, ..ink };
         let link = TextStyle { colour: crate::look::ACCENT, ..ink };
         let panel = w.node(bar, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(4.0), Visual { fill: crate::look::RAISED, ..Visual::NONE });

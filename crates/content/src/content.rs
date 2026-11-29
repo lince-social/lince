@@ -153,7 +153,10 @@ impl Content {
     /// Something the Stage gave back (G5).
     pub fn free(&mut self, msg: FreeMsg) {
         match msg {
-            FreeMsg::Chunk { range, glyph_uses: _ } => self.w.enc.alloc.free(range),
+            FreeMsg::Chunk { range, glyph_uses: _ } => {
+                self.w.styles.gpu_range_freed(range);
+                self.w.enc.alloc.free(range);
+            }
             FreeMsg::Inner(s) => self.w.enc.free_inner(s),
             FreeMsg::Clip(s) => self.w.enc.free_clip(s),
             FreeMsg::Surface(s) => self.w.images.free_slot(s),

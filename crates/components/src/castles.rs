@@ -25,7 +25,7 @@ pub const MAX_ITEMS: usize = 256;
 /// The longest name, in characters.
 pub const MAX_NAME: usize = 80;
 
-use crate::look::{INK, MUTED, PANEL, RAISED as BUTTON};
+use crate::look::{INK, MUTED};
 
 /// A saved Castle, as the Program lists them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,7 +174,7 @@ fn text(size: f32, colour: u32) -> TextStyle {
 }
 
 fn button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad(6.0), Visual { fill: BUTTON, radius: 4.0, ..Visual::NONE });
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad(6.0), crate::look::button_visual());
     w.label(b, LayoutStyle::default(), text(13.0, INK), label);
     w.semantics(b, Semantics { role: Role::Button, name: Some(Arc::from(label)), ..Default::default() });
     w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
@@ -185,12 +185,12 @@ fn button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 
 /// Delete; what happened last.
 pub fn castles_tool(castles: Rc<Castles>) -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0), Visual { fill: PANEL, radius: 6.0, ..Visual::NONE });
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0), crate::look::panel_visual());
         let title = w.label(col, LayoutStyle::default(), text(16.0, INK), "Castles");
         w.semantics(title, Semantics { role: Role::Label, name: Some("Castles".into()), ..Default::default() });
         // Save the selection.
         let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-        let name = w.field(row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual { fill: crate::look::FIELD, radius: 4.0, ..Visual::NONE }, text(13.0, INK), FieldBinding::Local, false);
+        let name = w.field(row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), crate::look::field_visual(), text(13.0, INK), FieldBinding::Local, false);
         w.semantics(name, Semantics { role: Role::TextInput, name: Some("Castle name".into()), ..Default::default() });
         let c = castles.clone();
         let save = move |w: &mut World| {

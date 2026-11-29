@@ -12,7 +12,7 @@ use lince_content::bus::{FieldId, RecordId, Value};
 use lince_content::markdown;
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, Align, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
+use lince_content::style::{Align, LayoutStyle, Overflow, Sizing, TextStyle, Visual};
 use lince_content::world::{Builder, FieldBinding, World};
 use rustc_hash::FxHashMap;
 use std::cell::RefCell;
@@ -102,12 +102,15 @@ impl Default for CardDef {
 
 pub use crate::look::{ACCENT, INK, MUTED};
 
+/// A text style of the shared face at the old line height (1.2, Bevy's default).
 pub fn text(size: f32, colour: u32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: 1.3, colour }
+    TextStyle { face: 0, size, line_height: 1.2, colour }
 }
 
+/// A Record card's frame: the old canvas item's ("Sand background", "Sand border" at "Sand border
+/// thickness", "Sand roundness"; no shadow).
 fn card_visual() -> Visual {
-    Visual { fill: crate::look::CARD, border_colour: crate::look::CARD_EDGE, border: 1.0, radius: 8.0, shadow: Some(([0.0, 2.0, 4.0, 0.0], rgba(0, 0, 0, 60))) }
+    crate::look::card_visual()
 }
 
 /// Compiles a template card; returns the template id. Properties the catalogue does not know
@@ -164,14 +167,14 @@ pub fn compile(w: &mut World, def: &CardDef, delete: Option<u32>) -> u32 {
                 t.label(cell, tl, text(size, MUTED), &local);
             }
             (Show::Square, _, Some(f)) => {
-                let sq = t.node(Some(cell), LayoutStyle::column().fixed(ph.min(pw), ph).pad(6.0).clip().align(Align::Centre, Align::Centre), Visual { fill: crate::look::SELECTED, radius: 6.0, ..Visual::NONE });
+                let sq = t.node(Some(cell), LayoutStyle::column().fixed(ph.min(pw), ph).pad(6.0).clip().align(Align::Centre, Align::Centre), Visual { fill: crate::look::SELECTED, radius: crate::look::RADIUS, ..Visual::NONE });
                 t.field_text_or(sq, LayoutStyle::default(), text(size, INK), f, &p.field, &local);
             }
             (Show::Text, Mode::Display, Some(f)) => {
                 t.field_text_or(cell, tl, text(size, INK), f, &p.field, &local);
             }
             (Show::Text, Mode::Edit, Some(f)) => {
-                t.edit(cell, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual { fill: crate::look::FIELD, border_colour: crate::look::BORDER, border: 1.0, radius: 4.0, shadow: None }, text(size, INK), f, ph > 40.0, &p.field);
+                t.edit(cell, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), crate::look::field_visual(), text(size, INK), f, ph > 40.0, &p.field);
             }
         }
     }
@@ -334,7 +337,7 @@ pub fn md_look(w: &World) -> markdown::MdLook {
         body: text(13.0, INK),
         mono: TextStyle { face: w.mono_face, size: 12.0, line_height: 1.35, colour: INK },
         strong: INK,
-        emphasis: lince_content::theme::mixed(lince_content::theme::slot::INK, lince_content::theme::slot::SURFACE, 3),
+        emphasis: INK,
         link: ACCENT,
         code: crate::look::CODE,
         muted: MUTED,
@@ -404,7 +407,7 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
         let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(12.0).gap(6.0), card_visual());
         // Title, with an accent border on its left.
         let title_row = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-        w.node(title_row, NodeKind::Box, LayoutStyle::default().fixed(4.0, 22.0), Visual { fill: ACCENT, radius: 2.0, ..Visual::NONE });
+        w.node(title_row, NodeKind::Box, LayoutStyle::default().fixed(4.0, 22.0), Visual { fill: ACCENT, ..Visual::NONE });
         let head = w.schema.id("head");
         let t = w.bound_label(title_row, LayoutStyle::default().w(Sizing::Fill(1.0)), text(16.0, INK), move |w| head.map_or_else(|| Arc::from(""), |f| w.cell(record, f).display()));
         w.semantics(t, Semantics { role: Role::Label, name: Some("title".into()), ..Default::default() });

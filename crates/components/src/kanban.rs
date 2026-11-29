@@ -142,7 +142,7 @@ pub fn blueprint_parts(def:KanbanDef,store:Rc<KanbanStore>,blueprint:Option<Arc<
         let k = store.kept.get_or_make(w, item, |w| Kept { sub: def.sub, query: w.signal(def.query.clone()), settings: w.signal(false), draft: RefCell::new(def.query.clone()) });
         let sub = k.sub;
         let q = w.schema.id("quantity");
-        let outer = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(6.0).pad(8.0), Visual { fill: crate::look::PANEL, radius: 10.0, ..Visual::NONE });
+        let outer = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(6.0).pad(8.0), crate::look::panel_visual());
         // The bar: the title and the settings button.
         let bar = w.node(outer, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(12.0), Visual::NONE);
         let title = w.label(bar, LayoutStyle::default(), card::text(15.0, card::INK), "Kanban");
@@ -176,7 +176,7 @@ pub fn blueprint_parts(def:KanbanDef,store:Rc<KanbanStore>,blueprint:Option<Arc<
         let src = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fixed(0.0)).h(Sizing::Fixed(0.0)).clip(), Visual::NONE);
         cards(w, item, src);
         for (k, &(title, qty, concept)) in COLUMNS.iter().enumerate() {
-            let col = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(6.0), Visual { fill: crate::look::FIELD, radius: 6.0, ..Visual::NONE });
+            let col = w.node(board, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(6.0), Visual { fill: crate::look::FIELD, ..Visual::NONE });
             let head = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
             w.label(head, LayoutStyle::default(), card::text(14.0, card::INK), title);
             // The count: derived from membership; recomputed only when a member's quantity or the
@@ -234,7 +234,7 @@ fn column_status(w: &mut World, col: lince_content::rows::NodeIdx, item: ItemId,
 /// it) and "Cancel".
 fn settings_panel(w: &mut World, panel: lince_content::rows::NodeIdx, k: &Rc<Kept>) {
     let row = w.node(panel, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
-    let f = w.field(row, LayoutStyle::default().w(Sizing::Fixed(420.0)).pad(4.0), Visual { fill: crate::look::FIELD, border: 1.0, border_colour: crate::look::BORDER, radius: 4.0, shadow: None }, card::text(13.0, card::INK), FieldBinding::Local, false);
+    let f = w.field(row, LayoutStyle::default().w(Sizing::Fixed(420.0)).pad(4.0), crate::look::field_visual(), card::text(13.0, card::INK), FieldBinding::Local, false);
     w.semantics(f, Semantics { role: Role::TextInput, name: Some("Protein name, slug or uid".into()), ..Default::default() });
     let draft = k.draft.borrow().clone();
     w.set_field_text(f, &draft);

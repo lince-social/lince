@@ -8521,10 +8521,12 @@ dependencies = [
 name = "lince-controls"
 version = "0.1.0"
 dependencies = [
+ "image 0.25.10",
  "lince-content",
  "lince-presentation-models",
  "lince-stage",
  "lince-wire",
+ "resvg",
  "rustc-hash 2.1.3",
  "serde_json",
  "smallvec",

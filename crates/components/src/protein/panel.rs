@@ -143,7 +143,7 @@ fn note(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
 }
 
 fn field_visual() -> Visual {
-    Visual { fill: look::FIELD, border_colour: look::BORDER, border: 1.0, radius: 4.0, shadow: None }
+    look::field_visual()
 }
 
 /// A button that is not one of the section's counted controls (built later, by a part that
@@ -321,7 +321,7 @@ fn message_line(w: &mut World, col: NodeIdx, cx: &Rc<Cx>) {
 fn properties(w: &mut World, col: NodeIdx, cx: &Rc<Cx>, def: &ProteinDef) {
     for (i, p) in def.card.properties.iter().enumerate() {
         let field = p.field.clone();
-        let holder = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(2.0), Visual { border: 1.0, border_colour: look::BORDER, radius: 4.0, ..Visual::NONE });
+        let holder = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(2.0), Visual { border: look::EDGE, border_colour: look::BORDER, ..Visual::NONE });
         w.semantics(holder, Semantics { role: Role::Group, name: Some(format!("Property {field}").into()), ..Default::default() });
         caption(w, holder, &field);
         let switches = row(w, holder);

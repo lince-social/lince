@@ -48,7 +48,7 @@ pub fn receive_action(package: u64) -> String {
     format!(r#"{{"action":"sand-package","operation":"receive","package":{package}}}"#)
 }
 
-use crate::look::{INK, MUTED, PANEL, RAISED as BUTTON};
+use crate::look::{INK, MUTED};
 
 /// What an Organ library item is (plain data): the subscription the Program numbered for it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -266,7 +266,7 @@ fn text(size: f32, colour: u32) -> TextStyle {
 }
 
 fn button(w: &mut World, parent: NodeIdx, label: &str, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad(6.0), Visual { fill: BUTTON, radius: 4.0, ..Visual::NONE });
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad(6.0), crate::look::button_visual());
     w.label(b, LayoutStyle::default(), text(13.0, INK), label);
     w.semantics(b, Semantics { role: Role::Button, name: Some(Arc::from(name)), ..Default::default() });
     w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
@@ -281,7 +281,7 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         let fields: Vec<_> = ["head", "body"].iter().filter_map(|f| w.schema.id(f)).collect();
         w.open_query(item, sub, Arc::from(QUERY), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
         let (head, body) = (w.schema.id("head"), w.schema.id("body"));
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0), Visual { fill: PANEL, radius: 6.0, ..Visual::NONE });
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0), crate::look::panel_visual());
         let title = w.label(col, LayoutStyle::default(), text(16.0, INK), "Organ components");
         w.semantics(title, Semantics { role: Role::Label, name: Some("Organ components".into()), ..Default::default() });
         let list = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);

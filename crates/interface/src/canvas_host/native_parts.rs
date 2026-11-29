@@ -43,7 +43,7 @@ pub(crate) fn describe(w:&World,item:ItemId)->Vec<PartInfo>{
         let i=n as usize;let b=w.rows.lbox[i];let role=format!("{:?}",w.rows.kind[i]);
         let (uses,style)=(tokens(w,n),w.styles.layout[w.rows.lstyle[i].0 as usize]);
         let mut authored=api::authoring::Style::default();
-        authored.choices.insert("direction".into(),match style.dir{Dir::Row=>"row",Dir::Column=>"column",Dir::Grid{..}=>"grid",Dir::Free=>"free"}.into());
+        authored.choices.insert("direction".into(),match style.dir{Dir::Row=>"row",Dir::Column=>"column",Dir::Grid{..}=>"grid",Dir::Free=>"free",Dir::Wrap=>"wrap"}.into());
         let mut hints=Vec::new();
         for (name,value) in uses{hints.push(TokenInfo{token:name.clone(),name:name.clone(),range:None,authored:None,effective:value,source:"Native".into(),source_part:None,uses:vec![name]});}
         let name=w.rows.semantics.get(&n).map(|s|format!("{:?}",s.role)).unwrap_or_else(||role.clone());

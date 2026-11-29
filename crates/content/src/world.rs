@@ -745,7 +745,9 @@ impl World {
             modals: Vec::new(),
             tab_kept: Vec::new(),
             focus_sig: None,
-            focus_ring: Visual { fill: 0, border_colour: crate::theme::colour(crate::theme::slot::ACCENT), border: 2.0, radius: 4.0, shadow: None },
+            // The old focus outline: 2 px in "Accent and focus", on the control's corners ("Button
+            // roundness").
+            focus_ring: Visual { fill: 0, border_colour: crate::theme::colour(crate::theme::slot::ACCENT), border: 2.0, radius: crate::theme::length(crate::theme::slot::CONTROL_ROUNDNESS), shadow: None },
             mono_face: 0,
             lang: crate::lang::Lang::new(),
             commands: FxHashMap::default(),

@@ -19,11 +19,11 @@ pub const PREVIEW_ENTRY: store::Entry = store::Entry { kind: PREVIEW, name: "Loc
 const VIDEO: &str = "media.video";
 pub const VIDEO_ENTRY: store::Entry = store::Entry {
     kind: VIDEO, name: "Video Castle", description: "Play a file or follow a live Signal.",
-    size: [680., 620.], group: StoreGroup::Castles,
+    size: [520., 540.], group: StoreGroup::Castles,
 };
 const RECORDER: &str = "media.recorder";
 pub const RECORDER_ENTRY: store::Entry = store::Entry {
-    kind: RECORDER, name: "Recorder Castle", description: "Record microphone takes and edit their sound.",
+    kind: RECORDER, name: "Recorder Castle", description: "Record sounds and shape the selected take with Track FX.",
     size: [680., 800.], group: StoreGroup::Castles,
 };
 

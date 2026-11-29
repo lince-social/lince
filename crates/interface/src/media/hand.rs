@@ -138,6 +138,8 @@ fn analyse(camera:Camera,state:Arc<Settings>,adder:crate::adding::Adder,item:Ite
 pub fn declare(w:&mut World,item:ItemId,title:&str) {
     w.add_item(item,title,Rc::new(move |w,_,root| {
         let Some(adder)=w.ext::<crate::store::Placing>().and_then(|p| p.adder.clone()) else {return};
+        // The old panel: "Hand Camera Castle" over its controls.
+        let root=lince_tools_media::video::sand_frame(w,root,"Hand Camera Castle");look::block_input(w,root);
         let p=Rc::new(Panel{item,adder,devices:w.signal(vec![]),outputs:w.signal(vec![]),status:w.signal("Camera off".into()),picture:w.signal(None),source:Default::default(),state:Default::default(),generation:Cell::new(0),mode:Cell::new(0),output:Cell::new(0)});
         let scan=p.clone();look::button(w,root,"List cameras and outputs",move |w| scan.scan(w));
         let controls=look::column(w,root,3.);let devices=p.devices;let choose=p.clone();

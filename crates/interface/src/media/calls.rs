@@ -17,6 +17,9 @@ pub fn install(w: &mut World) {
 }
 pub fn declare(w: &mut World, item: ItemId, title: &str) {
     w.add_item(item, title, Rc::new(move |w, _, root| {
+        // The old panel: "Local media test" over its controls.
+        let root = lince_controls::look::frame(w, root, "Local media test");
+        lince_controls::look::block_input(w, root);
         let panel = Panel::new(w);
         let p = panel.clone();
         lince_controls::look::button(w, root, "Open local media preview", move |w| p.start(w, item, None));

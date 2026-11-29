@@ -29,7 +29,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::runs::RunState;
 use lince_content::store::ReceiptState;
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, World};
@@ -522,33 +522,52 @@ pub fn castle(def: ProteinDef, store: Rc<ProteinStore>) -> Builder {
     })
 }
 
+/// A label of the castle, in the castle's text colour (the old castle's labels were all of it).
 fn caption(w: &mut World, parent: NodeIdx, s: &str, size: f32) -> NodeIdx {
-    let colour = if size >= 16.0 { kit::INK } else { kit::MUTED };
-    kit::label(w, parent, size, colour, s)
+    kit::label(w, parent, size, kit::SAND_INK, s)
 }
 
-/// A bordered column: a group, a condition, a sort rule, a result row.
+/// A line of the castle's controls: wrapping, 6 px apart on a line, lines 4 px apart, centred on
+/// the line (the old castle's `row`).
+fn line_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 4.0).align(Align::Start, Align::Centre), Visual::NONE)
+}
+
+/// A group, a condition, a sort rule, a result row: a column 8 px in from a 1 px accent line on
+/// its left (the old castle's `column`).
 fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0), Visual { border: 1.0, border_colour: kit::BORDER, radius: 4.0, ..Visual::NONE })
+    let line = w.node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0).align(Align::Start, Align::Stretch), Visual::NONE);
+    w.node(line, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(1.0)), Visual { fill: kit::ACCENT, ..Visual::NONE });
+    // Its parts stretched across, as the old column's (a dropdown takes the group's width).
+    w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Stretch, Align::Start), Visual::NONE)
 }
 
 fn build(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<ProteinState>, saved: SubId) {
-    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: kit::PANEL, radius: 8.0, ..Visual::NONE });
+    // The old castle had no Sand type: its own panel background, square, 12 px inside.
+    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), kit::castle_visual());
     w.semantics(frame, Semantics { role: Role::Group, name: Some("Protein Castle".into()), ..Default::default() });
     // The header (PC2).
-    let header = kit::row(w, frame, 12.0);
-    let title = w.label(header, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), "Protein");
+    // "Protein" (22 px) with its controls right after it (the old header row).
+    let header = line_row(w, frame);
+    let title = w.label(header, LayoutStyle::default(), kit::text(22.0, kit::SAND_INK), "Protein");
     w.semantics(title, Semantics { role: Role::Label, name: Some("Protein".into()), ..Default::default() });
+    // The old header's icon buttons, named and tipped by their sentence (PC2).
+    use lince_controls::icon::{icon_button, Icon};
     let s = st.clone();
-    kit::named_button(w, header, "Run", RUN, move |w| run(w, &s, item, false));
+    let b = icon_button(w, header, Icon::Play, RUN, move |w| run(w, &s, item, false));
+    kit::tip(w, b, RUN);
     let s = st.clone();
-    kit::named_button(w, header, kit::tr(kit::Tr::Stop), STOP, move |w| stop(w, &s));
+    let b = icon_button(w, header, Icon::Stop, STOP, move |w| stop(w, &s));
+    kit::tip(w, b, STOP);
     let s = st.clone();
-    kit::named_button(w, header, "Saved…", SAVED, move |w| library(w, &s, saved));
+    let b = icon_button(w, header, Icon::Store, SAVED, move |w| library(w, &s, saved));
+    kit::tip(w, b, SAVED);
     let s = st.clone();
-    kit::named_button(w, header, kit::tr(kit::Tr::Save), SAVE, move |w| save(w, &s));
+    let b = icon_button(w, header, Icon::Save, SAVE, move |w| save(w, &s));
+    kit::tip(w, b, SAVE);
     // The removal is one undo step of the Stage's (PC82 changed: undone, not asked).
-    kit::named_button(w, header, kit::tr(kit::Tr::Remove), REMOVE, move |w| w.remove(&[item]));
+    let b = icon_button(w, header, Icon::Close, REMOVE, move |w| w.remove(&[item]));
+    kit::tip(w, b, REMOVE);
 
     // The form and the results, side by side, each scrolling on its own (PC3, PC4).
     let body = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(16.0), Visual::NONE);
@@ -635,6 +654,22 @@ impl<'a> Press<'a> {
     }
 }
 
+/// The icon the old castle drew for a button of the form, by the button's name (`protein_castle/ui.rs`:
+/// the ordering's arrows and close, the "Add" pluses and groups, include's check, a field's
+/// close); the other buttons were labelled.
+fn icon_of(name: &str) -> Option<lince_controls::icon::Icon> {
+    use lince_controls::icon::Icon;
+    Some(match name {
+        "Move earlier" => Icon::Forward,
+        "Move later" => Icon::Backward,
+        "Remove" | "Remove this property from the results" => Icon::Close,
+        "Add a condition" | "Add a property sort. Earlier rules have higher priority." | "Add a numeric assertion priority" | "Include this data" => Icon::Plus,
+        "Add a nested group" | "Add a relation sort" => Icon::Group,
+        "Exclude this data" => Icon::Check,
+        _ => return None,
+    })
+}
+
 /// An edit of the draft a choice makes, and the choices of a dropdown with theirs.
 type Edit = Box<dyn Fn(&mut Value)>;
 type Options = Vec<(String, Edit)>;
@@ -643,7 +678,15 @@ type Options = Vec<(String, Edit)>;
 fn button(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, press: Press<'_>, edit: impl Fn(&mut Value) -> Result<(), &'static str> + 'static) -> NodeIdx {
     let (st, sections) = (cx.st.clone(), cx.sections);
     let focus = press.focus.or_else(|| Some((path.to_string(), press.name.to_string())));
-    let n = kit::named_button(w, parent, press.label, press.name, move |w| act(w, &st, sections, focus.clone(), &edit));
+    let n = match icon_of(press.name) {
+        // The old castle drew these as icon buttons, named and tipped by their sentence.
+        Some(icon) => {
+            let n = lince_controls::icon::icon_button(w, parent, icon, press.name, move |w| act(w, &st, sections, focus.clone(), &edit));
+            kit::tip(w, n, press.name);
+            n
+        }
+        None => kit::surface_button(w, parent, press.label, press.name, move |w| act(w, &st, sections, focus.clone(), &edit)),
+    };
     if let Some(tip) = press.tip {
         kit::tip(w, n, tip);
     }
@@ -697,7 +740,8 @@ fn choices(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, selected: &str, 
 /// A one-line field of the form, named by its help text (PC7–PC9): typing changes the Protein at
 /// once (the committed text: never while an input method composes).
 fn input(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, value: &str, list: bool, help: &str) -> NodeIdx {
-    let f = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0).min_w(80.0), kit::field_visual(), kit::text(16.0, kit::INK), FieldBinding::Local, false);
+    // The old castle's one-line editor: 16 px, 4 px inside, the editors' border, at least 80 px.
+    let f = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0).min_w(80.0), kit::editor_visual(), kit::text(16.0, kit::SAND_INK), FieldBinding::Local, false);
     w.semantics(f, Semantics { role: Role::TextInput, name: Some(help.into()), ..Default::default() });
     kit::tip(w, f, help);
     if let Some(fs) = w.fields.get_mut(&f) {
@@ -811,7 +855,7 @@ fn filter(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, predicate: &Value
         return;
     }
     let group = boxed(w, parent);
-    let line = kit::row(w, group, 6.0);
+    let line = line_row(w, group);
     let Some((key, value)) = first(predicate) else { return };
     match key.as_str() {
         "rolling_window" => {
@@ -853,7 +897,7 @@ fn filter(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, predicate: &Value
             let children = format!("{path}/{key}");
             // The layout has no wrapping rows: the two buttons get a line of their own, so a
             // nested group's controls stay inside the form's width.
-            let adds = kit::row(w, group, 10.0);
+            let adds = line_row(w, group);
             if let Some(start) = query::filters(source).first() {
                 let c = children.clone();
                 button(w, adds, cx, &children, Press::named("Add a condition"), move |q| query::append(q, &c, query::condition(start)));
@@ -864,7 +908,7 @@ fn filter(w: &mut World, parent: NodeIdx, cx: &Cx, path: &str, predicate: &Value
             }
             for (index, child) in value.as_array().into_iter().flatten().enumerate() {
                 let item = boxed(w, group);
-                let controls = kit::row(w, item, 6.0);
+                let controls = line_row(w, item);
                 ordering(w, controls, cx, &children, index);
                 filter(w, item, cx, &format!("{children}/{index}"), child, source, depth + 1);
             }
@@ -958,8 +1002,8 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
         return;
     }
     caption(w, parent, "Sorting", 18.0);
-    // One line each: together they are wider than the form.
-    let head = kit::column(w, parent, 2.0);
+    // The old sort head: its icon buttons on one wrapping line.
+    let head = line_row(w, parent);
     let clock = cx.st.scope == Scope::Clock;
     if !clock {
         let start = offered[0];
@@ -973,7 +1017,7 @@ fn sorting(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
     }
     for (index, order) in draft["order"].as_array().into_iter().flatten().enumerate() {
         let group = boxed(w, parent);
-        let controls = kit::row(w, group, 6.0);
+        let controls = line_row(w, group);
         caption(w, controls, &(index + 1).to_string(), 14.0);
         ordering(w, controls, cx, "/order", index);
         let Some((key, value)) = first(order) else { continue };
@@ -1024,7 +1068,7 @@ fn rest(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
         for (key, template) in query::includes() {
             let value = &draft["include"][key];
             let on = query::included(draft, key);
-            let line = kit::row(w, parent, 8.0);
+            let line = line_row(w, parent);
             caption(w, line, &query::title(key), 14.0);
             let path = format!("/include/{key}");
             let (label, name, after) = if on { ("Exclude", "Exclude this data", "Include this data") } else { ("Include", "Include this data", "Exclude this data") };
@@ -1045,7 +1089,7 @@ fn rest(w: &mut World, parent: NodeIdx, cx: &Cx, draft: &Value) {
 
 /// "All properties" or the selected ones (PC31–PC32).
 fn fields(w: &mut World, parent: NodeIdx, cx: &Cx, value: &Value) {
-    let line = kit::row(w, parent, 8.0);
+    let line = line_row(w, parent);
     let all = value.is_null();
     let label = if all { "All properties" } else { "Selected properties" };
     let focus = Some(("/fields".to_string(), (if all { "Selected properties" } else { "All properties" }).to_string()));
@@ -1056,7 +1100,7 @@ fn fields(w: &mut World, parent: NodeIdx, cx: &Cx, value: &Value) {
     });
     let Some(values) = value.as_array() else { return };
     for (index, value) in values.iter().enumerate() {
-        let line = kit::row(w, parent, 8.0);
+        let line = line_row(w, parent);
         caption(w, line, &query::title(value.as_str().unwrap_or_default()), 14.0);
         button(w, line, cx, &format!("/fields/{index}"), Press { label: "Remove", focus: Some(("/fields".to_string(), "Add an output property".to_string())), ..Press::named("Remove this property from the results") }, move |q| {
             query::remove(q, "/fields", index);
@@ -1117,12 +1161,14 @@ fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemI
             text.unwrap_or_else(|| Arc::from(NAME))
         };
         let s2 = s.clone();
-        let b = kit::text_button(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::ACCENT), title, move |w| {
+        // The form's filled button (the old list was such buttons).
+        let b = kit::text_button(w, row, LayoutStyle::default().pad_xy(8.0, 5.0), kit::text(14.0, kit::SAND_INK), title, move |w| {
             let Some(r) = w.untrack(|w| w.read(record)) else { return };
             let text = |w: &World, f: Option<FieldId>| f.map(|f| w.store.peek(r, f).display()).unwrap_or_else(|| Arc::from(""));
             let (name, slug, stored) = (text(w, head), text(w, slug), text(w, body));
             choose(w, &s2, saved, &name, &slug, &stored);
         });
+        w.set_visual(b, kit::button_visual(kit::PANEL));
         w.effect(move |w| {
             let tip = w.read(record).zip(slug).map(|(r, f)| w.cell(r, f).display()).unwrap_or_else(|| Arc::from(""));
             w.untrack(|w| kit::tip(w, b, &tip));
@@ -1144,7 +1190,7 @@ fn saved_list(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemI
             }
         });
     });
-    let empty = w.bound_label(parent, LayoutStyle::default(), kit::text(14.0, kit::MUTED), move |w| {
+    let empty = w.bound_label(parent, LayoutStyle::default(), kit::text(14.0, kit::SAND_INK), move |w| {
         let n = w.sub_keys(saved).len();
         let loaded = w.store.subs.get(&saved).is_some_and(|s| s.rev > 0);
         Arc::from(if loaded && n == 0 { NO_SAVED } else { "" })
@@ -1245,36 +1291,48 @@ fn shown(reply: Option<&Reply>, i: usize) -> Option<Rc<Shown>> {
 
 const LINE: f32 = 20.0;
 
-/// A result row's height before it is measured: its position and one line per property.
+/// A result row's height before it is measured: its position, then each property's title and
+/// value one under the other, 4 px apart.
 fn row_height(reply: Option<&Reply>, i: u32) -> f32 {
     let properties = reply.and_then(|r| r.get::<ProteinRows>()).and_then(|r| r.rows.get(i as usize)).and_then(Value::as_object).map_or(1, |o| o.len().min(query::COLUMNS));
-    16.0 + LINE * (properties as f32 + 1.0)
+    let lines = 2.0 * properties as f32 + 1.0;
+    LINE * lines + 4.0 * (lines - 1.0)
 }
 
 /// The results (PC51–PC58): the status, "N rows", the presentation buttons and one continuous
 /// list of the rows, of which only those in view exist.
 fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) {
     let status = st.status;
-    let line = kit::status(w, parent, move |w| w.get(status));
+    // The status: 14 px in the castle's text colour, as the old one.
+    let line = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::SAND_INK), move |w| w.get(status));
+    w.semantics(line, Semantics { role: Role::Label, name: Some("status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
     w.effect(move |w| {
         // The full status is its tooltip too (PC51).
         let text = w.get(status);
         w.untrack(|w| kit::tip(w, line, &text));
     });
     let result = st.result;
-    let count = w.bound_label(parent, LayoutStyle::default(), kit::text(18.0, kit::INK), move |w| {
+    let count = w.bound_label(parent, LayoutStyle::default(), kit::text(18.0, kit::SAND_INK), move |w| {
         let n = w.get(result).as_ref().and_then(|r| r.get::<ProteinRows>()).map_or(0, |r| r.rows.len());
         Arc::from(format!("{n} rows"))
     });
     w.semantics(count, Semantics { role: Role::Label, name: Some("Rows".into()), ..Default::default() });
-    let buttons = kit::column(w, parent, 2.0);
+    // The old panel's bordered buttons, one under the other (8 px, the results' column).
+    let buttons = kit::column(w, parent, 8.0);
     let s = st.clone();
-    kit::button(w, buttons, "Change presentation…", move |w| present(w, &s, item));
+    let b = kit::boxed_button(w, buttons, "Change presentation…", move |w| present(w, &s, item));
+    let full = LayoutStyle::row().w(Sizing::Fill(1.0)).pad_xy(8.0, 5.0).min_h(30.0).align(Align::Start, Align::Centre);
+    w.set_layout(b, full);
     let s = st.clone();
-    kit::button(w, buttons, "Undo presentation", move |w| undo_presentation(w, &s, item));
+    let b = kit::boxed_button(w, buttons, "Undo presentation", move |w| undo_presentation(w, &s, item));
+    w.set_layout(b, full);
 
+    // A row: a column 8 px in from a 1 px accent line on its left; its position (16 px), then
+    // each property's title and value one under the other (14 px), 4 px apart.
     let rows: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(2.0), Visual { border: 1.0, border_colour: kit::BORDER, radius: 4.0, ..Visual::NONE });
+        let line = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+        let accent = w.node(line, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(1.0)).h(Sizing::Fixed(LINE)), Visual { fill: kit::ACCENT, ..Visual::NONE });
+        let row = w.node(line, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
         // A row whose values did not change is not built again when a new result lands (PC42
         // changed).
         let content = w.memo(move |w| {
@@ -1286,13 +1344,15 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
             let content = w.read(content);
             w.untrack(|w| {
                 let Some(content) = content else { return };
+                // The accent line runs the row's height: its lines, 4 px apart.
+                let (n, lh) = (2.0 * content.lines.len() as f32, lince_controls::look::LINE_HEIGHT);
+                w.set_layout(accent, LayoutStyle::default().w(Sizing::Fixed(1.0)).h(Sizing::Fixed(16.0 * lh + n * 14.0 * lh + 4.0 * n)));
                 let position = content.position.to_string();
-                let p = w.label(row, LayoutStyle::default(), kit::text(16.0, kit::INK), &position);
+                let p = w.label(row, LayoutStyle::default(), kit::text(16.0, kit::SAND_INK), &position);
                 w.semantics(p, Semantics { role: Role::Label, name: Some(format!("Row {position}").into()), ..Default::default() });
                 for (title, text, full) in &content.lines {
-                    let pair = kit::row(w, row, 8.0);
-                    w.label(pair, LayoutStyle::default().w(Sizing::Fixed(110.0)), kit::text(14.0, kit::MUTED), title);
-                    let v = w.label(pair, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), text);
+                    w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::SAND_INK), title);
+                    let v = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::SAND_INK), text);
                     // A value that was cut is whole in its tooltip and for assistive technology
                     // (PC56 changed).
                     w.semantics(v, Semantics { role: Role::Label, name: Some(title.clone()), value: Some(full.clone().unwrap_or_else(|| text.clone())), ..Default::default() });
@@ -1302,7 +1362,7 @@ fn results(w: &mut World, parent: NodeIdx, st: &Rc<ProteinState>, item: ItemId) 
                 }
             });
         });
-        row
+        line
     });
     let first = w.peek(result).flatten();
     let n = first.as_ref().and_then(|r| r.get::<ProteinRows>()).map_or(0, |r| r.rows.len() as u32);
@@ -1382,7 +1442,8 @@ mod tests {
         assert_eq!((second.position, second.lines.len()), (2, 1));
         assert_eq!((&*second.lines[0].0, &*second.lines[0].1), ("Value", "8"));
         assert!(shown(Some(&reply), 2).is_none() && shown(None, 0).is_none());
-        assert_eq!(row_height(Some(&reply), 0), 16.0 + LINE * 4.0);
+        // Its position, then each of its three properties' title and value, 4 px apart.
+        assert_eq!(row_height(Some(&reply), 0), LINE * 7.0 + 4.0 * 6.0);
     }
 
     #[test]

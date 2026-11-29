@@ -410,7 +410,8 @@ fn every_band_has_a_card_beside_a_point_of_the_dial() {
     let glyphs: Vec<usize> = cards(&d).iter().map(|k| d.glyph_count(d.owned[&1][k].0)).collect();
     assert!(glyphs.iter().all(|g| *g > 8), "the cards are built: {glyphs:?}");
     // TC39: each as wide and as tall as its two lines of text, with its bar in its band's colour.
-    let look = lince_tools_life::castle::face::Look::default();
+    // The look in the castle's theme: the colours Content resolved and sent.
+    let look = lince_tools_life::castle::face::Look::themed(&mut d.c.w, 1);
     for key in cards(&d) {
         let item = d.owned[&1][&key].0;
         let size = d.items[&item].size;
@@ -522,9 +523,10 @@ fn lines_in(d: &StageDouble, colour: u32) -> usize {
 
 #[test]
 fn the_controls_button_is_tinted_until_the_future_simulation_is_ready() {
-    let look = lince_tools_life::castle::face::Look::default();
-    let ink = lince_controls::look::INK;
     let (mut d, _life, _clock) = castle();
+    // The colours as Content resolved them in the castle's theme.
+    let look = lince_tools_life::castle::face::Look::themed(&mut d.c.w, 1);
+    let ink = lince_controls::theme::literal(&mut d.c.w, lince_controls::look::INK);
     // TC67: no answer yet — the skull's 78 strokes are in the present marker's colour, with the hand.
     assert_eq!((lines_in(&d, look.present), lines_in(&d, ink)), (78 + 1, 0));
     snapshot(&mut d, SUB, 1, vec![entry(2, "Review", 20, Some(30)), status(9, "updating")]);

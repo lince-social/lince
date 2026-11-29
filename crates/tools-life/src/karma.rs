@@ -48,7 +48,7 @@ pub const MAX_FIELD_BYTES: usize = 16_384;
 pub const MAX_FILTER_CHARS: usize = 256;
 const SLUG_REFUSAL: &str = "Use an optional lowercase slug with letters, numbers, hyphens or dots";
 /// Column widths (K15 changed: fixed, so a row never waits for the widest cell).
-const COLUMNS: [(&str, f32); 5] = [("Name", 150.0), ("Slug", 120.0), ("Condition", 270.0), ("Threshold", 90.0), ("Consequence", 210.0)];
+const COLUMNS: [(&str, f32); 5] = [("Name", 150.0), ("Slug", 120.0), ("Condition", 200.0), ("Threshold", 90.0), ("Consequence", 160.0)];
 /// A named event that opens a Karma Castle with a prepared new rule (K133 changed): JSON text
 /// (`Arc<str>`) `{"name", "slug", "condition", "threshold", "consequence"}`. The Program opens it.
 pub const OPEN_RULE_DRAFT: &str = "open-rule-draft";

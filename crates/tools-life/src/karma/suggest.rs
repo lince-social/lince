@@ -236,6 +236,9 @@ fn open_list(w: &mut World, k: &Rc<Castle>, field: NodeIdx) -> Option<ItemId> {
                     w.label(b, LayoutStyle::default(), look::text(look::SMALL, INK), &e.label);
                     let k2 = k.clone();
                     look::make_button(w, b, Some(e.label.clone()), move |w| apply(w, &k2, i));
+                    // A press must not take the keyboard from the editor: that closes the list
+                    // before the click applies the entry (K43). The editor's keys reach the list.
+                    w.rows.handlers.entry(b).or_default().focusable = false;
                     w.semantics(b, Semantics { role: Role::Button, name: Some(e.label.clone()), selected: Some(i == at), ..Default::default() });
                 }
             });

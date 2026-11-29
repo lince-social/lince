@@ -354,12 +354,14 @@ fn the_keyboard_reaches_the_panel_its_run_and_its_stop() {
             focused(d)
         }).collect()
     };
-    // K143: the header's controls in order; Enter on "Simulation" opens its panel.
-    assert_eq!(walk(&mut d, &[TAB, TAB, ENTER]), ["Create a rule", "Simulation", "Simulation"]);
+    // K143: the header's controls in order (the tool panels' buttons, then "Simulation"); Enter on
+    // "Simulation" opens its panel.
+    assert_eq!(walk(&mut d, &[TAB, TAB, TAB, TAB, TAB, ENTER]), ["Create a rule", "Scheduled changes", "Commands", "Ailuros", "Simulation", "Simulation"]);
     assert!(has(&mut d, Role::Label, "Simulate unsaved Rules"));
-    // The filter, "Select all rules", then the first rule's box and cells; Enter opens the editor.
-    let seen = walk(&mut d, &[TAB, TAB, TAB, TAB, TAB, TAB, ENTER]);
-    assert_eq!(seen, ["Filter rules", "Select all rules", "Select Weekly pay", "Edit name for Weekly pay", "Edit slug for Weekly pay", "Edit condition for Weekly pay", "Edit"]);
+    // The filter, "Select all rules", the headings' tips, then the first rule's box and cells;
+    // Enter opens the editor.
+    let seen = walk(&mut d, &[TAB, TAB, TAB, TAB, TAB, TAB, TAB, TAB, TAB, ENTER]);
+    assert_eq!(seen, ["Filter rules", "Select all rules", "About Condition", "About Threshold", "About Consequence", "Select Weekly pay", "Edit name for Weekly pay", "Edit slug for Weekly pay", "Edit condition for Weekly pay", "Edit"]);
     d.press('2' as u32);
     // On through the row and the second rule to the panel's run button, which Enter presses.
     let mut to_run = Vec::new();
@@ -370,7 +372,7 @@ fn the_keyboard_reaches_the_panel_its_run_and_its_stop() {
             break;
         }
     }
-    assert_eq!(to_run.len(), 13, "{to_run:?}");
+    assert_eq!(to_run.len(), 15, "{to_run:?}");
     d.press(ENTER);
     assert_eq!(runs(&d).len(), 1);
     assert_eq!(focused(&d), "Stop", "the same button, now Stop");

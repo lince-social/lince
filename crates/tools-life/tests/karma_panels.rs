@@ -74,6 +74,21 @@ fn asks(d: &StageDouble, what: &str) -> Vec<(u64, Option<u64>, Ask)> {
     }).collect()
 }
 
+/// Clicks a control in the panels' area, which scrolls (K4): the wheel over it brings the control
+/// into view first, down and then back up.
+fn click_scrolled(d: &mut StageDouble, role: Role, name: &str) {
+    let below = [490.0, karma::SIZE[1] - 20.0];
+    for dy in std::iter::repeat_n(96.0, 30).chain(std::iter::repeat_n(-96.0, 60)) {
+        d.attach();
+        if d.click(role, name).is_ok() {
+            return;
+        }
+        d.wheel(below, dy);
+        d.pump();
+    }
+    panic!("{name:?} never came into view");
+}
+
 fn text(d: &mut StageDouble, role: Role, name: &str) -> Option<String> {
     d.attach();
     d.find(role, name).and_then(|n| d.c.w.text_of(n)).map(|t| t.to_string())
@@ -113,7 +128,7 @@ fn commands_are_listed_run_and_saved_by_their_own_receipts() {
     d.attach();
     let name = d.find(Role::TextInput, "Name").expect("the command's name");
     assert_eq!(d.c.w.field_text(name), Some("A fixed practice number"));
-    d.click(Role::Button, "Save command").unwrap();
+    click_scrolled(&mut d, Role::Button, "Save command");
     d.pump();
     let (record, what, form, id) = changes(&d).last().cloned().expect("the save was sent");
     assert_eq!((record, what.as_str()), (Some(31), karma::commands::SAVE));
@@ -152,13 +167,13 @@ fn scheduled_changes_are_listed_and_cancelled_at_their_revision() {
     let name = d.find(Role::TextInput, "Schedule name").expect("the schedule's name");
     d.w().set_field_text(name, "Summer");
     d.pump();
-    d.click(Role::Button, "Save schedule").unwrap();
+    click_scrolled(&mut d, Role::Button, "Save schedule");
     d.pump();
     let (record, what, form, _) = changes(&d).last().cloned().expect("the schedule was sent");
     assert_eq!((record, what.as_str(), form["name"].as_str(), form["range"].as_bool()), (None, karma::schedules::SAVE, Some("Summer"), Some(false)));
     assert_eq!(form["dates"][0], json!({"kind": "After", "value": "1d", "timezone": "UTC", "tzdb": {"version": "2026a"}, "gap": "pause", "fold": "first"}), "the Cell's time-zone rules pass back as given");
     // K73: "Open Rule" opens that rule's consequence for editing in the table.
-    d.click(Role::Button, "Open Rule").unwrap();
+    click_scrolled(&mut d, Role::Button, "Open Rule");
     d.pump();
     d.attach();
     let ed = d.find(Role::TextInput, "Edit").expect("the rule's editor");
@@ -193,14 +208,26 @@ fn an_editors_suggestions_are_asked_for_the_text_before_the_caret_and_enter_appl
     d.pump();
     d.attach();
     let condition = d.find(Role::TextInput, "Condition").expect("the new rule's condition");
+    // Typed, as the user does: the caret ends after the text.
+    d.focus = Some(1);
     d.w().set_focus(Some(condition));
-    d.w().set_field_text(condition, "@bal");
-    d.pump();
+    d.text("@bal");
     let asked = asks(&d, karma::suggest::SUGGEST);
     let last = asked.last().expect("suggestions were asked");
     assert_eq!((last.2.form["kind"].as_u64(), last.2.form["text"].as_str()), (Some(0), Some("@bal")), "K36 changed");
     let answer = json!({"entries": [{"label": "Link · @balance * 2", "text": "@balance * 2", "link": ["kf_x", 5]}, {"label": "@balance · 12", "text": "@balance"}]});
     d.c.bus.push_back(Envelope { stamp: 3, body: Body::Receipt(Receipt::Done { id: last.0, result: Ok(Some(Reply::new(Answer(answer)))) }) });
+    d.pump();
+    // The list is a popup: placed below the castle, as the Stage places one (keeping what the
+    // double already holds of it).
+    for r in std::mem::take(&mut d.shell) {
+        if let lince_wire::ShellRequest::Popup { popup, size, .. } = r {
+            match d.items.get_mut(&popup) {
+                Some(it) => (it.pos, it.size, it.level) = ([0.0, karma::SIZE[1] + 8.0], size, Lod::Live),
+                None => d.place(popup, [0.0, karma::SIZE[1] + 8.0], size, Lod::Live),
+            }
+        }
+    }
     d.pump();
     d.attach();
     assert!(d.find(Role::Button, "Link · @balance * 2").is_some() && d.find(Role::Button, "@balance · 12").is_some(), "K37–K38");
@@ -210,3 +237,4 @@ fn an_editors_suggestions_are_asked_for_the_text_before_the_caret_and_enter_appl
     assert_eq!(d.c.w.field_text(condition), Some("@balance"));
     assert_eq!(d.c.w.focus.map(|f| f.1), Some(condition));
 }
+

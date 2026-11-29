@@ -67,6 +67,9 @@ pub enum WorldCtl {
     HideEffect { view: u32, item: lince_wire::ItemId },
     /// What the effects have done ([`Stage::effects_probe`]).
     Effects { reply: mpsc::Sender<super::EffectsProbe> },
+    /// [`Stage::show_effect_readback`] (frozen) and then [`Stage::effect_readback`]: the last
+    /// pixels read answer on `reply`.
+    Readback { item: lince_wire::ItemId, source: String, steps: u32, size: [u32; 2], reply: mpsc::Sender<Option<Arc<super::EffectPixels>>> },
 }
 
 /// What a World holds, for tests and measurements.
@@ -631,6 +634,10 @@ impl<H: Host> Stage<H> {
             }
             WorldCtl::Effects { reply } => {
                 let _ = reply.send(self.effects_probe());
+            }
+            WorldCtl::Readback { item, source, steps, size, reply } => {
+                let pixels = if self.show_effect_readback(item, &source, steps, size, true, None) { self.effect_readback(item) } else { None };
+                let _ = reply.send(pixels);
             }
         }
     }

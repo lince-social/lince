@@ -55,6 +55,7 @@ snapshot "08-form-title-typed"
 # 09: Enter opens the first match: the Castle shows the Record's card.
 key Enter
 wait for group "Record"
+wait for field "Title" value "Buy milk"
 settle
 snapshot "09-created-record"
 # 10: the card's accordion opened (the disclosure "⌄").
@@ -80,14 +81,14 @@ snapshot "13-description-side-by-side"
 click tab "Pretty"
 settle
 snapshot "14-description-pretty"
-# 15–18: "Change presentation…" opens its panel; Task Castle chosen, applied, undone.
+# 15–18: "Change presentation…" opens its panel (shown under the title alone, so that it fits on
+# the output); Task Castle chosen, applied, undone.
 click button "Change presentation…"
 wait for combo "Present as"
+click button "Title only"
 settle
 snapshot "15-change-presentation"
 choose combo "Present as" "Task Castle"
-settle
-wheel group "Record" 8
 settle
 snapshot "16-present-as-task-castle"
 click button "Apply presentation"

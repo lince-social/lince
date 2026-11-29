@@ -46,3 +46,17 @@ settle 2
 click group "Relation Castle"
 settle
 snapshot "07-clicked-centre"
+# 08–09: the colour rules (RL55–RL69): the Area's "Configure color rules" opens their window,
+# then its editor with a card rule added.
+click button "Configure color rules"
+settle
+wheel group "Relation Castle" 40
+settle
+snapshot "08-color-rules"
+click button "Configure color rules"
+settle
+click button "Add card rule"
+settle
+wheel group "Relation Castle" 40
+settle
+snapshot "09-card-rule-added"

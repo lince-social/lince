@@ -22,14 +22,19 @@ fn palette(colours: [u32; 3]) -> Palette {
         [full(r), full(g), full(b), a]
     }
     let [land, ink, accent] = colours.map(straight);
+    // As the old map's palette: the land and the colour mixed in linear light (the old renderer
+    // took the linear values and wrote them to an sRGB target), so the water is the old blue.
+    fn linear(c: u8) -> f64 {
+        let c = f64::from(c) / 255.0;
+        if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    }
+    fn encoded(l: f64) -> u8 {
+        let c = if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+        (c.clamp(0.0, 1.0) * 255.0).round() as u8
+    }
     let mix = |b: [u8; 4], t: u16| {
-        std::array::from_fn(|i| {
-            if i == 3 {
-                255
-            } else {
-                ((u16::from(land[i]) * (100 - t) + u16::from(b[i]) * t + 50) / 100) as u8
-            }
-        })
+        let t = f64::from(t) / 100.0;
+        std::array::from_fn(|i| if i == 3 { 255 } else { encoded(linear(land[i]) * (1.0 - t) + linear(b[i]) * t) })
     };
     Palette {
         land,

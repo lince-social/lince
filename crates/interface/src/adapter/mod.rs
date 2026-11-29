@@ -586,6 +586,8 @@ impl Adapter {
                 };
                 // The Operation's catalogue (`files`): every Record's slug and head, watched.
                 let query = files::catalogue(&query).unwrap_or(query);
+                // The Todo's focus queue: the old Todo's `protein::focus_queue("before")`.
+                let query = if &*query == lince_components::todo::FOCUS_QUEUE { serde_json::to_string(&protein::focus_queue("before")).map_or(query, Into::into) } else { query };
                 let (protein, arrange) = match translate::split_arrange(&query) {
                     Ok(p) => p,
                     Err(e) => {
@@ -791,14 +793,29 @@ impl Adapter {
         let mut head = String::new();
         let mut body = String::new();
         let mut quantity = 0.0;
+        // Each concept named is an Assertion the Record is made with (a Kanban column's "+").
+        let mut tags = Vec::new();
         for (field, value) in &values {
             match (*field, value) {
                 (fields::HEAD, v) => head = text(v),
                 (fields::BODY, v) => body = text(v),
                 (fields::QUANTITY, Value::Int(i)) => quantity = *i as f64,
                 (fields::QUANTITY, Value::Float(f)) => quantity = *f,
+                (fields::CONCEPT, Value::Text(t)) if !t.trim().is_empty() => tags.push(t.trim().to_string()),
                 _ => {}
             }
+        }
+        if !tags.is_empty() {
+            // As the old Kanban set up its statuses: a concept the Cell does not have yet is made
+            // first, once (a second concept of the same name would make the name ambiguous).
+            let known: std::collections::HashSet<String> = match serde_json::from_value::<protein::Protein>(serde_json::json!({ "source": "concept" })) {
+                Ok(q) => protein::execute(&self.runtime.engine.store, &q).await.map(|rows| rows.iter().filter_map(|r| r.get("name")?.as_str().map(str::to_string)).collect()).unwrap_or_default(),
+                Err(_) => Default::default(),
+            };
+            for name in tags.iter().filter(|t| !known.contains(*t)) {
+                let _ = self.act(engine::actions::Action::CreateConcept { lingua: "g_local".into(), name: name.clone(), parents: Vec::new() }).await;
+            }
+            return self.act(engine::actions::Action::CreateRecordWithTags { head, body, quantity, tags }).await;
         }
         self.act(engine::actions::Action::CreateRecord { slug: None, kind: nucleus::RecordKind::Plain, head, body, quantity }).await
     }

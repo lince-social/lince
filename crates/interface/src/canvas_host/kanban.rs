@@ -7,6 +7,7 @@ use serde_json::{Value as Json,json};
 use std::collections::BTreeMap;
 mod region;
 mod live;
+mod headers;
 pub(super) mod gesture;
 mod remote;
 pub(crate) use remote::boundary as remote_boundary;
@@ -57,6 +58,63 @@ fn default_board(pid:Pid)->Blueprint{
     let board=Board{source:areas[0].id.clone(),columns:areas[1..].iter().map(|r|Column{area:r.id.clone()}).collect()};
     Blueprint{board,areas}
 }
+/// A column Area's size and the headers' height, as the old board had them (`kanban::spawn`).
+pub(crate) const COLUMN:[f32;2]=[680.,640.];
+pub(crate) const HEADER:f32=80.;
+
+/// A Kanban added from the store, as the old board was: its own item is the strip of the
+/// columns' headers; under it seven column Areas side by side, each with its entry and leaving
+/// rules, its filter, its pull and its sorting, inside the source Area that spawns the task cards
+/// and is seen only in edit mode. One group, centred on the view; positions are offsets from
+/// its centre, the Areas' saved positions relative to the headers.
+pub(crate) fn store_board()->(Vec<NewItem>,lince_scene::Group){
+    let group=lince_scene::Group{pid:Pid::generate(),parent:None,name:Some("Kanban".into()),orientation:None};
+    let columns=lince_components::kanban::COLUMNS.len();
+    let width=COLUMN[0]*columns as f32;
+    let header_at=[0.,-f64::from(COLUMN[1]+HEADER)*0.5];
+    let mut host=crate::adding::new_placement(Content::Native{kind:"kanban".into()},header_at,[width,HEADER],"Kanban");
+    host.group=Some(group.pid);
+    let query=crate::tool_settings::kanban_query();
+    let mut items=Vec::new();let mut regions=Vec::new();
+    for slot in 0..=columns{
+        let (name,quantity,concept)=slot.checked_sub(1).map_or(("Kanban · Task spawning",0,""),|i|lince_components::kanban::COLUMNS[i]);
+        let mut cfg=json!({"shape":"box","area.name":name,"right_edge_outside":slot!=columns,"area.immunity":if slot==0{"containment"}else{"none"}});
+        let (at,size)=if slot==0{
+            ([0.,-f64::from(HEADER)*0.5],[width,COLUMN[1]+HEADER])
+        }else{
+            ([(slot as f64-1.-(columns as f64-1.)*0.5)*f64::from(COLUMN[0]),0.],COLUMN)
+        };
+        if slot>0{
+            let mut filter:Json=serde_json::from_str(&query).unwrap_or_default();
+            if let Some(predicates)=filter["where"].as_array_mut(){predicates.push(json!({"quantity_eq":quantity.to_string()}));}
+            cfg["area.filter"]=json!(filter.to_string());
+            cfg["area.force"]=json!("attract simple 100");cfg["area.sort"]=json!("vertical forward 100");cfg["reach"]=json!({"mode":"Unlimited"});
+            cfg["changes"]=json!({"enter":{"quantity":quantity.to_string(),"assert":[concept],"retract":[]},"leave":{"quantity":"0","assert":[],"retract":[concept]}});
+            cfg["change_filter"]=json!({"draft":{"query":serde_json::from_str::<Json>(&query).unwrap_or_default()}});
+        }else{cfg["protein"]=json!({"enabled":true,"source":"Local","draft":{"query":serde_json::from_str::<Json>(&query).unwrap_or_default()}});}
+        let mut placement=crate::adding::new_placement(Content::Area,at,size,name);
+        placement.summary.colour=0;placement.group=Some(group.pid);
+        let geometry=api::Geometry{position:[at[0]-header_at[0],at[1]-header_at[1]],size:size.map(f64::from)};
+        let region=Region{id:format!("{:032x}",placement.pid.0),geometry,spatial:Default::default(),
+            settings:BTreeMap::from([("activate".into(),json!(true)),("configuration".into(),json!(cfg.to_string()))]),
+            layout:(slot>0).then(||region::default_layout(size.map(f64::from)))};
+        regions.push((placement,region));
+    }
+    let blueprint=Blueprint{board:Board{source:regions[0].1.id.clone(),columns:regions[1..].iter().map(|(_,r)|Column{area:r.id.clone()}).collect()},areas:regions.iter().map(|(_,r)|r.clone()).collect()};
+    for (slot,(mut placement,r)) in regions.into_iter().enumerate(){
+        let Ok((area,mut settings,name))=region::decode(&r,placement.pid)else{continue};
+        placement.summary.title=name.into();
+        settings.extend([(OWNER.into(),Value::Pid(host.pid)),(SLOT.into(),Value::Int(slot as i64)),(SOURCE.into(),Value::Text(serde_json::to_string(&r).unwrap_or_default().into()))]);
+        items.push(NewItem{placement,area:Some(area),settings});
+    }
+    let mut settings=crate::store::starting_settings("kanban");
+    settings.extend([(MATERIALIZED.into(),Value::Bool(true)),(REMOTE.into(),Value::Bool(false)),(QUERY.into(),Value::Text(query.as_ref().into())),
+        (STATE.into(),Value::Text(serde_json::to_string(&blueprint).unwrap_or_default().into()))]);
+    // The headers above the Areas, so the source Area's band never covers their buttons.
+    items.push(NewItem{placement:host,area:None,settings});
+    (items,group)
+}
+
 fn read(raw:&str,pid:Pid)->Result<Blueprint,String>{
     if raw.trim()=="{}"{return Ok(default_board(pid));}
     if raw.len()>65536{return Err("Kanban blueprint exceeds 64 KiB.".into());}

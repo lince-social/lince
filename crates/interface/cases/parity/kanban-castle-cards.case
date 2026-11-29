@@ -1,0 +1,33 @@
+# Parity capture (.agents/parity-plan.md): the Kanban Castle with cards, in the old capture's
+# extra states (.agents/parity/old/kanban-castle/08–10): the board zoomed out; two blank Records
+# in WIP and one in Next made with the headers' "+", their cards in their columns, the counts.
+# Run: .agents/parity/capture-new.sh kanban-castle-cards
+case kanban-castle-cards
+tags parity
+output 1920x1080
+timeout 20
+continue
+
+place "Kanban"
+wait for group "Kanban"
+settle 2
+snapshot "03-placed-default"
+camera 0 0 zoom 0.48
+settle
+snapshot "08-zoomed-out"
+click button "Create a blank Record in the WIP column"
+click button "Create a blank Record in the WIP column"
+click button "Create a blank Record in the Next column"
+wait for label "WIP count" value "2 records"
+settle 5
+camera 0 0 zoom 1
+settle
+snapshot "09-fixture-wip-cards"
+camera 0 0 zoom 0.4
+settle 5
+snapshot "10-fixture-zoomed-out"
+tree
+edit on
+settle
+snapshot "11-cards-edit-mode"
+edit off

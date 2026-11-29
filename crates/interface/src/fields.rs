@@ -119,6 +119,7 @@ pub const HEAD: FieldId = 1;
 pub const BODY: FieldId = 2;
 pub const QUANTITY: FieldId = 3;
 pub const SLUG: FieldId = 5;
+pub const CONCEPT: FieldId = 6;
 pub const START_DATE: FieldId = 10;
 pub const DUE_DATE: FieldId = 11;
 pub const LINKS: FieldId = 16;

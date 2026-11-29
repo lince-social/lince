@@ -1,8 +1,8 @@
 //! Column placements own their cards. The board's live Protein provides row
 //! order; a column's active Area filter supplies membership at its own pose.
 use super::*;
-use lince_components::{card,kanban::COLUMNS};
-use lince_content::{bus::{SubId,Value as CellValue},place::{SpawnMode,SpawnRow},reactive::{RtExt,Signal},style::{LayoutStyle,Sizing},vocab::ItemId,world::World};
+use lince_components::card;
+use lince_content::{bus::SubId,place::{SpawnMode,SpawnRow},reactive::{RtExt,Signal},style::{LayoutStyle,Sizing},vocab::ItemId,world::World};
 use lince_controls::look;
 use std::{cell::RefCell,rc::{Rc,Weak}};
 
@@ -14,11 +14,11 @@ struct Column {
     placed:bool,
 }
 #[derive(Clone,Default,PartialEq)]
-struct Members{
+pub(super) struct Members{
     source:bool,
     at_source:bool,
     targets:Option<Vec<String>>,
-    placements:BTreeMap<usize,ItemId>,
+    pub(super) placements:BTreeMap<usize,ItemId>,
     columns:BTreeMap<usize,Column>,
 }
 /// Each version has its own subscription ID. Late replies from a replaced
@@ -45,9 +45,9 @@ impl ColumnFeed {
     }
 }
 
-struct Live{
+pub(super) struct Live{
     feed:Signal<Option<(ItemId,SubId)>>,
-    members:Signal<Members>,
+    pub(super) members:Signal<Members>,
 }
 #[derive(Default)]
 struct Boards(RefCell<BTreeMap<Pid,Weak<Live>>>);
@@ -62,7 +62,7 @@ pub(super) fn board_item(w:&World, pid:Pid)->Option<ItemId>{
     let board=boards.0.borrow().get(&pid)?.upgrade()?;
     w.peek(board.feed).flatten().map(|(item,_)|item)
 }
-fn source_rows(w:&mut World,owner:ItemId,sub:SubId)->Vec<(u64,u64)> {
+pub(super) fn source_rows(w:&mut World,owner:ItemId,sub:SubId)->Vec<(u64,u64)> {
     let keys=w.sub_keys(sub);
     let Some(rows)=w.store.subs.get(&sub) else{return vec![]};
     if rows.owner!=Some(owner) || rows.closed.is_some() || rows.paused || rows.catching_up || rows.reissued {
@@ -71,7 +71,7 @@ fn source_rows(w:&mut World,owner:ItemId,sub:SubId)->Vec<(u64,u64)> {
     keys.into_iter().filter_map(|key|Some((key,*rows.records.get(&key)?))).collect()
 }
 
-fn selected(m:&Members,record:u64)->Option<usize>{
+pub(super) fn selected(m:&Members,record:u64)->Option<usize>{
     if !m.source{return None;}
     if m.at_source{return Some(0)}
     let mut chosen:Option<(usize,&str)>=None;
@@ -116,23 +116,40 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
         let bind=bind.clone();w.on_cleanup(move|w|if w.peek(bind.feed)==Some(Some((item,sub))){w.set(bind.feed,None);});
         w.effect(move|w|{let q=w.get(q);w.untrack(|w|w.hold_query(item,sub,q,crate::bus::everything()));});
     });
-    w.add_item(item,&n.placement.summary.title,Rc::new(move|w,_,root|{
-        look::label(w,root,look::BODY,look::INK,"Kanban");
-        let current=w.peek(q).unwrap_or_default();
-        let query=look::input(w,root,LayoutStyle::default().w(Sizing::Fill(1.)),"Board Protein",&current,65536);
-        look::button(w,root,"Apply board Protein",move|w|{let text=w.field_text(query).unwrap_or("").trim().to_owned();if !text.is_empty()&&text.len()<=65536{w.set(q,text.into());}});
-        for (index,(name,qty,concept)) in COLUMNS.into_iter().enumerate(){
-            let state=shared.clone();
-            look::status(w,root,name,move|w|{let members=w.get(state.members);let count=source_rows(w,item,sub).into_iter().filter(|(_,record)|selected(&members,*record)==Some(index+1)).count();count.to_string().into()});
-            look::button(w,root,&format!("Add a task to {name}"),move|w|{
-                let mut fields=Vec::new();
-                if let Some(q)=w.schema.id("quantity"){fields.push((q,CellValue::Int(qty)));}
-                if let Some(c)=w.schema.id("concept"){fields.push((c,CellValue::Text(concept.into())));}w.create_record(fields);
-            });
-        }
-    }));
+    // The board's item is the strip of its columns' headers, as the old board's were.
+    w.add_item(item,&n.placement.summary.title,super::headers::builder(shared.clone(),item,sub));
     crate::saving::watch(w,item,n.placement.pid,&n.settings,Rc::new(move|w,_|vec![(QUERY.into(),Value::Text(w.peek(q).unwrap_or_default()))]));
     true
+}
+
+/// As the old board showed its Areas: the source Area only in edit mode, and a column's name,
+/// effects and summary only in edit mode — out of it, the column is its outline and its tint.
+fn in_edit_mode(w:&mut World,item:ItemId,slot:usize,entry:&lince_tools_workspace::areas::Entry){
+    let Some(full)=w.items.get(&item).and_then(|p|p.builder.clone())else{return};
+    let (edit,spec)=(crate::areas::install(w).edit,entry.spec);
+    w.set_builder(item,Rc::new(move|w,i,root|{
+        let full=full.clone();
+        w.effect(move|w|{
+            let editing=w.get(edit);
+            let full=full.clone();
+            w.untrack(move|w|{
+                w.hit_dirty.insert(i);
+                if editing{return full(w,i,root);}
+                if let Some(it)=w.items.get_mut(&i){
+                    it.body=if slot==0{lince_content::world::BodyHit::None}else{lince_content::world::BodyHit::Band(lince_tools_workspace::areas::view::BAND)};
+                }
+                if slot==0{return;}
+                let frame=w.node(root,lince_content::rows::NodeKind::Box,LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)),lince_content::style::Visual::NONE);
+                // Out of edit mode the old column was its fill alone: its outline, at half the
+                // Area's opacity in its own colour, did not show against it.
+                w.effect(move|w|{
+                    let spec=w.get(spec);let size=w.item_size(i);
+                    let (fill,radius)=lince_tools_workspace::areas::view::background(&spec,size);
+                    w.untrack(|w|w.set_visual(frame,lince_content::style::Visual{fill,radius,..lince_content::style::Visual::NONE}));
+                });
+            });
+        });
+    }));
 }
 
 pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
@@ -145,6 +162,7 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
     if remote::area(w,item,n,*owner,slot,&r,&entry){return true;}
     let spatial=super::spatial_region(&n.placement,&n.settings);
     let screen_pinned = n.placement.pin.is_some();
+    in_edit_mode(w,item,slot,&entry);
     if screen_pinned && let Some(builder)=w.items.get(&item).and_then(|p|p.builder.clone()){
         w.set_builder(item,Rc::new(move|w,i,root|{
             builder(w,i,root);
@@ -195,7 +213,8 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
         let width=cfg["protein"]["width"].as_f64().unwrap_or(320.).clamp(80.,8000.) as f32;
         region::arrange_cards(w, item, width, layout, slot != 0 && !spatial, spatial && !screen_pinned,
             r.layout.is_some() || saved(n,crate::containers::RULES_KEY).is_some());
-        let views=Rc::new(card::ViewStore::new(w));let builder=card::record_card(views);
+        // The old Kanban's cards were Record Castle rows: the Record card and its actions.
+        let views=Rc::new(card::ViewStore::new(w));let builder=lince_components::protein::record_card_builder(views);
         let mut prior=BTreeMap::new();let head=w.schema.id("head");let shared=shared.clone();
         let listener=shared.clone();
         w.on_shell(Rc::new(move|w,event|{

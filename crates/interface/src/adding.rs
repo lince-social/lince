@@ -1316,6 +1316,10 @@ impl Ext {
             }
         }
         let placed = place_in(stage, canvas, centre, &items, self.spaces.has_world(canvas));
+        // The groups added with the items are groups at once, as they will be after a restart.
+        let by_pid: HashMap<Pid, ItemId> = items.iter().zip(&placed).filter_map(|(n, id)| id.map(|i| (n.placement.pid, i))).collect();
+        let members: Vec<(Pid, Vec<Pid>)> = groups.iter().map(|g| (g.pid, items.iter().filter(|n| n.placement.group == Some(g.pid)).map(|n| n.placement.pid).collect())).collect();
+        regroup(stage, &members, &by_pid);
         let mut ops: Vec<SceneOp> = groups.into_iter().map(|g| SceneOp::AddGroup { group: Box::new(g), settings: Vec::new() }).collect();
         // The materials the items' slabs show, in the workspace they are added to (a material
         // stays in its workspace): before the placements whose settings name them.

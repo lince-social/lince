@@ -419,7 +419,7 @@ fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
             } else if &**kind == crate::terminal::KIND {
                 // A Terminal from the store ("Open shell", P-92): a shell session of its own.
                 let def = crate::terminal::open(item);
-                p.tools.declare(w, item, &title, Kind::Terminal(def));
+                p.tools.declare(w, item, &title, Kind::TerminalCastle(def));
                 true
             } else if let Some(k) = tool_kind(w, kind, &n.settings) {
                 // A Todo's settings and a Kanban's query are saved as they change (P-75).
@@ -476,6 +476,11 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
     if kind == crate::records::RELATION {
         return add(w, vec![crate::records::relation_area()]);
     }
+    // The Kanban is its headers over its source and column Areas, one group (`canvas_host::kanban`).
+    if kind == "kanban" {
+        let (items, group) = crate::canvas_host::kanban::store_board();
+        return add_grouped(w, items, vec![group], None);
+    }
     let n = NewItem { placement: adding::new_placement(Content::Native { kind: Text::from(e.kind) }, [0.0, 0.0], e.size, e.name), area: None, settings: starting_settings(e.kind) };
     add(w, vec![n])
 }
@@ -488,7 +493,12 @@ pub fn add(w: &mut World, items: Vec<NewItem>) -> bool {
 
 /// [`add`], with the items' offsets starting from `at` of the canvas's world (where something was
 /// dropped) instead of the view's centre.
-pub fn add_at(w: &mut World, mut items: Vec<NewItem>, at: Option<[f64; 2]>) -> bool {
+pub fn add_at(w: &mut World, items: Vec<NewItem>, at: Option<[f64; 2]>) -> bool {
+    add_grouped(w, items, Vec::new(), at)
+}
+
+/// [`add_at`], with the groups the items name added in the same step.
+pub fn add_grouped(w: &mut World, mut items: Vec<NewItem>, groups: Vec<lince_scene::Group>, at: Option<[f64; 2]>) -> bool {
     let Some(p) = w.ext::<Placing>() else { return false };
     let Some(adder) = p.adder.clone() else { return false };
     if let Some(source) = crate::workspace::active(w).and_then(|pid| crate::practice::source(w, pid)) {
@@ -501,7 +511,7 @@ pub fn add_at(w: &mut World, mut items: Vec<NewItem>, at: Option<[f64; 2]>) -> b
     let kept = items.clone();
     adder.send_at(at, Request {
         items,
-        groups: Vec::new(),
+        groups,
         world: Default::default(),
         view: p.view,
         poster: w.poster(),

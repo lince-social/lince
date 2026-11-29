@@ -102,6 +102,8 @@ pub struct Panel {
     confirmed: RefCell<Option<String>>,
     connection: RefCell<Option<Value>>,
     roster_page: Cell<usize>,
+    /// The Manage view's open accordions, by name (the old `ExpandedSections`).
+    sections: RefCell<BTreeMap<&'static str, bool>>,
     target_changed: Signal<()>,
     conversation: Signal<()>,
     live: Cell<u64>,
@@ -156,6 +158,7 @@ impl Panel {
             confirmed: Default::default(),
             connection: Default::default(),
             roster_page: Cell::new(0),
+            sections: Default::default(),
             target_changed: w.signal(()),
             conversation: w.signal(()),
             live: Cell::new(0),
@@ -607,17 +610,29 @@ impl Panel {
                     let _ = rule;
                 });
             });
-            let tabs = look::wrap_row(w, settings);
-            for page in [Page::Manage, Page::Agent, Page::Connections, Page::Questions, Page::Assistant] {
-                let signal = p.page;
-                look::button(w, tabs, page.name(), move |w| w.set(signal, page));
-            }
-            let extras = look::wrap_row(w, settings);
-            p.button(w, extras, "Refresh", |p, w| p.inspect(w));
+            // The sub-pages' row and the extras exist only while managing (nothing hidden is kept,
+            // and the header's "Manage Fiote" is the only control of that name).
+            let top = look::stack(w, settings);
             let show_credits = w.signal(false);
-            look::button(w, extras, "Fiote licenses and credits", move |w| {
-                let on = w.peek(show_credits).unwrap_or(false);
-                w.set(show_credits, !on);
+            let panel = p.clone();
+            w.effect(move |w| {
+                if w.get(page) == Page::Conversations {
+                    return;
+                }
+                let p = panel.clone();
+                w.untrack(|w| {
+                    let tabs = look::wrap_row(w, top);
+                    for page in [Page::Manage, Page::Agent, Page::Connections, Page::Questions, Page::Assistant] {
+                        let signal = p.page;
+                        look::button(w, tabs, page.name(), move |w| w.set(signal, page));
+                    }
+                    let extras = look::wrap_row(w, top);
+                    p.button(w, extras, "Refresh", |p, w| p.inspect(w));
+                    look::button(w, extras, "Fiote licenses and credits", move |w| {
+                        let on = w.peek(show_credits).unwrap_or(false);
+                        w.set(show_credits, !on);
+                    });
+                });
             });
             let credits = look::stack(w, settings);
             w.effect(move |w| {
@@ -646,10 +661,7 @@ impl Panel {
                     if let Some(s) = snapshot {
                         match page {
                             Page::Conversations => panel.dashboard(w, roster, body, &s.visible),
-                            Page::Manage => {
-                                management::show(&panel, w, pages, &s);
-                                panel.roster_tools(w, pages);
-                            }
+                            Page::Manage => management::show(&panel, w, pages, &s),
                             Page::Agent => agent::show(&panel, w, pages, &s.visible),
                             Page::Connections => connections::show(&panel, w, pages, &s.visible),
                             Page::Questions | Page::Assistant => (),
@@ -738,18 +750,6 @@ impl Panel {
             });
             p.watch(w);
         })
-    }
-
-    /// Managing the roster: a new Fiote by its name (the old "Manage roster").
-    fn roster_tools(self: &Rc<Self>, w: &mut World, body: NodeIdx) {
-        look::label(w, body, look::BODY, look::INK, "Manage roster");
-        self.input(w, body, "create", "New Fiote name", "", false, 256);
-        self.button(w, body, "Create Fiote", |p, w| {
-            let name = p.value(w, "create");
-            if !name.trim().is_empty() {
-                p.call(w, "Create", json!({"head":name.trim()}));
-            }
-        });
     }
 
     /// The conversations: each Fiote of the roster a button (its name, and under it how it

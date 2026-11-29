@@ -481,6 +481,11 @@ pub fn add_item(w: &mut World, kind: &str) -> bool {
         let (items, group) = crate::canvas_host::kanban::store_board();
         return add_grouped(w, items, vec![group], None);
     }
+    // The Fiote Castle inside its Area of influence, one group (`fiote`).
+    if kind == crate::fiote::KIND {
+        let (items, group) = crate::fiote::placed(e.name, starting_settings(e.kind));
+        return add_grouped(w, items, vec![group], None);
+    }
     let n = NewItem { placement: adding::new_placement(Content::Native { kind: Text::from(e.kind) }, [0.0, 0.0], e.size, e.name), area: None, settings: starting_settings(e.kind) };
     add(w, vec![n])
 }

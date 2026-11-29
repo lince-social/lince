@@ -136,13 +136,27 @@ impl lince_tools_boards::threads::ThreadAgent for ThreadAgent {
         open(w, &record, &thread, self.source.as_ref(), true);
     }
 }
+/// What placing a Fiote Castle adds (the old `AddFiote` and `open_fiote`): its Area of influence,
+/// 880 × 660, named "Fiote Castle", and the Castle `title` covering it, one group. The Area does
+/// nothing to what is near it; in edit mode its outline and name show around the Castle.
+pub(crate) fn placed(title: &str, settings: crate::saving::Settings) -> (Vec<NewItem>, lince_scene::Group) {
+    use lince_tools_workspace::areas::{Outline, Spec};
+    let group = lince_scene::Group { pid: Pid::generate(), parent: None, name: Some(ENTRY.name.into()), orientation: None };
+    let mut spec = Spec::new(Outline::Square);
+    spec.name = ENTRY.name.into();
+    let mut area = new_placement(Content::Area, [0., 0.], SIZE, ENTRY.name);
+    area.summary.colour = 0;
+    area.group = Some(group.pid);
+    let record = crate::areas::record_of(area.pid, &spec, SIZE);
+    let mut castle = new_placement(Content::Native { kind: KIND.into() }, [0., 0.], SIZE, title);
+    castle.group = Some(group.pid);
+    let items = vec![
+        NewItem { placement: area, area: Some(record), settings: crate::areas::settings_of(&spec) },
+        NewItem { placement: castle, area: None, settings },
+    ];
+    (items, group)
+}
 pub(crate) fn open(w: &mut World, record: &str, thread: &str, source: Option<&Text>, account: bool) {
-    let placement = new_placement(
-        Content::Native { kind: KIND.into() },
-        [0., 0.],
-        SIZE,
-        "Fiote",
-    );
     let mut settings = fields(record, thread);
     if account {
         settings.push(("fiote.open".into(), Value::Text("account".into())));
@@ -150,14 +164,8 @@ pub(crate) fn open(w: &mut World, record: &str, thread: &str, source: Option<&Te
     if let Some(cell) = source {
         settings.push((crate::practice::KEY.into(), Value::Text(cell.clone())));
     }
-    store::add(
-        w,
-        vec![NewItem {
-            placement,
-            area: None,
-            settings,
-        }],
-    );
+    let (items, group) = placed("Fiote", settings);
+    store::add_grouped(w, items, vec![group], None);
 }
 pub fn install(w: &mut World, uids: Arc<Mutex<Interner>>, data: &Path) {
     login::install(w);

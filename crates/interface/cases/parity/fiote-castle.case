@@ -46,3 +46,9 @@ settle 2
 click group "Fiote Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: a Fiote chosen, then "Manage Fiote": the old accordions ("Profile and connection" open).
+click button "Development Fiote"
+settle 2
+click button "Manage Fiote"
+settle 2
+snapshot "08-manage"

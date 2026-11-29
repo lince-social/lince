@@ -2,6 +2,7 @@
 //! assets, preferences file and media producer. Content only declares demand for a portrait.
 pub mod behavior;
 pub mod palette;
+mod tail;
 use lince_content::vocab::ItemId;
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -281,14 +282,26 @@ pub fn bubble(w: &mut World, parent: NodeIdx, contents: impl FnOnce(&mut World, 
     contents(w, panel);
 }
 
+/// The old Fiote balloon (`native::fiote::spawn`): the portrait and, 12 to its right, the bubble
+/// (padding 16, "Panel background", a 1 px accent line, 18 round), both on the row's bottom; the
+/// bubble's tail, a "Panel background" point 20 above the bubble's bottom, reaching back toward
+/// the portrait.
 pub fn balloon(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    let row = look::row(w, parent, 12.);
+    let row = w.node(
+        parent,
+        lince_content::rows::NodeKind::Box,
+        LayoutStyle::row().w(Sizing::Fill(1.)).align(lince_content::style::Align::Start, lince_content::style::Align::End),
+        Visual::NONE,
+    );
     let editing = w.signal(false);
     let item = w.rows.item[parent as usize];
     let local = w.ext::<Character>().map(|c| c.local(w, item));
     if let Some(local) = local {
-        Character::avatar(w, row, editing, local);
+        // Its own box, so a portrait drawn again stays before the bubble.
+        let holder = w.node(row, lince_content::rows::NodeKind::Box, LayoutStyle::default(), Visual::NONE);
+        Character::avatar(w, holder, editing, local);
     }
+    tail::draw(w, row);
     let panel = w.node(
         row,
         lince_content::rows::NodeKind::Box,

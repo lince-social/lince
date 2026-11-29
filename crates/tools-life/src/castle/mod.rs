@@ -935,7 +935,7 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
     keys(w, root, frame, &cx);
     centre(w, frame, &cx, &m);
     // The peek of a straight face (TC63): the selected entry, over the middle, until it is closed.
-    let peek_host = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
+    let peek_host = w.owner_node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
     let c = cx.clone();
     w.effect(move |w| {
         let (mode, _, size, _) = w.read(m.shape);
@@ -944,8 +944,9 @@ fn build_face(w: &mut World, root: NodeIdx, cx: Rc<Ctx>) {
             w.untrack(|w| peek(w, peek_host, &c, [size[0] as f32, size[1] as f32], m.dial));
         }
     });
-    // The controls (TC65–TC92): over the whole clock while open.
-    let host = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
+    // The controls (TC65–TC92): over the whole clock while open, in a chunk of their own after
+    // the face's layers (owner nodes too) so they cover them, as the old panel stood above the face.
+    let host = w.owner_node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..full }, Visual::NONE);
     let c = cx.clone();
     w.effect(move |w| {
         if w.get(c.k.controls) {
@@ -1203,8 +1204,8 @@ fn controls_button(w: &mut World, col: NodeIdx, cx: &Rc<Ctx>, mode: Mode, motto:
 fn motto_arc(w: &mut World, parent: NodeIdx) {
     const TEXT: &str = "memento mori";
     let n = TEXT.chars().count() as f32;
-    // About one letter's advance (6 px at 11 px) of arc per letter, centred under the skull.
-    let step = 6.0 / MOTTO_RADIUS;
+    // About one letter's advance (6.5 px at 11 px) of arc per letter, centred under the skull.
+    let step = 6.5 / MOTTO_RADIUS;
     let end = (n - 1.0) * 0.5 * step;
     let (wd, ht) = (2.0 * MOTTO_RADIUS + 12.0, MOTTO_RADIUS * (1.0 - end.cos()) + 14.0);
     let arc = w.node(parent, NodeKind::Box, LayoutStyle { dir: Dir::Free, ..LayoutStyle::default() }.fixed(wd, ht), Visual::NONE);
@@ -1219,7 +1220,7 @@ fn motto_arc(w: &mut World, parent: NodeIdx) {
 }
 
 /// The radius the motto's letters lie on, around the skull.
-const MOTTO_RADIUS: f32 = 40.0;
+const MOTTO_RADIUS: f32 = 60.0;
 
 /// A 28 px skull outline (TC7): a round head, two eyes and the jaw's teeth.
 fn skull_strokes(colour: u32) -> Vec<lince_content::world::Stroke> {

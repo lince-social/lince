@@ -458,9 +458,9 @@ fn field(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry, enter: bo
     (f, apply)
 }
 
-/// The "Record changes" section of the Area of `e`, under `parent`.
+/// The body of the "Record changes" section of the Area of `e`, under `parent` (the Areas tab's
+/// collapsible section, titled [`HEADING`]).
 pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
-    look::heading(w, parent, HEADING);
     look::paragraph(w, parent, SMALL, MUTED, ABOUT);
     let (item, spec, standing) = (e.item, e.spec, e.standing);
     let a = areas.clone();

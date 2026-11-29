@@ -34,7 +34,7 @@ pub const MAX_ORIGIN: usize = 64;
 pub const MAX_ASSERTIONS: usize = 128;
 /// The longest saved Assertion entry, in bytes.
 pub const MAX_ENTRY: usize = 20_000;
-pub const HEADING: &str = "New Records";
+pub const HEADING: &str = "Record creation";
 pub const ORIGIN: &str = "File origin for new Records";
 pub const ORIGIN_HELP: &str = "Enter the origin shown in Sync Castle. Use personal for the personal folder, or leave blank to inherit from another Area.";
 pub const SAVE: &str = "Save creation defaults";
@@ -127,9 +127,9 @@ pub fn for_form(w: &mut World, areas: &Areas, form: ItemId) -> Result<Defaults, 
     Ok(out)
 }
 
-/// The "New Records" section of the Area of `e`, under `parent`.
+/// The body of the "Record creation" section of the Area of `e` (what its new Records start
+/// with), under `parent` (the Areas tab's collapsible section).
 pub fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
-    look::heading(w, parent, HEADING);
     look::paragraph(w, parent, SMALL, MUTED, "A Record made by a form inside this Area starts with these: its file origin and its Assertions.");
     let (item, spec) = (e.item, e.spec);
     look::label(w, parent, SMALL, MUTED, ORIGIN);

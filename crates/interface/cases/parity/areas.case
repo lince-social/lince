@@ -16,11 +16,15 @@ settle
 click button "Areas of influence"
 settle 2
 snapshot "01-areas-panel"
-# 02: "Add square": a Square Area at the centre of the view, the subject of the tab.
+# 02: "Create Area" opened, "Add square": a Square Area at the centre of the view, the subject
+# of the tab.
+click button "Create Area"
+settle
 click button "Add square"
 settle 2
 snapshot "02-square-added-selected"
-# 03: the Area's force and reach settings.
+# 03: the Area's "Forces and reach" section opened.
+click button "Forces and reach"
 settle
 snapshot "03-forces-and-reach"
 # 04: "Add circle".

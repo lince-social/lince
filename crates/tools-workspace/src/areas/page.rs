@@ -15,6 +15,7 @@ use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{command, ItemId};
 use lince_content::world::World;
+use crate::accordion::accordion;
 use lince_controls::dropdown;
 use lince_controls::icon::{self, Icon};
 use lince_controls::look::{self, BODY, DANGER, INK, MUTED, SMALL};
@@ -74,10 +75,43 @@ pub fn subject(w: &mut World, areas: &Areas, workspace: u8) -> Option<ItemId> {
 /// Builds the page under `page`, for the panel of Stage workspace `workspace`.
 pub fn page(w: &mut World, page: NodeIdx, workspace: u8) {
     let areas = Areas::of(w);
-    // The old tab: "Create Area" — "Add square" and "Add circle" as icon buttons, the "Drawing
-    // tool" dropdown and, while a tool is in hand, "Cancel drawing" — then the "Selected Area"
-    // dropdown and the chosen Area's settings.
-    look::label(w, page, SECTION, INK, "Create Area");
+    // The old tab: the collapsible "Create Area" — "Add square" and "Add circle" as icon
+    // buttons, the "Drawing tool" dropdown and, while a tool is in hand, "Cancel drawing" — then
+    // the "Selected Area" dropdown and the chosen Area's settings in collapsible sections.
+    let a = areas.clone();
+    accordion(w, page, "areas.create", "Create Area", move |w, body| create(w, body, &a));
+    let a = areas.clone();
+    look::status(w, page, "Areas status", move |w| w.get(a.notice));
+    // The Areas of this workspace, by name.
+    let (a, a2, a3) = (areas.clone(), areas.clone(), areas.clone());
+    dropdown::dropdown(
+        w,
+        page,
+        dropdown::DropdownDef { name: "Selected Area", placeholder: "Choose an Area" },
+        move |w| {
+            w.get(a.generation);
+            a.in_workspace(workspace).iter().map(|e| w.with(e.spec, |s| s.name.clone())).collect()
+        },
+        move |w| {
+            w.get(a2.generation);
+            let chosen = subject(w, &a2, workspace)?;
+            a2.in_workspace(workspace).iter().position(|e| e.item == chosen)
+        },
+        move |w, i| {
+            let item = a3.in_workspace(workspace).get(i).map(|e| e.item);
+            if let Some(item) = item {
+                w.set(a3.chosen, Some(item));
+            }
+        },
+    );
+    // The shown Area's settings: built when another Area becomes the subject.
+    let editor = look::column(w, page, 8.0);
+    let (a, a2) = (areas.clone(), areas.clone());
+    look::keyed(w, editor, move |w| subject(w, &a, workspace).into_iter().collect::<Vec<ItemId>>(), move |w, parent, item| settings(w, parent, &a2, *item));
+}
+
+/// The body of "Create Area": the two adding buttons, the drawing tool, "Cancel drawing".
+fn create(w: &mut World, page: NodeIdx, areas: &Rc<Areas>) {
     let adds = look::row(w, page, 8.0);
     for (name, outline, glyph, kind) in [("Add square", Outline::Square, Icon::Square, "Square"), ("Add circle", Outline::Circle, Icon::Circle, "Circle")] {
         let a = areas.clone();
@@ -124,34 +158,6 @@ pub fn page(w: &mut World, page: NodeIdx, workspace: u8) {
             });
         });
     });
-    let a = areas.clone();
-    look::status(w, page, "Areas status", move |w| w.get(a.notice));
-    // The Areas of this workspace, by name.
-    let (a, a2, a3) = (areas.clone(), areas.clone(), areas.clone());
-    dropdown::dropdown(
-        w,
-        page,
-        dropdown::DropdownDef { name: "Selected Area", placeholder: "Choose an Area" },
-        move |w| {
-            w.get(a.generation);
-            a.in_workspace(workspace).iter().map(|e| w.with(e.spec, |s| s.name.clone())).collect()
-        },
-        move |w| {
-            w.get(a2.generation);
-            let chosen = subject(w, &a2, workspace)?;
-            a2.in_workspace(workspace).iter().position(|e| e.item == chosen)
-        },
-        move |w, i| {
-            let item = a3.in_workspace(workspace).get(i).map(|e| e.item);
-            if let Some(item) = item {
-                w.set(a3.chosen, Some(item));
-            }
-        },
-    );
-    // The shown Area's settings: built when another Area becomes the subject.
-    let editor = look::column(w, page, 6.0);
-    let (a, a2) = (areas.clone(), areas.clone());
-    look::keyed(w, editor, move |w| subject(w, &a, workspace).into_iter().collect::<Vec<ItemId>>(), move |w, parent, item| settings(w, parent, &a2, *item));
 }
 
 /// A line that says why a field's text was not taken, empty otherwise.
@@ -278,15 +284,66 @@ fn number_into(text: &str, range: &std::ops::RangeInclusive<f32>, set: impl FnOn
     }
 }
 
-/// The settings of Area `item`, under `parent`; returns their column.
+/// A sub-heading inside a section ("Force", "Reach"), the old 18 px.
+fn subheading(w: &mut World, parent: NodeIdx, s: &str) {
+    look::label(w, parent, SECTION, INK, s);
+}
+
+/// The settings of Area `item`, under `parent`, in the old tab's collapsible sections (General,
+/// Protein — the Area's Protein and relation colour rules, when their tool is installed —,
+/// Matching Sands, Presentation and sound, Forces and reach, Shape and position, Record changes,
+/// Record creation), each kept open or closed per Area; then "Delete Area". Returns their column.
 fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> NodeIdx {
-    let col = look::column(w, parent, 6.0);
+    let col = look::column(w, parent, 8.0);
     let Some(e) = areas.entry(item) else { return col };
     // An Area's settings shown are the tutorial's "inspect an Area" (`World::report_operation`).
     w.report_operation(item, "inspect an Area");
-    look::heading(w, col, "Area");
-    if let Some(host) = w.ext::<lince_tool_hosts::AreaSounds>() { (host.0)(w, col, item); }
-    value_field(w, col, areas, &e, "Area name", "Not saved. A name has 1 to 80 characters.", super::MAX_NAME, |s| s.name.to_string(), |s, t| {
+    let sections: [(&str, &str, fn(&mut World, NodeIdx, &Rc<Areas>, &Entry)); 7] = [
+        ("general", "General", general),
+        ("matching", "Matching Sands", matching),
+        ("effects", "Presentation and sound", effects),
+        ("forces", "Forces and reach", forces),
+        ("shape", "Shape and position", shape),
+        ("changes", super::changes::HEADING, super::changes::section),
+        ("creation", super::creation::HEADING, super::creation::section),
+    ];
+    for (k, (key, title, build)) in sections.into_iter().enumerate() {
+        let (a, e) = (areas.clone(), e.clone());
+        accordion(w, col, &format!("areas.{item}.{key}"), title, move |w, body| build(w, body, &a, &e));
+        // "Protein", second as in the old tab: the Area's Protein and its relation colour
+        // rules, built by the tool that owns them.
+        if k == 0 && w.ext::<lince_tool_hosts::RelationRules>().is_some() {
+            accordion(w, col, &format!("areas.{item}.protein"), PROTEIN, move |w, body| {
+                if let Some(rules) = w.ext::<lince_tool_hosts::RelationRules>() {
+                    (rules.0)(w, body, item);
+                }
+            });
+        }
+    }
+    // "Delete Area", the old Delete icon button. Deleting goes through the selection, so the
+    // deletion confirmation applies.
+    let del = look::row(w, col, 8.0);
+    let a = areas.clone();
+    icon::icon_button(w, del, Icon::Delete, DELETE_AREA, move |w| {
+        if w.peek(a.selection).is_some_and(|s| s.contains(&item)) {
+            w.stage_command(command::DELETE_SELECTION);
+        } else {
+            w.set(a.notice, Arc::from(SELECT_TO_DELETE));
+        }
+    });
+    col
+}
+
+/// The section that holds the Area's Protein and relation colour rules (the old "Protein").
+pub const PROTEIN: &str = "Protein";
+
+/// "Delete Area", and what it says of an Area not selected on the canvas.
+pub const DELETE_AREA: &str = "Delete Area";
+pub const SELECT_TO_DELETE: &str = "Select the Area on the canvas to delete it.";
+
+/// "General": the name, whether the Area is on, its background, its hole.
+fn general(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    value_field(w, col, areas, e, "Area name", "Not saved. A name has 1 to 80 characters.", super::MAX_NAME, |s| s.name.to_string(), |s, t| {
         let t = t.trim();
         if t.is_empty() || t.chars().count() > super::MAX_NAME {
             return false;
@@ -294,11 +351,11 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
         s.name = Arc::from(t);
         true
     });
-    flag(w, col, areas, &e, |s| format!("Area: {}", if s.enabled { "On" } else { "Off" }), |s| s.enabled = !s.enabled);
-    background(w, col, areas, &e);
+    flag(w, col, areas, e, |s| format!("Area: {}", if s.enabled { "On" } else { "Off" }), |s| s.enabled = !s.enabled);
+    background(w, col, areas, e);
     // The hole (AR86): the toggle, saved with the Area, and what shows through it — the name the
     // Program gives of the workspace before this one — or why nothing does.
-    flag(w, col, areas, &e, |s| format!("{HOLE}: {}", if s.hole { "On" } else { "Off" }), |s| s.hole = !s.hole);
+    flag(w, col, areas, e, |s| format!("{HOLE}: {}", if s.hole { "On" } else { "Off" }), |s| s.hole = !s.hole);
     let (hole_spec, shows) = (e.spec, e.hole_shows);
     look::status(w, col, "Area hole", move |w| {
         let (hole, on, opening) = w.with(hole_spec, |s| (s.hole, s.enabled, super::hole_part(&s.outline).is_some()));
@@ -315,8 +372,11 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
             Arc::from(format!("Shows “{name}” through the Area."))
         }
     });
-    // Shape and geometry: the box is the canvas's.
-    look::label(w, col, BODY, INK, "Shape");
+}
+
+/// "Shape and position": the outline, the size (the box is the canvas's) and the depth.
+fn shape(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    let item = e.item;
     let spec = e.spec;
     look::status(w, col, "Area shape", move |w| {
         w.with(spec, |s| match &s.outline {
@@ -337,9 +397,43 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
         let [width, height] = w.item_size(item);
         Arc::from(format!("Size {} × {}. Drag the Area or its edges on the canvas to move and resize it.", super::number(width), super::number(height)))
     });
-    // Reach and depth.
-    look::label(w, col, BODY, INK, "Reach");
-    choice(w, col, areas, &e, "Force range", &["Unlimited", "Square around the Area", "Follow the shape"], |s| match s.reach {
+    value_field(w, col, areas, e, "Depth", "Not saved. The depth is 1 to 100000 units; leave it empty to follow the smaller side.", 16, |s| s.depth.map(super::number).unwrap_or_default(), |s, t| {
+        if t.trim().is_empty() {
+            s.depth = None;
+            return true;
+        }
+        number_into(t, &super::DEPTH, |d| s.depth = Some(d))
+    });
+    let a = areas.clone();
+    look::button(w, col, RESET_DEPTH, move |w| {
+        a.edit(w, item, |s| s.depth = None);
+    });
+}
+
+/// "Forces and reach": the force, its reach and its target.
+fn forces(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    let (item, spec) = (e.item, e.spec);
+    subheading(w, col, "Force");
+    choice(w, col, areas, e, "Force direction", &["Attract", "Repel"], |s| usize::from(pull_of(s).repel), |s, i| {
+        if s.pull.is_some() {
+            set_pull(s, Pull { repel: i == 1, ..pull_of(s) });
+        } else if i == 1 {
+            // Choosing a direction with no force turns one on.
+            set_pull(s, Pull { repel: true, newtonian: false, strength: super::NEW_STRENGTH });
+        }
+    });
+    value_field(w, col, areas, e, "Force strength", "Not saved. The strength is 0 to 1000000; zero turns the force off.", 16, |s| super::number(pull_of(s).strength), |s, t| {
+        let before = pull_of(s);
+        number_into(t, &super::STRENGTH, |v| set_pull(s, Pull { strength: v, ..before }))
+    });
+    choice(w, col, areas, e, "Force law", &["Simple", "Newtonian"], |s| usize::from(pull_of(s).newtonian), |s, i| {
+        if s.pull.is_some() {
+            set_pull(s, Pull { newtonian: i == 1, ..pull_of(s) });
+        }
+    });
+    look::status(w, col, "Force note", move |w| w.with(spec, |s| Arc::from(s.force_note())));
+    subheading(w, col, "Reach");
+    choice(w, col, areas, e, "Force range", &["Unlimited", "Square around the Area", "Follow the shape"], |s| match s.reach {
         Reach::Unlimited => 0,
         Reach::Square(_) => 1,
         Reach::Shape(_) => 2,
@@ -351,7 +445,7 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
             _ => Reach::Unlimited,
         };
     });
-    value_field(w, col, areas, &e, "Reach radius", "Not saved. The radius is 0 to 100000 units; choose a limited force range first.", 16, |s| super::number(s.reach.radius()), |s, t| {
+    value_field(w, col, areas, e, "Reach radius", "Not saved. The radius is 0 to 100000 units; choose a limited force range first.", 16, |s| super::number(s.reach.radius()), |s, t| {
         let Some(r) = super::parse(t, &super::RADIUS) else { return false };
         s.reach = match s.reach {
             Reach::Unlimited if r == 0.0 => Reach::Unlimited,
@@ -361,37 +455,6 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
         };
         true
     });
-    value_field(w, col, areas, &e, "Depth", "Not saved. The depth is 1 to 100000 units; leave it empty to follow the smaller side.", 16, |s| s.depth.map(super::number).unwrap_or_default(), |s, t| {
-        if t.trim().is_empty() {
-            s.depth = None;
-            return true;
-        }
-        number_into(t, &super::DEPTH, |d| s.depth = Some(d))
-    });
-    let a = areas.clone();
-    look::button(w, col, RESET_DEPTH, move |w| {
-        a.edit(w, item, |s| s.depth = None);
-    });
-    // The force and its target.
-    look::label(w, col, BODY, INK, "Force");
-    choice(w, col, areas, &e, "Force direction", &["Attract", "Repel"], |s| usize::from(pull_of(s).repel), |s, i| {
-        if s.pull.is_some() {
-            set_pull(s, Pull { repel: i == 1, ..pull_of(s) });
-        } else if i == 1 {
-            // Choosing a direction with no force turns one on.
-            set_pull(s, Pull { repel: true, newtonian: false, strength: super::NEW_STRENGTH });
-        }
-    });
-    value_field(w, col, areas, &e, "Force strength", "Not saved. The strength is 0 to 1000000; zero turns the force off.", 16, |s| super::number(pull_of(s).strength), |s, t| {
-        let before = pull_of(s);
-        number_into(t, &super::STRENGTH, |v| set_pull(s, Pull { strength: v, ..before }))
-    });
-    choice(w, col, areas, &e, "Force law", &["Simple", "Newtonian"], |s| usize::from(pull_of(s).newtonian), |s, i| {
-        if s.pull.is_some() {
-            set_pull(s, Pull { newtonian: i == 1, ..pull_of(s) });
-        }
-    });
-    look::status(w, col, "Force note", move |w| w.with(spec, |s| Arc::from(s.force_note())));
     look::status(w, col, "Area target", move |w| {
         w.with(spec, |s| match s.target {
             None => Arc::from("Target: the centre"),
@@ -418,12 +481,16 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
     for (axis, name) in [(0usize, "Target X"), (1, "Target Y")] {
         let read: fn(&Spec) -> String = if axis == 0 { |s| super::number(s.target.map_or(0.0, |t| t[0])) } else { |s| super::number(s.target.map_or(0.0, |t| t[1])) };
         let write: fn(&mut Spec, &str) -> bool = if axis == 0 { |s, t| set_target(s, t, 0) } else { |s, t| set_target(s, t, 1) };
-        value_field(w, col, areas, &e, name, "Not saved. A target offset is within 100000 units of the centre.", 16, read, write);
+        value_field(w, col, areas, e, name, "Not saved. A target offset is within 100000 units of the centre.", 16, read, write);
     }
-    // The Records the force moves.
+}
+
+/// "Matching Sands": the filter of the Records the force moves.
+fn matching(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    let item = e.item;
     look::label(w, col, BODY, INK, look::tr(look::Tr::Filter));
     look::paragraph(w, col, SMALL, MUTED, "A Protein query of the Records the force moves. Without one, sorting, immunity and size affect every Sand, and attraction and repulsion affect none.");
-    value_field(w, col, areas, &e, "Area filter", "Not saved. A filter has at most 2000 characters.", 2_000, |s| s.filter.to_string(), |s, t| {
+    value_field(w, col, areas, e, "Area filter", "Not saved. A filter has at most 2000 characters.", 2_000, |s| s.filter.to_string(), |s, t| {
         s.filter = Arc::from(t.trim());
         true
     });
@@ -438,57 +505,47 @@ fn settings(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, item: ItemId) -> 
     });
     let status = e.status;
     look::status(w, col, "Area filter status", move |w| w.get(status));
-    // Sorting.
+}
+
+/// "Presentation and sound": the Area's sound (built by the tool that owns it), sorting,
+/// immunity and the size multiplier — the effects its label names.
+fn effects(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    let item = e.item;
+    if let Some(host) = w.ext::<lince_tool_hosts::AreaSounds>() {
+        (host.0)(w, col, item);
+    }
     look::label(w, col, BODY, INK, "Sorting");
-    flag(w, col, areas, &e, |s| format!("Sorting: {}", if s.sort.is_some() { "On" } else { "Off" }), |s| {
+    flag(w, col, areas, e, |s| format!("Sorting: {}", if s.sort.is_some() { "On" } else { "Off" }), |s| {
         s.sort = match s.sort {
             Some(_) => None,
             None => Some(Sorting { vertical: false, reversed: false, strength: 100.0 }),
         };
     });
     let sort_row = look::row(w, col, 8.0);
-    flag(w, sort_row, areas, &e, |s| if s.sort.is_some_and(|s| s.vertical) { "Vertical".to_string() } else { "Horizontal".to_string() }, |s| {
+    flag(w, sort_row, areas, e, |s| if s.sort.is_some_and(|s| s.vertical) { "Vertical".to_string() } else { "Horizontal".to_string() }, |s| {
         if let Some(sort) = &mut s.sort {
             sort.vertical = !sort.vertical;
         }
     });
-    flag(w, sort_row, areas, &e, |s| format!("Reversed: {}", if s.sort.is_some_and(|s| s.reversed) { "On" } else { "Off" }), |s| {
+    flag(w, sort_row, areas, e, |s| format!("Reversed: {}", if s.sort.is_some_and(|s| s.reversed) { "On" } else { "Off" }), |s| {
         if let Some(sort) = &mut s.sort {
             sort.reversed = !sort.reversed;
         }
     });
-    value_field(w, col, areas, &e, "Sorting strength", "Not saved. The strength is 0 to 1000000; turn sorting on first.", 16, |s| super::number(s.sort.map_or(0.0, |s| s.strength)), |s, t| {
+    value_field(w, col, areas, e, "Sorting strength", "Not saved. The strength is 0 to 1000000; turn sorting on first.", 16, |s| super::number(s.sort.map_or(0.0, |s| s.strength)), |s, t| {
         let Some(sort) = &mut s.sort else { return false };
         number_into(t, &super::STRENGTH, |v| sort.strength = v)
     });
     // Immunity and the size multiplier.
     look::label(w, col, BODY, INK, "Immunity");
     let names: Vec<&str> = IMMUNITIES.iter().map(|(_, n)| *n).collect();
-    choice(w, col, areas, &e, "Immunity mode", &names, |s| IMMUNITIES.iter().position(|(m, _)| *m == s.immunity).unwrap_or(0), |s, i| s.immunity = IMMUNITIES.get(i).map_or(s.immunity, |(m, _)| *m));
+    choice(w, col, areas, e, "Immunity mode", &names, |s| IMMUNITIES.iter().position(|(m, _)| *m == s.immunity).unwrap_or(0), |s, i| s.immunity = IMMUNITIES.get(i).map_or(s.immunity, |(m, _)| *m));
     look::label(w, col, BODY, INK, "Size multiplier");
-    value_field(w, col, areas, &e, "Size multiplier", "Not saved. The size multiplier is 0.05 to 20.", 16, |s| super::number(s.scale), |s, t| number_into(t, &super::SCALE, |v| s.scale = v));
+    value_field(w, col, areas, e, "Size multiplier", "Not saved. The size multiplier is 0.05 to 20.", 16, |s| super::number(s.scale), |s, t| number_into(t, &super::SCALE, |v| s.scale = v));
     let a = areas.clone();
     look::button(w, col, RESET_SCALE, move |w| {
         a.edit(w, item, |s| s.scale = 1.0);
     });
-    // Its Record changes on entry and on exit, and what a new Record made inside it starts with.
-    let section = look::column(w, col, 6.0);
-    super::changes::section(w, section, areas, &e);
-    let section = look::column(w, col, 6.0);
-    super::creation::section(w, section, areas, &e);
-    // The relation colour rules of this Area, built by the tool that owns them.
-    if let Some(rules) = w.ext::<lince_tool_hosts::RelationRules>() {
-        let section = look::column(w, col, 4.0);
-        (rules.0)(w, section, item);
-    }
-    // Deleting goes through the selection, so the deletion confirmation applies.
-    let (a1, a2) = (areas.clone(), areas.clone());
-    look::toggle(w, col, move |w| Arc::from(if w.with(a1.selection, |s| s.contains(&item)) { crate::edit::DELETE_SELECTION } else { "Select the Area on the canvas to delete it" }), move |w| {
-        if w.peek(a2.selection).is_some_and(|s| s.contains(&item)) {
-            w.stage_command(command::DELETE_SELECTION);
-        }
-    });
-    col
 }
 
 fn set_target(s: &mut Spec, text: &str, axis: usize) -> bool {

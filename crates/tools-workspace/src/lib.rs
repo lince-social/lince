@@ -28,6 +28,7 @@
 //! | [`refused`] | the notice of a refused command's reason |
 //! | [`tabs`] | the tabs of a compact group, in the band at the top of its tile |
 //! | [`switcher`] | the list of the most-recently-used switcher |
+//! | [`accordion`] | a page's collapsible section, the old edit panel's accordion |
 //! | [`item`] | the selected item's tools: the action bar, Item controls, Record properties, the choosers |
 //! | [`scene`] | the Scene document inspector of the Workspaces page |
 //! | [`component`] | the "Native component" inspector |
@@ -37,6 +38,7 @@
 //! ([`Workspace::builder`]), keeps the workspace's state in [`Workspace::model`] and carries out
 //! what [`model::Model::take_ops`] hands it.
 
+pub mod accordion;
 pub mod areas;
 pub mod component;
 pub mod confirm;

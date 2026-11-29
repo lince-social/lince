@@ -41,6 +41,13 @@ pub const MAX_ADDRESS_CHARS: usize = 4096;
 /// status line.
 const ABOVE: f32 = 214.0;
 const PADDING: f32 = 12.0;
+/// The old Castle's title size.
+const TITLE: f32 = 24.0;
+
+/// A row of the old viewer's controls: wrapping, 6 between controls and 4 between lines.
+fn controls_row(w: &mut World, col: NodeIdx) -> NodeIdx {
+    w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 4.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre), Visual::NONE)
+}
 const WELCOME: &str = "Open a PDF or EPUB. Your place is saved with the workspace.";
 
 /// Where the reader is in a document: the section (a PDF's page, an EPUB's chapter, from 0), the
@@ -241,9 +248,12 @@ pub fn document(store: Rc<Store>, def: DocumentDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
         let k = store.kept(w, item, &def);
         follow(w, &k);
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(PADDING).gap(8.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
+        // The old Castle: the panel's colour, square corners, padding 12, 8 between its parts, and
+        // a 24 px title.
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(PADDING).gap(8.0).clip(), look::castle_visual());
         look::block_input(w, col);
-        look::heading(w, col, "Document Viewer");
+        let title = w.label(col, LayoutStyle::default(), look::text(TITLE, look::INK), "Document Viewer Castle");
+        w.semantics(title, Semantics { role: Role::Label, name: Some("Document Viewer Castle".into()), ..Default::default() });
         controls(w, col, &k);
         let k1 = k.clone();
         look::status(w, col, "Document status", move |w| {
@@ -364,9 +374,9 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
 
 /// The controls (DV2–DV9).
 fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
-    let row = look::row(w, col, 6.0);
+    let row = controls_row(w, col);
     let initial = k.address.borrow().clone();
-    let address = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "PDF or EPUB address", &initial, MAX_ADDRESS_CHARS);
+    let address = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), "PDF or EPUB address", &initial, MAX_ADDRESS_CHARS);
     let k1 = k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(address).map(|(t, _)| t).unwrap_or_default();
@@ -392,7 +402,7 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
     });
     let k4 = k.clone();
     look::button(w, row, "Keep offline", move |w| w.set(k4.status, Arc::from("Keeping a document offline is not available yet")));
-    let bar = look::row(w, col, 6.0);
+    let bar = controls_row(w, col);
     for (name, forward) in [("Previous", false), ("Next", true)] {
         let k = k.clone();
         look::button(w, bar, look::tr_text(name), move |w| {
@@ -422,9 +432,9 @@ fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         });
         w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), ..Default::default() });
     }
-    let nav = look::row(w, col, 6.0);
-    look::label(w, nav, SMALL, look::MUTED, "PDF page / EPUB chapter");
-    let number = look::input(w, nav, LayoutStyle::default().w(Sizing::Fixed(65.0)).pad(4.0), "Page or chapter number", "1", 6);
+    let nav = controls_row(w, col);
+    look::label(w, nav, SMALL, look::INK, "PDF page / EPUB chapter");
+    let number = look::input(w, nav, LayoutStyle::default().w(Sizing::Fixed(65.0)), "Page or chapter number", "1", 6);
     // The field names the section shown (DV9).
     let k7 = k.clone();
     w.effect(move |w| {

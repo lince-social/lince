@@ -60,7 +60,8 @@ fn typing_in_a_large_file_reads_one_line_and_its_colours_follow() {
     let view = open(&mut d, &doc, 1, 0.0);
     // The keywords of the lines in view are coloured: the colours came from a job.
     let prims = d.prims(1);
-    let kw = Token::Keyword.colour();
+    // The default theme is dark: the old IDE's dark set.
+    let kw = Token::Keyword.colour(false);
     assert!(prims.iter().any(|(p, _)| p.kind_bits() == Kind::Glyph as u32 && p.colour == kw), "keywords in colour");
     assert!(d.c.w.jobs.stats.finished >= 1);
     // A press at line 5, between "fn " and "line_5", then a character.

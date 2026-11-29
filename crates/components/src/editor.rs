@@ -60,14 +60,30 @@ pub enum Token {
 }
 
 impl Token {
-    pub fn colour(self) -> u32 {
-        match self {
-            Token::Keyword => rgba(136, 57, 239, 255),
-            Token::Str => rgba(64, 140, 40, 255),
-            Token::Comment => rgba(130, 134, 150, 255),
-            Token::Number => rgba(214, 100, 20, 255),
+    /// The old IDE's colours (`ide/highlight.rs` at `51684cbe`; data colours, not theme tokens):
+    /// one set for a light background, one for a dark one.
+    pub fn colour(self, light: bool) -> u32 {
+        match (self, light) {
+            (Token::Keyword, false) => rgba(140, 184, 255, 255),
+            (Token::Str, false) => rgba(158, 209, 140, 255),
+            (Token::Number, false) => rgba(237, 179, 125, 255),
+            (Token::Comment, false) => rgba(145, 163, 145, 255),
+            (Token::Keyword, true) => rgba(46, 64, 171, 255),
+            (Token::Str, true) => rgba(51, 107, 51, 255),
+            (Token::Number, true) => rgba(145, 64, 26, 255),
+            (Token::Comment, true) => rgba(102, 115, 102, 255),
         }
     }
+}
+
+/// Whether the background counts as light, as the old IDE decided: the text colour (resolved Ink,
+/// sRGB in the low three bytes) is dark, its linear r + g + b below 1.
+pub fn light_background(ink: u32) -> bool {
+    let linear = |c: u32| {
+        let s = f32::from((c & 0xff) as u8) / 255.0;
+        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    linear(ink) + linear(ink >> 8) + linear(ink >> 16) < 1.0
 }
 
 /// The lexer's state at the start of a line.
@@ -276,13 +292,15 @@ pub fn line_text(rope: &Rope, i: usize) -> Cow<'_, str> {
 pub struct LexCache {
     syntax: Syntax,
     states: Vec<LineState>,
+    /// The colours are the light background's set ([`Token::colour`]).
+    pub light: bool,
     /// Lines lexed, for the counters.
     pub lexed: u64,
 }
 
 impl LexCache {
     pub fn new(syntax: Syntax) -> LexCache {
-        LexCache { syntax, states: vec![LineState::Code], lexed: 0 }
+        LexCache { syntax, states: vec![LineState::Code], light: false, lexed: 0 }
     }
 
     /// Lines `first..first + removed` became `inserted` lines: the states after them move, and
@@ -330,7 +348,7 @@ impl LexCache {
         for i in lines {
             lex_line(self.syntax, &line_text(rope, i), self.states[i], &mut tokens);
             self.lexed += 1;
-            let spans: Option<Spans> = (!tokens.is_empty()).then(|| tokens.iter().map(|(r, t)| (r.clone(), t.colour())).collect::<Vec<_>>().into());
+            let spans: Option<Spans> = (!tokens.is_empty()).then(|| tokens.iter().map(|(r, t)| (r.clone(), t.colour(self.light))).collect::<Vec<_>>().into());
             out.push((i as u32, spans));
         }
         out
@@ -387,6 +405,8 @@ pub struct Doc {
     edits: Vec<(usize, usize, usize)>,
     wanted: Option<Range<usize>>,
     lexing: bool,
+    /// The theme's background is light: the colours are the light set.
+    light: bool,
     views: Vec<View>,
     /// The file it was opened from (an opaque handle from a grant), the stamp of the bytes on
     /// disk as last read or written, and where the newest save stands (C-92).
@@ -487,6 +507,7 @@ impl Doc {
             edits: Vec::new(),
             wanted: None,
             lexing: false,
+            light: false,
             views: Vec::new(),
             file: None,
             disk: None,
@@ -1076,6 +1097,36 @@ fn editor_with(doc: Rc<RefCell<Doc>>, face: u16, size: f32, files: Option<(Edito
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
         let bar = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)), Visual::NONE);
         let view = w.code_view(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual { fill: crate::look::FIELD, ..Visual::NONE }, def, line);
+        // The colours follow the theme: on a light background the light set, as the old IDE's;
+        // a theme switch colours again the lines already coloured.
+        let dl = doc.clone();
+        w.effect(move |w| {
+            let light = light_background(w.theme_colour(crate::look::INK));
+            let again = {
+                let mut d = dl.borrow_mut();
+                if d.light == light {
+                    None
+                } else {
+                    d.light = light;
+                    let lo = d.colours.keys().min().copied();
+                    let hi = d.colours.keys().max().copied();
+                    d.colours.clear();
+                    lo.zip(hi).map(|(lo, hi)| lo as usize..hi as usize + 1)
+                }
+            };
+            if let Some(r) = again {
+                w.untrack(|w| {
+                    {
+                        let mut d = dl.borrow_mut();
+                        d.wanted = Some(match d.wanted.take() {
+                            Some(o) => o.start.min(r.start)..o.end.max(r.end),
+                            None => r,
+                        });
+                    }
+                    lex(w, &dl);
+                });
+            }
+        });
         let find = Finder::new(w);
         find_bar(w, &doc, item, view, bar, find);
         // An effect's source says what its check found on that line (stage DS-83).
@@ -1564,7 +1615,7 @@ fn want_colours(w: &mut World, doc: &Rc<RefCell<Doc>>, i: usize) {
 /// One lexing job at a time per document: it takes the edits so far and the lines wanted, and
 /// its colours land a frame later; what piled up meanwhile goes in the next one.
 fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
-    let (rope, edits, wanted, lexer, revision) = {
+    let (rope, edits, wanted, lexer, revision, light) = {
         let mut d = doc.borrow_mut();
         if d.lexing || d.syntax == Syntax::Plain || (d.edits.is_empty() && d.wanted.is_none()) {
             return;
@@ -1573,7 +1624,7 @@ fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
             return;
         };
         d.lexing = true;
-        (d.rope.clone(), std::mem::take(&mut d.edits), wanted, d.lexer.clone(), d.revision)
+        (d.rope.clone(), std::mem::take(&mut d.edits), wanted, d.lexer.clone(), d.revision, d.light)
     };
     let doc = doc.clone();
     w.job(
@@ -1584,6 +1635,7 @@ fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
             for (first, removed, inserted) in edits {
                 lx.edit(&rope, first, removed, inserted);
             }
+            lx.light = light;
             lx.spans(&rope, wanted)
         },
         move |w: &mut World, spans: Vec<(u32, Option<Spans>)>| {
@@ -1592,7 +1644,7 @@ fn lex(w: &mut World, doc: &Rc<RefCell<Doc>>) {
                 d.lexing = false;
                 // Colours worked out for an older text are still right for lines no edit
                 // touched since; those an edit touched are asked for again when they show.
-                let stale = d.revision != revision;
+                let stale = d.revision != revision || d.light != light;
                 let mut changed = Vec::new();
                 for (i, s) in spans {
                     if stale {
@@ -2142,7 +2194,7 @@ mod tests {
         lx.edit(&rope, 10, 1, 1);
         assert!(lx.lexed - lexed >= 980);
         let s = lx.spans(&rope, 500..501);
-        assert_eq!(s[0].1.as_ref().map(|v| v[0].1), Some(Token::Comment.colour()));
+        assert_eq!(s[0].1.as_ref().map(|v| v[0].1), Some(Token::Comment.colour(false)));
     }
 
     #[test]

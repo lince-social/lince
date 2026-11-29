@@ -46,16 +46,28 @@ impl ColumnFeed {
 }
 
 pub(super) struct Live{
-    feed:Signal<Option<(ItemId,SubId)>>,
+    pub(super) feed:Signal<Option<(ItemId,SubId)>>,
     pub(super) members:Signal<Members>,
+    /// What `members` is made from. Its writers (the regions' registrations, the source's switch,
+    /// each column's membership) run as effects of the same turn, whose writes are deferred: a
+    /// copy read from the signal and written back would drop the others' changes (a column then
+    /// never knew its Records, so a card stayed at the source). They change this, then write it.
+    master:RefCell<Members>,
+    /// The board's Protein, as its item saves it (the source Area's Protein of the old board).
+    query:RefCell<Option<Signal<Arc<str>>>>,
 }
 #[derive(Default)]
 struct Boards(RefCell<BTreeMap<Pid,Weak<Live>>>);
 fn live(w:&mut World,owner:Pid)->Rc<Live>{
     let boards=w.ext::<Boards>().unwrap_or_else(||{let all=Rc::new(Boards::default());w.set_ext(all.clone());all});
     if let Some(shared)=boards.0.borrow().get(&owner).and_then(Weak::upgrade){return shared;}
-    let root=w.rt.root();let state=w.within(root,|w|Rc::new(Live{feed:w.signal(None),members:w.signal(Members::default())}));
+    let root=w.rt.root();let state=w.within(root,|w|Rc::new(Live{feed:w.signal(None),members:w.signal(Members::default()),master:RefCell::default(),query:RefCell::new(None)}));
     boards.0.borrow_mut().retain(|_,old|old.strong_count()!=0);boards.0.borrow_mut().insert(owner,Rc::downgrade(&state));state
+}
+/// Changes the board's membership with `f` and publishes it whole.
+fn edit_members(w:&mut World,live:&Live,f:impl FnOnce(&mut Members)){
+    let now={let mut m=live.master.borrow_mut();f(&mut m);m.clone()};
+    w.set(live.members,now);
 }
 pub(super) fn board_item(w:&World, pid:Pid)->Option<ItemId>{
     let boards=w.ext::<Boards>()?;
@@ -90,6 +102,14 @@ pub(super) fn selected(m:&Members,record:u64)->Option<usize>{
 }
 fn saved<'a>(n:&'a NewItem,key:&str)->Option<&'a Value>{n.settings.iter().find(|(k,_)|k.as_ref()==key).map(|(_,v)|v)}
 pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
+    if matches!(&n.placement.content,Content::Native{kind} if kind.as_ref()==HEADER_KIND){
+        // A header Sand of its own: its column's header, fed by its board.
+        let (Some(Value::Pid(owner)),Some(Value::Int(slot)))=(saved(n,OWNER),saved(n,HEADER_SLOT))else{return false};
+        let Ok(slot)=usize::try_from(*slot)else{return false};
+        let shared=live(w,*owner);
+        w.add_item(item,&n.placement.summary.title,super::headers::single(shared,slot));
+        return true;
+    }
     if !matches!(&n.placement.content,Content::Native{kind} if kind.as_ref()=="kanban"){return false;}
     if let Some(host)=remote::board_source(n){return remote::declare(w,item,n,host);}
     if saved(n,MATERIALIZED)!=Some(&Value::Bool(true)){
@@ -115,13 +135,15 @@ pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{
     let shared=live(w,n.placement.pid);
     let scope=w.kept_scope(item);let start=match saved(n,QUERY){Some(Value::Text(t))=>t.clone(),_=>crate::tool_settings::kanban_query()};
     let q=w.within(scope,|w|w.signal(start));let sub=w.own_sub();let bind=shared.clone();
+    *shared.query.borrow_mut()=Some(q);
     w.within(scope,|w|{
         w.set(bind.feed,Some((item,sub)));
         let bind=bind.clone();w.on_cleanup(move|w|if w.peek(bind.feed)==Some(Some((item,sub))){w.set(bind.feed,None);});
         w.effect(move|w|{let q=w.get(q);w.untrack(|w|w.hold_query(item,sub,q,crate::bus::everything()));});
     });
-    // The board's item is the strip of its columns' headers, as the old board's were.
-    w.add_item(item,&n.placement.summary.title,super::headers::builder(shared.clone(),item,sub));
+    // The board's item is its first column's header when the others are items of their own, as
+    // the old board's owner Sand was; otherwise the strip of all seven.
+    w.add_item(item,&n.placement.summary.title,super::headers::builder(shared.clone(),saved(n,HEADER_ITEMS)==Some(&Value::Bool(true))));
     crate::saving::watch(w,item,n.placement.pid,&n.settings,Rc::new(move|w,_|vec![(QUERY.into(),Value::Text(w.peek(q).unwrap_or_default()))]));
     true
 }
@@ -180,12 +202,12 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
     }
     w.within(scope,|w|{
         let s=shared.clone();
-        let mut registered=w.peek(s.members).unwrap_or_default();registered.placements.insert(slot,item);w.set(s.members,registered);
+        edit_members(w,&s,|m|{m.placements.insert(slot,item);});
         if slot==0{
             let targets=cfg["protein"]["spawn_targets"].as_array().filter(|ids|!ids.is_empty()).map(|ids|ids.iter().filter_map(Json::as_str).map(str::to_owned).collect::<Vec<_>>());
             let at_source=cfg["protein"]["placement"]=="Source";
             let enabled=cfg["protein"]["enabled"]!=false;
-            w.effect(move|w|{let active=w.with(entry.spec,|s|s.enabled)&&enabled;let mut m=w.peek(s.members).unwrap_or_default();m.source=active;m.at_source=at_source;m.targets=targets.clone();w.set(s.members,m);});
+            w.effect(move|w|{let active=w.with(entry.spec,|s|s.enabled)&&enabled;edit_members(w,&s,|m|{m.source=active;m.at_source=at_source;m.targets=targets.clone();});});
         }else{
             let rules=serde_json::from_value::<Vec<nucleus::property_rule::PropertyRule>>(cfg["rules"].clone()).unwrap_or_default();
             let all=cfg["match_all"]==true;
@@ -206,14 +228,14 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
                 };
                 let waiting=uses_rules || query.is_some();
                 let records=feed.records(w,item,query).or_else(||(!waiting).then(||Arc::new(Records::new())));
-                let mut m=w.peek(s.members).unwrap_or_default();
-                if spec.enabled && !remote_filter {
-                    m.columns.insert(slot,Column{id:id.clone(),records,placed:!screen_pinned});
-                }else{m.columns.remove(&slot);}
-                w.set(s.members,m);
+                edit_members(w,&s,|m|{
+                    if spec.enabled && !remote_filter {
+                        m.columns.insert(slot,Column{id:id.clone(),records,placed:!screen_pinned});
+                    }else{m.columns.remove(&slot);}
+                });
             });
         }
-        let s=shared.clone();w.on_cleanup(move|w|{let mut m=w.peek(s.members).unwrap_or_default();if m.placements.get(&slot)!=Some(&item){return;}m.placements.remove(&slot);if slot==0{m.source=false;}else{m.columns.remove(&slot);}w.set(s.members,m);});
+        let s=shared.clone();w.on_cleanup(move|w|{if s.master.borrow().placements.get(&slot)!=Some(&item){return;}edit_members(w,&s,|m|{m.placements.remove(&slot);if slot==0{m.source=false;}else{m.columns.remove(&slot);}});});
         let width=cfg["protein"]["width"].as_f64().unwrap_or(320.).clamp(80.,8000.) as f32;
         region::arrange_cards(w, item, width, layout, slot != 0 && !spatial, spatial && !screen_pinned,
             r.layout.is_some() || saved(n,crate::containers::RULES_KEY).is_some());
@@ -241,6 +263,50 @@ pub(crate) fn declare_region(w:&mut World,item:ItemId,n:&NewItem,ws:u8)->bool{
             w.spawn(item,spawned,SpawnMode::AtSource,builder.clone());prior=now;
         });
     });
+    true
+}
+
+/// The board whose Live `pick` chooses.
+fn find_board(w:&World,pick:impl Fn(&World,&Live)->bool)->Option<Rc<Live>>{
+    let boards=w.ext::<Boards>()?;
+    let found=boards.0.borrow().values().filter_map(Weak::upgrade).find(|b|pick(w,b));
+    found
+}
+
+/// The old Area panel's "Protein" section of a Kanban's source Area (the board's Protein): its
+/// 18 px heading, "Configure Protein" (the Protein Castle on the board's query, whose run the
+/// board saves) and its status. False when `area` is not a board's source Area.
+pub(crate) fn source_section(w:&mut World,parent:lince_content::rows::NodeIdx,area:ItemId)->bool{
+    let Some(board)=find_board(w,|w,b|w.peek(b.members).is_some_and(|m|m.placements.get(&0)==Some(&area)))else{return false};
+    let col=look::column(w,parent,look::CASTLE_GAP);
+    look::label(w,col,18.,look::INK,"Protein");
+    let b=board.clone();
+    look::button(w,col,lince_tools_records::rules::CONFIGURE_PROTEIN,move|w|{
+        let Some(Some((host,_)))=w.peek(b.feed)else{return};
+        let (name,root)=(w.rt.event_name(lince_tools_records::protein::EDIT_QUERY),w.rt.root());
+        w.emit(root,name,Rc::new(host));
+    });
+    let status=w.bound_label(col,LayoutStyle::default().w(Sizing::Fill(1.)),look::text(14.,look::INK),move|w|{
+        let running=w.get(board.members).source;
+        let Some((host,sub))=w.get(board.feed)else{return Arc::from("Stopped")};
+        if !running{return Arc::from("Stopped");}
+        let keys=w.sub_keys(sub);
+        match w.store.subs.get(&sub){
+            Some(s) if s.owner==Some(host)&&s.closed.is_some()=>Arc::from(format!("Closed: {}",s.closed.as_deref().unwrap_or_default())),
+            Some(s) if s.owner==Some(host)&&s.rev>0&&!s.catching_up=>Arc::from(format!("Live · {} records · 1 / {}",keys.len(),keys.len().div_ceil(200).max(1))),
+            _=>Arc::from("Loading…"),
+        }
+    });
+    w.semantics(status,lince_content::rows::Semantics{role:lince_content::rows::Role::Label,name:Some("Protein status".into()),..Default::default()});
+    true
+}
+
+/// Board `board` takes `query`, run in its Protein Castle, as its Protein: saved with its item.
+/// False when `board` is not a board.
+pub(crate) fn set_query(w:&mut World,board:ItemId,query:&Arc<str>)->bool{
+    let Some(live)=find_board(w,|w,b|w.peek(b.feed).flatten().is_some_and(|(item,_)|item==board))else{return false};
+    let Some(q)=*live.query.borrow()else{return false};
+    if w.peek(q).as_deref()!=Some(&**query){w.set(q,query.clone());}
     true
 }
 

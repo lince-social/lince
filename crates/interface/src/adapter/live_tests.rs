@@ -305,6 +305,61 @@ fn the_ontologys_linguas_and_concepts_are_answered_and_follow_its_actions() {
     assert_eq!(field(&braise, "linguas"), Some(Value::Ids(Arc::from([cooking.record]))));
 }
 
+/// A Kanban's columns are live queries opened before any task exists; Records made by the
+/// columns' "+" one after another (two in WIP, then one in Next, each with its column's
+/// concept and "task") reach every column whose query they match.
+#[test]
+fn records_made_by_a_kanbans_plus_reach_the_columns_already_open() {
+    let mut h = Harness::new();
+    let column = |quantity: i64| {
+        let mut q: serde_json::Value = serde_json::from_str(&crate::tool_settings::kanban_query()).unwrap();
+        q["where"].as_array_mut().unwrap().push(serde_json::json!({ "quantity_eq": quantity.to_string() }));
+        Arc::<str>::from(q.to_string())
+    };
+    h.send(Request::Subscribe { sub: 1, query: crate::tool_settings::kanban_query(), demand: crate::bus::everything() });
+    h.send(Request::Subscribe { sub: 2, query: column(-2), demand: crate::bus::everything() });
+    h.send(Request::Subscribe { sub: 3, query: column(-3), demand: crate::bus::everything() });
+    for sub in 1..=3 {
+        if let Body::Snapshot(s) = h.wait("a column's first answer", |b| matches!(b, Body::Snapshot(s) if s.sub == sub)) {
+            h.link.acks.set(sub, s.rev);
+        }
+    }
+    let create = |id: u64, quantity: i64, concept: &str| Request::Create {
+        id,
+        values: vec![(fields::QUANTITY, Value::Int(quantity)), (fields::CONCEPT, Value::Text(Arc::from(concept))), (fields::CONCEPT, Value::Text(Arc::from("task")))],
+    };
+    h.send(create(11, -3, "wip"));
+    h.send(create(12, -3, "wip"));
+    h.send(create(13, -2, "next"));
+    for id in 11..=13 {
+        h.accepted(id);
+    }
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut totals = [0u32; 4];
+    loop {
+        while let Ok(env) = h.rx.pop() {
+            h.arrived.push(env.body);
+        }
+        for body in std::mem::take(&mut h.arrived) {
+            match &body {
+                Body::Snapshot(s) if (1..=3).contains(&s.sub) => totals[s.sub as usize] = s.total,
+                Body::Delta(d) if (1..=3).contains(&d.sub) => totals[d.sub as usize] = d.total,
+                _ => {}
+            }
+            match &body {
+                Body::Delta(d) => h.link.acks.set(d.sub, d.rev),
+                Body::Snapshot(s) => h.link.acks.set(s.sub, s.rev),
+                _ => {}
+            }
+        }
+        if totals[1..] == [3, 1, 2] {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the board, Next and WIP hold {:?}, not [3, 1, 2]", &totals[1..]);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[test]
 fn files_are_saved_whole_only_over_the_bytes_they_were_opened_with() {
     let mut h = Harness::new();

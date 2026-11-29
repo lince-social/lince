@@ -512,6 +512,10 @@ pub fn area_declared(w: &mut World, item: ItemId, settings: &[(Text, Value)]) {
 /// Protein Area's own; for an Area the user drew, also what makes it a Protein Area in place and
 /// the editor of the filter of the Records it moves.
 fn area_section(w: &mut World, section: lince_content::rows::NodeIdx, area: ItemId) {
+    // A Kanban's source Area: the board's Protein, as the old board's source Area had it.
+    if crate::canvas_host::kanban::source_section(w, section, area) {
+        return;
+    }
     let drawn = w.ext::<lince_tools_workspace::areas::Areas>().is_some_and(|a| a.entry(area).is_some());
     lince_components::protein::panel::section(w, section, area, drawn);
     if drawn {
@@ -623,6 +627,10 @@ pub fn restore_rules(w: &mut World, item: ItemId, rules: &Text) {
 /// Protein Area keeps it as its saved query. A tool that saves its own query (a Todo, a Kanban)
 /// is not an Area.
 fn save_owner_query(w: &mut World, run: &protein::QueryRun) {
+    // A Kanban saves its Protein with its item.
+    if crate::canvas_host::kanban::set_query(w, run.owner, &run.query) {
+        return;
+    }
     // The subscription the editor ran on, and the one of the owner's Protein, if it has one.
     let ran = protein::owner_query(w, run.owner).map(|(sub, _, _)| sub);
     let area_sub = lince_components::protein::Areas::sub(w, run.owner);

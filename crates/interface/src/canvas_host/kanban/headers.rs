@@ -1,14 +1,16 @@
-//! The board's own item: the strip of the columns' headers, one above each column Area, as the
-//! old board's header Castles were (`kanban/headers.rs` at `51684cbe`). A header is the column's
+//! The columns' headers, one above each column Area, as the old board's header Castles were
+//! (`kanban/headers.rs` at `51684cbe`): on a store board seven items, the board's own item the
+//! first column's and six header items; on a Canvas-made board the board's item is the strip of
+//! all seven. A header is the column's
 //! name and its entry quantity ("Todo: -1"), "+" (a blank Record in this column: the column's
 //! entry quantity and Assertions, and "task"), the engine (the column's Area on the edit panel)
 //! and the count of the board's Records in the column ("3 records").
 //!
-//! Each header is as wide as its column's Area and follows its size; the counts are derived from
+//! In a strip a header is as wide as its column's Area and follows its size; the counts are derived from
 //! the board's rows and the columns' memberships, so they change only when those do.
 use super::live::{selected, source_rows, Live};
 use lince_components::kanban::COLUMNS;
-use lince_content::bus::{SubId, Value as CellValue};
+use lince_content::bus::Value as CellValue;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
@@ -32,14 +34,26 @@ const ROW_MIN: f32 = 40.0;
 /// review): `&[1, 7]` brings that back.
 const HIDDEN: &[usize] = &[];
 
-/// The headers of the board `board`, whose rows are subscription `sub`.
-pub(super) fn builder(shared: Rc<Live>, board: ItemId, sub: SubId) -> Builder {
+/// The board's own item: the strip of all seven headers (a board made by the Canvas), or, for a
+/// board whose headers are items of their own (`alone`, the store's), only the first column's,
+/// as the old board's owner Sand was.
+pub(super) fn builder(shared: Rc<Live>, alone: bool) -> Builder {
     Rc::new(move |w: &mut World, _item, root| {
         let strip = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
         w.semantics(strip, Semantics { role: Role::Group, name: Some("Kanban".into()), ..Default::default() });
-        for (index, (name, _, _)) in COLUMNS.into_iter().enumerate() {
-            header(w, strip, &shared, board, sub, index + 1, name);
+        let shown = if alone { 1 } else { COLUMNS.len() };
+        for (index, (name, _, _)) in COLUMNS.into_iter().enumerate().take(shown) {
+            header(w, strip, &shared, index + 1, name, !alone);
         }
+    })
+}
+
+/// The header of column `slot` as an item of its own, one of the board's header Sands.
+pub(super) fn single(shared: Rc<Live>, slot: usize) -> Builder {
+    Rc::new(move |w: &mut World, _item, root| {
+        let Some((name, _, _)) = slot.checked_sub(1).and_then(|i| COLUMNS.get(i)) else { return };
+        let strip = w.node(root, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+        header(w, strip, &shared, slot, name, false);
     })
 }
 
@@ -50,21 +64,25 @@ fn column(w: &mut World, shared: &Live, slot: usize) -> Option<(ItemId, lince_to
     Some((item, entry))
 }
 
-fn header(w: &mut World, strip: lince_content::rows::NodeIdx, shared: &Rc<Live>, board: ItemId, sub: SubId, slot: usize, fallback: &'static str) {
-    let cell_style = |width: f32| LayoutStyle::column().w(Sizing::Fixed(width)).h(Sizing::Fill(1.0)).pad(PAD).gap(GAP).clip();
+/// One column's header under `strip`: in a strip (`in_strip`) as wide as its column's Area; as an
+/// item of its own, the item's width.
+fn header(w: &mut World, strip: lince_content::rows::NodeIdx, shared: &Rc<Live>, slot: usize, fallback: &'static str, in_strip: bool) {
+    let cell_style = |width: Option<f32>| LayoutStyle::column().w(width.map_or(Sizing::Fill(1.0), Sizing::Fixed)).h(Sizing::Fill(1.0)).pad(PAD).gap(GAP).clip();
     // The old header Castle's background: "Panel background", square.
     let hidden = HIDDEN.contains(&slot);
-    let cell = w.node(strip, NodeKind::Box, cell_style(super::COLUMN[0]), if hidden { Visual::NONE } else { look::castle_visual() });
-    // As wide as its column's Area.
-    let s = shared.clone();
-    let mut width = super::COLUMN[0];
-    w.effect(move |w| {
-        let now = column(w, &s, slot).map_or(super::COLUMN[0], |(item, _)| w.item_size(item)[0]);
-        if now > 0.0 && now != width {
-            width = now;
-            w.untrack(|w| w.set_layout(cell, cell_style(now)));
-        }
-    });
+    let cell = w.node(strip, NodeKind::Box, cell_style(in_strip.then_some(super::COLUMN[0])), if hidden { Visual::NONE } else { look::castle_visual() });
+    w.semantics(cell, Semantics { role: Role::Group, name: Some(format!("{fallback} header").into()), ..Default::default() });
+    if in_strip {
+        let s = shared.clone();
+        let mut width = super::COLUMN[0];
+        w.effect(move |w| {
+            let now = column(w, &s, slot).map_or(super::COLUMN[0], |(item, _)| w.item_size(item)[0]);
+            if now > 0.0 && now != width {
+                width = now;
+                w.untrack(|w| w.set_layout(cell, cell_style(Some(now))));
+            }
+        });
+    }
     if hidden {
         return;
     }
@@ -87,7 +105,7 @@ fn header(w: &mut World, strip: lince_content::rows::NodeIdx, shared: &Rc<Live>,
     let s = shared.clone();
     let count = w.bound_label(cell, LayoutStyle::default(), look::text(COUNT, look::INK), move |w| {
         let members = w.get(s.members);
-        let n = source_rows(w, board, sub).into_iter().filter(|(_, record)| selected(&members, *record) == Some(slot)).count();
+        let n = w.get(s.feed).map_or(0, |(board, sub)| source_rows(w, board, sub).into_iter().filter(|(_, record)| selected(&members, *record) == Some(slot)).count());
         Arc::from(format!("{n} records"))
     });
     w.semantics(count, Semantics { role: Role::Label, name: Some(format!("{fallback} count").into()), ..Default::default() });

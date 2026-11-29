@@ -9,7 +9,7 @@ timeout 60
 continue
 
 place "Kanban"
-wait for group "Kanban"
+wait for group "WIP header"
 settle 2
 snapshot "03-placed-default"
 camera 0 0 zoom 0.48

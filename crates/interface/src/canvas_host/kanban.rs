@@ -20,7 +20,14 @@ const QUERY:&str=crate::tool_settings::key::KANBAN_QUERY;
 const SOURCE:&str="kanban.source";
 const REMOTE:&str="kanban.remote-organ";
 const MATERIALIZED:&str="kanban.placements";
-pub(crate) use live::{declare,declare_region,projected};
+/// On a header item: the column it heads (2–7; the board's own item heads the first).
+const HEADER_SLOT:&str="kanban.header";
+/// On the board's item: its headers are items of their own (the store's board), so it shows only
+/// the first column's.
+const HEADER_ITEMS:&str="kanban.header-items";
+/// The kind of a header item.
+pub(crate) const HEADER_KIND:&str="kanban.header";
+pub(crate) use live::{declare,declare_region,projected,set_query,source_section};
 
 #[derive(Clone,Serialize,Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,18 +69,26 @@ fn default_board(pid:Pid)->Blueprint{
 pub(crate) const COLUMN:[f32;2]=[680.,640.];
 pub(crate) const HEADER:f32=80.;
 
-/// A Kanban added from the store, as the old board was: its own item is the strip of the
-/// columns' headers; under it seven column Areas side by side, each with its entry and leaving
-/// rules, its filter, its pull and its sorting, inside the source Area that spawns the task cards
-/// and is seen only in edit mode. One group, centred on the view; positions are offsets from
-/// its centre, the Areas' saved positions relative to the headers.
+/// A Kanban added from the store, as the old board was: seven header Sands, one above each
+/// column (680 × 80, world-pinned, depth 8), the board's own item the first column's; under them
+/// seven column Areas side by side, each with its entry and leaving rules, its filter, its pull
+/// and its sorting, inside the source Area that spawns the task cards and is seen only in edit
+/// mode. One group, centred on the view; positions are offsets from its centre, the Areas' saved
+/// positions relative to the board's item.
 pub(crate) fn store_board()->(Vec<NewItem>,lince_scene::Group){
     let group=lince_scene::Group{pid:Pid::generate(),parent:None,name:Some("Kanban".into()),orientation:None};
     let columns=lince_components::kanban::COLUMNS.len();
     let width=COLUMN[0]*columns as f32;
-    let header_at=[0.,-f64::from(COLUMN[1]+HEADER)*0.5];
-    let mut host=crate::adding::new_placement(Content::Native{kind:"kanban".into()},header_at,[width,HEADER],"Kanban");
-    host.group=Some(group.pid);
+    let header_x=|slot:usize|(slot as f64-1.-(columns as f64-1.)*0.5)*f64::from(COLUMN[0]);
+    let header_y=-f64::from(COLUMN[1]+HEADER)*0.5;
+    let header=|placement:&mut Placement|{
+        placement.group=Some(group.pid);
+        placement.flags=placement.flags.with(PlacementFlags::WORLD_PINNED,true);
+        placement.depth=8.;
+    };
+    let header_at=[header_x(1),header_y];
+    let mut host=crate::adding::new_placement(Content::Native{kind:"kanban".into()},header_at,[COLUMN[0],HEADER],"Kanban");
+    header(&mut host);
     let query=crate::tool_settings::kanban_query();
     let mut items=Vec::new();let mut regions=Vec::new();
     for slot in 0..=columns{
@@ -109,8 +124,14 @@ pub(crate) fn store_board()->(Vec<NewItem>,lince_scene::Group){
     }
     let mut settings=crate::store::starting_settings("kanban");
     settings.extend([(MATERIALIZED.into(),Value::Bool(true)),(REMOTE.into(),Value::Bool(false)),(QUERY.into(),Value::Text(query.as_ref().into())),
-        (STATE.into(),Value::Text(serde_json::to_string(&blueprint).unwrap_or_default().into()))]);
+        (STATE.into(),Value::Text(serde_json::to_string(&blueprint).unwrap_or_default().into())),(HEADER_ITEMS.into(),Value::Bool(true))]);
     // The headers above the Areas, so the source Area's band never covers their buttons.
+    for slot in 2..=columns{
+        let (name,_,_)=lince_components::kanban::COLUMNS[slot-1];
+        let mut placement=crate::adding::new_placement(Content::Native{kind:HEADER_KIND.into()},[header_x(slot),header_y],[COLUMN[0],HEADER],name);
+        header(&mut placement);
+        items.push(NewItem{placement,area:None,settings:vec![(OWNER.into(),Value::Pid(host.pid)),(HEADER_SLOT.into(),Value::Int(slot as i64))]});
+    }
     items.push(NewItem{placement:host,area:None,settings});
     (items,group)
 }
@@ -156,6 +177,10 @@ fn children(s:&Scene,host:Pid)->BTreeMap<usize,Pid>{
         Some((usize::try_from(*slot).ok()?,pid))
     }).collect()
 }
+/// The header items of board `host` (a store board's columns 2–7).
+fn header_items(s:&Scene,host:Pid)->Vec<Pid>{
+    s.placements.keys().copied().filter(|&pid|owner(s,pid)==Some(host)&&s.settings.contains_key(&(pid,HEADER_SLOT.into()))).collect()
+}
 fn component(c:&api::Component)->Option<&BTreeMap<String,Json>>{
     match api::authoring::base(c){api::Component::Native{kind,settings,..}if kind=="kanban"=>Some(settings),_=>None}
 }
@@ -176,7 +201,8 @@ pub(super) fn expand(scene:&Scene,index:&snapshot::Index,before:&api::Snapshot,a
     for old in &before.placements{
         if component(&old.component).is_none()||!after.workspaces.iter().any(|w|w.id==old.workspace){continue;}
         if after.placements.iter().any(|a|a.id==old.id&&component(&a.component).is_some()){continue;}
-        for id in children(scene,index.items[&old.id]).into_values(){ops.push(SceneOp::RemovePlacement(id));}
+        let host=index.items[&old.id];
+        for id in children(scene,host).into_values().chain(header_items(scene,host)){ops.push(SceneOp::RemovePlacement(id));}
     }
     for a in &after.placements{
         let Some(settings)=component(&a.component)else{continue};

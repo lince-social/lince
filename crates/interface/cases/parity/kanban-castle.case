@@ -20,16 +20,17 @@ settle
 snapshot "01-store-entry"
 # 02: its store entry pressed: placed at its default size, still in edit mode.
 click button "Kanban"
-wait for group "Kanban"
+wait for group "WIP header"
 settle
 snapshot "02-placed-in-edit-mode"
 # 03: edit mode off.
 edit off
 settle
 snapshot "03-placed-default"
-# 04: edit mode, the component selected (a press on it).
+# 04: edit mode, the component selected (a press on it: the WIP header, at the board's centre,
+# as in the old capture).
 edit on
-click group "Kanban"
+click group "WIP header"
 settle
 snapshot "04-selected-edit-mode"
 # 05: the action bar's Layout.
@@ -43,6 +44,6 @@ snapshot "06-record-properties"
 # 07: edit mode off, a click at its centre.
 edit off
 settle 2
-click group "Kanban"
+click group "WIP header"
 settle
 snapshot "07-clicked-centre"

@@ -66,6 +66,10 @@ pub struct Options {
     /// The run ends when this file appears (the Laboratory's "Stop"): the case that runs is
     /// stopped, the cases after it are not started, and the report says so.
     pub stop: Option<PathBuf>,
+    /// `--pictures DIR`: a case's `snapshot "name"` goes to `DIR/<case>/name.png` instead of its
+    /// temporary `report/` (which is removed when it passes); `{case}` in DIR stands for the
+    /// case's name, and then no `<case>` is added (`DIR=new/{case}/before`). Absolute once read.
+    pub pictures: Option<PathBuf>,
 }
 
 /// The prefix of every directory the command makes.
@@ -96,7 +100,7 @@ impl Options {
 
 /// Reads the options after `drive`.
 pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options, String> {
-    let mut o = Options { cases: Vec::new(), suite: None, host: DriveHost::Null, report: None, keep: false, list: false, limit: 300, one: None, root: fresh_root(), stop: None };
+    let mut o = Options { cases: Vec::new(), suite: None, host: DriveHost::Null, report: None, keep: false, list: false, limit: 300, one: None, root: fresh_root(), stop: None, pictures: None };
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--suite" => o.suite = Some(args.next().ok_or("--suite needs all, protein, edit, input or a tag")?),
@@ -109,6 +113,10 @@ pub fn parse_options(args: &mut impl Iterator<Item = String>) -> Result<Options,
             }
             "--report" => o.report = Some(PathBuf::from(args.next().ok_or("--report needs a file")?)),
             "--stop" => o.stop = Some(PathBuf::from(args.next().ok_or("--stop needs a file")?)),
+            "--pictures" => {
+                let dir = PathBuf::from(args.next().ok_or("--pictures needs a directory")?);
+                o.pictures = Some(std::path::absolute(&dir).map_err(|e| format!("--pictures {}: {e}", dir.display()))?);
+            }
             "--keep" => o.keep = true,
             "--list" => o.list = true,
             "--limit" => o.limit = args.next().and_then(|v| v.parse().ok()).filter(|s| (1..=86_400).contains(s)).ok_or("--limit needs seconds")?,
@@ -194,7 +202,8 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     let case = case::read(file)?;
     prepare(config, &case)?;
     let picture = o.host == DriveHost::Headless;
-    let drive = super::Drive { case: case.clone(), picture, out_dir: config.data_dir.join("report") };
+    let out_dir = o.pictures.as_deref().map_or_else(|| config.data_dir.join("report"), |dir| pictures_dir(dir, &case.name));
+    let drive = super::Drive { case: case.clone(), picture, out_dir };
     // No script, no window: the driven output is the case's own (`window::run`).
     let options = WindowOptions { script: false, priorities: false, access: false, width: case.size[0], height: case.size[1], drive: Some(drive), ..WindowOptions::default() };
     let ran = crate::window::run(config, &options);
@@ -207,6 +216,13 @@ fn one(config: &Config, o: &Options) -> Result<(serde_json::Value, bool), String
     Ok((result, passed))
 }
 
+/// Where a case's pictures go under `--pictures DIR`: `{case}` in DIR replaced by its name, else
+/// `DIR/<name>`.
+fn pictures_dir(dir: &Path, case: &str) -> PathBuf {
+    let text = dir.to_string_lossy();
+    if text.contains("{case}") { PathBuf::from(text.replace("{case}", case)) } else { dir.join(case) }
+}
+
 /// Starts this program again for one case and waits for it, at most `limit`: the case's record.
 fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value {
     let failed = |reason: String| json!({ "case": name, "file": file, "passed": false, "failure": { "file": file, "reason": reason } });
@@ -215,7 +231,11 @@ fn spawn(file: &Path, dir: &Path, name: &str, o: &Options) -> serde_json::Value 
         Err(e) => return failed(format!("cannot find this program to start the case: {e}")),
     };
     let mut command = std::process::Command::new(exe);
-    command.arg("drive").arg("--one").arg(dir).arg("--host").arg(o.host.word()).arg(file).stdout(std::process::Stdio::null());
+    command.arg("drive").arg("--one").arg(dir).arg("--host").arg(o.host.word());
+    if let Some(pictures) = &o.pictures {
+        command.arg("--pictures").arg(pictures);
+    }
+    command.arg(file).stdout(std::process::Stdio::null());
     // The case's process sets the Stage's driver settings itself, as any start does.
     lince_stage::gpu::driver_env::remove_from(&mut command);
     let mut child = match command.spawn() {
@@ -364,6 +384,9 @@ mod tests {
         let o = args(&["--suite", "edit", "--host", "headless", "--keep", "a.case"]).expect("options");
         assert_eq!((o.suite.as_deref(), o.host, o.keep, o.cases.len()), (Some("edit"), DriveHost::Headless, true, 1));
         assert!(o.data_dir().starts_with(&tmp) && made_here(&o.data_dir().join("case-0")));
+        let o = args(&["--pictures", "/p/new/{case}/before", "a.case"]).expect("pictures");
+        assert_eq!(pictures_dir(o.pictures.as_deref().expect("a directory"), "todo"), Path::new("/p/new/todo/before"));
+        assert_eq!(pictures_dir(Path::new("/p/new"), "todo"), Path::new("/p/new/todo"));
     }
 
     #[test]

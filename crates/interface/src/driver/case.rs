@@ -18,8 +18,9 @@
 //! **The head** (before the first step): `case NAME` (the file's stem otherwise), `covers ID…`
 //! (the requirements of `Lince.lingua` the case checks), `tags WORD…` (the selections of the suite
 //! it belongs to), `output WxH [scale S]`, `timeout SECONDS`
-//! (how long a wait or an expectation polls; 5 by default) and `record KIND "Title" ["Body"]` (a
-//! Record made in the case's own Cell before the program starts).
+//! (how long a wait or an expectation polls; 5 by default), `record KIND "Title" ["Body"]` (a
+//! Record made in the case's own Cell before the program starts) and `continue` (a failed step
+//! skips to after the next `snapshot` instead of ending the case: capture cases).
 //!
 //! **A control** is `ROLE "Name"`, then optionally `#N` (the N-th of several, in tree order) and
 //! `in "Item title"`. Roles: `button`, `field`, `combo`, `label`, `group` (an item by its title
@@ -160,6 +161,9 @@ pub enum Step {
     Gone(Target),
     /// `wait rest`: every output idle, text quiet, the layout at rest, no frame for 250 ms.
     Rest,
+    /// `settle [SECONDS]`: `wait rest` for at most SECONDS (3 by default), and never a failure: a
+    /// component that keeps drawing (a clock, a caret, a video) is photographed as it is then.
+    Settle(f64),
     /// `sleep SECONDS`.
     Sleep(f64),
     /// `place "Name"`: a kind of the store, by its name or its kind, at the centre of the view.
@@ -169,6 +173,9 @@ pub enum Step {
     /// `retitle "Title" "New title"`: the Record with this title gets another, as an edit made in
     /// another tool's field reaches the store (a change the case's own controls did not make).
     Retitle(String, String),
+    /// `create "Title" ["Body"] [quantity N]`: a plain Record made while the program runs, as a
+    /// creation in another tool reaches the store (a component's "empty" picture, then its data).
+    Create(String, String, Option<f64>),
     /// `command "/path"`: a command of the Program's table, as the palette runs it.
     Command(String),
     /// `usable X Y W H` / `usable all`: the output's usable rectangle, logical px.
@@ -177,7 +184,8 @@ pub enum Step {
     Edit(bool),
     /// `camera X Y [zoom Z]`.
     Camera([f64; 2], f64),
-    /// `snapshot "name"`: the output's picture as `name.png` in the run's report directory.
+    /// `snapshot "name"`: the output's picture as `name.png` in the run's report directory (or
+    /// the directory `drive --pictures` names).
     Snapshot(String),
     /// `tree`: the accessible tree with each control's box, into the record.
     Tree,
@@ -222,6 +230,10 @@ pub struct Case {
     pub timeout: f64,
     pub records: Vec<Fixture>,
     pub steps: Vec<Line>,
+    /// `continue` in the head: a failed step skips the steps up to and including the next
+    /// `snapshot` (that picture is not taken), and the case goes on from there; the case still
+    /// fails. For capture cases, where every picture that can be taken should be.
+    pub go_on: bool,
 }
 
 /// The words of a line: bare words and quoted texts (marked).
@@ -379,7 +391,7 @@ fn size(text: &str) -> Result<[u32; 2], String> {
 /// Reads a case from its text; `path` is what its errors and its report name.
 pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     let stem = Path::new(path).file_stem().map_or_else(|| "case".to_string(), |s| s.to_string_lossy().into_owned());
-    let mut case = Case { name: stem, path: path.to_string(), covers: Vec::new(), tags: Vec::new(), size: [1_600, 900], scale: 1.0, timeout: 5.0, records: Vec::new(), steps: Vec::new() };
+    let mut case = Case { name: stem, path: path.to_string(), covers: Vec::new(), tags: Vec::new(), size: [1_600, 900], scale: 1.0, timeout: 5.0, records: Vec::new(), steps: Vec::new(), go_on: false };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
         let at = |e: String| format!("{path}:{line}: {e}");
@@ -425,6 +437,11 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 case.timeout = r.number::<f64>("seconds").map_err(at)?.clamp(0.1, 600.0);
                 None
             }
+            "continue" => {
+                head(&case).map_err(at)?;
+                case.go_on = true;
+                None
+            }
             "record" => {
                 head(&case).map_err(at)?;
                 let kind = r.bare("the Record's kind").map_err(at)?;
@@ -456,6 +473,7 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 }
             }
             "sleep" => Some(Step::Sleep(r.number::<f64>("seconds").map_err(at)?.clamp(0.0, 600.0))),
+            "settle" => Some(Step::Settle(if r.words.is_empty() { 3.0 } else { r.number::<f64>("seconds").map_err(at)?.clamp(0.1, 120.0) })),
             "place" => Some(Step::Place(r.text("the store's name of a kind").map_err(at)?)),
             "emit" => {
                 let name = r.text("the event's name").map_err(at)?;
@@ -471,6 +489,15 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 Some(Step::Emit(name, payload))
             }
             "retitle" => Some(Step::Retitle(r.text("the Record's title").map_err(at)?, r.text("its new title").map_err(at)?)),
+            "create" => {
+                let title = r.text("the Record's title").map_err(at)?;
+                let body = match r.words.front() {
+                    Some((_, true)) => r.text("the Record's body").map_err(at)?,
+                    _ => String::new(),
+                };
+                let quantity = if r.word("quantity") { Some(r.number::<f64>("the quantity").map_err(at)?) } else { None };
+                Some(Step::Create(title, body, quantity))
+            }
             "command" => Some(Step::Command(r.text("the command's path, such as \"/edit/toggle\"").map_err(at)?)),
             "usable" => {
                 if r.word("all") {

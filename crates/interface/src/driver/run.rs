@@ -215,8 +215,20 @@ impl Run<'_> {
         Ok(None)
     }
 
+    /// `settle`: `rest` for at most `seconds`; whether it came to rest goes into the record.
+    fn settle(&mut self, seconds: f64) -> Told {
+        Ok(Some(match self.rest_within(Duration::from_secs_f64(seconds)) {
+            Ok(_) => json!({ "rest": true }),
+            Err(e) => json!({ "rest": false, "why": e }),
+        }))
+    }
+
     fn rest(&mut self) -> Told {
-        let deadline = Instant::now() + self.timeout.max(Duration::from_secs(40));
+        self.rest_within(self.timeout.max(Duration::from_secs(40)))
+    }
+
+    fn rest_within(&mut self, limit: Duration) -> Told {
+        let deadline = Instant::now() + limit;
         let mut last = (self.frames(), Instant::now());
         loop {
             let frames = self.frames();
@@ -397,6 +409,25 @@ impl Run<'_> {
         Ok(None)
     }
 
+    /// A plain Record made now, through Content's store as any tool's creation goes.
+    fn create(&mut self, title: &str, body: &str, quantity: Option<f64>) -> Told {
+        let (title, body) = (title.to_string(), body.to_string());
+        find::ask(self.poster()?, move |w: &mut World| -> Result<(), String> {
+            use lince_content::bus::Value;
+            let field = |w: &World, name: &str| w.schema.id(name).ok_or_else(|| format!("the catalogue has no {name} field"));
+            let mut values = vec![(field(w, "head")?, Value::Text(Arc::from(title.as_str())))];
+            if !body.is_empty() {
+                values.push((field(w, "body")?, Value::Text(Arc::from(body.as_str()))));
+            }
+            if let Some(q) = quantity {
+                values.push((field(w, "quantity")?, if q.fract() == 0.0 && q.abs() < 1e15 { Value::Int(q as i64) } else { Value::Float(q) }));
+            }
+            w.create_record(values);
+            Ok(())
+        })??;
+        Ok(None)
+    }
+
     fn command(&mut self, path: &str) -> Told {
         if crate::commands::id_of(path).is_none() {
             return Err(format!("{path} is not a command of the table"));
@@ -496,6 +527,7 @@ impl Run<'_> {
             Step::Expect(t, state) => self.expect(t, state),
             Step::Gone(t) => self.expect(t, &State::Absent),
             Step::Rest => self.rest(),
+            Step::Settle(seconds) => self.settle(*seconds),
             Step::Sleep(seconds) => {
                 thread::sleep(Duration::from_secs_f64(*seconds));
                 Ok(None)
@@ -503,6 +535,7 @@ impl Run<'_> {
             Step::Place(name) => self.place(name),
             Step::Emit(event, payload) => self.emit(event, payload),
             Step::Retitle(from, to) => self.retitle(from, to),
+            Step::Create(title, body, quantity) => self.create(title, body, *quantity),
             Step::Command(path) => self.command(path),
             Step::Usable(rect) => {
                 self.usable = *rect;
@@ -541,8 +574,18 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
     let mut run = Run { r: reach, timeout: Duration::from_secs_f64(case.timeout), usable: None };
     let mut steps = Vec::new();
     let mut failure = None;
+    // `continue`: every failure, and whether the steps up to the next picture are being skipped.
+    let mut failures = Vec::new();
+    let mut skipping = false;
     let started = Instant::now();
     for line in &case.steps {
+        if skipping {
+            if matches!(line.step, Step::Snapshot(_)) {
+                skipping = false;
+            }
+            steps.push(json!({ "line": line.line, "step": line.text, "skipped": "an earlier step failed" }));
+            continue;
+        }
         let (t, frames) = (Instant::now(), run.frames());
         let told = run.step(&line.step);
         let mut record = json!({ "line": line.line, "step": line.text, "ms": t.elapsed().as_secs_f64() * 1e3, "frames": run.frames().saturating_sub(frames) });
@@ -558,7 +601,15 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
                 steps.push(record);
                 // What the program showed when the step failed, for whoever reads the report.
                 let tree = run.r.poster.as_ref().and_then(|p| find::ask(p, |w: &mut World| find::tree(w)).ok());
-                failure = Some(json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": tree }));
+                let failed = json!({ "file": case.path, "line": line.line, "step": line.text, "reason": reason, "tree": tree });
+                if case.go_on {
+                    failures.push(json!({ "line": line.line, "step": line.text, "reason": reason }));
+                    failure.get_or_insert(failed);
+                    // A failed picture step skips nothing more; any other skips to past the next.
+                    skipping = !matches!(line.step, Step::Snapshot(_));
+                    continue;
+                }
+                failure = Some(failed);
                 break;
             }
         }
@@ -567,6 +618,7 @@ pub fn run(case: &Case, reach: Reach<'_>) -> serde_json::Value {
         "case": case.name,
         "file": case.path,
         "covers": case.covers,
+        "failures": failures,
         "passed": failure.is_none(),
         "ms": started.elapsed().as_secs_f64() * 1e3,
         "steps_run": steps.len(),

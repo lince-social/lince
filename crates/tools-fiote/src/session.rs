@@ -107,6 +107,8 @@ pub struct Panel {
     target_changed: Signal<()>,
     conversation: Signal<()>,
     live: Cell<u64>,
+    /// The subscription to the managed Fiote's Record that its Name and System prompt edit.
+    profile_sub: Cell<Option<lince_content::bus::SubId>>,
 }
 
 /// A roster row's second line: the old 12 px detail.
@@ -162,6 +164,7 @@ impl Panel {
             target_changed: w.signal(()),
             conversation: w.signal(()),
             live: Cell::new(0),
+            profile_sub: Cell::new(None),
         })
     }
     pub fn view_id(&self) -> &str {

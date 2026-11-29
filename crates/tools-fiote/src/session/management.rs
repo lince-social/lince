@@ -59,8 +59,44 @@ fn accordion(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, status: &Arc<Status>
     });
 }
 
-/// "Profile and connection": the provider and its model, the sign-in, the working directory.
+/// The old Name and System prompt at the top of "Profile and connection": 14 px captions over
+/// editors of the managed Fiote's Record (its title, one line; its body, five lines with new
+/// lines), written to the Record as they are typed (the old `record_binding`).
+fn identity(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
+    let (Some(head), Some(text_field)) = (w.schema.id("head"), w.schema.id("body")) else { return };
+    let uid = p.record.borrow().clone();
+    let sub = p.profile_sub.get().unwrap_or_else(|| {
+        let s = w.own_sub();
+        p.profile_sub.set(Some(s));
+        s
+    });
+    let query = json!({ "source": "record", "where": [{ "all": [{ "uid_eq": uid }] }], "order": [], "limit": 1 }).to_string();
+    w.open_query(p.item, sub, Arc::from(query), lince_content::bus::SubDemand { live: true, window: 0..1, fields: Arc::from([head, text_field]), keys_only: false });
+    let host = w.node(body, NodeKind::Box, look::column_layout().gap(GAP), Visual::NONE);
+    w.effect(move |w| {
+        let keys = w.sub_keys(sub);
+        let Some(record) = keys.first().and_then(|k| w.sub_record(sub, *k)) else { return };
+        w.untrack(|w| {
+            for (field, label, multiline) in [(head, "Name", false), (text_field, "System prompt", true)] {
+                look::label(w, host, LINE, look::INK, label);
+                let mut l = LayoutStyle::default().w(Sizing::Fill(1.)).pad(look::INPUT_PAD);
+                if multiline {
+                    l = l.h(Sizing::Fixed(SYSTEM_LINES * look::INPUT * look::INPUT_LINE_HEIGHT + 2. * look::INPUT_PAD));
+                }
+                let f = w.field(host, l, look::field_visual(), look::input_text(), lince_content::world::FieldBinding::Cell { record, field }, multiline);
+                w.semantics(f, Semantics { role: Role::TextInput, name: Some(label.into()), ..Default::default() });
+            }
+        });
+    });
+}
+
+/// The System prompt editor's visible lines (the old `visible_lines`).
+const SYSTEM_LINES: f32 = 5.;
+
+/// "Profile and connection": the Fiote's Name and System prompt, the provider and its model, the
+/// sign-in, the working directory.
 fn profile(p: &Rc<Panel>, w: &mut World, body: NodeIdx, status: &Arc<Status>) {
+    identity(p, w, body);
     let s = &status.visible;
     let settings = &s["settings"];
     look::label(w, body, HEADING, look::INK, "Provider and model");

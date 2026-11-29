@@ -1104,9 +1104,19 @@ pub fn terminal_castle(store: Rc<SessionStore>, def: TerminalDef) -> Builder {
                 None => v.set(None),
             });
         });
-        crate::parts::label(w, body, crate::parts::CAPTION, "Open a local shell. Click the terminal to type.");
+        // The old hint was 12 px (`edit_mode::label(…, 12.0)`).
+        crate::parts::label(w, body, crate::parts::STATUS, "Open a local shell. Click the terminal to type.");
+        crate::parts::credits(w, bar, body, CREDITS);
     })
 }
+
+/// What the Terminal credits, as the old one did: the pseudo-terminal its shell runs on and the
+/// face its glyphs are drawn in. (The old one also credited libghostty and Wasmi, its emulator
+/// then; this terminal's emulator is its own.)
+pub const CREDITS: &[crate::parts::Credit] = &[
+    ("portable-pty", "Wez Furlong and contributors", include_str!("../licenses/portable-pty.txt")),
+    ("DejaVu Sans Mono", "Bitstream and DejaVu contributors", include_str!("../../../institute/assets/fonts/DejaVuSans/LICENSE")),
+];
 
 /// The terminal's grid under `parent`, over `session`: its view, which takes the keyboard.
 fn grid(w: &mut World, item: ItemId, parent: NodeIdx, session: &Rc<Session>, face: u16, size: f32) -> NodeIdx {

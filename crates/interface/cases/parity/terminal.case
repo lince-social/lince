@@ -46,3 +46,9 @@ settle 2
 click group "Terminal"
 settle
 snapshot "07-clicked-centre"
+# 08: its "Licenses and credits" shown, the first library's licence open (the old one's
+# `sand_panel::credits`; no old picture of this state).
+click button "Licenses and credits"
+click button "portable-pty"
+settle
+snapshot "08-licenses"

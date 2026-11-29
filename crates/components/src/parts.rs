@@ -5,6 +5,7 @@
 //! tokens. Text inside a Sand or a Castle is in its Sand text.
 
 use crate::look;
+use lince_content::reactive::RtExt;
 use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::world::{FieldBinding, World};
@@ -89,6 +90,56 @@ pub fn make_button(w: &mut World, n: NodeIdx, name: &str, f: impl Fn(&mut World)
     w.on_click(n, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
     w.rows.handlers.entry(n).or_default().focusable = true;
     w.semantics(n, Semantics { role: Role::Button, name: (!name.is_empty()).then(|| name.to_string().into()), ..Default::default() });
+}
+
+/// A library a Castle credits: its name, its authors, its licence's text.
+pub type Credit = (&'static str, &'static str, &'static str);
+
+/// The old credits' sizes: names 16 px, licences 14 px, the list 240 high while shown.
+const CREDIT_NAME: f32 = 16.0;
+const CREDIT_TEXT: f32 = 14.0;
+const CREDITS_HEIGHT: f32 = 240.0;
+
+/// "Licenses and credits" (`sand_panel::credits`): a button in `controls` that shows or hides,
+/// at the end of `parent` and 240 high, one bordered card per library (its name and "+";
+/// pressed, "−" and its authors and licence under it). Built only while shown.
+pub fn credits(w: &mut World, controls: NodeIdx, parent: NodeIdx, entries: &'static [Credit]) {
+    let open = w.signal(false);
+    button(w, controls, "Licenses and credits", move |w| {
+        let next = !w.peek(open).unwrap_or(false);
+        w.set(open, next);
+    });
+    let shown = |on: bool| LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(if on { CREDITS_HEIGHT } else { 0.0 })).gap(GAP).scroll_y();
+    let area = w.node(parent, NodeKind::Scroll, shown(false), Visual::NONE);
+    // The cards belong to this computation: hidden, they go.
+    w.effect(move |w| {
+        let on = w.get(open);
+        w.untrack(|w| {
+            w.set_layout(area, shown(on));
+            if !on {
+                return;
+            }
+            for &(name, author, licence) in entries {
+                let section = w.node(area, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(GAP), Visual::NONE);
+                let card = w.node(section, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(PANEL_PAD).gap(GAP).align(Align::Start, Align::Centre), Visual { fill: look::PANEL, ..look::button_visual() });
+                w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), text(CREDIT_NAME), name);
+                let expanded = w.signal(false);
+                w.bound_label(card, LayoutStyle::default(), text(CREDIT_NAME), move |w| if w.get(expanded) { "−".into() } else { "+".into() });
+                make_button(w, card, name, move |w| {
+                    let next = !w.peek(expanded).unwrap_or(false);
+                    w.set(expanded, next);
+                });
+                let body = w.node(section, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad_xy(BUTTON_PAD[0], 4.0), Visual::NONE);
+                w.effect(move |w| {
+                    if w.get(expanded) {
+                        w.untrack(|w| {
+                            w.label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), text(CREDIT_TEXT), &format!("{author}\n\n{licence}"));
+                        });
+                    }
+                });
+            }
+        });
+    });
 }
 
 /// A caption over a one-line field (`sand_panel::field`); returns the field, named by its

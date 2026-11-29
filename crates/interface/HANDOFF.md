@@ -185,11 +185,18 @@ fixtures` first"), which a user's data directory never has. Now (`window::run_on
   program it starts, in a session or in a window, as the old launcher did in both its modes:
   `DISPLAY` is Lince's Xwayland or none (no authority file is made for it), the token was the
   one Lince was started with, and the sockets are another compositor's; one unit test, not
-  run. The old launcher's other removals (`I3SOCK`, `HYPRLAND_INSTANCE_SIGNATURE`,
-  `WAYFIRE_SOCKET`, `LINCE_PARK_UWSM`, `WAYLAND_SOCKET`) were not asked for and are not
-  done. A terminal session's program
+  run. `LINCE_PARK_UWSM` is removed too (since the uwsm readiness, below). The old launcher's
+  other removals (`I3SOCK`, `HYPRLAND_INSTANCE_SIGNATURE`, `WAYFIRE_SOCKET`, `WAYLAND_SOCKET`)
+  were not asked for and are not done. A terminal session's program
   (`adapter::terminal`, which builds no `Command`) and commands the engine runs inherit the
   process's environment.
+- The old Park's uwsm readiness **is** replaced (code only, never run): in a `--session` run
+  with `LINCE_PARK_UWSM` set to an absolute path and `NOTIFY_SOCKET` present (the park module's
+  `withUWSM`), `window::run_on` calls `launch::tell_uwsm_ready` once the first frame shows the
+  scene: `$LINCE_PARK_UWSM finalize XDG_CURRENT_DESKTOP` on a thread of its own, as a client of
+  the socket (`WAYLAND_DISPLAY`, `DISPLAY` when Xwayland runs, `XDG_CURRENT_DESKTOP=Lince`),
+  five seconds to finish, a line on standard error if it fails. One unit test of the command,
+  not run.
 - The old window's size (800 × 640) and its `interface-assets` directory: the window opens at
   1,600 × 900 and uses `assets/`.
 - A lowered backend on a thread the Cell starts later from a frontend thread: none known, not

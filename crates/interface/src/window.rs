@@ -1777,6 +1777,14 @@ pub fn run_on(config: &Config, opts: &WindowOptions, lent: Option<Lent<'_>>) -> 
         eprintln!("lince-interface: no start snapshot: {e}");
     }
 
+    // A Park session started by uwsm: its unit waits for the compositor, now listening and
+    // showing the scene (`launch::tell_uwsm_ready`, off this thread).
+    if opts.session
+        && let Some(socket) = &started.socket
+        && let Some(uwsm) = crate::launch::uwsm()
+    {
+        crate::launch::tell_uwsm_ready(uwsm, socket.clone(), started.x_display);
+    }
     // Other programs: started on the Stage's socket, ended with the run.
     let mut children = Vec::new();
     if let Some(socket) = &started.socket {

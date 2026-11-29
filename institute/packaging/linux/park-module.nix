@@ -9,6 +9,10 @@ let
     lib.hasPrefix "/" value
     && lib.take 2 parts != [ "nix" "store" ]
     && !(lib.elem ".." parts);
+  # withUWSM: LINCE_PARK_UWSM names uwsm's executable for `lince --park`. uwsm's unit waits for the
+  # compositor: once its socket listens and the scene shows, Lince runs `$LINCE_PARK_UWSM finalize
+  # XDG_CURRENT_DESKTOP` (with WAYLAND_DISPLAY, and DISPLAY when Xwayland runs), which exports the
+  # session's environment to systemd and completes the login. Programs Lince starts never inherit it.
   session = if !cfg.withUWSM && cfg.directory == null && cfg.sessionWrapper == [] then cfg.package else pkgs.runCommand "lince-park-session" {
     passthru.providedSessions = [ "lince" ];
   } ''

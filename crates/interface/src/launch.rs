@@ -17,8 +17,10 @@
 //! grant to lower the thread, and the grant that raised the thread to raise it again.
 
 use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 /// The nice value of the process before any of its threads was raised.
 static BASE_NICE: OnceLock<i32> = OnceLock::new();
@@ -107,7 +109,8 @@ fn as_client(mut command: Command, socket: &str, x_display: Option<u32>) -> Comm
     // What belongs to whatever started Lince, never to a program on Lince's own displays (the
     // previous Park's launcher, in a session and nested alike): the host X server's authority
     // (`DISPLAY` is Xwayland's or none), the activation token Lince itself was started with (it
-    // was for Lince's window), and another compositor's control sockets.
+    // was for Lince's window), another compositor's control sockets, and the uwsm executable the
+    // session's readiness is told with (`uwsm_finalize`).
     for name in INHERITED_ONLY {
         command.env_remove(name);
     }
@@ -117,7 +120,59 @@ fn as_client(mut command: Command, socket: &str, x_display: Option<u32>) -> Comm
 }
 
 /// The variables of Lince's own environment a program it starts never inherits.
-pub const INHERITED_ONLY: [&str; 4] = ["XAUTHORITY", "XDG_ACTIVATION_TOKEN", "NIRI_SOCKET", "SWAYSOCK"];
+pub const INHERITED_ONLY: [&str; 5] = ["XAUTHORITY", "XDG_ACTIVATION_TOKEN", "NIRI_SOCKET", "SWAYSOCK", "LINCE_PARK_UWSM"];
+
+/// The uwsm executable a Park session started by uwsm tells it is ready with: `LINCE_PARK_UWSM`
+/// (set by the park module's launcher), an absolute path, under a unit that waits for the notice
+/// (`NOTIFY_SOCKET`). None otherwise: then nothing waits for it.
+pub fn uwsm() -> Option<PathBuf> {
+    let program = PathBuf::from(std::env::var_os("LINCE_PARK_UWSM")?);
+    if !program.is_absolute() || std::env::var_os("NOTIFY_SOCKET").is_none_or(|v| v.is_empty()) {
+        eprintln!("lince-interface: LINCE_PARK_UWSM is set, but not to an absolute path under a unit with NOTIFY_SOCKET: uwsm is not told the session is ready");
+        return None;
+    }
+    Some(program)
+}
+
+/// `uwsm finalize XDG_CURRENT_DESKTOP`, as a client of the session's socket (and of Xwayland's
+/// display when it runs): uwsm exports `WAYLAND_DISPLAY`, `DISPLAY` and `XDG_CURRENT_DESKTOP` to
+/// systemd's activation environment and tells the session's unit the compositor is up, so the
+/// login completes (the previous Park's readiness).
+pub fn uwsm_finalize(uwsm: &Path, socket: &str, x_display: Option<u32>) -> Command {
+    let mut command = Command::new(uwsm);
+    command.args(["finalize", "XDG_CURRENT_DESKTOP"]);
+    as_client(command, socket, x_display)
+}
+
+/// Runs [`uwsm_finalize`] on a thread of its own, started at the base nice, with five seconds to
+/// finish; a failure is said in a line on standard error.
+pub fn tell_uwsm_ready(uwsm: PathBuf, socket: String, x_display: Option<u32>) {
+    let spawned = std::thread::Builder::new().name("uwsm".into()).stack_size(256 << 10).spawn(move || {
+        let failed = match at_base(|| uwsm_finalize(&uwsm, &socket, x_display).spawn()) {
+            Err(e) => format!("did not start ({e})"),
+            Ok(mut child) => {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                loop {
+                    match child.try_wait() {
+                        Ok(Some(status)) if status.success() => return eprintln!("lince-interface: uwsm was told the session is ready"),
+                        Ok(Some(status)) => break format!("ended with {status}"),
+                        Err(e) => break format!("could not be waited for ({e})"),
+                        Ok(None) if Instant::now() >= deadline => {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                            break "exceeded its five-second deadline".to_string();
+                        }
+                        Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+                    }
+                }
+            }
+        };
+        eprintln!("lince-interface: `{} finalize` {failed}: uwsm was not told the session is ready, and may stop it", uwsm.display());
+    });
+    if let Err(e) = spawned {
+        eprintln!("lince-interface: uwsm was not told the session is ready: no thread for it ({e})");
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -129,6 +184,18 @@ mod tests {
             }
             assert!(command.get_envs().any(|(k, v)| k == "XDG_CURRENT_DESKTOP" && v == Some(std::ffi::OsStr::new(super::DESKTOP))));
         }
+    }
+
+    #[test]
+    fn uwsm_is_told_the_sessions_desktop_on_its_socket_and_xwaylands_display() {
+        let command = super::uwsm_finalize(std::path::Path::new("/run/current-system/sw/bin/uwsm"), "wayland-1", Some(0));
+        assert_eq!(command.get_program(), "/run/current-system/sw/bin/uwsm");
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["finalize", "XDG_CURRENT_DESKTOP"]);
+        let env = |name: &str| command.get_envs().find(|(k, _)| *k == name).and_then(|(_, v)| v);
+        assert_eq!(env("WAYLAND_DISPLAY"), Some(std::ffi::OsStr::new("wayland-1")));
+        assert_eq!(env("DISPLAY"), Some(std::ffi::OsStr::new(":0")));
+        assert_eq!(env("XDG_CURRENT_DESKTOP"), Some(std::ffi::OsStr::new(super::DESKTOP)));
+        assert!(command.get_envs().any(|(k, v)| k == "LINCE_PARK_UWSM" && v.is_none()));
     }
 }
 

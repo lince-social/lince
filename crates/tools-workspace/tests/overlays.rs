@@ -381,17 +381,19 @@ fn ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_
         [r[0] + r[2] / 2.0, r[1] + r[3] / 2.0]
     };
     assert_eq!(fill(&mut rig, notes).0, 0, "transparent over its preview");
+    // The styles hold the theme's resolved colours.
+    let (hover_tint, accent) = (lince_controls::theme::literal(rig.w(), HOVER_TINT), lince_controls::theme::literal(rig.w(), lince_controls::look::ACCENT));
     let p = centre(&rig, notes);
     rig.d.hover(Some(p));
-    assert_eq!(fill(&mut rig, notes), (HOVER_TINT, lince_controls::look::ACCENT));
+    assert_eq!(fill(&mut rig, notes), (hover_tint, accent));
     // Straight onto the other: the first goes back.
     let p = centre(&rig, terminal);
     rig.d.hover(Some(p));
     assert_eq!(fill(&mut rig, notes).0, 0);
-    assert_eq!(fill(&mut rig, terminal).0, HOVER_TINT);
+    assert_eq!(fill(&mut rig, terminal).0, hover_tint);
     let p = centre(&rig, title);
     rig.d.hover(Some(p));
-    assert_eq!((fill(&mut rig, terminal).0, fill(&mut rig, title).0), (0, HOVER_TINT));
+    assert_eq!((fill(&mut rig, terminal).0, fill(&mut rig, title).0), (0, hover_tint));
     rig.d.hover(None);
     assert_eq!(fill(&mut rig, title).0, 0);
     // The accessibility tree has no node for the backdrop.
@@ -468,7 +470,8 @@ fn ov_an_item_dragged_onto_another_cards_preview_moves_there_and_keeps_the_keybo
     let to_work = PreviewAt { owner: backdrop, key: 2, workspace: 12 };
     rig.d.send(UiEvent::PreviewDrag { item: items.overview, over: Some(to_work), at: [200.0, 200.0] });
     rig.pump();
-    assert_eq!(border(&mut rig, work_preview), (TARGET_BORDER, lince_controls::look::ACCENT));
+    let accent = lince_controls::theme::literal(rig.w(), lince_controls::look::ACCENT);
+    assert_eq!(border(&mut rig, work_preview), (TARGET_BORDER, accent));
     assert_eq!(text(&mut rig), "Move Notes to Work · Escape cancels");
     // Near the list's bottom edge the lists scroll by themselves; in the middle they stop.
     let group = 0x4F56_0000_0000_0000 | u64::from(items.overview);

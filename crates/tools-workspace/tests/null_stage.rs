@@ -357,12 +357,13 @@ fn on_a_narrow_output_the_toolbar_opens_what_does_not_fit_from_more_controls() {
     let s = seen.clone();
     wait("the popup opens", || s.lock().unwrap().0 == 1);
     idle(&mut stage, "with the popup open");
-    // The popup above the button, as the Stage places it: its last row is "Zoom in".
+    // The popup above the button, as the Stage places it: its rows are the controls after the two shown.
     let anchor = [more_x as f32, 480.0 - toolbar::PAD - toolbar::CONTROL_H, toolbar::MORE_W, toolbar::CONTROL_H];
     let rows = toolbar::CONTROLS.len() - 2;
     let size = [160.0, rows as f32 * (toolbar::CONTROL_H + 4.0) + 8.0];
     let r = lince_wire::screen::place_popup(anchor, size, [0.0, 0.0, 400.0, 480.0], lince_wire::screen::PopupSide::Above);
-    let zoom_in = [f64::from(r[0] + r[2] * 0.5), f64::from(r[1] + 4.0 + (rows as f32 - 1.0) * (toolbar::CONTROL_H + 4.0) + toolbar::CONTROL_H * 0.5)];
+    let row = toolbar::CONTROLS.iter().position(|(c, _)| *c == toolbar::Control::ZoomIn).expect("Zoom in") - 2;
+    let zoom_in = [f64::from(r[0] + r[2] * 0.5), f64::from(r[1] + 4.0 + row as f32 * (toolbar::CONTROL_H + 4.0) + toolbar::CONTROL_H * 0.5)];
     pointer(&mut stage, zoom_in, &[PointerCtl::Motion]);
     pointer(&mut stage, zoom_in, &PRESS);
     let s = seen.clone();

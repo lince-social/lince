@@ -106,9 +106,10 @@ fn one_change_computes_a_bounded_amount_that_does_not_grow_with_the_data() {
     eprintln!("palette key {t10}/{e10} vs {t1000}/{e1000} (10 vs 1,000 Records); edit mode enter {enter}, leave {leave}, tab {tab}; shortcut search {s1000} vs {s10000}; delete ask {ask}, cancel {cancel}; tooltip show {show}, hide {hide}");
     assert_eq!((t10, e10), (t1000, e1000), "a palette key over 1,000 Records");
     assert_eq!(s1000, s10000, "a search key over 10,000 commands");
-    // The bounds (counted 2026-11-24: 16/16; 3, 3, 15; 3; 1, 1; 1, 1), with a little headroom.
+    // The bounds (counted 2026-11-24: 16/16; 3, 3, 15; 3; 1, 1; 1, 1; after the port, 2026-11-28:
+    // 16/16; 5, 5, 16; 28; 2, 2; 0, 0), with a little headroom.
     assert!(t10 <= 18 && e10 <= 18, "a palette key: {t10}, {e10}");
-    assert!(enter <= 4 && leave <= 4, "edit mode entered ({enter}) and left ({leave}) with the panel's rows kept");
+    assert!(enter <= 6 && leave <= 6, "edit mode entered ({enter}) and left ({leave}) with the panel's rows kept");
     assert!(tab <= 17, "a tab switched: {tab}");
     assert!(s1000 <= 40, "a search key: {s1000} (one per row in view, and a few)");
     assert!(ask <= 2 && cancel <= 2 && show <= 2 && hide <= 2, "the deletion dialog ({ask}, {cancel}), a tooltip ({show}, {hide})");

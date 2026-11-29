@@ -22,6 +22,30 @@ from the design, is in `DECISIONS.md` (B-01 onwards, needs sent to `main`, measu
 | The adapter's answers | `crates/interface/src/adapter/boards.rs`, `adapter/boards/` | round 4: every query, action, write, deletion and fetch of the boards answered in lince-interface (below) |
 | A day for its host | `src/date_picker.rs` (`date_choice`) | round 4 (B-61): Records' creation form's date, through `lince_tool_hosts::DateChoice` |
 
+## Parity round 2 (29 November): the old looks and behaviour
+
+- **The ontology's choosers are the old dropdowns**, thirty a page ("Previous choices", "a–b of N", "Next
+  choices" past thirty): Vocabulary, Concept, Organ (create or adopt into; this Cell's Organ chosen at first),
+  Parent concept, Subject Record, Predicate concept, Object Record ("No object — tag" first), Source Vocabulary,
+  Stable Concept, Record. Records and Organs come from one new query, `BoardQuery::RecordCatalog` ("record
+  catalog", the ontology's sixth subscription; the seventh is unused): every Record by title with `head`,
+  `slug`, `kind`, `permanent` (this Cell's Organ). `CreateLingua`, `Adopt` and `AdoptPackage` carry the chosen
+  Organ (`None`: this Cell's; adapter `organ_or_local`). Each tab's rows in the old order; the lists lost the
+  rebuild's filter; "Inspect content history" asks for the versions; the package fields are the old captioned
+  editors (the knowledge package keeps 120 px of multi-line text, scrolling in its own border).
+- **The calendar**: a row that is not there (the error line, the footer without an Area) takes no gap (a
+  following row keeps its 4 px as top padding, `below`). **The assertion editor**: its suggestions and notice
+  exist only while they show something.
+- **Captures**: `.agents/parity/new/{notifications,ontology,calendar}` match the old; the old notifications were
+  taken with the old harness (`tmp/parity/boards/scripts/old-notifications.sh`). Threads, the call window and
+  the date picker have no old capture (a thread is out of reach in a Record Castle: see the plan's review).
+- **Threads**: the deletion question is the old full-screen modal: `kit::dialog` declares an element covering
+  the output (`World::fill`, modal, the old 50 % scrim, a 400 px card), on the first output's workspace
+  (`kit::follow_shown`, installed by `Boards::install`).
+- **Notifications**: the panel element covers the output and lays its card out 12 px below the top, 16 px from
+  the right, `PanelWidth` wide, ending 8 px above the bell's button (`PANEL_BOTTOM`; the Program's test ties
+  `BELL_BOTTOM` to the bell's pin); only the card takes input, so the card follows the output's height.
+
 ## Round 4 in short (27–28 November)
 
 - **The adapter answers the boards** (B-53–B-60, `crates/interface/src/adapter/boards*`, 1a836e61): every query,

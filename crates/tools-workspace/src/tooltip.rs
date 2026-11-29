@@ -140,7 +140,8 @@ pub fn tooltip(st: Rc<TooltipState>) -> Builder {
             let max = if max > 0.0 { max } else { MAX_WIDTH };
             w.set_layout(root, LayoutStyle { padding: [PAD; 4], max: [max, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
         });
-        w.set_visual(root, Visual { fill: look::SURFACE, border: look::EDGE, border_colour: ACCENT, radius: look::length(lince_controls::theme::Token::TooltipRoundness), shadow: None });
+        // The old tooltip: the panel background ("Panel background"), the accent border.
+        w.set_visual(root, Visual { fill: look::PANEL, border: look::EDGE, border_colour: ACCENT, radius: look::length(lince_controls::theme::Token::TooltipRoundness), shadow: None });
         let text = st.text;
         let l = w.bound_label(root, LayoutStyle::default().w(Sizing::Fill(1.0)), style(), move |w| w.get(text));
         w.semantics(l, Semantics { role: Role::Label, name: Some("Tooltip".into()), ..Default::default() });

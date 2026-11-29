@@ -179,7 +179,9 @@ fn builder(t: Rc<ItemTools>) -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
         let st = &t.controls;
         w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
-        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(12.0).gap(8.0), look::floating_visual());
+        // The old "Item controls" panel: the panel background, a 1 px accent line around it, 8 px
+        // of padding, 4 px between its rows.
+        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(4.0), Visual { fill: look::PANEL, border: 1.0, border_colour: look::ACCENT, radius: 0.0, shadow: None });
         w.semantics(card, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
         // The card is the element's body: in edit mode a press on the title moves the panel.
         look::block_input(w, card);

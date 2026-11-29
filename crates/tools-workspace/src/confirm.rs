@@ -8,7 +8,7 @@
 //! one; the Records are never touched. Program windows in the selection (stage DS-48) are listed by
 //! title and closed with `World::close_windows`: a program may ask to save first.
 
-use lince_controls::look::{self, BODY, INK, MUTED};
+use lince_controls::look::{self, BODY, INK};
 use crate::model::{Model, Op};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -110,16 +110,18 @@ pub fn dialog(model: Rc<Model>, st: Rc<ConfirmState>) -> Builder {
         // The screen behind is dimmed; a press on it does nothing (the dialog is modal).
         w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre));
         w.set_visual(root, Visual { fill: DIM, ..Visual::NONE });
-        let card = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [20.0; 4], ..LayoutStyle::column().w(Sizing::Fill(0.95)).gap(12.0) }, Visual { fill: look::SURFACE, radius: 8.0, ..Visual::NONE });
+        // The old dialog: the panel background, square corners, 16 px of padding, 12 px between
+        // its rows.
+        let card = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [16.0; 4], ..LayoutStyle::column().w(Sizing::Fill(0.95)).gap(12.0) }, Visual { fill: look::PANEL, ..Visual::NONE });
         w.semantics(card, Semantics { role: Role::Window, name: Some("Delete canvas items".into()), ..Default::default() });
         look::block_input(w, card);
         let s = st.clone();
         let t = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(22.0, INK), move |w| w.get(s.pending).map_or_else(|| title(0), |(i, k)| question(i.len(), k.len())).into());
         w.semantics(t, Semantics { role: Role::Label, name: Some("Delete question".into()), ..Default::default() });
-        look::paragraph(w, card, BODY, MUTED, EXPLAIN);
+        look::paragraph(w, card, BODY, INK, EXPLAIN);
         // The windows it closes, by title, while there are some.
         let (s, m) = (st.clone(), model.clone());
-        let line = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, MUTED), move |w| {
+        let line = w.bound_label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), move |w| {
             let windows = w.get(s.pending).map(|(_, k)| k).unwrap_or_default();
             if windows.is_empty() {
                 return std::sync::Arc::from("");

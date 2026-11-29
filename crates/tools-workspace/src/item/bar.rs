@@ -18,17 +18,18 @@ use crate::areas::Areas;
 use crate::edit::Tab;
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, NIL};
-use lince_content::style::{Align, LayoutStyle, Sizing};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{command, layer, ItemId, Placed, PopupSide, Pose, Visible};
 use lince_content::world::{BodyHit, Builder, DeclareAt, World};
-use lince_controls::look::{self, ACCENT, DANGER, SMALL};
+use lince_controls::icon::{self, Icon};
+use lince_controls::look::{self, ACCENT};
 use std::cell::Cell;
 use std::rc::Rc;
 
 /// The element's stored title and the bar's accessible name.
 pub const TITLE: &str = "Item actions";
 /// The bar's box: wide enough for every button; only its card draws and takes presses.
-pub const SIZE: [f32; 2] = [800.0, 36.0];
+pub const SIZE: [f32; 2] = [800.0, 44.0];
 /// Between a program window's top edge and the bar.
 pub const GAP: f32 = 8.0;
 
@@ -162,16 +163,34 @@ pub fn dismissed(w: &mut World, t: &Rc<ItemTools>, popup: ItemId) {
     }
 }
 
-/// A button of the bar: a short caption, its full name as accessible name and tooltip.
-fn button(w: &mut World, parent: NodeIdx, caption: &str, name: &str, colour: u32, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default().pad(4.0), look::text(SMALL, colour), caption);
-    look::make_button(w, n, Some(name.into()), f);
-    look::tip(w, n, name, false);
-    n
+/// A button of the bar: the old selection toolbar's icon button (a 20 px glyph, 6 px of padding),
+/// its full name as accessible name and tooltip.
+fn button(w: &mut World, parent: NodeIdx, glyph: Icon, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    icon::icon_button_sized(w, parent, glyph, name, GLYPH, GLYPH_PAD, f)
 }
 
-fn command_button(w: &mut World, parent: NodeIdx, (caption, name, cmd): (&str, &str, u32), colour: u32) -> NodeIdx {
-    button(w, parent, caption, name, colour, move |w| {
+/// The glyph's side and padding of the bar's icon buttons (the old `IconStyle { size: 20.0,
+/// padding: 6.0 }`).
+pub const GLYPH: f32 = 20.0;
+pub const GLYPH_PAD: f32 = 6.0;
+
+/// The icon of a command button (the old selection toolbar's).
+fn command_icon(cmd: u32) -> Icon {
+    match cmd {
+        command::PIN_TOGGLE => Icon::Pin,
+        command::BRING_TO_FRONT => Icon::BringHere,
+        command::BRING_FORWARD => Icon::Forward,
+        command::SEND_BACKWARD => Icon::Backward,
+        command::SEND_TO_BACK => Icon::Back,
+        command::GROUP => Icon::Group,
+        command::UNGROUP => Icon::Ungroup,
+        command::DETACH => Icon::Detach,
+        _ => Icon::Delete,
+    }
+}
+
+fn command_button(w: &mut World, parent: NodeIdx, (_caption, name, cmd): (&str, &str, u32)) -> NodeIdx {
+    button(w, parent, command_icon(cmd), name, move |w| {
         w.stage_command(cmd);
         // Grouping and ungrouping asked for are a lesson's steps (`World::report_operation`).
         match cmd {
@@ -191,7 +210,9 @@ fn builder(t: Rc<ItemTools>) -> Builder {
             it.body = BodyHit::None;
         }
         w.set_layout(root, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre));
-        let card = w.node(root, NodeKind::Box, LayoutStyle { padding: [2.0, 6.0, 2.0, 6.0], ..LayoutStyle::row().gap(2.0).align(Align::Start, Align::Centre) }, look::floating_visual());
+        // The old selection toolbar: 4 px of padding and between its buttons, the panel
+        // background, a 1 px accent border, square corners.
+        let card = w.node(root, NodeKind::Box, LayoutStyle { padding: [4.0; 4], ..LayoutStyle::row().gap(4.0).align(Align::Start, Align::Centre) }, Visual { fill: look::PANEL, border: 1.0, border_colour: ACCENT, radius: 0.0, shadow: None });
         w.semantics(card, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
         let t = t.clone();
         w.effect(move |w| {
@@ -205,7 +226,7 @@ fn builder(t: Rc<ItemTools>) -> Builder {
 
 fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, several: bool) {
     let tools = t.clone();
-    button(w, card, LAYOUT.0, LAYOUT.1, ACCENT, move |w| controls::open_page(w, &tools, controls::Page::Controls));
+    button(w, card, Icon::Grow, LAYOUT.1, move |w| controls::open_page(w, &tools, controls::Page::Controls));
     // An Area the user drew is configured on the edit panel's Areas tab, which follows the
     // selection; anything else is pinned and ordered here.
     let area = match target {
@@ -214,22 +235,22 @@ fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, seve
     };
     if area {
         let tab = t.panel.tab;
-        button(w, card, AREA.0, AREA.1, ACCENT, move |w| w.set(tab, Tab::Areas));
+        button(w, card, Icon::General, AREA.1, move |w| w.set(tab, Tab::Areas));
     }
     let tools = t.clone();
-    button(w, card, RECORD.0, RECORD.1, ACCENT, move |w| controls::open_page(w, &tools, controls::Page::Record));
+    button(w, card, Icon::Info, RECORD.1, move |w| controls::open_page(w, &tools, controls::Page::Record));
     if !area {
-        command_button(w, card, PIN, ACCENT);
+        command_button(w, card, PIN);
         for b in ORDER {
-            command_button(w, card, b, ACCENT);
+            command_button(w, card, b);
         }
     }
-    command_button(w, card, (look::tr(look::Tr::Delete), look::tr(look::Tr::Delete), DELETE.2), DANGER);
+    command_button(w, card, (look::tr(look::Tr::Delete), look::tr(look::Tr::Delete), DELETE.2));
     if matches!(target, Placed::Item(_)) {
         if several {
-            command_button(w, card, GROUP, ACCENT);
+            command_button(w, card, GROUP);
         }
-        command_button(w, card, UNGROUP, ACCENT);
-        command_button(w, card, DETACH, ACCENT);
+        command_button(w, card, UNGROUP);
+        command_button(w, card, DETACH);
     }
 }

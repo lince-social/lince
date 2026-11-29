@@ -29,6 +29,8 @@ pub const FIELD_NAME: &str = "Operation: enter @slug or /command";
 pub const CATALOGUE: &str = "catalogue: every Record's slug and head";
 /// The field's size (OP6).
 pub const FIELD: [f32; 2] = [520.0, 40.0];
+/// The field's text size (the old editor's 22 px).
+pub const FIELD_TEXT: f32 = 22.0;
 /// `@` suggestions shown (OP13).
 pub const MAX_RECORDS: usize = 6;
 /// The suggestions panel's greatest height (OP18).
@@ -206,7 +208,9 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
         look::edit_body(w, col);
         // The field, and beside it its help's info mark while the tooltip setting is on (OP7).
         let frow = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Start, Align::Centre), Visual::NONE);
-        let f = w.field(frow, LayoutStyle { padding: [10.0, 10.0, 10.0, 10.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(FIELD[1])) }, look::floating_visual(), look::text(16.0, INK), FieldBinding::Local, false);
+        // The old Operation field (`text_editor`): 6 px of padding, 22 px text, the panel
+        // background inside the accent border.
+        let f = w.field(frow, LayoutStyle { padding: [6.0; 4], ..LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(FIELD[1])) }, Visual { fill: look::PANEL, border: look::EDGE, border_colour: ACCENT, radius: look::RADIUS, shadow: None }, look::text(FIELD_TEXT, INK), FieldBinding::Local, false);
         w.semantics(f, Semantics { role: Role::TextInput, name: Some(FIELD_NAME.into()), ..Default::default() });
         if let Some(fs) = w.fields.get_mut(&f) {
             fs.field.max_chars = 1024;
@@ -267,7 +271,8 @@ pub fn palette(model: Rc<Model>, panel: Rc<PanelState>, st: Rc<PaletteState>) ->
                 w.set_visual(panel_node, Visual::NONE);
                 return;
             }
-            w.set_visual(panel_node, Visual { fill: look::SURFACE, border: 1.0, border_colour: ACCENT, radius: 4.0, shadow: None });
+            // The old suggestions popup: the panel background, a 1 px accent border, square corners.
+            w.set_visual(panel_node, Visual { fill: look::PANEL, border: 1.0, border_colour: ACCENT, radius: 0.0, shadow: None });
             let rows_h = (v.len() as f32 * ROW_H).min(PANEL_MAX_H - 30.0);
             let list = w.node(panel_node, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(rows_h)).scroll_y(), Visual::NONE);
             w.semantics(list, Semantics { role: Role::List, name: Some("Operation suggestions".into()), ..Default::default() });

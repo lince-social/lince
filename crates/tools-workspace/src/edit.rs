@@ -13,12 +13,13 @@
 //! that the user typed (the store's filter, a workspace's name) is kept apart from its rows, so
 //! switching tabs loses nothing (DECISIONS.md EL-11).
 
-use lince_controls::look::{self, ACCENT, BODY, BORDER, DANGER, INK, MUTED, SELECTED, SMALL, SURFACE};
+use lince_controls::icon::{self, Icon};
+use lince_controls::look::{self, ACCENT, BODY, DANGER, INK, MUTED, SMALL};
 use crate::model::{Inspect, Model, Setting, Op, StoreGroup};
 use crate::toolbar;
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::{command, ItemId, Mods};
 use lince_content::world::{BodyHit, Builder, World};
@@ -28,8 +29,12 @@ use std::sync::Arc;
 
 /// The panel's standard width (`05am` §6: "a little wider than the current panel").
 pub const WIDTH: f32 = 420.0;
-/// Between the panel's bottom and the top of the Edit toggle.
-pub const GAP: f32 = 8.0;
+/// Between the panel's bottom and the top of the Edit toggle: the old panel ended 64 px above
+/// the output's bottom (`bottom: 64`), 20 px above the toolbar's controls.
+pub const GAP: f32 = 20.0;
+/// The panel frame's padding and the space between its rows (the old panel's).
+pub const FRAME_PAD: f32 = 16.0;
+pub const FRAME_GAP: f32 = 10.0;
 /// What the usable rectangle keeps free below the panel: the gap and the toolbar's control with
 /// the row's bottom padding.
 pub const RESERVE: f32 = GAP + toolbar::CONTROL_H + toolbar::PAD;
@@ -39,6 +44,15 @@ pub const MAX_NAME: usize = 80;
 pub const MAX_FILTER: usize = 200;
 /// Store names are cut at this many characters (EM70).
 pub const NAME_CHARS: usize = 22;
+/// A store entry's miniature, and the sizes of its name and description (the old entry's).
+pub const PREVIEW: [f32; 2] = [72.0, 64.0];
+pub const ENTRY_TITLE: f32 = 16.0;
+pub const ENTRY_TEXT: f32 = 13.0;
+/// Between two tab buttons (the old tab row's gaps).
+pub const TAB_GAP: f32 = 8.0;
+/// A page's heading, a group's heading within it ("Sands", "Castles") and a field's caption.
+pub const PAGE_HEADING: f32 = 22.0;
+pub const GROUP_HEADING: f32 = 18.0;
 /// The selected items the General tab names before "and N more".
 pub const SHOWN: usize = 6;
 /// The button that deletes the selection, through the deletion confirmation (CF2).
@@ -86,7 +100,22 @@ impl Tab {
         }
     }
 
-    /// What the tab shows (the product's tabs are icons; these tabs write their names).
+    /// The tab's icon (the old `edit_mode::control`'s).
+    pub fn icon(self) -> Icon {
+        match self {
+            Tab::General => Icon::General,
+            Tab::Store => Icon::Store,
+            Tab::Customization => Icon::Palette,
+            Tab::Workspaces => Icon::Workspaces,
+            Tab::Information => Icon::Info,
+            Tab::Shortcuts => Icon::Keyboard,
+            Tab::Park => Icon::Park,
+            Tab::Areas => Icon::Circle,
+            Tab::Licenses => Icon::Credits,
+        }
+    }
+
+    /// A short name of the tab, where it is written out.
     pub fn caption(self) -> &'static str {
         match self {
             Tab::Store => "Store",
@@ -162,12 +191,15 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         w.rows.handlers.entry(root).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n: NodeIdx, ks: u32, mods: Mods, repeat: bool| panel_key(w, &s, &m, ks, mods, repeat)));
         // The usable rectangle, less what stays free for the toolbar under it.
         w.set_layout(root, LayoutStyle { padding: [0.0, 0.0, 0.0, RESERVE], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
-        let frame = w.node(root, NodeKind::Box, LayoutStyle { max: [WIDTH, f32::INFINITY], padding: [16.0, 12.0, 16.0, 12.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0) }, Visual { fill: SURFACE, border: 1.0, border_colour: ACCENT, ..Visual::NONE });
+        // The old panel: the panel background ("Panel background"), a 1 px accent border, 16 px of
+        // padding, 10 px between its rows.
+        let frame_layout = |width: f32| LayoutStyle { max: [width, f32::INFINITY], padding: [FRAME_PAD; 4], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(FRAME_GAP) };
+        let frame = w.node(root, NodeKind::Box, frame_layout(WIDTH), Visual { fill: look::PANEL, border: 1.0, border_colour: ACCENT, ..Visual::NONE });
         // Its width is the theme's "Panel width" (420 px by default), followed while it shows.
         w.effect(move |w| {
             let width = lince_controls::theme::number(w, lince_controls::theme::Token::PanelWidth);
             let width = if width > 0.0 { width } else { WIDTH };
-            w.set_layout(frame, LayoutStyle { max: [width, f32::INFINITY], padding: [16.0, 12.0, 16.0, 12.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0) });
+            w.set_layout(frame, frame_layout(width));
         });
         w.semantics(frame, Semantics { role: Role::Group, name: Some("Edit panel".into()), ..Default::default() });
         // The frame is the panel's body in edit mode (stage DS-38): a press between its controls
@@ -175,27 +207,26 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         look::edit_body(w, frame);
         st.frame.set(frame);
         // The title, and "Close edit mode" at the right.
-        let head = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Centre).gap(8.0), Visual::NONE);
-        let title = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), look::tr(look::Tr::Edit));
+        // The old header: at least 32 px high, "Edit" in 14 px interface text.
+        let head = w.node(frame, NodeKind::Box, LayoutStyle { min: [0.0, 32.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Centre).gap(6.0) }, Visual::NONE);
+        let title = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), look::tr(look::Tr::Edit));
         w.semantics(title, Semantics { role: Role::Label, name: Some(look::tr(look::Tr::Edit).into()), ..Default::default() });
-        let close = w.label(head, LayoutStyle::default().pad(4.0), look::text(18.0, INK), "×");
-        look::make_button(w, close, Some(look::tr(look::Tr::CloseEditMode).into()), |w| w.set_edit_mode(false));
-        w.set_navigates(close, true);
-        // The tabs: every name shown, in rows of three, so all are reachable on a narrow output.
-        let strip = w.node(frame, NodeKind::Box, LayoutStyle { dir: Dir::Grid { cols: 3 }, ..LayoutStyle::default() }.w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+        // The tabs: the old row of tab buttons, wrapping, 8 px apart, "Close edit mode" last; each
+        // a box on the panel background with the accent border (the old `edit_mode::control`).
+        let tabs_row = w.node(frame, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(TAB_GAP).align(Align::Start, Align::Start), Visual::NONE);
+        let strip = w.node(tabs_row, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gap(TAB_GAP).align(Align::Start, Align::Centre), Visual::NONE);
         w.semantics(strip, Semantics { role: Role::Group, name: Some("Edit panel tabs".into()), ..Default::default() });
         let mut tabs = Vec::with_capacity(Tab::ALL.len());
         for t in Tab::ALL {
-            let b = w.node(strip, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(32.0)).align(Align::Centre, Align::Centre), Visual::NONE);
-            w.label(b, LayoutStyle::default(), look::text(SMALL, INK), t.caption());
             let s = st.clone();
-            look::make_button(w, b, Some(t.name().into()), move |w| w.set(s.tab, t));
+            let b = icon::icon_button(w, strip, t.icon(), t.name(), move |w| w.set(s.tab, t));
             // A tab only navigates: usable while the tutorial gates the rest (TU26).
             w.set_navigates(b, true);
             let tab = st.tab;
+            // The old tabs looked alike whichever was shown; the shown one says so to assistive
+            // technology.
             w.effect(move |w| {
                 let on = w.get(tab) == t;
-                w.set_visual(b, Visual { fill: if on { SELECTED } else { 0 }, border: 1.0, border_colour: if on { ACCENT } else { BORDER }, radius: 4.0, shadow: None });
                 if let Some(sem) = w.rows.semantics.get_mut(&b) {
                     sem.checked = Some(on);
                 }
@@ -204,6 +235,9 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
             tabs.push((t, b));
         }
         *st.tabs.borrow_mut() = tabs;
+        // "Close edit mode" at the right of the first row, as the old Close tab sat there.
+        let close = icon::icon_button(w, tabs_row, Icon::Close, look::tr(look::Tr::CloseEditMode), |w| w.set_edit_mode(false));
+        w.set_navigates(close, true);
         // The page, scrolling inside the frame. The Shortcuts page is fixed instead, its command
         // list scrolling itself (a virtual list, EL-24), while the panel is tall enough to give
         // the list room; on a shorter one it scrolls like the others, around a list of fixed height.
@@ -278,7 +312,8 @@ fn panel_key(w: &mut World, st: &PanelState, m: &Model, ks: u32, mods: Mods, rep
 pub const SHORTCUTS_FIXED_H: f32 = 800.0;
 
 fn build_page(w: &mut World, page: NodeIdx, t: Tab, m: &Rc<Model>, st: &Rc<PanelState>, fixed: bool, workspace: u8) {
-    look::heading(w, page, t.heading());
+    // The page's heading in 22 px, as the old pages had it.
+    look::label(w, page, PAGE_HEADING, INK, t.heading());
     // A page a lesson's step asks the user to look at (`World::report_operation`).
     match t {
         Tab::Shortcuts => w.report_operation(st.item.get(), "inspect the shortcuts"),
@@ -598,8 +633,7 @@ fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) 
             }
             if many {
                 let st = st2.clone();
-                let rm = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, INK), "×");
-                look::make_button(w, rm, Some(format!("Remove {name_now}").into()), move |w| w.set(st.removing, Some(id)));
+                icon::icon_button(w, row, Icon::Close, &format!("Remove {name_now}"), move |w| w.set(st.removing, Some(id)));
             }
             row
         },
@@ -614,14 +648,12 @@ fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) 
         look::paragraph(w, holder, BODY, INK, &format!("Remove {}? It and its Sands will stay in Trash for {days} days.", r.name));
         let row = look::row(w, holder, 8.0);
         let (m, st) = (m1.clone(), st1.clone());
-        let yes = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, INK), "✓");
-        look::make_button(w, yes, Some(look::tr(look::Tr::TrashWorkspace).into()), move |w| {
+        icon::icon_button(w, row, Icon::Check, look::tr(look::Tr::TrashWorkspace), move |w| {
             w.set(st.removing, None);
             m.push(Op::TrashWorkspace(id));
         });
         let st = st1.clone();
-        let no = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, INK), "×");
-        look::make_button(w, no, Some(look::tr(look::Tr::KeepWorkspace).into()), move |w| w.set(st.removing, None));
+        icon::icon_button(w, row, Icon::Close, look::tr(look::Tr::KeepWorkspace), move |w| w.set(st.removing, None));
     });
     // The trash and its retention (EM55, EM56).
     let m1 = m.clone();
@@ -647,8 +679,7 @@ fn workspaces(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) 
             let row = look::row(w, trash, 8.0);
             look::label(w, row, BODY, MUTED, &format!("{} · {} days left", r.name, r.days_left));
             let m = m1.clone();
-            let b = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, INK), "↺");
-            look::make_button(w, b, Some(format!("Restore {}", r.name).into()), move |_w| m.push(Op::RestoreWorkspace(r.id)));
+            icon::icon_button(w, row, Icon::Reset, &format!("Restore {}", r.name), move |_w| m.push(Op::RestoreWorkspace(r.id)));
         }
     });
 }
@@ -659,9 +690,11 @@ pub fn cut(s: &str, n: usize) -> String {
 }
 
 fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
-    look::label(w, page, SMALL, MUTED, look::tr(look::Tr::Filter));
+    look::label(w, page, BODY, INK, look::tr(look::Tr::Filter));
     let start = st.filter.borrow().clone();
     let f = look::input(w, page, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(6.0), look::tr(look::Tr::FilterSandStore), &start, MAX_FILTER);
+    // The old filter: the panel background with the accent border.
+    w.set_visual(f, Visual { fill: look::PANEL, border: look::EDGE, border_colour: ACCENT, radius: look::RADIUS, shadow: None });
     // The filter is kept for the next time the page is shown (EM72).
     let s = st.clone();
     let filter = w.memo(move |w| {
@@ -682,12 +715,20 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                     if kinds.is_empty() {
                         return;
                     }
-                    look::label(w, section, BODY, INK, title);
+                    look::label(w, section, GROUP_HEADING, INK, title);
                     for k in kinds {
-                        let card = w.node(section, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(2.0), look::control_visual());
-                        w.label(card, LayoutStyle::default(), look::text(BODY, INK), &cut(&k.name, NAME_CHARS));
-                        w.label(card, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, MUTED), &k.description);
-                        w.label(card, LayoutStyle::default(), look::text(SMALL, MUTED), &format!("{} × {}", k.size[0], k.size[1]));
+                        // The old store entry: a row with 10 px of padding and between its parts,
+                        // the accent border; the component's 72 × 64 miniature, then its name in
+                        // bold 16 px, its description in 13 px and its size in 12 px.
+                        let card = w.node(section, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(10.0).gap(10.0).align(Align::Start, Align::Start), Visual { fill: 0, border: look::EDGE, border_colour: ACCENT, radius: look::RADIUS, shadow: None });
+                        let square = k.kind.ends_with(".square");
+                        w.node(card, NodeKind::Box, LayoutStyle::default().fixed(PREVIEW[0], PREVIEW[1]), if square { Visual { fill: look::token(lince_controls::theme::Token::SandBackground), border: 1.0, border_colour: look::token(lince_controls::theme::Token::SandBorder), radius: 0.0, shadow: None } } else { Visual::NONE });
+                        let meta = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+                        let name = cut(&k.name, NAME_CHARS);
+                        let title = w.label(meta, LayoutStyle::default(), look::text(ENTRY_TITLE, INK), &name);
+                        w.set_text_faces(title, Some(Arc::from([(0..name.len(), lince_content::text::face_bits::BOLD)])));
+                        w.label(meta, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(ENTRY_TEXT, INK), &k.description);
+                        w.label(meta, LayoutStyle::default(), look::text(SMALL, INK), &format!("{} × {}", k.size[0], k.size[1]));
                         let (m, kind) = (m1.clone(), k.kind.clone());
                         look::make_button(w, card, Some(k.name.clone()), move |_w| m.push(Op::AddItem { kind: kind.clone() }));
                     }
@@ -697,7 +738,7 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                     if items.is_empty() {
                         return;
                     }
-                    look::label(w, section, BODY, INK, title);
+                    look::label(w, section, GROUP_HEADING, INK, title);
                     for p in items {
                         let card = w.node(section, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(2.0), look::field_visual());
                         look::label(w, card, BODY, INK, &cut(&p.name, NAME_CHARS));

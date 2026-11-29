@@ -393,7 +393,8 @@ fn ov_the_pointer_over_a_button_highlights_it_and_the_backdrop_stays_out_of_the_
     assert_eq!(fill(&mut rig, terminal).0, hover_tint);
     let p = centre(&rig, title);
     rig.d.hover(Some(p));
-    assert_eq!((fill(&mut rig, terminal).0, fill(&mut rig, title).0), (0, hover_tint));
+    // A workspace's row is the old bordered row: the pointer over it changes nothing.
+    assert_eq!((fill(&mut rig, terminal).0, fill(&mut rig, title).0), (0, 0));
     rig.d.hover(None);
     assert_eq!(fill(&mut rig, title).0, 0);
     // The accessibility tree has no node for the backdrop.

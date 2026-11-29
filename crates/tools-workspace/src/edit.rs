@@ -29,12 +29,16 @@ use std::sync::Arc;
 
 /// The panel's standard width (`05am` §6: "a little wider than the current panel").
 pub const WIDTH: f32 = 420.0;
-/// Between the panel's bottom and the top of the Edit toggle: the old panel ended 64 px above
-/// the output's bottom (`bottom: 64`), 20 px above the toolbar's controls.
-pub const GAP: f32 = 20.0;
+/// Between the panel's bottom and the top of the Edit toggle: as the old panel shows at scale 1,
+/// its bottom border 8 px above the toolbar's controls (`.agents/parity/old/square/02`: the
+/// border on row 1027, the controls from row 1036).
+pub const GAP: f32 = 8.0;
 /// The panel frame's padding and the space between its rows (the old panel's).
 pub const FRAME_PAD: f32 = 16.0;
 pub const FRAME_GAP: f32 = 10.0;
+/// What the old scrolling panel kept free at its right for its scroll bar, always: the bar's 6
+/// px and 4 px beside it (`scroll_sand`: padding right = padding + 6 + 4).
+pub const BAR_ROOM: f32 = 10.0;
 /// What the usable rectangle keeps free below the panel: the gap and the toolbar's control with
 /// the row's bottom padding.
 pub const RESERVE: f32 = GAP + toolbar::CONTROL_H + toolbar::PAD;
@@ -155,6 +159,9 @@ pub struct PanelState {
     pub editor: Rc<crate::shortcuts::EditorState>,
     /// Asks the deletion confirmation about these items (set by `Workspace::install`).
     pub asker: RefCell<Option<Asker>>,
+    /// The Sand whose text page the panel shows in place of its tab's page ("Edit text in …" in
+    /// the store's list, the old `EditSand`), until a tab is pressed.
+    pub text_of: Signal<Option<ItemId>>,
 }
 
 /// What asks the deletion confirmation about items (the panel's Remove, CF2).
@@ -162,7 +169,7 @@ pub type Asker = Rc<dyn Fn(&mut World, Vec<ItemId>)>;
 
 impl PanelState {
     pub fn new(w: &mut World) -> PanelState {
-        PanelState { tab: w.signal(Tab::General), filter: RefCell::new(String::new()), removing: w.signal(None), tabs: RefCell::new(Vec::new()), frame: Cell::new(lince_content::rows::NIL), item: Cell::new(0), editor: Rc::new(crate::shortcuts::EditorState::new(w)), asker: RefCell::new(None) }
+        PanelState { tab: w.signal(Tab::General), filter: RefCell::new(String::new()), removing: w.signal(None), tabs: RefCell::new(Vec::new()), frame: Cell::new(lince_content::rows::NIL), item: Cell::new(0), editor: Rc::new(crate::shortcuts::EditorState::new(w)), asker: RefCell::new(None), text_of: w.signal(None) }
     }
 
     /// Asks the deletion confirmation about `items` (CF2: the store's Remove), as the Stage's
@@ -195,7 +202,7 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         w.set_layout(root, LayoutStyle { padding: [0.0, 0.0, 0.0, RESERVE], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)) });
         // The old panel: the panel background ("Panel background"), a 1 px accent border, 16 px of
         // padding, 10 px between its rows.
-        let frame_layout = |width: f32| LayoutStyle { max: [width, f32::INFINITY], padding: [FRAME_PAD; 4], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(FRAME_GAP) };
+        let frame_layout = |width: f32| LayoutStyle { max: [width, f32::INFINITY], padding: [FRAME_PAD, FRAME_PAD, FRAME_PAD + BAR_ROOM, FRAME_PAD], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(FRAME_GAP) };
         let frame = w.node(root, NodeKind::Box, frame_layout(WIDTH), Visual { fill: look::PANEL, border: 1.0, border_colour: ACCENT, ..Visual::NONE });
         // Its width is the theme's "Panel width" (420 px by default), followed while it shows.
         w.effect(move |w| {
@@ -221,7 +228,10 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         let mut tabs = Vec::with_capacity(Tab::ALL.len());
         for t in Tab::ALL {
             let s = st.clone();
-            let b = icon::icon_button(w, strip, t.icon(), t.name(), move |w| w.set(s.tab, t));
+            let b = icon::icon_button(w, strip, t.icon(), t.name(), move |w| {
+                w.set(s.text_of, None);
+                w.set(s.tab, t);
+            });
             // A tab only navigates: usable while the tutorial gates the rest (TU26).
             w.set_navigates(b, true);
             let tab = st.tab;
@@ -264,12 +274,23 @@ pub fn panel(model: Rc<Model>, edit: Signal<bool>, st: Rc<PanelState>, workspace
         w.effect(move |w| {
             let t = w.get(s.tab);
             let fixed = t == Tab::Shortcuts && w.read(tall);
+            let text_of = w.get(s.text_of);
             w.untrack(|w| {
+                // "Edit text in …": the Sand's text page in place of the tab's page.
+                if let Some(sand) = text_of
+                    && let Some(host) = w.ext::<lince_tool_hosts::SandText>()
+                {
+                    let scroll = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+                    let page = w.node(scroll, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 16.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(FRAME_GAP) }, Visual::NONE);
+                    (host.0)(w, page, sand);
+                    return;
+                }
                 let page = if fixed {
                     w.node(body, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 8.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE)
                 } else {
                     let scroll = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
-                    w.node(scroll, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 16.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0) }, Visual::NONE)
+                    // The old page's parts were the panel's rows, 10 px apart.
+                    w.node(scroll, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, 16.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(FRAME_GAP) }, Visual::NONE)
                 };
                 build_page(w, page, t, &m, &s, fixed, workspace);
             });
@@ -771,7 +792,13 @@ fn store(w: &mut World, page: NodeIdx, m: &Rc<Model>, st: &Rc<PanelState>) {
                         if p.has_text {
                             let m = m1.clone();
                             let b = w.label(row, LayoutStyle::default().pad(4.0), look::text(SMALL, ACCENT), "Edit text");
-                            look::make_button(w, b, Some(format!("Edit text in {}", p.name).into()), move |_w| m.push(Op::EditText(p.item)));
+                            // The Sand's text page in the panel, as the old `EditSand` opened it;
+                            // the Program still hears it (the tutorial's "edit a text Sand").
+                            let text_of = st1.text_of;
+                            look::make_button(w, b, Some(format!("Edit text in {}", p.name).into()), move |w| {
+                                m.push(Op::EditText(p.item));
+                                w.set(text_of, Some(p.item));
+                            });
                         }
                         // Through the deletion confirmation, as the Delete key (CF2).
                         let st = st1.clone();

@@ -78,6 +78,7 @@ pub fn panel(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId) {
     }
     let rev: Signal<u32> = w.signal(0);
     let status: Signal<Arc<str>> = w.signal(Arc::from(""));
+    let selected: Signal<usize> = w.signal(0);
     look::label(w, parent, BODY, INK, TITLE);
     let holder = look::column(w, parent, 6.0);
     let store = store.clone();
@@ -85,12 +86,43 @@ pub fn panel(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId) {
         w.with(rev, |_| ());
         w.untrack(|w| {
             if let Some(def) = store.settings(w, item) {
-                build(w, holder, &store, item, &def, rev, status);
+                build(w, holder, &store, item, &def, rev, status, selected);
             }
         });
     });
     look::status(w, parent, "Sand settings status", move |w| w.get(status));
 }
+
+/// The old text page alone ("Text inside this Sand", `sand_text_editor::render`), under
+/// `parent`, for Sand `item`: what the edit panel shows for "Edit text in …". Nothing for an
+/// item that is no Sand.
+pub fn text_page(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId) {
+    if store.settings(w, item).is_none() {
+        return;
+    }
+    let rev: Signal<u32> = w.signal(0);
+    let status: Signal<Arc<str>> = w.signal(Arc::from(""));
+    let selected: Signal<usize> = w.signal(0);
+    let holder = look::column(w, parent, PAGE_GAP);
+    let store = store.clone();
+    w.effect(move |w| {
+        w.with(rev, |_| ());
+        w.untrack(|w| {
+            if let Some(def) = store.settings(w, item) {
+                text_areas(w, holder, &store, item, &def, rev, status, selected, PAGE_TITLE);
+            }
+        });
+    });
+    look::status(w, parent, "Sand text status", move |w| w.get(status));
+}
+
+/// The text page's heading in the edit panel (the old 22 px) and the gap between its rows (the
+/// old panel's 10 px).
+pub const PAGE_TITLE: f32 = 22.0;
+pub const PAGE_GAP: f32 = 10.0;
+
+/// "Selected · " before the chosen area's line, as the old list said it.
+pub const SELECTED: &str = "Selected · ";
 
 /// A text field whose content is applied to the Sand as it is typed.
 #[allow(clippy::too_many_arguments, reason = "one field: where it goes, what it edits, how it starts")]
@@ -115,14 +147,31 @@ fn changing(w: &mut World, parent: NodeIdx, store: &Rc<Store>, item: ItemId, rev
     })
 }
 
-fn build(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &SandDef, rev: Signal<u32>, status: Signal<Arc<str>>) {
+#[allow(clippy::too_many_arguments, reason = "the Sand's rows: where they go, what they edit, the panel's signals")]
+fn build(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &SandDef, rev: Signal<u32>, status: Signal<Arc<str>>, selected: Signal<usize>) {
     // A Square's name and events.
     typed(w, holder, store, item, NAME, &def.name, MAX_NAME_BYTES, |d, t| d.name = sand::name(t));
     typed(w, holder, store, item, EVENT, &def.event, MAX_NAME_BYTES, |d, t| d.event = sand::name(t));
     typed(w, holder, store, item, TOGGLES, &def.toggles, MAX_NAME_BYTES, |d, t| d.toggles = sand::name(t));
     changing(w, holder, store, item, rev, if def.hover { "Hover events: on" } else { "Hover events: off" }, |d| d.hover = !d.hover);
     // Its text areas.
-    look::label(w, holder, BODY, INK, TEXT_TITLE);
+    text_areas(w, holder, store, item, def, rev, status, selected, BODY);
+    // "Reset": the settings the Sand was declared with, its text as it is (S28).
+    let s = store.clone();
+    look::button(w, holder, look::tr_text(RESET), move |w| {
+        s.reset(w, item);
+        w.set(status, Arc::from(""));
+        mark(w, rev);
+    });
+}
+
+/// "Text inside this Sand", the old text page: the two adding buttons, then each area as a
+/// button that chooses it ("Selected · Static text 1: …" for the chosen one), then the chosen
+/// area's settings — its text, wrapping and overflow, its place and size — and "Remove text
+/// area". The first area is chosen at first; a new one is chosen as it is added.
+#[allow(clippy::too_many_arguments, reason = "the text page's rows: where they go, what they edit, the panel's signals")]
+fn text_areas(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &SandDef, rev: Signal<u32>, status: Signal<Arc<str>>, selected: Signal<usize>, title: f32) {
+    look::label(w, holder, title, INK, TEXT_TITLE);
     look::paragraph(w, holder, SMALL, MUTED, TEXT_NOTE);
     let add = look::row(w, holder, 8.0);
     // The old text page's icon buttons: Text and Editable text.
@@ -143,13 +192,27 @@ fn build(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &
                 }
                 d.areas.push(area);
             });
+            // The new area is the chosen one.
+            let last = store.settings(w, item).map_or(0, |d| d.areas.len().saturating_sub(1));
+            w.set(selected, last);
             w.set(status, Arc::from(""));
             mark(w, rev);
         });
     }
+    // Each area, as a button that chooses it.
+    let chosen = w.peek(selected).unwrap_or(0).min(def.areas.len().saturating_sub(1));
     for (k, area) in def.areas.iter().enumerate() {
+        let line = format!("{}{}", if k == chosen { SELECTED } else { "" }, area_line(k, area).replace('\n', " "));
+        look::button(w, holder, &line, move |w| {
+            if w.peek(selected) != Some(k) {
+                w.set(selected, k);
+                mark(w, rev);
+            }
+        });
+    }
+    // The chosen area's settings.
+    if let Some((k, area)) = def.areas.iter().enumerate().nth(chosen) {
         let section = look::column(w, holder, 4.0);
-        look::label(w, section, SMALL, INK, &area_line(k, area));
         let toggles = look::row(w, section, 8.0);
         changing(w, toggles, store, item, rev, if area.wrap { "Wrap text: on" } else { "Wrap text: off" }, move |d| {
             if let Some(a) = d.areas.get_mut(k) {
@@ -214,16 +277,11 @@ fn build(w: &mut World, holder: NodeIdx, store: &Rc<Store>, item: ItemId, def: &
                     d.areas.remove(k);
                 }
             });
+            // The first area is the chosen one again, as the old page chose it.
+            w.set(selected, 0);
             mark(w, rev);
         });
     }
-    // "Reset": the settings the Sand was declared with, its text as it is (S28).
-    let s = store.clone();
-    look::button(w, holder, look::tr_text(RESET), move |w| {
-        s.reset(w, item);
-        w.set(status, Arc::from(""));
-        mark(w, rev);
-    });
 }
 
 #[cfg(test)]

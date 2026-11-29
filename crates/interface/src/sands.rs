@@ -150,6 +150,9 @@ pub fn install(w: &mut World, assets: std::path::PathBuf) -> Rc<Installed> {
     // the selected element (nothing for an element that is no Sand).
     let squares = installed.sands.squares().clone();
     w.set_ext(Rc::new(lince_tool_hosts::SandSettings(Rc::new(move |w: &mut World, parent: NodeIdx, item: ItemId| lince_tools_sands::settings::panel(w, parent, &squares, item)))));
+    // Its text page alone, for the edit panel's "Edit text in …".
+    let squares = installed.sands.squares().clone();
+    w.set_ext(Rc::new(lince_tool_hosts::SandText(Rc::new(move |w: &mut World, parent: NodeIdx, item: ItemId| lince_tools_sands::settings::text_page(w, parent, &squares, item)))));
     let root = w.rt.root();
     let place = w.rt.event_name(drop::PLACE_DROPPED);
     let open = w.rt.event_name(media::OPEN_IN_BROWSER);

@@ -475,6 +475,12 @@ pub type ForItem = dyn Fn(&mut World, NodeIdx, lince_content::vocab::ItemId);
 #[derive(Clone)]
 pub struct SandSettings(pub Rc<ForItem>);
 
+/// A Sand's text page alone ("Text inside this Sand": its text areas, the Sands'
+/// `settings::text_page`), hosted by the edit panel when "Edit text in …" is pressed in its
+/// store's "In this workspace" list: `(world, parent, item)`; nothing when `item` is no Sand.
+#[derive(Clone)]
+pub struct SandText(pub Rc<ForItem>);
+
 /// The uid of the Record attached to an element or a window, tracked (`None`: none attached).
 pub type AttachedRecord = dyn Fn(&mut World, lince_content::vocab::Placed) -> Option<Arc<str>>;
 /// Attaches the Record a typed uid names to an element or a window; `Err` says why not.

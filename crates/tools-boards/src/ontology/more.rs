@@ -110,7 +110,7 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         w.untrack(|w| ask(w, pubs, l.map(|lingua| BoardQuery::Publications { lingua }), &["revision", "visibility"]));
     });
     let newest_active = move |w: &mut World| -> Option<RecordId> { w.untrack(|w| rows(w, pubs)).into_iter().find(|r| &*w.untrack(|w| t(w, *r, "visibility")) == "active") };
-    let row = kit::row(w, body, 6.0);
+    let row = crate::ontology::panel_row(w, body);
     let o2 = o.clone();
     kit::button(w, row, "Publish selected", move |w| {
         let Some(l) = w.peek(o2.st.lingua).flatten() else { return say(w, &o2, CHOOSE_LINGUA) };
@@ -143,7 +143,7 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         None => say(w, &o2, CHOOSE_PUBLISHED),
     });
     // Up to 30 publications, each inspectable (O28).
-    let list = kit::row(w, body, 6.0);
+    let list = crate::ontology::panel_row(w, body);
     w.semantics(list, Semantics { role: Role::Group, name: Some("Publications".into()), ..Default::default() });
     w.effect(move |w| {
         for p in rows(w, pubs).into_iter().take(30) {
@@ -159,7 +159,7 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         fs.field.max_chars = PACKAGE_TYPED;
     }
     let package = move |w: &World| -> Option<Arc<str>> { w.field_text(field).map(str::trim).filter(|p| !p.is_empty()).map(Arc::from) };
-    let acts = kit::row(w, body, 6.0);
+    let acts = crate::ontology::panel_row(w, body);
     let o2 = o.clone();
     kit::button(w, acts, "Inspect pasted package", move |w| match package(w) {
         Some(p) => ask(w, inspect, Some(BoardQuery::Inspect(Inspect::Package { package: p })), &INSPECT_FIELDS),
@@ -213,8 +213,8 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
 pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, lang: NodeIdx, definition: NodeIdx) {
     let inspect = w.own_sub();
     w.on_cleanup(move |w| crate::threads::unsubscribe(w, inspect));
-    let ctx = kit::row(w, body, 6.0);
-    let context = kit::input(w, ctx, "Terminology context", 64);
+    let ctx = crate::ontology::panel_row(w, body);
+    let context = crate::ontology::field(w, ctx, "Terminology context", 64);
     let o2 = o.clone();
     kit::button(w, ctx, "Use context", move |w| {
         let c = kit::field_text(w, context);
@@ -234,8 +234,8 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
             }
         }
     });
-    kit::label(w, body, 12.0, kit::MUTED, kit::tr(kit::Tr::VocabularyLanguageHelp));
-    let acts = kit::row(w, body, 6.0);
+    kit::label(w, body, 12.0, kit::INK, kit::tr(kit::Tr::VocabularyLanguageHelp));
+    let acts = crate::ontology::panel_row(w, body);
     let concept = |w: &World, o: &O| w.peek(o.st.concept).flatten();
     let o2 = o.clone();
     kit::button(w, acts, kit::tr(kit::Tr::CreateMeaning), move |w| {
@@ -264,7 +264,7 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
         o2.outbox.send(w, Action::SetLanguage { language: lg.as_str().into() });
         say(w, &o2, "Saved");
     });
-    let choices = kit::row(w, body, 6.0);
+    let choices = crate::ontology::panel_row(w, body);
     let o2 = o.clone();
     kit::button(w, choices, kit::tr(kit::Tr::UseContextWording), move |w| match (concept(w, &o2), w.peek(o2.st.term).flatten()) {
         (Some(c), Some(tm)) => {
@@ -293,7 +293,7 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
             None => say(w, &o2, "Choose a shared source term to hide or show"),
         });
     }
-    let resets = kit::row(w, body, 6.0);
+    let resets = crate::ontology::panel_row(w, body);
     let o2 = o.clone();
     kit::button(w, resets, kit::tr(kit::Tr::OriginalWording), move |w| match concept(w, &o2) {
         Some(c) => {
@@ -339,7 +339,7 @@ pub(super) fn features(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         });
     }
     result(w, body, inspect, "Feature");
-    let acts = kit::row(w, body, 6.0);
+    let acts = crate::ontology::panel_row(w, body);
     for (label, enabled, write) in [("Preview accepting this meaning", true, false), ("Preview writing this meaning", true, true), ("Preview removing this meaning", false, false)] {
         let o2 = o.clone();
         kit::button(w, acts, label, move |w| {

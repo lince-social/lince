@@ -17,10 +17,11 @@ use crate::kit;
 use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{EventName, Memo, RtExt, ScopeId, Signal};
-use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{rgba, Align, Dir, LayoutStyle, Sizing, Visual};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::style::{Align, Dir, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::world::{BodyHit, World};
+use lince_controls::icon::{self, Icon};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -310,7 +311,7 @@ fn seen_slot(w: &mut World, parent: NodeIdx, log: &Rc<Log>, record: impl Fn(&mut
         let n = record(w).map_or(1, |r| log.occurrences(w, r));
         if n > 1 {
             let s = format!("Seen {n} times");
-            kit::label(w, slot, 11.0, kit::MUTED, &s);
+            kit::label(w, slot, 11.0, kit::INK, &s);
         }
     });
 }
@@ -320,14 +321,34 @@ fn seen_slot(w: &mut World, parent: NodeIdx, log: &Rc<Log>, record: impl Fn(&mut
 fn open_information(w: &mut World, parent: NodeIdx, log: &Rc<Log>) {
     let l = log.clone();
     let from = w.current_scope();
-    kit::button(w, parent, kit::tr(kit::Tr::OpenInformation), move |w| {
+    information_button(w, parent, kit::tr(kit::Tr::OpenInformation), move |w| {
         w.emit(from, l.open_information, Rc::new(()));
         l.close(w, false);
     });
 }
 
-fn card_visual() -> Visual {
-    Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None }
+/// "Open Information", as the product's: a bordered button on the panel background, 10 × 7 px
+/// padding, a 15 px label.
+fn information_button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, kit::pad_xy(LayoutStyle::row().align(Align::Start, Align::Centre), 10.0, 7.0), Visual { fill: kit::BACKGROUND, ..kit::button_visual() });
+    w.label(b, LayoutStyle::default(), kit::text(15.0, kit::INK), s);
+    lince_controls::look::make_button(w, b, Some(s.into()), f);
+    b
+}
+
+/// A control of the notifications (close, delete, delete all), as the product's: an icon button,
+/// named and tooltipped by `s`.
+fn control(w: &mut World, parent: NodeIdx, icon: Icon, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    icon::icon_button(w, parent, icon, s, f)
+}
+
+/// A card of the panel or a toast: the message and what goes under it in a column, the card's
+/// control at its end, 8 px apart, 12 px padding. Returns the card and its column.
+fn card_box(w: &mut World, parent: NodeIdx, owned: bool) -> (NodeIdx, NodeIdx) {
+    let l = LayoutStyle::row().w(Sizing::Fill(1.0)).pad(12.0).gap(8.0);
+    let c = if owned { w.owner_node(parent, NodeKind::Box, l, kit::card_visual()) } else { w.node(parent, NodeKind::Box, l, kit::card_visual()) };
+    let col = w.node(c, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    (c, col)
 }
 
 /// Escape (with the keyboard on a control of the panel) closes it and gives the keyboard back to
@@ -351,20 +372,17 @@ fn escape_closes(w: &mut World, n: NodeIdx, log: &Rc<Log>) {
 /// count, the badge on its top-right corner.
 pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
     w.set_layout(root, LayoutStyle { dir: Dir::Free, size: [Sizing::Fixed(48.0), Sizing::Fixed(48.0)], ..Default::default() });
-    let mut bl = LayoutStyle::column().fixed(40.0, 40.0).align(Align::Centre, Align::Centre).gap(1.0);
-    bl.free_pos = [0.0, 8.0];
-    let b = w.node(root, NodeKind::Box, bl, Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::BORDER, radius: 8.0, shadow: None });
-    // The icon: a dome, its rim and the clapper.
-    w.node(b, NodeKind::Box, LayoutStyle::default().fixed(16.0, 13.0), Visual { fill: kit::INK, radius: 7.0, ..Visual::NONE });
-    w.node(b, NodeKind::Box, LayoutStyle::default().fixed(22.0, 3.0), Visual { fill: kit::INK, radius: 1.5, ..Visual::NONE });
-    w.node(b, NodeKind::Box, LayoutStyle::default().fixed(6.0, 4.0), Visual { fill: kit::INK, radius: 2.0, ..Visual::NONE });
+    // The product's bell: the toolbar's icon button (the bell icon), level with the toolbar's
+    // controls.
+    let mut hl = LayoutStyle::row();
+    hl.free_pos = [0.0, 8.0];
+    let holder = w.node(root, NodeKind::Box, hl, Visual::NONE);
     let l = log.clone();
-    w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, node| {
+    let item = Some(w.rows.item[root as usize]);
+    let b = icon::icon_button(w, holder, Icon::Bell, kit::tr(kit::Tr::Notifications), move |w| {
         let op = if w.peek(l.panel_open).unwrap_or(false) { OP_CLOSE } else { OP_OPEN };
-        let item = Some(w.rows.item[node as usize]);
         operation(w, item, op, |w| l.toggle(w));
-    })));
-    w.rows.handlers.entry(b).or_default().focusable = true;
+    });
     let l = log.clone();
     w.effect(move |w| {
         let n = w.read(l.rows).1.len();
@@ -373,11 +391,12 @@ pub(crate) fn bell(w: &mut World, root: NodeIdx, log: &Rc<Log>) {
     });
     log.bell.set(Some(b));
     // The badge: every kept notice, not unread ones (N3, N4); clicks pass through it to the bell.
+    // A circle half the button's size on the button's top-right corner.
     let mut gl = LayoutStyle::column().fixed(20.0, 20.0).align(Align::Centre, Align::Centre);
-    gl.free_pos = [28.0, 0.0];
+    gl.free_pos = [20.0, 8.0];
     let badge = w.node(root, NodeKind::Box, gl, Visual::NONE);
     let l = log.clone();
-    w.bound_label(badge, LayoutStyle::default(), kit::text(11.0, kit::SURFACE), move |w| {
+    w.bound_label(badge, LayoutStyle::default(), kit::text(11.0, kit::BACKGROUND), move |w| {
         let n = w.read(l.rows).1.len();
         if n == 0 { Arc::from("") } else { Arc::from(n.to_string()) }
     });
@@ -405,17 +424,17 @@ pub(crate) fn panel(w: &mut World, item: lince_content::vocab::ItemId, root: Nod
         // Open, it holds the keyboard until Escape: Tab stays inside it (N9; Content's C-115,
         // main's one-off, round 8).
         w.keep_tab(item, open);
-        w.set_visual(root, if open { Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::ACCENT, radius: 8.0, shadow: Some(([0.0, 4.0, 12.0, 0.0], rgba(0, 0, 0, 70))) } } else { Visual::NONE });
+        w.set_visual(root, if open { kit::card_visual() } else { Visual::NONE });
         if !open {
             l.panel_close.set(None);
             return;
         }
         let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(16.0).gap(10.0), Visual::NONE);
-        let head = kit::row(w, col, 8.0);
+        let head = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).align(Align::Start, Align::Centre), Visual::NONE);
         let t = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), kit::tr(kit::Tr::Notifications));
         w.semantics(t, Semantics { role: Role::Label, name: Some(kit::tr(kit::Tr::Notifications).into()), ..Default::default() });
         let l2 = l.clone();
-        let close = kit::button(w, head, kit::tr(kit::Tr::CloseNotifications), move |w| operation(w, Some(item), OP_CLOSE, |w| l2.close(w, true)));
+        let close = control(w, head, Icon::Close, kit::tr(kit::Tr::CloseNotifications), move |w| operation(w, Some(item), OP_CLOSE, |w| l2.close(w, true)));
         escape_closes(w, close, &l);
         l.panel_close.set(Some(close));
         panel_content(w, col, &l);
@@ -435,7 +454,7 @@ fn panel_content(w: &mut World, col: NodeIdx, log: &Rc<Log>) {
             return;
         }
         let l2 = l.clone();
-        let all = kit::button(w, slot, kit::tr(kit::Tr::DeleteNotifications), move |w| {
+        let all = control(w, slot, Icon::Delete, kit::tr(kit::Tr::DeleteNotifications), move |w| {
             let item = l2.panel_item.get();
             operation(w, item, OP_DELETE_ALL, |w| l2.delete_all(w));
         });
@@ -466,11 +485,9 @@ fn newest_first(w: &mut World, log: &Log, index: Signal<u32>) -> Option<(RowKey,
 /// A card of the panel (N15–N19).
 fn card(w: &mut World, list: NodeIdx, index: Signal<u32>, log: &Rc<Log>) -> NodeIdx {
     let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(0.0), Visual::NONE);
-    let mut cl = LayoutStyle::column().w(Sizing::Fill(1.0)).pad(12.0).gap(8.0);
-    cl.padding[3] = 12.0;
-    let c = w.node(row, NodeKind::Box, cl, card_visual());
-    // A gap under each card.
-    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(8.0)), Visual::NONE);
+    let (card, c) = card_box(w, row, false);
+    // The panel's 10 px between cards.
+    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(10.0)), Visual::NONE);
     let l = log.clone();
     let msg = w.bound_label(c, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(15.0, kit::INK), move |w| match newest_first(w, &l, index) {
         Some((_, r)) => l.text_of(w, r, l.fields.message),
@@ -486,14 +503,14 @@ fn card(w: &mut World, list: NodeIdx, index: Signal<u32>, log: &Rc<Log>) -> Node
         if &*source == UPDATE_SOURCE {
             open_information(w, slot, &l);
         } else {
-            let a = w.label(slot, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::MUTED), advice(&source, &message));
+            let a = w.label(slot, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), advice(&source, &message));
             w.semantics(a, Semantics { role: Role::Label, ..Default::default() });
         }
     });
     let l = log.clone();
     seen_slot(w, c, log, move |w| newest_first(w, &l, index).map(|x| x.1));
     let l = log.clone();
-    let del = kit::button(w, c, kit::tr(kit::Tr::DeleteNotification), move |w| {
+    let del = control(w, card, Icon::Delete, kit::tr(kit::Tr::DeleteNotification), move |w| {
         if let Some((k, r)) = w.untrack(|w| newest_first(w, &l, index)) {
             let item = l.panel_item.get();
             operation(w, item, OP_DELETE, |w| l.delete(w, k, r));
@@ -535,7 +552,7 @@ pub(crate) fn toasts(w: &mut World, item: lince_content::vocab::ItemId, root: No
 /// the second occurrence, and "Close notification toast". A repeat re-uses it: only its count
 /// changes, and it moves to the bottom (N28).
 fn toast(w: &mut World, parent: NodeIdx, key: RowKey, log: &Rc<Log>) -> NodeIdx {
-    let b = w.owner_node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(12.0).gap(8.0), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::ACCENT, radius: 8.0, shadow: Some(([0.0, 3.0, 10.0, 0.0], rgba(0, 0, 0, 60))) });
+    let (card, b) = card_box(w, parent, true);
     let sub = log.sub;
     let record = move |w: &mut World| -> Option<RecordId> { w.store.subs.get(&sub).map(|s| s.records.get(&key).copied().unwrap_or(key)) };
     let r = record(w).unwrap_or(key);
@@ -548,15 +565,15 @@ fn toast(w: &mut World, parent: NodeIdx, key: RowKey, log: &Rc<Log>) -> NodeIdx 
     }
     seen_slot(w, b, log, move |_| Some(r));
     let l = log.clone();
-    kit::button(w, b, kit::tr(kit::Tr::CloseToast), move |w| {
+    control(w, card, Icon::Close, kit::tr(kit::Tr::CloseToast), move |w| {
         let item = l.toasts_item.get();
-        operation(w, item, OP_CLOSE_TOAST, |w| l.close_toast(w, key, Some(b)));
+        operation(w, item, OP_CLOSE_TOAST, |w| l.close_toast(w, key, Some(card)));
     });
     // A polite live region named by its message: assistive technology announces it (N31).
     let l = log.clone();
     w.effect(move |w| {
         let m = l.text_of(w, r, l.fields.message);
-        w.semantics(b, Semantics { role: Role::Group, name: Some(m), live: Some(Live::Polite), ..Default::default() });
+        w.semantics(card, Semantics { role: Role::Group, name: Some(m), live: Some(Live::Polite), ..Default::default() });
     });
-    b
+    card
 }

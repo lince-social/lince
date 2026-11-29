@@ -20,8 +20,11 @@ use lince_content::world::{Stroke, World};
 use std::cell::Cell;
 use std::rc::Rc;
 
-/// A row's height in the list, logical px (the list's `row_h`).
-pub(super) const ROW_H: f32 = 40.0;
+/// A row's height in the list, logical px (the list's `row_h`): the product's 36 px row and the 6 px
+/// under it.
+pub(super) const ROW_H: f32 = 42.0;
+/// The space under each row, inside its height.
+pub(super) const ROW_GAP: f32 = 6.0;
 /// The travel after which a held press drags its row (A30), in the item's units.
 const TRAVEL: f32 = 5.0;
 /// The drop line's width (A30).
@@ -146,7 +149,8 @@ pub(super) fn install(w: &mut World, row: NodeIdx, handles: &[NodeIdx], index: S
         let strokes: Rc<[Stroke]> = match w.read(mine) {
             Some(after) if w.rows.is_live(row) => {
                 let width = w.rows.lbox[row as usize].w;
-                let y = if after { ROW_H - LINE * 0.5 } else { LINE * 0.5 };
+                // The row's top or bottom edge, as the product's 3 px accent border.
+                let y = if after { ROW_H - ROW_GAP - LINE * 0.5 } else { LINE * 0.5 };
                 Rc::from(vec![Stroke { a: [0.0, y], b: [width, y], width: LINE, colour: crate::kit::ACCENT }])
             }
             _ => Rc::from(Vec::new()),
@@ -164,8 +168,8 @@ mod tests {
     #[test]
     fn the_pointer_names_the_row_under_it_and_its_half() {
         assert_eq!(target_at(0.0, 3), Some((0, false)));
-        assert_eq!(target_at(19.9, 3), Some((0, false)));
-        assert_eq!(target_at(20.0, 3), Some((0, true)));
+        assert_eq!(target_at(ROW_H * 0.5 - 0.1, 3), Some((0, false)));
+        assert_eq!(target_at(ROW_H * 0.5, 3), Some((0, true)));
         assert_eq!(target_at(85.0, 3), Some((2, false)));
         // Above the first row and below the last: the ends.
         assert_eq!(target_at(-30.0, 3), Some((0, false)));

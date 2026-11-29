@@ -21,7 +21,7 @@ use crate::outbox::{Action, Outbox, Outcome};
 use lince_content::bus::{FieldId, RecordId, Request, RowKey, SubDemand, SubId};
 use lince_content::reactive::{Memo, RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::Mods;
 use lince_content::world::World;
@@ -399,13 +399,17 @@ fn read_only(w: &mut World, col: NodeIdx, st: &Rc<State>) {
 
 /// The chip box, the input, the suggestions and the notice (E5–E8).
 fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
-    let bx = w.node(col, NodeKind::Box, LayoutStyle { min: [0.0, 36.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(4.0) }, Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None });
-    let chips = w.node(bx, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    // The product's flow: a 1 px accent outline with 6 px corners and no fill, 4 px padding.
+    // The chips and the input flow in one wrapping row, 4 px apart, centred on each line.
+    let bx = w.node(col, NodeKind::Box, LayoutStyle { min: [0.0, 36.0], ..LayoutStyle::wrap().w(Sizing::Fill(1.0)).pad(4.0).gaps(4.0, 4.0).align(Align::Start, Align::Centre) }, Visual { fill: 0, border: 1.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None });
+    let chips = bx;
+    let tail = Rc::new(std::cell::Cell::new(None));
     let s = st.clone();
     let s2 = st.clone();
-    kit::keyed(
+    kit::keyed_before(
         w,
         chips,
+        tail.clone(),
         move |w| match &s.src {
             Src::Saved(sv) => {
                 let mut v: Vec<Chip> = w.read(sv.rows).into_iter().map(|(k, _)| Chip::Row(k)).collect();
@@ -416,15 +420,16 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
         },
         move |w, parent, chip| chip_rows(w, parent, chip, &s2),
     );
-    // The input, always last (E5, E6): at least 100 × 28, as tall as its text, never scrolling;
-    // it takes line breaks — pasted, or typed with Shift+Enter — and a line break separates
-    // assertions as a comma does.
-    let input = w.field(bx, LayoutStyle { min: [100.0, 28.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0) }, Visual::NONE, kit::text(16.0, kit::INK), lince_content::world::FieldBinding::Local, true);
+    // The input, always last (E5, E6): at least 100 × 28, taking the rest of its line, as tall as
+    // its text, never scrolling; it takes line breaks — pasted, or typed with Shift+Enter — and a
+    // line break separates assertions as a comma does.
+    let input = w.field(bx, LayoutStyle { min: [100.0, 28.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(3.0) }, Visual::NONE, kit::text(16.0, kit::INK), lince_content::world::FieldBinding::Local, true);
     w.semantics(input, Semantics { role: Role::TextInput, name: Some("Assertions".into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&input) {
         fs.field.max_chars = INPUT_MAX;
     }
     st.input.set(input);
+    tail.set(Some(input));
     let s = st.clone();
     kit::on_submit(w, input, move |w| add(w, &s));
     let s = st.clone();
@@ -464,16 +469,19 @@ fn body(w: &mut World, col: NodeIdx, st: &Rc<State>) {
     // The suggestions, then the notice line (E8).
     suggestions(w, col, st);
     let s = st.clone();
-    let note = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::DANGER), move |w| w.get(s.notice));
+    let note = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), move |w| w.get(s.notice));
     w.semantics(note, Semantics { role: Role::Label, name: Some("notice".into()), ..Default::default() });
 }
 
-/// One chip (E9, E13, E14): its text and, for a confirmed assertion or a draft's, "×" ("Remove
-/// this assertion"). Its text follows its cells: a renamed target updates it in place (E11).
+/// One chip (E9, E13, E14), as the product's: its 16 px text and, for a confirmed assertion or a
+/// draft's, "×" ("Remove this assertion"), 3 px apart, 5 × 2 px padding. Its 1 px outline with
+/// 6 px corners and its "×" show while the pointer is over it or the keyboard is on its "×". Its
+/// text follows its cells: a renamed target updates it in place (E11).
 fn chip_rows(w: &mut World, parent: NodeIdx, chip: Chip, st: &Rc<State>) -> NodeIdx {
-    let row = w.owner_node(parent, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).pad(2.0), Visual { fill: kit::PANEL, radius: 6.0, ..Visual::NONE });
+    let rest = Visual { fill: 0, border: 1.0, border_colour: 0, radius: 6.0, shadow: None };
+    let row = w.owner_node(parent, NodeKind::Box, LayoutStyle { padding: [5.0, 2.0, 5.0, 2.0], ..LayoutStyle::row().gap(3.0).align(Align::Start, Align::Centre) }, rest);
     let s = st.clone();
-    let t = w.bound_label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(16.0, kit::INK), move |w| match (chip, &s.src) {
+    let t = w.bound_label(row, LayoutStyle::default(), kit::text(16.0, kit::INK), move |w| match (chip, &s.src) {
         (Chip::Row(k), Src::Saved(sv)) => {
             let r = w.store.subs.get(&sv.sub).and_then(|x| x.records.get(&k).copied()).unwrap_or(k);
             s.row_text(w, r).into()
@@ -484,9 +492,18 @@ fn chip_rows(w: &mut World, parent: NodeIdx, chip: Chip, st: &Rc<State>) -> Node
     });
     w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
     if matches!(chip, Chip::Row(_) | Chip::Draft(_)) {
+        let (over_chip, over_x) = (w.signal(false), w.signal(false));
+        let x = w.node(row, NodeKind::Box, LayoutStyle::default().fixed(20.0, 24.0).align(Align::Centre, Align::Centre), Visual::NONE);
+        let active = w.memo(move |w| w.get(over_chip) || w.get(over_x) || w.focus_tracked() == Some(x));
+        w.bound_label(x, LayoutStyle::default(), kit::text(16.0, kit::INK), move |w| Arc::from(if w.read(active) { "×" } else { "" }));
         let s = st.clone();
-        let x = kit::button(w, row, "×", move |w| remove(w, &s, chip));
-        w.semantics(x, Semantics { role: Role::Button, name: Some("Remove this assertion".into()), ..Default::default() });
+        lince_controls::look::make_button(w, x, Some("Remove this assertion".into()), move |w| remove(w, &s, chip));
+        w.on_hover(row, move |w, _, on| w.set(over_chip, on));
+        w.on_hover(x, move |w, _, on| w.set(over_x, on));
+        w.effect(move |w| {
+            let on = w.read(active);
+            w.set_visual(row, Visual { border_colour: if on { kit::ACCENT } else { 0 }, ..rest });
+        });
         // E41: with the keyboard on a chip, Ctrl+Z undoes and Ctrl+Shift+Z redoes.
         let s = st.clone();
         w.rows.handlers.entry(x).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods, _r| undo_key(w, &s, ks, mods)));
@@ -841,20 +858,21 @@ fn completion_key(w: &mut World, st: &Rc<State>, _n: NodeIdx, ks: u32, mods: Mod
     }
 }
 
-/// The completion list (E26, E27, E30): at most 12 buttons, the highlighted one on the accent
-/// background; a click takes any.
+/// The completion list (E26, E27, E30): at most 12 buttons, as the product's: full width, at
+/// least 28 px tall, 4 px padding, a 14 px label, the highlighted one on the accent; at most
+/// 220 px tall, scrolling. A click takes any.
 fn suggestions(w: &mut World, col: NodeIdx, st: &Rc<State>) {
-    let slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    let slot = w.node(col, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 220.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y() }, Visual::NONE);
     let s = st.clone();
     w.effect(move |w| {
         let opts = options(w, &s);
         let hl = w.get(s.highlight) as usize;
         for (i, (label, _)) in opts.into_iter().enumerate() {
             let s2 = s.clone();
-            let b = kit::button(w, slot, &label, move |w| take(w, &s2, i));
-            if i == hl {
-                w.set_visual(b, Visual { fill: kit::SELECTED, radius: 4.0, ..Visual::NONE });
-            }
+            let fill = if i == hl { kit::ACCENT } else { 0 };
+            let b = w.node(slot, NodeKind::Box, LayoutStyle { min: [0.0, 28.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).pad(4.0) }, Visual { fill, ..kit::button_visual() });
+            w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), &label);
+            lince_controls::look::make_button(w, b, Some(label.clone()), move |w| take(w, &s2, i));
         }
     });
 }

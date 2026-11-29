@@ -68,7 +68,7 @@ fn vocabularies_list_create_rename_and_refuse_the_permanent_one() {
     let f = d.find(Role::TextInput, "Filter vocabularies").unwrap();
     d.w().set_field_text(f, "loc");
     d.pump();
-    d.wait(Wait::Value(Role::Label, "vocabularies count".into(), "1 entries".into()), 3).unwrap();
+    d.wait(Wait::Value(Role::Label, "vocabularies count".into(), "1 entries · page 1".into()), 3).unwrap();
 }
 
 #[test]
@@ -261,27 +261,27 @@ fn knowledge_sources_search_local_records_and_sources_and_keep_a_reference() {
     d.pump();
     d.wait(Wait::Visible(Role::Label, "Douglas Adams · 70".into()), 3).unwrap();
     // O68: the sources; the example collection is chosen at start.
-    d.click(Role::Button, "List sources").unwrap();
+    press(&mut d, Role::Button, "List sources");
     let srcs = sub_of(&d, "knowledge sources").expect("the sources");
     snapshot(&mut d, srcs, 1, vec![row(80, &[("name", t("Example knowledge collection")), ("kind", t("online"))]), row(81, &[("name", t("Wikidata (en)")), ("kind", t("online"))])]);
     d.pump();
     d.wait(Wait::Visible(Role::Button, "Example knowledge collection · online source · selected".into()), 3).unwrap();
-    d.click(Role::Button, "Wikidata (en) · online source").unwrap();
+    press(&mut d, Role::Button, "Wikidata (en) · online source");
     d.wait(Wait::Visible(Role::Button, "Wikidata (en) · online source · selected".into()), 3).unwrap();
     // O69: a search of the chosen sources; each source says whether it is complete.
-    d.click(Role::Button, "Search selected sources").unwrap();
+    press(&mut d, Role::Button, "Search selected sources");
     let q = r#"knowledge search {"text":"Adams","sources":["Example knowledge collection","Wikidata (en)"]}"#;
     let search = sub_of(&d, q).expect("a source search");
     snapshot(&mut d, search, 1, vec![row(90, &[("kind", t("source")), ("name", t("Wikidata (en)")), ("permanent", Value::Bool(false))]), row(91, &[("kind", t("result")), ("name", t("Douglas Adams")), ("source", t("Wikidata (en)")), ("concept_id", t("Q42"))])]);
     d.pump();
     d.wait(Wait::Visible(Role::Label, "Wikidata (en) · more results available".into()), 3).unwrap();
     // O70, O71: a result reads its item; keeping it is an action.
-    d.click(Role::Button, "Douglas Adams").unwrap();
+    press(&mut d, Role::Button, "Douglas Adams");
     let item = sub_of(&d, r#"inspect {"knowledge_item":{"source":"Wikidata (en)","item":"Q42"}}"#).expect("the item's query");
     snapshot(&mut d, item, 1, vec![row(92, &[("kind", t("item")), ("name", t("Douglas Adams (Q42)")), ("source", t("Wikidata (en)")), ("revision", Value::Int(7)), ("visibility", t("cached")), ("body", t("English writer")), ("message", t("CC0"))])]);
     d.pump();
     d.wait(Wait::Visible(Role::Label, "Douglas Adams (Q42)".into()), 3).unwrap();
     d.wait(Wait::Visible(Role::Label, "License: CC0".into()), 3).unwrap();
-    d.click(Role::Button, "Keep a reference Record").unwrap();
+    press(&mut d, Role::Button, "Keep a reference Record");
     assert_eq!(last(&b), Action::KeepReference { source: "Wikidata (en)".into(), item: "Q42".into() });
 }

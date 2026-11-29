@@ -206,15 +206,16 @@ fn held(w: &mut World, sub: SubId, kind: &str, field: &str) -> Option<Arc<str>> 
 /// source", the two dump imports and "Import portable knowledge". Returns the package field.
 fn archives(w: &mut World, body: NodeIdx, o: &Rc<O>, sources: SubId) -> NodeIdx {
     kit::label(w, body, 13.0, kit::INK, PACKAGE_FIELD);
-    let holder = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(120.0)).scroll_y(), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::ACCENT, radius: 4.0, shadow: None });
-    let package = w.field(holder, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), Visual::NONE, kit::text(13.0, kit::INK), FieldBinding::Local, true);
+    // The product's multi-line editor: 120 px of the package, inside the tab's scrolling column.
+    let holder = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(120.0)), kit::field_visual());
+    let package = w.field(holder, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual::NONE, kit::text(13.0, kit::INK), FieldBinding::Local, true);
     w.semantics(package, Semantics { role: Role::TextInput, name: Some(PACKAGE_FIELD.into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&package) {
         fs.field.max_chars = PACKAGE_MAX;
     }
-    let language = kit::input(w, body, "Dump language (en, pt, ar, …)", 16);
+    let language = crate::ontology::field(w, body, "Dump language (en, pt, ar, …)", 16);
     w.set_field_text(language, "en");
-    let acts = kit::row(w, body, 6.0);
+    let acts = crate::ontology::panel_row(w, body);
     type Make = fn(Arc<str>, Arc<str>) -> KnowledgeChange;
     let buttons: [(&str, Make); 4] = [
         ("Add offline source", |package, _| KnowledgeChange::InstallArchive { package }),
@@ -240,9 +241,9 @@ fn archives(w: &mut World, body: NodeIdx, o: &Rc<O>, sources: SubId) -> NodeIdx 
 fn saved(w: &mut World, body: NodeIdx, o: &Rc<O>, reading: Signal<Option<(Arc<str>, Arc<str>)>>, answer: SubId, package: NodeIdx) {
     w.on_cleanup(move |w| crate::threads::unsubscribe(w, answer));
     kit::label(w, body, 13.0, kit::INK, "Saved knowledge");
-    let record = kit::input(w, body, "Saved knowledge or reference Record", 256);
-    let optional = kit::input(w, body, "Related item ids to save with it", 1024);
-    let acts = kit::row(w, body, 6.0);
+    let record = crate::ontology::field(w, body, "Saved knowledge or reference Record", 256);
+    let optional = crate::ontology::field(w, body, "Related item ids to save with it", 1024);
+    let acts = crate::ontology::panel_row(w, body);
     let o2 = o.clone();
     kit::button(w, acts, "Preview saving content", move |w| {
         let Some((source, item)) = w.peek(reading).flatten() else { return say(w, &o2, "Read a source item first") };
@@ -260,7 +261,7 @@ fn saved(w: &mut World, body: NodeIdx, o: &Rc<O>, reading: Signal<Option<(Arc<st
         ("Export knowledge with dependencies", |record| KnowledgeRead::Export { record }),
         ("Review latest source changes", |record| KnowledgeRead::Review { record }),
     ];
-    let more = kit::row(w, body, 6.0);
+    let more = crate::ontology::panel_row(w, body);
     for (label, make) in asks {
         let o2 = o.clone();
         kit::button(w, more, label, move |w| {
@@ -273,7 +274,7 @@ fn saved(w: &mut World, body: NodeIdx, o: &Rc<O>, reading: Signal<Option<(Arc<st
     }
     // The parts of a source's update to accept, each chosen or not.
     let picked: Signal<Vec<&'static str>> = w.signal(Vec::new());
-    let parts = kit::row(w, body, 6.0);
+    let parts = crate::ontology::panel_row(w, body);
     w.effect(move |w| {
         let now = w.get(picked);
         for (label, name) in UPDATE_FIELDS {
@@ -292,7 +293,7 @@ fn saved(w: &mut World, body: NodeIdx, o: &Rc<O>, reading: Signal<Option<(Arc<st
             w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), selected: Some(on), ..Default::default() });
         }
     });
-    let accept = kit::row(w, body, 6.0);
+    let accept = crate::ontology::panel_row(w, body);
     for (label, fork) in [("Accept selected source changes", false), ("Create a separate local copy", true)] {
         let o2 = o.clone();
         kit::button(w, accept, label, move |w| {
@@ -316,9 +317,9 @@ fn saved(w: &mut World, body: NodeIdx, o: &Rc<O>, reading: Signal<Option<(Arc<st
                     let content: String = t(w, r, "body").chars().take(16_000).collect();
                     let license = format!("License: {}", t(w, r, "message"));
                     kit::label(w, view, 14.0, kit::INK, &title);
-                    kit::label(w, view, 12.0, kit::MUTED, &source);
+                    kit::label(w, view, 12.0, kit::INK, &source);
                     kit::label(w, view, 12.0, kit::INK, &content);
-                    kit::label(w, view, 12.0, kit::MUTED, &license);
+                    kit::label(w, view, 12.0, kit::INK, &license);
                 }
                 "claim" => {
                     let claim = t(w, r, "head");
@@ -339,7 +340,7 @@ fn saved(w: &mut World, body: NodeIdx, o: &Rc<O>, reading: Signal<Option<(Arc<st
                     let update = format!("Source update {}", t(w, r, "head"));
                     let changes = t(w, r, "message");
                     kit::label(w, view, 14.0, kit::INK, &update);
-                    kit::label(w, view, 12.0, kit::MUTED, &changes);
+                    kit::label(w, view, 12.0, kit::INK, &changes);
                 }
                 _ => {}
             }
@@ -365,7 +366,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     });
     let chosen: Signal<Vec<Arc<str>>> = w.signal(vec![Arc::from(EXAMPLE)]);
     let reading: Signal<Option<(Arc<str>, Arc<str>)>> = w.signal(None);
-    let field = kit::input(w, body, "Search local Records and selected knowledge sources", 1024);
+    let field = crate::ontology::field(w, body, "Search local Records and selected knowledge sources", 1024);
     // O67: local Records whose head holds the text, as it is typed (not while composing).
     w.effect(move |w| {
         let text = w.field_value(field).map(|(t, _)| t.trim().to_string()).unwrap_or_default();
@@ -383,7 +384,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             kit::label(w, local_list, 12.0, kit::INK, &l);
         }
     });
-    let acts = kit::row(w, body, 6.0);
+    let acts = crate::ontology::panel_row(w, body);
     // What a knowledge question answers (a cached or saved item, a preview, a package, a review).
     let answer = w.own_sub();
     kit::button(w, acts, "List sources", move |w| list_sources(w, sources));
@@ -460,7 +461,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
             match &*t(w, r, "kind") {
                 "storage" => {
                     let line = format!("Temporary storage: {} of {STORAGE_LIMIT} bytes", t(w, r, "amount"));
-                    kit::label(w, storage, 12.0, kit::MUTED, &line);
+                    kit::label(w, storage, 12.0, kit::INK, &line);
                 }
                 "cached" if shown < 30 => {
                     shown += 1;
@@ -497,7 +498,7 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
                 "source" => {
                     let done = if flag(w, r, "permanent") { "results complete" } else { "more results available" };
                     let l = format!("{} · {done}", t(w, r, "name"));
-                    kit::label(w, results, 12.0, kit::MUTED, &l);
+                    kit::label(w, results, 12.0, kit::INK, &l);
                 }
                 "result" if shown < 30 => {
                     shown += 1;
@@ -525,9 +526,9 @@ pub(super) fn knowledge(w: &mut World, body: NodeIdx, o: &Rc<O>) {
                     let content: String = t(w, r, "body").chars().take(16_000).collect();
                     let license = format!("License: {}", t(w, r, "message"));
                     kit::label(w, view, 14.0, kit::INK, &title);
-                    kit::label(w, view, 12.0, kit::MUTED, &source);
+                    kit::label(w, view, 12.0, kit::INK, &source);
                     kit::label(w, view, 12.0, kit::INK, &content);
-                    kit::label(w, view, 12.0, kit::MUTED, &license);
+                    kit::label(w, view, 12.0, kit::INK, &license);
                 }
                 "claim" => {
                     let claim = t(w, r, "head");

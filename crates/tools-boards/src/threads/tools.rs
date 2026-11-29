@@ -50,7 +50,7 @@ pub(super) fn panel(w: &mut World, col: NodeIdx, st: &Rc<St>) {
             return;
         }
         let private = w.read(s.private);
-        let p = w.node(slot, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 300.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(6.0).scroll_y() }, Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None });
+        let p = w.node(slot, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 300.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).pad(8.0).gap(8.0).scroll_y() }, Visual { fill: kit::BACKGROUND, border: 1.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None });
         w.semantics(p, Semantics { role: Role::Group, name: Some("Message tools".into()), ..Default::default() });
         let r = kit::row(w, p, 8.0);
         let s2 = s.clone();
@@ -326,13 +326,13 @@ fn question_form(w: &mut World, p: NodeIdx, st: &Rc<St>, open: Signal<bool>, kin
         let choices = input(w, slot, "Choice options · one per line, only for choice fields", 8192, true);
         let types = kit::row(w, slot, 4.0);
         w.semantics(types, Semantics { role: Role::Group, name: Some("Field type".into()), ..Default::default() });
-        kit::label(w, types, 12.0, kit::MUTED, "Field type");
+        kit::label(w, types, 12.0, kit::INK, "Field type");
         let k = w.untrack(|w| w.peek(kind).unwrap_or(0));
         for (i, t) in FIELD_TYPES.iter().enumerate() {
             let tb = kit::button(w, types, t, move |w| w.set(kind, i));
             w.semantics(tb, Semantics { role: Role::Button, name: Some((*t).into()), selected: Some(i == k), ..Default::default() });
             if i == k {
-                w.set_visual(tb, Visual { fill: kit::SELECTED, radius: 4.0, ..Visual::NONE });
+                w.set_visual(tb, Visual { fill: kit::ACCENT, ..kit::button_visual() });
             }
         }
         let s2 = s.clone();
@@ -365,7 +365,7 @@ fn question_form(w: &mut World, p: NodeIdx, st: &Rc<St>, open: Signal<bool>, kin
                 w.semantics(rm, Semantics { role: Role::Button, name: Some(format!("Remove field {}", i + 1).into()), ..Default::default() });
             }
         });
-        kit::label(w, slot, 12.0, kit::MUTED, "Answers will be shared in this thread.");
+        kit::label(w, slot, 12.0, kit::INK, "Answers will be shared in this thread.");
         let s3 = s.clone();
         kit::button(w, slot, "Add question to draft", move |w| {
             let d = w.peek(draft).unwrap_or_default();
@@ -391,7 +391,7 @@ fn attached(w: &mut World, p: NodeIdx, st: &Rc<St>) {
     w.effect(move |w| {
         let ps = w.get(s.composer.parts);
         for (i, part) in ps.into_iter().enumerate() {
-            let r = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).pad(2.0), Visual { fill: kit::PANEL, radius: 4.0, ..Visual::NONE });
+            let r = w.node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0).pad(2.0), Visual::NONE);
             w.semantics(r, Semantics { role: Role::ListItem, ..Default::default() });
             let l = w.label(r, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::INK), &part.item_label());
             w.semantics(l, Semantics { role: Role::Label, ..Default::default() });
@@ -458,7 +458,7 @@ fn command_list(w: &mut World, p: NodeIdx, st: &Rc<St>, open: Signal<bool>) {
             return;
         }
         let search = input(w, slot, "Search commands · Tab or Enter inserts the first match", 256, false);
-        kit::label(w, slot, 12.0, kit::MUTED, "Selection only fills the draft. Sending an agent command can use tokens or tools.");
+        kit::label(w, slot, 12.0, kit::INK, "Selection only fills the draft. Sending an agent command can use tokens or tools.");
         let list = w.node(slot, NodeKind::Box, LayoutStyle { max: [f32::INFINITY, 220.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0).clip() }, Visual::NONE);
         let first: Rc<RefCell<Option<String>>> = Rc::default();
         let s2 = s.clone();

@@ -5,10 +5,10 @@
 
 use lince_content::reactive::{RtExt, ScopeId, Signal};
 use lince_content::rows::{dirty, Action, Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::world::{FieldBinding, World};
 use lince_controls::look;
-use lince_controls::theme::Token;
+use lince_controls::theme::{length, token, Token};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -50,14 +50,58 @@ pub fn text(size: f32, colour: u32) -> TextStyle {
     TextStyle { face: 0, size, line_height: 1.3, colour }
 }
 
-/// The frame every tool draws its rows in: a column filling the item.
+/// The product's panel background ("Panel background"), as the old Castles, cards and controls
+/// took it: the token itself, not a step off it.
+pub const BACKGROUND: u32 = token(Token::Surface);
+/// The canvas background ("Canvas background"): the body of a Castle that shows Records.
+pub const CANVAS: u32 = token(Token::CanvasBackground);
+/// A control's border thickness ("Control border thickness") and corner radius ("Button
+/// roundness"), for a `Visual`.
+pub const CONTROL_BORDER: f32 = length(Token::ControlBorder);
+pub const CONTROL_RADIUS: f32 = length(Token::ControlRoundness);
+
+/// The frame a Castle draws its rows in, as the product's Castle frame: a column filling the
+/// item on the panel background, 8 px padding, 6 px between rows, square.
 pub fn frame(w: &mut World, root: NodeIdx) -> NodeIdx {
-    w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: PANEL, radius: 8.0, ..Visual::NONE })
+    w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), Visual { fill: BACKGROUND, ..Visual::NONE })
+}
+
+/// A Castle's header: its title, then its controls, 6 px apart, centred on the title.
+pub fn header(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(parent, NodeKind::Box, LayoutStyle::row().gap(6.0).align(Align::Start, Align::Centre), Visual::NONE)
+}
+
+/// The look of the product's buttons: no fill of their own, the accent border at the control
+/// border thickness, the button roundness.
+pub const fn button_visual() -> Visual {
+    Visual { fill: 0, border: CONTROL_BORDER, border_colour: ACCENT, radius: CONTROL_RADIUS, shadow: None }
+}
+
+/// The look of the product's cards and floating panels: the panel background, a 1 px accent
+/// border, square.
+pub const fn card_visual() -> Visual {
+    Visual { fill: BACKGROUND, border: 1.0, border_colour: ACCENT, radius: 0.0, shadow: None }
+}
+
+/// `l` with `x` px of padding left and right and `y` px top and bottom.
+pub fn pad_xy(l: LayoutStyle, x: f32, y: f32) -> LayoutStyle {
+    LayoutStyle { padding: [x, y, x, y], ..l }
+}
+
+/// A button's layout: 8 × 4 px padding, at least 30 px tall.
+pub fn button_layout(l: LayoutStyle) -> LayoutStyle {
+    // Its label centred across it, as the product's buttons.
+    LayoutStyle { min: [l.min[0], 30.0], align: [l.align[0], Align::Centre], ..pad_xy(l, 8.0, 4.0) }
+}
+
+/// A button's box.
+fn button_box(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(parent, NodeKind::Box, button_layout(LayoutStyle::row()), button_visual())
 }
 
 /// A tool's title.
 pub fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    let t = w.label(parent, LayoutStyle::default(), text(15.0, INK), s);
+    let t = w.label(parent, LayoutStyle::default(), text(18.0, INK), s);
     w.semantics(t, Semantics { role: Role::Label, name: Some(s.into()), ..Default::default() });
     t
 }
@@ -85,7 +129,7 @@ pub fn value_label(w: &mut World, parent: NodeIdx, l: LayoutStyle, size: f32, co
 /// The status line of a tool: named "status", its text its value, announced politely to
 /// assistive technology when it changes (`05ah` step 2).
 pub fn status(w: &mut World, parent: NodeIdx, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
-    let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, MUTED), f);
+    let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), text(12.0, INK), f);
     w.semantics(n, Semantics { role: Role::Label, name: Some("status".into()), live: Some(Live::Polite), ..Default::default() });
     n
 }
@@ -96,35 +140,44 @@ fn make_button(w: &mut World, n: NodeIdx, name: Option<Arc<str>>, f: impl Fn(&mu
     w.semantics(n, Semantics { role: Role::Button, name, ..Default::default() });
 }
 
-/// A button with a fixed label; its accessible name is the label.
+/// A button with a fixed label, as the product's Castle buttons: a bordered box (8 × 4 px
+/// padding, at least 30 px tall) around a 14 px label; its accessible name is the label.
 pub fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.label(parent, LayoutStyle::default().pad(3.0), text(13.0, ACCENT), s);
-    make_button(w, n, Some(s.into()), f);
-    n
+    let b = button_box(w, parent);
+    w.label(b, LayoutStyle::default(), text(14.0, INK), s);
+    make_button(w, b, Some(s.into()), f);
+    b
 }
 
 /// A button whose label a computation keeps current, under a fixed accessible name.
 pub fn bound_button(w: &mut World, parent: NodeIdx, name: &str, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.bound_label(parent, LayoutStyle::default().pad(3.0), text(13.0, ACCENT), label);
-    make_button(w, n, Some(name.into()), f);
-    n
+    let b = button_box(w, parent);
+    w.bound_label(b, LayoutStyle::default(), text(14.0, INK), label);
+    make_button(w, b, Some(name.into()), f);
+    b
 }
 
-/// A button named by its own (changing) text, as list rows' title buttons are.
+/// A button named by its own (changing) text, as list rows' title buttons are: the product's
+/// bordered button, laid out by `l` (its padding and minimum height are the button's).
 pub fn text_button(w: &mut World, parent: NodeIdx, l: LayoutStyle, style: TextStyle, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let n = w.bound_label(parent, l, style, label);
-    make_button(w, n, None, f);
-    n
+    let b = w.node(parent, NodeKind::Box, button_layout(l), button_visual());
+    // A button as wide as its parent gives the width to its label; one that fits its label fits.
+    let ll = if matches!(l.size[0], Sizing::Fill(_)) { LayoutStyle::default().w(Sizing::Fill(1.0)) } else { LayoutStyle::default() };
+    w.bound_label(b, ll, style, label);
+    make_button(w, b, None, f);
+    b
 }
 
-/// The look of an editable field.
+/// The look of an editable field, as the product's editors: no fill of their own, the accent
+/// border at the control border thickness, square.
 pub fn field_visual() -> Visual {
-    Visual { fill: SURFACE, border: 1.0, border_colour: BORDER, radius: 4.0, shadow: None }
+    Visual { fill: 0, border: CONTROL_BORDER, border_colour: ACCENT, radius: 0.0, shadow: None }
 }
 
-/// A one-line text input of its own (not bound to a Record), at most `max_chars` characters.
+/// A one-line text input of its own (not bound to a Record), at most `max_chars` characters: the
+/// product's single-line editor (16 px text on 20 px lines, 4 px padding).
 pub fn input(w: &mut World, parent: NodeIdx, name: &str, max_chars: usize) -> NodeIdx {
-    let f = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), field_visual(), text(13.0, INK), FieldBinding::Local, false);
+    let f = w.field(parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), field_visual(), TextStyle { line_height: 1.25, ..text(16.0, INK) }, FieldBinding::Local, false);
     w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = max_chars;
@@ -167,7 +220,12 @@ pub fn kept<T: 'static>(w: &mut World, scope: ScopeId, v: T) -> Signal<T> {
 /// sections). A key that appears gets its rows, built by `build` in a scope of its own; a key
 /// that goes has its scope disposed; a key that moves keeps its rows, which are moved, not
 /// rebuilt. Unchanged keys cost nothing. Everything belongs to the scope this is called in.
-pub fn keyed<K: Copy + Eq + std::hash::Hash + 'static>(w: &mut World, parent: NodeIdx, mut keys: impl FnMut(&mut World) -> Vec<K> + 'static, build: impl Fn(&mut World, NodeIdx, K) -> NodeIdx + 'static) {
+pub fn keyed<K: Copy + Eq + std::hash::Hash + 'static>(w: &mut World, parent: NodeIdx, keys: impl FnMut(&mut World) -> Vec<K> + 'static, build: impl Fn(&mut World, NodeIdx, K) -> NodeIdx + 'static) {
+    keyed_before(w, parent, Rc::new(std::cell::Cell::new(None)), keys, build);
+}
+
+/// [`keyed`], the rows kept before `tail` once it is set (the chip flow's input, always last).
+pub fn keyed_before<K: Copy + Eq + std::hash::Hash + 'static>(w: &mut World, parent: NodeIdx, tail: Rc<std::cell::Cell<Option<NodeIdx>>>, mut keys: impl FnMut(&mut World) -> Vec<K> + 'static, build: impl Fn(&mut World, NodeIdx, K) -> NodeIdx + 'static) {
     let host = w.current_scope();
     let mut shown: Vec<(K, ScopeId, NodeIdx)> = Vec::new();
     w.effect(move |w| {
@@ -202,8 +260,10 @@ pub fn keyed<K: Copy + Eq + std::hash::Hash + 'static>(w: &mut World, parent: No
                 }
             }
             let wanted: Vec<NodeIdx> = next.iter().map(|e| e.2).collect();
-            if actual != wanted {
-                reorder(w, parent, wanted.into_iter());
+            let tail = tail.get().filter(|t| w.rows.is_live(*t));
+            let tail_last = tail.is_none_or(|t| w.rows.children(parent).last() == Some(t));
+            if actual != wanted || !tail_last {
+                reorder(w, parent, wanted.into_iter().chain(tail));
             }
             shown = next;
         });

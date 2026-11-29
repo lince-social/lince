@@ -17,7 +17,7 @@ use crate::queries::BoardQuery;
 use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, NIL};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::vocab::Mods;
 use lince_content::world::{FieldBinding, World};
@@ -91,9 +91,12 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     // The mention picker sits above the field (T58), the tools panel above the composer (T45).
     let picker_slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
     super::tools::panel(w, col, st);
-    let row = kit::row(w, col, 6.0);
+    // The product's composer: a 1 px accent line over a row aligned at its bottom, 4 px apart:
+    // "+" (a 32 px square), the field, "↑".
+    w.node(col, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(1.0)), Visual { fill: kit::ACCENT, ..Visual::NONE });
+    let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0).align(Align::Start, Align::End), Visual::NONE);
     let s = st.clone();
-    let plus = kit::button(w, row, "+", move |w| {
+    let plus = super::bare_control(w, row, LayoutStyle::row().fixed(32.0, 32.0).align(Align::Centre, Align::Centre), 20.0, "+", move |w| {
         let open = w.peek(s.composer.tools).unwrap_or(false);
         w.set(s.composer.tools, !open);
     });
@@ -103,7 +106,7 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
         let open = w.get(s.composer.tools);
         w.semantics(plus, Semantics { role: Role::Button, name: Some("Message tools".into()), expanded: Some(open), ..Default::default() });
     });
-    let field = w.field(row, LayoutStyle { min: [0.0, 32.0], max: [f32::INFINITY, 160.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0).clip() }, kit::field_visual(), kit::text(14.0, kit::INK), FieldBinding::Local, true);
+    let field = w.field(row, LayoutStyle { min: [0.0, 32.0], max: [f32::INFINITY, 160.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0).clip() }, Visual::NONE, kit::text(16.0, kit::INK), FieldBinding::Local, true);
     w.semantics(field, Semantics { role: Role::TextInput, name: Some("Message".into()), ..Default::default() });
     st.composer.field.set(field);
     let s = st.clone();
@@ -117,12 +120,12 @@ pub(super) fn composer(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     w.rows.handlers.entry(field).or_default().key_mods = Some(Rc::new(move |w: &mut World, n, ks, mods, repeat| key(w, &s, n, ks, mods, repeat)));
     let s = st.clone();
-    let send_button = kit::button(w, row, "↑", move |w| send(w, &s));
+    let send_button = super::bare_control(w, row, kit::pad_xy(LayoutStyle { min: [0.0, 30.0], ..LayoutStyle::row() }, 7.0, 5.0), 14.0, "↑", move |w| send(w, &s));
     w.semantics(send_button, Semantics { role: Role::Button, name: Some("Send message".into()), ..Default::default() });
     stop(w, row, st);
     taken(w, col, st);
     let s = st.clone();
-    let note = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::MUTED), move |w| w.get(s.composer.note));
+    let note = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::INK), move |w| w.get(s.composer.note));
     w.semantics(note, Semantics { role: Role::Label, name: Some("Message status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
     // The shown thread's draft fills the field (T30, T84).
     let s = st.clone();
@@ -315,11 +318,11 @@ fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
         if w.get(s.composer.mention).is_none() {
             return;
         }
-        let list = w.node(slot, NodeKind::Box, LayoutStyle { max: [f32::INFINITY, 260.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(2.0).clip() }, Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::BORDER, radius: 4.0, shadow: None });
+        let list = w.node(slot, NodeKind::Box, LayoutStyle { max: [f32::INFINITY, 260.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).pad(4.0).gap(2.0).clip() }, Visual { fill: kit::BACKGROUND, border: 1.0, border_colour: kit::ACCENT, radius: 0.0, shadow: None });
         w.semantics(list, Semantics { role: Role::List, name: Some("Record picker".into()), ..Default::default() });
         let state = search_state(w, &s).unwrap_or("Searching Records…");
         if !state.is_empty() {
-            let n = kit::label(w, list, 12.0, kit::MUTED, state);
+            let n = kit::label(w, list, 12.0, kit::INK, state);
             w.semantics(n, Semantics { role: Role::Label, name: Some("Record search".into()), value: Some(state.into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
         }
         let pick = w.get(s.composer.pick) as usize;
@@ -329,9 +332,8 @@ fn picker(w: &mut World, slot: NodeIdx, st: &Rc<St>) {
             let s2 = s.clone();
             let b = kit::button(w, list, &shown, move |w| take(w, &s2, i));
             w.semantics(b, Semantics { role: Role::Button, name: Some(name.into()), selected: Some(i == pick), ..Default::default() });
-            if i == pick {
-                w.set_visual(b, Visual { border: 1.0, border_colour: kit::ACCENT, radius: 4.0, ..Visual::NONE });
-            }
+            // The product's choices are borderless; the highlighted one says "› ".
+            w.set_visual(b, Visual::NONE);
         }
     });
 }

@@ -2,8 +2,8 @@
 //! ordered by the quantity of one chosen assertion, rearranged by the user and renumbered 1, 2, 3….
 //!
 //! One continuous list where only the rows in view exist (A27 changed); a row is dragged to
-//! another place with the pointer (A30–A33, `drag.rs`, on Content's held press) and moves with
-//! "Move up" and "Move down", reachable from the keyboard (A34 changed, DECISIONS B-17).
+//! another place with the pointer (A30–A33, `drag.rs`, on Content's held press) and, with the
+//! keyboard on its title, moves with Alt+Up and Alt+Down (A34 changed, DECISIONS B-17).
 //! Renumbering writes every number at
 //! once, each shown before the backend answers; a refused Record shows its old value again with
 //! the reason in its row (A38, A39 changed). The chosen assertion, the manual order and the
@@ -16,7 +16,9 @@ use lince_content::bus::{FieldId, RecordId, RowKey, SubDemand, SubId};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{EventName, Memo, RtExt, ScopeId, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
+use lince_content::text::keys::keysym;
+use lince_content::vocab::Mods;
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use rustc_hash::FxHashSet;
@@ -241,12 +243,18 @@ pub fn view(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, st: Rc<St
             }),
         }));
     }
+    // The Castle's frame: the header (title and "Protein"), the status line, then the body on the
+    // canvas background: the controls (the buttons, the hint, the chooser) and the list.
     let col = kit::frame(w, root);
-    kit::title(w, col, "Assertion Castle");
-    let bar = kit::row(w, col, 10.0);
+    let head = kit::header(w, col);
+    kit::title(w, head, "Assertion Castle");
     let from = w.current_scope();
     let v2 = v.clone();
-    kit::button(w, bar, "Protein", move |w| w.emit(from, v2.edit_query, Rc::new(item)));
+    kit::button(w, head, "Protein", move |w| w.emit(from, v2.edit_query, Rc::new(item)));
+    status(w, col, &v, sub);
+    let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).clip(), Visual { fill: kit::CANVAS, ..Visual::NONE });
+    let controls = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+    let bar = w.node(controls, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 0.0).align(Align::Start, Align::Centre), Visual::NONE);
     let v2 = v.clone();
     kit::bound_button(
         w,
@@ -265,10 +273,9 @@ pub fn view(w: &mut World, item: ItemId, root: NodeIdx, def: &ViewDef, st: Rc<St
         },
     );
     renumber_button(w, bar, &v);
-    status(w, col, &v, sub);
-    kit::label(w, col, 12.0, kit::MUTED, HINT);
-    chooser(w, col, &v);
-    list(w, col, &v);
+    kit::label(w, controls, 12.0, kit::INK, HINT);
+    chooser(w, controls, &v);
+    list(w, body, &v);
     receipts(w, &v);
 }
 
@@ -295,7 +302,8 @@ fn status(w: &mut World, col: NodeIdx, v: &Rc<View>, sub: SubId) {
 
 /// The chooser (A12–A15), open while asked for.
 fn chooser(w: &mut World, col: NodeIdx, v: &Rc<View>) {
-    let slot = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    // At most 180 px tall, scrolling (A13); 6 px between choices.
+    let slot = w.node(col, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 180.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).gap(6.0).scroll_y() }, Visual::NONE);
     let v = v.clone();
     w.effect(move |w| {
         if !w.get(v.st.chooser) {
@@ -303,7 +311,7 @@ fn chooser(w: &mut World, col: NodeIdx, v: &Rc<View>) {
         }
         let c = choices(&w.read(v.listed));
         if c.is_empty() {
-            kit::label(w, slot, 12.0, kit::MUTED, NO_CHOICES);
+            kit::label(w, slot, 14.0, kit::INK, NO_CHOICES);
             return;
         }
         for (id, name) in c {
@@ -391,13 +399,13 @@ fn list(w: &mut World, col: NodeIdx, v: &Rc<View>) {
     };
     w.effect(move |w| {
         if w.read(empty) {
-            kit::label(w, slot, 13.0, kit::MUTED, EMPTY);
+            kit::label(w, slot, 14.0, kit::INK, EMPTY);
             return;
         }
         let n = w.untrack(|w| w.read(v.order).map_or(0, |l| l.len() as u32));
         let v2 = v.clone();
         let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| row(w, list, index, &v2));
-        let list = w.list(slot, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: kit::SURFACE, radius: 4.0, ..Visual::NONE }, ListDef { count: n, row_h: 40.0, estimate: None }, build);
+        let list = w.list(slot, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: n, row_h: super::drag::ROW_H, estimate: None }, build);
         w.semantics(list, Semantics { role: Role::List, name: Some("Records".into()), ..Default::default() });
         let v3 = v.clone();
         w.effect(move |w| {
@@ -439,18 +447,21 @@ fn place_row(w: &mut World, v: &View, from: usize, to: usize) {
     w.set(v.st.message, Arc::from(MOVED));
 }
 
-/// One row (A22–A25): "↕", "N.", the title (opens the Record), the chosen assertion's value
-/// (the number being saved, while it is), "Move up", "Move down", and a refusal's reason. A
-/// press held on the row or on its title drags it to another place (A30–A33, `drag.rs`).
+/// One row (A22–A25), as the product's: "↕", "N.", the title as a button (opens the Record),
+/// the chosen assertion's value (the number being saved, while it is) and a refusal's reason, 8 px
+/// apart, centred, 36 px tall, 6 px above the next row. A press held on the row or on its title
+/// drags it to another place (A30–A33, `drag.rs`); with the keyboard on its title, Alt+Up and
+/// Alt+Down move it (A34 changed).
 fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeIdx {
-    let r = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(40.0)).gap(8.0).pad(6.0), Visual::NONE);
-    kit::label(w, r, 14.0, kit::MUTED, "↕");
+    let r = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(super::drag::ROW_H)), Visual::NONE);
+    let line = w.node(r, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(super::drag::ROW_H - super::drag::ROW_GAP)).gap(8.0).align(Align::Start, Align::Centre), Visual::NONE);
+    kit::label(w, line, 14.0, kit::INK, "↕");
     let v2 = v.clone();
-    w.bound_label(r, LayoutStyle::default().w(Sizing::Fixed(44.0)), kit::text(14.0, kit::MUTED), move |w| line_at(w, &v2, index).map_or_else(|| Arc::from(""), |(i, _)| Arc::from(format!("{}.", i + 1))));
+    w.bound_label(line, LayoutStyle::default(), kit::text(14.0, kit::INK), move |w| line_at(w, &v2, index).map_or_else(|| Arc::from(""), |(i, _)| Arc::from(format!("{}.", i + 1))));
     let v2 = v.clone();
     let from = w.current_scope();
     let v3 = v.clone();
-    let title = kit::text_button(w, r, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| line_at(w, &v2, index).map_or_else(|| Arc::from(""), |(_, l)| l.title), move |w| {
+    let title = kit::text_button(w, line, LayoutStyle::default(), kit::text(14.0, kit::INK), move |w| line_at(w, &v2, index).map_or_else(|| Arc::from(""), |(_, l)| l.title), move |w| {
         // The release that dropped a dragged row opens nothing.
         if v3.drag.swallowed() {
             return;
@@ -460,7 +471,21 @@ fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeId
         }
     });
     let v2 = v.clone();
-    let val = w.bound_label(r, LayoutStyle::default().w(Sizing::Fixed(180.0)), kit::text(14.0, kit::INK), move |w| {
+    w.rows.handlers.entry(title).or_default().key_mods = Some(Rc::new(move |w: &mut World, _n, ks, mods: Mods, _repeat| {
+        let by = match ks {
+            keysym::UP if mods.has(Mods::ALT) => -1,
+            keysym::DOWN if mods.has(Mods::ALT) => 1,
+            _ => return false,
+        };
+        if w.peek(v2.st.numbering).is_some_and(|n| !n.is_empty()) {
+            return true;
+        }
+        let i = w.peek(index).unwrap_or(0) as usize;
+        move_row(w, &v2, i, by);
+        true
+    }));
+    let v2 = v.clone();
+    let val = w.bound_label(line, LayoutStyle::default(), kit::text(14.0, kit::INK), move |w| {
         let Some((name, (_, l))) = w.get(v2.st.chosen).map(|c| c.1).zip(line_at(w, &v2, index)) else { return Arc::from("") };
         let numbering = w.get(v2.st.numbering);
         let shown = numbering.iter().find(|(r, _, _)| *r == l.record).map(|x| x.2.clone()).or(l.value);
@@ -471,21 +496,11 @@ fn row(w: &mut World, list: NodeIdx, index: Signal<u32>, v: &Rc<View>) -> NodeId
     });
     w.semantics(val, Semantics { role: Role::Label, ..Default::default() });
     let v2 = v.clone();
-    let why = w.bound_label(r, LayoutStyle::default(), kit::text(12.0, kit::DANGER), move |w| {
+    let why = w.bound_label(line, LayoutStyle::default(), kit::text(12.0, kit::DANGER), move |w| {
         let Some((_, l)) = line_at(w, &v2, index) else { return Arc::from("") };
         w.get(v2.st.refused).into_iter().find(|(r, _)| *r == l.record).map_or_else(|| Arc::from(""), |(_, m)| m)
     });
     w.semantics(why, Semantics { role: Role::Label, ..Default::default() });
-    let v2 = v.clone();
-    kit::button(w, r, "Move up", move |w| {
-        let i = w.peek(index).unwrap_or(0) as usize;
-        move_row(w, &v2, i, -1);
-    });
-    let v2 = v.clone();
-    kit::button(w, r, "Move down", move |w| {
-        let i = w.peek(index).unwrap_or(0) as usize;
-        move_row(w, &v2, i, 1);
-    });
     w.semantics(r, Semantics { role: Role::ListItem, ..Default::default() });
     if let Some(hooks) = v.drag_hooks.get() {
         super::drag::install(w, r, &[r, title], index, &v.drag, hooks);

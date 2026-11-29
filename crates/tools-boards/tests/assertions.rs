@@ -230,11 +230,6 @@ fn topmost(d: &StageDouble, role: Role, name: &str) -> NodeIdx {
     all.into_iter().filter(|n| d.visible(*n)).min_by(|a, b| d.node_rect(*a).unwrap()[1].total_cmp(&d.node_rect(*b).unwrap()[1])).expect("visible")
 }
 
-fn click_node(d: &mut StageDouble, n: NodeIdx) {
-    let r = d.node_rect(n).unwrap();
-    assert!(d.click_at([r[0] + r[2] * 0.5, r[1] + r[3] * 0.5]));
-}
-
 #[test]
 fn the_view_orders_by_the_chosen_assertion_and_renumbers_at_once() {
     let (mut d, b) = common::setup();
@@ -260,10 +255,10 @@ fn the_view_orders_by_the_chosen_assertion_and_renumbers_at_once() {
     assert_eq!(row_order(&d, &["Alpha", "Beta", "Gamma", "Delta"]), ["Beta", "Delta", "Alpha", "Gamma"]);
     d.wait(Wait::Visible(Role::Label, "#rank: 2.0".into()), 3).unwrap();
     d.wait(Wait::Visible(Role::Label, "#rank: —".into()), 3).unwrap();
-    // A31, A34 changed: "Move up" on the last row puts Gamma third.
-    let up = d.c.access.as_ref().unwrap().find_all(Role::Button, "Move up");
-    let last = up.into_iter().max_by(|a, b| d.node_rect(*a).unwrap()[1].total_cmp(&d.node_rect(*b).unwrap()[1])).unwrap();
-    click_node(&mut d, last);
+    // A31, A34 changed: Alt+Up on the last row's title puts Gamma third.
+    let gamma = d.find(Role::Button, "Gamma").unwrap();
+    d.w().set_focus(Some(gamma));
+    d.press_key(keysym::UP, lince_content::vocab::Mods(lince_content::vocab::Mods::ALT));
     assert_eq!(row_order(&d, &["Alpha", "Beta", "Gamma", "Delta"]), ["Beta", "Delta", "Gamma", "Alpha"]);
     d.wait(Wait::Value(Role::Label, "status".into(), MOVED.into()), 3).unwrap();
     // A35, A36, A38 changed: every number at once, in the displayed order.
@@ -329,7 +324,7 @@ fn a_thousand_records_are_one_list_of_the_rows_in_view() {
     d.pump();
     // A27 changed: no pages; only the rows near the view exist.
     d.wait(Wait::Value(Role::Label, "status".into(), "Live · 1000 Records".into()), 3).unwrap();
-    let built = count(&d, Role::Button, "Move up");
+    let built = count(&d, Role::Label, "↕");
     assert!(built > 5 && built < 120, "only the rows near the view exist: {built}");
     let first = topmost(&d, Role::Button, "Record 1");
     assert!(d.visible(first));

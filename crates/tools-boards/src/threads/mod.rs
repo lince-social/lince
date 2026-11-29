@@ -35,7 +35,7 @@ use lince_content::bus::{FieldId, RecordId, Request, RowKey, SubDemand, SubId};
 use lince_content::list::{ListDef, RowBuilder};
 use lince_content::reactive::{EventName, Memo, RtExt, ScopeId, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::ItemId;
 use lince_content::world::World;
 use rustc_hash::FxHashMap;
@@ -289,10 +289,15 @@ pub fn threads_at(w:&mut World,item:ItemId,parent:NodeIdx,def:ThreadsDef,outbox:
         scope: w.current_scope(),
     });
     let col = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0), Visual { border: 1.0, border_colour: kit::ACCENT, ..Visual::NONE });
-    let top = kit::row(w, col, 8.0);
-    w.label(top, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(20.0, kit::INK), "Threads");
+    // The header: "Threads" and "+" (a 28 px square) or "New thread", 6 px apart, centred.
+    let top = kit::header(w, col);
+    w.label(top, LayoutStyle::default(), kit::text(20.0, kit::INK), "Threads");
     let s = st.clone();
-    kit::button(w, top, if st.catalog.is_some() {"New thread"}else{"+"}, move |w| create_thread(w, &s));
+    if st.catalog.is_some() {
+        control(w, top, LayoutStyle::row(), "New thread", move |w| create_thread(w, &s));
+    } else {
+        control(w, top, LayoutStyle::row().fixed(28.0, 28.0).align(Align::Centre, Align::Centre), "+", move |w| create_thread(w, &s));
+    }
     let s = st.clone();
     kit::status(w, col, move |w| w.get(s.status));
     tabs(w, col, &st);
@@ -322,43 +327,97 @@ fn create_thread(w: &mut World, st: &Rc<St>) {
     w.set(st.creating, c);
 }
 
-/// The tabs (T4, T88): a tab list, one tab per thread with its "×", the shown one selected and on
-/// the accent background; a tab being created shows at once.
+/// A control of the threads, as the product's: a bordered button, 7 × 5 px padding, at least 30 px
+/// tall, a 14 px label; `l` gives its size and alignment.
+pub(crate) fn control(w: &mut World, parent: NodeIdx, l: LayoutStyle, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, LayoutStyle { min: [l.min[0], l.min[1].max(30.0).min(match l.size[1] { Sizing::Fixed(h) => h, _ => f32::INFINITY })], align: [l.align[0], Align::Centre], ..kit::pad_xy(l, 7.0, 5.0) }, kit::button_visual());
+    w.label(b, LayoutStyle::default(), kit::text(14.0, kit::INK), s);
+    lince_controls::look::make_button(w, b, Some(s.into()), f);
+    b
+}
+
+/// A borderless control (the composer's "↑", a message's "Edit" and "Delete").
+pub(crate) fn bare_control(w: &mut World, parent: NodeIdx, l: LayoutStyle, size: f32, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let b = w.node(parent, NodeKind::Box, l, Visual::NONE);
+    w.label(b, LayoutStyle::default(), kit::text(size, kit::INK), s);
+    lince_controls::look::make_button(w, b, Some(s.into()), f);
+    b
+}
+
+/// The tabs (T4, T88), as the product's: a row of tabs 6 px apart, each 32 px tall on the accent
+/// when shown and on the panel background otherwise, holding the thread's title as an editor
+/// (renaming it, T28; the keyboard in it shows its thread) and its "×"; a tab being created shows
+/// at once. A Fiote's dashboard lists its conversations as buttons, at most 112 px of them.
 fn tabs(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let row = if st.catalog.is_some() {
-        let mut layout=LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(4.);
+        let mut layout=LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(6.);
         layout.max[1]=112.;
         w.node(col,NodeKind::Scroll,layout,Visual::NONE)
-    }else{kit::row(w,col,6.)};
+    }else{w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 6.0), Visual::NONE)};
     w.semantics(row, Semantics { role: Role::TabList, name: Some("Threads".into()), ..Default::default() });
     let s = st.clone();
     w.effect(move |w| {
+        // Only the list of threads rebuilds the tabs: the shown one and the titles are followed
+        // per tab, so showing a thread or renaming it keeps the editor that has the keyboard.
         let threads = w.read(s.threads);
-        let shown = w.get(s.shown);
         let catalog=s.catalog.as_ref().map(|c|c(w)).unwrap_or_default();
-        if s.catalog.is_some() && threads.is_empty(){kit::label(w,row,14.,kit::MUTED,"No conversations yet. Start a thread to message this Fiote.");}
+        if s.catalog.is_some() && threads.is_empty(){kit::label(w,row,14.,kit::INK,"No conversations yet. Start a thread to message this Fiote.");}
         for (_, r) in threads {
             let metadata=catalog.iter().find(|t|t.thread==r).cloned();
-            let selected = shown == Some(r);
-            let tab = w.node(row, NodeKind::Box, LayoutStyle::row().gap(4.0).pad(4.0), Visual { fill: if selected { kit::SELECTED } else { kit::PANEL }, radius: 4.0, ..Visual::NONE });
-            let s2 = s.clone();
+            let tab = w.node(row, NodeKind::Box, LayoutStyle::row().h(Sizing::Fixed(32.0)).align(Align::Start, Align::Centre), Visual::NONE);
             let s3 = s.clone();
-            let mut tab_size=LayoutStyle::default();tab_size.max[0]=210.;
-            let t = kit::text_button(w, tab, tab_size, kit::text(14.0, kit::INK), move |w| {
-                let t = s2.text(w, r, s2.f.head);
-                let name=metadata.as_ref().map(|m|m.title.as_str()).filter(|s|!s.is_empty()).unwrap_or(if t.is_empty(){"Thread"}else{&t});
-                if metadata.as_ref().is_some_and(|m|m.working){format!("{name} · Working").into()}else{name.into()}
-            }, move |w| {s3.picked.set(true);w.set(s3.shown, Some(r));});
-            w.semantics(t, Semantics { role: Role::Tab, selected: Some(selected), ..Default::default() });
+            let pick = move |w: &mut World| {s3.picked.set(true);w.set(s3.shown, Some(r));};
+            match (s.catalog.is_some(), s.f.head) {
+                (false, Some(h)) => {
+                    // The title's editor: 14 px, 80 to 200 px wide, 4 px padding.
+                    let f = w.field(tab, LayoutStyle { min: [80.0, 0.0], max: [200.0, f32::INFINITY], ..LayoutStyle::default().h(Sizing::Fixed(32.0)).pad(4.0) }, kit::field_visual(), kit::text(14.0, kit::INK), lince_content::world::FieldBinding::Cell { record: r, field: h }, false);
+                    w.semantics(f, Semantics { role: Role::TextInput, name: Some("Thread title".into()), ..Default::default() });
+                    if let Some(fs) = w.fields.get_mut(&f) {
+                        fs.field.max_chars = 256;
+                    }
+                    let s4 = s.clone();
+                    w.effect(move |w| {
+                        if w.focus_tracked() == Some(f) && w.untrack(|w| w.peek(s4.shown).flatten()) != Some(r) {
+                            w.untrack(|w| {s4.picked.set(true);w.set(s4.shown, Some(r));});
+                        }
+                    });
+                    w.on_click(tab, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| pick(w))));
+                }
+                _ => {
+                    let s2 = s.clone();
+                    let mut tab_size=LayoutStyle::default();tab_size.max=[210., 32.];
+                    let t = kit::text_button(w, tab, tab_size, kit::text(14.0, kit::INK), move |w| {
+                        let t = s2.text(w, r, s2.f.head);
+                        let name=metadata.as_ref().map(|m|m.title.as_str()).filter(|s|!s.is_empty()).unwrap_or(if t.is_empty(){"Thread"}else{&t});
+                        if metadata.as_ref().is_some_and(|m|m.working){format!("{name} · Working").into()}else{name.into()}
+                    }, pick);
+                    let shown = s.shown;
+                    w.effect(move |w| {
+                        let selected = w.get(shown) == Some(r);
+                        w.semantics(t, Semantics { role: Role::Tab, selected: Some(selected), ..Default::default() });
+                    });
+                }
+            }
             let s4 = s.clone();
-            let x = kit::button(w, tab, "×", move |w| w.set(s4.confirm, Some(r)));
-            // Named by its thread, so each "×" is found apart from the others and the dialog's.
-            let title = s.text(w, r, s.f.head);
-            w.semantics(x, Semantics { role: Role::Button, name: Some(format!("Delete {}", if title.is_empty() { "Thread" } else { &title }).into()), ..Default::default() });
+            let x = control(w, tab, LayoutStyle::row().fixed(28.0, 32.0).align(Align::Centre, Align::Centre), "×", move |w| w.set(s4.confirm, Some(r)));
+            // Named by its thread, so each "×" is found apart from the others and the dialog's;
+            // the tab is named by its title. Followed apart, so a rename keeps the editor.
+            let s5 = s.clone();
+            let editor_tab = s.catalog.is_none();
+            w.effect(move |w| {
+                let selected = w.get(s5.shown) == Some(r);
+                w.set_visual(tab, Visual { fill: if selected { kit::ACCENT } else { kit::BACKGROUND }, ..Visual::NONE });
+                let title = s5.text(w, r, s5.f.head);
+                let title: &str = if title.is_empty() { "Thread" } else { &title };
+                w.semantics(x, Semantics { role: Role::Button, name: Some(format!("Delete {title}").into()), ..Default::default() });
+                if editor_tab {
+                    w.semantics(tab, Semantics { role: Role::Tab, name: Some(title.into()), selected: Some(selected), ..Default::default() });
+                }
+            });
         }
         for (_, title) in w.get(s.creating) {
-            let tab = w.node(row, NodeKind::Box, LayoutStyle::row().pad(4.0), Visual { fill: kit::PANEL, radius: 4.0, ..Visual::NONE });
-            kit::label(w, tab, 14.0, kit::MUTED, &title);
+            let tab = w.node(row, NodeKind::Box, LayoutStyle::row().h(Sizing::Fixed(32.0)).pad(4.0).align(Align::Start, Align::Centre), Visual { fill: kit::BACKGROUND, ..Visual::NONE });
+            kit::label(w, tab, 14.0, kit::INK, &title);
         }
     });
 }
@@ -419,13 +478,9 @@ fn page(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     w.effect(move |w| {
         let (Some(t), Some(h)) = (w.get(s.shown), s.f.head) else { return };
-        // Renaming the shown thread, saved as typed (T28; DECISIONS B-25).
-        let f = w.field(title_slot, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::field_visual(), kit::text(14.0, kit::INK), lince_content::world::FieldBinding::Cell { record: t, field: h }, false);
-        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Thread title".into()), ..Default::default() });
-        if let Some(fs) = w.fields.get_mut(&f) {
-            fs.field.max_chars = 256;
-        }
-        let save = w.bound_label(title_slot, LayoutStyle::default(), kit::text(12.0, kit::MUTED), move |w| {
+        // The shown thread's title, renamed in its tab and saved as typed (T28; DECISIONS B-25):
+        // its save state, as the page's status line.
+        let save = w.bound_label(title_slot, LayoutStyle::default(), kit::text(12.0, kit::INK), move |w| {
             let status = w.save_status_tracked(t, h);
             let l = status.label();
             if l == "Saved" { Arc::from("") } else { Arc::from(l) }
@@ -487,7 +542,7 @@ fn messages(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| message::row(w, list, index, rows, &s));
     let estimate = |_: u32| 64.0;
-    let list = w.list(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual { fill: kit::SURFACE, radius: 4.0, ..Visual::NONE }, ListDef { count: 0, row_h: 64.0, estimate: Some(&estimate) }, build);
+    let list = w.list(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: 0, row_h: 64.0, estimate: Some(&estimate) }, build);
     w.semantics(list, Semantics { role: Role::List, name: Some("Messages".into()), ..Default::default() });
     w.list_stick_end(list, true);
     w.effect(move |w| {
@@ -547,15 +602,17 @@ fn dialog(w: &mut World, col: NodeIdx, st: &Rc<St>) {
     let s = st.clone();
     w.effect(move |w| {
         let Some(t) = w.get(s.confirm) else { return };
-        let b = w.node(slot, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: kit::PANEL, border: 1.0, border_colour: kit::ACCENT, radius: 6.0, shadow: None });
+        // The product's question: on the panel background, 16 px padding, 12 px between its
+        // title (22 px), its text (14 px), "Cancel" and "Delete thread".
+        let b = w.node(slot, NodeKind::Box, LayoutStyle { max: [400.0, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(1.0)).pad(16.0).gap(12.0) }, Visual { fill: kit::BACKGROUND, ..Visual::NONE });
         w.semantics(b, Semantics { role: Role::Dialog, name: Some("Delete this thread?".into()), ..Default::default() });
-        kit::label(w, b, 15.0, kit::INK, "Delete this thread?");
-        kit::label(w, b, 13.0, kit::INK, "This removes the thread and its conversation from this Record.");
-        let r = kit::row(w, b, 8.0);
+        kit::label(w, b, 22.0, kit::INK, "Delete this thread?");
+        kit::label(w, b, 14.0, kit::INK, "This removes the thread and its conversation from this Record.");
+        let r = b;
         let s2 = s.clone();
-        let cancel = kit::button(w, r, kit::tr(kit::Tr::Cancel), move |w| w.set(s2.confirm, None));
+        let cancel = control(w, r, LayoutStyle::row().w(Sizing::Fill(1.0)), kit::tr(kit::Tr::Cancel), move |w| w.set(s2.confirm, None));
         let s3 = s.clone();
-        kit::button(w, r, "Delete thread", move |w| {
+        control(w, r, LayoutStyle::row().w(Sizing::Fill(1.0)), "Delete thread", move |w| {
             let mut g = w.peek(s3.gone).unwrap_or_default();
             g.push(t);
             w.set(s3.gone, g);

@@ -27,6 +27,14 @@ fn message(r: u64, author: &str, body: &str, state: &str) -> Row {
     row(r, &[("body", t(body)), ("author_name", t(author)), ("message_state", t(state))])
 }
 
+/// Shows a thread as the product did: a press on its tab's title editor (the editor covers the
+/// tab, so the press lands on it and the keyboard there shows the thread).
+fn pick_tab(d: &mut StageDouble, name: &str) {
+    let tab = d.find(Role::Tab, name).unwrap();
+    let r = d.node_rect(tab).unwrap();
+    assert!(d.click_at([r[0] + 12.0, r[1] + r[3] * 0.5]));
+}
+
 fn count(d: &StageDouble, role: Role, name: &str) -> usize {
     d.c.access.as_ref().map_or(0, |a| a.find_all(role, name).len())
 }
@@ -83,7 +91,7 @@ fn tabs_messages_and_authors_grouped() {
     assert!(d.node_rect(hello).unwrap()[1] < d.node_rect(reply).unwrap()[1]);
     assert_eq!(d.readable(reply).verdict, Ok(()));
     // T29: another tab shows its thread.
-    d.click(Role::Tab, "Planning").unwrap();
+    pick_tab(&mut d, "Planning");
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: MESSAGES, query, .. } if &**query == "messages of thread 202")));
 }
 
@@ -261,11 +269,11 @@ fn drafts_follow_their_thread_and_survive_a_rebuild_and_a_restart() {
     d.click(Role::TextInput, "Message").unwrap();
     d.text("first draft");
     // T30: another thread has its own draft.
-    d.click(Role::Tab, "Planning").unwrap();
+    pick_tab(&mut d, "Planning");
     assert_eq!(field_text(&d, "Message"), "");
     d.click(Role::TextInput, "Message").unwrap();
     d.text("second");
-    d.click(Role::Tab, "Thread 1").unwrap();
+    pick_tab(&mut d, "Thread 1");
     assert_eq!(field_text(&d, "Message"), "first draft");
     // T84: both kept for the Program to save.
     let saved = b.drafts().saved();

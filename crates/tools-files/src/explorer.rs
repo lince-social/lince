@@ -17,14 +17,17 @@ use lince_content::bus::{MutationId, Reply};
 use lince_content::drag::DragOffer;
 use lince_content::list::ListDef;
 use lince_content::reactive::{Host, Memo, RtExt, Signal};
-use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics, NIL};
 use lince_content::runs::RunState;
 use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::{FileMode, FileScope, ItemId, Mods};
 use lince_content::world::{Builder, ShellEvent, World};
-use lince_controls::look::{self, BODY, DANGER, INK, MUTED, SELECTED, SMALL};
+use lince_controls::look::{self, BODY, INK};
+
+/// The old explorer's small lines (its location, status, selection and caption): 12 px Ink.
+const SMALL: f32 = 12.0;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -50,6 +53,10 @@ const HISTORY: usize = 64;
 /// Letters typed within this long of each other make one prefix (FE16).
 const TYPE_AHEAD_NS: u64 = 1_000_000_000;
 const F5: u32 = 0xffc2;
+/// The status before any root is chosen, and while the saved roots open (the old wording).
+const CHOOSE_ROOTS: &str = "Choose one or more directories";
+const OPENING: &str = "Opening directories…";
+const TOO_MANY: &str = "At most 16 roots can be open";
 const KP_ENTER: u32 = 0xff8d;
 
 /// The named event the explorer sends from the root when the user opens a file (FE13), carrying
@@ -167,7 +174,7 @@ impl Store {
         let k = self.kept.get_or_make(w, item, |w| {
             let roots: Vec<Root> = def.roots.iter().take(MAX_ROOTS).cloned().collect();
             let expanded: BTreeSet<Arc<str>> = roots.iter().map(|r| r.source.clone()).collect();
-            let status = if roots.is_empty() { "Choose one or more folders" } else { "Opening folders…" };
+            let status = if roots.is_empty() { CHOOSE_ROOTS } else { OPENING };
             Kept {
                 item,
                 roots: w.signal(Rc::new(roots)),
@@ -360,7 +367,7 @@ fn add_root(w: &mut World, k: &Kept, root: Root) {
         return;
     }
     if roots.len() >= MAX_ROOTS {
-        return say(w, k, "At most 16 folders can be open");
+        return say(w, k, TOO_MANY);
     }
     let source = root.source.clone();
     roots.push(root);
@@ -629,7 +636,7 @@ fn new_entry(w: &mut World, cx: &Cx, folder: bool) {
 fn changeable(w: &mut World, cx: &Cx) -> Result<Row, &'static str> {
     let row = selected_row(w, cx).ok_or("Select a file or folder first")?;
     if row.root || place::rel_of(&row.place).is_empty() {
-        return Err("Selected folders of the explorer cannot be renamed, moved, or deleted");
+        return Err("Selected roots cannot be renamed, moved, or deleted");
     }
     Ok(row)
 }
@@ -717,7 +724,7 @@ fn search(w: &mut World, cx: &Cx) {
     }
     let roots = w.peek(k.roots).unwrap_or_default();
     if roots.is_empty() {
-        return say(w, &k, "Choose one or more folders");
+        return say(w, &k, CHOOSE_ROOTS);
     }
     let sources: Vec<Arc<str>> = roots.iter().map(|r| r.source.clone()).collect();
     let id = w.run(Some(k.item), None, &FilesRun::Search { roots: sources.clone(), query: query.into(), ignored: w.peek(k.ignored).unwrap_or(false) }.spec());
@@ -821,8 +828,8 @@ fn follow_listings(w: &mut World, cx: &Cx) {
                     w.untrack(|w| {
                         w.forget_run(id);
                         if truncated {
-                            say(w, &k, "Folder limited to 20,000 entries; use path search");
-                        } else if w.peek(k.status).is_some_and(|s| &*s == "Opening folders…") {
+                            say(w, &k, "Directory limited to 20,000 entries; use path search");
+                        } else if w.peek(k.status).is_some_and(|s| &*s == OPENING) {
                             say(w, &k, look::tr(look::Tr::Ready));
                         }
                     });
@@ -896,7 +903,7 @@ fn follow_watch(w: &mut World, cx: &Cx) {
                     }
                     Change::Folder(_) => {}
                     Change::Rescan => stale.extend(cache.keys().cloned()),
-                    Change::Unavailable(why) => said = Some(format!("Some folders cannot be watched: {why}. Use Refresh.")),
+                    Change::Unavailable(why) => said = Some(format!("Some paths cannot be watched: {why}. Use Refresh.")),
                 }
             }
         }
@@ -928,21 +935,20 @@ pub fn explorer(store: Rc<Store>, def: ExplorerDef) -> Builder {
         let cx = Cx { k: k.clone(), rows, sel };
         follow_listings(w, &cx);
         follow_watch(w, &cx);
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
+        let col = look::castle_frame(w, root, "File Explorer Castle");
         look::block_input(w, col);
-        look::heading(w, col, "File Explorer");
         toolbar(w, col, &cx);
-        // Where the explorer is (FE7).
+        // Where the explorer is (FE7): one line, cut at the Castle's edge.
         let k3 = k.clone();
-        look::value_label(w, col, LayoutStyle::default(), SMALL, MUTED, "Location", move |w| {
+        look::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), SMALL, INK, "Location", move |w| {
             let roots = w.get(k3.roots);
             match w.get(k3.directory) {
                 Some(dir) => cut(&shown(&roots, &dir), 96).into(),
-                None => "Selected folders".into(),
+                None => "Selected roots".into(),
             }
         });
         // The "Files…" panel (FE20), built only while it is open.
-        let panel = look::column(w, col, 4.0);
+        let panel = look::stack(w, col);
         let c = cx.clone();
         w.effect(move |w| {
             if !w.get(c.k.tools) {
@@ -952,8 +958,10 @@ pub fn explorer(store: Rc<Store>, def: ExplorerDef) -> Builder {
             w.untrack(|w| tools_panel(w, panel, &c));
         });
         search_row(w, col, &cx);
+        // The status line, in the interface's ink as the old one was.
         let k4 = k.clone();
-        look::status(w, col, "Explorer status", move |w| w.get(k4.status));
+        let status = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(SMALL, INK), move |w| w.get(k4.status));
+        w.semantics(status, Semantics { role: Role::Label, name: Some("Explorer status".into()), live: Some(Live::Polite), ..Default::default() });
         list_host(w, col, &cx);
         // Released: nothing is watched, listed or searched until it shows again.
         let k5 = k.clone();
@@ -973,18 +981,20 @@ pub fn explorer(store: Rc<Store>, def: ExplorerDef) -> Builder {
 
 /// The first row of buttons (FE2–FE9).
 fn toolbar(w: &mut World, col: NodeIdx, cx: &Cx) {
-    let row = look::row(w, col, 6.0);
+    let row = look::wrap_row(w, col);
+    let c = cx.clone();
+    look::button(w, row, look::tr(look::Tr::NewFile), move |w| new_entry(w, &c, false));
+    // "Choose…": the interface's picker gives the roots (the old typed "Directory path" and its
+    // "Add root" are gone: no element names a path, `05u` #40).
     let k = cx.k.clone();
-    look::button(w, row, "Add folder", move |w| {
+    look::button(w, row, look::tr(look::Tr::Choose), move |w| {
         if w.peek(k.roots).is_some_and(|r| r.len() >= MAX_ROOTS) {
-            return say(w, &k, "At most 16 folders can be open");
+            return say(w, &k, TOO_MANY);
         }
         // Read and write: new files, renames and deletions happen inside it. Kept across
         // restarts when the explorer is pinned.
         w.pick_file(k.item, FileMode::ReadWrite, FileScope::Folder, true);
     });
-    let c = cx.clone();
-    look::button(w, row, look::tr(look::Tr::NewFile), move |w| new_entry(w, &c, false));
     let k = cx.k.clone();
     look::button(w, row, look::tr(look::Tr::Refresh), move |w| refresh(w, &k));
     let k = cx.k.clone();
@@ -1006,22 +1016,22 @@ fn toolbar(w: &mut World, col: NodeIdx, cx: &Cx) {
 /// The "Files…" panel (FE20–FE26): the selection, the name field and the changes of files.
 fn tools_panel(w: &mut World, panel: NodeIdx, cx: &Cx) {
     let c = cx.clone();
-    look::value_label(w, panel, LayoutStyle::default(), SMALL, INK, "Selected entry", move |w| {
+    look::value_label(w, panel, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), SMALL, INK, "Selected entry", move |w| {
         let roots = w.get(c.k.roots);
         match w.get(c.k.selected) {
             Some(p) => cut(&shown(&roots, &p), 96).into(),
             None => "Select a file or folder".into(),
         }
     });
-    look::label(w, panel, SMALL, MUTED, "New name, or a destination: folder/name");
+    look::label(w, panel, SMALL, INK, "New name or destination: folder/name");
     let initial = cx.k.name_text.borrow().clone();
-    let field = look::input(w, panel, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "New name or destination", &initial, MAX_NAME_CHARS);
+    let field = look::input(w, panel, LayoutStyle::default().w(Sizing::Fill(1.0)), "New name or destination", &initial, MAX_NAME_CHARS);
     let k = cx.k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(field).map(|(t, _)| t).unwrap_or_default();
         *k.name_text.borrow_mut() = t;
     });
-    let row = look::row(w, panel, 6.0);
+    let row = look::wrap_row(w, panel);
     let c = cx.clone();
     look::button(w, row, look::tr(look::Tr::NewFolder), move |w| new_entry(w, &c, true));
     let c = cx.clone();
@@ -1029,17 +1039,16 @@ fn tools_panel(w: &mut World, panel: NodeIdx, cx: &Cx) {
     let c = cx.clone();
     look::button(w, row, look::tr(look::Tr::Move), move |w| move_to(w, &c));
     let c = cx.clone();
-    let del = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, DANGER), look::tr(look::Tr::DeletePrompt));
-    look::make_button(w, del, Some(look::tr(look::Tr::DeletePrompt).into()), move |w| delete(w, &c));
+    look::button(w, row, look::tr(look::Tr::DeletePrompt), move |w| delete(w, &c));
     let c = cx.clone();
     look::button(w, row, look::tr(look::Tr::UndoDelete), move |w| undo_delete(w, &c));
 }
 
-/// The search field and the view's choices (FE40–FE43).
+/// The search field on a line of its own, and below it the view's choices (FE40–FE43).
 fn search_row(w: &mut World, col: NodeIdx, cx: &Cx) {
-    let row = look::row(w, col, 6.0);
     let initial = cx.k.query_text.borrow().clone();
-    let field = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Find path", &initial, MAX_QUERY_CHARS);
+    let field = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::tr(look::Tr::FindPath), &initial, MAX_QUERY_CHARS);
+    let row = look::wrap_row(w, col);
     let k = cx.k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(field).map(|(t, _)| t).unwrap_or_default();
@@ -1058,12 +1067,12 @@ fn search_row(w: &mut World, col: NodeIdx, cx: &Cx) {
     });
     let k = cx.k.clone();
     look::button(w, row, look::tr(look::Tr::Grid), move |w| w.set(k.grid, true));
+    // "Ignored" turns showing what `.gitignore` names on and off; the status says which.
     let k = cx.k.clone();
-    let k2 = cx.k.clone();
-    look::toggle(w, row, move |w| if w.get(k.ignored) { "Ignored: shown".into() } else { "Ignored: hidden".into() }, move |w| {
-        let on = w.peek(k2.ignored).unwrap_or(false);
-        w.set(k2.ignored, !on);
-        refresh(w, &k2);
+    look::button(w, row, look::tr(look::Tr::Ignored), move |w| {
+        let on = w.peek(k.ignored).unwrap_or(false);
+        w.set(k.ignored, !on);
+        refresh(w, &k);
     });
 }
 
@@ -1095,7 +1104,7 @@ fn build_list(w: &mut World, host: NodeIdx, cx: &Cx, grid: bool, cols: u32) {
     let n = w.read(cx.rows).len();
     let c = cx.clone();
     let build: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| if grid { grid_row(w, list, index, &c, per_row) } else { tree_row(w, list, index, &c) });
-    let list = w.list(host, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), look::field_visual(), ListDef { count: n.div_ceil(per_row) as u32, row_h: if grid { CELL[1] } else { ROW_H }, estimate: None }, build);
+    let list = w.list(host, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, ListDef { count: n.div_ceil(per_row) as u32, row_h: if grid { CELL[1] } else { ROW_H }, estimate: None }, build);
     w.semantics(list, Semantics { role: Role::List, name: Some("Files".into()), ..Default::default() });
     k.list.set(list);
     {
@@ -1119,12 +1128,24 @@ fn build_list(w: &mut World, host: NodeIdx, cx: &Cx, grid: bool, cols: u32) {
     });
 }
 
+/// An entry's look: each entry is one of the Castle's buttons (the control border in the accent
+/// colour, the control roundness), filled while it is selected.
+fn entry_visual(on: bool) -> Visual {
+    Visual { fill: if on { CHOSEN } else { 0 }, ..look::button_visual() }
+}
+
+/// A selected entry's fill: the accent at the old highlight's 35 % opacity (the old explorer
+/// drew it as a literal translucent blue).
+const CHOSEN: u32 = look::faded(look::ACCENT, 89);
+
 fn paint(w: &mut World, n: NodeIdx, on: bool) {
-    w.set_visual(n, if on { Visual { fill: SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
+    w.set_visual(n, entry_visual(on));
 }
 
 /// What a press and a click on an entry do (FE13): the press records how many clicks it is; a
-/// click selects, opens or closes a folder of the tree, and a double click activates.
+/// click selects the entry and acts at once — a file opens, a folder opens or closes in the tree
+/// and is entered in the grid and from a search's results. The second click of a double click
+/// does nothing more.
 fn entry_input(w: &mut World, n: NodeIdx, cx: &Cx, at: impl Fn(&mut World) -> usize + 'static) {
     let k = cx.k.clone();
     w.rows.handlers.entry(n).or_default().press = Some(Rc::new(move |_w: &mut World, _n: NodeIdx, _p: [f32; 2], clicks: u8, _m: Mods| k.clicks.set(clicks)));
@@ -1139,14 +1160,8 @@ fn entry_input(w: &mut World, n: NodeIdx, cx: &Cx, at: impl Fn(&mut World) -> us
             w.set_focus(Some(list));
         }
         select(w, &c, i);
-        let tree = !w.peek(c.k.grid).unwrap_or(false) && w.peek(c.k.found).flatten().is_none();
-        if c.k.clicks.get() >= 2 {
-            // The first click of a double click already opened or closed a folder of the tree.
-            if !(tree && row.directory) {
-                activate(w, &c, &row);
-            }
-        } else if tree && row.directory {
-            toggle(w, &c.k, &row.place);
+        if c.k.clicks.get() < 2 {
+            activate(w, &c, &row);
         }
     })));
     // An entry can be dragged out as its file (FE15): onto a program, or onto the canvas.
@@ -1162,35 +1177,45 @@ fn entry_input(w: &mut World, n: NodeIdx, cx: &Cx, at: impl Fn(&mut World) -> us
     );
 }
 
-/// One row of the tree (FE10): the indent, the folder mark and name, a file's size and date; a
-/// root's row ends in "×".
+/// The tree's indent per level, and the width of a root's "×".
+const INDENT: f32 = 14.0;
+const REMOVE_W: f32 = 24.0;
+
+/// One row of the tree (FE10): a button holding the indent, then the folder mark, the name and a
+/// link's mark; a root's row ends in its own "×" button.
 fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx) -> NodeIdx {
-    let row = w.owner_node(list, NodeKind::Box, LayoutStyle { padding: [4.0, 0.0, 4.0, 0.0], ..LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre).gap(8.0).clip() }, Visual::NONE);
+    let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(ROW_H)).align(Align::Start, Align::Centre).pad(4.0).clip(), entry_visual(false));
     let indent = w.node(row, NodeKind::Box, LayoutStyle::default().fixed(0.0, 1.0), Visual::NONE);
-    let name = w.label(row, LayoutStyle::default(), look::text(BODY, INK), "");
-    w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)), Visual::NONE);
-    let size = w.label(row, LayoutStyle::default().min_w(64.0), look::text(SMALL, MUTED), "");
-    let date = w.label(row, LayoutStyle::default().min_w(78.0), look::text(SMALL, MUTED), "");
-    let remove = w.label(row, LayoutStyle::default().pad(4.0), look::text(BODY, DANGER), "");
+    let name = w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)).clip(), look::text(BODY, INK), "");
+    let remove = w.node(row, NodeKind::Box, LayoutStyle::default().fixed(0.0, 0.0).align(Align::Centre, Align::Centre), Visual::NONE);
+    let cross = w.label(remove, LayoutStyle::default(), look::text(BODY, INK), "");
     let c = cx.clone();
+    let mut shown = true;
     w.effect(move |w| {
         let (rows, i, expanded) = (w.read(c.rows), w.get(index) as usize, w.get(c.k.expanded));
-        let found = w.get(c.k.found).is_some();
         w.untrack(|w| {
             let Some(r) = rows.get(i) else {
-                for n in [name, size, date, remove] {
-                    w.set_text(n, Arc::from(""));
+                w.set_text(name, Arc::from(""));
+                w.set_text(cross, Arc::from(""));
+                w.set_layout(remove, LayoutStyle::default().fixed(0.0, 0.0));
+                w.set_visual(remove, Visual::NONE);
+                if std::mem::replace(&mut shown, false) {
+                    w.set_visual(row, Visual::NONE);
                 }
                 return w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
             };
+            if !std::mem::replace(&mut shown, true) {
+                let on = w.read(c.sel) == Some(i as u32);
+                paint(w, row, on);
+            }
             let open = r.directory && expanded.contains(&r.place);
-            let mark = if !r.directory || found { "" } else if open { "▾ " } else { "▸ " };
-            w.set_layout(indent, LayoutStyle::default().fixed(f32::from(r.depth) * 14.0, 1.0));
+            let mark = if !r.directory { "" } else if open { "▾ " } else { "▸ " };
+            w.set_layout(indent, LayoutStyle::default().fixed(f32::from(r.depth) * INDENT, 1.0));
             w.set_text(name, format!("{mark}{}{}", cut(&r.name, 96), if r.link { " ↗" } else { "" }).into());
-            w.set_text(size, if r.directory { Arc::from("") } else { size_text(r.size).into() });
-            w.set_text(date, date_text(r.modified_ms).into());
-            w.set_text(remove, Arc::from(if r.root { "×" } else { "" }));
-            w.semantics(remove, Semantics { role: if r.root { Role::Button } else { Role::Label }, name: r.root.then(|| format!("Remove {} from the explorer", r.name).into()), ..Default::default() });
+            w.set_text(cross, Arc::from(if r.root { "×" } else { "" }));
+            w.set_layout(remove, LayoutStyle::default().fixed(if r.root { REMOVE_W } else { 0.0 }, if r.root { ROW_H - 8.0 } else { 0.0 }).align(Align::Centre, Align::Centre));
+            w.set_visual(remove, if r.root { entry_visual(false) } else { Visual::NONE });
+            w.semantics(remove, Semantics { role: if r.root { Role::Button } else { Role::Group }, name: r.root.then(|| format!("Remove {} from the explorer", r.name).into()), ..Default::default() });
             w.semantics(row, Semantics { role: Role::ListItem, name: Some(r.name.clone()), set: Some((i as u32 + 1, rows.len() as u32)), expanded: r.directory.then_some(open), ..Default::default() });
         });
     });
@@ -1215,24 +1240,30 @@ fn tree_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx) -> NodeId
     row
 }
 
-/// One row of the grid (FE11): `cols` cells, each a mark and a name.
+/// One row of the grid (FE11): `cols` cells sharing the row's width, each a button with the mark
+/// above the name.
 fn grid_row(w: &mut World, list: NodeIdx, index: Signal<u32>, cx: &Cx, cols: usize) -> NodeIdx {
     let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(CELL[1])), Visual::NONE);
     for col in 0..cols {
-        let cell = w.node(row, NodeKind::Box, LayoutStyle::column().fixed(CELL[0], CELL[1]).pad(6.0).gap(2.0).clip(), Visual::NONE);
-        let mark = w.label(cell, LayoutStyle::default(), look::text(18.0, MUTED), "");
-        let name = w.label(cell, LayoutStyle::default(), look::text(SMALL, INK), "");
+        let cell = w.node(row, NodeKind::Box, LayoutStyle { padding: [6.0, 4.0, 4.0, 4.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(CELL[1])).clip() }, entry_visual(false));
+        let name = w.label(cell, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), "");
         let c = cx.clone();
+        let mut shown = true;
         w.effect(move |w| {
             let (rows, i) = (w.read(c.rows), w.get(index) as usize * cols + col);
             w.untrack(|w| match rows.get(i) {
                 Some(r) => {
-                    w.set_text(mark, Arc::from(if r.directory { "▣" } else { "▤" }));
-                    w.set_text(name, format!("{}{}", cut(&r.name, 20), if r.link { " ↗" } else { "" }).into());
+                    if !std::mem::replace(&mut shown, true) {
+                        let on = w.read(c.sel) == Some(i as u32);
+                        paint(w, cell, on);
+                    }
+                    w.set_text(name, format!("{}\n{}{}", if r.directory { "▣" } else { "▤" }, cut(&r.name, 96), if r.link { " ↗" } else { "" }).into());
                     w.semantics(cell, Semantics { role: Role::ListItem, name: Some(r.name.clone()), set: Some((i as u32 + 1, rows.len() as u32)), ..Default::default() });
                 }
                 None => {
-                    w.set_text(mark, Arc::from(""));
+                    if std::mem::replace(&mut shown, false) {
+                        w.set_visual(cell, Visual::NONE);
+                    }
                     w.set_text(name, Arc::from(""));
                     w.semantics(cell, Semantics { role: Role::Group, ..Default::default() });
                 }

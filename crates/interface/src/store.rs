@@ -92,7 +92,7 @@ pub const KINDS: &[Entry] = &[
     Entry { kind: crate::records::PROTEIN, name: "Protein Castle", description: "Build a query and browse live results.", size: lince_tools_records::protein::SIZE, group: StoreGroup::Castles },
     // The Relation Castle (`records`, RL1): an Area of Influence, placed by `records::relation_area`.
     Entry { kind: crate::records::RELATION, name: "Relation Castle", description: "Connected Records pull toward one another, settle around their spawn center and repel overlapping cards.", size: crate::records::RELATION_SIZE, group: StoreGroup::Castles },
-    Entry { kind: crate::files::EXPLORER, name: "File Explorer Castle", description: "Browse folders, search paths, and open files in the code editor.", size: lince_tools_files::explorer::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::files::EXPLORER, name: "File Explorer Castle", description: "Browse directories, search paths, and open files in an IDE Castle.", size: lince_tools_files::explorer::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::files::OPERATION, name: "Operation", description: "Set a Record's quantity to zero by its @slug, or run a /command.", size: lince_tools_files::operation::SIZE, group: StoreGroup::Sands },
     Entry { kind: crate::files::COMMAND, name: "Command Castle", description: "A saved shell script: edit it, run it on this machine, and read its recent runs.", size: lince_tools_files::command::SIZE, group: StoreGroup::Castles },
     Entry { kind: crate::ide::KIND, name: "IDE Castle", description: "Edit files in tabs beside a project's folders, with search and the language tools you installed.", size: lince_tools_ide::SIZE, group: StoreGroup::Castles },

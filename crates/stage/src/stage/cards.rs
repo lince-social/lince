@@ -137,11 +137,20 @@ pub(crate) struct Cards {
     /// Held cards whose box a resize changed since the turn's end: their colliders follow once
     /// per turn (DS-69).
     resize_targets: Vec<Row>,
+    /// The drawn Area watched for its force arrows (`super::area_watch`).
+    pub(crate) watch: super::area_watch::AreaWatch,
 }
 
 impl Default for Cards {
     fn default() -> Self {
-        Cards { kanban: kanban::Watch::default(), lifted_layout_rows: HashMap::new(), owners: HashMap::new(), owner_of: HashMap::new(), window_sources:HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new() }
+        Cards { kanban: kanban::Watch::default(), lifted_layout_rows: HashMap::new(), owners: HashMap::new(), owner_of: HashMap::new(), window_sources:HashMap::new(), bound: HashMap::new(), worlds: Vec::new(), configured: HashMap::new(), next_area: FIRST_AREA, next_batch: 1, batches: HashMap::new(), held: HashMap::new(), hold_targets: HashMap::new(), resize_targets: Vec::new(), watch: Default::default() }
+    }
+}
+
+impl Cards {
+    /// The Area of `owner`'s first drawn Area, if it has one (`super::area_watch`).
+    pub(crate) fn drawn_area_of(&self, owner: ItemId) -> Option<AreaId> {
+        self.owners.get(&owner)?.areas.iter().find(|(_, _, def)| def.drawn.is_some()).map(|(_, id, _)| *id)
     }
 }
 

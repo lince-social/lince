@@ -220,6 +220,10 @@ struct Router {
     /// Influence reports asked of a row no world holds a body at: answered with no lines, so
     /// every `DynCmd::Explain` gets its `DynContentEvent::Influence`.
     unexplained: Vec<(Row, u32)>,
+    /// The Area whose own forces every snapshot carries (`DynCmd::Watch`), and whether it changed
+    /// since the last snapshot published.
+    watch: Option<AreaId>,
+    watch_changed: bool,
 }
 
 impl Router {
@@ -315,6 +319,13 @@ impl Router {
                 self.push(w, WorldCmd::Resume { area });
             }
             DynCmd::SetStatic { world, id, shape } => self.push(Some(world), WorldCmd::SetStatic { id, shape }),
+            // Its world steps once, so a snapshot carries the forces even while everything rests.
+            DynCmd::Watch { area } => {
+                self.watch = area;
+                self.watch_changed = true;
+                let w = area.and_then(|a| self.area_world.get(&a).copied());
+                self.push(w, WorldCmd::Wake);
+            }
             // A command this build does not know (wire's enum is non-exhaustive).
             _ => {}
         }
@@ -341,7 +352,10 @@ fn run(config: Config, mut links: Links) -> Report {
         s.register();
     }
     let mut report = Report::default();
-    let mut r = Router { worlds: BTreeMap::new(), row_world: FxHashMap::default(), area_world: FxHashMap::default(), batch_world: FxHashMap::default(), record_log: config.record_log, tuning: config.tuning, unexplained: Vec::new() };
+    let mut r = Router { worlds: BTreeMap::new(), row_world: FxHashMap::default(), area_world: FxHashMap::default(), batch_world: FxHashMap::default(), record_log: config.record_log, tuning: config.tuning, unexplained: Vec::new(), watch: None, watch_changed: false };
+    // The watched Area's forces in the last snapshot published: a snapshot whose forces differ is
+    // published even when no pose changed.
+    let mut sent_forces: Vec<(Row, [f32; 2])> = Vec::new();
     let mut out = Outbox::default();
     let mut rows: Vec<(Row, Pose, Vel)> = Vec::new();
     let mut scratch: Vec<(Row, Pose, Vel)> = Vec::new();
@@ -480,8 +494,19 @@ fn run(config: Config, mut links: Links) -> Report {
             snap.tick = grid_tick;
             snap.t_ns = label;
             snap.settled = settled;
+            // The watched Area's own forces at this tick (nothing computed while none is watched).
+            snap.forces.clear();
+            if let Some(a) = r.watch
+                && let Some(slot) = r.area_world.get(&a).and_then(|w| r.worlds.get(w))
+            {
+                slot.world.area_forces(a, &mut snap.forces);
+            }
+            let forces_new = std::mem::take(&mut r.watch_changed) || snap.forces != sent_forces;
+            if forces_new {
+                sent_forces.clone_from(&snap.forces);
+            }
             let leaving_rest = resting && !settled;
-            if settled && resting && snap.poses.is_empty() {
+            if settled && resting && snap.poses.is_empty() && !forces_new {
                 // Nothing changed and nothing moves: the reader already has the final state.
                 links.snapshots.recycle(snap);
             } else {

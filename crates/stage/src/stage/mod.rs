@@ -27,6 +27,7 @@ pub mod input;
 pub mod displays;
 pub(crate) mod titles;
 pub mod overlay;
+pub(crate) mod area_watch;
 
 pub use input::{AxisFrame, AxisSource, HitProbe, NO_WINDOW, PadGesture, PointerConstraint, PointerCtl, ProgramCursor, ProgramEv, ProgramInput, TouchPhase};
 pub use windows::SurfaceProbe;
@@ -920,6 +921,8 @@ impl<H: Host> Stage<H> {
         if self.styles.write(crate::scene::streams::OUTLINE_STYLE.0, &crate::scene::streams::outline_style_in(colour)).is_err() {
             return false;
         }
+        // The watched drawn Area's force arrows take the same colour (`area_watch`).
+        self.cards.watch.colour = colour;
         for ws in 0..self.shell.workspaces.len() {
             self.damage_workspace(ws as u8);
         }

@@ -63,6 +63,9 @@ pub struct PoseSnapshot {
     pub poses: Vec<(Row, Pose, Vel)>,
     /// Every body sleeps: the last snapshot before the thread parks.
     pub settled: bool,
+    /// The watched Area's own force on each body within its reach at this tick, in ascending rows
+    /// (acceleration, units per second squared; [`DynCmd::Watch`]). Empty while none is watched.
+    pub forces: Vec<(Row, [f32; 2])>,
 }
 
 /// A workspace's physics world.
@@ -704,6 +707,11 @@ pub enum DynCmd {
     Resume { area: AreaId },
     /// A static collider of `world` appears, changes shape (the same id), or goes (`None`).
     SetStatic { world: WorldId, id: StaticId, shape: Option<Arc<StaticShape>> },
+    /// Watch Area `area` (`None`: none): every snapshot published from now on carries its own
+    /// force on each body within its reach ([`PoseSnapshot::forces`]), so its force arrows can be
+    /// drawn; nothing is computed while none is watched. The Stage watches the drawn Area selected
+    /// in edit mode.
+    Watch { area: Option<AreaId> },
 }
 
 // ── events ───────────────────────────────────────────────────────────────────────────────────

@@ -140,6 +140,9 @@ pub struct Overlay {
     /// How far a shadow reaches beyond its row's box, world units; 0 with no shadows. What the
     /// damage of a row is grown by ([`shadow_pad_px`]).
     pub shadow_extent: f32,
+    /// The force of the drawn Area watched in edit mode on each body within its reach, from the
+    /// newest snapshot (`stage::area_watch`): drawn as arrows with the lines. Empty while none is.
+    pub forces: Vec<(Row, [f32; 2])>,
     /// Scratch of the per-frame pass, kept so it allocates nothing.
     pub segments: Vec<Segment>,
     pub points: Vec<LabelAt>,
@@ -150,7 +153,7 @@ impl Overlay {
     /// Whether nothing is kept: the per-frame pass is one branch.
     #[inline]
     pub fn is_empty(&self) -> bool {
-        self.sets.is_empty() && self.labels.is_empty() && self.volumes.is_empty() && self.under.range.is_empty() && self.over.range.is_empty()
+        self.sets.is_empty() && self.forces.is_empty() && self.labels.is_empty() && self.volumes.is_empty() && self.under.range.is_empty() && self.over.range.is_empty()
     }
 
     /// Replaces `owner`'s shapes (at most [`MAX_SHAPES`]); an empty list removes its entry.

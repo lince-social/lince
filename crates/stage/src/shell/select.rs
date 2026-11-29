@@ -338,6 +338,8 @@ impl<H: Host> Stage<H> {
     pub(crate) fn selection_changed(&mut self) {
         let (items, windows) = (self.selection(), self.selected_windows());
         self.send_ui(UiEvent::Selection { items, windows });
+        // The drawn Area selected in edit mode shows its force arrows (`stage::area_watch`).
+        self.area_watch_follow();
     }
 
     /// `DELETE_SELECTION`: the selected items and program windows go to the delete dialog

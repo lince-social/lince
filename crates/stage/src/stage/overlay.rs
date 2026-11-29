@@ -222,6 +222,8 @@ impl<H: Host> Stage<H> {
                 boxes.clear();
             }
         }
+        // The watched drawn Area's force arrows (`stage::area_watch`), with the lines.
+        self.area_watch_lines(wsi, &mut segments);
         // Never 0 (a fresh overlay's): `fingerprint` sets the lowest bit, which the volumes' part
         // leaves alone.
         let print = overlay::fingerprint(&segments, &points) ^ (overlay::volumes_fingerprint(&boxes) << 1);

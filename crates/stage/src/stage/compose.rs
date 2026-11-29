@@ -1440,6 +1440,8 @@ impl<H: Host> Stage<H> {
         // only the newest; snapshots this Stage skipped are merged into it by Dynamics.
         let mut fresh = false;
         if let Some(s) = self.links.snapshots.take() {
+            // The watched drawn Area's forces, for its arrows (`area_watch`).
+            self.area_watch_snapshot(&s.forces);
             if let Some(old) = self.snaps[0].take() {
                 self.links.snapshots.give_back(old);
             }

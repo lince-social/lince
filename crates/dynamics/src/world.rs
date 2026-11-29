@@ -2513,6 +2513,28 @@ impl World {
         changed.clear();
         self.changed = changed;
     }
+
+    /// Area `area`'s own force on each body within its reach that it moves, pushed onto `out` in
+    /// ascending rows: what the force arrows of the Area selected in edit mode show
+    /// (`DynCmd::Watch`). Sleeping bodies count: the force is the one the Area would apply.
+    /// O(its reach); nothing for an Area this world does not hold.
+    pub fn area_forces(&self, area: AreaId, out: &mut Vec<(Row, [f32; 2])>) {
+        let Some(a) = self.areas.get(area) else { return };
+        if self.settings.rules_paused {
+            return;
+        }
+        for &row in &a.reach_members {
+            let Some(b) = self.body(row) else { continue };
+            if !b.receives_area() {
+                continue;
+            }
+            let t = self.eng.translation(b.handle);
+            let acc = self.areas.area_acc(&b.who(), std::slice::from_ref(&area), [t[0], t[1]], false);
+            if acc != [0.0, 0.0] && acc.iter().all(|v| v.is_finite()) {
+                out.push((row, [acc[0] as f32, acc[1] as f32]));
+            }
+        }
+    }
 }
 
 #[cfg(test)]

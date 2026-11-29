@@ -1,6 +1,7 @@
-//! An Area on the canvas (parity AR20–AR33): its outline, the label of its effects, the force
-//! arrows toward or away from the target, the sorting arrow, and — while it is selected — the
-//! reach preview and the behaviour summary; while its target is being placed, the handle.
+//! An Area on the canvas (parity AR20–AR33): its outline, the label of its effects, and — while
+//! it is selected — the reach preview and the behaviour summary; while its target is being
+//! placed, the handle. The selected Area's force arrows on the items it moves are the Stage's
+//! (`lince_stage`'s `area_watch`), drawn from the physics.
 //!
 //! Everything is drawn with what a node already has: straight strokes over the Area's box
 //! (`World::set_strokes`), a filled box and text. The strokes are computed from the spec and the
@@ -85,23 +86,6 @@ fn dist(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
-/// An arrow from `a` to `b` with its head at `b`.
-fn arrow(out: &mut Vec<Stroke>, a: [f32; 2], b: [f32; 2], width: f32, colour: u32) {
-    let l = dist(a, b);
-    if l < 1.0 {
-        return;
-    }
-    let d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-    let head = (l * 0.35).clamp(4.0, 12.0);
-    out.push(seg(a, b, width, colour));
-    for side in [-1.0f32, 1.0] {
-        // The head's barbs: back along the shaft, turned 30° to each side.
-        let (c, s) = (0.866f32, 0.5 * side);
-        let back = [-(d[0] * c - d[1] * s), -(d[0] * s + d[1] * c)];
-        out.push(seg(b, [b[0] + back[0] * head, b[1] + back[1] * head], width, colour));
-    }
-}
-
 /// The outline of a reach limited to the shape grown by `r`, in a box of `size`: each corner
 /// moved out along the mean of its two sides' outward normals (a preview: the physics rounds
 /// the corners).
@@ -135,11 +119,11 @@ fn grown(outline: &Outline, size: [f32; 2], r: f32) -> Vec<[f32; 2]> {
     }
 }
 
-/// The strokes of an Area in a box of `size`: the outline; with a force, eight arrows toward
-/// its target (attraction) or away from it (repulsion) and the target's cross; with sorting, an
-/// arrow along its axis in its direction; and, when `selected`, the reach preview — the square
-/// or the grown shape a limited reach ends at, dashed (an unlimited reach has no line: the
-/// label says it).
+/// The strokes of an Area in a box of `size`: the outline and, when `selected`, the reach
+/// preview — the square or the grown shape a limited reach ends at, dashed (an unlimited reach
+/// has no line: the label says it). As the old interface, nothing is drawn inside the Area for
+/// its force: the selected Area's force shows as an arrow on each item it moves, which the Stage
+/// draws from the physics' forces (`lince_stage`'s `area_watch`, `DynCmd::Watch`).
 pub fn lines(spec: &Spec, size: [f32; 2], selected: bool) -> Vec<Stroke> {
     let mut out = Vec::new();
     if !(size[0] > 0.0 && size[1] > 0.0) {
@@ -150,32 +134,6 @@ pub fn lines(spec: &Spec, size: [f32; 2], selected: bool) -> Vec<Stroke> {
     // The old outline: 1 px, 2 px while the Area is selected.
     closed(&mut out, &spec.outline.points(size), if selected { 2.0 } else { 1.0 }, colour);
     let centre = [size[0] * 0.5, size[1] * 0.5];
-    let small = size[0].min(size[1]);
-    if let Some(pull) = spec.pull {
-        let t = spec.target.map_or(centre, |t| [centre[0] + t[0], centre[1] + t[1]]);
-        let (near, far) = (small * 0.12, small * 0.36);
-        for k in 0..8 {
-            let a = (k as f32 + 0.5) * std::f32::consts::TAU / 8.0;
-            let (inner, outer) = ([t[0] + near * a.cos(), t[1] + near * a.sin()], [t[0] + far * a.cos(), t[1] + far * a.sin()]);
-            if pull.repel {
-                arrow(&mut out, inner, outer, 1.5, colour);
-            } else {
-                arrow(&mut out, outer, inner, 1.5, colour);
-            }
-        }
-        // The target: a cross.
-        let c = (small * 0.04).clamp(3.0, 8.0);
-        out.push(seg([t[0] - c, t[1]], [t[0] + c, t[1]], 2.0, colour));
-        out.push(seg([t[0], t[1] - c], [t[0], t[1] + c], 2.0, colour));
-    }
-    if let Some(sort) = spec.sort {
-        // Along the axis, near the bottom (horizontal) or the right (vertical) of the box.
-        let (mut a, mut b) = if sort.vertical { ([size[0] * 0.9, size[1] * 0.15], [size[0] * 0.9, size[1] * 0.85]) } else { ([size[0] * 0.15, size[1] * 0.9], [size[0] * 0.85, size[1] * 0.9]) };
-        if sort.reversed {
-            std::mem::swap(&mut a, &mut b);
-        }
-        arrow(&mut out, a, b, 2.0, colour);
-    }
     if selected {
         match spec.reach {
             Reach::Unlimited => {}
@@ -425,19 +383,16 @@ mod tests {
     use crate::areas::{Pull, Sorting};
 
     #[test]
-    fn ar_an_areas_strokes_are_its_outline_its_arrows_and_its_reach() {
+    fn ar_an_areas_strokes_are_its_outline_and_its_reach() {
         let mut s = Spec::new(Outline::Square);
         assert_eq!(lines(&s, [200.0, 100.0], false).len(), 4, "the four sides");
         assert!(lines(&s, [0.0, 100.0], false).is_empty(), "no box yet");
+        // As the old interface: nothing inside the Area for its force or its sorting (the force
+        // shows as arrows on the items, the Stage's).
         s.pull = Some(Pull { repel: false, newtonian: false, strength: 800.0 });
-        // Eight arrows of three strokes and the target's cross.
-        assert_eq!(lines(&s, [200.0, 100.0], false).len(), 4 + 8 * 3 + 2);
         s.sort = Some(Sorting { vertical: false, reversed: true, strength: 100.0 });
         let with_sort = lines(&s, [200.0, 100.0], false);
-        assert_eq!(with_sort.len(), 4 + 8 * 3 + 2 + 3);
-        // A reversed horizontal sort points left: its shaft ends left of where it starts.
-        let shaft = with_sort[4 + 8 * 3 + 2];
-        assert!(shaft.b[0] < shaft.a[0]);
+        assert_eq!(with_sort.len(), 4);
         // The reach shows only while selected, dashed.
         s.reach = Reach::Square(50.0);
         assert_eq!(lines(&s, [200.0, 100.0], false).len(), with_sort.len());

@@ -800,6 +800,8 @@ impl<H: Host> Stage<H> {
         self.update_reveals(now_ns());
         self.work_rect_changed();
         self.send_ui(UiEvent::Mode { edit: on });
+        // The selected drawn Area's force arrows show in edit mode only (`stage::area_watch`).
+        self.area_watch_follow();
     }
 
     // ── keys ────────────────────────────────────────────────────────────────────────────────

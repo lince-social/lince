@@ -448,10 +448,10 @@ impl<H: Host> Stage<H> {
             if view.camera != prev_cam || view.drawn_camera != Some(view.camera) || (gpu.flags ^ prev_flags) & redraw_flags != 0 {
                 self.outputs[o].damage.add_full();
             }
+            self.demand_scratch.clear();
             if view.needs_update() {
                 n.view_updates += 1;
                 self.counters.view_updates += 1;
-                self.demand_scratch.clear();
                 let wsi = view.workspace as usize;
                 let ws = &self.shell.workspaces[wsi];
                 let items = &self.items;
@@ -475,6 +475,12 @@ impl<H: Host> Stage<H> {
                     ContentRef::None => None,
                 };
                 view.update(pl, &ws.members, &ws.z_list, opaque, &mut self.demand_scratch);
+            } else {
+                // The camera moved inside the fat bounds: rows held outside the core that it now
+                // meets are asked for at Live (O(rows held), nothing while none is).
+                view.promote_core(&self.shell.placements, &mut self.demand_scratch);
+            }
+            if !self.demand_scratch.is_empty() {
                 // One coalesced Demand per content whose level over all views changed (W4: a
                 // view owns no content; closing or zooming one view only lowers the demand
                 // when no other view still asks for more).

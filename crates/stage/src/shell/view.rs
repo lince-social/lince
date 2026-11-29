@@ -3,7 +3,8 @@
 //! A view owns no content. It caches the visible rows of its workspace, z-ordered, each with
 //! its level of detail, and a `list_dirty` flag that is set exactly when membership, order or a
 //! level changed. Nothing here runs per frame unless a placement moved, the camera left the fat
-//! bounds or the scale changed by more than 3 %.
+//! bounds or the scale changed by more than 3 % — but for the rows held at their summary outside
+//! the core, looked at again as the camera moves (`promote_core`, O(rows held)).
 
 use super::placements::{Placements, Row, pl_flags};
 use crate::geom::{DRect, IRect, split_cell};
@@ -176,6 +177,9 @@ pub struct View {
     demand_scale: Vec<f32>,
     /// Where this view last saw each row (NaN: never), to tell a row a layout moved (DS-31).
     seen_pos: Vec<[f64; 2]>,
+    /// Rows the last classification held at their summary only for lying outside the core: Live
+    /// once the core around the camera meets them ([`View::promote_core`]).
+    held: Vec<Row>,
     /// The workspace, target and camera at the last classification: a camera that changed with
     /// neither of the others is motion.
     classified: Option<(u8, IRect, FlatCamera)>,
@@ -229,6 +233,7 @@ impl View {
             demand: Vec::new(),
             demand_scale: Vec::new(),
             seen_pos: Vec::new(),
+            held: Vec::new(),
             classified: None,
             vis: Vec::new(),
             fat_bounds: DRect::default(),
@@ -364,6 +369,7 @@ impl View {
         // has it keeps it anywhere in the fat bounds (DS-22).
         let core = world.inflate_frac(thresholds::FAT * 0.5);
         let first_change = demand_out.len();
+        self.held.clear();
         let rows = pl.len() as usize;
         let words = rows.div_ceil(64);
         self.vis.clear();
@@ -427,11 +433,17 @@ impl View {
             // A row its layout is moving (GLIDE: physics or a spring, until it has been still for
             // 150 ms) or one just outside the core is not promoted to Live: it asks for its
             // summary meanwhile, and is promoted when it settles in view.
+            // The core moves with the camera and this set does not until the camera leaves the
+            // fat bounds: a row held for lying outside the core is promoted when the core meets it
+            // (`promote_core`); a gliding one when it settles (the settle classifies again).
             if want == Lod::Live && prev_demand != Lod::Live {
                 let gliding = pl.motion_flags[i] & root_flags::GLIDE != 0;
                 let in_core = pl.bx1[i] >= core.x0 && pl.bx0[i] <= core.x1 && pl.by1[i] >= core.y0 && pl.by0[i] <= core.y1;
                 if gliding || !in_core {
                     want = Lod::Summary;
+                    if !gliding {
+                        self.held.push(r);
+                    }
                 }
             }
             if want != prev_demand {
@@ -482,6 +494,49 @@ impl View {
         changed
     }
 
+    /// Between classifications (the camera still inside the fat bounds): the rows the last one
+    /// held at their summary for lying outside the core that the core around the camera now
+    /// meets are asked for at Live — a pan that brought them into view and stopped short of the
+    /// fat bounds' edge would otherwise leave them drawn as their summaries until the next
+    /// classification. Changes are appended to `demand_out`, nearest the centre first; returns
+    /// whether there were any. O(rows held), nothing while none is.
+    pub fn promote_core(&mut self, pl: &Placements, demand_out: &mut Vec<DemandChange>) -> bool {
+        if self.held.is_empty() {
+            return false;
+        }
+        let core = self.world_rect().inflate_frac(thresholds::FAT * 0.5);
+        let moving = self.classified.is_some_and(|(ws, target, cam)| ws == self.workspace && target == self.target && cam != self.camera);
+        let zoom = self.camera.zoom as f32;
+        let first = demand_out.len();
+        let (level, demand_of, demand_scale) = (&self.level, &mut self.demand, &mut self.demand_scale);
+        let rows = pl.len() as usize;
+        self.held.retain(|&r| {
+            let i = r as usize;
+            // Asked for otherwise since (gone from the set, forgotten, given back): let go.
+            if i >= rows || i >= demand_of.len() || demand_of[i] != Lod::Summary as u8 {
+                return false;
+            }
+            if pl.bx1[i] < core.x0 || pl.bx0[i] > core.x1 || pl.by1[i] < core.y0 || pl.by0[i] > core.y1 || pl.motion_flags[i] & root_flags::GLIDE != 0 {
+                return true;
+            }
+            let e = zoom * pl.resolved[i].scale;
+            if demand(Lod::Summary, Lod::from_u8(level[i]), e) != Lod::Live {
+                return true;
+            }
+            demand_of[i] = Lod::Live as u8;
+            demand_scale[i] = e;
+            demand_out.push(DemandChange { row: r, level: Lod::Live, scale: e, rescale: false, moving });
+            false
+        });
+        let c = self.camera.centre;
+        let dist = |r: Row| {
+            let p = pl.resolved[r as usize].pos;
+            (p[0] - c[0]) * (p[0] - c[0]) + (p[1] - c[1]) * (p[1] - c[1])
+        };
+        demand_out[first..].sort_by(|a, b| dist(a.row).total_cmp(&dist(b.row)));
+        demand_out.len() > first
+    }
+
     /// The level row `row` had at this view's last classification: what the view draws it as
     /// (`Hidden` if it never classified it).
     pub fn level_of(&self, row: Row) -> Lod {
@@ -527,6 +582,7 @@ impl View {
         self.demand.fill(Lod::Hidden as u8);
         self.demand_scale.fill(0.0);
         self.seen_pos.fill([f64::NAN; 2]);
+        self.held.clear();
         self.classified = None;
         self.vis.clear();
         self.fat_bounds = DRect::default();
@@ -957,6 +1013,32 @@ mod tests {
         v.placements_changed = true;
         v.update(&pl, &members, &z, |_| None, &mut demand);
         assert!(!demand.iter().any(|d| d.row == r), "kept Live: {demand:?}");
+    }
+
+    #[test]
+    fn a_pan_inside_the_fat_bounds_promotes_the_rows_the_core_reaches_without_classifying() {
+        let (pl, members, z) = grid(1000);
+        let mut v = view_over(40.0, 1.0);
+        let mut demand = Vec::new();
+        v.update(&pl, &members, &z, |_| None, &mut demand);
+        let core = |v: &View| v.world_rect().inflate_frac(thresholds::FAT * 0.5);
+        let meets = |b: DRect, c: DRect| b.x1 >= c.x0 && b.x0 <= c.x1 && b.y1 >= c.y0 && b.y0 <= c.y1;
+        let held: Vec<Row> = demand.iter().filter(|d| d.level == Lod::Summary).map(|d| d.row).collect();
+        assert!(!held.is_empty(), "rows in the fat margin are held at their summary");
+        // Pan right by a fifth of the view: inside the fat bounds, no classification.
+        let w = v.world_rect();
+        v.set_centre([v.camera.centre[0] + (w.x1 - w.x0) * 0.2, v.camera.centre[1]], 1, true);
+        assert!(!v.needs_update());
+        demand.clear();
+        assert!(v.promote_core(&pl, &mut demand));
+        let c = core(&v);
+        assert!(demand.iter().all(|d| d.level == Lod::Live && d.moving && meets(pl.bounds(d.row), c)), "{demand:?}");
+        for &r in &held {
+            assert_eq!(v.demand_of(r) == Lod::Live, meets(pl.bounds(r), c), "row {r}: Live exactly when the core meets it");
+        }
+        // Nothing more until the camera moves again; the rest stay held.
+        demand.clear();
+        assert!(!v.promote_core(&pl, &mut demand) && demand.is_empty());
     }
 
     #[test]

@@ -19,7 +19,7 @@ use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing};
 use lince_content::vocab::{layer, ItemId, Pose, ScreenPin, Visible};
 use lince_content::world::{Builder, DeclareAt, World};
-use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
+use lince_controls::look::{self, BODY, INK, SMALL};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -275,13 +275,20 @@ pub fn close(w: &mut World, st: &Chooser) {
     w.remove_item(item);
 }
 
+/// A choice's button: as wide as its words, padding 8 × 4, at least 30 high (the old Castle
+/// buttons the chooser used).
+fn choice_layout() -> LayoutStyle {
+    LayoutStyle::row().pad_xy(8.0, 4.0).min_h(look::BUTTON_MIN_H)
+}
+
 /// The chooser's builder: what was dropped, what can show it, the choices and Cancel; as tall as
 /// what it says.
 fn chooser(st: Rc<Chooser>) -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
         w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
         let Some(what) = st.what.borrow().clone() else { return };
-        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(14.0).gap(8.0), look::floating_visual());
+        // The old chooser: the panel's colour, square, padding 14, 8 between its parts.
+        let card = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(14.0).gap(8.0), look::castle_visual());
         look::block_input(w, card);
         w.semantics(card, Semantics { role: Role::Dialog, name: Some(TITLE.into()), ..Default::default() });
         let title = w.label(card, LayoutStyle::default(), look::text(22.0, INK), TITLE);
@@ -298,11 +305,11 @@ fn chooser(st: Rc<Chooser>) -> Builder {
             }
         }
         let (says, offers) = offers(&what, sands.is_some(), models);
-        look::paragraph(w, card, SMALL, MUTED, &says);
+        look::paragraph(w, card, SMALL, INK, &says);
         let mut first = None;
         for (caption, choice) in offers {
             let (s, what) = (st.clone(), what.clone());
-            let b = look::boxed_button(w, card, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(8.0), &caption, move |w| {
+            let b = look::boxed_button(w, card, choice_layout(), &caption, move |w| {
                 let at = s.at.get();
                 close(w, &s);
                 send(w, what.clone(), choice, at);
@@ -311,7 +318,7 @@ fn chooser(st: Rc<Chooser>) -> Builder {
         }
         let s = st.clone();
         // Cancelling it is an operation the tutorial names (`World::report_operation`).
-        let cancel = look::boxed_button(w, card, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(36.0)).pad(8.0), look::tr(look::Tr::Cancel), move |w| {
+        let cancel = look::boxed_button(w, card, choice_layout(), look::tr(look::Tr::Cancel), move |w| {
             close(w, &s);
             w.report_operation(0, "cancel the file chooser");
         });

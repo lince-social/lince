@@ -5,6 +5,14 @@ the daily habit helper "Daily Cleaning Room". It depends on `lince-content` and 
 only. What it does, line by line, is `PARITY.md` (the list I1–I104 is in
 `crates/tools-life/PARITY.md`).
 
+## Parity with the old interface (29 November)
+
+The reader was rebuilt to the old looks in parity round 1 (`.agents/parity-plan.md`). Round 2: the import's
+controls are the old ones, in the old order under the footer, 12 apart and as wide as the body: "Preview
+handbook import", the 14 px message, "Cancel import" / "Close import status", the counts, the Records' list
+(no frame, at most 180 high, its parts 10 apart, conflicts in 14 px Ink, "Review text", the text, "Inspect
+Record" one under another), then "Import these Records". `instinct.case` photographs the preview (08).
+
 ## State (28 November)
 
 - **Written and compiled only** (`cargo check --tests`); nothing has run, by the owner's order.

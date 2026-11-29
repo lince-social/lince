@@ -46,3 +46,9 @@ settle 2
 click group "Instinct"
 settle
 snapshot "07-clicked-centre"
+# 08: the handbook import's preview (the old controls under the footer: the message, Cancel, the
+# counts, the Records, "Import these Records").
+click button "Preview handbook import"
+wait for label "Handbook import status" other "Waiting for the Cell…"
+settle 3
+snapshot "08-import-preview"

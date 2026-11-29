@@ -31,6 +31,10 @@ pub const NO_RESULT: &str = "No import result returned.";
 pub const SUBMITTED: &str = "The import was submitted to the Cell. Closing this status does not cancel the atomic import. Preview again to inspect the result.";
 /// The preview list's height (I34).
 const LIST_HEIGHT: f32 = 180.0;
+/// Between the reader body's parts (the old body's 12), and between the preview's parts (the old
+/// pane's 10).
+const BODY_GAP: f32 = 12.0;
+const PANE_GAP: f32 = 10.0;
 
 /// A reason as the user reads it (I40 changed): without the backend's kind before it.
 pub fn plain(reason: &str) -> &str {
@@ -146,43 +150,52 @@ fn cancel(w: &mut World, item: ItemId, k: &Rc<Kept>) {
 
 /// The import's controls under a reader's page (I31, I5).
 pub(crate) fn controls(w: &mut World, parent: NodeIdx, item: ItemId, scope: ScopeId, k: Rc<Kept>) {
-    let col = look::column(w, parent, 6.0);
-    let top = look::row(w, col, 8.0);
+    // The old controls sat in the reader's body, one under another, 12 apart, each button as wide
+    // as the body.
+    let col = look::column(w, parent, BODY_GAP);
     let k1 = k.clone();
-    look::button(w, top, PREVIEW, move |w| request(w, item, &k1, false));
-    // The status and what follows it exist only while the status is shown.
+    look::button(w, col, PREVIEW, move |w| request(w, item, &k1, false));
+    // The status and what follows it exist only while the status is shown (nothing empty takes a
+    // gap meanwhile).
     let k2 = k.clone();
     w.effect(move |w| {
         if !w.get(k2.shown) {
             return;
         }
         let k = k2.clone();
-        w.untrack(|w| status(w, col, top, item, scope, k));
+        w.untrack(|w| status(w, col, item, scope, k));
     });
 }
 
-fn status(w: &mut World, col: NodeIdx, top: NodeIdx, item: ItemId, scope: ScopeId, k: Rc<Kept>) {
+fn status(w: &mut World, col: NodeIdx, item: ItemId, scope: ScopeId, k: Rc<Kept>) {
+    // The old order: the message (14 px), "Cancel import", the counts and the Records, then
+    // "Import these Records".
     let k1 = k.clone();
-    look::status(w, col, "Handbook import status", move |w| w.get(k1.message));
+    let message = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::BODY, look::INK), move |w| w.get(k1.message));
+    w.semantics(message, Semantics { role: Role::Label, name: Some("Handbook import status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
     let (k1, k2) = (k.clone(), k.clone());
-    look::bound_button(w, top, "Cancel import", move |w| Arc::from(if w.get(k1.submitted) || w.get(k1.imported) { "Close import status" } else { "Cancel import" }), move |w| cancel(w, item, &k2));
-    // I36: only with a fresh preview that has no conflicts and nothing under way.
-    let k1 = k.clone();
-    w.effect(move |w| {
-        let ready = w.get(k1.fresh) && w.get(k1.run).is_none() && w.get(k1.preview).is_some_and(|p| p.conflicts.is_empty());
-        if ready {
-            let k = k1.clone();
-            w.untrack(|w| {
-                look::button(w, top, "Import these Records", move |w| request(w, item, &k, true));
-            });
-        }
-    });
-    // I34: the counts, then the Records.
+    look::bound_button(w, col, "Cancel import", move |w| Arc::from(if w.get(k1.submitted) || w.get(k1.imported) { "Close import status" } else { "Cancel import" }), move |w| cancel(w, item, &k2));
+    // I34: the counts, then the Records; under them, I36, "Import these Records" only with a
+    // fresh preview that has no conflicts and nothing under way.
     let k1 = k.clone();
     w.effect(move |w| {
         let Some(p) = w.get(k1.preview) else { return };
         let k = k1.clone();
-        w.untrack(|w| preview(w, col, scope, k, p));
+        w.untrack(|w| {
+            let group = preview(w, col, scope, k.clone(), p);
+            let commit = w.node(group, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).align(lince_content::style::Align::Stretch, lince_content::style::Align::Start), Visual::NONE);
+            w.effect(move |w| {
+                let ready = w.get(k.fresh) && w.get(k.run).is_none() && w.get(k.preview).is_some_and(|p| p.conflicts.is_empty());
+                if ready {
+                    let k = k.clone();
+                    w.untrack(|w| {
+                        // The body's gap above it, taken only while it shows.
+                        let at = w.node(commit, NodeKind::Box, LayoutStyle { padding: [0.0, BODY_GAP, 0.0, 0.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).align(lince_content::style::Align::Stretch, lince_content::style::Align::Start) }, Visual::NONE);
+                        look::button(w, at, "Import these Records", move |w| request(w, item, &k, true));
+                    });
+                }
+            });
+        });
     });
 }
 
@@ -204,22 +217,26 @@ fn row_of(p: &ImportPreview, i: usize) -> Row {
     }
 }
 
-fn preview(w: &mut World, col: NodeIdx, scope: ScopeId, k: Rc<Kept>, p: Rc<ImportPreview>) {
+/// The counts and the Records' list in `col`; returns the column that holds the list, for what
+/// follows it.
+fn preview(w: &mut World, col: NodeIdx, scope: ScopeId, k: Rc<Kept>, p: Rc<ImportPreview>) -> NodeIdx {
     look::label(w, col, look::BODY, look::INK, &format!("{} new · {} reusable · {} conflicts", p.created, p.reused, p.conflicts.len()));
-    let line = (look::SMALL * 1.3).ceil();
+    let group = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+    let line = (look::SMALL * look::LINE_HEIGHT).ceil();
     let count = p.conflicts.len() + p.records.len() + 1;
     let p2 = p.clone();
     // Before a row is laid out: a conflict one line, a Record three lines and its button, the
-    // Vocabulary two lines and one per concept.
+    // Vocabulary two lines and one per concept; each with the old pane's 10 under it.
     let estimate = move |i: u32| match row_of(&p2, i as usize) {
-        Row::Conflict(_) => line * 2.0,
-        Row::Record(_) => line * 5.0,
-        Row::Vocabulary => line * (2.0 + p2.concepts.len() as f32),
+        Row::Conflict(_) => (look::BODY * look::LINE_HEIGHT).ceil() + PANE_GAP,
+        Row::Record(_) => line * 3.0 + look::BUTTON_MIN_H + 2.0 * PANE_GAP,
+        Row::Vocabulary => line * (2.0 + p2.concepts.len() as f32) + PANE_GAP,
     };
     let open_record = w.rt.event_name(OPEN_RECORD);
     let p3 = p.clone();
     let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).pad(3.0).gap(2.0), Visual::NONE);
+        // The old pane's parts, 10 apart, its buttons as wide as it.
+        let row = w.owner_node(list, NodeKind::Box, LayoutStyle { padding: [0.0, 0.0, 0.0, PANE_GAP], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(PANE_GAP).align(lince_content::style::Align::Stretch, lince_content::style::Align::Start) }, Visual::NONE);
         let (k, p) = (k.clone(), p3.clone());
         w.effect(move |w| {
             let i = w.get(index);
@@ -227,20 +244,21 @@ fn preview(w: &mut World, col: NodeIdx, scope: ScopeId, k: Rc<Kept>, p: Rc<Impor
             let (k, p) = (k.clone(), p.clone());
             w.untrack(|w| match row_of(&p, i as usize) {
                 Row::Conflict(c) => {
-                    look::paragraph(w, row, look::SMALL, look::DANGER, &p.conflicts[c]);
+                    // The old conflict line: 14 px, the page's ink.
+                    look::paragraph(w, row, look::BODY, look::INK, &p.conflicts[c]);
                 }
                 Row::Record(r) => {
                     let rec = &p.records[r];
                     look::paragraph(w, row, look::SMALL, look::INK, &format!("{} · @{} · {}\nQuantity: {}\nAssertions and identity: {}", rec.head, rec.slug, rec.uid, rec.quantity, rec.assertions));
-                    let buttons = look::row(w, row, 8.0);
-                    look::button(w, buttons, if open { "Hide text" } else { "Review text" }, move |w| w.set(k.details, (!open).then_some(i)));
+                    // The old order: "Review text", the text while it is open, "Inspect Record".
+                    look::button(w, row, if open { "Hide text" } else { "Review text" }, move |w| w.set(k.details, (!open).then_some(i)));
+                    if open {
+                        look::paragraph(w, row, look::SMALL, look::MUTED, &rec.body);
+                    }
                     // I37: after the import every listed Record can be inspected.
                     if imported {
                         let uid = rec.uid.clone();
-                        look::button(w, buttons, "Inspect Record", move |w| w.emit(scope, open_record, Rc::new(uid.clone())));
-                    }
-                    if open {
-                        look::paragraph(w, row, look::SMALL, look::MUTED, &rec.body);
+                        look::button(w, row, "Inspect Record", move |w| w.emit(scope, open_record, Rc::new(uid.clone())));
                     }
                 }
                 Row::Vocabulary => {
@@ -251,8 +269,10 @@ fn preview(w: &mut World, col: NodeIdx, scope: ScopeId, k: Rc<Kept>, p: Rc<Impor
         });
         row
     });
-    let list = w.list(col, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LIST_HEIGHT)), look::field_visual(), ListDef { count: count as u32, row_h: line * 5.0, estimate: Some(&estimate) }, build);
+    // The old pane: no frame of its own, at most 180 high.
+    let list = w.list(group, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LIST_HEIGHT)), Visual::NONE, ListDef { count: count as u32, row_h: line * 3.0 + look::BUTTON_MIN_H + 2.0 * PANE_GAP, estimate: Some(&estimate) }, build);
     w.semantics(list, Semantics { role: Role::List, name: Some("Handbook import Records".into()), ..Default::default() });
+    group
 }
 
 #[cfg(test)]

@@ -45,68 +45,80 @@ pub struct Entry {
     pub group: StoreGroup,
 }
 
-/// The kinds the Program builds and adds from the store. Sizes: a composition
-/// 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70); the boards' as their store entries had them
-/// (C72, A45, O1; P-69); the Todo as the product's store had it (a panel kind) and the Kanban
-/// board as the design draws it (`05e` §12: 4,760 × 720, seven columns; P-75).
+/// The kinds the Program builds and adds from the store, in the old store's order (`edit_mode::
+/// builtin_store_entries` at `51684cbe`): the Sands as `SandKind::ALL` listed them (without Sync
+/// and Hand Camera, which the old store showed among the Castles), then the Castles in the old
+/// store's groups, then what the old store did not have. Each entry is listed in the section the
+/// old store showed it in. Sizes: a composition 1,000 × 900 (CC11); panel kinds 520 × 540 (EM70);
+/// the boards' as their store entries had them (C72, A45, O1; P-69); the Todo as the product's
+/// store had it (a panel kind) and the Kanban board as the design draws it (`05e` §12:
+/// 4,760 × 720, seven columns; P-75).
 pub const KINDS: &[Entry] = &[
-    Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles },
-    Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
-    Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
-    Entry { kind: crate::boards::CALENDAR, name: "Calendar", description: "Browse dates and plan Records.", size: [840.0, 680.0], group: StoreGroup::Castles },
-    Entry { kind: crate::boards::ASSERTIONS, name: "Assertion Castle", description: "Order Protein records by an assertion quantity, then renumber them from 1.", size: [900.0, 680.0], group: StoreGroup::Castles },
-    Entry { kind: crate::boards::ONTOLOGY, name: "Ontology", description: "Manage Linguas, concepts, hierarchy and Record assertions.", size: [520.0, 540.0], group: StoreGroup::Castles },
-    Entry { kind: "todo", name: "Todo", description: "A live task queue with completion, undo, and saved Proteins.", size: [520.0, 540.0], group: StoreGroup::Sands },
-    Entry { kind: "kanban", name: "Kanban", description: "Tasks in seven columns: a card dropped in a column takes its quantity and concept.", size: [4_760.0, 720.0], group: StoreGroup::Castles },
-    Entry { kind: crate::life::TIME_CASTLE, name: "Time Castle", description: "A quiet clock for upcoming work. Unfold the timeline or open its scheduling and stopwatch controls.", size: [420.0, 420.0], group: StoreGroup::Sands },
-    crate::fiote::ENTRY,
-    crate::terminal::ENTRY,
-    crate::canvas_host::topology::ENTRY,
-    crate::canvas_host::physical::ENTRY,
-    crate::media::RECORDER_ENTRY,
-    crate::media::VIDEO_ENTRY,
-    crate::media::PREVIEW_ENTRY,
-    crate::media::hand::ENTRY,
-    crate::spaces::tools::ENTRY,
-    crate::spaces::tools::CELL_ENTRY,
-    crate::sync::SYNC,
-    crate::sync::ACCESS,
-    crate::sync::TRANSFERS,
-    crate::sync::ORGAN,
-    crate::sync::LOCATION,
-    crate::spaces::tools::SHADER_ENTRY,
-    crate::spaces::tools::MAP_ENTRY,
-    crate::spaces::tools::SIMULATION_ENTRY,
-    crate::demeter::ENTRY,
-    crate::spaces::tools::FREEDOOM_ENTRY,
-    crate::spaces::tools::DRAWING_ENTRY,
-    Entry { kind: crate::life::KARMA, name: "Karma Castle", description: "Condition, threshold, consequence. Reuse fields and watch live readings.", size: [980.0, 620.0], group: StoreGroup::Castles },
-    Entry { kind: crate::life::FREQUENCY, name: "Frequency Castle", description: "Create, edit, and delete shared frequencies.", size: lince_tools_life::frequency::SIZE, group: StoreGroup::Castles },
-    Entry { kind: crate::trust::CASTLE, name: "Trust", description: "Signed contacts, permitted evidence paths and independent checks of claims.", size: lince_tools_trust::SIZE, group: StoreGroup::Castles },
-    // Instinct (I1): the handbook reader.
-    Entry { kind: crate::instinct::READER, name: "Instinct", description: "Read Lince's guide and tutorials.", size: lince_tools_instinct::SIZE, group: StoreGroup::Castles },
-    Entry { kind: crate::records::EXTENSIONS, name: "Extension Editor", description: "Schemas, fields and state labels", size: [660.0, 640.0], group: StoreGroup::Castles },
-    // The Dropdown Sand (`records`, RX2): the Extension Editor narrowed to one choice field.
-    Entry { kind: crate::records::DROPDOWN, name: "Dropdown Sand", description: "Single or multiple choices", size: [660.0, 640.0], group: StoreGroup::Castles },
-    Entry { kind: crate::records::CASTLE, name: "Record Castle", description: "Find a Record by its properties, or create one with the values you enter.", size: [560.0, 680.0], group: StoreGroup::Castles },
-    Entry { kind: crate::records::PROTEIN, name: "Protein Castle", description: "Build a query and browse live results.", size: lince_tools_records::protein::SIZE, group: StoreGroup::Castles },
-    // The Relation Castle (`records`, RL1): an Area of Influence, placed by `records::relation_area`.
-    Entry { kind: crate::records::RELATION, name: "Relation Castle", description: "Connected Records pull toward one another, settle around their spawn center and repel overlapping cards.", size: crate::records::RELATION_SIZE, group: StoreGroup::Castles },
-    Entry { kind: crate::files::EXPLORER, name: "File Explorer Castle", description: "Browse directories, search paths, and open files in an IDE Castle.", size: lince_tools_files::explorer::SIZE, group: StoreGroup::Castles },
-    Entry { kind: crate::files::OPERATION, name: "Operation", description: "Set a Record's quantity to zero by its @slug, or run a /command.", size: lince_tools_files::operation::SIZE, group: StoreGroup::Sands },
-    Entry { kind: crate::files::COMMAND, name: "Command Castle", description: "A saved shell script: edit it, run it on this machine, and read its recent runs.", size: lince_tools_files::command::SIZE, group: StoreGroup::Castles },
-    Entry { kind: crate::ide::KIND, name: "IDE Castle", description: "Edit files in tabs beside a project's folders, with search and the language tools you installed.", size: lince_tools_ide::SIZE, group: StoreGroup::Castles },
-    Entry { kind: crate::files::DOCUMENT, name: "Document Viewer Castle", description: "Read PDF and EPUB books and keep your place across restarts.", size: lince_tools_files::document::SIZE, group: StoreGroup::Castles },
-    // The Sands (`sands`): the Square, the text Sands, the Image Sand and the Link Sand.
+    // The old Sands.
     crate::sands::ENTRIES[0],
     crate::sands::ENTRIES[1],
     crate::sands::ENTRIES[2],
+    Entry { kind: crate::files::OPERATION, name: "Operation", description: "Set a Record's quantity to zero by its @slug, or run a /command.", size: lince_tools_files::operation::SIZE, group: StoreGroup::Sands },
+    crate::sands::ENTRIES[5],
+    Entry { kind: crate::life::TIME_CASTLE, name: "Time Castle", description: "A quiet clock for upcoming work. Unfold the timeline or open its scheduling and stopwatch controls.", size: [420.0, 420.0], group: StoreGroup::Sands },
+    Entry { group: StoreGroup::Sands, ..crate::sync::ACCESS },
+    crate::spaces::tools::ENTRY,
+    Entry { kind: crate::trust::CASTLE, name: "Trust", description: "Signed contacts, permitted evidence paths and independent checks of claims.", size: lince_tools_trust::SIZE, group: StoreGroup::Sands },
+    Entry { group: StoreGroup::Sands, ..crate::media::VIDEO_ENTRY },
+    crate::terminal::ENTRY,
+    crate::spaces::tools::CELL_ENTRY,
+    Entry { kind: "organ", name: "Organ", description: "The components you saved, to inspect and add", size: [520.0, 540.0], group: StoreGroup::Sands },
+    Entry { kind: "todo", name: "Todo", description: "A live task queue with completion, undo, and saved Proteins.", size: [520.0, 540.0], group: StoreGroup::Sands },
+    Entry { kind: crate::boards::ONTOLOGY, name: "Ontology", description: "Manage Linguas, concepts, hierarchy and Record assertions.", size: [520.0, 540.0], group: StoreGroup::Sands },
+    // Sands the old store did not have: the Image Sand, the Link Sand, Freedoom (only in the
+    // old `stuff` build) and the media test.
     crate::sands::ENTRIES[3],
     crate::sands::ENTRIES[4],
-    crate::sands::ENTRIES[5],
+    crate::spaces::tools::FREEDOOM_ENTRY,
+    crate::media::PREVIEW_ENTRY,
+    // The old Castles, group by group.
+    Entry { group: StoreGroup::Castles, ..crate::spaces::tools::DRAWING_ENTRY },
+    Entry { kind: crate::records::EXTENSIONS, name: "Extension Editor", description: "Schemas, fields and state labels", size: [660.0, 640.0], group: StoreGroup::Castles },
+    // The Dropdown Sand (`records`, RX2): the Extension Editor narrowed to one choice field.
+    Entry { kind: crate::records::DROPDOWN, name: "Dropdown Sand", description: "Single or multiple choices", size: [660.0, 640.0], group: StoreGroup::Castles },
+    crate::sync::SYNC,
+    // The old Organ Castle (pairing, contacts) follows Sync, where the old store had none.
+    crate::sync::ORGAN,
+    Entry { group: StoreGroup::Castles, ..crate::media::hand::ENTRY },
+    // Instinct (I1): the handbook reader.
+    Entry { kind: crate::instinct::READER, name: "Instinct", description: "Read Lince's guide and tutorials.", size: lince_tools_instinct::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::records::PROTEIN, name: "Protein Castle", description: "Build a query and browse live results.", size: lince_tools_records::protein::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::life::KARMA, name: "Karma Castle", description: "Condition, threshold, consequence. Reuse fields and watch live readings.", size: [980.0, 620.0], group: StoreGroup::Castles },
+    Entry { kind: crate::life::FREQUENCY, name: "Frequency Castle", description: "Create, edit, and delete shared frequencies.", size: lince_tools_life::frequency::SIZE, group: StoreGroup::Castles },
+    crate::sync::TRANSFERS,
+    Entry { kind: crate::files::COMMAND, name: "Command Castle", description: "A saved shell script: edit it, run it on this machine, and read its recent runs.", size: lince_tools_files::command::SIZE, group: StoreGroup::Castles },
+    crate::fiote::ENTRY,
+    Entry { kind: crate::records::CASTLE, name: "Record Castle", description: "Find a Record by its properties, or create one with the values you enter.", size: [560.0, 680.0], group: StoreGroup::Castles },
+    // The Relation Castle (`records`, RL1): an Area of Influence, placed by `records::relation_area`.
+    Entry { kind: crate::records::RELATION, name: "Relation Castle", description: "Connected Records pull toward one another, settle around their spawn center and repel overlapping cards.", size: crate::records::RELATION_SIZE, group: StoreGroup::Castles },
+    crate::media::RECORDER_ENTRY,
+    Entry { kind: crate::files::DOCUMENT, name: "Document Viewer Castle", description: "Read PDF and EPUB books and keep your place across restarts.", size: lince_tools_files::document::SIZE, group: StoreGroup::Castles },
+    crate::demeter::ENTRY,
+    Entry { kind: crate::files::EXPLORER, name: "File Explorer Castle", description: "Browse directories, search paths, and open files in an IDE Castle.", size: lince_tools_files::explorer::SIZE, group: StoreGroup::Castles },
+    Entry { kind: crate::ide::KIND, name: "IDE Castle", description: "Edit files in tabs beside a project's folders, with search and the language tools you installed.", size: lince_tools_ide::SIZE, group: StoreGroup::Castles },
+    crate::spaces::tools::SHADER_ENTRY,
+    Entry { kind: crate::boards::ASSERTIONS, name: "Assertion Castle", description: "Order Protein records by an assertion quantity, then renumber them from 1.", size: [900.0, 680.0], group: StoreGroup::Castles },
+    Entry { kind: crate::boards::CALENDAR, name: "Calendar", description: "Browse dates and plan Records.", size: [840.0, 680.0], group: StoreGroup::Castles },
+    crate::spaces::tools::MAP_ENTRY,
+    crate::spaces::tools::SIMULATION_ENTRY,
+    Entry { kind: "kanban", name: "Kanban", description: "Tasks in seven columns: a card dropped in a column takes its quantity and concept.", size: [4_760.0, 720.0], group: StoreGroup::Castles },
+    // Castles the old store did not have.
+    COMPOSITION,
+    Entry { kind: "castles", name: "Custom Castles", description: "Save the selection under a name, then add it again anywhere", size: [520.0, 540.0], group: StoreGroup::Castles },
+    crate::canvas_host::topology::ENTRY,
+    crate::canvas_host::physical::ENTRY,
+    crate::sync::LOCATION,
     // The Laboratory's panel (`driver::panel`): the driver's suites, the stress run, resources.
     crate::driver::panel::ENTRY,
 ];
+
+/// The composition's store entry: what the Organ library's Add places too.
+pub const COMPOSITION: Entry = Entry { kind: "composition", name: "Composition", description: "A component of parts, their settings and event bindings", size: [1_000.0, 900.0], group: StoreGroup::Castles };
 
 /// A tool crate wired into the Program (P-69): the saved scene's native kinds it builds, which of
 /// them are its default elements — seeded into every workspace once (a new one's with its other
@@ -570,7 +582,7 @@ pub fn organ_drain(w: &mut World, organ: Rc<lince_components::organ::Organ>) {
         for op in organ.take_ops() {
             match op {
                 OrganOp::Add { name, body } => {
-                    let e = KINDS[0];
+                    let e = COMPOSITION;
                     let n = NewItem {
                         placement: adding::new_placement(Content::Native { kind: Text::from(e.kind) }, [0.0, 0.0], e.size, &name),
                         area: None,

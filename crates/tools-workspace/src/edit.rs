@@ -575,8 +575,9 @@ fn general(w: &mut World, page: NodeIdx, m: &Rc<Model>, workspace: u8) {
     // text and controls are the influence report's, when the Program installed it
     // (`lince_tool_hosts`, EL-57). Without it the section says what the report says with no
     // subject (IR6).
-    look::label(w, page, BODY, INK, INFLUENCE);
-    look::paragraph(w, page, SMALL, MUTED, "Click a Sand in edit mode. This explanation stays available while you adjust its Areas. Pauses stop Area effects, sounds and boundary changes. Submitted Record changes may still finish.");
+    // The old heading 18 px and its note 14 px (`influence_report::ui::panel`).
+    look::label(w, page, 18.0, INK, INFLUENCE);
+    look::paragraph(w, page, 14.0, MUTED, "Click a Sand in edit mode. This explanation stays available while you adjust its Areas. Pauses stop Area effects, sounds and boundary changes. Submitted Record changes may still finish.");
     let report = look::column(w, page, 4.0);
     match w.ext::<lince_tool_hosts::InfluenceReport>() {
         Some(build) => (build.0)(w, report, workspace),

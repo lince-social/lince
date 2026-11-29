@@ -848,7 +848,9 @@ mod tests {
             let (bell, panel, toasts) = (r.item(BELL), r.item(PANEL), r.item(TOASTS));
             let bell_at = [507.0 + 24.0, h - 4.0 - 24.0];
             assert_eq!(r.item_box(bell), Some((bell_at, BELL_SIZE)), "the bell after the toolbar's controls");
-            assert_eq!(r.item_box(panel), Some(([w - 16.0 - 210.0, 12.0 + 320.0], PANEL_SIZE)), "the panel at the top right");
+            // The panel covers the output and lays its card out from 12 px below the top to 8 px
+            // above the bell, 16 px from the right (N7, as the product's).
+            assert_eq!(r.item_box(panel), Some(([w / 2.0, h / 2.0], [OUT[0] as f32, OUT[1] as f32])), "the panel over the output");
             assert_eq!(r.item_box(toasts), Some(([16.0 + 188.0, h - 64.0 - 240.0], TOASTS_SIZE)), "the toasts at the bottom left");
             // The bell's button (40 × 40 at the item's (0, 8)): hidden, so a click there opens
             // nothing; once the corner mark is pointed at, it shows and a click opens the panel.

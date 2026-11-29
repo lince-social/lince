@@ -45,8 +45,9 @@ pub const DEPTH: std::ops::RangeInclusive<f32> = 1.0..=100_000.0;
 pub const STRENGTH: std::ops::RangeInclusive<f32> = 0.0..=1_000_000.0;
 /// The size multiplier (R46).
 pub const SCALE: std::ops::RangeInclusive<f32> = 0.05..=20.0;
-/// The side of an Area made from the panel without drawing.
-pub const NEW_SIDE: f32 = 400.0;
+/// The side of an Area made from the panel without drawing (the old "Add square" / "Add circle":
+/// 320 × 320).
+pub const NEW_SIDE: f32 = 320.0;
 /// A drawn box smaller than this on either side, in screen px, is a slip of the hand: nothing is made.
 pub const MIN_DRAWN_PX: f32 = 8.0;
 /// The strength a force starts with when it is turned on.

@@ -377,25 +377,8 @@ pub fn area(areas: Rc<Areas>, entry: Entry) -> Builder {
         let (a, e) = (areas.clone(), entry.clone());
         let label = w.bound_label(plate, LayoutStyle::default(), look::text(SMALL, LINE), move |w| if w.get(a.edit) { w.with(e.spec, |s| format!("{} · {}", s.name, s.effects()).into()) } else { Arc::from("") });
         w.semantics(label, Semantics { role: Role::Label, name: Some("Area effects".into()), ..Default::default() });
-        let (a, e) = (areas.clone(), entry.clone());
-        let more = w.bound_label(plate, LayoutStyle::default(), look::text(SMALL, MUTED), move |w| {
-            if !w.with(a.selection, |s| s.contains(&item)) {
-                return Arc::from("");
-            }
-            let size = w.item_size(item);
-            let status = w.get(e.status);
-            let standing = w.get(e.standing);
-            w.with(e.spec, |s| {
-                let mut text = summary(s, &status, size);
-                // Whether its Record changes are enabled, in the status line's words.
-                if s.changes_on && !s.changes.is_empty() {
-                    text.push_str("\nRecord changes · ");
-                    text.push_str(standing.title());
-                }
-                text.into()
-            })
-        });
-        w.semantics(more, Semantics { role: Role::Label, name: Some("Area behaviour".into()), ..Default::default() });
+        // The behaviour summary ([`summary`]) is the Areas tab's, as in the old interface: the
+        // canvas shows only the label and the behaviour rows.
         // The target's handle, while this Area's target is being placed (AR40–AR43): a track over
         // the whole box whose handle the Stage drags; each move sets the target, Escape puts
         // back the one it had and ends the tool.

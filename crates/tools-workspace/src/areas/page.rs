@@ -79,10 +79,12 @@ pub fn page(w: &mut World, page: NodeIdx, workspace: u8) {
     // dropdown and the chosen Area's settings.
     look::label(w, page, SECTION, INK, "Create Area");
     let adds = look::row(w, page, 8.0);
-    for (name, outline, glyph) in [("Add square", Outline::Square, Icon::Square), ("Add circle", Outline::Circle, Icon::Circle)] {
+    for (name, outline, glyph, kind) in [("Add square", Outline::Square, Icon::Square, "Square"), ("Add circle", Outline::Circle, Icon::Circle, "Circle")] {
         let a = areas.clone();
         icon::icon_button(w, adds, glyph, name, move |w| {
-            a.create(w, NewArea { spec: Spec::new(outline.clone()), at: [0.0, 0.0], size: [super::NEW_SIDE, super::NEW_SIDE] });
+            // Named as the old ones were: "Square area 1", "Circle area 2", by how many there are.
+            let spec = Spec { name: Arc::from(format!("{kind} area {}", a.count() + 1)), ..Spec::new(outline.clone()) };
+            a.create(w, NewArea { spec, at: [0.0, 0.0], size: [super::NEW_SIDE, super::NEW_SIDE] });
         });
     }
     let (a1, a2) = (areas.clone(), areas.clone());

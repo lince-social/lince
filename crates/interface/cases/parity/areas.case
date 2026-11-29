@@ -10,6 +10,9 @@ continue
 # 01: edit mode, the Areas tab.
 edit on
 wait for group "Edit panel"
+# The tab row shows its second row (Areas, Licenses) while a tab is pointed at.
+hover button "General"
+settle
 click button "Areas of influence"
 settle 2
 snapshot "01-areas-panel"
@@ -34,6 +37,8 @@ snapshot "06-behaviours-menu"
 # 07: edit mode, the "Selected Area" list open.
 edit on
 wait for group "Edit panel"
+hover button "General"
+settle
 click button "Areas of influence"
 settle
 click combo "Selected Area"

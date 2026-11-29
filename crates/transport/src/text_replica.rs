@@ -215,15 +215,15 @@ mod tests {
     fn a_published_cursor_resolves_to_a_byte_of_the_text_held_now() {
         let (cell, snapshot) = snapshot("café ☕ here", "body");
         let mut replica = TextReplica::from_snapshot(&snapshot).unwrap();
-        // Another editor's caret after "café ☕" (six characters, ten bytes), as it publishes it.
+        // Another editor's caret after "café ☕" (six characters, nine bytes), as it publishes it.
         let caret = cell.get_text("head").get_cursor(6, Default::default()).unwrap();
         let wire = B64.encode(caret.encode());
-        assert_eq!(replica.cursor_byte(TextField::Head, &wire), Some(10));
+        assert_eq!(replica.cursor_byte(TextField::Head, &wire), Some(9));
         assert_eq!(replica.cursor_byte(TextField::Body, &wire), None, "a cursor of another field");
         assert_eq!(replica.cursor_byte(TextField::Head, "not a cursor"), None);
         // Text typed before it here moves it; resolving it sends nothing and changes nothing.
         replica.splice(TextField::Head, 0, 0, "é").unwrap();
-        assert_eq!(replica.cursor_byte(TextField::Head, &wire), Some(12));
+        assert_eq!(replica.cursor_byte(TextField::Head, &wire), Some(11));
         assert_eq!(replica.text(TextField::Head), "écafé ☕ here");
         assert!(replica.has_changes());
         // A change merged from the Cell moves it too.

@@ -607,6 +607,55 @@ What it needs:
 from `hit_in_view` (a pure extraction for flat views, the level passed in; shell's eight null
 suites the same before and after).
 
+### The camera bug (29 November)
+
+The owner: "some elements disappear when I move my camera and appear when I move it back".
+
+**Cause.** A view classifies its rows (visible set, levels, demand) only when the camera leaves
+the fat bounds (the view grown by a quarter on each side), the zoom moves by more than 3 % or a
+placement changes. At a classification a row that wants Live but lies outside the core (the view
+grown by an eighth) is asked for at its summary only, "promoted when it settles in view" — but
+nothing looked at it again while the camera moved inside the fat bounds: the core moved with the
+camera, the decision did not. Every pan left a strip up to an eighth of the view wide at its
+leading edge drawn as summaries (or proxies, for elements whose content Content had released
+after they left the view), and the strip stayed so at rest until a move far enough the other way,
+or a zoom, classified the view again — then they appeared. Visibility itself was right: the
+reproduction's checks of the visible set and the draw list pass on the unfixed code, in motion and
+at rest; only the Live check failed (a 180 px pan right left the column at the right edge at
+Summary).
+
+**Fix** (`shell/view.rs`, one branch in `stage/compose.rs`). The classification keeps the rows it
+held for lying outside the core (`View::held`); on a frame without a classification
+`View::promote_core` asks for Live those the core around the camera now meets (nearest first,
+`moving` set, so Content's promotion dwell still applies). O(rows held), only when the camera moved
+since it last looked; nothing while none is held; the visible set, levels and draw list are
+untouched. A row gliding under its layout is still promoted by the settle's classification.
+
+**Guard.** `tests/camera_cull_null.rs` (real Stage loop, null host, virtual clock): seventy
+elements of seven kinds (cards to 2,600-unit strips) over 8,000 × 6,000 and a dense grid; small and
+large pans, zoom in and out past the overview, jumps and diagonals back; after each step, in motion
+and at rest, every element the view meets is listed and drawn, none beyond twice the fat margin is
+listed, and at rest at a reading zoom every one is asked for at Live. Unit test
+`a_pan_inside_the_fat_bounds_promotes_the_rows_the_core_reaches_without_classifying`.
+
+**Cost.** `stage-proof pan --one-output --items 5000 --edges 2000 --zoom 0.5 --seconds 10` (a
+reading zoom, so rows are held and promoted), before and after round-robin, three runs each, under
+the measuring lock but beside other agents' builds (no quiet 30 s in 5 min):
+
+| Host | Compose p50 ms, before / after | Stage thread CPU per frame ms, before / after | Live demands in the run |
+| --- | --- | --- | --- |
+| null | 0.0286, 0.0281, 0.0300 / 0.0300, 0.0291, 0.0309 | 0.108, 0.106, 0.117 / 0.106, 0.097, 0.110 | 1,134 / 1,244 |
+| null, final code (73f52a4d) | 0.0277, 0.0244, 0.0310 / 0.0278, 0.0307, 0.0300 | 0.098, 0.082, 0.145 / 0.088, 0.107, 0.100 | 1,134 / 1,244 |
+| lavapipe, validation | 17.58, 15.12, 13.87 / 17.57, 17.73, 16.26 | 0.562, 0.490, 0.576 / 0.558, 0.584, 0.527 | 1,150–1,171 / 1,229–1,248 |
+
+Within run-to-run noise on both (lavapipe's frame is its own rasterising on a loaded CPU): over
+the six null runs each, compose p50 median 28.4 µs before, 30.0 µs after (before's own spread
+24–31 µs), Stage thread CPU median 0.107 ms before, 0.104 ms after; the same ten classifications
+in each run. Binaries: `/home/user/.claude/jobs/c9fcd6a7/tmp/camera/stage-proof-{before,after,after2}`
+(before: the fix's two lines disabled); results in `target/next-stage/camera-measure/` and
+`target/next-render/lvp/run/camera-*`. The extra demands are the promotions themselves: elements
+now built where before they waited for the next classification.
+
 ## Stage · render
 
 **Paths:** `src/gpu/**`, `src/present/**`, `src/text/**`, `src/scene/**`, `src/stage/compose.rs`,

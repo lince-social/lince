@@ -12,35 +12,37 @@ output 1600x900
 timeout 60
 
 # The element and its page.
-place "Fiotes"
-wait for group "Fiotes"
-wait for button "Assistant" in "Fiotes"
-click button "Assistant" in "Fiotes"
-wait for field "Assistant request" in "Fiotes"
-wait for button "Send assistant request" in "Fiotes"
+place "Fiote Castle"
+wait for group "Fiote Castle"
+wait for button "Manage Fiote" in "Fiote Castle"
+click button "Manage Fiote" in "Fiote Castle"
+wait for button "Assistant" in "Fiote Castle"
+click button "Assistant" in "Fiote Castle"
+wait for field "Assistant request" in "Fiote Castle"
+wait for button "Send assistant request" in "Fiote Castle"
 # The page asks for its last request when built; nothing is sent while that is out, so the
 # case waits until the status line says anything at all.
-wait for label "Assistant request status" in "Fiotes" other ""
+wait for label "Assistant request status" in "Fiote Castle" other ""
 
 # 1. Nothing written, nothing attached: refused before anything is sent.
-click button "Send assistant request" in "Fiotes"
-wait for label "Assistant request status" in "Fiotes" value "Write or attach an assistant request"
+click button "Send assistant request" in "Fiote Castle"
+wait for label "Assistant request status" in "Fiote Castle" value "Write or attach an assistant request"
 
 # 2. The field takes the keyboard and the request is typed as into any field.
-click field "Assistant request" in "Fiotes"
-expect field "Assistant request" in "Fiotes" focused
+click field "Assistant request" in "Fiote Castle"
+expect field "Assistant request" in "Fiote Castle" focused
 type "Hello! Please reply with a short greeting. This is a connection test; do not use tools."
-expect field "Assistant request" in "Fiotes" value "Hello! Please reply with a short greeting. This is a connection test; do not use tools."
+expect field "Assistant request" in "Fiote Castle" value "Hello! Please reply with a short greeting. This is a connection test; do not use tools."
 
 # 3. Sent: the status line says something else than the refusal of step 1.
-click button "Send assistant request" in "Fiotes"
-wait for label "Assistant request status" in "Fiotes" other "Write or attach an assistant request"
+click button "Send assistant request" in "Fiote Castle"
+wait for label "Assistant request status" in "Fiote Castle" other "Write or attach an assistant request"
 
 # 4. What it said, with the whole element, for the report.
 tree
 
 # 5. "Inspect last request" asks about the same request again; the line is still an answer.
-click button "Inspect last request" in "Fiotes"
+click button "Inspect last request" in "Fiote Castle"
 sleep 1
-expect label "Assistant request status" in "Fiotes" other ""
+expect label "Assistant request status" in "Fiote Castle" other ""
 tree

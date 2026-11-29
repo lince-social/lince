@@ -15,11 +15,12 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 pub const KIND: &str = "fiote.dashboard";
-const SIZE: [f32; 2] = [680., 720.];
+/// The old Fiote Castle's size, name and words.
+const SIZE: [f32; 2] = [880., 660.];
 pub const ENTRY: store::Entry = store::Entry {
     kind: KIND,
-    name: "Fiotes",
-    description: "Conversations, connections and settings for your Fiotes.",
+    name: "Fiote Castle",
+    description: "See your Fiotes, follow their work in Record threads, and configure their connections.",
     size: SIZE,
     group: lince_tools_workspace::model::StoreGroup::Castles,
 };

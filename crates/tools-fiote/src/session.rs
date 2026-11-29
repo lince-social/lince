@@ -107,6 +107,9 @@ pub struct Panel {
     live: Cell<u64>,
 }
 
+/// A roster row's second line: the old 12 px detail.
+const DETAIL: f32 = 12.0;
+
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or("")
 }
@@ -545,57 +548,95 @@ impl Panel {
     pub fn builder(self: &Rc<Self>) -> Builder {
         let p = self.clone();
         Rc::new(move |w, _, root| {
-            let body = w.node(
+            // The old Fiote Castle: the Sand's frame (a Sand of type Fiote), padding 12; a header (the title
+            // and "Manage Fiote"), the status, and under them the conversations — the roster
+            // beside the conversation — or, managing, the Fiote's settings.
+            let outer = w.node(
                 root,
-                NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.))
-                    .h(Sizing::Fill(1.))
-                    .scroll_y()
-                    .pad(8.)
-                    .gap(6.),
-                Visual {
-                    fill: look::PANEL,
-                    ..Visual::NONE
+                NodeKind::Box,
+                LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).pad(12.).gap(6.).clip(),
+                look::sand_visual(),
+            );
+            let header = w.node(
+                outer,
+                NodeKind::Box,
+                LayoutStyle::wrap().w(Sizing::Fill(1.)).gaps(6., 4.).align(lince_content::style::Align::Start, lince_content::style::Align::Centre),
+                Visual::NONE,
+            );
+            look::heading(w, header, "Fiotes");
+            let (page, toggle) = (p.page, p.page);
+            let manage = look::bound_button(
+                w,
+                header,
+                "Manage Fiote",
+                move |w| if w.get(page) == Page::Conversations { "Manage Fiote".into() } else { "Back to conversations".into() },
+                move |w| {
+                    let now = w.peek(toggle).unwrap_or(Page::Conversations);
+                    w.set(toggle, if now == Page::Conversations { Page::Manage } else { Page::Conversations });
                 },
             );
-            look::label(w, body, 20., look::INK, "Fiotes");
-            let tabs = look::row(w, body, 4.);
-            for page in [
-                Page::Conversations,
-                Page::Manage,
-                Page::Agent,
-                Page::Connections,
-                Page::Questions,
-                Page::Assistant,
-            ] {
+            w.effect(move |w| {
+                let open = w.get(page) != Page::Conversations;
+                w.untrack(|w| {
+                    let name: Arc<str> = if open { "Back to conversations".into() } else { "Manage Fiote".into() };
+                    w.semantics(manage, Semantics { role: Role::Button, name: Some(name), expanded: Some(open), ..Default::default() });
+                });
+            });
+            let status = p.status;
+            let line = w.bound_label(outer, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(look::BODY, look::INK), move |w| w.get(status));
+            w.semantics(line, Semantics { role: Role::Label, name: Some("Fiote status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
+            // The conversations: the roster (at most 240 wide, a thin accent line on its right)
+            // beside the conversation, 12 apart.
+            let split = w.node(outer, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(12.), Visual::NONE);
+            let roster = w.node(
+                split,
+                NodeKind::Scroll,
+                LayoutStyle { padding: [0., 0., 8., 0.], ..LayoutStyle::column().w(Sizing::Fill(27.)).h(Sizing::Fill(1.)).max_w(240.).gap(5.).scroll_y() },
+                Visual::NONE,
+            );
+            let rule = w.node(split, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(look::LINE)).h(Sizing::Fill(1.)), Visual { fill: look::ACCENT, ..Visual::NONE });
+            let body = w.node(split, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(73.)).h(Sizing::Fill(1.)).gap(6.).scroll_y(), Visual::NONE);
+            // Managing: the Fiote's settings fill the Castle, their own pages along the top.
+            let settings = w.node(outer, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fixed(0.)).gap(6.).scroll_y().clip(), Visual::NONE);
+            w.effect(move |w| {
+                let managing = w.get(page) != Page::Conversations;
+                w.untrack(|w| {
+                    let gone = LayoutStyle::default().fixed(0., 0.).clip();
+                    w.set_layout(split, if managing { gone } else { LayoutStyle::row().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(12.) });
+                    w.set_layout(settings, if managing { LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(6.).scroll_y() } else { LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fixed(0.)).clip() });
+                    let _ = rule;
+                });
+            });
+            let tabs = look::wrap_row(w, settings);
+            for page in [Page::Manage, Page::Agent, Page::Connections, Page::Questions, Page::Assistant] {
                 let signal = p.page;
                 look::button(w, tabs, page.name(), move |w| w.set(signal, page));
             }
+            let extras = look::wrap_row(w, settings);
+            p.button(w, extras, "Refresh", |p, w| p.inspect(w));
             let show_credits = w.signal(false);
-            look::button(w, body, "Fiote licenses and credits", move |w| {
+            look::button(w, extras, "Fiote licenses and credits", move |w| {
                 let on = w.peek(show_credits).unwrap_or(false);
                 w.set(show_credits, !on);
             });
+            let credits = look::stack(w, settings);
             w.effect(move |w| {
                 if w.get(show_credits) {
                     for &(name, author, notice) in crate::credits::ENTRIES {
                         let open = w.signal(false);
-                        look::button(w, body, &format!("{name} · {author}"), move |w| {
+                        look::button(w, credits, &format!("{name} · {author}"), move |w| {
                             let on = w.peek(open).unwrap_or(false);
                             w.set(open, !on);
                         });
                         w.effect(move |w| {
                             if w.get(open) {
-                                caption(w, body, notice);
+                                caption(w, credits, notice);
                             }
                         });
                     }
                 }
             });
-            p.button(w, body, "Refresh", |p, w| p.inspect(w));
-            let status = p.status;
-            look::status(w, body, "Fiote status", move |w| w.get(status));
+            let pages = look::stack(w, settings);
             let panel = p.clone();
             w.effect(move |w| {
                 let page = w.get(panel.page);
@@ -604,10 +645,13 @@ impl Panel {
                     let snapshot = panel.data.borrow().clone();
                     if let Some(s) = snapshot {
                         match page {
-                            Page::Conversations => panel.dashboard(w, body, &s.visible),
-                            Page::Manage => management::show(&panel, w, body, &s),
-                            Page::Agent => agent::show(&panel, w, body, &s.visible),
-                            Page::Connections => connections::show(&panel, w, body, &s.visible),
+                            Page::Conversations => panel.dashboard(w, roster, body, &s.visible),
+                            Page::Manage => {
+                                management::show(&panel, w, pages, &s);
+                                panel.roster_tools(w, pages);
+                            }
+                            Page::Agent => agent::show(&panel, w, pages, &s.visible),
+                            Page::Connections => connections::show(&panel, w, pages, &s.visible),
                             Page::Questions | Page::Assistant => (),
                         }
                     }
@@ -629,9 +673,9 @@ impl Panel {
                 w.effect(move |w| {
                     if let Some((record, id)) = w.read(login) {
                         if let Some(terminal) = w.ext::<lince_tool_hosts::FioteLoginTerminal>() {
-                            (terminal.0)(w, body, &record, &id);
+                            (terminal.0)(w, pages, &record, &id);
                         } else {
-                            caption(w, body, "Private agent login terminal unavailable");
+                            caption(w, pages, "Private agent login terminal unavailable");
                         }
                     }
                 });
@@ -646,11 +690,11 @@ impl Panel {
             w.effect(move |w| {
                 let page = w.get(panel.page);
                 if page == Page::Questions {
-                    questions::mount(&panel, w, body);
+                    questions::mount(&panel, w, pages);
                 }
                 if page == Page::Assistant {
-                    assistant::mount(&panel, w, body);
-                    voice::mount(&panel, w, body);
+                    assistant::mount(&panel, w, pages);
+                    voice::mount(&panel, w, pages);
                 }
             });
             let panel = p.clone();
@@ -696,7 +740,21 @@ impl Panel {
         })
     }
 
-    fn dashboard(self: &Rc<Self>, w: &mut World, body: NodeIdx, s: &Value) {
+    /// Managing the roster: a new Fiote by its name (the old "Manage roster").
+    fn roster_tools(self: &Rc<Self>, w: &mut World, body: NodeIdx) {
+        look::label(w, body, look::BODY, look::INK, "Manage roster");
+        self.input(w, body, "create", "New Fiote name", "", false, 256);
+        self.button(w, body, "Create Fiote", |p, w| {
+            let name = p.value(w, "create");
+            if !name.trim().is_empty() {
+                p.call(w, "Create", json!({"head":name.trim()}));
+            }
+        });
+    }
+
+    /// The conversations: each Fiote of the roster a button (its name, and under it how it
+    /// stands and its model; the chosen one in the accent), and beside them the conversation.
+    fn dashboard(self: &Rc<Self>, w: &mut World, list: NodeIdx, body: NodeIdx, s: &Value) {
         let roster = array(&s["fiotes"]);
         const SIZE: usize = 20;
         let page = self
@@ -732,26 +790,33 @@ impl Panel {
             };
             let model = state["model"]
                 .as_str()
-                .or_else(|| selected.then(|| text(&s["settings"], "model")));
-            let label = [Some(title), Some(status), model]
-                .into_iter()
-                .flatten()
-                .filter(|v| !v.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · ");
+                .or_else(|| selected.then(|| text(&s["settings"], "model")))
+                .filter(|m| !m.is_empty());
+            let detail = match model {
+                Some(model) if !status.is_empty() => format!("{status} · {model}"),
+                Some(model) => model.to_owned(),
+                None => status.to_owned(),
+            };
             let panel = self.clone();
-            let node = look::button(w, body, &label, move |w| panel.choose(w, &id));
+            let visual = Visual { fill: if selected { look::ACCENT } else { 0 }, ..look::button_visual() };
+            let node = w.node(list, NodeKind::Box, look::button_layout().w(Sizing::Fill(1.)), visual);
+            w.label(node, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(look::BODY, look::INK), title);
+            if !detail.is_empty() {
+                w.label(node, LayoutStyle::default().w(Sizing::Fill(1.)), look::text(DETAIL, look::INK), &detail);
+            }
+            look::make_button(w, node, Some(title.into()), move |w| panel.choose(w, &id));
             w.semantics(
                 node,
                 Semantics {
                     role: Role::Button,
-                    name: Some(label.into()),
+                    name: Some(title.into()),
+                    value: (!detail.is_empty()).then(|| detail.into()),
                     selected: Some(selected),
                     ..Default::default()
                 },
             );
         }
-        let row = look::row(w, body, 4.);
+        let row = look::wrap_row(w, list);
         for (label, index) in [
             ("Previous", page.checked_sub(1)),
             (
@@ -766,13 +831,6 @@ impl Panel {
                 });
             }
         }
-        self.input(w, body, "create", "New Fiote name", "", false, 256);
-        self.button(w, body, "Create Fiote", |p, w| {
-            let name = p.value(w, "create");
-            if !name.trim().is_empty() {
-                p.call(w, "Create", json!({"head":name.trim()}));
-            }
-        });
         if !self.record.borrow().is_empty() {
             character::bubble(w, body, |w, bubble| {
                 caption(w, bubble, text(s, "assistant_reply"));

@@ -524,25 +524,6 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
         let k4 = k.clone();
         form::part(w, sheet, 0.0, move |w| w.get(k4.question), { let k = k.clone(); move |w, slot, q| question_row(w, slot, &k, all, q) });
         table(w, sheet, &k, shown, all);
-        // The rules' lines are owner nodes: when the new rule's line or a question opens or closes
-        // above them, they are placed again where they moved to (Content places an owner again
-        // only when it is itself marked).
-        let k12 = k.clone();
-        w.effect(move |w| {
-            let _ = (w.get(k12.creating), w.get(k12.question));
-            w.untrack(|w| {
-                let lines: Vec<NodeIdx> = k12.line_nodes.borrow().iter().map(|(n, _)| *n).collect();
-                for n in lines {
-                    if !w.rows.is_live(n) {
-                        continue;
-                    }
-                    w.rows.mark(n, lince_content::rows::dirty::PLACE);
-                    if w.owners.contains_key(&n) {
-                        w.moved_owners.insert(n);
-                    }
-                }
-            });
-        });
         let cx = Rc::new(Panels { item, k: k.clone(), all });
         let c = cx.clone();
         form::part(w, scroll, 0.0, { let k = k.clone(); move |w| w.get(k.schedules.open).then_some(()) }, move |w, slot, ()| schedules::panel(w, slot, &c));

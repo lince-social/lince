@@ -17,7 +17,10 @@ use lince_content::text::keys::keysym;
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, World};
-use lince_controls::look::{self, ACCENT, BODY, INK, MUTED, SELECTED, SMALL};
+use lince_controls::look::{self, BODY, INK};
+
+/// The old text editor's text size.
+const EDITOR: f32 = 22.0;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -214,10 +217,15 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
         let fields: Vec<_> = ["slug", "head"].iter().filter_map(|f| w.schema.id(f)).collect();
         w.open_query(item, sub, Arc::from(CATALOGUE), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
         let cat = w.memo(move |w| Rc::new(catalogue(w, sub)));
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit), Visual { fill: look::SURFACE, border: 1.0, border_colour: ACCENT, radius: 4.0, shadow: None });
+        // The old Operation Sand: the Sand's frame behind the old text editor (22 px, padding 6,
+        // the accent control border), 40 high.
+        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit), look::sand_visual());
         look::block_input(w, frame);
-        let field = look::input(w, frame, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(SIZE[1] - 2.0)).pad(9.0), FIELD_NAME, "", 256);
-        w.set_visual(field, Visual::NONE);
+        let field = w.field(frame, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(SIZE[1])).pad(6.0), look::field_visual(), look::text(EDITOR, INK), lince_content::world::FieldBinding::Local, false);
+        w.semantics(field, Semantics { role: Role::TextInput, name: Some(FIELD_NAME.into()), ..Default::default() });
+        if let Some(fs) = w.fields.get_mut(&field) {
+            fs.field.max_chars = 256;
+        }
         look::tip(w, field, HELP, false);
         k.field.set(field);
         let cmds = commands.clone();
@@ -240,10 +248,19 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
             });
         });
         // What it has to say, while its field has the keyboard (OS7–OS9).
-        let feedback = w.node(frame, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(2.0).scroll_y() }, Visual::NONE);
+        // Under the field, while there is something to show: the panel's colour inside a thin
+        // accent line, padding 8, 4 between rows (the old feedback panel).
+        let feedback = w.node(frame, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).scroll_y() }, Visual::NONE);
+        let shown = Cell::new(false);
         let k2 = k.clone();
         w.effect(move |w| {
             if w.focus_tracked() != Some(field) {
+                if shown.replace(false) {
+                    w.untrack(|w| {
+                        w.set_visual(feedback, Visual::NONE);
+                        w.set_layout(feedback, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).scroll_y() });
+                    });
+                }
                 return;
             }
             let (v, h, said) = (w.read(sugg), w.get(k2.highlight), w.get(k2.status));
@@ -261,9 +278,15 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
             };
             let k = k2.clone();
             w.untrack(|w| {
+                let any = !v.is_empty() || !message.is_empty();
+                if shown.replace(any) != any {
+                    w.set_visual(feedback, if any { Visual { fill: look::PANEL, border: look::LINE, border_colour: look::ACCENT, ..Visual::NONE } } else { Visual::NONE });
+                    w.set_layout(feedback, LayoutStyle { max: [f32::INFINITY, PANEL_MAX_H], ..LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(4.0).pad(if any { 8.0 } else { 0.0 }).scroll_y() });
+                }
                 for (i, s) in v.iter().enumerate() {
                     let on = i == h;
-                    let row = w.node(feedback, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(6.0), if on { Visual { fill: SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
+                    // Each suggestion is one of the old buttons; the chosen one reads "› ".
+                    let row = w.node(feedback, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).pad(6.0), look::button_visual());
                     w.label(row, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &format!("{}{}", if on { "› " } else { "" }, s.row));
                     let (k, t) = (k.clone(), s.text.clone());
                     // A click completes the input and keeps the keyboard in the field (OS9).
@@ -277,7 +300,7 @@ pub fn operation(store: Rc<Store>, commands: Rc<RefCell<Option<Commands>>>, def:
                     w.semantics(row, Semantics { role: Role::ListItem, name: Some(s.row.clone()), set: Some((i as u32 + 1, v.len() as u32)), selected: Some(on), ..Default::default() });
                 }
                 if !message.is_empty() {
-                    let l = w.label(feedback, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), look::text(SMALL, MUTED), &message);
+                    let l = w.label(feedback, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(BODY, INK), &message);
                     w.semantics(l, Semantics { role: Role::Label, name: Some("Operation status".into()), live: Some(Live::Polite), ..Default::default() });
                 }
             });

@@ -13,20 +13,20 @@
 use crate::runs::{mailbox, Ask, CommandRunInfo, Created, FilesRun, OutputView};
 use lince_content::bus::{MutationId, RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{Host, RtExt, Signal};
-use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics, NIL};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics, NIL};
 use lince_content::runs::RunState;
 use lince_content::style::{rgba, LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::view_state::PerItem;
 use lince_content::vocab::ItemId;
 use lince_content::world::{Builder, FieldBinding, World};
-use lince_controls::look::{self, BODY, INK, MUTED, SMALL};
+use lince_controls::look::{self, BODY, INK};
 use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
 /// A new castle's size (CC1).
-pub const SIZE: [f32; 2] = [560.0, 720.0];
+pub const SIZE: [f32; 2] = [620.0, 640.0];
 /// The longest script and the longest working directory (CC3, CC6).
 pub const MAX_SCRIPT_CHARS: usize = 65_536;
 pub const MAX_CWD_BYTES: usize = 4096;
@@ -34,8 +34,24 @@ pub const MAX_CWD_BYTES: usize = 4096;
 pub const COMMANDS: &str = r#"{"source":"record","where":[{"kind_eq":"command"}],"fields":["uid","head","slug","body"],"limit":null}"#;
 /// A terminal's colours for a run's output.
 const TERM_FG: u32 = rgba(220, 222, 228, 255);
-const TERM_BG: u32 = rgba(24, 26, 32, 255);
+/// The terminal's own black (the old screen's; terminal colours are the emulator's, not the
+/// theme's).
+const TERM_BG: u32 = rgba(0, 0, 0, 255);
 const READY: &str = "Ready · removing this Castle keeps commands running";
+/// The old Castle's sizes: its notes (13 px) and status lines (12 px), its editors' text (the old
+/// text editor's 22 px) and their height (36), and the code face's 14 px.
+const NOTE: f32 = look::SMALL;
+const STATUS: f32 = 12.0;
+const EDITOR: f32 = 22.0;
+const LINE_H: f32 = 36.0;
+const CODE: f32 = 14.0;
+
+/// A status line: 12 px Ink, named `name`, announced politely when it changes.
+fn status_line(w: &mut World, parent: NodeIdx, name: &str, f: impl FnMut(&mut World) -> Arc<str> + 'static) -> NodeIdx {
+    let n = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(STATUS, INK), f);
+    w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), live: Some(Live::Polite), ..Default::default() });
+    n
+}
 
 /// A castle's settings, saved with the workspace (CC40).
 #[derive(Clone, Debug, PartialEq)]
@@ -75,8 +91,12 @@ struct Kept {
     outputs: RefCell<FxHashMap<Arc<str>, MutationId>>,
     outputs_rev: Signal<u32>,
     starting: Cell<bool>,
-    /// The finder's text, kept while the castle has no rows.
+    /// The finder's texts (title, slug, script), kept while the castle has no rows.
     find_text: RefCell<Arc<str>>,
+    find_slug: RefCell<Arc<str>>,
+    find_script: RefCell<Arc<str>>,
+    /// The Command shown before "Find Command" opened the finder: "Cancel" returns to it.
+    previous: Cell<Option<RecordId>>,
     script_field: Cell<NodeIdx>,
 }
 
@@ -110,6 +130,9 @@ impl Store {
             outputs_rev: w.signal(0),
             starting: Cell::new(false),
             find_text: RefCell::new(Arc::from("")),
+            find_slug: RefCell::new(Arc::from("")),
+            find_script: RefCell::new(Arc::from("")),
+            previous: Cell::new(None),
             script_field: Cell::new(NIL),
         })
     }
@@ -253,6 +276,9 @@ fn show(w: &mut World, k: &Kept, record: Option<RecordId>) {
     }
     w.set(k.runs, Rc::new(Vec::new()));
     w.set(k.open, Rc::new(Vec::new()));
+    if record.is_none() {
+        k.previous.set(w.peek(k.record).flatten());
+    }
     w.set(k.record, record);
     say(w, k, READY);
     bump(w, k.history_rev);
@@ -266,10 +292,11 @@ pub fn command(store: Rc<Store>, def: CommandDef) -> Builder {
         let fields: Vec<_> = ["head", "slug", "body"].iter().filter_map(|f| w.schema.id(f)).collect();
         w.open_query(item, sub, Arc::from(COMMANDS), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
         follow(w, &k);
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(6.0), Visual { fill: look::PANEL, radius: 8.0, ..Visual::NONE });
+        // The old Command Castle's card: the panel's colour, square corners, 12 of padding, 8 of gap.
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: look::PANEL, ..Visual::NONE });
         look::block_input(w, col);
         // The Command's own rows, or the finder (CC4): built again when the Command changes.
-        let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+        let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
         let k1 = k.clone();
         w.effect(move |w| {
             let record = w.get(k1.record);
@@ -337,54 +364,87 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
 /// "Find Command" (CC4–CC5): the saved Commands by title, filtered as typed; a click shows one
 /// here, and "New Command" makes one titled by the text.
 fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
-    look::heading(w, parent, "Find Command");
-    let row = look::row(w, parent, 6.0);
+    // The old "Find or create a Command": its title, the Title, Slug and Shell script fields
+    // (typing in the first two finds saved Commands), the matches, what to do, Create and Cancel.
+    look::heading(w, parent, "Find or create a Command");
+    let content = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
+    let caption = |w: &mut World, parent: NodeIdx, s: &str| {
+        let col = look::stack(w, parent);
+        look::label(w, col, NOTE, INK, s);
+        col
+    };
+    let col = caption(w, content, "Title");
     let initial = k.find_text.borrow().clone();
-    let field = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Command title or slug", &initial, 256);
-    let k1 = k.clone();
-    look::button(w, row, "New Command", move |w| {
-        let head = k1.find_text.borrow().trim().to_string();
-        if head.is_empty() {
-            return say(w, &k1, "Type the new Command's title first");
-        }
-        let id = w.run(Some(k1.item), None, &FilesRun::CommandNew { head: head.into() }.spec());
-        say(w, &k1, "Creating…");
-        let k = k1.clone();
-        w.on_run_end(id, move |w, state| {
-            if w.rt_ref().signal_alive(k.status.id) {
-                match state {
-                    RunState::Done(reply) => match reply.as_ref().and_then(|r| r.get::<Created>()) {
-                        Some(made) => show(w, &k, Some(made.0)),
-                        None => say(w, &k, "The Command was created; find it by its title"),
-                    },
-                    RunState::Failed(why) => say(w, &k, why.clone()),
-                    _ => {}
-                }
-            }
-            w.forget_run(id);
-        });
+    let title = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), "Title", &initial, 256);
+    // The matches hang under the title while the title or the slug has the keyboard.
+    let list = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let col = caption(w, content, "Slug");
+    let initial = k.find_slug.borrow().clone();
+    let slug = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), "Slug", &initial, 256);
+    let col = caption(w, content, "Shell script");
+    let mono = TextStyle { face: w.mono_face, size: CODE, line_height: look::LINE_HEIGHT, colour: INK };
+    let script = w.field(col, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(140.0).pad(6.0), look::field_visual(), mono, FieldBinding::Local, true);
+    w.semantics(script, Semantics { role: Role::TextInput, name: Some("Shell script".into()), ..Default::default() });
+    if let Some(fs) = w.fields.get_mut(&script) {
+        fs.field.max_chars = MAX_SCRIPT_CHARS;
+    }
+    let initial = k.find_script.borrow().clone();
+    if !initial.is_empty() {
+        w.set_field_text(script, &initial);
+    }
+    let k0 = k.clone();
+    w.effect(move |w| {
+        let t: Arc<str> = w.field_value(script).map(|(t, _)| t).unwrap_or_default();
+        *k0.find_script.borrow_mut() = t;
     });
-    let k2 = k.clone();
-    look::status(w, parent, "Command status", move |w| w.get(k2.status));
     let sub = k.sub;
     let k3 = k.clone();
     let found = w.memo(move |w| {
-        let text: Arc<str> = w.field_value(field).map(|(t, _)| t).unwrap_or_default();
-        *k3.find_text.borrow_mut() = text.clone();
-        let needle = text.trim().to_lowercase();
-        Rc::new(commands(w, sub).into_iter().filter(|(_, head, slug)| needle.is_empty() || head.to_lowercase().contains(&needle) || slug.to_lowercase().contains(&needle)).collect::<Vec<_>>())
+        let head: Arc<str> = w.field_value(title).map(|(t, _)| t).unwrap_or_default();
+        let slug_text: Arc<str> = w.field_value(slug).map(|(t, _)| t).unwrap_or_default();
+        *k3.find_text.borrow_mut() = head.clone();
+        *k3.find_slug.borrow_mut() = slug_text.clone();
+        let (h, s) = (head.trim().to_lowercase(), slug_text.trim().to_lowercase());
+        Rc::new(commands(w, sub).into_iter().filter(|(_, head, slug)| (h.is_empty() || head.to_lowercase().contains(&h)) && (s.is_empty() || slug.to_lowercase().contains(&s))).take(20).collect::<Vec<_>>())
     });
-    let list = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(2.0).scroll_y(), look::field_visual());
+    // The matches: a press opens one.
     let k4 = k.clone();
+    let mut framed = false;
     w.effect(move |w| {
+        let focus = w.focus_tracked();
+        // Open while a field has the keyboard, or one of the matches (a press on it).
+        let inside = focus.is_some_and(|mut n| {
+            for _ in 0..8 {
+                let Some(&p) = w.rows.parent.get(n as usize) else { return false };
+                if p == list {
+                    return true;
+                }
+                if p == NIL {
+                    return false;
+                }
+                n = p;
+            }
+            false
+        });
+        let open = focus == Some(title) || focus == Some(slug) || inside;
+        if framed != open {
+            framed = open;
+            w.untrack(|w| {
+                w.set_visual(list, if open { Visual { fill: look::PANEL, border: look::LINE, border_colour: look::ACCENT, ..Visual::NONE } } else { Visual::NONE });
+                w.set_layout(list, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0).pad(if open { 4.0 } else { 0.0 }));
+            });
+        }
+        if !open {
+            return;
+        }
         let all = w.read(found);
         let closed = w.store.subs.get(&sub).and_then(|s| s.closed.clone());
         let k = k4.clone();
         w.untrack(|w| {
             if let Some(reason) = closed {
-                look::paragraph(w, list, SMALL, MUTED, &format!("Could not read Commands: {reason}"));
+                look::paragraph(w, list, BODY, INK, &format!("Could not read Commands: {reason}"));
             } else if all.is_empty() {
-                look::paragraph(w, list, SMALL, MUTED, "No saved Command matches. Type a title and press New Command.");
+                look::paragraph(w, list, BODY, INK, "No saved Command matches. Create saves a new Command.");
             }
             for (record, head, slug) in all.iter() {
                 let label = if slug.is_empty() { head.to_string() } else { format!("{head} — @{slug}") };
@@ -393,28 +453,94 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
             }
         });
     });
+    // Enter in the title or the slug opens the first match.
+    for f in [title, slug] {
+        let k5 = k.clone();
+        look::on_submit(w, f, move |w| {
+            let first = w.untrack(|w| w.read(found)).first().map(|m| m.0);
+            if let Some(record) = first {
+                show(w, &k5, Some(record));
+            }
+        });
+    }
+    look::paragraph(w, parent, NOTE, INK, "Type a title or slug to find a saved Command. Enter opens the selected match. Create saves a new Command.");
+    let k2 = k.clone();
+    status_line(w, parent, "Command status", move |w| w.get(k2.status));
+    let row = look::row(w, parent, 8.0);
+    let k1 = k.clone();
+    look::button(w, row, "Create", move |w| create(w, &k1));
+    let k6 = k.clone();
+    look::button(w, row, look::tr(look::Tr::Cancel), move |w| match k6.previous.take() {
+        Some(record) => show(w, &k6, Some(record)),
+        None => w.remove_item(k6.item),
+    });
+}
+
+/// "Create": a new Command with the finder's title, then its slug and script.
+fn create(w: &mut World, k: &Rc<Kept>) {
+    let head = k.find_text.borrow().trim().to_string();
+    if head.is_empty() {
+        return say(w, k, "Type the new Command's title first");
+    }
+    let (slug, script) = (k.find_slug.borrow().trim().to_string(), k.find_script.borrow().to_string());
+    let id = w.run(Some(k.item), None, &FilesRun::CommandNew { head: head.into() }.spec());
+    say(w, k, "Creating…");
+    let k = k.clone();
+    w.on_run_end(id, move |w, state| {
+        if w.rt_ref().signal_alive(k.status.id) {
+            match state {
+                RunState::Done(reply) => match reply.as_ref().and_then(|r| r.get::<Created>()) {
+                    Some(made) => {
+                        let record = made.0;
+                        for (name, text) in [("slug", &slug), ("body", &script)] {
+                            if let (Some(field), false) = (w.schema.id(name), text.is_empty()) {
+                                w.mutate(record, field, Value::Text(text.as_str().into()));
+                            }
+                        }
+                        *k.find_text.borrow_mut() = Arc::from("");
+                        *k.find_slug.borrow_mut() = Arc::from("");
+                        *k.find_script.borrow_mut() = Arc::from("");
+                        show(w, &k, Some(record));
+                    }
+                    None => say(w, &k, "The Command was created; find it by its title"),
+                },
+                RunState::Failed(why) => say(w, &k, why.clone()),
+                _ => {}
+            }
+        }
+        w.forget_run(id);
+    });
 }
 
 /// The Command's rows (CC2–CC32).
 fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
     let (head, slug, body) = (w.schema.id("head"), w.schema.id("slug"), w.schema.id("body"));
-    let title = look::row(w, parent, 6.0);
+    let title = look::row(w, parent, 8.0);
     if let Some(head) = head {
-        let f = w.field(title, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), look::field_visual(), look::text(16.0, INK), FieldBinding::Cell { record, field: head }, false);
+        let f = w.field(title, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LINE_H)).min_w(160.0).pad(6.0), look::field_visual(), look::text(EDITOR, INK), FieldBinding::Cell { record, field: head }, false);
         w.semantics(f, Semantics { role: Role::TextInput, name: Some("Command title".into()), ..Default::default() });
     }
     let k1 = k.clone();
-    look::boxed_button(w, title, LayoutStyle::row().h(Sizing::Fixed(36.0)).pad(8.0), "Find Command", move |w| show(w, &k1, None));
+    look::boxed_button(w, title, look::button_layout().h(Sizing::Fixed(LINE_H)), "Find Command", move |w| show(w, &k1, None));
     let k2 = k.clone();
-    look::boxed_button(w, title, LayoutStyle::row().h(Sizing::Fixed(36.0)).pad(8.0), "Run", move |w| run(w, &k2));
-    // The slug (CC2): written when Enter is pressed in it.
-    look::label(w, parent, SMALL, MUTED, "Slug");
+    look::boxed_button(w, title, look::button_layout().h(Sizing::Fixed(LINE_H)), "Run", move |w| run(w, &k2));
+    // The slug (CC2): written when Enter is pressed in it; its caption and field 4 apart (the old
+    // identity column).
+    let identity = look::column(w, parent, 4.0);
+    look::label(w, identity, NOTE, INK, "Slug");
     if let Some(slug) = slug {
         let now = match w.store.peek(record, slug) {
             Value::None => Arc::from(""),
             v => v.display(),
         };
-        let f = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Command slug", &now, 256);
+        let f = w.field(identity, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(LINE_H)).pad(6.0), look::field_visual(), look::text(EDITOR, INK), FieldBinding::Local, false);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Command slug".into()), ..Default::default() });
+        if let Some(fs) = w.fields.get_mut(&f) {
+            fs.field.max_chars = 256;
+        }
+        if !now.is_empty() {
+            w.set_field_text(f, &now);
+        }
         let k3 = k.clone();
         look::on_submit(w, f, move |w| {
             let text = look::field_text(w, f);
@@ -444,10 +570,10 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
         });
     }
     // The script (CC3): the Record's body, in the code face, inside a box of ten lines.
-    look::label(w, parent, SMALL, MUTED, "Shell script");
+    look::label(w, parent, NOTE, INK, "Shell script");
     if let Some(body) = body {
         let scroll = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(240.0)).scroll_y(), look::field_visual());
-        let style = TextStyle { face: w.mono_face, size: 13.0, line_height: 1.4, colour: INK };
+        let style = TextStyle { face: w.mono_face, size: CODE, line_height: look::LINE_HEIGHT, colour: INK };
         let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, style, FieldBinding::Cell { record, field: body }, true);
         w.semantics(f, Semantics { role: Role::TextInput, name: Some("Shell script".into()), ..Default::default() });
         if let Some(fs) = w.fields.get_mut(&f) {
@@ -460,12 +586,14 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
                 k4.script_field.set(NIL);
             }
         });
-        look::status(w, parent, "Script save status", move |w| w.save_status_tracked(record, body).label().into());
+        status_line(w, parent, "Script save status", move |w| w.save_status_tracked(record, body).label().into());
     }
-    // The working directory (CC6) and whether a run's output opens by itself (CC7).
-    look::label(w, parent, SMALL, MUTED, "Working directory on this machine (~ is your home)");
+    // The working directory (CC6), its caption and field 4 apart, and whether a run's output
+    // opens by itself (CC7).
+    let directory = look::column(w, parent, 4.0);
+    look::paragraph(w, directory, NOTE, INK, "Working directory on this machine (~ is your home)");
     let initial = k.cwd.borrow().clone();
-    let cwd = look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), "Working directory", &initial, MAX_CWD_BYTES);
+    let cwd = look::input(w, directory, LayoutStyle::default().w(Sizing::Fill(1.0)), "Working directory", &initial, MAX_CWD_BYTES);
     let k5 = k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(cwd).map(|(t, _)| t).unwrap_or_default();
@@ -474,16 +602,17 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
             w.untrack(|w| bump(w, k5.cwd_rev));
         }
     });
+    let controls = look::wrap_row(w, parent);
     let (k6, k7) = (k.clone(), k.clone());
-    look::toggle(w, parent, move |w| if w.get(k6.show_output) { "Show output on Run: on".into() } else { "Show output on Run: off".into() }, move |w| {
+    look::toggle(w, controls, move |w| if w.get(k6.show_output) { "Show output on Run: on".into() } else { "Show output on Run: off".into() }, move |w| {
         let on = w.peek(k7.show_output).unwrap_or(true);
         w.set(k7.show_output, !on);
     });
-    look::paragraph(w, parent, SMALL, MUTED, "Recent runs · 10 finished runs retained · 256 MiB output limit per run");
+    look::paragraph(w, parent, NOTE, INK, "Recent runs · 10 finished runs retained · 256 MiB output limit per run");
     let k8 = k.clone();
-    look::status(w, parent, "Command status", move |w| w.get(k8.status));
+    status_line(w, parent, "Command status", move |w| w.get(k8.status));
     // The history (CC30–CC32): one entry per run, kept while its run stays in the list.
-    let history = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0).scroll_y(), Visual::NONE);
+    let history = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(look::COLUMN_GAP).scroll_y(), Visual::NONE);
     let k9 = k.clone();
     let k10 = k.clone();
     look::keyed(w, history, move |w| w.get(k9.runs).iter().map(|r| r.id.clone()).collect::<Vec<Arc<str>>>(), move |w, parent, id| run_entry(w, parent, &k10, id.clone()));
@@ -492,19 +621,17 @@ fn castle(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, record: RecordId) {
 /// One run of the history: its line (a press opens or closes its output), "Stop" while it runs,
 /// and, open, where it ran, its script and its output.
 fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> NodeIdx {
-    let entry = w.owner_node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
-    let head = look::row(w, entry, 6.0);
+    let entry = w.owner_node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(look::COLUMN_GAP), Visual::NONE);
+    let head = look::wrap_row(w, entry);
     let (k1, id1) = (k.clone(), id.clone());
     let info = w.memo(move |w| w.get(k1.runs).iter().find(|r| r.id == id1).cloned());
-    let (k2, id2) = (k.clone(), id.clone());
     let (k3, id3) = (k.clone(), id.clone());
-    look::bound_button(w, head, "Show or hide this run's output", move |w| {
-        let open = w.get(k2.open).contains(&id2);
-        format!("{} {}", if open { "▾" } else { "▸" }, w.read(info).as_ref().map(caption).unwrap_or_default()).into()
-    }, move |w| {
+    // The run's line is a button taking the row's width: a press opens or closes its output.
+    let line = look::bound_button(w, head, "Show or hide this run's output", move |w| w.read(info).as_ref().map(caption).unwrap_or_default().into(), move |w| {
         let open = w.peek(k3.open).is_some_and(|o| o.contains(&id3));
         set_open(w, &k3, &id3, !open);
     });
+    w.set_layout(line, look::button_layout().w(Sizing::Fill(1.0)));
     // "Stop", only while the run is under way (CC22).
     let stop_host = w.node(head, NodeKind::Box, LayoutStyle::row(), Visual::NONE);
     let (k4, id4) = (k.clone(), id.clone());
@@ -520,7 +647,7 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
     // Its output, while it is open. The reading (the screen and its playback) arrives with its
     // follower's first report and stays the same value through every later one, so the rows are
     // built once for it; how the reading stands is a line of its own.
-    let content = look::column(w, entry, 4.0);
+    let content = look::stack(w, entry);
     let (k6, id6) = (k.clone(), id.clone());
     let reading = w.memo(move |w| -> Option<Result<OutputView, Arc<str>>> {
         let _ = w.get(k6.outputs_rev);
@@ -540,18 +667,37 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
         let reading = w.read(reading);
         let (k7, id7) = (k5.clone(), id5.clone());
         w.untrack(|w| {
-            look::paragraph(w, content, SMALL, MUTED, &format!("Local machine · {}", run.cwd));
-            let script = w.node(content, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 140.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y() }, look::field_visual());
-            let mono = TextStyle { face: w.mono_face, size: 13.0, line_height: 1.4, colour: INK };
-            w.label(script, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), mono, &run.script);
+            look::paragraph(w, content, STATUS, INK, &format!("Local machine · {}", run.cwd));
+            // The script it ran, in a column at most 140 high that scrolls.
+            let script = w.node(content, NodeKind::Scroll, LayoutStyle { max: [f32::INFINITY, 140.0], ..LayoutStyle::column().w(Sizing::Fill(1.0)).scroll_y() }, Visual::NONE);
+            w.label(script, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(NOTE, INK), &run.script);
             match reading {
                 Some(Ok(view)) => {
-                    let style = TextStyle { face: w.mono_face, size: 13.0, line_height: 1.4, colour: TERM_FG };
-                    let term = w.terminal(content, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(240.0)).pad(4.0), Visual { fill: TERM_BG, radius: 4.0, ..Visual::NONE }, view.screen.clone(), style);
+                    // The old run view: a "Terminal" panel 470 high — its controls, the screen,
+                    // how the reading stands — and under it the playback.
+                    let panel = w.node(content, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(470.0)).gap(look::COLUMN_GAP), Visual::NONE);
+                    let body = look::frame(w, panel, "Terminal");
+                    let tools = look::wrap_row(w, body);
+                    let style = TextStyle { face: w.mono_face, size: CODE, line_height: look::LINE_HEIGHT, colour: TERM_FG };
+                    let term = w.terminal(body, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).min_h(72.0).clip(), Visual { fill: TERM_BG, ..Visual::NONE }, view.screen.clone(), style);
                     w.semantics(term, Semantics { role: Role::Group, name: Some("Run output".into()), ..Default::default() });
+                    look::button(w, tools, "Copy screen", move |w| {
+                        let text: Vec<Arc<str>> = (0..u16::MAX).map_while(|r| w.term_row_text(term, r)).collect();
+                        let text = text.iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n");
+                        w.copy_text(text.trim_end());
+                    });
+                    look::button(w, tools, "Scroll up", move |w| w.term_scroll_lines(term, -10));
+                    look::button(w, tools, "Scroll down", move |w| w.term_scroll_lines(term, 10));
+                    let k8 = k7.clone();
+                    let id8 = id7.clone();
+                    status_line(w, body, "Run output status", move |w| {
+                        let _ = w.get(k8.outputs_rev);
+                        let output = k8.outputs.borrow().get(&id8).copied();
+                        output.and_then(|o| w.run_state(o)).and_then(|state| state.progress().and_then(|p| p.note.clone())).unwrap_or_else(|| Arc::from(""))
+                    });
                     // The saved output read back: from its start, a page at a time, or all of it
                     // and what the run adds.
-                    let controls = look::row(w, content, 8.0);
+                    let controls = look::wrap_row(w, panel);
                     for (name, ask) in [("From start", Ask::Start), ("Next output", Ask::Next), ("Follow latest", Ask::Follow)] {
                         let playback = view.playback.clone();
                         look::button(w, controls, name, move |w| {
@@ -562,17 +708,12 @@ fn run_entry(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, id: Arc<str>) -> Node
                             }
                         });
                     }
-                    look::status(w, content, "Run output status", move |w| {
-                        let _ = w.get(k7.outputs_rev);
-                        let output = k7.outputs.borrow().get(&id7).copied();
-                        output.and_then(|o| w.run_state(o)).and_then(|state| state.progress().and_then(|p| p.note.clone())).unwrap_or_else(|| Arc::from(""))
-                    });
                 }
                 Some(Err(why)) => {
-                    look::paragraph(w, content, SMALL, look::DANGER, &format!("Output unavailable: {why}"));
+                    look::paragraph(w, content, STATUS, INK, &format!("Output unavailable: {why}"));
                 }
                 None => {
-                    look::paragraph(w, content, BODY, MUTED, "Opening the output…");
+                    look::paragraph(w, content, STATUS, INK, crate::runs::OUTPUT_LOADING);
                 }
             }
         });

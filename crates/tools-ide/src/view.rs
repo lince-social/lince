@@ -3,7 +3,9 @@
 //! (`lince_components::editor`), built for the tab that shows.
 
 use crate::state::{self, Kept, Panel, REVIEW_LINES, TEXT_SIZE};
-use crate::{INFO, OP_TOOLS, lang, project};
+use crate::{INFO, OP_TOOLS, Root, lang, project};
+use lince_tools_files::explorer;
+use std::cell::RefCell;
 use lince_components::editor::{self, FindFocus};
 use lince_content::reactive::RtExt;
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
@@ -21,22 +23,165 @@ const ISO_LEFT_TAB: u32 = 0xfe20;
 /// What a toolbar button does.
 type Act = fn(&mut World, &Rc<Kept>);
 
-pub(crate) fn build(w: &mut World, root: NodeIdx, k: &Rc<Kept>) {
+pub(crate) fn build(w: &mut World, root: NodeIdx, k: &Rc<Kept>, explorers: &Rc<explorer::Store>) {
     // The old IDE Castle: the Castle's frame and its 20 px title.
     let col = look::castle_frame(w, root, "IDE Castle");
     toolbar(w, col, k);
     bars(w, col, k);
     panels(w, col, k);
     tabs(w, col, k);
-    let body = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-    project::tree(w, body, k);
-    let pane = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE);
+    // The old body: the embedded File Explorer, the accent divider, and the text with the find
+    // row over it; 8 apart, clipped.
+    let body = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).clip(), Visual::NONE);
+    sidebar(w, body, k, explorers);
+    w.node(body, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(DIVIDER)).h(Sizing::Fill(1.0)), Visual { fill: look::ACCENT, ..Visual::NONE });
+    let pane = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    find_row(w, pane, k);
     let offers = look::column(w, pane, 0.0);
     lang::offer_bar(w, offers, k);
     text(w, pane, k);
     let status = k.status;
     look::status(w, col, "IDE status", move |w| w.get(status));
     keys(w, root, k);
+}
+
+/// The old Explorer's width beside the text, and the divider's.
+const SIDEBAR: f32 = 270.0;
+const DIVIDER: f32 = 6.0;
+/// The old find row's fields: the find and replacement texts 150 wide, the line 65.
+const FIND_W: f32 = 150.0;
+const LINE_W: f32 = 65.0;
+/// The line numbers' column, the text's start.
+const GUTTER: f32 = 64.0;
+
+/// The old IDE's embedded File Explorer: its folders are the project's (search, saving), a file
+/// opened in it opens in a tab here.
+fn sidebar(w: &mut World, body: NodeIdx, k: &Rc<Kept>, explorers: &Rc<explorer::Store>) {
+    let roots = w.peek(k.roots).unwrap_or_default();
+    let def = explorer::ExplorerDef { roots: roots.iter().map(|r| explorer::Root { source: r.source.clone(), name: r.name.clone() }).collect(), grid: false, ignored: w.peek(k.ignored).unwrap_or(false) };
+    let k1 = k.clone();
+    explorer::embedded(explorers, w, k.item, body, &def, SIDEBAR, Rc::new(move |w: &mut World, f: explorer::OpenFile| state::open(w, &k1, f.place, f.name)));
+    let Some(listed) = explorers.roots(w, k.item) else { return };
+    let k1 = k.clone();
+    w.effect(move |w| {
+        let next: Vec<Root> = w.get(listed).iter().map(|r| Root { source: r.source.clone(), name: r.name.clone() }).collect();
+        w.untrack(|w| {
+            if w.peek(k1.roots).is_none_or(|now| *now != next) {
+                w.set(k1.roots, Rc::new(next));
+            }
+        });
+    });
+}
+
+/// The old find row over the text, shown by "Find" (Ctrl+F, Ctrl+H, Ctrl+G): "Find text", "Find
+/// next", "Previous", "Replacement text", "Replace", "Replace all", "Line number", "Go".
+fn find_row(w: &mut World, pane: NodeIdx, k: &Rc<Kept>) {
+    let host = look::column(w, pane, 0.0);
+    let k1 = k.clone();
+    w.effect(move |w| {
+        let Some(focus) = w.get(k1.finding) else { return };
+        let k = k1.clone();
+        w.untrack(|w| {
+            let row = look::wrap_row(w, host);
+            let field = |w: &mut World, name: &str, width: f32, kept: &RefCell<Arc<str>>, max: usize| {
+                let initial = kept.borrow().clone();
+                look::input(w, row, LayoutStyle::default().w(Sizing::Fixed(width)), name, &initial, max)
+            };
+            let find = field(w, "Find text", FIND_W, &k.find_text, 4096);
+            let k2 = k.clone();
+            look::on_submit(w, find, move |w| find_step(w, &k2, find, true));
+            let k2 = k.clone();
+            look::button(w, row, "Find next", move |w| find_step(w, &k2, find, true));
+            let k2 = k.clone();
+            look::button(w, row, look::tr_text("Previous"), move |w| find_step(w, &k2, find, false));
+            let with = field(w, "Replacement text", FIND_W, &k.replace_text, 4096);
+            let k2 = k.clone();
+            look::button(w, row, "Replace", move |w| replace(w, &k2, find, with, false));
+            let k2 = k.clone();
+            look::button(w, row, "Replace all", move |w| replace(w, &k2, find, with, true));
+            let line = field(w, "Line number", LINE_W, &k.line_text, 10);
+            let k2 = k.clone();
+            let go = move |w: &mut World| {
+                let Some((_, doc)) = k2.current(w) else { return };
+                match w.field_text(line).unwrap_or("").trim().parse::<usize>() {
+                    Ok(n) if n > 0 => {
+                        editor::go_to_line(w, &doc, k2.item, n - 1);
+                        state::focus_editor(w, &k2);
+                    }
+                    _ => state::say(w, &k2, "Enter a line number from 1"),
+                }
+            };
+            look::on_submit(w, line, go.clone());
+            look::button(w, row, "Go", go);
+            // What was typed stays while the row is hidden.
+            for (n, kept) in [(find, 0), (with, 1), (line, 2)] {
+                let k2 = k.clone();
+                w.effect(move |w| {
+                    let t: Arc<str> = w.field_value(n).map(|(t, _)| t).unwrap_or_default();
+                    *[&k2.find_text, &k2.replace_text, &k2.line_text][kept].borrow_mut() = t;
+                });
+            }
+            w.set_focus(Some(match focus {
+                FindFocus::Find => find,
+                FindFocus::Replace => with,
+                FindFocus::Line => line,
+            }));
+        });
+    });
+}
+
+/// The needle in field `find`, and its matches in the text that shows (char positions).
+fn matches(w: &World, k: &Kept, find: NodeIdx) -> Option<(Rc<std::cell::RefCell<editor::Doc>>, usize, Vec<usize>)> {
+    let needle = w.field_text(find).unwrap_or("");
+    if needle.is_empty() {
+        return None;
+    }
+    let (_, doc) = k.current(w)?;
+    let len = needle.chars().count();
+    let found = editor::search_with(&doc.borrow().rope, needle, editor::SearchOptions::default());
+    Some((doc, len, found))
+}
+
+/// "Find next" and "Previous": the next match after the caret (or the one before it), selected.
+fn find_step(w: &mut World, k: &Rc<Kept>, find: NodeIdx, forward: bool) {
+    let Some((doc, len, found)) = matches(w, k, find) else { return };
+    if found.is_empty() {
+        return state::say(w, k, "No matches");
+    }
+    let (start, end) = {
+        let d = doc.borrow();
+        match (d.selection(k.item), d.caret(k.item)) {
+            (Some(r), _) => (r.start, r.end),
+            (None, Some(c)) => (c.at, c.at),
+            (None, None) => (0, 0),
+        }
+    };
+    let at = if forward {
+        // Past the selected match, or from the caret.
+        let from = if end > start { start + 1 } else { start };
+        found.iter().copied().find(|&m| m >= from).unwrap_or(found[0])
+    } else {
+        found.iter().rev().copied().find(|&m| m < start).unwrap_or(found[found.len() - 1])
+    };
+    editor::select(w, &doc, k.item, at..at + len);
+    state::say(w, k, &format!("{} matches", found.len()));
+}
+
+/// "Replace": the selected match takes the replacement, then the next is selected; "Replace all":
+/// every match, as one undo step.
+fn replace(w: &mut World, k: &Rc<Kept>, find: NodeIdx, with: NodeIdx, all: bool) {
+    let Some((doc, len, found)) = matches(w, k, find) else { return };
+    let text = w.field_text(with).unwrap_or("").to_string();
+    if all {
+        let edits: Vec<(std::ops::Range<usize>, String)> = found.iter().map(|&m| (m..m + len, text.clone())).collect();
+        editor::apply_edits(w, &doc, k.item, &edits);
+        return state::say(w, k, &format!("Replaced {}", found.len()));
+    }
+    let selected = doc.borrow().selection(k.item).filter(|r| r.len() == len && found.binary_search(&r.start).is_ok());
+    if let Some(r) = selected {
+        editor::replace(w, &doc, k.item, r, &text);
+    }
+    find_step(w, k, find, true);
 }
 
 /// Shows panel `p`, or hides it when it shows.
@@ -64,7 +209,10 @@ fn toolbar(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
         ("Close tab", |w, k| state::close(w, k)),
         ("Discard…", |w, k| state::discard(w, k)),
         ("Recover drafts", |w, k| state::recover(w, k)),
-        ("Find", |w, k| state::find(w, k, FindFocus::Find)),
+        ("Find", |w, k| {
+            let shown = w.peek(k.finding).flatten().is_some();
+            w.set(k.finding, if shown { None } else { Some(FindFocus::Find) });
+        }),
         ("Settings", |w, k| toggle(w, k, Panel::Settings)),
         ("Language tools", |w, k| toggle(w, k, Panel::Tools)),
         ("Complete code", |w, k| lang::complete(w, k)),
@@ -174,7 +322,6 @@ fn settings(w: &mut World, host: NodeIdx, k: &Rc<Kept>) {
         move |w| {
             let on = w.peek(k1.ignored).unwrap_or(false);
             w.set(k1.ignored, !on);
-            project::refresh(w, &k1);
         },
     );
 }
@@ -237,6 +384,10 @@ fn text(w: &mut World, pane: NodeIdx, k: &Rc<Kept>) {
         };
         let build = editor::editor(doc.clone(), k1.face, TEXT_SIZE);
         build(w, k1.item, host);
+        // The old line numbers before the text: a 58 px column, the text 64 in.
+        if let Some(view) = doc.borrow().view_node(k1.item) {
+            w.code_gutter(view, GUTTER);
+        }
         // The user chose this tab: the text takes the keyboard.
         if k1.want_focus.replace(false)
             && let Some(node) = doc.borrow().view_node(k1.item)

@@ -88,6 +88,8 @@ pub struct CodeView {
     on_press: Option<CodePressFn>,
     /// Row root → its line's text node and the tick that asks for the line again.
     rows: FxHashMap<NodeIdx, (NodeIdx, Signal<u32>)>,
+    /// The width of the line numbers before each line (the old IDE's gutter); 0: none.
+    gutter: f32,
 }
 
 /// Counters of the code views (the keystroke check counts lines laid out per edit).
@@ -114,6 +116,13 @@ impl World {
         let mono = Mono { tab: def.tab.max(1), window: (0, u32::MAX) };
         let build: RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index: Signal<u32>| {
             let row = w.owner_node(list, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(line_h)), Visual::NONE);
+            // The line's number in the gutter, when the view has one ([`World::code_gutter`]).
+            let gutter = w.code_views.get(&list).map_or(0.0, |c| c.gutter);
+            let number = (gutter > 0.0).then(|| {
+                let n = w.node(row, NodeKind::Text, LayoutStyle::default().w(Sizing::Fixed(gutter)), Visual::NONE);
+                w.rows.text.insert(n, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: None });
+                n
+            });
             let text = w.node(row, NodeKind::Text, LayoutStyle::default(), Visual::NONE);
             let mono = w.code_views.get(&list).map_or(mono, |c| c.mono);
             w.rows.text.insert(text, TextData { text: Arc::from(""), style: ts, source: TextSource::Bound, layout: None, version: 0, spans: None, faces: None, mono: Some(mono) });
@@ -133,11 +142,25 @@ impl World {
                 let _ = w.get(tick);
                 w.untrack(|w| w.code_fill(list, text, i));
             });
+            if let Some(n) = number {
+                w.effect(move |w| {
+                    let i = w.get(index);
+                    w.untrack(|w| w.set_text(n, Arc::from((i + 1).to_string())));
+                });
+            }
             row
         });
         let list = self.list(parent, l, v, ListDef { count: def.count, row_h: line_h, estimate: None }, build);
-        self.code_views.insert(list, CodeView { line, style: ts, mono, marks: CodeMarks::default(), line_h, on_press: def.on_press, rows: FxHashMap::default() });
+        self.code_views.insert(list, CodeView { line, style: ts, mono, marks: CodeMarks::default(), line_h, on_press: def.on_press, rows: FxHashMap::default(), gutter: 0.0 });
         list
+    }
+
+    /// Gives code view `view` a gutter `width` px wide with each line's number (the old IDE's);
+    /// call it when the view is made, before its rows are laid out.
+    pub fn code_gutter(&mut self, view: NodeIdx, width: f32) {
+        if let Some(c) = self.code_views.get_mut(&view) {
+            c.gutter = width.max(0.0);
+        }
     }
 
     /// Lines `first..first + removed` of a code view's text were replaced by `inserted` lines,
@@ -298,12 +321,12 @@ impl World {
         let Some(line) = self.code_line_of(view, row) else {
             return;
         };
-        let Some((f, style, w0)) = self.code_views.get(&view).and_then(|c| Some((c.on_press.clone()?, c.style, c.mono.window.0))) else {
+        let Some((f, style, w0, gutter)) = self.code_views.get(&view).and_then(|c| Some((c.on_press.clone()?, c.style, c.mono.window.0, c.gutter))) else {
             return;
         };
         let st = *self.styles.t(style);
         let cw = self.text.cell_width(st.face, st.size).max(1e-3);
-        let col = w0 + (p[0].max(0.0) / cw).round() as u32;
+        let col = w0 + ((p[0] - gutter).max(0.0) / cw).round() as u32;
         f(self, view, line, col, clicks, mods);
     }
 }

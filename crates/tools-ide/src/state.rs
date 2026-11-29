@@ -16,7 +16,7 @@ use lince_content::vocab::{FileGrant, FileMode, FileScope, ItemId};
 use lince_content::world::{ShellEvent, TimerId, World};
 use rustc_hash::FxHashMap;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -45,7 +45,6 @@ pub(crate) struct Kept {
     pub tabs: Signal<Rc<Vec<Tab>>>,
     pub active: Signal<Option<Arc<str>>>,
     pub roots: Signal<Rc<Vec<Root>>>,
-    pub expanded: Signal<Rc<BTreeSet<Arc<str>>>>,
     pub ignored: Signal<bool>,
     /// Seconds after the last edit a file is saved by itself; 0: never.
     pub autosave: Signal<u16>,
@@ -81,6 +80,11 @@ pub(crate) struct Kept {
     pub revision: Cell<u64>,
     pub project: project::State,
     pub lang: lang::State,
+    /// The old find row shows, and the field it focused; what its fields hold while hidden.
+    pub finding: Signal<Option<editor::FindFocus>>,
+    pub find_text: RefCell<Arc<str>>,
+    pub replace_text: RefCell<Arc<str>>,
+    pub line_text: RefCell<Arc<str>>,
 }
 
 impl Kept {
@@ -88,7 +92,6 @@ impl Kept {
         let roots: Vec<Root> = def.roots.iter().filter(|r| place::is_place(&r.source)).take(MAX_ROOTS).cloned().collect();
         let tabs: Vec<Tab> = def.tabs.iter().filter(|t| place::is_place(&t.source)).take(MAX_TABS).cloned().collect();
         let active = def.active.clone().filter(|a| tabs.iter().any(|t| t.source == *a)).or_else(|| tabs.first().map(|t| t.source.clone()));
-        let expanded: BTreeSet<Arc<str>> = roots.iter().map(|r| r.source.clone()).collect();
         let tools: BTreeMap<Arc<str>, LangTools> = def.tools.iter().filter(|(l, t)| l.len() <= 64 && t.valid()).take(32).cloned().collect();
         let k = Kept {
             item,
@@ -97,7 +100,6 @@ impl Kept {
             tabs: w.signal(Rc::new(tabs.clone())),
             active: w.signal(active),
             roots: w.signal(Rc::new(roots)),
-            expanded: w.signal(Rc::new(expanded)),
             ignored: w.signal(def.ignored),
             autosave: w.signal(if matches!(def.autosave, 2 | 5) { def.autosave } else { 0 }),
             tools: w.signal(Rc::new(tools)),
@@ -120,6 +122,10 @@ impl Kept {
             revision: Cell::new(0),
             project: project::State::new(w),
             lang: lang::State::new(w),
+            finding: w.signal(None),
+            find_text: RefCell::new(Arc::from("")),
+            replace_text: RefCell::new(Arc::from("")),
+            line_text: RefCell::new(Arc::from("1")),
         };
         // The files it showed are read again through their grants.
         for t in &tabs {
@@ -310,11 +316,6 @@ pub(crate) fn moved(w: &mut World, k: &Rc<Kept>, from: &str, to: &str) {
             w.set(k.active, Some(shown));
         }
         w.set(k.tabs, Rc::new(next));
-    }
-    // The tree shows the entry where it is now.
-    let (a, b) = (place::root_of(from), place::root_of(to));
-    if w.peek(k.roots).is_some_and(|r| r.iter().any(|r| &*r.source == a || &*r.source == b)) {
-        project::refresh(w, k);
     }
 }
 
@@ -526,13 +527,6 @@ pub(crate) fn ask_open(w: &mut World, k: &Rc<Kept>) {
 }
 
 /// "Add folder": the interface's picker gives a project folder.
-pub(crate) fn ask_folder(w: &mut World, k: &Rc<Kept>) {
-    if w.peek(k.roots).is_some_and(|r| r.len() >= MAX_ROOTS) {
-        return say(w, k, "At most 16 folders can be added");
-    }
-    w.pick_file(k.item, FileMode::ReadWrite, FileScope::Folder, true);
-}
-
 /// What the picker granted: a folder joins the project, a new file takes the document "Save
 /// as…" asked for, any other file opens in a tab.
 fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
@@ -544,9 +538,6 @@ fn granted(w: &mut World, k: &Rc<Kept>, grants: &[FileGrant]) {
                 let mut next = (*roots).clone();
                 next.push(Root { source: source.clone(), name });
                 w.set(k.roots, Rc::new(next));
-                let mut open = w.peek(k.expanded).map(|e| (*e).clone()).unwrap_or_default();
-                open.insert(source);
-                w.set(k.expanded, Rc::new(open));
             }
         } else if g.mode == FileMode::Create {
             let Some(old) = k.save_as.borrow_mut().take() else {
@@ -700,11 +691,13 @@ pub(crate) fn seek(w: &mut World, k: &Kept) {
     }
 }
 
-/// "Find", "Replace" and "Go to line": the editor's find bar, the field asked for focused.
+/// "Find", "Replace" and "Go to line" (Ctrl+F, Ctrl+H, Ctrl+G): the old find row over the
+/// text, the field asked for focused.
 pub(crate) fn find(w: &mut World, k: &Kept, focus: editor::FindFocus) {
-    if let Some((_, doc)) = k.current(w) {
-        editor::find(w, &doc, k.item, focus);
+    if w.peek(k.finding).flatten() == Some(focus) {
+        w.set(k.finding, None);
     }
+    w.set(k.finding, Some(focus));
 }
 
 pub(crate) fn undo(w: &mut World, k: &Rc<Kept>, redo: bool) {
@@ -940,6 +933,5 @@ pub(crate) fn wire(w: &mut World, k: &Rc<Kept>) {
         w.get(k1.autosave);
         k1.revision.set(k1.revision.get() + 1);
     });
-    project::wire(w, k);
     lang::wire(w, k);
 }

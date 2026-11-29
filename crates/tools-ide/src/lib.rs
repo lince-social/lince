@@ -128,6 +128,8 @@ struct Shared {
     kept: PerItem<state::Kept>,
     /// The code editor's documents.
     docs: Rc<DocStore>,
+    /// The embedded File Explorers' kept state, by IDE.
+    explorers: Rc<lince_tools_files::explorer::Store>,
 }
 
 /// The installed tool and the state it keeps apart from its rows.
@@ -146,7 +148,7 @@ impl Ide {
     /// Installs the tool; `docs` is the code editor's documents (`Tools::docs`), so a file shown
     /// in a tab and in an editor of its own is one text.
     pub fn install(_w: &mut World, docs: Rc<DocStore>) -> Ide {
-        Ide { shared: Rc::new(Shared { kept: PerItem::default(), docs }) }
+        Ide { shared: Rc::new(Shared { kept: PerItem::default(), docs, explorers: Rc::default() }) }
     }
 
     /// The builder of an IDE that starts as `def`.
@@ -162,7 +164,7 @@ impl Ide {
                 // What it does whether or not it has rows, once, in its kept scope.
                 shared.kept.within(w, item, |w| state::wire(w, &k));
             }
-            view::build(w, root, &k);
+            view::build(w, root, &k, &shared.explorers);
         })
     }
 
@@ -194,6 +196,7 @@ impl Ide {
             k.release(w);
         }
         self.shared.kept.forget(w, item);
+        self.shared.explorers.forget(w, item);
     }
 }
 

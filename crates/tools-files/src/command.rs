@@ -362,6 +362,10 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
     });
 }
 
+/// The old creation form's captions (14 px) and one-line fields (34 high with their border).
+const FORM_CAPTION: f32 = 14.0;
+const FORM_FIELD: f32 = 34.0;
+
 /// "Find Command" (CC4–CC5): the saved Commands by title, filtered as typed; a click shows one
 /// here, and "New Command" makes one titled by the text.
 fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
@@ -372,18 +376,18 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     let content = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(8.0).scroll_y(), Visual::NONE);
     let caption = |w: &mut World, parent: NodeIdx, s: &str| {
         let col = look::stack(w, parent);
-        look::label(w, col, NOTE, INK, s);
+        look::label(w, col, FORM_CAPTION, INK, s);
         col
     };
     let col = caption(w, content, "Title");
     let initial = k.find_text.borrow().clone();
     // The title and, right under it, the matches while the title or the slug has the keyboard.
     let pair = look::column(w, col, 0.0);
-    let title = look::input(w, pair, LayoutStyle::default().w(Sizing::Fill(1.0)), "Title", &initial, 256);
+    let title = look::input(w, pair, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(FORM_FIELD), "Title", &initial, 256);
     let list = w.node(pair, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     let col = caption(w, content, "Slug");
     let initial = k.find_slug.borrow().clone();
-    let slug = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), "Slug", &initial, 256);
+    let slug = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(FORM_FIELD), "Slug", &initial, 256);
     let col = caption(w, content, "Shell script");
     let mono = TextStyle { face: w.mono_face, size: CODE, line_height: look::LINE_HEIGHT, colour: INK };
     let script = w.field(col, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(140.0).pad(6.0), look::field_visual(), mono, FieldBinding::Local, true);

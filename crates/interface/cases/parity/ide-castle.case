@@ -46,3 +46,7 @@ settle 2
 click group "IDE Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: "Find": the old find row over the text.
+click button "Find"
+settle
+snapshot "08-find-row"

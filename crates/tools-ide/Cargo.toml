@@ -14,6 +14,8 @@ description = "The IDE on the content core: tabs of files in the code editor, a 
 lince-content = { path = "../content" }
 lince-components = { path = "../components" }
 lince-controls = { path = "../controls" }
+# The File Explorer the IDE embeds beside its text (the old IDE's).
+lince-tools-files = { path = "../tools-files" }
 rustc-hash = "=2.1.3"
 serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 

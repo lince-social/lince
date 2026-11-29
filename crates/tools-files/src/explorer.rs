@@ -155,7 +155,14 @@ struct Kept {
     cols: Cell<u32>,
     clicks: Cell<u8>,
     hooked: Cell<bool>,
+    /// Embedded in another Castle (the IDE's): where an opened file goes instead of the root's
+    /// [`OPEN_FILE`], and the explorer's own width (its grid's cells follow it).
+    on_open: RefCell<Option<OpenHook>>,
+    width: Cell<Option<f32>>,
 }
+
+/// Where an embedded explorer's opened file goes.
+pub type OpenHook = Rc<dyn Fn(&mut World, OpenFile)>;
 
 /// The explorers' kept state, by item.
 #[derive(Default)]
@@ -205,6 +212,8 @@ impl Store {
                 cols: Cell::new(1),
                 clicks: Cell::new(1),
                 hooked: Cell::new(false),
+                on_open: RefCell::new(None),
+                width: Cell::new(None),
             }
         });
         // The picker's answer is heard whether or not the explorer has rows when it comes.
@@ -472,10 +481,16 @@ fn toggle(w: &mut World, k: &Kept, dir: &Arc<str>) {
     bump(w, k.rev);
 }
 
-/// The user opens a file (FE13): whoever places files hears it.
-fn open(w: &mut World, row: &Row) {
+/// The user opens a file (FE13): whoever places files hears it; an embedded explorer's host
+/// shows it.
+fn open(w: &mut World, k: &Kept, at: &Arc<str>) {
+    let file = OpenFile { place: at.clone(), name: place::name_of(at).into() };
+    let hook = k.on_open.borrow().clone();
+    if let Some(hook) = hook {
+        return hook(w, file);
+    }
     let (root, name) = (w.rt.root(), w.rt.event_name(OPEN_FILE));
-    w.emit(root, name, Rc::new(OpenFile { place: row.place.clone(), name: place::name_of(&row.place).into() }));
+    w.emit(root, name, Rc::new(file));
 }
 
 /// Return, or a double click (FE13): a folder opens or closes in the tree and is entered in the
@@ -483,7 +498,7 @@ fn open(w: &mut World, row: &Row) {
 fn activate(w: &mut World, cx: &Cx, row: &Row) {
     let k = &cx.k;
     if !row.directory {
-        return open(w, row);
+        return open(w, k, &row.place);
     }
     let found = w.peek(k.found).flatten().is_some();
     if found || w.peek(k.grid).unwrap_or(false) {
@@ -570,8 +585,7 @@ fn op_done(w: &mut World, k: &Kept, op: &FileOp, done: &OpDone) {
             say(w, k, format!("Created {}", shown(&roots, made)));
             w.set(k.selected, Some(made.clone()));
             if matches!(op, FileOp::NewFile { .. }) {
-                let (root, name) = (w.rt.root(), w.rt.event_name(OPEN_FILE));
-                w.emit(root, name, Rc::new(OpenFile { place: made.clone(), name: place::name_of(made).into() }));
+                open(w, k, made);
             }
         }
         OpDone::Moved { from, to } => {
@@ -919,7 +933,35 @@ fn follow_watch(w: &mut World, cx: &Cx) {
 /// The builder of a file explorer item.
 pub fn explorer(store: Rc<Store>, def: ExplorerDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
-        let k = store.kept(w, item, &def);
+        let col = look::castle_frame(w, root, "File Explorer Castle");
+        look::block_input(w, col);
+        body(w, &store, item, col, &def);
+    })
+}
+
+/// A File Explorer inside another Castle, item `item` (the old IDE's embedded explorer): the
+/// explorer's controls, location, status and list without its title, in a column `width` wide
+/// and as high as `parent`; a file opened in it goes to `on_open`. Its folders are granted to
+/// `item` and kept with `store` under it.
+pub fn embedded(store: &Rc<Store>, w: &mut World, item: ItemId, parent: NodeIdx, def: &ExplorerDef, width: f32, on_open: OpenHook) -> NodeIdx {
+    let col = w.node(parent, NodeKind::Box, look::column_layout().w(Sizing::Fixed(width)).h(Sizing::Fill(1.0)).gap(look::CASTLE_GAP).clip(), Visual::NONE);
+    let k = store.kept(w, item, def);
+    *k.on_open.borrow_mut() = Some(on_open);
+    k.width.set(Some(width));
+    body(w, store, item, col, def);
+    col
+}
+
+impl Store {
+    /// The folders of explorer `item`, once it was built: an embedding Castle follows them.
+    pub fn roots(&self, w: &World, item: ItemId) -> Option<Signal<Rc<Vec<Root>>>> {
+        self.kept.get(w, item).map(|k| k.roots)
+    }
+}
+
+fn body(w: &mut World, store: &Rc<Store>, item: ItemId, col: NodeIdx, def: &ExplorerDef) {
+    {
+        let k = store.kept(w, item, def);
         // What was read before may have changed while nothing showed it.
         {
             let cache = k.cache.borrow();
@@ -935,8 +977,6 @@ pub fn explorer(store: Rc<Store>, def: ExplorerDef) -> Builder {
         let cx = Cx { k: k.clone(), rows, sel };
         follow_listings(w, &cx);
         follow_watch(w, &cx);
-        let col = look::castle_frame(w, root, "File Explorer Castle");
-        look::block_input(w, col);
         toolbar(w, col, &cx);
         // Where the explorer is (FE7): one line, cut at the Castle's edge.
         let k3 = k.clone();
@@ -976,7 +1016,7 @@ pub fn explorer(store: Rc<Store>, def: ExplorerDef) -> Builder {
             }
             k5.list.set(NIL);
         });
-    })
+    }
 }
 
 /// The first row of buttons (FE2–FE9).
@@ -1087,7 +1127,8 @@ fn list_host(w: &mut World, col: NodeIdx, cx: &Cx) {
         if !w.get(k.grid) {
             return 1u32;
         }
-        (((w.item_size(item)[0] - 18.0) / CELL[0]).floor().max(1.0) as u32).min(64)
+        let width = k.width.get().unwrap_or_else(|| w.item_size(item)[0] - 18.0);
+        ((width / CELL[0]).floor().max(1.0) as u32).min(64)
     });
     let cx = cx.clone();
     w.effect(move |w| {

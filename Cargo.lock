@@ -9118,6 +9118,7 @@ dependencies = [
  "lince-components",
  "lince-content",
  "lince-controls",
+ "lince-tools-files",
  "rustc-hash 2.1.3",
  "serde_json",
 ]

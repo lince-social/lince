@@ -74,15 +74,19 @@ pub(super) fn source_rows(w:&mut World,owner:ItemId,sub:SubId)->Vec<(u64,u64)> {
 pub(super) fn selected(m:&Members,record:u64)->Option<usize>{
     if !m.source{return None;}
     if m.at_source{return Some(0)}
+    // A column whose membership has not arrived yet holds back only the Records no other column
+    // claims: a card goes to its column as soon as that column knows it, without waiting for the
+    // slowest one.
     let mut chosen:Option<(usize,&str)>=None;
+    let mut waiting=false;
     for (&slot,col) in &m.columns {
         if m.targets.as_ref().is_some_and(|ids|!ids.contains(&col.id)){continue}
-        let records=col.records.as_ref()?;
+        let Some(records)=col.records.as_ref() else{waiting=true;continue};
         if records.contains(&record) && chosen.is_none_or(|(_,id)|col.id.as_str()<id) {
             chosen=Some((slot,col.id.as_str()));
         }
     }
-    Some(chosen.map_or(0,|(slot,_)|slot))
+    match chosen{Some((slot,_))=>Some(slot),None if waiting=>None,None=>Some(0)}
 }
 fn saved<'a>(n:&'a NewItem,key:&str)->Option<&'a Value>{n.settings.iter().find(|(k,_)|k.as_ref()==key).map(|(_,v)|v)}
 pub(crate) fn declare(w:&mut World,item:ItemId,n:&NewItem)->bool{

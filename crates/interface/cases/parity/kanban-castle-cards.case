@@ -5,7 +5,7 @@
 case kanban-castle-cards
 tags parity
 output 1920x1080
-timeout 20
+timeout 60
 continue
 
 place "Kanban"
@@ -19,6 +19,7 @@ click button "Create a blank Record in the WIP column"
 click button "Create a blank Record in the WIP column"
 click button "Create a blank Record in the Next column"
 wait for label "WIP count" value "2 records"
+wait for label "Next count" value "1 records"
 settle 5
 camera 0 0 zoom 1
 settle

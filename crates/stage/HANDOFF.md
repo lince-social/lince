@@ -1737,14 +1737,35 @@ DR-88).
 - `UiEvent::Scratch { items }` (`crates/wire/src/event.rs`): the scratch items in the order they are called, sent by `Stage::scratch_tell` (`shell/scratch.rs`) at the end of `scratch_changed` — every path that sets or clears the flag — and from `shell/recycle.rs` when a marked row goes. Content passes it on as `ShellEvent::Scratch`; the workspace tools' "Show a scratch item here" lists it.
 - Not checked: that the event sent while a saved scene loads reaches Content (it is sent before Content's first turn, like the tile groups').
 
-## Gated GPU paths (render's port lines, 28 November evening; code only, never compiled or run)
+## Gated GPU paths (render's port lines, 28 November evening; validated the same night)
 
 **The gate:** `lince_wire::unvalidated` (`crates/wire/src/unvalidated.rs`, render's DR-89) —
-`LINCE_UNVALIDATED_GPU=1`, read once; `PATHS` lists every path behind it. A normal start runs none
-of them and shows what was drawn before. Nothing below has been compiled, run or validated.
-**Each path: validate on lavapipe (validation and GPU-assisted validation) before first real-GPU
-use**, then run it on the GPU under the hang watcher, then take its name out of `PATHS` and its
-`allows(…)` test out of the code.
+`LINCE_UNVALIDATED_GPU=1`, read once; `PATHS` lists every path written behind it, `VALIDATED`
+those that run without it. A new path: validate on lavapipe (validation and GPU-assisted
+validation) before first real-GPU use, then run it on the GPU under the hang watcher, then add
+its name to `VALIDATED`. The rows below describe the paths as written ("validate…" was the plan).
+
+**On by default since 28 November (night):** `gradient`, `appearance-fade`, `over-effect`,
+`volume-effect`, `embedded-effect`, `overlay`, `mesh-effect`, `placement-clip`, `backdrop-blur`,
+`effect-inputs`, `effect-readback`. Each passed its test in `tests/gated_gpu.rs` (one per path,
+written for this; `WorldCtl::Readback` was added for the readback's), and `effect-inputs` and
+`effect-readback` also the GPU tests of `gpu/world/effect.rs`: first on lavapipe (Mesa 26.1.2,
+`scripts/lavapipe.sh`: validation layer 1.4.341 with GPU-assisted validation, no error but naga's
+10684), then on the Intel Iris Xe (TGL GT2, Mesa 26.3.1 ANV) under the hang watcher, with no hang.
+Every other GPU test (`*_gpu`, `partial_redraw`, `text_paths`, `media_gpu` among them) passes on
+both drivers with the gate open and with the new defaults, except `surfaces_gpu`, which fails on
+lavapipe with the gate closed too (not run on the GPU). No path needed a fix.
+
+**Held back** (still only with `LINCE_UNVALIDATED_GPU=1`):
+- `shadow` passes on both drivers, but on by default (the product's radius is 12 px) it puts one
+  more draw command before each row shown at Summary or Live: the packed summaries end
+  (`partial_redraw`'s packed case: 193 commands where at most 4 are expected), a workspace's
+  commands double (`null_host`: 12 for 6 summary chunks) and every row's damage grows by the
+  shadow's reach (`images_null`). Those three tests assume no shadow. Before it goes on: decide
+  the cost against the speed priority (for example, draw the shadows of a packed list as one
+  run), then add it to `VALIDATED` and update the three tests.
+- `window-unmap` needs the nested host's window inside a parent compositor that is not the
+  owner's session: not run here, where no window or session may be opened.
 
 | Path (`unvalidated::path`) | What runs on the GPU with the gate on | Where | With the gate off |
 | --- | --- | --- | --- |

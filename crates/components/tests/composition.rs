@@ -63,6 +63,10 @@ fn text_of(d: &StageDouble, item: u32) -> Vec<String> {
         if let Some(t) = d.c.w.rows.text.get(&n) {
             out.push(t.text.to_string());
         }
+        // A field's text too: the Record card's title is its editor, as the old card's.
+        if let Some(t) = d.c.w.field_text(n) {
+            out.push(t.to_string());
+        }
         stack.extend(d.c.w.rows.children(n));
     }
     out

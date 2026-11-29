@@ -137,10 +137,8 @@ impl Tools {
             Kind::Kanban(def) => kanban::kanban_in(def, self.kanbans.clone()),
             Kind::Editor(def) => editor::editor_in(def, self.docs.clone()),
             Kind::Terminal(def) => terminal::terminal(self.sessions.open(&def), def.face, def.size),
-            Kind::TerminalCastle(def) => {
-                self.sessions.open(&def);
-                terminal::terminal_castle(self.sessions.clone(), def)
-            }
+            // As the old Terminal: the shell starts when "Open shell" is pressed.
+            Kind::TerminalCastle(def) => terminal::terminal_castle(self.sessions.clone(), def),
             Kind::Composition(def) => composition::composition_in(def, self.compositions.clone()),
             Kind::Castles => castles::castles_tool(self.castles.clone()),
             Kind::Organ(def) => organ::organ_tool(def, self.organ.clone()),

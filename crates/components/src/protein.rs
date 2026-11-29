@@ -97,6 +97,12 @@ pub const MADE: &str = "protein-area-made";
 pub const REMOVED: &str = "protein-area-removed";
 /// The query a new Protein Area starts with: every Record, at most 100.
 pub const DEFAULT_QUERY: &str = r#"{"source":"record","where":[{"all":[]}],"limit":100}"#;
+/// The old Area of influence's default colour, [128, 102, 217] at 50 % (an Area's own colour,
+/// not a theme token), and its edge: the same colour at half that opacity over it. The caption
+/// is 12 px in the accent on the panel colour.
+pub const AREA_FILL: u32 = lince_content::style::rgba(128, 102, 217, 128);
+pub const AREA_EDGE: u32 = lince_content::style::rgba(128, 102, 217, 64);
+const CAPTION: f32 = 12.0;
 /// A card's action button is at least this tall (the old buttons' 30).
 pub const ACTIONS_H: f32 = 30.0;
 /// The old buttons' padding, caption, the actions' gaps (8 on a line, the old section's 6 between
@@ -505,8 +511,12 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
     let d2 = def.clone();
     let binder: lince_content::world::Binder = Rc::new(move |w: &mut World, item| Areas::bind(w, item, &d2));
     let builder: Builder = Rc::new(move |w: &mut World, item, root| {
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(10.0).gap(4.0), crate::look::card_visual());
-        let t = w.label(col, LayoutStyle::default(), card::text(15.0, card::INK), &def.title);
+        // The old Protein Area was an Area of influence: its own colour at its opacity, edged by
+        // the same colour at half of it, its caption ("name · No force") on a plate at its
+        // top-left corner; the cards inside keep their Sand frame.
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(4.0), Visual { fill: AREA_FILL, border: 1.0, border_colour: AREA_EDGE, ..Visual::NONE });
+        let t = w.label(col, LayoutStyle::default().pad_xy(2.0, 1.0), card::text(CAPTION, card::ACCENT), &format!("{} · No force", def.title));
+        w.set_visual(t, Visual { fill: crate::look::PANEL, ..Visual::NONE });
         w.semantics(t, Semantics { role: Role::Label, ..Default::default() });
         // Input only on the outline band, the title and the controls: the interior is canvas
         // (a press there pans or starts a selection).
@@ -521,7 +531,8 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
         // The Area's own controls, built by the tool that owns them (Records: "Configure
         // Protein", "Configure color rules", its settings), when the Program installed it;
         // built again only when the Area starts or stops drawing its Records' links.
-        let controls = w.node(col, NodeKind::Box, LayoutStyle::column(), Visual::NONE);
+        let inner = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(card::CARD_PAD).gap(4.0), Visual::NONE);
+        let controls = w.node(inner, NodeKind::Box, LayoutStyle::column(), Visual::NONE);
         let arrows = w.memo(move |w| w.with(live, |d| d.arrows || d.view == View::Relation));
         w.effect(move |w| {
             let arrows = w.read(arrows);
@@ -531,7 +542,7 @@ pub fn protein_area_parts(def: ProteinDef) -> (Builder, lince_content::world::Bi
                 }
             });
         });
-        let status = w.bound_label(col, LayoutStyle::default(), card::text(12.0, MUTED), move |w| Areas::status(w, item));
+        let status = w.bound_label(inner, LayoutStyle::default(), card::text(12.0, MUTED), move |w| Areas::status(w, item));
         w.semantics(status, Semantics { role: Role::Label, name: Some("status".into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
         // A projection preview selected in the Area's event scope (Life's TC62) is shown by the
         // tool that owns it, against the status line, while the Area listens for selections.
@@ -614,6 +625,17 @@ fn action_button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut Wo
     w.rows.handlers.entry(b).or_default().focusable = true;
     w.semantics(b, Semantics { role: Role::Button, name: Some(label.into()), ..Default::default() });
     b
+}
+
+/// A Record card with its Record's actions inside its frame, as the old Record Castle row (a
+/// Kanban column's card): the Record card's shape, then "Record actions".
+pub fn record_card_builder(views: Rc<card::ViewStore>) -> Builder {
+    let actions = CardActions { record_cards: true, effects: false, delete: false, dates: [true, true] };
+    Rc::new(move |w: &mut World, item, root| {
+        let Some(record) = w.items.get(&item).and_then(|i| i.record) else { return };
+        let frame = card::record_card_body(w, root, record, &views);
+        card_actions(w, frame, record, &actions);
+    })
 }
 
 /// A button of a card's actions that asks the Program for a tool on the card's Record.

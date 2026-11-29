@@ -392,22 +392,24 @@ pub fn todo_in(def: TodoDef, store: Rc<TodoStore>) -> Builder {
                 (!t.is_empty()).then(|| Arc::<str>::from(t.chars().take(BODY_CHARS).collect::<String>()))
             });
             let has_body = w.memo(move |w| w.read(body).is_some());
-            let body_slot = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+            // The body when there is one, then the quantity, or the Record's id while ids are
+            // shown (12 px); built again only when the body comes or goes.
+            let lines = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(parts::GAP), Visual::NONE);
+            let k12 = s.k.clone();
             w.effect(move |w| {
                 if w.read(has_body) {
-                    let l = w.bound_label(body_slot, LayoutStyle::default().w(Sizing::Fill(1.0)), parts::text(parts::CAPTION), move |w| w.read(body).unwrap_or_default());
+                    let l = w.bound_label(lines, LayoutStyle::default().w(Sizing::Fill(1.0)), parts::text(parts::CAPTION), move |w| w.read(body).unwrap_or_default());
                     w.semantics(l, Semantics { role: Role::Label, ..Default::default() });
                 }
-            });
-            // The quantity, or the Record's id while ids are shown (12 px).
-            let k12 = s.k.clone();
-            w.bound_label(row, LayoutStyle::default(), parts::text(parts::STATUS), move |w| {
-                let Some(r) = w.read(rec) else { return "".into() };
-                if w.get(k12.show_ids) {
-                    format!("#{r}").into()
-                } else {
-                    format!("quantity {}", q.map(|q| w.cell(r, q).display()).unwrap_or_default()).into()
-                }
+                let k12 = k12.clone();
+                w.bound_label(lines, LayoutStyle::default(), parts::text(parts::STATUS), move |w| {
+                    let Some(r) = w.read(rec) else { return "".into() };
+                    if w.get(k12.show_ids) {
+                        format!("#{r}").into()
+                    } else {
+                        format!("quantity {}", q.map(|q| w.cell(r, q).display()).unwrap_or_default()).into()
+                    }
+                });
             });
             w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
             row

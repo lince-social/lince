@@ -248,7 +248,7 @@ fn title_of(key: &str) -> &str {
 /// The old Record card's measures: its padding and gaps, a property's padding, its label's and
 /// its editor's type (the old text editor: 22 px, padded 6, the control border in the accent),
 /// the toolbar's least height and the arrow's size.
-const CARD_PAD: f32 = 12.0;
+pub(crate) const CARD_PAD: f32 = 12.0;
 pub(crate) const CARD_GAP: f32 = 8.0;
 const SECTION_GAP: f32 = 6.0;
 const PROPERTY_PAD: f32 = 4.0;
@@ -549,7 +549,8 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
                     // `lince_tool_hosts::AssertionEditor`, P-74), else their text.
                     match w.ext::<lince_tool_hosts::AssertionEditor>() {
                         Some(e) => {
-                            let slot = w.node(closed, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)), Visual::NONE);
+                            let slot = w.node(closed, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(PROPERTY_PAD), Visual::NONE);
+                            w.label(slot, LayoutStyle::default(), text(LABEL, INK), "Assertions");
                             (e.0)(w, slot, record, true);
                         }
                         None => {
@@ -624,17 +625,28 @@ pub fn record_card_body(w: &mut World, root: NodeIdx, record: RecordId, views: &
             });
         });
         // The description, while the card is closed and shows its properties.
+        // The old description: "Raw" (its editor) and "Pretty" (its Markdown, the old card's
+        // first mode), the mode's buttons over it.
         let desc = section(w, LayoutStyle::column());
+        let raw = w.signal(false);
         w.effect(move |w| {
             if w.get(open) || !w.get(show_filled) {
                 return;
             }
-            if let Some(f) = body {
-                w.untrack(|w| {
+            let Some(f) = body else { return };
+            let editing = w.get(raw);
+            w.untrack(|w| {
+                let modes = w.node(desc, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(CARD_GAP, SECTION_GAP), Visual::NONE);
+                for (name, to) in [("Raw", true), ("Pretty", false)] {
+                    crate::parts::button(w, modes, name, move |w| w.set(raw, to));
+                }
+                if editing {
                     let b = w.node(desc, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(PROPERTY_PAD), Visual::NONE);
                     editor(w, b, "body", record, f, true);
-                });
-            }
+                } else {
+                    description(w, desc, record);
+                }
+            });
         });
         frame
     }

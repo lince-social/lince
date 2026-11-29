@@ -11,7 +11,7 @@
 //! and answers through `World::poster` with [`Castles::set_list`] and [`Castles::done`].
 
 use lince_content::reactive::{Host, RtExt, Signal};
-use lince_content::rows::{Action, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::jobs::Poster;
 use lince_content::vocab::ItemId;
@@ -169,28 +169,29 @@ impl Castles {
     }
 }
 
+/// Text on the old line height: the old custom Castles' heading was 18 px and their lines 14
+/// (`custom_castle/ui.rs` at `51684cbe`).
 fn text(size: f32, colour: u32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: 1.3, colour }
+    let size = if size >= 15.0 { 18.0 } else { 14.0 };
+    TextStyle { face: 0, size, line_height: 1.2, colour }
 }
 
+/// The old panel button (14 px in the accent border, padded 8 × 5, 30 high).
 fn button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad(6.0), crate::look::button_visual());
-    w.label(b, LayoutStyle::default(), text(13.0, INK), label);
-    w.semantics(b, Semantics { role: Role::Button, name: Some(Arc::from(label)), ..Default::default() });
-    w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
-    b
+    crate::parts::button(w, parent, label, f)
 }
 
 /// The Castles library: save the selection under a name; the saved Castles, each with Add and
 /// Delete; what happened last.
 pub fn castles_tool(castles: Rc<Castles>) -> Builder {
     Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0), crate::look::panel_visual());
-        let title = w.label(col, LayoutStyle::default(), text(16.0, INK), "Castles");
+        // The old panel's frame (the Sand's look, padded 10, 8 between its parts) and its heading.
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(crate::parts::PANEL_PAD).gap(crate::parts::GAP).clip(), crate::look::card_visual());
+        let title = w.label(col, LayoutStyle::default(), text(18.0, INK), "Custom");
         w.semantics(title, Semantics { role: Role::Label, name: Some("Castles".into()), ..Default::default() });
-        // Save the selection.
-        let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
-        let name = w.field(row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), crate::look::field_visual(), text(13.0, INK), FieldBinding::Local, false);
+        // Save the selection: the old one-line editor (16 px, padded 4) and its button.
+        let row = crate::parts::row(w, col);
+        let name = w.field(row, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(crate::parts::FIELD_PAD), crate::look::field_visual(), TextStyle { line_height: 1.25, ..crate::parts::text(crate::parts::INPUT) }, FieldBinding::Local, false);
         w.semantics(name, Semantics { role: Role::TextInput, name: Some("Castle name".into()), ..Default::default() });
         let c = castles.clone();
         let save = move |w: &mut World| {

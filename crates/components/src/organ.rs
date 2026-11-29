@@ -14,7 +14,7 @@
 use crate::composition::{self, MAX_BYTES};
 use lince_content::bus::{MutationId, RecordId, SubDemand, SubId};
 use lince_content::reactive::{Host, RtExt, Signal};
-use lince_content::rows::{Action, Live, NodeIdx, NodeKind, Role, Semantics};
+use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::store::ReceiptState;
 use lince_content::style::{LayoutStyle, Sizing, TextStyle, Visual};
 use lince_content::vocab::ItemId;
@@ -261,16 +261,18 @@ fn packages(w: &mut World, item: ItemId, col: NodeIdx, organ: &Rc<Organ>) {
     });
 }
 
+/// Text on the old line height; the library's labels were 14 px and its title 18 px
+/// (`custom_castle/library/ui.rs` at `51684cbe`).
 fn text(size: f32, colour: u32) -> TextStyle {
-    TextStyle { face: 0, size, line_height: 1.3, colour }
+    let size = if size >= 15.0 { TITLE } else { LABEL };
+    TextStyle { face: 0, size, line_height: 1.2, colour }
 }
+const TITLE: f32 = 18.0;
+const LABEL: f32 = 14.0;
 
+/// The old panel button (14 px in the accent border, padded 8 × 5, 30 high).
 fn button(w: &mut World, parent: NodeIdx, label: &str, name: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad(6.0), crate::look::button_visual());
-    w.label(b, LayoutStyle::default(), text(13.0, INK), label);
-    w.semantics(b, Semantics { role: Role::Button, name: Some(Arc::from(name)), ..Default::default() });
-    w.on_click(b, Action::Fn(Rc::new(move |w: &mut World, _| f(w))));
-    b
+    crate::parts::named_button(w, parent, label, name, f)
 }
 
 /// The library: the Organ's components, each with Inspect, Add to the canvas and Delete; what an
@@ -281,7 +283,8 @@ pub fn organ_tool(def: OrganDef, organ: Rc<Organ>) -> Builder {
         let fields: Vec<_> = ["head", "body"].iter().filter_map(|f| w.schema.id(f)).collect();
         w.open_query(item, sub, Arc::from(QUERY), SubDemand { live: true, window: 0..u32::MAX, fields: fields.into(), keys_only: false });
         let (head, body) = (w.schema.id("head"), w.schema.id("body"));
-        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0), crate::look::panel_visual());
+        // The old panel Sand's frame: the Sand's look, padded 10, 8 between its parts.
+        let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(crate::parts::PANEL_PAD).gap(crate::parts::GAP).clip(), crate::look::card_visual());
         let title = w.label(col, LayoutStyle::default(), text(16.0, INK), "Organ components");
         w.semantics(title, Semantics { role: Role::Label, name: Some("Organ components".into()), ..Default::default() });
         let list = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);

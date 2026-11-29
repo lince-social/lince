@@ -6,6 +6,34 @@ shared controls of `lince-controls`) only (`05x`). What each tool can do is its 
 (`PARITY.md`, status table at its end); how it does it, and every departure from the design, is
 in `DECISIONS.md` (LF-1 onwards). Demeter is not here: it is `crates/interface/src/demeter/`, with its panel in `crates/tools-spaces`.
 
+## Parity with the old interface (29 November, rounds 1–2)
+
+The Castles were rebuilt to the old looks (`.agents/parity-plan.md`, "Status per component"; old source
+`51684cbe`). Round 2:
+- **Data in the captures:** the case grammar has `rule "slug" "Name" "Condition" "Threshold" "Consequence"`,
+  `frequency "slug" "Name" "Cadence"` and `record KIND "Title" [slug "s"] [quantity N]` in the head
+  (`crates/interface/src/driver/case.rs`, made in `suite.rs::prepare`). `karma-castle.case` photographs the
+  rules, a line's hover actions, a selection, the new rule's line and the four panels (08–15);
+  `frequency-castle.case` the list, the new and edit forms and the delete question (08–11).
+- **The old editors' height:** an old editor's minimum height held its inside and its line came on top
+  (36 drew 38, 30 drew 32). `form::editor_height` gives a field `inside + 2 × Control border thickness`,
+  following the theme.
+- **Karma:** each table line is as wide as its cells (the old grid rows), "Delete" at the right margin's end; the
+  Scheduled changes heading 18 px with "Refresh outcomes" back; Commands and Ailuros headings on their own line;
+  the Simulation panel framed in the table grid (14 in, 12 apart) with its form above its buttons and 22 px
+  editors on a 22 px line; the firmware setup's parts 8 apart and its buttons in wrapping rows, as the old.
+- **Frequency:** the icon buttons' line lies outside their 17 / 22 px square, as the old outline did.
+- **Time Castle, not done:** the motto's letters turned along the arc. The old wrote "memento mori" on the
+  lower half of a circle centred on the skull, exactly as long as the text (11 px, letter spacing 2, radius =
+  width / π, about 30 px). Tried: each letter an owner node at the old geometry, turned about its baseline's
+  middle by an ease whose start and end are the same turn, then by a spin at a rate that never shows (epoch in
+  the future on the Stage's monotonic clock). In the captures the letters stay upright in both, so a node's turn
+  inside the controls does not reach its glyphs there; left as round 1 had it (upright, on a flatter arc).
+  Next: find why (the Stage's spin and ease of an owner node under the controls' chunk), then place the
+  letters as above.
+- Tests that press the panels' buttons wheel inside the scrolling area (its middle): the status line under
+  the scroll, while it says something, takes the bottom 22 px.
+
 ## State (28 November, round 4: the port to completion)
 
 By the owner's order of 28 November (`07` §0) the old modules are ported and **compiled only**: `cargo check

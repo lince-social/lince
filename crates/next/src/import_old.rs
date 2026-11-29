@@ -842,6 +842,15 @@ impl Builder {
                     self.report.left(name, "its document and reading places (open it again: the new viewer reads a file you grant)");
                 }
             }
+            // The plan editor, in the shape both interfaces save (`demeter::import_state`).
+            "demeters" => match v.get("castle").filter(|c| !c.is_null()).map(crate::demeter::import_state) {
+                Some(Ok(text)) => match self.big_text(&text, 8 << 20) {
+                    Some(value) => carried.push((Text::from(crate::demeter::STATE_KEY), value)),
+                    None => self.report.left(name, "its plan editor (larger than the import carries)"),
+                },
+                Some(Err(_)) => self.report.left(name, "its plan editor (it did not read)"),
+                None => {}
+            },
             // The Record it edits; the editor finds its schemas again.
             "extension_sands" => {
                 let s = v.get("settings");

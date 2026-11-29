@@ -6,6 +6,8 @@ mod pages;
 mod navigation;
 mod persistence;
 mod placement;
+#[cfg(test)]
+mod tests;
 mod transport;
 
 use engine::demeter::{Command, Config};
@@ -16,6 +18,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use lince_tools_spaces::demeter::Control;
 
 pub(crate) use pages::CREDITS;
+pub(crate) use persistence::{KEY as STATE_KEY, import as import_state};
 pub(crate) use placement::declare;
 pub(crate) use transport::run;
 pub(crate) const KIND: &str = "spaces.demeter";

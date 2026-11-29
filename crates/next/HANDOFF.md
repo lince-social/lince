@@ -204,11 +204,37 @@ that moved).
   `models`, `images`, `map-presentation`); `crates/host` (`lince-host`: through it, and xtask's
   Android `ui-test` / `android-smoke` driver); `crates/presentation-models`; the vendored Bevy
   crates (mobile's Bevy uses them), `laya` (`crates/fiote`) and `flexaudio-mic` (`crates/media`).
-- **The owner's Demeter Castle** (`crates/interface/src/native/demeter_castle.rs` and
-  `demeter_castle/`, uncommitted work) is on disk, untouched and compiled by nothing: the owner
-  decides what becomes of it.
+- **The old Demeter Castle** (`crates/interface/src/native/demeter_castle*`, the last old files)
+  is deleted too, with `src/native/`: its uncommitted work lives in the new Demeter and the
+  engine (see "Demeter" below).
 - `lince-host` keeps the features only the old interface turned on (`backend`,
   `layout-telemetry`, `behavior-checks`, `test-driver-async`, `wake-timer` outside `ui`).
+
+## Demeter (28 November; code and `cargo check` only, nothing run)
+
+The meal planner: `src/demeter.rs` (state, operations, replies), `src/demeter/` — `controller.rs`
+and `controller/replies.rs` (pure: an operation or a Cell reply changes the editor and returns
+effects), `editor.rs` (drafts → exact plan edits), `pages.rs` + `pages/` (the eleven pages as
+`lince_tools_spaces::demeter::Control`s), `placement.rs` (fields, Cell requests and their
+sessions, polling, saving), `transport.rs` (the local Cell runner), `navigation.rs` (Records,
+the shopping Protein, the Karma rule, the sources), `persistence.rs` (`demeter.castle`), `tests.rs`.
+The panel itself is `crates/tools-spaces/src/demeter.rs`.
+
+- **The uncommitted Demeter work** (an earlier session's, released by the owner) is all in:
+  the engine half is commit `3e4a1829` (live shopping Needs, Shopping / CompleteShopping /
+  ShoppingReminder / ShoppingDue, a profile on a Record, meal shares, FoodComposition, accept and
+  project from the saved result); its old-interface half (the eleven-page sidebar, Profile Record,
+  Food composition, Meal portions and Shopping pages, the food picker, the Karma reminder, the
+  live shopping Protein) had already been carried into this port, which was written from it. The
+  old files are deleted.
+- **Tests** (`src/demeter/tests.rs`, compiled, never run): the old Castle's (food bounds through
+  the controls, per-food drafts and the saved editor, late save replies, every page and the
+  collapsing sidebar, failed requests keeping values) and the new work's (live shopping, the
+  reminder's time, the list per plan and "Bought", the linked profile and late replies, meal
+  shares, the import of an old saved editor). The old end-to-end test through a Cell (save
+  prices, solve, preview, accept) is not ported: `crates/engine/tests/demeter.rs` covers the
+  same commands, and a protocol test needs a Stage with a local Cell.
+- **The import** carries an old Demeter Castle's editor (`castle`) as `demeter.castle`.
 
 ## Import of the previous interface's workspaces (28 November; code only, never run)
 
@@ -255,7 +281,7 @@ why, and "Workspace 1" is made as before.
 | Sand `Operation`, `WorkTimer`, `AccessControl`, `Visibility`, `Trust`, `HandCamera`, `Video`, `Sync`, `Freedoom`, `Terminal`, `Configuration`, `Organ`, `Ontology` | `files.operation`, `life.time-castle`, `sync.access`, `spaces.visibility`, `trust.castle`, `media.hand-camera`, `media.video`, `sync.castle`, `spaces.freedoom`, `terminal`, `spaces.configuration`, `sync.organs`, `boards.ontology` |
 | `proteins` | `records.protein-castle`, with the draft's name, slug and query (the backend's JSON, as text) |
 | `karma_castles`, `simulations`, `frequency_castles`, `transfer_castles`, `recorders`, `documents`, `demeters`, `drawings`, `extension_sands`, `editors`, `explorers`, `calendars`, `maps`, `kanbans`, `instincts`, `assertions`, `shaders` | `life.karma`, `spaces.simulation`, `life.frequency`, `sync.transfers`, `media.recorder`, `files.document`, `spaces.demeter`, `spaces.drawing`, `records.extensions`, `ide.castle`, `files.explorer`, `boards.calendar`, `spaces.map`, `kanban`, `instinct.reader`, `boards.assertions`, `spaces.shader` |
-| what those Castles saved, where the new tool saves the same thing | Karma Castle `search` → `karma.filter`; Frequency Castle `search` → `frequency.filter`; calendar `year`, `month` → `calendar.year`, `.month`, `start`, `end` (`YYYY-MM-DD`) → days since 1970 in `calendar.start`, `.end`, `selecting_end` → `calendar.setting-end`, `timezone` → `calendar.zone`; Kanban: the Protein of its `board.source` Area (local, Records, at most 1,024 bytes) → `kanban.query`; Instinct `page` → `instinct.page`; Assertion Castle `selection` (`predicate`, `name`) → `assertions.chosen`; Drawing `drawing` (both save `nucleus::drawing::Drawing`; up to 4 MiB) → `drawing.strokes`; File Explorer `grid`, `ignored` → `explorer.grid`, `.ignored`; IDE `explorer.ignored`, `settings.autosave_seconds` (2 or 5), `language_tools` (the same shape) → `ide.ignored`, `ide.autosave`, `ide.tools`; Document Viewer `zoom` → `document.zoom`; Extension Editor `settings.record` (local) → `record.uid` |
+| what those Castles saved, where the new tool saves the same thing | Karma Castle `search` → `karma.filter`; Frequency Castle `search` → `frequency.filter`; calendar `year`, `month` → `calendar.year`, `.month`, `start`, `end` (`YYYY-MM-DD`) → days since 1970 in `calendar.start`, `.end`, `selecting_end` → `calendar.setting-end`, `timezone` → `calendar.zone`; Kanban: the Protein of its `board.source` Area (local, Records, at most 1,024 bytes) → `kanban.query`; Instinct `page` → `instinct.page`; Assertion Castle `selection` (`predicate`, `name`) → `assertions.chosen`; Drawing `drawing` (both save `nucleus::drawing::Drawing`; up to 4 MiB) → `drawing.strokes`; File Explorer `grid`, `ignored` → `explorer.grid`, `.ignored`; IDE `explorer.ignored`, `settings.autosave_seconds` (2 or 5), `language_tools` (the same shape) → `ide.ignored`, `ide.autosave`, `ide.tools`; Document Viewer `zoom` → `document.zoom`; Extension Editor `settings.record` (local) → `record.uid`; Demeter `castle` (the same editor state: plan, page, drafts; read and validated by `demeter::import_state`, up to 8 MiB) → `demeter.castle` |
 | `media`: `Link` | `sands.link` with `link.url`; `Image`, `ImageSource`: `sands.image` without its source |
 | `areas` (not a Kanban's column) | a drawn Area (`areas::settings_of`, `areas::record_of`): name, shape (square, circle, polygon), reach, depth, on/off (off when paused), force (direction, law, strength), target, sorting, scale, immunity, background (colour and opacity), hole, the right edge |
 | an Area's `filter` (a Protein filter, local, running) | the Area's filter (`area.filter`): the query compiled as the old Castle did, without its limit, fields, includes and aggregate (every match) |
@@ -285,7 +311,7 @@ carried ones over them, and is titled with its store name.
   Areas, an Area whose outline the new limits refuse, and anything the scene itself refuses.
 
 **Carried without** (listed too): the saved state of every kind not named above with a setting
-(it opens as a new one: the Simulation, Transfer, Recorder, Demeter, Map and Shader Castles,
+(it opens as a new one: the Simulation, Transfer, Recorder, Map and Shader Castles,
 and the Sands other than the Squares, texts and Todo — the Time Castle, the Terminal… —: their
 new tools save other things, or the same thing in another form); an IDE's or an explorer's
 folders and open files and a document viewer's document and reading places (they need a grant

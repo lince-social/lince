@@ -7,6 +7,10 @@ tags parity
 output 1920x1080
 timeout 10
 continue
+# Data for the states after 07 (the old capture's Cell had none): three frequencies.
+frequency "weekly" "Weekly review" "1 week"
+frequency "daily" "Daily tidy" "1 day"
+frequency "standup" "Standup" "1 day + 2 hours"
 
 # 01: edit mode, the Sand store filtered to the component.
 edit on
@@ -46,3 +50,21 @@ settle 2
 click group "Frequency Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: the frequencies (data from the head), out of edit mode.
+wait for button "Edit Weekly review"
+settle
+snapshot "08-frequencies"
+# 09: "+": the new frequency's form above the list.
+click button "New frequency"
+settle
+snapshot "09-new-frequency"
+click button "Cancel"
+# 10: a frequency's Edit: the form holds it.
+click button "Edit Weekly review"
+settle
+snapshot "10-edit-frequency"
+click button "Cancel"
+# 11: a frequency's Delete: the question inside its block.
+click button "Delete Daily tidy"
+settle
+snapshot "11-delete-question"

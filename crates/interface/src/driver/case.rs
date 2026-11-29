@@ -19,7 +19,9 @@
 //! (the requirements of `Lince.lingua` the case checks), `tags WORD…` (the selections of the suite
 //! it belongs to), `output WxH [scale S]`, `timeout SECONDS`
 //! (how long a wait or an expectation polls; 5 by default), `record KIND "Title" ["Body"]` (a
-//! Record made in the case's own Cell before the program starts) and `continue` (a failed step
+//! Record made in the case's own Cell before the program starts), `rule "slug" "Name" "Condition"
+//! "Threshold" "Consequence"` and `frequency "slug" "Name" "Cadence"` (a Karma rule and a
+//! frequency made there after the Records) and `continue` (a failed step
 //! skips to after the next `snapshot` instead of ending the case: capture cases).
 //!
 //! **A control** is `ROLE "Name"`, then optionally `#N` (the N-th of several, in tree order) and
@@ -211,6 +213,20 @@ pub struct Fixture {
     pub kind: String,
     pub title: String,
     pub body: String,
+    /// `slug "…"` after the title and body: what a Karma rule's `@slug` names.
+    pub slug: Option<String>,
+    /// `quantity N` after them (0 otherwise).
+    pub quantity: f64,
+}
+
+/// A Karma rule or a frequency the case's Cell holds before the program starts.
+#[derive(Clone, Debug, PartialEq)]
+pub enum KarmaFixture {
+    /// `rule "slug" "Name" "Condition" "Threshold" "Consequence"`.
+    Rule { slug: String, name: String, fields: [String; 3] },
+    /// `frequency "slug" "Name" "Cadence"`: beating from the program's start (a cadence such as
+    /// `1 day`, as the Frequency Castle's form takes it).
+    Frequency { slug: String, name: String, cadence: String },
 }
 
 /// A step with where it is written.
@@ -236,6 +252,8 @@ pub struct Case {
     /// Seconds a wait or an expectation polls.
     pub timeout: f64,
     pub records: Vec<Fixture>,
+    /// Karma rules and frequencies, made after the Records.
+    pub karma: Vec<KarmaFixture>,
     pub steps: Vec<Line>,
     /// `continue` in the head: a failed step skips the steps up to and including the next
     /// `snapshot` (that picture is not taken), and the case goes on from there; the case still
@@ -398,7 +416,7 @@ fn size(text: &str) -> Result<[u32; 2], String> {
 /// Reads a case from its text; `path` is what its errors and its report name.
 pub fn parse(path: &str, source: &str) -> Result<Case, String> {
     let stem = Path::new(path).file_stem().map_or_else(|| "case".to_string(), |s| s.to_string_lossy().into_owned());
-    let mut case = Case { name: stem, path: path.to_string(), covers: Vec::new(), tags: Vec::new(), size: [1_600, 900], scale: 1.0, timeout: 5.0, records: Vec::new(), steps: Vec::new(), go_on: false };
+    let mut case = Case { name: stem, path: path.to_string(), covers: Vec::new(), tags: Vec::new(), size: [1_600, 900], scale: 1.0, timeout: 5.0, records: Vec::new(), karma: Vec::new(), steps: Vec::new(), go_on: false };
     for (i, raw) in source.lines().enumerate() {
         let line = i + 1;
         let at = |e: String| format!("{path}:{line}: {e}");
@@ -453,8 +471,29 @@ pub fn parse(path: &str, source: &str) -> Result<Case, String> {
                 head(&case).map_err(at)?;
                 let kind = r.bare("the Record's kind").map_err(at)?;
                 let title = r.text("the Record's title").map_err(at)?;
-                let body = if r.words.is_empty() { String::new() } else { r.text("the Record's body").map_err(at)? };
-                case.records.push(Fixture { kind, title, body });
+                let body = match r.words.front() {
+                    Some((_, true)) => r.text("the Record's body").map_err(at)?,
+                    _ => String::new(),
+                };
+                let slug = if r.word("slug") { Some(r.text("the Record's slug").map_err(at)?) } else { None };
+                let quantity = if r.word("quantity") { r.number::<f64>("the quantity").map_err(at)? } else { 0.0 };
+                case.records.push(Fixture { kind, title, body, slug, quantity });
+                None
+            }
+            "rule" => {
+                head(&case).map_err(at)?;
+                let slug = r.text("the rule's slug").map_err(at)?;
+                let name = r.text("the rule's name").map_err(at)?;
+                let fields = [r.text("its condition").map_err(at)?, r.text("its threshold").map_err(at)?, r.text("its consequence").map_err(at)?];
+                case.karma.push(KarmaFixture::Rule { slug, name, fields });
+                None
+            }
+            "frequency" => {
+                head(&case).map_err(at)?;
+                let slug = r.text("the frequency's slug").map_err(at)?;
+                let name = r.text("the frequency's name").map_err(at)?;
+                let cadence = r.text("its cadence, such as \"1 day\"").map_err(at)?;
+                case.karma.push(KarmaFixture::Frequency { slug, name, cadence });
                 None
             }
             "click" => Some(Step::Click(r.target().map_err(at)?, false)),
@@ -603,7 +642,7 @@ mod tests {
         .expect("the case reads");
         assert_eq!((case.name.as_str(), case.size, case.scale), ("sample", [360, 640], 1.25));
         assert_eq!(case.covers, ["one", "two"]);
-        assert_eq!(case.records, [Fixture { kind: "plain".into(), title: "A \"quoted\" title".into(), body: String::new() }]);
+        assert_eq!(case.records, [Fixture { kind: "plain".into(), title: "A \"quoted\" title".into(), body: String::new(), slug: None, quantity: 0.0 }]);
         let button = |name: &str| Target { role: Some(Role::Button), name: name.into(), nth: None, within: None };
         assert_eq!(case.steps[0].step, Step::Click(button("Add a condition"), false));
         assert_eq!(case.steps[0].line, 7);
@@ -625,6 +664,13 @@ mod tests {
         let wheeled = parse("w.case", "wheel group \"Edit panel\" 12\nwheel group \"Edit panel\" at 410 600 -3\n").expect("a wheel");
         assert_eq!(wheeled.steps[0].step, Step::Wheel(group("Edit panel"), None, 12.0));
         assert_eq!(wheeled.steps[1].step, Step::Wheel(group("Edit panel"), Some([410.0, 600.0]), -3.0));
+        let room = parse("s.case", "record plain \"Room\" slug \"room\" quantity 3\nkey Tab\n").expect("a slug and a quantity");
+        assert_eq!(room.records, [Fixture { kind: "plain".into(), title: "Room".into(), body: String::new(), slug: Some("room".into()), quantity: 3.0 }]);
+        let karma = parse("k.case", "rule \"tidy\" \"Tidy\" \"@room\" \">0\" \"@room = -1\"\nfrequency \"daily\" \"Daily\" \"1 day\"\nkey Tab\n").expect("a rule and a frequency");
+        assert_eq!(
+            karma.karma,
+            [KarmaFixture::Rule { slug: "tidy".into(), name: "Tidy".into(), fields: ["@room".into(), ">0".into(), "@room = -1".into()] }, KarmaFixture::Frequency { slug: "daily".into(), name: "Daily".into(), cadence: "1 day".into() }]
+        );
     }
 
     #[test]

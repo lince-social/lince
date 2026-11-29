@@ -7,6 +7,15 @@ tags parity
 output 1920x1080
 timeout 10
 continue
+# Data for the states after 07 (the old capture's Cell had none): Records the rules name, two
+# frequencies and two rules.
+record plain "Balance" slug "balance" quantity 10
+record plain "Savings" slug "savings"
+record plain "Room" slug "room" quantity 3
+frequency "weekly" "Weekly review" "1 week"
+frequency "daily" "Daily tidy" "1 day"
+rule "pay" "Weekly pay" "@balance * freq(@weekly)" ">0" "@savings"
+rule "tidy" "Tidy room" "@room * freq(@daily)" ">=1" "@room"
 
 # 01: edit mode, the Sand store filtered to the component.
 edit on
@@ -46,3 +55,37 @@ settle 2
 click group "Karma Castle"
 settle
 snapshot "07-clicked-centre"
+# 08: the rules (data from the head), out of edit mode.
+wait for button "Edit name for Weekly pay"
+settle
+snapshot "08-rules"
+# 09: the pointer on a rule's line: Pause rule and Delete in its margins.
+hover button "Edit condition for Weekly pay"
+settle
+snapshot "09-rule-hover"
+# 10: a rule selected: Pause selected, Delete selected.
+click button "Select Weekly pay"
+settle
+snapshot "10-rule-selected"
+click button "Select Weekly pay"
+# 11: "+": the new rule's line, Create and Cancel.
+click button "Create a rule"
+settle
+snapshot "11-create-rule"
+click button "Cancel"
+# 12-15: each panel under the table, opened and closed again.
+click button "Scheduled changes"
+settle
+snapshot "12-scheduled-changes"
+click button "Scheduled changes"
+click button "Commands"
+settle
+snapshot "13-commands"
+click button "Commands"
+click button "Ailuros"
+settle
+snapshot "14-ailuros"
+click button "Ailuros"
+click button "Simulation"
+settle
+snapshot "15-simulation"

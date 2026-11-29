@@ -187,13 +187,46 @@ fn prepare(config: &Config, case: &Case) -> Result<(), String> {
         crate::fixtures::generate(&backend, &config.scene_dir(), &FixtureOptions { records: 0, links: 0, daily_records: 0, ..FixtureOptions::default() }).map_err(|e| format!("the case's scene: {e}"))?;
         for record in &case.records {
             let kind: nucleus::RecordKind = serde_json::from_value(json!(record.kind)).map_err(|_| format!("{}: {} is not a kind of Record", case.path, record.kind))?;
-            let action = engine::actions::Action::CreateRecord { slug: None, kind, head: record.title.clone(), body: record.body.clone(), quantity: 0.0 };
+            let action = engine::actions::Action::CreateRecord { slug: record.slug.clone(), kind, head: record.title.clone(), body: record.body.clone(), quantity: record.quantity };
             backend.block_on(backend.cell().engine.act(action, None)).map_err(|e| format!("{}: the Record “{}” was not made: {e}", case.path, record.title))?;
+        }
+        for karma in &case.karma {
+            let (action, what) = karma_action(karma)?;
+            backend.block_on(backend.cell().engine.act(action, None)).map_err(|e| format!("{}: {what} was not made: {e}", case.path))?;
         }
         Ok(())
     })();
     backend.shutdown();
     made
+}
+
+/// The engine's save of a case's rule or frequency, as the Karma and Frequency Castles' own saves
+/// make it; with what it is, for a refusal.
+fn karma_action(karma: &case::KarmaFixture) -> Result<(engine::actions::Action, String), String> {
+    use engine::actions::Action;
+    use nucleus::karma::rule_field::{RuleFieldInput, RuleIdentity};
+    Ok(match karma {
+        case::KarmaFixture::Rule { slug, name, fields } => (
+            Action::SaveKarmaRule {
+                identity: Some(RuleIdentity { name: name.clone(), slug: slug.clone() }),
+                rule: None,
+                expected_revision: None,
+                fields: fields.clone().map(|source| RuleFieldInput::Text { source }),
+                request_id: nucleus::new_uid("op"),
+            },
+            format!("the rule “{name}”"),
+        ),
+        case::KarmaFixture::Frequency { slug, name, cadence } => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+            let mut draft = lince_tools_life::frequency::new_draft(now);
+            draft["fields"][0] = json!(slug);
+            draft["fields"][1] = json!(name);
+            draft["fields"][2] = json!(cadence);
+            let draft: lince_presentation_models::frequency::Draft = serde_json::from_value(draft).map_err(|e| format!("the frequency “{name}”: {e}"))?;
+            let frequency = draft.definition().map_err(|e| format!("the frequency “{name}”: {e}"))?;
+            (Action::SaveKarmaFrequency { request_id: nucleus::new_uid("frequency-edit"), frequency_uid: None, expected_handle_revision: None, frequency, restart: true }, format!("the frequency “{name}”"))
+        }
+    })
 }
 
 /// One case in this process, on its own directory: its record, written as `result.json` too.

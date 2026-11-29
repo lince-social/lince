@@ -631,7 +631,8 @@ pub fn record_controls(w: &mut World, parent: NodeIdx, uid: String, open: fn(&mu
         (Data::LiveLocation, "Live location visibility"),
     ] {
         let record_uid = uid.clone();
-        button(w, row, label, move |w| {
+        // The shared bordered button, as every other Record action (the old `sand_panel::button`).
+        look::button(w, row, label, move |w| {
             open(
                 w,
                 Target {

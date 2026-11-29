@@ -225,10 +225,10 @@ pub fn assignees(w: &mut World, parent: NodeIdx, record: RecordId, shown: Signal
             _ => false,
         }
     }));
-    // A refusal while the picker is closed (an undo's) shows under the button.
+    // A refusal while the picker is closed (an undo's) shows under the button; the line takes no
+    // room while it says nothing (the old card had no line there).
     let (message, shown) = (st.message, st.shown);
-    let m = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(12.0, kit::DANGER), move |w| if w.get(shown) { Arc::from("") } else { w.get(message).unwrap_or_else(|| Arc::from("")) });
-    w.semantics(m, Semantics { role: Role::Label, name: Some("Assignment message".into()), live: Some(Live::Polite), ..Default::default() });
+    kit::line_when_said(w, parent, 12.0, kit::DANGER, "Assignment message", true, move |w| if w.get(shown) { Arc::from("") } else { w.get(message).unwrap_or_else(|| Arc::from("")) });
     let s5 = st.clone();
     w.on_cleanup(move |w| s5.close(w));
     b

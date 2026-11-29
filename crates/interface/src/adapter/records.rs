@@ -437,9 +437,21 @@ impl Run for ProteinRun {
             let unresolved = || Arc::<str>::from("Selected meanings could not be resolved");
             // The backend checks the query and turns the concept names it holds into identities
             // (PC39–PC41); its refusal is the run's.
-            let request = nucleus::vocabulary::Command::BindQuery { query: self.query.to_string() };
+            // "*" among the links' kinds (every kind, as the colour rules ask) is the link graph's
+            // own wildcard (`protein::record_links`), not a Concept: the binding would refuse it
+            // ("Choose a saved Concept identity for `*`"), so it is left out of the binding and
+            // put back in the bound query.
+            let mut asked: J = serde_json::from_str(&self.query).map_err(|_| unresolved())?;
+            let every = asked.pointer("/include/links/kinds").and_then(J::as_array).is_some_and(|k| k.iter().any(|k| k.as_str().map(str::trim) == Some("*")));
+            if every {
+                asked["include"]["links"]["kinds"] = J::Array(Vec::new());
+            }
+            let request = nucleus::vocabulary::Command::BindQuery { query: asked.to_string() };
             let outcome = engine.act(engine::actions::Action::Vocabulary { request }, None).await.map_err(|e| Arc::<str>::from(e.to_string()))?;
-            let bound = outcome.data.and_then(|mut d| d.get_mut("query").map(J::take)).ok_or_else(unresolved)?;
+            let mut bound = outcome.data.and_then(|mut d| d.get_mut("query").map(J::take)).ok_or_else(unresolved)?;
+            if every && let Some(links) = bound.pointer_mut("/include/links").filter(|l| l.is_object()) {
+                links["kinds"] = J::Array(vec![J::String("*".into())]);
+            }
             let query: Arc<str> = Arc::from(bound.to_string());
             let protein: protein::Protein = serde_json::from_value(bound).map_err(|_| unresolved())?;
             if !self.relation {

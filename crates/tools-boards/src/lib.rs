@@ -109,6 +109,7 @@ impl Boards {
         let env = w.within(scope, |w| Rc::new(calendar::Env { today: w.signal(utc), areas: w.signal(Vec::new()) }));
         let drafts = Rc::new(threads::drafts::Drafts::new(w, scope));
         let calls = Rc::new(communication::CallState::new(w, scope));
+        kit::follow_shown(w);
         Boards { shared: Rc::new(Shared { scope, notices: RefCell::new(FxHashMap::default()), views: RefCell::new(FxHashMap::default()), outbox, env, calendars: Default::default(), ontologies: Default::default(), drafts, calls }) }
     }
 

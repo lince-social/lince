@@ -185,6 +185,63 @@ pub fn input(w: &mut World, parent: NodeIdx, name: &str, max_chars: usize) -> No
     f
 }
 
+thread_local! {
+    /// The workspace each output shows (`ShellEvent::WorkspaceShown`): where a dialog goes.
+    static SHOWN: std::cell::RefCell<Vec<(u8, u8)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Follows which workspace each output shows (once, at [`crate::Boards::install`]).
+pub fn follow_shown(w: &mut World) {
+    let root = w.rt.root();
+    w.within(root, |w| {
+        w.on_shell(Rc::new(|_w: &mut World, ev: &lince_content::world::ShellEvent| {
+            if let lince_content::world::ShellEvent::WorkspaceShown { output, workspace } = ev {
+                SHOWN.with(|s| {
+                    let mut s = s.borrow_mut();
+                    s.retain(|(o, _)| o != output);
+                    s.push((*output, *workspace));
+                });
+            }
+        }));
+    });
+}
+
+/// The width of a dialog's card, or 95 % of the output, as the product's.
+pub const DIALOG_WIDTH: f32 = 400.0;
+
+/// The product's dialog over the whole output (the threads' deletion question): the screen
+/// behind at the old scrim (black at 50 %), the card in its middle — 400 px wide or 95 % of the
+/// output, the panel background, square, 16 px of padding, 12 px between its rows — filled by
+/// `build`; modal, so it takes the keyboard and the Stage remembers where it was. It shows on the
+/// first output's workspace. Returns the element, for [`close_dialog`].
+pub fn dialog(w: &mut World, title: &str, build: impl Fn(&mut World, NodeIdx) + 'static) -> Option<lince_content::vocab::ItemId> {
+    use lince_content::vocab::{layer, CoverRect, Pose, Visible};
+    let item = w.alloc_item().unwrap_or_else(lince_controls::screen::next_item);
+    let workspace = SHOWN.with(|s| s.borrow().iter().min_by_key(|(o, _)| *o).map_or(0, |(_, ws)| *ws));
+    let name: Arc<str> = Arc::from(title);
+    let builder: lince_content::world::Builder = Rc::new(move |w: &mut World, _item, root: NodeIdx| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).align(Align::Centre, Align::Centre));
+        w.set_visual(root, Visual { fill: look::SCRIM, ..Visual::NONE });
+        let card = w.node(root, NodeKind::Box, LayoutStyle { max: [DIALOG_WIDTH, f32::INFINITY], ..LayoutStyle::column().w(Sizing::Fill(0.95)).pad(16.0).gap(12.0) }, Visual { fill: BACKGROUND, ..Visual::NONE });
+        w.semantics(card, Semantics { role: Role::Dialog, name: Some(name.clone()), modal: true, ..Default::default() });
+        look::block_input(w, card);
+        build(w, card);
+    });
+    w.declare(item, title, builder, lince_content::world::DeclareAt { workspace, pose: Pose::flat(0.0, 0.0), size: [DIALOG_WIDTH, 240.0], layer: layer::TUTORIAL });
+    w.fill(item, Some(CoverRect::Output));
+    w.set_visible(item, Visible::Shown(true));
+    w.modal(item, true);
+    w.build_item(item);
+    Some(item)
+}
+
+/// Closes a [`dialog`]: the keyboard goes back to what had it.
+pub fn close_dialog(w: &mut World, item: lince_content::vocab::ItemId) {
+    w.modal(item, false);
+    w.dismiss(item);
+    w.remove_item(item);
+}
+
 /// The committed text of a field, trimmed.
 pub fn field_text(w: &World, f: NodeIdx) -> String {
     w.field_text(f).map(|s| s.trim().to_string()).unwrap_or_default()

@@ -149,13 +149,23 @@ fn a_new_thread_shows_at_once_and_becomes_the_shown_one() {
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub: MESSAGES, query, .. } if &**query == "messages of thread 203")));
 }
 
+/// The deletion question: its own element, modal over the output (T32, as the product's), which
+/// the Stage would place; placed here by hand.
+fn question(d: &mut StageDouble) {
+    let q = d.find(Role::Dialog, "Delete this thread?").expect("the deletion question");
+    let item = d.c.w.rows.item[q as usize];
+    d.place(item, [0.0, 0.0], [1280.0, 800.0], Lod::Live);
+    d.pump();
+    d.wait(Wait::Visible(Role::Label, "Delete this thread?".into()), 3).unwrap();
+}
+
 #[test]
 fn deleting_a_thread_or_a_message_is_shown_at_once() {
     let (mut d, b) = common::setup();
     place(&mut d, &b);
     // T32, T33 changed: the question, then the tab leaves at once.
     d.click(Role::Button, "Delete Planning").unwrap();
-    d.wait(Wait::Visible(Role::Label, "Delete this thread?".into()), 3).unwrap();
+    question(&mut d);
     d.wait(Wait::Focused(Role::Button, "Cancel".into()), 3).unwrap();
     d.click(Role::Button, "Delete thread").unwrap();
     assert!(d.find(Role::Tab, "Planning").is_none(), "its tab left at once");
@@ -459,7 +469,7 @@ fn a_message_shows_its_links_parts_plan_and_tool_transcript() {
     d.wait(Wait::Visible(Role::Label, "first entry".into()), 3).unwrap();
     // T75: deleting the transcript's thread asks first.
     d.click(Role::Button, "Delete transcript thread").unwrap();
-    d.wait(Wait::Visible(Role::Label, "Delete this thread?".into()), 3).unwrap();
+    question(&mut d);
 }
 
 #[test]

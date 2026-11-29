@@ -644,3 +644,31 @@ pub fn layout_subtree(w: &mut World, n: NodeIdx, width: f32, height: Option<f32>
     }
     h
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rows::NodeKind;
+    use crate::style::Visual;
+
+    /// A wrapping row puts children on a line while they fit, then starts a new line; a Fill child
+    /// takes what is left of its line; lines are `gap[1]` apart.
+    #[test]
+    fn a_wrapping_row_breaks_lines_and_fills_the_rest_of_a_line() {
+        let mut w = crate::world::tests::world();
+        let root = w.rows.alloc(NodeKind::Box, 1, Default::default(), Default::default());
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)));
+        let row = w.node(root, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0), Visual::NONE);
+        let kids: Vec<NodeIdx> = (0..3).map(|_| w.node(row, NodeKind::Box, LayoutStyle::default().fixed(40.0, 20.0), Visual::NONE)).collect();
+        let fill = w.node(row, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(10.0)).min_w(30.0), Visual::NONE);
+        let size = layout_root(&mut w, root, [100.0, 400.0]);
+        let b = |n: NodeIdx| w.rows.lbox[n as usize];
+        // 40 + 8 + 40 fit in 100; the third goes to a second line with the Fill child after it.
+        assert_eq!((b(kids[0]).x, b(kids[0]).y), (0.0, 0.0));
+        assert_eq!((b(kids[1]).x, b(kids[1]).y), (48.0, 0.0));
+        assert_eq!((b(kids[2]).x, b(kids[2]).y), (0.0, 26.0));
+        assert_eq!((b(fill).x, b(fill).y, b(fill).w), (48.0, 26.0, 52.0));
+        assert_eq!(b(row).h, 46.0);
+        assert_eq!(size[0], 100.0);
+    }
+}

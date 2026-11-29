@@ -128,8 +128,9 @@ fn a_theme_switch_on_a_heavy_scene_restyles_in_place_and_the_style_tables_stay_b
 }
 
 /// A border takes room in its box, as in the old interface's box model: the kit's one-line field
-/// (16 px text on a 20 px line, padding 4, the "Control border thickness" border) is 30 px tall
-/// with the default 1 px border and 34 px with a 3 px one, and its text sits inside the border.
+/// (16 px text on a 24 px line, padding 4, the "Control border thickness" border) is 34 px tall
+/// with the default 1 px border, as the old one measures, and 38 px with a 3 px one; its text sits
+/// inside the border.
 #[test]
 fn the_kits_field_is_as_tall_as_the_old_one_with_its_border() {
     let mut d = double();
@@ -142,12 +143,12 @@ fn the_kits_field_is_as_tall_as_the_old_one_with_its_border() {
     d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
     d.pump();
     let f = built.get();
-    assert_eq!(d.w().rows.lbox[f as usize].h, 30.0, "the default 1 px border");
+    assert_eq!(d.w().rows.lbox[f as usize].h, 34.0, "the default 1 px border");
     let themes = theme::themes(d.w());
     themes.update(d.w(), |s| {
         s.global.set(Token::ControlBorder, TokenValue::Number(3.0));
     });
     d.pump();
-    assert_eq!(d.w().rows.lbox[f as usize].h, 34.0, "a 3 px border");
+    assert_eq!(d.w().rows.lbox[f as usize].h, 38.0, "a 3 px border");
     assert_eq!(d.w().layout_of(f).padding, [7.0; 4], "the text inside the border");
 }

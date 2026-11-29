@@ -2590,3 +2590,46 @@ fn owners_inside_a_box_that_moves_are_placed_again() {
     d.click(Role::Button, "Below").unwrap();
     assert_eq!(hits.get(), 1);
 }
+
+/// A label whose own effect folds it to no height when its text empties moves what is under it
+/// up; presses then land where those controls are drawn, a plain one and one with its own chunk
+/// (a field) alike (found by Records: the Extension Editor's status line emptied and the next
+/// press on "Find schema" landed on the body).
+#[test]
+fn controls_under_a_line_that_folds_take_presses_where_they_are_drawn() {
+    use lince_content::world::FieldBinding;
+    let mut d = double();
+    let status = d.w().signal(std::sync::Arc::<str>::from("Loading schemas and fields…"));
+    let hits = Rc::new(Cell::new(0));
+    let h = hits.clone();
+    d.w().add_item(1, "Editor", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0));
+        w.set_visual(root, panel());
+        // In a scroll area, as the editor's rows are.
+        let col = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+        let line = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), ink(14.0), move |w| w.get(status));
+        w.effect(move |w| {
+            let empty = w.get(status).is_empty();
+            w.untrack(|w| w.set_layout(line, if empty { LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(0.0)) } else { LayoutStyle::default().w(Sizing::Fill(1.0)) }));
+        });
+        let row = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+        let f = w.field(row, LayoutStyle::default().w(Sizing::Fixed(120.0)).pad(4.0), Visual { fill: 0, border: 1.0, border_colour: rgba(20, 22, 28, 255), ..Visual::NONE }, ink(14.0), FieldBinding::Local, false);
+        w.semantics(f, Semantics { role: Role::TextInput, name: Some("Schema".into()), ..Default::default() });
+        let b = w.label(row, LayoutStyle::default().pad(4.0), ink(14.0), "Find schema");
+        let h = h.clone();
+        w.on_click(b, Action::Fn(Rc::new(move |_, _| h.set(h.get() + 1))));
+        w.semantics(b, Semantics { role: Role::Button, ..Default::default() });
+    }));
+    d.place(1, [0.0, 0.0], [400.0, 200.0], Lod::Live);
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Find schema").unwrap();
+    d.w().set(status, std::sync::Arc::from(""));
+    d.pump();
+    d.attach();
+    d.click(Role::Button, "Find schema").unwrap();
+    assert_eq!(hits.get(), 2);
+    d.click(Role::TextInput, "Schema").unwrap();
+    let f = d.find(Role::TextInput, "Schema").unwrap();
+    assert_eq!(d.c.w.focus.map(|f| f.1), Some(f), "the press reached the field where it is drawn");
+}

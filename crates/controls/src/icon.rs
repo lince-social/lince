@@ -161,9 +161,9 @@ pub fn icon_button_visual() -> Visual {
 
 /// An icon button: icon `icon`, named and tooltipped `label`, running `f` when pressed (the old
 /// `IconButton` with the default `IconStyle`). Its side is "Icon size" + 2 × ("Icon padding" +
-/// "Control border thickness").
+/// "Control border thickness"): the border takes room in the box (Content's box model).
 pub fn icon_button(w: &mut World, parent: NodeIdx, icon: Icon, label: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let pad = theme::size_plus(Token::IconPadding, Token::ControlBorder);
+    let pad = theme::size(Token::IconPadding);
     let b = w.node(parent, NodeKind::Box, LayoutStyle::row().pad(pad).align(Align::Centre, Align::Centre), icon_button_visual());
     glyph(w, b, icon, theme::size(Token::IconSize), INK);
     look::make_button(w, b, Some(label.into()), f);
@@ -180,7 +180,8 @@ pub fn icon_button_sized(w: &mut World, parent: NodeIdx, icon: Icon, label: &str
     let g = glyph(w, b, icon, size, INK);
     w.effect(move |w| {
         let s = size * theme::number(w, Token::IconSize) / BASE_SIZE;
-        let p = padding * theme::number(w, Token::IconPadding) / BASE_PADDING + theme::number(w, Token::ControlBorder);
+        // The border takes room in the box by itself (Content's box model).
+        let p = padding * theme::number(w, Token::IconPadding) / BASE_PADDING;
         // Content scales every authored padding by "Padding" / 8; this one is the icon's own.
         let ratio = theme::number(w, Token::Padding) / lince_content::theme::BASE_PADDING;
         let p = if ratio > 0.0 { p / ratio } else { p };

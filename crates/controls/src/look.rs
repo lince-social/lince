@@ -99,9 +99,11 @@ pub const COLUMN_GAP: f32 = 8.0;
 /// A button's padding (8 × 5) and least height (30), the old `sand_panel::button`'s.
 pub const BUTTON_PAD: [f32; 2] = [8.0, 5.0];
 pub const BUTTON_MIN_H: f32 = 30.0;
-/// A one-line field's padding (the old `single_line_editor`'s 4) and line height (20 px of 16).
+/// A one-line field's padding (the old `single_line_editor`'s 4) and line height: 24 px of 16, as
+/// the old editor drew it (its `LineHeight::Px(20)` did not reach the editable text; the old
+/// field measures 34 px with its 1 px border).
 pub const INPUT_PAD: f32 = 4.0;
-pub const INPUT_LINE_HEIGHT: f32 = 1.25;
+pub const INPUT_LINE_HEIGHT: f32 = 1.5;
 /// A panel's padding and gap (the old `sand_panel::frame`: 10 and 8).
 pub const PANEL_PAD: f32 = 10.0;
 pub const PANEL_GAP: f32 = 8.0;
@@ -118,7 +120,7 @@ pub fn text(size: f32, colour: u32) -> TextStyle {
     TextStyle { face: 0, size, line_height: LINE_HEIGHT, colour }
 }
 
-/// A field's text style: 16 px Ink on a 20 px line, the old editors'.
+/// A field's text style: 16 px Ink on a 24 px line, the old editors'.
 pub fn input_text() -> TextStyle {
     TextStyle { face: 0, size: INPUT, line_height: INPUT_LINE_HEIGHT, colour: INK }
 }

@@ -314,7 +314,9 @@ fn button(w: &mut World, parent: NodeIdx, title: &str, f: impl Fn(&mut World) + 
 /// An icon button of the castle (the old castle's: `size` px square, the icon in Ink, outlined by
 /// a 1 px accent line, the old square buttons' outline), named `name` and telling `tip`.
 fn icon(w: &mut World, parent: NodeIdx, which: Icon, size: f32, name: &str, tip: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
-    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().fixed(size, size).align(Align::Centre, Align::Centre), Visual { border: look::LINE, border_colour: look::ACCENT, radius: look::RADIUS, ..Visual::NONE });
+    // The old outline lay outside the `size` square: the line comes on top of it here.
+    let outer = size + 2.0 * look::LINE;
+    let b = w.node(parent, NodeKind::Box, LayoutStyle::row().fixed(outer, outer).align(Align::Centre, Align::Centre), Visual { border: look::LINE, border_colour: look::ACCENT, radius: look::RADIUS, ..Visual::NONE });
     icon::glyph(w, b, which, size, INK);
     look::make_button(w, b, Some(name.into()), f);
     look::tip(w, b, tip, false);
@@ -329,10 +331,11 @@ fn field(w: &mut World, parent: NodeIdx, texts: &Rc<Texts>, i: usize, caption: &
 }
 
 /// One of the castle's editors (the old castle's: the editor's frame, no padding, its text in the
-/// editors' large size, at least 36 high), named `name`.
+/// editors' large size, 36 high inside its line), named `name`.
 fn editor(w: &mut World, parent: NodeIdx, width: Sizing, name: &str, initial: &str, max_chars: usize) -> NodeIdx {
-    let l = LayoutStyle { min: [0.0, 36.0], ..LayoutStyle::default().w(width) };
+    let l = LayoutStyle::default().w(width);
     let f = w.field(parent, l, look::field_visual(), look::text(EDITOR, INK), FieldBinding::Local, false);
+    form::editor_height(w, f, l, 36.0, false);
     w.semantics(f, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.field.max_chars = max_chars;

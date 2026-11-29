@@ -191,6 +191,18 @@ pub fn section(w: &mut World, parent: NodeIdx, title: &str) -> NodeIdx {
     col
 }
 
+/// An old castle's editor box: its minimum height held the inside, and the editor's line ("Control
+/// border thickness") came on top, at both edges (a 36 high editor took 38, as the old pictures
+/// show). `l` is the field's layout; its minimum height (and with `fixed` its maximum: an editor
+/// of so many visible lines) follows the theme's border.
+pub fn editor_height(w: &mut World, field: NodeIdx, l: LayoutStyle, inside: f32, fixed: bool) {
+    w.effect(move |w| {
+        let edge = lince_controls::theme::number(w, lince_controls::theme::Token::ControlBorder);
+        let h = inside + 2.0 * edge;
+        w.untrack(|w| w.set_layout(field, LayoutStyle { min: [l.min[0], h], max: [l.max[0], if fixed { h } else { l.max[1] }], ..l }));
+    });
+}
+
 /// A title inside a panel (the old castles' 16 px Ink label).
 pub fn title(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
     look::label(w, parent, 16.0, INK, s)

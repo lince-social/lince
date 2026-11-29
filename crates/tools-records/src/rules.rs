@@ -469,12 +469,20 @@ fn apply(w: &mut World, st: &RuleState, owner: ItemId) {
     w.emit(root, name, Rc::new(RulesApplied { owner, rules: st.rules_json().into() }));
 }
 
+/// A 13 px label in the text colour (the old editor's labels).
 fn caption(w: &mut World, parent: NodeIdx, s: &str) -> NodeIdx {
-    kit::label(w, parent, 13.0, kit::MUTED, s)
+    kit::label(w, parent, 13.0, kit::SAND_INK, s)
 }
 
+/// A rule's or a condition's group: a plain column, 8 px between its parts (`sand_panel::column`).
 fn boxed(w: &mut World, parent: NodeIdx) -> NodeIdx {
-    w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0).gap(4.0), Visual { border: 1.0, border_colour: kit::BORDER, radius: 4.0, ..Visual::NONE })
+    w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE)
+}
+
+/// A row of the editor's buttons: wrapping, 8 px apart on a line, lines 6 px apart
+/// (`sand_panel::row`).
+fn button_row(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre), Visual::NONE)
 }
 
 /// The rules' editor of Area `owner` under `parent` (RL55–RL69): the heading, the order's note,
@@ -484,7 +492,7 @@ pub fn section(w: &mut World, parent: NodeIdx, store: &Rc<RelationStore>, owner:
     let col = kit::column(w, parent, 6.0);
     w.semantics(col, Semantics { role: Role::Group, name: Some(HEADING.into()), ..Default::default() });
     kit::label(w, col, 18.0, kit::INK, HEADING);
-    let note = w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), relation::ORDER_NOTE);
+    let note = w.label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::SAND_INK), relation::ORDER_NOTE);
     w.semantics(note, Semantics { role: Role::Label, ..Default::default() });
     let s = st.clone();
     kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 12.0, kit::WARN, "colors", move |w| w.get(s.notice));
@@ -503,7 +511,7 @@ fn closed(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>) {
         kit::label(w, parent, 13.0, kit::INK, &line);
     }
     let s = st.clone();
-    kit::button(w, parent, CONFIGURE, move |w| {
+    kit::boxed_button(w, parent, CONFIGURE, move |w| {
         let copy = s.saved.borrow().clone();
         *s.draft.borrow_mut() = copy;
         w.set(s.refused, false);
@@ -515,10 +523,10 @@ fn closed(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>) {
 
 /// Open (RL57): the two "Add" buttons, the rules, the status line, Apply and Discard.
 fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
-    let adds = kit::row(w, parent, 12.0);
+    let adds = button_row(w, parent);
     for (name, target) in [("Add card rule", Target::Card), ("Add link rule", Target::Link)] {
         let s = st.clone();
-        kit::button(w, adds, name, move |w| {
+        kit::boxed_button(w, adds, name, move |w| {
             // No more than 128 rules (RL65).
             if s.draft.borrow().len() < relation::RULES_MAX {
                 edit_list(w, &s, |rules| rules.push(if target == Target::Card { Rule::card() } else { Rule::link() }));
@@ -544,11 +552,11 @@ fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
     }
     let s = st.clone();
     kit::status(w, parent, move |w| status(w, &s));
-    let actions = kit::row(w, parent, 12.0);
+    let actions = button_row(w, parent);
     let s = st.clone();
-    kit::button(w, actions, APPLY, move |w| apply(w, &s, owner));
+    kit::boxed_button(w, actions, APPLY, move |w| apply(w, &s, owner));
     let s = st.clone();
-    kit::button(w, actions, DISCARD, move |w| {
+    kit::boxed_button(w, actions, DISCARD, move |w| {
         s.draft.borrow_mut().clear();
         w.set(s.refused, false);
         w.set(s.open, false);
@@ -559,7 +567,7 @@ fn editor(w: &mut World, parent: NodeIdx, st: &Rc<RuleState>, owner: ItemId) {
 /// A button of rule `cx.rule` whose press edits the rule; the keyboard stays on it.
 fn press(w: &mut World, parent: NodeIdx, cx: &Cx, cond: usize, name: &'static str, label: &str, f: impl Fn(&mut Rule) + 'static) -> NodeIdx {
     let (st, i) = (cx.st.clone(), cx.rule);
-    let n = kit::named_button(w, parent, label, label, move |w| edit(w, &st, i, Some((i, cond, name)), &f));
+    let n = kit::boxed_button(w, parent, label, move |w| edit(w, &st, i, Some((i, cond, name)), &f));
     cx.note(cond, name, n);
     n
 }
@@ -579,9 +587,16 @@ fn choose(w: &mut World, parent: NodeIdx, cx: &Cx, cond: usize, name: &'static s
 /// A captioned one-line field of at most 128 characters, named by its caption (RL62): typing
 /// changes the draft and the status, nothing else.
 fn typed(w: &mut World, parent: NodeIdx, cx: &Cx, name: &'static str, value: &str, f: impl Fn(&mut Rule, &str) + 'static) -> NodeIdx {
-    let col = kit::column(w, parent, 2.0);
+    // Its caption, then the old editor: 6 px inside, the editors' border, at least 30 px. Its
+    // text was 22 px, which the parity plan puts up for review; it takes the one-line editor's
+    // 16 px.
+    let col = kit::column(w, parent, 8.0);
     caption(w, col, name);
-    let field = kit::input(w, col, name, relation::TEXT_MAX);
+    let field = w.field(col, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0).min_h(30.0), kit::editor_visual(), kit::text(16.0, kit::SAND_INK), lince_content::world::FieldBinding::Local, false);
+    w.semantics(field, Semantics { role: Role::TextInput, name: Some(name.into()), ..Default::default() });
+    if let Some(fs) = w.fields.get_mut(&field) {
+        fs.field.max_chars = relation::TEXT_MAX;
+    }
     if !value.is_empty() {
         w.set_field_text(field, value);
     }
@@ -608,15 +623,15 @@ fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
     let i = cx.rule;
     let Some(rule) = cx.st.draft.borrow().get(i).cloned() else { return };
     let target = rule.target;
-    kit::label(w, parent, 15.0, kit::INK, &format!("{} · {}", i + 1, if target == Target::Card { "Card" } else { "Link" }));
+    kit::label(w, parent, 16.0, kit::SAND_INK, &format!("{} · {}", i + 1, if target == Target::Card { "Card" } else { "Link" }));
     typed(w, parent, cx, "Rule name", &rule.name, |r, text| r.name = text.to_string());
-    let actions = kit::row(w, parent, 12.0);
+    let actions = button_row(w, parent);
     const TOP: usize = usize::MAX;
     press(w, actions, cx, TOP, "Enabled", if rule.enabled { "Enabled" } else { "Disabled" }, |r| r.enabled = !r.enabled);
     // Moving and deleting change the list (RL65: they stop at the ends, ask nothing).
     for (name, by) in [("Move up", -1isize), ("Move down", 1)] {
         let st = cx.st.clone();
-        kit::button(w, actions, name, move |w| {
+        kit::boxed_button(w, actions, name, move |w| {
             let to = i as isize + by;
             if to >= 0 && (to as usize) < st.draft.borrow().len() {
                 edit_list(w, &st, |rules| rules.swap(i, to as usize));
@@ -624,7 +639,7 @@ fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
         });
     }
     let st = cx.st.clone();
-    kit::button(w, actions, "Delete rule", move |w| {
+    kit::boxed_button(w, actions, "Delete rule", move |w| {
         edit_list(w, &st, |rules| {
             if i < rules.len() {
                 rules.remove(i);
@@ -633,7 +648,7 @@ fn rule_rows(w: &mut World, parent: NodeIdx, cx: &Cx) {
     });
     press(w, parent, cx, TOP, "Match all conditions", if rule.mode == Mode::All { "Match all conditions" } else { "Match any condition" }, |r| r.mode = if r.mode == Mode::All { Mode::Any } else { Mode::All });
     if rule.conditions.is_empty() {
-        kit::label(w, parent, 13.0, kit::MUTED, ALWAYS);
+        kit::label(w, parent, 13.0, kit::SAND_INK, ALWAYS);
     }
     for (c, condition) in rule.conditions.iter().enumerate() {
         let group = boxed(w, parent);
@@ -844,7 +859,7 @@ fn colour_rows(w: &mut World, parent: NodeIdx, cx: &Cx, name: &'static str, colo
 pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
     Rc::new(move |w: &mut World, item, root| {
         store.windows.borrow_mut().insert(item, def.owner);
-        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), Visual { fill: kit::PANEL, radius: 8.0, ..Visual::NONE });
+        let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(12.0).gap(8.0).clip(), kit::castle_visual());
         w.semantics(frame, Semantics { role: Role::Group, name: Some("Relation Castle".into()), ..Default::default() });
         let header = kit::row(w, frame, 12.0);
         let title = w.label(header, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(22.0, kit::INK), "Relation Castle");
@@ -878,12 +893,12 @@ pub fn window(def: RulesDef, store: Rc<RelationStore>) -> Builder {
 /// opens the rules' window (RL56).
 pub fn area_controls(w: &mut World, parent: NodeIdx, area: ItemId, arrows: bool) {
     let row = w.node(parent, NodeKind::Box, LayoutStyle::row().gap(12.0), Visual::NONE);
-    kit::button(w, row, CONFIGURE_PROTEIN, move |w| {
+    kit::boxed_button(w, row, CONFIGURE_PROTEIN, move |w| {
         let (name, scope) = (w.rt.event_name(protein::EDIT_QUERY), w.rt.root());
         w.emit(scope, name, Rc::new(area));
     });
     if arrows {
-        kit::button(w, row, CONFIGURE, move |w| {
+        kit::boxed_button(w, row, CONFIGURE, move |w| {
             let (name, scope) = (w.rt.event_name(EDIT_RULES), w.rt.root());
             w.emit(scope, name, Rc::new(area));
         });
@@ -891,7 +906,7 @@ pub fn area_controls(w: &mut World, parent: NodeIdx, area: ItemId, arrows: bool)
     // Its cards' extension columns (RX3).
     crate::columns::add_button(w, row, area);
     // Its own settings (the Protein Area's controls and these rules), in the same window.
-    kit::button(w, row, AREA_SETTINGS, move |w| {
+    kit::boxed_button(w, row, AREA_SETTINGS, move |w| {
         let (name, scope) = (w.rt.event_name(EDIT_RULES), w.rt.root());
         w.emit(scope, name, Rc::new(area));
     });

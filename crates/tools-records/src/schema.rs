@@ -568,8 +568,8 @@ pub fn form(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, message: Signal<
     });
 
     // One button per field, the selected one marked (RX57).
-    kit::label(w, parent, 13.0, kit::MUTED, "Fields");
-    let buttons = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
+    // The old form: the fields' buttons in a wrapping row (8 px on a line, lines 6 px apart).
+    let buttons = w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0), Visual::NONE);
     w.semantics(buttons, Semantics { role: Role::List, name: Some("Fields".into()), ..Default::default() });
     let (s, s2) = (st.clone(), st.clone());
     kit::keyed(
@@ -622,7 +622,9 @@ fn field_button(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, id: Arc<str>
         s.with(|d| d.field(&i).map(|f| if f.archived { format!("{} (archived)", f.name) } else { f.name.clone() })).flatten().map(Arc::from).unwrap_or_else(|| Arc::from(""))
     };
     let (s, i) = (st.clone(), id.clone());
-    let b = kit::text_button(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::text(14.0, kit::INK), label, move |w| {
+    // The old panel's bordered button (8 × 5 px inside, at least 30 px tall, 14 px); the field
+    // being edited also on the selection's colour (the old look marked none).
+    let b = kit::text_button(w, parent, LayoutStyle::default().pad_xy(8.0, 5.0).min_h(30.0), kit::text(14.0, kit::INK), label, move |w| {
         if w.peek(s.field).flatten().as_deref() != Some(&*i) {
             w.set(s.choice, None);
             w.set(s.field, Some(i.clone()));
@@ -631,7 +633,7 @@ fn field_button(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, id: Arc<str>
     let (s, i) = (st.clone(), id);
     w.effect(move |w| {
         let on = w.get(s.field).as_deref() == Some(&*i);
-        w.untrack(|w| w.set_visual(b, if on { Visual { fill: kit::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE }));
+        w.untrack(|w| w.set_visual(b, kit::button_visual(if on { kit::SELECTED } else { 0 })));
     });
     b
 }
@@ -864,7 +866,7 @@ fn choice_part(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, field: Arc<st
 
 /// One preset assertion's fields and "Remove preset" (RX61).
 fn preset_rows(w: &mut World, parent: NodeIdx, st: &Rc<FormState>, field: Arc<str>, choice: Arc<str>, key: u32) -> NodeIdx {
-    let group = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0).pad(6.0), Visual { border: 1.0, border_colour: kit::BORDER, radius: 4.0, ..Visual::NONE });
+    let group = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
     w.semantics(group, Semantics { role: Role::Group, name: Some("Preset assertion".into()), ..Default::default() });
     let now = st.with(|d| d.field(&field).and_then(|f| f.choices.iter().find(|c| c.id == choice)).and_then(|c| c.presets.iter().find(|p| p.key == key)).cloned()).flatten().unwrap_or_default();
     type Set = fn(&mut DraftPreset, &str);

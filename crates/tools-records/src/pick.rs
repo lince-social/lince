@@ -100,7 +100,7 @@ fn name_of(w: &mut World, what: Pick, record: RecordId, fields: (Option<FieldId>
 
 /// The picker's rows (RX66–RX68).
 fn rows(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<State>) {
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::BORDER, radius: 6.0, shadow: None });
+    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), kit::popup_visual());
     let filter = kit::input(w, col, "Find by name", FILTER_MAX);
     w.rows.handlers.entry(filter).or_default().tooltip = Some("Find by name; Enter picks the first result, Escape closes".into());
     let what = st.what;

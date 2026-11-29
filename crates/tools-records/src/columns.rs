@@ -296,7 +296,7 @@ pub fn add_button(w: &mut World, parent: NodeIdx, area: ItemId) -> NodeIdx {
 /// and every field that is not archived of every schema, one continuous list.
 fn panel(w: &mut World, item: ItemId, root: NodeIdx, st: &Rc<Adder>) {
     let area = st.area;
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::BORDER, radius: 6.0, shadow: None });
+    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), kit::popup_visual());
     kit::title(w, col, TITLE);
     let cells = Cells::of(w);
     let sub = w.own_sub();

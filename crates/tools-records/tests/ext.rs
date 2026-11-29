@@ -226,7 +226,8 @@ fn without_a_record_the_schemas_are_listed_and_values_are_read_only() {
     // RX22
     let (d, _r) = open(None);
     assert_eq!(subscriptions(&d), vec![(SUB, "extension schemas".to_string())]);
-    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(ext::NO_RECORD));
+    // The hint shows, as in the old editor, under a chosen schema; the list has none.
+    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(""));
 }
 
 #[test]
@@ -439,7 +440,7 @@ fn browse_records_picks_the_editors_record_from_a_list_that_narrows_as_it_is_typ
     let (mut d, r) = open(None);
     snapshot(&mut d, SUB, 1, vec![]);
     pump_popups(&mut d, 1);
-    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(ext::NO_RECORD));
+    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(""), "no schema chosen: no hint");
     d.click(Role::Button, "Browse Records").unwrap();
     pump_popups(&mut d, 1);
     let filter = d.find(Role::TextInput, "Find by name").expect("the picker's filter");
@@ -496,7 +497,7 @@ fn open_record_finds_a_typed_reference_and_a_draft_keeps_the_record() {
     d.w().set_field_text(reference, "");
     activate(&mut d, Role::Button, "Open Record");
     assert_eq!(asked(&d, "extension").map(|(_, q)| q).as_deref(), Some("extension schemas"), "blank: no Record");
-    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(ext::NO_RECORD));
+    assert_eq!(label_text(&d, "Record hint").as_deref(), Some(""), "no schema chosen: no hint");
 }
 
 #[test]

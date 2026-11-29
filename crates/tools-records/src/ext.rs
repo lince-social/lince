@@ -401,8 +401,12 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
         let d = d0.clone();
         w.untrack(|w| w.open_query(item, sub, RecordQuery::Extensions { record }.to_query(), d));
     });
-    let scroll = w.node(root, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual { fill: kit::SURFACE, radius: 8.0, ..Visual::NONE });
-    let col = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(10.0).gap(8.0), Visual::NONE);
+    // The frame under the scrolling column (a scroller's own opaque fill would cover what it
+    // scrolls).
+    let frame = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), kit::castle_visual());
+    let scroll = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+    // The old editor: 10 px inside, its parts one right under the other (no gap).
+    let col = w.node(scroll, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(10.0), Visual::NONE);
     // Its heading (RX6).
     let heading = if st.dropdown { "Dropdown Sand" } else { "Extension Editor" };
     let h = w.label(col, LayoutStyle::default(), kit::text(20.0, kit::INK), heading);
@@ -417,8 +421,9 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
         let title = head.map(|f| w.cell(record, f).display()).filter(|t| !t.trim().is_empty()).or(picked);
         Arc::from(format!("Record: {}", title.as_deref().unwrap_or("Selected Record")))
     });
-    record_row(w, item, col, &st);
-    let bar = kit::row(w, col, 8.0);
+    // "Record reference (optional)", then one wrapping row: "Open Record", "Browse Records",
+    // "New schema", "Reload".
+    let bar = record_row(w, item, col, &st);
     // "New schema" (RX55): the schema form on a new schema.
     let s1 = st.clone();
     kit::button(w, bar, "New schema", move |w| {
@@ -456,7 +461,8 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, def: &ExtensionsDef, store:
     });
     // Without a Record (RX22).
     let s0 = st.clone();
-    let hint = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), move |w| Arc::from(if w.get(s0.record).is_none() { NO_RECORD } else { "" }));
+    // Shown, as before, once a schema is chosen (RX22).
+    let hint = w.bound_label(col, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| Arc::from(if w.get(s0.record).is_none() && w.get(s0.chosen).is_some() { NO_RECORD } else { "" }));
     w.semantics(hint, Semantics { role: Role::Label, name: Some("Record hint".into()), ..Default::default() });
     // The chosen schema's row, or the list.
     let body = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
@@ -536,9 +542,11 @@ fn set_record(w: &mut World, st: &Rc<ExtState>, record: Option<RecordId>, name: 
 
 /// The Record's row (RX7, RX20, RX21): "Record reference (optional)" with "Open Record", and
 /// "Browse Records".
-fn record_row(w: &mut World, item: ItemId, parent: NodeIdx, st: &Rc<ExtState>) {
-    let row = kit::row(w, parent, 8.0);
-    let reference = kit::input(w, row, "Record reference (optional)", TEXT_MAX);
+fn record_row(w: &mut World, item: ItemId, parent: NodeIdx, st: &Rc<ExtState>) -> NodeIdx {
+    // The old field: its 13 px caption, the editor right under it; then the buttons' row.
+    kit::label(w, parent, 13.0, kit::INK, "Record reference (optional)");
+    let reference = kit::input(w, parent, "Record reference (optional)", TEXT_MAX);
+    let row = w.node(parent, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(8.0, 6.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre), Visual::NONE);
     w.rows.handlers.entry(reference).or_default().tooltip = Some("Record reference (optional)".into());
     let lookup = st.lookup;
     let fields: Arc<[FieldId]> = ["head", "slug"].iter().filter_map(|n| w.schema.id(n)).collect();
@@ -592,6 +600,7 @@ fn record_row(w: &mut World, item: ItemId, parent: NodeIdx, st: &Rc<ExtState>) {
     crate::pick::button(w, row, "Browse Records", crate::queries::Pick::Records, Rc::new(move |w: &mut World, record, name: Arc<str>| {
         set_record(w, &s, Some(record), Some(name), "Save or discard your draft first");
     }));
+    row
 }
 
 /// "Edit schema" (RX55): the schema form on the saved schema of row `row`.
@@ -616,15 +625,18 @@ fn edit_schema(w: &mut World, st: &Rc<ExtState>, row: RecordId, cells: Cells) {
 /// The schemas to choose from (RX23–RX26): a filter that narrows as it is typed (RX23 changed), one
 /// continuous list (RX25 changed).
 fn list(w: &mut World, item: ItemId, parent: NodeIdx, sub: SubId, cells: Cells, st: &Rc<ExtState>) {
-    kit::label(w, parent, 13.0, kit::MUTED, "Choose a reusable schema. A Record can use several schemas.");
-    let filter = kit::input(w, parent, "Find schema", TEXT_MAX);
+    // The old list's top: its 14 px sentence, then the field "Find schema" under its caption.
+    let top = kit::column(w, parent, 0.0);
+    kit::label(w, top, 14.0, kit::INK, "Choose a reusable schema. A Record can use several schemas.");
+    kit::label(w, top, 13.0, kit::INK, "Find schema");
+    let filter = kit::input(w, top, "Find schema", TEXT_MAX);
     let matching: Memo<Vec<RecordId>> = w.memo(move |w| {
         let text = w.field_value(filter).map(|(t, _)| t.trim().to_lowercase()).unwrap_or_default();
         let keys = w.sub_keys(sub);
         let records: Vec<RecordId> = keys.iter().map(|k| w.sub_record(sub, *k).unwrap_or(*k)).collect();
         records.into_iter().filter(|r| text.is_empty() || cells.name.is_some_and(|f| w.cell(*r, f).display().to_lowercase().contains(&text))).collect()
     });
-    let empty = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(13.0, kit::MUTED), move |w| {
+    let empty = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| {
         // Tracked reads first: a computation hears only what it read.
         let none = w.read(matching).is_empty();
         let loaded = w.store.subs.get(&sub).is_some_and(|s| s.rev > 0);
@@ -1028,7 +1040,7 @@ fn choices(w: &mut World, parent: NodeIdx, _item: ItemId, st: &Rc<ExtState>, val
 /// A choice field's menu (RX36–RX37): a filter that narrows as it is typed, "Clear selection", and
 /// the choices in one continuous list; archived ones only while chosen.
 fn menu(w: &mut World, _item: ItemId, root: NodeIdx, st: &Rc<ExtState>, values: Memo<Option<Values>>, f: &Rc<Field>, open: &Rc<Cell<Option<ItemId>>>) {
-    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), Visual { fill: kit::SURFACE, border: 1.0, border_colour: kit::BORDER, radius: 6.0, shadow: None });
+    let col = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(8.0).gap(6.0).clip(), kit::popup_visual());
     let filter = kit::input(w, col, "Find choice", 160);
     let (s, f2) = (st.clone(), f.clone());
     kit::button(w, col, "Clear selection", move |w| set_draft(w, &s, values, &f2.id, if f2.kind == Kind::Multiple { J::Array(Vec::new()) } else { J::Null }));

@@ -76,17 +76,21 @@ pub struct DescDef {
 }
 
 /// How a body's Markdown looks in a Record view (DE21–DE28).
+/// The old description's look (`description/markup.rs`): paragraphs 16 px (headings from it),
+/// every run in the card's text colour — bold and italic by face, not by colour —, links in
+/// "Accent and focus", inline code on a faint grey, a quote's bar in the accent; code 14 px.
 pub fn look(w: &World) -> MdLook {
     MdLook {
-        body: kit::text(14.0, kit::INK),
-        mono: TextStyle { face: w.mono_face, size: 13.0, line_height: 1.35, colour: kit::INK },
-        strong: kit::INK,
-        emphasis: kit::EMPHASIS,
+        body: kit::text(16.0, kit::SAND_INK),
+        mono: TextStyle { face: w.mono_face, size: 14.0, line_height: 1.35, colour: kit::SAND_INK },
+        strong: kit::SAND_INK,
+        emphasis: kit::SAND_INK,
         link: kit::ACCENT,
-        code: kit::WARN,
+        code: kit::SAND_INK,
         muted: kit::MUTED,
-        code_fill: kit::CODE_FILL,
-        rule: kit::EDGE,
+        // Half way between the text and the surface, at 15 %: the old faint grey.
+        code_fill: lince_controls::look::faded(lince_controls::look::mixed(lince_controls::theme::Token::Ink, lince_controls::theme::Token::Surface, 8), 38),
+        rule: kit::ACCENT,
     }
 }
 
@@ -181,16 +185,20 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
         kit::value_label(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), 12.0, kit::MUTED, "Description save state", move |w| Arc::from(w.save_status_tracked(record, body).label()));
     }
     // The modes: one group, the current one selected (DE5, DE10 changed).
-    let tabs = w.node(col, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(6.0), Visual::NONE);
+    // The old controls: a wrapping row, 6 px apart; each a button in the buttons' frame, 7 × 5 px
+    // inside, at least 30 px tall, its 14 px label in the card's text colour. The mode shown is
+    // told to assistive technology; the old look marks none.
+    let tabs = w.node(col, NodeKind::Box, LayoutStyle::wrap().w(Sizing::Fill(1.0)).gaps(6.0, 6.0), Visual::NONE);
     w.semantics(tabs, Semantics { role: Role::TabList, name: Some("Description mode".into()), ..Default::default() });
     for m in Mode::ALL {
-        let b = w.label(tabs, LayoutStyle::default().pad(6.0).min_w(30.0), kit::text(14.0, kit::ACCENT), m.label());
+        let b = w.node(tabs, NodeKind::Box, LayoutStyle::row().pad_xy(7.0, 5.0).min_h(30.0).align(lince_content::style::Align::Start, lince_content::style::Align::Centre), kit::button_visual(0));
+        w.label(b, LayoutStyle::default(), kit::text(14.0, kit::SAND_INK), m.label());
         w.on_click(b, lince_content::rows::Action::Fn(Rc::new(move |w: &mut World, _| w.set(mode, m))));
         w.rows.handlers.entry(b).or_default().focusable = true;
+        kit::tip(w, b, m.label());
         w.effect(move |w| {
             let on = w.get(mode) == m;
             w.semantics(b, Semantics { role: Role::Tab, name: Some(m.label().into()), selected: Some(on), ..Default::default() });
-            w.set_visual(b, if on { Visual { fill: kit::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
         });
     }
     // "Transclude…" (DE5, DE69), where the body can be edited: each press opens another panel
@@ -201,8 +209,10 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
             (draw.0)(w, col, tabs, record);
         }
         let t = transclude.clone();
-        let b = kit::button(w, tabs, "Transclude…", move |w| t.add(w));
-        w.set_layout(b, LayoutStyle::default().pad(6.0).min_w(30.0));
+        let b = kit::plain_button(w, tabs, "Transclude…", 14.0, "Transclude…", move |w| t.add(w));
+        w.set_layout(b, LayoutStyle::default().pad_xy(7.0, 5.0).min_h(30.0));
+        w.set_visual(b, kit::button_visual(0));
+        kit::tip(w, b, "Transclude…");
     }
     if let Some(hooks) = w.ext::<crate::body::Body>() {
         hooks.root(w.rows.item[col as usize], record);
@@ -226,15 +236,20 @@ pub fn description(w: &mut World, parent: NodeIdx, def: DescDef, mode: Signal<Mo
         let is_long = w.read(long);
         if m.shows_editor() {
             if def.editable {
-                let scroll = w.node(content, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(def.editor_h)).scroll_y(), kit::field_visual());
-                let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual::NONE, kit::text(14.0, kit::INK), FieldBinding::Cell { record, field: body }, true);
+                // The old editor: the editors' border, 6 px inside, 14 px text (DE2).
+                // The frame on a box around the scroller (a scroller's opaque fill would cover
+                // what it scrolls); the field filled with the card's background (see
+                // `kit::editor_visual`: until Content keeps an unfilled field's hit regions).
+                let frame = w.node(content, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(def.editor_h)), kit::card_editor_visual());
+                let scroll = w.node(frame, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).scroll_y(), Visual::NONE);
+                let f = w.field(scroll, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(6.0), Visual { fill: lince_controls::look::SAND_FILL, ..Visual::NONE }, kit::text(14.0, kit::SAND_INK), FieldBinding::Cell { record, field: body }, true);
                 w.semantics(f, Semantics { role: Role::TextInput, name: Some("Description".into()), ..Default::default() });
                 if let Some(fs) = w.fields.get_mut(&f) {
                     fs.field.max_chars = BODY_MAX;
                 }
             } else {
                 // A read-only description shows its source as plain text (DE6).
-                let t = w.bound_label(content, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::INK), move |w| w.cell(record, body).display());
+                let t = w.bound_label(content, LayoutStyle::default().w(Sizing::Fill(1.0)), kit::text(14.0, kit::SAND_INK), move |w| w.cell(record, body).display());
                 w.semantics(t, Semantics { role: Role::Label, name: Some("Description source".into()), ..Default::default() });
             }
         }

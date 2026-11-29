@@ -50,6 +50,15 @@ file does not repeat them.
   card's row back only then. Test: `tests/thread.rs`
   `a_removed_body_is_announced_and_no_later_snapshot_names_its_row`.
 
+## Showoff parity (29 November)
+
+The owner's order: the Showoff workspace's pebbles behave as the old ones (`.agents/parity/old/showoff/`).
+The old physics (avian3d, 120 Hz, damping 4, mass 1, `strength × min(d / r, 1)`, friction 0.5,
+sleep below 0.5 units/s for half a second) is the same model as this crate's; the one parameter
+that differed in flat worlds was the friction (0.3): now `Tuning::flat_friction` = 0.5 (D-59).
+`tests/showoff.rs` holds the playground against the old capture's positions. The sleep speed stays
+2 units/s (D-59 says what 0.5 would cost). Run: `cargo test -p lince-dynamics --test showoff`.
+
 ## State (27 November, round 7)
 
 What round 7 changed (decisions D-57, D-58; figures: DECISIONS.md "Round 7 measurements"):

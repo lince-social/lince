@@ -180,6 +180,8 @@ pub struct View {
     /// Rows the last classification held at their summary only for lying outside the core: Live
     /// once the core around the camera meets them ([`View::promote_core`]).
     held: Vec<Row>,
+    /// The camera `held` was last looked at for: not again until it moves.
+    held_seen: Option<FlatCamera>,
     /// The workspace, target and camera at the last classification: a camera that changed with
     /// neither of the others is motion.
     classified: Option<(u8, IRect, FlatCamera)>,
@@ -234,6 +236,7 @@ impl View {
             demand_scale: Vec::new(),
             seen_pos: Vec::new(),
             held: Vec::new(),
+            held_seen: None,
             classified: None,
             vis: Vec::new(),
             fat_bounds: DRect::default(),
@@ -370,6 +373,8 @@ impl View {
         let core = world.inflate_frac(thresholds::FAT * 0.5);
         let first_change = demand_out.len();
         self.held.clear();
+        // The rows held now are held for this camera's core.
+        self.held_seen = Some(self.camera);
         let rows = pl.len() as usize;
         let words = rows.div_ceil(64);
         self.vis.clear();
@@ -499,11 +504,13 @@ impl View {
     /// meets are asked for at Live — a pan that brought them into view and stopped short of the
     /// fat bounds' edge would otherwise leave them drawn as their summaries until the next
     /// classification. Changes are appended to `demand_out`, nearest the centre first; returns
-    /// whether there were any. O(rows held), nothing while none is.
+    /// whether there were any. O(rows held) when the camera moved since it last looked, nothing
+    /// otherwise or while none is held.
     pub fn promote_core(&mut self, pl: &Placements, demand_out: &mut Vec<DemandChange>) -> bool {
-        if self.held.is_empty() {
+        if self.held.is_empty() || self.held_seen == Some(self.camera) {
             return false;
         }
+        self.held_seen = Some(self.camera);
         let core = self.world_rect().inflate_frac(thresholds::FAT * 0.5);
         let moving = self.classified.is_some_and(|(ws, target, cam)| ws == self.workspace && target == self.target && cam != self.camera);
         let zoom = self.camera.zoom as f32;
@@ -583,6 +590,7 @@ impl View {
         self.demand_scale.fill(0.0);
         self.seen_pos.fill([f64::NAN; 2]);
         self.held.clear();
+        self.held_seen = None;
         self.classified = None;
         self.vis.clear();
         self.fat_bounds = DRect::default();

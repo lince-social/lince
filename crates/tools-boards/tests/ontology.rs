@@ -30,7 +30,29 @@ fn place(d: &mut StageDouble, b: &Boards) {
     snapshot(d, SUB, 1, vec![row(1, &[("name", t("Local")), ("visibility", t("private")), ("permanent", Value::Bool(true)), ("concept_count", Value::Int(2))]), row(2, &[("name", t("Kitchen")), ("visibility", t("public"))])]);
     // A tree: place > city > (district), and "district" also under "zone".
     snapshot(d, SUB + 1, 1, vec![row(10, &[("name", t("place")), ("linguas", ids(&[1]))]), row(11, &[("name", t("city")), ("parents", ids(&[10])), ("linguas", ids(&[1]))]), row(12, &[("name", t("district")), ("parents", ids(&[11, 13]))]), row(13, &[("name", t("zone"))])]);
+    // The Record catalog of the Record and Organ choosers: this Cell's Organ is chosen at first.
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub, query, .. } if *sub == SUB + 6 && &**query == "record catalog")));
+    snapshot(d, SUB + 6, 1, vec![row(70, &[("head", t("Buy milk")), ("kind", t("task"))]), row(60, &[("head", t("Local Lince")), ("kind", t("organ")), ("permanent", Value::Bool(true))])]);
     d.pump();
+}
+
+/// Opens the chooser `caption` and chooses `entry` in its menu by the keyboard (Down to it, then
+/// Return).
+fn choose(d: &mut StageDouble, caption: &str, entry: &str) {
+    use lince_content::text::keys::keysym;
+    d.click(Role::ComboBox, caption).unwrap();
+    d.pump();
+    for _ in 0..64 {
+        d.press(keysym::DOWN);
+        d.pump();
+        let focused = d.c.w.focus.map(|f| f.1).and_then(|n| d.c.w.rows.semantics.get(&n).and_then(|s| s.name.clone()));
+        if focused.as_deref() == Some(entry) {
+            d.press(keysym::RETURN);
+            d.pump();
+            return;
+        }
+    }
+    panic!("no choice {entry:?} in {caption:?}");
 }
 
 fn tab(d: &mut StageDouble, name: &str) {
@@ -58,17 +80,20 @@ fn vocabularies_list_create_rename_and_refuse_the_permanent_one() {
     d.text("Garden");
     d.click(Role::Button, "Create").unwrap();
     d.wait(Wait::Visible(Role::Label, "Garden · saving".into()), 3).unwrap();
-    assert!(matches!(&b.outbox().take()[0].1, Action::CreateLingua { name } if &**name == "Garden"));
+    assert!(matches!(&b.outbox().take()[0].1, Action::CreateLingua { name, organ: Some(60) } if &**name == "Garden"));
     // O25: rename is a field write shown at once.
     d.click(Role::Button, "Kitchen").unwrap();
     d.click(Role::Button, "Rename selected").unwrap();
     d.wait(Wait::Visible(Role::Button, "Garden".into()), 3).unwrap();
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Mutate { record: 2, value: Value::Text(v), .. } if &**v == "Garden")));
-    // O79 changed: the filter narrows the list.
-    let f = d.find(Role::TextInput, "Filter vocabularies").unwrap();
-    d.w().set_field_text(f, "loc");
+    // O22: the list's count and page, as the product's (no filter).
+    d.wait(Wait::Value(Role::Label, "vocabularies count".into(), "2 entries · page 1".into()), 3).unwrap();
+    assert!(d.find(Role::TextInput, "Filter vocabularies").is_none());
+    // The Organ chooser shows this Cell's Organ, and offers only Organs.
+    d.wait(Wait::Visible(Role::Label, "Local Lince".into()), 3).unwrap();
+    d.click(Role::ComboBox, "Organ (create or adopt into)").unwrap();
     d.pump();
-    d.wait(Wait::Value(Role::Label, "vocabularies count".into(), "1 entries · page 1".into()), 3).unwrap();
+    assert!(d.find(Role::Button, "Buy milk").is_none(), "a task is not an Organ");
 }
 
 #[test]
@@ -81,9 +106,8 @@ fn concepts_show_as_a_tree_and_parent_links_refuse_cycles() {
     d.wait(Wait::Visible(Role::Label, "  Is a place · Linguas: Local".into()), 3).unwrap();
     assert_eq!(d.c.access.as_ref().unwrap().find_all(Role::Button, "district").len(), 2, "under city and under zone");
     // O43: connecting place under district would make a cycle.
-    d.click(Role::Button, "district").unwrap();
-    d.click(Role::Button, "As parent").unwrap();
     d.click(Role::Button, "place").unwrap();
+    choose(&mut d, "Parent concept (selected concept is a…)", "district");
     d.click(Role::Button, "Connect parent").unwrap();
     d.wait(Wait::Value(Role::Label, "status".into(), ACYCLIC.into()), 3).unwrap();
     // O42: include in the chosen Lingua is a field write of `linguas`.
@@ -111,14 +135,11 @@ fn assertions_terms_definitions_and_history() {
     place(&mut d, &b);
     tab(&mut d, "Concepts and hierarchy");
     d.click(Role::Button, "city").unwrap();
-    // O46–O49: a subject found by search; Assert with the chosen concept; Set identity.
+    // O46–O49: the subject chosen from every Record; the predicate shows the chosen concept; the
+    // object at first "No object — tag"; Assert with them; Set identity.
     tab(&mut d, "Record assertions");
-    d.click(Role::TextInput, "Subject Record").unwrap();
-    d.text("milk");
-    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub, query, .. } if *sub == SUB + 6 && &**query == "complete records: milk")));
-    snapshot(&mut d, SUB + 6, 1, vec![row(70, &[("head", t("Buy milk"))])]);
-    d.pump();
-    d.click(Role::Button, "Buy milk · #70").unwrap();
+    d.wait(Wait::Visible(Role::Label, "No object — tag".into()), 3).unwrap();
+    choose(&mut d, "Subject Record", "Buy milk");
     d.click(Role::Button, "Assert").unwrap();
     d.click(Role::Button, "Set identity").unwrap();
     let sent = b.outbox().take();
@@ -129,29 +150,28 @@ fn assertions_terms_definitions_and_history() {
     assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { query, .. } if &**query == "terms of concept 11")));
     snapshot(&mut d, SUB + 3, 1, vec![row(80, &[("name", t("cidade")), ("language", t("pt-br")), ("preferred", Value::Bool(true))])]);
     d.pump();
-    d.wait(Wait::Visible(Role::Label, "pt-br · preferred".into()), 3).unwrap();
-    d.click(Role::TextInput, "Term or original name").unwrap();
+    // Under the Terms tab's controls (scrolled to below).
+    assert!(d.find(Role::Label, "pt-br · preferred").is_some());
+    press(&mut d, Role::TextInput, "Term or original name");
     d.text("ville");
-    d.click(Role::TextInput, "Language tag (en, pt-BR, art-x-ithkuil; empty for all languages)").unwrap();
+    press(&mut d, Role::TextInput, "Language tag (en, pt-BR, art-x-ithkuil; empty for all languages)");
     d.text("fr");
-    d.click(Role::Button, "Add alternative").unwrap();
+    press(&mut d, Role::Button, "Add alternative");
     assert!(matches!(&b.outbox().take()[0].1, Action::AddTerm { concept: 11, name, language, preferred: false, personal: false } if &**name == "ville" && &**language == "fr"));
-    d.click(Role::Button, "cidade").unwrap();
-    d.click(Role::Button, "Remove selected term").unwrap();
+    press(&mut d, Role::Button, "cidade");
+    press(&mut d, Role::Button, "Remove selected term");
     assert!(d.find(Role::Button, "cidade").is_none(), "removed at once");
     // O57: a definition version.
-    d.click(Role::TextInput, "Definition (new Concept or new version)").unwrap();
+    press(&mut d, Role::TextInput, "Definition (new Concept or new version)");
     d.text("A large town.");
-    d.click(Role::Button, "Save new definition version").unwrap();
+    press(&mut d, Role::Button, "Save new definition version");
     assert!(matches!(&b.outbox().take()[0].1, Action::ReviseDefinition { concept: 11, definition } if &**definition == "A large town."));
-    // O65: a Record's history.
+    // O65: a Record's history, once asked for.
     tab(&mut d, "Record history");
     d.wait(Wait::Value(Role::Label, "history".into(), "Choose a Record and inspect its saved content versions.".into()), 3).unwrap();
-    d.click(Role::TextInput, "Record").unwrap();
-    d.text("milk");
-    snapshot(&mut d, SUB + 6, 2, vec![row(70, &[("head", t("Buy milk"))])]);
-    d.pump();
-    d.click(Role::Button, "Buy milk · #70").unwrap();
+    choose(&mut d, "Record", "Buy milk");
+    d.click(Role::Button, "Inspect content history").unwrap();
+    assert!(d.c.w.store.out.iter().any(|r| matches!(r, Request::Subscribe { sub, query, .. } if *sub == SUB + 5 && &**query == "history of record 70")));
     snapshot(&mut d, SUB + 5, 1, vec![row(90, &[("head", t("Buy milk")), ("body", t("2 litres")), ("amount", t("-1")), ("revision", Value::Int(2)), ("created_at", t("2026-11-24"))])]);
     d.pump();
     let h = d.find(Role::Label, "history").unwrap();
@@ -203,7 +223,7 @@ fn publishing_packages_wording_and_features_send_actions_and_inspect_by_queries(
     d.click(Role::Button, "Withdraw publication").unwrap();
     assert_eq!(last(&b), Action::Withdraw { publication: 31 });
     // O33: inspecting is a query; its rows are the result.
-    d.click(Role::Button, "Inspect publication 2").unwrap();
+    press(&mut d, Role::Button, "Inspect publication 2");
     let insp = sub_of(&d, r#"inspect {"publication":31}"#).expect("an inspection query");
     snapshot(&mut d, insp, 1, vec![row(900, &[("kind", t("publication")), ("name", t("Kitchen")), ("revision", Value::Int(2)), ("concept_count", Value::Int(4)), ("source", t("o_1"))]), row(901, &[("kind", t("meaning")), ("original_name", t("braise")), ("definition", t("To cook slowly."))])]);
     d.pump();
@@ -217,7 +237,7 @@ fn publishing_packages_wording_and_features_send_actions_and_inspect_by_queries(
     let f = d.find(Role::TextInput, "Published package (copy to share or paste to inspect)").unwrap();
     assert_eq!(d.c.w.field_text(f), Some(r#"{"translations":1}"#));
     press(&mut d, Role::Button, "Adopt pasted package");
-    assert_eq!(last(&b), Action::AdoptPackage { package: r#"{"translations":1}"#.into() });
+    assert_eq!(last(&b), Action::AdoptPackage { package: r#"{"translations":1}"#.into(), organ: Some(60) });
     // O29: Local's identity is reserved.
     press(&mut d, Role::Button, "Local");
     press(&mut d, Role::Button, "Publish selected");
@@ -230,8 +250,11 @@ fn publishing_packages_wording_and_features_send_actions_and_inspect_by_queries(
     d.text("pt-BR");
     press(&mut d, Role::Button, "Use this vocabulary language");
     assert_eq!(last(&b), Action::SetLanguage { language: "pt-br".into() });
-    press(&mut d, Role::TextInput, "Terminology context");
-    d.text("Kitchen");
+    // The context reads "General" at first, as the product's.
+    let f = d.find(Role::TextInput, "Terminology context").unwrap();
+    assert_eq!(d.c.w.field_text(f), Some("General"));
+    d.w().set_field_text(f, "Kitchen");
+    d.pump();
     press(&mut d, Role::Button, "Use context");
     assert_eq!(last(&b), Action::SetContext { context: "Kitchen".into() });
     press(&mut d, Role::Button, "Restore original wording");

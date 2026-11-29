@@ -29,8 +29,9 @@ pub enum Action {
     CreateMessage { thread: RecordId, body: Arc<str> },
     /// Asks the assistant writing in `thread` to stop (`FioteRequest::Stop`, T76).
     Stop { thread: RecordId },
-    /// A private Lingua named `name` (`Command::CreateVocabulary`, O24).
-    CreateLingua { name: Arc<str> },
+    /// A private Lingua named `name` (`Command::CreateVocabulary`, O24), owned by the Organ
+    /// chosen ("Organ (create or adopt into)"); `None`: this Cell's Organ.
+    CreateLingua { name: Arc<str>, organ: Option<RecordId> },
     /// A concept in `lingua` (`Action::CreateConcept`, O39).
     CreateConcept { lingua: RecordId, name: Arc<str> },
     /// Makes `concept` the main identity of `record` (`Action::SetIdentity`, O49).
@@ -49,10 +50,11 @@ pub enum Action {
     Publish { lingua: RecordId },
     /// Withdraws a publication (`Command::Withdraw`, O30).
     Withdraw { publication: RecordId },
-    /// Adopts a publication into this Cell's Organ (`Command::Adopt`, O31).
-    Adopt { publication: RecordId },
-    /// Adopts a pasted Vocabulary package into this Cell's Organ (`Command::AdoptPackage`, O31).
-    AdoptPackage { package: Arc<str> },
+    /// Adopts a publication into the Organ chosen, `None` this Cell's (`Command::Adopt`, O31).
+    Adopt { publication: RecordId, organ: Option<RecordId> },
+    /// Adopts a pasted Vocabulary package into the Organ chosen, `None` this Cell's
+    /// (`Command::AdoptPackage`, O31).
+    AdoptPackage { package: Arc<str>, organ: Option<RecordId> },
     /// Adds a translation package's reviewed terms (`Command::ImportTranslations`, O35).
     ImportTranslations { package: Arc<str> },
     /// The display language, per Person when signed in (`Command::SetLanguage`, O62).
@@ -106,7 +108,7 @@ impl Action {
             Action::SetIdentity { record, .. } => Some(*record),
             Action::AddTerm { concept, .. } | Action::ReviseDefinition { concept, .. } => Some(*concept),
             Action::Publish { lingua } | Action::CreateMeaning { lingua, .. } => Some(*lingua),
-            Action::Withdraw { publication } | Action::Adopt { publication } => Some(*publication),
+            Action::Withdraw { publication } | Action::Adopt { publication, .. } => Some(*publication),
             Action::PreferTerm { concept, .. } | Action::UseWording { concept, .. } | Action::RestoreOriginal { concept } | Action::ResetWording { concept } | Action::BindFeature { concept, .. } => Some(*concept),
             Action::HideTerm { term, .. } => Some(*term),
             Action::AdoptPackage { .. } | Action::ImportTranslations { .. } | Action::SetLanguage { .. } | Action::SetContext { .. } | Action::KeepReference { .. } | Action::Knowledge { .. } => None,
@@ -124,7 +126,7 @@ impl Action {
             Action::CreateThread { record, title } => json!({ "create_thread": { "record": record, "title": &**title } }),
             Action::CreateMessage { thread, body } => json!({ "create_message": { "thread": thread, "body": &**body } }),
             Action::Stop { thread } => json!({ "stop": { "thread": thread } }),
-            Action::CreateLingua { name } => json!({ "create_lingua": { "name": &**name } }),
+            Action::CreateLingua { name, organ } => json!({ "create_lingua": { "name": &**name, "organ": organ } }),
             Action::CreateConcept { lingua, name } => json!({ "create_concept": { "lingua": lingua, "name": &**name } }),
             Action::SetIdentity { record, concept } => json!({ "set_identity": { "record": record, "concept": concept } }),
             Action::AddTerm { concept, name, language, preferred, personal } => json!({ "add_term": { "concept": concept, "name": &**name, "language": &**language, "preferred": preferred, "personal": personal } }),
@@ -132,8 +134,8 @@ impl Action {
             Action::PostMessage { thread, body, mentions, parts, literal } => json!({ "post_message": { "thread": thread, "body": &**body, "mentions": mentions.iter().map(|(a, b, r)| json!([a, b, r])).collect::<Vec<_>>(), "parts": parts, "literal": literal } }),
             Action::Publish { lingua } => json!({ "publish": { "lingua": lingua } }),
             Action::Withdraw { publication } => json!({ "withdraw": { "publication": publication } }),
-            Action::Adopt { publication } => json!({ "adopt": { "publication": publication } }),
-            Action::AdoptPackage { package } => json!({ "adopt_package": { "package": &**package } }),
+            Action::Adopt { publication, organ } => json!({ "adopt": { "publication": publication, "organ": organ } }),
+            Action::AdoptPackage { package, organ } => json!({ "adopt_package": { "package": &**package, "organ": organ } }),
             Action::ImportTranslations { package } => json!({ "import_translations": { "package": &**package } }),
             Action::SetLanguage { language } => json!({ "set_language": { "language": &**language } }),
             Action::SetContext { context } => json!({ "set_context": { "context": &**context } }),
@@ -175,7 +177,7 @@ impl Action {
             "create_thread" => Action::CreateThread { record: id("record")?, title: text("title")? },
             "create_message" => Action::CreateMessage { thread: id("thread")?, body: text("body")? },
             "stop" => Action::Stop { thread: id("thread")? },
-            "create_lingua" => Action::CreateLingua { name: text("name")? },
+            "create_lingua" => Action::CreateLingua { name: text("name")?, organ: id("organ") },
             "create_concept" => Action::CreateConcept { lingua: id("lingua")?, name: text("name")? },
             "set_identity" => Action::SetIdentity { record: id("record")?, concept: id("concept")? },
             "add_term" => Action::AddTerm { concept: id("concept")?, name: text("name")?, language: text("language")?, preferred: flag("preferred"), personal: flag("personal") },
@@ -194,8 +196,8 @@ impl Action {
             }
             "publish" => Action::Publish { lingua: id("lingua")? },
             "withdraw" => Action::Withdraw { publication: id("publication")? },
-            "adopt" => Action::Adopt { publication: id("publication")? },
-            "adopt_package" => Action::AdoptPackage { package: text("package")? },
+            "adopt" => Action::Adopt { publication: id("publication")?, organ: id("organ") },
+            "adopt_package" => Action::AdoptPackage { package: text("package")?, organ: id("organ") },
             "import_translations" => Action::ImportTranslations { package: text("package")? },
             "set_language" => Action::SetLanguage { language: text("language")? },
             "set_context" => Action::SetContext { context: text("context")? },
@@ -274,7 +276,8 @@ mod tests {
             Action::CreateThread { record: 7, title: "Thread 2".into() },
             Action::CreateMessage { thread: 201, body: "Hello\nthere ☕".into() },
             Action::Stop { thread: 201 },
-            Action::CreateLingua { name: "Kitchen".into() },
+            Action::CreateLingua { name: "Kitchen".into(), organ: None },
+            Action::CreateLingua { name: "Garden".into(), organ: Some(8) },
             Action::CreateConcept { lingua: 3, name: "meal".into() },
             Action::SetIdentity { record: 9, concept: 5 },
             Action::AddTerm { concept: 5, name: "onde".into(), language: "pt-br".into(), preferred: true, personal: false },
@@ -282,8 +285,8 @@ mod tests {
             Action::PostMessage { thread: 201, body: "Hi @ana".into(), mentions: vec![(3, 7, 9)], parts: vec![json!({ "kind": "text", "text": "x" })], literal: false },
             Action::Publish { lingua: 3 },
             Action::Withdraw { publication: 30 },
-            Action::Adopt { publication: 30 },
-            Action::AdoptPackage { package: "{\"format\":1}".into() },
+            Action::Adopt { publication: 30, organ: Some(8) },
+            Action::AdoptPackage { package: "{\"format\":1}".into(), organ: None },
             Action::ImportTranslations { package: "{}".into() },
             Action::SetLanguage { language: "pt-br".into() },
             Action::SetContext { context: "Kitchen".into() },

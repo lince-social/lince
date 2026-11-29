@@ -206,9 +206,10 @@ fn held(w: &mut World, sub: SubId, kind: &str, field: &str) -> Option<Arc<str>> 
 /// source", the two dump imports and "Import portable knowledge". Returns the package field.
 fn archives(w: &mut World, body: NodeIdx, o: &Rc<O>, sources: SubId) -> NodeIdx {
     kit::label(w, body, 13.0, kit::INK, PACKAGE_FIELD);
-    // The product's multi-line editor: 120 px of the package, inside the tab's scrolling column.
-    let holder = w.node(body, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(120.0)), kit::field_visual());
-    let package = w.field(holder, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(4.0), Visual::NONE, kit::text(13.0, kit::INK), FieldBinding::Local, true);
+    // 120 px of the package, scrolling inside its own border (a dump keeps its line breaks, which
+    // the product's one-line editor could not show).
+    let holder = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fixed(120.0)).scroll_y(), kit::field_visual());
+    let package = w.field(holder, LayoutStyle { min: [0.0, 118.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0) }, Visual::NONE, kit::text(13.0, kit::INK), FieldBinding::Local, true);
     w.semantics(package, Semantics { role: Role::TextInput, name: Some(PACKAGE_FIELD.into()), ..Default::default() });
     if let Some(fs) = w.fields.get_mut(&package) {
         fs.field.max_chars = PACKAGE_MAX;

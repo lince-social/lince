@@ -268,7 +268,7 @@ fn this_organs_packages_are_listed_and_inspected_by_their_row() {
 fn the_ontologys_linguas_and_concepts_are_answered_and_follow_its_actions() {
     let mut h = Harness::new();
     let field = |row: &crate::bus::Row, name: &str| row.values.iter().find(|(f, _)| Some(*f) == fields::id(name)).map(|(_, v)| v.clone());
-    let create = lince_tools_boards::outbox::Action::CreateLingua { name: Arc::from("Cooking") };
+    let create = lince_tools_boards::outbox::Action::CreateLingua { name: Arc::from("Cooking"), organ: None };
     h.send(Request::Action { id: 1, record: None, action: Arc::from(create.json()) });
     h.accepted(1);
     h.send(Request::Subscribe { sub: 1, query: lince_tools_boards::queries::BoardQuery::Linguas.to_query(), demand: crate::bus::everything() });

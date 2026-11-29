@@ -12,7 +12,7 @@ use lince_content::bus::{FieldId, RecordId, SubDemand, SubId, Value};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
-use lince_content::world::{FieldBinding, World};
+use lince_content::world::World;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -78,7 +78,7 @@ fn line(w: &mut World, r: RecordId) -> Option<String> {
 
 /// The result of the inspection on `sub`, under `parent`: its lines, the backend's refusal, or
 /// nothing yet.
-fn result(w: &mut World, parent: NodeIdx, sub: SubId, name: &str) {
+pub(super) fn result(w: &mut World, parent: NodeIdx, sub: SubId, name: &str) {
     let slot = w.node(parent, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0), Visual::NONE);
     w.semantics(slot, Semantics { role: Role::Group, name: Some(name.into()), ..Default::default() });
     w.effect(move |w| {
@@ -129,7 +129,8 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let o2 = o.clone();
     kit::button(w, row, "Adopt into Organ", move |w| match newest_active(w) {
         Some(p) => {
-            o2.outbox.send(w, Action::Adopt { publication: p });
+            let organ = w.peek(o2.st.organ).flatten();
+            o2.outbox.send(w, Action::Adopt { publication: p, organ });
             say(w, &o2, "Saved");
         }
         None => say(w, &o2, CHOOSE_PUBLISHED),
@@ -142,22 +143,8 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         }
         None => say(w, &o2, CHOOSE_PUBLISHED),
     });
-    // Up to 30 publications, each inspectable (O28).
-    let list = crate::ontology::panel_row(w, body);
-    w.semantics(list, Semantics { role: Role::Group, name: Some("Publications".into()), ..Default::default() });
-    w.effect(move |w| {
-        for p in rows(w, pubs).into_iter().take(30) {
-            let withdrawn = &*t(w, p, "visibility") == "withdrawn";
-            let label = format!("Inspect publication {}{}", t(w, p, "revision"), if withdrawn { " · withdrawn" } else { "" });
-            kit::button(w, list, &label, move |w| ask(w, inspect, Some(BoardQuery::Inspect(Inspect::Publication { publication: p })), &INSPECT_FIELDS));
-        }
-    });
-    // The package field and what it does (O27, O32–O36).
-    let field = w.field(body, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), kit::field_visual(), kit::text(12.0, kit::INK), FieldBinding::Local, true);
-    w.semantics(field, Semantics { role: Role::TextInput, name: Some("Published package (copy to share or paste to inspect)".into()), ..Default::default() });
-    if let Some(fs) = w.fields.get_mut(&field) {
-        fs.field.max_chars = PACKAGE_TYPED;
-    }
+    // The package field and what it does (O27, O32–O36): the product's captioned one-line editor.
+    let field = crate::ontology::field(w, body, "Published package (copy to share or paste to inspect)", PACKAGE_TYPED);
     let package = move |w: &World| -> Option<Arc<str>> { w.field_text(field).map(str::trim).filter(|p| !p.is_empty()).map(Arc::from) };
     let acts = crate::ontology::panel_row(w, body);
     let o2 = o.clone();
@@ -168,7 +155,8 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let o2 = o.clone();
     kit::button(w, acts, "Adopt pasted package", move |w| match package(w) {
         Some(p) => {
-            o2.outbox.send(w, Action::AdoptPackage { package: p });
+            let organ = w.peek(o2.st.organ).flatten();
+            o2.outbox.send(w, Action::AdoptPackage { package: p, organ });
             say(w, &o2, "Saved");
         }
         None => say(w, &o2, "Invalid Vocabulary package: empty"),
@@ -206,15 +194,26 @@ pub(super) fn publishing(w: &mut World, body: NodeIdx, o: &Rc<O>) {
         }
     });
     result(w, body, inspect, "Publication");
+    // Up to 30 publications, each inspectable (O28).
+    let list = crate::ontology::panel_row(w, body);
+    w.semantics(list, Semantics { role: Role::Group, name: Some("Publications".into()), ..Default::default() });
+    w.effect(move |w| {
+        for p in rows(w, pubs).into_iter().take(30) {
+            let withdrawn = &*t(w, p, "visibility") == "withdrawn";
+            let label = format!("Inspect publication {}{}", t(w, p, "revision"), if withdrawn { " · withdrawn" } else { "" });
+            kit::button(w, list, &label, move |w| ask(w, inspect, Some(BoardQuery::Inspect(Inspect::Publication { publication: p })), &INSPECT_FIELDS));
+        }
+    });
 }
 
-/// Wording, a distinct meaning, a meaning's uses and the display language (O51, O56, O58, O62,
-/// O63), with the term, language and definition fields of the Terms tab.
-pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, lang: NodeIdx, definition: NodeIdx) {
+/// The Terms tab's first rows (O63): "Terminology context" ("General" at first), then "Use
+/// context" and "Inspect my choices". Returns the subscription the tab's inspections answer on.
+pub(super) fn context(w: &mut World, body: NodeIdx, o: &Rc<O>) -> SubId {
     let inspect = w.own_sub();
     w.on_cleanup(move |w| crate::threads::unsubscribe(w, inspect));
+    let context = crate::ontology::field(w, body, "Terminology context", 64);
+    w.set_field_text(context, "General");
     let ctx = crate::ontology::panel_row(w, body);
-    let context = crate::ontology::field(w, ctx, "Terminology context", 64);
     let o2 = o.clone();
     kit::button(w, ctx, "Use context", move |w| {
         let c = kit::field_text(w, context);
@@ -234,9 +233,15 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
             }
         }
     });
-    kit::label(w, body, 12.0, kit::INK, kit::tr(kit::Tr::VocabularyLanguageHelp));
-    let acts = crate::ontology::panel_row(w, body);
-    let concept = |w: &World, o: &O| w.peek(o.st.concept).flatten();
+    inspect
+}
+
+fn concept(w: &World, o: &O) -> Option<RecordId> {
+    w.peek(o.st.concept).flatten()
+}
+
+/// "Create meaning" (O56): a distinct source meaning in the chosen Vocabulary.
+pub(super) fn create_meaning(w: &mut World, acts: NodeIdx, o: &Rc<O>, term: NodeIdx, lang: NodeIdx, definition: NodeIdx) {
     let o2 = o.clone();
     kit::button(w, acts, kit::tr(kit::Tr::CreateMeaning), move |w| {
         let Some(l) = w.peek(o2.st.lingua).flatten() else { return say(w, &o2, CHOOSE_LINGUA) };
@@ -250,11 +255,20 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
         o2.outbox.send(w, Action::CreateMeaning { lingua: l, name: n.as_str().into(), language: lg.as_str().into(), definition: d.as_str().into() });
         say(w, &o2, "Saved");
     });
+}
+
+/// "Inspect meaning" (O58): the chosen Concept's meaning and uses, on `inspect`.
+pub(super) fn inspect_meaning(w: &mut World, acts: NodeIdx, o: &Rc<O>, inspect: SubId) {
     let o2 = o.clone();
     kit::button(w, acts, kit::tr(kit::Tr::InspectMeaning), move |w| match concept(w, &o2) {
         Some(c) => ask(w, inspect, Some(BoardQuery::Inspect(Inspect::Meaning { concept: c })), &INSPECT_FIELDS),
         None => say(w, &o2, CHOOSE_CONCEPT),
     });
+}
+
+/// The wording buttons (O51, O62): the display language, the context's and the entered wording,
+/// hiding and showing a source term, the original and the automatic wording.
+pub(super) fn wording(w: &mut World, acts: NodeIdx, o: &Rc<O>, term: NodeIdx, lang: NodeIdx) {
     let o2 = o.clone();
     kit::button(w, acts, kit::tr(kit::Tr::UseDisplayLanguage), move |w| {
         let lg = kit::field_text(w, lang).to_lowercase();
@@ -264,7 +278,7 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
         o2.outbox.send(w, Action::SetLanguage { language: lg.as_str().into() });
         say(w, &o2, "Saved");
     });
-    let choices = crate::ontology::panel_row(w, body);
+    let choices = acts;
     let o2 = o.clone();
     kit::button(w, choices, kit::tr(kit::Tr::UseContextWording), move |w| match (concept(w, &o2), w.peek(o2.st.term).flatten()) {
         (Some(c), Some(tm)) => {
@@ -293,7 +307,7 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
             None => say(w, &o2, "Choose a shared source term to hide or show"),
         });
     }
-    let resets = crate::ontology::panel_row(w, body);
+    let resets = acts;
     let o2 = o.clone();
     kit::button(w, resets, kit::tr(kit::Tr::OriginalWording), move |w| match concept(w, &o2) {
         Some(c) => {
@@ -310,7 +324,6 @@ pub(super) fn wording(w: &mut World, body: NodeIdx, o: &Rc<O>, term: NodeIdx, la
         }
         None => say(w, &o2, CHOOSE_CONCEPT),
     });
-    result(w, body, inspect, "Meaning");
 }
 
 /// Feature meanings (O64): a feature's accepted meanings, a reviewed preview of a change and its
@@ -325,7 +338,7 @@ pub(super) fn features(w: &mut World, body: NodeIdx, o: &Rc<O>) {
     let chosen: Signal<Option<&'static str>> = w.signal(None);
     let reviewed: Signal<Option<(bool, bool)>> = w.signal(None);
     kit::label(w, body, 13.0, kit::INK, kit::tr(kit::Tr::FeatureMeanings));
-    let row = w.node(body, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    let row = crate::ontology::panel_row(w, body);
     for f in FEATURES {
         let b = kit::button(w, row, f, move |w| {
             w.set(chosen, Some(f));

@@ -118,6 +118,9 @@ pub enum BoardQuery {
     Concepts,
     /// Every active assertion, when no subject is chosen (O47 changed): the assertion row fields.
     AllAssertions,
+    /// Every Record, by title (O17), for the ontology's Record and Organ choosers: `head`, `slug`,
+    /// `kind` ("organ" for an Organ), `permanent` (true for the Organ this Cell manages).
+    RecordCatalog,
     /// A concept's terms (O55): `name`, `language`, `preferred`, `personal`. Editing writes them.
     Terms { concept: RecordId },
     /// A concept's definition versions, newest first (O54): `definition`, `revision`,
@@ -170,6 +173,7 @@ impl BoardQuery {
             BoardQuery::Linguas => "linguas".into(),
             BoardQuery::Concepts => "concepts".into(),
             BoardQuery::AllAssertions => "all assertions".into(),
+            BoardQuery::RecordCatalog => "record catalog".into(),
             BoardQuery::Terms { concept } => format!("terms of concept {concept}").into(),
             BoardQuery::Definitions { concept } => format!("definitions of concept {concept}").into(),
             BoardQuery::History { record } => format!("history of record {record}").into(),
@@ -192,6 +196,7 @@ pub fn parse(q: &str) -> Option<BoardQuery> {
         "linguas" => return Some(BoardQuery::Linguas),
         "concepts" => return Some(BoardQuery::Concepts),
         "all assertions" => return Some(BoardQuery::AllAssertions),
+        "record catalog" => return Some(BoardQuery::RecordCatalog),
         "knowledge sources" => return Some(BoardQuery::KnowledgeSources),
         _ => {}
     }
@@ -267,6 +272,7 @@ mod tests {
             BoardQuery::Linguas,
             BoardQuery::Concepts,
             BoardQuery::AllAssertions,
+            BoardQuery::RecordCatalog,
             BoardQuery::Terms { concept: 5 },
             BoardQuery::Definitions { concept: 5 },
             BoardQuery::History { record: 9 },

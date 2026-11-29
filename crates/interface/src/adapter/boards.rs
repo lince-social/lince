@@ -135,6 +135,7 @@ async fn board_rows(engine: &engine::Engine, query: &BoardQuery, target: Option<
         BoardQuery::Calls { .. } => calls::calls(engine, target()?).await,
         BoardQuery::CallMembership { .. } => calls::membership(engine, target()?).await,
         BoardQuery::AllAssertions => ontology::all_assertions(engine).await,
+        BoardQuery::RecordCatalog => record_catalog(engine).await,
         BoardQuery::Terms { .. } => ontology::terms(engine, target()?).await,
         BoardQuery::Definitions { .. } => ontology::definitions(engine, target()?).await,
         BoardQuery::History { .. } => ontology::history(engine, target()?).await,
@@ -276,6 +277,26 @@ async fn records(engine: &engine::Engine, text: &str) -> Result<Vec<J>, String> 
     Ok(ranked(found, &needle))
 }
 
+/// Every Record by title, then id (the ontology's choosers, O17): `head`, `slug`, `kind`, and
+/// `permanent` for the Organ this Cell manages.
+async fn record_catalog(engine: &engine::Engine) -> Result<Vec<J>, String> {
+    let local = store::cells::local(&engine.store.pool).await.map_err(failed)?.map(|cell| cell.organ_uid);
+    let rows = run(engine, json!({ "source": "record", "fields": ["uid", "slug", "head", "kind"] })).await?;
+    let mut found: Vec<(String, String, J)> = rows
+        .iter()
+        .filter_map(|r| {
+            let uid = r.get("uid").and_then(J::as_str)?.to_string();
+            let (head, slug) = (text_of(r, "head"), text_of(r, "slug"));
+            let title = if head.is_empty() { slug.to_lowercase() } else { head.to_lowercase() };
+            let permanent = local.as_deref() == Some(uid.as_str());
+            let row = json!({ "uid": uid, "head": head, "slug": slug, "kind": text_of(r, "kind"), "permanent": permanent });
+            Some((title, uid, row))
+        })
+        .collect();
+    found.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
+    Ok(found.into_iter().map(|(_, _, row)| row).collect())
+}
+
 /// Civil date of a day count (days since 1970-01-01).
 fn civil(days: i32) -> (i32, u32, u32) {
     let date = super::rows::date(days);
@@ -414,9 +435,10 @@ impl super::Adapter {
                 let content = threads::message_parts(parts).map_err(Arc::<str>::from)?;
                 self.act(E::CreateMessage { thread, body, content, author: None, state: nucleus::MessageState::Finished, parent: None, references: Vec::new() }).await
             }
-            A::CreateLingua { name } => {
-                // A private Lingua, owned by and adopted into the Organ this Cell manages (O24).
-                let organ = self.local_organ().await?;
+            A::CreateLingua { name, organ } => {
+                // A private Lingua, owned by and adopted into the Organ chosen, else the Organ
+                // this Cell manages (O24).
+                let organ = self.organ_or_local(organ).await?;
                 self.act(E::Vocabulary { request: nucleus::vocabulary::Command::CreateVocabulary { name: name.to_string(), organ } }).await
             }
             A::CreateConcept { lingua, name } => {
@@ -448,12 +470,12 @@ impl super::Adapter {
                 let publication = self.board_uid(publication)?;
                 self.vocabulary(V::Withdraw { publication }).await
             }
-            A::Adopt { publication } => {
-                let (publication, organ) = (self.board_uid(publication)?, self.local_organ().await?);
+            A::Adopt { publication, organ } => {
+                let (publication, organ) = (self.board_uid(publication)?, self.organ_or_local(organ).await?);
                 self.vocabulary(V::Adopt { publication, organ }).await
             }
-            A::AdoptPackage { package } => {
-                let organ = self.local_organ().await?;
+            A::AdoptPackage { package, organ } => {
+                let organ = self.organ_or_local(organ).await?;
                 self.vocabulary(V::AdoptPackage { package: package.to_string(), organ }).await
             }
             A::ImportTranslations { package } => self.vocabulary(V::ImportTranslations { package: package.to_string() }).await,
@@ -539,6 +561,14 @@ impl super::Adapter {
             Ok(Some(cell)) => Ok(cell.organ_uid),
             Ok(None) => Err(Arc::from("this Cell has no Organ to own the Lingua")),
             Err(e) => Err(Arc::from(e.to_string())),
+        }
+    }
+
+    /// The Organ chosen in the ontology ("Organ (create or adopt into)"), else this Cell's.
+    async fn organ_or_local(&mut self, organ: Option<RecordId>) -> Result<String, Arc<str>> {
+        match organ {
+            Some(organ) => self.board_uid(organ).map_err(|_| Arc::from("Choose an Organ")),
+            None => self.local_organ().await,
         }
     }
 

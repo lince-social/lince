@@ -2633,3 +2633,80 @@ fn controls_under_a_line_that_folds_take_presses_where_they_are_drawn() {
     let f = d.find(Role::TextInput, "Schema").unwrap();
     assert_eq!(d.c.w.focus.map(|f| f.1), Some(f), "the press reached the field where it is drawn");
 }
+
+/// A row with its own chunk (a glyph picture, a field) inside a box that clips takes the box's
+/// clip, and the new one when the box's clip changes: collapsed, the box hides its second line
+/// (found by the workspace agent: the edit panel's tab strip collapsed and its second line's
+/// glyphs still drew over the page heading).
+#[test]
+fn owners_inside_a_clipping_box_take_its_clip() {
+    let mut d = double();
+    let open = d.w().signal(true);
+    d.w().add_item(1, "Strip", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        w.set_visual(root, panel());
+        let strip = w.node(root, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).clip(), Visual::NONE);
+        w.effect(move |w| {
+            let mut l = LayoutStyle::column().w(Sizing::Fill(1.0)).clip();
+            if !w.get(open) {
+                l.max[1] = 40.0;
+            }
+            w.untrack(|w| w.set_layout(strip, l));
+        });
+        for name in ["First line", "Second line"] {
+            let line = w.owner_node(strip, NodeKind::Box, LayoutStyle::row().w(Sizing::Fill(1.0)).h(Sizing::Fixed(40.0)), Visual::NONE);
+            let n = w.label(line, LayoutStyle::default().pad(4.0), ink(14.0), name);
+            w.semantics(n, Semantics { role: Role::Label, name: Some(name.into()), ..Default::default() });
+        }
+        w.node(root, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(40.0)), Visual::NONE);
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    d.attach();
+    let verdict = |d: &mut StageDouble, name: &str| {
+        let n = d.find(Role::Label, name).expect("named");
+        d.readable(n).verdict
+    };
+    assert_eq!(verdict(&mut d, "Second line"), Ok(()), "open, both lines show");
+    d.w().set(open, false);
+    d.pump();
+    d.attach();
+    assert_eq!(verdict(&mut d, "First line"), Ok(()));
+    assert_eq!(verdict(&mut d, "Second line"), Err(Unreadable::Clipped), "collapsed, the box hides its second line");
+    d.w().set(open, true);
+    d.pump();
+    d.attach();
+    assert_eq!(verdict(&mut d, "Second line"), Ok(()), "and shows it again");
+}
+
+/// Boxes land on whole device px, each edge rounded on its own, so a 1 px border is one row of
+/// pixels and boxes that touch still touch; a row with its own chunk is placed on whole px too.
+#[test]
+fn boxes_and_owners_land_on_whole_device_pixels() {
+    let mut d = double();
+    let field: Rc<Cell<NodeIdx>> = Rc::default();
+    let f2 = field.clone();
+    d.w().add_item(1, "Snapped", Rc::new(move |w: &mut World, _, root| {
+        w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)));
+        // 10.5 px above: everything below starts half a pixel off.
+        w.node(root, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(10.5)), Visual::NONE);
+        w.node(root, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(100.3)).h(Sizing::Fixed(20.4)), Visual { fill: rgba(200, 200, 200, 255), border: 1.0, border_colour: rgba(20, 20, 20, 255), ..Visual::NONE });
+        w.node(root, NodeKind::Box, LayoutStyle::default().w(Sizing::Fixed(100.3)).h(Sizing::Fixed(20.4)), Visual { fill: rgba(150, 150, 150, 255), ..Visual::NONE });
+        f2.set(w.owner_node(root, NodeKind::Box, LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fixed(20.0)), panel()));
+    }));
+    d.place(1, [0.0, 0.0], [300.0, 200.0], Lod::Live);
+    d.pump();
+    let rects: Vec<[f32; 4]> = d.prims(1).iter().filter(|(p, _)| p.kind_bits() == lince_wire::Kind::Rect as u32).map(|(p, o)| [o[0] + p.a[0], o[1] + p.a[1], p.a[2], p.a[3]]).collect();
+    assert!(rects.len() >= 3, "{rects:?}");
+    for r in &rects {
+        for v in [r[0], r[1], r[0] + r[2], r[1] + r[3]] {
+            assert_eq!(v, v.round(), "an edge off the pixel grid: {r:?}");
+        }
+    }
+    // The two boxes still touch: the first's bottom edge is the second's top edge.
+    let ys: Vec<(f32, f32)> = rects.iter().map(|r| (r[1], r[1] + r[3])).collect();
+    assert!(ys.windows(2).any(|p| p[0].1 == p[1].0), "{ys:?}");
+    let slot = d.c.w.rows.inner[field.get() as usize];
+    let o = d.node_origin(1, slot);
+    assert_eq!(o, [o[0].round(), o[1].round()], "the owner's node is on whole px");
+}

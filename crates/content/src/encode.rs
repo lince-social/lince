@@ -348,6 +348,27 @@ struct Emit {
     has_text: bool,
     /// No prim is a picture (a terminal row's): the chunk's flags need no look at its prims.
     no_images: bool,
+    /// Device px per logical px of the item: boxes and baselines land on whole device px.
+    snap: f32,
+}
+
+/// `v` on the nearest whole device px, `s` device px per logical px (0: as it is).
+#[inline]
+fn snap(v: f32, s: f32) -> f32 {
+    if s > 0.0 { (v * s).round() / s } else { v }
+}
+
+/// A box at `pos`, `b` wide and high, with its edges on whole device px: each edge rounded on
+/// its own, so boxes that touch still touch (the old layout's rounding).
+#[inline]
+fn snap_box(pos: [f32; 2], w: f32, h: f32, s: f32) -> ([f32; 2], f32, f32) {
+    let (x0, y0) = (snap(pos[0], s), snap(pos[1], s));
+    ([x0, y0], snap(pos[0] + w, s) - x0, snap(pos[1] + h, s) - y0)
+}
+
+/// Device px per logical px of `item`.
+fn snap_of(w: &World, item: ItemId) -> f32 {
+    w.items.get(&item).map_or(1.0, |it| it.px_per_logical)
 }
 
 impl Emit {
@@ -360,7 +381,10 @@ impl Emit {
 /// Prims of one node at `pos` in the space of inner node `slot`, clipped by `clip`.
 fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own_box: bool, out: &mut Emit) {
     let i = n as usize;
-    let b = w.rows.lbox[i];
+    // Its box with its edges on whole device px; text keeps the width it was laid out at.
+    let laid = w.rows.lbox[i];
+    let (pos, sw, sh) = snap_box(pos, laid.w, laid.h, out.snap);
+    let b = crate::rows::LayoutBox { w: sw, h: sh, ..laid };
     let base = w.rows.vstyle[i];
     let style = if w.rows.kind[i] == NodeKind::Editable { w.field_visual(n, base) } else { base };
     let v = *w.styles.v(style);
@@ -454,7 +478,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
             if let Some((p, r)) = crate::over_effect::scrim(w, n, [pos[0], pos[1], b.w, b.h], slot, clip) {
                 out.push(p, r);
             }
-            let inner_w = (b.w - l.padding[0] - l.padding[2]).max(0.0);
+            let inner_w = (laid.w - l.padding[0] - l.padding[2]).max(0.0);
             let tl = text_layout(w, n, inner_w);
             let o = [pos[0] + l.padding[0], pos[1] + l.padding[1]];
             // A monospace line's selection (under its glyphs) and caret (over them), by column.
@@ -488,7 +512,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 if !visible || fi == NONE {
                     continue;
                 }
-                let gp = [o[0] + g.x, o[1] + g.y];
+                let gp = [o[0] + g.x, snap(o[1] + g.y, out.snap)];
                 out.push(Prim::glyph(gp, gs, fi, colour, slot, clip), Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
                 out.uses.push((fi, gs));
             }
@@ -555,7 +579,7 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
                 if !visible || fi == NONE {
                     continue;
                 }
-                let gp = [o[0] + g.x, o[1] + g.y];
+                let gp = [o[0] + g.x, snap(o[1] + g.y, out.snap)];
                 out.prims.push(Prim::glyph(gp, gs, fi, st.colour, slot, clip));
                 out.bounds = out.bounds.union(&Rect::from_xywh(gp[0], gp[1] - st.size, st.size, st.size * 1.3));
                 out.uses.push((fi, gs));
@@ -624,7 +648,8 @@ fn emit_node(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, clip: u32, own
 /// space), made or moved as needed.
 fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId) -> u32 {
     let b = w.rows.lbox[n as usize];
-    let rect = [pos[0], pos[1], b.w, b.h];
+    let (pos, bw, bh) = snap_box(pos, b.w, b.h, snap_of(w, item));
+    let rect = [pos[0], pos[1], bw, bh];
     match w.enc.clips.get(&n).copied() {
         Some(c) if c.rect == rect && c.node == slot => c.slot,
         old => {
@@ -646,10 +671,10 @@ fn node_clip(w: &mut World, n: NodeIdx, pos: [f32; 2], slot: u32, item: ItemId) 
 /// Encodes one chunk owner: its own box (unless it is a scroll container, whose box belongs to
 /// the chunk around it) and its descendants, stopping at nested owners.
 fn encode_owner(w: &mut World, owner: NodeIdx) -> Emit {
-    let mut out = Emit { prims: std::mem::take(&mut w.enc.scratch), uses: std::mem::take(&mut w.enc.uses), uses_unique: false, bounds: Rect::EMPTY, has_text: false, no_images: false };
+    let item = w.rows.item[owner as usize];
+    let mut out = Emit { prims: std::mem::take(&mut w.enc.scratch), uses: std::mem::take(&mut w.enc.uses), uses_unique: false, bounds: Rect::EMPTY, has_text: false, no_images: false, snap: snap_of(w, item) };
     out.prims.clear();
     out.uses.clear();
-    let item = w.rows.item[owner as usize];
     let slot = w.rows.inner[owner as usize];
     let scroll = matches!(w.rows.kind[owner as usize], NodeKind::Scroll | NodeKind::List);
     let base_clip = w.owners.get(&owner).map_or(0, |o| o.clip);
@@ -727,6 +752,9 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     let parent_slot = if space == NIL { NONE } else { w.rows.inner[space as usize] };
     let pos = if space == NIL { [0.0, 0.0] } else { w.pos_in(owner, space) };
     let b = w.rows.lbox[owner as usize];
+    // On whole device px, as the boxes drawn in it (`snap_box`).
+    let (pos, bw, bh) = snap_box(pos, b.w, b.h, snap_of(w, item));
+    let b = crate::rows::LayoutBox { w: bw, h: bh, ..b };
     let scroll = matches!(w.rows.kind[owner as usize], NodeKind::Scroll | NodeKind::List);
     let Some(o) = w.owners.get(&owner).cloned() else {
         return;
@@ -806,14 +834,18 @@ fn owner_props(w: &mut World, owner: NodeIdx, item: ItemId, props: &mut Vec<Prop
     w.owners.insert(owner, o2);
 }
 
-/// The clip a nested owner inherits: the nearest scroll container's viewport clip above it.
+/// The clip a nested owner inherits: the nearest one above it, a scroll container's viewport or
+/// a box that clips what it holds (`overflow: Clip`, its clip made when its owner's chunk was
+/// encoded, before this one's).
 fn inherited_clip(w: &World, owner: NodeIdx) -> u32 {
     let mut n = w.rows.parent[owner as usize];
     while n != NIL {
-        if matches!(w.rows.kind[n as usize], NodeKind::Scroll | NodeKind::List)
-            && let Some(o) = w.owners.get(&n)
-        {
-            return o.clip;
+        if matches!(w.rows.kind[n as usize], NodeKind::Scroll | NodeKind::List) {
+            if let Some(o) = w.owners.get(&n) {
+                return o.clip;
+            }
+        } else if let Some(c) = w.enc.clips.get(&n) {
+            return c.slot;
         }
         n = w.rows.parent[n as usize];
     }
@@ -1234,14 +1266,6 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
             let slot = w.rows.inner[o as usize];
             crate::list::take_scroll_props(w, o, slot, &mut up.props);
         }
-        let inherited = if matches!(w.rows.kind[o as usize], NodeKind::Scroll | NodeKind::List) { None } else { Some(inherited_clip(w, o)) };
-        if let Some(c) = inherited
-            && let Some(rec) = w.owners.get_mut(&o)
-            && rec.clip != c
-        {
-            rec.clip = c;
-            w.paint_dirty.insert(o);
-        }
     }
     // Chunks: removals (descending), insertions (ascending, at final positions), replacements.
     // The same owners in the same order (most turns): only replacements, no sets to build.
@@ -1266,6 +1290,18 @@ fn publish_item(w: &mut World, item: ItemId, up: &mut ItemUpdate) {
     }
     let mut replaces = Vec::new();
     for (at, &o) in order.iter().enumerate() {
+        // The clip it inherits, once the chunks around it are encoded (a clipping box's clip is
+        // made or moved there): a new one draws it again.
+        if !matches!(w.rows.kind[o as usize], NodeKind::Scroll | NodeKind::List) {
+            let c = inherited_clip(w, o);
+            if let Some(rec) = w.owners.get_mut(&o)
+                && rec.clip != c
+            {
+                rec.clip = c;
+                w.paint_dirty.insert(o);
+                w.hit_dirty.insert(item);
+            }
+        }
         let is_new = reordered || (!same && !old_set.contains(&o));
         let dirty = w.paint_dirty.contains(&o);
         if !is_new && !dirty {

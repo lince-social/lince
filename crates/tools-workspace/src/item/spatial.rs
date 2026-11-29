@@ -22,7 +22,7 @@ use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{command, ItemId};
 use lince_content::world::World;
 use lince_controls::look::{self, INK, SMALL};
-use lince_tool_hosts::{AppearanceFields, ItemFacts, ItemPlacement, PlacementEdit};
+use lince_tool_hosts::{AppearanceFields, ItemFacts, ItemPlacement, LightFacts, MaterialFacts, PlacementEdit};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -81,8 +81,10 @@ pub fn section(w: &mut World, page: NodeIdx, t: &Rc<ItemTools>, item: ItemId) {
     // The depth field, filled when the scene answers.
     let field_box = look::column(w, col, GAP);
     let h = host.clone();
+    // Built again only when the depth changes (not at every answer).
+    let depth = w.memo(move |w| depth_of(w).map(f64::to_bits));
     w.effect(move |w| {
-        let depth = depth_of(w);
+        let depth = w.read(depth).map(f64::from_bits);
         let h = h.clone();
         w.untrack(|w| {
             let field = look::input(w, field_box, LayoutStyle::default().w(Sizing::Fill(1.0)).min_h(FIELD_H), "Depth", &depth.map_or_else(String::new, |d| d.to_string()), FIELD_CHARS);
@@ -191,20 +193,19 @@ fn appearance(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId) {
         let f = host.edit.clone();
         look::button(w, col, name, move |w| f(w, item, e.clone()));
     }
-    // The fields, filled again whenever the scene answers.
+    // The fields, filled again when the scene's material or light changes.
     let fields = look::column(w, col, GAP);
     let h = host.clone();
+    let looks = w.memo(move |w| mine(w).map(|f| (f.material.clone(), f.light.clone())).unwrap_or_default());
     w.effect(move |w| {
-        let f = mine(w);
+        let (m, l) = w.read(looks);
         let h = h.clone();
-        w.untrack(|w| fields_of(w, fields, &h, item, f.as_deref()));
+        w.untrack(|w| fields_of(w, fields, &h, item, m, l));
     });
     look::paragraph(w, col, NOTE, INK, LIMITS);
 }
 
-fn fields_of(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, f: Option<&ItemFacts>) {
-    let m = f.and_then(|f| f.material.clone());
-    let l = f.and_then(|f| f.light.clone());
+fn fields_of(w: &mut World, col: NodeIdx, host: &ItemPlacement, item: ItemId, m: Option<MaterialFacts>, l: Option<LightFacts>) {
     // The old defaults show while there is no material or light.
     let (colour, repeat, rough, metal, emit) = m.as_ref().map_or(([0.4, 0.4, 0.45, 1.0], 1.0, 0.65, 0.0, 0.0), |m| (m.colour, m.repeat, m.roughness, m.metallic, m.emissive));
     let (offset, rgb, intensity, range) = l.as_ref().map_or(([0.0, 0.0, 120.0], [1.0; 3], 8000.0, 1000.0), |l| (l.offset, l.colour, l.intensity, l.range));

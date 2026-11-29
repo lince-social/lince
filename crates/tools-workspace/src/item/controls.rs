@@ -18,7 +18,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
 use lince_content::style::{LayoutStyle, Sizing, Visual};
 use lince_content::vocab::{command, layer, ItemId, Placed, Pose, ScreenPin, Visible};
-use lince_content::world::{Builder, DeclareAt, World};
+use lince_content::world::{BodyHit, Builder, DeclareAt, World};
 use lince_controls::look::{self, ACCENT, BODY, DANGER, INK, MUTED, SMALL};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -26,9 +26,11 @@ use std::sync::Arc;
 
 /// The element's stored title and the panel's heading.
 pub const TITLE: &str = "Item controls";
-/// The panel's width (EM86) and the height it is declared with; its height then follows its
-/// content (the root fits its card), up to [`MAX_BODY`] of scrolling content.
-pub const SIZE: [f32; 2] = [300.0, 420.0];
+/// The panel's width (EM86) and the height it is declared with: room for its title, its pages'
+/// row and [`MAX_BODY`] of scrolling content. Its card fits its content and only the card takes
+/// presses (the box beside it shows the canvas): the Stage does not resize a pinned element to its
+/// content, so a box shorter than the card left the card's lower part pressing the canvas.
+pub const SIZE: [f32; 2] = [300.0, 680.0];
 pub const MAX_BODY: f32 = 560.0;
 /// Its inset from the right and the top of the usable rectangle (EM86).
 pub const INSET: f32 = 12.0;
@@ -178,7 +180,11 @@ fn command_button(w: &mut World, parent: NodeIdx, name: &str, cmd: u32) -> NodeI
 /// The panel's builder: the title with the minimise button, the page buttons, and the page,
 /// built again when the subject, the page or the minimised state changes (EM88).
 fn builder(t: Rc<ItemTools>) -> Builder {
-    Rc::new(move |w: &mut World, _item: ItemId, root: NodeIdx| {
+    Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
+        // Only the card takes presses: below a short card the canvas shows and is pressed.
+        if let Some(it) = w.items.get_mut(&item) {
+            it.body = BodyHit::None;
+        }
         let st = &t.controls;
         w.set_layout(root, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit));
         // The old "Item controls" panel: the panel background, a 1 px accent line around it, 8 px

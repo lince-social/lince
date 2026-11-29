@@ -216,18 +216,27 @@ fn builder(t: Rc<ItemTools>) -> Builder {
         let card = w.node(root, NodeKind::Box, LayoutStyle { padding: [4.0; 4], ..LayoutStyle::row().gap(4.0).align(Align::Start, Align::Centre) }, Visual { fill: look::PANEL, border: 1.0, border_colour: ACCENT, radius: 0.0, shadow: None });
         w.semantics(card, Semantics { role: Role::Group, name: Some(TITLE.into()), ..Default::default() });
         let t = t.clone();
+        // Built again only when what decides the buttons changes: the subject, whether several
+        // are selected, and of what the Stage holds, the grouping and the events boundary (not
+        // the other flags).
+        let (target, count, placement) = (t.target, t.count, t.placement);
+        let shape = w.memo(move |w| {
+            let target = w.get(target);
+            let several = w.with(count, |c| *c > 1);
+            let s = w.get(placement).filter(|s| Some(Placed::Item(s.item)) == target);
+            (target, several, s.map(|s| (s.grouped, s.one_group, s.has(Subject::EVENT_BOUNDARY))))
+        });
         w.effect(move |w| {
-            let target = w.get(t.target);
-            let several = w.with(t.count, |c| *c > 1);
-            // The group buttons and the events boundary follow what the Stage holds.
-            let placement = w.get(t.placement);
+            let (target, several, s) = w.read(shape);
             let Some(target) = target else { return };
-            w.untrack(|w| buttons(w, card, &t, target, several, placement));
+            w.untrack(|w| buttons(w, card, &t, target, several, s));
         });
     })
 }
 
-fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, several: bool, placement: Option<Subject>) {
+/// `placement`: what the Stage holds of the subject — grouped, all in one group, date events kept
+/// inside.
+fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, several: bool, placement: Option<(bool, bool, bool)>) {
     let tools = t.clone();
     button(w, card, Icon::Grow, LAYOUT.1, move |w| controls::open_page(w, &tools, controls::Page::Controls));
     // An Area the user drew is configured on the edit panel's Areas tab, which follows the
@@ -249,15 +258,14 @@ fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, seve
         }
     }
     command_button(w, card, (look::tr(look::Tr::Delete), look::tr(look::Tr::Delete), DELETE.2));
-    if let Placed::Item(item) = target {
+    if let Placed::Item(_) = target {
         // The old order and conditions: "Ungroup this component" and "Ungroup Sands" for a
         // grouped selection, "Group selected Sands" for several not all in one group.
-        let s = placement.filter(|s| s.item == item);
-        let grouped = s.is_some_and(|s| s.grouped);
+        let grouped = placement.is_some_and(|s| s.0);
         if grouped {
             command_button(w, card, DETACH);
         }
-        if several && !s.is_some_and(|s| s.one_group) {
+        if several && !placement.is_some_and(|s| s.1) {
             command_button(w, card, GROUP);
         }
         if grouped {
@@ -265,7 +273,7 @@ fn buttons(w: &mut World, card: NodeIdx, t: &Rc<ItemTools>, target: Placed, seve
         }
         // The last button: whether date events stay inside this group.
         if !area {
-            let kept = s.is_some_and(|s| s.has(Subject::EVENT_BOUNDARY));
+            let kept = placement.is_some_and(|s| s.2);
             let (glyph, name) = if kept { (Icon::EventsLocal, EVENTS_KEPT) } else { (Icon::EventsShared, EVENTS_FREE) };
             button(w, card, glyph, name, |w| w.stage_command(command::EVENT_BOUNDARY_TOGGLE));
         }

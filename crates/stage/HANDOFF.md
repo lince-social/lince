@@ -656,6 +656,54 @@ in each run. Binaries: `/home/user/.claude/jobs/c9fcd6a7/tmp/camera/stage-proof-
 `target/next-render/lvp/run/camera-*`. The extra demands are the promotions themselves: elements
 now built where before they waited for the next classification.
 
+**Second cause: the zoom (b39ba15c, DS-135).** Still seen after the fix: in the Kanban capture
+(`kanban-castle-cards`: zoom 1 → 0.48 → 1 → 0.4) the outer columns came in as dark boxes. Each
+row's level remembered its previous one — Live kept down to a content scale of 0.36, Live first
+given from 0.45 — so at 0.4 the columns in view since zoom 1 stayed Live while those the zoom out
+brought in, with no previous level, were summaries (`encode_summary`: the Sand-background frame
+and the title). The same zoom drew the same element two ways by where the camera had been: pan
+away at 0.4 and back, and what was Live comes back as a summary. Also, a zoom that stopped within
+3 % of its last classification was never classified again: 0.44 → 0.452 left everything at
+Summary at rest though past the threshold. Content was not at fault (it builds a summary for any
+demand from Summary up, and its promotion dwell wakes itself, `next_due`).
+
+**Fix** (`shell/view.rs`, one condition in `stage/compose.rs`, the same factor in `spin.rs`). The
+hysteresis is the camera's: a view keeps one reference zoom `hyst_zoom` that follows the zoom with
+the hysteresis as play (`zoom ≤ hyst_zoom ≤ zoom / 0.8`), and every row is classified and its
+demand decided at its size and scale times `hyst_zoom / zoom`, with no memory of its own. For a
+row in view throughout this is the old rule exactly; a row coming in gets its neighbours' level.
+`View::settled_off_scale`: the frame a zoom settles (SCALING cleared) away from the last
+classification's zoom classifies once. Per frame: one comparison per view; per classification:
+one multiply per row; per zoom gesture: at most one more classification.
+
+**Guard.** `camera_cull_null` checks levels at rest in all three tests (Live from zoom 0.45, none
+below 0.36, one level for all in between) and has
+`columns_a_zoom_brings_into_view_are_drawn_at_the_level_their_scale_calls_for` (seventeen columns
+under a header strip, scaled to the 800 × 480 output as the board is to 1920 × 1080: the capture's
+jumps, small steps out past 0.3 and in to 0.44 then 0.452, a pan at 0.4). On the unfixed code it
+fails at "out to 0.4": rows 4, 5, 11, 12 (the outer columns) Summary beside 6–10 Live. Unit tests
+`a_row_a_zoom_out_brings_into_view_takes_the_level_of_the_rows_already_in_it`,
+`a_zoom_that_settles_within_three_percent_of_its_classification_is_classified_at_rest`. The lib
+and every `*_null` suite pass, but `ready_null`'s fence test, which flaps on the unfixed code too
+(4 of 8 runs failed before, 1 of 6 after: its wake counter races the frame clock).
+
+**Cost** (release `stage-proof`, before = the same tree with the fix reverted; round-robin under
+the measuring lock, quiet 30 s before the first set):
+
+| Scenario, host | Compose p50, before / after | Stage thread CPU per frame ms, before / after | Classifications, demands per run |
+| --- | --- | --- | --- |
+| `pan --items 5000 --edges 2000 --zoom 0.5 --seconds 10`, null, 8 runs each | median 31.3 µs (26.7–34.6) / 31.4 µs (27.1–38.8) | median 0.101 (0.093–0.122) / 0.098 (0.092–0.128) | 10, 1,244 / 10, 1,244 |
+| `zoom --items 5000 --edges 2000 --seconds 10`, null, 3 each | 153, 213, 136 µs / 139, 207, 125 µs | 0.405, 0.503, 0.375 / 0.385, 0.451, 0.387 | 129, 37,128 / 133, 37,544 |
+| `pan`, lavapipe + validation, 3 each | 0.466, 0.423, 0.463 ms / 0.383, 0.434, 0.347 ms | 0.590, 0.533, 0.573 / 0.520, 0.542, 0.460 | 11, 1,227–1,248 / 10–11, 1,242–1,266 |
+| `zoom`, lavapipe + validation, 3 each | 0.644, 0.564, 0.673 ms / 0.583, 0.634, 0.636 ms | 1.125, 0.894, 1.033 / 0.910, 0.964, 0.947 | 108–129 / 132–133 |
+
+Not slower: the pan, where nothing zooms, is the same within its spread; the zoom adds four
+classifications in a run of 129 (the settle classifications) and 1.1 % demands (rows asked for at
+Live at rest that before waited for the next zoom), with frame cost the same or lower. Binaries:
+`/home/user/.claude/jobs/c9fcd6a7/tmp/camera2/stage-proof-{before,after}`; scripts beside them;
+results in `target/parity-camera/measure{,2}/` and `target/parity-camera/lvp/` (the JSON parts of
+`target/next-render/lvp/run/camera2-*`).
+
 ## Stage · render
 
 **Paths:** `src/gpu/**`, `src/present/**`, `src/text/**`, `src/scene/**`, `src/stage/compose.rs`,

@@ -2195,3 +2195,4 @@ three hunks in `stage/input.rs`).
 ## From Elements, parity (29 November)
 
 - The selection's outlines and the live rectangle take the theme's Accent: `Stage::set_outline_colour` (`stage/mod.rs`) rewrites the marks' style record with only `colour2` changed and damages every workspace; the Program calls it at start and at every theme change (`interface/src/theme.rs` → `Adder::outline`). `shell::select::OUTLINE_COLOUR` is now Lince Dark's accent (the default until then). Still 1 device px (the old was 1 logical px).
+- `damage_image_slot` (`stage/images.rs`) skips hidden rows: a picture that lands, changes or is dropped in a hidden element composes nothing (a hidden edit panel's icons let go 2 s after edit mode ends). Shown again, `set_hidden` damages the whole row, drawn with the slots as they are then.

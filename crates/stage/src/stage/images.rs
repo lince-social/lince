@@ -561,6 +561,12 @@ impl<H: Host> Stage<H> {
         let mut damage = Vec::new();
         chunks_naming(&mut self.surfaces.images.chunks, &self.items, slot, &mut damage);
         for (row, bounds) in damage {
+            // A hidden row shows nothing of the slot: a picture that lands, changes or is dropped
+            // there composes nothing (a hidden panel's icons let go when its rows are released).
+            // Shown again, the row is repainted whole, with the slots as they are then.
+            if self.shell.placements.hidden(row) {
+                continue;
+            }
             self.damage_row(row, &bounds);
         }
     }

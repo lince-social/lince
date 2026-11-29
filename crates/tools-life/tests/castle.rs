@@ -308,6 +308,19 @@ fn space_completes_the_active_entry_at_once_and_a_refusal_brings_it_back() {
     assert!(up.iter().any(|t| t == "Wait for pending edits to sync"), "with its reason");
 }
 
+/// Presses the button named `name` in the clock's controls, scrolling the page to it.
+fn click_scrolled(d: &mut StageDouble, name: &str) {
+    for dy in std::iter::repeat_n(96.0, 20).chain(std::iter::repeat_n(-96.0, 40)) {
+        d.attach();
+        if d.click(Role::Button, name).is_ok() {
+            return;
+        }
+        d.wheel([210.0, 300.0], dy);
+        d.pump();
+    }
+    panic!("{name:?} never came into view");
+}
+
 #[test]
 fn the_controls_validate_and_apply_settings() {
     let (mut d, life, _clock) = castle();
@@ -318,16 +331,16 @@ fn the_controls_validate_and_apply_settings() {
     assert!(d.find(Role::Tab, "Clock").is_some(), "TC66: the tabs");
     let ap = d.find(Role::TextInput, "Aperture (minutes)").expect("the aperture field");
     d.w().set_field_text(ap, "0");
-    d.click(Role::Button, "Apply settings").unwrap();
+    click_scrolled(&mut d, "Apply settings");
     d.pump();
     assert!(texts(&mut d, Role::Label).iter().any(|t| t == "Enter positive minutes within 366 days"));
     d.w().set_field_text(ap, "120");
-    d.click(Role::Button, "Apply settings").unwrap();
+    click_scrolled(&mut d, "Apply settings");
     d.pump();
     assert!(texts(&mut d, Role::Label).iter().any(|t| t == "Clock settings saved"));
     assert_eq!(life.castle_settings(&d.c.w, 1).map(|s| s.aperture_ms), Some(2 * HOUR), "TC71, TC94");
     // The mode applies at once and is saved (TC72).
-    d.click(Role::Button, "Untwist").unwrap();
+    click_scrolled(&mut d, "Untwist / Coil");
     d.pump();
     assert_eq!(life.castle_settings(&d.c.w, 1).map(|s| s.mode), Some(lince_tools_life::castle::geometry::Mode::Straight));
     // Escape closes the controls (TC56).
@@ -461,11 +474,11 @@ fn cards_follow_the_setting_the_mode_and_the_clock() {
     assert_eq!(cards(&d), [1, 2], "floating again");
     // TC45: a straight face floats none.
     d.attach();
-    d.click(Role::Button, "Untwist").unwrap();
+    click_scrolled(&mut d, "Untwist / Coil");
     d.pump();
     assert!(cards(&d).is_empty(), "TC45");
     d.attach();
-    d.click(Role::Button, "Coil").unwrap();
+    click_scrolled(&mut d, "Untwist / Coil");
     d.pump();
     assert_eq!(cards(&d), [1, 2]);
     // TC46: the cards close with the clock.
@@ -545,7 +558,7 @@ fn a_straight_face_peeks_at_the_selected_entry() {
     d.click(Role::Button, "Memento mori. Clock controls").unwrap();
     d.pump();
     d.attach();
-    d.click(Role::Button, "Untwist").unwrap();
+    click_scrolled(&mut d, "Untwist / Coil");
     d.pump();
     d.press(keysym::ESCAPE);
     d.pump();
@@ -628,7 +641,7 @@ fn on_hover_a_band_shows_its_card_under_the_pointer() {
     d.click(Role::Button, "Memento mori. Clock controls").unwrap();
     d.pump();
     d.attach();
-    d.click(Role::Button, "Untwist").unwrap();
+    click_scrolled(&mut d, "Untwist / Coil");
     d.pump();
     // Escape closes the controls; once more clears the selection, whose peek would cover the band.
     d.press(keysym::ESCAPE);

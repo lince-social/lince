@@ -8,39 +8,43 @@ use super::{Cards, Ctx, SoundMode, Tab, MAX_APERTURE_MS};
 use crate::civil::{self, DAY, MINUTE, SECOND};
 use lince_content::reactive::RtExt;
 use lince_content::rows::{Live, NodeIdx, NodeKind, Role, Semantics};
-use lince_content::style::{LayoutStyle, Sizing, Visual};
+use lince_content::style::{Align, LayoutStyle, Sizing, Visual};
 use lince_content::world::World;
-use lince_controls::look::{self, ACCENT, INK, MUTED};
+use lince_controls::look::{self, INK};
+use lince_controls::theme::Token;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The panel, over the whole clock (10 px inset, 18 px padding, 20 px corners).
+/// The panel, over the whole clock (10 px inset, 18 px padding, 12 between its parts, 20 px
+/// corners, "Panel background", no edge: the old panel).
 pub(crate) fn panel(w: &mut World, host: NodeIdx, cx: &Rc<Ctx>) {
-    let card = w.node(host, NodeKind::Box, LayoutStyle { free_pos: [10.0, 10.0], ..LayoutStyle::column() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(18.0).gap(10.0), Visual { fill: look::SURFACE, border: 1.0, border_colour: look::BORDER, radius: 20.0, shadow: None });
+    let card = w.node(host, NodeKind::Box, LayoutStyle { free_pos: [10.0, 10.0], ..LayoutStyle::column() }.w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).pad(18.0).gap(12.0).clip(), Visual { fill: look::PANEL, radius: 20.0, ..Visual::NONE });
     look::block_input(w, card);
     w.semantics(card, Semantics { role: Role::Group, name: Some("Time Castle".into()), ..Default::default() });
     let head = look::row(w, card, 8.0);
-    let title = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(16.0, INK), "Time Castle");
+    let title = w.label(head, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(18.0, INK), "Time Castle");
     w.semantics(title, Semantics { role: Role::Label, name: Some("Time Castle".into()), ..Default::default() });
+    // The old close button: a round icon button, "Panel background", its edge in the clock's track
+    // colour.
     let k = cx.k.clone();
-    let close = look::button(w, head, "×", move |w| w.set(k.controls, false));
-    w.semantics(close, Semantics { role: Role::Button, name: Some("Hide clock controls".into()), ..Default::default() });
+    let close = w.node(head, NodeKind::Box, LayoutStyle::row().fixed(CLOSE, CLOSE).align(Align::Centre, Align::Centre), Visual { fill: look::PANEL, border: 1.0, border_colour: TRACK, radius: CLOSE * 0.5, shadow: None });
+    lince_controls::icon::glyph(w, close, lince_controls::icon::Icon::Close, 16.0, INK);
+    look::make_button(w, close, Some("Hide clock controls".into()), move |w| w.set(k.controls, false));
     look::tip(w, close, "Hide clock controls", false);
-    // The tabs, the open one highlighted.
-    let tabs = look::row(w, card, 6.0);
+    // The tabs, the open one tinted in the clock's event colour, the others in its track colour.
+    let tabs = look::row(w, card, 8.0);
     w.semantics(tabs, Semantics { role: Role::TabList, name: Some("Clock controls".into()), ..Default::default() });
     for (name, tab) in [("Clock", Tab::Clock), ("Agenda", Tab::Agenda), ("Stopwatch", Tab::Stopwatch), ("Sound", Tab::Sound)] {
         let k = cx.k.clone();
-        let b = w.label(tabs, LayoutStyle::default().pad(4.0), look::text(look::BODY, ACCENT), name);
-        look::make_button(w, b, Some(name.into()), move |w| w.set(k.tab, tab));
+        let b = button(w, tabs, name, move |w| w.set(k.tab, tab));
         let k2 = cx.k.clone();
         w.effect(move |w| {
             let on = w.get(k2.tab) == tab;
-            w.set_visual(b, if on { Visual { fill: look::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
+            w.set_visual(b, chip(if on { TAB_ON } else { TAB_OFF }));
             w.semantics(b, Semantics { role: Role::Tab, name: Some(name.into()), selected: Some(on), ..Default::default() });
         });
     }
-    let body = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0), Visual::NONE);
+    let body = w.node(card, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(10.0), Visual::NONE);
     let c = cx.clone();
     w.effect(move |w| {
         let tab = w.get(c.k.tab);
@@ -52,6 +56,45 @@ pub(crate) fn panel(w: &mut World, host: NodeIdx, cx: &Rc<Ctx>) {
             Tab::Sound => sound_tab(w, body, &c),
         });
     });
+}
+
+/// The close button's side.
+const CLOSE: f32 = 28.0;
+/// "Clock track", and the tints of the tabs and the cursor's choices (the old panel's: the open
+/// tab "Clock events" at 20 %, the others "Clock track" at 25 %; the chosen cursor 25 % and 15 %).
+const TRACK: u32 = look::token(Token::ClockTrack);
+const TAB_ON: u32 = look::faded(look::token(Token::ClockEvent), 51);
+const TAB_OFF: u32 = look::faded(TRACK, 64);
+const CHOICE_ON: u32 = look::faded(look::token(Token::ClockEvent), 64);
+const CHOICE_OFF: u32 = look::faded(TRACK, 38);
+
+/// The look of the panel's buttons: no edge, 8 px corners, `fill` behind (the old panel's).
+fn chip(fill: u32) -> Visual {
+    Visual { fill, radius: 8.0, ..Visual::NONE }
+}
+
+/// A button of the panel (the old panel's: "Panel background", no edge, 8 px corners, padding 8 ×
+/// 5, at least 30 high, a 14 px label); its accessible name and tooltip are its label.
+fn button(w: &mut World, parent: NodeIdx, s: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.label(parent, LayoutStyle { padding: [8.0, 5.0, 8.0, 5.0], min: [0.0, 30.0], ..LayoutStyle::default() }, look::text(look::BODY, INK), s);
+    w.set_visual(n, chip(look::PANEL));
+    look::make_button(w, n, Some(s.into()), f);
+    look::tip(w, n, s, false);
+    n
+}
+
+/// A panel button whose label a computation keeps current (its name is its label).
+fn toggle(w: &mut World, parent: NodeIdx, label: impl FnMut(&mut World) -> Arc<str> + 'static, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    let n = w.bound_label(parent, LayoutStyle { padding: [8.0, 5.0, 8.0, 5.0], min: [0.0, 30.0], ..LayoutStyle::default() }, look::text(look::BODY, INK), label);
+    w.set_visual(n, chip(look::PANEL));
+    look::make_button(w, n, None, f);
+    n
+}
+
+/// A captioned field of the panel: a 13 px caption, then the editor the width of the panel.
+fn field(w: &mut World, parent: NodeIdx, caption: &str, value: &str, max_chars: usize) -> NodeIdx {
+    look::label(w, parent, 13.0, INK, caption);
+    look::input(w, parent, LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0), caption, value, max_chars)
 }
 
 /// "Now {MM-DD HH:MM:SS ±HH:MM}" (TC73), and the same form for agenda times (TC62, TC64).
@@ -70,43 +113,41 @@ pub fn parse_aperture(text: &str) -> Option<i64> {
 }
 
 fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
+    // The page scrolls (the old panel's pages did, but the stopwatch's).
+    let body = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(10.0).scroll_y(), Visual::NONE);
     let k = cx.k.clone();
     // Mode, source, theme (TC68).
     let r1 = look::row(w, body, 8.0);
     let k1 = k.clone();
-    look::toggle(w, r1, move |w| if w.get(k1.mode) == Mode::Coiled { "Untwist".into() } else { "Coil".into() }, {
-        let k = k.clone();
-        move |w| {
-            let m = w.peek(k.mode).unwrap_or_default();
-            w.set(k.mode, if m == Mode::Coiled { Mode::Straight } else { Mode::Coiled });
-        }
+    button(w, r1, "Untwist / Coil", move |w| {
+        let m = w.peek(k1.mode).unwrap_or_default();
+        w.set(k1.mode, if m == Mode::Coiled { Mode::Straight } else { Mode::Coiled });
     });
     let c = cx.clone();
-    look::button(w, r1, "Schedule source", move |w| {
+    button(w, r1, "Schedule source", move |w| {
         w.set(c.k.controls, false);
         w.emit(c.scope, c.edit_source, Rc::new(c.item));
     });
     let c = cx.clone();
-    look::button(w, r1, "Theme and tokens", move |w| w.emit(c.scope, c.customise, Rc::new(c.item)));
-    // The cursor (TC69), the current one highlighted.
+    button(w, r1, "Theme and tokens", move |w| w.emit(c.scope, c.customise, Rc::new(c.item)));
+    // The cursor (TC69), the current one tinted.
     let r2 = look::row(w, body, 8.0);
     for (name, cursor) in [("Cursor moves", Cursor::Moving), ("Cursor stays at top", Cursor::Fixed)] {
         let k2 = k.clone();
-        let b = look::button(w, r2, name, move |w| w.set(k2.cursor, cursor));
+        let b = button(w, r2, name, move |w| w.set(k2.cursor, cursor));
         let k3 = k.clone();
         w.effect(move |w| {
             let on = w.get(k3.cursor) == cursor;
-            w.set_visual(b, if on { Visual { fill: look::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
+            w.set_visual(b, chip(if on { CHOICE_ON } else { CHOICE_OFF }));
         });
     }
-    // Aperture, cards, physics, past tasks, zone, "Apply settings" (TC70–TC72).
-    let r3 = look::row(w, body, 8.0);
-    look::label(w, r3, look::SMALL, MUTED, "Aperture (minutes)");
+    // Aperture, cards, physics, past tasks, zone, "Apply settings" (TC70–TC72), each on its own
+    // line, as the old panel.
     let ap_text = k.aperture_text.borrow().clone();
-    let ap = look::input(w, r3, LayoutStyle::default().w(Sizing::Fixed(90.0)).pad(4.0), "Aperture (minutes)", &ap_text, 32);
-    let r4 = look::row(w, body, 8.0);
+    let ap = field(w, body, "Aperture (minutes)", &ap_text, 32);
+    let r4 = body;
     let k4 = k.clone();
-    look::toggle(w, r4, move |w| if w.get(k4.cards) == Cards::Floating { "Cards: floating".into() } else { "Cards: on hover".into() }, {
+    toggle(w, r4, move |w| if w.get(k4.cards) == Cards::Floating { "Cards: floating".into() } else { "Cards: on hover".into() }, {
         let k = k.clone();
         move |w| {
             let floating = w.peek(k.cards) == Some(Cards::Floating);
@@ -115,7 +156,7 @@ fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
         }
     });
     let k5 = k.clone();
-    look::toggle(w, r4, move |w| if w.get(k5.physics) { "Card physics: on".into() } else { "Card physics: off".into() }, {
+    toggle(w, r4, move |w| if w.get(k5.physics) { "Card physics: on".into() } else { "Card physics: off".into() }, {
         let k = k.clone();
         move |w| {
             let on = !w.peek(k.physics).unwrap_or(true);
@@ -124,19 +165,17 @@ fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
         }
     });
     let k6 = k.clone();
-    look::toggle(w, r4, move |w| if w.get(k6.past) { "Past tasks: on".into() } else { "Past tasks: off".into() }, {
+    toggle(w, r4, move |w| if w.get(k6.past) { "Past tasks: on".into() } else { "Past tasks: off".into() }, {
         let k = k.clone();
         move |w| {
             let on = !w.peek(k.past).unwrap_or(true);
             w.set(k.past, on);
         }
     });
-    let r5 = look::row(w, body, 8.0);
-    look::label(w, r5, look::SMALL, MUTED, "Timezone");
     let z_text = k.zone_text.borrow().clone();
-    let zone = look::input(w, r5, LayoutStyle::default().w(Sizing::Fixed(200.0)).pad(4.0), "Timezone", &z_text, 64);
+    let zone = field(w, body, "Timezone", &z_text, 64);
     let c = cx.clone();
-    look::button(w, r5, "Apply settings", move |w| {
+    button(w, body, "Apply settings", move |w| {
         let (a, z) = (look::field_text(w, ap), look::field_text(w, zone));
         let Some(ms) = parse_aperture(&a) else {
             return w.set(c.k.status, Arc::from("Enter positive minutes within 366 days"));
@@ -157,7 +196,7 @@ fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     });
     // "Now …" (TC73), the status (TC74) and "Refresh schedule".
     let c = cx.clone();
-    w.bound_label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, MUTED), move |w| {
+    w.bound_label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(11.0, INK), move |w| {
         let now = c.clock.second(w) * SECOND;
         let zone = w.get(c.k.zone);
         let name = w.get(c.k.source_name);
@@ -174,10 +213,10 @@ fn clock_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
         }
     });
     let c = cx.clone();
-    let st = w.bound_label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), move |w| super::status_text(w, &c));
+    let st = w.bound_label(body, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(11.0, INK), move |w| super::status_text(w, &c));
     w.semantics(st, Semantics { role: Role::Label, name: Some("clock status".into()), live: Some(Live::Polite), ..Default::default() });
     let c = cx.clone();
-    look::button(w, body, "Refresh schedule", move |w| {
+    button(w, body, "Refresh schedule", move |w| {
         let sub = c.k.sub;
         if let Some((q, d)) = w.store.subs.get(&sub).map(|s| (s.query.clone(), s.demand.clone())) {
             w.subscribe(sub, q, d);
@@ -235,7 +274,15 @@ fn agenda_text(e: &Entry, now: i64, offset: i64, aperture: i64) -> String {
     format!("{cat}{head}\n{}{preview}", entries::time_label(e, now, offset, aperture))
 }
 
+/// The agenda's page size (the old agenda's).
+const AGENDA_PAGE: usize = 20;
+
+/// The agenda (TC75–TC79), as the old one: "All scheduled work" with "Previous" and "Next" when
+/// there are several pages, "{n} occurrence(s) · page {p} / {P}", then twenty entries a page, each
+/// run of one category under its heading, each entry a full-width button with "Try another date"
+/// under it, or its origin when it is the selection.
 fn agenda_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
+    let page = w.signal(0usize);
     let c = cx.clone();
     let lines = w.memo(move |w| {
         let now = c.clock.second(w) * SECOND;
@@ -245,63 +292,67 @@ fn agenda_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
         let sel = w.get(c.k.selected).map(|s| s.0);
         Rc::new(agenda(&es, now, a, sel))
     });
-    let top = look::row(w, body, 8.0);
-    let k = cx.k.clone();
-    look::button(w, top, "All scheduled work", move |w| w.set(k.selected, None));
-    w.bound_label(top, LayoutStyle::default(), look::text(look::SMALL, MUTED), move |w| {
-        let n = w.read(lines).iter().filter(|l| matches!(l, Line::Entry(_))).count();
-        if n == 1 { "1 occurrence".into() } else { format!("{n} occurrences").into() }
-    });
-    let holder = look::column(w, body, 0.0);
-    w.effect(move |w| {
-        if w.read(lines).is_empty() {
-            w.untrack(|w| look::label(w, holder, look::BODY, MUTED, "No scheduled work in this window"));
+    let paged = w.memo(move |w| {
+        // Each entry with the heading of its run.
+        let mut heading = None;
+        let mut all: Vec<(Option<&'static str>, Entry)> = Vec::new();
+        for l in w.read(lines).iter() {
+            match l {
+                Line::Heading(h) => heading = Some(*h),
+                Line::Entry(e) => all.push((heading, e.clone())),
+            }
         }
+        let pages = all.len().div_ceil(AGENDA_PAGE).max(1);
+        let at = w.get(page).min(pages - 1);
+        let count = all.len();
+        let shown: Vec<(Option<&'static str>, Entry)> = all.into_iter().skip(at * AGENDA_PAGE).take(AGENDA_PAGE).collect();
+        Rc::new((at, pages, count, shown))
     });
-    // One continuous list (TC75, TC76 changed).
+    let pane = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(10.0).scroll_y(), Visual::NONE);
+    w.semantics(pane, Semantics { role: Role::List, name: Some("agenda".into()), ..Default::default() });
     let c = cx.clone();
-    let build: lince_content::list::RowBuilder = Rc::new(move |w: &mut World, list: NodeIdx, index| {
-        let row = w.owner_node(list, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(2.0).pad(2.0), Visual::NONE);
-        let line = w.memo(move |w| {
-            let i = w.get(index) as usize;
-            w.read(lines).get(i).cloned()
-        });
-        let c = c.clone();
-        w.effect(move |w| {
-            let Some(l) = w.read(line) else { return };
-            let c = c.clone();
-            w.untrack(|w| match l {
-                Line::Heading(h) => {
-                    let n = w.label(row, LayoutStyle::default().pad(4.0), look::text(look::BODY, INK), h);
-                    w.semantics(n, Semantics { role: Role::Label, name: Some(h.into()), ..Default::default() });
-                }
-                Line::Entry(e) => {
-                    let now = c.clock.now_ms();
-                    let offset = w.untrack(|w| w.read(c.offset)).unwrap_or(0);
-                    let a = w.peek(c.k.aperture).unwrap_or(civil::HOUR);
-                    let text = agenda_text(&e, now, offset, a);
-                    let b = w.node(row, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).pad(6.0), look::control_visual());
-                    w.label(b, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(look::SMALL, INK), &text);
-                    let (c2, e2) = (c.clone(), e.clone());
-                    look::make_button(w, b, Some(text.replace('\n', " ").into()), move |w| c2.select(w, &e2));
-                    if w.peek(c.k.selected).flatten().is_some() {
-                        look::paragraph(w, row, look::SMALL, MUTED, &entries::origin_text(&e, offset));
-                    } else if !e.preview {
-                        let (c3, r) = (c.clone(), e.record);
-                        look::button(w, row, "Try another date", move |w| w.emit(c3.scope, c3.what_if, Rc::new(r)));
-                    }
-                }
-            });
-        });
-        w.semantics(row, Semantics { role: Role::ListItem, ..Default::default() });
-        row
-    });
-    let est = |_: u32| 56.0;
-    let list = w.list(body, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)), Visual::NONE, lince_content::list::ListDef { count: 0, row_h: 56.0, estimate: Some(&est) }, build);
-    w.semantics(list, Semantics { role: Role::List, name: Some("agenda".into()), ..Default::default() });
     w.effect(move |w| {
-        let n = w.read(lines).len() as u32;
-        w.set_list_count(list, n);
+        let p = w.read(paged);
+        let c = c.clone();
+        w.untrack(|w| {
+            let (at, pages, count, shown) = &*p;
+            let top = look::row(w, pane, 8.0);
+            let k = c.k.clone();
+            button(w, top, "All scheduled work", move |w| w.set(k.selected, None));
+            if *pages > 1 {
+                let (at, pages) = (*at, *pages);
+                button(w, top, "Previous", move |w| w.set(page, at.saturating_sub(1)));
+                button(w, top, "Next", move |w| w.set(page, (at + 1).min(pages - 1)));
+            }
+            look::label(w, pane, 12.0, INK, &format!("{count} occurrence(s) · page {} / {pages}", at + 1));
+            let now = c.clock.now_ms();
+            let offset = w.read(c.offset).unwrap_or(0);
+            let a = w.peek(c.k.aperture).unwrap_or(civil::HOUR);
+            let selected = w.peek(c.k.selected).flatten().is_some();
+            let mut last = None;
+            for (heading, e) in shown {
+                if *heading != last {
+                    if let Some(h) = heading {
+                        look::label(w, pane, 15.0, INK, h);
+                    }
+                    last = *heading;
+                }
+                let text = agenda_text(e, now, offset, a);
+                let (c2, e2) = (c.clone(), e.clone());
+                let b = button(w, pane, &text, move |w| c2.select(w, &e2));
+                w.set_layout(b, LayoutStyle { padding: [8.0, 5.0, 8.0, 5.0], min: [0.0, 30.0], ..LayoutStyle::default().w(Sizing::Fill(1.0)) });
+                w.semantics(b, Semantics { role: Role::Button, name: Some(text.replace('\n', " ").into()), ..Default::default() });
+                if selected {
+                    look::paragraph(w, pane, 11.0, INK, &entries::origin_text(e, offset));
+                } else if !e.preview {
+                    let (c3, r) = (c.clone(), e.record);
+                    button(w, pane, "Try another date", move |w| w.emit(c3.scope, c3.what_if, Rc::new(r)));
+                }
+            }
+            if *count == 0 {
+                look::label(w, pane, 12.0, INK, "No scheduled work in this window");
+            }
+        });
     });
 }
 
@@ -322,23 +373,20 @@ fn sound_line_named(s: &super::SoundDef, voice: &str) -> String {
 }
 
 fn sound_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
+    // The page scrolls (the old panel's pages did, but the stopwatch's).
+    let body = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(10.0).scroll_y(), Visual::NONE);
     let k = cx.k.clone();
     let r1 = look::row(w, body, 8.0);
     for (name, mode) in [("Sound off", SoundMode::Off), ("Blip", SoundMode::Blip), ("Speak title", SoundMode::Speak)] {
         let k1 = k.clone();
-        let b = look::button(w, r1, name, move |w| {
+        button(w, r1, name, move |w| {
             let mut s = w.peek(k1.sound).unwrap_or_default();
             s.mode = mode;
             w.set(k1.sound, s);
         });
-        let k2 = k.clone();
-        w.effect(move |w| {
-            let on = w.get(k2.sound).mode == mode;
-            w.set_visual(b, if on { Visual { fill: look::SELECTED, radius: 4.0, ..Visual::NONE } } else { Visual::NONE });
-        });
     }
     let (k3, cues) = (k.clone(), cx.cues.clone());
-    w.bound_label(body, LayoutStyle::default(), look::text(look::SMALL, INK), move |w| {
+    w.bound_label(body, LayoutStyle::default(), look::text(12.0, INK), move |w| {
         let s = w.get(k3.sound);
         match &cues {
             Some(cues) => {
@@ -358,7 +406,7 @@ fn sound_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     let r2 = look::row(w, body, 8.0);
     for (name, step) in [("Volume −", -10i32), ("Volume +", 10)] {
         let k4 = k.clone();
-        look::button(w, r2, name, move |w| {
+        button(w, r2, name, move |w| {
             let mut s = w.peek(k4.sound).unwrap_or_default();
             s.volume = (i32::from(s.volume) + step).clamp(0, 100) as u8;
             w.set(k4.sound, s);
@@ -366,7 +414,7 @@ fn sound_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     }
     // "Next voice" (TC86): the first press loads the voices, then each in turn.
     let (k5, cues) = (k.clone(), cx.cues.clone());
-    look::button(w, r2, "Next voice", move |w| {
+    button(w, r2, "Next voice", move |w| {
         let Some(cues) = &cues else { return w.set(err, Arc::from("Title speech is unavailable: no speech output is installed")) };
         let mut s = w.peek(k5.sound).unwrap_or_default();
         let next = cues.next_voice(w, &s.voice);
@@ -377,7 +425,7 @@ fn sound_tab(w: &mut World, body: NodeIdx, cx: &Rc<Ctx>) {
     });
     // "Test sound" (TC86): the current mode once, a blip when the sound is off.
     let (k6, cues) = (k.clone(), cx.cues.clone());
-    look::button(w, r2, "Test sound", move |w| {
+    button(w, r2, "Test sound", move |w| {
         let Some(cues) = &cues else { return w.set(err, Arc::from("Interface sound is unavailable: no sound output is installed")) };
         let s = w.peek(k6.sound).unwrap_or_default();
         cues.test(w, &s);

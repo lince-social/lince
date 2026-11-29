@@ -1,8 +1,14 @@
 use lince_content::{bus::MutationId, image::ImageFit, media::MediaSource, reactive::{RtExt, Signal},
-    rows::NodeIdx, runs::RunState, style::{LayoutStyle, Sizing, Visual}, vocab::ItemId, world::World};
+    rows::{NodeIdx, NodeKind}, runs::RunState, style::{LayoutStyle, Sizing, Visual}, vocab::ItemId, world::World};
 use lince_controls::look;
 use serde::{Deserialize, Serialize};
 use std::{rc::Rc, sync::Arc};
+
+/// The device choices' room, the previews' share of the width, and their black (a media node's
+/// backdrop, which no theme changes: the old `Color::BLACK`).
+const CHOICES_HEIGHT: f32 = 170.;
+const PREVIEW_SHARE: f32 = 0.47;
+const BACKDROP: u32 = 0xff000000;
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 pub enum Intent { Audio, Video, Screen, Join }
@@ -24,9 +30,66 @@ pub struct Controls {
     pub send: Arc<dyn Fn(Command) -> bool + Send + Sync>,
     pub devices: Vec<(String, Command)>, pub tiles: Vec<Tile>, pub participants: Vec<String>,
 }
-pub struct Panel { pub run: Signal<Option<MutationId>>, pub note: Signal<Arc<str>> }
+pub struct Panel { pub run: Signal<Option<MutationId>>, pub note: Signal<Arc<str>>, waiting: std::cell::RefCell<Vec<Command>> }
 impl Panel {
-    pub fn new(w: &mut World) -> Rc<Self> { Rc::new(Self { run: w.signal(None), note: w.signal("".into()) }) }
+    pub fn new(w: &mut World) -> Rc<Self> { Rc::new(Self { run: w.signal(None), note: w.signal("".into()), waiting: Default::default() }) }
+
+    /// The old "Local media test" under its frame (`communication::populate`): its 13 px note,
+    /// the sources row (with "Licenses and credits"), the stops and volumes, the 13 px status, the
+    /// device choices (at most 170 high), and the camera and screen previews side by side, each
+    /// 47 % of the width at 16 : 9 on black. A press opens the local preview when it is not open
+    /// yet; its command follows once the controls are there.
+    pub fn preview(self: &Rc<Self>, w: &mut World, body: NodeIdx, owner: ItemId) {
+        look::paragraph(w, body, look::SMALL, look::INK, "Choose a source to preview. Closing this panel stops capture.");
+        let controls = look::wrap_row(w, body);
+        let sources = [("Find devices", Command::Devices), ("Test video texture", Command::Pattern), ("Default microphone", Command::Mic(None)),
+            ("Default camera", Command::Camera("0".into())), ("Choose screen", Command::Screen(None)), ("System audio", Command::System), ("Test speakers", Command::Speaker(None))];
+        let stops = [("Stop microphone", Command::StopMic), ("Stop camera", Command::StopCamera), ("Stop screen", Command::StopScreen), ("Stop shared audio", Command::StopAudio),
+            ("Volume 0%", Command::Volume(0)), ("Volume 50%", Command::Volume(50)), ("Volume 100%", Command::Volume(100))];
+        for (label, command) in sources { let p = self.clone(); look::button(w, controls, label, move |w| p.ask(w, owner, command.clone())); }
+        let row = look::wrap_row(w, body);
+        for (label, command) in stops { let p = self.clone(); look::button(w, row, label, move |w| p.ask(w, owner, command.clone())); }
+        let (run, note) = (self.run, self.note);
+        look::status(w, body, "Media preview status", move |w| {
+            let said = w.get(run).and_then(|i| w.run_state(i)).and_then(|s| s.progress()?.note.clone()).unwrap_or_else(|| w.get(note));
+            if said.is_empty() { "Ready".into() } else { said }
+        });
+        let mut l = LayoutStyle::column().w(Sizing::Fill(1.)).scroll_y().gap(look::PANEL_GAP);
+        l.max[1] = CHOICES_HEIGHT;
+        let choices = w.node(body, NodeKind::Scroll, l, Visual::NONE);
+        let read = self.clone(); let use_it = self.clone();
+        look::keyed(w, choices, move |w| read.controls(w).map(|c| c.devices).unwrap_or_default(), move |w, parent, (label, command)| {
+            let p = use_it.clone(); let cmd = command.clone();
+            look::button(w, parent, label, move |w| p.send(w, cmd.clone()))
+        });
+        // The two previews: 47 % of the panel's width each, 16 : 9, at least 100 high.
+        let width = (w.item_size(owner)[0] - 2. * look::PANEL_PAD) * PREVIEW_SHARE;
+        let side = LayoutStyle::row().w(Sizing::Fill(PREVIEW_SHARE * 100.)).h(Sizing::Fixed((width * 9. / 16.).max(100.)));
+        let videos = look::wrap_row(w, body);
+        for (name, tile) in [("Camera preview", "Camera"), ("Screen preview", "Screen")] {
+            let screen = w.node(videos, NodeKind::Box, side, Visual { fill: BACKDROP, ..Visual::NONE });
+            look::tip(w, screen, name, false);
+            let read = self.clone();
+            look::keyed(w, screen, move |w| read.controls(w).map(|c| c.tiles.into_iter().filter(|t| t.name == tile).collect()).unwrap_or_default(), |w, parent, t: &Tile| {
+                w.media(parent, LayoutStyle::default().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)), Visual::NONE, &t.source, ImageFit::Contain)
+            });
+        }
+        crate::credits::credits(w, controls, body, crate::credits::COMMUNICATION);
+        // A command pressed before the preview's controls arrived goes once they are there.
+        let p = self.clone();
+        w.effect(move |w| {
+            let Some(api) = p.controls(w) else { return };
+            let waiting: Vec<Command> = p.waiting.borrow_mut().drain(..).collect();
+            for command in waiting { if !(api.send)(command) { w.untrack(|w| w.set(p.note, "Media controls are busy. Try again".into())); } }
+        });
+    }
+
+    /// Command `command` from the preview: sent now, or once the preview it opens is there.
+    fn ask(&self, w: &mut World, owner: ItemId, command: Command) {
+        if self.controls(w).is_some() { return self.send(w, command); }
+        self.waiting.borrow_mut().push(command);
+        self.start(w, owner, None);
+    }
 
     pub fn start(&self, w: &mut World, owner: ItemId, start: Option<Start>) {
         if w.get(self.run).is_some() { return; }

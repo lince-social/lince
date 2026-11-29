@@ -17,13 +17,11 @@ pub fn install(w: &mut World) {
 }
 pub fn declare(w: &mut World, item: ItemId, title: &str) {
     w.add_item(item, title, Rc::new(move |w, _, root| {
-        // The old panel: "Local media test" over its controls.
+        // The old panel: "Local media test" over its controls; a source pressed opens the preview.
         let root = lince_controls::look::frame(w, root, "Local media test");
         lince_controls::look::block_input(w, root);
         let panel = Panel::new(w);
-        let p = panel.clone();
-        lince_controls::look::button(w, root, "Open local media preview", move |w| p.start(w, item, None));
-        panel.show(w, root, true);
+        panel.preview(w, root, item);
         let run = panel.run;
         w.on_cleanup(move |w| if let Some(id) = w.peek(run).flatten() { w.forget_run(id); });
     }));

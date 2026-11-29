@@ -26,6 +26,28 @@ pub const VIDEO: &[Credit] = &[
     ("Tungstenite", "Tungstenite contributors", include_str!("../licenses/tungstenite-MIT.txt")),
 ];
 
+/// The Local media test's libraries, as the old one credited them (`communication::CREDITS`:
+/// the call stack's media, cryptography, capture and audio).
+pub const COMMUNICATION: &[Credit] = &[
+    ("str0m and RustCrypto media adapter", include_str!("../licenses/communication/str0m-crypto-NOTICE.txt"), include_str!("../licenses/communication/str0m-LICENSE.txt")),
+    ("Opus Rust", "restsend and the Opus contributors", include_str!("../licenses/communication/opus-rs-LICENSE.txt")),
+    ("Sonora audio processing", "Friedel Ziegelmayer and the WebRTC contributors", include_str!("../licenses/communication/sonora-LICENSE.txt")),
+    ("rav1e AV1 encoder", "The rav1e contributors", include_str!("../licenses/communication/rav1e-LICENSE.txt")),
+    ("rav1d AV1 decoder", "The rav1d and dav1d contributors", include_str!("../licenses/communication/rav1d-LICENSE.txt")),
+    ("scrcap screen capture", "kingwingfly and contributors", include_str!("../licenses/communication/scrcap-LICENSE.txt")),
+    ("TURN and STUN protocol", "Matthew Waters and contributors", include_str!("../licenses/communication/turn-client-LICENSE.txt")),
+    ("Rustls TLS", "The Rustls contributors", include_str!("../licenses/communication/rustls-LICENSE.txt")),
+    ("AWS-LC Rust bindings", "AWS Cryptography and contributors", include_str!("../licenses/communication/aws-lc-rs-LICENSE.txt")),
+    ("AWS-LC cryptography", "AWS Cryptography, BoringSSL, OpenSSL, and contributors", include_str!("../licenses/communication/aws-lc-LICENSE.txt")),
+    ("X11RB screen capture", "The X11RB contributors", include_str!("../licenses/communication/x11rb-LICENSE.txt")),
+    ("if-addrs interface discovery", "MaidSafe.net limited, messense, and contributors", include_str!("../licenses/communication/if-addrs-LICENSE.txt")),
+    ("Windows API bindings", "Microsoft and the windows-rs contributors", include_str!("../licenses/communication/windows-sys-LICENSE.txt")),
+    ("WebPKI root certificates", "The webpki-roots contributors and Mozilla", include_str!("../licenses/communication/webpki-roots-LICENSE.txt")),
+    ("flexaudio", "tubome / Studio Sadola", include_str!("../licenses/communication/flexaudio-LICENSE.txt")),
+    ("CPAL", "The CPAL contributors", include_str!("../licenses/communication/cpal-LICENSE.txt")),
+    ("nokhwa", "l1npengtul and contributors", include_str!("../licenses/communication/nokhwa-LICENSE.txt")),
+];
+
 /// The old cards' sizes: 16 px names, 14 px licences, the area at most 240 high.
 const NAME: f32 = 16.;
 const TEXT: f32 = 14.;

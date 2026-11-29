@@ -374,9 +374,12 @@ fn follow(w: &mut World, k: &Rc<Kept>) {
 
 /// The controls (DV2–DV9).
 fn controls(w: &mut World, col: NodeIdx, k: &Rc<Kept>) {
-    let row = controls_row(w, col);
+    // The address on a line of its own, its buttons under it (the old row wrapped them there; the
+    // gap between the lines is the old row's 4).
+    let lines = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     let initial = k.address.borrow().clone();
-    let address = look::input(w, row, LayoutStyle::default().w(Sizing::Fill(1.0)), "PDF or EPUB address", &initial, MAX_ADDRESS_CHARS);
+    let address = look::input(w, lines, LayoutStyle::default().w(Sizing::Fill(1.0)), "PDF or EPUB address", &initial, MAX_ADDRESS_CHARS);
+    let row = controls_row(w, lines);
     let k1 = k.clone();
     w.effect(move |w| {
         let t: Arc<str> = w.field_value(address).map(|(t, _)| t).unwrap_or_default();

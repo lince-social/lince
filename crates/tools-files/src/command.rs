@@ -38,6 +38,7 @@ const TERM_FG: u32 = rgba(220, 222, 228, 255);
 /// theme's).
 const TERM_BG: u32 = rgba(0, 0, 0, 255);
 const READY: &str = "Ready · removing this Castle keeps commands running";
+const FIND_HINT: &str = "Type a title or slug to find a saved Command. Enter opens the selected match. Create saves a new Command.";
 /// The old Castle's sizes: its notes (13 px) and status lines (12 px), its editors' text (the old
 /// text editor's 22 px) and their height (36), and the code face's 14 px.
 const NOTE: f32 = look::SMALL;
@@ -367,7 +368,8 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     // The old "Find or create a Command": its title, the Title, Slug and Shell script fields
     // (typing in the first two finds saved Commands), the matches, what to do, Create and Cancel.
     look::heading(w, parent, "Find or create a Command");
-    let content = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fill(1.0)).gap(8.0).scroll_y(), Visual::NONE);
+    // The fields take what they need (the old content shrank to fit), the words and buttons follow.
+    let content = w.node(parent, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.0)).h(Sizing::Fit).gap(8.0).scroll_y(), Visual::NONE);
     let caption = |w: &mut World, parent: NodeIdx, s: &str| {
         let col = look::stack(w, parent);
         look::label(w, col, NOTE, INK, s);
@@ -375,9 +377,10 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
     };
     let col = caption(w, content, "Title");
     let initial = k.find_text.borrow().clone();
-    let title = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), "Title", &initial, 256);
-    // The matches hang under the title while the title or the slug has the keyboard.
-    let list = w.node(col, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
+    // The title and, right under it, the matches while the title or the slug has the keyboard.
+    let pair = look::column(w, col, 0.0);
+    let title = look::input(w, pair, LayoutStyle::default().w(Sizing::Fill(1.0)), "Title", &initial, 256);
+    let list = w.node(pair, NodeKind::Box, LayoutStyle::column().w(Sizing::Fill(1.0)).gap(4.0), Visual::NONE);
     let col = caption(w, content, "Slug");
     let initial = k.find_slug.borrow().clone();
     let slug = look::input(w, col, LayoutStyle::default().w(Sizing::Fill(1.0)), "Slug", &initial, 256);
@@ -463,9 +466,13 @@ fn finder(w: &mut World, parent: NodeIdx, k: &Rc<Kept>) {
             }
         });
     }
-    look::paragraph(w, parent, NOTE, INK, "Type a title or slug to find a saved Command. Enter opens the selected match. Create saves a new Command.");
+    // What to do, until there is something else to say (the old form's status line).
     let k2 = k.clone();
-    status_line(w, parent, "Command status", move |w| w.get(k2.status));
+    let hint = w.bound_label(parent, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(NOTE, INK), move |w| {
+        let said = w.get(k2.status);
+        if &*said == READY { Arc::from(FIND_HINT) } else { said }
+    });
+    w.semantics(hint, Semantics { role: Role::Label, name: Some("Command status".into()), live: Some(Live::Polite), ..Default::default() });
     let row = look::row(w, parent, 8.0);
     let k1 = k.clone();
     look::button(w, row, "Create", move |w| create(w, &k1));

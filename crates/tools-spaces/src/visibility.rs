@@ -44,15 +44,16 @@ impl Number {
     }
 
     fn show(self: &Rc<Self>, w: &mut World, parent: NodeIdx, label: &str) {
-        look::label(w, parent, look::SMALL, look::MUTED, label);
+        look::label(w, parent, TEXT, look::INK, label);
         let n = look::input(
             w,
             parent,
-            LayoutStyle::default().w(Sizing::Fill(1.0)),
+            LayoutStyle::default().w(Sizing::Fill(1.0)).pad(4.0),
             label,
             &self.text.borrow(),
             32,
         );
+        w.set_visual(n, lince_content::style::Visual { fill: 0, border: look::EDGE, border_colour: look::ACCENT, radius: 0.0, shadow: None });
         self.input.set(Some(n));
         let this = self.clone();
         w.on_cleanup(move |w| {
@@ -291,27 +292,11 @@ impl Editor {
     pub fn builder(self: &Rc<Self>) -> Builder {
         let this = self.clone();
         Rc::new(move |w, _, parent| {
-            let page = w.node(
-                parent,
-                NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fill(1.0))
-                    .scroll_y()
-                    .pad(8.0)
-                    .gap(6.0),
-                Visual {
-                    fill: look::PANEL,
-                    ..Visual::NONE
-                },
-            );
-            look::label(w, page, 20.0, look::INK, "Visibility Castle");
-            look::paragraph(
-                w,
-                page,
-                look::BODY,
-                look::MUTED,
-                "Any matching inclusion allows access. Any matching exclusion denies it. Lower proximity means a closer Organ.",
+            let frame = crate::parts::sand_frame(w, parent, "Visibility Castle");
+            let page = w.node(frame, NodeKind::Scroll, look::column_layout().h(Sizing::Fill(1.0)).scroll_y().gap(8.0), Visual::NONE);
+            look::label(w, page, TEXT, look::INK, "Visibility");
+            look::paragraph(w, page, TEXT, look::INK,
+                "Any matching include allows access. Any matching exclusion denies it. Lower proximity means a closer Organ.",
             );
             let status = this.status;
             look::status(w, page, "Visibility status", move |w| w.get(status));
@@ -334,7 +319,7 @@ impl Editor {
         f: impl Fn(&Rc<Self>, &mut World) + 'static,
     ) {
         let editor = self.clone();
-        look::button(w, parent, label, move |w| {
+        button(w, parent, label, move |w| {
             if editor.pending.get().is_none() {
                 f(&editor, w);
             }
@@ -354,7 +339,7 @@ impl Editor {
         let current = page.get().min(last);
         page.set(current);
         if last != 0 {
-            let row = look::row(w, parent, 6.0);
+            let row = crate::parts::row(w, parent);
             for (label, next) in [
                 ("Previous choices", current.checked_sub(1)),
                 ("More choices", (current < last).then_some(current + 1)),
@@ -367,11 +352,7 @@ impl Editor {
                     });
                 }
             }
-            look::label(
-                w,
-                row,
-                look::SMALL,
-                look::MUTED,
+            look::label(w, row, TEXT, look::INK,
                 &format!("Page {} of {}", current + 1, last + 1),
             );
         }
@@ -390,7 +371,7 @@ impl Editor {
         });
         if let Some(ctx) = &ctx {
             if let Some(r) = ctx.records.iter().find(|r| r.uid == target.record_uid) {
-                look::label(w, page, look::BODY, look::INK, &r.label);
+                look::label(w, page, TEXT, look::INK, &format!("Record: {}", r.label));
             }
             if self.choosing_record.get() {
                 let range = self.choice_range(w, page, &self.record_page, ctx.records.len());
@@ -409,7 +390,7 @@ impl Editor {
                 }
             }
         }
-        let row = look::row(w, page, 4.0);
+        let row = crate::parts::row(w, page);
         for (data, label) in Data::ALL {
             let label = if target.data == data {
                 format!("✓ {label}")
@@ -420,29 +401,21 @@ impl Editor {
                 s.load(w, Target { data, ..s.target() })
             });
         }
-        look::paragraph(
-            w,
-            page,
-            look::SMALL,
-            look::MUTED,
+        look::paragraph(w, page, TEXT, look::INK,
             match target.data {
-                Data::Record => "Existing roles, grants and sync settings still apply.",
+                Data::Record => "These rules bound Record access and future sharing. Existing roles, grants, and sync settings still apply.",
                 Data::Place => {
-                    "Approximate access withholds exact Record replication and address text. Linked places require their own permission."
+                    "Choose an exact point or an approximate area for each inclusion. Approximate access withholds exact Record replication and address text. Linked places also require their own permission."
                 }
                 Data::LiveLocation => {
-                    "Live coordinates expire. Exclusions override named invitations. The controller retains exact access."
+                    "Live coordinates expire. Choose an exact point or an approximate area for each inclusion. Person and Organ exclusions override named invitations. The controller retains exact access."
                 }
             },
         );
         for (side, name) in ["Include", "Exclude"].into_iter().enumerate() {
-            look::label(w, page, 16.0, look::INK, &format!("{name} conditions"));
+            look::label(w, page, TEXT, look::INK, &format!("{name} conditions"));
             if self.rules[side].borrow().is_empty() {
-                look::label(
-                    w,
-                    page,
-                    look::BODY,
-                    look::MUTED,
+                look::label(w, page, TEXT, look::INK,
                     if side == 0 {
                         "No additional Organ access"
                     } else {
@@ -497,18 +470,10 @@ impl Editor {
             w.notify(s.redraw.id);
         });
         if self.credits.get() {
-            look::label(
-                w,
-                page,
-                look::SMALL,
-                look::INK,
+            look::label(w, page, TEXT, look::INK,
                 "Accessibility · AccessKit contributors · MIT",
             );
-            look::paragraph(
-                w,
-                page,
-                look::SMALL,
-                look::INK,
+            look::paragraph(w, page, TEXT, look::INK,
                 lince_content::access::ACCESSKIT_NOTICE,
             );
         }
@@ -523,11 +488,7 @@ impl Editor {
         rule: &Rc<Draft>,
         ctx: Option<&Context>,
     ) {
-        look::label(
-            w,
-            page,
-            look::BODY,
-            look::INK,
+        look::label(w, page, TEXT, look::INK,
             &format!("Condition {} · all selected criteria must match", index + 1),
         );
         let scope = if !rule.organs.borrow().is_empty() {
@@ -537,7 +498,7 @@ impl Editor {
         } else {
             "Selected Persons on their authenticated devices"
         };
-        look::label(w, page, look::SMALL, look::MUTED, scope);
+        look::label(w, page, TEXT, look::INK, scope);
         self.button(
             w,
             page,
@@ -598,7 +559,7 @@ impl Editor {
                         },
                     );
                 } else if selected {
-                    look::label(w, page, look::SMALL, look::INK, &label);
+                    look::label(w, page, TEXT, look::INK, &label);
                 }
             }
         }
@@ -659,14 +620,14 @@ impl Editor {
 
 /// Contextual entry points from the Record, location and transfer tools.
 pub fn record_controls(w: &mut World, parent: NodeIdx, uid: String, open: fn(&mut World, Target)) {
-    let row = look::row(w, parent, 4.0);
+    let row = crate::parts::row(w, parent);
     for (data, label) in [
         (Data::Record, "Record visibility"),
         (Data::Place, "Saved place visibility"),
         (Data::LiveLocation, "Live location visibility"),
     ] {
         let record_uid = uid.clone();
-        look::button(w, row, label, move |w| {
+        button(w, row, label, move |w| {
             open(
                 w,
                 Target {
@@ -676,4 +637,12 @@ pub fn record_controls(w: &mut World, parent: NodeIdx, uid: String, open: fn(&mu
             )
         });
     }
+}
+
+/// The panel's text size.
+const TEXT: f32 = 15.0;
+
+/// A button of the panel: the accent border, 6 padding, at least 36 high, its 15 px label.
+fn button(w: &mut World, parent: NodeIdx, label: &str, f: impl Fn(&mut World) + 'static) -> NodeIdx {
+    crate::parts::styled_button(w, parent, label, false, TEXT, [6.0, 6.0], 36.0, f)
 }

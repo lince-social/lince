@@ -62,15 +62,8 @@ impl Input {
     }
 
     fn show(self: &Rc<Self>, w: &mut World, parent: NodeIdx, label: Tr, max: usize) {
-        look::label(w, parent, look::SMALL, look::MUTED, look::tr(label));
-        let n = look::input(
-            w,
-            parent,
-            LayoutStyle::default().w(Sizing::Fill(1.0)),
-            look::tr(label),
-            &self.text.borrow(),
-            max,
-        );
+        let text = self.text.borrow().clone();
+        let n = crate::parts::field(w, parent, look::tr(label), &text, max);
         self.node.set(Some(n));
         let input = self.clone();
         w.on_cleanup(move |w| {
@@ -252,7 +245,7 @@ impl Panel {
         f: impl Fn(&Rc<Self>, &mut World) -> Result<Request, &'static str> + 'static,
     ) {
         let this = self.clone();
-        look::button(w, parent, label, move |w| match f(&this, w) {
+        crate::parts::button(w, parent, label, false, move |w| match f(&this, w) {
             Ok(request) => this.request(w, request),
             Err(error) => {
                 w.set(this.status, error.into());
@@ -261,7 +254,7 @@ impl Panel {
     }
 
     fn cell(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Snapshot) {
-        look::label(w, body, look::BODY, look::INK, look::tr(Tr::LocalIdentity));
+        look::label(w, body, 16.0, look::INK, look::tr(Tr::LocalIdentity));
         self.field(Field::Name).show(w, body, Tr::Name, 160);
         self.field(Field::Address)
             .show(w, body, Tr::DescriptiveAddress, 2048);
@@ -271,12 +264,12 @@ impl Panel {
                 address: s.field(Field::Address).value(w),
             })
         });
-        look::label(w, body, look::BODY, look::INK, look::tr(Tr::InterfaceLanguage));
+        look::label(w, body, 16.0, look::INK, look::tr(Tr::InterfaceLanguage));
         let active = w.language();
         let current = format!("{} · {}", look::tr(Tr::ActiveLanguage), active.name());
-        look::paragraph(w, body, look::BODY, look::INK, &current);
+        look::paragraph(w, body, crate::parts::CAPTION, look::INK, &current);
         let selected = Language::from_tag(&snapshot.language);
-        let row = look::row(w, body, 4.0);
+        let row = crate::parts::row(w, body);
         for lang in Language::ALL {
             let label = if selected == Some(lang) { format!("✓ {}", lang.name()) } else { lang.name().to_owned() };
             self.button(w, row, &label, move |_, _| {
@@ -285,13 +278,13 @@ impl Panel {
                 })
             });
         }
-        look::paragraph(w, body, look::SMALL, look::MUTED, look::tr(Tr::IthkuilFallback));
+        look::paragraph(w, body, crate::parts::CAPTION, look::INK, look::tr(Tr::IthkuilFallback));
     }
 
     fn discovery(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Snapshot) {
-        look::paragraph(w, body, look::SMALL, look::MUTED, look::tr(Tr::DiscoveryHelp));
+        look::paragraph(w, body, crate::parts::CAPTION, look::INK, look::tr(Tr::DiscoveryHelp));
         self.button(w, body, look::tr(Tr::FindLan), |_, _| Ok(Request::FindLan));
-        look::paragraph(w, body, look::SMALL, look::MUTED, look::tr(Tr::LanDuration));
+        look::paragraph(w, body, crate::parts::CAPTION, look::INK, look::tr(Tr::LanDuration));
         let captions = [
             Tr::AdvertiseLan,
             Tr::InternetReachability,
@@ -309,7 +302,7 @@ impl Panel {
                     look::tr(Tr::Off)
                 }
             );
-            look::button(w, body, &label, move |w| {
+            crate::parts::button(w, body, &label, false, move |w| {
                 let mut v = this.discovery.get();
                 v[i] = !v[i];
                 this.discovery.set(v);
@@ -330,11 +323,7 @@ impl Panel {
                 relays: s.field(Field::Relays).value(w),
             })
         });
-        look::paragraph(
-            w,
-            body,
-            look::SMALL,
-            look::MUTED,
+        look::paragraph(w, body, crate::parts::CAPTION, look::INK,
             look::tr(Tr::DiscoveryRestartHelp),
         );
         self.field(Field::Port).show(w, body, Tr::PeerPort, 5);
@@ -348,7 +337,7 @@ impl Panel {
                     .map_err(|_| "Enter a port between 0 and 65535")?,
             })
         });
-        look::paragraph(w, body, look::SMALL, look::INK, &snapshot.network);
+        look::paragraph(w, body, crate::parts::CAPTION, look::INK, &snapshot.network);
     }
 
     fn storage(self: &Rc<Self>, w: &mut World, body: NodeIdx, storage: &model::Storage) {
@@ -377,7 +366,7 @@ impl Panel {
             storage.database as f64 / MIB as f64,
             storage.quarantine as f64 / MIB as f64
         );
-        look::paragraph(w, body, look::BODY, look::INK, &usage);
+        look::paragraph(w, body, crate::parts::CAPTION, look::INK, &usage);
     }
 
     fn contacts(self: &Rc<Self>, w: &mut World, body: NodeIdx, snapshot: &Arc<Snapshot>) {
@@ -385,11 +374,7 @@ impl Panel {
             look::label(w, body, look::BODY, look::INK, look::tr(Tr::NoContacts));
             return;
         }
-        look::paragraph(
-            w,
-            body,
-            look::SMALL,
-            look::MUTED,
+        look::paragraph(w, body, crate::parts::CAPTION, look::INK,
             look::tr(Tr::SelectContactHelp),
         );
         const PER_PAGE: usize = 20;
@@ -397,24 +382,20 @@ impl Panel {
         let current = self.contact_page.get().min(last);
         self.contact_page.set(current);
         if last > 0 {
-            let row = look::row(w, body, 4.0);
+            let row = crate::parts::row(w, body);
             for (label, page) in [
                 (Tr::Previous, current.checked_sub(1)),
                 (Tr::Next, (current < last).then_some(current + 1)),
             ] {
                 if let Some(page) = page {
                     let panel = self.clone();
-                    look::button(w, row, look::tr(label), move |w| {
+                    crate::parts::button(w, row, look::tr(label), false, move |w| {
                         panel.contact_page.set(page);
                         w.notify(panel.redraw.id);
                     });
                 }
             }
-            look::label(
-                w,
-                row,
-                look::SMALL,
-                look::MUTED,
+            look::label(w, row, crate::parts::CAPTION, look::INK,
                 &format!("{} / {}", current + 1, last + 1),
             );
         }
@@ -426,7 +407,7 @@ impl Panel {
             .take(PER_PAGE)
         {
             let (this, list) = (self.clone(), snapshot.clone());
-            look::button(w, body, &contact.name, move |w| {
+            crate::parts::button(w, body, &contact.name, false, move |w| {
                 this.select(w, &list.contacts[i]);
                 w.notify(this.redraw.id);
             });
@@ -438,7 +419,7 @@ impl Panel {
             .find(|c| self.selected.borrow().as_ref() == Some(&c.uid))
             .map_or("", |c| c.name.as_str());
         look::label(w, body, look::BODY, look::INK, name);
-        let row = look::row(w, body, 4.0);
+        let row = crate::parts::row(w, body);
         for (tag, tr) in [
             ("unknown", Tr::Unknown),
             ("known", Tr::Known),
@@ -446,7 +427,7 @@ impl Panel {
         ] {
             let this = self.clone();
             let label = format!("{}{}", if tag == trust { "✓ " } else { "" }, look::tr(tr));
-            look::button(w, row, &label, move |w| {
+            crate::parts::button(w, row, &label, false, move |w| {
                 this.trust.replace(tag.into());
                 w.notify(this.redraw.id);
             });
@@ -474,22 +455,10 @@ impl Panel {
     pub fn builder(self: &Rc<Self>) -> Builder {
         let panel = self.clone();
         Rc::new(move |w, _, root| {
-            let body = w.node(
-                root,
-                NodeKind::Scroll,
-                LayoutStyle::column()
-                    .w(Sizing::Fill(1.0))
-                    .h(Sizing::Fill(1.0))
-                    .scroll_y()
-                    .gap(6.0)
-                    .pad(8.0),
-                Visual {
-                    fill: look::PANEL,
-                    ..Visual::NONE
-                },
-            );
-            look::label(w, body, 20.0, look::INK, look::tr(Tr::Configuration));
-            let row = look::row(w, body, 4.0);
+            // The panel as it was: the title, the pages' row and the status stay; the page scrolls.
+            let frame = crate::parts::sand_frame(w, root, look::tr(Tr::Configuration));
+            let row = crate::parts::row(w, frame);
+            // "Refresh" also reconnects this Cell if its connection stopped (its old tip).
             for (page, tr) in [
                 (Page::Cell, Tr::Cell),
                 (Page::Discovery, Tr::Discovery),
@@ -497,21 +466,23 @@ impl Panel {
                 (Page::Contacts, Tr::Contacts),
             ] {
                 let sig = panel.page;
-                look::button(w, row, look::tr(tr), move |w| {
+                crate::parts::button(w, row, look::tr(tr), false, move |w| {
                     w.set(sig, page);
                 });
             }
+            panel.button(w, row, look::tr(Tr::Refresh), |_, _| Ok(Request::Refresh));
             if w.ext::<lince_tool_hosts::MapSettings>().is_some() {
                 let sig = panel.page;
-                look::button(w, row, "Map settings", move |w| w.set(sig, Page::Map));
+                crate::parts::button(w, row, "Map Settings", false, move |w| w.set(sig, Page::Map));
             }
             if w.ext::<lince_tool_hosts::FioteAppearance>().is_some() {
                 let sig = panel.page;
-                look::button(w, row, "Fiote appearance", move |w| w.set(sig, Page::Fiote));
+                crate::parts::button(w, row, "Fiote appearance", false, move |w| w.set(sig, Page::Fiote));
             }
-            panel.button(w, row, look::tr(Tr::Refresh), |_, _| Ok(Request::Refresh));
             let status = panel.status;
-            look::status(w, body, look::tr(Tr::Configuration), move |w| w.get(status));
+            let n = w.bound_label(frame, LayoutStyle::default().w(Sizing::Fill(1.0)), look::text(13.0, look::INK), move |w| w.get(status));
+            let body = w.node(frame, NodeKind::Scroll, look::column_layout().h(Sizing::Fill(1.0)).scroll_y().gap(8.0), Visual::NONE);
+            w.semantics(n, lince_content::rows::Semantics { role: lince_content::rows::Role::Label, name: Some(look::tr(Tr::Configuration).into()), live: Some(lince_content::rows::Live::Polite), ..Default::default() });
             let this = panel.clone();
             w.effect(move |w| {
                 let page = w.get(this.page);

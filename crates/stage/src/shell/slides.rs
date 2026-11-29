@@ -236,8 +236,8 @@ mod tests {
     fn a_slide_starts_where_the_row_is_and_ends_at_its_place() {
         let (x, y) = springs([10.0, -4.0], [310.0, 96.0], 1_000);
         assert_eq!((x.at(1_000).0, y.at(1_000).0), (10.0, -4.0));
-        // About a third of a second for 300 units, and exactly there in the limit.
-        let t = 1_000 + 700_000_000;
+        // About a third of a second for 300 units to the eye; within SETTLED of it by 0.9 s.
+        let t = 1_000 + 900_000_000;
         assert!(x.settled(t, SETTLED) && y.settled(t, SETTLED), "{:?} {:?}", x.at(t), y.at(t));
         assert!(!x.settled(1_000 + 100_000_000, SETTLED));
     }

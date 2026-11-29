@@ -23,8 +23,8 @@ use lince_wire::UiEvent;
 use lince_wire::screen::command;
 
 /// The rectangle among `rects` (x, y, w, h) that lies from `from` in direction `dir`: its middle
-/// in that half-plane, the one nearest along the direction with the distance across counting
-/// twice; ties to the lower index.
+/// in that quarter (no further across than along), the one nearest along the direction with the
+/// distance across counting twice; ties to the lower index.
 pub(crate) fn towards(rects: &[[f64; 4]], from: usize, dir: [i32; 2]) -> Option<usize> {
     let mid = |r: &[f64; 4]| [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5];
     let at = mid(rects.get(from)?);
@@ -36,8 +36,9 @@ pub(crate) fn towards(rects: &[[f64; 4]], from: usize, dir: [i32; 2]) -> Option<
         .filter_map(|(k, r)| {
             let m = mid(r);
             let (vx, vy) = (m[0] - at[0], m[1] - at[1]);
-            let along = vx * dx + vy * dy;
-            (along > 0.5).then_some((k, along + 2.0 * (vx * dy - vy * dx).abs()))
+            let (along, across) = (vx * dx + vy * dy, (vx * dy - vy * dx).abs());
+            // More that way than across: a taller monitor beside this one is not below it.
+            (along > 0.5 && along >= across).then_some((k, along + 2.0 * across))
         })
         .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
         .map(|(k, _)| k)

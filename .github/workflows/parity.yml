@@ -91,6 +91,10 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers vulkan-tools
+          # Ubuntu 24.04 confines unprivileged user namespaces with AppArmor; the tests that take
+          # a capability inside one (crates/interface/tests/children.rs) need them as on any other
+          # Linux.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           icd=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -n1)
           test -n "$icd"
           # Warnings are reported in the summary, not turned into build failures, so a warning
@@ -183,7 +187,8 @@ jobs:
               [ "${PIPESTATUS[0]}" = 0 ] || status=1
             done
           fi
-          exit "$status"
+          echo "cargo test exit status: $status"
+          echo "$status" > target/parity/test.status
 
       - name: Summarize
         id: summary
@@ -208,10 +213,12 @@ jobs:
           environment_pattern = re.compile(
               r"(?i)(no (suitable |compatible )?(gpu |vulkan )?adapter|adapter not found|"
               r"ERROR_INITIALIZATION_FAILED|ERROR_INCOMPATIBLE_DRIVER|no vulkan|failed to (create|load) (a )?vulkan|"
-              r"WAYLAND_DISPLAY|\bDISPLAY\b|wayland|x11|xcb|libseat|\bseat\b|logind|/dev/dri|/dev/input|"
+              r"WAYLAND_DISPLAY|wayland|\bx11\b|\bxcb\b|libseat|\bseat\b|logind|/dev/dri|/dev/input|"
               r"drm master|\balsa\b|pulseaudio|pipewire|no (audio|output|input) device|camera|/dev/video|v4l|"
               r"dbus|org\.freedesktop|XDG_RUNTIME_DIR|udev)"
           )
+
+          display_pattern = re.compile(r"\bDISPLAY\b")
 
           def package_name(package_id):
               if "#" in package_id:
@@ -268,20 +275,24 @@ jobs:
           if test_log.exists():
               lines = test_log.read_text(errors="replace").splitlines()
               current = ("?", "?")
-              finished = True
+              section_start = 0
+              section_failed = False
               blocks = {}
               index = 0
               while index < len(lines):
                   line = lines[index]
                   running = re.match(r"^\s+Running (.+?) \((\S+)\)\s*$", line)
                   doc = re.match(r"^\s+Doc-tests (\S+)\s*$", line)
+                  if running or doc:
+                      section_start = index
+                      section_failed = False
                   if running:
                       binary = os.path.basename(running.group(2))
-                      current = executables.get(binary, (binary.rsplit("-", 1)[0], running.group(1)))
-                      finished = False
+                      layout = re.search(r"/build/([^/]+)/[0-9a-f]+/out/", running.group(2))
+                      fallback = layout.group(1) if layout else binary.rsplit("-", 1)[0]
+                      current = (executables.get(binary, (fallback,))[0], running.group(1))
                   elif doc:
                       current = (doc.group(1).replace("_", "-"), "doc-tests")
-                      finished = False
                   header = re.match(r"^---- (.+?) stdout ----$", line)
                   if header:
                       body = []
@@ -297,10 +308,10 @@ jobs:
                       counts["passed"] += int(result.group(1))
                       counts["failed"] += int(result.group(2))
                       counts["ignored"] += int(result.group(3))
-                      finished = True
                   failed = re.match(r"^test (.+?) \.\.\. FAILED$", line)
                   if failed:
                       failures.append({"package": current[0], "target": current[1], "test": failed.group(1)})
+                      section_failed = True
                   crashed = re.match(r"^error: test failed, to rerun pass `(.+?)`", line)
                   if crashed:
                       cause = ""
@@ -309,8 +320,14 @@ jobs:
                               cause = re.sub(r"^.*` \(", "(", following.strip())
                       if cause and "exit status: 101" not in cause:
                           crashes.append({"package": current[0], "target": current[1], "rerun": crashed.group(1), "cause": cause})
+                      elif not section_failed:
+                          # A target without libtest (harness = false) panicked: the whole target fails.
+                          body = lines[section_start + 1:index]
+                          name = "(whole target " + crashed.group(1).split()[-1] + ")"
+                          failures.append({"package": current[0], "target": current[1], "test": name})
+                          blocks[(current, name)] = body
                   index += 1
-              if not finished:
+              if not (out / "test.status").exists():
                   incomplete = {"package": current[0], "target": current[1]}
               for failure in failures:
                   body = blocks.get(((failure["package"], failure["target"]), failure["test"]), [])
@@ -325,15 +342,18 @@ jobs:
                   if not message:
                       message = next((t.strip() for t in body if t.strip()), "")
                   failure["message"] = message[:300]
-                  text = "\n".join(body)
+                  text = "\n".join(t for t in body if "RUST_BACKTRACE" not in t)
                   name = failure["test"]
                   if name in known or f'{failure["package"]}::{name}' in known:
                       failure["environment"] = "known"
                   else:
-                      found = environment_pattern.search(text)
+                      found = environment_pattern.search(text) or display_pattern.search(text)
                       failure["environment"] = ("possible: " + found.group(0)) if found else None
 
           code_failures = [f for f in failures if not f["environment"]]
+          status_file = out / "test.status"
+          test_status = int(status_file.read_text().strip() or 0) if status_file.exists() else None
+          unexplained = bool(test_status) and not (failures or crashes or incomplete)
           summary = {
               "group": group,
               "kind": os.environ["KIND"],
@@ -346,6 +366,8 @@ jobs:
               "compile_errors": compile_errors,
               "failed_crates": crates,
               "warnings": warnings,
+              "test_status": test_status,
+              "unexplained": unexplained,
           }
           (out / "summary.json").write_text(json.dumps(summary, indent=2))
 
@@ -379,10 +401,13 @@ jobs:
           if incomplete:
               md.append(f"### Incomplete: the log ends inside `{incomplete['package']}` `{incomplete['target']}` (timeout or hang)")
               md.append("")
+          if unexplained:
+              md.append(f"### cargo test exited {test_status} without a parsed failure: see test.log")
+              md.append("")
           (out / "summary.md").write_text("\n".join(md) + "\n")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as handle:
               handle.write("\n".join(md) + "\n")
-          verdict = "fail" if (code_failures or crates or crashes or incomplete or summary["build"] != "success") else "pass"
+          verdict = "fail" if (code_failures or crates or crashes or incomplete or unexplained or summary["build"] != "success") else "pass"
           with open(os.environ["GITHUB_OUTPUT"], "a") as handle:
               handle.write(f"verdict={verdict}\n")
           PYTHON
@@ -440,6 +465,8 @@ jobs:
                   by_crate.setdefault(c.split(" ")[0], []).append(f"did not compile ({c})")
               for c in s["crashes"]:
                   by_crate.setdefault(c["package"], []).append(f"`{c['rerun']}` crashed {c['cause']}")
+              if s.get("unexplained"):
+                  by_crate.setdefault(s["group"], []).append(f"cargo test exited {s['test_status']} without a parsed failure")
               if s["incomplete"]:
                   by_crate.setdefault(s["incomplete"]["package"], []).append(f"incomplete in `{s['incomplete']['target']}` (timeout or hang)")
           md.append("")

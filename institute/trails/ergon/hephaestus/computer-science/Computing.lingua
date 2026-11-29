@@ -121,14 +121,20 @@ Import "../inquiry/reproducible-computation/foundations/Files-paths-and-processe
 Import "../Hephaestus.lingua"
 Import "core/Representations-procedures-and-computational-evidence.lingua"
 
-Computing — representation, algorithms and working systems (@computing-map: 0, is #chapter, #hephaestus-core "core/Representations-procedures-and-computational-evidence.lingua#r_0D60F81B61A757D44B6977320D", #contains "foundations-of-computer-science/Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE", #contains "algorithms-and-data-structures/Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5", #contains "programming-languages-and-implementation/Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT", #contains "software-engineering-architecture-and-lifecycle/Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0", #contains "operating-systems-and-systems-programming/Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65", #contains "distributed-systems-and-cloud-computing/Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX", #contains "databases-and-data-engineering/Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY", #contains "computer-networks-and-internet-systems/Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C", #contains "cybersecurity-and-privacy-engineering/Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS", #contains "artificial-intelligence/Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB", #contains "machine-learning-and-predictive-modelling/Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ", #contains "language-and-speech-technology/Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ", #contains "computer-vision-and-image-analysis/Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6", #contains "computer-graphics-and-interactive-simulation/Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS", #contains "humancomputer-interaction-and-accessibility/Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S", #contains "scientific-computing-and-high-performance-computing/Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR", #contains "embedded-and-real-time-systems/Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N", #contains "semiconductor-devices-and-fabrication/Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE", #contains "integrated-circuit-design-and-microelectronics/Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6", #contains "signals-sensing-and-instrumentation-technology/Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0", #contains "data-storage-and-archival-technology/Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39", #contains "quantum-and-emerging-computing-technologies/Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B") { r_02FE84C805C79A9D396F478641
-Computing studies representations and effective procedures, their mathematical limits, and the systems that execute, connect and maintain them. Start with an understandable procedure on explicit data; connect its correctness to the machines, software and institutions that make it useful.
+Computing — representation, algorithms and working systems (@computing-map: 0, is #chapter, #computing-study @computing-intro-cs, #hephaestus-core "core/Representations-procedures-and-computational-evidence.lingua#r_0D60F81B61A757D44B6977320D", #contains "foundations-of-computer-science/Foundations-of-computer-science.lingua#r_611M1VR3BXR6Y7XBC4J4HZ71SE", #contains "algorithms-and-data-structures/Algorithms-and-data-structures.lingua#r_28TSMEZQJCBACYC5VRD4G8T2Q5", #contains "programming-languages-and-implementation/Programming-languages-and-implementation.lingua#r_6KBB90GBE4TN7WZ6KA1QRC63DT", #contains "software-engineering-architecture-and-lifecycle/Software-engineering-architecture-and-lifecycle.lingua#r_516ZNCKQAQ6HCTPD77HDPJB1F0", #contains "operating-systems-and-systems-programming/Operating-systems-and-systems-programming.lingua#r_3P147C4AXPCMBSYEXYR6NWPE65", #contains "distributed-systems-and-cloud-computing/Distributed-systems-and-cloud-computing.lingua#r_6KXN2YDFKMTV3CW8F54913HBBX", #contains "databases-and-data-engineering/Databases-and-data-engineering.lingua#r_428TBJA2PFXPKDN9XK3XWVYQKY", #contains "computer-networks-and-internet-systems/Computer-networks-and-Internet-systems.lingua#r_2K6ZF7JJMGP7WY3X5M0D2CGW3C", #contains "cybersecurity-and-privacy-engineering/Cybersecurity-and-privacy-engineering.lingua#r_0G3AP7Y3TXS1JVAS5TVMB5PBZS", #contains "artificial-intelligence/Artificial-intelligence.lingua#r_035ZN8G6THPK3Y7DSGDKX5D9MB", #contains "machine-learning-and-predictive-modelling/Machine-learning-and-predictive-modelling.lingua#r_6CRA0TSQ7ADSRC37M7MW5RFGPQ", #contains "language-and-speech-technology/Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ", #contains "computer-vision-and-image-analysis/Computer-vision-and-image-analysis.lingua#r_44M89FHXSVFM13CRPP8A5WV5D6", #contains "computer-graphics-and-interactive-simulation/Computer-graphics-and-interactive-simulation.lingua#r_2Y8AVZN5JWXF5Z35T4T8GE95RS", #contains "humancomputer-interaction-and-accessibility/Humancomputer-interaction-and-accessibility.lingua#r_2R0W9QE27GX3A4YV9KMETSAE7S", #contains "scientific-computing-and-high-performance-computing/Scientific-computing-and-high-performance-computing.lingua#r_78QX0AN6QCZWYCSY0TTM8KW9JR", #contains "embedded-and-real-time-systems/Embedded-and-real-time-systems.lingua#r_686WH7Q179XZ0P3NBEJ40YZX6N", #contains "semiconductor-devices-and-fabrication/Semiconductor-devices-and-fabrication.lingua#r_5Z0MECR6DMSTA757AAH0V2WQSE", #contains "integrated-circuit-design-and-microelectronics/Integrated-circuit-design-and-microelectronics.lingua#r_6ZNC59Y0KP5NAK9PNFHF6WQPW6", #contains "signals-sensing-and-instrumentation-technology/Signals-sensing-and-instrumentation-technology.lingua#r_19JV4PDAHEP4S7V7HT6393KJQ0", #contains "data-storage-and-archival-technology/Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39", #contains "quantum-and-emerging-computing-technologies/Quantum-and-emerging-computing-technologies.lingua#r_5Y4E9K079P2KGYT8D1731EZ10B") { r_02FE84C805C79A9D396F478641
+Computing studies representations and effective procedures, their mathematical limits, and the systems that execute, connect and maintain them.
+
+**Start the Computer Science trail.** The study route follows the [Open Source Society University Computer Science curriculum](https://github.com/ossu/computer-science#curriculum). Begin with [Intro CS](Computing.lingua#r_0988F9C7E7F0C907687453F206), then work through the eight Core CS stages in OSSU’s order. Start with programming, math and tools, then move through systems, theory, security, applications and ethics. Once the core is complete, choose [Advanced CS electives](Computing.lingua#r_06FCB24EB3E626A078E490DD2C) that support your interests and finish with a [final project](Computing.lingua#r_082970A5E0AA9EF174E6C25617).
+
+Use the linked courses and their assignments as your primary study materials. Each stage points to the next one, with selected Lince investigations for additional practice. Complete the required Core CS courses, skipping only material you already know. Core math can run alongside the early programming courses as your preparation allows. Check the course prerequisites before moving ahead.
+
+**Hephaestus shared foundations**
 
 The major branches include foundations and algorithms; programming and software construction; architecture and operating systems; data and networks; interaction and intelligent systems; and scientific, embedded and emerging computation. Electronic devices and fabrication connect to physics, materials and engineering without making those full disciplines prerequisites for a first program.
 
-[Reproducible computational work](../inquiry/reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ) already provides shared introductory programming and advanced investigation. [Basic electronics](Basic Eletronics.lingua) supplies an existing hardware entrance. This new area entrance and first lesson do not complete the twenty-two pending computing subjects.
+[Reproducible computational work](../inquiry/reproducible-computation/Reproducible-computation.lingua#r_78FWWJDCV0ZGG7VYSPRCWN56DQ) provides shared introductory programming and advanced investigation. [Basic electronics](Basic Eletronics.lingua) supplies a hardware entrance.
 
-**Begin the shared area core:** [Begin with representations, procedures and computational evidence](core/Representations-procedures-and-computational-evidence.lingua#r_0D60F81B61A757D44B6977320D).
+**For the six-area Hephaestus route**, begin with [representations, procedures and computational evidence](core/Representations-procedures-and-computational-evidence.lingua#r_0D60F81B61A757D44B6977320D).
 
 The area core is being developed across Hephaestus before further specialist extensions. Existing deeper trails remain available for reference; completing one does not complete this broader area.
 
@@ -429,3 +435,118 @@ First foundation blocks are now authored in four of the six areas. Broad cores c
 
 This route explains what is required to keep useful computing and communications available. It joins energy resources, generation, grids, storage, components, computers, networks, facilities, software, and maintenance, following dependencies from physical supply to the digital tools that support other Ergon work.
 } r_02FE84C805C79A9D396F478641
+
+Intro CS (@computing-intro-cs: 0, is #chapter, #computing-study @computing-core-programming) { r_0988F9C7E7F0C907687453F206
+Start with [MIT's Introduction to Computer Science and Programming using Python](https://cs.ossu.dev/coursepages/intro-cs/). OSSU's course page gives the lecture and problem-set sequence. Use the exercises to practise tracing code, breaking a problem into functions and testing a solution on inputs you can check by hand. If you need to brush up on algebra, use [OSSU's precollege math materials](https://ossu.dev/precollege-math).
+
+For extra practice, [investigate a stock trace](core/Investigate-a-stock-trace-with-independent-computational-evidence.lingua#r_06AE2B0429294B062E80CC37F6) and check the output by a second method.
+
+Once you can write and test small Python programs, continue to [Core programming](Computing.lingua#r_0CDC40AA73274B8DAC4095C8E2) to learn how to design larger ones.
+} r_0988F9C7E7F0C907687453F206
+
+Core programming (@computing-core-programming: 0, is #chapter, #computing-study @computing-core-math) { r_0CDC40AA73274B8DAC4095C8E2
+Use this sequence to move from designing individual functions to designing programs with several interacting parts.
+
+1. [Systematic Program Design](https://cs.ossu.dev/coursepages/spd/) develops a design process grounded in data definitions, examples and tests.
+2. [Class-based Program Design](https://cs.ossu.dev/coursepages/class-based/) applies that process to classes and objects.
+3. [Programming Languages](https://courses.cs.washington.edu/courses/cse341/19sp/#lectures) compares how languages express abstraction and organize programs.
+4. [Object-Oriented Design](https://course.ccs.neu.edu/cs3500f19/) gives you practice designing and testing parts that work together.
+5. [Software Architecture](https://www.coursera.org/learn/software-architecture) takes those design decisions to the scale of an application.
+
+For extra practice, [relate concrete representations to abstract values and invariants](core/Relate-concrete-representations-to-abstract-values-and-invariants.lingua#r_004B8AEF7722C03E763F0A6783).
+
+Continue to [Core math](Computing.lingua#r_080E4006CAC149ADCCF98E4A60) to develop the proof and counting techniques you will use in algorithms.
+} r_0CDC40AA73274B8DAC4095C8E2
+
+Core math (@computing-core-math: 0, is #chapter, #computing-study @computing-cs-tools) { r_080E4006CAC149ADCCF98E4A60
+Build on algebra, geometry and precalculus with MIT's three-part calculus sequence. Then use discrete mathematics to reason about programs and algorithms.
+
+1. [Calculus 1A — Differentiation](https://openlearninglibrary.mit.edu/courses/course-v1:MITx+18.01.1x+2T2019/about)
+2. [Calculus 1B — Integration](https://openlearninglibrary.mit.edu/courses/course-v1:MITx+18.01.2x+3T2019/about)
+3. [Calculus 1C — Coordinate Systems and Infinite Series](https://openlearninglibrary.mit.edu/courses/course-v1:MITx+18.01.3x+1T2020/about)
+4. [Mathematics for Computer Science](https://openlearninglibrary.mit.edu/courses/course-v1:OCW+6.042J+2T2019/about)
+
+OSSU also lists [MIT OpenCourseWare's single-variable calculus course](https://ocw.mit.edu/courses/mathematics/18-01sc-single-variable-calculus-fall-2010/index.htm) for the three calculus parts and [an OpenCourseWare edition of Mathematics for Computer Science](https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-fall-2010/).
+
+Continue to [CS Tools](Computing.lingua#r_0B6862777937B52B3A56CEE480). Finish Mathematics for Computer Science before starting Core theory.
+} r_080E4006CAC149ADCCF98E4A60
+
+CS Tools (@computing-cs-tools: 0, is #chapter, #computing-study @computing-core-systems) { r_0B6862777937B52B3A56CEE480
+Work through [The Missing Semester of Your CS Education](https://missing.csail.mit.edu/). Use the shell and version control on a program from the earlier courses so you can run it from a clean checkout and understand what changed between versions.
+
+Bring those tools to [Core systems](Computing.lingua#r_0935192C127C44C94ADAB9D775), where you will build and test parts of a computer.
+} r_0B6862777937B52B3A56CEE480
+
+Core systems (@computing-core-systems: 0, is #chapter, #computing-study @computing-core-theory) { r_0935192C127C44C94ADAB9D775
+Follow the layers from logic gates to software running across machines. Check the [OSSU systems prerequisites](https://github.com/ossu/computer-science#core-systems) for the programming and math background each course assumes.
+
+1. [Nand to Tetris Part I](https://www.coursera.org/learn/build-a-computer) builds a computer from logic gates. The [Nand to Tetris project site](https://www.nand2tetris.org/) also provides the materials.
+2. [Nand to Tetris Part II](https://www.coursera.org/learn/nand2tetris2) builds the software stack above that machine.
+3. [Operating Systems: Three Easy Pieces](https://cs.ossu.dev/coursepages/ostep/) explains how an operating system manages execution, concurrency and persistent data.
+4. [Computer Networking: A Top-Down Approach](https://gaia.cs.umass.edu/kurose_ross/online_lectures.htm) follows communication from applications down through the network layers. Use the companion [Wireshark labs](https://gaia.cs.umass.edu/kurose_ross/wireshark.php) to examine protocol behavior.
+
+For extra practice, [trace a small encoded machine](core/Investigate-finite-arithmetic-and-an-independently-checked-execution-trace.lingua#r_067F495969F16395BCE0789A85) or work through the chapter selections in Lince's [Operating Systems: Three Easy Pieces source note](sources/Operating-Systems-Three-Easy-Pieces.lingua#r_009CB72626232ED2E08E80BFC4).
+
+Continue to [Core theory](Computing.lingua#r_052C674D90F2872304AC4FEAD4) and use the math you learned to compare algorithms.
+} r_0935192C127C44C94ADAB9D775
+
+Core theory (@computing-core-theory: 0, is #chapter, #computing-study @computing-core-security) { r_052C674D90F2872304AC4FEAD4
+Start after Mathematics for Computer Science and once you can implement solutions in a programming language. Take Stanford's [Algorithms: Design and Analysis, Part 1](https://www.edx.org/learn/algorithms/stanford-university-algorithms-design-and-analysis-part-1), then [Part 2](https://www.edx.org/learn/algorithms/stanford-university-algorithms-design-and-analysis-part-2). OSSU also links [Algorithms Illuminated](https://www.algorithmsilluminated.org/) as an alternative for Part 1.
+
+Start with sorting, searching and graph traversal, then work through greedy algorithms, dynamic programming and computational limits. For extra practice, [investigate a stable catalog](core/Investigate-a-stable-catalog-with-independent-search-evidence.lingua#r_0E2277D89596295190BB7B99BC) and state the conditions under which its search results are correct.
+
+Continue to [Core security](Computing.lingua#r_08B185D146C878872F15363716) and consider what happens when system inputs and assumptions can change.
+} r_052C674D90F2872304AC4FEAD4
+
+Core security (@computing-core-security: 0, is #chapter, #computing-study @computing-core-applications) { r_08B185D146C878872F15363716
+Begin with [Cybersecurity Fundamentals](https://www.edx.org/learn/cybersecurity/rochester-institute-of-technology-cybersecurity-fundamentals), then take [Principles of Secure Coding](https://www.coursera.org/learn/secure-coding-principles) and [Identifying Security Vulnerabilities](https://www.coursera.org/learn/identifying-security-vulnerabilities). Finish with one language-specific option from the [Core security course list](https://github.com/ossu/computer-science#core-security). Use this block to learn how to recognize security risks in code and reason about the guarantees a design needs.
+
+For extra practice, [account for data purpose, exposure, retention and recovery](core/Account-for-data-purpose-exposure-retention-and-recovery-together.lingua#r_009E3580D265E2CF048AF92903).
+
+Carry those questions into [Core applications](Computing.lingua#r_0A9FE33A9F75D4F7E7BF0B14C6) as you begin working with application data and software.
+} r_08B185D146C878872F15363716
+
+Core applications (@computing-core-applications: 0, is #chapter, #computing-study @computing-core-ethics) { r_0A9FE33A9F75D4F7E7BF0B14C6
+Apply the core to data, learning from examples, rendering and software development.
+
+1. [Databases: Modeling and Theory](https://www.edx.org/learn/databases/stanford-university-databases-modeling-and-theory)
+2. [Databases: Relational Databases and SQL](https://www.edx.org/learn/relational-databases/stanford-university-databases-relational-databases-and-sql)
+3. [Databases: Semistructured Data](https://www.edx.org/learn/relational-databases/stanford-university-databases-semistructured-data)
+4. [Machine Learning](https://www.deeplearning.ai/courses/machine-learning-specialization/)
+5. [Computer Graphics](https://www.edx.org/learn/computer-graphics/the-university-of-california-san-diego-computer-graphics), with [UC San Diego's course schedule and materials](https://cseweb.ucsd.edu/~viscomp/classes/cse167/wi22/schedule.html) as an alternative
+6. [Software Engineering: Introduction](https://www.edx.org/learn/software-engineering/university-of-british-columbia-software-engineering-introduction), with [UBC's course materials](https://github.com/ubccpsc/310/blob/main/resources/README.md) as an alternative
+
+Check your linear algebra and C++ or Java preparation before graphics. Bring experience from a [substantial programming project](https://github.com/ossu/computer-science/blob/master/FAQ.md#why-require-experience-with-a-sizable-project-before-the-software-engineering-courses) to software engineering.
+
+Continue to [Core ethics](Computing.lingua#r_0252FAD09AD38E15B4133769F2) to examine how technical choices affect the people who use these systems.
+} r_0A9FE33A9F75D4F7E7BF0B14C6
+
+Core ethics (@computing-core-ethics: 0, is #chapter, #computing-study @computing-advanced-cs) { r_0252FAD09AD38E15B4133769F2
+Take [Ethics, Technology and Engineering](https://www.coursera.org/learn/ethics-technology-engineering), then [Introduction to Intellectual Property](https://www.coursera.org/learn/introduction-intellectual-property) and [Data Privacy Fundamentals](https://www.coursera.org/learn/northeastern-data-privacy). Revisit a project from the core and explain who is affected by a design decision, whose work it uses, and what data the project actually needs.
+
+Once you've completed the required Core CS coursework, continue to [Advanced CS](Computing.lingua#r_06FCB24EB3E626A078E490DD2C).
+} r_0252FAD09AD38E15B4133769F2
+
+Advanced CS (@computing-advanced-cs: 0, is #chapter, #computing-study @computing-final-project) { r_06FCB24EB3E626A078E490DD2C
+Choose electives from OSSU that support a subject you want to deepen. Follow the prerequisites within and across the elective groups. Advanced systems also assumes basic physics.
+
+- [Advanced programming](https://github.com/ossu/computer-science#advanced-programming) covers topics such as compilers, language paradigms, debugging and testing.
+- [Advanced systems](https://github.com/ossu/computer-science#advanced-systems) includes the Computation Structures sequence from digital circuits to computer organization. Lince's [MIT Computation Structures source note](sources/Computation-Structures-MIT-6004.lingua#r_08E48B371DEF44C3F62A70A8CB) supports the OpenCourseWare option.
+- [Advanced theory](https://github.com/ossu/computer-science#advanced-theory) offers theory of computation, computational geometry and algorithmic game theory.
+- [Advanced information security](https://github.com/ossu/computer-science#advanced-information-security) includes secure development, governance and digital forensics.
+- [Advanced math](https://github.com/ossu/computer-science#advanced-math) includes linear algebra, numerical methods, formal logic and probability.
+
+After finishing the electives relevant to your interests, apply what you learned in a [final project](Computing.lingua#r_082970A5E0AA9EF174E6C25617).
+} r_06FCB24EB3E626A078E490DD2C
+
+Final project (@computing-final-project: 0, is #chapter) { r_082970A5E0AA9EF174E6C25617
+Choose a problem you can address with the skills you developed in Core CS and your electives. Build something original or improve an existing tool. If you want a course to guide the work, [OSSU's project options](https://github.com/ossu/computer-science#final-project) include Fullstack Open, Modern Robotics and other project-based sequences.
+
+Explain the problem, how to run or inspect your work, and how you evaluated the result. Ask peers for feedback and use it to revise the project. Continue exploring from the [Computing map](Computing.lingua#r_02FE84C805C79A9D396F478641).
+} r_082970A5E0AA9EF174E6C25617
+
+Extension @computing-map "lince.vocabulary" {
+    definitions {
+        computing-study "A continuation through the Computer Science study route based on OSSU."
+    }
+}

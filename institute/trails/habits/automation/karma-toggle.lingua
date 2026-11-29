@@ -1,27 +1,28 @@
-Five-second toggle (@toggle-demo: 0) {
+Five-second toggle (@toggle-demo: 0) { r_58EA0PNSMG9102H8W9KCREEQQW
 This Record starts at 0. Its Karma Rule changes it to 1, then 0, then 1 again every five seconds.
 Set next_at to the first instant when you want the Rule to run before syncing this file.
-}
+} r_58EA0PNSMG9102H8W9KCREEQQW
 
 Frequency every-five-seconds {
     title "Every five seconds"
     quantity 1
-    every 5 seconds
+    every 5 second
     timezone "UTC"
-    next_at 2026-08-20T12:00:00Z
-}
+    next_at 2026-08-20T12:00:00+00:00
+} ^r_JYY0KRBHBEP4C535JMZ3ESYPFF
 
-Karma toggle-record {
+Karma local {
     Rules {
         Rule alternate-toggle-demo-quantity {
             quantity 1
-            frequency @every-five-seconds
             record @toggle-demo
             condition """1 - @toggle-demo"""
             gate always
             carry value
             consequences """[{"kind":"set-quantity"}]"""
+            cadence "{\"every\":{\"years\":0,\"months\":0,\"weeks\":0,\"days\":0,\"hours\":0,\"minutes\":0,\"seconds\":0,\"milliseconds\":5000},\"invalid_day\":\"clamp\",\"bound\":{\"kind\":\"unbounded\"}}"
+            anchor_at 2026-08-20T12:00:00+00:00
             note "Set toggle-demo to the opposite binary quantity."
-        }
+        } ^rec_R29T5H36DPWM4HKR5TAR8HT141
     }
 }
